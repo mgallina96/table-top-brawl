@@ -120,24 +120,20 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 30,
+    "hp": 0,
     "max_hp": 30,
-    "stamina": 9,
+    "stamina": 1,
     "max_stamina": 16,
-    "conditions": {},
-    "holding": {
-      "name": "hardback library book",
-      "tags": [
-        "light",
-        "swingable",
-        "throwable"
-      ]
+    "conditions": {
+      "prone": null,
+      "pinned": null
     },
+    "holding": null,
     "range": {
-      "Pete Rammer": "striking"
+      "Zoya Mitchell": "clinch"
     },
-    "pinned_by": null,
-    "submission_progress": 0,
-    "low_hp_checked": false
+    "pinned_by": "Zoya Mitchell",
+    "submission_progress": 1,
+    "low_hp_checked": true
   }
 }

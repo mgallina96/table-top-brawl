@@ -127,16 +127,20 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 2,
+    "hp": 0,
     "max_hp": 30,
-    "stamina": 11,
+    "stamina": 2,
     "max_stamina": 16,
-    "conditions": {},
+    "conditions": {
+      "guarding": null,
+      "prone": null,
+      "pinned": null
+    },
     "holding": null,
     "range": {
-      "Pete Rammer": "clinch"
+      "Zoya Mitchell": "clinch"
     },
-    "pinned_by": null,
+    "pinned_by": "Zoya Mitchell",
     "submission_progress": 0,
     "low_hp_checked": true
   }
