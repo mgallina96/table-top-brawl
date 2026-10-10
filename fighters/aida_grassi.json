@@ -120,20 +120,24 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 0,
+    "hp": 30,
     "max_hp": 30,
-    "stamina": 8,
+    "stamina": 9,
     "max_stamina": 16,
-    "conditions": {
-      "prone": null,
-      "pinned": null
+    "conditions": {},
+    "holding": {
+      "name": "hardback library book",
+      "tags": [
+        "light",
+        "swingable",
+        "throwable"
+      ]
     },
-    "holding": null,
     "range": {
-      "Julia Hartman": "clinch"
+      "Pete Rammer": "striking"
     },
-    "pinned_by": "Julia Hartman",
+    "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": true
+    "low_hp_checked": false
   }
 }

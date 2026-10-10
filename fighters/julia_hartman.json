@@ -119,9 +119,9 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 27,
+    "hp": 30,
     "max_hp": 30,
-    "stamina": 5,
+    "stamina": 16,
     "max_stamina": 16,
     "conditions": {},
     "holding": {
@@ -132,9 +132,7 @@
         "throwable"
       ]
     },
-    "range": {
-      "Aida Grassi": "clinch"
-    },
+    "range": {},
     "pinned_by": null,
     "submission_progress": 0,
     "low_hp_checked": false

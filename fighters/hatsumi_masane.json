@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "name": "Hatsumi Masane",
+  "tier": "fit",
+  "style": "dodger",
+  "willing_to_yield": true,
+  "stats": {
+    "STR": 5,
+    "AGI": 7,
+    "END": 6,
+    "TEC": 3,
+    "WIT": 7,
+    "NRV": 5
+  },
+  "reasons": {
+    "STR": "lean 55 kg frame; real arm power only from serving",
+    "AGI": "starting middle blocker, plays every Sunday, dances until close",
+    "END": "coaches three evenings a week, dances for hours, but light build",
+    "TEC": "no fighting background at all",
+    "WIT": "reads a game and a meeting several moves ahead; watchful",
+    "NRV": "expects the worst so is rarely shaken, but goes quiet under stress"
+  },
+  "initiative": 8,
+  "initiative_reason": "always assumes things will go badly, so she is rarely caught off guard when they do",
+  "notes": "Tall (178 cm), long-limbed, all in black and white, fringe over one eye. Dry and silent when it turns ugly; slips into Iyo dialect when tired. Writes opponents off early. Not a fighter: she reads, blocks, and gets out.",
+  "actions": [
+    {
+      "id": "stuff_block",
+      "name": "stuff block",
+      "description": "reads the swing early and throws both long arms up into it like a middle blocker at the net, jamming it back at the attacker",
+      "category": "defense",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 1,
+      "attack": "WIT",
+      "defense": "TEC",
+      "on_hit": [
+        "off_balance"
+      ],
+      "self_conditions": [
+        "guarding"
+      ]
+    },
+    {
+      "id": "spike_slap",
+      "name": "spike",
+      "description": "rises onto her toes and brings an open hand down from above head height with her jump-serve arm swing",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 3,
+      "attack": "AGI",
+      "defense": "AGI",
+      "to_hit": -1,
+      "damage": "1d8",
+      "damage_stat": "STR",
+      "on_hit": [
+        {
+          "cond": "dazed",
+          "min_margin": 3
+        }
+      ],
+      "on_miss_self": [
+        "off_balance"
+      ]
+    },
+    {
+      "id": "serve_throw",
+      "name": "serve it at them",
+      "description": "tosses whatever she holds and fires it with a hard, flat jump-serve arm, aimed exactly where she wants",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 3,
+      "attack": "AGI",
+      "defense": "AGI",
+      "to_hit": 1,
+      "held_damage": true,
+      "damage_stat": "STR",
+      "held_after": "drop",
+      "requires": {
+        "holding_tag": "throwable"
+      },
+      "on_crit": [
+        "dazed"
+      ]
+    },
+    {
+      "id": "dance_floor_spin",
+      "name": "spin out",
+      "description": "turns out of the opponent's reach with a club-floor pivot, leaving them leaning into empty space",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "STR|AGI",
+      "set_range": "apart",
+      "on_hit": [
+        "off_balance"
+      ],
+      "remove_self_conditions": [
+        "cornered"
+      ]
+    }
+  ],
+  "starting_status": {
+    "hp": 30,
+    "max_hp": 30,
+    "stamina": 16,
+    "max_stamina": 16,
+    "conditions": {},
+    "holding": null,
+    "range": {},
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
+  },
+  "current_status": {
+    "hp": 2,
+    "max_hp": 30,
+    "stamina": 11,
+    "max_stamina": 16,
+    "conditions": {},
+    "holding": null,
+    "range": {
+      "Pete Rammer": "clinch"
+    },
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": true
+  }
+}

@@ -49,7 +49,7 @@ class FightApp(App):
     #object { width: 1fr; }
     #selection { height: 1; padding: 0 1; background: $boost; }
     Button { margin-right: 1; min-width: 14; }
-    #log { height: 6; border: round $secondary; }
+    #log { height: 16; border: round $secondary; }
     """
     BINDINGS = [
         Binding("ctrl+c", "quit", "Quit", priority=True),
@@ -229,9 +229,10 @@ class FightApp(App):
         ol = self.query_one("#actions", OptionList)
         self._building = True
         ol.clear_options()
+        checked = [(a, self.check(a, real=False)) for a in R.all_actions(self.actor)]
+        checked.sort(key=lambda x: x[1] is not None)  # usable first; stable, keeps pool order
         opts = []
-        for a in R.all_actions(self.actor):
-            blocked = self.check(a, real=False)
+        for a, blocked in checked:
             tag = "" if not a.get("cost") else f" [{a['cost']}]"
             label = Text(f"{a['name']}{tag}", style="dim" if blocked else "")
             if a["source"] == "character":
