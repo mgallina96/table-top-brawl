@@ -1,0 +1,42 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A dice-based brawl resolver for fiction. It lives inside an Obsidian vault (`../People`, `../Scenes`, `../Clubs` are sibling note folders). `resolve.py` is a single-file, stdlib-only CLI that resolves **one action at a time** between characters stored as JSON sheets in `fighters/`. It mutates the sheets' `current_status` in place and prints outcome JSON for a narrator to turn into prose. It never decides when a fight ends; it only raises flags.
+
+There are no dependencies, tests, linter or build step. The `uv` project (`pyproject.toml`, `.venv`) only pins Python (>=3.13, though the script itself needs 3.10+).
+
+## Commands
+
+```bash
+python resolve.py range fighters/a.json fighters/b.json striking   # apart|striking|clinch (default apart)
+python resolve.py initiative fighters/a.json fighters/b.json       # d10 + initiative, prints turn order
+python resolve.py options fighters/a.json fighters/b.json --env wall   # usable actions + reason each other one is blocked
+python resolve.py act fighters/a.json ACTION_ID fighters/b.json [--env wall,blinding] [--seed N] [--dry-run] [--force]
+python resolve.py act fighters/a.json pick_up --object '{"name":"beer bottle","tags":["light","swingable","throwable","breakable"]}'
+python resolve.py status fighters/a.json fighters/b.json
+python resolve.py reset fighters/a.json fighters/b.json            # current_status <- starting_status
+```
+
+`--common PATH` (before the subcommand) overrides the action pool location. To experiment without changing sheets, use `act --dry-run --seed N`. A blocked action exits 1 with `{"error","reason"}` and leaves files untouched.
+
+Library use: `from resolve import load, save, why_not, resolve`.
+
+## Architecture
+
+**Action pool merge** (`all_actions`): every character can use `common_actions.json` plus the `actions` array in their own sheet. A sheet action with the same `id` as a common one replaces it for that character. Each action is tagged `source: common|character`. If you edit the common pool, also copy it into the `brawl-character` skill's `references/`, so newly generated sheets don't duplicate common moves.
+
+**Character sheets** (`fighters/<name>.json`, made by the `brawl-character` skill). `load()` requires `name`, `stats` (STR AGI END TEC WIT NRV), `actions`, `starting_status` and `current_status`. Optional fields: `initiative` (falls back to `(2*AGI+WIT)//3`), `willing_to_yield`, plus prose like `reasons` and `notes`. `current_status` holds hp/stamina, `conditions` (name → turns left, `null` = until removed), `range` (a per-opponent map keyed by **name**, kept symmetric on both sheets), `holding`, `pinned_by`, `submission_progress` and `low_hp_checked`. Saves are atomic (tempfile + `os.replace`).
+
+**Action schema**: the fields interpreted by `why_not()` and `resolve()` define the action DSL. They are `category`, `target` (`self`/`opponent`), `range`, `cost`, `attack`/`defense` (stat spec; `"STR|AGI"` means use the higher), `to_hit`, `auto`, `damage` + `damage_stat`, `on_hit` (a string or `{cond, min_margin}`), `on_crit`, `on_miss_self`, `self_conditions`, `remove_self_conditions`, `set_range`, `requires` (`min_stat`, `self_has/not`, `target_has/not`, `env_tag`, `holding_tag`, `not_holding`, `not_clinched`, `target_pinned_by_self`), `allow_prone`/`allow_pinned`, `picks_up`, `held_damage`/`held_after`, `submission`, `stamina_gain` and `self_damage`. A new action field does nothing unless you also add handling for it in `resolve.py`.
+
+**Turn model**: one `act` is the attacker's whole turn.
+1. `start_turn` clears `guarding`/`bracing` and gives +1 stamina (not if winded), then pays the action's cost.
+2. The roll is d10 + attack stat + mods against d10 + defense stat + mods. Margin > 0 is a hit and ≥ 5 is a crit (+2 damage, `on_crit` conditions).
+3. `end_turn` applies bleeding and ticks the actor's condition timers. Conditions gained this same turn don't tick.
+
+Condition modifiers live in the `CONDITIONS` table, and `STANCES` maps guarding/bracing to the categories they absorb (+3 defense, then consumed). Below 30% HP the defender makes an NRV check (target 7, or 9 on repeats) that can raise `wants_to_yield`. Leaving a clinch releases pins.
+
+**Output contract**: `beat` is one factual sentence for the narrator. The flags that matter are `<name>:down`, `<name>:wants_to_yield`, `<name>:submission_locked` and `knockdown`. `actor_state`/`target_state` include `hp_band` and `stamina_band`, so prose can avoid raw numbers. If you add a condition, update `CONDITIONS`, `BEAT_COND`, and possibly `STANCES` together.
