@@ -3,7 +3,7 @@
 
 Resolves ONE action between characters stored as <char_name>.json files,
 updates their current_status in place and prints the outcome as JSON.
-It never decides when a fight ends: it only reports flags (down, wants_to_yield, ...).
+It never decides when a fight ends: it only reports flags (down, dead, back_up, wants_to_yield, ...).
 
 Commands
   act      ATTACKER.json ACTION_ID [DEFENDER.json] [--env wall,blinding] [--object JSON] [--seed N] [--dry-run] [--force]
@@ -47,13 +47,15 @@ CONDITIONS = {
     "prone":       (-1, -2, None),
     "bleeding":    (0, 0, 3),
     "pinned":      (0, -3, None),
+    "down":        (0, -10, None),  # hp <= 0: can't act, anyone hits easily; counts as prone
+    "wounded":     (0, 0, None),    # permanent scar of a knockdown; the penalty scales with s["knockdowns"]
     "guarding":    (0, 0, None),
     "bracing":     (0, 0, None),
 }
 STANCES = {"guarding": {"strike", "improvised", "dirty"}, "bracing": {"grapple", "movement"}}
 BEAT_COND = {"dazed": "is dazed", "winded": "is winded", "off_balance": "is off balance",
              "blinded": "can't see", "rattled": "is rattled", "cornered": "is backed against the wall",
-             "prone": "is on the ground", "bleeding": "is bleeding", "pinned": "is pinned down",
+             "prone": "is on the ground", "down": "is down", "wounded": "is badly wounded", "bleeding": "is bleeding", "pinned": "is pinned down",
              "guarding": "covers up", "bracing": "braces"}
 
 
@@ -106,7 +108,34 @@ def st(c: dict) -> dict:
 
 
 def has(c: dict, cond: str) -> bool:
-    return cond in st(c)["conditions"]
+    conds = st(c)["conditions"]
+    return cond in conds or (cond == "prone" and "down" in conds)
+
+
+def dead(c: dict) -> bool:
+    """Dead = HP below -(max_hp/2). Dead characters can't act, be targeted or be healed."""
+    return st(c)["hp"] < -st(c)["max_hp"] / 2
+
+
+def knock_down(c: dict, flags: list):
+    s = st(c)
+    s["knockdowns"] = s.get("knockdowns", 0) + 1
+    s["conditions"]["down"] = None
+    s["conditions"]["wounded"] = None
+    if s.get("holding"):
+        flags.append(f"{c['name']} drops {s['holding']['name']}")
+        s["holding"] = None
+    flags.append(f"{c['name']}:down")
+
+
+def settle(c: dict, flags: list, was_down: bool, was_dead: bool):
+    """Call after HP dropped: knock down on crossing 0, mark dead on crossing -(max_hp/2)."""
+    if dead(c):
+        st(c)["conditions"]["down"] = None
+        if not was_dead:
+            flags.append(f"{c['name']}:dead")
+    elif st(c)["hp"] <= 0 and not was_down:
+        knock_down(c, flags)
 
 
 def stat(c: dict, spec: str) -> int:
@@ -115,8 +144,9 @@ def stat(c: dict, spec: str) -> int:
 
 def mods(c: dict) -> tuple[int, int]:
     conds = st(c)["conditions"]
-    atk = sum(CONDITIONS[k][0] for k in conds)
-    dfn = sum(CONDITIONS[k][1] for k in conds if k != "cornered")
+    k = st(c).get("knockdowns", 0)  # each knockdown is a permanent -1 to attack and defense
+    atk = sum(CONDITIONS[x][0] for x in conds) - k
+    dfn = sum(CONDITIONS[x][1] for x in conds if x != "cornered") - k
     if st(c)["stamina"] <= 0:
         atk, dfn = atk - 2, dfn - 2
     return atk, dfn
@@ -166,7 +196,8 @@ def band(c: dict) -> dict:
     hp = s["hp"] / s["max_hp"]
     sp = s["stamina"] / s["max_stamina"]
     return {"hp": s["hp"], "max_hp": s["max_hp"],
-            "hp_band": "down" if s["hp"] <= 0 else "fresh" if hp > .75 else "hurt" if hp > .45
+            "dead": dead(c), "knockdowns": s.get("knockdowns", 0),
+            "hp_band": "dead" if dead(c) else "down" if s["hp"] <= 0 else "fresh" if hp > .75 else "hurt" if hp > .45
             else "badly hurt" if hp > .2 else "barely standing",
             "stamina": s["stamina"], "max_stamina": s["max_stamina"],
             "stamina_band": "fresh" if sp > .6 else "tiring" if sp > .25 else "exhausted",
@@ -178,6 +209,8 @@ def band(c: dict) -> dict:
 
 def why_not(a: dict, actor: dict, target: dict | None, env: set, obj: dict | None) -> str | None:
     s = st(actor)
+    if dead(actor):
+        return "actor is dead"
     if s["hp"] <= 0:
         return "actor is down"
     if a.get("cost", 0) > s["stamina"]:
@@ -212,8 +245,8 @@ def why_not(a: dict, actor: dict, target: dict | None, env: set, obj: dict | Non
         return None
     if target is None:
         return "needs a defender"
-    if st(target)["hp"] <= 0:
-        return "defender is down"
+    if dead(target):
+        return "defender is dead"
     r = get_range(actor, target)
     if r not in a.get("range", RANGES):
         return f"wrong range ({r}; needs {'/'.join(a.get('range', RANGES))})"
@@ -244,8 +277,7 @@ def end_turn(c: dict, flags: list, fresh=()):
     if "bleeding" in s["conditions"] and s["hp"] > 0:
         s["hp"] -= 1
         flags.append(f"{c['name']} loses 1 HP to bleeding")
-        if s["hp"] <= 0:
-            flags.append(f"{c['name']}:down")
+        settle(c, flags, False, False)
     for k, v in list(s["conditions"].items()):
         if v is not None and k not in fresh:
             if v <= 1:
@@ -256,9 +288,10 @@ def end_turn(c: dict, flags: list, fresh=()):
 
 def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
     s = st(t)
-    s["hp"] = max(0, s["hp"] - dmg)
-    if s["hp"] == 0:
-        flags.append(f"{t['name']}:down")
+    was_down, was_dead = s["hp"] <= 0, dead(t)
+    s["hp"] -= dmg
+    settle(t, flags, was_down, was_dead)
+    if s["hp"] <= 0:
         return None
     if s["hp"] <= 0.3 * s["max_hp"]:
         target_n = 9 if s.get("low_hp_checked") else 7
@@ -387,9 +420,17 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
     if "prone" in conds:
         flags.append("knockdown")
     ev["damage"] = dmg
+    if a.get("heal") and not dead(target):
+        ts = st(target)
+        was_down = ts["hp"] <= 0
+        ev["healed"] = roll(a["heal"], rng)
+        ts["hp"] = min(ts["max_hp"], ts["hp"] + ev["healed"])
+        if was_down and ts["hp"] > 0:
+            ts["conditions"].pop("down", None)  # back in action, but "wounded" and the knockdown count stay
+            flags.append(f"{target['name']}:back_up")
     if dmg:
         ev["nerve_check"] = hurt(target, dmg, rng, flags)
-    if a.get("submission") and st(target)["hp"] > 0:
+    if a.get("submission") and st(target)["hp"] > 0 and not has(target, "down"):
         st(target)["submission_progress"] = st(target).get("submission_progress", 0) + 1
         ev["submission_progress"] = st(target)["submission_progress"]
         if st(target)["submission_progress"] >= 2:
@@ -407,11 +448,17 @@ def beat(e: dict) -> str:
     parts.append({"miss": "it fails", "crit": "it lands perfectly", "hit": "it works"}.get(e["result"], "done"))
     if e.get("damage"):
         parts.append(f"{e['damage']} damage")
+    if e.get("healed"):
+        parts.append(f"{t} recovers {e['healed']} HP")
     parts += [f"{t} {BEAT_COND[c]}" for c in e.get("target_conditions", [])]
     parts += [f"{a} {BEAT_COND[c]}" for c in e.get("actor_conditions", [])]
     for f in e["flags"]:
         if f.endswith(":down"):
-            parts.append(f"{f.split(':')[0]} goes down and can't continue")
+            parts.append(f"{f.split(':')[0]} goes down")
+        elif f.endswith(":dead"):
+            parts.append(f"{f.split(':')[0]} is dead")
+        elif f.endswith(":back_up"):
+            parts.append(f"{f.split(':')[0]} is back in the fight, weakened")
         elif f.endswith(":wants_to_yield"):
             parts.append(f"{f.split(':')[0]} wants to give up")
         elif f.endswith(":submission_locked"):
@@ -419,7 +466,7 @@ def beat(e: dict) -> str:
         elif f != "knockdown":
             parts.append(f)
     ts = e.get("target_state")
-    if ts and ts["hp_band"] not in ("fresh", "down"):
+    if ts and ts["hp_band"] not in ("fresh", "down", "dead"):
         parts.append(f"{t} looks {ts['hp_band']}")
     if t and e["category"] in ("grapple", "movement") and ts:
         r = ts["range"].get(a, "apart")

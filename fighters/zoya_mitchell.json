@@ -162,12 +162,12 @@
   "current_status": {
     "hp": 32,
     "max_hp": 32,
-    "stamina": 2,
+    "stamina": 1,
     "max_stamina": 17,
     "conditions": {},
     "holding": null,
     "range": {
-      "Marie-Claire Girardot": "striking"
+      "Irina Prikhodko": "clinch"
     },
     "pinned_by": null,
     "submission_progress": 0,

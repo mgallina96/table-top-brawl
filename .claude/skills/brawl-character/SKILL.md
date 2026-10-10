@@ -1,0 +1,85 @@
+---
+name: "brawl-character"
+description: Turn a character profile into a brawl/fight character sheet (char_name.json) — D&D-style stats with reasons, a tier, a fighting style, initiative, the character's own peculiar actions tied to who they are (on top of a common pool every fighter shares), a starting status and a current status — ready for the separate resolve.py dice resolver. Use this skill whenever the user wants fight stats, combat stats, a fighter sheet, brawl actions or signature moves for a character, or wants to prepare characters for a fight, scuffle or bar brawl, even if they only paste a profile and say "make them fight-ready".
+---
+
+# Brawl Character
+
+You create one JSON sheet per character. You don't run or narrate fights: the user resolves actions with `resolve.py` (a separate script that rolls dice and updates `current_status`) and narrates with their own model. So the sheet must be valid for that script; `scripts/build_character.py` checks it.
+
+## Workflow
+
+1. **Read the profile** (any text; profiles from the `character-profile` skill work well). One sheet per character; handle several in one go if asked.
+2. **Decide tier, stats, style** with the rubric below, writing a reason for each stat.
+3. **Choose actions** (see "Actions"). Read `references/common_actions.json` and `references/action_schema.md` before writing any action.
+4. **Write a draft** to `/home/claude/<slug>_draft.json` and build:
+   ```bash
+   python scripts/build_character.py /home/claude/<slug>_draft.json --out-dir /mnt/user-data/outputs
+   ```
+   Fix every ERROR and rerun. Treat warnings seriously: a stat rebalance or a "looks strong" warning means your draft needs changing, not accepting.
+5. **Deliver** the `<char_name>.json` file(s). In chat: tier, style, stats and initiative in one line, and each peculiar action in one line. Nothing else.
+
+When updating an existing sheet (new peculiar move, changed stats after story events), edit the file's fields into a draft and rebuild. Add `--keep-current` to keep the ongoing fight state.
+
+## Stats rubric
+
+**Tier** = stat budget, because people aren't equal in a fight:
+
+| tier | budget | who |
+|---|---|---|
+| frail | 24 | elderly, ill, very small, never active |
+| average | 30 | ordinary adult, no fighting background |
+| fit | 33 | physical job or sport, occasional scuffles |
+| trained | 36 | boxer, wrestler, bouncer, soldier, years of martial arts |
+| elite | 40 | professional fighter at their peak |
+
+Stats are integers 1–10 summing exactly to the budget (5 = average adult, 8 = trained, 10 = world-class):
+STR power · AGI speed/dodging · END stamina/pain tolerance (sets HP and stamina) · TEC real fighting skill · WIT reading people, improvising, dirty tricks · NRV composure (low = gives up sooner).
+
+Base each value on evidence: job, sport, age, build, injuries, temperament, history. No evidence means 4–6. Age and injuries cut both ways: a 70-year-old ex-boxer keeps TEC and loses END and AGI.
+
+**Style**: `brawler`, `grappler`, `dodger`, `trickster` or `tank`. It's a label for the user's narrator and for choosing actions.
+
+**Initiative** (who reacts first) is computed by the builder as (2×AGI + WIT) // 3. Set `initiative_adjust` (−2..2) with an `initiative_reason` only when the profile clearly justifies it: hair-trigger temper, military or security reflexes, or the opposite (hesitant, conflict-avoidant, slow to realize a fight is starting). It isn't part of the stat budget.
+
+**willing_to_yield**: `false` only for characters who would never give up (pride, desperation, rage).
+
+## Actions
+
+Every character can always use the common pool in `references/common_actions.json` (punches, kicks, clinch work, takedowns, pins, shoves, dirty tricks, improvised objects, guarding, getting up...). resolve.py owns that pool and checks whether stats, status, range and scene allow each move. **Never copy common actions into the sheet.**
+
+The sheet holds only the character's **peculiar actions**: 1–5 moves that only this person would do, drawn from their life, job, body or temperament (a nurse's pressure-point grip, a mechanic swinging the wrench he always carries, a chef flinging hot oil, a rugby player's low tackle). Read the common pool first so each peculiar action adds something the pool doesn't, rather than renaming a common move.
+
+- Each needs a unique snake_case `id` (not a common id) and a one-sentence `description` of how *this* character does it.
+- Build them only from schema fields and the fixed condition list (`references/action_schema.md`), and balance them with its guide.
+- Use `requires.min_stat` when a move needs real ability (a judo throw needs TEC).
+- Healing and downed-target moves are allowed when they fit the person (a nurse's first aid, a medic's stabilize, a gloating bully's kick at a man on the ground): use `heal` and `requires.target_has: ["down"]`. Fighters who are down (HP ≤ 0) stay targetable until dead (HP below −max_hp/2). The common pool already has `help` (1d4), so a peculiar heal must add something (a better heal for more stamina, an extra effect, a stat gate such as `min_stat` TEC) rather than rename it.
+- If the character always carries something usable (a cane, keys, a lighter), set `starting_holding`: `{"name": "...", "tags": [...]}`.
+
+## Draft format
+
+```json
+{
+  "name": "Marta Ferri",
+  "tier": "fit",
+  "style": "grappler",
+  "willing_to_yield": false,
+  "reasons": {"STR": "lifts boxes daily, rugby", "AGI": "heavy build", "END": "rugby conditioning",
+              "TEC": "no formal training", "WIT": "impulsive", "NRV": "short temper"},
+  "stats": {"STR": 8, "AGI": 5, "END": 7, "TEC": 4, "WIT": 5, "NRV": 4},
+  "initiative_adjust": 1,
+  "initiative_reason": "short temper: she swings before anyone else has decided to",
+  "notes": "optional free text for the narrator",
+  "starting_holding": null,
+  "actions": [
+    {"id": "rugby_tackle", "name": "rugby tackle",
+     "description": "drops her shoulder low and drives through the hips like at Sunday matches",
+     "category": "grapple", "target": "opponent", "range": ["apart", "striking"], "cost": 4,
+     "attack": "STR", "defense": "STR|AGI", "damage": "1d6", "damage_stat": "STR",
+     "requires": {"target_not": ["prone"]}, "on_hit": ["prone"], "set_range": "clinch",
+     "on_miss_self": ["off_balance"]}
+  ]
+}
+```
+
+The builder outputs the same data plus `schema_version`, normalized `stats`, `initiative`, `starting_status` and an identical `current_status` (hp, max_hp, stamina, max_stamina, conditions, holding, range per opponent, pinned_by, submission_progress, low_hp_checked).

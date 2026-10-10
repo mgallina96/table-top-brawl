@@ -28,7 +28,8 @@ SELF = "__self__"
 OBJECT_TAGS = "light, heavy, swingable, throwable, breakable, sharp"
 
 
-def alive(c: dict) -> bool:
+def standing(c: dict) -> bool:
+    """Can act: HP above 0. Down characters (HP <= 0) are skipped; dead ones are out for good."""
     return R.st(c)["hp"] > 0
 
 
@@ -159,28 +160,34 @@ class FightApp(App):
 
     # ------------------------------------------------------------------ turn flow
     def begin_turn(self) -> None:
-        if len(self.alive_chars()) <= 1:
+        if len(self.alive_chars()) <= 1 or not any(standing(c) for c in self.chars):
             return self.finish()
-        while not alive(self.actor):
+        while not standing(self.actor):
             self.turn = (self.turn + 1) % len(self.order)
         self.log_line(f"--- {self.actor['name']}'s turn ---", "bold")
         opp = self.opponents()
         names = [c["name"] for c in opp]
         if self.target_name not in names:
-            living = [c["name"] for c in opp if alive(c)]
-            self.target_name = living[0] if living else None
+            pick = ([c for c in opp if standing(c)] or [c for c in opp if not R.dead(c)] or opp)
+            self.target_name = pick[0]["name"] if pick else None
         self.rebuild_targets()
         self.rebuild_actions()
         self.refresh_status()
         self.query_one("#actions", OptionList).focus()
 
     def alive_chars(self) -> list[dict]:
-        return [c for c in self.chars if alive(c)]
+        """Everyone not dead (the fight ends when one or fewer remain)."""
+        return [c for c in self.chars if not R.dead(c)]
 
     def finish(self) -> None:
         self.over = True
         left = self.alive_chars()
-        msg = f"Fight over: {left[0]['name']} is the last one standing." if left else "Fight over: nobody is standing."
+        if len(left) == 1:
+            msg = f"Fight over: {left[0]['name']} is the last one alive."
+        elif left:
+            msg = "Nobody is left standing (everyone alive is down). Fight stopped."
+        else:
+            msg = "Fight over: everybody is dead."
         self.log_line(msg, "bold green")
         self.notify(msg, timeout=10)
         self.query_one("#act", Button).disabled = True
@@ -196,8 +203,12 @@ class FightApp(App):
             b = R.band(c)
             rng = "-" if c is actor or actor is None else R.get_range(actor, c)
             mark = "▶" if c is actor else ""
-            cond = ", ".join(f"{k}({v})" if v else k for k, v in R.st(c)["conditions"].items())
-            style = "dim strike" if not alive(c) else ("bold" if c is actor else "")
+            cond = ", ".join(f"{k}({v})" if v else k for k, v in R.st(c)["conditions"].items()
+                             if k != "wounded")
+            if b["knockdowns"]:
+                cond += (", " if cond else "") + f"wounded x{b['knockdowns']}"
+            style = ("dim strike" if b["dead"] else "dim" if not standing(c)
+                     else "bold" if c is actor else "")
             t.add_row(mark, Text(c["name"], style=style), f"{b['hp']}/{b['max_hp']} {b['hp_band']}",
                       f"{b['stamina']}/{b['max_stamina']} {b['stamina_band']}", cond or "-",
                       b["holding"] or "-", rng)
@@ -216,8 +227,8 @@ class FightApp(App):
         ol.clear_options()
         opts = []
         for c in self.opponents():
-            label = c["name"] + ("" if alive(c) else " (down)")
-            opts.append(Option(Text(label, style="" if alive(c) else "dim"), id=c["name"]))
+            label = c["name"] + (" (dead)" if R.dead(c) else "" if standing(c) else " (down)")
+            opts.append(Option(Text(label, style="" if standing(c) else "dim"), id=c["name"]))
         opts.append(Option("self / no target", id=SELF))
         ol.add_options(opts)
         ol.border_title = "Target (t)"
@@ -416,8 +427,8 @@ def main() -> int:
         for c in chars:
             c["current_status"] = copy.deepcopy(c["starting_status"])
             R.save(c)
-    if not any(alive(c) for c in chars) or sum(alive(c) for c in chars) < 2:
-        p.error("fewer than two characters have HP left (use --reset)")
+    if sum(not R.dead(c) for c in chars) < 2 or not any(standing(c) for c in chars):
+        p.error("the fight is already over: fewer than two characters alive, or nobody standing (use --reset)")
     FightApp(chars, args.env, args.seed).run()
     return 0
 

@@ -666,6 +666,25 @@
             "requires": {
                 "holding_tag": "throwable"
             }
+        },
+        {
+            "id": "help",
+            "name": "help them up",
+            "description": "gets a knocked-down fighter breathing and talking again; they come back weakened",
+            "category": "recovery",
+            "target": "opponent",
+            "range": [
+                "striking",
+                "clinch"
+            ],
+            "cost": 2,
+            "auto": true,
+            "heal": "1d4",
+            "requires": {
+                "target_has": [
+                    "down"
+                ]
+            }
         }
     ]
 }

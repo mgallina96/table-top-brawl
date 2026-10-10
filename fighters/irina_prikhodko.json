@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "name": "Irina Prikhodko",
+  "tier": "frail",
+  "style": "trickster",
+  "willing_to_yield": true,
+  "stats": {
+    "STR": 2,
+    "AGI": 4,
+    "END": 3,
+    "TEC": 2,
+    "WIT": 6,
+    "NRV": 7
+  },
+  "reasons": {
+    "STR": "162 cm, 44 kg, narrow frame and thin limbs; avoids any physical effort",
+    "AGI": "young and light, but clumsy: walks into door frames, drops things",
+    "END": "never exercises, misses trains she runs for, bruises easily",
+    "TEC": "no fighting or sport background of any kind",
+    "WIT": "habitual prankster who listens more than she talks and notices what people overlook",
+    "NRV": "unflappable patience, hard to rush or provoke; under real stress she goes silent rather than panicking"
+  },
+  "initiative": 3,
+  "initiative_reason": "quiet and hesitant with strangers; she's the last to realise a fight has actually started",
+  "notes": "Not a fighter: 19-year-old hairdressing student, sleepy-looking, red canvas sneakers. Wins only by being patient and sneaky. Likely to go silent and look for a way out ('I'll sort it later').",
+  "actions": [
+    {
+      "id": "hair_yank",
+      "name": "hair yank",
+      "description": "her hairdresser's hands find the exact grip at the roots and wrench the head down toward her",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "WIT|TEC",
+      "defense": "AGI",
+      "damage": "1d4",
+      "on_hit": [
+        "off_balance"
+      ],
+      "set_range": "clinch"
+    },
+    {
+      "id": "sneaker_trip",
+      "name": "sneaker trip",
+      "description": "sidles past looking half asleep and hooks an ankle with a red sneaker, as likely to trip herself as them",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 2,
+      "attack": "WIT",
+      "defense": "AGI",
+      "to_hit": -1,
+      "requires": {
+        "target_not": [
+          "prone"
+        ]
+      },
+      "on_hit": [
+        "off_balance",
+        {
+          "cond": "prone",
+          "min_margin": 3
+        }
+      ],
+      "on_miss_self": [
+        "off_balance"
+      ]
+    },
+    {
+      "id": "wait_it_out",
+      "name": "wait it out",
+      "description": "goes still and patient like in a queue, curled small and unbothered, letting them waste their effort",
+      "category": "defense",
+      "target": "self",
+      "cost": 1,
+      "allow_prone": true,
+      "self_conditions": [
+        "guarding",
+        "bracing"
+      ]
+    }
+  ],
+  "starting_status": {
+    "hp": 24,
+    "max_hp": 24,
+    "stamina": 13,
+    "max_stamina": 13,
+    "conditions": {},
+    "holding": null,
+    "range": {},
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
+  },
+  "current_status": {
+    "hp": -13,
+    "max_hp": 24,
+    "stamina": 1,
+    "max_stamina": 13,
+    "conditions": {
+      "prone": null,
+      "pinned": null,
+      "dazed": 1,
+      "down": null,
+      "wounded": null
+    },
+    "holding": null,
+    "range": {
+      "Zoya Mitchell": "clinch"
+    },
+    "pinned_by": "Zoya Mitchell",
+    "submission_progress": 3,
+    "low_hp_checked": true,
+    "knockdowns": 1
+  }
+}
