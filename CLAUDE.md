@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A dice-based brawl resolver for fiction. It lives inside an Obsidian vault (`../People`, `../Scenes`, `../Clubs` are sibling note folders). `resolve.py` is a single-file, stdlib-only CLI that resolves **one action at a time** between characters stored as JSON sheets in `fighters/`. It mutates the sheets' `current_status` in place and prints outcome JSON for a narrator to turn into prose. It never decides when a fight ends; it only raises flags.
 
-There are no dependencies, tests, linter or build step. The `uv` project (`pyproject.toml`, `.venv`) only pins Python (>=3.13, though the script itself needs 3.10+).
+`resolve.py` has no dependencies and must stay stdlib-only. `fight.py` is a Textual TUI on top of it (the only dependency, managed with `uv`). There are no tests, linter or build step.
 
 ## Commands
 
@@ -21,6 +21,14 @@ python resolve.py reset fighters/a.json fighters/b.json            # current_sta
 ```
 
 `--common PATH` (before the subcommand) overrides the action pool location. To experiment without changing sheets, use `act --dry-run --seed N`. A blocked action exits 1 with `{"error","reason"}` and leaves files untouched.
+
+Interactive loop (rolls initiative, cycles turns, stops on ctrl+c or when ≤1 fighter has HP):
+
+```bash
+uv run python fight.py fighters/*.json [--env wall,blinding] [--seed N] [--reset]
+```
+
+Use `--reset` when the sheets are from a finished fight; the app refuses to start with fewer than two living fighters. Act saves the sheets; Dry run runs `resolve()` on deep copies. `fight.py` has no test suite. To check it, drive `FightApp` with Textual's `App.run_test()` against copies of the sheets.
 
 Library use: `from resolve import load, save, why_not, resolve`.
 

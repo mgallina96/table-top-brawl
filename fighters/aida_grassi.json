@@ -122,20 +122,13 @@
   "current_status": {
     "hp": 0,
     "max_hp": 30,
-    "stamina": 0,
+    "stamina": 8,
     "max_stamina": 16,
     "conditions": {
-      "pinned": null,
-      "winded": 2
+      "prone": null,
+      "pinned": null
     },
-    "holding": {
-      "name": "hardback library book",
-      "tags": [
-        "light",
-        "swingable",
-        "throwable"
-      ]
-    },
+    "holding": null,
     "range": {
       "Julia Hartman": "clinch"
     },

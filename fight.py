@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+"""Interactive turn loop (Textual) on top of resolve.py.
+
+    uv run python fight.py fighters/a.json fighters/b.json [--env wall,blinding] [--seed N] [--reset]
+
+Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
+action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
+outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+c.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import random
+import sys
+
+from rich.text import Text
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, VerticalScroll
+from textual.widgets import Button, DataTable, Footer, Header, Input, OptionList, RichLog, Static
+from textual.widgets.option_list import Option
+
+import resolve as R
+
+SELF = "__self__"
+OBJECT_TAGS = "light, heavy, swingable, throwable, breakable, sharp"
+
+
+def alive(c: dict) -> bool:
+    return R.st(c)["hp"] > 0
+
+
+def is_self(a: dict) -> bool:
+    return a.get("target", "opponent") == "self"
+
+
+class FightApp(App):
+    CSS = """
+    #status { height: auto; max-height: 10; }
+    #panes { height: 1fr; }
+    #targets { width: 24; border: round $primary; }
+    #actions { width: 1fr; border: round $primary; }
+    #detailbox { width: 1fr; border: round $secondary; padding: 0 1; }
+    OptionList:focus { border: round $warning; }
+    #controls { height: 3; }
+    #env { width: 22; }
+    #object { width: 1fr; }
+    #selection { height: 1; padding: 0 1; background: $boost; }
+    Button { margin-right: 1; min-width: 14; }
+    #log { height: 6; border: round $secondary; }
+    """
+    BINDINGS = [
+        Binding("ctrl+c", "quit", "Quit", priority=True),
+        Binding("t", "focus_pane('targets')", "Targets"),
+        Binding("a", "focus_pane('actions')", "Actions"),
+        Binding("e", "focus_pane('env')", "Env/Object"),
+        Binding("x", "act", "Act"),
+        Binding("d", "dry_run", "Dry run"),
+        Binding("r", "cycle_range", "Range"),
+    ]
+
+    def __init__(self, chars: list[dict], env: str, seed: int | None):
+        super().__init__()
+        self.chars = chars
+        self.rng = random.Random(seed)
+        self.env_text = env
+        self.order: list[str] = []
+        self.turn = 0
+        self.over = False
+        self.target_name: str | None = None
+        self.action_id: str | None = None
+        self._building = False
+
+    # ------------------------------------------------------------------ layout
+    def compose(self) -> ComposeResult:
+        yield Header()
+        status = DataTable(id="status", cursor_type="none")
+        status.can_focus = False
+        yield status
+        with Horizontal(id="panes"):
+            yield OptionList(id="targets")
+            yield OptionList(id="actions")
+            with VerticalScroll(id="detailbox"):
+                yield Static(id="detail")
+        yield Static(id="selection")
+        with Horizontal(id="controls"):
+            yield Input(self.env_text, placeholder="scene tags: wall,blinding", id="env")
+            yield Input(placeholder=f"pick-up object, name: tags ({OBJECT_TAGS})", id="object")
+            yield Button("Act (x)", id="act", variant="success")
+            yield Button("Dry run (d)", id="dry", variant="primary")
+        log = RichLog(id="log", wrap=True, markup=False)
+        log.can_focus = False
+        yield log
+        yield Footer()
+
+    def on_mount(self) -> None:
+        self.title = "Brawl"
+        t = self.query_one("#status", DataTable)
+        t.add_columns("", "Name", "HP", "Stamina", "Conditions", "Holding", "Range to actor")
+        self.log_line("Rolling initiative...")
+        rows = []
+        for c in self.chars:
+            die = self.rng.randint(1, 10)
+            bonus = R.initiative_of(c)
+            rows.append((die + bonus, bonus, self.rng.random(), c["name"], die))
+        rows.sort(reverse=True)
+        self.order = [r[3] for r in rows]
+        for total, bonus, _, name, die in rows:
+            self.log_line(f"  {name}: d10={die} + {bonus} = {total}")
+        self.log_line("Order: " + " > ".join(self.order))
+        self.begin_turn()
+
+    # ------------------------------------------------------------------ helpers
+    def by_name(self, name: str) -> dict:
+        return next(c for c in self.chars if c["name"] == name)
+
+    @property
+    def actor(self) -> dict:
+        return self.by_name(self.order[self.turn])
+
+    @property
+    def env(self) -> set:
+        return set(filter(None, (s.strip() for s in self.query_one("#env", Input).value.split(","))))
+
+    def opponents(self) -> list[dict]:
+        return [c for c in self.chars if c is not self.actor]
+
+    def selected_target(self) -> dict | None:
+        if self.target_name in (None, SELF):
+            return None
+        return self.by_name(self.target_name)
+
+    def selected_action(self) -> dict | None:
+        if not self.action_id:
+            return None
+        return next((a for a in R.all_actions(self.actor) if a["id"] == self.action_id), None)
+
+    def log_line(self, text: str, style: str = "") -> None:
+        self.query_one("#log", RichLog).write(Text(text, style=style))
+
+    def parse_object(self) -> dict | None:
+        raw = self.query_one("#object", Input).value.strip()
+        if not raw:
+            return None
+        name, _, tags = raw.partition(":")
+        return {"name": name.strip(), "tags": [t.strip() for t in tags.split(",") if t.strip()]}
+
+    def check(self, a: dict, real: bool) -> str | None:
+        """Legality reason (None = ok) for action `a` against the current selection."""
+        obj = self.parse_object() if real else {"name": "object", "tags": []}
+        if a.get("picks_up") and real and not obj:
+            return "needs an object: fill the object field (e)"
+        t = None if is_self(a) else self.selected_target()
+        if not is_self(a) and t is None:
+            return "needs a defender: select a target"
+        return R.why_not(a, self.actor, t, self.env, obj)
+
+    # ------------------------------------------------------------------ turn flow
+    def begin_turn(self) -> None:
+        if len(self.alive_chars()) <= 1:
+            return self.finish()
+        while not alive(self.actor):
+            self.turn = (self.turn + 1) % len(self.order)
+        self.log_line(f"--- {self.actor['name']}'s turn ---", "bold")
+        opp = self.opponents()
+        names = [c["name"] for c in opp]
+        if self.target_name not in names:
+            living = [c["name"] for c in opp if alive(c)]
+            self.target_name = living[0] if living else None
+        self.rebuild_targets()
+        self.rebuild_actions()
+        self.refresh_status()
+        self.query_one("#actions", OptionList).focus()
+
+    def alive_chars(self) -> list[dict]:
+        return [c for c in self.chars if alive(c)]
+
+    def finish(self) -> None:
+        self.over = True
+        left = self.alive_chars()
+        msg = f"Fight over: {left[0]['name']} is the last one standing." if left else "Fight over: nobody is standing."
+        self.log_line(msg, "bold green")
+        self.notify(msg, timeout=10)
+        self.query_one("#act", Button).disabled = True
+        self.query_one("#dry", Button).disabled = True
+        self.refresh_status()
+
+    def refresh_status(self) -> None:
+        t = self.query_one("#status", DataTable)
+        t.clear()
+        actor = self.actor if not self.over else None
+        for name in self.order:
+            c = self.by_name(name)
+            b = R.band(c)
+            rng = "-" if c is actor or actor is None else R.get_range(actor, c)
+            mark = "▶" if c is actor else ""
+            cond = ", ".join(f"{k}({v})" if v else k for k, v in R.st(c)["conditions"].items())
+            style = "dim strike" if not alive(c) else ("bold" if c is actor else "")
+            t.add_row(mark, Text(c["name"], style=style), f"{b['hp']}/{b['max_hp']} {b['hp_band']}",
+                      f"{b['stamina']}/{b['max_stamina']} {b['stamina_band']}", cond or "-",
+                      b["holding"] or "-", rng)
+        self.update_selection()
+
+    def update_selection(self) -> None:
+        a = self.selected_action()
+        tgt = "self" if self.target_name == SELF else (self.target_name or "-")
+        self.query_one("#selection", Static).update(
+            f"Turn: {self.actor['name']}   Target: {tgt}   Action: {a['name'] if a else '-'}")
+
+    # ------------------------------------------------------------------ lists
+    def rebuild_targets(self) -> None:
+        ol = self.query_one("#targets", OptionList)
+        self._building = True
+        ol.clear_options()
+        opts = []
+        for c in self.opponents():
+            label = c["name"] + ("" if alive(c) else " (down)")
+            opts.append(Option(Text(label, style="" if alive(c) else "dim"), id=c["name"]))
+        opts.append(Option("self / no target", id=SELF))
+        ol.add_options(opts)
+        ol.border_title = "Target (t)"
+        if self.target_name:
+            ol.highlighted = ol.get_option_index(self.target_name)
+        self._building = False
+
+    def rebuild_actions(self) -> None:
+        ol = self.query_one("#actions", OptionList)
+        self._building = True
+        ol.clear_options()
+        opts = []
+        for a in R.all_actions(self.actor):
+            blocked = self.check(a, real=False)
+            tag = "" if not a.get("cost") else f" [{a['cost']}]"
+            label = Text(f"{a['name']}{tag}", style="dim" if blocked else "")
+            if a["source"] == "character":
+                label.append("  ★", style="yellow")
+            opts.append(Option(label, id=a["id"]))
+        ol.add_options(opts)
+        ol.border_title = "Action (a)  [cost]  ★ = personal  dim = blocked"
+        ids = [o.id for o in opts]
+        if self.action_id not in ids:
+            self.action_id = ids[0] if ids else None
+        if self.action_id:
+            ol.highlighted = ol.get_option_index(self.action_id)
+        self._building = False
+        self.update_detail()
+
+    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        if self._building or ev.option is None:
+            return
+        if ev.option_list.id == "targets":
+            self.target_name = ev.option.id
+            self.rebuild_actions()  # legality depends on the target
+        elif ev.option_list.id == "actions":
+            self.action_id = ev.option.id
+            self.update_detail()
+        self.update_selection()
+
+    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
+        # Enter: confirm and move on to the next pane
+        if ev.option_list.id == "targets":
+            self.query_one("#actions", OptionList).focus()
+        elif ev.option_list.id == "actions":
+            self.query_one("#act", Button).focus()
+
+    def on_input_changed(self, ev: Input.Changed) -> None:
+        if ev.input.id == "env" and self.is_mounted and not self.over:
+            self.rebuild_actions()
+
+    # ------------------------------------------------------------------ detail
+    def update_detail(self) -> None:
+        a = self.selected_action()
+        d = self.query_one("#detail", Static)
+        self.query_one("#detailbox").border_title = "Details"
+        if not a:
+            return d.update("")
+        actor, t = self.actor, self.selected_target()
+        out = Text()
+        out.append(f"{a['name']}  ({a['id']})\n", "bold")
+        out.append(f"{a['category']} · cost {a.get('cost', 0)} · {'personal' if a['source'] == 'character' else 'common'}\n")
+        if a.get("description"):
+            out.append(a["description"] + "\n", "italic")
+        out.append("\n")
+        reason = self.check(a, real=False)
+        out.append("Usable now\n" if not reason else f"Blocked: {reason}\n", "green" if not reason else "red")
+        out.append("\n")
+        if is_self(a):
+            out.append("Target: self\n")
+        else:
+            out.append("Range: " + " / ".join(a.get("range", R.RANGES)) + "\n")
+        if a.get("auto"):
+            out.append("Always succeeds\n")
+        elif a.get("attack"):
+            am = R.mods(actor)[0]
+            out.append(f"Attack: {a['attack']} {R.stat(actor, a['attack'])}"
+                       f" {a.get('to_hit', 0):+d} to-hit {am:+d} conditions\n")
+            if t:
+                out.append(f"Defense: {a['defense']} {R.stat(t, a['defense'])} {R.mods(t)[1]:+d} conditions\n")
+            else:
+                out.append(f"Defense: {a['defense']}\n")
+            out.append("Hit if attack d10 beats defense d10; crit by 5+\n")
+        if a.get("damage"):
+            ds = f" + (({a['damage_stat']}-4)//2 = {(actor['stats'][a['damage_stat']] - 4) // 2:+d})" if a.get("damage_stat") else ""
+            out.append(f"Damage: {a['damage']}{ds} (+2 on crit)\n")
+        if a.get("held_damage"):
+            held = R.st(actor).get("holding")
+            out.append(f"Damage from held object: {held['name'] if held else '(nothing held)'}\n")
+        def conds(items):
+            return ", ".join(i if isinstance(i, str) else f"{i['cond']} (margin>={i.get('min_margin', 0)})" for i in items)
+        for key, label in (("on_hit", "On hit"), ("on_crit", "On crit"), ("on_miss_self", "On miss, self"),
+                           ("self_conditions", "Self gains"), ("remove_self_conditions", "Self loses")):
+            if a.get(key):
+                out.append(f"{label}: {conds(a[key])}\n")
+        if a.get("set_range"):
+            out.append(f"Sets range: {a['set_range']}\n")
+        if a.get("stamina_gain"):
+            out.append(f"Recovers {a['stamina_gain']} + END//4 stamina\n")
+        if a.get("self_damage"):
+            out.append(f"Costs you {a['self_damage']} HP\n")
+        if a.get("submission"):
+            out.append("Submission hold: 2 hits lock it\n")
+        if a.get("picks_up"):
+            out.append("Needs an object (fill the object field, e)\n")
+        req = a.get("requires")
+        if req:
+            out.append("Requires: " + json.dumps(req) + "\n")
+        d.update(out)
+
+    # ------------------------------------------------------------------ actions
+    def action_focus_pane(self, wid: str) -> None:
+        self.query_one(f"#{wid}").focus()
+
+    def action_cycle_range(self) -> None:
+        t = self.selected_target()
+        if self.over or t is None:
+            return self.notify("Select an opponent as target first", severity="warning")
+        nxt = R.RANGES[(R.RANGES.index(R.get_range(self.actor, t)) + 1) % len(R.RANGES)]
+        R.set_range(self.actor, t, nxt)
+        R.save(self.actor)
+        R.save(t)
+        self.log_line(f"Range {self.actor['name']} / {t['name']} set to {nxt}")
+        self.rebuild_actions()
+        self.refresh_status()
+
+    def prepare(self, real: bool):
+        a = self.selected_action()
+        if self.over or not a:
+            return None
+        reason = self.check(a, real=True)
+        if reason:
+            self.notify(f"{a['name']}: {reason}", severity="error")
+            return None
+        return a
+
+    def do_action(self, dry: bool) -> None:
+        a = self.prepare(not dry)
+        if not a:
+            return
+        actor, target = self.actor, None if is_self(a) else self.selected_target()
+        obj = self.parse_object() if a.get("picks_up") else None
+        if dry:
+            actor, target = copy.deepcopy(actor), copy.deepcopy(target)
+        ev = R.resolve(actor, a, target, obj, self.rng)
+        tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
+        self.log_line(f"[{tag}] {ev['beat']}", "yellow" if dry else "bold cyan")
+        if ev["result"] != "auto":
+            self.log_line(f"   attack {ev['attack_roll']} vs defense {ev['defense_roll']} (margin {ev['margin']}), "
+                          f"damage {ev['damage']}")
+        if ev.get("nerve_check"):
+            n = ev["nerve_check"]
+            self.log_line(f"   nerve check: {n['roll']} vs {n['needed']} -> {'passed' if n['passed'] else 'FAILED'}")
+        for f in ev["flags"]:
+            self.log_line(f"   ! {f}", "red")
+        if dry:
+            return
+        R.save(actor)
+        if target:
+            R.save(target)
+        if a.get("picks_up"):
+            self.query_one("#object", Input).value = ""
+        self.refresh_status()
+        if len(self.alive_chars()) <= 1:
+            return self.finish()
+        self.turn = (self.turn + 1) % len(self.order)
+        self.begin_turn()
+
+    def action_act(self) -> None:
+        self.do_action(dry=False)
+
+    def action_dry_run(self) -> None:
+        self.do_action(dry=True)
+
+    def on_button_pressed(self, ev: Button.Pressed) -> None:
+        self.do_action(dry=ev.button.id == "dry")
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("files", nargs="+", help="character sheets (at least 2)")
+    p.add_argument("--env", default="", help="comma-separated scene tags, e.g. wall,blinding")
+    p.add_argument("--seed", type=int)
+    p.add_argument("--reset", action="store_true", help="reset every sheet to starting_status first")
+    p.add_argument("--common", help="path to common_actions.json")
+    args = p.parse_args()
+    if len(args.files) < 2:
+        p.error("need at least two characters")
+    if args.common:
+        R.COMMON_PATH = R.Path(args.common)
+    chars = [R.load(f) for f in args.files]
+    if len({c["name"] for c in chars}) != len(chars):
+        p.error("character names must be unique")
+    if args.reset:
+        for c in chars:
+            c["current_status"] = copy.deepcopy(c["starting_status"])
+            R.save(c)
+    if not any(alive(c) for c in chars) or sum(alive(c) for c in chars) < 2:
+        p.error("fewer than two characters have HP left (use --reset)")
+    FightApp(chars, args.env, args.seed).run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
