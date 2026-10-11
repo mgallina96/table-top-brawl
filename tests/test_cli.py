@@ -1,0 +1,205 @@
+"""resolve.py command line, driven through main(argv) against sheets in tmp_path."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+import resolve as R
+
+
+def run(capsys, *argv):
+    code = R.main([str(x) for x in argv])
+    return code, json.loads(capsys.readouterr().out)
+
+
+@pytest.fixture
+def files(make_char, tmp_path):
+    make_char("A", initiative=3)
+    make_char("B", initiative=1)
+    return tmp_path / "a.json", tmp_path / "b.json"
+
+
+def snapshot(*paths):
+    return [p.read_bytes() for p in paths]
+
+
+class TestAct:
+    def test_act_saves_both(self, capsys, files):
+        a, b = files
+        code, ev = run(capsys, "act", a, "close_in", b, "--seed", 1)
+        assert code == 0 and ev["result"] == "auto"
+        assert json.loads(a.read_text())["current_status"]["range"] == {"B": "striking"}
+        assert json.loads(b.read_text())["current_status"]["range"] == {"A": "striking"}
+        assert "_path" not in json.loads(a.read_text())
+
+    def test_blocked_exits_1_and_changes_nothing(self, capsys, files):
+        a, b = files
+        before = snapshot(a, b)
+        code, out = run(capsys, "act", a, "jab", b)
+        assert code == 1
+        assert out == {"error": "action not allowed", "reason": "wrong range (apart; needs striking/clinch)",
+                       "action": "jab"}
+        assert snapshot(a, b) == before
+
+    def test_dry_run_changes_nothing(self, capsys, files):
+        a, b = files
+        before = snapshot(a, b)
+        code, ev = run(capsys, "act", a, "close_in", b, "--dry-run")
+        assert code == 0 and ev["beat"]
+        assert snapshot(a, b) == before
+
+    def test_seed_is_reproducible(self, capsys, files):
+        a, b = files
+        run(capsys, "range", a, b, "striking")
+        _, e1 = run(capsys, "act", a, "jab", b, "--seed", 42, "--dry-run")
+        _, e2 = run(capsys, "act", a, "jab", b, "--seed", 42, "--dry-run")
+        assert e1 == e2
+
+    def test_force(self, capsys, files):
+        a, b = files
+        code, ev = run(capsys, "act", a, "jab", b, "--force", "--seed", 3)
+        assert code == 0
+        assert ev["flags"][-1] == "forced: wrong range (apart; needs striking/clinch)"
+
+    def test_self_action_without_defender(self, capsys, files):
+        a, b = files
+        before_b = b.read_bytes()
+        code, ev = run(capsys, "act", a, "guard")
+        assert code == 0 and ev["target"] is None
+        assert json.loads(a.read_text())["current_status"]["conditions"] == {"guarding": None}
+        assert b.read_bytes() == before_b
+
+    def test_self_action_with_defender_ignores_it(self, capsys, files):
+        a, b = files
+        code, ev = run(capsys, "act", a, "guard", b)
+        assert code == 0 and ev["target"] is None
+
+    def test_pick_up_object(self, capsys, files):
+        a, _ = files
+        obj = '{"name":"beer bottle","tags":["light","swingable","throwable","breakable"]}'
+        code, ev = run(capsys, "act", a, "pick_up", "--object", obj)
+        assert code == 0 and ev["object"] == "beer bottle"
+        held = json.loads(a.read_text())["current_status"]["holding"]
+        assert held == {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
+
+    def test_pick_up_without_object_blocked(self, capsys, files):
+        a, _ = files
+        code, out = run(capsys, "act", a, "pick_up")
+        assert code == 1 and out["reason"] == "needs --object"
+
+    def test_env(self, capsys, files):
+        a, b = files
+        run(capsys, "range", a, b, "striking")
+        assert run(capsys, "act", a, "press", b, "--dry-run")[0] == 1
+        assert run(capsys, "act", a, "press", b, "--env", "blinding,wall", "--dry-run")[0] == 0
+
+    def test_same_character(self, capsys, files):
+        a, _ = files
+        with pytest.raises(SystemExit, match="same character"):
+            R.main(["act", str(a), "jab", str(a)])
+
+    def test_unknown_action(self, capsys, files):
+        a, b = files
+        with pytest.raises(SystemExit, match="no action 'nope'"):
+            R.main(["act", str(a), "nope", str(b)])
+
+
+class TestOtherCommands:
+    def test_options(self, capsys, files):
+        a, b = files
+        code, out = run(capsys, "options", a, b)
+        assert code == 0 and out["actor"] == "A" and out["defender"] == "B"
+        usable = {u["id"] for u in out["usable"]}
+        assert {"close_in", "guard", "pick_up", "taunt"} <= usable
+        assert out["blocked"]["jab"].startswith("wrong range")
+        assert out["blocked"]["press"] == "scene has no 'wall' (pass --env)"
+        assert usable.isdisjoint(out["blocked"])
+        assert len(usable) + len(out["blocked"]) == len(R.common_actions())
+        assert out["state"]["hp_band"] == "fresh"
+
+    def test_options_env(self, capsys, files):
+        a, b = files
+        _, out = run(capsys, "options", a, b, "--env", "blinding")
+        assert "throw_dirt" in {u["id"] for u in out["usable"]}
+
+    def test_options_without_defender(self, capsys, files):
+        a, _ = files
+        _, out = run(capsys, "options", a)
+        assert out["defender"] is None
+        assert out["blocked"]["jab"] == "needs a defender"
+        assert "guard" in {u["id"] for u in out["usable"]}
+
+    @pytest.mark.parametrize("r", ["apart", "striking", "clinch"])
+    def test_range(self, capsys, files, r):
+        a, b = files
+        code, out = run(capsys, "range", a, b, r)
+        assert code == 0 and out == {"range": r, "between": ["A", "B"]}
+        assert json.loads(a.read_text())["current_status"]["range"]["B"] == r
+        assert json.loads(b.read_text())["current_status"]["range"]["A"] == r
+
+    def test_range_rejects_bad_value(self, capsys, files):
+        a, b = files
+        with pytest.raises(SystemExit):
+            R.main(["range", str(a), str(b), "far"])
+
+    def test_reset(self, capsys, files):
+        a, b = files
+        run(capsys, "range", a, b, "clinch")
+        run(capsys, "act", a, "guard")
+        code, _ = run(capsys, "reset", a, b)
+        assert code == 0
+        for p in (a, b):
+            d = json.loads(p.read_text())
+            assert d["current_status"] == d["starting_status"]
+
+    def test_initiative(self, capsys, files, make_char, tmp_path):
+        make_char("C", stats={"AGI": 9, "WIT": 9})  # no "initiative" field: (2*9+9)//3 = 9
+        c = tmp_path / "c.json"
+        a, b = files
+        code, out = run(capsys, "initiative", a, b, c, "--seed", 5)
+        assert code == 0
+        rows = out["rolls"]
+        assert [r["name"] for r in rows] == out["order"]
+        assert sorted(out["order"]) == ["A", "B", "C"]
+        assert {r["name"]: r["initiative"] for r in rows} == {"A": 3, "B": 1, "C": 9}
+        for r in rows:
+            assert 1 <= r["roll"] <= 10 and r["total"] == r["roll"] + r["initiative"]
+            assert "tiebreak" not in r
+        keys = [(r["total"], r["initiative"]) for r in rows]
+        assert keys == sorted(keys, reverse=True)
+        assert run(capsys, "initiative", a, b, c, "--seed", 5)[1] == out
+
+    def test_status(self, capsys, files):
+        a, b = files
+        code, out = run(capsys, "status", a, b)
+        assert code == 0 and set(out) == {"A", "B"}
+        assert out["A"]["hp_band"] == "fresh" and out["A"]["hp"] == 20
+
+    def test_common_override(self, capsys, files, tmp_path):
+        a, b = files
+        pool = tmp_path / "pool.json"
+        pool.write_text(json.dumps({"actions": [
+            {"id": "only", "name": "only", "category": "recovery", "target": "self", "cost": 0}]}))
+        _, out = run(capsys, "--common", pool, "options", a, b)
+        assert [u["id"] for u in out["usable"]] == ["only"] and out["blocked"] == {}
+
+    @pytest.mark.xfail(strict=True, reason="common_actions() caches the pool in _COMMON, so a --common "
+                                           "passed after the pool was loaded in the same process is ignored")
+    def test_common_override_after_cache(self, capsys, files, tmp_path):
+        a, b = files
+        R.common_actions()
+        pool = tmp_path / "pool.json"
+        pool.write_text(json.dumps({"actions": [{"id": "only", "name": "only", "category": "recovery"}]}))
+        _, out = run(capsys, "--common", pool, "options", a)
+        assert [u["id"] for u in out["usable"]] == ["only"]
+
+    def test_requires_subcommand(self):
+        with pytest.raises(SystemExit):
+            R.main([])
+
+    def test_load_error_message(self, tmp_path):
+        p = tmp_path / "bad.json"
+        p.write_text("{}")
+        with pytest.raises(SystemExit, match="missing 'name'"):
+            R.main(["status", str(p)])

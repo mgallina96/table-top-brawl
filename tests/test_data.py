@@ -1,0 +1,138 @@
+"""Invariants on the shipped data: the common action pool, the skill's copy of it, and the fighter sheets.
+
+The sheets are only read here, never saved.
+"""
+from __future__ import annotations
+
+import glob
+import json
+import random
+from pathlib import Path
+
+import pytest
+
+import resolve as R
+
+ROOT = Path(R.__file__).resolve().parent
+SHEETS = sorted(glob.glob(str(ROOT / "fighters" / "*.json")))
+SKILL_COPY = ROOT / ".claude" / "skills" / "brawl-character" / "references" / "common_actions.json"
+
+# every action field resolve.py interprets, plus prose
+KNOWN_FIELDS = {"id", "name", "description", "category", "target", "range", "cost", "attack", "defense", "to_hit",
+                "auto", "damage", "damage_stat", "on_hit", "on_crit", "on_miss_self", "self_conditions",
+                "remove_self_conditions", "set_range", "requires", "allow_prone", "allow_pinned", "picks_up",
+                "held_damage", "held_after", "submission", "stamina_gain", "heal", "self_damage"}
+KNOWN_REQUIRES = {"min_stat", "self_has", "self_not", "target_has", "target_not", "env_tag", "holding_tag",
+                  "not_holding", "not_clinched", "target_pinned_by_self"}
+STATUS_KEYS = {"hp", "max_hp", "stamina", "max_stamina", "conditions", "range", "holding", "pinned_by",
+               "submission_progress", "low_hp_checked"}
+
+
+def condition_refs(a: dict):
+    for key in ("on_crit", "on_miss_self", "self_conditions", "remove_self_conditions"):
+        yield from a.get(key, [])
+    for c in a.get("on_hit", []):
+        yield c if isinstance(c, str) else c["cond"]
+    req = a.get("requires", {})
+    for key in ("self_has", "self_not", "target_has", "target_not"):
+        yield from req.get(key, [])
+
+
+def check_action(a: dict):
+    assert set(a) - {"source"} <= KNOWN_FIELDS, f"{a['id']}: unknown fields {set(a) - KNOWN_FIELDS}"
+    assert set(a.get("requires", {})) <= KNOWN_REQUIRES, a["id"]
+    assert a["target"] in ("self", "opponent"), a["id"]
+    for c in condition_refs(a):
+        assert c in R.CONDITIONS, f"{a['id']}: unknown condition {c}"
+    for r in a.get("range", []):
+        assert r in R.RANGES, a["id"]
+    if a.get("set_range"):
+        assert a["set_range"] in R.RANGES
+    for key in ("attack", "defense"):
+        if key in a:
+            assert all(s in R.STATS for s in a[key].split("|")), a["id"]
+    if a.get("damage_stat"):
+        assert a["damage_stat"] in R.STATS
+    for s in a.get("requires", {}).get("min_stat", {}):
+        assert s in R.STATS
+    for key in ("damage", "heal"):
+        if a.get(key):
+            R.roll(a[key], random.Random(0))
+    if a["target"] == "opponent" and not a.get("auto"):
+        assert a.get("attack") and a.get("defense"), f"{a['id']}: rolled action without attack/defense"
+    assert isinstance(a.get("cost", 0), int) and a.get("cost", 0) >= 0
+
+
+# --------------------------------------------------------------------------- tables
+
+def test_beat_cond_covers_conditions():
+    assert set(R.BEAT_COND) == set(R.CONDITIONS)
+
+
+def test_stances_are_conditions():
+    assert set(R.STANCES) <= set(R.CONDITIONS)
+
+
+def test_condition_durations():
+    for name, (_, _, dur) in R.CONDITIONS.items():
+        assert dur is None or (isinstance(dur, int) and dur > 0), name
+
+
+# --------------------------------------------------------------------------- common pool
+
+def test_common_ids_unique():
+    ids = [a["id"] for a in R.common_actions()]
+    assert len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize("aid", [a["id"] for a in json.loads(R.COMMON_PATH.read_text())["actions"]])
+def test_common_action_schema(aid):
+    check_action(next(a for a in R.common_actions() if a["id"] == aid))
+
+
+def test_skill_copy_in_sync():
+    assert json.loads(SKILL_COPY.read_text()) == json.loads(R.COMMON_PATH.read_text())
+
+
+# --------------------------------------------------------------------------- fighter sheets
+
+@pytest.mark.skipif(not SHEETS, reason="no fighter sheets")
+@pytest.mark.parametrize("path", SHEETS, ids=[Path(p).stem for p in SHEETS])
+class TestSheets:
+    def test_loads(self, path):
+        c = R.load(path)
+        assert set(c["stats"]) == set(R.STATS)
+        assert all(isinstance(v, int) for v in c["stats"].values())
+        assert isinstance(R.initiative_of(c), int)
+
+    def test_status_shape(self, path):
+        c = R.load(path)
+        for key in ("starting_status", "current_status"):
+            s = c[key]
+            assert STATUS_KEYS <= set(s), f"{key} missing {STATUS_KEYS - set(s)}"
+            assert set(s["conditions"]) <= set(R.CONDITIONS)
+            assert set(s["range"].values()) <= set(R.RANGES)
+            assert 0 <= s["stamina"] <= s["max_stamina"]
+            assert s["hp"] <= s["max_hp"]
+
+    def test_starting_status_is_fresh(self, path):
+        s = R.load(path)["starting_status"]
+        assert s["hp"] == s["max_hp"] and s["conditions"] == {}
+
+    def test_own_actions(self, path):
+        c = R.load(path)
+        ids = [a["id"] for a in c["actions"]]
+        assert len(ids) == len(set(ids))
+        for a in c["actions"]:
+            check_action(a)
+
+    def test_why_not_never_crashes(self, path):
+        c = R.load(path)
+        other = json.loads(json.dumps(c))
+        other["name"] = "Dummy"
+        for r in R.RANGES:
+            R.set_range(c, other, r)
+            for a in R.all_actions(c):
+                t = None if a.get("target", "opponent") == "self" else other
+                res = R.why_not(a, c, t, {"wall", "blinding"}, {"name": "x", "tags": []})
+                assert res is None or isinstance(res, str)

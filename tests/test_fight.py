@@ -1,0 +1,615 @@
+"""fight.py: the Textual app driven headless with App.run_test(), and its main() entry point.
+
+Sheets live in tmp_path. The app's RNG is replaced with a ScriptedRNG before mount, so initiative and
+every roll are scripted.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+
+import pytest
+from textual.widgets import Button, DataTable, Input, OptionList, Static
+
+import fight as F
+import resolve as R
+from conftest import ScriptedRNG
+
+
+class RecordingApp(F.FightApp):
+    """FightApp that keeps what it logged and notified, so tests don't scrape widgets."""
+
+    def __init__(self, *args, **kw):
+        self.logged: list[str] = []
+        self.notes: list[tuple[str, str]] = []
+        super().__init__(*args, **kw)
+
+    def log_line(self, text, style=""):
+        self.logged.append(text)
+        super().log_line(text, style)
+
+    def notify(self, message, *, severity="information", **kw):
+        self.notes.append((message, severity))
+        super().notify(message, severity=severity, **kw)
+
+
+def drive(chars, test, *, init=(), env="", rng=None):
+    """Mount the app with `init` as the initiative d10s, then run `await test(app, pilot)`."""
+    app = RecordingApp(chars, env, None)
+    app.rng = ScriptedRNG(*init)
+
+    async def go():
+        async with app.run_test(size=(180, 60)) as pilot:
+            await pilot.pause()
+            if rng is not None:
+                app.rng = rng
+            await test(app, pilot)
+
+    asyncio.run(go())
+    return app
+
+
+async def choose(app, pilot, action=None, target=None):
+    if target is not None:
+        ol = app.query_one("#targets", OptionList)
+        ol.highlighted = ol.get_option_index(target)
+        await pilot.pause()
+    if action is not None:
+        ol = app.query_one("#actions", OptionList)
+        ol.highlighted = ol.get_option_index(action)
+        await pilot.pause()
+    assert target is None or app.target_name == target
+    assert action is None or app.action_id == action
+
+
+def on_disk(c):
+    return json.loads(open(c["_path"]).read())["current_status"]
+
+
+@pytest.fixture
+def duo(make_char):
+    # A has the higher initiative bonus; with equal d10s A goes first
+    return [make_char("A", initiative=5), make_char("B", initiative=1)]
+
+
+# =========================================================================== small helpers
+
+def test_standing(make_char):
+    assert F.standing(make_char("A"))
+    assert not F.standing(make_char("B", current={"hp": 0}))
+    assert not F.standing(make_char("C", current={"hp": -30}))
+
+
+def test_is_self():
+    assert F.is_self({"target": "self"})
+    assert not F.is_self({"target": "opponent"})
+    assert not F.is_self({})
+
+
+# =========================================================================== mount / initiative
+
+class TestMount:
+    def test_initiative_order(self, duo):
+        async def t(app, pilot):
+            assert app.order == ["B", "A"]  # B: 10+1=11, A: 1+5=6
+            assert app.actor["name"] == "B"
+            assert app.target_name == "A"
+            assert "Order: B > A" in app.logged
+            assert "  B: d10=10 + 1 = 11" in app.logged
+            assert "--- B's turn ---" in app.logged
+            assert app.query_one("#status", DataTable).row_count == 2
+            assert app.focused is app.query_one("#actions", OptionList)
+
+        drive(duo, t, init=(1, 10))
+
+    def test_initiative_tie_uses_bonus(self, duo):
+        async def t(app, pilot):
+            assert app.order == ["A", "B"]  # both total 6; A's bonus is higher
+
+        drive(duo, t, init=(1, 5))
+
+    def test_targets_list_has_opponents_and_self(self, duo):
+        async def t(app, pilot):
+            ol = app.query_one("#targets", OptionList)
+            ids = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
+            assert ids == ["B", F.SELF]
+
+        drive(duo, t, init=(5, 5))
+
+    def test_actions_usable_first(self, duo):
+        async def t(app, pilot):
+            ol = app.query_one("#actions", OptionList)
+            ids = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
+            assert sorted(ids) == sorted(a["id"] for a in R.all_actions(app.actor))
+            acts = {a["id"]: a for a in R.all_actions(app.actor)}
+            blocked = [app.check(acts[i], real=False) is not None for i in ids]
+            assert blocked == sorted(blocked)  # all usable (False) before all blocked (True)
+            assert app.action_id == ids[0]
+
+        drive(duo, t, init=(5, 5))
+
+    def test_starts_on_first_standing_fighter(self, make_char):
+        chars = [make_char("A", initiative=9, current={"hp": 0, "conditions": {"down": None}}),
+                 make_char("B", initiative=5), make_char("C", initiative=1)]
+
+        async def t(app, pilot):
+            assert app.order == ["A", "B", "C"]
+            assert app.actor["name"] == "B"
+            assert app.target_name == "C"  # standing opponents come first
+
+        drive(chars, t, init=(1, 1, 1))
+
+    def test_down_opponent_selected_when_no_one_else(self, make_char):
+        chars = [make_char("A", initiative=9), make_char("B", current={"hp": -3, "conditions": {"down": None}})]
+
+        async def t(app, pilot):
+            assert app.target_name == "B"
+            ol = app.query_one("#targets", OptionList)
+            assert str(ol.get_option_at_index(0).prompt) == "B (down)"
+
+        drive(chars, t, init=(1, 1))
+
+
+# =========================================================================== act / dry run
+
+class TestAct:
+    def test_act_saves_and_advances(self, duo):
+        async def t(app, pilot):
+            await choose(app, pilot, "close_in", "B")
+            app.action_act()
+            await pilot.pause()
+            assert on_disk(duo[0])["range"] == {"B": "striking"}
+            assert on_disk(duo[1])["range"] == {"A": "striking"}
+            assert on_disk(duo[0])["stamina"] == 9
+            assert app.actor["name"] == "B" and app.turn == 1
+            assert any(line.startswith("[ACT] A tries: close the distance on B") for line in app.logged)
+            assert "--- B's turn ---" in app.logged
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+
+    def test_turn_wraps(self, duo):
+        async def t(app, pilot):
+            for _ in range(2):
+                await choose(app, pilot, "guard")
+                app.action_act()
+                await pilot.pause()
+            assert app.turn == 0 and app.actor["name"] == "A"
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+
+    def test_rolled_action_logs_rolls(self, duo):
+        R.set_range(*duo, "striking")
+        for c in duo:
+            R.save(c)
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jab", "B")
+            app.action_act()
+            await pilot.pause()
+            assert "   attack 15 vs defense 10 (margin 5), damage 5" in app.logged
+            assert on_disk(duo[1])["hp"] == 15
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG(9, 5, 3))
+
+    def test_dry_run_changes_nothing(self, duo):
+        R.set_range(*duo, "striking")
+        for c in duo:
+            R.save(c)
+        before = [open(c["_path"], "rb").read() for c in duo]
+
+        async def t(app, pilot):
+            mem = json.dumps([R.st(c) for c in duo])
+            await choose(app, pilot, "jab", "B")
+            app.action_dry_run()
+            await pilot.pause()
+            assert json.dumps([R.st(c) for c in duo]) == mem
+            assert app.turn == 0 and app.actor["name"] == "A"
+            assert any(line.startswith("[DRY RUN") for line in app.logged)
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG(9, 5, 3))
+        assert [open(c["_path"], "rb").read() for c in duo] == before
+
+    def test_blocked_action_notifies_and_stays(self, duo):
+        before = [open(c["_path"], "rb").read() for c in duo]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jab", "B")
+            app.action_act()
+            await pilot.pause()
+            assert app.turn == 0
+            assert app.notes[-1] == ("jab: wrong range (apart; needs striking/clinch)", "error")
+            d = app.query_one("#detail", Static)
+            assert "Blocked: wrong range" in str(d.content)
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        assert [open(c["_path"], "rb").read() for c in duo] == before
+
+    def test_opponent_action_with_self_target_is_blocked(self, duo):
+        async def t(app, pilot):
+            await choose(app, pilot, "close_in", F.SELF)
+            assert app.check(app.selected_action(), real=False) == "needs a defender: select a target"
+            app.action_act()
+            await pilot.pause()
+            assert app.turn == 0
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+
+    def test_self_action_with_self_target(self, duo):
+        async def t(app, pilot):
+            await choose(app, pilot, "guard", F.SELF)
+            app.action_act()
+            await pilot.pause()
+            assert on_disk(duo[0])["conditions"] == {"guarding": None}
+            assert app.target_name == "A"  # SELF isn't an opponent of B, so B's turn re-picks a target
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+
+    def test_keys(self, duo):
+        async def t(app, pilot):
+            await choose(app, pilot, "guard")
+            app.query_one("#actions", OptionList).focus()
+            await pilot.press("d")
+            await pilot.pause()
+            assert app.turn == 0 and any(line.startswith("[DRY RUN") for line in app.logged)
+            await pilot.press("x")
+            await pilot.pause()
+            assert app.turn == 1
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+
+    def test_act_button(self, duo):
+        async def t(app, pilot):
+            await choose(app, pilot, "guard")
+            await pilot.click("#act")
+            await pilot.pause()
+            assert app.turn == 1
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+
+    def test_nerve_and_flags_logged(self, duo):
+        R.set_range(*duo, "striking")
+        R.st(duo[1])["hp"] = 7
+        for c in duo:
+            R.save(c)
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jab", "B")
+            app.action_act()
+            await pilot.pause()
+            assert "   nerve check: 6 vs 7 -> FAILED" in app.logged
+            assert "   ! B:wants_to_yield" in app.logged
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG(6, 5, 1, 1))
+
+
+# =========================================================================== objects, env, range
+
+class TestControls:
+    def test_pick_up_uses_and_clears_object_field(self, duo):
+        async def t(app, pilot):
+            app.query_one("#object", Input).value = "chair: heavy, swingable ,"
+            await pilot.pause()
+            await choose(app, pilot, "pick_up")
+            app.action_act()
+            await pilot.pause()
+            assert on_disk(duo[0])["holding"] == {"name": "chair", "tags": ["heavy", "swingable"]}
+            assert app.query_one("#object", Input).value == ""
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+
+    @pytest.mark.parametrize("dry", [False, True])
+    def test_pick_up_without_object_blocked(self, duo, dry):
+        async def t(app, pilot):
+            await choose(app, pilot, "pick_up")
+            app.do_action(dry=dry)
+            await pilot.pause()
+            assert app.notes[-1] == ("grab an object: needs an object: fill the object field (e)", "error")
+            assert app.turn == 0
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+
+    def test_parse_object(self, duo):
+        async def t(app, pilot):
+            obj = app.query_one("#object", Input)
+            assert app.parse_object() is None
+            obj.value = "  stool  "
+            assert app.parse_object() == {"name": "stool", "tags": []}
+            obj.value = "bottle: light,, throwable"
+            assert app.parse_object() == {"name": "bottle", "tags": ["light", "throwable"]}
+
+        drive(duo, t, init=(5, 5))
+
+    def test_env_input_rebuilds_actions(self, duo):
+        R.set_range(*duo, "striking")
+        for c in duo:
+            R.save(c)
+
+        async def t(app, pilot):
+            press = next(a for a in R.all_actions(app.actor) if a["id"] == "press")
+            assert app.check(press, real=False) == "scene has no 'wall' (pass --env)"
+            ol = app.query_one("#actions", OptionList)
+            idx = lambda: [ol.get_option_at_index(i).id for i in range(ol.option_count)].index("press")
+            before = idx()
+            app.query_one("#env", Input).value = " wall , blinding"
+            await pilot.pause()
+            assert app.env == {"wall", "blinding"}
+            assert app.check(press, real=False) is None
+            assert idx() < before  # moved up among the usable actions
+
+        drive(duo, t, init=(5, 5))
+
+    def test_env_from_command_line(self, duo):
+        async def t(app, pilot):
+            assert app.env == {"wall"}
+
+        app = RecordingApp(duo, "wall", None)
+        app.rng = ScriptedRNG(5, 5)
+
+        async def go():
+            async with app.run_test() as pilot:
+                await pilot.pause()
+                await t(app, pilot)
+
+        asyncio.run(go())
+
+    def test_cycle_range(self, duo):
+        async def t(app, pilot):
+            seen = []
+            for _ in range(3):
+                app.action_cycle_range()
+                await pilot.pause()
+                seen.append(on_disk(duo[1])["range"]["A"])
+                assert on_disk(duo[0])["range"]["B"] == seen[-1]
+            assert seen == ["striking", "clinch", "apart"]
+            assert "Range A / B set to striking" in app.logged
+            assert app.turn == 0
+
+        drive(duo, t, init=(5, 5))
+
+    def test_cycle_range_needs_target(self, duo):
+        async def t(app, pilot):
+            await choose(app, pilot, target=F.SELF)
+            app.action_cycle_range()
+            assert app.notes[-1] == ("Select an opponent as target first", "warning")
+
+        drive(duo, t, init=(5, 5))
+
+    def test_cycle_range_key(self, duo):
+        async def t(app, pilot):
+            app.query_one("#actions", OptionList).focus()
+            await pilot.press("r")
+            await pilot.pause()
+            assert R.get_range(duo[0], duo[1]) == "striking"
+
+        drive(duo, t, init=(5, 5))
+
+    def test_target_change_rebuilds_legality(self, make_char):
+        chars = [make_char("A", initiative=9), make_char("B"), make_char("C")]
+        R.set_range(chars[0], chars[2], "striking")
+        for c in chars:
+            R.save(c)
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jab", "B")
+            assert "Blocked" in str(app.query_one("#detail", Static).content)
+            await choose(app, pilot, target="C")
+            assert app.action_id == "jab"
+            assert "Usable now" in str(app.query_one("#detail", Static).content)
+            assert "Target: C" in str(app.query_one("#selection", Static).content)
+
+        drive(chars, t, init=(1, 1, 1))
+
+
+# =========================================================================== details pane
+
+class TestDetail:
+    def detail(self, app):
+        return str(app.query_one("#detail", Static).content)
+
+    def test_strike_detail(self, make_char):
+        chars = [make_char("A", initiative=9, stats={"STR": 8}), make_char("B")]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "haymaker")
+            d = self.detail(app)
+            assert "haymaker  (haymaker)" in d
+            assert "strike · cost 3 · common" in d
+            assert "Range: striking" in d
+            assert "Attack: STR 8 -2 to-hit +0 conditions" in d
+            assert "Defense: AGI 5 +0 conditions" in d
+            assert "Damage: 1d8 + ((STR-4)//2 = +2) (+2 on crit)" in d
+            assert "On hit: dazed (margin>=3)" in d
+            assert "On miss, self: off_balance" in d
+
+        drive(chars, t, init=(1, 1))
+
+    @pytest.mark.parametrize("aid,text", [("guard", "Target: self"), ("close_in", "Always succeeds"),
+                                          ("catch_breath", "Recovers 4 + END//4 stamina"),
+                                          ("headbutt", "Costs you 1 HP"), ("choke", "Submission hold"),
+                                          ("pick_up", "Needs an object"), ("tackle", "Sets range: clinch"),
+                                          ("get_up", "Self loses: prone"), ("guard", "Self gains: guarding"),
+                                          ("swing_object", "Damage from held object: (nothing held)"),
+                                          ("stomp", 'Requires: {"target_has": ["prone"]')])
+    def test_detail_lines(self, duo, aid, text):
+        async def t(app, pilot):
+            await choose(app, pilot, aid)
+            assert text in self.detail(app)
+
+        drive(duo, t, init=(5, 5))
+
+    def test_personal_action_marked(self, make_char):
+        sig = {"id": "sig", "name": "signature", "category": "strike", "target": "opponent", "range": ["apart"],
+               "cost": 1, "attack": "STR", "defense": "AGI", "description": "a very personal move"}
+        chars = [make_char("A", initiative=9, actions=[sig]), make_char("B")]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "sig")
+            d = self.detail(app)
+            assert "· personal" in d and "a very personal move" in d
+            ol = app.query_one("#actions", OptionList)
+            assert "★" in str(ol.get_option("sig").prompt)
+
+        drive(chars, t, init=(1, 1))
+
+
+# =========================================================================== skipping and ending
+
+class TestFlow:
+    def test_down_fighter_skipped(self, make_char):
+        chars = [make_char("A", initiative=9), make_char("C", initiative=5, current={"hp": 0, "conditions": {"down": None}}),
+                 make_char("B", initiative=1)]
+
+        async def t(app, pilot):
+            assert app.order == ["A", "C", "B"]
+            await choose(app, pilot, "guard")
+            app.action_act()
+            await pilot.pause()
+            assert app.actor["name"] == "B"
+            assert not app.over
+
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG())
+
+    def test_last_one_alive(self, make_char):
+        finisher = {"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
+                    "cost": 0, "auto": True, "damage": "1d6"}
+        chars = [make_char("A", initiative=9, actions=[finisher]),
+                 make_char("B", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}})]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "finisher", "B")
+            app.action_act()
+            await pilot.pause()
+            assert app.over
+            assert app.logged[-1] == "Fight over: A is the last one alive."
+            assert app.query_one("#act", Button).disabled and app.query_one("#dry", Button).disabled
+            assert on_disk(chars[1])["hp"] == -15
+            n = len(app.logged)
+            app.action_act()  # nothing happens once the fight is over
+            app.action_cycle_range()
+            await pilot.pause()
+            assert len(app.logged) == n
+
+        drive(chars, t, init=(1, 1), rng=ScriptedRNG(6))
+
+    def test_nobody_standing(self, make_char):
+        chars = [make_char("A", initiative=9, current={"hp": 1, "conditions": {"bleeding": 3}}),
+                 make_char("B", current={"hp": 0, "knockdowns": 1, "conditions": {"down": None, "wounded": None}})]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "wait")
+            app.action_act()
+            await pilot.pause()
+            assert app.over
+            assert app.logged[-1] == "Nobody is left standing (everyone alive is down). Fight stopped."
+            assert on_disk(chars[0])["hp"] == 0
+
+        drive(chars, t, init=(1, 1), rng=ScriptedRNG())
+
+    def test_everybody_dead_message(self, duo):
+        async def t(app, pilot):
+            for c in duo:
+                R.st(c)["hp"] = -20
+            app.finish()
+            await pilot.pause()
+            assert app.logged[-1] == "Fight over: everybody is dead."
+            assert app.notes[-1][0] == "Fight over: everybody is dead."
+
+        drive(duo, t, init=(5, 5))
+
+    def test_already_over_on_mount(self, make_char):
+        chars = [make_char("A", initiative=9), make_char("B", current={"hp": -30, "conditions": {"down": None}})]
+
+        async def t(app, pilot):
+            assert app.over
+            assert app.logged[-1] == "Fight over: A is the last one alive."
+
+        drive(chars, t, init=(1, 1))
+
+    def test_dead_fighters_shown(self, make_char):
+        chars = [make_char("A", initiative=9), make_char("B"),
+                 make_char("C", current={"hp": -30, "conditions": {"down": None}})]
+
+        async def t(app, pilot):
+            ol = app.query_one("#targets", OptionList)
+            labels = [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
+            assert labels == ["B", "C (dead)", "self / no target"]
+            assert app.query_one("#status", DataTable).row_count == 3
+
+        drive(chars, t, init=(1, 1, 1))
+
+
+# =========================================================================== main()
+
+class TestMain:
+    @pytest.fixture
+    def ran(self, monkeypatch):
+        apps = []
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        return apps
+
+    def argv(self, monkeypatch, *args):
+        monkeypatch.setattr(sys, "argv", ["fight.py", *map(str, args)])
+
+    def test_runs(self, monkeypatch, ran, duo):
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--env", "wall", "--seed", "3")
+        assert F.main() == 0
+        app = ran[0]
+        assert [c["name"] for c in app.chars] == ["A", "B"]
+        assert app.env_text == "wall"
+        assert app.rng.random() == __import__("random").Random(3).random()
+
+    def test_needs_two(self, monkeypatch, ran, duo, capsys):
+        self.argv(monkeypatch, duo[0]["_path"])
+        with pytest.raises(SystemExit) as e:
+            F.main()
+        assert e.value.code == 2 and "need at least two characters" in capsys.readouterr().err
+        assert ran == []
+
+    def test_unique_names(self, monkeypatch, ran, make_char, tmp_path, capsys):
+        make_char("A", file="a1.json")
+        make_char("A", file="a2.json")
+        self.argv(monkeypatch, tmp_path / "a1.json", tmp_path / "a2.json")
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "names must be unique" in capsys.readouterr().err
+
+    def test_finished_fight_refused(self, monkeypatch, ran, make_char, capsys):
+        a = make_char("A")
+        b = make_char("B", current={"hp": -30})
+        self.argv(monkeypatch, a["_path"], b["_path"])
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "the fight is already over" in capsys.readouterr().err
+
+    def test_nobody_standing_refused(self, monkeypatch, ran, make_char, capsys):
+        a = make_char("A", current={"hp": 0})
+        b = make_char("B", current={"hp": -1})
+        self.argv(monkeypatch, a["_path"], b["_path"])
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "nobody standing" in capsys.readouterr().err
+
+    def test_reset(self, monkeypatch, ran, make_char):
+        a = make_char("A")
+        b = make_char("B", current={"hp": -30, "conditions": {"down": None}, "range": {"A": "clinch"}})
+        self.argv(monkeypatch, a["_path"], b["_path"], "--reset")
+        assert F.main() == 0
+        d = json.loads(open(b["_path"]).read())
+        assert d["current_status"] == d["starting_status"]
+        assert R.st(ran[0].chars[1])["hp"] == 20
+
+    def test_common(self, monkeypatch, ran, duo, tmp_path):
+        pool = tmp_path / "pool.json"
+        pool.write_text(json.dumps({"actions": []}))
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--common", pool)
+        F.main()
+        assert R.COMMON_PATH == pool
+        assert R.all_actions(duo[0]) == []
+
+    def test_missing_key(self, monkeypatch, ran, duo, tmp_path):
+        bad = tmp_path / "bad.json"
+        bad.write_text("{}")
+        self.argv(monkeypatch, duo[0]["_path"], bad)
+        with pytest.raises(SystemExit, match="missing 'name'"):
+            F.main()

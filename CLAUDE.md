@@ -6,7 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A dice-based brawl resolver for fiction. It lives inside an Obsidian vault (`../People`, `../Scenes`, `../Clubs` are sibling note folders). `resolve.py` is a single-file, stdlib-only CLI that resolves **one action at a time** between characters stored as JSON sheets in `fighters/`. It mutates the sheets' `current_status` in place and prints outcome JSON for a narrator to turn into prose. It never decides when a fight ends; it only raises flags.
 
-`resolve.py` has no dependencies and must stay stdlib-only. `fight.py` is a Textual TUI on top of it (the only dependency, managed with `uv`). There are no tests, linter or build step.
+`resolve.py` has no dependencies and must stay stdlib-only. `fight.py` is a Textual TUI on top of it (the only runtime dependency, managed with `uv`). Tests are pytest (dev dependency) in `tests/`: `uv run pytest`. There is no linter or build step.
+
+Tests never touch `fighters/*.json` for writing: `conftest.py` builds synthetic sheets in `tmp_path` (`make_char`) and swaps the RNG for `ScriptedRNG`, whose queued `randint` values are consumed in the order resolve() draws them (attack d10, defense d10, damage dice, heal dice, nerve d10). `test_data.py` checks the real pool and sheets read-only (it fails on unknown action fields or conditions), and `test_simulation.py` plays random legal fights and asserts state invariants after every turn.
 
 ## Commands
 
@@ -28,7 +30,7 @@ Interactive loop (rolls initiative, cycles turns, stops on ctrl+c or when ≤1 f
 uv run python fight.py fighters/*.json [--env wall,blinding] [--seed N] [--reset]
 ```
 
-Use `--reset` when the sheets are from a finished fight; the app refuses to start with fewer than two living fighters. Act saves the sheets; Dry run runs `resolve()` on deep copies. `fight.py` has no test suite. To check it, drive `FightApp` with Textual's `App.run_test()` against copies of the sheets.
+Use `--reset` when the sheets are from a finished fight; the app refuses to start with fewer than two living fighters. Act saves the sheets; Dry run runs `resolve()` on deep copies. `tests/test_fight.py` drives `FightApp` headless with `App.run_test()` (wrapped in `asyncio.run`, no pytest-asyncio).
 
 Library use: `from resolve import load, save, why_not, resolve`.
 

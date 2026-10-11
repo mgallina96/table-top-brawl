@@ -26,3 +26,5 @@ Flags to act on: `<name>:down`, `<name>:dead`, `<name>:back_up`, `<name>:wants_t
 Down and dead: HP can go negative. At HP <= 0 a character is **down** (condition `down`, counts as prone, can't act, defense -10 so hits land easily) but can still be targeted. Each knockdown adds a permanent `wounded` stack (-1 attack and defense per stack, `knockdowns` in the status). Below -(max_hp/2) the character is **dead**: not targetable, can't act, can't be healed. Actions with `"heal": "1d4"` restore HP; the common `help` (requires `target_has: ["down"]`) uses it, and a downed character healed above 0 gets back up but keeps the wounds.
 
 Import use: `from resolve import load, save, why_not, resolve` to drive it from your own loop.
+
+Tests: `uv run pytest` (pytest is a dev dependency; `resolve.py` itself stays stdlib only).

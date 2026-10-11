@@ -1,0 +1,100 @@
+"""Shared fixtures: synthetic sheets in tmp_path, a scripted RNG, and a clean action-pool cache."""
+from __future__ import annotations
+
+import copy
+import json
+from collections import deque
+
+import pytest
+
+import resolve as R
+
+REAL_COMMON = R.COMMON_PATH
+
+BASE_STATS = {"STR": 5, "AGI": 5, "END": 5, "TEC": 5, "WIT": 5, "NRV": 5}
+
+
+def status(hp=20, stamina=10, **kw) -> dict:
+    s = {"hp": hp, "max_hp": 20, "stamina": stamina, "max_stamina": 10, "conditions": {},
+         "range": {}, "holding": None, "pinned_by": None, "submission_progress": 0,
+         "low_hp_checked": False, "knockdowns": 0}
+    s.update(kw)
+    return s
+
+
+def sheet(name: str, stats: dict | None = None, actions: list | None = None, **extra) -> dict:
+    st = status()
+    return {"name": name, "stats": {**BASE_STATS, **(stats or {})}, "actions": actions or [],
+            "starting_status": copy.deepcopy(st), "current_status": copy.deepcopy(st), **extra}
+
+
+class ScriptedRNG:
+    """Stands in for random.Random. randint() pops scripted values and checks them against the bounds,
+    so a test fails loudly if resolve() draws in a different order than the test expects."""
+
+    def __init__(self, *values, random_values=()):
+        self.values = deque(values)
+        self.random_values = deque(random_values)
+        self.calls: list[tuple[int, int]] = []
+
+    def randint(self, a, b):
+        self.calls.append((a, b))
+        if not self.values:
+            raise AssertionError(f"ScriptedRNG ran out of values (randint({a}, {b}))")
+        v = self.values.popleft()
+        if not a <= v <= b:
+            raise AssertionError(f"scripted value {v} outside randint({a}, {b})")
+        return v
+
+    def random(self):
+        return self.random_values.popleft() if self.random_values else 0.5
+
+    def exhausted(self) -> bool:
+        return not self.values
+
+
+@pytest.fixture(autouse=True)
+def _clean_globals(monkeypatch):
+    """main(['--common', ...]) and fight.main rebind COMMON_PATH; the pool is cached in _COMMON."""
+    monkeypatch.setattr(R, "COMMON_PATH", REAL_COMMON)
+    monkeypatch.setattr(R, "_COMMON", None)
+    yield
+
+
+@pytest.fixture
+def make_char(tmp_path):
+    """Write a sheet to tmp_path and return it loaded (so save() has a _path)."""
+
+    def make(name="A", stats=None, actions=None, current=None, file=None, **extra):
+        data = sheet(name, stats, actions, **extra)
+        if current:
+            data["current_status"].update(copy.deepcopy(current))
+        path = tmp_path / (file or f"{name.lower().replace(' ', '_')}.json")
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return R.load(str(path))
+
+    return make
+
+
+@pytest.fixture
+def pair(make_char):
+    """Two fresh fighters at striking range."""
+    a, b = make_char("A"), make_char("B")
+    R.set_range(a, b, "striking")
+    R.save(a)
+    R.save(b)
+    return a, b
+
+
+def common(aid: str) -> dict:
+    """A private copy of a common action (all_actions hands out the cached dicts by reference)."""
+    return copy.deepcopy(next(a for a in R.common_actions() if a["id"] == aid))
+
+
+def action(**kw) -> dict:
+    """A minimal opponent-targeting strike, overridable field by field."""
+    base = {"id": "test_hit", "name": "test hit", "category": "strike", "target": "opponent",
+            "range": ["striking", "clinch"], "cost": 0, "attack": "STR", "defense": "AGI",
+            "source": "common"}
+    base.update(kw)
+    return base
