@@ -99,9 +99,9 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -23,
+    "hp": -32,
     "max_hp": 24,
-    "stamina": 8,
+    "stamina": 5,
     "max_stamina": 13,
     "conditions": {
       "dazed": 2,
@@ -113,6 +113,6 @@
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false
+    "low_hp_checked": true
   }
 }

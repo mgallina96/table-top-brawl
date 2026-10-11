@@ -325,6 +325,8 @@ class FightApp(App):
                            ("self_conditions", "Self gains"), ("remove_self_conditions", "Self loses")):
             if a.get(key):
                 out.append(f"{label}: {conds(a[key])}\n")
+        if a.get("disarm"):
+            out.append("Makes the defender drop what they hold\n")
         if a.get("set_range"):
             out.append(f"Sets range: {a['set_range']}\n")
         if a.get("stamina_gain"):

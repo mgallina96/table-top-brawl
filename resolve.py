@@ -258,6 +258,8 @@ def why_not(a: dict, actor: dict, target: dict | None, env: set, obj: dict | Non
             return f"defender is {c}"
     if req.get("target_pinned_by_self") and st(target).get("pinned_by") != actor["name"]:
         return "defender is not pinned by actor"
+    if req.get("target_holding") and not st(target).get("holding"):
+        return "defender is not holding anything"
     return None
 
 
@@ -407,6 +409,9 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
         if c == "pinned":
             st(target)["pinned_by"] = actor["name"]
         ev["target_conditions"].append(c)
+    if a.get("disarm") and st(target).get("holding"):
+        flags.append(f"{target['name']} is disarmed of {st(target)['holding']['name']}")
+        st(target)["holding"] = None
     for c in a.get("self_conditions", []):
         apply(actor, c, flags)
         ev["actor_conditions"].append(c)

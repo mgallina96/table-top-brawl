@@ -38,10 +38,10 @@ OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp")
 ENV_TAGS = ("wall", "blinding")
 ACTION_KEYS = {"id", "name", "description", "category", "target", "range", "cost", "attack", "defense",
                "to_hit", "auto", "damage", "damage_stat", "on_hit", "on_crit", "on_miss_self", "set_range",
-               "self_conditions", "remove_self_conditions", "self_damage", "stamina_gain", "heal", "requires",
+               "self_conditions", "remove_self_conditions", "self_damage", "stamina_gain", "heal", "disarm", "requires",
                "allow_prone", "allow_pinned", "submission", "picks_up", "held_damage", "held_after"}
 REQ_KEYS = {"min_stat", "self_has", "self_not", "target_has", "target_not", "target_pinned_by_self", "env_tag",
-            "holding_tag", "not_holding", "not_clinched"}
+            "holding_tag", "not_holding", "not_clinched", "target_holding"}
 DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
 MAX_OWN_ACTIONS = 5
 
@@ -90,6 +90,10 @@ def check_action(a: dict, errors: list, warnings: list):
         errors.append(f"{p}: damage must look like 1d6")
     if a.get("damage_stat") and a["damage_stat"] not in STATS:
         errors.append(f"{p}: damage_stat must be a stat")
+    if a.get("disarm") and tgt != "opponent":
+        errors.append(f"{p}: disarm needs target 'opponent'")
+    if a.get("disarm") and not a.get("requires", {}).get("target_holding"):
+        warnings.append(f"{p}: disarm should require target_holding (common 'disarm' needs TEC 5)")
     if a.get("heal"):
         if not DICE.match(str(a["heal"])):
             errors.append(f"{p}: heal must look like 1d4")

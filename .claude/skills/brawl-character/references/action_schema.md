@@ -23,6 +23,7 @@
 | remove_self_conditions | list | removed from the attacker on success |
 | self_damage | int | attacker loses HP (never below 1) |
 | heal | "NdS" | restores HP to the targeted character on success (opponent actions only; can target an ally). Capped at max_hp. A downed target pushed above 0 HP gets up (flag `<name>:back_up`) but keeps `wounded`. Dead targets are never healed. Keep it small (1d4 like the common `help`) and give it a cost |
+| disarm | bool | on a hit the defender drops what they hold. Pair with `requires.target_holding`. Falling prone also makes them drop it |
 | stamina_gain | int | self actions; + END // 4; adds off_balance if an opponent is in reach |
 | requires | object | see below |
 | allow_prone / allow_pinned | bool | usable while on the ground / pinned |
@@ -33,7 +34,7 @@
 
 Characters that are **down** (HP ≤ 0) can still be targeted, so an action can aim at them: `requires.target_has: ["down"]` (heals, first aid, finishers, checking a pulse) or `target_not: ["down"]` (moves that need a standing foe). Dead characters are never valid targets.
 
-`requires` keys: `min_stat` (e.g. `{"TEC": 5}`), `self_has`, `self_not`, `target_has`, `target_not` (condition lists), `target_pinned_by_self` (bool), `env_tag` (scene tag passed with `--env`; standard: `wall`, `blinding`), `holding_tag` (light, heavy, swingable, throwable, breakable, sharp), `not_holding`, `not_clinched`.
+`requires` keys: `min_stat` (e.g. `{"TEC": 5}`), `self_has`, `self_not`, `target_has`, `target_not` (condition lists), `target_pinned_by_self` (bool), `env_tag` (scene tag passed with `--env`; standard: `wall`, `blinding`), `holding_tag` (light, heavy, swingable, throwable, breakable, sharp), `not_holding`, `not_clinched`, `target_holding` (defender must be holding something).
 
 ## Conditions (fixed vocabulary)
 Actions may inflict (`on_hit`, `on_crit`, `on_miss_self`, `self_conditions`) only the conditions in the first table. `down` and `wounded` are set by the engine from HP; use them only in `requires` (`target_has`, `target_not`, `self_has`, `self_not`).

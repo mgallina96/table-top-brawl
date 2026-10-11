@@ -510,6 +510,54 @@
             ]
         },
         {
+            "id": "disarm",
+            "name": "disarm",
+            "description": "twists, strips or knocks the held object out of their hand",
+            "category": "grapple",
+            "target": "opponent",
+            "range": [
+                "striking",
+                "clinch"
+            ],
+            "cost": 2,
+            "attack": "TEC",
+            "defense": "AGI|TEC",
+            "disarm": true,
+            "to_hit": 1,
+            "requires": {
+                "min_stat": {
+                    "TEC": 5
+                },
+                "target_holding": true
+            }
+        },
+        {
+            "id": "trip",
+            "name": "trip",
+            "description": "hooks a leg or sweeps their footing; whatever they hold is dropped as they fall",
+            "category": "movement",
+            "target": "opponent",
+            "range": [
+                "striking",
+                "clinch"
+            ],
+            "cost": 2,
+            "attack": "AGI",
+            "defense": "AGI",
+            "to_hit": -2,
+            "on_hit": [
+                "prone"
+            ],
+            "on_miss_self": [
+                "off_balance"
+            ],
+            "requires": {
+                "target_not": [
+                    "prone"
+                ]
+            }
+        },
+        {
             "id": "slap",
             "name": "slap",
             "category": "strike",
@@ -726,6 +774,43 @@
                 "target_has": [
                     "down"
                 ]
+            }
+        },
+        {
+            "id": "bark_rub",
+            "name": "rub face against a tree",
+            "category": "dirty",
+            "target": "opponent",
+            "range": [
+                "clinch"
+            ],
+            "cost": 2,
+            "attack": "WIT",
+            "defense": "AGI",
+            "damage": "1d4",
+            "damage_stat": "STR",
+            "requires": {
+                "env_tag": "tree"
+            }
+        },
+        {
+            "id": "stab",
+            "name": "stab with held object",
+            "category": "improvised",
+            "target": "opponent",
+            "range": [
+                "striking",
+                "clinch"
+            ],
+            "cost": 2,
+            "attack": "STR|AGI",
+            "defense": "AGI",
+            "damage": "4d4",
+            "to_hit": 2,
+            "damage_stat": "AGI",
+            "held_damage": true,
+            "requires": {
+                "holding_tag": "sharp"
             }
         }
     ]
