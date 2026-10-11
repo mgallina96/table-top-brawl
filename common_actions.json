@@ -758,6 +758,25 @@
             }
         },
         {
+            "id": "shoot",
+            "name": "shoot",
+            "description": "takes aim with the held ranged weapon and fires; ammunition is not tracked, and how well it works up close depends on the weapon",
+            "category": "improvised",
+            "target": "opponent",
+            "range": [
+                "apart",
+                "striking",
+                "clinch"
+            ],
+            "cost": 1,
+            "attack": "TEC",
+            "defense": "AGI",
+            "held_damage": true,
+            "requires": {
+                "holding_tag": "ranged"
+            }
+        },
+        {
             "id": "help",
             "name": "help them up",
             "description": "gets a knocked-down fighter breathing and talking again; they come back weakened",

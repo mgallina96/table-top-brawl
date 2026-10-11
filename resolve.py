@@ -134,6 +134,9 @@ def check_object(o: dict) -> str | None:
         return "damage must look like 1d8"
     if o.get("damage_stat") and any(p not in STATS for p in o["damage_stat"].split("|")):
         return "damage_stat must be a stat or 'A|B'"
+    for k, v in o.get("range_mod", {}).items():
+        if k not in RANGES or not isinstance(v, int) or not -10 <= v <= 3:
+            return f"range_mod must map {'/'.join(RANGES)} to a to-hit modifier -10..3"
     return None
 
 
@@ -473,6 +476,10 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
         hit, crit, margin = True, False, None
     else:
         atk = rng.randint(1, 10) + stat(actor, a["attack"]) + a.get("to_hit", 0) + mods(actor)[0]
+        wep = sa.get("holding")
+        if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
+            ev["range_mod"] = wep.get("range_mod", {}).get(get_range(actor, target), 0)  # a bow is poor in a clinch
+            atk += ev["range_mod"]
         dfn = rng.randint(1, 10) + stat(target, a["defense"]) + mods(target)[1]
         if has(target, "cornered") and "AGI" in a["defense"].split("|"):
             dfn -= 2
@@ -507,7 +514,7 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
     if a.get("held_damage") and held:
         dice = held_dice(held, thrown=a.get("held_after") == "drop")
         dmg_stat = held.get("damage_stat") or a.get("damage_stat")
-        if is_heavy(held) and margin is not None and margin >= 3:
+        if is_heavy(held) and "ranged" not in held.get("tags", []) and margin is not None and margin >= 3:
             extra.append("dazed")
         if "sharp" in held.get("tags", []):
             extra.append("bleeding")

@@ -523,6 +523,7 @@
             "attack": "TEC",
             "defense": "AGI|TEC",
             "disarm": true,
+            "to_hit": 1,
             "requires": {
                 "min_stat": {
                     "TEC": 5
@@ -543,7 +544,7 @@
             "cost": 2,
             "attack": "AGI",
             "defense": "AGI",
-            "to_hit": -1,
+            "to_hit": -2,
             "on_hit": [
                 "prone"
             ],
@@ -757,6 +758,25 @@
             }
         },
         {
+            "id": "shoot",
+            "name": "shoot",
+            "description": "takes aim with the held ranged weapon and fires; ammunition is not tracked, and how well it works up close depends on the weapon",
+            "category": "improvised",
+            "target": "opponent",
+            "range": [
+                "apart",
+                "striking",
+                "clinch"
+            ],
+            "cost": 1,
+            "attack": "TEC",
+            "defense": "AGI",
+            "held_damage": true,
+            "requires": {
+                "holding_tag": "ranged"
+            }
+        },
+        {
             "id": "help",
             "name": "help them up",
             "description": "gets a knocked-down fighter breathing and talking again; they come back weakened",
@@ -804,9 +824,9 @@
             "cost": 2,
             "attack": "STR|AGI",
             "defense": "AGI",
-            "damage": "4d3",
+            "damage": "2d4",
             "to_hit": 2,
-            "damage_stat": "STR|AGI",
+            "damage_stat": "AGI",
             "held_damage": true,
             "requires": {
                 "holding_tag": "sharp"

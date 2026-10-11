@@ -26,8 +26,8 @@ from textual.widgets.option_list import Option
 import resolve as R
 
 SELF = "__self__"
-OBJECT_TAGS = "light, heavy, swingable, throwable, breakable, sharp"
-OBJECT_HELP = f"name: tags ({OBJECT_TAGS}), STR>=5, TEC>=4, dmg=1d8, stat=STR|TEC"
+OBJECT_TAGS = "light, heavy, swingable, throwable, breakable, sharp, ranged"
+OBJECT_HELP = f"name: tags ({OBJECT_TAGS}), STR>=5, TEC>=4, dmg=1d8, stat=STR|TEC, clinch-5"
 
 
 def obj_label(o: dict) -> str:
@@ -36,6 +36,8 @@ def obj_label(o: dict) -> str:
         bits.append(" ".join(f"{k}{v}" for k, v in o["requires"].items()))
     if o.get("damage"):
         bits.append(o["damage"])
+    if o.get("range_mod"):
+        bits.append(" ".join(f"{k}{v:+d}" for k, v in o["range_mod"].items()))
     return " ".join(bits)
 
 
@@ -196,6 +198,8 @@ class FightApp(App):
                 obj["damage"] = low[4:]
             elif low.startswith("stat="):
                 obj["damage_stat"] = tok.split("=", 1)[1].strip().upper()
+            elif m := re.fullmatch(r"(apart|striking|clinch)([+-]\d+)", low):
+                obj.setdefault("range_mod", {})[m[1]] = int(m[2])
             elif m := re.fullmatch(r"([a-z]{3})>=?(\d+)", low):
                 obj.setdefault("requires", {})[m[1].upper()] = int(m[2])
             else:
@@ -405,6 +409,9 @@ class FightApp(App):
                 thrown = a.get("held_after") == "drop"
                 ds = held.get("damage_stat") or a.get("damage_stat")
                 bonus = f" + (({ds}-4)//2 = {(R.stat(actor, ds) - 4) // 2:+d})" if ds else ""
+                if "ranged" in held.get("tags", []) and t:
+                    rm = held.get("range_mod", {}).get(R.get_range(actor, t), 0)
+                    out.append(f"Weapon at this distance ({R.get_range(actor, t)}): {rm:+d} to hit\n")
                 out.append(f"Damage from held {held['name']}: {R.held_dice(held, thrown)}{bonus}"
                            f"{' (thrown)' if thrown else ''}\n")
             else:

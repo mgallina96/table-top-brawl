@@ -34,7 +34,7 @@ CONDITIONS = ("dazed", "winded", "off_balance", "blinded", "rattled", "cornered"
 # down / wounded are states the engine applies from HP; actions may require or forbid them
 # (target_has, target_not, self_has, self_not) but never inflict them.
 REQ_CONDITIONS = CONDITIONS + ("down", "wounded")
-OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp")
+OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")
 ENV_TAGS = ("wall", "blinding")
 ACTION_KEYS = {"id", "name", "description", "category", "target", "range", "cost", "attack", "defense",
                "to_hit", "auto", "damage", "damage_stat", "on_hit", "on_crit", "on_miss_self", "set_range",
@@ -213,7 +213,12 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         bad = set(holding.get("tags", [])) - set(OBJECT_TAGS)
         if bad or not holding.get("name"):
             errors.append(f"starting_holding needs a name and tags from {OBJECT_TAGS}")
-        for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat"}:
+        if "ranged" in holding.get("tags", []) and not holding.get("damage"):
+            warnings.append("starting_holding is ranged but has no damage; set one (e.g. 1d8)")
+        for k, v in holding.get("range_mod", {}).items():
+            if k not in RANGES or not isinstance(v, int) or not -10 <= v <= 3:
+                errors.append("starting_holding.range_mod must map apart/striking/clinch to -10..3")
+        for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat", "range_mod"}:
             errors.append(f"starting_holding: unknown field '{k}'")
         for k, v in holding.get("requires", {}).items():
             if k not in STATS or not isinstance(v, int) or not 1 <= v <= 10:

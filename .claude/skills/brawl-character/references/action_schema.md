@@ -40,8 +40,9 @@ Characters that are **down** (HP ≤ 0) can still be targeted, so an action can 
 An object is `{"name", "tags", ...}` with optional fields:
 - `requires`: `{"STR": 5, "TEC": 4}`: stats needed to pick it up. Every entry must be met (hard gate, any stat).
 - `damage`: `"1d10"`: its own swung damage dice. Thrown is one die step lower. If omitted, damage comes from the highest `requires` value (≤1 → 1d4, ≤3 → 1d6, ≤5 → 1d8, more → 1d10; thrown 1d4 / 1d6 / 1d8), and if there is no `requires` from the tags (`heavy` 1d10 swung / 1d8 thrown, otherwise 1d6).
+- `range_mod`: see `ranged` below.
 - `damage_stat`: stat that adds (stat − 4) // 2 to the damage, or `"STR|TEC"` for the better of two. Defaults to the action's (STR).
-- tags: light, heavy, swingable, throwable, breakable, sharp. `heavy` or `requires.STR` ≥ 5 → dazed on margin ≥ 3 when swung; `sharp` → bleeding. A light object that needs skill is a `requires` on TEC plus an explicit `damage` (katana: `{"TEC": 6}`, `1d10`, `damage_stat` `TEC`; greatsword: `{"STR": 7, "TEC": 5}`, `1d12`, `STR|TEC`).
+- tags: light, heavy, swingable, throwable, breakable, sharp, ranged. A `ranged` object (bow, pistol, sling) is used with the common `shoot` action (TEC vs AGI, cost 1, any range); ammunition is not tracked. `range_mod` is a to-hit modifier per distance for the weapon, `{"striking": -2, "clinch": -5}`: a pistol needs none (works in a clinch), a bow or rifle should be bad up close (clinch −4 to −6), a sniper rifle could add `"apart": 1`. Always give it an explicit `damage`; it can't be swung or thrown unless it also has `swingable`/`throwable`, and it never dazes. `damage_stat` is empty by default for shooting, so a gun's damage doesn't depend on STR. `heavy` or `requires.STR` ≥ 5 → dazed on margin ≥ 3 when swung; `sharp` → bleeding. A light object that needs skill is a `requires` on TEC plus an explicit `damage` (katana: `{"TEC": 6}`, `1d10`, `damage_stat` `TEC`; greatsword: `{"STR": 7, "TEC": 5}`, `1d12`, `STR|TEC`).
 Use these on `starting_holding`. Dropped objects keep all their fields.
 
 ## Conditions (fixed vocabulary)
