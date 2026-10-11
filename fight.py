@@ -13,6 +13,7 @@ import argparse
 import copy
 import json
 import random
+import re
 import sys
 
 from rich.text import Text
@@ -26,6 +27,16 @@ import resolve as R
 
 SELF = "__self__"
 OBJECT_TAGS = "light, heavy, swingable, throwable, breakable, sharp"
+OBJECT_HELP = f"name: tags ({OBJECT_TAGS}), STR>=5, TEC>=4, dmg=1d8, stat=STR|TEC"
+
+
+def obj_label(o: dict) -> str:
+    bits = [o["name"], f"[{', '.join(o.get('tags', []))}]"]
+    if o.get("requires"):
+        bits.append(" ".join(f"{k}{v}" for k, v in o["requires"].items()))
+    if o.get("damage"):
+        bits.append(o["damage"])
+    return " ".join(bits)
 
 
 def standing(c: dict) -> bool:
@@ -75,6 +86,7 @@ class FightApp(App):
         self.target_name: str | None = None
         self.action_id: str | None = None
         self._building = False
+        self.obj_error: str | None = None
 
     # ------------------------------------------------------------------ layout
     def compose(self) -> ComposeResult:
@@ -91,7 +103,7 @@ class FightApp(App):
         yield Static(id="selection")
         with Horizontal(id="controls"):
             yield Input(self.env_text, placeholder="scene tags: wall,blinding", id="env")
-            yield Input(placeholder=f"new object, name: tags ({OBJECT_TAGS})", id="object")
+            yield Input(placeholder=f"new object, {OBJECT_HELP}", id="object")
             yield Button("Act (x)", id="act", variant="success")
             yield Button("Dry run (d)", id="dry", variant="primary")
         log = RichLog(id="log", wrap=True, markup=False)
@@ -164,7 +176,8 @@ class FightApp(App):
         self._building = True
         ol.clear_options()
         ol.add_options([Option("new object (field e)", id="new")]
-                       + [Option(f"{o['name']} [{', '.join(o['tags'])}]", id=f"p{i}") for i, o in enumerate(R.POOL)])
+                       + [Option(Text(obj_label(o), style="dim" if R.obj_unmet(self.actor, o) else ""), id=f"p{i}")
+                          for i, o in enumerate(R.POOL)])
         ol.border_title = "On the ground (o)"
         ol.highlighted = min(keep, len(R.POOL)) if keep else (1 if R.POOL else 0)
         ol.display = bool(a and a.get("picks_up"))
@@ -175,12 +188,27 @@ class FightApp(App):
         raw = self.query_one("#object", Input).value.strip()
         if not raw:
             return None
-        name, _, tags = raw.partition(":")
-        return {"name": name.strip(), "tags": [t.strip() for t in tags.split(",") if t.strip()]}
+        name, _, rest = raw.partition(":")
+        obj: dict = {"name": name.strip(), "tags": []}
+        for tok in (t.strip() for t in rest.split(",") if t.strip()):
+            low = tok.lower().replace(" ", "")
+            if low.startswith("dmg="):
+                obj["damage"] = low[4:]
+            elif low.startswith("stat="):
+                obj["damage_stat"] = tok.split("=", 1)[1].strip().upper()
+            elif m := re.fullmatch(r"([a-z]{3})>=?(\d+)", low):
+                obj.setdefault("requires", {})[m[1].upper()] = int(m[2])
+            else:
+                obj["tags"].append(tok)
+        self.obj_error = R.check_object(obj)
+        return obj
 
     def check(self, a: dict, real: bool) -> str | None:
         """Legality reason (None = ok) for action `a` against the current selection."""
+        self.obj_error = None
         obj = self.chosen_object() if real else {"name": "object", "tags": []}
+        if a.get("picks_up") and real and self.obj_error:
+            return f"new object: {self.obj_error}"
         if a.get("picks_up") and real and not obj:
             return "needs an object: pick one from the ground (o) or fill the new-object field (e)"
         t = None if is_self(a) else self.selected_target()
@@ -373,7 +401,14 @@ class FightApp(App):
             out.append(f"Damage: {a['damage']}{ds} (+2 on crit)\n")
         if a.get("held_damage"):
             held = R.st(actor).get("holding")
-            out.append(f"Damage from held object: {held['name'] if held else '(nothing held)'}\n")
+            if held:
+                thrown = a.get("held_after") == "drop"
+                ds = held.get("damage_stat") or a.get("damage_stat")
+                bonus = f" + (({ds}-4)//2 = {(R.stat(actor, ds) - 4) // 2:+d})" if ds else ""
+                out.append(f"Damage from held {held['name']}: {R.held_dice(held, thrown)}{bonus}"
+                           f"{' (thrown)' if thrown else ''}\n")
+            else:
+                out.append("Damage from held object: (nothing held)\n")
         def conds(items):
             return ", ".join(i if isinstance(i, str) else f"{i['cond']} (margin>={i.get('min_margin', 0)})" for i in items)
         for key, label in (("on_hit", "On hit"), ("on_crit", "On crit"), ("on_miss_self", "On miss, self"),

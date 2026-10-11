@@ -35,6 +35,7 @@ import copy
 import json
 import os
 import random
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -102,12 +103,59 @@ def drop_held(c: dict):
     s = st(c)
     held = s.get("holding")
     if held:
-        POOL.append({"name": held["name"], "tags": list(held.get("tags", []))})
+        POOL.append(copy.deepcopy(held))
         s["holding"] = None
 
 
 def pool_object(name: str) -> dict | None:
     return next((o for o in POOL if o["name"].lower() == name.lower()), None)
+
+
+# Objects are {"name", "tags", and optionally "requires": {STAT: min, ...} (all must be met to pick it up),
+# "damage": "NdS" (swung; thrown is one die step lower), "damage_stat": "STR" or "STR|TEC" (the better one)}.
+DICE_LADDER = (4, 6, 8, 10, 12)
+OBJ_DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
+
+
+def obj_unmet(actor: dict, o: dict) -> list:
+    return [f"{k} {v} (has {actor['stats'][k]})" for k, v in o.get("requires", {}).items() if actor["stats"][k] < v]
+
+
+def check_object(o: dict) -> str | None:
+    """Validation error for an object definition (None = ok)."""
+    if not isinstance(o, dict) or not o.get("name"):
+        return "object needs a name"
+    if not isinstance(o.get("tags", []), list):
+        return "tags must be a list"
+    for k, v in o.get("requires", {}).items():
+        if k not in STATS or not isinstance(v, int) or not 1 <= v <= 10:
+            return f"requires must map stats ({', '.join(STATS)}) to 1-10"
+    if o.get("damage") and not OBJ_DICE.match(str(o["damage"])):
+        return "damage must look like 1d8"
+    if o.get("damage_stat") and any(p not in STATS for p in o["damage_stat"].split("|")):
+        return "damage_stat must be a stat or 'A|B'"
+    return None
+
+
+def is_heavy(o: dict) -> bool:
+    return "heavy" in o.get("tags", []) or o.get("requires", {}).get("STR", 0) >= 5
+
+
+def held_dice(o: dict, thrown: bool = False) -> str:
+    """Damage dice of a held object: its own `damage`, else from its highest requirement, else the tags."""
+    if o.get("damage"):
+        n, sides = str(o["damage"]).lower().split("d")
+        if thrown and int(sides) in DICE_LADDER:  # a thrown object does one die step less
+            sides = DICE_LADDER[max(0, DICE_LADDER.index(int(sides)) - 1)]
+        return f"{n}d{sides}"
+    req = o.get("requires")
+    if req:
+        w = max(req.values())
+        if thrown:
+            return "1d4" if w <= 1 else "1d6" if w <= 5 else "1d8"
+        return "1d4" if w <= 1 else "1d6" if w <= 3 else "1d8" if w <= 5 else "1d10"
+    heavy = "heavy" in o.get("tags", [])
+    return ("1d8" if heavy else "1d6") if thrown else ("1d10" if heavy else "1d6")
 
 
 _COMMON: list | None = None
@@ -284,6 +332,8 @@ def why_not(a: dict, actor: dict, target: dict | None, env: set, obj: dict | Non
         return "actor is in a clinch"
     if a.get("picks_up") and not obj:
         return "needs --object"
+    if a.get("picks_up") and obj_unmet(actor, obj):
+        return f"can't handle {obj['name']}: needs " + ", ".join(obj_unmet(actor, obj))
     if a.get("target", "opponent") == "self":
         return None
     if target is None:
@@ -411,7 +461,8 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
                 ev["actor_conditions"].append("off_balance")
                 flags.append(f"{actor['name']} drops their guard to breathe")
         if a.get("picks_up"):
-            sa["holding"] = {"name": obj["name"], "tags": list(obj.get("tags", []))}
+            sa["holding"] = copy.deepcopy(obj)
+            sa["holding"].setdefault("tags", [])
             POOL[:] = [o for o in POOL if o is not obj]  # taken from the ground (no-op for a new object)
         end_turn(actor, flags, ev["actor_conditions"])
         ev["actor_state"] = band(actor)
@@ -451,11 +502,12 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
 
     # damage
     dice = a.get("damage")
+    dmg_stat = a.get("damage_stat")
     extra = []
     if a.get("held_damage") and held:
-        heavy = "heavy" in held.get("tags", [])
-        dice = ("1d10" if heavy else "1d6") if a.get("held_after") != "drop" else ("1d8" if heavy else "1d6")
-        if heavy and margin >= 3:
+        dice = held_dice(held, thrown=a.get("held_after") == "drop")
+        dmg_stat = held.get("damage_stat") or a.get("damage_stat")
+        if is_heavy(held) and margin is not None and margin >= 3:
             extra.append("dazed")
         if "sharp" in held.get("tags", []):
             extra.append("bleeding")
@@ -465,8 +517,8 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
     dmg = 0
     if dice:
         dmg = roll(dice, rng)
-        if a.get("damage_stat"):
-            dmg += (actor["stats"][a["damage_stat"]] - 4) // 2
+        if dmg_stat:
+            dmg += (stat(actor, dmg_stat) - 4) // 2
         dmg = max(1, dmg + (2 if crit else 0))
 
     conds = []
@@ -600,7 +652,10 @@ def parse_object_arg(raw: str | None) -> dict | None:
     if not raw:
         return None
     if raw.lstrip().startswith("{"):
-        return json.loads(raw)
+        obj = json.loads(raw)
+        if err := check_object(obj):
+            raise SystemExit(f"--object: {err}")
+        return obj
     found = pool_object(raw)
     if not found:
         raise SystemExit(f"no '{raw}' in the pool (on the ground: {[o['name'] for o in POOL] or 'nothing'})")

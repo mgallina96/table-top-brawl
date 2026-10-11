@@ -16,6 +16,8 @@ python resolve.py status marta_ferri.json dario.json
 python resolve.py reset marta_ferri.json dario.json                # back to starting_status
 ```
 
+Objects are `{"name", "tags", "requires": {"STR": 7, "TEC": 5}, "damage": "1d12", "damage_stat": "STR|TEC"}` (everything after `tags` optional). `requires` is a hard gate for picking the object up (all stats must be met). `damage` is its swung dice (thrown: one die step lower); without it, damage comes from the highest requirement (<=1 1d4, <=3 1d6, <=5 1d8, more 1d10), and without requirements from the `light`/`heavy` tags. `damage_stat` adds (stat-4)//2, `"STR|TEC"` meaning the better one. STR >= 5 or `heavy` objects daze on margin >= 3; `sharp` makes the target bleed.
+
 Object pool: anything a character drops (knocked down, falls prone, disarmed, or throws) lands in a shared pool saved in `objects.json` next to `resolve.py` (override with `--pool PATH` before the command). Anyone can grab it later with a pick-up action and `--object NAME` (first match, case-insensitive; equal items like two "stone"s can coexist). Held objects are never in the pool; broken ones are gone; `reset` empties it. There is no distance tracking.
 
 `act` options: `--env wall,blinding` (scene features this action may need), `--seed N`, `--dry-run` (no save), `--force` (skip legality checks).

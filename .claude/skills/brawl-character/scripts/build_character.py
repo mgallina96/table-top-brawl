@@ -213,6 +213,15 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         bad = set(holding.get("tags", [])) - set(OBJECT_TAGS)
         if bad or not holding.get("name"):
             errors.append(f"starting_holding needs a name and tags from {OBJECT_TAGS}")
+        for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat"}:
+            errors.append(f"starting_holding: unknown field '{k}'")
+        for k, v in holding.get("requires", {}).items():
+            if k not in STATS or not isinstance(v, int) or not 1 <= v <= 10:
+                errors.append("starting_holding.requires must map stats to 1-10")
+        if holding.get("damage") and not DICE.match(str(holding["damage"])):
+            errors.append("starting_holding.damage must look like 1d8")
+        if holding.get("damage_stat") and not stat_ok(holding["damage_stat"]):
+            errors.append("starting_holding.damage_stat must be a stat or 'A|B'")
     max_hp = 18 + 2 * stats["END"]
     max_st = 10 + stats["END"]
     status = {"hp": max_hp, "max_hp": max_hp, "stamina": max_st, "max_stamina": max_st,

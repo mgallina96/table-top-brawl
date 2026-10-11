@@ -36,6 +36,14 @@ Characters that are **down** (HP ≤ 0) can still be targeted, so an action can 
 
 `requires` keys: `min_stat` (e.g. `{"TEC": 5}`), `self_has`, `self_not`, `target_has`, `target_not` (condition lists), `target_pinned_by_self` (bool), `env_tag` (scene tag passed with `--env`; standard: `wall`, `blinding`), `holding_tag` (light, heavy, swingable, throwable, breakable, sharp), `not_holding`, `not_clinched`, `target_holding` (defender must be holding something).
 
+## Objects (held or lying on the ground)
+An object is `{"name", "tags", ...}` with optional fields:
+- `requires`: `{"STR": 5, "TEC": 4}`: stats needed to pick it up. Every entry must be met (hard gate, any stat).
+- `damage`: `"1d10"`: its own swung damage dice. Thrown is one die step lower. If omitted, damage comes from the highest `requires` value (≤1 → 1d4, ≤3 → 1d6, ≤5 → 1d8, more → 1d10; thrown 1d4 / 1d6 / 1d8), and if there is no `requires` from the tags (`heavy` 1d10 swung / 1d8 thrown, otherwise 1d6).
+- `damage_stat`: stat that adds (stat − 4) // 2 to the damage, or `"STR|TEC"` for the better of two. Defaults to the action's (STR).
+- tags: light, heavy, swingable, throwable, breakable, sharp. `heavy` or `requires.STR` ≥ 5 → dazed on margin ≥ 3 when swung; `sharp` → bleeding. A light object that needs skill is a `requires` on TEC plus an explicit `damage` (katana: `{"TEC": 6}`, `1d10`, `damage_stat` `TEC`; greatsword: `{"STR": 7, "TEC": 5}`, `1d12`, `STR|TEC`).
+Use these on `starting_holding`. Dropped objects keep all their fields.
+
 ## Conditions (fixed vocabulary)
 Actions may inflict (`on_hit`, `on_crit`, `on_miss_self`, `self_conditions`) only the conditions in the first table. `down` and `wounded` are set by the engine from HP; use them only in `requires` (`target_has`, `target_not`, `self_has`, `self_not`).
 
