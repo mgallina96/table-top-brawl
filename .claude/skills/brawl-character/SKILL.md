@@ -54,7 +54,7 @@ The sheet holds only the character's **peculiar actions**: 1–5 moves that only
 - Build them only from schema fields and the fixed condition list (`references/action_schema.md`), and balance them with its guide.
 - Use `requires.min_stat` when a move needs real ability (a judo throw needs TEC).
 - Healing and downed-target moves are allowed when they fit the person (a nurse's first aid, a medic's stabilize, a gloating bully's kick at a man on the ground): use `heal` and `requires.target_has: ["down"]`. Fighters who are down (HP ≤ 0) stay targetable until dead (HP below −max_hp/2). The common pool already has `help` (1d4), so a peculiar heal must add something (a better heal for more stamina, an extra effect, a stat gate such as `min_stat` TEC) rather than rename it.
-- If the character always carries something usable (a cane, keys, a lighter), set `starting_holding`: `{"name": "...", "tags": [...]}`. For a weapon or heavy tool also give `requires` (stats to handle it), `damage` and `damage_stat` as described in the Objects section of `references/action_schema.md` (a nurse's scalpel is light and sharp, a smith's hammer needs STR).
+- If the character always carries something usable (a cane, keys, a lighter), set `starting_holding`: the name of an object in `references/common_objects.json` if one fits (`"baseball bat"`), otherwise `{"name": "...", "tags": [...]}`. For a weapon or heavy tool also give `requires` (stats to handle it), `damage` and `damage_stat` as described in the Objects section of `references/action_schema.md` (a nurse's scalpel is light and sharp, a smith's hammer needs STR).
 
 ## Draft format
 

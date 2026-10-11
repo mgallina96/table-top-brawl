@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "name": "Zoie Ross",
+  "tier": "fit",
+  "style": "trickster",
+  "willing_to_yield": true,
+  "stats": {
+    "STR": 5,
+    "AGI": 6,
+    "END": 6,
+    "TEC": 3,
+    "WIT": 7,
+    "NRV": 6
+  },
+  "reasons": {
+    "STR": "52 kg and narrow-shouldered, but six years of breaking bolts loose and hauling parts keep her at average",
+    "AGI": "slim and used to squirming under cars and into engine bays",
+    "END": "long shop days plus caring for Rose; works through fatigue until she drops",
+    "TEC": "no fighting training or history of scuffles",
+    "WIT": "methodical diagnostician who listens before she acts; reads nervous customers well",
+    "NRV": "proud and quietly stubborn, hates losing, but goes silent and tense under stress"
+  },
+  "initiative": 6,
+  "initiative_reason": "",
+  "notes": "Goes silent when it gets serious; no wasted words. Fights like she diagnoses: watches first, then goes for the loose part. Grabs whatever tool is nearby.",
+  "actions": [
+    {
+      "id": "loose_part",
+      "name": "hit the loose part",
+      "description": "watches their rhythm like she's listening to an engine, then jabs exactly where something gives",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "WIT",
+      "defense": "AGI",
+      "damage": "1d4",
+      "on_hit": [
+        "off_balance"
+      ]
+    },
+    {
+      "id": "wrist_rap",
+      "name": "wrist rap",
+      "description": "raps the back of their hand with whatever tool she's holding, the way you'd knock a stuck part loose",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "WIT|AGI",
+      "defense": "AGI",
+      "damage": "1d4",
+      "disarm": true,
+      "requires": {
+        "holding_tag": "swingable",
+        "target_holding": true
+      }
+    },
+    {
+      "id": "creeper_slide",
+      "name": "creeper slide",
+      "description": "flat on her back she shoves off their legs and scoots clear like rolling out from under a car, coming up on her feet",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 3,
+      "attack": "AGI",
+      "defense": "AGI|STR",
+      "allow_prone": true,
+      "requires": {
+        "self_has": [
+          "prone"
+        ],
+        "self_not": [
+          "pinned"
+        ]
+      },
+      "remove_self_conditions": [
+        "prone"
+      ],
+      "set_range": "apart"
+    }
+  ],
+  "starting_status": {
+    "hp": 30,
+    "max_hp": 30,
+    "stamina": 16,
+    "max_stamina": 16,
+    "conditions": {},
+    "holding": null,
+    "range": {},
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
+  },
+  "current_status": {
+    "hp": -39,
+    "max_hp": 30,
+    "stamina": 5,
+    "max_stamina": 16,
+    "conditions": {
+      "down": null,
+      "wounded": null,
+      "dazed": 2
+    },
+    "holding": null,
+    "range": {
+      "Zoya Mitchell": "apart"
+    },
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": true,
+    "knockdowns": 1
+  }
+}

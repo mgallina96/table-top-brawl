@@ -1,3 +1,13 @@
 {
-  "objects": []
+  "objects": [
+    {
+      "name": "shop key ring",
+      "tags": [
+        "light",
+        "swingable",
+        "throwable"
+      ],
+      "damage": "1d4"
+    }
+  ]
 }

@@ -154,12 +154,12 @@
     "max_stamina": 17,
     "conditions": {},
     "holding": {
-      "name": "knife",
+      "name": "pistol",
       "tags": [
-        "sharp",
-        "throwable",
-        "swingable"
-      ]
+        "ranged"
+      ],
+      "damage": "4d10",
+      "bleeds": true
     },
     "range": {},
     "pinned_by": null,
@@ -167,15 +167,22 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 21,
+    "hp": 12,
     "max_hp": 32,
-    "stamina": 6,
+    "stamina": 1,
     "max_stamina": 17,
     "conditions": {},
-    "holding": null,
+    "holding": {
+      "name": "pistol",
+      "tags": [
+        "ranged"
+      ],
+      "damage": "4d10",
+      "bleeds": true
+    },
     "range": {
-      "Hatsumi Masane": "clinch",
-      "Aida Grassi": "apart"
+      "Zoie Ross": "apart",
+      "Daisy Murray": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,

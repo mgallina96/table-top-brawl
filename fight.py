@@ -19,7 +19,8 @@ import sys
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, VerticalScroll
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.screen import ModalScreen
 from textual.widgets import Button, DataTable, Footer, Header, Input, OptionList, RichLog, Static
 from textual.widgets.option_list import Option
 
@@ -27,7 +28,7 @@ import resolve as R
 
 SELF = "__self__"
 OBJECT_TAGS = "light, heavy, swingable, throwable, breakable, sharp, ranged"
-OBJECT_HELP = f"name: tags ({OBJECT_TAGS}), STR>=5, TEC>=4, dmg=1d8, stat=STR|TEC, clinch-5"
+OBJECT_HELP = f"name: tags ({OBJECT_TAGS}), STR>=5, TEC>=4, dmg=1d8, stat=STR|TEC, clinch-5, bleeds"
 
 
 def obj_label(o: dict) -> str:
@@ -38,6 +39,8 @@ def obj_label(o: dict) -> str:
         bits.append(o["damage"])
     if o.get("range_mod"):
         bits.append(" ".join(f"{k}{v:+d}" for k, v in o["range_mod"].items()))
+    if o.get("bleeds"):
+        bits.append("bleeds")
     return " ".join(bits)
 
 
@@ -48,6 +51,53 @@ def standing(c: dict) -> bool:
 
 def is_self(a: dict) -> bool:
     return a.get("target", "opponent") == "self"
+
+
+def obj_details(o: dict) -> str:
+    lines = [o["name"], "tags: " + (", ".join(o.get("tags", [])) or "-")]
+    if o.get("requires"):
+        lines.append("needs: " + ", ".join(f"{k} {v}" for k, v in o["requires"].items()))
+    dmg = o.get("damage") or R.held_dice(o) + " (from requirements/tags)"
+    lines.append(f"damage: {dmg}" + (f" + {o['damage_stat']} bonus" if o.get("damage_stat") else ""))
+    if o.get("bleeds") or "sharp" in o.get("tags", []):
+        lines.append("wounds cause bleeding")
+    if o.get("range_mod"):
+        lines.append("to hit by distance: " + ", ".join(f"{k} {v:+d}" for k, v in o["range_mod"].items()))
+    return "\n".join(lines)
+
+
+class SpawnScreen(ModalScreen):
+    """Pick a common object and drop an instance of it on the ground (the shared pool)."""
+    BINDINGS = [Binding("escape", "dismiss", "Close")]
+    CSS = """
+    SpawnScreen { align: center middle; }
+    #spawnbox { width: 90%; height: 80%; max-width: 110; border: round $primary; background: $surface; padding: 0 1; }
+    #spawnrow { height: 1fr; }
+    #spawnlist { width: 1fr; }
+    #spawninfo { width: 1fr; padding: 0 1; }
+    #spawnmsg { height: 1; }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="spawnbox"):
+            yield Static("Add an object to the ground: Enter adds one, Esc closes")
+            with Horizontal(id="spawnrow"):
+                yield OptionList(*[Option(obj_label(o), id=f"c{i}") for i, o in enumerate(R.common_objects())], id="spawnlist")
+                yield Static(id="spawninfo")
+            yield Static(id="spawnmsg")
+
+    def on_mount(self) -> None:
+        self.query_one("#spawnlist", OptionList).focus()
+        self.query_one("#spawnlist", OptionList).highlighted = 0
+
+    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        if ev.option is not None:
+            self.query_one("#spawninfo", Static).update(obj_details(R.common_objects()[int(ev.option.id[1:])]))
+
+    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
+        tpl = R.common_objects()[int(ev.option.id[1:])]
+        n = self.app.spawn(tpl)
+        self.query_one("#spawnmsg", Static).update(f"Added {tpl['name']} ({n} on the ground)")
 
 
 class FightApp(App):
@@ -75,6 +125,7 @@ class FightApp(App):
         Binding("x", "act", "Act"),
         Binding("d", "dry_run", "Dry run"),
         Binding("r", "cycle_range", "Range"),
+        Binding("n", "spawn_object", "Add object"),
     ]
 
     def __init__(self, chars: list[dict], env: str, seed: int | None):
@@ -194,7 +245,9 @@ class FightApp(App):
         obj: dict = {"name": name.strip(), "tags": []}
         for tok in (t.strip() for t in rest.split(",") if t.strip()):
             low = tok.lower().replace(" ", "")
-            if low.startswith("dmg="):
+            if low == "bleeds":
+                obj["bleeds"] = True
+            elif low.startswith("dmg="):
                 obj["damage"] = low[4:]
             elif low.startswith("stat="):
                 obj["damage_stat"] = tok.split("=", 1)[1].strip().upper()
@@ -412,6 +465,8 @@ class FightApp(App):
                 if "ranged" in held.get("tags", []) and t:
                     rm = held.get("range_mod", {}).get(R.get_range(actor, t), 0)
                     out.append(f"Weapon at this distance ({R.get_range(actor, t)}): {rm:+d} to hit\n")
+                if held.get("bleeds") or "sharp" in held.get("tags", []):
+                    out.append("A hit makes the target bleed\n")
                 out.append(f"Damage from held {held['name']}: {R.held_dice(held, thrown)}{bonus}"
                            f"{' (thrown)' if thrown else ''}\n")
             else:
@@ -442,6 +497,17 @@ class FightApp(App):
     # ------------------------------------------------------------------ actions
     def action_focus_pane(self, wid: str) -> None:
         self.query_one(f"#{wid}").focus()
+
+    def action_spawn_object(self) -> None:
+        self.push_screen(SpawnScreen())
+
+    def spawn(self, tpl: dict) -> int:
+        """Add one instance of a common object to the pool; returns how many objects are on the ground."""
+        R.spawn_object(tpl["name"])
+        R.save_pool()
+        self.log_line(f"+ {tpl['name']} added to the ground")
+        self.rebuild_actions()  # also refreshes the pool list and its "can't handle" dimming
+        return len(R.POOL)
 
     def action_cycle_range(self) -> None:
         t = self.selected_target()

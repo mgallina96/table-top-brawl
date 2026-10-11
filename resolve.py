@@ -8,6 +8,8 @@ It never decides when a fight ends: it only reports flags (down, dead, back_up, 
 Commands
   act      ATTACKER.json ACTION_ID [DEFENDER.json] [--env wall,blinding] [--object NAME|JSON] [--seed N] [--dry-run] [--force]
   pool                                                     list objects lying on the ground (dropped, not held)
+  objects                                                  list the common objects (common_objects.json)
+  spawn    NAME [-n COUNT]                                 add instance(s) of a common object to the pool
   options  ATTACKER.json [DEFENDER.json] [--env ...]       list actions usable right now
   range    A.json B.json apart|striking|clinch             set distance between two characters
   initiative FILE.json [FILE.json ...] [--seed N]          roll d10 + initiative, print turn order
@@ -42,6 +44,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 COMMON_PATH = HERE / "common_actions.json"
+COMMON_OBJECTS_PATH = HERE / "common_objects.json"
 POOL_PATH = HERE / "objects.json"
 POOL: list[dict] = []  # objects on the ground: {"name", "tags"}; shared by every character
 STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
@@ -90,6 +93,31 @@ def save(char: dict):
     char["_path"] = path
 
 
+_COMMON_OBJECTS: list | None = None
+
+
+def common_objects() -> list:
+    """Templates of the objects a scene can add to the pool (common_objects.json)."""
+    global _COMMON_OBJECTS
+    if _COMMON_OBJECTS is None:
+        objs = json.loads(Path(COMMON_OBJECTS_PATH).read_text(encoding="utf-8"))["objects"]
+        for o in objs:
+            if err := check_object(o):
+                raise SystemExit(f"{COMMON_OBJECTS_PATH}: {o.get('name')}: {err}")
+        _COMMON_OBJECTS = objs
+    return _COMMON_OBJECTS
+
+
+def spawn_object(name: str, count: int = 1) -> list:
+    """Add `count` instances of a common object to the pool; returns the new pool entries."""
+    tpl = next((o for o in common_objects() if o["name"].lower() == name.lower()), None)
+    if not tpl:
+        raise SystemExit(f"no common object '{name}' (known: {', '.join(o['name'] for o in common_objects())})")
+    new = [copy.deepcopy(tpl) for _ in range(count)]
+    POOL.extend(new)
+    return new
+
+
 def load_pool():
     POOL[:] = json.loads(POOL_PATH.read_text(encoding="utf-8"))["objects"] if Path(POOL_PATH).exists() else []
 
@@ -134,6 +162,8 @@ def check_object(o: dict) -> str | None:
         return "damage must look like 1d8"
     if o.get("damage_stat") and any(p not in STATS for p in o["damage_stat"].split("|")):
         return "damage_stat must be a stat or 'A|B'"
+    if "bleeds" in o and not isinstance(o["bleeds"], bool):
+        return "bleeds must be true or false"
     for k, v in o.get("range_mod", {}).items():
         if k not in RANGES or not isinstance(v, int) or not -10 <= v <= 3:
             return f"range_mod must map {'/'.join(RANGES)} to a to-hit modifier -10..3"
@@ -516,7 +546,7 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
         dmg_stat = held.get("damage_stat") or a.get("damage_stat")
         if is_heavy(held) and "ranged" not in held.get("tags", []) and margin is not None and margin >= 3:
             extra.append("dazed")
-        if "sharp" in held.get("tags", []):
+        if "sharp" in held.get("tags", []) or held.get("bleeds"):
             extra.append("bleeding")
         if a.get("held_after") == "break_if_breakable" and "breakable" in held.get("tags", []):
             sa["holding"] = None
@@ -669,6 +699,18 @@ def parse_object_arg(raw: str | None) -> dict | None:
     return found
 
 
+def cmd_objects(args):
+    out({"objects": common_objects()})
+    return 0
+
+
+def cmd_spawn(args):
+    new = spawn_object(args.name, args.count)
+    save_pool()
+    out({"added": [o["name"] for o in new], "pool": POOL})
+    return 0
+
+
 def cmd_pool(args):
     out({"objects": POOL})
     return 0
@@ -767,6 +809,12 @@ def main(argv=None) -> int:
     s.add_argument("defender", nargs="?")
     s.add_argument("--env")
     s.set_defaults(fn=cmd_options)
+    s = sub.add_parser("objects")
+    s.set_defaults(fn=cmd_objects)
+    s = sub.add_parser("spawn")
+    s.add_argument("name")
+    s.add_argument("-n", "--count", type=int, default=1)
+    s.set_defaults(fn=cmd_spawn)
     s = sub.add_parser("pool")
     s.set_defaults(fn=cmd_pool)
     s = sub.add_parser("upkeep")
@@ -789,10 +837,14 @@ def main(argv=None) -> int:
     s.set_defaults(fn=cmd_status)
     p.add_argument("--common", help="path to common_actions.json (default: next to this script)")
     p.add_argument("--pool", help="path to the dropped-objects file (default: objects.json next to this script)")
+    p.add_argument("--common-objects", help="path to common_objects.json (default: next to this script)")
     args = p.parse_args(argv)
     if args.pool:
         global POOL_PATH
         POOL_PATH = Path(args.pool)
+    if args.common_objects:
+        global COMMON_OBJECTS_PATH
+        COMMON_OBJECTS_PATH = Path(args.common_objects)
     load_pool()
     if args.common:
         global COMMON_PATH

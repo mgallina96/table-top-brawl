@@ -120,27 +120,26 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 30,
+    "hp": -34,
     "max_hp": 30,
-    "stamina": 11,
+    "stamina": 14,
     "max_stamina": 16,
     "conditions": {
-      "off_balance": 1
+      "bleeding": [
+        3,
+        4,
+        5
+      ],
+      "down": null,
+      "wounded": null
     },
-    "holding": {
-      "name": "hardback library book",
-      "tags": [
-        "light",
-        "swingable",
-        "throwable"
-      ]
-    },
+    "holding": null,
     "range": {
-      "Zoya Mitchell": "apart",
-      "Hatsumi Masane": "striking"
+      "Zoya Mitchell": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false
+    "low_hp_checked": false,
+    "knockdowns": 1
   }
 }

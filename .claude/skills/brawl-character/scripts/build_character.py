@@ -23,6 +23,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 COMMON = HERE.parent / "references" / "common_actions.json"
+COMMON_OBJECTS = HERE.parent / "references" / "common_objects.json"
 
 STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
 TIERS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}
@@ -209,16 +210,26 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
     initiative = (2 * stats["AGI"] + stats["WIT"]) // 3 + adj
 
     holding = draft.get("starting_holding")
+    if isinstance(holding, str):  # a common object by name
+        templates = {o["name"].lower(): o for o in json.loads(COMMON_OBJECTS.read_text())["objects"]}
+        if holding.lower() in templates:
+            holding = copy.deepcopy(templates[holding.lower()])
+        else:
+            errors.append(f"starting_holding '{holding}' is not a common object ({', '.join(templates)}); "
+                          f"give a full object or pick one of these")
+            holding = None
     if holding:
         bad = set(holding.get("tags", [])) - set(OBJECT_TAGS)
         if bad or not holding.get("name"):
             errors.append(f"starting_holding needs a name and tags from {OBJECT_TAGS}")
         if "ranged" in holding.get("tags", []) and not holding.get("damage"):
             warnings.append("starting_holding is ranged but has no damage; set one (e.g. 1d8)")
+        if "bleeds" in holding and not isinstance(holding["bleeds"], bool):
+            errors.append("starting_holding.bleeds must be true or false")
         for k, v in holding.get("range_mod", {}).items():
             if k not in RANGES or not isinstance(v, int) or not -10 <= v <= 3:
                 errors.append("starting_holding.range_mod must map apart/striking/clinch to -10..3")
-        for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat", "range_mod"}:
+        for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat", "range_mod", "bleeds"}:
             errors.append(f"starting_holding: unknown field '{k}'")
         for k, v in holding.get("requires", {}).items():
             if k not in STATS or not isinstance(v, int) or not 1 <= v <= 10:

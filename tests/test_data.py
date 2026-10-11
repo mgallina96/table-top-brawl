@@ -21,7 +21,7 @@ SKILL_COPY = ROOT / ".claude" / "skills" / "brawl-character" / "references" / "c
 KNOWN_FIELDS = {"id", "name", "description", "category", "target", "range", "cost", "attack", "defense", "to_hit",
                 "auto", "damage", "damage_stat", "on_hit", "on_crit", "on_miss_self", "self_conditions",
                 "remove_self_conditions", "set_range", "requires", "allow_prone", "allow_pinned", "picks_up",
-                "held_damage", "held_after", "submission", "stamina_gain", "heal", "self_damage"}
+                "held_damage", "held_after", "submission", "stamina_gain", "heal", "disarm", "self_damage"}
 KNOWN_REQUIRES = {"min_stat", "self_has", "self_not", "target_has", "target_not", "env_tag", "holding_tag",
                   "not_holding", "not_clinched", "target_pinned_by_self"}
 STATUS_KEYS = {"hp", "max_hp", "stamina", "max_stamina", "conditions", "range", "holding", "pinned_by",
