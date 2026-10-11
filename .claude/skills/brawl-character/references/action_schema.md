@@ -48,7 +48,7 @@ Actions may inflict (`on_hit`, `on_crit`, `on_miss_self`, `self_conditions`) onl
 | rattled | −1 | 0 | 2; −2 on nerve checks |
 | cornered | 0 | −2 vs AGI defense | until removed |
 | prone | −1 | −2 | until removed; drops held object; only allow_prone actions |
-| bleeding | — | — | 3; −1 HP per owner's turn |
+| bleeding | — | — | 3 per instance; −1 HP per owner's turn for each active instance. Instances stack: each keeps its own 3 turns, overlapping ones add up |
 | pinned | 0 | −3 | until break_free / clinch ends; only allow_pinned actions |
 | guarding | +3 defense vs strike, improvised, dirty | | until absorbed or owner's next turn |
 | bracing | +3 defense vs grapple, movement | | until absorbed or owner's next turn |

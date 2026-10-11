@@ -163,6 +163,15 @@ class FightApp(App):
         if len(self.alive_chars()) <= 1 or not any(standing(c) for c in self.chars):
             return self.finish()
         while not standing(self.actor):
+            c = self.actor
+            if not R.dead(c):  # down: skips the turn, but bleeding and condition timers still run
+                ev = R.upkeep(c)
+                R.save(c)
+                self.log_line(f"--- {c['name']} is down and skips the turn ---", "dim")
+                for f in ev["flags"]:
+                    self.log_line(f"   ! {f}", "red")
+                if len(self.alive_chars()) <= 1:
+                    return self.finish()
             self.turn = (self.turn + 1) % len(self.order)
         self.log_line(f"--- {self.actor['name']}'s turn ---", "bold")
         opp = self.opponents()
@@ -203,7 +212,8 @@ class FightApp(App):
             b = R.band(c)
             rng = "-" if c is actor or actor is None else R.get_range(actor, c)
             mark = "▶" if c is actor else ""
-            cond = ", ".join(f"{k}({v})" if v else k for k, v in R.st(c)["conditions"].items()
+            cond = ", ".join(f"bleeding x{len(R.bleeds(c))} ({','.join(map(str, R.bleeds(c)))})" if k == "bleeding"
+                             else f"{k}({v})" if v else k for k, v in R.st(c)["conditions"].items()
                              if k != "wounded")
             if b["knockdowns"]:
                 cond += (", " if cond else "") + f"wounded x{b['knockdowns']}"

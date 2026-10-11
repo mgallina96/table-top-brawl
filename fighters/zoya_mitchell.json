@@ -167,21 +167,18 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 30,
+    "hp": 13,
     "max_hp": 32,
-    "stamina": 6,
+    "stamina": 2,
     "max_stamina": 17,
-    "conditions": {},
-    "holding": {
-      "name": "knife",
-      "tags": [
-        "sharp",
-        "throwable",
-        "swingable"
+    "conditions": {
+      "bleeding": [
+        3
       ]
     },
+    "holding": null,
     "range": {
-      "Irina Prikhodko": "clinch"
+      "Hatsumi Masane": "striking"
     },
     "pinned_by": null,
     "submission_progress": 0,

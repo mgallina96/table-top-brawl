@@ -805,7 +805,7 @@
             "cost": 2,
             "attack": "STR|AGI",
             "defense": "AGI",
-            "damage": "4d4",
+            "damage": "2d4",
             "to_hit": 2,
             "damage_stat": "AGI",
             "held_damage": true,

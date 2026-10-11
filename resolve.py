@@ -10,6 +10,7 @@ Commands
   options  ATTACKER.json [DEFENDER.json] [--env ...]       list actions usable right now
   range    A.json B.json apart|striking|clinch             set distance between two characters
   initiative FILE.json [FILE.json ...] [--seed N]          roll d10 + initiative, print turn order
+  upkeep   FILE.json                                       skip a down character's turn (bleeding and timers still tick)
   reset    FILE.json [FILE.json ...]                       current_status <- starting_status
   status   FILE.json [FILE.json ...]                       print current status
 
@@ -45,7 +46,7 @@ CONDITIONS = {
     "rattled":     (-1, 0, 2),
     "cornered":    (0, -2, None),   # defense mod only vs AGI-based defense
     "prone":       (-1, -2, None),
-    "bleeding":    (0, 0, 3),
+    "bleeding":    (0, 0, 5),
     "pinned":      (0, -3, None),
     "down":        (0, -10, None),  # hp <= 0: can't act, anyone hits easily; counts as prone
     "wounded":     (0, 0, None),    # permanent scar of a knockdown; the penalty scales with s["knockdowns"]
@@ -176,8 +177,17 @@ def clinched(c: dict) -> bool:
     return any(r == "clinch" for r in st(c)["range"].values())
 
 
+def bleeds(c: dict) -> list:
+    """Remaining turns of each bleeding instance (conditions["bleeding"] is a list; old sheets stored an int)."""
+    v = st(c)["conditions"].get("bleeding")
+    return [] if v is None else v if isinstance(v, list) else [v]
+
+
 def apply(c: dict, cond: str, flags: list):
     s = st(c)
+    if cond == "bleeding":  # instances stack, each keeps its own timer
+        s["conditions"]["bleeding"] = bleeds(c) + [CONDITIONS[cond][2]]
+        return
     if cond == "prone" and s.get("holding"):
         flags.append(f"{c['name']} drops {s['holding']['name']}")
         s["holding"] = None
@@ -201,7 +211,7 @@ def band(c: dict) -> dict:
             else "badly hurt" if hp > .2 else "barely standing",
             "stamina": s["stamina"], "max_stamina": s["max_stamina"],
             "stamina_band": "fresh" if sp > .6 else "tiring" if sp > .25 else "exhausted",
-            "conditions": sorted(s["conditions"]), "holding": (s["holding"] or {}).get("name"),
+            "conditions": sorted(s["conditions"]), "bleeding_stacks": len(bleeds(c)), "holding": (s["holding"] or {}).get("name"),
             "range": dict(s["range"]), "pinned_by": s.get("pinned_by")}
 
 
@@ -276,16 +286,31 @@ def start_turn(c: dict):
 def end_turn(c: dict, flags: list, fresh=()):
     """Tick timers. Conditions the actor gained during this same turn (fresh) don't tick yet."""
     s = st(c)
-    if "bleeding" in s["conditions"] and s["hp"] > 0:
-        s["hp"] -= 1
-        flags.append(f"{c['name']} loses 1 HP to bleeding")
-        settle(c, flags, False, False)
+    if "bleeding" in s["conditions"] and not dead(c):
+        n = len(bleeds(c))
+        was_down = s["hp"] <= 0
+        s["hp"] -= n
+        flags.append(f"{c['name']} loses {n} HP to bleeding")
+        settle(c, flags, was_down, False)
+    if "bleeding" in s["conditions"] and "bleeding" not in fresh:
+        left = [t - 1 for t in bleeds(c) if t > 1]
+        if left:
+            s["conditions"]["bleeding"] = left
+        else:
+            del s["conditions"]["bleeding"]
     for k, v in list(s["conditions"].items()):
-        if v is not None and k not in fresh:
+        if v is not None and k not in fresh and k != "bleeding":
             if v <= 1:
                 del s["conditions"][k]
             else:
                 s["conditions"][k] = v - 1
+
+
+def upkeep(c: dict) -> dict:
+    """The turn of a character who can't act (down): no action, but bleeding and condition timers still run."""
+    flags: list = []
+    end_turn(c, flags)
+    return {"actor": c["name"], "action": None, "skipped": True, "flags": flags, "actor_state": band(c)}
 
 
 def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
@@ -404,11 +429,12 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
     conds += extra
     if a.get("set_range"):
         set_range(actor, target, a["set_range"])
-    for c in dict.fromkeys(conds):
+    for c in [x for x in dict.fromkeys(conds) if x != "bleeding"] + ["bleeding"] * conds.count("bleeding"):
         apply(target, c, flags)
         if c == "pinned":
             st(target)["pinned_by"] = actor["name"]
-        ev["target_conditions"].append(c)
+        if c not in ev["target_conditions"]:
+            ev["target_conditions"].append(c)
     if a.get("disarm") and st(target).get("holding"):
         flags.append(f"{target['name']} is disarmed of {st(target)['holding']['name']}")
         st(target)["holding"] = None
@@ -532,6 +558,15 @@ def cmd_options(args):
     return 0
 
 
+def cmd_upkeep(args):
+    """Skip a down character's turn: bleeding and condition timers still tick."""
+    c = load(args.file)
+    ev = upkeep(c)
+    save(c)
+    out(ev)
+    return 0
+
+
 def cmd_range(args):
     a, b = load(args.a), load(args.b)
     set_range(a, b, args.range)
@@ -595,6 +630,9 @@ def main(argv=None) -> int:
     s.add_argument("defender", nargs="?")
     s.add_argument("--env")
     s.set_defaults(fn=cmd_options)
+    s = sub.add_parser("upkeep")
+    s.add_argument("file")
+    s.set_defaults(fn=cmd_upkeep)
     s = sub.add_parser("range")
     s.add_argument("a")
     s.add_argument("b")

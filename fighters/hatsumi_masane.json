@@ -127,21 +127,17 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 0,
+    "hp": 20,
     "max_hp": 30,
-    "stamina": 2,
+    "stamina": 9,
     "max_stamina": 16,
-    "conditions": {
-      "guarding": null,
-      "prone": null,
-      "pinned": null
-    },
+    "conditions": {},
     "holding": null,
     "range": {
-      "Zoya Mitchell": "clinch"
+      "Zoya Mitchell": "striking"
     },
-    "pinned_by": "Zoya Mitchell",
+    "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": true
+    "low_hp_checked": false
   }
 }
