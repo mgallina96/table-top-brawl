@@ -28,7 +28,7 @@
 | requires | object | see below |
 | allow_prone / allow_pinned | bool | usable while on the ground / pinned |
 | submission | bool | each hit adds 1 to the defender's submission_progress; at 2 → flag submission_locked |
-| picks_up | bool | self action; needs `--object` when resolved |
+| picks_up | bool | self action; needs `--object` when resolved: the name of an object lying on the ground (anything dropped, knocked loose or thrown lands in a shared pool, anyone can grab it) or a new object |
 | held_damage | bool | damage from held object: swung light 1d6 / heavy 1d10, thrown light 1d6 / heavy 1d8; heavy + margin ≥ 3 → dazed; sharp → bleeding |
 | held_after | "break_if_breakable" or "drop" | breakable objects break on a hit; "drop" = thrown, leaves the hand hit or miss |
 

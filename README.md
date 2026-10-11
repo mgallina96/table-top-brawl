@@ -8,11 +8,15 @@ Keep `common_actions.json` next to `resolve.py` (or pass `--common PATH` before 
 python resolve.py range marta_ferri.json dario.json striking      # set starting distance (default: apart)
 python resolve.py options marta_ferri.json dario.json --env wall  # what Marta can do now, and why not the rest
 python resolve.py act marta_ferri.json rugby_tackle dario.json     # resolve, update both files, print outcome JSON
-python resolve.py act dario.json pick_up --object '{"name":"beer bottle","tags":["light","swingable","throwable","breakable"]}'
+python resolve.py act dario.json pick_up --object '{"name":"beer bottle","tags":["light","swingable","throwable","breakable"]}'   # a new scene object
+python resolve.py act dario.json pick_up --object stone            # grab one from the ground pool (see below)
+python resolve.py pool                                             # objects lying on the ground
 python resolve.py initiative marta_ferri.json dario.json          # d10 + initiative each, prints turn order
 python resolve.py status marta_ferri.json dario.json
 python resolve.py reset marta_ferri.json dario.json                # back to starting_status
 ```
+
+Object pool: anything a character drops (knocked down, falls prone, disarmed, or throws) lands in a shared pool saved in `objects.json` next to `resolve.py` (override with `--pool PATH` before the command). Anyone can grab it later with a pick-up action and `--object NAME` (first match, case-insensitive; equal items like two "stone"s can coexist). Held objects are never in the pool; broken ones are gone; `reset` empties it. There is no distance tracking.
 
 `act` options: `--env wall,blinding` (scene features this action may need), `--seed N`, `--dry-run` (no save), `--force` (skip legality checks).
 Exit code 1 + `{"error", "reason"}` when the action isn't allowed; files are untouched.

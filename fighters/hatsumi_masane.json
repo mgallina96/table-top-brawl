@@ -127,17 +127,23 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 20,
+    "hp": -16,
     "max_hp": 30,
-    "stamina": 9,
+    "stamina": 10,
     "max_stamina": 16,
-    "conditions": {},
+    "conditions": {
+      "prone": null,
+      "down": null,
+      "wounded": null
+    },
     "holding": null,
     "range": {
-      "Zoya Mitchell": "striking"
+      "Zoya Mitchell": "clinch",
+      "Aida Grassi": "striking"
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false
+    "low_hp_checked": false,
+    "knockdowns": 1
   }
 }

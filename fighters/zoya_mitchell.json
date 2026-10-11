@@ -167,18 +167,15 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 13,
+    "hp": 21,
     "max_hp": 32,
-    "stamina": 2,
+    "stamina": 6,
     "max_stamina": 17,
-    "conditions": {
-      "bleeding": [
-        3
-      ]
-    },
+    "conditions": {},
     "holding": null,
     "range": {
-      "Hatsumi Masane": "striking"
+      "Hatsumi Masane": "clinch",
+      "Aida Grassi": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,

@@ -6,17 +6,24 @@ updates their current_status in place and prints the outcome as JSON.
 It never decides when a fight ends: it only reports flags (down, dead, back_up, wants_to_yield, ...).
 
 Commands
-  act      ATTACKER.json ACTION_ID [DEFENDER.json] [--env wall,blinding] [--object JSON] [--seed N] [--dry-run] [--force]
+  act      ATTACKER.json ACTION_ID [DEFENDER.json] [--env wall,blinding] [--object NAME|JSON] [--seed N] [--dry-run] [--force]
+  pool                                                     list objects lying on the ground (dropped, not held)
   options  ATTACKER.json [DEFENDER.json] [--env ...]       list actions usable right now
   range    A.json B.json apart|striking|clinch             set distance between two characters
   initiative FILE.json [FILE.json ...] [--seed N]          roll d10 + initiative, print turn order
   upkeep   FILE.json                                       skip a down character's turn (bleeding and timers still tick)
-  reset    FILE.json [FILE.json ...]                       current_status <- starting_status
+  reset    FILE.json [FILE.json ...]                       current_status <- starting_status; empties the object pool
   status   FILE.json [FILE.json ...]                       print current status
 
 Actions: every character can use the common pool in common_actions.json (next to this
 script, or --common PATH) plus the actions in their own sheet. Legality (stats, range,
 stamina, conditions, scene) is checked here.
+
+Object pool: whatever a character drops (knocked down, disarmed, thrown, falls prone) lands in
+a shared pool kept in objects.json (next to this script, or --pool PATH), available to anyone.
+Items are {"name", "tags"}; equal items may repeat. A pick-up action takes `--object NAME` to
+grab one from the pool, or `--object '{"name": ..., "tags": [...]}'` for a new scene object.
+Held objects are never in the pool; broken ones are gone.
 
 One `act` call = the attacker's whole turn: stances cleared and +1 stamina at the start,
 condition timers and bleeding applied at the end.
@@ -34,6 +41,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 COMMON_PATH = HERE / "common_actions.json"
+POOL_PATH = HERE / "objects.json"
+POOL: list[dict] = []  # objects on the ground: {"name", "tags"}; shared by every character
 STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
 RANGES = ("apart", "striking", "clinch")
 
@@ -78,6 +87,27 @@ def save(char: dict):
         json.dump(char, fh, indent=2, ensure_ascii=False)
     os.replace(tmp, path)
     char["_path"] = path
+
+
+def load_pool():
+    POOL[:] = json.loads(POOL_PATH.read_text(encoding="utf-8"))["objects"] if Path(POOL_PATH).exists() else []
+
+
+def save_pool():
+    Path(POOL_PATH).write_text(json.dumps({"objects": POOL}, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def drop_held(c: dict):
+    """The held object falls to the ground and joins the pool (anyone can grab it)."""
+    s = st(c)
+    held = s.get("holding")
+    if held:
+        POOL.append({"name": held["name"], "tags": list(held.get("tags", []))})
+        s["holding"] = None
+
+
+def pool_object(name: str) -> dict | None:
+    return next((o for o in POOL if o["name"].lower() == name.lower()), None)
 
 
 _COMMON: list | None = None
@@ -125,7 +155,7 @@ def knock_down(c: dict, flags: list):
     s["conditions"]["wounded"] = None
     if s.get("holding"):
         flags.append(f"{c['name']} drops {s['holding']['name']}")
-        s["holding"] = None
+        drop_held(c)
     flags.append(f"{c['name']}:down")
 
 
@@ -135,6 +165,9 @@ def settle(c: dict, flags: list, was_down: bool, was_dead: bool):
         st(c)["conditions"]["down"] = None
         if not was_dead:
             flags.append(f"{c['name']}:dead")
+            if st(c).get("holding"):
+                flags.append(f"{c['name']} drops {st(c)['holding']['name']}")
+                drop_held(c)
     elif st(c)["hp"] <= 0 and not was_down:
         knock_down(c, flags)
 
@@ -190,7 +223,7 @@ def apply(c: dict, cond: str, flags: list):
         return
     if cond == "prone" and s.get("holding"):
         flags.append(f"{c['name']} drops {s['holding']['name']}")
-        s["holding"] = None
+        drop_held(c)
     s["conditions"][cond] = CONDITIONS[cond][2]
     if cond == "winded":
         s["stamina"] = max(0, s["stamina"] - 2)
@@ -306,6 +339,23 @@ def end_turn(c: dict, flags: list, fresh=()):
                 s["conditions"][k] = v - 1
 
 
+def bury(c: dict, others) -> list:
+    """A dead character lets go of everyone: distance to the others becomes apart (which also ends any pin
+    between them) and holds on them are cleared. Needs the other sheets, so callers pass them. Idempotent;
+    returns the names of the characters whose sheet changed."""
+    changed = []
+    for o in others:
+        if o is c:
+            continue
+        if get_range(c, o) != "apart" or st(o).get("pinned_by") == c["name"]:
+            set_range(c, o, "apart")
+            if st(o).get("pinned_by") == c["name"]:
+                release_pin(o)
+            changed.append(o["name"])
+    st(c)["submission_progress"] = 0
+    return changed
+
+
 def upkeep(c: dict) -> dict:
     """The turn of a character who can't act (down): no action, but bleeding and condition timers still run."""
     flags: list = []
@@ -362,6 +412,7 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
                 flags.append(f"{actor['name']} drops their guard to breathe")
         if a.get("picks_up"):
             sa["holding"] = {"name": obj["name"], "tags": list(obj.get("tags", []))}
+            POOL[:] = [o for o in POOL if o is not obj]  # taken from the ground (no-op for a new object)
         end_turn(actor, flags, ev["actor_conditions"])
         ev["actor_state"] = band(actor)
         ev["beat"] = beat(ev)
@@ -386,7 +437,7 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
 
     held = sa.get("holding")
     if a.get("held_after") == "drop" and held:  # thrown: leaves the hand hit or miss
-        sa["holding"] = None
+        drop_held(actor)
         flags.append(f"{held['name']} is thrown")
 
     if not hit:
@@ -437,7 +488,7 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
             ev["target_conditions"].append(c)
     if a.get("disarm") and st(target).get("holding"):
         flags.append(f"{target['name']} is disarmed of {st(target)['holding']['name']}")
-        st(target)["holding"] = None
+        drop_held(target)
     for c in a.get("self_conditions", []):
         apply(actor, c, flags)
         ev["actor_conditions"].append(c)
@@ -522,20 +573,42 @@ def cmd_act(args):
         raise SystemExit("attacker and defender are the same character")
     a = find_action(actor, args.action)
     env = set(filter(None, (args.env or "").split(",")))
-    obj = json.loads(args.object) if args.object else None
+    obj = parse_object_arg(args.object)
     reason = why_not(a, actor, target, env, obj)
     if reason and not args.force:
         out({"error": "action not allowed", "reason": reason, "action": a["id"]})
         return 1
     rng = random.Random(args.seed)
     ev = resolve(actor, a, target if a.get("target", "opponent") != "self" else None, obj, rng)
+    if target:
+        for x, y in ((actor, target), (target, actor)):
+            if dead(x):
+                bury(x, [y])
     if reason:
         ev["flags"].append(f"forced: {reason}")
     if not args.dry_run:
         save(actor)
         if target:
             save(target)
+        save_pool()
     out(ev)
+    return 0
+
+
+def parse_object_arg(raw: str | None) -> dict | None:
+    """JSON -> a new object; plain text -> an object of that name taken from the pool."""
+    if not raw:
+        return None
+    if raw.lstrip().startswith("{"):
+        return json.loads(raw)
+    found = pool_object(raw)
+    if not found:
+        raise SystemExit(f"no '{raw}' in the pool (on the ground: {[o['name'] for o in POOL] or 'nothing'})")
+    return found
+
+
+def cmd_pool(args):
+    out({"objects": POOL})
     return 0
 
 
@@ -581,6 +654,8 @@ def cmd_reset(args):
         c = load(p)
         c["current_status"] = copy.deepcopy(c["starting_status"])
         save(c)
+    POOL.clear()
+    save_pool()
     out({"reset": args.files})
     return 0
 
@@ -620,7 +695,7 @@ def main(argv=None) -> int:
     s.add_argument("action")
     s.add_argument("defender", nargs="?")
     s.add_argument("--env", help="comma-separated scene tags available, e.g. wall,blinding")
-    s.add_argument("--object", help='object to pick up, JSON: {"name": "chair", "tags": ["heavy","swingable"]}')
+    s.add_argument("--object", help='object to pick up: a name from the pool, or new JSON {"name": "chair", "tags": ["heavy","swingable"]}')
     s.add_argument("--seed", type=int)
     s.add_argument("--dry-run", action="store_true", help="roll and report without saving")
     s.add_argument("--force", action="store_true", help="skip legality checks")
@@ -630,6 +705,8 @@ def main(argv=None) -> int:
     s.add_argument("defender", nargs="?")
     s.add_argument("--env")
     s.set_defaults(fn=cmd_options)
+    s = sub.add_parser("pool")
+    s.set_defaults(fn=cmd_pool)
     s = sub.add_parser("upkeep")
     s.add_argument("file")
     s.set_defaults(fn=cmd_upkeep)
@@ -649,7 +726,12 @@ def main(argv=None) -> int:
     s.add_argument("files", nargs="+")
     s.set_defaults(fn=cmd_status)
     p.add_argument("--common", help="path to common_actions.json (default: next to this script)")
+    p.add_argument("--pool", help="path to the dropped-objects file (default: objects.json next to this script)")
     args = p.parse_args(argv)
+    if args.pool:
+        global POOL_PATH
+        POOL_PATH = Path(args.pool)
+    load_pool()
     if args.common:
         global COMMON_PATH
         COMMON_PATH = Path(args.common)

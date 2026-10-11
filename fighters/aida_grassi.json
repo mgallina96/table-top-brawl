@@ -120,20 +120,27 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 0,
+    "hp": 30,
     "max_hp": 30,
-    "stamina": 1,
+    "stamina": 11,
     "max_stamina": 16,
     "conditions": {
-      "prone": null,
-      "pinned": null
+      "off_balance": 1
     },
-    "holding": null,
+    "holding": {
+      "name": "hardback library book",
+      "tags": [
+        "light",
+        "swingable",
+        "throwable"
+      ]
+    },
     "range": {
-      "Zoya Mitchell": "clinch"
+      "Zoya Mitchell": "apart",
+      "Hatsumi Masane": "striking"
     },
-    "pinned_by": "Zoya Mitchell",
-    "submission_progress": 1,
-    "low_hp_checked": true
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
   }
 }

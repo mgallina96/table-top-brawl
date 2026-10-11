@@ -43,6 +43,7 @@ class FightApp(App):
     #panes { height: 1fr; }
     #targets { width: 24; border: round $primary; }
     #actions { width: 1fr; border: round $primary; }
+    #pool { width: 28; border: round $primary; }
     #detailbox { width: 1fr; border: round $secondary; padding: 0 1; }
     OptionList:focus { border: round $warning; }
     #controls { height: 3; }
@@ -57,6 +58,7 @@ class FightApp(App):
         Binding("t", "focus_pane('targets')", "Targets"),
         Binding("a", "focus_pane('actions')", "Actions"),
         Binding("e", "focus_pane('env')", "Env/Object"),
+        Binding("o", "focus_pane('pool')", "Ground objects"),
         Binding("x", "act", "Act"),
         Binding("d", "dry_run", "Dry run"),
         Binding("r", "cycle_range", "Range"),
@@ -83,12 +85,13 @@ class FightApp(App):
         with Horizontal(id="panes"):
             yield OptionList(id="targets")
             yield OptionList(id="actions")
+            yield OptionList(id="pool")
             with VerticalScroll(id="detailbox"):
                 yield Static(id="detail")
         yield Static(id="selection")
         with Horizontal(id="controls"):
             yield Input(self.env_text, placeholder="scene tags: wall,blinding", id="env")
-            yield Input(placeholder=f"pick-up object, name: tags ({OBJECT_TAGS})", id="object")
+            yield Input(placeholder=f"new object, name: tags ({OBJECT_TAGS})", id="object")
             yield Button("Act (x)", id="act", variant="success")
             yield Button("Dry run (d)", id="dry", variant="primary")
         log = RichLog(id="log", wrap=True, markup=False)
@@ -141,6 +144,33 @@ class FightApp(App):
     def log_line(self, text: str, style: str = "") -> None:
         self.query_one("#log", RichLog).write(Text(text, style=style))
 
+    def chosen_object(self) -> dict | None:
+        """Object for a pick-up action: the highlighted pool entry (the same dict, so resolve() takes it off the
+        ground), or a new object typed in the field."""
+        a = self.selected_action()
+        if not a or not a.get("picks_up"):
+            return None
+        ol = self.query_one("#pool", OptionList)
+        if ol.highlighted is not None:
+            oid = ol.get_option_at_index(ol.highlighted).id
+            if oid != "new":
+                return R.POOL[int(oid[1:])]
+        return self.parse_object()
+
+    def rebuild_pool(self) -> None:
+        ol = self.query_one("#pool", OptionList)
+        a = self.selected_action()
+        keep = ol.highlighted or 0
+        self._building = True
+        ol.clear_options()
+        ol.add_options([Option("new object (field e)", id="new")]
+                       + [Option(f"{o['name']} [{', '.join(o['tags'])}]", id=f"p{i}") for i, o in enumerate(R.POOL)])
+        ol.border_title = "On the ground (o)"
+        ol.highlighted = min(keep, len(R.POOL)) if keep else (1 if R.POOL else 0)
+        ol.display = bool(a and a.get("picks_up"))
+        self._building = False
+        self.sub_title = "On the ground: " + (", ".join(o["name"] for o in R.POOL) or "nothing")
+
     def parse_object(self) -> dict | None:
         raw = self.query_one("#object", Input).value.strip()
         if not raw:
@@ -150,9 +180,9 @@ class FightApp(App):
 
     def check(self, a: dict, real: bool) -> str | None:
         """Legality reason (None = ok) for action `a` against the current selection."""
-        obj = self.parse_object() if real else {"name": "object", "tags": []}
+        obj = self.chosen_object() if real else {"name": "object", "tags": []}
         if a.get("picks_up") and real and not obj:
-            return "needs an object: fill the object field (e)"
+            return "needs an object: pick one from the ground (o) or fill the new-object field (e)"
         t = None if is_self(a) else self.selected_target()
         if not is_self(a) and t is None:
             return "needs a defender: select a target"
@@ -167,6 +197,7 @@ class FightApp(App):
             if not R.dead(c):  # down: skips the turn, but bleeding and condition timers still run
                 ev = R.upkeep(c)
                 R.save(c)
+                self.cleanup_dead()
                 self.log_line(f"--- {c['name']} is down and skips the turn ---", "dim")
                 for f in ev["flags"]:
                     self.log_line(f"   ! {f}", "red")
@@ -183,6 +214,15 @@ class FightApp(App):
         self.rebuild_actions()
         self.refresh_status()
         self.query_one("#actions", OptionList).focus()
+
+    def cleanup_dead(self) -> None:
+        """The dead let go of everyone (range -> apart, pins released) so nobody stays stuck with a corpse."""
+        for c in self.chars:
+            if R.dead(c):
+                for name in R.bury(c, self.chars):
+                    self.log_line(f"{c['name']} is dead: {name} is no longer in reach of them", "dim")
+                    R.save(self.by_name(name))
+                R.save(c)
 
     def alive_chars(self) -> list[dict]:
         """Everyone not dead (the fight ends when one or fewer remain)."""
@@ -268,6 +308,7 @@ class FightApp(App):
             ol.highlighted = ol.get_option_index(self.action_id)
         self._building = False
         self.update_detail()
+        self.rebuild_pool()
 
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
         if self._building or ev.option is None:
@@ -278,6 +319,7 @@ class FightApp(App):
         elif ev.option_list.id == "actions":
             self.action_id = ev.option.id
             self.update_detail()
+            self.rebuild_pool()
         self.update_selection()
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
@@ -285,6 +327,9 @@ class FightApp(App):
         if ev.option_list.id == "targets":
             self.query_one("#actions", OptionList).focus()
         elif ev.option_list.id == "actions":
+            nxt = "#pool" if self.query_one("#pool").display else "#act"
+            self.query_one(nxt).focus()
+        elif ev.option_list.id == "pool":
             self.query_one("#act", Button).focus()
 
     def on_input_changed(self, ev: Input.Changed) -> None:
@@ -383,10 +428,13 @@ class FightApp(App):
         if not a:
             return
         actor, target = self.actor, None if is_self(a) else self.selected_target()
-        obj = self.parse_object() if a.get("picks_up") else None
+        obj = self.chosen_object()
+        pool_before = list(R.POOL)
         if dry:
             actor, target = copy.deepcopy(actor), copy.deepcopy(target)
         ev = R.resolve(actor, a, target, obj, self.rng)
+        if dry:
+            R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
         self.log_line(f"[{tag}] {ev['beat']}", "yellow" if dry else "bold cyan")
         if ev["result"] != "auto":
@@ -402,6 +450,8 @@ class FightApp(App):
         R.save(actor)
         if target:
             R.save(target)
+        R.save_pool()
+        self.cleanup_dead()
         if a.get("picks_up"):
             self.query_one("#object", Input).value = ""
         self.refresh_status()
@@ -427,11 +477,15 @@ def main() -> int:
     p.add_argument("--seed", type=int)
     p.add_argument("--reset", action="store_true", help="reset every sheet to starting_status first")
     p.add_argument("--common", help="path to common_actions.json")
+    p.add_argument("--pool", help="path to the dropped-objects file (default: objects.json next to resolve.py)")
     args = p.parse_args()
     if len(args.files) < 2:
         p.error("need at least two characters")
     if args.common:
         R.COMMON_PATH = R.Path(args.common)
+    if args.pool:
+        R.POOL_PATH = R.Path(args.pool)
+    R.load_pool()
     chars = [R.load(f) for f in args.files]
     if len({c["name"] for c in chars}) != len(chars):
         p.error("character names must be unique")
@@ -439,6 +493,8 @@ def main() -> int:
         for c in chars:
             c["current_status"] = copy.deepcopy(c["starting_status"])
             R.save(c)
+        R.POOL.clear()
+        R.save_pool()
     if sum(not R.dead(c) for c in chars) < 2 or not any(standing(c) for c in chars):
         p.error("the fight is already over: fewer than two characters alive, or nobody standing (use --reset)")
     FightApp(chars, args.env, args.seed).run()
