@@ -99,24 +99,20 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -13,
+    "hp": -23,
     "max_hp": 24,
-    "stamina": 1,
+    "stamina": 8,
     "max_stamina": 13,
     "conditions": {
-      "prone": null,
-      "pinned": null,
-      "dazed": 1,
-      "down": null,
-      "wounded": null
+      "dazed": 2,
+      "down": null
     },
     "holding": null,
     "range": {
       "Zoya Mitchell": "clinch"
     },
-    "pinned_by": "Zoya Mitchell",
-    "submission_progress": 3,
-    "low_hp_checked": true,
-    "knockdowns": 1
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
   }
 }

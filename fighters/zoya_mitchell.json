@@ -162,7 +162,7 @@
   "current_status": {
     "hp": 32,
     "max_hp": 32,
-    "stamina": 1,
+    "stamina": 9,
     "max_stamina": 17,
     "conditions": {},
     "holding": null,

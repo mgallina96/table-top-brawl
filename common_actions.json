@@ -443,6 +443,31 @@
             ]
         },
         {
+            "id": "neck_snap",
+            "name": "neck snap",
+            "category": "grapple",
+            "target": "opponent",
+            "range": [
+                "clinch"
+            ],
+            "cost": 4,
+            "attack": "TEC",
+            "defense": "END",
+            "damage": "12d4",
+            "damage_stat": "TEC",
+            "requires": {
+                "target_has": [
+                    "dazed"
+                ],
+                "min_stat": {
+                    "TEC": 7
+                }
+            },
+            "on_hit": [
+                "dazed"
+            ]
+        },
+        {
             "id": "choke",
             "name": "choke hold",
             "category": "grapple",
@@ -482,6 +507,23 @@
             ],
             "on_crit": [
                 "prone"
+            ]
+        },
+        {
+            "id": "slap",
+            "name": "slap",
+            "category": "strike",
+            "target": "opponent",
+            "range": [
+                "striking",
+                "clinch"
+            ],
+            "cost": 2,
+            "attack": "STR|TEC",
+            "defense": "STR|TEC",
+            "damage": "1d3",
+            "on_hit": [
+                "dazed"
             ]
         },
         {

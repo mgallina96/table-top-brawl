@@ -38,7 +38,7 @@ RANGES = ("apart", "striking", "clinch")
 
 # name: (attack_mod, defense_mod, default duration in owner's turns; None = until removed)
 CONDITIONS = {
-    "dazed":       (-2, -2, 1),
+    "dazed":       (-2, -2, 2),
     "winded":      (-1, 0, 2),
     "off_balance": (0, -2, 1),
     "blinded":     (-3, -2, 2),
