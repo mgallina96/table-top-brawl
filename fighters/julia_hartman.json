@@ -123,9 +123,7 @@
     "max_hp": 30,
     "stamina": 16,
     "max_stamina": 16,
-    "conditions": {
-      "guarding": null
-    },
+    "conditions": {},
     "holding": {
       "name": "car keys on her school lanyard",
       "tags": [
@@ -134,14 +132,9 @@
         "throwable"
       ]
     },
-    "range": {
-      "Pete Rammer": "apart",
-      "Luz Avalos": "apart"
-    },
+    "range": {},
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false,
-    "submission_hold": null,
-    "submission_by": null
+    "low_hp_checked": false
   }
 }

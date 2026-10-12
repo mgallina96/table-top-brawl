@@ -116,25 +116,23 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -26,
+    "hp": 28,
     "max_hp": 28,
-    "stamina": 4,
+    "stamina": 15,
     "max_stamina": 15,
-    "conditions": {
-      "bleeding": [
-        4,
-        5
+    "conditions": {},
+    "holding": {
+      "name": "shop key ring",
+      "tags": [
+        "light",
+        "swingable",
+        "throwable"
       ],
-      "down": null,
-      "wounded": null
+      "damage": "1d4"
     },
-    "holding": null,
-    "range": {
-      "Zoya Mitchell": "apart"
-    },
+    "range": {},
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false,
-    "knockdowns": 1
+    "low_hp_checked": false
   }
 }

@@ -51,6 +51,7 @@ POOL: list[
     dict
 ] = []  # objects on the ground: {"name", "tags"}; shared by every character
 STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
+STAT_MIN, STAT_MAX = 0, 20  # the generator stays within 1-10; above 10 is custom on purpose
 RANGES = ("apart", "striking", "clinch")
 
 # name: (attack_mod, defense_mod, default duration in owner's turns; None = until removed)
@@ -110,6 +111,17 @@ def load(path: str) -> dict:
     for key in ("name", "stats", "actions", "starting_status", "current_status"):
         if key not in data:
             raise SystemExit(f"{path}: missing '{key}'")
+    stats = data["stats"]
+    if not isinstance(stats, dict):
+        raise SystemExit(f"{path}: 'stats' must be an object")
+    for k in STATS:
+        v = stats.get(k)
+        if k not in stats:
+            raise SystemExit(f"{path}: stats missing {k}")
+        if type(v) is not int or not STAT_MIN <= v <= STAT_MAX:
+            raise SystemExit(
+                f"{path}: stat {k} must be an integer {STAT_MIN}-{STAT_MAX}, got {v!r}"
+            )
     data["_path"] = path
     return data
 

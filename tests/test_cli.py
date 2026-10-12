@@ -237,3 +237,45 @@ class TestOtherCommands:
         p.write_text("{}")
         with pytest.raises(SystemExit, match="missing 'name'"):
             R.main(["status", str(p)])
+
+    @pytest.mark.parametrize(
+        "stats, msg",
+        [
+            ({"STR": 21}, "stat STR must be an integer 0-20"),
+            ({"AGI": -1}, "stat AGI must be an integer 0-20"),
+            ({"END": 5.5}, "stat END must be an integer"),
+            ({"TEC": "5"}, "stat TEC must be an integer"),
+            ({"WIT": True}, "stat WIT must be an integer"),
+        ],
+    )
+    def test_load_rejects_bad_stats(self, make_char, tmp_path, stats, msg):
+        import json
+
+        c = make_char("A")
+        data = json.loads(open(c["_path"]).read())
+        data["stats"].update(stats)
+        p = tmp_path / "bad_stats.json"
+        p.write_text(json.dumps(data))
+        with pytest.raises(SystemExit, match=msg):
+            R.load(str(p))
+
+    def test_load_rejects_missing_stat(self, make_char, tmp_path):
+        import json
+
+        c = make_char("A")
+        data = json.loads(open(c["_path"]).read())
+        del data["stats"]["NRV"]
+        p = tmp_path / "nostat.json"
+        p.write_text(json.dumps(data))
+        with pytest.raises(SystemExit, match="stats missing NRV"):
+            R.load(str(p))
+
+    def test_load_accepts_stat_bounds(self, make_char, tmp_path):
+        import json
+
+        c = make_char("A")
+        data = json.loads(open(c["_path"]).read())
+        data["stats"].update({"STR": 20, "AGI": 0})
+        p = tmp_path / "edge.json"
+        p.write_text(json.dumps(data))
+        assert R.load(str(p))["stats"]["STR"] == 20

@@ -6,17 +6,20 @@
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
 outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+c.
+The log is also written to logs/<date>_<time>.txt (--logs DIR, --no-log).
 """
 
 from __future__ import annotations
 
 import argparse
 import copy
+import datetime
 import glob
 import json
 import os
 import random
 import sys
+from pathlib import Path
 
 from rich.text import Text
 from textual.app import App, ComposeResult
@@ -38,6 +41,7 @@ from textual.widgets.option_list import Option
 import resolve as R
 
 SELF = "__self__"
+LOG_DIR = Path(__file__).resolve().parent / "logs"
 
 
 def obj_label(o: dict) -> str:
@@ -340,9 +344,17 @@ class FightApp(App):
         Binding("f", "roster", "Add/remove fighters"),
     ]
 
-    def __init__(self, chars: list[dict], env: str, seed: int | None):
+    def __init__(
+        self,
+        chars: list[dict],
+        env: str,
+        seed: int | None,
+        log_path: Path | None = None,
+    ):
         super().__init__()
         self.chars = chars
+        self.log_path = log_path  # every log line is also appended here (opened on mount)
+        self.log_file = None
         self.rng = random.Random(seed)
         self.env_text = env
         self.order: list[str] = []
@@ -384,6 +396,15 @@ class FightApp(App):
         t.add_columns(
             "", "Name", "HP", "Stamina", "Conditions", "Holding", "Range to actor"
         )
+        if self.log_path:
+            self.log_path.parent.mkdir(parents=True, exist_ok=True)
+            self.log_file = open(self.log_path, "a", encoding="utf-8", buffering=1)
+            self.log_file.write(
+                f"# Fight started {datetime.datetime.now():%Y-%m-%d %H:%M:%S}: "
+                + ", ".join(c["name"] for c in self.chars)
+                + (f" (scene: {self.env_text})" if self.env_text else "")
+                + "\n"
+            )
         self.log_line("Rolling initiative...")
         rows = []
         for c in self.chars:
@@ -438,6 +459,13 @@ class FightApp(App):
 
     def log_line(self, text: str, style: str = "") -> None:
         self.query_one("#log", RichLog).write(Text(text, style=style))
+        if self.log_file:
+            self.log_file.write(text + "\n")
+
+    def on_unmount(self) -> None:
+        if self.log_file:
+            self.log_file.close()
+            self.log_file = None
 
     def chosen_object(self) -> dict | None:
         """Object for a pick-up action: the highlighted pool entry (the same dict, so resolve() takes it off the
@@ -1080,6 +1108,12 @@ def main() -> int:
     )
     p.add_argument("--common", help="path to common_actions.json")
     p.add_argument(
+        "--logs",
+        default=str(LOG_DIR),
+        help="folder for fight logs (default: logs/ next to fight.py)",
+    )
+    p.add_argument("--no-log", action="store_true", help="don't write a log file")
+    p.add_argument(
         "--pool",
         help="path to the dropped-objects file (default: objects.json next to resolve.py)",
     )
@@ -1104,7 +1138,10 @@ def main() -> int:
         p.error(
             "the fight is already over: fewer than two characters alive, or nobody standing (use --reset)"
         )
-    FightApp(chars, args.env, args.seed).run()
+    log_path = None
+    if not args.no_log:
+        log_path = Path(args.logs) / f"{datetime.datetime.now():%Y-%m-%d_%H%M%S}.txt"
+    FightApp(chars, args.env, args.seed, log_path).run()
     return 0
 
 

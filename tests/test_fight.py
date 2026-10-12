@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sys
 
 import pytest
@@ -698,6 +699,18 @@ class TestMain:
         assert app.env_text == "wall"
         assert app.rng.random() == __import__("random").Random(3).random()
 
+    def test_log_path(self, monkeypatch, ran, duo, tmp_path):
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--logs", tmp_path / "logs")
+        assert F.main() == 0
+        path = ran[0].log_path
+        assert path.parent == tmp_path / "logs" and re.fullmatch(r"\d{4}-\d\d-\d\d_\d{6}\.txt", path.name)
+        assert not path.exists()  # opened only when the app mounts
+
+    def test_no_log(self, monkeypatch, ran, duo):
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--no-log")
+        assert F.main() == 0
+        assert ran[0].log_path is None
+
     def test_needs_two(self, monkeypatch, ran, duo, capsys):
         self.argv(monkeypatch, duo[0]["_path"])
         with pytest.raises(SystemExit) as e:
@@ -1181,3 +1194,20 @@ class TestRoster:
             assert app.order == ["A", "B", "D"]
 
         drive(chars, t, init=(1, 1), rng=ScriptedRNG(6, 1))
+
+
+def test_log_file(duo, tmp_path):
+    path = tmp_path / "logs" / "fight.txt"
+    app = RecordingApp(duo, "wall", None, path)
+    app.rng = ScriptedRNG(1, 1)
+
+    async def go():
+        async with app.run_test(size=(180, 60)) as pilot:
+            await pilot.pause()
+            app.log_line("a line")
+
+    asyncio.run(go())
+    lines = path.read_text().splitlines()
+    assert lines[0].startswith("# Fight started") and lines[0].endswith("A, B (scene: wall)")
+    assert lines[1:] == app.logged
+    assert "a line" in lines and app.log_file is None

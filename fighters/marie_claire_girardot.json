@@ -100,19 +100,15 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 0,
+    "hp": 22,
     "max_hp": 22,
-    "stamina": 5,
+    "stamina": 12,
     "max_stamina": 12,
-    "conditions": {
-      "dazed": 1
-    },
+    "conditions": {},
     "holding": null,
-    "range": {
-      "Zoya Mitchell": "striking"
-    },
+    "range": {},
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": true
+    "low_hp_checked": false
   }
 }

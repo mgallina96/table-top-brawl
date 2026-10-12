@@ -169,7 +169,7 @@
   "current_status": {
     "hp": 32,
     "max_hp": 32,
-    "stamina": 12,
+    "stamina": 17,
     "max_stamina": 17,
     "conditions": {},
     "holding": {
@@ -180,14 +180,9 @@
       "damage": "4d10",
       "bleeds": true
     },
-    "range": {
-      "Pete Rammer": "apart",
-      "Luz Avalos": "apart"
-    },
+    "range": {},
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false,
-    "submission_hold": null,
-    "submission_by": null
+    "low_hp_checked": false
   }
 }
