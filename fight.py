@@ -348,6 +348,7 @@ class FightApp(App):
         self.order: list[str] = []
         self.init_keys: dict[str, tuple] = {}
         self.turn = 0
+        self.turn_no = 0  # running count of turns taken (skipped ones included), shown in the log
         self.over = False
         self.target_name: str | None = None
         self.action_id: str | None = None
@@ -497,13 +498,18 @@ class FightApp(App):
                 R.save(c)
                 self.cleanup()
                 why = "unconscious" if R.st(c)["hp"] > 0 else "down"
-                self.log_line(f"--- {c['name']} is {why} and skips the turn ---", "dim")
+                self.turn_no += 1
+                self.log_line(
+                    f"--- Turn {self.turn_no}: {c['name']} is {why} and skips the turn ---",
+                    "dim",
+                )
                 for f in ev["flags"]:
                     self.log_line(f"   ! {f}", "red")
                 if len(self.alive_chars()) <= 1:
                     return self.finish()
             self.turn = (self.turn + 1) % len(self.order)
-        self.log_line(f"--- {self.actor['name']}'s turn ---", "bold")
+        self.turn_no += 1
+        self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         opp = self.opponents()
         names = [c["name"] for c in opp]
         if self.target_name not in names:

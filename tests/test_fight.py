@@ -100,7 +100,7 @@ class TestMount:
             assert app.target_name == "A"
             assert "Order: B > A" in app.logged
             assert "  B: d10=10 + 1 = 11" in app.logged
-            assert "--- B's turn ---" in app.logged
+            assert "--- Turn 1: B's turn ---" in app.logged
             assert app.query_one("#status", DataTable).row_count == 2
             assert app.focused is app.query_one("#actions", OptionList)
 
@@ -222,7 +222,7 @@ class TestAct:
                 line.startswith("[ACT] A tries: close the distance on B")
                 for line in app.logged
             )
-            assert "--- B's turn ---" in app.logged
+            assert "--- Turn 2: B's turn ---" in app.logged
 
         drive(duo, t, init=(5, 5), rng=ScriptedRNG())
 
@@ -800,7 +800,7 @@ class TestSubmissionsInTheApp:
             await choose(app, pilot, "guard")
             app.action_act()
             await pilot.pause()
-            assert "--- C is unconscious and skips the turn ---" in app.logged
+            assert any("C is unconscious and skips the turn ---" in l for l in app.logged)
             assert "   ! C:woke_up" in app.logged
             assert "unconscious" not in on_disk(chars[1])["conditions"]
             assert "dazed" in on_disk(chars[1])["conditions"]
@@ -969,7 +969,7 @@ class TestRoster:
         async def t(app, pilot):
             assert app.leave("A") is None
             assert app.order == ["B", "C"] and app.actor["name"] == "B"
-            assert "--- B's turn ---" in app.logged
+            assert any("B's turn ---" in l for l in app.logged)
 
         drive(trio, t, init=(1, 1, 1))
 
