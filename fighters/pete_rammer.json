@@ -175,13 +175,15 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 28,
+    "hp": 19,
     "max_hp": 28,
-    "stamina": 15,
+    "stamina": 3,
     "max_stamina": 15,
     "conditions": {},
     "holding": null,
-    "range": {},
+    "range": {
+      "Luz Avalos": "apart"
+    },
     "pinned_by": null,
     "submission_progress": 0,
     "low_hp_checked": false
