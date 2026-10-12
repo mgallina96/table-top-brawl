@@ -141,6 +141,40 @@ class TestMount:
 
         drive(duo, t, init=(5, 5))
 
+    def test_selection_kept_per_fighter(self, duo):
+        async def t(app, pilot):
+            first = app.actor["name"]
+            other = "A" if first == "B" else "B"
+            await choose(app, pilot, "guard")
+            assert app.last_action[first] == "guard"
+            app.turn = (app.turn + 1) % len(app.order)
+            app.begin_turn()
+            await pilot.pause()
+            assert app.actor["name"] == other
+            # the other fighter has no memory: falls back to the top action, not "guard"
+            ol = app.query_one("#actions", OptionList)
+            assert app.action_id == ol.get_option_at_index(0).id
+            app.turn = (app.turn + 1) % len(app.order)
+            app.begin_turn()
+            await pilot.pause()
+            assert app.actor["name"] == first
+            assert app.action_id == "guard"
+            # a remembered action that is blocked now moves the selection to the top
+            app.last_action[other] = "press"  # needs a wall, none in the scene
+            app.turn = (app.turn + 1) % len(app.order)
+            app.begin_turn()
+            await pilot.pause()
+            ol = app.query_one("#actions", OptionList)
+            assert app.action_id == ol.get_option_at_index(0).id != "press"
+            # an id the fighter doesn't have also falls back
+            app.last_action[first] = "no_such_action"
+            app.turn = (app.turn + 1) % len(app.order)
+            app.begin_turn()
+            await pilot.pause()
+            assert app.action_id == ol.get_option_at_index(0).id
+
+        drive(duo, t, init=(5, 5))
+
     def test_starts_on_first_standing_fighter(self, make_char):
         chars = [
             make_char(

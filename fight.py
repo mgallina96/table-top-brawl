@@ -178,6 +178,7 @@ class FightApp(App):
         self.over = False
         self.target_name: str | None = None
         self.action_id: str | None = None
+        self.last_action: dict[str, str] = {}  # per-fighter last selected action id
         self._building = False
         self.obj_error: str | None = None
 
@@ -365,6 +366,12 @@ class FightApp(App):
             )
             self.target_name = pick[0]["name"] if pick else None
         self.rebuild_targets()
+        # restore this fighter's own last pick; if it's gone or blocked now, rebuild_actions falls back to the top
+        self.action_id = None
+        last = self.last_action.get(self.actor["name"])
+        a = next((a for a in R.all_actions(self.actor) if a["id"] == last), None)
+        if a and self.check(a, real=False) is None:
+            self.action_id = last
         self.rebuild_actions()
         self.refresh_status()
         self.query_one("#actions", OptionList).focus()
@@ -525,6 +532,7 @@ class FightApp(App):
             self.rebuild_actions()  # legality depends on the target
         elif ev.option_list.id == "actions":
             self.action_id = ev.option.id
+            self.last_action[self.actor["name"]] = ev.option.id
             self.update_detail()
             self.rebuild_pool()
         self.update_selection()
