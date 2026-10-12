@@ -516,6 +516,9 @@ def why_not(
     for c in req.get("target_not", []):
         if has(target, c):
             return f"defender is {c}"
+    groups = [[g] if isinstance(g, str) else g for g in req.get("target_has_any", [])]
+    if groups and not any(all(has(target, c) for c in g) for g in groups):
+        return "defender needs one of: " + " / ".join("+".join(g) for g in groups)
     if (
         req.get("target_pinned_by_self")
         and st(target).get("pinned_by") != actor["name"]
@@ -867,6 +870,8 @@ def resolve(
     if crit:
         conds += a.get("on_crit", [])
     conds += extra
+    # damage from the action that knocked them out must not wake them again
+    was_out = "unconscious" in st(target)["conditions"]
     if a.get("set_range"):
         set_range(actor, target, a["set_range"])
     for c in [x for x in dict.fromkeys(conds) if x != "bleeding"] + [
@@ -920,7 +925,8 @@ def resolve(
     if dmg:
         ev["nerve_check"] = hurt(target, dmg, rng, flags)
         if (
-            dmg >= WAKE_DAMAGE["unconscious"]
+            was_out
+            and dmg >= WAKE_DAMAGE["unconscious"]
             and "unconscious" in st(target)["conditions"]
         ):
             wake(target, flags)  # a hard enough hit snaps them out of it

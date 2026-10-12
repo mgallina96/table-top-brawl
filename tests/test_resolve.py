@@ -1244,3 +1244,24 @@ class TestContract:
         assert (
             R.resolve(a, common("jab"), b, None, ScriptedRNG(9, 5, 2))["object"] is None
         )
+
+
+class TestTargetHasAny:
+    def wn(self, a, b, req):
+        return R.why_not(action(range=["striking"], requires=req), a, b, set(), None)
+
+    def test_or_and_groups(self, pair):
+        a, b = pair
+        req = {"target_has_any": [["prone", "dazed"], "unconscious"]}
+        assert self.wn(a, b, req) == "defender needs one of: prone+dazed / unconscious"
+        conds(b)["dazed"] = 1
+        assert self.wn(a, b, req) is not None  # dazed alone isn't a full group
+        conds(b)["down"] = None  # down counts as prone
+        assert self.wn(a, b, req) is None
+
+    def test_single_condition(self, pair):
+        a, b = pair
+        req = {"target_has_any": ["dazed", "unconscious"]}
+        assert self.wn(a, b, req) is not None
+        conds(b)["unconscious"] = 2
+        assert self.wn(a, b, req) is None

@@ -456,8 +456,10 @@
       "damage": "12d4",
       "damage_stat": "TEC",
       "requires": {
-        "target_has": [
-          "dazed"
+        "target_has_any": [
+          "dazed",
+          "unconscious",
+          "down"
         ],
         "min_stat": {
           "TEC": 7
@@ -481,8 +483,9 @@
       "damage": "12d4",
       "damage_stat": "STR",
       "requires": {
-        "target_has": [
-          "unconscious"
+        "target_has_any": [
+          "unconscious",
+          "down"
         ],
         "min_stat": {
           "STR": 7

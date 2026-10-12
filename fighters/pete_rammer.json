@@ -175,14 +175,14 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 22,
+    "hp": 21,
     "max_hp": 28,
-    "stamina": 9,
+    "stamina": 3,
     "max_stamina": 15,
     "conditions": {},
     "holding": null,
     "range": {
-      "Zoie Ross": "striking"
+      "Luz Avalos": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,

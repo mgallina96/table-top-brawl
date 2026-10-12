@@ -65,6 +65,7 @@ KNOWN_REQUIRES = {
     "self_has",
     "self_not",
     "target_has",
+    "target_has_any",
     "target_not",
     "env_tag",
     "holding_tag",
@@ -114,6 +115,8 @@ def condition_refs(a: dict):
     req = a.get("requires", {})
     for key in ("self_has", "self_not", "target_has", "target_not"):
         yield from req.get(key, [])
+    for g in req.get("target_has_any", []):
+        yield from [g] if isinstance(g, str) else g
 
 
 def check_action(a: dict):

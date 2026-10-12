@@ -109,6 +109,7 @@ REQ_KEYS = {
     "self_has",
     "self_not",
     "target_has",
+    "target_has_any",
     "target_not",
     "target_pinned_by_self",
     "env_tag",
@@ -225,6 +226,10 @@ def check_action(a: dict, errors: list, warnings: list):
         for c in req.get(k, []):
             if c not in REQ_CONDITIONS:
                 errors.append(f"{p}: requires.{k} unknown condition '{c}'")
+    for g in req.get("target_has_any", []):
+        for c in [g] if isinstance(g, str) else g:
+            if c not in REQ_CONDITIONS:
+                errors.append(f"{p}: requires.target_has_any unknown condition '{c}'")
     for k, v in req.get("min_stat", {}).items():
         if k not in STATS or not isinstance(v, int) or not 1 <= v <= 10:
             errors.append(f"{p}: requires.min_stat must map stats to 1-10")

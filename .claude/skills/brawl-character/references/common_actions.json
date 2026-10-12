@@ -456,11 +456,39 @@
             "damage": "12d4",
             "damage_stat": "TEC",
             "requires": {
-                "target_has": [
-                    "dazed"
+                "target_has_any": [
+                    "dazed",
+                    "unconscious",
+                    "down"
                 ],
                 "min_stat": {
                     "TEC": 7
+                }
+            },
+            "on_hit": [
+                "dazed"
+            ]
+        },
+        {
+            "id": "force_neck_snap",
+            "name": "neck snap by force",
+            "category": "grapple",
+            "target": "opponent",
+            "range": [
+                "clinch"
+            ],
+            "cost": 6,
+            "attack": "STR",
+            "defense": "END",
+            "damage": "12d4",
+            "damage_stat": "STR",
+            "requires": {
+                "target_has_any": [
+                    "unconscious",
+                    "down"
+                ],
+                "min_stat": {
+                    "STR": 7
                 }
             },
             "on_hit": [
