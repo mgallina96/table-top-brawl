@@ -103,13 +103,18 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 30,
+    "hp": 17,
     "max_hp": 30,
-    "stamina": 16,
+    "stamina": 14,
     "max_stamina": 16,
-    "conditions": {},
+    "conditions": {
+      "prone": null,
+      "dazed": 2
+    },
     "holding": null,
-    "range": {},
+    "range": {
+      "Pete Rammer": "striking"
+    },
     "pinned_by": null,
     "submission_progress": 0,
     "low_hp_checked": false
