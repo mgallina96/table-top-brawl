@@ -563,6 +563,27 @@ class FightApp(App):
         self.query_one("#dry", Button).disabled = True
         self.refresh_status()
 
+    def submission_note(self, c: dict) -> str:
+        """`bear hug by Pete: 2/1, out at 3` — progress/lock_at, plus the pass-out threshold if the move has
+        one. Thresholds come from the holder's action (not stored on the sheet); without it, progress only."""
+        s = R.st(c)
+        hold = s.get("submission_hold") or {}
+        n = s.get("submission_progress", 0)
+        by = s.get("submission_by") or hold.get("by")
+        if not n or not by:
+            return ""
+        holder = next((x for x in self.chars if x["name"] == by), None)
+        aid = hold.get("action")
+        a = holder and next((x for x in R.all_actions(holder) if x["id"] == aid), None)
+        spec = R.submission_spec(a) if a else None
+        name = hold.get("name") or (a or {}).get("name") or "submission"
+        note = f"{name} by {by.split()[0]}: {n}"
+        if spec:
+            note += f"/{spec['lock_at']}"
+            if spec.get("pass_out"):
+                note += f", out at {spec['pass_out']['at']}"
+        return ("locked " if hold else "") + note
+
     def refresh_status(self) -> None:
         t = self.query_one("#status", DataTable)
         t.clear()
@@ -583,6 +604,8 @@ class FightApp(App):
             )
             if b["knockdowns"]:
                 cond += (", " if cond else "") + f"wounded x{b['knockdowns']}"
+            if sub := self.submission_note(c):
+                cond += (", " if cond else "") + sub
             style = (
                 "dim strike"
                 if b["dead"]
