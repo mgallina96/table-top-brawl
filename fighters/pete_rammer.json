@@ -175,9 +175,9 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 19,
+    "hp": 28,
     "max_hp": 28,
-    "stamina": 3,
+    "stamina": 1,
     "max_stamina": 15,
     "conditions": {},
     "holding": null,
