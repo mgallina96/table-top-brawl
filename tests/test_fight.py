@@ -1123,3 +1123,61 @@ class TestRoster:
             assert R.st(app.by_name("D"))["hp"] == 3  # reset off: wounds kept
 
         drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+
+    def test_roster_summary_and_dimming(self, duo, make_char):
+        make_char("D", current={"hp": 0, "conditions": {"down": None}})
+        R.set_range(duo[0], duo[1], "clinch")
+
+        async def t(app, pilot):
+            await pilot.press("f")
+            await pilot.pause()
+            scr = app.screen
+            ol = scr.query_one("#rosterlist", OptionList)
+            detail = lambda: str(scr.query_one("#rosterdetail", Static).render())
+            style = lambda i: ol.get_option_at_index(i).prompt.style
+
+            ol.highlighted = 0  # A: clinched with B
+            await pilot.pause()
+            assert "A" in detail() and "can't leave: clinched with B" in detail()
+            assert style(0) == "dim"
+
+            ol.highlighted = 2  # D: down, reset is on -> can join
+            await pilot.pause()
+            assert "Can join the fight" in detail() and "reset to starting" in detail()
+            assert style(2) == ""
+
+            await pilot.press("r")  # reset off: judged as saved (down)
+            await pilot.pause()
+            ol = scr.query_one("#rosterlist", OptionList)
+            assert "can't join: down" in detail()
+            assert style(2) == "dim"
+
+        drive(duo, t, init=(1, 1), rng=ScriptedRNG())
+
+    def test_join_restarts_a_finished_fight(self, make_char):
+        finisher = {
+            "id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
+            "cost": 0, "auto": True, "damage": "1d6",
+        }
+        chars = [
+            make_char("A", initiative=9, actions=[finisher]),
+            make_char("B", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}}),
+        ]
+        newcomer = make_char("D", initiative=0)
+
+        async def t(app, pilot):
+            await choose(app, pilot, "finisher", "B")
+            app.action_act()
+            await pilot.pause()
+            assert app.over
+            assert "fight is over" in app.leave_blocker(app.by_name("A"))
+            assert app.leave("A")
+            assert app.join(newcomer["_path"], reset=True) is None
+            await pilot.pause()
+            assert not app.over
+            assert not app.query_one("#act", Button).disabled
+            assert "The fight resumes." in app.logged
+            assert app.actor["name"] == "D"  # A just acted; next in line (B is dead, skipped)
+            assert app.order == ["A", "B", "D"]
+
+        drive(chars, t, init=(1, 1), rng=ScriptedRNG(6, 1))

@@ -150,8 +150,10 @@ class RosterScreen(ModalScreen):
     ]
     CSS = """
     RosterScreen { align: center middle; }
-    #rosterbox { width: 90%; height: 80%; max-width: 110; border: round $primary; background: $surface; padding: 0 1; }
-    #rosterlist { height: 1fr; }
+    #rosterbox { width: 90%; height: 80%; max-width: 138; border: round $primary; background: $surface; padding: 0 1; }
+    #rosterrow { height: 1fr; }
+    #rosterlist { width: 1fr; }
+    #rostersummary { width: 1fr; padding: 0 1; border: round $secondary; }
     #rostermsg { height: auto; }
     """
 
@@ -160,7 +162,10 @@ class RosterScreen(ModalScreen):
             yield Static(
                 "Enter on a fighter: they leave. Enter on a sheet: they join and roll initiative. Esc closes"
             )
-            yield OptionList(id="rosterlist")
+            with Horizontal(id="rosterrow"):
+                yield OptionList(id="rosterlist")
+                with VerticalScroll(id="rostersummary"):
+                    yield Static(id="rosterdetail")
             yield Static(id="reset")
             yield Input(placeholder="or a sheet path, then Enter", id="rosterpath")
             yield Static(id="rostermsg")
@@ -183,13 +188,14 @@ class RosterScreen(ModalScreen):
     def action_toggle_reset(self) -> None:
         self.reset = not self.reset
         self.show_reset()
+        self.rebuild()  # who can join depends on it
 
     def on_click(self, ev) -> None:
         if getattr(ev.widget, "id", None) == "reset":
             self.action_toggle_reset()
 
-    def candidates(self) -> list[tuple[str, str]]:
-        """(name, path) of the sheets next to the loaded ones that aren't in the fight."""
+    def candidates(self) -> list[tuple[dict, str]]:
+        """(sheet, path) of the sheets next to the loaded ones that aren't in the fight."""
         here = {os.path.abspath(c["_path"]) for c in self.app.chars}
         folders = {os.path.dirname(p) for p in here}
         out = []
@@ -198,7 +204,7 @@ class RosterScreen(ModalScreen):
                 if p in here:
                     continue
                 try:
-                    out.append((R.load(p)["name"], p))
+                    out.append((R.load(p), p))
                 except (SystemExit, OSError, ValueError):
                     pass  # not a character sheet
         return out
@@ -209,18 +215,78 @@ class RosterScreen(ModalScreen):
         self._paths = self.candidates()
         opts = []
         for c in self.app.chars:
-            why = self.app.leave_blocker(c) if not R.dead(c) else "dead"
+            why = self.app.leave_blocker(c)
             opts.append(
                 Option(
-                    Text(f"leave: {c['name']}" + (f"  ({why})" if why else ""), style="dim" if why else ""),
+                    Text(f"leave: {c['name']}", style="dim" if why else ""),
                     id=f"l{c['name']}",
                 )
             )
-        for i, (name, path) in enumerate(self._paths):
-            opts.append(Option(f"join:  {name}  ({os.path.basename(path)})", id=f"j{i}"))
+        for i, (c, path) in enumerate(self._paths):
+            why = self.app.join_blocker(c, self.reset)
+            opts.append(
+                Option(
+                    Text(
+                        f"join:  {c['name']}  ({os.path.basename(path)})",
+                        style="dim" if why else "",
+                    ),
+                    id=f"j{i}",
+                )
+            )
         ol.clear_options()
         ol.add_options(opts)
         ol.highlighted = min(keep, len(opts) - 1) if opts else None
+        self.show_summary()
+
+    def show_summary(self) -> None:
+        """Side panel for the highlighted row: a character summary and whether they can leave/join."""
+        ol = self.query_one("#rosterlist", OptionList)
+        d = self.query_one("#rosterdetail", Static)
+        if ol.highlighted is None:
+            return d.update("")
+        oid = ol.get_option_at_index(ol.highlighted).id
+        if oid[0] == "l":
+            c = self.app.by_name(oid[1:])
+            why, ok, note = self.app.leave_blocker(c), "Can leave the fight", None
+        else:
+            c = copy.deepcopy(self._paths[int(oid[1:])][0])
+            why, ok = self.app.join_blocker(c, self.reset), "Can join the fight"
+            if self.reset:
+                c["current_status"] = copy.deepcopy(c["starting_status"])
+                note = "(shown reset to starting status)"
+            else:
+                note = "(shown as saved)"
+            note += "\nArrives apart from everyone and rolls initiative"
+        out = Text()
+        out.append(c["name"] + "\n", "bold")
+        out.append("  ".join(f"{k} {v}" for k, v in c["stats"].items()) + "\n")
+        out.append(f"Initiative bonus {R.initiative_of(c)}\n\n")
+        b = R.band(c)
+        out.append(f"HP {b['hp']}/{b['max_hp']} ({b['hp_band']})\n")
+        out.append(f"Stamina {b['stamina']}/{b['max_stamina']} ({b['stamina_band']})\n")
+        conds = ", ".join(b["conditions"]) or "-"
+        if b["bleeding_stacks"]:
+            conds += f" (bleeding x{b['bleeding_stacks']})"
+        out.append(f"Conditions: {conds}\n")
+        out.append(f"Holding: {b['holding'] or '-'}\n")
+        if oid[0] == "l":
+            near = {
+                n: r
+                for n, r in b["range"].items()
+                if any(o["name"] == n for o in self.app.chars)
+            }
+            out.append(
+                "Range: " + (", ".join(f"{n} {r}" for n, r in near.items()) or "-") + "\n"
+            )
+        out.append("\n")
+        out.append(why or ok, "red" if why else "green")
+        if note and not why:
+            out.append("\n" + note, "dim")
+        d.update(out)
+
+    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        if ev.option_list.id == "rosterlist":
+            self.show_summary()
 
     def finish(self, err: str | None, ok: str) -> None:
         self.query_one("#rostermsg", Static).update(err or ok)
@@ -231,7 +297,8 @@ class RosterScreen(ModalScreen):
         if kind == "l":
             self.finish(self.app.leave(rest), f"{rest} left the fight")
         else:
-            name, path = self._paths[int(rest)]
+            c, path = self._paths[int(rest)]
+            name = c["name"]
             self.finish(
                 self.app.join(path, self.reset),
                 f"{name} joined the fight",
@@ -769,13 +836,13 @@ class FightApp(App):
         return len(R.POOL)
 
     def action_roster(self) -> None:
-        if self.over:
-            return self.notify("The fight is over", severity="warning")
         self.push_screen(RosterScreen())
 
     def leave_blocker(self, c: dict) -> str | None:
         """Why `c` can't leave the fight now (None = free to go). Only fighters who are up and not in a clinch can
         flee; striking and apart are fine."""
+        if self.over:
+            return "can't leave: the fight is over (a joiner can restart it)"
         if not standing(c):
             return "can't leave: " + out_label(c).strip(" ()")
         for o in self.chars:
@@ -783,6 +850,17 @@ class FightApp(App):
                 return f"can't leave: clinched with {o['name']}"
         if sum(not R.dead(o) for o in self.chars if o is not c) < 2:
             return "can't leave: that would end the fight (add reinforcements first)"
+        return None
+
+    def join_blocker(self, c: dict, reset: bool) -> str | None:
+        """Why the loaded sheet `c` can't join now (None = free to come in); `reset` judges them by their
+        starting status instead of the saved one."""
+        if any(o["name"] == c["name"] for o in self.chars):
+            return "already in the fight"
+        view = {**c, "current_status": c["starting_status"]} if reset else c
+        if not standing(view):
+            why = out_label(view).strip(" ()") or "out"
+            return f"can't join: {why}" + ("" if reset else " (tick reset to bring them in)")
         return None
 
     def refresh_roster(self) -> None:
@@ -823,21 +901,19 @@ class FightApp(App):
 
     def join(self, path: str, reset: bool) -> str | None:
         """Bring a character into the fight (reinforcements): rolls initiative and slots them into the order.
-        Returns the reason it was refused, or None."""
-        if self.over:
-            return "the fight is over"
+        Returns the reason it was refused, or None. Joining a finished fight restarts it."""
         try:
             c = R.load(path)
         except SystemExit as e:
             return str(e)
         except (OSError, ValueError) as e:
             return f"can't read {path}: {e}"
-        if any(o["name"] == c["name"] for o in self.chars):
-            return f"{c['name']} is already in the fight"
+        if reason := self.join_blocker(c, reset):
+            return reason
         if reset:
             c["current_status"] = copy.deepcopy(c["starting_status"])
-        if not standing(c):
-            return f"can't join: {c['name']} is {out_label(c).strip(' ()') or 'out'} (reset them to bring them in)"
+        if self.over:  # the last actor already acted; the next in line is up once the fight resumes
+            self.turn = (self.turn + 1) % len(self.order)
         present = {o["name"] for o in self.chars}
         if R.st(c).get("pinned_by") not in present:  # stale pin from an earlier fight
             R.release_pin(c)
@@ -861,7 +937,14 @@ class FightApp(App):
             "bold magenta",
         )
         self.log_line("Order: " + " > ".join(self.order))
-        self.refresh_roster()
+        if self.over:  # reinforcements arrive after the end: the fight resumes with the next fighter in line
+            self.over = False
+            self.query_one("#act", Button).disabled = False
+            self.query_one("#dry", Button).disabled = False
+            self.log_line("The fight resumes.", "bold green")
+            self.begin_turn()
+        else:
+            self.refresh_roster()
         return None
 
     def action_cycle_range(self) -> None:
