@@ -472,19 +472,41 @@ class FightApp(App):
         self._building = True
         ol.clear_options()
         checked = [(a, self.check(a, real=False)) for a in R.all_actions(self.actor)]
+        # usable first, then by category, then by name
         checked.sort(
-            key=lambda x: x[1] is not None
-        )  # usable first; stable, keeps pool order
+            key=lambda x: (
+                x[1] is not None,
+                x[0].get("category", ""),
+                x[0]["name"].lower(),
+            )
+        )
+        # category sits in its own left column on the first action of each group
+        cats = [a.get("category") or "other" for a, _ in checked]
+        cwidth = max((len(c) for c in cats), default=0) + 2
         opts = []
-        for a, blocked in checked:
+        group = None
+        for (a, blocked), cat in zip(checked, cats):
+            key = (blocked is not None, cat)
+            label = Text(no_wrap=True)
+            if key != group:
+                group = key
+                label.append(
+                    f" {cat} ".ljust(cwidth),
+                    style="bold white on #7a2e2e" if key[0] else "bold white on #2e6b3a",
+                )
+            else:
+                label.append(" " * cwidth)
             tag = "" if not a.get("cost") else f" [{a['cost']}]"
-            label = Text(f"{a['name']}{tag}", style="dim" if blocked else "")
+            label.append(
+                f" {'✗ ' if blocked else '  '}{a['name']}{tag}",
+                style="italic #b86a6a" if blocked else "",
+            )
             if a["source"] == "character":
                 label.append("  ★", style="yellow")
             opts.append(Option(label, id=a["id"]))
         ol.add_options(opts)
-        ol.border_title = "Action (a)  [cost]  ★ = personal  dim = blocked"
-        ids = [o.id for o in opts]
+        ol.border_title = "Action (a)  [cost]  ★ = personal  ✗ red = blocked"
+        ids = [o.id for o in opts if o.id is not None]
         if self.action_id not in ids:
             self.action_id = ids[0] if ids else None
         if self.action_id:

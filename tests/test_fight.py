@@ -123,13 +123,20 @@ class TestMount:
     def test_actions_usable_first(self, duo):
         async def t(app, pilot):
             ol = app.query_one("#actions", OptionList)
-            ids = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
+            opts = [ol.get_option_at_index(i) for i in range(ol.option_count)]
+            ids = [o.id for o in opts if o.id is not None]
             assert sorted(ids) == sorted(a["id"] for a in R.all_actions(app.actor))
             acts = {a["id"]: a for a in R.all_actions(app.actor)}
             blocked = [app.check(acts[i], real=False) is not None for i in ids]
             assert blocked == sorted(
                 blocked
             )  # all usable (False) before all blocked (True)
+            # within a usable/blocked group: category, then name
+            keys = [
+                (b, acts[i].get("category", ""), acts[i]["name"].lower())
+                for b, i in zip(blocked, ids)
+            ]
+            assert keys == sorted(keys)
             assert app.action_id == ids[0]
 
         drive(duo, t, init=(5, 5))
@@ -366,9 +373,7 @@ class TestControls:
             press = next(a for a in R.all_actions(app.actor) if a["id"] == "press")
             assert app.check(press, real=False) == "scene has no 'wall' (pass --env)"
             ol = app.query_one("#actions", OptionList)
-            idx = lambda: [
-                ol.get_option_at_index(i).id for i in range(ol.option_count)
-            ].index("press")
+            idx = lambda: ol.get_option_index("press")
             before = idx()
             app.query_one("#env", Input).value = " wall , blinding"
             await pilot.pause()
