@@ -6,11 +6,11 @@ updates their current_status in place and prints the outcome as JSON.
 It never decides when a fight ends: it only reports flags (down, dead, back_up, wants_to_yield, ...).
 
 Commands
-  act      ATTACKER.json ACTION_ID [DEFENDER.json] [--env wall,blinding] [--object NAME|JSON] [--seed N] [--dry-run] [--force]
+  act      ATTACKER.json ACTION_ID [DEFENDER.json] [--with OTHER.json ...] [--env wall,blinding] [--object NAME|JSON] [--seed N] [--dry-run] [--force]
   pool                                                     list objects lying on the ground (dropped, not held)
   objects                                                  list the common objects (common_objects.json)
   spawn    NAME [-n COUNT]                                 add instance(s) of a common object to the pool
-  options  ATTACKER.json [DEFENDER.json] [--env ...]       list actions usable right now
+  options  ATTACKER.json [DEFENDER.json] [--with OTHER.json ...] [--env ...]   list actions usable right now
   range    A.json B.json apart|striking|clinch             set distance between two characters
   initiative FILE.json [FILE.json ...] [--seed N]          roll d10 + initiative, print turn order
   upkeep   FILE.json                                       skip a down character's turn (bleeding and timers still tick)
@@ -65,6 +65,11 @@ CONDITIONS = {
     "bleeding": (0, 0, 5),
     "pinned": (0, -3, None),
     "down": (0, -10, None),  # hp <= 0: can't act, anyone hits easily; counts as prone
+    "unconscious": (
+        0,
+        -10,
+        3,
+    ),  # choked out: like down but HP stays above 0; wears off by itself (the action sets the turns)
     "wounded": (
         0,
         0,
@@ -73,6 +78,8 @@ CONDITIONS = {
     "guarding": (0, 0, None),
     "bracing": (0, 0, None),
 }
+# damage in one hit that wakes a character from the condition (an early wake-up leaves them dazed)
+WAKE_DAMAGE = {"unconscious": 4}
 STANCES = {
     "guarding": {"strike", "improvised", "dirty"},
     "bracing": {"grapple", "movement"},
@@ -86,6 +93,7 @@ BEAT_COND = {
     "cornered": "is backed against the wall",
     "prone": "is on the ground",
     "down": "is down",
+    "unconscious": "is out cold",
     "wounded": "is badly wounded",
     "bleeding": "is bleeding",
     "pinned": "is pinned down",
@@ -262,7 +270,9 @@ def st(c: dict) -> dict:
 
 def has(c: dict, cond: str) -> bool:
     conds = st(c)["conditions"]
-    return cond in conds or (cond == "prone" and "down" in conds)
+    return cond in conds or (
+        cond == "prone" and ("down" in conds or "unconscious" in conds)
+    )
 
 
 def dead(c: dict) -> bool:
@@ -270,8 +280,15 @@ def dead(c: dict) -> bool:
     return st(c)["hp"] < -st(c)["max_hp"] / 2
 
 
+def can_act(c: dict) -> bool:
+    """Alive, above 0 HP and awake. Everyone else skips their turn (upkeep only)."""
+    return st(c)["hp"] > 0 and "unconscious" not in st(c)["conditions"]
+
+
 def knock_down(c: dict, flags: list):
     s = st(c)
+    s["conditions"].pop("unconscious", None)  # down supersedes being out cold
+    clear_hold(c)
     s["knockdowns"] = s.get("knockdowns", 0) + 1
     s["conditions"]["down"] = None
     s["conditions"]["wounded"] = None
@@ -285,6 +302,8 @@ def settle(c: dict, flags: list, was_down: bool, was_dead: bool):
     """Call after HP dropped: knock down on crossing 0, mark dead on crossing -(max_hp/2)."""
     if dead(c):
         st(c)["conditions"]["down"] = None
+        st(c)["conditions"].pop("unconscious", None)
+        clear_hold(c)
         if not was_dead:
             flags.append(f"{c['name']}:dead")
             if st(c).get("holding"):
@@ -322,12 +341,57 @@ def set_range(a: dict, b: dict, r: str):
         for x, y in ((a, b), (b, a)):
             if st(x).get("pinned_by") == y["name"]:
                 release_pin(x)
+            elif y["name"] in (
+                (st(x).get("submission_hold") or {}).get("by"),
+                st(x).get("submission_by"),
+            ):
+                clear_hold(x)
+
+
+def clear_hold(c: dict):
+    """The submission on c is over: no progress, no hold effects at the end of their turns."""
+    st(c)["submission_progress"] = 0
+    st(c)["submission_hold"] = None
+    st(c)["submission_by"] = None
 
 
 def release_pin(c: dict):
     st(c)["pinned_by"] = None
     st(c)["conditions"].pop("pinned", None)
-    st(c)["submission_progress"] = 0
+    clear_hold(c)
+
+
+def held_by(h: dict, others) -> list:
+    """The characters h is holding down: pinned by h, or caught in a submission h applied."""
+    return [
+        o
+        for o in others
+        if o["name"] != h["name"]
+        and (
+            st(o).get("pinned_by") == h["name"]
+            or (st(o).get("submission_hold") or {}).get("by") == h["name"]
+        )
+    ]
+
+
+def pass_out(c: dict, turns: int, flags: list):
+    """Choked out: can't act for `turns` of their own turns. Drops what they hold; the hold on them is over,
+    but a pin stays (the holder can follow up)."""
+    s = st(c)
+    s["conditions"]["unconscious"] = turns
+    if s.get("holding"):
+        flags.append(f"{c['name']} drops {s['holding']['name']}")
+        drop_held(c)
+    clear_hold(c)
+    flags.append(f"{c['name']}:unconscious")
+
+
+def wake(c: dict, flags: list):
+    """Back from unconscious (timer ran out or woken early): groggy."""
+    if "unconscious" in st(c)["conditions"]:
+        del st(c)["conditions"]["unconscious"]
+        flags.append(f"{c['name']}:woke_up")
+        apply(c, "dazed", flags)
 
 
 def clinched(c: dict) -> bool:
@@ -393,13 +457,20 @@ def band(c: dict) -> dict:
 
 
 def why_not(
-    a: dict, actor: dict, target: dict | None, env: set, obj: dict | None
+    a: dict,
+    actor: dict,
+    target: dict | None,
+    env: set,
+    obj: dict | None,
+    others=(),
 ) -> str | None:
     s = st(actor)
     if dead(actor):
         return "actor is dead"
     if s["hp"] <= 0:
         return "actor is down"
+    if "unconscious" in s["conditions"]:
+        return "actor is unconscious"
     if a.get("cost", 0) > s["stamina"]:
         return f"not enough stamina ({s['stamina']}/{a.get('cost', 0)})"
     if has(actor, "prone") and not a.get("allow_prone"):
@@ -452,6 +523,10 @@ def why_not(
         return "defender is not pinned by actor"
     if req.get("target_holding") and not st(target).get("holding"):
         return "defender is not holding anything"
+    if (
+        req.get("target_pins_someone") or a.get("interrupt") is not None
+    ) and not held_by(target, others):
+        return "defender is not holding anyone down"
     return None
 
 
@@ -466,8 +541,9 @@ def start_turn(c: dict):
         s["stamina"] = min(s["max_stamina"], s["stamina"] + 1)
 
 
-def end_turn(c: dict, flags: list, fresh=()):
-    """Tick timers. Conditions the actor gained during this same turn (fresh) don't tick yet."""
+def end_turn(c: dict, flags: list, fresh=(), rng=None):
+    """Tick timers. Conditions the actor gained during this same turn (fresh) don't tick yet.
+    A character caught in a submission suffers its hold effects last (rng rolls the hold damage)."""
     s = st(c)
     if "bleeding" in s["conditions"] and not dead(c):
         n = len(bleeds(c))
@@ -482,11 +558,36 @@ def end_turn(c: dict, flags: list, fresh=()):
         else:
             del s["conditions"]["bleeding"]
     for k, v in list(s["conditions"].items()):
-        if v is not None and k not in fresh and k != "bleeding":
+        if v is not None and k not in fresh and k not in ("bleeding", "unconscious"):
             if v <= 1:
                 del s["conditions"][k]
             else:
                 s["conditions"][k] = v - 1
+    left = s["conditions"].get("unconscious")
+    if left is not None and not dead(c):
+        if left <= 1:
+            wake(c, flags)  # after the tick loop, so the grogginess lasts a full turn
+        else:
+            s["conditions"]["unconscious"] = left - 1
+    apply_hold_effects(c, flags, rng or random)
+
+
+def apply_hold_effects(c: dict, flags: list, rng):
+    """End of the turn of a character locked in a submission: the hold's own cost (stamina, conditions,
+    then damage, which can down them), as set by the action that locked it."""
+    hold = st(c).get("submission_hold")
+    if not hold or dead(c) or st(c)["hp"] <= 0:
+        return
+    h = hold.get("hold") or {}
+    if h.get("stamina"):
+        st(c)["stamina"] = max(0, st(c)["stamina"] - h["stamina"])
+    for cond in h.get("conditions", []):
+        apply(c, cond, flags)
+    flags.append(f"{c['name']} is held in a {hold.get('name') or 'submission'}")
+    if h.get("damage"):
+        dmg = roll(h["damage"], rng)
+        flags.append(f"{c['name']} takes {dmg} damage from the hold")
+        hurt(c, dmg, rng, flags)
 
 
 def bury(c: dict, others) -> list:
@@ -502,14 +603,35 @@ def bury(c: dict, others) -> list:
             if st(o).get("pinned_by") == c["name"]:
                 release_pin(o)
             changed.append(o["name"])
-    st(c)["submission_progress"] = 0
+    clear_hold(c)
     return changed
 
 
-def upkeep(c: dict) -> dict:
-    """The turn of a character who can't act (down): no action, but bleeding and condition timers still run."""
+def cleanup(chars) -> list[tuple[str, str]]:
+    """Fix up the scene after anything happened to anyone: the dead let go of everybody (bury), and a holder who
+    can no longer act (down, unconscious) loses the pin on whoever they were holding (the clinch stays).
+    Idempotent. Returns (name of the sheet changed, note) pairs so callers can save and log."""
+    notes = []
+    for c in chars:
+        if dead(c):
+            for name in bury(c, chars):
+                notes.append(
+                    (name, f"{c['name']} is dead: {name} is no longer in reach of them")
+                )
+        elif not can_act(c):
+            for o in held_by(c, chars):
+                release_pin(o)
+                notes.append(
+                    (o["name"], f"{c['name']} can't hold {o['name']} any more")
+                )
+    return notes
+
+
+def upkeep(c: dict, rng=None) -> dict:
+    """The turn of a character who can't act (down or unconscious): no action, but bleeding and condition
+    timers still run."""
     flags: list = []
-    end_turn(c, flags)
+    end_turn(c, flags, rng=rng)
     return {
         "actor": c["name"],
         "action": None,
@@ -537,9 +659,67 @@ def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
     return None
 
 
+def submission_spec(a: dict) -> dict | None:
+    """The action's submission as a dict (`true` = a plain lock after 2 hits). Keys: lock_at, escape_penalty,
+    hold {stamina, damage, conditions}, pass_out {at, turns, check, dc}, yield_check."""
+    sub = a.get("submission")
+    if not sub:
+        return None
+    return {"lock_at": 2, **(sub if isinstance(sub, dict) else {})}
+
+
+def submit(actor: dict, target: dict, a: dict, rng, flags: list, ev: dict):
+    """A submission move landed: one more step of progress. At lock_at the target is locked (the hold's
+    effects tick at the end of their turns, and escaping is harder), a failed END check at pass_out.at or more
+    knocks them out, and yield_check gives them one nerve check the moment the lock closes.
+    Draw order: pass-out check, then yield check."""
+    spec = submission_spec(a)
+    ts = st(target)
+    if ts.get("submission_by") not in (None, actor["name"]):
+        clear_hold(target)  # somebody else's progress doesn't carry over
+    ts["submission_by"] = actor["name"]
+    ts["submission_progress"] = n = ts.get("submission_progress", 0) + 1
+    ev["submission_progress"] = n
+    if n < spec["lock_at"]:
+        return
+    flags.append(f"{target['name']}:submission_locked")
+    ts["submission_hold"] = {
+        "by": actor["name"],
+        "action": a["id"],
+        "name": a["name"],
+        "escape_penalty": spec.get("escape_penalty", 0),
+        "hold": spec.get("hold") or {},
+    }
+    po = spec.get("pass_out")
+    if po and n >= po["at"]:
+        needed = (
+            po.get("dc", 10) + n - po["at"]
+        )  # each step past the threshold is harder to resist
+        r = rng.randint(1, 10) + stat(target, po.get("check", "END"))
+        ev["pass_out_check"] = {"roll": r, "needed": needed, "passed": r >= needed}
+        if r < needed:
+            return pass_out(target, po.get("turns", 3), flags)
+    if spec.get("yield_check") and n == spec["lock_at"]:
+        r = (
+            rng.randint(1, 10)
+            + target["stats"]["NRV"]
+            - (2 if has(target, "rattled") else 0)
+        )
+        ev["yield_check"] = {"roll": r, "needed": 8, "passed": r >= 8}
+        if r < 8 and target.get("willing_to_yield", True):
+            flags.append(f"{target['name']}:wants_to_yield")
+
+
 def resolve(
-    actor: dict, a: dict, target: dict | None, obj: dict | None, rng: random.Random
+    actor: dict,
+    a: dict,
+    target: dict | None,
+    obj: dict | None,
+    rng: random.Random,
+    others=(),
 ) -> dict:
+    """Resolve one action. `others` are the sheets of everyone else in the scene: actions that touch a third
+    character (interrupting a hold) need them. Callers save every sheet they passed."""
     flags: list = []
     start_turn(actor)
     sa = st(actor)
@@ -589,7 +769,7 @@ def resolve(
             POOL[:] = [
                 o for o in POOL if o is not obj
             ]  # taken from the ground (no-op for a new object)
-        end_turn(actor, flags, ev["actor_conditions"])
+        end_turn(actor, flags, ev["actor_conditions"], rng)
         ev["actor_state"] = band(actor)
         ev["beat"] = beat(ev)
         return ev
@@ -609,6 +789,16 @@ def resolve(
                 get_range(actor, target), 0
             )  # a bow is poor in a clinch
             atk += ev["range_mod"]
+        hold = sa.get("submission_hold")
+        if (
+            hold
+            and has(actor, "pinned")
+            and "pinned" in a.get("remove_self_conditions", [])
+        ):
+            ev["escape_penalty"] = hold.get(
+                "escape_penalty", 0
+            )  # fighting out of a lock
+            atk -= ev["escape_penalty"]
         dfn = rng.randint(1, 10) + stat(target, a["defense"]) + mods(target)[1]
         if has(target, "cornered") and "AGI" in a["defense"].split("|"):
             dfn -= 2
@@ -635,7 +825,7 @@ def resolve(
         for c in a.get("on_miss_self", []):
             apply(actor, c, flags)
             ev["actor_conditions"].append(c)
-        end_turn(actor, flags, ev["actor_conditions"])
+        end_turn(actor, flags, ev["actor_conditions"], rng)
         ev["actor_state"], ev["target_state"] = band(actor), band(target)
         ev["beat"] = beat(ev)
         return ev
@@ -690,6 +880,20 @@ def resolve(
     if a.get("disarm") and st(target).get("holding"):
         flags.append(f"{target['name']} is disarmed of {st(target)['holding']['name']}")
         drop_held(target)
+    for c in a.get("remove_target_conditions", []):
+        if c == "unconscious":
+            wake(target, flags)
+        elif st(target)["conditions"].pop(c, "-") != "-":
+            ev.setdefault("removed_target_conditions", []).append(c)
+    if a.get("interrupt") is not None and (
+        margin is None or margin >= a["interrupt"].get("min_margin", 0)
+    ):
+        end = a["interrupt"].get("range", "striking")
+        for v in held_by(target, others):
+            release_pin(v)  # the hold is over whatever the distance becomes
+            set_range(target, v, end)
+            ev.setdefault("released", []).append(v["name"])
+            flags.append(f"{v['name']}:released")
     for c in a.get("self_conditions", []):
         apply(actor, c, flags)
         ev["actor_conditions"].append(c)
@@ -715,12 +919,14 @@ def resolve(
             flags.append(f"{target['name']}:back_up")
     if dmg:
         ev["nerve_check"] = hurt(target, dmg, rng, flags)
-    if a.get("submission") and st(target)["hp"] > 0 and not has(target, "down"):
-        st(target)["submission_progress"] = st(target).get("submission_progress", 0) + 1
-        ev["submission_progress"] = st(target)["submission_progress"]
-        if st(target)["submission_progress"] >= 2:
-            flags.append(f"{target['name']}:submission_locked")
-    end_turn(actor, flags, ev["actor_conditions"])
+        if (
+            dmg >= WAKE_DAMAGE["unconscious"]
+            and "unconscious" in st(target)["conditions"]
+        ):
+            wake(target, flags)  # a hard enough hit snaps them out of it
+    if a.get("submission") and can_act(target):
+        submit(actor, target, a, rng, flags, ev)
+    end_turn(actor, flags, ev["actor_conditions"], rng)
     ev["actor_state"], ev["target_state"] = band(actor), band(target)
     ev["beat"] = beat(ev)
     return ev
@@ -753,6 +959,12 @@ def beat(e: dict) -> str:
             parts.append(f"{f.split(':')[0]} is back in the fight, weakened")
         elif f.endswith(":wants_to_yield"):
             parts.append(f"{f.split(':')[0]} wants to give up")
+        elif f.endswith(":unconscious"):
+            parts.append(f"{f.split(':')[0]} passes out")
+        elif f.endswith(":woke_up"):
+            parts.append(f"{f.split(':')[0]} comes to, groggy")
+        elif f.endswith(":released"):
+            parts.append(f"{f.split(':')[0]} is pulled free of the hold")
         elif f.endswith(":submission_locked"):
             parts.append(f"{f.split(':')[0]} is caught in a hold they can't escape")
         elif f != "knockdown":
@@ -789,27 +1001,62 @@ def cmd_act(args):
     target = load(args.defender) if args.defender else None
     if target and target["name"] == actor["name"]:
         raise SystemExit("attacker and defender are the same character")
+    extra = [load(p) for p in args.extra or []]
+    scene = [c for c in (actor, target, *extra) if c]
+    if len({c["name"] for c in scene}) != len(scene):
+        raise SystemExit("the same character was given twice")
     a = find_action(actor, args.action)
     env = set(filter(None, (args.env or "").split(",")))
     obj = parse_object_arg(args.object)
-    reason = why_not(a, actor, target, env, obj)
+    if target and (
+        a.get("interrupt") is not None
+        or a.get("requires", {}).get("target_pins_someone")
+    ):
+        loaded = {c["name"] for c in scene}
+        missing = sorted(
+            n
+            for n, r in st(target)["range"].items()
+            if r != "apart" and n not in loaded
+        )
+        if missing:
+            out(
+                {
+                    "error": "more sheets needed",
+                    "reason": f"{target['name']} is in reach of {', '.join(missing)}: pass the sheet(s) with --with",
+                    "action": a["id"],
+                }
+            )
+            return 1
+    reason = why_not(a, actor, target, env, obj, scene)
     if reason and not args.force:
         out({"error": "action not allowed", "reason": reason, "action": a["id"]})
         return 1
     rng = random.Random(args.seed)
     ev = resolve(
-        actor, a, target if a.get("target", "opponent") != "self" else None, obj, rng
+        actor,
+        a,
+        target if a.get("target", "opponent") != "self" else None,
+        obj,
+        rng,
+        scene,
     )
-    if target:
-        for x, y in ((actor, target), (target, actor)):
-            if dead(x):
-                bury(x, [y])
+    cleanup(scene)
+    loaded = {c["name"] for c in scene}
+    for c in scene:  # a holder who can't act lets go, but only of the sheets we have
+        if not can_act(c):
+            unseen = sorted(
+                n for n, r in st(c)["range"].items() if r != "apart" and n not in loaded
+            )
+            if unseen:
+                ev["flags"].append(
+                    f"warning: {c['name']} can't act but is still in reach of {', '.join(unseen)}; "
+                    "pass their sheet with --with so any hold on them is released"
+                )
     if reason:
         ev["flags"].append(f"forced: {reason}")
     if not args.dry_run:
-        save(actor)
-        if target:
-            save(target)
+        for c in scene:
+            save(c)
         save_pool()
     out(ev)
     return 0
@@ -852,12 +1099,13 @@ def cmd_pool(args):
 def cmd_options(args):
     actor = load(args.attacker)
     target = load(args.defender) if args.defender else None
+    scene = [c for c in (actor, target, *(load(p) for p in args.extra or [])) if c]
     env = set(filter(None, (args.env or "").split(",")))
     dummy_obj = {"name": "object", "tags": []}
     usable, blocked = [], {}
     for a in all_actions(actor):
         t = None if a.get("target", "opponent") == "self" else target
-        r = why_not(a, actor, t, env, dummy_obj)
+        r = why_not(a, actor, t, env, dummy_obj, scene)
         if r is None:
             usable.append(
                 {
@@ -965,6 +1213,13 @@ def main(argv=None) -> int:
         "--object",
         help='object to pick up: a name from the pool, or new JSON {"name": "chair", "tags": ["heavy","swingable"]}',
     )
+    s.add_argument(
+        "--with",
+        dest="extra",
+        action="append",
+        metavar="FILE",
+        help="sheet of a third character the action may touch (e.g. whoever a holder is pinning); repeatable",
+    )
     s.add_argument("--seed", type=int)
     s.add_argument(
         "--dry-run", action="store_true", help="roll and report without saving"
@@ -975,6 +1230,7 @@ def main(argv=None) -> int:
     s.add_argument("attacker")
     s.add_argument("defender", nargs="?")
     s.add_argument("--env")
+    s.add_argument("--with", dest="extra", action="append", metavar="FILE")
     s.set_defaults(fn=cmd_options)
     s = sub.add_parser("objects")
     s.set_defaults(fn=cmd_objects)

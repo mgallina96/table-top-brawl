@@ -55,8 +55,17 @@ def obj_label(o: dict) -> str:
 
 
 def standing(c: dict) -> bool:
-    """Can act: HP above 0. Down characters (HP <= 0) are skipped; dead ones are out for good."""
-    return R.st(c)["hp"] > 0
+    """Can act: HP above 0 and awake. Down (HP <= 0) and unconscious characters are skipped; dead ones are
+    out for good."""
+    return R.can_act(c)
+
+
+def out_label(c: dict) -> str:
+    if R.dead(c):
+        return " (dead)"
+    if standing(c):
+        return ""
+    return " (unconscious)" if R.st(c)["hp"] > 0 else " (down)"
 
 
 def is_self(a: dict) -> bool:
@@ -324,21 +333,22 @@ class FightApp(App):
         t = None if is_self(a) else self.selected_target()
         if not is_self(a) and t is None:
             return "needs a defender: select a target"
-        return R.why_not(a, self.actor, t, self.env, obj)
+        return R.why_not(a, self.actor, t, self.env, obj, self.chars)
 
     # ------------------------------------------------------------------ turn flow
     def begin_turn(self) -> None:
-        if len(self.alive_chars()) <= 1 or not any(standing(c) for c in self.chars):
+        if len(self.alive_chars()) <= 1 or self.nobody_left_to_act():
             return self.finish()
         while not standing(self.actor):
             c = self.actor
             if not R.dead(
                 c
-            ):  # down: skips the turn, but bleeding and condition timers still run
-                ev = R.upkeep(c)
+            ):  # down or out cold: skips the turn, but bleeding and condition timers still run
+                ev = R.upkeep(c, self.rng)
                 R.save(c)
-                self.cleanup_dead()
-                self.log_line(f"--- {c['name']} is down and skips the turn ---", "dim")
+                self.cleanup()
+                why = "unconscious" if R.st(c)["hp"] > 0 else "down"
+                self.log_line(f"--- {c['name']} is {why} and skips the turn ---", "dim")
                 for f in ev["flags"]:
                     self.log_line(f"   ! {f}", "red")
                 if len(self.alive_chars()) <= 1:
@@ -359,17 +369,19 @@ class FightApp(App):
         self.refresh_status()
         self.query_one("#actions", OptionList).focus()
 
-    def cleanup_dead(self) -> None:
-        """The dead let go of everyone (range -> apart, pins released) so nobody stays stuck with a corpse."""
+    def cleanup(self) -> None:
+        """The dead let go of everyone (range -> apart, pins released) so nobody stays stuck with a corpse, and
+        anyone who can't act any more (down, unconscious) stops holding down whoever they were pinning."""
+        for name, note in R.cleanup(self.chars):
+            self.log_line(note, "dim")
+            R.save(self.by_name(name))
         for c in self.chars:
             if R.dead(c):
-                for name in R.bury(c, self.chars):
-                    self.log_line(
-                        f"{c['name']} is dead: {name} is no longer in reach of them",
-                        "dim",
-                    )
-                    R.save(self.by_name(name))
                 R.save(c)
+
+    def nobody_left_to_act(self) -> bool:
+        """Nobody can act now and nobody will wake up (unconscious fighters still count: they come round)."""
+        return not any(R.st(c)["hp"] > 0 for c in self.chars)
 
     def alive_chars(self) -> list[dict]:
         """Everyone not dead (the fight ends when one or fewer remain)."""
@@ -444,9 +456,7 @@ class FightApp(App):
         ol.clear_options()
         opts = []
         for c in self.opponents():
-            label = c["name"] + (
-                " (dead)" if R.dead(c) else "" if standing(c) else " (down)"
-            )
+            label = c["name"] + out_label(c)
             opts.append(
                 Option(Text(label, style="" if standing(c) else "dim"), id=c["name"])
             )
@@ -609,7 +619,31 @@ class FightApp(App):
         if a.get("self_damage"):
             out.append(f"Costs you {a['self_damage']} HP\n")
         if a.get("submission"):
-            out.append("Submission hold: 2 hits lock it\n")
+            sub = R.submission_spec(a)
+            out.append(f"Submission hold: {sub['lock_at']} hits lock it\n")
+            if sub.get("escape_penalty"):
+                out.append(f"  escaping a lock: -{sub['escape_penalty']} to hit\n")
+            if h := sub.get("hold"):
+                bits = (
+                    ([f"-{h['stamina']} stamina"] if h.get("stamina") else [])
+                    + ([f"{h['damage']} damage"] if h.get("damage") else [])
+                    + h.get("conditions", [])
+                )
+                out.append(f"  each turn locked: {', '.join(bits)}\n")
+            if po := sub.get("pass_out"):
+                out.append(
+                    f"  from hit {po['at']}: {po.get('check', 'END')} check (DC {po.get('dc', 10)}, rising) "
+                    f"or out cold for {po.get('turns', 3)} turns\n"
+                )
+            if sub.get("yield_check"):
+                out.append("  one nerve check to yield when the lock closes\n")
+        if a.get("interrupt") is not None:
+            end = a["interrupt"].get("range", "striking")
+            out.append(
+                f"Breaks the defender's hold on whoever they pin: those two end up {end}\n"
+            )
+        if a.get("remove_target_conditions"):
+            out.append(f"Defender loses: {conds(a['remove_target_conditions'])}\n")
         if a.get("picks_up"):
             out.append("Needs an object (fill the object field, e)\n")
         req = a.get("requires")
@@ -663,7 +697,13 @@ class FightApp(App):
         pool_before = list(R.POOL)
         if dry:
             actor, target = copy.deepcopy(actor), copy.deepcopy(target)
-        ev = R.resolve(actor, a, target, obj, self.rng)
+        scene = self.chars
+        if dry:  # the whole scene is copied: interrupts touch third characters
+            scene = copy.deepcopy(self.chars)
+            by = {c["name"]: c for c in scene}
+            actor = by[actor["name"]]
+            target = by[target["name"]] if target else None
+        ev = R.resolve(actor, a, target, obj, self.rng, scene)
         if dry:
             R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
@@ -673,6 +713,15 @@ class FightApp(App):
                 f"   attack {ev['attack_roll']} vs defense {ev['defense_roll']} (margin {ev['margin']}), "
                 f"damage {ev['damage']}"
             )
+        for key, label in (
+            ("pass_out_check", "pass-out check (END)"),
+            ("yield_check", "yield check (NRV)"),
+        ):
+            if ev.get(key):
+                n = ev[key]
+                self.log_line(
+                    f"   {label}: {n['roll']} vs {n['needed']} -> {'resisted' if n['passed'] else 'FAILED'}"
+                )
         if ev.get("nerve_check"):
             n = ev["nerve_check"]
             self.log_line(
@@ -682,11 +731,10 @@ class FightApp(App):
             self.log_line(f"   ! {f}", "red")
         if dry:
             return
-        R.save(actor)
-        if target:
-            R.save(target)
+        for c in self.chars:
+            R.save(c)
         R.save_pool()
-        self.cleanup_dead()
+        self.cleanup()
         if a.get("picks_up"):
             self.query_one("#object", Input).value = ""
         self.refresh_status()

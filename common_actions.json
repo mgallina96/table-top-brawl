@@ -487,7 +487,55 @@
             "on_hit": [
                 "winded"
             ],
-            "submission": true
+            "submission": {
+                "lock_at": 2,
+                "escape_penalty": 3,
+                "hold": {
+                    "stamina": 1
+                },
+                "pass_out": {
+                    "at": 3,
+                    "turns": 3,
+                    "check": "END",
+                    "dc": 10
+                },
+                "yield_check": true
+            },
+            "description": "forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out"
+        },
+        {
+            "id": "arm_bar",
+            "name": "arm bar",
+            "description": "with the person pinned, hyperextends an arm over a knee; locked in, every turn costs them pain until they get out or give up",
+            "category": "grapple",
+            "target": "opponent",
+            "range": [
+                "clinch"
+            ],
+            "cost": 3,
+            "attack": "TEC",
+            "defense": "STR",
+            "damage": "1d4",
+            "requires": {
+                "target_pinned_by_self": true,
+                "min_stat": {
+                    "TEC": 5
+                }
+            },
+            "on_hit": [
+                "rattled"
+            ],
+            "submission": {
+                "lock_at": 2,
+                "escape_penalty": 2,
+                "hold": {
+                    "damage": "1d4",
+                    "conditions": [
+                        "rattled"
+                    ]
+                },
+                "yield_check": true
+            }
         },
         {
             "id": "shove",
@@ -507,6 +555,30 @@
             ],
             "on_crit": [
                 "prone"
+            ]
+        },
+        {
+            "id": "pull_off",
+            "name": "pull them off",
+            "description": "gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach",
+            "category": "grapple",
+            "target": "opponent",
+            "range": [
+                "striking",
+                "clinch"
+            ],
+            "cost": 3,
+            "attack": "STR",
+            "defense": "STR|TEC",
+            "set_range": "clinch",
+            "requires": {
+                "target_pins_someone": true
+            },
+            "interrupt": {
+                "range": "striking"
+            },
+            "on_hit": [
+                "off_balance"
             ]
         },
         {
@@ -792,6 +864,27 @@
             "requires": {
                 "target_has": [
                     "down"
+                ]
+            }
+        },
+        {
+            "id": "shake_awake",
+            "name": "shake them awake",
+            "description": "slaps, shouts, splashes anything cold: gets someone who passed out back on their feet, groggy",
+            "category": "recovery",
+            "target": "opponent",
+            "range": [
+                "striking",
+                "clinch"
+            ],
+            "cost": 1,
+            "auto": true,
+            "remove_target_conditions": [
+                "unconscious"
+            ],
+            "requires": {
+                "target_has": [
+                    "unconscious"
                 ]
             }
         },

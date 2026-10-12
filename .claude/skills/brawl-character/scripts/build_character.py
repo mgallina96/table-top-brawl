@@ -52,9 +52,14 @@ CONDITIONS = (
     "guarding",
     "bracing",
 )
-# down / wounded are states the engine applies from HP; actions may require or forbid them
-# (target_has, target_not, self_has, self_not) but never inflict them.
-REQ_CONDITIONS = CONDITIONS + ("down", "wounded")
+# down / wounded / unconscious are states the engine applies (from HP, or from a submission's pass_out);
+# actions may require or forbid them (target_has, target_not, self_has, self_not) but never inflict them.
+# `unconscious` may also be removed from the target (remove_target_conditions: ["unconscious"]).
+REQ_CONDITIONS = CONDITIONS + ("down", "wounded", "unconscious")
+SUBMISSION_KEYS = {"lock_at", "escape_penalty", "hold", "pass_out", "yield_check"}
+HOLD_KEYS = {"stamina", "damage", "conditions"}
+PASS_OUT_KEYS = {"at", "turns", "check", "dc"}
+INTERRUPT_KEYS = {"range", "min_margin"}
 OBJECT_TAGS = (
     "light",
     "heavy",
@@ -93,6 +98,8 @@ ACTION_KEYS = {
     "allow_prone",
     "allow_pinned",
     "submission",
+    "interrupt",
+    "remove_target_conditions",
     "picks_up",
     "held_damage",
     "held_after",
@@ -109,6 +116,7 @@ REQ_KEYS = {
     "not_holding",
     "not_clinched",
     "target_holding",
+    "target_pins_someone",
 }
 DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
 MAX_OWN_ACTIONS = 5
@@ -192,6 +200,7 @@ def check_action(a: dict, errors: list, warnings: list):
         "on_miss_self",
         "self_conditions",
         "remove_self_conditions",
+        "remove_target_conditions",
     ):
         for c in a.get(key, []):
             name = c.get("cond") if isinstance(c, dict) else c
@@ -200,8 +209,12 @@ def check_action(a: dict, errors: list, warnings: list):
                     f"{p}: {key} entries are 'cond' or {{'cond','min_margin'}}"
                 )
             conds.append(name)
+    if isinstance(a.get("submission"), dict):
+        conds += (a["submission"].get("hold") or {}).get("conditions", [])
     for c in conds:
-        if c not in CONDITIONS:
+        if c not in CONDITIONS and not (
+            c == "unconscious" and c in a.get("remove_target_conditions", [])
+        ):
             errors.append(
                 f"{p}: unknown condition '{c}' (allowed: {', '.join(CONDITIONS)})"
             )
@@ -227,6 +240,18 @@ def check_action(a: dict, errors: list, warnings: list):
         errors.append(f"{p}: held_damage needs requires.holding_tag")
     if a.get("submission") and not req.get("target_pinned_by_self"):
         warnings.append(f"{p}: submission without requiring a pin is very strong")
+    check_submission(a, p, tgt, errors)
+    if a.get("interrupt") is not None:
+        ir = a["interrupt"]
+        if tgt != "opponent" or not isinstance(ir, dict):
+            errors.append(f"{p}: interrupt is an object on an opponent action")
+        else:
+            for k in set(ir) - INTERRUPT_KEYS:
+                errors.append(f"{p}: unknown interrupt key '{k}'")
+            if ir.get("range", "striking") not in RANGES:
+                errors.append(f"{p}: interrupt.range must be one of {RANGES}")
+            if not isinstance(ir.get("min_margin", 0), int):
+                errors.append(f"{p}: interrupt.min_margin must be an int")
     # balance heuristic: expected damage per stamina point
     if a.get("damage") and tgt == "opponent" and not a.get("heal"):
         eff = (
@@ -236,6 +261,46 @@ def check_action(a: dict, errors: list, warnings: list):
             warnings.append(
                 f"{p}: looks strong for its cost (score {eff:.1f}; common strikes are 1.3-3.5)"
             )
+
+
+def check_submission(a: dict, p: str, tgt: str, errors: list):
+    """`submission` is true (a plain lock after 2 hits) or an object, see references/action_schema.md."""
+    sub = a.get("submission")
+    if sub is None or sub is True:
+        return
+    if not isinstance(sub, dict) or tgt != "opponent":
+        return errors.append(
+            f"{p}: submission is true or an object on an opponent action"
+        )
+    for k in set(sub) - SUBMISSION_KEYS:
+        errors.append(f"{p}: unknown submission key '{k}'")
+    lock = sub.get("lock_at", 2)
+    if not isinstance(lock, int) or not 1 <= lock <= 5:
+        errors.append(f"{p}: submission.lock_at must be an int 1-5")
+    if (
+        not isinstance(sub.get("escape_penalty", 0), int)
+        or not 0 <= sub.get("escape_penalty", 0) <= 6
+    ):
+        errors.append(f"{p}: submission.escape_penalty must be an int 0-6")
+    hold = sub.get("hold") or {}
+    for k in set(hold) - HOLD_KEYS:
+        errors.append(f"{p}: unknown submission.hold key '{k}'")
+    if hold.get("damage") and not DICE.match(str(hold["damage"])):
+        errors.append(f"{p}: submission.hold.damage must look like 1d4")
+    if not isinstance(hold.get("stamina", 0), int):
+        errors.append(f"{p}: submission.hold.stamina must be an int")
+    po = sub.get("pass_out")
+    if po is not None:
+        if not isinstance(po, dict) or not isinstance(po.get("at"), int):
+            return errors.append(f"{p}: submission.pass_out needs an int 'at'")
+        for k in set(po) - PASS_OUT_KEYS:
+            errors.append(f"{p}: unknown submission.pass_out key '{k}'")
+        if po["at"] < lock:
+            errors.append(f"{p}: submission.pass_out.at can't come before lock_at")
+        if po.get("check", "END") not in STATS:
+            errors.append(f"{p}: submission.pass_out.check must be a stat")
+        if not isinstance(po.get("turns", 3), int) or po.get("turns", 3) < 1:
+            errors.append(f"{p}: submission.pass_out.turns must be an int >= 1")
 
 
 def normalize_stats(stats: dict, tier: str, warnings: list) -> dict:

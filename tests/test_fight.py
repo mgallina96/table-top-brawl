@@ -733,3 +733,156 @@ class TestMain:
         self.argv(monkeypatch, duo[0]["_path"], bad)
         with pytest.raises(SystemExit, match="missing 'name'"):
             F.main()
+
+
+# =========================================================================== submissions, unconscious, interrupts
+
+
+def holding_scene(make_char):
+    """A (init 1) has B pinned; C (init 9) is next to A."""
+    return [
+        make_char("C", initiative=9, current={"range": {"A": "striking"}}),
+        make_char(
+            "A",
+            initiative=1,
+            current={"range": {"B": "clinch", "C": "striking"}},
+        ),
+        make_char(
+            "B",
+            initiative=0,
+            current={
+                "range": {"A": "clinch"},
+                "pinned_by": "A",
+                "submission_progress": 1,
+                "conditions": {"pinned": None, "prone": None},
+            },
+        ),
+    ]
+
+
+class TestSubmissionsInTheApp:
+    def test_unconscious_is_labelled_and_skips_turns_then_wakes(self, make_char):
+        chars = [
+            make_char("A", initiative=9),
+            make_char("C", initiative=5, current={"conditions": {"unconscious": 1}}),
+            make_char("B", initiative=1),
+        ]
+
+        async def t(app, pilot):
+            ol = app.query_one("#targets", OptionList)
+            labels = [str(ol.get_option_at_index(i).prompt) for i in range(2)]
+            assert "C (unconscious)" in labels
+            await choose(app, pilot, "guard")
+            app.action_act()
+            await pilot.pause()
+            assert "--- C is unconscious and skips the turn ---" in app.logged
+            assert "   ! C:woke_up" in app.logged
+            assert "unconscious" not in on_disk(chars[1])["conditions"]
+            assert "dazed" in on_disk(chars[1])["conditions"]
+            assert app.actor["name"] == "B" and not app.over
+
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG())
+
+    def test_fight_goes_on_while_the_last_other_fighter_is_only_unconscious(
+        self, make_char
+    ):
+        chars = [
+            make_char("A", initiative=9),
+            make_char("B", current={"conditions": {"unconscious": 3}}),
+        ]
+
+        async def t(app, pilot):
+            assert not app.over
+            await choose(app, pilot, "guard")
+            app.action_act()
+            await pilot.pause()
+            assert not app.over and app.actor["name"] == "A"  # B skipped its turn
+
+        drive(chars, t, init=(1, 1), rng=ScriptedRNG())
+
+    def test_pull_off_frees_the_victim_in_the_files(self, make_char):
+        chars = holding_scene(make_char)
+        b = chars[2]
+
+        async def t(app, pilot):
+            assert app.actor["name"] == "C"
+            await choose(app, pilot, "pull_off", "A")
+            app.action_act()
+            await pilot.pause()
+            s = on_disk(b)
+            assert s["pinned_by"] is None and "pinned" not in s["conditions"]
+            assert s["range"]["A"] == "striking"
+            assert "   ! B:released" in app.logged
+
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(6, 5))
+
+    def test_pull_off_dry_run_touches_nobody(self, make_char):
+        chars = holding_scene(make_char)
+        b = chars[2]
+
+        async def t(app, pilot):
+            before = open(b["_path"]).read()
+            await choose(app, pilot, "pull_off", "A")
+            app.action_dry_run()
+            await pilot.pause()
+            assert open(b["_path"]).read() == before
+            assert R.st(b)["pinned_by"] == "A"
+
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(6, 5))
+
+    def test_pull_off_needs_a_hold_on_the_target(self, make_char):
+        chars = holding_scene(make_char)
+        R.set_range(
+            chars[0], chars[2], "striking"
+        )  # B is in reach, but isn't holding anyone
+
+        async def t(app, pilot):
+            await choose(app, pilot, None, "B")
+            a = next(x for x in R.all_actions(app.actor) if x["id"] == "pull_off")
+            assert app.check(a, real=True) == "defender is not holding anyone down"
+
+        drive(chars, t, init=(1, 1, 1))
+
+    def test_a_downed_holder_lets_go_in_the_files(self, make_char):
+        smash = {
+            "id": "smash",
+            "name": "smash",
+            "category": "strike",
+            "target": "opponent",
+            "range": ["striking"],
+            "cost": 0,
+            "attack": "STR",
+            "defense": "AGI",
+            "to_hit": 20,
+            "damage": "1d6",
+        }
+        chars = holding_scene(make_char)
+        chars[0]["actions"].append(smash)
+        R.st(chars[1])["hp"] = 1
+        b = chars[2]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "smash", "A")
+            app.action_act()
+            await pilot.pause()
+            s = on_disk(b)
+            assert s["pinned_by"] is None and s["range"]["A"] == "clinch"
+            assert "A can't hold B any more" in app.logged
+
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(5, 5, 6))
+
+    def test_submission_detail_text(self, make_char):
+        chars = [make_char("A", initiative=9), make_char("B")]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "choke")
+            text = str(app.query_one("#detail", Static).render())
+            assert "Submission hold: 2 hits lock it" in text
+            assert "escaping a lock: -3 to hit" in text
+            assert "out cold for 3 turns" in text
+            await choose(app, pilot, "pull_off")
+            assert "Breaks the defender's hold" in str(
+                app.query_one("#detail", Static).render()
+            )
+
+        drive(chars, t, init=(1, 1))

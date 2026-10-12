@@ -27,14 +27,16 @@
 | stamina_gain | int | self actions; + END // 4; adds off_balance if an opponent is in reach |
 | requires | object | see below |
 | allow_prone / allow_pinned | bool | usable while on the ground / pinned |
-| submission | bool | each hit adds 1 to the defender's submission_progress; at 2 → flag submission_locked |
+| submission | true or object | a hold. Each hit adds 1 to the defender's `submission_progress`; at `lock_at` (default 2) the flag `<name>:submission_locked` is raised and the hold's effects start. `true` = a plain lock after 2 hits. Object keys: `lock_at` (1–5), `escape_penalty` (0–6: to-hit penalty on the defender's escape moves, i.e. any action that removes `pinned`, while locked), `hold` (`{"stamina": n, "damage": "1d4", "conditions": [...]}`: paid by the defender at the end of each of their turns while locked; damage can down them), `pass_out` (`{"at": n, "turns": 3, "check": "END", "dc": 10}`: from hit `at` on, each hit forces a d10 + stat check against `dc + (progress − at)`; a fail makes them **unconscious** for `turns` of their own turns), `yield_check` (true: one NRV check, d10 + NRV vs 8, the moment the lock closes; a fail flags `wants_to_yield`). Pair it with `requires.target_pinned_by_self`. Progress and the lock reset when the pin is released, the clinch ends, the defender goes down or an interrupt breaks the hold |
+| remove_target_conditions | list | on a hit the defender loses these. `unconscious` wakes them (dazed). Pair with `requires.target_has: ["unconscious"]` for a "wake them up" move (common `shake_awake`) |
+| interrupt | object `{"range", "min_margin"}` | the defender is holding someone down (pin or submission): on a hit the hold on every character they hold is released (pin, lock, progress) and the distance between the holder and each of them becomes `range` (apart / striking / clinch, default striking: `clinch` breaks the hold but keeps the grapple). `min_margin` (default 0) asks for a better roll. `set_range` still sets the distance between attacker and defender. Needs the held characters' sheets in the scene (`--with`) and implies `requires.target_pins_someone` (common `pull_off`) |
 | picks_up | bool | self action; needs `--object` when resolved: the name of an object lying on the ground (anything dropped, knocked loose or thrown lands in a shared pool, anyone can grab it) or a new object |
 | held_damage | bool | damage from held object: swung light 1d6 / heavy 1d10, thrown light 1d6 / heavy 1d8; heavy + margin ≥ 3 → dazed; sharp → bleeding |
 | held_after | "break_if_breakable" or "drop" | breakable objects break on a hit; "drop" = thrown, leaves the hand hit or miss |
 
 Characters that are **down** (HP ≤ 0) can still be targeted, so an action can aim at them: `requires.target_has: ["down"]` (heals, first aid, finishers, checking a pulse) or `target_not: ["down"]` (moves that need a standing foe). Dead characters are never valid targets.
 
-`requires` keys: `min_stat` (e.g. `{"TEC": 5}`), `self_has`, `self_not`, `target_has`, `target_not` (condition lists), `target_pinned_by_self` (bool), `env_tag` (scene tag passed with `--env`; standard: `wall`, `blinding`), `holding_tag` (light, heavy, swingable, throwable, breakable, sharp), `not_holding`, `not_clinched`, `target_holding` (defender must be holding something).
+`requires` keys: `min_stat` (e.g. `{"TEC": 5}`), `self_has`, `self_not`, `target_has`, `target_not` (condition lists), `target_pinned_by_self` (bool), `env_tag` (scene tag passed with `--env`; standard: `wall`, `blinding`), `holding_tag` (light, heavy, swingable, throwable, breakable, sharp), `not_holding`, `not_clinched`, `target_holding` (defender must be holding something), `target_pins_someone` (the defender is holding someone down; needs the other sheets in the scene).
 
 ## Objects (held or lying on the ground)
 An object is `{"name", "tags", ...}` with optional fields:
@@ -63,10 +65,11 @@ Actions may inflict (`on_hit`, `on_crit`, `on_miss_self`, `self_conditions`) onl
 | guarding | +3 defense vs strike, improvised, dirty | | until absorbed or owner's next turn |
 | bracing | +3 defense vs grapple, movement | | until absorbed or owner's next turn |
 
-### Engine-managed states (requires only)
+### Engine-managed states (requires only; `unconscious` can also be removed with `remove_target_conditions`)
 | condition | attack | defense | meaning |
 |---|---|---|---|
 | down | 0 | −10 | HP ≤ 0. Can't act; counts as prone; attacks against them land almost automatically; still targetable |
+| unconscious | 0 | −10 | choked out by a submission's `pass_out`. Can't act and counts as prone, but HP stays above 0 and there is no knockdown or wounded stack. Their pin outlasts it (the holder can follow up). The timer runs on their own skipped turns; when it ends, or a hit of 4+ damage or a `remove_target_conditions: ["unconscious"]` action reaches them, they come to (`<name>:woke_up`) dazed. Going down or dying ends it |
 | wounded | | | permanent mark left by a knockdown. Each knockdown adds a stack: −1 attack and −1 defense per stack, kept even after being helped up |
 
 ## Core rules
@@ -76,8 +79,10 @@ Actions may inflict (`on_hit`, `on_crit`, `on_miss_self`, `self_conditions`) onl
 - HP can go negative. At HP ≤ 0 the character is **down** (flag `<name>:down`, +1 knockdown/wounded stack). Further hits on a down character keep lowering HP. A heal that brings them above 0 HP gets them up (`<name>:back_up`, weakened).
 - Below −(max_hp/2) the character is **dead** (flag `<name>:dead`): can't act, be targeted or be healed in any way. The encounter ends when all but one character are dead.
 
+A holder who can't act (down, unconscious) lets go: whoever they pinned is released (the clinch stays); the dead let go of everybody (distance `apart`).
+
 ## Balance guide for unique actions
 Score = (average damage + 1.5 × number of on_hit conditions + to_hit) / cost. Common strikes score 1.3–3.5; the builder warns above 4.5. Ways to pay for a strong effect: higher cost, negative to_hit, a `min_margin` on the condition, a requirement (range, holding, condition on the target), `on_miss_self`, or `self_damage`. Grapples without damage are balanced by what they set up (prone, pinned, clinch), so keep them at cost 2–4.
 
 ## Common pool
-`common_actions.json` is the pool every character can always use (copy of the file shipped with resolve.py; includes `help`, which heals a downed target for 1d4). resolve.py checks legality: range, stamina, conditions, scene tags and `min_stat` gates (tackle STR 5, kick AGI 4, throw TEC 5, choke TEC 5). Peculiar actions must not reuse a common id.
+`common_actions.json` is the pool every character can always use (copy of the file shipped with resolve.py; includes `help`, which heals a downed target for 1d4). resolve.py checks legality: range, stamina, conditions, scene tags and `min_stat` gates (tackle STR 5, kick AGI 4, throw TEC 5, choke TEC 5, arm_bar TEC 5). The pool also has `pull_off` (interrupt a hold), `shake_awake` (wake someone unconscious) and the two submissions `choke` (locks after 2 hits, can knock out) and `arm_bar` (hurts every turn, no knockout). Peculiar actions must not reuse a common id.

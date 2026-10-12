@@ -996,8 +996,10 @@ class TestGrapple:
         assert ev["submission_progress"] == 1 and "winded" in conds(b)
         assert "B:submission_locked" not in ev["flags"]
 
-        ev = R.resolve(a, common("choke"), b, None, ScriptedRNG(5, 5))
+        # attack, defense, then the one-time yield check (d10 + NRV 5 vs 8)
+        ev = R.resolve(a, common("choke"), b, None, ScriptedRNG(5, 5, 9))
         assert ev["submission_progress"] == 2
+        assert ev["yield_check"] == {"roll": 14, "needed": 8, "passed": True}
         assert "B:submission_locked" in ev["flags"]
         assert "B is caught in a hold they can't escape" in ev["beat"]
 

@@ -57,6 +57,8 @@ KNOWN_FIELDS = {
     "heal",
     "disarm",
     "self_damage",
+    "remove_target_conditions",
+    "interrupt",
 }
 KNOWN_REQUIRES = {
     "min_stat",
@@ -70,7 +72,18 @@ KNOWN_REQUIRES = {
     "not_clinched",
     "target_pinned_by_self",
     "target_holding",
+    "target_pins_someone",
 }
+KNOWN_SUBMISSION = {
+    "lock_at",
+    "escape_penalty",
+    "hold",
+    "pass_out",
+    "yield_check",
+}
+KNOWN_HOLD = {"stamina", "damage", "conditions"}
+KNOWN_PASS_OUT = {"at", "turns", "check", "dc"}
+KNOWN_INTERRUPT = {"range", "min_margin"}
 STATUS_KEYS = {
     "hp",
     "max_hp",
@@ -86,8 +99,16 @@ STATUS_KEYS = {
 
 
 def condition_refs(a: dict):
-    for key in ("on_crit", "on_miss_self", "self_conditions", "remove_self_conditions"):
+    for key in (
+        "on_crit",
+        "on_miss_self",
+        "self_conditions",
+        "remove_self_conditions",
+        "remove_target_conditions",
+    ):
         yield from a.get(key, [])
+    if isinstance(a.get("submission"), dict):
+        yield from (a["submission"].get("hold") or {}).get("conditions", [])
     for c in a.get("on_hit", []):
         yield c if isinstance(c, str) else c["cond"]
     req = a.get("requires", {})
@@ -122,6 +143,31 @@ def check_action(a: dict):
             f"{a['id']}: rolled action without attack/defense"
         )
     assert isinstance(a.get("cost", 0), int) and a.get("cost", 0) >= 0
+    check_submission(a)
+    if "interrupt" in a:
+        assert a["target"] == "opponent", a["id"]
+        assert set(a["interrupt"]) <= KNOWN_INTERRUPT, a["id"]
+        assert a["interrupt"].get("range", "striking") in R.RANGES, a["id"]
+
+
+def check_submission(a: dict):
+    sub = a.get("submission")
+    if sub is None or sub is True:
+        return
+    assert isinstance(sub, dict) and a["target"] == "opponent", a["id"]
+    assert set(sub) <= KNOWN_SUBMISSION, f"{a['id']}: unknown submission keys"
+    assert isinstance(sub.get("lock_at", 2), int) and sub.get("lock_at", 2) >= 1
+    assert isinstance(sub.get("escape_penalty", 0), int)
+    hold = sub.get("hold", {})
+    assert set(hold) <= KNOWN_HOLD, a["id"]
+    if hold.get("damage"):
+        R.roll(hold["damage"], random.Random(0))
+    po = sub.get("pass_out")
+    if po:
+        assert set(po) <= KNOWN_PASS_OUT and isinstance(po["at"], int), a["id"]
+        assert po["at"] >= sub.get("lock_at", 2), f"{a['id']}: pass_out before the lock"
+        assert po.get("check", "END") in R.STATS, a["id"]
+        assert po.get("turns", 3) >= 1
 
 
 # --------------------------------------------------------------------------- tables
