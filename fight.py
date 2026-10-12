@@ -14,7 +14,6 @@ import argparse
 import copy
 import json
 import random
-import re
 import sys
 
 from rich.text import Text
@@ -37,8 +36,6 @@ from textual.widgets.option_list import Option
 import resolve as R
 
 SELF = "__self__"
-OBJECT_TAGS = "light, heavy, swingable, throwable, breakable, sharp, ranged"
-OBJECT_HELP = f"name: tags ({OBJECT_TAGS}), STR>=5, TEC>=4, dmg=1d8, stat=STR|TEC, clinch-5, bleeds"
 
 
 def obj_label(o: dict) -> str:
@@ -150,9 +147,7 @@ class FightApp(App):
     #detailbox { width: 1fr; border: round $secondary; padding: 0 1; }
     OptionList:focus { border: round $warning; }
     #controls { height: 3; }
-    #env { width: 22; }
-    #object { width: 1fr; }
-    #selection { height: 1; padding: 0 1; background: $boost; }
+    #env { width: 1fr; }
     Button { margin-right: 1; min-width: 14; }
     #log { height: 16; border: round $secondary; }
     """
@@ -160,7 +155,7 @@ class FightApp(App):
         Binding("ctrl+c", "quit", "Quit", priority=True),
         Binding("t", "focus_pane('targets')", "Targets"),
         Binding("a", "focus_pane('actions')", "Actions"),
-        Binding("e", "focus_pane('env')", "Env/Object"),
+        Binding("e", "focus_pane('env')", "Scene tags"),
         Binding("o", "focus_pane('pool')", "Ground objects"),
         Binding("x", "act", "Act"),
         Binding("d", "dry_run", "Dry run"),
@@ -180,7 +175,6 @@ class FightApp(App):
         self.action_id: str | None = None
         self.last_action: dict[str, str] = {}  # per-fighter last selected action id
         self._building = False
-        self.obj_error: str | None = None
 
     # ------------------------------------------------------------------ layout
     def compose(self) -> ComposeResult:
@@ -194,12 +188,10 @@ class FightApp(App):
             yield OptionList(id="pool")
             with VerticalScroll(id="detailbox"):
                 yield Static(id="detail")
-        yield Static(id="selection")
         with Horizontal(id="controls"):
             yield Input(
                 self.env_text, placeholder="scene tags: wall,blinding", id="env"
             )
-            yield Input(placeholder=f"new object, {OBJECT_HELP}", id="object")
             yield Button("Act (x)", id="act", variant="success")
             yield Button("Dry run (d)", id="dry", variant="primary")
         log = RichLog(id="log", wrap=True, markup=False)
@@ -263,16 +255,14 @@ class FightApp(App):
 
     def chosen_object(self) -> dict | None:
         """Object for a pick-up action: the highlighted pool entry (the same dict, so resolve() takes it off the
-        ground), or a new object typed in the field."""
+        ground)."""
         a = self.selected_action()
         if not a or not a.get("picks_up"):
             return None
         ol = self.query_one("#pool", OptionList)
-        if ol.highlighted is not None:
-            oid = ol.get_option_at_index(ol.highlighted).id
-            if oid != "new":
-                return R.POOL[int(oid[1:])]
-        return self.parse_object()
+        if ol.highlighted is None:
+            return None
+        return R.POOL[int(ol.get_option_at_index(ol.highlighted).id[1:])]
 
     def rebuild_pool(self) -> None:
         ol = self.query_one("#pool", OptionList)
@@ -281,8 +271,7 @@ class FightApp(App):
         self._building = True
         ol.clear_options()
         ol.add_options(
-            [Option("new object (field e)", id="new")]
-            + [
+            [
                 Option(
                     Text(
                         obj_label(o), style="dim" if R.obj_unmet(self.actor, o) else ""
@@ -293,44 +282,18 @@ class FightApp(App):
             ]
         )
         ol.border_title = "On the ground (o)"
-        ol.highlighted = min(keep, len(R.POOL)) if keep else (1 if R.POOL else 0)
+        ol.highlighted = min(keep, len(R.POOL) - 1) if R.POOL else None
         ol.display = bool(a and a.get("picks_up"))
         self._building = False
         self.sub_title = "On the ground: " + (
             ", ".join(o["name"] for o in R.POOL) or "nothing"
         )
 
-    def parse_object(self) -> dict | None:
-        raw = self.query_one("#object", Input).value.strip()
-        if not raw:
-            return None
-        name, _, rest = raw.partition(":")
-        obj: dict = {"name": name.strip(), "tags": []}
-        for tok in (t.strip() for t in rest.split(",") if t.strip()):
-            low = tok.lower().replace(" ", "")
-            if low == "bleeds":
-                obj["bleeds"] = True
-            elif low.startswith("dmg="):
-                obj["damage"] = low[4:]
-            elif low.startswith("stat="):
-                obj["damage_stat"] = tok.split("=", 1)[1].strip().upper()
-            elif m := re.fullmatch(r"(apart|striking|clinch)([+-]\d+)", low):
-                obj.setdefault("range_mod", {})[m[1]] = int(m[2])
-            elif m := re.fullmatch(r"([a-z]{3})>=?(\d+)", low):
-                obj.setdefault("requires", {})[m[1].upper()] = int(m[2])
-            else:
-                obj["tags"].append(tok)
-        self.obj_error = R.check_object(obj)
-        return obj
-
     def check(self, a: dict, real: bool) -> str | None:
         """Legality reason (None = ok) for action `a` against the current selection."""
-        self.obj_error = None
         obj = self.chosen_object() if real else {"name": "object", "tags": []}
-        if a.get("picks_up") and real and self.obj_error:
-            return f"new object: {self.obj_error}"
         if a.get("picks_up") and real and not obj:
-            return "needs an object: pick one from the ground (o) or fill the new-object field (e)"
+            return "needs an object: pick one from the ground (o), or add one with n"
         t = None if is_self(a) else self.selected_target()
         if not is_self(a) and t is None:
             return "needs a defender: select a target"
@@ -447,14 +410,6 @@ class FightApp(App):
                 b["holding"] or "-",
                 rng,
             )
-        self.update_selection()
-
-    def update_selection(self) -> None:
-        a = self.selected_action()
-        tgt = "self" if self.target_name == SELF else (self.target_name or "-")
-        self.query_one("#selection", Static).update(
-            f"Turn: {self.actor['name']}   Target: {tgt}   Action: {a['name'] if a else '-'}"
-        )
 
     # ------------------------------------------------------------------ lists
     def rebuild_targets(self) -> None:
@@ -535,7 +490,6 @@ class FightApp(App):
             self.last_action[self.actor["name"]] = ev.option.id
             self.update_detail()
             self.rebuild_pool()
-        self.update_selection()
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
         # Enter: confirm and move on to the next pane
@@ -675,7 +629,7 @@ class FightApp(App):
         if a.get("remove_target_conditions"):
             out.append(f"Defender loses: {conds(a['remove_target_conditions'])}\n")
         if a.get("picks_up"):
-            out.append("Needs an object (fill the object field, e)\n")
+            out.append("Needs an object from the ground (o); add one with n\n")
         req = a.get("requires")
         if req:
             out.append("Requires: " + json.dumps(req) + "\n")
@@ -765,8 +719,6 @@ class FightApp(App):
             R.save(c)
         R.save_pool()
         self.cleanup()
-        if a.get("picks_up"):
-            self.query_one("#object", Input).value = ""
         self.refresh_status()
         if len(self.alive_chars()) <= 1:
             return self.finish()

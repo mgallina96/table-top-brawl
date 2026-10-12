@@ -355,10 +355,10 @@ class TestAct:
 
 
 class TestControls:
-    def test_pick_up_uses_and_clears_object_field(self, duo):
+    def test_pick_up_takes_highlighted_pool_object(self, duo):
+        R.POOL[:] = [{"name": "chair", "tags": ["heavy", "swingable"]}]
+
         async def t(app, pilot):
-            app.query_one("#object", Input).value = "chair: heavy, swingable ,"
-            await pilot.pause()
             await choose(app, pilot, "pick_up")
             app.action_act()
             await pilot.pause()
@@ -366,7 +366,7 @@ class TestControls:
                 "name": "chair",
                 "tags": ["heavy", "swingable"],
             }
-            assert app.query_one("#object", Input).value == ""
+            assert R.POOL == []
 
         drive(duo, t, init=(5, 5), rng=ScriptedRNG())
 
@@ -377,26 +377,12 @@ class TestControls:
             app.do_action(dry=dry)
             await pilot.pause()
             assert app.notes[-1] == (
-                "grab an object: needs an object: pick one from the ground (o) or fill the new-object field (e)",
+                "grab an object: needs an object: pick one from the ground (o), or add one with n",
                 "error",
             )
             assert app.turn == 0
 
         drive(duo, t, init=(5, 5), rng=ScriptedRNG())
-
-    def test_parse_object(self, duo):
-        async def t(app, pilot):
-            obj = app.query_one("#object", Input)
-            assert app.parse_object() is None
-            obj.value = "  stool  "
-            assert app.parse_object() == {"name": "stool", "tags": []}
-            obj.value = "bottle: light,, throwable"
-            assert app.parse_object() == {
-                "name": "bottle",
-                "tags": ["light", "throwable"],
-            }
-
-        drive(duo, t, init=(5, 5))
 
     def test_env_input_rebuilds_actions(self, duo):
         R.set_range(*duo, "striking")
@@ -474,7 +460,7 @@ class TestControls:
             await choose(app, pilot, target="C")
             assert app.action_id == "jab"
             assert "Usable now" in str(app.query_one("#detail", Static).content)
-            assert "Target: C" in str(app.query_one("#selection", Static).content)
+            assert app.target_name == "C"
 
         drive(chars, t, init=(1, 1, 1))
 
