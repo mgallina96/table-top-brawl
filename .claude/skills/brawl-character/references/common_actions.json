@@ -1,957 +1,996 @@
 {
-    "_doc": "Common actions available to every character. resolve.py loads this file from its own folder (override with --common). Character sheets add only their own actions; a character action with the same id replaces the common one for that character.",
-    "actions": [
+  "_doc": "Common actions available to every character. resolve.py loads this file from its own folder (override with --common). Character sheets add only their own actions; a character action with the same id replaces the common one for that character.",
+  "actions": [
+    {
+      "id": "close_in",
+      "name": "close the distance",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "apart"
+      ],
+      "cost": 1,
+      "auto": true,
+      "set_range": "striking"
+    },
+    {
+      "id": "back_off",
+      "name": "back off",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 1,
+      "attack": "AGI",
+      "defense": "AGI",
+      "to_hit": 1,
+      "set_range": "apart",
+      "remove_self_conditions": [
+        "cornered"
+      ]
+    },
+    {
+      "id": "break_free",
+      "name": "break free",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR|AGI",
+      "defense": "STR|TEC",
+      "allow_prone": true,
+      "allow_pinned": true,
+      "set_range": "striking",
+      "remove_self_conditions": [
+        "pinned"
+      ]
+    },
+    {
+      "id": "guard",
+      "name": "cover up",
+      "category": "defense",
+      "target": "self",
+      "cost": 0,
+      "allow_prone": true,
+      "self_conditions": [
+        "guarding"
+      ]
+    },
+    {
+      "id": "catch_breath",
+      "name": "catch breath",
+      "category": "recovery",
+      "target": "self",
+      "cost": 0,
+      "stamina_gain": 4
+    },
+    {
+      "id": "get_up",
+      "name": "get back up",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "allow_prone": true,
+      "requires": {
+        "self_has": [
+          "prone"
+        ]
+      },
+      "remove_self_conditions": [
+        "prone"
+      ]
+    },
+    {
+      "id": "jab",
+      "name": "jab",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 1,
+      "attack": "TEC",
+      "defense": "AGI",
+      "to_hit": 1,
+      "damage": "1d4",
+      "damage_stat": "STR"
+    },
+    {
+      "id": "cross",
+      "name": "straight punch",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 2,
+      "attack": "TEC",
+      "defense": "AGI",
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "on_crit": [
+        "dazed"
+      ]
+    },
+    {
+      "id": "haymaker",
+      "name": "haymaker",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 3,
+      "attack": "STR",
+      "defense": "AGI",
+      "to_hit": -2,
+      "damage": "1d8",
+      "damage_stat": "STR",
+      "on_hit": [
         {
-            "id": "close_in",
-            "name": "close the distance",
-            "category": "movement",
-            "target": "opponent",
-            "range": [
-                "apart"
-            ],
-            "cost": 1,
-            "auto": true,
-            "set_range": "striking"
-        },
-        {
-            "id": "back_off",
-            "name": "back off",
-            "category": "movement",
-            "target": "opponent",
-            "range": [
-                "striking"
-            ],
-            "cost": 1,
-            "attack": "AGI",
-            "defense": "AGI",
-            "to_hit": 1,
-            "set_range": "apart",
-            "remove_self_conditions": [
-                "cornered"
-            ]
-        },
-        {
-            "id": "break_free",
-            "name": "break free",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "STR|AGI",
-            "defense": "STR|TEC",
-            "allow_prone": true,
-            "allow_pinned": true,
-            "set_range": "striking",
-            "remove_self_conditions": [
-                "pinned"
-            ]
-        },
-        {
-            "id": "guard",
-            "name": "cover up",
-            "category": "defense",
-            "target": "self",
-            "cost": 0,
-            "allow_prone": true,
-            "self_conditions": [
-                "guarding"
-            ]
-        },
-        {
-            "id": "catch_breath",
-            "name": "catch breath",
-            "category": "recovery",
-            "target": "self",
-            "cost": 0,
-            "stamina_gain": 4
-        },
-        {
-            "id": "get_up",
-            "name": "get back up",
-            "category": "recovery",
-            "target": "self",
-            "cost": 2,
-            "allow_prone": true,
-            "requires": {
-                "self_has": [
-                    "prone"
-                ]
-            },
-            "remove_self_conditions": [
-                "prone"
-            ]
-        },
-        {
-            "id": "jab",
-            "name": "jab",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 1,
-            "attack": "TEC",
-            "defense": "AGI",
-            "to_hit": 1,
-            "damage": "1d4",
-            "damage_stat": "STR"
-        },
-        {
-            "id": "cross",
-            "name": "straight punch",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "striking"
-            ],
-            "cost": 2,
-            "attack": "TEC",
-            "defense": "AGI",
-            "damage": "1d6",
-            "damage_stat": "STR",
-            "on_crit": [
-                "dazed"
-            ]
-        },
-        {
-            "id": "haymaker",
-            "name": "haymaker",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "striking"
-            ],
-            "cost": 3,
-            "attack": "STR",
-            "defense": "AGI",
-            "to_hit": -2,
-            "damage": "1d8",
-            "damage_stat": "STR",
-            "on_hit": [
-                {
-                    "cond": "dazed",
-                    "min_margin": 3
-                }
-            ],
-            "on_miss_self": [
-                "off_balance"
-            ]
-        },
-        {
-            "id": "body_shot",
-            "name": "body shot",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "STR",
-            "defense": "END",
-            "damage": "1d6",
-            "damage_stat": "STR",
-            "on_hit": [
-                {
-                    "cond": "winded",
-                    "min_margin": 2
-                }
-            ]
-        },
-        {
-            "id": "kick",
-            "name": "kick",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "striking"
-            ],
-            "cost": 3,
-            "attack": "AGI",
-            "defense": "AGI",
-            "to_hit": -1,
-            "damage": "1d8",
-            "damage_stat": "STR",
-            "on_miss_self": [
-                "off_balance"
-            ],
-            "requires": {
-                "min_stat": {
-                    "AGI": 4
-                }
-            }
-        },
-        {
-            "id": "stomp",
-            "name": "stomp on downed opponent",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "STR",
-            "defense": "AGI",
-            "to_hit": 1,
-            "damage": "1d6",
-            "damage_stat": "STR",
-            "requires": {
-                "target_has": [
-                    "prone"
-                ],
-                "target_not": [
-                    "pinned"
-                ]
-            }
-        },
-        {
-            "id": "up_kick",
-            "name": "kick from the ground",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "AGI",
-            "defense": "AGI",
-            "damage": "1d4",
-            "damage_stat": "STR",
-            "allow_prone": true,
-            "requires": {
-                "self_has": [
-                    "prone"
-                ],
-                "target_not": [
-                    "prone"
-                ]
-            },
-            "on_hit": [
-                "off_balance"
-            ]
-        },
-        {
-            "id": "headbutt",
-            "name": "headbutt",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "STR",
-            "defense": "END",
-            "damage": "1d6",
-            "damage_stat": "STR",
-            "self_damage": 1,
-            "on_hit": [
-                {
-                    "cond": "dazed",
-                    "min_margin": 2
-                }
-            ]
-        },
-        {
-            "id": "elbow",
-            "name": "elbow",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "TEC",
-            "defense": "AGI",
-            "damage": "1d6",
-            "damage_stat": "STR",
-            "on_hit": [
-                {
-                    "cond": "bleeding",
-                    "min_margin": 4
-                }
-            ]
-        },
-        {
-            "id": "knee",
-            "name": "knee",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "STR",
-            "defense": "END",
-            "damage": "1d6",
-            "damage_stat": "STR",
-            "requires": {
-                "target_not": [
-                    "prone"
-                ]
-            },
-            "on_hit": [
-                {
-                    "cond": "winded",
-                    "min_margin": 2
-                }
-            ]
-        },
-        {
-            "id": "ground_pound",
-            "name": "punches on a pinned opponent",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "STR",
-            "defense": "AGI",
-            "to_hit": 2,
-            "damage": "1d6",
-            "damage_stat": "STR",
-            "requires": {
-                "target_pinned_by_self": true
-            }
-        },
-        {
-            "id": "grab",
-            "name": "grab and clinch",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "striking"
-            ],
-            "cost": 2,
-            "attack": "STR|TEC",
-            "defense": "AGI|TEC",
-            "set_range": "clinch"
-        },
-        {
-            "id": "tackle",
-            "name": "tackle",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "apart",
-                "striking"
-            ],
-            "cost": 4,
-            "attack": "STR",
-            "defense": "STR|AGI",
-            "to_hit": -1,
-            "damage": "1d4",
-            "damage_stat": "STR",
-            "requires": {
-                "target_not": [
-                    "prone"
-                ],
-                "min_stat": {
-                    "STR": 5
-                }
-            },
-            "on_hit": [
-                "prone"
-            ],
-            "set_range": "clinch",
-            "on_miss_self": [
-                "prone"
-            ]
-        },
-        {
-            "id": "throw",
-            "name": "throw to the ground",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 3,
-            "attack": "TEC",
-            "defense": "STR|TEC",
-            "damage": "1d6",
-            "damage_stat": "STR",
-            "requires": {
-                "target_not": [
-                    "prone"
-                ],
-                "min_stat": {
-                    "TEC": 5
-                }
-            },
-            "on_hit": [
-                "prone"
-            ],
-            "on_crit": [
-                "dazed"
-            ],
-            "set_range": "striking"
-        },
-        {
-            "id": "wall_slam",
-            "name": "slam into the wall",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 3,
-            "attack": "STR",
-            "defense": "STR|TEC",
-            "damage": "1d6",
-            "damage_stat": "STR",
-            "requires": {
-                "target_not": [
-                    "prone"
-                ],
-                "env_tag": "wall"
-            },
-            "on_hit": [
-                {
-                    "cond": "dazed",
-                    "min_margin": 3
-                }
-            ]
-        },
-        {
-            "id": "pin",
-            "name": "pin down",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "STR",
-            "defense": "STR|AGI",
-            "to_hit": 1,
-            "requires": {
-                "target_has": [
-                    "prone"
-                ],
-                "target_not": [
-                    "pinned"
-                ]
-            },
-            "on_hit": [
-                "pinned"
-            ]
-        },
-        {
-            "id": "neck_snap",
-            "name": "neck snap",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 4,
-            "attack": "TEC",
-            "defense": "END",
-            "damage": "12d4",
-            "damage_stat": "TEC",
-            "requires": {
-                "target_has_any": [
-                    "dazed",
-                    "unconscious",
-                    "down"
-                ],
-                "min_stat": {
-                    "TEC": 7
-                }
-            },
-            "on_hit": [
-                "dazed"
-            ]
-        },
-        {
-            "id": "force_neck_snap",
-            "name": "neck snap by force",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 6,
-            "attack": "STR",
-            "defense": "END",
-            "damage": "12d4",
-            "damage_stat": "STR",
-            "requires": {
-                "target_has_any": [
-                    "unconscious",
-                    "down"
-                ],
-                "min_stat": {
-                    "STR": 7
-                }
-            },
-            "on_hit": [
-                "dazed"
-            ]
-        },
-        {
-            "id": "choke",
-            "name": "choke hold",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 3,
-            "attack": "TEC",
-            "defense": "END",
-            "requires": {
-                "target_pinned_by_self": true,
-                "min_stat": {
-                    "TEC": 5
-                }
-            },
-            "on_hit": [
-                "winded"
-            ],
-            "submission": {
-                "lock_at": 2,
-                "escape_penalty": 3,
-                "hold": {
-                    "stamina": 1
-                },
-                "pass_out": {
-                    "at": 3,
-                    "turns": 3,
-                    "check": "END",
-                    "dc": 10
-                },
-                "yield_check": true
-            },
-            "description": "forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out"
-        },
-        {
-            "id": "arm_bar",
-            "name": "arm bar",
-            "description": "with the person pinned, hyperextends an arm over a knee; locked in, every turn costs them pain until they get out or give up",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 3,
-            "attack": "TEC",
-            "defense": "STR",
-            "damage": "1d4",
-            "requires": {
-                "target_pinned_by_self": true,
-                "min_stat": {
-                    "TEC": 5
-                }
-            },
-            "on_hit": [
-                "rattled"
-            ],
-            "submission": {
-                "lock_at": 2,
-                "escape_penalty": 2,
-                "hold": {
-                    "damage": "1d4",
-                    "conditions": [
-                        "rattled"
-                    ]
-                },
-                "yield_check": true
-            }
-        },
-        {
-            "id": "shove",
-            "name": "shove",
-            "category": "movement",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "STR",
-            "defense": "STR|TEC",
-            "set_range": "apart",
-            "on_hit": [
-                "off_balance"
-            ],
-            "on_crit": [
-                "prone"
-            ]
-        },
-        {
-            "id": "pull_off",
-            "name": "pull them off",
-            "description": "gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 3,
-            "attack": "STR",
-            "defense": "STR|TEC",
-            "set_range": "clinch",
-            "requires": {
-                "target_pins_someone": true
-            },
-            "interrupt": {
-                "range": "striking"
-            },
-            "on_hit": [
-                "off_balance"
-            ]
-        },
-        {
-            "id": "disarm",
-            "name": "disarm",
-            "description": "twists, strips or knocks the held object out of their hand",
-            "category": "grapple",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "TEC",
-            "defense": "AGI|TEC",
-            "disarm": true,
-            "to_hit": 1,
-            "requires": {
-                "min_stat": {
-                    "TEC": 5
-                },
-                "target_holding": true
-            }
-        },
-        {
-            "id": "trip",
-            "name": "trip",
-            "description": "hooks a leg or sweeps their footing; whatever they hold is dropped as they fall",
-            "category": "movement",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "AGI",
-            "defense": "AGI",
-            "to_hit": -2,
-            "on_hit": [
-                "prone"
-            ],
-            "on_miss_self": [
-                "off_balance"
-            ],
-            "requires": {
-                "target_not": [
-                    "prone"
-                ]
-            }
-        },
-        {
-            "id": "slap",
-            "name": "slap",
-            "category": "strike",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "STR|TEC",
-            "defense": "STR|TEC",
-            "damage": "1d3",
-            "on_hit": [
-                "dazed"
-            ]
-        },
-        {
-            "id": "press",
-            "name": "push toward the wall",
-            "category": "movement",
-            "target": "opponent",
-            "range": [
-                "striking"
-            ],
-            "cost": 1,
-            "attack": "AGI",
-            "defense": "AGI",
-            "requires": {
-                "env_tag": "wall",
-                "target_not": [
-                    "cornered"
-                ]
-            },
-            "on_hit": [
-                "cornered"
-            ]
-        },
-        {
-            "id": "brace",
-            "name": "set feet and brace",
-            "category": "defense",
-            "target": "self",
-            "cost": 0,
-            "self_conditions": [
-                "bracing"
-            ]
-        },
-        {
-            "id": "feint",
-            "name": "feint",
-            "category": "dirty",
-            "target": "opponent",
-            "range": [
-                "striking"
-            ],
-            "cost": 1,
-            "attack": "WIT",
-            "defense": "WIT",
-            "to_hit": 1,
-            "on_hit": [
-                "off_balance"
-            ]
-        },
-        {
-            "id": "low_blow",
-            "name": "low blow",
-            "category": "dirty",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "WIT",
-            "defense": "AGI",
-            "damage": "1d4",
-            "on_hit": [
-                {
-                    "cond": "winded",
-                    "min_margin": 2
-                }
-            ]
-        },
-        {
-            "id": "eye_gouge",
-            "name": "thumb to the eyes",
-            "category": "dirty",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "WIT",
-            "defense": "AGI",
-            "to_hit": -1,
-            "on_hit": [
-                "blinded"
-            ]
-        },
-        {
-            "id": "throw_dirt",
-            "name": "throw something in the face",
-            "category": "dirty",
-            "target": "opponent",
-            "range": [
-                "apart",
-                "striking"
-            ],
-            "cost": 1,
-            "attack": "WIT",
-            "defense": "AGI",
-            "requires": {
-                "env_tag": "blinding"
-            },
-            "on_hit": [
-                "blinded"
-            ]
-        },
-        {
-            "id": "taunt",
-            "name": "taunt",
-            "category": "dirty",
-            "target": "opponent",
-            "range": [
-                "apart",
-                "striking",
-                "clinch"
-            ],
-            "cost": 0,
-            "attack": "WIT",
-            "defense": "NRV",
-            "requires": {
-                "target_not": [
-                    "rattled"
-                ]
-            },
-            "on_hit": [
-                "rattled"
-            ]
-        },
-        {
-            "id": "pick_up",
-            "name": "grab an object",
-            "category": "improvised",
-            "target": "self",
-            "cost": 1,
-            "picks_up": true,
-            "requires": {
-                "not_holding": true,
-                "not_clinched": true
-            }
-        },
-        {
-            "id": "swing_object",
-            "name": "swing held object",
-            "category": "improvised",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "STR",
-            "defense": "AGI",
-            "damage_stat": "STR",
-            "held_damage": true,
-            "held_after": "break_if_breakable",
-            "requires": {
-                "holding_tag": "swingable"
-            }
-        },
-        {
-            "id": "wait",
-            "name": "do nothing",
-            "description": "too spent or stunned to act; the turn passes",
-            "category": "recovery",
-            "target": "self",
-            "cost": 0,
-            "allow_prone": true,
-            "allow_pinned": true
-        },
-        {
-            "id": "throw_object",
-            "name": "throw held object",
-            "category": "improvised",
-            "target": "opponent",
-            "range": [
-                "apart",
-                "striking"
-            ],
-            "cost": 2,
-            "attack": "AGI",
-            "defense": "AGI",
-            "held_damage": true,
-            "held_after": "drop",
-            "requires": {
-                "holding_tag": "throwable"
-            }
-        },
-        {
-            "id": "shoot",
-            "name": "shoot",
-            "description": "takes aim with the held ranged weapon and fires; ammunition is not tracked, and how well it works up close depends on the weapon",
-            "category": "improvised",
-            "target": "opponent",
-            "range": [
-                "apart",
-                "striking",
-                "clinch"
-            ],
-            "cost": 1,
-            "attack": "TEC",
-            "defense": "AGI",
-            "held_damage": true,
-            "requires": {
-                "holding_tag": "ranged"
-            }
-        },
-        {
-            "id": "help",
-            "name": "help them up",
-            "description": "gets a knocked-down fighter breathing and talking again; they come back weakened",
-            "category": "recovery",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 2,
-            "auto": true,
-            "heal": "1d4",
-            "requires": {
-                "target_has": [
-                    "down"
-                ]
-            }
-        },
-        {
-            "id": "shake_awake",
-            "name": "shake them awake",
-            "description": "slaps, shouts, splashes anything cold: gets someone who passed out back on their feet, groggy",
-            "category": "recovery",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 1,
-            "auto": true,
-            "remove_target_conditions": [
-                "unconscious"
-            ],
-            "requires": {
-                "target_has": [
-                    "unconscious"
-                ]
-            }
-        },
-        {
-            "id": "bark_rub",
-            "name": "rub face against a tree",
-            "category": "dirty",
-            "target": "opponent",
-            "range": [
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "WIT",
-            "defense": "AGI",
-            "damage": "1d4",
-            "damage_stat": "STR",
-            "requires": {
-                "env_tag": "tree"
-            }
-        },
-        {
-            "id": "stab",
-            "name": "stab with held object",
-            "category": "improvised",
-            "target": "opponent",
-            "range": [
-                "striking",
-                "clinch"
-            ],
-            "cost": 2,
-            "attack": "STR|AGI",
-            "defense": "AGI",
-            "damage": "2d4",
-            "to_hit": 2,
-            "damage_stat": "AGI",
-            "held_damage": true,
-            "requires": {
-                "holding_tag": "sharp"
-            }
+          "cond": "dazed",
+          "min_margin": 3
         }
-    ]
+      ],
+      "on_miss_self": [
+        "off_balance"
+      ]
+    },
+    {
+      "id": "body_shot",
+      "name": "body shot",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR",
+      "defense": "END",
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "on_hit": [
+        {
+          "cond": "winded",
+          "min_margin": 2
+        }
+      ]
+    },
+    {
+      "id": "kick",
+      "name": "kick",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 3,
+      "attack": "AGI",
+      "defense": "AGI",
+      "to_hit": -1,
+      "damage": "1d8",
+      "damage_stat": "STR",
+      "on_miss_self": [
+        "off_balance"
+      ],
+      "requires": {
+        "min_stat": {
+          "AGI": 4
+        }
+      }
+    },
+    {
+      "id": "stomp",
+      "name": "stomp on downed opponent",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR",
+      "defense": "AGI",
+      "to_hit": 1,
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "requires": {
+        "target_has": [
+          "prone"
+        ],
+        "target_not": [
+          "pinned"
+        ]
+      }
+    },
+    {
+      "id": "up_kick",
+      "name": "kick from the ground",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "AGI",
+      "damage": "1d4",
+      "damage_stat": "STR",
+      "allow_prone": true,
+      "requires": {
+        "self_has": [
+          "prone"
+        ],
+        "target_not": [
+          "prone"
+        ]
+      },
+      "on_hit": [
+        "off_balance"
+      ]
+    },
+    {
+      "id": "headbutt",
+      "name": "headbutt",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR",
+      "defense": "END",
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "self_damage": 1,
+      "on_hit": [
+        {
+          "cond": "dazed",
+          "min_margin": 2
+        }
+      ]
+    },
+    {
+      "id": "elbow",
+      "name": "elbow",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "TEC",
+      "defense": "AGI",
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "on_hit": [
+        {
+          "cond": "bleeding",
+          "min_margin": 4
+        }
+      ]
+    },
+    {
+      "id": "knee",
+      "name": "knee",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR",
+      "defense": "END",
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "requires": {
+        "target_not": [
+          "prone"
+        ]
+      },
+      "on_hit": [
+        {
+          "cond": "winded",
+          "min_margin": 2
+        }
+      ]
+    },
+    {
+      "id": "ground_pound",
+      "name": "punches on a pinned opponent",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR",
+      "defense": "AGI",
+      "to_hit": 2,
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "requires": {
+        "target_pinned_by_self": true
+      }
+    },
+    {
+      "id": "grab",
+      "name": "grab and clinch",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 2,
+      "attack": "STR|TEC",
+      "defense": "AGI|TEC",
+      "set_range": "clinch"
+    },
+    {
+      "id": "tackle",
+      "name": "tackle",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 4,
+      "attack": "STR",
+      "defense": "STR|AGI",
+      "to_hit": -1,
+      "damage": "1d4",
+      "damage_stat": "STR",
+      "requires": {
+        "target_not": [
+          "prone"
+        ],
+        "min_stat": {
+          "STR": 5
+        }
+      },
+      "on_hit": [
+        "prone"
+      ],
+      "set_range": "clinch",
+      "on_miss_self": [
+        "prone"
+      ]
+    },
+    {
+      "id": "throw",
+      "name": "throw to the ground",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "attack": "TEC",
+      "defense": "STR|TEC",
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "requires": {
+        "target_not": [
+          "prone"
+        ],
+        "min_stat": {
+          "TEC": 5
+        }
+      },
+      "on_hit": [
+        "prone"
+      ],
+      "on_crit": [
+        "dazed"
+      ],
+      "set_range": "striking"
+    },
+    {
+      "id": "wall_slam",
+      "name": "slam into the wall",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "attack": "STR",
+      "defense": "STR|TEC",
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "requires": {
+        "target_not": [
+          "prone"
+        ],
+        "env_tag": "wall"
+      },
+      "on_hit": [
+        {
+          "cond": "dazed",
+          "min_margin": 3
+        }
+      ]
+    },
+    {
+      "id": "pin",
+      "name": "pin down",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR",
+      "defense": "STR|AGI",
+      "to_hit": 1,
+      "requires": {
+        "target_has": [
+          "prone"
+        ],
+        "target_not": [
+          "pinned"
+        ]
+      },
+      "on_hit": [
+        "pinned"
+      ]
+    },
+    {
+      "id": "neck_snap",
+      "name": "neck snap",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 4,
+      "attack": "TEC",
+      "defense": "END",
+      "damage": "12d4",
+      "damage_stat": "TEC",
+      "requires": {
+        "target_has_any": [
+          "dazed",
+          "unconscious",
+          "down"
+        ],
+        "min_stat": {
+          "TEC": 7
+        }
+      },
+      "on_hit": [
+        "dazed"
+      ]
+    },
+    {
+      "id": "force_neck_snap",
+      "name": "neck snap by force",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 6,
+      "attack": "STR",
+      "defense": "END",
+      "damage": "12d4",
+      "damage_stat": "STR",
+      "requires": {
+        "target_has_any": [
+          "unconscious",
+          "down"
+        ],
+        "min_stat": {
+          "STR": 7
+        }
+      },
+      "on_hit": [
+        "dazed"
+      ]
+    },
+    {
+      "id": "choke",
+      "name": "choke hold",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "attack": "TEC",
+      "defense": "END",
+      "requires": {
+        "target_pinned_by_self": true,
+        "min_stat": {
+          "TEC": 5
+        }
+      },
+      "on_hit": [
+        "winded"
+      ],
+      "submission": {
+        "lock_at": 2,
+        "escape_penalty": 3,
+        "hold": {
+          "stamina": 1
+        },
+        "pass_out": {
+          "at": 3,
+          "turns": 3,
+          "check": "END",
+          "dc": 10
+        },
+        "yield_check": true
+      },
+      "description": "forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out"
+    },
+    {
+      "id": "arm_bar",
+      "name": "arm bar",
+      "description": "with the person pinned, hyperextends an arm over a knee; locked in, every turn costs them pain until they get out or give up",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "attack": "TEC",
+      "defense": "STR",
+      "damage": "1d4",
+      "requires": {
+        "target_pinned_by_self": true,
+        "min_stat": {
+          "TEC": 5
+        }
+      },
+      "on_hit": [
+        "rattled"
+      ],
+      "submission": {
+        "lock_at": 2,
+        "escape_penalty": 2,
+        "hold": {
+          "damage": "1d4",
+          "conditions": [
+            "rattled"
+          ]
+        },
+        "yield_check": true
+      }
+    },
+    {
+      "id": "bear_hug",
+      "name": "bear hug",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "attack": "STR",
+      "defense": "AGI",
+      "requires": {
+        "min_stat": {
+          "STR": 6
+        }
+      },
+      "on_hit": [
+        "pinned"
+      ],
+      "submission": {
+        "lock_at": 1,
+        "escape_penalty": 3,
+        "hold": {
+          "stamina": 2,
+          "damage": "1d6",
+          "conditions": [
+            "winded"
+          ]
+        },
+        "pass_out": {
+          "at": 3,
+          "turns": 3,
+          "check": "END",
+          "dc": 10
+        },
+        "yield_check": true
+      },
+      "description": "wraps arms around the opponent and squeezes; holding on long enough causes damage and fatigue, and can even make them pass out"
+    },
+    {
+      "id": "shove",
+      "name": "shove",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR",
+      "defense": "STR|TEC",
+      "set_range": "apart",
+      "on_hit": [
+        "off_balance"
+      ],
+      "on_crit": [
+        "prone"
+      ]
+    },
+    {
+      "id": "pull_off",
+      "name": "pull them off",
+      "description": "gets hold of whoever is pinning someone down and hauls them away; the hold is broken and the two end up within arm's reach",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 3,
+      "attack": "STR",
+      "defense": "STR|TEC",
+      "set_range": "clinch",
+      "requires": {
+        "target_pins_someone": true
+      },
+      "interrupt": {
+        "range": "striking"
+      },
+      "on_hit": [
+        "off_balance"
+      ]
+    },
+    {
+      "id": "disarm",
+      "name": "disarm",
+      "description": "twists, strips or knocks the held object out of their hand",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "TEC",
+      "defense": "AGI|TEC",
+      "disarm": true,
+      "to_hit": 1,
+      "requires": {
+        "min_stat": {
+          "TEC": 5
+        },
+        "target_holding": true
+      }
+    },
+    {
+      "id": "trip",
+      "name": "trip",
+      "description": "hooks a leg or sweeps their footing; whatever they hold is dropped as they fall",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "AGI",
+      "to_hit": -2,
+      "on_hit": [
+        "prone"
+      ],
+      "on_miss_self": [
+        "off_balance"
+      ],
+      "requires": {
+        "target_not": [
+          "prone"
+        ]
+      }
+    },
+    {
+      "id": "slap",
+      "name": "slap",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR|TEC",
+      "defense": "STR|TEC",
+      "damage": "1d3",
+      "on_hit": [
+        "dazed"
+      ]
+    },
+    {
+      "id": "press",
+      "name": "push toward the wall",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 1,
+      "attack": "AGI",
+      "defense": "AGI",
+      "requires": {
+        "env_tag": "wall",
+        "target_not": [
+          "cornered"
+        ]
+      },
+      "on_hit": [
+        "cornered"
+      ]
+    },
+    {
+      "id": "brace",
+      "name": "set feet and brace",
+      "category": "defense",
+      "target": "self",
+      "cost": 0,
+      "self_conditions": [
+        "bracing"
+      ]
+    },
+    {
+      "id": "feint",
+      "name": "feint",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 1,
+      "attack": "WIT",
+      "defense": "WIT",
+      "to_hit": 1,
+      "on_hit": [
+        "off_balance"
+      ]
+    },
+    {
+      "id": "low_blow",
+      "name": "low blow",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "WIT",
+      "defense": "AGI",
+      "damage": "1d4",
+      "on_hit": [
+        {
+          "cond": "winded",
+          "min_margin": 2
+        }
+      ]
+    },
+    {
+      "id": "eye_gouge",
+      "name": "thumb to the eyes",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "WIT",
+      "defense": "AGI",
+      "to_hit": -1,
+      "on_hit": [
+        "blinded"
+      ]
+    },
+    {
+      "id": "throw_dirt",
+      "name": "throw something in the face",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 1,
+      "attack": "WIT",
+      "defense": "AGI",
+      "requires": {
+        "env_tag": "blinding"
+      },
+      "on_hit": [
+        "blinded"
+      ]
+    },
+    {
+      "id": "taunt",
+      "name": "taunt",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking",
+        "clinch"
+      ],
+      "cost": 0,
+      "attack": "WIT",
+      "defense": "NRV",
+      "requires": {
+        "target_not": [
+          "rattled"
+        ]
+      },
+      "on_hit": [
+        "rattled"
+      ]
+    },
+    {
+      "id": "pick_up",
+      "name": "grab an object",
+      "category": "improvised",
+      "target": "self",
+      "cost": 1,
+      "picks_up": true,
+      "requires": {
+        "not_holding": true,
+        "not_clinched": true
+      }
+    },
+    {
+      "id": "swing_object",
+      "name": "swing held object",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR",
+      "defense": "AGI",
+      "damage_stat": "STR",
+      "held_damage": true,
+      "held_after": "break_if_breakable",
+      "requires": {
+        "holding_tag": "swingable"
+      }
+    },
+    {
+      "id": "wait",
+      "name": "do nothing",
+      "description": "too spent or stunned to act; the turn passes",
+      "category": "recovery",
+      "target": "self",
+      "cost": 0,
+      "allow_prone": true,
+      "allow_pinned": true
+    },
+    {
+      "id": "throw_object",
+      "name": "throw held object",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "AGI",
+      "held_damage": true,
+      "held_after": "drop",
+      "requires": {
+        "holding_tag": "throwable"
+      }
+    },
+    {
+      "id": "shoot",
+      "name": "shoot",
+      "description": "takes aim with the held ranged weapon and fires; ammunition is not tracked, and how well it works up close depends on the weapon",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking",
+        "clinch"
+      ],
+      "cost": 1,
+      "attack": "TEC",
+      "defense": "AGI",
+      "held_damage": true,
+      "requires": {
+        "holding_tag": "ranged"
+      }
+    },
+    {
+      "id": "help",
+      "name": "help them up",
+      "description": "gets a knocked-down fighter breathing and talking again; they come back weakened",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "auto": true,
+      "heal": "1d4",
+      "requires": {
+        "target_has": [
+          "down"
+        ]
+      }
+    },
+    {
+      "id": "shake_awake",
+      "name": "shake them awake",
+      "description": "slaps, shouts, splashes anything cold: gets someone who passed out back on their feet, groggy",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 1,
+      "auto": true,
+      "remove_target_conditions": [
+        "unconscious"
+      ],
+      "requires": {
+        "target_has": [
+          "unconscious"
+        ]
+      }
+    },
+    {
+      "id": "bark_rub",
+      "name": "rub face against a tree",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "WIT",
+      "defense": "AGI",
+      "damage": "1d4",
+      "damage_stat": "STR",
+      "requires": {
+        "env_tag": "tree"
+      }
+    },
+    {
+      "id": "stab",
+      "name": "stab with held object",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR|AGI",
+      "defense": "AGI",
+      "damage": "2d4",
+      "to_hit": 2,
+      "damage_stat": "AGI",
+      "held_damage": true,
+      "requires": {
+        "holding_tag": "sharp"
+      }
+    }
+  ]
 }

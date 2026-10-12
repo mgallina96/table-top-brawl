@@ -726,9 +726,12 @@ class FightApp(App):
             out.append("Always succeeds\n")
         elif a.get("attack"):
             am = R.mods(actor)[0]
+            ep = R.escape_penalty(actor, a)
             out.append(
                 f"Attack: {a['attack']} {R.stat(actor, a['attack'])}"
-                f" {a.get('to_hit', 0):+d} to-hit {am:+d} conditions\n"
+                f" {a.get('to_hit', 0):+d} to-hit {am:+d} conditions"
+                + (f" {-ep:+d} escaping the lock" if ep else "")
+                + "\n"
             )
             if t:
                 out.append(

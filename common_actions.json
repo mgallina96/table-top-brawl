@@ -566,6 +566,45 @@
       }
     },
     {
+      "id": "bear_hug",
+      "name": "bear hug",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "attack": "STR",
+      "defense": "AGI",
+      "requires": {
+        "min_stat": {
+          "STR": 6
+        }
+      },
+      "on_hit": [
+        "pinned"
+      ],
+      "submission": {
+        "lock_at": 1,
+        "escape_penalty": 3,
+        "hold": {
+          "stamina": 2,
+          "damage": "1d6",
+          "conditions": [
+            "winded"
+          ]
+        },
+        "pass_out": {
+          "at": 3,
+          "turns": 3,
+          "check": "END",
+          "dc": 10
+        },
+        "yield_check": true
+      },
+      "description": "wraps arms around the opponent and squeezes; holding on long enough causes damage and fatigue, and can even make them pass out"
+    },
+    {
       "id": "shove",
       "name": "shove",
       "category": "movement",

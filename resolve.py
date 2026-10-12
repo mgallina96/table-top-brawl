@@ -713,6 +713,14 @@ def submit(actor: dict, target: dict, a: dict, rng, flags: list, ev: dict):
             flags.append(f"{target['name']}:wants_to_yield")
 
 
+def escape_penalty(actor: dict, a: dict) -> int:
+    """Attack penalty for an action that frees the actor from a pin while they are locked in a submission."""
+    hold = st(actor).get("submission_hold")
+    if hold and has(actor, "pinned") and "pinned" in a.get("remove_self_conditions", []):
+        return hold.get("escape_penalty", 0)
+    return 0
+
+
 def resolve(
     actor: dict,
     a: dict,
@@ -792,15 +800,8 @@ def resolve(
                 get_range(actor, target), 0
             )  # a bow is poor in a clinch
             atk += ev["range_mod"]
-        hold = sa.get("submission_hold")
-        if (
-            hold
-            and has(actor, "pinned")
-            and "pinned" in a.get("remove_self_conditions", [])
-        ):
-            ev["escape_penalty"] = hold.get(
-                "escape_penalty", 0
-            )  # fighting out of a lock
+        if escape_penalty(actor, a):
+            ev["escape_penalty"] = escape_penalty(actor, a)  # fighting out of a lock
             atk -= ev["escape_penalty"]
         dfn = rng.randint(1, 10) + stat(target, a["defense"]) + mods(target)[1]
         if has(target, "cornered") and "AGI" in a["defense"].split("|"):
