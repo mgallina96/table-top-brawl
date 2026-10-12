@@ -103,14 +103,16 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -39,
+    "hp": -36,
     "max_hp": 30,
-    "stamina": 5,
+    "stamina": 3,
     "max_stamina": 16,
     "conditions": {
       "down": null,
       "wounded": null,
-      "dazed": 2
+      "bleeding": [
+        5
+      ]
     },
     "holding": null,
     "range": {
@@ -118,7 +120,7 @@
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": true,
+    "low_hp_checked": false,
     "knockdowns": 1
   }
 }

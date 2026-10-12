@@ -1,4 +1,5 @@
 """resolve.py command line, driven through main(argv) against sheets in tmp_path."""
+
 from __future__ import annotations
 
 import json
@@ -38,8 +39,11 @@ class TestAct:
         before = snapshot(a, b)
         code, out = run(capsys, "act", a, "jab", b)
         assert code == 1
-        assert out == {"error": "action not allowed", "reason": "wrong range (apart; needs striking/clinch)",
-                       "action": "jab"}
+        assert out == {
+            "error": "action not allowed",
+            "reason": "wrong range (apart; needs striking/clinch)",
+            "action": "jab",
+        }
         assert snapshot(a, b) == before
 
     def test_dry_run_changes_nothing(self, capsys, files):
@@ -67,7 +71,9 @@ class TestAct:
         before_b = b.read_bytes()
         code, ev = run(capsys, "act", a, "guard")
         assert code == 0 and ev["target"] is None
-        assert json.loads(a.read_text())["current_status"]["conditions"] == {"guarding": None}
+        assert json.loads(a.read_text())["current_status"]["conditions"] == {
+            "guarding": None
+        }
         assert b.read_bytes() == before_b
 
     def test_self_action_with_defender_ignores_it(self, capsys, files):
@@ -81,7 +87,10 @@ class TestAct:
         code, ev = run(capsys, "act", a, "pick_up", "--object", obj)
         assert code == 0 and ev["object"] == "beer bottle"
         held = json.loads(a.read_text())["current_status"]["holding"]
-        assert held == {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
+        assert held == {
+            "name": "beer bottle",
+            "tags": ["light", "swingable", "throwable", "breakable"],
+        }
 
     def test_pick_up_without_object_blocked(self, capsys, files):
         a, _ = files
@@ -92,7 +101,10 @@ class TestAct:
         a, b = files
         run(capsys, "range", a, b, "striking")
         assert run(capsys, "act", a, "press", b, "--dry-run")[0] == 1
-        assert run(capsys, "act", a, "press", b, "--env", "blinding,wall", "--dry-run")[0] == 0
+        assert (
+            run(capsys, "act", a, "press", b, "--env", "blinding,wall", "--dry-run")[0]
+            == 0
+        )
 
     def test_same_character(self, capsys, files):
         a, _ = files
@@ -154,7 +166,9 @@ class TestOtherCommands:
             assert d["current_status"] == d["starting_status"]
 
     def test_initiative(self, capsys, files, make_char, tmp_path):
-        make_char("C", stats={"AGI": 9, "WIT": 9})  # no "initiative" field: (2*9+9)//3 = 9
+        make_char(
+            "C", stats={"AGI": 9, "WIT": 9}
+        )  # no "initiative" field: (2*9+9)//3 = 9
         c = tmp_path / "c.json"
         a, b = files
         code, out = run(capsys, "initiative", a, b, c, "--seed", 5)
@@ -179,18 +193,38 @@ class TestOtherCommands:
     def test_common_override(self, capsys, files, tmp_path):
         a, b = files
         pool = tmp_path / "pool.json"
-        pool.write_text(json.dumps({"actions": [
-            {"id": "only", "name": "only", "category": "recovery", "target": "self", "cost": 0}]}))
+        pool.write_text(
+            json.dumps(
+                {
+                    "actions": [
+                        {
+                            "id": "only",
+                            "name": "only",
+                            "category": "recovery",
+                            "target": "self",
+                            "cost": 0,
+                        }
+                    ]
+                }
+            )
+        )
         _, out = run(capsys, "--common", pool, "options", a, b)
         assert [u["id"] for u in out["usable"]] == ["only"] and out["blocked"] == {}
 
-    @pytest.mark.xfail(strict=True, reason="common_actions() caches the pool in _COMMON, so a --common "
-                                           "passed after the pool was loaded in the same process is ignored")
+    @pytest.mark.xfail(
+        strict=True,
+        reason="common_actions() caches the pool in _COMMON, so a --common "
+        "passed after the pool was loaded in the same process is ignored",
+    )
     def test_common_override_after_cache(self, capsys, files, tmp_path):
         a, b = files
         R.common_actions()
         pool = tmp_path / "pool.json"
-        pool.write_text(json.dumps({"actions": [{"id": "only", "name": "only", "category": "recovery"}]}))
+        pool.write_text(
+            json.dumps(
+                {"actions": [{"id": "only", "name": "only", "category": "recovery"}]}
+            )
+        )
         _, out = run(capsys, "--common", pool, "options", a)
         assert [u["id"] for u in out["usable"]] == ["only"]
 

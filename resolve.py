@@ -30,6 +30,7 @@ Held objects are never in the pool; broken ones are gone.
 One `act` call = the attacker's whole turn: stances cleared and +1 stamina at the start,
 condition timers and bleeding applied at the end.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,34 +47,55 @@ HERE = Path(__file__).resolve().parent
 COMMON_PATH = HERE / "common_actions.json"
 COMMON_OBJECTS_PATH = HERE / "common_objects.json"
 POOL_PATH = HERE / "objects.json"
-POOL: list[dict] = []  # objects on the ground: {"name", "tags"}; shared by every character
+POOL: list[
+    dict
+] = []  # objects on the ground: {"name", "tags"}; shared by every character
 STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
 RANGES = ("apart", "striking", "clinch")
 
 # name: (attack_mod, defense_mod, default duration in owner's turns; None = until removed)
 CONDITIONS = {
-    "dazed":       (-2, -2, 2),
-    "winded":      (-1, 0, 2),
+    "dazed": (-2, -2, 2),
+    "winded": (-1, 0, 2),
     "off_balance": (0, -2, 1),
-    "blinded":     (-3, -2, 2),
-    "rattled":     (-1, 0, 2),
-    "cornered":    (0, -2, None),   # defense mod only vs AGI-based defense
-    "prone":       (-1, -2, None),
-    "bleeding":    (0, 0, 5),
-    "pinned":      (0, -3, None),
-    "down":        (0, -10, None),  # hp <= 0: can't act, anyone hits easily; counts as prone
-    "wounded":     (0, 0, None),    # permanent scar of a knockdown; the penalty scales with s["knockdowns"]
-    "guarding":    (0, 0, None),
-    "bracing":     (0, 0, None),
+    "blinded": (-3, -2, 2),
+    "rattled": (-1, 0, 2),
+    "cornered": (0, -2, None),  # defense mod only vs AGI-based defense
+    "prone": (-1, -2, None),
+    "bleeding": (0, 0, 5),
+    "pinned": (0, -3, None),
+    "down": (0, -10, None),  # hp <= 0: can't act, anyone hits easily; counts as prone
+    "wounded": (
+        0,
+        0,
+        None,
+    ),  # permanent scar of a knockdown; the penalty scales with s["knockdowns"]
+    "guarding": (0, 0, None),
+    "bracing": (0, 0, None),
 }
-STANCES = {"guarding": {"strike", "improvised", "dirty"}, "bracing": {"grapple", "movement"}}
-BEAT_COND = {"dazed": "is dazed", "winded": "is winded", "off_balance": "is off balance",
-             "blinded": "can't see", "rattled": "is rattled", "cornered": "is backed against the wall",
-             "prone": "is on the ground", "down": "is down", "wounded": "is badly wounded", "bleeding": "is bleeding", "pinned": "is pinned down",
-             "guarding": "covers up", "bracing": "braces"}
+STANCES = {
+    "guarding": {"strike", "improvised", "dirty"},
+    "bracing": {"grapple", "movement"},
+}
+BEAT_COND = {
+    "dazed": "is dazed",
+    "winded": "is winded",
+    "off_balance": "is off balance",
+    "blinded": "can't see",
+    "rattled": "is rattled",
+    "cornered": "is backed against the wall",
+    "prone": "is on the ground",
+    "down": "is down",
+    "wounded": "is badly wounded",
+    "bleeding": "is bleeding",
+    "pinned": "is pinned down",
+    "guarding": "covers up",
+    "bracing": "braces",
+}
 
 
 # --------------------------------------------------------------------------- io
+
 
 def load(path: str) -> dict:
     data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -100,7 +122,9 @@ def common_objects() -> list:
     """Templates of the objects a scene can add to the pool (common_objects.json)."""
     global _COMMON_OBJECTS
     if _COMMON_OBJECTS is None:
-        objs = json.loads(Path(COMMON_OBJECTS_PATH).read_text(encoding="utf-8"))["objects"]
+        objs = json.loads(Path(COMMON_OBJECTS_PATH).read_text(encoding="utf-8"))[
+            "objects"
+        ]
         for o in objs:
             if err := check_object(o):
                 raise SystemExit(f"{COMMON_OBJECTS_PATH}: {o.get('name')}: {err}")
@@ -112,18 +136,26 @@ def spawn_object(name: str, count: int = 1) -> list:
     """Add `count` instances of a common object to the pool; returns the new pool entries."""
     tpl = next((o for o in common_objects() if o["name"].lower() == name.lower()), None)
     if not tpl:
-        raise SystemExit(f"no common object '{name}' (known: {', '.join(o['name'] for o in common_objects())})")
+        raise SystemExit(
+            f"no common object '{name}' (known: {', '.join(o['name'] for o in common_objects())})"
+        )
     new = [copy.deepcopy(tpl) for _ in range(count)]
     POOL.extend(new)
     return new
 
 
 def load_pool():
-    POOL[:] = json.loads(POOL_PATH.read_text(encoding="utf-8"))["objects"] if Path(POOL_PATH).exists() else []
+    POOL[:] = (
+        json.loads(POOL_PATH.read_text(encoding="utf-8"))["objects"]
+        if Path(POOL_PATH).exists()
+        else []
+    )
 
 
 def save_pool():
-    Path(POOL_PATH).write_text(json.dumps({"objects": POOL}, indent=2, ensure_ascii=False), encoding="utf-8")
+    Path(POOL_PATH).write_text(
+        json.dumps({"objects": POOL}, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
 
 
 def drop_held(c: dict):
@@ -146,7 +178,11 @@ OBJ_DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
 
 
 def obj_unmet(actor: dict, o: dict) -> list:
-    return [f"{k} {v} (has {actor['stats'][k]})" for k, v in o.get("requires", {}).items() if actor["stats"][k] < v]
+    return [
+        f"{k} {v} (has {actor['stats'][k]})"
+        for k, v in o.get("requires", {}).items()
+        if actor["stats"][k] < v
+    ]
 
 
 def check_object(o: dict) -> str | None:
@@ -160,7 +196,9 @@ def check_object(o: dict) -> str | None:
             return f"requires must map stats ({', '.join(STATS)}) to 1-10"
     if o.get("damage") and not OBJ_DICE.match(str(o["damage"])):
         return "damage must look like 1d8"
-    if o.get("damage_stat") and any(p not in STATS for p in o["damage_stat"].split("|")):
+    if o.get("damage_stat") and any(
+        p not in STATS for p in o["damage_stat"].split("|")
+    ):
         return "damage_stat must be a stat or 'A|B'"
     if "bleeds" in o and not isinstance(o["bleeds"], bool):
         return "bleeds must be true or false"
@@ -178,7 +216,9 @@ def held_dice(o: dict, thrown: bool = False) -> str:
     """Damage dice of a held object: its own `damage`, else from its highest requirement, else the tags."""
     if o.get("damage"):
         n, sides = str(o["damage"]).lower().split("d")
-        if thrown and int(sides) in DICE_LADDER:  # a thrown object does one die step less
+        if (
+            thrown and int(sides) in DICE_LADDER
+        ):  # a thrown object does one die step less
             sides = DICE_LADDER[max(0, DICE_LADDER.index(int(sides)) - 1)]
         return f"{n}d{sides}"
     req = o.get("requires")
@@ -214,6 +254,7 @@ def out(obj):
 
 
 # --------------------------------------------------------------------------- helpers
+
 
 def st(c: dict) -> dict:
     return c["current_status"]
@@ -259,7 +300,9 @@ def stat(c: dict, spec: str) -> int:
 
 def mods(c: dict) -> tuple[int, int]:
     conds = st(c)["conditions"]
-    k = st(c).get("knockdowns", 0)  # each knockdown is a permanent -1 to attack and defense
+    k = st(c).get(
+        "knockdowns", 0
+    )  # each knockdown is a permanent -1 to attack and defense
     atk = sum(CONDITIONS[x][0] for x in conds) - k
     dfn = sum(CONDITIONS[x][1] for x in conds if x != "cornered") - k
     if st(c)["stamina"] <= 0:
@@ -319,19 +362,39 @@ def band(c: dict) -> dict:
     s = st(c)
     hp = s["hp"] / s["max_hp"]
     sp = s["stamina"] / s["max_stamina"]
-    return {"hp": s["hp"], "max_hp": s["max_hp"],
-            "dead": dead(c), "knockdowns": s.get("knockdowns", 0),
-            "hp_band": "dead" if dead(c) else "down" if s["hp"] <= 0 else "fresh" if hp > .75 else "hurt" if hp > .45
-            else "badly hurt" if hp > .2 else "barely standing",
-            "stamina": s["stamina"], "max_stamina": s["max_stamina"],
-            "stamina_band": "fresh" if sp > .6 else "tiring" if sp > .25 else "exhausted",
-            "conditions": sorted(s["conditions"]), "bleeding_stacks": len(bleeds(c)), "holding": (s["holding"] or {}).get("name"),
-            "range": dict(s["range"]), "pinned_by": s.get("pinned_by")}
+    return {
+        "hp": s["hp"],
+        "max_hp": s["max_hp"],
+        "dead": dead(c),
+        "knockdowns": s.get("knockdowns", 0),
+        "hp_band": "dead"
+        if dead(c)
+        else "down"
+        if s["hp"] <= 0
+        else "fresh"
+        if hp > 0.75
+        else "hurt"
+        if hp > 0.45
+        else "badly hurt"
+        if hp > 0.2
+        else "barely standing",
+        "stamina": s["stamina"],
+        "max_stamina": s["max_stamina"],
+        "stamina_band": "fresh" if sp > 0.6 else "tiring" if sp > 0.25 else "exhausted",
+        "conditions": sorted(s["conditions"]),
+        "bleeding_stacks": len(bleeds(c)),
+        "holding": (s["holding"] or {}).get("name"),
+        "range": dict(s["range"]),
+        "pinned_by": s.get("pinned_by"),
+    }
 
 
 # --------------------------------------------------------------------------- legality
 
-def why_not(a: dict, actor: dict, target: dict | None, env: set, obj: dict | None) -> str | None:
+
+def why_not(
+    a: dict, actor: dict, target: dict | None, env: set, obj: dict | None
+) -> str | None:
     s = st(actor)
     if dead(actor):
         return "actor is dead"
@@ -382,7 +445,10 @@ def why_not(a: dict, actor: dict, target: dict | None, env: set, obj: dict | Non
     for c in req.get("target_not", []):
         if has(target, c):
             return f"defender is {c}"
-    if req.get("target_pinned_by_self") and st(target).get("pinned_by") != actor["name"]:
+    if (
+        req.get("target_pinned_by_self")
+        and st(target).get("pinned_by") != actor["name"]
+    ):
         return "defender is not pinned by actor"
     if req.get("target_holding") and not st(target).get("holding"):
         return "defender is not holding anything"
@@ -390,6 +456,7 @@ def why_not(a: dict, actor: dict, target: dict | None, env: set, obj: dict | Non
 
 
 # --------------------------------------------------------------------------- resolution
+
 
 def start_turn(c: dict):
     s = st(c)
@@ -443,7 +510,13 @@ def upkeep(c: dict) -> dict:
     """The turn of a character who can't act (down): no action, but bleeding and condition timers still run."""
     flags: list = []
     end_turn(c, flags)
-    return {"actor": c["name"], "action": None, "skipped": True, "flags": flags, "actor_state": band(c)}
+    return {
+        "actor": c["name"],
+        "action": None,
+        "skipped": True,
+        "flags": flags,
+        "actor_state": band(c),
+    }
 
 
 def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
@@ -464,17 +537,34 @@ def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
     return None
 
 
-def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: random.Random) -> dict:
+def resolve(
+    actor: dict, a: dict, target: dict | None, obj: dict | None, rng: random.Random
+) -> dict:
     flags: list = []
     start_turn(actor)
     sa = st(actor)
     sa["stamina"] -= a.get("cost", 0)
-    ev = {"actor": actor["name"], "action": a["id"], "action_name": a["name"],
-          "description": a.get("description"), "source": a.get("source"), "category": a["category"],
-          "target": target["name"] if target else None,
-          "object": (obj or {}).get("name") or (sa.get("holding") or {}).get("name") if a["category"] == "improvised" else None,
-          "result": "auto", "attack_roll": None, "defense_roll": None, "margin": None, "damage": 0,
-          "target_conditions": [], "actor_conditions": [], "flags": flags, "nerve_check": None}
+    ev = {
+        "actor": actor["name"],
+        "action": a["id"],
+        "action_name": a["name"],
+        "description": a.get("description"),
+        "source": a.get("source"),
+        "category": a["category"],
+        "target": target["name"] if target else None,
+        "object": (obj or {}).get("name") or (sa.get("holding") or {}).get("name")
+        if a["category"] == "improvised"
+        else None,
+        "result": "auto",
+        "attack_roll": None,
+        "defense_roll": None,
+        "margin": None,
+        "damage": 0,
+        "target_conditions": [],
+        "actor_conditions": [],
+        "flags": flags,
+        "nerve_check": None,
+    }
 
     if a.get("target", "opponent") == "self":
         for c in a.get("self_conditions", []):
@@ -496,7 +586,9 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
         if a.get("picks_up"):
             sa["holding"] = copy.deepcopy(obj)
             sa["holding"].setdefault("tags", [])
-            POOL[:] = [o for o in POOL if o is not obj]  # taken from the ground (no-op for a new object)
+            POOL[:] = [
+                o for o in POOL if o is not obj
+            ]  # taken from the ground (no-op for a new object)
         end_turn(actor, flags, ev["actor_conditions"])
         ev["actor_state"] = band(actor)
         ev["beat"] = beat(ev)
@@ -505,10 +597,17 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
     if a.get("auto"):
         hit, crit, margin = True, False, None
     else:
-        atk = rng.randint(1, 10) + stat(actor, a["attack"]) + a.get("to_hit", 0) + mods(actor)[0]
+        atk = (
+            rng.randint(1, 10)
+            + stat(actor, a["attack"])
+            + a.get("to_hit", 0)
+            + mods(actor)[0]
+        )
         wep = sa.get("holding")
         if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
-            ev["range_mod"] = wep.get("range_mod", {}).get(get_range(actor, target), 0)  # a bow is poor in a clinch
+            ev["range_mod"] = wep.get("range_mod", {}).get(
+                get_range(actor, target), 0
+            )  # a bow is poor in a clinch
             atk += ev["range_mod"]
         dfn = rng.randint(1, 10) + stat(target, a["defense"]) + mods(target)[1]
         if has(target, "cornered") and "AGI" in a["defense"].split("|"):
@@ -520,8 +619,12 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
                 flags.append(f"{target['name']}'s {stance} absorbs part of it")
         margin = atk - dfn
         hit, crit = margin > 0, margin >= 5
-        ev.update(attack_roll=atk, defense_roll=dfn, margin=margin,
-                  result="crit" if crit else "hit" if hit else "miss")
+        ev.update(
+            attack_roll=atk,
+            defense_roll=dfn,
+            margin=margin,
+            result="crit" if crit else "hit" if hit else "miss",
+        )
 
     held = sa.get("holding")
     if a.get("held_after") == "drop" and held:  # thrown: leaves the hand hit or miss
@@ -544,11 +647,18 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
     if a.get("held_damage") and held:
         dice = held_dice(held, thrown=a.get("held_after") == "drop")
         dmg_stat = held.get("damage_stat") or a.get("damage_stat")
-        if is_heavy(held) and "ranged" not in held.get("tags", []) and margin is not None and margin >= 3:
+        if (
+            is_heavy(held)
+            and "ranged" not in held.get("tags", [])
+            and margin is not None
+            and margin >= 3
+        ):
             extra.append("dazed")
         if "sharp" in held.get("tags", []) or held.get("bleeds"):
             extra.append("bleeding")
-        if a.get("held_after") == "break_if_breakable" and "breakable" in held.get("tags", []):
+        if a.get("held_after") == "break_if_breakable" and "breakable" in held.get(
+            "tags", []
+        ):
             sa["holding"] = None
             flags.append(f"{held['name']} breaks")
     dmg = 0
@@ -569,7 +679,9 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
     conds += extra
     if a.get("set_range"):
         set_range(actor, target, a["set_range"])
-    for c in [x for x in dict.fromkeys(conds) if x != "bleeding"] + ["bleeding"] * conds.count("bleeding"):
+    for c in [x for x in dict.fromkeys(conds) if x != "bleeding"] + [
+        "bleeding"
+    ] * conds.count("bleeding"):
         apply(target, c, flags)
         if c == "pinned":
             st(target)["pinned_by"] = actor["name"]
@@ -597,7 +709,9 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
         ev["healed"] = roll(a["heal"], rng)
         ts["hp"] = min(ts["max_hp"], ts["hp"] + ev["healed"])
         if was_down and ts["hp"] > 0:
-            ts["conditions"].pop("down", None)  # back in action, but "wounded" and the knockdown count stay
+            ts["conditions"].pop(
+                "down", None
+            )  # back in action, but "wounded" and the knockdown count stay
             flags.append(f"{target['name']}:back_up")
     if dmg:
         ev["nerve_check"] = hurt(target, dmg, rng, flags)
@@ -614,9 +728,16 @@ def resolve(actor: dict, a: dict, target: dict | None, obj: dict | None, rng: ra
 
 def beat(e: dict) -> str:
     a, t = e["actor"], e.get("target")
-    parts = [f"{a} tries: {e['action_name']}" + (f" ({e['object']})" if e.get("object") else "")
-             + (f" on {t}" if t else "")]
-    parts.append({"miss": "it fails", "crit": "it lands perfectly", "hit": "it works"}.get(e["result"], "done"))
+    parts = [
+        f"{a} tries: {e['action_name']}"
+        + (f" ({e['object']})" if e.get("object") else "")
+        + (f" on {t}" if t else "")
+    ]
+    parts.append(
+        {"miss": "it fails", "crit": "it lands perfectly", "hit": "it works"}.get(
+            e["result"], "done"
+        )
+    )
     if e.get("damage"):
         parts.append(f"{e['damage']} damage")
     if e.get("healed"):
@@ -641,18 +762,26 @@ def beat(e: dict) -> str:
         parts.append(f"{t} looks {ts['hp_band']}")
     if t and e["category"] in ("grapple", "movement") and ts:
         r = ts["range"].get(a, "apart")
-        parts.append({"apart": "they are apart", "striking": "they are within arm's reach",
-                      "clinch": "they are locked together"}[r])
+        parts.append(
+            {
+                "apart": "they are apart",
+                "striking": "they are within arm's reach",
+                "clinch": "they are locked together",
+            }[r]
+        )
     return "; ".join(parts) + "."
 
 
 # --------------------------------------------------------------------------- commands
 
+
 def find_action(c: dict, aid: str) -> dict:
     for a in all_actions(c):
         if a["id"] == aid:
             return a
-    raise SystemExit(f"no action '{aid}' for {c['name']}. Known: {', '.join(x['id'] for x in all_actions(c))}")
+    raise SystemExit(
+        f"no action '{aid}' for {c['name']}. Known: {', '.join(x['id'] for x in all_actions(c))}"
+    )
 
 
 def cmd_act(args):
@@ -668,7 +797,9 @@ def cmd_act(args):
         out({"error": "action not allowed", "reason": reason, "action": a["id"]})
         return 1
     rng = random.Random(args.seed)
-    ev = resolve(actor, a, target if a.get("target", "opponent") != "self" else None, obj, rng)
+    ev = resolve(
+        actor, a, target if a.get("target", "opponent") != "self" else None, obj, rng
+    )
     if target:
         for x, y in ((actor, target), (target, actor)):
             if dead(x):
@@ -695,7 +826,9 @@ def parse_object_arg(raw: str | None) -> dict | None:
         return obj
     found = pool_object(raw)
     if not found:
-        raise SystemExit(f"no '{raw}' in the pool (on the ground: {[o['name'] for o in POOL] or 'nothing'})")
+        raise SystemExit(
+            f"no '{raw}' in the pool (on the ground: {[o['name'] for o in POOL] or 'nothing'})"
+        )
     return found
 
 
@@ -726,12 +859,27 @@ def cmd_options(args):
         t = None if a.get("target", "opponent") == "self" else target
         r = why_not(a, actor, t, env, dummy_obj)
         if r is None:
-            usable.append({"id": a["id"], "name": a["name"], "category": a["category"], "cost": a.get("cost", 0),
-                           "source": a["source"], "description": a.get("description")})
+            usable.append(
+                {
+                    "id": a["id"],
+                    "name": a["name"],
+                    "category": a["category"],
+                    "cost": a.get("cost", 0),
+                    "source": a["source"],
+                    "description": a.get("description"),
+                }
+            )
         else:
             blocked[a["id"]] = r
-    out({"actor": actor["name"], "defender": target["name"] if target else None,
-         "state": band(actor), "usable": usable, "blocked": blocked})
+    out(
+        {
+            "actor": actor["name"],
+            "defender": target["name"] if target else None,
+            "state": band(actor),
+            "usable": usable,
+            "blocked": blocked,
+        }
+    )
     return 0
 
 
@@ -767,7 +915,9 @@ def cmd_reset(args):
 def initiative_of(c: dict) -> int:
     if "initiative" in c:
         return c["initiative"]
-    return (2 * c["stats"]["AGI"] + c["stats"]["WIT"]) // 3  # sheets built before the field existed
+    return (
+        2 * c["stats"]["AGI"] + c["stats"]["WIT"]
+    ) // 3  # sheets built before the field existed
 
 
 def cmd_initiative(args):
@@ -777,8 +927,16 @@ def cmd_initiative(args):
         c = load(p)
         bonus = initiative_of(c)
         die = rng.randint(1, 10)
-        rows.append({"name": c["name"], "file": p, "roll": die, "initiative": bonus, "total": die + bonus,
-                     "tiebreak": rng.random()})
+        rows.append(
+            {
+                "name": c["name"],
+                "file": p,
+                "roll": die,
+                "initiative": bonus,
+                "total": die + bonus,
+                "tiebreak": rng.random(),
+            }
+        )
     rows.sort(key=lambda r: (r["total"], r["initiative"], r["tiebreak"]), reverse=True)
     for r in rows:
         r.pop("tiebreak")
@@ -792,16 +950,25 @@ def cmd_status(args):
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("act")
     s.add_argument("attacker")
     s.add_argument("action")
     s.add_argument("defender", nargs="?")
-    s.add_argument("--env", help="comma-separated scene tags available, e.g. wall,blinding")
-    s.add_argument("--object", help='object to pick up: a name from the pool, or new JSON {"name": "chair", "tags": ["heavy","swingable"]}')
+    s.add_argument(
+        "--env", help="comma-separated scene tags available, e.g. wall,blinding"
+    )
+    s.add_argument(
+        "--object",
+        help='object to pick up: a name from the pool, or new JSON {"name": "chair", "tags": ["heavy","swingable"]}',
+    )
     s.add_argument("--seed", type=int)
-    s.add_argument("--dry-run", action="store_true", help="roll and report without saving")
+    s.add_argument(
+        "--dry-run", action="store_true", help="roll and report without saving"
+    )
     s.add_argument("--force", action="store_true", help="skip legality checks")
     s.set_defaults(fn=cmd_act)
     s = sub.add_parser("options")
@@ -835,9 +1002,17 @@ def main(argv=None) -> int:
     s = sub.add_parser("status")
     s.add_argument("files", nargs="+")
     s.set_defaults(fn=cmd_status)
-    p.add_argument("--common", help="path to common_actions.json (default: next to this script)")
-    p.add_argument("--pool", help="path to the dropped-objects file (default: objects.json next to this script)")
-    p.add_argument("--common-objects", help="path to common_objects.json (default: next to this script)")
+    p.add_argument(
+        "--common", help="path to common_actions.json (default: next to this script)"
+    )
+    p.add_argument(
+        "--pool",
+        help="path to the dropped-objects file (default: objects.json next to this script)",
+    )
+    p.add_argument(
+        "--common-objects",
+        help="path to common_objects.json (default: next to this script)",
+    )
     args = p.parse_args(argv)
     if args.pool:
         global POOL_PATH

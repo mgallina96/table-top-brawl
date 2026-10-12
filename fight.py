@@ -7,6 +7,7 @@ Rolls initiative, then cycles through the fighters in order. Each turn: pick a t
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
 outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+c.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -21,7 +22,16 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, DataTable, Footer, Header, Input, OptionList, RichLog, Static
+from textual.widgets import (
+    Button,
+    DataTable,
+    Footer,
+    Header,
+    Input,
+    OptionList,
+    RichLog,
+    Static,
+)
 from textual.widgets.option_list import Option
 
 import resolve as R
@@ -56,18 +66,27 @@ def is_self(a: dict) -> bool:
 def obj_details(o: dict) -> str:
     lines = [o["name"], "tags: " + (", ".join(o.get("tags", [])) or "-")]
     if o.get("requires"):
-        lines.append("needs: " + ", ".join(f"{k} {v}" for k, v in o["requires"].items()))
+        lines.append(
+            "needs: " + ", ".join(f"{k} {v}" for k, v in o["requires"].items())
+        )
     dmg = o.get("damage") or R.held_dice(o) + " (from requirements/tags)"
-    lines.append(f"damage: {dmg}" + (f" + {o['damage_stat']} bonus" if o.get("damage_stat") else ""))
+    lines.append(
+        f"damage: {dmg}"
+        + (f" + {o['damage_stat']} bonus" if o.get("damage_stat") else "")
+    )
     if o.get("bleeds") or "sharp" in o.get("tags", []):
         lines.append("wounds cause bleeding")
     if o.get("range_mod"):
-        lines.append("to hit by distance: " + ", ".join(f"{k} {v:+d}" for k, v in o["range_mod"].items()))
+        lines.append(
+            "to hit by distance: "
+            + ", ".join(f"{k} {v:+d}" for k, v in o["range_mod"].items())
+        )
     return "\n".join(lines)
 
 
 class SpawnScreen(ModalScreen):
     """Pick a common object and drop an instance of it on the ground (the shared pool)."""
+
     BINDINGS = [Binding("escape", "dismiss", "Close")]
     CSS = """
     SpawnScreen { align: center middle; }
@@ -82,7 +101,13 @@ class SpawnScreen(ModalScreen):
         with Vertical(id="spawnbox"):
             yield Static("Add an object to the ground: Enter adds one, Esc closes")
             with Horizontal(id="spawnrow"):
-                yield OptionList(*[Option(obj_label(o), id=f"c{i}") for i, o in enumerate(R.common_objects())], id="spawnlist")
+                yield OptionList(
+                    *[
+                        Option(obj_label(o), id=f"c{i}")
+                        for i, o in enumerate(R.common_objects())
+                    ],
+                    id="spawnlist",
+                )
                 yield Static(id="spawninfo")
             yield Static(id="spawnmsg")
 
@@ -90,14 +115,20 @@ class SpawnScreen(ModalScreen):
         self.query_one("#spawnlist", OptionList).focus()
         self.query_one("#spawnlist", OptionList).highlighted = 0
 
-    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+    def on_option_list_option_highlighted(
+        self, ev: OptionList.OptionHighlighted
+    ) -> None:
         if ev.option is not None:
-            self.query_one("#spawninfo", Static).update(obj_details(R.common_objects()[int(ev.option.id[1:])]))
+            self.query_one("#spawninfo", Static).update(
+                obj_details(R.common_objects()[int(ev.option.id[1:])])
+            )
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
         tpl = R.common_objects()[int(ev.option.id[1:])]
         n = self.app.spawn(tpl)
-        self.query_one("#spawnmsg", Static).update(f"Added {tpl['name']} ({n} on the ground)")
+        self.query_one("#spawnmsg", Static).update(
+            f"Added {tpl['name']} ({n} on the ground)"
+        )
 
 
 class FightApp(App):
@@ -155,7 +186,9 @@ class FightApp(App):
                 yield Static(id="detail")
         yield Static(id="selection")
         with Horizontal(id="controls"):
-            yield Input(self.env_text, placeholder="scene tags: wall,blinding", id="env")
+            yield Input(
+                self.env_text, placeholder="scene tags: wall,blinding", id="env"
+            )
             yield Input(placeholder=f"new object, {OBJECT_HELP}", id="object")
             yield Button("Act (x)", id="act", variant="success")
             yield Button("Dry run (d)", id="dry", variant="primary")
@@ -167,7 +200,9 @@ class FightApp(App):
     def on_mount(self) -> None:
         self.title = "Brawl"
         t = self.query_one("#status", DataTable)
-        t.add_columns("", "Name", "HP", "Stamina", "Conditions", "Holding", "Range to actor")
+        t.add_columns(
+            "", "Name", "HP", "Stamina", "Conditions", "Holding", "Range to actor"
+        )
         self.log_line("Rolling initiative...")
         rows = []
         for c in self.chars:
@@ -191,7 +226,12 @@ class FightApp(App):
 
     @property
     def env(self) -> set:
-        return set(filter(None, (s.strip() for s in self.query_one("#env", Input).value.split(","))))
+        return set(
+            filter(
+                None,
+                (s.strip() for s in self.query_one("#env", Input).value.split(",")),
+            )
+        )
 
     def opponents(self) -> list[dict]:
         return [c for c in self.chars if c is not self.actor]
@@ -204,7 +244,9 @@ class FightApp(App):
     def selected_action(self) -> dict | None:
         if not self.action_id:
             return None
-        return next((a for a in R.all_actions(self.actor) if a["id"] == self.action_id), None)
+        return next(
+            (a for a in R.all_actions(self.actor) if a["id"] == self.action_id), None
+        )
 
     def log_line(self, text: str, style: str = "") -> None:
         self.query_one("#log", RichLog).write(Text(text, style=style))
@@ -228,14 +270,25 @@ class FightApp(App):
         keep = ol.highlighted or 0
         self._building = True
         ol.clear_options()
-        ol.add_options([Option("new object (field e)", id="new")]
-                       + [Option(Text(obj_label(o), style="dim" if R.obj_unmet(self.actor, o) else ""), id=f"p{i}")
-                          for i, o in enumerate(R.POOL)])
+        ol.add_options(
+            [Option("new object (field e)", id="new")]
+            + [
+                Option(
+                    Text(
+                        obj_label(o), style="dim" if R.obj_unmet(self.actor, o) else ""
+                    ),
+                    id=f"p{i}",
+                )
+                for i, o in enumerate(R.POOL)
+            ]
+        )
         ol.border_title = "On the ground (o)"
         ol.highlighted = min(keep, len(R.POOL)) if keep else (1 if R.POOL else 0)
         ol.display = bool(a and a.get("picks_up"))
         self._building = False
-        self.sub_title = "On the ground: " + (", ".join(o["name"] for o in R.POOL) or "nothing")
+        self.sub_title = "On the ground: " + (
+            ", ".join(o["name"] for o in R.POOL) or "nothing"
+        )
 
     def parse_object(self) -> dict | None:
         raw = self.query_one("#object", Input).value.strip()
@@ -279,7 +332,9 @@ class FightApp(App):
             return self.finish()
         while not standing(self.actor):
             c = self.actor
-            if not R.dead(c):  # down: skips the turn, but bleeding and condition timers still run
+            if not R.dead(
+                c
+            ):  # down: skips the turn, but bleeding and condition timers still run
                 ev = R.upkeep(c)
                 R.save(c)
                 self.cleanup_dead()
@@ -293,7 +348,11 @@ class FightApp(App):
         opp = self.opponents()
         names = [c["name"] for c in opp]
         if self.target_name not in names:
-            pick = ([c for c in opp if standing(c)] or [c for c in opp if not R.dead(c)] or opp)
+            pick = (
+                [c for c in opp if standing(c)]
+                or [c for c in opp if not R.dead(c)]
+                or opp
+            )
             self.target_name = pick[0]["name"] if pick else None
         self.rebuild_targets()
         self.rebuild_actions()
@@ -305,7 +364,10 @@ class FightApp(App):
         for c in self.chars:
             if R.dead(c):
                 for name in R.bury(c, self.chars):
-                    self.log_line(f"{c['name']} is dead: {name} is no longer in reach of them", "dim")
+                    self.log_line(
+                        f"{c['name']} is dead: {name} is no longer in reach of them",
+                        "dim",
+                    )
                     R.save(self.by_name(name))
                 R.save(c)
 
@@ -337,23 +399,43 @@ class FightApp(App):
             b = R.band(c)
             rng = "-" if c is actor or actor is None else R.get_range(actor, c)
             mark = "▶" if c is actor else ""
-            cond = ", ".join(f"bleeding x{len(R.bleeds(c))} ({','.join(map(str, R.bleeds(c)))})" if k == "bleeding"
-                             else f"{k}({v})" if v else k for k, v in R.st(c)["conditions"].items()
-                             if k != "wounded")
+            cond = ", ".join(
+                f"bleeding x{len(R.bleeds(c))} ({','.join(map(str, R.bleeds(c)))})"
+                if k == "bleeding"
+                else f"{k}({v})"
+                if v
+                else k
+                for k, v in R.st(c)["conditions"].items()
+                if k != "wounded"
+            )
             if b["knockdowns"]:
                 cond += (", " if cond else "") + f"wounded x{b['knockdowns']}"
-            style = ("dim strike" if b["dead"] else "dim" if not standing(c)
-                     else "bold" if c is actor else "")
-            t.add_row(mark, Text(c["name"], style=style), f"{b['hp']}/{b['max_hp']} {b['hp_band']}",
-                      f"{b['stamina']}/{b['max_stamina']} {b['stamina_band']}", cond or "-",
-                      b["holding"] or "-", rng)
+            style = (
+                "dim strike"
+                if b["dead"]
+                else "dim"
+                if not standing(c)
+                else "bold"
+                if c is actor
+                else ""
+            )
+            t.add_row(
+                mark,
+                Text(c["name"], style=style),
+                f"{b['hp']}/{b['max_hp']} {b['hp_band']}",
+                f"{b['stamina']}/{b['max_stamina']} {b['stamina_band']}",
+                cond or "-",
+                b["holding"] or "-",
+                rng,
+            )
         self.update_selection()
 
     def update_selection(self) -> None:
         a = self.selected_action()
         tgt = "self" if self.target_name == SELF else (self.target_name or "-")
         self.query_one("#selection", Static).update(
-            f"Turn: {self.actor['name']}   Target: {tgt}   Action: {a['name'] if a else '-'}")
+            f"Turn: {self.actor['name']}   Target: {tgt}   Action: {a['name'] if a else '-'}"
+        )
 
     # ------------------------------------------------------------------ lists
     def rebuild_targets(self) -> None:
@@ -362,8 +444,12 @@ class FightApp(App):
         ol.clear_options()
         opts = []
         for c in self.opponents():
-            label = c["name"] + (" (dead)" if R.dead(c) else "" if standing(c) else " (down)")
-            opts.append(Option(Text(label, style="" if standing(c) else "dim"), id=c["name"]))
+            label = c["name"] + (
+                " (dead)" if R.dead(c) else "" if standing(c) else " (down)"
+            )
+            opts.append(
+                Option(Text(label, style="" if standing(c) else "dim"), id=c["name"])
+            )
         opts.append(Option("self / no target", id=SELF))
         ol.add_options(opts)
         ol.border_title = "Target (t)"
@@ -376,7 +462,9 @@ class FightApp(App):
         self._building = True
         ol.clear_options()
         checked = [(a, self.check(a, real=False)) for a in R.all_actions(self.actor)]
-        checked.sort(key=lambda x: x[1] is not None)  # usable first; stable, keeps pool order
+        checked.sort(
+            key=lambda x: x[1] is not None
+        )  # usable first; stable, keeps pool order
         opts = []
         for a, blocked in checked:
             tag = "" if not a.get("cost") else f" [{a['cost']}]"
@@ -395,7 +483,9 @@ class FightApp(App):
         self.update_detail()
         self.rebuild_pool()
 
-    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+    def on_option_list_option_highlighted(
+        self, ev: OptionList.OptionHighlighted
+    ) -> None:
         if self._building or ev.option is None:
             return
         if ev.option_list.id == "targets":
@@ -431,12 +521,17 @@ class FightApp(App):
         actor, t = self.actor, self.selected_target()
         out = Text()
         out.append(f"{a['name']}  ({a['id']})\n", "bold")
-        out.append(f"{a['category']} · cost {a.get('cost', 0)} · {'personal' if a['source'] == 'character' else 'common'}\n")
+        out.append(
+            f"{a['category']} · cost {a.get('cost', 0)} · {'personal' if a['source'] == 'character' else 'common'}\n"
+        )
         if a.get("description"):
             out.append(a["description"] + "\n", "italic")
         out.append("\n")
         reason = self.check(a, real=False)
-        out.append("Usable now\n" if not reason else f"Blocked: {reason}\n", "green" if not reason else "red")
+        out.append(
+            "Usable now\n" if not reason else f"Blocked: {reason}\n",
+            "green" if not reason else "red",
+        )
         out.append("\n")
         if is_self(a):
             out.append("Target: self\n")
@@ -446,35 +541,63 @@ class FightApp(App):
             out.append("Always succeeds\n")
         elif a.get("attack"):
             am = R.mods(actor)[0]
-            out.append(f"Attack: {a['attack']} {R.stat(actor, a['attack'])}"
-                       f" {a.get('to_hit', 0):+d} to-hit {am:+d} conditions\n")
+            out.append(
+                f"Attack: {a['attack']} {R.stat(actor, a['attack'])}"
+                f" {a.get('to_hit', 0):+d} to-hit {am:+d} conditions\n"
+            )
             if t:
-                out.append(f"Defense: {a['defense']} {R.stat(t, a['defense'])} {R.mods(t)[1]:+d} conditions\n")
+                out.append(
+                    f"Defense: {a['defense']} {R.stat(t, a['defense'])} {R.mods(t)[1]:+d} conditions\n"
+                )
             else:
                 out.append(f"Defense: {a['defense']}\n")
             out.append("Hit if attack d10 beats defense d10; crit by 5+\n")
         if a.get("damage"):
-            ds = f" + (({a['damage_stat']}-4)//2 = {(actor['stats'][a['damage_stat']] - 4) // 2:+d})" if a.get("damage_stat") else ""
+            ds = (
+                f" + (({a['damage_stat']}-4)//2 = {(actor['stats'][a['damage_stat']] - 4) // 2:+d})"
+                if a.get("damage_stat")
+                else ""
+            )
             out.append(f"Damage: {a['damage']}{ds} (+2 on crit)\n")
         if a.get("held_damage"):
             held = R.st(actor).get("holding")
             if held:
                 thrown = a.get("held_after") == "drop"
                 ds = held.get("damage_stat") or a.get("damage_stat")
-                bonus = f" + (({ds}-4)//2 = {(R.stat(actor, ds) - 4) // 2:+d})" if ds else ""
+                bonus = (
+                    f" + (({ds}-4)//2 = {(R.stat(actor, ds) - 4) // 2:+d})"
+                    if ds
+                    else ""
+                )
                 if "ranged" in held.get("tags", []) and t:
                     rm = held.get("range_mod", {}).get(R.get_range(actor, t), 0)
-                    out.append(f"Weapon at this distance ({R.get_range(actor, t)}): {rm:+d} to hit\n")
+                    out.append(
+                        f"Weapon at this distance ({R.get_range(actor, t)}): {rm:+d} to hit\n"
+                    )
                 if held.get("bleeds") or "sharp" in held.get("tags", []):
                     out.append("A hit makes the target bleed\n")
-                out.append(f"Damage from held {held['name']}: {R.held_dice(held, thrown)}{bonus}"
-                           f"{' (thrown)' if thrown else ''}\n")
+                out.append(
+                    f"Damage from held {held['name']}: {R.held_dice(held, thrown)}{bonus}"
+                    f"{' (thrown)' if thrown else ''}\n"
+                )
             else:
                 out.append("Damage from held object: (nothing held)\n")
+
         def conds(items):
-            return ", ".join(i if isinstance(i, str) else f"{i['cond']} (margin>={i.get('min_margin', 0)})" for i in items)
-        for key, label in (("on_hit", "On hit"), ("on_crit", "On crit"), ("on_miss_self", "On miss, self"),
-                           ("self_conditions", "Self gains"), ("remove_self_conditions", "Self loses")):
+            return ", ".join(
+                i
+                if isinstance(i, str)
+                else f"{i['cond']} (margin>={i.get('min_margin', 0)})"
+                for i in items
+            )
+
+        for key, label in (
+            ("on_hit", "On hit"),
+            ("on_crit", "On crit"),
+            ("on_miss_self", "On miss, self"),
+            ("self_conditions", "Self gains"),
+            ("remove_self_conditions", "Self loses"),
+        ):
             if a.get(key):
                 out.append(f"{label}: {conds(a[key])}\n")
         if a.get("disarm"):
@@ -546,11 +669,15 @@ class FightApp(App):
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
         self.log_line(f"[{tag}] {ev['beat']}", "yellow" if dry else "bold cyan")
         if ev["result"] != "auto":
-            self.log_line(f"   attack {ev['attack_roll']} vs defense {ev['defense_roll']} (margin {ev['margin']}), "
-                          f"damage {ev['damage']}")
+            self.log_line(
+                f"   attack {ev['attack_roll']} vs defense {ev['defense_roll']} (margin {ev['margin']}), "
+                f"damage {ev['damage']}"
+            )
         if ev.get("nerve_check"):
             n = ev["nerve_check"]
-            self.log_line(f"   nerve check: {n['roll']} vs {n['needed']} -> {'passed' if n['passed'] else 'FAILED'}")
+            self.log_line(
+                f"   nerve check: {n['roll']} vs {n['needed']} -> {'passed' if n['passed'] else 'FAILED'}"
+            )
         for f in ev["flags"]:
             self.log_line(f"   ! {f}", "red")
         if dry:
@@ -579,13 +706,24 @@ class FightApp(App):
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("files", nargs="+", help="character sheets (at least 2)")
-    p.add_argument("--env", default="", help="comma-separated scene tags, e.g. wall,blinding")
+    p.add_argument(
+        "--env", default="", help="comma-separated scene tags, e.g. wall,blinding"
+    )
     p.add_argument("--seed", type=int)
-    p.add_argument("--reset", action="store_true", help="reset every sheet to starting_status first")
+    p.add_argument(
+        "--reset",
+        action="store_true",
+        help="reset every sheet to starting_status first",
+    )
     p.add_argument("--common", help="path to common_actions.json")
-    p.add_argument("--pool", help="path to the dropped-objects file (default: objects.json next to resolve.py)")
+    p.add_argument(
+        "--pool",
+        help="path to the dropped-objects file (default: objects.json next to resolve.py)",
+    )
     args = p.parse_args()
     if len(args.files) < 2:
         p.error("need at least two characters")
@@ -604,7 +742,9 @@ def main() -> int:
         R.POOL.clear()
         R.save_pool()
     if sum(not R.dead(c) for c in chars) < 2 or not any(standing(c) for c in chars):
-        p.error("the fight is already over: fewer than two characters alive, or nobody standing (use --reset)")
+        p.error(
+            "the fight is already over: fewer than two characters alive, or nobody standing (use --reset)"
+        )
     FightApp(chars, args.env, args.seed).run()
     return 0
 

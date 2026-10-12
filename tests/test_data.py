@@ -2,6 +2,7 @@
 
 The sheets are only read here, never saved.
 """
+
 from __future__ import annotations
 
 import glob
@@ -15,17 +16,73 @@ import resolve as R
 
 ROOT = Path(R.__file__).resolve().parent
 SHEETS = sorted(glob.glob(str(ROOT / "fighters" / "*.json")))
-SKILL_COPY = ROOT / ".claude" / "skills" / "brawl-character" / "references" / "common_actions.json"
+SKILL_COPY = (
+    ROOT
+    / ".claude"
+    / "skills"
+    / "brawl-character"
+    / "references"
+    / "common_actions.json"
+)
 
 # every action field resolve.py interprets, plus prose
-KNOWN_FIELDS = {"id", "name", "description", "category", "target", "range", "cost", "attack", "defense", "to_hit",
-                "auto", "damage", "damage_stat", "on_hit", "on_crit", "on_miss_self", "self_conditions",
-                "remove_self_conditions", "set_range", "requires", "allow_prone", "allow_pinned", "picks_up",
-                "held_damage", "held_after", "submission", "stamina_gain", "heal", "disarm", "self_damage"}
-KNOWN_REQUIRES = {"min_stat", "self_has", "self_not", "target_has", "target_not", "env_tag", "holding_tag",
-                  "not_holding", "not_clinched", "target_pinned_by_self"}
-STATUS_KEYS = {"hp", "max_hp", "stamina", "max_stamina", "conditions", "range", "holding", "pinned_by",
-               "submission_progress", "low_hp_checked"}
+KNOWN_FIELDS = {
+    "id",
+    "name",
+    "description",
+    "category",
+    "target",
+    "range",
+    "cost",
+    "attack",
+    "defense",
+    "to_hit",
+    "auto",
+    "damage",
+    "damage_stat",
+    "on_hit",
+    "on_crit",
+    "on_miss_self",
+    "self_conditions",
+    "remove_self_conditions",
+    "set_range",
+    "requires",
+    "allow_prone",
+    "allow_pinned",
+    "picks_up",
+    "held_damage",
+    "held_after",
+    "submission",
+    "stamina_gain",
+    "heal",
+    "disarm",
+    "self_damage",
+}
+KNOWN_REQUIRES = {
+    "min_stat",
+    "self_has",
+    "self_not",
+    "target_has",
+    "target_not",
+    "env_tag",
+    "holding_tag",
+    "not_holding",
+    "not_clinched",
+    "target_pinned_by_self",
+    "target_holding",
+}
+STATUS_KEYS = {
+    "hp",
+    "max_hp",
+    "stamina",
+    "max_stamina",
+    "conditions",
+    "range",
+    "holding",
+    "pinned_by",
+    "submission_progress",
+    "low_hp_checked",
+}
 
 
 def condition_refs(a: dict):
@@ -39,7 +96,9 @@ def condition_refs(a: dict):
 
 
 def check_action(a: dict):
-    assert set(a) - {"source"} <= KNOWN_FIELDS, f"{a['id']}: unknown fields {set(a) - KNOWN_FIELDS}"
+    assert set(a) - {"source"} <= KNOWN_FIELDS, (
+        f"{a['id']}: unknown fields {set(a) - KNOWN_FIELDS}"
+    )
     assert set(a.get("requires", {})) <= KNOWN_REQUIRES, a["id"]
     assert a["target"] in ("self", "opponent"), a["id"]
     for c in condition_refs(a):
@@ -59,11 +118,14 @@ def check_action(a: dict):
         if a.get(key):
             R.roll(a[key], random.Random(0))
     if a["target"] == "opponent" and not a.get("auto"):
-        assert a.get("attack") and a.get("defense"), f"{a['id']}: rolled action without attack/defense"
+        assert a.get("attack") and a.get("defense"), (
+            f"{a['id']}: rolled action without attack/defense"
+        )
     assert isinstance(a.get("cost", 0), int) and a.get("cost", 0) >= 0
 
 
 # --------------------------------------------------------------------------- tables
+
 
 def test_beat_cond_covers_conditions():
     assert set(R.BEAT_COND) == set(R.CONDITIONS)
@@ -80,12 +142,15 @@ def test_condition_durations():
 
 # --------------------------------------------------------------------------- common pool
 
+
 def test_common_ids_unique():
     ids = [a["id"] for a in R.common_actions()]
     assert len(ids) == len(set(ids))
 
 
-@pytest.mark.parametrize("aid", [a["id"] for a in json.loads(R.COMMON_PATH.read_text())["actions"]])
+@pytest.mark.parametrize(
+    "aid", [a["id"] for a in json.loads(R.COMMON_PATH.read_text())["actions"]]
+)
 def test_common_action_schema(aid):
     check_action(next(a for a in R.common_actions() if a["id"] == aid))
 
@@ -95,6 +160,7 @@ def test_skill_copy_in_sync():
 
 
 # --------------------------------------------------------------------------- fighter sheets
+
 
 @pytest.mark.skipif(not SHEETS, reason="no fighter sheets")
 @pytest.mark.parametrize("path", SHEETS, ids=[Path(p).stem for p in SHEETS])
@@ -134,5 +200,7 @@ class TestSheets:
             R.set_range(c, other, r)
             for a in R.all_actions(c):
                 t = None if a.get("target", "opponent") == "self" else other
-                res = R.why_not(a, c, t, {"wall", "blinding"}, {"name": "x", "tags": []})
+                res = R.why_not(
+                    a, c, t, {"wall", "blinding"}, {"name": "x", "tags": []}
+                )
                 assert res is None or isinstance(res, str)

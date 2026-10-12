@@ -1,4 +1,5 @@
 """Shared fixtures: synthetic sheets in tmp_path, a scripted RNG, and a clean action-pool cache."""
+
 from __future__ import annotations
 
 import copy
@@ -15,17 +16,35 @@ BASE_STATS = {"STR": 5, "AGI": 5, "END": 5, "TEC": 5, "WIT": 5, "NRV": 5}
 
 
 def status(hp=20, stamina=10, **kw) -> dict:
-    s = {"hp": hp, "max_hp": 20, "stamina": stamina, "max_stamina": 10, "conditions": {},
-         "range": {}, "holding": None, "pinned_by": None, "submission_progress": 0,
-         "low_hp_checked": False, "knockdowns": 0}
+    s = {
+        "hp": hp,
+        "max_hp": 20,
+        "stamina": stamina,
+        "max_stamina": 10,
+        "conditions": {},
+        "range": {},
+        "holding": None,
+        "pinned_by": None,
+        "submission_progress": 0,
+        "low_hp_checked": False,
+        "knockdowns": 0,
+    }
     s.update(kw)
     return s
 
 
-def sheet(name: str, stats: dict | None = None, actions: list | None = None, **extra) -> dict:
+def sheet(
+    name: str, stats: dict | None = None, actions: list | None = None, **extra
+) -> dict:
     st = status()
-    return {"name": name, "stats": {**BASE_STATS, **(stats or {})}, "actions": actions or [],
-            "starting_status": copy.deepcopy(st), "current_status": copy.deepcopy(st), **extra}
+    return {
+        "name": name,
+        "stats": {**BASE_STATS, **(stats or {})},
+        "actions": actions or [],
+        "starting_status": copy.deepcopy(st),
+        "current_status": copy.deepcopy(st),
+        **extra,
+    }
 
 
 class ScriptedRNG:
@@ -93,8 +112,16 @@ def common(aid: str) -> dict:
 
 def action(**kw) -> dict:
     """A minimal opponent-targeting strike, overridable field by field."""
-    base = {"id": "test_hit", "name": "test hit", "category": "strike", "target": "opponent",
-            "range": ["striking", "clinch"], "cost": 0, "attack": "STR", "defense": "AGI",
-            "source": "common"}
+    base = {
+        "id": "test_hit",
+        "name": "test hit",
+        "category": "strike",
+        "target": "opponent",
+        "range": ["striking", "clinch"],
+        "cost": 0,
+        "attack": "STR",
+        "defense": "AGI",
+        "source": "common",
+    }
     base.update(kw)
     return base

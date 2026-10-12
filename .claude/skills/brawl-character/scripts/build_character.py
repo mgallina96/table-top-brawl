@@ -11,6 +11,7 @@ peculiar action against the schema, computes initiative and starting_status
 and copies it to current_status.
 Exit code 1 on errors (nothing written); warnings are printed but don't block.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,20 +30,86 @@ STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
 TIERS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}
 STYLES = ("brawler", "grappler", "dodger", "trickster", "tank")
 RANGES = ("apart", "striking", "clinch")
-CATEGORIES = ("strike", "grapple", "movement", "defense", "dirty", "improvised", "recovery")
-CONDITIONS = ("dazed", "winded", "off_balance", "blinded", "rattled", "cornered", "prone",
-              "bleeding", "pinned", "guarding", "bracing")
+CATEGORIES = (
+    "strike",
+    "grapple",
+    "movement",
+    "defense",
+    "dirty",
+    "improvised",
+    "recovery",
+)
+CONDITIONS = (
+    "dazed",
+    "winded",
+    "off_balance",
+    "blinded",
+    "rattled",
+    "cornered",
+    "prone",
+    "bleeding",
+    "pinned",
+    "guarding",
+    "bracing",
+)
 # down / wounded are states the engine applies from HP; actions may require or forbid them
 # (target_has, target_not, self_has, self_not) but never inflict them.
 REQ_CONDITIONS = CONDITIONS + ("down", "wounded")
-OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")
+OBJECT_TAGS = (
+    "light",
+    "heavy",
+    "swingable",
+    "throwable",
+    "breakable",
+    "sharp",
+    "ranged",
+)
 ENV_TAGS = ("wall", "blinding")
-ACTION_KEYS = {"id", "name", "description", "category", "target", "range", "cost", "attack", "defense",
-               "to_hit", "auto", "damage", "damage_stat", "on_hit", "on_crit", "on_miss_self", "set_range",
-               "self_conditions", "remove_self_conditions", "self_damage", "stamina_gain", "heal", "disarm", "requires",
-               "allow_prone", "allow_pinned", "submission", "picks_up", "held_damage", "held_after"}
-REQ_KEYS = {"min_stat", "self_has", "self_not", "target_has", "target_not", "target_pinned_by_self", "env_tag",
-            "holding_tag", "not_holding", "not_clinched", "target_holding"}
+ACTION_KEYS = {
+    "id",
+    "name",
+    "description",
+    "category",
+    "target",
+    "range",
+    "cost",
+    "attack",
+    "defense",
+    "to_hit",
+    "auto",
+    "damage",
+    "damage_stat",
+    "on_hit",
+    "on_crit",
+    "on_miss_self",
+    "set_range",
+    "self_conditions",
+    "remove_self_conditions",
+    "self_damage",
+    "stamina_gain",
+    "heal",
+    "disarm",
+    "requires",
+    "allow_prone",
+    "allow_pinned",
+    "submission",
+    "picks_up",
+    "held_damage",
+    "held_after",
+}
+REQ_KEYS = {
+    "min_stat",
+    "self_has",
+    "self_not",
+    "target_has",
+    "target_not",
+    "target_pinned_by_self",
+    "env_tag",
+    "holding_tag",
+    "not_holding",
+    "not_clinched",
+    "target_holding",
+}
 DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
 MAX_OWN_ACTIONS = 5
 
@@ -84,7 +151,9 @@ def check_action(a: dict, errors: list, warnings: list):
             errors.append(f"{p}: range must be a non-empty list of {RANGES}")
         if not a.get("auto"):
             if not stat_ok(a.get("attack")) or not stat_ok(a.get("defense")):
-                errors.append(f"{p}: needs attack and defense stats (e.g. 'STR' or 'STR|TEC')")
+                errors.append(
+                    f"{p}: needs attack and defense stats (e.g. 'STR' or 'STR|TEC')"
+                )
     if "to_hit" in a and not (isinstance(a["to_hit"], int) and -3 <= a["to_hit"] <= 3):
         errors.append(f"{p}: to_hit must be an int -3..3")
     if a.get("damage") and not DICE.match(str(a["damage"])):
@@ -94,30 +163,48 @@ def check_action(a: dict, errors: list, warnings: list):
     if a.get("disarm") and tgt != "opponent":
         errors.append(f"{p}: disarm needs target 'opponent'")
     if a.get("disarm") and not a.get("requires", {}).get("target_holding"):
-        warnings.append(f"{p}: disarm should require target_holding (common 'disarm' needs TEC 5)")
+        warnings.append(
+            f"{p}: disarm should require target_holding (common 'disarm' needs TEC 5)"
+        )
     if a.get("heal"):
         if not DICE.match(str(a["heal"])):
             errors.append(f"{p}: heal must look like 1d4")
         elif avg(a["heal"]) > 5:
-            warnings.append(f"{p}: heal {a['heal']} is more than a small amount (common 'help' is 1d4)")
+            warnings.append(
+                f"{p}: heal {a['heal']} is more than a small amount (common 'help' is 1d4)"
+            )
         if tgt != "opponent":
-            errors.append(f"{p}: heal works on the targeted character; use target 'opponent' (it can also target an ally)")
+            errors.append(
+                f"{p}: heal works on the targeted character; use target 'opponent' (it can also target an ally)"
+            )
         if not a.get("cost"):
-            warnings.append(f"{p}: free healing; give it a stamina cost (common 'help' costs 2)")
+            warnings.append(
+                f"{p}: free healing; give it a stamina cost (common 'help' costs 2)"
+            )
         if a.get("damage"):
             warnings.append(f"{p}: heal together with damage is unusual")
     if a.get("set_range") and a["set_range"] not in RANGES:
         errors.append(f"{p}: set_range must be one of {RANGES}")
     conds = []
-    for key in ("on_hit", "on_crit", "on_miss_self", "self_conditions", "remove_self_conditions"):
+    for key in (
+        "on_hit",
+        "on_crit",
+        "on_miss_self",
+        "self_conditions",
+        "remove_self_conditions",
+    ):
         for c in a.get(key, []):
             name = c.get("cond") if isinstance(c, dict) else c
             if isinstance(c, dict) and set(c) - {"cond", "min_margin"}:
-                errors.append(f"{p}: {key} entries are 'cond' or {{'cond','min_margin'}}")
+                errors.append(
+                    f"{p}: {key} entries are 'cond' or {{'cond','min_margin'}}"
+                )
             conds.append(name)
     for c in conds:
         if c not in CONDITIONS:
-            errors.append(f"{p}: unknown condition '{c}' (allowed: {', '.join(CONDITIONS)})")
+            errors.append(
+                f"{p}: unknown condition '{c}' (allowed: {', '.join(CONDITIONS)})"
+            )
     req = a.get("requires", {})
     for k in set(req) - REQ_KEYS:
         errors.append(f"{p}: unknown requires key '{k}'")
@@ -129,7 +216,9 @@ def check_action(a: dict, errors: list, warnings: list):
         if k not in STATS or not isinstance(v, int) or not 1 <= v <= 10:
             errors.append(f"{p}: requires.min_stat must map stats to 1-10")
     if req.get("env_tag") and req["env_tag"] not in ENV_TAGS:
-        warnings.append(f"{p}: env_tag '{req['env_tag']}' is custom; remember to pass it with --env")
+        warnings.append(
+            f"{p}: env_tag '{req['env_tag']}' is custom; remember to pass it with --env"
+        )
     if req.get("holding_tag") and req["holding_tag"] not in OBJECT_TAGS:
         errors.append(f"{p}: holding_tag must be one of {OBJECT_TAGS}")
     if a.get("held_after") not in (None, "break_if_breakable", "drop"):
@@ -140,9 +229,13 @@ def check_action(a: dict, errors: list, warnings: list):
         warnings.append(f"{p}: submission without requiring a pin is very strong")
     # balance heuristic: expected damage per stamina point
     if a.get("damage") and tgt == "opponent" and not a.get("heal"):
-        eff = (avg(a["damage"]) + 1.5 * len(a.get("on_hit", [])) + a.get("to_hit", 0)) / max(1, a.get("cost", 0))
+        eff = (
+            avg(a["damage"]) + 1.5 * len(a.get("on_hit", [])) + a.get("to_hit", 0)
+        ) / max(1, a.get("cost", 0))
         if eff > 4.5:
-            warnings.append(f"{p}: looks strong for its cost (score {eff:.1f}; common strikes are 1.3-3.5)")
+            warnings.append(
+                f"{p}: looks strong for its cost (score {eff:.1f}; common strikes are 1.3-3.5)"
+            )
 
 
 def normalize_stats(stats: dict, tier: str, warnings: list) -> dict:
@@ -151,12 +244,14 @@ def normalize_stats(stats: dict, tier: str, warnings: list) -> dict:
     for s in STATS:
         try:
             out[s] = max(1, min(10, int(round(float(stats.get(s, 5))))))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             warnings.append(f"stat {s} invalid, set to 5")
             out[s] = 5
     total = sum(out.values())
     if total != budget:
-        warnings.append(f"stats sum {total}, rebalanced to {budget} for tier '{tier}' — consider fixing them yourself")
+        warnings.append(
+            f"stats sum {total}, rebalanced to {budget} for tier '{tier}' — consider fixing them yourself"
+        )
     while sum(out.values()) > budget:
         k = max(STATS, key=lambda x: (out[x], -STATS.index(x)))
         out[k] -= 1
@@ -191,15 +286,21 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         errors.append(f"duplicate action id '{dup}'")
     for a in actions:
         if a.get("id") in common:
-            errors.append(f"action '{a['id']}' is a common action id; common actions are always available, "
-                          f"give a peculiar action its own id")
+            errors.append(
+                f"action '{a['id']}' is a common action id; common actions are always available, "
+                f"give a peculiar action its own id"
+            )
         if not a.get("description"):
-            errors.append(f"action '{a.get('id')}': description required (how this character does it)")
+            errors.append(
+                f"action '{a.get('id')}': description required (how this character does it)"
+            )
         check_action(a, errors, warnings)
     if not actions:
         warnings.append("no peculiar actions: the character only has the common pool")
     if len(actions) > MAX_OWN_ACTIONS:
-        warnings.append(f"{len(actions)} peculiar actions; keep it to {MAX_OWN_ACTIONS} or fewer")
+        warnings.append(
+            f"{len(actions)} peculiar actions; keep it to {MAX_OWN_ACTIONS} or fewer"
+        )
 
     adj = draft.get("initiative_adjust", 0)
     if not isinstance(adj, int) or not -2 <= adj <= 2:
@@ -211,25 +312,42 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
 
     holding = draft.get("starting_holding")
     if isinstance(holding, str):  # a common object by name
-        templates = {o["name"].lower(): o for o in json.loads(COMMON_OBJECTS.read_text())["objects"]}
+        templates = {
+            o["name"].lower(): o
+            for o in json.loads(COMMON_OBJECTS.read_text())["objects"]
+        }
         if holding.lower() in templates:
             holding = copy.deepcopy(templates[holding.lower()])
         else:
-            errors.append(f"starting_holding '{holding}' is not a common object ({', '.join(templates)}); "
-                          f"give a full object or pick one of these")
+            errors.append(
+                f"starting_holding '{holding}' is not a common object ({', '.join(templates)}); "
+                f"give a full object or pick one of these"
+            )
             holding = None
     if holding:
         bad = set(holding.get("tags", [])) - set(OBJECT_TAGS)
         if bad or not holding.get("name"):
             errors.append(f"starting_holding needs a name and tags from {OBJECT_TAGS}")
         if "ranged" in holding.get("tags", []) and not holding.get("damage"):
-            warnings.append("starting_holding is ranged but has no damage; set one (e.g. 1d8)")
+            warnings.append(
+                "starting_holding is ranged but has no damage; set one (e.g. 1d8)"
+            )
         if "bleeds" in holding and not isinstance(holding["bleeds"], bool):
             errors.append("starting_holding.bleeds must be true or false")
         for k, v in holding.get("range_mod", {}).items():
             if k not in RANGES or not isinstance(v, int) or not -10 <= v <= 3:
-                errors.append("starting_holding.range_mod must map apart/striking/clinch to -10..3")
-        for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat", "range_mod", "bleeds"}:
+                errors.append(
+                    "starting_holding.range_mod must map apart/striking/clinch to -10..3"
+                )
+        for k in set(holding) - {
+            "name",
+            "tags",
+            "requires",
+            "damage",
+            "damage_stat",
+            "range_mod",
+            "bleeds",
+        }:
             errors.append(f"starting_holding: unknown field '{k}'")
         for k, v in holding.get("requires", {}).items():
             if k not in STATS or not isinstance(v, int) or not 1 <= v <= 10:
@@ -240,9 +358,18 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
             errors.append("starting_holding.damage_stat must be a stat or 'A|B'")
     max_hp = 18 + 2 * stats["END"]
     max_st = 10 + stats["END"]
-    status = {"hp": max_hp, "max_hp": max_hp, "stamina": max_st, "max_stamina": max_st,
-              "conditions": {}, "holding": holding, "range": {}, "pinned_by": None,
-              "submission_progress": 0, "low_hp_checked": False}
+    status = {
+        "hp": max_hp,
+        "max_hp": max_hp,
+        "stamina": max_st,
+        "max_stamina": max_st,
+        "conditions": {},
+        "holding": holding,
+        "range": {},
+        "pinned_by": None,
+        "submission_progress": 0,
+        "low_hp_checked": False,
+    }
     if errors:
         return None, errors, warnings
     char = {
@@ -264,11 +391,16 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("draft")
     p.add_argument("--out-dir", default=".")
-    p.add_argument("--keep-current", action="store_true",
-                   help="when the output file exists, keep its current_status (e.g. mid-fight edits)")
+    p.add_argument(
+        "--keep-current",
+        action="store_true",
+        help="when the output file exists, keep its current_status (e.g. mid-fight edits)",
+    )
     args = p.parse_args(argv)
     draft = json.loads(Path(args.draft).read_text(encoding="utf-8"))
     char, errors, warnings = build(draft)
@@ -280,11 +412,15 @@ def main(argv=None) -> int:
         return 1
     path = Path(args.out_dir) / f"{slug(char['name'])}.json"
     if args.keep_current and path.exists():
-        char["current_status"] = json.loads(path.read_text(encoding="utf-8"))["current_status"]
+        char["current_status"] = json.loads(path.read_text(encoding="utf-8"))[
+            "current_status"
+        ]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(char, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"written {path} ({len(char['actions'])} peculiar actions, HP {char['starting_status']['max_hp']}, "
-          f"stamina {char['starting_status']['max_stamina']})")
+    print(
+        f"written {path} ({len(char['actions'])} peculiar actions, HP {char['starting_status']['max_hp']}, "
+        f"stamina {char['starting_status']['max_stamina']})"
+    )
     return 0
 
 

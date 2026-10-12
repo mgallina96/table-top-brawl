@@ -167,9 +167,9 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 12,
+    "hp": 26,
     "max_hp": 32,
-    "stamina": 1,
+    "stamina": 4,
     "max_stamina": 17,
     "conditions": {},
     "holding": {
@@ -181,8 +181,7 @@
       "bleeds": true
     },
     "range": {
-      "Zoie Ross": "apart",
-      "Daisy Murray": "apart"
+      "Zoie Ross": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,
