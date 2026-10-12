@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import argparse
 import copy
+import glob
 import json
+import os
 import random
 import sys
 
@@ -137,6 +139,113 @@ class SpawnScreen(ModalScreen):
         )
 
 
+class RosterScreen(ModalScreen):
+    """Add or remove fighters mid-fight: Enter on a fighter makes them leave, Enter on a sheet from the sheets
+    folder (or a path typed below) brings it in."""
+
+    BINDINGS = [
+        Binding("escape", "dismiss", "Close"),
+        Binding("r", "toggle_reset", "Toggle reset"),
+        Binding("ctrl+r", "toggle_reset", "Toggle reset", show=False),
+    ]
+    CSS = """
+    RosterScreen { align: center middle; }
+    #rosterbox { width: 90%; height: 80%; max-width: 110; border: round $primary; background: $surface; padding: 0 1; }
+    #rosterlist { height: 1fr; }
+    #rostermsg { height: auto; }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="rosterbox"):
+            yield Static(
+                "Enter on a fighter: they leave. Enter on a sheet: they join and roll initiative. Esc closes"
+            )
+            yield OptionList(id="rosterlist")
+            yield Static(id="reset")
+            yield Input(placeholder="or a sheet path, then Enter", id="rosterpath")
+            yield Static(id="rostermsg")
+
+    reset = True
+
+    def on_mount(self) -> None:
+        self.show_reset()
+        self.rebuild()
+        self.query_one("#rosterlist", OptionList).focus()
+
+    def show_reset(self) -> None:
+        self.query_one("#reset", Static).update(
+            Text(  # a Text, not a str: Static would read "[x]" as markup and swallow it
+                f"[{'x' if self.reset else ' '}] Reset joining fighters to their starting status"
+                "  (r, or ctrl+r while typing a path; click to toggle)"
+            )
+        )
+
+    def action_toggle_reset(self) -> None:
+        self.reset = not self.reset
+        self.show_reset()
+
+    def on_click(self, ev) -> None:
+        if getattr(ev.widget, "id", None) == "reset":
+            self.action_toggle_reset()
+
+    def candidates(self) -> list[tuple[str, str]]:
+        """(name, path) of the sheets next to the loaded ones that aren't in the fight."""
+        here = {os.path.abspath(c["_path"]) for c in self.app.chars}
+        folders = {os.path.dirname(p) for p in here}
+        out = []
+        for folder in sorted(folders):
+            for p in sorted(glob.glob(os.path.join(folder, "*.json"))):
+                if p in here:
+                    continue
+                try:
+                    out.append((R.load(p)["name"], p))
+                except (SystemExit, OSError, ValueError):
+                    pass  # not a character sheet
+        return out
+
+    def rebuild(self) -> None:
+        ol = self.query_one("#rosterlist", OptionList)
+        keep = ol.highlighted or 0
+        self._paths = self.candidates()
+        opts = []
+        for c in self.app.chars:
+            why = self.app.leave_blocker(c) if not R.dead(c) else "dead"
+            opts.append(
+                Option(
+                    Text(f"leave: {c['name']}" + (f"  ({why})" if why else ""), style="dim" if why else ""),
+                    id=f"l{c['name']}",
+                )
+            )
+        for i, (name, path) in enumerate(self._paths):
+            opts.append(Option(f"join:  {name}  ({os.path.basename(path)})", id=f"j{i}"))
+        ol.clear_options()
+        ol.add_options(opts)
+        ol.highlighted = min(keep, len(opts) - 1) if opts else None
+
+    def finish(self, err: str | None, ok: str) -> None:
+        self.query_one("#rostermsg", Static).update(err or ok)
+        self.rebuild()
+
+    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
+        kind, rest = ev.option.id[0], ev.option.id[1:]
+        if kind == "l":
+            self.finish(self.app.leave(rest), f"{rest} left the fight")
+        else:
+            name, path = self._paths[int(rest)]
+            self.finish(
+                self.app.join(path, self.reset),
+                f"{name} joined the fight",
+            )
+
+    def on_input_submitted(self, ev: Input.Submitted) -> None:
+        if ev.input.id == "rosterpath" and ev.value.strip():
+            path = ev.value.strip().strip('"')
+            self.finish(
+                self.app.join(path, self.reset),
+                f"{path} joined the fight",
+            )
+
+
 class FightApp(App):
     CSS = """
     #status { height: auto; max-height: 10; }
@@ -161,6 +270,7 @@ class FightApp(App):
         Binding("d", "dry_run", "Dry run"),
         Binding("r", "cycle_range", "Range"),
         Binding("n", "spawn_object", "Add object"),
+        Binding("f", "roster", "Add/remove fighters"),
     ]
 
     def __init__(self, chars: list[dict], env: str, seed: int | None):
@@ -169,6 +279,7 @@ class FightApp(App):
         self.rng = random.Random(seed)
         self.env_text = env
         self.order: list[str] = []
+        self.init_keys: dict[str, tuple] = {}
         self.turn = 0
         self.over = False
         self.target_name: str | None = None
@@ -208,15 +319,22 @@ class FightApp(App):
         self.log_line("Rolling initiative...")
         rows = []
         for c in self.chars:
-            die = self.rng.randint(1, 10)
-            bonus = R.initiative_of(c)
-            rows.append((die + bonus, bonus, self.rng.random(), c["name"], die))
+            die, key = self.roll_initiative(c)
+            rows.append((key, c["name"], die))
         rows.sort(reverse=True)
-        self.order = [r[3] for r in rows]
-        for total, bonus, _, name, die in rows:
-            self.log_line(f"  {name}: d10={die} + {bonus} = {total}")
+        self.order = [r[1] for r in rows]
+        for key, name, die in rows:
+            self.log_line(f"  {name}: d10={die} + {key[1]} = {key[0]}")
         self.log_line("Order: " + " > ".join(self.order))
         self.begin_turn()
+
+    def roll_initiative(self, c: dict) -> tuple[int, tuple]:
+        """Roll d10 + initiative for `c`; remembers the sort key (total, bonus, tiebreak) for later inserts."""
+        die = self.rng.randint(1, 10)
+        bonus = R.initiative_of(c)
+        key = (die + bonus, bonus, self.rng.random())
+        self.init_keys[c["name"]] = key
+        return die, key
 
     # ------------------------------------------------------------------ helpers
     def by_name(self, name: str) -> dict:
@@ -649,6 +767,102 @@ class FightApp(App):
         self.log_line(f"+ {tpl['name']} added to the ground")
         self.rebuild_actions()  # also refreshes the pool list and its "can't handle" dimming
         return len(R.POOL)
+
+    def action_roster(self) -> None:
+        if self.over:
+            return self.notify("The fight is over", severity="warning")
+        self.push_screen(RosterScreen())
+
+    def leave_blocker(self, c: dict) -> str | None:
+        """Why `c` can't leave the fight now (None = free to go). Only fighters who are up and not in a clinch can
+        flee; striking and apart are fine."""
+        if not standing(c):
+            return "can't leave: " + out_label(c).strip(" ()")
+        for o in self.chars:
+            if o is not c and not R.dead(o) and R.get_range(c, o) == "clinch":
+                return f"can't leave: clinched with {o['name']}"
+        if sum(not R.dead(o) for o in self.chars if o is not c) < 2:
+            return "can't leave: that would end the fight (add reinforcements first)"
+        return None
+
+    def refresh_roster(self) -> None:
+        """Redraw everything that lists fighters after the roster changed (without starting a new turn)."""
+        names = [c["name"] for c in self.opponents()]
+        if self.target_name not in names + [SELF]:
+            self.target_name = names[0] if names else None
+        self.rebuild_targets()
+        self.rebuild_actions()
+        self.refresh_status()
+
+    def leave(self, name: str) -> str | None:
+        """Take a fighter out of the fight (fleeing). Returns the reason it was refused, or None."""
+        if self.over:
+            return "the fight is over"
+        c = self.by_name(name)
+        if reason := self.leave_blocker(c):
+            return reason
+        for o in self.chars:
+            if o is not c:
+                R.set_range(c, o, "apart")  # keeps both sheets symmetric; nobody keeps a stale "striking" with them
+        for x in self.chars:
+            R.save(x)
+        idx = self.order.index(name)
+        self.order.pop(idx)
+        self.chars.remove(c)
+        self.init_keys.pop(name, None)
+        self.last_action.pop(name, None)
+        self.log_line(f"- {name} leaves the fight", "bold magenta")
+        if idx < self.turn:
+            self.turn -= 1
+        elif idx == self.turn:  # the actor left: the next fighter is up
+            self.turn %= len(self.order)
+            self.begin_turn()
+            return None
+        self.refresh_roster()
+        return None
+
+    def join(self, path: str, reset: bool) -> str | None:
+        """Bring a character into the fight (reinforcements): rolls initiative and slots them into the order.
+        Returns the reason it was refused, or None."""
+        if self.over:
+            return "the fight is over"
+        try:
+            c = R.load(path)
+        except SystemExit as e:
+            return str(e)
+        except (OSError, ValueError) as e:
+            return f"can't read {path}: {e}"
+        if any(o["name"] == c["name"] for o in self.chars):
+            return f"{c['name']} is already in the fight"
+        if reset:
+            c["current_status"] = copy.deepcopy(c["starting_status"])
+        if not standing(c):
+            return f"can't join: {c['name']} is {out_label(c).strip(' ()') or 'out'} (reset them to bring them in)"
+        present = {o["name"] for o in self.chars}
+        if R.st(c).get("pinned_by") not in present:  # stale pin from an earlier fight
+            R.release_pin(c)
+        R.st(c).setdefault("range", {})
+        for o in self.chars:
+            R.set_range(c, o, "apart")  # arrives at a distance; use the range key to close in
+        die, key = self.roll_initiative(c)
+        pos = next(
+            (i for i, n in enumerate(self.order) if self.init_keys[n] < key),
+            len(self.order),
+        )
+        self.order.insert(pos, c["name"])
+        self.chars.append(c)
+        if pos <= self.turn:  # keep the current actor on the move
+            self.turn += 1
+        for x in self.chars:
+            R.save(x)
+        self.log_line(
+            f"+ {c['name']} joins the fight: d10={die} + {key[1]} = {key[0]}"
+            f"{' (reset)' if reset else ''}",
+            "bold magenta",
+        )
+        self.log_line("Order: " + " > ".join(self.order))
+        self.refresh_roster()
+        return None
 
     def action_cycle_range(self) -> None:
         t = self.selected_target()

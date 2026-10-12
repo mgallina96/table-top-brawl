@@ -911,3 +911,215 @@ class TestSubmissionsInTheApp:
             )
 
         drive(chars, t, init=(1, 1))
+
+
+# =========================================================================== roster: leaving and joining
+
+
+class TestRoster:
+    @pytest.fixture
+    def trio(self, make_char):
+        # order with equal d10s: A (10), B (6), C (2); A acts first
+        return [
+            make_char("A", initiative=9),
+            make_char("B", initiative=5),
+            make_char("C", initiative=1),
+        ]
+
+    def test_leave_blockers(self, make_char):
+        chars = [
+            make_char("A", initiative=9),
+            make_char("D", current={"hp": 0, "conditions": {"down": None}}),
+            make_char("U", current={"conditions": {"unconscious": 2}}),
+            make_char("K", current={"hp": -30}),
+            make_char("B"),
+            make_char("C"),
+        ]
+        R.set_range(chars[4], chars[5], "clinch")
+
+        async def t(app, pilot):
+            by = app.by_name
+            assert "down" in app.leave_blocker(by("D"))
+            assert "unconscious" in app.leave_blocker(by("U"))
+            assert "dead" in app.leave_blocker(by("K"))
+            assert "clinched with C" in app.leave_blocker(by("B"))
+            assert app.leave("B") is not None and "B" in app.order
+            R.set_range(by("B"), by("C"), "striking")
+            assert app.leave_blocker(by("B")) is None
+            assert app.leave("D") is not None and "D" in app.order
+
+        drive(chars, t, init=(1,) * 6)
+
+    def test_leave_keeps_turn_and_symmetry(self, trio):
+        R.set_range(trio[0], trio[1], "striking")
+
+        async def t(app, pilot):
+            assert app.order == ["A", "B", "C"]
+            assert app.leave("B") is None
+            assert app.order == ["A", "C"] and app.actor["name"] == "A"
+            assert [c["name"] for c in app.chars] == ["A", "C"]
+            assert R.get_range(trio[0], trio[1]) == "apart"  # no stale striking with the leaver
+            assert on_disk(trio[0])["range"]["B"] == "apart"
+            assert app.target_name == "C"
+            assert app.query_one("#status", DataTable).row_count == 2
+
+        drive(trio, t, init=(1, 1, 1))
+
+    def test_actor_leaving_passes_the_turn(self, trio):
+        async def t(app, pilot):
+            assert app.leave("A") is None
+            assert app.order == ["B", "C"] and app.actor["name"] == "B"
+            assert "--- B's turn ---" in app.logged
+
+        drive(trio, t, init=(1, 1, 1))
+
+    def test_leaver_before_actor_shifts_turn(self, trio):
+        async def t(app, pilot):
+            await choose(app, pilot, "guard")
+            app.action_act()  # now B acts
+            await pilot.pause()
+            assert app.actor["name"] == "B"
+            assert app.leave("A") is None
+            assert app.actor["name"] == "B" and app.turn == 0
+
+        drive(trio, t, init=(1, 1, 1), rng=ScriptedRNG())
+
+    def test_cannot_leave_the_last_two(self, duo):
+        async def t(app, pilot):
+            assert "end the fight" in app.leave("A")
+            assert len(app.chars) == 2
+
+        drive(duo, t, init=(1, 1))
+
+    def test_join_rolls_initiative_and_keeps_actor(self, duo, make_char):
+        newcomer = make_char("D", initiative=7)
+
+        async def t(app, pilot):
+            assert app.order == ["A", "B"] and app.actor["name"] == "A"
+            assert app.join(newcomer["_path"], reset=False) is None
+            assert app.order == ["D", "A", "B"]  # 5+7=12 beats A's 6
+            assert app.actor["name"] == "A"
+            assert "D" in [o["name"] for o in app.opponents()]
+            assert R.get_range(app.by_name("A"), app.by_name("D")) == "apart"
+            assert on_disk(app.by_name("D"))["range"]["A"] == "apart"
+            assert any("D joins the fight: d10=5 + 7 = 12" in line for line in app.logged)
+
+        drive(duo, t, init=(1, 1), rng=ScriptedRNG(5))
+
+    def test_join_late_in_the_order(self, duo, make_char):
+        newcomer = make_char("D", initiative=0)
+
+        async def t(app, pilot):
+            app.join(newcomer["_path"], reset=False)
+            assert app.order == ["A", "B", "D"] and app.actor["name"] == "A"
+            await choose(app, pilot, "guard")
+            app.action_act()
+            await pilot.pause()
+            assert app.actor["name"] == "B"
+
+        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1, 1))
+
+    def test_join_reset(self, duo, make_char):
+        newcomer = make_char("D", current={"hp": 3, "conditions": {"bleeding": [3]}})
+        full = newcomer["starting_status"]["hp"]
+
+        async def t(app, pilot):
+            assert app.join(newcomer["_path"], reset=True) is None
+            d = app.by_name("D")
+            assert R.st(d)["hp"] == full and "bleeding" not in R.st(d)["conditions"]
+            assert on_disk(d)["hp"] == full
+
+        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+
+    def test_join_without_reset_keeps_wounds(self, duo, make_char):
+        newcomer = make_char("D", current={"hp": 3})
+
+        async def t(app, pilot):
+            assert app.join(newcomer["_path"], reset=False) is None
+            assert R.st(app.by_name("D"))["hp"] == 3
+
+        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+
+    @pytest.mark.parametrize(
+        "current",
+        [
+            {"hp": 0, "conditions": {"down": None}},
+            {"conditions": {"unconscious": 2}},
+            {"hp": -30},
+        ],
+    )
+    def test_cannot_join_down_unconscious_or_dead(self, duo, make_char, current):
+        newcomer = make_char("D", current=current)
+
+        async def t(app, pilot):
+            assert "can't join" in app.join(newcomer["_path"], reset=False)
+            assert [c["name"] for c in app.chars] == ["A", "B"]
+            assert app.join(newcomer["_path"], reset=True) is None  # reset brings them back
+            assert "D" in app.order
+
+        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+
+    def test_cannot_join_twice_or_from_bad_path(self, duo, tmp_path):
+        async def t(app, pilot):
+            assert "already in the fight" in app.join(duo[0]["_path"], reset=True)
+            assert app.join(str(tmp_path / "nope.json"), reset=True)
+            (tmp_path / "bad.json").write_text("{}")
+            assert "missing" in app.join(str(tmp_path / "bad.json"), reset=True)
+            assert len(app.chars) == 2
+
+        drive(duo, t, init=(1, 1))
+
+    def test_stale_clinch_is_cleared_on_join(self, duo, make_char):
+        newcomer = make_char("D", current={"range": {"A": "clinch"}})
+
+        async def t(app, pilot):
+            assert app.join(newcomer["_path"], reset=False) is None
+            assert R.get_range(app.by_name("D"), app.by_name("A")) == "apart"
+
+        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+
+    def test_roster_screen(self, duo, make_char):
+        make_char("D", initiative=0)
+
+        async def t(app, pilot):
+            await pilot.press("f")
+            await pilot.pause()
+            ol = app.screen.query_one("#rosterlist", OptionList)
+            ids = [o.id for o in ol.options]
+            assert ids == ["lA", "lB", "j0"]
+            ol.highlighted = 2
+            await pilot.press("enter")
+            await pilot.pause()
+            assert "D" in app.order
+            ol = app.screen.query_one("#rosterlist", OptionList)
+            assert [o.id for o in ol.options] == ["lA", "lB", "lD"]
+            ol.highlighted = 2
+            await pilot.press("enter")
+            await pilot.pause()
+            assert "D" not in app.order
+
+        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+
+    def test_roster_reset_toggle(self, duo, make_char):
+        newcomer = make_char("D", current={"hp": 3})
+
+        async def t(app, pilot):
+            await pilot.press("f")
+            await pilot.pause()
+            assert app.screen.reset
+            await pilot.press("r")
+            await pilot.pause()
+            assert not app.screen.reset
+            assert str(app.screen.query_one("#reset", Static).render()).startswith("[ ]")
+            await pilot.click("#reset")
+            await pilot.pause()
+            assert app.screen.reset
+            assert str(app.screen.query_one("#reset", Static).render()).startswith("[x]")
+            await pilot.press("r")
+            ol = app.screen.query_one("#rosterlist", OptionList)
+            ol.highlighted = 2
+            await pilot.press("enter")
+            await pilot.pause()
+            assert R.st(app.by_name("D"))["hp"] == 3  # reset off: wounds kept
+
+        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
