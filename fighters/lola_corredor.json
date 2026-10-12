@@ -112,15 +112,37 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 28,
+    "hp": 1,
     "max_hp": 28,
-    "stamina": 15,
+    "stamina": 14,
     "max_stamina": 15,
     "conditions": {},
-    "holding": null,
-    "range": {},
+    "holding": {
+      "name": "pistol",
+      "tags": [
+        "ranged"
+      ],
+      "damage": "4d10",
+      "bleeds": true
+    },
+    "range": {
+      "Pete Rammer": "apart",
+      "Irina Prikhodko": "apart",
+      "Julia Hartman": "apart",
+      "Marie-Claire Girardot": "apart",
+      "Britney Rogers": "apart",
+      "Luz Avalos": "apart",
+      "Zoya Mitchell": "apart",
+      "Aida Grassi": "apart",
+      "Aria Calder": "apart",
+      "Daisy Murray": "apart",
+      "Zoie Ross": "apart",
+      "Hatsumi Masane": "apart"
+    },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false
+    "low_hp_checked": true,
+    "submission_hold": null,
+    "submission_by": null
   }
 }

@@ -1,0 +1,550 @@
+# Fight started 2026-10-12 19:25:55: Pete Rammer, Irina Prikhodko
+Rolling initiative...
+  Pete Rammer: d10=8 + 2 = 10
+  Irina Prikhodko: d10=1 + 3 = 4
+Order: Pete Rammer > Irina Prikhodko
+--- Turn 1: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: close the distance on Irina Prikhodko; done; they are within arm's reach.
+--- Turn 2: Irina Prikhodko's turn ---
+[ACT] Irina Prikhodko tries: sneaker trip on Pete Rammer; it lands perfectly; Pete Rammer is off balance; Pete Rammer is on the ground; they are within arm's reach.
+   attack 14 vs defense 8 (margin 6), damage 0
+   ! knockdown
+--- Turn 3: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: get back up; done.
+--- Turn 4: Irina Prikhodko's turn ---
+[ACT] Irina Prikhodko tries: hair yank on Pete Rammer; it fails.
+   attack 12 vs defense 13 (margin -1), damage 0
+--- Turn 5: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: sledgehammer on Irina Prikhodko; it lands perfectly; 13 damage; Irina Prikhodko is on the ground; Irina Prikhodko is out cold; Irina Prikhodko looks hurt.
+   attack 12 vs defense 7 (margin 5), damage 13
+   ! knockdown
+--- Turn 6: Irina Prikhodko is unconscious and skips the turn ---
+--- Turn 7: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: grab and clinch on Irina Prikhodko; it lands perfectly; Irina Prikhodko looks hurt; they are locked together.
+   attack 17 vs defense -1 (margin 18), damage 0
+--- Turn 8: Irina Prikhodko is unconscious and skips the turn ---
+--- Turn 9: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: neck snap by force on Irina Prikhodko; it lands perfectly; 37 damage; Irina Prikhodko is dazed; Irina Prikhodko is dead; they are locked together.
+   attack 11 vs defense -5 (margin 16), damage 37
+   ! Irina Prikhodko:dead
+Irina Prikhodko is dead: Pete Rammer is no longer in reach of them
+Fight over: Pete Rammer is the last one alive.
++ Julia Hartman joins the fight: d10=3 + 4 = 7
+Order: Pete Rammer > Julia Hartman > Irina Prikhodko
+The fight resumes.
+--- Turn 10: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done.
+--- Turn 11: Julia Hartman's turn ---
+[ACT] Julia Hartman tries: classroom voice on Pete Rammer; it fails.
+   attack 13 vs defense 15 (margin -2), damage 0
+--- Turn 12: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done.
+--- Turn 13: Julia Hartman's turn ---
+[ACT] Julia Hartman tries: close the distance on Pete Rammer; done; they are within arm's reach.
+--- Turn 14: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: sledgehammer on Julia Hartman; it lands perfectly; 13 damage; Julia Hartman is on the ground; Julia Hartman is out cold; Julia Hartman drops car keys on her school lanyard; Julia Hartman looks hurt.
+   attack 17 vs defense 6 (margin 11), damage 13
+   ! Julia Hartman drops car keys on her school lanyard
+   ! knockdown
+--- Turn 15: Julia Hartman is unconscious and skips the turn ---
+--- Turn 16: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: grab and clinch on Julia Hartman; it lands perfectly; Julia Hartman looks hurt; they are locked together.
+   attack 17 vs defense 3 (margin 14), damage 0
+--- Turn 17: Julia Hartman is unconscious and skips the turn ---
+--- Turn 18: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: neck snap by force on Julia Hartman; it lands perfectly; 29 damage; Julia Hartman is dazed; Julia Hartman goes down; they are locked together.
+   attack 12 vs defense 3 (margin 9), damage 29
+   ! Julia Hartman:down
+--- Turn 19: Julia Hartman is down and skips the turn ---
+--- Turn 20: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done; Pete Rammer is off balance; Pete Rammer drops their guard to breathe.
+   ! Pete Rammer drops their guard to breathe
+--- Turn 21: Julia Hartman is down and skips the turn ---
+--- Turn 22: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done; Pete Rammer is off balance; Pete Rammer drops their guard to breathe.
+   ! Pete Rammer drops their guard to breathe
+--- Turn 23: Julia Hartman is down and skips the turn ---
+--- Turn 24: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: elbow on Julia Hartman; it lands perfectly; 7 damage; Julia Hartman is bleeding; Julia Hartman is dead.
+   attack 9 vs defense -1 (margin 10), damage 7
+   ! Julia Hartman:dead
+Julia Hartman is dead: Pete Rammer is no longer in reach of them
+Fight over: Pete Rammer is the last one alive.
++ Marie-Claire Girardot joins the fight: d10=2 + 4 = 6
+Order: Pete Rammer > Julia Hartman > Marie-Claire Girardot > Irina Prikhodko
+The fight resumes.
+--- Turn 25: Marie-Claire Girardot's turn ---
+[ACT] Marie-Claire Girardot tries: "en un sens..." on Pete Rammer; it lands perfectly; Pete Rammer is rattled; Pete Rammer is off balance.
+   attack 12 vs defense 7 (margin 5), damage 0
+--- Turn 26: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: close the distance on Marie-Claire Girardot; done; they are within arm's reach.
+--- Turn 27: Marie-Claire Girardot's turn ---
+[ACT] Marie-Claire Girardot tries: trip on Pete Rammer; it fails; Marie-Claire Girardot is off balance; they are within arm's reach.
+   attack 9 vs defense 10 (margin -1), damage 0
+--- Turn 28: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: sledgehammer on Marie-Claire Girardot; it lands perfectly; 11 damage; Marie-Claire Girardot is on the ground; Marie-Claire Girardot is out cold; Marie-Claire Girardot looks hurt.
+   attack 11 vs defense 5 (margin 6), damage 11
+   ! knockdown
+--- Turn 29: Marie-Claire Girardot is unconscious and skips the turn ---
+--- Turn 30: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: grab and clinch on Marie-Claire Girardot; it lands perfectly; Marie-Claire Girardot looks hurt; they are locked together.
+   attack 17 vs defense 2 (margin 15), damage 0
+--- Turn 31: Marie-Claire Girardot is unconscious and skips the turn ---
+--- Turn 32: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: neck snap by force on Marie-Claire Girardot; it lands perfectly; 41 damage; Marie-Claire Girardot is dazed; Marie-Claire Girardot is dead; they are locked together.
+   attack 17 vs defense -1 (margin 18), damage 41
+   ! Marie-Claire Girardot:dead
+Marie-Claire Girardot is dead: Pete Rammer is no longer in reach of them
+Fight over: Pete Rammer is the last one alive.
++ Britney Rogers joins the fight: d10=9 + 7 = 16
+Order: Britney Rogers > Pete Rammer > Julia Hartman > Marie-Claire Girardot > Irina Prikhodko
+The fight resumes.
+--- Turn 33: Britney Rogers's turn ---
+[ACT] Britney Rogers tries: toe-touch jump kick on Pete Rammer; it lands perfectly; 7 damage; Pete Rammer is off balance; Pete Rammer looks hurt.
+   attack 17 vs defense 9 (margin 8), damage 7
+--- Turn 34: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done; Pete Rammer is off balance; Pete Rammer drops their guard to breathe.
+   ! Pete Rammer drops their guard to breathe
+--- Turn 35: Britney Rogers's turn ---
+[ACT] Britney Rogers tries: kick on Pete Rammer; it lands perfectly; 9 damage; Pete Rammer looks badly hurt.
+   attack 14 vs defense 7 (margin 7), damage 9
+--- Turn 36: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: sledgehammer on Britney Rogers; it works; 10 damage; Britney Rogers looks hurt.
+   attack 13 vs defense 12 (margin 1), damage 10
+--- Turn 37: Britney Rogers's turn ---
+[ACT] Britney Rogers tries: trip on Pete Rammer; it works; Pete Rammer is on the ground; Pete Rammer looks badly hurt; they are within arm's reach.
+   attack 12 vs defense 10 (margin 2), damage 0
+   ! knockdown
+--- Turn 38: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: get back up; done.
+--- Turn 39: Britney Rogers's turn ---
+[ACT] Britney Rogers tries: kick on Pete Rammer; it fails; Britney Rogers is off balance; Pete Rammer looks badly hurt.
+   attack 12 vs defense 12 (margin 0), damage 0
+--- Turn 40: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done; Pete Rammer is off balance; Pete Rammer drops their guard to breathe.
+   ! Pete Rammer drops their guard to breathe
+--- Turn 41: Britney Rogers's turn ---
+[ACT] Britney Rogers tries: toe-touch jump kick on Pete Rammer; it lands perfectly; 3 damage; Pete Rammer is off balance; Pete Rammer looks badly hurt.
+   attack 14 vs defense 2 (margin 12), damage 3
+--- Turn 42: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: sledgehammer on Britney Rogers; it lands perfectly; 11 damage; Britney Rogers is on the ground; Britney Rogers is out cold; Britney Rogers drops SUV keys on a glittery pom-pom keychain; Britney Rogers looks badly hurt.
+   attack 18 vs defense 9 (margin 9), damage 11
+   nerve check: 16 vs 7 -> passed
+   ! Britney Rogers drops SUV keys on a glittery pom-pom keychain
+   ! knockdown
+--- Turn 43: Britney Rogers is unconscious and skips the turn ---
+--- Turn 44: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: stomp on downed opponent on Britney Rogers; it lands perfectly; 7 damage; Britney Rogers comes to, groggy; Britney Rogers looks barely standing.
+   attack 18 vs defense -3 (margin 21), damage 7
+   nerve check: 14 vs 9 -> passed
+   ! Britney Rogers:woke_up
+--- Turn 45: Britney Rogers's turn ---
+[ACT] Britney Rogers tries: kick from the ground on Pete Rammer; it lands perfectly; 3 damage; Pete Rammer is off balance; Pete Rammer looks badly hurt.
+   attack 15 vs defense 9 (margin 6), damage 3
+   nerve check: 12 vs 7 -> passed
+--- Turn 46: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: stomp on downed opponent on Britney Rogers; it lands perfectly; 8 damage; Britney Rogers goes down.
+   attack 15 vs defense 7 (margin 8), damage 8
+   ! Britney Rogers:down
+--- Turn 47: Britney Rogers is down and skips the turn ---
+--- Turn 48: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done; Pete Rammer is off balance; Pete Rammer drops their guard to breathe.
+   ! Pete Rammer drops their guard to breathe
+--- Turn 49: Britney Rogers is down and skips the turn ---
+--- Turn 50: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done; Pete Rammer is off balance; Pete Rammer drops their guard to breathe.
+   ! Pete Rammer drops their guard to breathe
+--- Turn 51: Britney Rogers is down and skips the turn ---
+--- Turn 52: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done; Pete Rammer is off balance; Pete Rammer drops their guard to breathe.
+   ! Pete Rammer drops their guard to breathe
+--- Turn 53: Britney Rogers is down and skips the turn ---
+--- Turn 54: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: grab and clinch on Britney Rogers; it lands perfectly; they are locked together.
+   attack 18 vs defense -3 (margin 21), damage 0
+--- Turn 55: Britney Rogers is down and skips the turn ---
+--- Turn 56: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: bear hug on Britney Rogers; it lands perfectly; Britney Rogers is pinned down; they are locked together.
+   attack 13 vs defense 2 (margin 11), damage 0
+--- Turn 57: Britney Rogers is down and skips the turn ---
+--- Turn 58: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: bear hug on Britney Rogers; it lands perfectly; Britney Rogers is pinned down; they are locked together.
+   attack 12 vs defense -5 (margin 17), damage 0
+--- Turn 59: Britney Rogers is down and skips the turn ---
+--- Turn 60: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done; Pete Rammer is off balance; Pete Rammer drops their guard to breathe.
+   ! Pete Rammer drops their guard to breathe
+--- Turn 61: Britney Rogers is down and skips the turn ---
+--- Turn 62: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done; Pete Rammer is off balance; Pete Rammer drops their guard to breathe.
+   ! Pete Rammer drops their guard to breathe
+--- Turn 63: Britney Rogers is down and skips the turn ---
+--- Turn 64: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: jab on Britney Rogers; it lands perfectly; 7 damage.
+   attack 9 vs defense 2 (margin 7), damage 7
+--- Turn 65: Britney Rogers is down and skips the turn ---
+--- Turn 66: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: catch breath; done; Pete Rammer is off balance; Pete Rammer drops their guard to breathe.
+   ! Pete Rammer drops their guard to breathe
+--- Turn 67: Britney Rogers is down and skips the turn ---
+--- Turn 68: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: jab on Britney Rogers; it lands perfectly; 5 damage; Britney Rogers is dead.
+   attack 9 vs defense 0 (margin 9), damage 5
+   ! Britney Rogers:dead
+Britney Rogers is dead: Pete Rammer is no longer in reach of them
+Fight over: Pete Rammer is the last one alive.
++ Luz Avalos joins the fight: d10=8 + 7 = 15
+Order: Britney Rogers > Luz Avalos > Pete Rammer > Julia Hartman > Marie-Claire Girardot > Irina Prikhodko
+The fight resumes.
+--- Turn 69: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: taunt on Pete Rammer; it works; Pete Rammer is rattled; Pete Rammer looks badly hurt.
+   attack 12 vs defense 8 (margin 4), damage 0
+--- Turn 70: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: silent loom on Luz Avalos; it fails.
+   attack 7 vs defense 8 (margin -1), damage 0
+--- Turn 71: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: close the distance on Pete Rammer; done; Pete Rammer looks badly hurt; they are within arm's reach.
+--- Turn 72: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: sledgehammer on Luz Avalos; it fails; Pete Rammer is off balance; Pete Rammer is winded.
+   attack 17 vs defense 17 (margin 0), damage 0
+--- Turn 73: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: show-line high kick on Pete Rammer; it lands perfectly; 5 damage; Pete Rammer is dazed; Pete Rammer looks barely standing.
+   attack 12 vs defense 7 (margin 5), damage 5
+   nerve check: 10 vs 9 -> passed
+--- Turn 74: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: sledgehammer on Luz Avalos; it fails; Pete Rammer is off balance; Pete Rammer is winded.
+   attack 9 vs defense 13 (margin -4), damage 0
+--- Turn 75: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: heel to the instep on Pete Rammer; it lands perfectly; 7 damage; Pete Rammer is off balance; Pete Rammer goes down.
+   attack 15 vs defense 6 (margin 9), damage 7
+   ! Pete Rammer:down
+--- Turn 76: Pete Rammer is down and skips the turn ---
+--- Turn 77: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: stomp on downed opponent on Pete Rammer; it lands perfectly; 4 damage.
+   attack 12 vs defense -6 (margin 18), damage 4
+--- Turn 78: Pete Rammer is down and skips the turn ---
+--- Turn 79: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: stomp on downed opponent on Pete Rammer; it lands perfectly; 4 damage.
+   attack 12 vs defense -9 (margin 21), damage 4
+--- Turn 80: Pete Rammer is down and skips the turn ---
+--- Turn 81: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: catch breath; done; Luz Avalos is off balance; Luz Avalos drops their guard to breathe.
+   ! Luz Avalos drops their guard to breathe
+--- Turn 82: Pete Rammer is down and skips the turn ---
+--- Turn 83: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: jab on Pete Rammer; it lands perfectly; 4 damage; Pete Rammer is dead.
+   attack 13 vs defense 0 (margin 13), damage 4
+   ! Pete Rammer:dead
+Pete Rammer is dead: Luz Avalos is no longer in reach of them
+Fight over: Luz Avalos is the last one alive.
++ Zoya Mitchell joins the fight: d10=3 + 7 = 10
+Order: Britney Rogers > Luz Avalos > Zoya Mitchell > Pete Rammer > Julia Hartman > Marie-Claire Girardot > Irina Prikhodko
+The fight resumes.
+--- Turn 84: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: cover up; done; Luz Avalos covers up.
+--- Turn 85: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Luz Avalos; it fails; Luz Avalos's guarding absorbs part of it.
+   attack 16 vs defense 20 (margin -4), damage 0
+   ! Luz Avalos's guarding absorbs part of it
+--- Turn 86: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: close the distance on Zoya Mitchell; done; they are within arm's reach.
+--- Turn 87: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Luz Avalos; it works; 25 damage; Luz Avalos is bleeding; Luz Avalos looks badly hurt.
+   attack 17 vs defense 16 (margin 1), damage 25
+   nerve check: 7 vs 7 -> passed
+--- Turn 88: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: trip on Zoya Mitchell; it works; Zoya Mitchell is on the ground; Zoya Mitchell drops pistol; Luz Avalos loses 1 HP to bleeding; they are within arm's reach.
+   attack 10 vs defense 9 (margin 1), damage 0
+   ! Zoya Mitchell drops pistol
+   ! knockdown
+   ! Luz Avalos loses 1 HP to bleeding
+--- Turn 89: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: get back up; done.
+--- Turn 90: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: grab an object (pistol); done; Luz Avalos loses 1 HP to bleeding.
+   ! Luz Avalos loses 1 HP to bleeding
+--- Turn 91: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: grab and clinch on Luz Avalos; it fails; Luz Avalos looks barely standing; they are within arm's reach.
+   attack 9 vs defense 16 (margin -7), damage 0
+--- Turn 92: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: shoot (pistol) on Zoya Mitchell; it works; 24 damage; Zoya Mitchell is bleeding; Luz Avalos loses 1 HP to bleeding; Zoya Mitchell looks badly hurt.
+   attack 11 vs defense 8 (margin 3), damage 24
+   nerve check: 16 vs 7 -> passed
+   ! Luz Avalos loses 1 HP to bleeding
+--- Turn 93: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: grab and clinch on Luz Avalos; it works; Zoya Mitchell loses 1 HP to bleeding; Luz Avalos looks barely standing; they are locked together.
+   attack 10 vs defense 9 (margin 1), damage 0
+   ! Zoya Mitchell loses 1 HP to bleeding
+--- Turn 94: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: shoot (pistol) on Zoya Mitchell; it fails; Luz Avalos loses 1 HP to bleeding; Zoya Mitchell looks badly hurt.
+   attack 9 vs defense 17 (margin -8), damage 0
+   ! Luz Avalos loses 1 HP to bleeding
+--- Turn 95: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: disarm on Luz Avalos; it works; Luz Avalos is disarmed of pistol; Zoya Mitchell loses 1 HP to bleeding; Luz Avalos looks barely standing; they are locked together.
+   attack 18 vs defense 17 (margin 1), damage 0
+   ! Luz Avalos is disarmed of pistol
+   ! Zoya Mitchell loses 1 HP to bleeding
+--- Turn 96: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: pirouette out of the grab on Zoya Mitchell; it works; Zoya Mitchell is off balance; Luz Avalos loses 1 HP to bleeding; Zoya Mitchell looks barely standing; they are within arm's reach.
+   attack 17 vs defense 14 (margin 3), damage 0
+   ! Luz Avalos loses 1 HP to bleeding
+--- Turn 97: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: grab an object (pistol); done; Zoya Mitchell loses 1 HP to bleeding.
+   ! Zoya Mitchell loses 1 HP to bleeding
+--- Turn 98: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: trip on Zoya Mitchell; it lands perfectly; Zoya Mitchell is on the ground; Zoya Mitchell drops pistol; Zoya Mitchell looks barely standing; they are within arm's reach.
+   attack 14 vs defense 8 (margin 6), damage 0
+   ! Zoya Mitchell drops pistol
+   ! knockdown
+--- Turn 99: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: get back up; done; Zoya Mitchell loses 1 HP to bleeding.
+   ! Zoya Mitchell loses 1 HP to bleeding
+--- Turn 100: Luz Avalos's turn ---
+[ACT] Luz Avalos tries: grab an object (pistol); done.
+--- Turn 101: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: rangefinder jab on Luz Avalos; it works; 3 damage; Luz Avalos drops pistol; Luz Avalos goes down; Zoya Mitchell loses 1 HP to bleeding.
+   attack 20 vs defense 18 (margin 2), damage 3
+   ! Luz Avalos drops pistol
+   ! Luz Avalos:down
+   ! Zoya Mitchell loses 1 HP to bleeding
+--- Turn 102: Luz Avalos is down and skips the turn ---
+--- Turn 103: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: catch breath; done; Zoya Mitchell is off balance; Zoya Mitchell drops their guard to breathe.
+   ! Zoya Mitchell drops their guard to breathe
+--- Turn 104: Luz Avalos is down and skips the turn ---
+--- Turn 105: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: catch breath; done; Zoya Mitchell is off balance; Zoya Mitchell drops their guard to breathe.
+   ! Zoya Mitchell drops their guard to breathe
+--- Turn 106: Luz Avalos is down and skips the turn ---
+--- Turn 107: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: grab an object (pistol); done.
+--- Turn 108: Luz Avalos is down and skips the turn ---
+--- Turn 109: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: catch breath; done; Zoya Mitchell is off balance; Zoya Mitchell drops their guard to breathe.
+   ! Zoya Mitchell drops their guard to breathe
+--- Turn 110: Luz Avalos is down and skips the turn ---
+--- Turn 111: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Luz Avalos; it lands perfectly; 23 damage; Luz Avalos is bleeding; Luz Avalos is dead.
+   attack 13 vs defense 0 (margin 13), damage 23
+   ! Luz Avalos:dead
+Luz Avalos is dead: Zoya Mitchell is no longer in reach of them
+Fight over: Zoya Mitchell is the last one alive.
++ Aida Grassi joins the fight: d10=4 + 4 = 8
+Order: Britney Rogers > Luz Avalos > Zoya Mitchell > Pete Rammer > Aida Grassi > Julia Hartman > Marie-Claire Girardot > Irina Prikhodko
+The fight resumes.
+--- Turn 112: Aida Grassi's turn ---
+[ACT] Aida Grassi tries: close the distance on Zoya Mitchell; done; Zoya Mitchell looks barely standing; they are within arm's reach.
+--- Turn 113: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Aida Grassi; it lands perfectly; 24 damage; Aida Grassi is bleeding; Aida Grassi looks barely standing.
+   attack 16 vs defense 8 (margin 8), damage 24
+   nerve check: 14 vs 7 -> passed
+--- Turn 114: Aida Grassi's turn ---
+[ACT] Aida Grassi tries: trip on Zoya Mitchell; it fails; Aida Grassi is off balance; Aida Grassi loses 1 HP to bleeding; Zoya Mitchell looks barely standing; they are within arm's reach.
+   attack 7 vs defense 12 (margin -5), damage 0
+   ! Aida Grassi loses 1 HP to bleeding
+--- Turn 115: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Aida Grassi; it lands perfectly; 31 damage; Aida Grassi is bleeding; Aida Grassi is dead; Aida Grassi drops hardback library book.
+   attack 16 vs defense 11 (margin 5), damage 31
+   ! Aida Grassi:dead
+   ! Aida Grassi drops hardback library book
+Aida Grassi is dead: Zoya Mitchell is no longer in reach of them
+Fight over: Zoya Mitchell is the last one alive.
++ Aria Calder joins the fight: d10=2 + 4 = 6
+Order: Britney Rogers > Luz Avalos > Zoya Mitchell > Pete Rammer > Aida Grassi > Julia Hartman > Aria Calder > Marie-Claire Girardot > Irina Prikhodko
+The fight resumes.
+--- Turn 116: Aria Calder's turn ---
+[ACT] Aria Calder tries: close the distance on Zoya Mitchell; done; Zoya Mitchell looks barely standing; they are within arm's reach.
+--- Turn 117: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Aria Calder; it works; 26 damage; Aria Calder is bleeding; Aria Calder looks barely standing.
+   attack 12 vs defense 11 (margin 1), damage 26
+   nerve check: 16 vs 7 -> passed
+--- Turn 118: Aria Calder's turn ---
+[ACT] Aria Calder tries: field dressing on Zoya Mitchell; done; Zoya Mitchell recovers 6 HP; Aria Calder loses 1 HP to bleeding; Zoya Mitchell looks badly hurt.
+   ! Aria Calder loses 1 HP to bleeding
+--- Turn 119: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Aria Calder; it works; 26 damage; Aria Calder is bleeding; Aria Calder is dead.
+   attack 16 vs defense 15 (margin 1), damage 26
+   ! Aria Calder:dead
+Aria Calder is dead: Zoya Mitchell is no longer in reach of them
+Fight over: Zoya Mitchell is the last one alive.
++ Daisy Murray joins the fight: d10=10 + 5 = 15
+Order: Britney Rogers > Luz Avalos > Daisy Murray > Zoya Mitchell > Pete Rammer > Aida Grassi > Julia Hartman > Aria Calder > Marie-Claire Girardot > Irina Prikhodko
+The fight resumes.
+--- Turn 120: Daisy Murray's turn ---
+[ACT] Daisy Murray tries: close the distance on Zoya Mitchell; done; Zoya Mitchell looks badly hurt; they are within arm's reach.
+--- Turn 121: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Daisy Murray; it lands perfectly; 17 damage; Daisy Murray is bleeding; Daisy Murray looks badly hurt.
+   attack 13 vs defense 7 (margin 6), damage 17
+--- Turn 122: Daisy Murray's turn ---
+[ACT] Daisy Murray tries: trip on Zoya Mitchell; it fails; Daisy Murray is off balance; Daisy Murray loses 1 HP to bleeding; Zoya Mitchell looks badly hurt; they are within arm's reach.
+   attack 8 vs defense 13 (margin -5), damage 0
+   ! Daisy Murray loses 1 HP to bleeding
+--- Turn 123: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Daisy Murray; it lands perfectly; 24 damage; Daisy Murray is bleeding; Daisy Murray drops shop key ring; Daisy Murray goes down.
+   attack 11 vs defense 5 (margin 6), damage 24
+   ! Daisy Murray drops shop key ring
+   ! Daisy Murray:down
+Daisy Murray is dead: Zoya Mitchell is no longer in reach of them
+--- Turn 124: Daisy Murray is down and skips the turn ---
+   ! Daisy Murray loses 2 HP to bleeding
+   ! Daisy Murray:dead
+Fight over: Zoya Mitchell is the last one alive.
++ Zoie Ross joins the fight: d10=2 + 6 = 8
+Order: Britney Rogers > Luz Avalos > Daisy Murray > Zoya Mitchell > Pete Rammer > Zoie Ross > Aida Grassi > Julia Hartman > Aria Calder > Marie-Claire Girardot > Irina Prikhodko
+The fight resumes.
+--- Turn 125: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Zoie Ross; it fails.
+   attack 12 vs defense 14 (margin -2), damage 0
+--- Turn 126: Zoie Ross's turn ---
+[ACT] Zoie Ross tries: tackle on Zoya Mitchell; it works; 4 damage; Zoya Mitchell is on the ground; Zoya Mitchell drops pistol; Zoya Mitchell looks barely standing; they are locked together.
+   attack 13 vs defense 12 (margin 1), damage 4
+   nerve check: 17 vs 9 -> passed
+   ! Zoya Mitchell drops pistol
+   ! knockdown
+--- Turn 127: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: get back up; done.
+--- Turn 128: Zoie Ross's turn ---
+[ACT] Zoie Ross tries: hit the loose part on Zoya Mitchell; it works; 3 damage; Zoya Mitchell is off balance; Zoya Mitchell looks barely standing.
+   attack 12 vs defense 10 (margin 2), damage 3
+   nerve check: 17 vs 9 -> passed
+--- Turn 129: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: chain wrestling takedown on Zoie Ross; it works; 3 damage; Zoie Ross is on the ground; they are locked together.
+   attack 12 vs defense 10 (margin 2), damage 3
+   ! knockdown
+--- Turn 130: Zoie Ross's turn ---
+[ACT] Zoie Ross tries: creeper slide on Zoya Mitchell; it fails; Zoya Mitchell looks barely standing; they are locked together.
+   attack 8 vs defense 11 (margin -3), damage 0
+--- Turn 131: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: bear hug on Zoie Ross; it fails; they are locked together.
+   attack 11 vs defense 12 (margin -1), damage 0
+--- Turn 132: Zoie Ross's turn ---
+[ACT] Zoie Ross tries: creeper slide on Zoya Mitchell; it works; Zoya Mitchell looks barely standing; they are apart.
+   attack 13 vs defense 10 (margin 3), damage 0
+--- Turn 133: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: grab an object (pistol); done.
+--- Turn 134: Zoie Ross's turn ---
+[ACT] Zoie Ross tries: tackle on Zoya Mitchell; it fails; Zoie Ross is on the ground; Zoya Mitchell looks barely standing; they are apart.
+   attack 5 vs defense 15 (margin -10), damage 0
+--- Turn 135: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Zoie Ross; it fails.
+   attack 10 vs defense 11 (margin -1), damage 0
+--- Turn 136: Zoie Ross's turn ---
+[ACT] Zoie Ross tries: get back up; done.
+--- Turn 137: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Zoie Ross; it works; 24 damage; Zoie Ross is bleeding; Zoie Ross looks barely standing.
+   attack 17 vs defense 13 (margin 4), damage 24
+   nerve check: 7 vs 7 -> passed
+--- Turn 138: Zoie Ross's turn ---
+[ACT] Zoie Ross tries: close the distance on Zoya Mitchell; done; Zoie Ross loses 1 HP to bleeding; Zoya Mitchell looks barely standing; they are within arm's reach.
+   ! Zoie Ross loses 1 HP to bleeding
+--- Turn 139: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Zoie Ross; it fails; Zoie Ross looks barely standing.
+   attack 11 vs defense 13 (margin -2), damage 0
+--- Turn 140: Zoie Ross's turn ---
+[ACT] Zoie Ross tries: trip on Zoya Mitchell; it fails; Zoie Ross is off balance; Zoie Ross loses 1 HP to bleeding; Zoya Mitchell looks barely standing; they are within arm's reach.
+   attack 10 vs defense 17 (margin -7), damage 0
+   ! Zoie Ross loses 1 HP to bleeding
+--- Turn 141: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Zoie Ross; it lands perfectly; 35 damage; Zoie Ross is bleeding; Zoie Ross is dead.
+   attack 18 vs defense 12 (margin 6), damage 35
+   ! Zoie Ross:dead
+Zoie Ross is dead: Zoya Mitchell is no longer in reach of them
+Fight over: Zoya Mitchell is the last one alive.
++ Lola Corredor joins the fight: d10=6 + 7 = 13
+Order: Britney Rogers > Luz Avalos > Daisy Murray > Lola Corredor > Zoya Mitchell > Pete Rammer > Zoie Ross > Aida Grassi > Julia Hartman > Aria Calder > Marie-Claire Girardot > Irina Prikhodko
+The fight resumes.
+--- Turn 142: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: close the distance on Zoya Mitchell; done; Zoya Mitchell looks barely standing; they are within arm's reach.
+--- Turn 143: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Lola Corredor; it fails.
+   attack 12 vs defense 14 (margin -2), damage 0
+--- Turn 144: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: stiletto stamp on Zoya Mitchell; it fails; Lola Corredor is off balance; Zoya Mitchell looks barely standing.
+   attack 10 vs defense 15 (margin -5), damage 0
+--- Turn 145: Zoya Mitchell's turn ---
+[ACT] Zoya Mitchell tries: shoot (pistol) on Lola Corredor; it lands perfectly; 20 damage; Lola Corredor is bleeding; Lola Corredor looks badly hurt.
+   attack 14 vs defense 9 (margin 5), damage 20
+   nerve check: 12 vs 7 -> passed
+--- Turn 146: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: kick on Zoya Mitchell; it works; 3 damage; Zoya Mitchell drops pistol; Zoya Mitchell goes down; Lola Corredor loses 1 HP to bleeding.
+   attack 12 vs defense 9 (margin 3), damage 3
+   ! Zoya Mitchell drops pistol
+   ! Zoya Mitchell:down
+   ! Lola Corredor loses 1 HP to bleeding
+--- Turn 147: Zoya Mitchell is down and skips the turn ---
+--- Turn 148: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: grab an object (pistol); done; Lola Corredor loses 1 HP to bleeding.
+   ! Lola Corredor loses 1 HP to bleeding
+--- Turn 149: Zoya Mitchell is down and skips the turn ---
+--- Turn 150: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: catch breath; done; Lola Corredor is off balance; Lola Corredor drops their guard to breathe; Lola Corredor loses 1 HP to bleeding.
+   ! Lola Corredor drops their guard to breathe
+   ! Lola Corredor loses 1 HP to bleeding
+--- Turn 151: Zoya Mitchell is down and skips the turn ---
+--- Turn 152: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: shoot (pistol) on Zoya Mitchell; it lands perfectly; 19 damage; Zoya Mitchell is bleeding; Zoya Mitchell is dead; Lola Corredor loses 1 HP to bleeding.
+   attack 12 vs defense 1 (margin 11), damage 19
+   ! Zoya Mitchell:dead
+   ! Lola Corredor loses 1 HP to bleeding
+Zoya Mitchell is dead: Lola Corredor is no longer in reach of them
+Fight over: Lola Corredor is the last one alive.
++ Hatsumi Masane joins the fight: d10=5 + 8 = 13
+Order: Britney Rogers > Luz Avalos > Daisy Murray > Hatsumi Masane > Lola Corredor > Zoya Mitchell > Pete Rammer > Zoie Ross > Aida Grassi > Julia Hartman > Aria Calder > Marie-Claire Girardot > Irina Prikhodko
+The fight resumes.
+--- Turn 153: Hatsumi Masane's turn ---
+[ACT] Hatsumi Masane tries: tackle on Lola Corredor; it fails; Hatsumi Masane is on the ground; Lola Corredor looks barely standing; they are apart.
+   attack 13 vs defense 13 (margin 0), damage 0
+--- Turn 154: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: shoot (pistol) on Hatsumi Masane; it fails; Lola Corredor loses 1 HP to bleeding.
+   attack 6 vs defense 14 (margin -8), damage 0
+   ! Lola Corredor loses 1 HP to bleeding
+--- Turn 155: Hatsumi Masane's turn ---
+[ACT] Hatsumi Masane tries: get back up; done.
+--- Turn 156: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: shoot (pistol) on Hatsumi Masane; it fails.
+   attack 11 vs defense 16 (margin -5), damage 0
+--- Turn 157: Hatsumi Masane's turn ---
+[ACT] Hatsumi Masane tries: close the distance on Lola Corredor; done; Lola Corredor looks barely standing; they are within arm's reach.
+--- Turn 158: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: shoot (pistol) on Hatsumi Masane; it fails.
+   attack 7 vs defense 15 (margin -8), damage 0
+--- Turn 159: Hatsumi Masane's turn ---
+[ACT] Hatsumi Masane tries: spike on Lola Corredor; it fails; Hatsumi Masane is off balance; Lola Corredor looks barely standing.
+   attack 9 vs defense 16 (margin -7), damage 0
+--- Turn 160: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: shoot (pistol) on Hatsumi Masane; it fails.
+   attack 5 vs defense 14 (margin -9), damage 0
+--- Turn 161: Hatsumi Masane's turn ---
+[ACT] Hatsumi Masane tries: trip on Lola Corredor; it fails; Hatsumi Masane is off balance; Lola Corredor looks barely standing; they are within arm's reach.
+   attack 10 vs defense 11 (margin -1), damage 0
+--- Turn 162: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: shoot (pistol) on Hatsumi Masane; it fails.
+   attack 8 vs defense 15 (margin -7), damage 0
+--- Turn 163: Hatsumi Masane's turn ---
+[ACT] Hatsumi Masane tries: slap on Lola Corredor; it works; 2 damage; Lola Corredor is dazed; Lola Corredor looks barely standing.
+   attack 7 vs defense 5 (margin 2), damage 2
+   nerve check: 10 vs 9 -> passed
+--- Turn 164: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: shoot (pistol) on Hatsumi Masane; it fails.
+   attack 7 vs defense 17 (margin -10), damage 0
+--- Turn 165: Hatsumi Masane's turn ---
+[ACT] Hatsumi Masane tries: trip on Lola Corredor; it fails; Hatsumi Masane is off balance; Lola Corredor looks barely standing; they are within arm's reach.
+   attack 8 vs defense 8 (margin 0), damage 0
+--- Turn 166: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: shoot (pistol) on Hatsumi Masane; it fails.
+   attack 10 vs defense 11 (margin -1), damage 0
+--- Turn 167: Hatsumi Masane's turn ---
+[ACT] Hatsumi Masane tries: catch breath; done; Hatsumi Masane is off balance; Hatsumi Masane drops their guard to breathe.
+   ! Hatsumi Masane drops their guard to breathe
+--- Turn 168: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: shoot (pistol) on Hatsumi Masane; it lands perfectly; 30 damage; Hatsumi Masane is bleeding; Hatsumi Masane goes down.
+   attack 13 vs defense 7 (margin 6), damage 30
+   ! Hatsumi Masane:down
+--- Turn 169: Hatsumi Masane is down and skips the turn ---
+   ! Hatsumi Masane loses 1 HP to bleeding
+--- Turn 170: Lola Corredor's turn ---
+[ACT] Lola Corredor tries: shoot (pistol) on Hatsumi Masane; it lands perfectly; 21 damage; Hatsumi Masane is bleeding; Hatsumi Masane is dead.
+   attack 9 vs defense -3 (margin 12), damage 21
+   ! Hatsumi Masane:dead
+Hatsumi Masane is dead: Lola Corredor is no longer in reach of them
+Fight over: Lola Corredor is the last one alive.
