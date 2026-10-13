@@ -34,6 +34,7 @@
       "id": "flee",
       "name": "run for it",
       "description": "turns and runs: out the door, over the fence, gone",
+      "narration": "turns and runs away",
       "category": "movement",
       "target": "opponent",
       "range": [
@@ -1046,7 +1047,7 @@
       },
       "compel": {
         "actions": [
-          "back_off"
+          "back_off", "flee"
         ],
         "target": "actor",
         "turns": 3,
