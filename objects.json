@@ -1,12 +1,3 @@
 {
-  "objects": [
-    {
-      "name": "pistol",
-      "tags": [
-        "ranged"
-      ],
-      "damage": "4d10",
-      "bleeds": true
-    }
-  ]
+  "objects": []
 }

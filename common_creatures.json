@@ -408,6 +408,45 @@
           ]
         }
       ]
+    },
+    {
+      "id": "rat",
+      "name": "Rat",
+      "creature_type": "beast",
+      "description": "a rat",
+      "stats": {
+        "STR": 2,
+        "AGI": 10,
+        "END": 2,
+        "TEC": 2,
+        "WIT": 5,
+        "NRV": 4
+      },
+      "max_hp": 10,
+      "actions": [
+        {
+          "id": "dirty_bite",
+          "name": "dirty bite",
+          "description": "a quick snap at the hand or the ankle, teeth coated in filth",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 1,
+          "attack": "AGI",
+          "defense": "AGI",
+          "damage": "1d4",
+          "damage_stat": "STR",
+          "on_hit": [
+            {
+              "cond": "bleeding"
+            }
+          ],
+          "on_crit": ["bleeding"]
+        }
+      ]
     }
   ]
 }
