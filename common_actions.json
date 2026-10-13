@@ -94,11 +94,33 @@
       "requires": {
         "self_has": [
           "prone"
-        ]
+        ],
+        "not_clinched": true
       },
       "remove_self_conditions": [
         "prone"
       ]
+    },
+    {
+      "id": "scramble_up",
+      "name": "scramble back up",
+      "description": "fights their way up off the floor while someone is wrapped around them",
+      "category": "recovery",
+      "target": "self",
+      "cost": 2,
+      "attack": "AGI|STR",
+      "defense": "STR|TEC",
+      "allow_prone": true,
+      "requires": {
+        "self_has": [
+          "prone"
+        ],
+        "clinched": true
+      },
+      "remove_self_conditions": [
+        "prone"
+      ],
+      "vs_clinchers": true
     },
     {
       "id": "jab",

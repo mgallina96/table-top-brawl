@@ -97,7 +97,7 @@ GRAPPLE = (  # preference tiers: finish what a pin started, rescue, then set up 
     {"pull_off", "shake_awake"},
     {"pin"},
     {"tackle", "trip", "close_in"},
-    {"break_free", "get_up", "catch_breath", "wait"},  # nobody is out to kill anybody
+    {"break_free", "get_up", "scramble_up", "catch_breath", "wait"},  # nobody is out to kill anybody
 )
 
 
@@ -242,6 +242,7 @@ def test_grapple_heavy_brawls_reach_the_submission_rules(make_char):
         "released",
         "submission_locked",
         "used choke",
+        "used scramble_up",
     ):
         assert seen[key], f"never saw '{key}': {dict(seen)}"
 

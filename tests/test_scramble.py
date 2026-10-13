@@ -1,0 +1,157 @@
+"""Getting up in a clinch: `get_up` only works when nobody is clinched with you; `scramble_up` (vs_clinchers)
+must win a full contest against every clinching opponent who can act. One of them winning keeps you down,
+which is what gives `pin` its window.
+
+Synthetic fighters (every stat 5). Scramble attack: d10 + AGI|STR 5 - 1 (prone); each clincher's defense:
+d10 + STR|TEC 5. Draw order: for each clincher in scene order, attack d10 then defense d10.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+
+import pytest
+from textual.widgets import OptionList
+
+import resolve as R
+from conftest import ScriptedRNG, common
+
+BEATS = (7, 5)  # 7 + 5 - 1 = 11 vs 10
+HELD = (6, 5)  # 6 + 5 - 1 = 10 vs 10: ties go to the defender
+
+
+@pytest.fixture(autouse=True)
+def _own_pool(tmp_path, monkeypatch):
+    monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
+    monkeypatch.setattr(R, "POOL", [])
+
+
+@pytest.fixture
+def floored(make_char):
+    """B is on the ground in a clinch with A and C; D stands apart."""
+    a, b, c, d = (make_char(n) for n in "ABCD")
+    R.set_range(a, b, "clinch")
+    R.set_range(c, b, "clinch")
+    R.st(b)["conditions"]["prone"] = None
+    return a, b, c, d
+
+
+def wn(aid, c, scene):
+    return R.why_not(common(aid), c, None, set(), None, scene)
+
+
+class TestLegality:
+    def test_get_up_needs_nobody_in_the_clinch(self, floored):
+        a, b, c, d = floored
+        assert wn("get_up", b, floored) == "actor is in a clinch"
+        assert wn("scramble_up", b, floored) is None
+        R.set_range(a, b, "striking")
+        R.set_range(c, b, "apart")
+        assert wn("get_up", b, floored) is None
+        assert wn("scramble_up", b, floored) == "actor is not in a clinch"
+
+    def test_scramble_needs_to_be_down_and_not_pinned(self, floored):
+        a, b, c, d = floored
+        R.set_range(a, d, "clinch")
+        assert wn("scramble_up", d, floored) == "actor is not prone"
+        R.st(b).update(pinned_by="A")
+        R.st(b)["conditions"]["pinned"] = None
+        assert wn("scramble_up", b, floored) == "actor is pinned"
+
+
+class TestContest:
+    def test_beating_everyone_gets_you_up(self, floored):
+        a, b, c, d = floored
+        rng = ScriptedRNG(*BEATS, *BEATS)
+        ev = R.resolve(b, common("scramble_up"), None, None, rng, floored)
+        assert rng.exhausted() and ev["result"] == "hit"
+        assert [k["vs"] for k in ev["contests"]] == ["A", "C"]
+        assert all(k["margin"] == 1 for k in ev["contests"])
+        assert "prone" not in R.st(b)["conditions"]
+        assert R.get_range(a, b) == R.get_range(c, b) == "clinch"  # up, but still wrapped up
+        assert R.st(b)["stamina"] == 8  # full 10 (the +1 at turn start is capped), minus the cost of 2
+
+    def test_one_holder_is_enough_to_keep_you_down(self, floored):
+        a, b, c, d = floored
+        rng = ScriptedRNG(*BEATS, *HELD)
+        ev = R.resolve(b, common("scramble_up"), None, None, rng, floored)
+        assert rng.exhausted() and ev["result"] == "miss" and ev["kept_down_by"] == ["C"]
+        assert "prone" in R.st(b)["conditions"]
+        assert "B is kept down by C" in ev["flags"] and "it fails" in ev["beat"]
+
+    def test_everyone_is_rolled_against(self, floored):
+        a, b, c, d = floored
+        ev = R.resolve(b, common("scramble_up"), None, None, ScriptedRNG(*HELD, *HELD), floored)
+        assert ev["kept_down_by"] == ["A", "C"]
+
+    def test_holders_who_cant_act_dont_count(self, floored):
+        a, b, c, d = floored
+        R.st(c)["conditions"]["unconscious"] = 2
+        rng = ScriptedRNG(*BEATS)  # only A rolls
+        ev = R.resolve(b, common("scramble_up"), None, None, rng, floored)
+        assert rng.exhausted() and [k["vs"] for k in ev["contests"]] == ["A"]
+        R.st(b)["conditions"]["prone"] = None
+        R.st(a)["hp"] = 0
+        R.st(a)["conditions"]["down"] = None
+        rng = ScriptedRNG()  # nobody left to hold them: up for free
+        ev = R.resolve(b, common("scramble_up"), None, None, rng, floored)
+        assert ev["result"] == "hit" and ev["contests"] == [] and "prone" not in R.st(b)["conditions"]
+
+    def test_conditions_count(self, floored):
+        a, b, c, d = floored
+        R.set_range(c, b, "apart")
+        R.st(a)["conditions"]["off_balance"] = 1  # -2 defense
+        ev = R.resolve(b, common("scramble_up"), None, None, ScriptedRNG(*HELD), floored)
+        assert ev["contests"][0]["defense_roll"] == 8 and ev["result"] == "hit"
+
+    def test_the_pin_window(self, floored):
+        """Kept down in the clinch: the holder pins on their turn."""
+        a, b, c, d = floored
+        R.set_range(c, b, "apart")
+        R.resolve(b, common("scramble_up"), None, None, ScriptedRNG(*HELD), floored)
+        ev = R.resolve(a, common("pin"), b, None, ScriptedRNG(6, 5), floored)
+        assert "pinned" in ev["target_conditions"] and R.st(b)["pinned_by"] == "A"
+
+
+class TestCLI:
+    def test_needs_every_clinchers_sheet(self, capsys, floored):
+        a, b, c, d = floored
+        for x in floored:
+            R.save(x)
+        assert R.main(["act", b["_path"], "scramble_up", "--with", a["_path"]]) == 1
+        out = json.loads(capsys.readouterr().out)
+        assert out["error"] == "more sheets needed" and "C" in out["reason"]
+        assert R.main(["act", b["_path"], "scramble_up", "--with", a["_path"], "--with", c["_path"], "--seed", "1"]) == 0
+        ev = json.loads(capsys.readouterr().out)
+        assert [k["vs"] for k in ev["contests"]] == ["A", "C"]
+
+
+class TestTUI:
+    def test_contests_are_logged(self, make_char):
+        a, b = make_char("A", initiative=0), make_char("B", initiative=9)
+        R.set_range(a, b, "clinch")
+        R.st(b)["conditions"]["prone"] = None
+        for x in (a, b):
+            R.save(x)
+
+        from test_fight import RecordingApp
+
+        app = RecordingApp([a, b], "", None)
+        app.rng = ScriptedRNG(1, 1)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await pilot.pause()
+                assert app.actor["name"] == "B"
+                ol = app.query_one("#actions", OptionList)
+                ol.highlighted = ol.get_option_index("scramble_up")
+                await pilot.pause()
+                assert "Contest against every clinching opponent" in str(app.query_one("#detail").render())
+                app.rng = ScriptedRNG(*HELD)
+                app.action_act()
+                await pilot.pause()
+                assert "   vs A: attack 10 vs defense 10 (margin 0) -> keeps them down" in app.logged
+                assert not any(line.startswith("   attack None") for line in app.logged)
+
+        asyncio.run(go())

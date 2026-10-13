@@ -696,6 +696,8 @@ def why_not_free(
         return "actor's hands are full"
     if req.get("not_clinched") and clinched(actor):
         return "actor is in a clinch"
+    if req.get("clinched") and not clinched(actor):
+        return "actor is not in a clinch"
     if req.get("not_in_reach"):
         near = sorted(n for n, r in s["range"].items() if r != "apart")
         if near:
@@ -1158,6 +1160,42 @@ def submit(actor: dict, target: dict, a: dict, rng, flags: list, ev: dict):
             want_to_yield(target, flags)
 
 
+def clinchers(c: dict, others) -> list:
+    """Everyone in `others` clinched with `c` who can still act (down or unconscious holders don't keep anyone
+    down; the dead have let go already)."""
+    return [
+        o
+        for o in others
+        if o is not c and not dead(o) and can_act(o) and get_range(c, o) == "clinch"
+    ]
+
+
+def contest_clinchers(actor: dict, a: dict, others, rng, flags: list, ev: dict) -> bool:
+    """A `vs_clinchers` self action (scramble up): one full contest against every clinching opponent who can
+    act, in scene order (attack d10 then defense d10 for each). It works only if it beats all of them: a single
+    one keeps the actor down. Results in ev["contests"]."""
+    held = []
+    ev["contests"] = []
+    for o in clinchers(actor, others):
+        atk = (
+            rng.randint(1, 10)
+            + stat(actor, a["attack"])
+            + a.get("to_hit", 0)
+            + mods(actor)[0]
+        )
+        dfn = rng.randint(1, 10) + stat(o, a["defense"]) + mods(o)[1]
+        ev["contests"].append(
+            {"vs": o["name"], "attack_roll": atk, "defense_roll": dfn, "margin": atk - dfn}
+        )
+        if atk <= dfn:
+            held.append(o["name"])
+    ev["result"] = "miss" if held else "hit"
+    if held:
+        ev["kept_down_by"] = held
+        flags.append(f"{actor['name']} is kept down by {', '.join(held)}")
+    return not held
+
+
 def escape_penalty(actor: dict, a: dict) -> int:
     """Attack penalty for an action that frees the actor from a pin while they are locked in a submission."""
     hold = st(actor).get("submission_hold")
@@ -1208,6 +1246,13 @@ def resolve(
     }
 
     if a.get("target", "opponent") == "self":
+        if a.get("vs_clinchers") and not contest_clinchers(
+            actor, a, others, rng, flags, ev
+        ):  # somebody kept them down: nothing else happens (the cost is paid)
+            end_turn(actor, flags, ev["actor_conditions"], rng, ev)
+            ev["actor_state"] = band(actor)
+            ev["beat"] = beat(ev)
+            return ev
         for c in a.get("self_conditions", []):
             apply(actor, c, flags)
             ev["actor_conditions"].append(c)
@@ -1484,6 +1529,20 @@ def cmd_act(args):
     a = find_action(actor, args.action)
     env = set(filter(None, (args.env or "").split(",")))
     obj = parse_object_arg(args.object)
+    if a.get("vs_clinchers"):
+        loaded = {c["name"] for c in scene}
+        missing = sorted(
+            n for n, r in st(actor)["range"].items() if r == "clinch" and n not in loaded
+        )
+        if missing:
+            out(
+                {
+                    "error": "more sheets needed",
+                    "reason": f"{actor['name']} is in a clinch with {', '.join(missing)}: pass the sheet(s) with --with",
+                    "action": a["id"],
+                }
+            )
+            return 1
     if target and (
         a.get("interrupt") is not None
         or a.get("requires", {}).get("target_pins_someone")

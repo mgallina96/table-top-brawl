@@ -888,7 +888,12 @@ class FightApp(App):
             out.append("Target: self\n")
         else:
             out.append("Range: " + " / ".join(a.get("range", R.RANGES)) + "\n")
-        if a.get("auto"):
+        if a.get("vs_clinchers"):
+            out.append(
+                f"Contest against every clinching opponent: {a['attack']} {R.stat(actor, a['attack'])} "
+                f"{R.mods(actor)[0]:+d} conditions vs their {a['defense']}; one win of theirs keeps you down\n"
+            )
+        elif a.get("auto"):
             out.append("Always succeeds\n")
         elif a.get("attack"):
             am = R.mods(actor)[0]
@@ -1213,7 +1218,12 @@ class FightApp(App):
             R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
         self.log_line(f"[{tag}] {ev['beat']}", "yellow" if dry else "bold cyan")
-        if ev["result"] != "auto":
+        for k in ev.get("contests", []):
+            self.log_line(
+                f"   vs {k['vs']}: attack {k['attack_roll']} vs defense {k['defense_roll']} "
+                f"(margin {k['margin']}) -> {'beaten' if k['margin'] > 0 else 'keeps them down'}"
+            )
+        if ev["result"] != "auto" and "contests" not in ev:
             self.log_line(
                 f"   attack {ev['attack_roll']} vs defense {ev['defense_roll']} (margin {ev['margin']}), "
                 f"damage {ev['damage']}"

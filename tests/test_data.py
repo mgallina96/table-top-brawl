@@ -61,6 +61,7 @@ KNOWN_FIELDS = {
     "interrupt",
     "compel",
     "flee",
+    "vs_clinchers",
 }
 KNOWN_REQUIRES = {
     "min_stat",
@@ -79,6 +80,7 @@ KNOWN_REQUIRES = {
     "not_in_reach",
     "self_type",
     "target_type",
+    "clinched",
 }
 KNOWN_SUBMISSION = {
     "lock_at",
@@ -169,6 +171,9 @@ def check_action(a: dict):
     assert isinstance(a.get("cost", 0), int) and a.get("cost", 0) >= 0
     check_submission(a)
     check_compel(a)
+    if a.get("vs_clinchers"):
+        assert a["target"] == "self" and a.get("attack") and a.get("defense"), a["id"]
+        assert a.get("requires", {}).get("clinched"), f"{a['id']}: vs_clinchers needs requires.clinched"
     if a.get("flee"):
         assert a["target"] == "opponent" and a.get("range") == ["apart"], a["id"]
         assert a.get("requires", {}).get("not_in_reach"), f"{a['id']}: flee needs not_in_reach"

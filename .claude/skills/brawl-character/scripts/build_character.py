@@ -112,6 +112,7 @@ ACTION_KEYS = {
     "interrupt",
     "compel",
     "flee",
+    "vs_clinchers",
     "remove_target_conditions",
     "picks_up",
     "held_damage",
@@ -134,6 +135,7 @@ REQ_KEYS = {
     "not_in_reach",
     "self_type",
     "target_type",
+    "clinched",
 }
 CREATURE_TYPES = ("humanoid", "beast")
 DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
@@ -270,6 +272,10 @@ def check_action(a: dict, errors: list, warnings: list):
         warnings.append(f"{p}: submission without requiring a pin is very strong")
     check_submission(a, p, tgt, errors)
     check_compel(a, p, tgt, errors, warnings)
+    if a.get("vs_clinchers") and (
+        tgt != "self" or not a.get("attack") or not a.get("defense") or not req.get("clinched")
+    ):
+        errors.append(f"{p}: vs_clinchers is a self action with attack, defense and requires.clinched")
     if a.get("flee") and (
         tgt != "opponent" or a.get("range") != ["apart"] or not req.get("not_in_reach")
     ):
