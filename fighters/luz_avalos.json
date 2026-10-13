@@ -140,15 +140,23 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 32,
+    "hp": -40,
     "max_hp": 32,
-    "stamina": 17,
+    "stamina": 0,
     "max_stamina": 17,
-    "conditions": {},
+    "conditions": {
+      "prone": null,
+      "dazed": 2,
+      "down": null
+    },
     "holding": null,
-    "range": {},
+    "range": {
+      "Cyclops": "apart"
+    },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false
+    "low_hp_checked": true,
+    "submission_by": null,
+    "submission_hold": null
   }
 }

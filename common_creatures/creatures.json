@@ -509,68 +509,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": "ghoul",
-      "name": "Ghoul",
-      "creature_type": "humanoid",
-      "description": "a humanoid corpse, its skin mottled and its eyes sunken",
-      "stats": {
-        "STR": 5,
-        "AGI": 9,
-        "END": 5,
-        "TEC": 3,
-        "WIT": 3,
-        "NRV": 7
-      },
-      "actions": [
-        {
-          "id": "dirty_claw",
-          "name": "dirty claw",
-          "description": "a quick slash with its filthy claws, leaving a nasty wound",
-          "category": "strike",
-          "target": "opponent",
-          "range": [
-            "striking",
-            "clinch"
-          ],
-          "cost": 1,
-          "attack": "AGI",
-          "defense": "AGI",
-          "damage": "1d6",
-          "damage_stat": "STR",
-          "on_hit": [
-            {
-              "cond": "bleeding"
-            }
-          ],
-          "on_crit": [
-            "bleeding"
-          ]
-        },
-        {
-          "id": "savage_maul",
-          "name": "savage maul",
-          "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
-          "category": "strike",
-          "target": "opponent",
-          "range": [
-            "clinch"
-          ],
-          "cost": 8,
-          "attack": "AGI",
-          "defense": "AGI",
-          "damage": "3d8",
-          "damage_stat": "STR",
-          "on_hit": [
-            "bleeding",
-            "bleeding"
-          ],
-          "on_crit": [
-            "bleeding"
-          ]
-        }
-      ]
     }
   ]
 }

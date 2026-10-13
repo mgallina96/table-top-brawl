@@ -1,0 +1,113 @@
+{
+    "creatures": [
+        {
+            "id": "ghoul",
+            "name": "Ghoul",
+            "creature_type": "humanoid",
+            "description": "a humanoid corpse, its skin mottled and its eyes sunken",
+            "stats": {
+                "STR": 5,
+                "AGI": 9,
+                "END": 5,
+                "TEC": 3,
+                "WIT": 3,
+                "NRV": 7
+            },
+            "actions": [
+                {
+                    "id": "dirty_claw",
+                    "name": "dirty claw",
+                    "description": "a quick slash with its filthy claws, leaving a nasty wound",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 1,
+                    "attack": "AGI",
+                    "defense": "AGI",
+                    "damage": "1d6",
+                    "damage_stat": "STR",
+                    "on_hit": [
+                        {
+                            "cond": "bleeding"
+                        }
+                    ],
+                    "on_crit": [
+                        "bleeding"
+                    ]
+                },
+                {
+                    "id": "savage_maul",
+                    "name": "savage maul",
+                    "description": "three vicious strikes with its claws, leaving the opponent a bloody mess",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "clinch"
+                    ],
+                    "cost": 8,
+                    "attack": "AGI",
+                    "defense": "AGI",
+                    "damage": "3d8",
+                    "damage_stat": "STR",
+                    "on_hit": [
+                        "bleeding",
+                        "bleeding"
+                    ],
+                    "on_crit": [
+                        "bleeding"
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "cyclops",
+            "name": "Cyclops",
+            "creature_type": "humanoid",
+            "description": "a towering one-eyed humanoid, its skin tough and its single eye glaring",
+            "stats": {
+                "STR": 12,
+                "AGI": 4,
+                "END": 10,
+                "TEC": 2,
+                "WIT": 2,
+                "NRV": 7
+            },
+            "hp": 50,
+            "actions": [
+                {
+                    "id": "trample",
+                    "name": "trample",
+                    "description": "claws the victim and pulls it down to the ground",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "clinch",
+                        "striking"
+                    ],
+                    "cost": 8,
+                    "attack": "STR",
+                    "defense": "AGI",
+                    "damage": "2d12",
+                    "on_hit": [
+                        {
+                            "cond": "prone",
+                            "min_margin": 2
+                        },
+                        {
+                            "cond": "dazed"
+                        }
+                    ],
+                    "on_crit": [
+                        {
+                            "cond": "down",
+                            "turns": 2
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}
