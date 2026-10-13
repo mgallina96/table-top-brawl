@@ -688,7 +688,10 @@ def apply_all(c: dict, entries: list, flags: list) -> list[str]:
 
 
 def check_action_conditions(a: dict) -> str | None:
-    """Why the condition entries of action `a` are malformed (unknown condition, bad keys), or None."""
+    """Why the condition entries of action `a` are malformed (unknown condition, bad keys), or None. Also checks
+    `narration` (the summary's words for the move, in place of `description`)."""
+    if "narration" in a and not (isinstance(a["narration"], str) and a["narration"].strip()):
+        return "narration must be a non-empty string"
     lists = [(k, a.get(k, [])) for k in COND_LISTS]
     if isinstance(a.get("submission"), dict):
         lists.append(("submission.hold.conditions", (a["submission"].get("hold") or {}).get("conditions", [])))
@@ -1358,6 +1361,7 @@ def resolve(
         "action": a["id"],
         "action_name": a["name"],
         "description": a.get("description"),
+        "narration": a.get("narration"),  # the summary's words for the move, when they differ from description
         "source": a.get("source"),
         "category": a["category"],
         "target": target["name"] if target else None,
@@ -1623,7 +1627,7 @@ def summary(e: dict) -> str:
     else:
         what = (
             e["action_name"]
-            + (f" ({e['description']})" if e.get("description") else "")  # the name alone may not say what it is
+            + (f" ({desc})" if (desc := e.get("narration") or e.get("description")) else "")  # the name alone may not say what it is
             + (f" with the {e['object']}" if e.get("object") else "")
         )
         prep = {"movement": "facing", "recovery": "on"}.get(e.get("category"), "against")

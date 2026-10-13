@@ -60,6 +60,23 @@ class TestWording:
         act = action(name="the Glasgow kiss", description="a headbutt to the face", damage="1d4")
         assert run(a, act, b, ScriptedRNG(*HIT, 3)) == "A: the Glasgow kiss (a headbutt to the face) against B: a solid hit."
 
+    def test_narration_replaces_the_description(self, pair):
+        a, b = pair
+        act = action(
+            name="the Glasgow kiss",
+            description="headbutt: STR vs END, dazes on a good hit",  # the game's text
+            narration="a headbutt to the face",
+            damage="1d4",
+        )
+        assert run(a, act, b, ScriptedRNG(*HIT, 3)) == "A: the Glasgow kiss (a headbutt to the face) against B: a solid hit."
+        act = action(name="the Glasgow kiss", narration="a headbutt to the face", damage="1d4")  # no description
+        assert run(a, act, b, ScriptedRNG(*HIT, 3)).startswith("A: the Glasgow kiss (a headbutt to the face) against")
+
+    @pytest.mark.parametrize("bad", ["", "   ", 3, None])
+    def test_narration_must_be_text(self, bad):
+        assert R.check_action_conditions(action(narration=bad)) == "narration must be a non-empty string"
+        assert R.check_action_conditions(action(narration="a jab")) is None
+
     def test_no_numbers_and_the_target_state(self, pair):
         a, b = pair
         R.st(b)["hp"] = 7  # 7 - 4 = 3 of 20 left; the nerve check (9) passes

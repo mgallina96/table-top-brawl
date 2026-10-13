@@ -24,6 +24,7 @@ KNOWN_FIELDS = {
     "id",
     "name",
     "description",
+    "narration",
     "category",
     "target",
     "range",

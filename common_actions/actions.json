@@ -710,7 +710,8 @@
         },
         "yield_check": true
       },
-      "description": "wraps arms around the opponent and squeezes; holding on long enough causes damage and fatigue, and can even make them pass out"
+      "description": "wraps arms around the opponent and squeezes; holding on long enough causes damage and fatigue, and can even make them pass out",
+      "narration": "wraps arms around the back and squeezes"
     },
     {
       "id": "shove",

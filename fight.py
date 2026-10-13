@@ -927,6 +927,8 @@ class FightApp(App):
         )
         if a.get("description"):
             out.append(a["description"] + "\n", "italic")
+        if a.get("narration"):  # what the summary says instead of the description
+            out.append(f"narrated as: {a['narration']}\n", "dim italic")
         out.append("\n")
         reason = self.check(a, real=False)
         out.append(

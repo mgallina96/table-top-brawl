@@ -16,7 +16,7 @@ from textual.widgets import Button, DataTable, Input, OptionList, Static
 
 import fight as F
 import resolve as R
-from conftest import ScriptedRNG
+from conftest import ScriptedRNG, action
 
 
 class RecordingApp(F.FightApp):
@@ -547,6 +547,17 @@ class TestControls:
 class TestDetail:
     def detail(self, app):
         return str(app.query_one("#detail", Static).content)
+
+    def test_description_and_narration(self, make_char):
+        sig = action(id="kiss", name="Glasgow kiss", description="headbutt, dazes", narration="a headbutt to the face")
+        chars = [make_char("A", initiative=9, actions=[sig]), make_char("B")]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "kiss")
+            d = self.detail(app)
+            assert "headbutt, dazes\nnarrated as: a headbutt to the face\n" in d
+
+        drive(chars, t, init=(1, 1))
 
     def test_strike_detail(self, make_char):
         chars = [make_char("A", initiative=9, stats={"STR": 8}), make_char("B")]

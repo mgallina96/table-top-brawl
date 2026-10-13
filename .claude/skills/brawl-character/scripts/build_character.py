@@ -96,6 +96,7 @@ ACTION_KEYS = {
     "id",
     "name",
     "description",
+    "narration",
     "category",
     "target",
     "range",
@@ -175,6 +176,8 @@ def check_action(a: dict, errors: list, warnings: list):
     for k in ("id", "name", "category"):
         if not a.get(k):
             errors.append(f"{p}: missing '{k}'")
+    if "narration" in a and not (isinstance(a["narration"], str) and a["narration"].strip()):
+        errors.append(f"{p}: narration must be a non-empty string")
     if a.get("id") and not re.fullmatch(r"[a-z][a-z0-9_]*", a["id"]):
         errors.append(f"{p}: id must be snake_case")
     if a.get("category") not in CATEGORIES:
