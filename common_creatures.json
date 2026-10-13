@@ -410,10 +410,10 @@
       ]
     },
     {
-      "id": "rat",
-      "name": "Rat",
+      "id": "plague_rat",
+      "name": "Plague rat",
       "creature_type": "beast",
-      "description": "a rat",
+      "description": "a large rat, its fur matted and its teeth yellow, gnawing at the air",
       "stats": {
         "STR": 2,
         "AGI": 10,
@@ -422,7 +422,7 @@
         "WIT": 5,
         "NRV": 4
       },
-      "max_hp": 10,
+      "hp": 5,
       "actions": [
         {
           "id": "dirty_bite",
@@ -445,6 +445,44 @@
             }
           ],
           "on_crit": ["bleeding"]
+        }
+      ]
+    },
+    {
+      "id": "rat",
+      "name": "Rat",
+      "creature_type": "beast",
+      "description": "a small, dirty rat",
+      "stats": {
+        "STR": 2,
+        "AGI": 7,
+        "END": 2,
+        "TEC": 2,
+        "WIT": 5,
+        "NRV": 4
+      },
+      "hp": 5,
+      "actions": [
+        {
+          "id": "bite",
+          "name": "bite",
+          "description": "a quick snap at the hand or the ankle",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 1,
+          "attack": "AGI",
+          "defense": "AGI",
+          "damage": "1d4",
+          "damage_stat": "STR",
+          "on_hit": [
+            {
+              "cond": "bleeding"
+            }
+          ]
         }
       ]
     }
