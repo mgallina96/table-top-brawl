@@ -111,6 +111,7 @@ ACTION_KEYS = {
     "submission",
     "interrupt",
     "compel",
+    "flee",
     "remove_target_conditions",
     "picks_up",
     "held_damage",
@@ -130,6 +131,7 @@ REQ_KEYS = {
     "not_clinched",
     "target_holding",
     "target_pins_someone",
+    "not_in_reach",
 }
 DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
 MAX_OWN_ACTIONS = 5
@@ -259,6 +261,10 @@ def check_action(a: dict, errors: list, warnings: list):
         warnings.append(f"{p}: submission without requiring a pin is very strong")
     check_submission(a, p, tgt, errors)
     check_compel(a, p, tgt, errors, warnings)
+    if a.get("flee") and (
+        tgt != "opponent" or a.get("range") != ["apart"] or not req.get("not_in_reach")
+    ):
+        errors.append(f"{p}: flee is an opponent action with range [apart] and requires.not_in_reach")
     if a.get("interrupt") is not None:
         ir = a["interrupt"]
         if tgt != "opponent" or not isinstance(ir, dict):

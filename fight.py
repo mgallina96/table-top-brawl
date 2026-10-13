@@ -574,7 +574,8 @@ class FightApp(App):
             ):  # down, out cold, or compelled with no way to comply: skips the turn, timers still run
                 if standing(c):
                     comp = R.compulsion(c)
-                    why = f"compelled by {comp['by']} ({R.compel_what(comp)}) but can't comply,"
+                    src = f"compelled by {comp['by']}" if comp.get("by") else comp["name"]
+                    why = f"{src} ({R.compel_what(comp)}) but can't comply,"
                 else:
                     why = "unconscious" if R.st(c)["hp"] > 0 else "down"
                 ev = R.upkeep(c, self.rng)
@@ -638,11 +639,12 @@ class FightApp(App):
         self.over = True
         left = self.alive_chars()
         if len(left) == 1:
-            msg = f"Fight over: {left[0]['name']} is the last one alive."
+            msg = f"Fight over: {left[0]['name']} is the last one in the fight."
         elif left:
             msg = "Nobody is left standing (everyone alive is down). Fight stopped."
         else:
             msg = "Fight over: everybody is dead."
+        msg += " Press f to bring in a fighter and go on."
         self.log_line(msg, "bold green")
         self.notify(msg, timeout=10)
         self.query_one("#act", Button).disabled = True
@@ -1034,6 +1036,16 @@ class FightApp(App):
         c = self.by_name(name)
         if reason := self.leave_blocker(c):
             return reason
+        if self.remove_fighter(c):  # the actor left: the next fighter is up
+            self.begin_turn()
+        else:
+            self.refresh_roster()
+        return None
+
+    def remove_fighter(self, c: dict) -> bool:
+        """Take `c` out of the scene and the turn order (roster leave, or a successful flee), without any
+        check. True if it was the actor's turn (self.turn then already points at the next fighter)."""
+        name = c["name"]
         for o in self.chars:
             if o is not c:
                 R.set_range(c, o, "apart")  # keeps both sheets symmetric; nobody keeps a stale "striking" with them
@@ -1049,12 +1061,10 @@ class FightApp(App):
         self.log_line(f"- {name} leaves the fight", "bold magenta")
         if idx < self.turn:
             self.turn -= 1
-        elif idx == self.turn:  # the actor left: the next fighter is up
-            self.turn %= len(self.order)
-            self.begin_turn()
-            return None
-        self.refresh_roster()
-        return None
+        elif idx == self.turn:
+            self.turn %= max(1, len(self.order))
+            return True
+        return False
 
     def join(self, path: str, reset: bool) -> str | None:
         """Bring a character into the fight (reinforcements): rolls initiative and slots them into the order.
@@ -1166,6 +1176,9 @@ class FightApp(App):
             R.save(c)
         R.save_pool()
         self.cleanup()
+        if ev.get("fled"):  # got away: out of the fight, and begin_turn ends it if that was the last rival
+            self.remove_fighter(actor)
+            return self.begin_turn()
         self.refresh_status()
         if len(self.alive_chars()) <= 1:
             return self.finish()
@@ -1181,6 +1194,8 @@ class FightApp(App):
         ):
             if ev.get(key):
                 n = ev[key]
+                if n.get("yield"):
+                    label, ok = "steadying check (wants to yield)", "steadied"
                 self.log_line(
                     f"   {label}: {n['roll']} vs {n['needed']} -> {ok if n['passed'] else 'FAILED'}"
                 )

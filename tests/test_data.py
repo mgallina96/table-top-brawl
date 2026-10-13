@@ -60,6 +60,7 @@ KNOWN_FIELDS = {
     "remove_target_conditions",
     "interrupt",
     "compel",
+    "flee",
 }
 KNOWN_REQUIRES = {
     "min_stat",
@@ -75,6 +76,7 @@ KNOWN_REQUIRES = {
     "target_pinned_by_self",
     "target_holding",
     "target_pins_someone",
+    "not_in_reach",
 }
 KNOWN_SUBMISSION = {
     "lock_at",
@@ -160,6 +162,9 @@ def check_action(a: dict):
     assert isinstance(a.get("cost", 0), int) and a.get("cost", 0) >= 0
     check_submission(a)
     check_compel(a)
+    if a.get("flee"):
+        assert a["target"] == "opponent" and a.get("range") == ["apart"], a["id"]
+        assert a.get("requires", {}).get("not_in_reach"), f"{a['id']}: flee needs not_in_reach"
     if "interrupt" in a:
         assert a["target"] == "opponent", a["id"]
         assert set(a["interrupt"]) <= KNOWN_INTERRUPT, a["id"]

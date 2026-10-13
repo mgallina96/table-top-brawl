@@ -107,7 +107,7 @@ class TestObeying:
         R.resolve(a, compel_action(), b, None, ScriptedRNG(*HIT), trio)
         assert legal(b, "jab", a, trio) is None
         assert legal(b, "jab", c, trio) is None  # free target
-        assert legal(b, "guard", None, trio) == "compelled by A to use a strike action"
+        assert legal(b, "guard", None, trio) == "compelled by A: may only use a strike action"
         assert legal(b, "shove", c, trio).startswith("compelled by A")
 
     def test_action_ids_and_categories_combine(self, trio):
@@ -116,13 +116,13 @@ class TestObeying:
         R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
         assert legal(b, "guard", None, trio) is None
         assert legal(b, "shove", c, trio) is None
-        assert legal(b, "jab", c, trio) == "compelled by A to use guard or shove"
+        assert legal(b, "jab", c, trio) == "compelled by A: may only use guard or shove"
 
     def test_target_actor(self, trio):
         a, b, c = trio
         R.resolve(a, compel_action(target="actor"), b, None, ScriptedRNG(*HIT), trio)
         assert legal(b, "jab", a, trio) is None
-        assert legal(b, "jab", c, trio) == "compelled by A to use a strike action against A"
+        assert legal(b, "jab", c, trio) == "compelled by A: may only use a strike action against A"
 
     def test_target_choose(self, trio):
         a, b, c = trio
@@ -304,11 +304,13 @@ class TestCompelDuel:
     def test_gates(self, trio):
         a, b, c = trio
         duel = common("compel_duel")
+        need = duel["requires"]["min_stat"]["WIT"]
+        a["stats"]["WIT"] = need
         assert R.why_not(duel, a, b, set(), None, trio) == "wrong range (striking; needs apart)"
         R.set_range(a, b, "apart")
         assert R.why_not(duel, a, b, set(), None, trio) is None
-        a["stats"]["WIT"] = 4
-        assert R.why_not(duel, a, b, set(), None, trio) == "needs WIT 5 (has 4)"
+        a["stats"]["WIT"] = need - 1
+        assert R.why_not(duel, a, b, set(), None, trio) == f"needs WIT {need} (has {need - 1})"
 
     def test_they_must_come_to_the_caller(self, trio):
         a, b, c = trio
@@ -318,7 +320,7 @@ class TestCompelDuel:
         assert ev["compelled"] == {"what": "close_in", "target": "A", "turns": 1}
         assert legal(b, "close_in", a, trio) is None
         assert legal(b, "close_in", c, trio).endswith("against A")
-        assert legal(b, "guard", None, trio) == "compelled by A to use close_in against A"
+        assert legal(b, "guard", None, trio) == "compelled by A: may only use close_in against A"
         rng = ScriptedRNG()  # close_in is automatic; one turn, so no resist roll
         R.resolve(b, common("close_in"), a, None, rng, trio)
         assert rng.exhausted() and R.get_range(a, b) == "striking" and comp(b) is None

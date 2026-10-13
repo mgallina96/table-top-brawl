@@ -71,7 +71,8 @@ def check_invariants(chars: list[dict], ev: dict):
             assert s["submission_progress"] >= 1
         comp = R.compulsion(c)
         if "compelled" in s["conditions"]:  # the condition always carries its spec
-            assert comp and comp["by"] in by and (comp["category"] or comp["actions"])
+            assert comp and (comp["category"] or comp["actions"])
+            assert comp["by"] is None or isinstance(comp["by"], str)  # None: wants to yield
             assert comp["target"] is None or comp["target"] in by
         if s["holding"] is not None:
             assert (
@@ -165,6 +166,12 @@ def fight(
         a, t, obj, ct = rng.choice(pool)
         ev = R.resolve(actor, a, t, obj, rng, chars, ct)
         R.cleanup(chars)
+        if ev.get("fled"):  # gone: out of the scene and the turn order (the caller's list too)
+            assert all(R.get_range(actor, o) == "apart" for o in chars if o is not actor)
+            idx = order.index(actor)
+            order.pop(idx)
+            chars.remove(actor)
+            i = idx
         check_invariants(chars, ev)
         if seen is not None:
             seen.update(f.split(":")[1] for f in ev["flags"] if ":" in f)

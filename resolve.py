@@ -535,6 +535,10 @@ def why_not_free(
         return "actor's hands are full"
     if req.get("not_clinched") and clinched(actor):
         return "actor is in a clinch"
+    if req.get("not_in_reach"):
+        near = sorted(n for n, r in s["range"].items() if r != "apart")
+        if near:
+            return f"actor is within reach of {', '.join(near)}"
     if a.get("picks_up") and not obj:
         return "needs --object"
     if a.get("picks_up") and obj_unmet(actor, obj):
@@ -574,6 +578,13 @@ def why_not_free(
 # --------------------------------------------------------------------------- compulsion
 
 COMPEL_TARGETS = ("free", "actor", "choose")
+# a character who wants to yield is compelled (by nobody) to get away: out of the clinch, out of reach, gone
+YIELD_COMPEL = {
+    "actions": ["break_free", "back_off", "flee"],
+    "turns": 3,
+    "fallback": "free",
+    "resist": {"stat": "NRV", "dc": 9},
+}
 COMPEL_FALLBACKS = ("free", "skip")
 PLACEHOLDER_OBJ = {"name": "object", "tags": []}
 
@@ -666,9 +677,10 @@ def compelled_block(a, actor, target, env, others) -> str | None:
     if stuck and comp.get("fallback", "free") == "free":
         return None
     who = f" against {comp['target']}" if comp.get("target") else ""
+    src = f"compelled by {comp['by']}" if comp.get("by") else comp.get("name", "compelled")
     if stuck:
-        return f"compelled by {comp['by']} to use {compel_what(comp)}{who}, and can't: the turn is lost (upkeep)"
-    return f"compelled by {comp['by']} to use {compel_what(comp)}{who}"
+        return f"{src}: may only use {compel_what(comp)}{who}, and can't: the turn is lost (upkeep)"
+    return f"{src}: may only use {compel_what(comp)}{who}"
 
 
 def compel_stuck(c: dict, env: set, others) -> bool:
@@ -734,9 +746,41 @@ def compel(actor: dict, target: dict, a: dict, compel_target, flags: list, ev: d
     }
 
 
+def want_to_yield(c: dict, flags: list):
+    """Failed nerve: `<name>:wants_to_yield`, and a YIELD_COMPEL compulsion to break free, back off or flee
+    (replacing any other compulsion). Characters with willing_to_yield false never get here."""
+    flags.append(f"{c['name']}:wants_to_yield")
+    st(c)["compelled"] = {
+        "by": None,
+        "action": None,
+        "name": "wants to yield",
+        "category": [],
+        "actions": list(YIELD_COMPEL["actions"]),
+        "target": None,
+        "fallback": YIELD_COMPEL["fallback"],
+        "resist": dict(YIELD_COMPEL["resist"]),
+        "broken_by_damage": None,
+        "yield": True,  # calming down from it is `<name>:steadied`, not `shook_off`
+    }
+    st(c)["conditions"]["compelled"] = YIELD_COMPEL["turns"]
+
+
+def flee(actor: dict, others, flags: list, ev: dict):
+    """A flee action landed: the actor gets away. Everyone in the scene ends up apart from them, nobody stays
+    compelled to go after them, and their own compulsion is over. Callers take them out of the fight
+    (`<name>:fled`)."""
+    for o in others:
+        if o is not actor:
+            set_range(actor, o, "apart")
+            forget_target(o, actor["name"])
+    end_compulsion(actor)
+    ev["fled"] = True
+    flags.append(f"{actor['name']}:fled")
+
+
 def resist_compulsion(c: dict, flags: list, rng, ev: dict | None):
     """End of a compelled character's turn, after the timers ticked: d10 + resist.stat vs resist.dc, a success
-    ends the compulsion early (`<name>:shook_off`)."""
+    ends the compulsion early (`<name>:shook_off`, or `<name>:steadied` for wanting to yield)."""
     comp = compulsion(c)
     res = (comp or {}).get("resist")
     if not res or dead(c):
@@ -744,11 +788,13 @@ def resist_compulsion(c: dict, flags: list, rng, ev: dict | None):
     r = rng.randint(1, 10) + stat(c, res.get("stat", "NRV"))
     needed = res.get("dc", 8)
     check = {"roll": r, "needed": needed, "passed": r >= needed}
+    if comp.get("yield"):
+        check["yield"] = True  # steadying their nerve, not resisting someone
     if ev is not None:
         ev["resist_check"] = check
     if check["passed"]:
         end_compulsion(c)
-        flags.append(f"{c['name']}:shook_off")
+        flags.append(f"{c['name']}:{'steadied' if comp.get('yield') else 'shook_off'}")
 
 
 # --------------------------------------------------------------------------- resolution
@@ -792,10 +838,15 @@ def end_turn(c: dict, flags: list, fresh=(), rng=None, ev=None):
         else:
             s["conditions"]["unconscious"] = left - 1
     if s.get("compelled") and "compelled" not in s["conditions"]:
-        s.pop("compelled")  # ran out (or was removed)
-        flags.append(f"{c['name']} is no longer compelled")
+        gone = s.pop("compelled")  # ran out (or was removed)
+        if gone.get("yield"):  # the panic passed by itself: as much a story beat as a won resist roll
+            flags.append(f"{c['name']}:steadied")
+        else:
+            flags.append(f"{c['name']} is no longer compelled")
+    before = s.get("compelled")
     apply_hold_effects(c, flags, rng or random)
-    resist_compulsion(c, flags, rng or random, ev)
+    if s.get("compelled") is before:  # one gained just now (the hold broke their nerve) isn't resisted yet
+        resist_compulsion(c, flags, rng or random, ev)
 
 
 def apply_hold_effects(c: dict, flags: list, rng):
@@ -888,7 +939,7 @@ def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
         s["low_hp_checked"] = True
         res = {"roll": r, "needed": target_n, "passed": r >= target_n}
         if not res["passed"] and t.get("willing_to_yield", True):
-            flags.append(f"{t['name']}:wants_to_yield")
+            want_to_yield(t, flags)
         return res
     return None
 
@@ -941,7 +992,7 @@ def submit(actor: dict, target: dict, a: dict, rng, flags: list, ev: dict):
         )
         ev["yield_check"] = {"roll": r, "needed": 8, "passed": r >= 8}
         if r < 8 and target.get("willing_to_yield", True):
-            flags.append(f"{target['name']}:wants_to_yield")
+            want_to_yield(target, flags)
 
 
 def escape_penalty(actor: dict, a: dict) -> int:
@@ -1173,6 +1224,8 @@ def resolve(
         submit(actor, target, a, rng, flags, ev)
     if spec and not dead(target) and (margin is None or margin >= spec["min_margin"]):
         compel(actor, target, a, compel_target, flags, ev)
+    if a.get("flee"):
+        flee(actor, scene_of(target, others), flags, ev)
     end_turn(actor, flags, ev["actor_conditions"], rng, ev)
     ev["actor_state"], ev["target_state"] = band(actor), band(target)
     ev["beat"] = beat(ev)
@@ -1221,6 +1274,10 @@ def beat(e: dict) -> str:
                 + (f" against {cp['target']}" if cp.get("target") else "")
                 + f" ({cp['turns']} turn{'s' if cp['turns'] != 1 else ''})"
             )
+        elif f.endswith(":fled"):
+            parts.append(f"{f.split(':')[0]} gets away and leaves the fight")
+        elif f.endswith(":steadied"):
+            parts.append(f"{f.split(':')[0]} steadies themselves and stays in the fight")
         elif f.endswith(":shook_off"):
             parts.append(f"{f.split(':')[0]} shakes off the compulsion")
         elif f != "knockdown":

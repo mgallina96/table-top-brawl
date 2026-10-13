@@ -587,7 +587,7 @@ class TestFlow:
             app.action_act()
             await pilot.pause()
             assert app.over
-            assert app.logged[-1] == "Fight over: A is the last one alive."
+            assert app.logged[-1] == "Fight over: A is the last one in the fight. Press f to bring in a fighter and go on."
             assert (
                 app.query_one("#act", Button).disabled
                 and app.query_one("#dry", Button).disabled
@@ -623,7 +623,7 @@ class TestFlow:
             assert app.over
             assert (
                 app.logged[-1]
-                == "Nobody is left standing (everyone alive is down). Fight stopped."
+                == "Nobody is left standing (everyone alive is down). Fight stopped. Press f to bring in a fighter and go on."
             )
             assert on_disk(chars[0])["hp"] == 0
 
@@ -635,8 +635,8 @@ class TestFlow:
                 R.st(c)["hp"] = -20
             app.finish()
             await pilot.pause()
-            assert app.logged[-1] == "Fight over: everybody is dead."
-            assert app.notes[-1][0] == "Fight over: everybody is dead."
+            assert app.logged[-1] == "Fight over: everybody is dead. Press f to bring in a fighter and go on."
+            assert app.notes[-1][0] == "Fight over: everybody is dead. Press f to bring in a fighter and go on."
 
         drive(duo, t, init=(5, 5))
 
@@ -648,7 +648,7 @@ class TestFlow:
 
         async def t(app, pilot):
             assert app.over
-            assert app.logged[-1] == "Fight over: A is the last one alive."
+            assert app.logged[-1] == "Fight over: A is the last one in the fight. Press f to bring in a fighter and go on."
 
         drive(chars, t, init=(1, 1))
 

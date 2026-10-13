@@ -31,6 +31,23 @@
       ]
     },
     {
+      "id": "flee",
+      "name": "run for it",
+      "description": "turns and runs: out the door, over the fence, gone",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "apart"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "AGI",
+      "requires": {
+        "not_in_reach": true
+      },
+      "flee": true
+    },
+    {
       "id": "break_free",
       "name": "break free",
       "category": "grapple",
