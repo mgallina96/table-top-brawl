@@ -11,7 +11,7 @@ You create one JSON sheet per character. You don't run or narrate fights: the us
 
 1. **Read the profile** (any text; profiles from the `character-profile` skill work well). One sheet per character; handle several in one go if asked.
 2. **Decide tier, stats, style** with the rubric below, writing a reason for each stat.
-3. **Choose actions** (see "Actions"). Read `references/common_actions.json` and `references/action_schema.md` before writing any action.
+3. **Choose actions** (see "Actions"). Read every file in `references/common_actions/` (all `.json` files, subfolders included; each has an `actions` list) and `references/action_schema.md` before writing any action.
 4. **Write a draft** to `/home/claude/<slug>_draft.json` and build:
    ```bash
    python scripts/build_character.py /home/claude/<slug>_draft.json --out-dir /mnt/user-data/outputs
@@ -44,11 +44,11 @@ Base each value on evidence: job, sport, age, build, injuries, temperament, hist
 
 **willing_to_yield**: `false` only for characters who would never give up (pride, desperation, rage).
 
-**creature_type**: leave it out for people (`humanoid`). Set `"creature_type": "beast"` for an individual animal with a profile of its own (someone's dog); it then loses the common hand, object and speech moves, so give it its own (bite, pounce). Generic, repeatable creatures (a wolf, a pack of them) don't need a sheet: they are templates in resolve.py's `common_creatures.json`, spawned per fight.
+**creature_type**: leave it out for people (`humanoid`). Set `"creature_type": "beast"` for an individual animal with a profile of its own (someone's dog); it then loses the common hand, object and speech moves, so give it its own (bite, pounce). Generic, repeatable creatures (a wolf, a pack of them) don't need a sheet: they are templates in resolve.py's `common_creatures/` folder, spawned per fight.
 
 ## Actions
 
-Every character can always use the common pool in `references/common_actions.json` (punches, kicks, clinch work, takedowns, pins, shoves, dirty tricks, improvised objects, guarding, getting up...). resolve.py owns that pool and checks whether stats, status, range and scene allow each move. **Never copy common actions into the sheet.**
+Every character can always use the common pool in `references/common_actions/` (punches, kicks, clinch work, takedowns, pins, shoves, dirty tricks, improvised objects, guarding, getting up...). resolve.py owns that pool and checks whether stats, status, range and scene allow each move. **Never copy common actions into the sheet.**
 
 The sheet holds only the character's **peculiar actions**: 1–5 moves that only this person would do, drawn from their life, job, body or temperament (a nurse's pressure-point grip, a mechanic swinging the wrench he always carries, a chef flinging hot oil, a rugby player's low tackle). Read the common pool first so each peculiar action adds something the pool doesn't, rather than renaming a common move.
 
@@ -56,7 +56,7 @@ The sheet holds only the character's **peculiar actions**: 1–5 moves that only
 - Build them only from schema fields and the fixed condition list (`references/action_schema.md`), and balance them with its guide.
 - Use `requires.min_stat` when a move needs real ability (a judo throw needs TEC).
 - Healing and downed-target moves are allowed when they fit the person (a nurse's first aid, a medic's stabilize, a gloating bully's kick at a man on the ground): use `heal` and `requires.target_has: ["down"]`. Fighters who are down (HP ≤ 0) stay targetable until dead (HP below −max_hp/2). The common pool already has `help` (1d4), so a peculiar heal must add something (a better heal for more stamina, an extra effect, a stat gate such as `min_stat` TEC) rather than rename it.
-- If the character always carries something usable (a cane, keys, a lighter), set `starting_holding`: the name of an object in `references/common_objects.json` if one fits (`"baseball bat"`), otherwise `{"name": "...", "tags": [...]}`. For a weapon or heavy tool also give `requires` (stats to handle it), `damage` and `damage_stat` as described in the Objects section of `references/action_schema.md` (a nurse's scalpel is light and sharp, a smith's hammer needs STR).
+- If the character always carries something usable (a cane, keys, a lighter), set `starting_holding`: the name of an object in `references/common_objects/` (every `.json` file there, subfolders included) if one fits (`"baseball bat"`), otherwise `{"name": "...", "tags": [...]}`. For a weapon or heavy tool also give `requires` (stats to handle it), `damage` and `damage_stat` as described in the Objects section of `references/action_schema.md` (a nurse's scalpel is light and sharp, a smith's hammer needs STR).
 
 ## Draft format
 

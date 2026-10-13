@@ -2,7 +2,9 @@
 
 Standalone, stdlib only (Python 3.10+). Works on `<char_name>.json` sheets made by the `brawl-character` skill.
 
-Keep `common_actions.json` next to `resolve.py` (or pass `--common PATH` before the command). Every character can use that pool plus the peculiar actions in their own sheet; if a sheet action has a common id, the sheet's version wins for that character. Edit the pool to add or change moves for everyone, and copy it into the skill's `references/` so new sheets don't duplicate it.
+Keep the `common_actions/` folder next to `resolve.py` (or pass `--common PATH` before the command, a folder or a single file). Every character can use that pool plus the peculiar actions in their own sheet; if a sheet action has a common id, the sheet's version wins for that character. Edit the pool to add or change moves for everyone, and copy the folder into the skill's `references/` so new sheets don't duplicate it.
+
+`common_actions/`, `common_objects/` and `common_creatures/` are folders, organized however you like: every `.json` file in them or in their subfolders is loaded (names don't matter; hidden files and folders are skipped), in path order. Each file is an object with an `actions`, `objects` or `creatures` list respectively, plus optional notes in keys starting with `_` (like `_doc`). The same action id, object name or creature id in two places is an error that names both files.
 
 ```bash
 python resolve.py range marta_ferri.json dario.json striking      # set starting distance (default: apart)
@@ -18,7 +20,7 @@ python resolve.py reset marta_ferri.json dario.json                # back to sta
 
 Objects are `{"name", "tags", "requires": {"STR": 7, "TEC": 5}, "damage": "1d12", "damage_stat": "STR|TEC"}` (everything after `tags` optional). `requires` is a hard gate for picking the object up (all stats must be met). `damage` is its swung dice (thrown: one die step lower); without it, damage comes from the highest requirement (<=1 1d4, <=3 1d6, <=5 1d8, more 1d10), and without requirements from the `light`/`heavy` tags. `damage_stat` adds (stat-4)//2, `"STR|TEC"` meaning the better one. STR >= 5 or `heavy` objects daze on margin >= 3; `sharp` or `"bleeds": true` makes the target bleed (a bullet or arrow can bleed without being "sharp"; a sling doesn't). A `ranged` object (give it an explicit `damage`) is used with the common `shoot` action: TEC vs AGI, cost 1, any distance, ammo unlimited. `range_mod` (`{"striking": -2, "clinch": -5}`) is the weapon's to-hit modifier per distance: none for a pistol, a heavy clinch penalty for a bow.
 
-Common objects: `common_objects.json` (next to `resolve.py`, or `--common-objects PATH`) holds ready-made object definitions (stones, bottles, chairs, pipes, knives, katana, greatsword, pistol, bow...). `python resolve.py objects` lists them and `python resolve.py spawn "baseball bat" -n 2` puts instances on the ground (the pool below); in `fight.py` press `n`. Edit the file to add or tune objects for every scene.
+Common objects: `common_objects/` (next to `resolve.py`, or `--common-objects PATH`) holds ready-made object definitions (stones, bottles, chairs, pipes, knives, katana, greatsword, pistol, bow...). `python resolve.py objects` lists them and `python resolve.py spawn "baseball bat" -n 2` puts instances on the ground (the pool below); in `fight.py` press `n`. Edit or add files there to add or tune objects for every scene.
 
 Object pool: anything a character drops (knocked down, falls prone, disarmed, or throws) lands in a shared pool saved in `objects.json` next to `resolve.py` (override with `--pool PATH` before the command). Anyone can grab it later with a pick-up action and `--object NAME` (first match, case-insensitive; equal items like two "stone"s can coexist). Held objects are never in the pool; broken ones are gone; `reset` empties it. There is no distance tracking.
 

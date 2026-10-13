@@ -8,7 +8,7 @@ It never decides when a fight ends: it only reports flags (down, dead, back_up, 
 Commands
   act      ATTACKER.json ACTION_ID [DEFENDER.json] [--with OTHER.json ...] [--env wall,blinding] [--object NAME|JSON] [--seed N] [--dry-run] [--force]
   pool                                                     list objects lying on the ground (dropped, not held)
-  objects                                                  list the common objects (common_objects.json)
+  objects                                                  list the common objects (common_objects/)
   spawn    NAME [-n COUNT]                                 add instance(s) of a common object to the pool
   options  ATTACKER.json [DEFENDER.json] [--with OTHER.json ...] [--env ...]   list actions usable right now
   range    A.json B.json apart|striking|clinch             set distance between two characters
@@ -17,9 +17,11 @@ Commands
   reset    FILE.json [FILE.json ...]                       current_status <- starting_status; empties the object pool
   status   FILE.json [FILE.json ...]                       print current status
 
-Actions: every character can use the common pool in common_actions.json (next to this
-script, or --common PATH) plus the actions in their own sheet. Legality (stats, range,
-stamina, conditions, scene) is checked here.
+Actions: every character can use the common pool in common_actions/ (next to this script, or
+--common PATH) plus the actions in their own sheet. Legality (stats, range, stamina, conditions,
+scene) is checked here. common_actions/, common_objects/ and common_creatures/ are folders: every
+.json file in them or their subfolders is loaded, whatever its name, and holds an "actions",
+"objects" or "creatures" list.
 
 Object pool: whatever a character drops (knocked down, disarmed, thrown, falls prone) lands in
 a shared pool kept in objects.json (next to this script, or --pool PATH), available to anyone.
@@ -44,9 +46,9 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-COMMON_PATH = HERE / "common_actions.json"
-COMMON_OBJECTS_PATH = HERE / "common_objects.json"
-COMMON_CREATURES_PATH = HERE / "common_creatures.json"
+COMMON_PATH = HERE / "common_actions"  # folders of JSON files (any names, any subfolders), or a single file
+COMMON_OBJECTS_PATH = HERE / "common_objects"
+COMMON_CREATURES_PATH = HERE / "common_creatures"
 POOL_PATH = HERE / "objects.json"
 POOL: list[
     dict
@@ -152,20 +154,62 @@ def save(char: dict):
     char["_path"] = path
 
 
+def data_files(root) -> list[Path]:
+    """Every .json file under `root`, recursively, in path order (so the merged list is stable); hidden files
+    and folders are skipped. A file `root` is just itself."""
+    root = Path(root)
+    if root.is_file():
+        return [root]
+    if not root.is_dir():
+        raise SystemExit(f"{root}: no such folder")
+    return sorted(
+        (f for f in root.rglob("*.json") if f.is_file() and not any(p.startswith(".") for p in f.relative_to(root).parts)),
+        key=lambda f: f.relative_to(root).as_posix(),
+    )
+
+
+def load_entries(root, key: str, ident) -> list[tuple[Path, dict]]:
+    """The `key` lists of every file under `root` (data_files()), merged, each entry with the file it came from.
+    A file is an object with that list; other top-level keys must start with "_" (notes like "_doc"). Two entries
+    with the same `ident(entry)` (an id, a name; case doesn't matter) are an error, in the same file or in
+    different ones."""
+    out, seen = [], {}
+    for f in data_files(root):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            raise SystemExit(f"{f}: invalid JSON ({e})")
+        if not isinstance(data, dict) or not isinstance(data.get(key), list):
+            raise SystemExit(f"{f}: needs a {key!r} list")
+        if extra := sorted(k for k in data if k != key and not k.startswith("_")):
+            raise SystemExit(f"{f}: unknown top-level keys {extra} (only {key!r} and notes starting with '_')")
+        for entry in data[key]:
+            if not isinstance(entry, dict):
+                raise SystemExit(f"{f}: every entry in {key!r} must be an object")
+            k = ident(entry)
+            k = k.lower() if isinstance(k, str) else None  # a malformed id is the validator's to report
+            if k is not None and k in seen:
+                where = f if seen[k] == f else f"{seen[k]} and {f}"
+                raise SystemExit(f"duplicate {k!r} in {where}")
+            seen[k] = f
+            out.append((f, entry))
+    return out
+
+
 _COMMON_OBJECTS: list | None = None
 
 
 def common_objects() -> list:
-    """Templates of the objects a scene can add to the pool (common_objects.json)."""
+    """Templates of the objects a scene can add to the pool (every file under common_objects/)."""
     global _COMMON_OBJECTS
     if _COMMON_OBJECTS is None:
-        objs = json.loads(Path(COMMON_OBJECTS_PATH).read_text(encoding="utf-8"))[
-            "objects"
-        ]
-        for o in objs:
+        entries = load_entries(
+            COMMON_OBJECTS_PATH, "objects", lambda o: o.get("name")
+        )
+        for f, o in entries:
             if err := check_object(o):
-                raise SystemExit(f"{COMMON_OBJECTS_PATH}: {o.get('name')}: {err}")
-        _COMMON_OBJECTS = objs
+                raise SystemExit(f"{f}: {o.get('name')}: {err}")
+        _COMMON_OBJECTS = [o for _, o in entries]
     return _COMMON_OBJECTS
 
 
@@ -204,7 +248,7 @@ def creature_type(c: dict) -> str:
 
 
 def check_creature(t: dict) -> str | None:
-    """Why a creature template (common_creatures.json) is malformed, or None."""
+    """Why a creature template (from common_creatures/) is malformed, or None."""
     if set(t) - CREATURE_KEYS:
         return f"unknown fields {sorted(set(t) - CREATURE_KEYS)}"
     if not isinstance(t.get("id"), str) or not re.fullmatch(r"[a-z0-9_]+", t["id"]):
@@ -233,18 +277,14 @@ def check_creature(t: dict) -> str | None:
 
 
 def common_creatures() -> list:
-    """Templates of the generic creatures a fight can spawn (common_creatures.json)."""
+    """Templates of the generic creatures a fight can spawn (every file under common_creatures/)."""
     global _COMMON_CREATURES
     if _COMMON_CREATURES is None:
-        tpls = json.loads(Path(COMMON_CREATURES_PATH).read_text(encoding="utf-8"))[
-            "creatures"
-        ]
-        for t in tpls:
+        entries = load_entries(COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))
+        for f, t in entries:
             if err := check_creature(t):
-                raise SystemExit(f"{COMMON_CREATURES_PATH}: {t.get('id')}: {err}")
-        if len({t["id"] for t in tpls}) != len(tpls):
-            raise SystemExit(f"{COMMON_CREATURES_PATH}: duplicate creature ids")
-        _COMMON_CREATURES = tpls
+                raise SystemExit(f"{f}: {t.get('id')}: {err}")
+        _COMMON_CREATURES = [t for _, t in entries]
     return _COMMON_CREATURES
 
 
@@ -419,13 +459,15 @@ _COMMON: list | None = None
 
 
 def common_actions() -> list:
+    """The pool every character can use (every file under common_actions/)."""
     global _COMMON
     if _COMMON is None:
-        _COMMON = json.loads(Path(COMMON_PATH).read_text(encoding="utf-8"))["actions"]
-        for a in _COMMON:
+        entries = load_entries(COMMON_PATH, "actions", lambda a: a.get("id"))
+        for f, a in entries:
             if err := check_action_conditions(a):
-                raise SystemExit(f"{COMMON_PATH}: action {a.get('id')!r}: {err}")
+                raise SystemExit(f"{f}: action {a.get('id')!r}: {err}")
             a["source"] = "common"
+        _COMMON = [a for _, a in entries]
     return _COMMON
 
 
@@ -2072,7 +2114,7 @@ def main(argv=None) -> int:
     s.add_argument("files", nargs="+")
     s.set_defaults(fn=cmd_status)
     p.add_argument(
-        "--common", help="path to common_actions.json (default: next to this script)"
+        "--common", help="folder (or one file) of common actions (default: common_actions/ next to this script)"
     )
     p.add_argument(
         "--pool",
@@ -2080,11 +2122,11 @@ def main(argv=None) -> int:
     )
     p.add_argument(
         "--common-objects",
-        help="path to common_objects.json (default: next to this script)",
+        help="folder (or one file) of common objects (default: common_objects/ next to this script)",
     )
     p.add_argument(
         "--common-creatures",
-        help="path to common_creatures.json (default: next to this script)",
+        help="folder (or one file) of common creatures (default: common_creatures/ next to this script)",
     )
     args = p.parse_args(argv)
     if args.pool:

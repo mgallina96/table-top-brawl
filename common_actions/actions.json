@@ -1,5 +1,5 @@
 {
-  "_doc": "Common actions available to every character. resolve.py loads this file from its own folder (override with --common). Character sheets add only their own actions; a character action with the same id replaces the common one for that character.",
+  "_doc": "Common actions available to every character. resolve.py loads every .json file in common_actions/ and its subfolders, whatever their names, each with an \"actions\" list (override with --common). Character sheets add only their own actions; a character action with the same id replaces the common one for that character.",
   "actions": [
     {
       "id": "close_in",

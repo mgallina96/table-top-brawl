@@ -1,4 +1,5 @@
-"""Invariants on the shipped data: the common action pool, the skill's copy of it, and the fighter sheets.
+"""Invariants on the shipped data: the common action pool, the skill's copies of the common folders, and the
+fighter sheets.
 
 The sheets are only read here, never saved.
 """
@@ -16,14 +17,7 @@ import resolve as R
 
 ROOT = Path(R.__file__).resolve().parent
 SHEETS = sorted(glob.glob(str(ROOT / "fighters" / "*.json")))
-SKILL_COPY = (
-    ROOT
-    / ".claude"
-    / "skills"
-    / "brawl-character"
-    / "references"
-    / "common_actions.json"
-)
+SKILL_REFS = ROOT / ".claude" / "skills" / "brawl-character" / "references"
 
 # every action field resolve.py interprets, plus prose
 KNOWN_FIELDS = {
@@ -257,14 +251,20 @@ def test_common_ids_unique():
 
 
 @pytest.mark.parametrize(
-    "aid", [a["id"] for a in json.loads(R.COMMON_PATH.read_text())["actions"]]
+    "aid", [a["id"] for _, a in R.load_entries(R.COMMON_PATH, "actions", lambda a: a.get("id"))]
 )
 def test_common_action_schema(aid):
     check_action(next(a for a in R.common_actions() if a["id"] == aid))
 
 
-def test_skill_copy_in_sync():
-    assert json.loads(SKILL_COPY.read_text()) == json.loads(R.COMMON_PATH.read_text())
+def tree(root: Path) -> dict:
+    return {f.relative_to(root).as_posix(): json.loads(f.read_text()) for f in R.data_files(root)}
+
+
+@pytest.mark.parametrize("folder", ["common_actions", "common_objects"])
+def test_skill_copy_in_sync(folder):
+    """The skill's references/ mirror the engine's folders file for file, so the builder sees the same pool."""
+    assert tree(SKILL_REFS / folder) == tree(ROOT / folder)
 
 
 # --------------------------------------------------------------------------- creatures
@@ -277,7 +277,7 @@ def test_creature_ids_unique():
 
 @pytest.mark.parametrize(
     "cid",
-    [t["id"] for t in json.loads(R.COMMON_CREATURES_PATH.read_text())["creatures"]],
+    [t["id"] for _, t in R.load_entries(R.COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))],
 )
 def test_creature_template(cid, tmp_path):
     tpl = R.creature_template(cid)

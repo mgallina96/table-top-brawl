@@ -140,30 +140,15 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -27,
+    "hp": 32,
     "max_hp": 32,
-    "stamina": 2,
+    "stamina": 17,
     "max_stamina": 17,
-    "conditions": {
-      "bleeding": [
-        3,
-        3,
-        5,
-        5,
-        5
-      ],
-      "down": null,
-      "wounded": null
-    },
+    "conditions": {},
     "holding": null,
-    "range": {
-      "Ghoul": "apart"
-    },
+    "range": {},
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": true,
-    "submission_hold": null,
-    "submission_by": null,
-    "knockdowns": 1
+    "low_hp_checked": false
   }
 }

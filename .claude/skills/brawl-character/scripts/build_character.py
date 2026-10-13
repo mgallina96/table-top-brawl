@@ -23,8 +23,18 @@ import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-COMMON = HERE.parent / "references" / "common_actions.json"
-COMMON_OBJECTS = HERE.parent / "references" / "common_objects.json"
+COMMON = HERE.parent / "references" / "common_actions"  # copies of resolve.py's folders
+COMMON_OBJECTS = HERE.parent / "references" / "common_objects"
+
+
+def load_entries(root: Path, key: str) -> list:
+    """The `key` lists of every .json file under `root` and its subfolders (names don't matter), merged."""
+    files = sorted(
+        (f for f in root.rglob("*.json") if not any(p.startswith(".") for p in f.relative_to(root).parts)),
+        key=lambda f: f.relative_to(root).as_posix(),
+    )
+    return [e for f in files for e in json.loads(f.read_text(encoding="utf-8"))[key]]
+
 
 STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
 TIERS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}
@@ -436,7 +446,7 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         if not reasons.get(s):
             warnings.append(f"no reason given for {s}")
 
-    common = {a["id"]: a for a in json.loads(COMMON.read_text())["actions"]}
+    common = {a["id"]: a for a in load_entries(COMMON, "actions")}
     actions = [copy.deepcopy(a) for a in draft.get("actions", [])]
     ids = [a.get("id") for a in actions]
     for dup in {i for i in ids if ids.count(i) > 1}:
@@ -471,7 +481,7 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
     if isinstance(holding, str):  # a common object by name
         templates = {
             o["name"].lower(): o
-            for o in json.loads(COMMON_OBJECTS.read_text())["objects"]
+            for o in load_entries(COMMON_OBJECTS, "objects")
         }
         if holding.lower() in templates:
             holding = copy.deepcopy(templates[holding.lower()])

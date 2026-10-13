@@ -1364,10 +1364,10 @@ def main() -> int:
         action="append",
         default=[],
         metavar="ID",
-        help="spawn a common creature (common_creatures.json) into the fight; repeat for more (two wolves: "
+        help="spawn a common creature (from common_creatures/) into the fight; repeat for more (two wolves: "
         "--creature wolf --creature wolf)",
     )
-    p.add_argument("--common-creatures", help="path to common_creatures.json")
+    p.add_argument("--common-creatures", help="folder (or one file) of common creatures")
     p.add_argument(
         "--env", default="", help="comma-separated scene tags, e.g. wall,blinding"
     )
@@ -1377,7 +1377,7 @@ def main() -> int:
         action="store_true",
         help="reset every sheet to starting_status first",
     )
-    p.add_argument("--common", help="path to common_actions.json")
+    p.add_argument("--common", help="folder (or one file) of common actions")
     p.add_argument(
         "--logs",
         default=str(LOG_DIR),

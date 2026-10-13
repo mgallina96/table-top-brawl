@@ -1,5 +1,5 @@
 """Creature types and generic creatures: `creature_type` on sheets (humanoid by default), actions gated by
-`requires.self_type` / `target_type`, the common pool filtered by type, and common_creatures.json templates
+`requires.self_type` / `target_type`, the common pool filtered by type, and common_creatures/ templates
 spawned as separate, uniquely named instances (each its own sheet in the fight's folder), from the CLI, from
 fight.py --creature and from the roster."""
 

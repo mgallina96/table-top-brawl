@@ -11,6 +11,8 @@ import pytest
 import resolve as R
 
 REAL_COMMON = R.COMMON_PATH
+REAL_OBJECTS = R.COMMON_OBJECTS_PATH
+REAL_CREATURES = R.COMMON_CREATURES_PATH
 
 BASE_STATS = {"STR": 5, "AGI": 5, "END": 5, "TEC": 5, "WIT": 5, "NRV": 5}
 
@@ -74,9 +76,13 @@ class ScriptedRNG:
 
 @pytest.fixture(autouse=True)
 def _clean_globals(monkeypatch):
-    """main(['--common', ...]) and fight.main rebind COMMON_PATH; the pool is cached in _COMMON."""
+    """main(['--common', ...]) and fight.main rebind the COMMON_*PATH folders; what they load is cached."""
     monkeypatch.setattr(R, "COMMON_PATH", REAL_COMMON)
+    monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", REAL_OBJECTS)
+    monkeypatch.setattr(R, "COMMON_CREATURES_PATH", REAL_CREATURES)
     monkeypatch.setattr(R, "_COMMON", None)
+    monkeypatch.setattr(R, "_COMMON_OBJECTS", None)
+    monkeypatch.setattr(R, "_COMMON_CREATURES", None)
     yield
 
 
