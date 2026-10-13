@@ -44,6 +44,8 @@ Base each value on evidence: job, sport, age, build, injuries, temperament, hist
 
 **willing_to_yield**: `false` only for characters who would never give up (pride, desperation, rage).
 
+**creature_type**: leave it out for people (`humanoid`). Set `"creature_type": "beast"` for an individual animal with a profile of its own (someone's dog); it then loses the common hand, object and speech moves, so give it its own (bite, pounce). Generic, repeatable creatures (a wolf, a pack of them) don't need a sheet: they are templates in resolve.py's `common_creatures.json`, spawned per fight.
+
 ## Actions
 
 Every character can always use the common pool in `references/common_actions.json` (punches, kicks, clinch work, takedowns, pins, shoves, dirty tricks, improvised objects, guarding, getting up...). resolve.py owns that pool and checks whether stats, status, range and scene allow each move. **Never copy common actions into the sheet.**

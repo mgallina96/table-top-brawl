@@ -164,6 +164,9 @@ def fight(
                 pool = wanted
                 break
         a, t, obj, ct = rng.choice(pool)
+        req = a.get("requires", {})
+        assert R.creature_type(actor) in req.get("self_type", R.CREATURE_TYPES), (actor["name"], a["id"])
+        assert t is None or R.creature_type(t) in req.get("target_type", R.CREATURE_TYPES)
         ev = R.resolve(actor, a, t, obj, rng, chars, ct)
         R.cleanup(chars)
         if ev.get("fled"):  # gone: out of the scene and the turn order (the caller's list too)
@@ -310,4 +313,20 @@ def test_compel_heavy_brawls_reach_the_compulsion_rules(make_char):
         R.set_range(chars[0], chars[1], "striking")
         fight(chars, seed, prefer=COMPEL_FIRST, seen=seen)
     for key in ("compelled", "shook_off", "used goad", "used turn_them", "used freeze"):
+        assert seen[key], f"never saw '{key}': {dict(seen)}"
+
+
+def test_pack_brawls_with_spawned_creatures(make_char, tmp_path):
+    """Two people against three wolves and a guard dog: separate instances of the same template fighting at
+    once (names are identities: ranges, pins and compulsions must never mix them up)."""
+    seen: Counter = Counter()
+    for seed in range(20):
+        den = tmp_path / f"fight{seed}"
+        chars = [make_char(f"P{seed}"), make_char(f"Q{seed}", stats={"STR": 7})]
+        chars += R.spawn_creature("wolf", den, [c["name"] for c in chars], count=3)
+        chars += R.spawn_creature("guard_dog", den, [c["name"] for c in chars])
+        assert len({c["name"] for c in chars}) == len(chars)
+        R.set_range(chars[0], chars[2], "striking")
+        fight(chars, seed, seen=seen)
+    for key in ("used bite", "used lunge", "used maul", "used latch_on", "down"):
         assert seen[key], f"never saw '{key}': {dict(seen)}"

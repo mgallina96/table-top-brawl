@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Interactive turn loop (Textual) on top of resolve.py.
 
-    uv run python fight.py fighters/a.json fighters/b.json [--env wall,blinding] [--seed N] [--reset]
+    uv run python fight.py fighters/a.json fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N] [--reset]
 
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
 outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+c.
-The log is also written to logs/<date>_<time>.txt (--logs DIR, --no-log).
+The log is also written to logs/<date>_<time>.txt (--logs DIR, --no-log); spawned creatures (--creature, or the
+roster) get their own sheets in logs/<date>_<time>/.
 """
 
 from __future__ import annotations
@@ -164,7 +165,8 @@ class RosterScreen(ModalScreen):
     def compose(self) -> ComposeResult:
         with Vertical(id="rosterbox"):
             yield Static(
-                "Enter on a fighter: they leave. Enter on a sheet: they join and roll initiative. Esc closes"
+                "Enter on a fighter: they leave. Enter on a sheet: they join and roll initiative. "
+                "Enter on a creature: a new one is spawned and joins. Esc closes"
             )
             with Horizontal(id="rosterrow"):
                 yield OptionList(id="rosterlist")
@@ -237,6 +239,16 @@ class RosterScreen(ModalScreen):
                     id=f"j{i}",
                 )
             )
+        for t in R.common_creatures():
+            opts.append(
+                Option(
+                    Text(
+                        f"spawn: {t['name']}  ({R.creature_type(t)})",
+                        style="dim" if not self.app.creature_dir else "",
+                    ),
+                    id=f"s{t['id']}",
+                )
+            )
         ol.clear_options()
         ol.add_options(opts)
         ol.highlighted = min(keep, len(opts) - 1) if opts else None
@@ -249,6 +261,8 @@ class RosterScreen(ModalScreen):
         if ol.highlighted is None:
             return d.update("")
         oid = ol.get_option_at_index(ol.highlighted).id
+        if oid[0] == "s":
+            return d.update(self.creature_summary(R.creature_template(oid[1:])))
         if oid[0] == "l":
             c = self.app.by_name(oid[1:])
             why, ok, note = self.app.leave_blocker(c), "Can leave the fight", None
@@ -263,6 +277,8 @@ class RosterScreen(ModalScreen):
             note += "\nArrives apart from everyone and rolls initiative"
         out = Text()
         out.append(c["name"] + "\n", "bold")
+        if R.creature_type(c) != "humanoid":
+            out.append(f"Type: {R.creature_type(c)}\n")
         out.append("  ".join(f"{k} {v}" for k, v in c["stats"].items()) + "\n")
         out.append(f"Initiative bonus {R.initiative_of(c)}\n\n")
         b = R.band(c)
@@ -288,6 +304,24 @@ class RosterScreen(ModalScreen):
             out.append("\n" + note, "dim")
         d.update(out)
 
+    def creature_summary(self, tpl: dict) -> Text:
+        c = R.creature_sheet(tpl, tpl["name"])
+        out = Text()
+        out.append(f"{tpl['name']} ({R.creature_type(tpl)})\n", "bold")
+        if tpl.get("description"):
+            out.append(tpl["description"] + "\n", "italic")
+        out.append("  ".join(f"{k} {v}" for k, v in c["stats"].items()) + "\n")
+        out.append(f"Initiative bonus {R.initiative_of(c)}\n")
+        b = R.band(c)
+        out.append(f"HP {b['max_hp']}, stamina {b['max_stamina']}\n")
+        out.append("Own moves: " + (", ".join(a["name"] for a in tpl.get("actions", [])) or "-") + "\n")
+        out.append(f"{len(R.all_actions(c))} actions in all (common ones its type allows)\n\n")
+        if self.app.creature_dir:
+            out.append("Spawns a new one (its own sheet, a unique name) that joins apart from everyone", "green")
+        else:
+            out.append("No creature folder for this fight", "red")
+        return out
+
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
         if ev.option_list.id == "rosterlist":
             self.show_summary()
@@ -300,6 +334,9 @@ class RosterScreen(ModalScreen):
         kind, rest = ev.option.id[0], ev.option.id[1:]
         if kind == "l":
             self.finish(self.app.leave(rest), f"{rest} left the fight")
+        elif kind == "s":
+            err, name = self.app.spawn_creature(rest)
+            self.finish(err, f"{name} joined the fight")
         else:
             c, path = self._paths[int(rest)]
             name = c["name"]
@@ -352,9 +389,11 @@ class FightApp(App):
         env: str,
         seed: int | None,
         log_path: Path | None = None,
+        creature_dir: Path | None = None,
     ):
         super().__init__()
         self.chars = chars
+        self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
         self.log_path = log_path  # every log line is also appended here (opened on mount)
         self.log_file = None
         self.rng = random.Random(seed)
@@ -707,9 +746,12 @@ class FightApp(App):
                 if c is actor
                 else ""
             )
+            name_cell = Text(c["name"], style=style)
+            if R.creature_type(c) != "humanoid":
+                name_cell.append(f" [{R.creature_type(c)}]", style="dim")
             t.add_row(
                 mark,
-                Text(c["name"], style=style),
+                name_cell,
                 f"{b['hp']}/{b['max_hp']} {b['hp_band']}",
                 f"{b['stamina']}/{b['max_stamina']} {b['stamina_band']}",
                 cond or "-",
@@ -1066,6 +1108,15 @@ class FightApp(App):
             return True
         return False
 
+    def spawn_creature(self, cid: str) -> tuple[str | None, str | None]:
+        """Spawn a new instance of a common creature into the fight's folder and bring it in.
+        Returns (reason it was refused or None, the new creature's name)."""
+        if not self.creature_dir:
+            return "no creature folder for this fight", None
+        (c,) = R.spawn_creature(cid, self.creature_dir, [x["name"] for x in self.chars])
+        self.log_line(f"+ spawned {c['name']} ({R.creature_type(c)})", "bold magenta")
+        return self.join(c["_path"], reset=False), c["name"]
+
     def join(self, path: str, reset: bool) -> str | None:
         """Bring a character into the fight (reinforcements): rolls initiative and slots them into the order.
         Returns the reason it was refused, or None. Joining a finished fight restarts it."""
@@ -1214,7 +1265,18 @@ def main() -> int:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument("files", nargs="+", help="character sheets (at least 2)")
+    p.add_argument(
+        "files", nargs="*", help="character sheets (with the creatures, at least 2)"
+    )
+    p.add_argument(
+        "--creature",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="spawn a common creature (common_creatures.json) into the fight; repeat for more (two wolves: "
+        "--creature wolf --creature wolf)",
+    )
+    p.add_argument("--common-creatures", help="path to common_creatures.json")
     p.add_argument(
         "--env", default="", help="comma-separated scene tags, e.g. wall,blinding"
     )
@@ -1236,12 +1298,14 @@ def main() -> int:
         help="path to the dropped-objects file (default: objects.json next to resolve.py)",
     )
     args = p.parse_args()
-    if len(args.files) < 2:
+    if len(args.files) + len(args.creature) < 2:
         p.error("need at least two characters")
     if args.common:
         R.COMMON_PATH = R.Path(args.common)
     if args.pool:
         R.POOL_PATH = R.Path(args.pool)
+    if args.common_creatures:
+        R.COMMON_CREATURES_PATH = R.Path(args.common_creatures)
     R.load_pool()
     chars = [R.load(f) for f in args.files]
     if len({c["name"] for c in chars}) != len(chars):
@@ -1252,14 +1316,19 @@ def main() -> int:
             R.save(c)
         R.POOL.clear()
         R.save_pool()
+    stamp = f"{datetime.datetime.now():%Y-%m-%d_%H%M%S}"
+    creature_dir = Path(args.logs) / stamp  # the fight's folder, next to its log
+    for cid in args.creature:
+        R.creature_template(cid)  # unknown id: exits with the known ones
+        chars += R.spawn_creature(cid, creature_dir, [c["name"] for c in chars])
     if sum(not R.dead(c) for c in chars) < 2 or not any(standing(c) for c in chars):
         p.error(
             "the fight is already over: fewer than two characters alive, or nobody standing (use --reset)"
         )
     log_path = None
     if not args.no_log:
-        log_path = Path(args.logs) / f"{datetime.datetime.now():%Y-%m-%d_%H%M%S}.txt"
-    FightApp(chars, args.env, args.seed, log_path).run()
+        log_path = Path(args.logs) / f"{stamp}.txt"
+    FightApp(chars, args.env, args.seed, log_path, creature_dir).run()
     return 0
 
 

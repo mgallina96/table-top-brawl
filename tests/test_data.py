@@ -77,6 +77,8 @@ KNOWN_REQUIRES = {
     "target_holding",
     "target_pins_someone",
     "not_in_reach",
+    "self_type",
+    "target_type",
 }
 KNOWN_SUBMISSION = {
     "lock_at",
@@ -152,6 +154,11 @@ def check_action(a: dict):
         assert a["damage_stat"] in R.STATS
     for s in a.get("requires", {}).get("min_stat", {}):
         assert s in R.STATS
+    for key in ("self_type", "target_type"):
+        types = a.get("requires", {}).get(key)
+        if types is not None:
+            assert isinstance(types, list) and types, a["id"]
+            assert set(types) <= set(R.CREATURE_TYPES), f"{a['id']}: unknown {key} {types}"
     for key in ("damage", "heal"):
         if a.get(key):
             R.roll(a[key], random.Random(0))
@@ -248,6 +255,46 @@ def test_skill_copy_in_sync():
     assert json.loads(SKILL_COPY.read_text()) == json.loads(R.COMMON_PATH.read_text())
 
 
+# --------------------------------------------------------------------------- creatures
+
+
+def test_creature_ids_unique():
+    ids = [t["id"] for t in R.common_creatures()]
+    assert ids and len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize(
+    "cid",
+    [t["id"] for t in json.loads(R.COMMON_CREATURES_PATH.read_text())["creatures"]],
+)
+def test_creature_template(cid, tmp_path):
+    tpl = R.creature_template(cid)
+    assert R.check_creature(tpl) is None
+    common_ids = {a["id"] for a in R.common_actions()}
+    for a in tpl.get("actions", []):
+        check_action(dict(a, source="character"))
+        assert a.get("description"), f"{cid}.{a['id']}: description required"
+        assert a["id"] not in common_ids, f"{cid}.{a['id']} shadows a common action"
+    (c,) = R.spawn_creature(cid, tmp_path)
+    s = c["current_status"]
+    assert STATUS_KEYS <= set(s) and s == c["starting_status"]
+    assert c["creature"] == cid and R.creature_type(c) == R.creature_type(tpl)
+    for a in R.all_actions(c):  # nothing their type may not use, and every move resolves its legality
+        assert R.creature_type(c) in a.get("requires", {}).get("self_type", R.CREATURE_TYPES)
+
+
+def test_beasts_lose_the_hand_moves(tmp_path):
+    (wolf,) = R.spawn_creature("wolf", tmp_path)
+    ids = {a["id"] for a in R.all_actions(wolf)}
+    assert {"close_in", "back_off", "flee", "break_free", "pin", "bite"} <= ids
+    assert not {"jab", "choke", "pick_up", "shoot", "help", "taunt"} & ids
+
+
+def test_every_common_action_is_open_to_humanoids():
+    for a in R.common_actions():
+        assert "humanoid" in a.get("requires", {}).get("self_type", R.CREATURE_TYPES), a["id"]
+
+
 # --------------------------------------------------------------------------- fighter sheets
 
 
@@ -257,6 +304,7 @@ class TestSheets:
     def test_loads(self, path):
         c = R.load(path)
         assert set(c["stats"]) == set(R.STATS)
+        assert R.creature_type(c) in R.CREATURE_TYPES
         assert all(isinstance(v, int) for v in c["stats"].values())
         assert isinstance(R.initiative_of(c), int)
 

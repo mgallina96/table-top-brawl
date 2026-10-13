@@ -132,7 +132,10 @@ REQ_KEYS = {
     "target_holding",
     "target_pins_someone",
     "not_in_reach",
+    "self_type",
+    "target_type",
 }
+CREATURE_TYPES = ("humanoid", "beast")
 DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
 MAX_OWN_ACTIONS = 5
 
@@ -251,6 +254,12 @@ def check_action(a: dict, errors: list, warnings: list):
         warnings.append(
             f"{p}: env_tag '{req['env_tag']}' is custom; remember to pass it with --env"
         )
+    for k in ("self_type", "target_type"):
+        types = req.get(k)
+        if types is not None and (
+            not isinstance(types, list) or not types or set(types) - set(CREATURE_TYPES)
+        ):
+            errors.append(f"{p}: requires.{k} is a list of {CREATURE_TYPES}")
     if req.get("holding_tag") and req["holding_tag"] not in OBJECT_TAGS:
         errors.append(f"{p}: holding_tag must be one of {OBJECT_TAGS}")
     if a.get("held_after") not in (None, "break_if_breakable", "drop"):
@@ -490,6 +499,9 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
             errors.append("starting_holding.damage must look like 1d8")
         if holding.get("damage_stat") and not stat_ok(holding["damage_stat"]):
             errors.append("starting_holding.damage_stat must be a stat or 'A|B'")
+    kind = draft.get("creature_type", "humanoid")
+    if kind not in CREATURE_TYPES:
+        errors.append(f"creature_type must be one of {CREATURE_TYPES}")
     max_hp = 18 + 2 * stats["END"]
     max_st = 10 + stats["END"]
     status = {
@@ -512,6 +524,7 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         "tier": tier,
         "style": style,
         "willing_to_yield": bool(draft.get("willing_to_yield", True)),
+        **({"creature_type": kind} if kind != "humanoid" else {}),
         "stats": stats,
         "reasons": reasons,
         "initiative": initiative,

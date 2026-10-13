@@ -46,6 +46,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 COMMON_PATH = HERE / "common_actions.json"
 COMMON_OBJECTS_PATH = HERE / "common_objects.json"
+COMMON_CREATURES_PATH = HERE / "common_creatures.json"
 POOL_PATH = HERE / "objects.json"
 POOL: list[
     dict
@@ -53,6 +54,7 @@ POOL: list[
 STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
 STAT_MIN, STAT_MAX = 0, 20  # the generator stays within 1-10; above 10 is custom on purpose
 RANGES = ("apart", "striking", "clinch")
+CREATURE_TYPES = ("humanoid", "beast")  # a sheet without creature_type is humanoid
 
 # name: (attack_mod, defense_mod, default duration in owner's turns; None = until removed)
 CONDITIONS = {
@@ -128,6 +130,10 @@ def load(path: str) -> dict:
             raise SystemExit(
                 f"{path}: stat {k} must be an integer {STAT_MIN}-{STAT_MAX}, got {v!r}"
             )
+    if creature_type(data) not in CREATURE_TYPES:
+        raise SystemExit(
+            f"{path}: creature_type must be one of {', '.join(CREATURE_TYPES)}, got {data['creature_type']!r}"
+        )
     data["_path"] = path
     return data
 
@@ -168,6 +174,150 @@ def spawn_object(name: str, count: int = 1) -> list:
     new = [copy.deepcopy(tpl) for _ in range(count)]
     POOL.extend(new)
     return new
+
+
+# --------------------------------------------------------------------------- creatures
+
+CREATURE_KEYS = {
+    "id",
+    "name",
+    "creature_type",
+    "description",
+    "stats",
+    "actions",
+    "initiative",
+    "willing_to_yield",
+    "hp",
+    "stamina",
+    "notes",
+}
+_COMMON_CREATURES: list | None = None
+
+
+def creature_type(c: dict) -> str:
+    return c.get("creature_type", "humanoid")
+
+
+def check_creature(t: dict) -> str | None:
+    """Why a creature template (common_creatures.json) is malformed, or None."""
+    if set(t) - CREATURE_KEYS:
+        return f"unknown fields {sorted(set(t) - CREATURE_KEYS)}"
+    if not isinstance(t.get("id"), str) or not re.fullmatch(r"[a-z0-9_]+", t["id"]):
+        return "id must be snake_case"
+    if not isinstance(t.get("name"), str) or not t["name"].strip():
+        return "needs a name"
+    if creature_type(t) not in CREATURE_TYPES:
+        return f"creature_type must be one of {', '.join(CREATURE_TYPES)}"
+    stats = t.get("stats")
+    if not isinstance(stats, dict) or set(stats) != set(STATS):
+        return f"stats must have exactly {', '.join(STATS)}"
+    if any(type(v) is not int or not STAT_MIN <= v <= STAT_MAX for v in stats.values()):
+        return f"stats must be integers {STAT_MIN}-{STAT_MAX}"
+    ids = [a.get("id") for a in t.get("actions", [])]
+    if len(ids) != len(set(ids)) or not all(isinstance(i, str) for i in ids):
+        return "actions need unique ids"
+    for key in ("hp", "stamina", "initiative"):
+        if key in t and (type(t[key]) is not int or t[key] < (0 if key == "initiative" else 1)):
+            return f"{key} must be a positive integer"
+    if "willing_to_yield" in t and not isinstance(t["willing_to_yield"], bool):
+        return "willing_to_yield must be true or false"
+    return None
+
+
+def common_creatures() -> list:
+    """Templates of the generic creatures a fight can spawn (common_creatures.json)."""
+    global _COMMON_CREATURES
+    if _COMMON_CREATURES is None:
+        tpls = json.loads(Path(COMMON_CREATURES_PATH).read_text(encoding="utf-8"))[
+            "creatures"
+        ]
+        for t in tpls:
+            if err := check_creature(t):
+                raise SystemExit(f"{COMMON_CREATURES_PATH}: {t.get('id')}: {err}")
+        if len({t["id"] for t in tpls}) != len(tpls):
+            raise SystemExit(f"{COMMON_CREATURES_PATH}: duplicate creature ids")
+        _COMMON_CREATURES = tpls
+    return _COMMON_CREATURES
+
+
+def creature_template(cid: str) -> dict:
+    tpl = next((t for t in common_creatures() if t["id"] == cid.lower()), None)
+    if not tpl:
+        raise SystemExit(
+            f"no common creature '{cid}' (known: {', '.join(t['id'] for t in common_creatures())})"
+        )
+    return tpl
+
+
+def creature_sheet(tpl: dict, name: str) -> dict:
+    """A fresh character sheet for one instance of a creature template, named `name`. HP and stamina follow
+    the character builder (18 + 2*END, 10 + END) unless the template sets them."""
+    max_hp = tpl.get("hp", 18 + 2 * tpl["stats"]["END"])
+    max_st = tpl.get("stamina", 10 + tpl["stats"]["END"])
+    status = {
+        "hp": max_hp,
+        "max_hp": max_hp,
+        "stamina": max_st,
+        "max_stamina": max_st,
+        "conditions": {},
+        "holding": None,
+        "range": {},
+        "pinned_by": None,
+        "submission_progress": 0,
+        "low_hp_checked": False,
+    }
+    sheet = {
+        "name": name,
+        "creature": tpl["id"],
+        "creature_type": creature_type(tpl),
+        "description": tpl.get("description", ""),
+        "willing_to_yield": tpl.get("willing_to_yield", True),
+        "stats": dict(tpl["stats"]),
+        "actions": copy.deepcopy(tpl.get("actions", [])),
+        "starting_status": status,
+        "current_status": copy.deepcopy(status),
+    }
+    if "initiative" in tpl:
+        sheet["initiative"] = tpl["initiative"]
+    if tpl.get("notes"):
+        sheet["notes"] = tpl["notes"]
+    return sheet
+
+
+def file_slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "creature"
+
+
+def spawn_creature(cid: str, out_dir, taken=(), count: int = 1) -> list[dict]:
+    """Write `count` new instances of a creature template into out_dir and return them loaded. Each instance is
+    a separate character with a unique name ("Wolf", "Wolf 2", ...): unique against `taken` (the names already
+    in the fight) and the sheets already in out_dir, because names are identities everywhere (range map,
+    pins, holds, compulsions)."""
+    tpl = creature_template(cid)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    names = set(taken)
+    for p in out.glob("*.json"):
+        try:
+            names.add(json.loads(p.read_text(encoding="utf-8")).get("name"))
+        except (OSError, ValueError, AttributeError):
+            pass
+    made = []
+    n = 1
+    for _ in range(count):
+        while True:
+            name = tpl["name"] if n == 1 else f"{tpl['name']} {n}"
+            path = out / f"{file_slug(name)}.json"
+            n += 1
+            if name not in names and not path.exists():
+                break
+        path.write_text(
+            json.dumps(creature_sheet(tpl, name), indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        names.add(name)
+        made.append(load(str(path)))
+    return made
 
 
 def load_pool():
@@ -270,9 +420,18 @@ def common_actions() -> list:
 
 
 def all_actions(c: dict) -> list:
-    """Common pool + the character's own actions (same id: the character's version wins)."""
+    """Common pool + the character's own actions (same id: the character's version wins). Common actions
+    whose requires.self_type excludes the character's creature type aren't part of their pool at all."""
     own = {a["id"]: dict(a, source="character") for a in c.get("actions", [])}
-    return [own.pop(a["id"], a) for a in common_actions()] + list(own.values())
+    kind = creature_type(c)
+    pool = [
+        own.pop(a["id"])
+        if a["id"] in own
+        else a
+        for a in common_actions()
+        if a["id"] in own or kind in a.get("requires", {}).get("self_type", CREATURE_TYPES)
+    ]
+    return pool + list(own.values())
 
 
 def out(obj):
@@ -516,6 +675,8 @@ def why_not_free(
     if has(actor, "pinned") and not a.get("allow_pinned"):
         return "actor is pinned"
     req = a.get("requires", {})
+    if req.get("self_type") and creature_type(actor) not in req["self_type"]:
+        return f"actor is not {' or '.join(req['self_type'])}"
     for k, v in req.get("min_stat", {}).items():
         if actor["stats"][k] < v:
             return f"needs {k} {v} (has {actor['stats'][k]})"
@@ -552,6 +713,8 @@ def why_not_free(
     r = get_range(actor, target)
     if r not in a.get("range", RANGES):
         return f"wrong range ({r}; needs {'/'.join(a.get('range', RANGES))})"
+    if req.get("target_type") and creature_type(target) not in req["target_type"]:
+        return f"defender is not {' or '.join(req['target_type'])}"
     for c in req.get("target_has", []):
         if not has(target, c):
             return f"defender is not {c}"
@@ -1487,6 +1650,32 @@ def cmd_options(args):
     return 0
 
 
+def cmd_creatures(args):
+    out(
+        {
+            "creatures": [
+                {
+                    "id": t["id"],
+                    "name": t["name"],
+                    "creature_type": creature_type(t),
+                    "description": t.get("description"),
+                    "stats": t["stats"],
+                    "actions": [a["id"] for a in t.get("actions", [])],
+                }
+                for t in common_creatures()
+            ]
+        }
+    )
+    return 0
+
+
+def cmd_spawn_creature(args):
+    taken = [load(p)["name"] for p in args.extra or []]
+    made = spawn_creature(args.id, args.out, taken, args.count)
+    out({"spawned": [{"name": c["name"], "path": c["_path"]} for c in made]})
+    return 0
+
+
 def cmd_upkeep(args):
     """Skip the turn of a character who can't act (down, unconscious, compelled with no way to comply):
     bleeding and condition timers still tick."""
@@ -1602,6 +1791,20 @@ def main(argv=None) -> int:
     s.set_defaults(fn=cmd_spawn)
     s = sub.add_parser("pool")
     s.set_defaults(fn=cmd_pool)
+    s = sub.add_parser("creatures")
+    s.set_defaults(fn=cmd_creatures)
+    s = sub.add_parser("spawn-creature")
+    s.add_argument("id")
+    s.add_argument("--out", required=True, help="folder for the instance sheets (e.g. the fight's folder)")
+    s.add_argument("-n", "--count", type=int, default=1)
+    s.add_argument(
+        "--with",
+        dest="extra",
+        action="append",
+        metavar="FILE",
+        help="sheet already in the fight, so the new names don't clash with it; repeatable",
+    )
+    s.set_defaults(fn=cmd_spawn_creature)
     s = sub.add_parser("upkeep")
     s.add_argument("file")
     s.set_defaults(fn=cmd_upkeep)
@@ -1631,6 +1834,10 @@ def main(argv=None) -> int:
         "--common-objects",
         help="path to common_objects.json (default: next to this script)",
     )
+    p.add_argument(
+        "--common-creatures",
+        help="path to common_creatures.json (default: next to this script)",
+    )
     args = p.parse_args(argv)
     if args.pool:
         global POOL_PATH
@@ -1638,6 +1845,9 @@ def main(argv=None) -> int:
     if args.common_objects:
         global COMMON_OBJECTS_PATH
         COMMON_OBJECTS_PATH = Path(args.common_objects)
+    if args.common_creatures:
+        global COMMON_CREATURES_PATH
+        COMMON_CREATURES_PATH = Path(args.common_creatures)
     load_pool()
     if args.common:
         global COMMON_PATH

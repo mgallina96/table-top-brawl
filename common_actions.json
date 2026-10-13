@@ -114,7 +114,12 @@
       "defense": "AGI",
       "to_hit": 1,
       "damage": "1d4",
-      "damage_stat": "STR"
+      "damage_stat": "STR",
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "cross",
@@ -131,7 +136,12 @@
       "damage_stat": "STR",
       "on_crit": [
         "dazed"
-      ]
+      ],
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "haymaker",
@@ -155,7 +165,12 @@
       ],
       "on_miss_self": [
         "off_balance"
-      ]
+      ],
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "body_shot",
@@ -176,7 +191,12 @@
           "cond": "winded",
           "min_margin": 2
         }
-      ]
+      ],
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "kick",
@@ -198,7 +218,10 @@
       "requires": {
         "min_stat": {
           "AGI": 4
-        }
+        },
+        "self_type": [
+          "humanoid"
+        ]
       }
     },
     {
@@ -222,6 +245,9 @@
         ],
         "target_not": [
           "pinned"
+        ],
+        "self_type": [
+          "humanoid"
         ]
       }
     },
@@ -246,6 +272,9 @@
         ],
         "target_not": [
           "prone"
+        ],
+        "self_type": [
+          "humanoid"
         ]
       },
       "on_hit": [
@@ -271,7 +300,12 @@
           "cond": "dazed",
           "min_margin": 2
         }
-      ]
+      ],
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "elbow",
@@ -291,7 +325,12 @@
           "cond": "bleeding",
           "min_margin": 4
         }
-      ]
+      ],
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "knee",
@@ -309,6 +348,9 @@
       "requires": {
         "target_not": [
           "prone"
+        ],
+        "self_type": [
+          "humanoid"
         ]
       },
       "on_hit": [
@@ -333,7 +375,10 @@
       "damage": "1d6",
       "damage_stat": "STR",
       "requires": {
-        "target_pinned_by_self": true
+        "target_pinned_by_self": true,
+        "self_type": [
+          "humanoid"
+        ]
       }
     },
     {
@@ -347,7 +392,12 @@
       "cost": 2,
       "attack": "STR|TEC",
       "defense": "AGI|TEC",
-      "set_range": "clinch"
+      "set_range": "clinch",
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "tackle",
@@ -399,7 +449,10 @@
         ],
         "min_stat": {
           "TEC": 5
-        }
+        },
+        "self_type": [
+          "humanoid"
+        ]
       },
       "on_hit": [
         "prone"
@@ -426,7 +479,10 @@
         "target_not": [
           "prone"
         ],
-        "env_tag": "wall"
+        "env_tag": "wall",
+        "self_type": [
+          "humanoid"
+        ]
       },
       "on_hit": [
         {
@@ -480,7 +536,10 @@
         ],
         "min_stat": {
           "TEC": 7
-        }
+        },
+        "self_type": [
+          "humanoid"
+        ]
       },
       "on_hit": [
         "dazed"
@@ -506,7 +565,10 @@
         ],
         "min_stat": {
           "STR": 7
-        }
+        },
+        "self_type": [
+          "humanoid"
+        ]
       },
       "on_hit": [
         "dazed"
@@ -527,7 +589,10 @@
         "target_pinned_by_self": true,
         "min_stat": {
           "TEC": 5
-        }
+        },
+        "self_type": [
+          "humanoid"
+        ]
       },
       "on_hit": [
         "winded"
@@ -565,7 +630,13 @@
         "target_pinned_by_self": true,
         "min_stat": {
           "TEC": 5
-        }
+        },
+        "self_type": [
+          "humanoid"
+        ],
+        "target_type": [
+          "humanoid"
+        ]
       },
       "on_hit": [
         "rattled"
@@ -596,7 +667,10 @@
       "requires": {
         "min_stat": {
           "STR": 6
-        }
+        },
+        "self_type": [
+          "humanoid"
+        ]
       },
       "on_hit": [
         "pinned"
@@ -639,7 +713,12 @@
       ],
       "on_crit": [
         "prone"
-      ]
+      ],
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "pull_off",
@@ -656,7 +735,10 @@
       "defense": "STR|TEC",
       "set_range": "clinch",
       "requires": {
-        "target_pins_someone": true
+        "target_pins_someone": true,
+        "self_type": [
+          "humanoid"
+        ]
       },
       "interrupt": {
         "range": "striking"
@@ -684,7 +766,10 @@
         "min_stat": {
           "TEC": 5
         },
-        "target_holding": true
+        "target_holding": true,
+        "self_type": [
+          "humanoid"
+        ]
       }
     },
     {
@@ -710,6 +795,9 @@
       "requires": {
         "target_not": [
           "prone"
+        ],
+        "self_type": [
+          "humanoid"
         ]
       }
     },
@@ -728,7 +816,12 @@
       "damage": "1d3",
       "on_hit": [
         "dazed"
-      ]
+      ],
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "press",
@@ -775,7 +868,12 @@
       "to_hit": 1,
       "on_hit": [
         "off_balance"
-      ]
+      ],
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "low_blow",
@@ -795,7 +893,12 @@
           "cond": "winded",
           "min_margin": 2
         }
-      ]
+      ],
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "eye_gouge",
@@ -811,7 +914,12 @@
       "to_hit": -1,
       "on_hit": [
         "blinded"
-      ]
+      ],
+      "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
     },
     {
       "id": "throw_dirt",
@@ -826,7 +934,10 @@
       "attack": "WIT",
       "defense": "AGI",
       "requires": {
-        "env_tag": "blinding"
+        "env_tag": "blinding",
+        "self_type": [
+          "humanoid"
+        ]
       },
       "on_hit": [
         "blinded"
@@ -848,6 +959,12 @@
       "requires": {
         "target_not": [
           "rattled"
+        ],
+        "self_type": [
+          "humanoid"
+        ],
+        "target_type": [
+          "humanoid"
         ]
       },
       "on_hit": [
@@ -869,7 +986,13 @@
       "requires": {
         "min_stat": {
           "WIT": 7
-        }
+        },
+        "self_type": [
+          "humanoid"
+        ],
+        "target_type": [
+          "humanoid"
+        ]
       },
       "compel": {
         "actions": [
@@ -925,7 +1048,10 @@
       "picks_up": true,
       "requires": {
         "not_holding": true,
-        "not_clinched": true
+        "not_clinched": true,
+        "self_type": [
+          "humanoid"
+        ]
       }
     },
     {
@@ -944,7 +1070,10 @@
       "held_damage": true,
       "held_after": "break_if_breakable",
       "requires": {
-        "holding_tag": "swingable"
+        "holding_tag": "swingable",
+        "self_type": [
+          "humanoid"
+        ]
       }
     },
     {
@@ -972,7 +1101,10 @@
       "held_damage": true,
       "held_after": "drop",
       "requires": {
-        "holding_tag": "throwable"
+        "holding_tag": "throwable",
+        "self_type": [
+          "humanoid"
+        ]
       }
     },
     {
@@ -991,7 +1123,10 @@
       "defense": "AGI",
       "held_damage": true,
       "requires": {
-        "holding_tag": "ranged"
+        "holding_tag": "ranged",
+        "self_type": [
+          "humanoid"
+        ]
       }
     },
     {
@@ -1010,6 +1145,9 @@
       "requires": {
         "target_has": [
           "down"
+        ],
+        "self_type": [
+          "humanoid"
         ]
       }
     },
@@ -1031,6 +1169,9 @@
       "requires": {
         "target_has": [
           "unconscious"
+        ],
+        "self_type": [
+          "humanoid"
         ]
       }
     },
@@ -1048,7 +1189,10 @@
       "damage": "1d4",
       "damage_stat": "STR",
       "requires": {
-        "env_tag": "tree"
+        "env_tag": "tree",
+        "self_type": [
+          "humanoid"
+        ]
       }
     },
     {
@@ -1068,7 +1212,10 @@
       "damage_stat": "AGI",
       "held_damage": true,
       "requires": {
-        "holding_tag": "sharp"
+        "holding_tag": "sharp",
+        "self_type": [
+          "humanoid"
+        ]
       }
     }
   ]

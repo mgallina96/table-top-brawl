@@ -1099,13 +1099,14 @@ class TestRoster:
             await pilot.pause()
             ol = app.screen.query_one("#rosterlist", OptionList)
             ids = [o.id for o in ol.options]
-            assert ids == ["lA", "lB", "j0"]
+            spawns = ["s" + t["id"] for t in R.common_creatures()]
+            assert ids == ["lA", "lB", "j0"] + spawns
             ol.highlighted = 2
             await pilot.press("enter")
             await pilot.pause()
             assert "D" in app.order
             ol = app.screen.query_one("#rosterlist", OptionList)
-            assert [o.id for o in ol.options] == ["lA", "lB", "lD"]
+            assert [o.id for o in ol.options] == ["lA", "lB", "lD"] + spawns
             ol.highlighted = 2
             await pilot.press("enter")
             await pilot.pause()

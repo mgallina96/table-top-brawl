@@ -1,0 +1,137 @@
+{
+  "name": "Wolf",
+  "creature": "wolf",
+  "creature_type": "beast",
+  "description": "a lean grey wolf, all teeth and patience, circling for an opening",
+  "willing_to_yield": true,
+  "stats": {
+    "STR": 5,
+    "AGI": 7,
+    "END": 5,
+    "TEC": 3,
+    "WIT": 4,
+    "NRV": 5
+  },
+  "actions": [
+    {
+      "id": "bite",
+      "name": "bite",
+      "description": "darts in and snaps at whatever is closest: a hand, a calf, a forearm",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "AGI",
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "on_hit": [
+        {
+          "cond": "bleeding",
+          "min_margin": 3
+        }
+      ]
+    },
+    {
+      "id": "lunge",
+      "name": "lunge",
+      "description": "launches itself at the chest, all its weight behind it",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 3,
+      "attack": "AGI",
+      "defense": "AGI",
+      "damage": "1d4",
+      "set_range": "clinch",
+      "requires": {
+        "target_not": [
+          "prone"
+        ]
+      },
+      "on_hit": [
+        {
+          "cond": "prone",
+          "min_margin": 2
+        }
+      ]
+    },
+    {
+      "id": "maul",
+      "name": "maul",
+      "description": "pins them under its paws and tears, shaking its head",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "attack": "STR|AGI",
+      "defense": "END",
+      "damage": "1d8",
+      "damage_stat": "STR",
+      "requires": {
+        "target_has": [
+          "prone"
+        ]
+      },
+      "on_hit": [
+        "bleeding"
+      ]
+    },
+    {
+      "id": "snarl",
+      "name": "snarl",
+      "description": "lowers its head and shows every tooth",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 0,
+      "attack": "NRV",
+      "defense": "NRV",
+      "requires": {
+        "target_not": [
+          "rattled"
+        ]
+      },
+      "on_hit": [
+        "rattled"
+      ]
+    }
+  ],
+  "starting_status": {
+    "hp": 28,
+    "max_hp": 28,
+    "stamina": 15,
+    "max_stamina": 15,
+    "conditions": {},
+    "holding": null,
+    "range": {},
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
+  },
+  "current_status": {
+    "hp": 6,
+    "max_hp": 28,
+    "stamina": 1,
+    "max_stamina": 15,
+    "conditions": {},
+    "holding": null,
+    "range": {
+      "Luz Avalos": "striking"
+    },
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": true
+  }
+}
