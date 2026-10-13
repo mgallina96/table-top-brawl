@@ -34,6 +34,7 @@
       "id": "flee",
       "name": "run for it",
       "description": "turns and runs: out the door, over the fence, gone",
+      "narration": "turns and runs away",
       "category": "movement",
       "target": "opponent",
       "range": [
@@ -710,7 +711,8 @@
         },
         "yield_check": true
       },
-      "description": "wraps arms around the opponent and squeezes; holding on long enough causes damage and fatigue, and can even make them pass out"
+      "description": "wraps arms around the opponent and squeezes; holding on long enough causes damage and fatigue, and can even make them pass out",
+      "narration": "wraps arms around the back and squeezes"
     },
     {
       "id": "shove",
@@ -1045,7 +1047,7 @@
       },
       "compel": {
         "actions": [
-          "back_off"
+          "back_off", "flee"
         ],
         "target": "actor",
         "turns": 3,

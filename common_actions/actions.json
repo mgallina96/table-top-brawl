@@ -566,6 +566,7 @@
     {
       "id": "force_neck_snap",
       "name": "neck snap by force",
+      "narration": "twists and snaps the neck",
       "category": "grapple",
       "target": "opponent",
       "range": [

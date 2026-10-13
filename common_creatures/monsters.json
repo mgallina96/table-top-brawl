@@ -102,7 +102,7 @@
                     ],
                     "on_crit": [
                         {
-                            "cond": "down",
+                            "cond": "unconscious",
                             "turns": 2
                         }
                     ]

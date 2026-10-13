@@ -14,7 +14,7 @@ import pytest
 from textual.widgets import OptionList
 
 import resolve as R
-from conftest import ScriptedRNG, action, common
+from conftest import ScriptedRNG, action, common, sheet
 
 HIT = (6, 5)
 MISS = (1, 10)
@@ -271,6 +271,50 @@ class TestTUI:
             assert not app.over and {c["name"] for c in app.chars} == {"A", "B"}
 
         drive([a, b], t, init=(1, 1))
+
+    def test_after_fleeing_a_creature_the_roster_still_offers_the_sheets_folder(self, tmp_path):
+        """The reported bug: the one who fled was the last fighter from fighters/, the creature left behind has
+        its sheet in the fight's folder, and the roster only looked in the folders of who was still fighting."""
+        import fight as F
+
+        sheets, fight_dir = tmp_path / "fighters", tmp_path / "fight"
+        sheets.mkdir()
+        for name in ("Luz", "Irina"):
+            (sheets / f"{name.lower()}.json").write_text(json.dumps(sheet(name, initiative=9)))
+        luz = R.load(str(sheets / "luz.json"))
+        (wolf,) = R.spawn_creature("wolf", fight_dir)
+
+        async def t(app, pilot):
+            assert app.actor["name"] == "Luz"
+            t = app.query_one("#targets", OptionList)
+            t.highlighted = t.get_option_index("Wolf")
+            ol = app.query_one("#actions", OptionList)
+            ol.highlighted = ol.get_option_index("flee")
+            await pilot.pause()
+            app.rng = ScriptedRNG(10, 1)  # a sure getaway: the wolf is quicker than Luz
+            app.action_act()
+            await pilot.pause()
+            assert app.over and [c["name"] for c in app.chars] == ["Wolf"]
+            app.push_screen(F.RosterScreen())
+            await pilot.pause()
+            assert {c["name"] for c, _ in app.screen.candidates()} == {"Luz", "Irina"}
+            ol = app.screen.query_one("#rosterlist", OptionList)
+            rows = [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
+            assert "join:  Luz  (luz.json)" in rows and "join:  Irina  (irina.json)" in rows
+            app.pop_screen()
+            app.rng = ScriptedRNG(5)
+            assert app.join(str(sheets / "irina.json"), reset=True) is None  # the fight goes on
+            assert not app.over
+
+        app = __import__("test_fight").RecordingApp([luz, wolf], "", None, creature_dir=fight_dir)
+        app.rng = ScriptedRNG(10, 1)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await pilot.pause()
+                await t(app, pilot)
+
+        asyncio.run(go())
 
     def test_fleeing_a_brawl_lets_it_go_on(self, make_char):
         a, b, c = (make_char(n, initiative=i) for n, i in (("A", 9), ("B", 5), ("C", 1)))

@@ -242,11 +242,10 @@ class RosterScreen(ModalScreen):
             self.action_toggle_reset()
 
     def candidates(self) -> list[tuple[dict, str]]:
-        """(sheet, path) of the sheets next to the loaded ones that aren't in the fight."""
+        """(sheet, path) of the sheets in the fight's folders (FightApp.roster_dirs()) that aren't in the fight."""
         here = {os.path.abspath(c["_path"]) for c in self.app.chars}
-        folders = {os.path.dirname(p) for p in here}
         out = []
-        for folder in sorted(folders):
+        for folder in self.app.roster_dirs():
             for p in sorted(glob.glob(os.path.join(folder, "*.json"))):
                 if p in here:
                     continue
@@ -436,6 +435,9 @@ class FightApp(App):
         super().__init__()
         self.chars = chars
         self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
+        # every folder a fighter's sheet came from, kept after they leave or flee, so the roster still offers
+        # them (and their neighbours) once the fight is down to the fighters of another folder
+        self.sheet_dirs: set[str] = {os.path.dirname(os.path.abspath(c["_path"])) for c in chars}
         self.log_path = log_path  # every log line is also appended here (opened on mount)
         self.log_file = None
         self.summaries: list[str] = []  # narrator lines of the last played turn and the skipped ones after it, for `s`
@@ -1144,6 +1146,14 @@ class FightApp(App):
             self.refresh_roster()
         return None
 
+    def roster_dirs(self) -> list[str]:
+        """The folders the roster offers sheets from: those of everyone who was ever in the fight, the fight's
+        creature folder (a creature that fled can come back) and those of whoever is in it now."""
+        dirs = set(self.sheet_dirs) | {os.path.dirname(os.path.abspath(c["_path"])) for c in self.chars}
+        if self.creature_dir and os.path.isdir(self.creature_dir):
+            dirs.add(os.path.abspath(self.creature_dir))
+        return sorted(dirs)
+
     def remove_fighter(self, c: dict) -> bool:
         """Take `c` out of the scene and the turn order (roster leave, or a successful flee), without any
         check. True if it was the actor's turn (self.turn then already points at the next fighter)."""
@@ -1189,6 +1199,7 @@ class FightApp(App):
             return f"can't read {path}: {e}"
         if reason := self.join_blocker(c, reset):
             return reason
+        self.sheet_dirs.add(os.path.dirname(os.path.abspath(path)))
         if reset:
             c["current_status"] = copy.deepcopy(c["starting_status"])
         if self.over:  # the last actor already acted; the next in line is up once the fight resumes
