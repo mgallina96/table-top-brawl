@@ -80,7 +80,7 @@
                 {
                     "id": "trample",
                     "name": "trample",
-                    "description": "claws the victim and pulls it down to the ground",
+                    "description": "tramples over the opponent with its massive foot",
                     "category": "strike",
                     "target": "opponent",
                     "range": [
