@@ -438,7 +438,7 @@ class FightApp(App):
         self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
         self.log_path = log_path  # every log line is also appended here (opened on mount)
         self.log_file = None
-        self.last_summary: str | None = None  # the latest narrator line, as logged, for `s`
+        self.summaries: list[str] = []  # narrator lines of the last played turn and the skipped ones after it, for `s`
         self.rng = random.Random(seed)
         self.env_text = env
         self.order: list[str] = []
@@ -1287,6 +1287,7 @@ class FightApp(App):
             self.log_line(f"   ! {f}", "red")
         if dry:
             return
+        self.summaries = []  # a played turn starts the group `s` copies
         self.log_summary(ev)
         self.last_target[actor["name"]] = self.target_name  # the selection they acted with
         for c in self.chars:
@@ -1304,16 +1305,18 @@ class FightApp(App):
 
     def log_summary(self, ev: dict) -> None:
         """The turn in plain words, without rolls or numbers: the line meant for the narrator."""
-        self.last_summary = f"[{ev['summary']}]"
-        self.log_line(self.last_summary, SUMMARY_STYLE)
+        self.summaries.append(f"[{ev['summary']}]")
+        self.log_line(self.summaries[-1], SUMMARY_STYLE)
 
     def action_copy_summary(self) -> None:
-        """Copy the latest narrator line, brackets included."""
-        if self.last_summary is None:
+        """Copy the narrator lines of the last played turn and of the skipped turns that followed it on their own
+        (down, out cold), one per line, brackets included."""
+        if not self.summaries:
             self.notify("No summary yet", severity="warning")
             return
-        self.copy_to_clipboard(self.last_summary)
-        self.notify("Summary copied")
+        self.copy_to_clipboard("\n".join(self.summaries))
+        n = len(self.summaries)
+        self.notify("Summary copied" if n == 1 else f"{n} summaries copied")
 
     def log_checks(self, ev: dict) -> None:
         for key, label, ok in (

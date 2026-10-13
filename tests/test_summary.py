@@ -69,7 +69,7 @@ class TestWording:
     def test_self_actions_say_their_effects(self, pair):
         a, b = pair
         assert run(a, common("guard"), None, ScriptedRNG()) == "A covers up."
-        assert run(a, common("wait"), None, ScriptedRNG()) == "A: do nothing (too spent or stunned to act; the turn passes)."
+        assert run(a, common("wait"), None, ScriptedRNG()) == "A: do nothing (too spent or stunned to act, and lets the moment pass)."
 
     def test_movement_and_range(self, pair):
         a, b = pair
@@ -87,16 +87,16 @@ class TestWording:
         ev = R.upkeep(b, ScriptedRNG(2))
         assert "B loses 2 HP to bleeding" in ev["flags"] and "B takes 2 damage from the hold" in ev["flags"]
         assert ev["summary"] == (
-            "B does nothing and loses the turn. B keeps bleeding. B is held in a lock. B is hurt by the hold."
+            "B does nothing. B keeps bleeding. B is held in a lock. B is hurt by the hold."
         )
 
     def test_skipped_turns(self, pair):
         a, b = pair
         R.st(b)["hp"] = 0
         R.st(b)["conditions"]["down"] = None
-        assert R.upkeep(b, ScriptedRNG())["summary"].startswith("B is down and loses the turn.")
+        assert R.upkeep(b, ScriptedRNG())["summary"].startswith("B is down.")
         R.st(a)["conditions"]["unconscious"] = 2
-        assert R.upkeep(a, ScriptedRNG())["summary"] == "A is out cold and loses the turn."
+        assert R.upkeep(a, ScriptedRNG())["summary"] == "A is out cold."
 
     def test_events(self, pair):
         a, b = pair
@@ -149,7 +149,7 @@ class TestTUI:
             app.action_act()
             await pilot.pause()
             summaries = [x for x in app.logged if is_summary(x)]
-            assert summaries == ["[A covers up.]", "[B is down and loses the turn.]"]
+            assert summaries == ["[A covers up.]", "[B is down.]"]
             i = app.logged.index("[A covers up.]")
             assert app.logged[i + 1].startswith("--- Turn 2: B")  # the last line of A's turn
             assert {s for x, s in styles if is_summary(x)} == {F.SUMMARY_STYLE}
@@ -220,3 +220,27 @@ class TestTUI:
                 assert app.clipboard == summary
 
         self.drive([a, b], t, init=(1, 1))
+
+    def test_s_copies_the_skipped_turns_with_the_played_one(self, make_char):
+        a, c = make_char("A", initiative=9), make_char("C", initiative=0)
+        b = make_char("B", initiative=1, current={"hp": 0, "conditions": {"down": None}})
+        d = make_char("D", initiative=0, current={"hp": 3, "conditions": {"unconscious": 5}})
+
+        async def t(app, pilot):
+            ol = app.query_one("#actions", OptionList)
+            ol.highlighted = ol.get_option_index("guard")
+            await pilot.pause()
+            app.action_act()  # A plays, then B (down) and D (out cold) are skipped on their own
+            await pilot.pause()
+            assert app.actor["name"] == "C"
+            await pilot.press("s")
+            assert app.clipboard == "[A covers up.]\n[B is down.]\n[D is out cold.]"
+            assert app.notes[-1] == ("3 summaries copied", "information")
+            ol.highlighted = ol.get_option_index("guard")
+            await pilot.pause()
+            app.action_act()  # C plays: a new group, then A is up
+            await pilot.pause()
+            await pilot.press("s")
+            assert app.clipboard == "[C covers up.]"
+
+        self.drive([a, b, d, c], t, init=(1, 1, 1, 1))

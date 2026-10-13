@@ -1577,7 +1577,7 @@ def summary(e: dict) -> str:
     a, t = e["actor"], e.get("target")
     out = []
     if e.get("skipped"):
-        out.append(f"{a} {e.get('why', 'does nothing')} and loses the turn")
+        out.append(f"{a} {e.get('why', 'does nothing')}")  # no "turn": the narrator doesn't know the game has them
     else:
         what = (
             e["action_name"]

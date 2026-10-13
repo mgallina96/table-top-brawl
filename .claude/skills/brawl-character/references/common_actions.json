@@ -633,7 +633,7 @@
     {
       "id": "arm_bar",
       "name": "arm bar",
-      "description": "with the person pinned, hyperextends an arm over a knee; locked in, every turn costs them pain until they get out or give up",
+      "description": "with the person pinned, hyperextends an arm over a knee; locked in, it keeps costing them pain until they get out or give up",
       "category": "grapple",
       "target": "opponent",
       "range": [
@@ -1096,7 +1096,7 @@
     {
       "id": "wait",
       "name": "do nothing",
-      "description": "too spent or stunned to act; the turn passes",
+      "description": "too spent or stunned to act, and lets the moment pass",
       "category": "recovery",
       "target": "self",
       "cost": 0,

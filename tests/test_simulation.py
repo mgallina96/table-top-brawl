@@ -94,9 +94,12 @@ def check_invariants(chars: list[dict], ev: dict):
     assert text.endswith(".")
     if ev.get("description"):  # the sheet author's prose may have numbers ("2 a.m.")
         text = text.replace(f" ({ev['description']})", "")
+    if ev.get("action_name"):  # so may a move's name ("turn them against")
+        text = text.replace(ev["action_name"], "")
     for name in sorted({c["name"] for c in chars} | {ev["actor"], ev.get("target") or ""}, key=len, reverse=True):
         text = text.replace(name, "") if name else text
     assert not re.search(r"\d", text), ev["summary"]
+    assert not re.search(r"\bturns?\b", text), ev["summary"]  # the narrator doesn't know the game has turns
     json.dumps(ev)
 
 
