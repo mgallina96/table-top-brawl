@@ -140,24 +140,34 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 21,
+    "hp": -24,
     "max_hp": 32,
-    "stamina": 8,
+    "stamina": 11,
     "max_stamina": 17,
     "conditions": {
       "prone": null,
       "bleeding": [
+        1,
+        3,
+        4,
+        4,
+        4,
         5
-      ]
+      ],
+      "down": null,
+      "wounded": null
     },
     "holding": null,
     "range": {
-      "Wolf": "striking"
+      "Wolf": "apart",
+      "Wolf Alpha": "apart",
+      "Wolf 2": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false,
+    "low_hp_checked": true,
     "submission_hold": null,
-    "submission_by": null
+    "submission_by": null,
+    "knockdowns": 1
   }
 }

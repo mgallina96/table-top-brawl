@@ -52,11 +52,6 @@
           "defense": "AGI",
           "damage": "1d4",
           "set_range": "clinch",
-          "requires": {
-            "target_not": [
-              "prone"
-            ]
-          },
           "on_hit": [
             {
               "cond": "prone",
@@ -108,6 +103,226 @@
           "on_hit": [
             "rattled"
           ]
+        }
+      ]
+    },
+    {
+      "id": "wolf_alpha",
+      "name": "Wolf Alpha",
+      "creature_type": "beast",
+      "description": "a large grey wolf, pack leader",
+      "stats": {
+        "STR": 6,
+        "AGI": 8,
+        "END": 6,
+        "TEC": 3,
+        "WIT": 4,
+        "NRV": 6
+      },
+      "actions": [
+        {
+          "id": "bite",
+          "name": "bite",
+          "description": "darts in and snaps at whatever is closest: a hand, a calf, a forearm",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "attack": "AGI",
+          "defense": "AGI",
+          "damage": "1d8",
+          "damage_stat": "STR",
+          "on_hit": [
+            {
+              "cond": "bleeding",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "lunge",
+          "name": "lunge",
+          "description": "launches itself at the chest, all its weight behind it",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 3,
+          "attack": "AGI",
+          "defense": "AGI",
+          "damage": "1d4",
+          "set_range": "clinch",
+          "on_hit": [
+            {
+              "cond": "prone",
+              "min_margin": 2
+            }
+          ]
+        },
+        {
+          "id": "pull_down",
+          "name": "pull down",
+          "description": "claws the victim and pulls it down to the ground",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 3,
+          "attack": "AGI",
+          "defense": "AGI",
+          "damage": "1d4",
+          "requires": {
+            "target_not": [
+              "prone"
+            ]
+          },
+          "on_hit": [
+            {
+              "cond": "prone",
+              "min_margin": 2
+            },
+            {
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "maul",
+          "name": "maul",
+          "description": "pins them under its paws and tears, shaking its head",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 3,
+          "attack": "STR|AGI",
+          "defense": "END",
+          "damage": "1d8",
+          "damage_stat": "STR",
+          "requires": {
+            "target_has": [
+              "prone"
+            ]
+          },
+          "on_hit": [
+            "bleeding"
+          ]
+        },
+        {
+          "id": "snarl",
+          "name": "snarl",
+          "description": "lowers its head and shows every tooth",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 0,
+          "attack": "NRV",
+          "defense": "NRV",
+          "requires": {
+            "target_not": [
+              "rattled"
+            ]
+          },
+          "on_hit": [
+            "rattled"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bear",
+      "name": "Bear",
+      "creature_type": "beast",
+      "description": "a brown bear",
+      "stats": {
+        "STR": 9,
+        "AGI": 5,
+        "END": 9,
+        "TEC": 2,
+        "WIT": 2,
+        "NRV": 6
+      },
+      "actions": [
+        {
+          "id": "bite",
+          "name": "bite",
+          "description": "darts in and snaps at whatever is closest: a hand, a calf, a forearm",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "attack": "AGI",
+          "defense": "AGI",
+          "damage": "1d8",
+          "damage_stat": "STR",
+          "on_hit": [
+            {
+              "cond": "bleeding",
+              "min_margin": 3
+            }
+          ]
+        },
+        {
+          "id": "stomp",
+          "name": "stomp",
+          "description": "claws the victim and pulls it down to the ground",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "clinch",
+            "striking"
+          ],
+          "set_range": "clinch",
+          "cost": 4,
+          "attack": "STR",
+          "defense": "AGI",
+          "damage": "1d10",
+          "on_hit": [
+            {
+              "cond": "prone",
+              "min_margin": 2
+            },
+            {
+              "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "tear",
+          "name": "tear",
+          "description": "a series of vicious bites and scratches, leaving the opponent a bloody mess",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 3,
+          "attack": "STR|AGI",
+          "defense": "END",
+          "damage": "3d6",
+          "damage_stat": "STR",
+          "requires": {
+            "target_has": [
+              "prone"
+            ]
+          },
+          "on_hit": [
+            "bleeding"
+          ],
+          "on_crit": ["bleeding"]
         }
       ]
     },
