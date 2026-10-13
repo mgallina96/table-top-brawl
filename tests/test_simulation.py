@@ -7,6 +7,7 @@ import copy
 import glob
 import json
 import random
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -89,6 +90,11 @@ def check_invariants(chars: list[dict], ev: dict):
                 }
             )
     assert "beat" not in ev or ev["beat"].endswith(".")
+    text = ev["summary"]  # the narrator's line: plain words, no rolls, stats or HP
+    assert text.endswith(".")
+    for name in sorted({c["name"] for c in chars} | {ev["actor"], ev.get("target") or ""}, key=len, reverse=True):
+        text = text.replace(name, "") if name else text
+    assert not re.search(r"\d", text), ev["summary"]
     json.dumps(ev)
 
 

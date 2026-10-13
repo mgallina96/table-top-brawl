@@ -1157,9 +1157,19 @@ def upkeep(c: dict, rng=None) -> dict:
     flags: list = []
     st(c)["conditions"].pop("guarding", None)  # a stance lasts until the owner's next turn, lost ones too
     st(c)["conditions"].pop("bracing", None)
-    ev = {"actor": c["name"], "action": None, "skipped": True, "flags": flags}
+    why = (
+        "is down"
+        if st(c)["hp"] <= 0
+        else "is out cold"
+        if "unconscious" in st(c)["conditions"]
+        else "can't bring themselves to do what they're compelled to"
+        if compulsion(c)
+        else "does nothing"
+    )
+    ev = {"actor": c["name"], "action": None, "skipped": True, "why": why, "flags": flags}
     end_turn(c, flags, rng=rng, ev=ev)
     ev["actor_state"] = band(c)
+    ev["summary"] = summary(ev)
     return ev
 
 
@@ -1327,7 +1337,7 @@ def resolve(
         ):  # somebody kept them down: nothing else happens (the cost is paid)
             end_turn(actor, flags, ev["actor_conditions"], rng, ev)
             ev["actor_state"] = band(actor)
-            ev["beat"] = beat(ev)
+            ev["beat"], ev["summary"] = beat(ev), summary(ev)
             return ev
         ev["actor_conditions"] += apply_all(
             actor, cond_entries(a.get("self_conditions", [])), flags
@@ -1353,7 +1363,7 @@ def resolve(
             ]  # taken from the ground (no-op for a new object)
         end_turn(actor, flags, ev["actor_conditions"], rng, ev)
         ev["actor_state"] = band(actor)
-        ev["beat"] = beat(ev)
+        ev["beat"], ev["summary"] = beat(ev), summary(ev)
         return ev
 
     if a.get("auto"):
@@ -1402,7 +1412,7 @@ def resolve(
         )
         end_turn(actor, flags, ev["actor_conditions"], rng, ev)
         ev["actor_state"], ev["target_state"] = band(actor), band(target)
-        ev["beat"] = beat(ev)
+        ev["beat"], ev["summary"] = beat(ev), summary(ev)
         return ev
 
     # damage
@@ -1504,8 +1514,113 @@ def resolve(
         flee(actor, scene_of(target, others), flags, ev)
     end_turn(actor, flags, ev["actor_conditions"], rng, ev)
     ev["actor_state"], ev["target_state"] = band(actor), band(target)
-    ev["beat"] = beat(ev)
+    ev["beat"], ev["summary"] = beat(ev), summary(ev)
     return ev
+
+
+SEVERITY = (  # damage as a share of the target's max HP -> how the narrator should hear it
+    (0.1, "a glancing blow"),
+    (0.2, "a solid hit"),
+    (0.35, "a heavy hit"),
+    (None, "a brutal hit"),
+)
+FLAG_TEXT = {  # "<name>:<tag>" flags -> plain words ({n} = the name)
+    "down": "{n} goes down",
+    "dead": "{n} is dead",
+    "back_up": "{n} is back on their feet, weakened",
+    "wants_to_yield": "{n} loses their nerve and wants out",
+    "unconscious": "{n} passes out",
+    "woke_up": "{n} comes to, groggy",
+    "released": "{n} is pulled free of the hold",
+    "submission_locked": "{n} is locked in a hold they can't escape",
+    "shook_off": "{n} shakes off the compulsion",
+    "steadied": "{n} steadies themselves and stays in the fight",
+    "fled": "{n} gets away and leaves the fight",
+}
+REMOVED_TEXT = {"prone": "{n} is back on their feet", "pinned": "{n} is free of the pin"}
+
+
+def severity(dmg: int, max_hp: int) -> str:
+    share = dmg / max(1, max_hp)
+    return next(w for limit, w in SEVERITY if limit is None or share < limit)
+
+
+def summary_flag(f: str, e: dict) -> str | None:
+    """A flag in words for the narrator, without numbers; None = nothing worth saying."""
+    if f == "knockdown":
+        return None  # "is on the ground" already says it
+    name, _, tag = f.rpartition(":")
+    if name and tag in FLAG_TEXT:
+        return FLAG_TEXT[tag].format(n=name)
+    if name and tag == "compelled":
+        cp = e.get("compelled") or {}
+        what = (cp.get("what") or "something").replace("_", " ")
+        return f"{name} is compelled to use {what}" + (
+            f" against {cp['target']}" if cp.get("target") else ""
+        )
+    m = re.fullmatch(r"(.+) loses \d+ HP to bleeding", f)
+    if m:
+        return f"{m.group(1)} keeps bleeding"
+    m = re.fullmatch(r"(.+) takes \d+ damage from the hold", f)
+    if m:
+        return f"{m.group(1)} is hurt by the hold"
+    if re.search(r"\d", f.replace(e.get("actor") or "", "").replace(e.get("target") or "", "")):
+        return None  # anything else with numbers in it is engine detail
+    return f
+
+
+def summary(e: dict) -> str:
+    """The whole turn in a few plain sentences for the narrator: who did what to whom, whether it worked, how hard
+    it landed, what changed. No rolls, stats or HP numbers."""
+    a, t = e["actor"], e.get("target")
+    out = []
+    if e.get("skipped"):
+        out.append(f"{a} {e.get('why', 'does nothing')} and loses the turn")
+    else:
+        what = e["action_name"] + (f" with the {e['object']}" if e.get("object") else "")
+        prep = {"movement": "facing", "recovery": "on"}.get(e.get("category"), "against")
+        head = f"{a}: {what}" + (f" {prep} {t}" if t else "")
+        res = e["result"]
+        if res == "miss":
+            head += ", but it fails"
+        elif e.get("damage") and e.get("target_state"):
+            head += f": {severity(e['damage'], e['target_state']['max_hp'])}" + (
+                ", perfectly placed" if res == "crit" else ""
+            )
+        elif res == "crit":
+            head += ": it works perfectly"
+        elif res == "hit":
+            head += ": it works"
+        effects = [f"{t} {BEAT_COND[c]}" for c in e.get("target_conditions", [])]
+        effects += [f"{a} {BEAT_COND[c]}" for c in e.get("actor_conditions", [])]
+        for who, key in ((a, "removed_self_conditions"), (t, "removed_target_conditions")):
+            for c in e.get(key, []):
+                effects.append(REMOVED_TEXT.get(c, "{n} is no longer " + c.replace("_", " ")).format(n=who))
+        if e.get("healed"):
+            effects.append(f"{t} gets some help and recovers a little")
+        if e.get("stamina_gained"):
+            effects.append(f"{a} catches their breath")
+        if t or res != "auto" or not effects:  # a self action is said by its effects ("A covers up")
+            out.append(head)
+        out += effects
+    for f in e["flags"]:
+        if (text := summary_flag(f, e)) and text not in out:
+            out.append(text)
+    ts = e.get("target_state")
+    if t and ts and ts["hp_band"] not in ("fresh", "down", "dead"):
+        out.append(f"{t} looks {ts['hp_band']}")
+    as_ = e.get("actor_state")
+    if as_ and as_["stamina_band"] == "exhausted" and as_["hp_band"] not in ("down", "dead"):
+        out.append(f"{a} is exhausted")
+    if t and ts and e.get("category") in ("grapple", "movement"):
+        out.append(
+            {
+                "apart": "they are apart",
+                "striking": "they are within arm's reach",
+                "clinch": "they are locked together",
+            }[ts["range"].get(a, "apart")]
+        )
+    return ". ".join(x[0].upper() + x[1:] for x in out) + "."
 
 
 def beat(e: dict) -> str:

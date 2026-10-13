@@ -43,6 +43,7 @@ import resolve as R
 
 SELF = "__self__"
 LOG_DIR = Path(__file__).resolve().parent / "logs"
+SUMMARY_STYLE = "bold #ff9e3d"  # the narrator's line: a color no other log line uses
 
 
 def obj_label(o: dict) -> str:
@@ -629,6 +630,7 @@ class FightApp(App):
                 self.log_checks(ev)
                 for f in ev["flags"]:
                     self.log_line(f"   ! {f}", "red")
+                self.log_summary(ev)
                 if len(self.alive_chars()) <= 1:
                     return self.finish()
             self.turn = (self.turn + 1) % len(self.order)
@@ -1243,6 +1245,7 @@ class FightApp(App):
             self.log_line(f"   ! {f}", "red")
         if dry:
             return
+        self.log_summary(ev)
         self.last_target[actor["name"]] = self.target_name  # the selection they acted with
         for c in self.chars:
             R.save(c)
@@ -1256,6 +1259,10 @@ class FightApp(App):
             return self.finish()
         self.turn = (self.turn + 1) % len(self.order)
         self.begin_turn()
+
+    def log_summary(self, ev: dict) -> None:
+        """The turn in plain words, without rolls or numbers: the line meant for the narrator."""
+        self.log_line(f"» {ev['summary']}", SUMMARY_STYLE)
 
     def log_checks(self, ev: dict) -> None:
         for key, label, ok in (
