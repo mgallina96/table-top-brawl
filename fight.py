@@ -5,7 +5,7 @@
 
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
-outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+c.
+outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+c (which copies instead while log text is selected).
 The log is also written to logs/<date>_<time>.txt (--logs DIR, --no-log); spawned creatures (--creature, or the
 roster) get their own sheets in logs/<date>_<time>/.
 """
@@ -22,11 +22,15 @@ import random
 import sys
 from pathlib import Path
 
+from rich.segment import Segment
+from rich.style import Style
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
+from textual.selection import Selection
+from textual.strip import Strip
 from textual.widgets import (
     Button,
     DataTable,
@@ -44,6 +48,42 @@ import resolve as R
 SELF = "__self__"
 LOG_DIR = Path(__file__).resolve().parent / "logs"
 SUMMARY_STYLE = "bold #ff9e3d"  # the narrator's line: a color no other log line uses
+
+
+class SelectableLog(RichLog):
+    """A RichLog whose text can be selected with the mouse and copied (ctrl+c), like Textual's plain Log, which
+    can't color lines. A message wrapped over several rows copies as several lines."""
+
+    ALLOW_SELECT = True
+
+    def get_selection(self, selection: Selection) -> tuple[str, str] | None:
+        return selection.extract("\n".join(line.text for line in self.lines)), "\n"
+
+    def selection_updated(self, selection: Selection | None) -> None:
+        self._line_cache.clear()
+        self.refresh()
+
+    def _render_line(self, y: int, scroll_x: int, width: int) -> Strip:
+        if y >= len(self.lines):
+            return Strip.blank(width, self.rich_style)
+        line = self.lines[y]
+        selection = self.text_selection
+        if selection is None:
+            line = super()._render_line(y, scroll_x, width)
+        else:
+            if (span := selection.get_span(y)) is not None:
+                start, end = span
+                end = line.cell_length if end == -1 else min(end, line.cell_length)
+                start = min(start, end)  # a selection may start past the end of a short line
+                if start < end:
+                    # only the highlight: the theme's selection color for text is "transparent", which comes out
+                    # as the background color and hides the text, so the text keeps its own color
+                    style = Style(bgcolor=self.screen.get_component_rich_style("screen--selection").bgcolor)
+                    picked = line.crop(start, end)
+                    picked = Strip(Segment.apply_style(picked, post_style=style), picked.cell_length)
+                    line = Strip.join([line.crop(0, start), picked, line.crop(end)])
+            line = line.crop_extend(scroll_x, scroll_x + width, self.rich_style)
+        return line.apply_offsets(scroll_x, y)  # lets the mouse map screen cells back to log text
 
 
 def obj_label(o: dict) -> str:
@@ -371,7 +411,7 @@ class FightApp(App):
     #log { height: 16; border: round $secondary; }
     """
     BINDINGS = [
-        Binding("ctrl+c", "quit", "Quit", priority=True),
+        Binding("ctrl+c", "quit", "Copy/Quit", priority=True),
         Binding("t", "focus_pane('targets')", "Targets"),
         Binding("a", "focus_pane('actions')", "Actions"),
         Binding("e", "focus_pane('env')", "Scene tags"),
@@ -382,6 +422,7 @@ class FightApp(App):
         Binding("r", "cycle_range", "Range"),
         Binding("n", "spawn_object", "Add object"),
         Binding("f", "roster", "Add/remove fighters"),
+        Binding("s", "copy_summary", "Copy summary"),
     ]
 
     def __init__(
@@ -397,6 +438,7 @@ class FightApp(App):
         self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
         self.log_path = log_path  # every log line is also appended here (opened on mount)
         self.log_file = None
+        self.last_summary: str | None = None  # the latest narrator line, as logged, for `s`
         self.rng = random.Random(seed)
         self.env_text = env
         self.order: list[str] = []
@@ -430,7 +472,7 @@ class FightApp(App):
             )
             yield Button("Act (x)", id="act", variant="success")
             yield Button("Dry run (d)", id="dry", variant="primary")
-        log = RichLog(id="log", wrap=True, markup=False)
+        log = SelectableLog(id="log", wrap=True, markup=False)
         log.can_focus = False
         yield log
         yield Footer()
@@ -1262,7 +1304,16 @@ class FightApp(App):
 
     def log_summary(self, ev: dict) -> None:
         """The turn in plain words, without rolls or numbers: the line meant for the narrator."""
-        self.log_line(f"» {ev['summary']}", SUMMARY_STYLE)
+        self.last_summary = f"[{ev['summary']}]"
+        self.log_line(self.last_summary, SUMMARY_STYLE)
+
+    def action_copy_summary(self) -> None:
+        """Copy the latest narrator line, brackets included."""
+        if self.last_summary is None:
+            self.notify("No summary yet", severity="warning")
+            return
+        self.copy_to_clipboard(self.last_summary)
+        self.notify("Summary copied")
 
     def log_checks(self, ev: dict) -> None:
         for key, label, ok in (
@@ -1278,6 +1329,15 @@ class FightApp(App):
                 self.log_line(
                     f"   {label}: {n['roll']} vs {n['needed']} -> {ok if n['passed'] else 'FAILED'}"
                 )
+
+    async def action_quit(self) -> None:
+        """ctrl+c copies the text selected in the log if there is any, and quits otherwise."""
+        if self.screen.get_selected_text():
+            self.screen.action_copy_text()
+            self.screen.clear_selection()
+            self.notify("Copied")
+            return
+        await super().action_quit()
 
     def action_act(self) -> None:
         self.do_action(dry=False)

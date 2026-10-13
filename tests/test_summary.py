@@ -1,5 +1,5 @@
 """The narrator's summary: `ev["summary"]` from resolve() and upkeep(), the whole turn in plain words without
-rolls, stats or HP numbers, and the TUI's "» " line in its own color at the end of every real turn.
+rolls, stats or HP numbers, and the TUI's "[...]" line in its own color at the end of every real turn.
 
 Synthetic fighters (every stat 5, 20 HP): (6, 5) is a plain hit, (10, 1) a crit, (1, 10) a miss.
 """
@@ -22,6 +22,10 @@ HIT, CRIT, MISS = (6, 5), (10, 1), (1, 10)
 def _own_pool(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
     monkeypatch.setattr(R, "POOL", [])
+
+
+def is_summary(line: str) -> bool:
+    return line.startswith("[") and line.endswith(".]")  # beat lines are "[act] ...", not closed by "]"
 
 
 def run(a, act, b, rng, scene=None):
@@ -141,14 +145,78 @@ class TestTUI:
             await pilot.pause()
             app.action_dry_run()
             await pilot.pause()
-            assert not any(x.startswith("» ") for x in app.logged)  # dry runs aren't narrated
+            assert not any(is_summary(x) for x in app.logged)  # dry runs aren't narrated
             app.action_act()
             await pilot.pause()
-            summaries = [x for x in app.logged if x.startswith("» ")]
-            assert summaries == ["» A covers up.", "» B is down and loses the turn."]
-            i = app.logged.index("» A covers up.")
+            summaries = [x for x in app.logged if is_summary(x)]
+            assert summaries == ["[A covers up.]", "[B is down and loses the turn.]"]
+            i = app.logged.index("[A covers up.]")
             assert app.logged[i + 1].startswith("--- Turn 2: B")  # the last line of A's turn
-            assert {s for x, s in styles if x.startswith("» ")} == {F.SUMMARY_STYLE}
-            assert all(s != F.SUMMARY_STYLE for x, s in styles if not x.startswith("» "))
+            assert {s for x, s in styles if is_summary(x)} == {F.SUMMARY_STYLE}
+            assert all(s != F.SUMMARY_STYLE for x, s in styles if not is_summary(x))
 
         self.drive([a, b, c], t, init=(1, 1, 1))
+
+    def test_log_text_can_be_selected_and_copied(self, make_char):
+        a, b = make_char("A", initiative=9), make_char("B", initiative=1)
+
+        async def t(app, pilot):
+            log = app.query_one("#log", F.SelectableLog)
+            log.clear()
+            app.log_line("[A covers up.]", F.SUMMARY_STYLE)
+            app.log_line("second line")
+            await pilot.pause()
+            # drag over the first row of text (inside the border) from its first cell to the end of "covers"
+            await pilot.mouse_down(log, offset=(1, 1))
+            await pilot.hover(log, offset=(9, 1))
+            await pilot.mouse_up(log, offset=(9, 1))
+            await pilot.pause()
+            assert app.screen.get_selected_text() == "[A covers"
+            highlight = app.screen.get_component_rich_style("screen--selection").bgcolor
+            row = list(log.render_line(0))  # the selected part is highlighted but keeps the summary's color
+            picked = "".join(seg.text for seg in row if seg.style.bgcolor == highlight)
+            assert picked == "[A covers"
+            assert {seg.style.color.name for seg in row if seg.style.bgcolor == highlight} == {"#ff9e3d"}
+            await pilot.press("ctrl+c")  # copies instead of quitting while something is selected
+            await pilot.pause()
+            assert app.clipboard == "[A covers"
+            assert app.is_running and app.screen.get_selected_text() is None
+
+        self.drive([a, b], t, init=(1, 1))
+
+    def test_selection_starting_past_a_short_line(self, make_char):
+        a, b = make_char("A", initiative=9), make_char("B", initiative=1)
+
+        async def t(app, pilot):
+            log = app.query_one("#log", F.SelectableLog)
+            log.clear()
+            app.log_line("short")
+            app.log_line("a much longer second line")
+            await pilot.pause()
+            # from past the end of "short" to the start of the next line: used to crash while rendering
+            await pilot.mouse_down(log, offset=(20, 1))
+            await pilot.hover(log, offset=(1, 2))
+            await pilot.mouse_up(log, offset=(1, 2))
+            await pilot.pause()
+            for y in range(3):
+                log.render_line(y)
+            assert app.screen.get_selected_text().endswith("a")
+
+        self.drive([a, b], t, init=(1, 1))
+
+    def test_s_copies_the_latest_summary(self, make_char):
+        a, b = make_char("A", initiative=9), make_char("B", initiative=1)
+
+        async def t(app, pilot):
+            await pilot.press("s")  # nothing narrated yet
+            assert app.clipboard == "" and app.notes[-1] == ("No summary yet", "warning")
+            ol = app.query_one("#actions", OptionList)
+            for summary in ("[A covers up.]", "[B covers up.]"):
+                ol.highlighted = ol.get_option_index("guard")
+                await pilot.pause()
+                app.action_act()
+                await pilot.pause()
+                await pilot.press("s")
+                assert app.clipboard == summary
+
+        self.drive([a, b], t, init=(1, 1))
