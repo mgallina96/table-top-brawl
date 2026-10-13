@@ -175,32 +175,25 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -18,
+    "hp": -34,
     "max_hp": 28,
-    "stamina": 0,
+    "stamina": 10,
     "max_stamina": 15,
     "conditions": {
+      "bleeding": [
+        4,
+        5
+      ],
       "down": null,
       "wounded": null
     },
     "holding": null,
     "range": {
-      "Irina Prikhodko": "apart",
-      "Julia Hartman": "apart",
-      "Marie-Claire Girardot": "apart",
-      "Britney Rogers": "apart",
-      "Luz Avalos": "apart",
-      "Zoya Mitchell": "apart",
-      "Aida Grassi": "apart",
-      "Aria Calder": "apart",
-      "Daisy Murray": "apart",
-      "Zoie Ross": "apart",
-      "Lola Corredor": "apart",
-      "Hatsumi Masane": "apart"
+      "Luz Avalos": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": true,
+    "low_hp_checked": false,
     "submission_hold": null,
     "submission_by": null,
     "knockdowns": 1

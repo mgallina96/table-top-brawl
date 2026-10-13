@@ -59,6 +59,7 @@ KNOWN_FIELDS = {
     "self_damage",
     "remove_target_conditions",
     "interrupt",
+    "compel",
 }
 KNOWN_REQUIRES = {
     "min_stat",
@@ -85,6 +86,17 @@ KNOWN_SUBMISSION = {
 KNOWN_HOLD = {"stamina", "damage", "conditions"}
 KNOWN_PASS_OUT = {"at", "turns", "check", "dc"}
 KNOWN_INTERRUPT = {"range", "min_margin"}
+KNOWN_COMPEL = {
+    "category",
+    "actions",
+    "target",
+    "turns",
+    "min_margin",
+    "fallback",
+    "resist",
+    "broken_by_damage",
+}
+CATEGORIES = {"strike", "grapple", "movement", "defense", "dirty", "improvised", "recovery"}
 STATUS_KEYS = {
     "hp",
     "max_hp",
@@ -147,10 +159,33 @@ def check_action(a: dict):
         )
     assert isinstance(a.get("cost", 0), int) and a.get("cost", 0) >= 0
     check_submission(a)
+    check_compel(a)
     if "interrupt" in a:
         assert a["target"] == "opponent", a["id"]
         assert set(a["interrupt"]) <= KNOWN_INTERRUPT, a["id"]
         assert a["interrupt"].get("range", "striking") in R.RANGES, a["id"]
+
+
+def check_compel(a: dict):
+    cp = a.get("compel")
+    if cp is None:
+        return
+    assert isinstance(cp, dict) and a["target"] == "opponent", a["id"]
+    assert set(cp) <= KNOWN_COMPEL, f"{a['id']}: unknown compel keys"
+    spec = R.compel_spec(a)
+    assert spec["category"] or spec["actions"], a["id"]
+    assert set(spec["category"]) <= CATEGORIES, a["id"]
+    assert spec["target"] in R.COMPEL_TARGETS, a["id"]
+    assert spec["fallback"] in R.COMPEL_FALLBACKS, a["id"]
+    assert isinstance(spec["turns"], int) and spec["turns"] >= 1, a["id"]
+    assert isinstance(spec["min_margin"], int), a["id"]
+    assert isinstance(cp.get("resist"), dict), f"{a['id']}: compel needs a resist check"
+    if spec["resist"] is not None:
+        assert set(spec["resist"]) <= {"stat", "dc"}, a["id"]
+        assert all(s in R.STATS for s in spec["resist"].get("stat", "NRV").split("|"))
+        assert isinstance(spec["resist"].get("dc", 8), int), a["id"]
+    bd = spec["broken_by_damage"]
+    assert bd is None or (isinstance(bd, int) and bd >= 1), a["id"]
 
 
 def check_submission(a: dict):

@@ -838,6 +838,36 @@
       ]
     },
     {
+      "id": "compel_duel",
+      "name": "call them out",
+      "description": "points at them across the room and dares them to come and settle it, in front of everyone",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart"
+      ],
+      "cost": 1,
+      "attack": "WIT",
+      "defense": "NRV",
+      "requires": {
+        "min_stat": {
+          "WIT": 5
+        }
+      },
+      "compel": {
+        "actions": [
+          "close_in"
+        ],
+        "target": "actor",
+        "turns": 1,
+        "fallback": "free",
+        "resist": {
+          "stat": "NRV",
+          "dc": 8
+        }
+      }
+    },
+    {
       "id": "pick_up",
       "name": "grab an object",
       "category": "improvised",

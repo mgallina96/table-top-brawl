@@ -69,6 +69,10 @@ def check_invariants(chars: list[dict], ev: dict):
             assert R.get_range(c, by[hold["by"]]) == "clinch"
             assert R.can_act(by[hold["by"]]) and R.can_act(c)
             assert s["submission_progress"] >= 1
+        comp = R.compulsion(c)
+        if "compelled" in s["conditions"]:  # the condition always carries its spec
+            assert comp and comp["by"] in by and (comp["category"] or comp["actions"])
+            assert comp["target"] is None or comp["target"] in by
         if s["holding"] is not None:
             assert (
                 {"name", "tags"}
@@ -117,9 +121,9 @@ def fight(
             break
         actor = order[i % len(order)]
         i += 1
-        if not R.can_act(
-            actor
-        ):  # down or out cold: the turn is skipped, timers still tick
+        if not R.can_act(actor) or R.compel_stuck(
+            actor, env, chars
+        ):  # down, out cold or compelled with no way to comply: the turn is skipped, timers still tick
             if not R.dead(actor):
                 ev = R.upkeep(actor, rng)
                 R.cleanup(chars)
@@ -133,14 +137,20 @@ def fight(
             obj = rng.choice(OBJECTS) if a.get("picks_up") else None
             if a.get("target", "opponent") == "self":
                 if R.why_not(a, actor, None, env, obj, chars) is None:
-                    options.append((a, None, obj))
+                    options.append((a, None, obj, None))
             else:
+                choose = (R.compel_spec(a) or {}).get("target") == "choose"
                 for t in chars:
+                    ct = None
+                    if choose and t is not actor:
+                        ct = rng.choice(
+                            [c for c in chars if c is not t and not R.dead(c)]
+                        )
                     if (
                         t is not actor
-                        and R.why_not(a, actor, t, env, obj, chars) is None
+                        and R.why_not(a, actor, t, env, obj, chars, ct) is None
                     ):
-                        options.append((a, t, obj))
+                        options.append((a, t, obj, ct))
         assert options, (
             f"{actor['name']} has no legal action (wait should always be legal)"
         )
@@ -152,8 +162,8 @@ def fight(
             if wanted and rng.random() < 0.9:
                 pool = wanted
                 break
-        a, t, obj = rng.choice(pool)
-        ev = R.resolve(actor, a, t, obj, rng, chars)
+        a, t, obj, ct = rng.choice(pool)
+        ev = R.resolve(actor, a, t, obj, rng, chars, ct)
         R.cleanup(chars)
         check_invariants(chars, ev)
         if seen is not None:
@@ -223,4 +233,74 @@ def test_grapple_heavy_brawls_reach_the_submission_rules(make_char):
         "submission_locked",
         "used choke",
     ):
+        assert seen[key], f"never saw '{key}': {dict(seen)}"
+
+
+COMPELS = [  # one of each target mode and fallback; shaken off by resist checks or by damage
+    {
+        "id": "goad",
+        "name": "goad",
+        "category": "dirty",
+        "target": "opponent",
+        "range": ["apart", "striking", "clinch"],
+        "cost": 1,
+        "attack": "WIT",
+        "defense": "NRV|WIT",
+        "compel": {
+            "category": "strike",
+            "target": "actor",
+            "turns": 2,
+            "resist": {"stat": "WIT", "dc": 9},
+        },
+    },
+    {
+        "id": "turn_them",
+        "name": "turn them",
+        "category": "dirty",
+        "target": "opponent",
+        "range": ["apart", "striking"],
+        "cost": 2,
+        "attack": "WIT",
+        "defense": "WIT",
+        "compel": {
+            "category": ["strike", "grapple"],
+            "target": "choose",
+            "turns": 3,
+            "fallback": "skip",
+            "resist": {"stat": "NRV", "dc": 8},
+        },
+    },
+    {
+        "id": "freeze",
+        "name": "freeze",
+        "category": "dirty",
+        "target": "opponent",
+        "range": ["striking"],
+        "cost": 1,
+        "attack": "WIT",
+        "defense": "NRV",
+        "compel": {
+            "actions": ["guard", "wait"],
+            "turns": 2,
+            "fallback": "skip",
+            "resist": {"stat": "NRV|END", "dc": 10},
+            "broken_by_damage": 3,
+        },
+    },
+]
+COMPEL_FIRST = ({"goad", "turn_them", "freeze"},)
+
+
+def test_compel_heavy_brawls_reach_the_compulsion_rules(make_char):
+    """Everyone has the three compel moves and prefers them, so compelled fighters (forced targets, lost turns,
+    resist checks, damage breaking it) are exercised against the invariants."""
+    seen: Counter = Counter()
+    for seed in range(30):
+        chars = [
+            make_char(f"{n}{seed}", stats={"WIT": 8, "STR": 6}, actions=COMPELS)
+            for n in "ABC"
+        ]
+        R.set_range(chars[0], chars[1], "striking")
+        fight(chars, seed, prefer=COMPEL_FIRST, seen=seen)
+    for key in ("compelled", "shook_off", "used goad", "used turn_them", "used freeze"):
         assert seen[key], f"never saw '{key}': {dict(seen)}"

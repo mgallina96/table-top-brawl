@@ -76,6 +76,11 @@ CONDITIONS = {
         0,
         None,
     ),  # permanent scar of a knockdown; the penalty scales with s["knockdowns"]
+    "compelled": (
+        0,
+        0,
+        None,
+    ),  # must use a given kind of action (current_status["compelled"]); the action sets the turns
     "guarding": (0, 0, None),
     "bracing": (0, 0, None),
 }
@@ -98,6 +103,7 @@ BEAT_COND = {
     "wounded": "is badly wounded",
     "bleeding": "is bleeding",
     "pinned": "is pinned down",
+    "compelled": "is compelled",
     "guarding": "covers up",
     "bracing": "braces",
 }
@@ -475,7 +481,27 @@ def why_not(
     env: set,
     obj: dict | None,
     others=(),
+    compel_target: dict | None = None,
 ) -> str | None:
+    """Why `actor` can't use `a` on `target` now (None = legal). `others` are the other sheets in the scene;
+    `compel_target` is who a `compel: {target: "choose"}` action sends the defender after (checked only when
+    given, so option listings don't need one)."""
+    return (
+        why_not_free(a, actor, target, env, obj, others)
+        or compel_target_problem(a, target, compel_target)
+        or compelled_block(a, actor, target, env, others)
+    )
+
+
+def why_not_free(
+    a: dict,
+    actor: dict,
+    target: dict | None,
+    env: set,
+    obj: dict | None,
+    others=(),
+) -> str | None:
+    """Legality ignoring any compulsion the actor is under."""
     s = st(actor)
     if dead(actor):
         return "actor is dead"
@@ -545,6 +571,186 @@ def why_not(
     return None
 
 
+# --------------------------------------------------------------------------- compulsion
+
+COMPEL_TARGETS = ("free", "actor", "choose")
+COMPEL_FALLBACKS = ("free", "skip")
+PLACEHOLDER_OBJ = {"name": "object", "tags": []}
+
+
+def compel_spec(a: dict) -> dict | None:
+    """The action's `compel` with defaults: category (str or list) and/or actions (ids) say what the defender
+    must use, target free|actor|choose, turns, min_margin, fallback free|skip, resist {stat, dc} (required by
+    the validators; NRV vs 8 if missing), broken_by_damage (optional)."""
+    c = a.get("compel")
+    if not c:
+        return None
+    cats = c.get("category", [])
+    return {
+        "category": [cats] if isinstance(cats, str) else list(cats),
+        "actions": list(c.get("actions", [])),
+        "target": c.get("target", "free"),
+        "turns": c.get("turns", 1),
+        "min_margin": c.get("min_margin", 0),
+        "fallback": c.get("fallback", "free"),
+        "resist": {"stat": "NRV", "dc": 8, **(c.get("resist") or {})},
+        "broken_by_damage": c.get("broken_by_damage"),
+    }
+
+
+def compulsion(c: dict) -> dict | None:
+    """The compulsion `c` is under (current_status["compelled"]), while the condition lasts."""
+    if "compelled" not in st(c)["conditions"]:
+        return None
+    return st(c).get("compelled")
+
+
+def end_compulsion(c: dict):
+    st(c)["conditions"].pop("compelled", None)
+    st(c).pop("compelled", None)
+
+
+def compel_what(comp: dict) -> str:
+    """`a strike action or haymaker`: what the compulsion asks for, for beats and reasons."""
+    return " or ".join(
+        [f"a {cat} action" for cat in comp.get("category", [])]
+        + list(comp.get("actions", []))
+    )
+
+
+def obeys(comp: dict, a: dict, target: dict | None) -> bool:
+    """Action `a` on `target` is what the compulsion asks for. Self actions ignore the forced target."""
+    if a["category"] not in comp.get("category", []) and a["id"] not in comp.get(
+        "actions", []
+    ):
+        return False
+    if a.get("target", "opponent") == "self" or not comp.get("target"):
+        return True
+    return target is not None and target["name"] == comp["target"]
+
+
+def can_comply(actor: dict, env: set, scene) -> bool:
+    """Some action the actor is compelled to use is legal now, on someone in `scene` (pick-ups are checked
+    against a placeholder object)."""
+    comp = compulsion(actor)
+    for a in all_actions(actor):
+        if a.get("target", "opponent") == "self":
+            ok = obeys(comp, a, None) and not why_not_free(
+                a, actor, None, env, PLACEHOLDER_OBJ, scene
+            )
+        else:
+            ok = any(
+                t is not actor
+                and obeys(comp, a, t)
+                and not why_not_free(a, actor, t, env, PLACEHOLDER_OBJ, scene)
+                for t in scene
+            )
+        if ok:
+            return True
+    return False
+
+
+def scene_of(target: dict | None, others) -> list:
+    return list(others) + (
+        [target] if target is not None and all(o is not target for o in others) else []
+    )
+
+
+def compelled_block(a, actor, target, env, others) -> str | None:
+    """A compelled actor may only use what they are compelled to. When nothing of that kind is legal, the
+    fallback decides: `free` lifts it for the turn, `skip` blocks everything (the turn is lost: upkeep)."""
+    comp = compulsion(actor)
+    if not comp or obeys(comp, a, target):
+        return None
+    stuck = not can_comply(actor, env, scene_of(target, others))
+    if stuck and comp.get("fallback", "free") == "free":
+        return None
+    who = f" against {comp['target']}" if comp.get("target") else ""
+    if stuck:
+        return f"compelled by {comp['by']} to use {compel_what(comp)}{who}, and can't: the turn is lost (upkeep)"
+    return f"compelled by {comp['by']} to use {compel_what(comp)}{who}"
+
+
+def compel_stuck(c: dict, env: set, others) -> bool:
+    """`c` is compelled with fallback skip and can't comply: their turn is lost (callers run upkeep())."""
+    comp = compulsion(c)
+    return bool(
+        comp
+        and can_act(c)
+        and comp.get("fallback", "free") == "skip"
+        and not can_comply(c, env, list(others))
+    )
+
+
+def forget_target(c: dict, gone: str) -> bool:
+    """`gone` is dead or left the fight: a compulsion to go after them keeps its kind of action but loses the
+    target (otherwise a `skip` victim would lose every remaining turn). True if it changed."""
+    comp = compulsion(c)
+    if comp and comp.get("target") == gone:
+        comp["target"] = None
+        return True
+    return False
+
+
+def compel_target_problem(a, target, compel_target) -> str | None:
+    spec = compel_spec(a)
+    if not spec or spec["target"] != "choose" or compel_target is None:
+        return None
+    if dead(compel_target):
+        return f"{compel_target['name']} is dead"
+    if target is not None and compel_target["name"] == target["name"]:
+        return "the defender can't be compelled to go after themselves"
+    return None
+
+
+def compel(actor: dict, target: dict, a: dict, compel_target, flags: list, ev: dict):
+    """A compel action landed: the defender must use what it asks for on their next `turns` turns. Copied onto
+    their sheet (current_status["compelled"]) because their turns can't see the action; independent of
+    the compeller from now on. A new compulsion replaces the old one."""
+    spec = compel_spec(a)
+    forced = {
+        "free": None,
+        "actor": actor["name"],
+        "choose": compel_target["name"] if compel_target else None,
+    }[spec["target"]]
+    comp = {
+        "by": actor["name"],
+        "action": a["id"],
+        "name": a["name"],
+        "category": spec["category"],
+        "actions": spec["actions"],
+        "target": forced,
+        "fallback": spec["fallback"],
+        "resist": spec["resist"],
+        "broken_by_damage": spec["broken_by_damage"],
+    }
+    st(target)["compelled"] = comp
+    st(target)["conditions"]["compelled"] = spec["turns"]
+    flags.append(f"{target['name']}:compelled")
+    ev["compelled"] = {
+        "what": compel_what(comp),
+        "target": forced,
+        "turns": spec["turns"],
+    }
+
+
+def resist_compulsion(c: dict, flags: list, rng, ev: dict | None):
+    """End of a compelled character's turn, after the timers ticked: d10 + resist.stat vs resist.dc, a success
+    ends the compulsion early (`<name>:shook_off`)."""
+    comp = compulsion(c)
+    res = (comp or {}).get("resist")
+    if not res or dead(c):
+        return
+    r = rng.randint(1, 10) + stat(c, res.get("stat", "NRV"))
+    needed = res.get("dc", 8)
+    check = {"roll": r, "needed": needed, "passed": r >= needed}
+    if ev is not None:
+        ev["resist_check"] = check
+    if check["passed"]:
+        end_compulsion(c)
+        flags.append(f"{c['name']}:shook_off")
+
+
 # --------------------------------------------------------------------------- resolution
 
 
@@ -556,9 +762,10 @@ def start_turn(c: dict):
         s["stamina"] = min(s["max_stamina"], s["stamina"] + 1)
 
 
-def end_turn(c: dict, flags: list, fresh=(), rng=None):
+def end_turn(c: dict, flags: list, fresh=(), rng=None, ev=None):
     """Tick timers. Conditions the actor gained during this same turn (fresh) don't tick yet.
-    A character caught in a submission suffers its hold effects last (rng rolls the hold damage)."""
+    A character caught in a submission suffers its hold effects (rng rolls the hold damage), and a compelled
+    one still under it rolls to shake it off, last (reported in ev["resist_check"])."""
     s = st(c)
     if "bleeding" in s["conditions"] and not dead(c):
         n = len(bleeds(c))
@@ -584,7 +791,11 @@ def end_turn(c: dict, flags: list, fresh=(), rng=None):
             wake(c, flags)  # after the tick loop, so the grogginess lasts a full turn
         else:
             s["conditions"]["unconscious"] = left - 1
+    if s.get("compelled") and "compelled" not in s["conditions"]:
+        s.pop("compelled")  # ran out (or was removed)
+        flags.append(f"{c['name']} is no longer compelled")
     apply_hold_effects(c, flags, rng or random)
+    resist_compulsion(c, flags, rng or random, ev)
 
 
 def apply_hold_effects(c: dict, flags: list, rng):
@@ -623,8 +834,9 @@ def bury(c: dict, others) -> list:
 
 
 def cleanup(chars) -> list[tuple[str, str]]:
-    """Fix up the scene after anything happened to anyone: the dead let go of everybody (bury), and a holder who
-    can no longer act (down, unconscious) loses the pin on whoever they were holding (the clinch stays).
+    """Fix up the scene after anything happened to anyone: the dead let go of everybody (bury) and nobody stays
+    compelled to go after them, and a holder who can no longer act (down, unconscious) loses the pin on whoever
+    they were holding (the clinch stays).
     Idempotent. Returns (name of the sheet changed, note) pairs so callers can save and log."""
     notes = []
     for c in chars:
@@ -633,6 +845,11 @@ def cleanup(chars) -> list[tuple[str, str]]:
                 notes.append(
                     (name, f"{c['name']} is dead: {name} is no longer in reach of them")
                 )
+            for o in chars:
+                if forget_target(o, c["name"]):
+                    notes.append(
+                        (o["name"], f"{c['name']} is dead: {o['name']} is no longer compelled to go after them")
+                    )
         elif not can_act(c):
             for o in held_by(c, chars):
                 release_pin(o)
@@ -643,17 +860,15 @@ def cleanup(chars) -> list[tuple[str, str]]:
 
 
 def upkeep(c: dict, rng=None) -> dict:
-    """The turn of a character who can't act (down or unconscious): no action, but bleeding and condition
-    timers still run."""
+    """The turn of a character who can't act (down, unconscious, or compelled with nothing they can comply
+    with and fallback skip): no action, but bleeding and condition timers still run."""
     flags: list = []
-    end_turn(c, flags, rng=rng)
-    return {
-        "actor": c["name"],
-        "action": None,
-        "skipped": True,
-        "flags": flags,
-        "actor_state": band(c),
-    }
+    st(c)["conditions"].pop("guarding", None)  # a stance lasts until the owner's next turn, lost ones too
+    st(c)["conditions"].pop("bracing", None)
+    ev = {"actor": c["name"], "action": None, "skipped": True, "flags": flags}
+    end_turn(c, flags, rng=rng, ev=ev)
+    ev["actor_state"] = band(c)
+    return ev
 
 
 def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
@@ -661,6 +876,10 @@ def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
     was_down, was_dead = s["hp"] <= 0, dead(t)
     s["hp"] -= dmg
     settle(t, flags, was_down, was_dead)
+    comp = compulsion(t)
+    if comp and comp.get("broken_by_damage") and dmg >= comp["broken_by_damage"]:
+        end_compulsion(t)  # the pain snaps them out of it
+        flags.append(f"{t['name']}:shook_off")
     if s["hp"] <= 0:
         return None
     if s["hp"] <= 0.3 * s["max_hp"]:
@@ -740,9 +959,14 @@ def resolve(
     obj: dict | None,
     rng: random.Random,
     others=(),
+    compel_target: dict | None = None,
 ) -> dict:
     """Resolve one action. `others` are the sheets of everyone else in the scene: actions that touch a third
-    character (interrupting a hold) need them. Callers save every sheet they passed."""
+    character (interrupting a hold) need them. `compel_target` is who a `compel: {target: "choose"}` action
+    sends the defender after. Callers save every sheet they passed."""
+    spec = compel_spec(a)
+    if spec and spec["target"] == "choose" and compel_target is None:
+        raise ValueError(f"{a['id']} needs a compel_target")
     flags: list = []
     start_turn(actor)
     sa = st(actor)
@@ -792,7 +1016,7 @@ def resolve(
             POOL[:] = [
                 o for o in POOL if o is not obj
             ]  # taken from the ground (no-op for a new object)
-        end_turn(actor, flags, ev["actor_conditions"], rng)
+        end_turn(actor, flags, ev["actor_conditions"], rng, ev)
         ev["actor_state"] = band(actor)
         ev["beat"] = beat(ev)
         return ev
@@ -841,7 +1065,7 @@ def resolve(
         for c in a.get("on_miss_self", []):
             apply(actor, c, flags)
             ev["actor_conditions"].append(c)
-        end_turn(actor, flags, ev["actor_conditions"], rng)
+        end_turn(actor, flags, ev["actor_conditions"], rng, ev)
         ev["actor_state"], ev["target_state"] = band(actor), band(target)
         ev["beat"] = beat(ev)
         return ev
@@ -902,6 +1126,8 @@ def resolve(
         if c == "unconscious":
             wake(target, flags)
         elif st(target)["conditions"].pop(c, "-") != "-":
+            if c == "compelled":
+                end_compulsion(target)
             ev.setdefault("removed_target_conditions", []).append(c)
     if a.get("interrupt") is not None and (
         margin is None or margin >= a["interrupt"].get("min_margin", 0)
@@ -945,7 +1171,9 @@ def resolve(
             wake(target, flags)  # a hard enough hit snaps them out of it
     if a.get("submission") and can_act(target):
         submit(actor, target, a, rng, flags, ev)
-    end_turn(actor, flags, ev["actor_conditions"], rng)
+    if spec and not dead(target) and (margin is None or margin >= spec["min_margin"]):
+        compel(actor, target, a, compel_target, flags, ev)
+    end_turn(actor, flags, ev["actor_conditions"], rng, ev)
     ev["actor_state"], ev["target_state"] = band(actor), band(target)
     ev["beat"] = beat(ev)
     return ev
@@ -986,6 +1214,15 @@ def beat(e: dict) -> str:
             parts.append(f"{f.split(':')[0]} is pulled free of the hold")
         elif f.endswith(":submission_locked"):
             parts.append(f"{f.split(':')[0]} is caught in a hold they can't escape")
+        elif f.endswith(":compelled") and e.get("compelled"):
+            cp = e["compelled"]
+            parts.append(
+                f"{f.split(':')[0]} is compelled to use {cp['what']}"
+                + (f" against {cp['target']}" if cp.get("target") else "")
+                + f" ({cp['turns']} turn{'s' if cp['turns'] != 1 else ''})"
+            )
+        elif f.endswith(":shook_off"):
+            parts.append(f"{f.split(':')[0]} shakes off the compulsion")
         elif f != "knockdown":
             parts.append(f)
     ts = e.get("target_state")
@@ -1046,7 +1283,40 @@ def cmd_act(args):
                 }
             )
             return 1
-    reason = why_not(a, actor, target, env, obj, scene)
+    by_name = {c["name"]: c for c in scene}
+    comp = compulsion(actor)
+    if comp and comp.get("target") and comp["target"] not in by_name:
+        out(
+            {
+                "error": "more sheets needed",
+                "reason": f"{actor['name']} is compelled to go after {comp['target']}: pass their sheet with --with",
+                "action": a["id"],
+            }
+        )
+        return 1
+    spec = compel_spec(a)
+    compel_t = None
+    if spec and spec["target"] == "choose":
+        if not args.compel_target:
+            out(
+                {
+                    "error": "action not allowed",
+                    "reason": "needs --compel-target NAME: who the defender is compelled to go after",
+                    "action": a["id"],
+                }
+            )
+            return 1
+        compel_t = by_name.get(args.compel_target)
+        if compel_t is None:
+            out(
+                {
+                    "error": "more sheets needed",
+                    "reason": f"--compel-target {args.compel_target}: pass their sheet with --with",
+                    "action": a["id"],
+                }
+            )
+            return 1
+    reason = why_not(a, actor, target, env, obj, scene, compel_t)
     if reason and not args.force:
         out({"error": "action not allowed", "reason": reason, "action": a["id"]})
         return 1
@@ -1058,6 +1328,7 @@ def cmd_act(args):
         obj,
         rng,
         scene,
+        compel_t,
     )
     cleanup(scene)
     loaded = {c["name"] for c in scene}
@@ -1119,6 +1390,15 @@ def cmd_options(args):
     actor = load(args.attacker)
     target = load(args.defender) if args.defender else None
     scene = [c for c in (actor, target, *(load(p) for p in args.extra or [])) if c]
+    comp = compulsion(actor)
+    if comp and comp.get("target") and comp["target"] not in {c["name"] for c in scene}:
+        out(
+            {
+                "error": "more sheets needed",
+                "reason": f"{actor['name']} is compelled to go after {comp['target']}: pass their sheet with --with",
+            }
+        )
+        return 1
     env = set(filter(None, (args.env or "").split(",")))
     dummy_obj = {"name": "object", "tags": []}
     usable, blocked = [], {}
@@ -1151,7 +1431,8 @@ def cmd_options(args):
 
 
 def cmd_upkeep(args):
-    """Skip a down character's turn: bleeding and condition timers still tick."""
+    """Skip the turn of a character who can't act (down, unconscious, compelled with no way to comply):
+    bleeding and condition timers still tick."""
     c = load(args.file)
     ev = upkeep(c)
     save(c)
@@ -1238,6 +1519,11 @@ def main(argv=None) -> int:
         action="append",
         metavar="FILE",
         help="sheet of a third character the action may touch (e.g. whoever a holder is pinning); repeatable",
+    )
+    s.add_argument(
+        "--compel-target",
+        metavar="NAME",
+        help='for a compel action with target "choose": who the defender must go after (their sheet must be in the scene)',
     )
     s.add_argument("--seed", type=int)
     s.add_argument(

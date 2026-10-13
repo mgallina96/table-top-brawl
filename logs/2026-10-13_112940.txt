@@ -1,0 +1,10 @@
+# Fight started 2026-10-13 11:29:40: Pete Rammer, Luz Avalos
+Rolling initiative...
+  Pete Rammer: d10=9 + 2 = 11
+  Luz Avalos: d10=2 + 7 = 9
+Order: Pete Rammer > Luz Avalos
+--- Turn 1: Pete Rammer's turn ---
+[ACT] Pete Rammer tries: scare them off on Luz Avalos; it lands perfectly; Luz Avalos is compelled to use back_off or wait against Pete Rammer (3 turns).
+   attack 19 vs defense 11 (margin 8), damage 0
+   ! Luz Avalos:compelled
+--- Turn 2: Luz Avalos's turn ---

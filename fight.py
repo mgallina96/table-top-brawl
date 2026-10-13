@@ -324,6 +324,7 @@ class FightApp(App):
     #targets { width: 24; border: round $primary; }
     #actions { width: 1fr; border: round $primary; }
     #pool { width: 28; border: round $primary; }
+    #compel { width: 24; border: round $primary; }
     #detailbox { width: 1fr; border: round $secondary; padding: 0 1; }
     OptionList:focus { border: round $warning; }
     #controls { height: 3; }
@@ -337,6 +338,7 @@ class FightApp(App):
         Binding("a", "focus_pane('actions')", "Actions"),
         Binding("e", "focus_pane('env')", "Scene tags"),
         Binding("o", "focus_pane('pool')", "Ground objects"),
+        Binding("c", "focus_pane('compel')", "Compel target"),
         Binding("x", "act", "Act"),
         Binding("d", "dry_run", "Dry run"),
         Binding("r", "cycle_range", "Range"),
@@ -364,6 +366,7 @@ class FightApp(App):
         self.over = False
         self.target_name: str | None = None
         self.action_id: str | None = None
+        self.compel_name: str | None = None  # who a compel "choose" action sends the defender after
         self.last_action: dict[str, str] = {}  # per-fighter last selected action id
         self._building = False
 
@@ -377,6 +380,7 @@ class FightApp(App):
             yield OptionList(id="targets")
             yield OptionList(id="actions")
             yield OptionList(id="pool")
+            yield OptionList(id="compel")
             with VerticalScroll(id="detailbox"):
                 yield Static(id="detail")
         with Horizontal(id="controls"):
@@ -503,6 +507,47 @@ class FightApp(App):
             ", ".join(o["name"] for o in R.POOL) or "nothing"
         )
 
+    def needs_compel_target(self, a: dict | None) -> bool:
+        spec = R.compel_spec(a) if a else None
+        return bool(spec and spec["target"] == "choose")
+
+    def compel_candidates(self) -> list[dict]:
+        """Who the defender can be compelled to go after: anyone alive but the defender (the actor last)."""
+        t = self.selected_target()
+        return [
+            c for c in self.opponents() + [self.actor] if c is not t and not R.dead(c)
+        ]
+
+    def chosen_compel_target(self) -> dict | None:
+        if not self.needs_compel_target(self.selected_action()):
+            return None
+        return next(
+            (c for c in self.compel_candidates() if c["name"] == self.compel_name), None
+        )
+
+    def rebuild_compel(self) -> None:
+        ol = self.query_one("#compel", OptionList)
+        self._building = True
+        ol.clear_options()
+        cands = self.compel_candidates()
+        ol.add_options(
+            [
+                Option(
+                    c["name"] + (" (you)" if c is self.actor else out_label(c)),
+                    id=c["name"],
+                )
+                for c in cands
+            ]
+        )
+        ol.border_title = "Compel against (c)"
+        names = [c["name"] for c in cands]
+        if self.compel_name not in names:
+            self.compel_name = names[0] if names else None
+        if self.compel_name:
+            ol.highlighted = names.index(self.compel_name)
+        ol.display = self.needs_compel_target(self.selected_action())
+        self._building = False
+
     def check(self, a: dict, real: bool) -> str | None:
         """Legality reason (None = ok) for action `a` against the current selection."""
         obj = self.chosen_object() if real else {"name": "object", "tags": []}
@@ -511,26 +556,36 @@ class FightApp(App):
         t = None if is_self(a) else self.selected_target()
         if not is_self(a) and t is None:
             return "needs a defender: select a target"
-        return R.why_not(a, self.actor, t, self.env, obj, self.chars)
+        ct = self.chosen_compel_target() if real else None
+        if real and self.needs_compel_target(a) and ct is None:
+            return "needs a compel target: pick who they must go after (c)"
+        return R.why_not(a, self.actor, t, self.env, obj, self.chars, ct)
 
     # ------------------------------------------------------------------ turn flow
     def begin_turn(self) -> None:
         if len(self.alive_chars()) <= 1 or self.nobody_left_to_act():
             return self.finish()
-        while not standing(self.actor):
+        while not standing(self.actor) or R.compel_stuck(
+            self.actor, self.env, self.chars
+        ):
             c = self.actor
             if not R.dead(
                 c
-            ):  # down or out cold: skips the turn, but bleeding and condition timers still run
+            ):  # down, out cold, or compelled with no way to comply: skips the turn, timers still run
+                if standing(c):
+                    comp = R.compulsion(c)
+                    why = f"compelled by {comp['by']} ({R.compel_what(comp)}) but can't comply,"
+                else:
+                    why = "unconscious" if R.st(c)["hp"] > 0 else "down"
                 ev = R.upkeep(c, self.rng)
                 R.save(c)
                 self.cleanup()
-                why = "unconscious" if R.st(c)["hp"] > 0 else "down"
                 self.turn_no += 1
                 self.log_line(
                     f"--- Turn {self.turn_no}: {c['name']} is {why} and skips the turn ---",
                     "dim",
                 )
+                self.log_checks(ev)
                 for f in ev["flags"]:
                     self.log_line(f"   ! {f}", "red")
                 if len(self.alive_chars()) <= 1:
@@ -540,6 +595,9 @@ class FightApp(App):
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         opp = self.opponents()
         names = [c["name"] for c in opp]
+        forced = (R.compulsion(self.actor) or {}).get("target")
+        if forced in names:  # compelled to go after someone: start on them
+            self.target_name = forced
         if self.target_name not in names:
             pick = (
                 [c for c in opp if standing(c)]
@@ -634,6 +692,10 @@ class FightApp(App):
                 cond += (", " if cond else "") + f"wounded x{b['knockdowns']}"
             if sub := self.submission_note(c):
                 cond += (", " if cond else "") + sub
+            if comp := R.compulsion(c):
+                cond += f" -> {R.compel_what(comp)}" + (
+                    f" vs {comp['target']}" if comp.get("target") else ""
+                )
             style = (
                 "dim strike"
                 if b["dead"]
@@ -718,6 +780,7 @@ class FightApp(App):
         self._building = False
         self.update_detail()
         self.rebuild_pool()
+        self.rebuild_compel()
 
     def on_option_list_option_highlighted(
         self, ev: OptionList.OptionHighlighted
@@ -732,15 +795,23 @@ class FightApp(App):
             self.last_action[self.actor["name"]] = ev.option.id
             self.update_detail()
             self.rebuild_pool()
+            self.rebuild_compel()
+        elif ev.option_list.id == "compel":
+            self.compel_name = ev.option.id
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
         # Enter: confirm and move on to the next pane
         if ev.option_list.id == "targets":
             self.query_one("#actions", OptionList).focus()
         elif ev.option_list.id == "actions":
-            nxt = "#pool" if self.query_one("#pool").display else "#act"
+            nxt = next(
+                (w for w in ("#pool", "#compel") if self.query_one(w).display), "#act"
+            )
             self.query_one(nxt).focus()
         elif ev.option_list.id == "pool":
+            nxt = "#compel" if self.query_one("#compel").display else "#act"
+            self.query_one(nxt).focus()
+        elif ev.option_list.id == "compel":
             self.query_one("#act", Button).focus()
 
     def on_input_changed(self, ev: Input.Changed) -> None:
@@ -871,6 +942,30 @@ class FightApp(App):
             out.append(
                 f"Breaks the defender's hold on whoever they pin: those two end up {end}\n"
             )
+        if spec := R.compel_spec(a):
+            who = {
+                "free": "a target of their choice",
+                "actor": "you",
+                "choose": "whoever you pick (c)",
+            }[spec["target"]]
+            out.append(
+                f"Compels the defender to use {R.compel_what(spec)} against {who}"
+                f" for {spec['turns']} of their turns"
+                + (f" (margin>={spec['min_margin']})" if spec["min_margin"] else "")
+                + "\n"
+            )
+            out.append(
+                "  if they can't comply: "
+                + ("they lose the turn" if spec["fallback"] == "skip" else "they act freely")
+                + "\n"
+            )
+            if res := spec.get("resist"):
+                out.append(
+                    f"  shaken off on d10 + {res.get('stat', 'NRV')} vs {res.get('dc', 8)} "
+                    "at the end of each of their turns\n"
+                )
+            if spec.get("broken_by_damage"):
+                out.append(f"  broken by a hit of {spec['broken_by_damage']}+ damage\n")
         if a.get("remove_target_conditions"):
             out.append(f"Defender loses: {conds(a['remove_target_conditions'])}\n")
         if a.get("picks_up"):
@@ -942,6 +1037,8 @@ class FightApp(App):
         for o in self.chars:
             if o is not c:
                 R.set_range(c, o, "apart")  # keeps both sheets symmetric; nobody keeps a stale "striking" with them
+                if R.forget_target(o, name):
+                    self.log_line(f"{o['name']} is no longer compelled to go after {name}", "dim")
         for x in self.chars:
             R.save(x)
         idx = self.order.index(name)
@@ -1035,6 +1132,11 @@ class FightApp(App):
             return
         actor, target = self.actor, None if is_self(a) else self.selected_target()
         obj = self.chosen_object()
+        compel_t = self.chosen_compel_target()
+        if self.needs_compel_target(a) and compel_t is None:
+            return self.notify(
+                f"{a['name']}: needs a compel target (c)", severity="error"
+            )
         pool_before = list(R.POOL)
         if dry:
             actor, target = copy.deepcopy(actor), copy.deepcopy(target)
@@ -1044,7 +1146,8 @@ class FightApp(App):
             by = {c["name"]: c for c in scene}
             actor = by[actor["name"]]
             target = by[target["name"]] if target else None
-        ev = R.resolve(actor, a, target, obj, self.rng, scene)
+            compel_t = by[compel_t["name"]] if compel_t else None
+        ev = R.resolve(actor, a, target, obj, self.rng, scene, compel_t)
         if dry:
             R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
@@ -1054,20 +1157,7 @@ class FightApp(App):
                 f"   attack {ev['attack_roll']} vs defense {ev['defense_roll']} (margin {ev['margin']}), "
                 f"damage {ev['damage']}"
             )
-        for key, label in (
-            ("pass_out_check", "pass-out check (END)"),
-            ("yield_check", "yield check (NRV)"),
-        ):
-            if ev.get(key):
-                n = ev[key]
-                self.log_line(
-                    f"   {label}: {n['roll']} vs {n['needed']} -> {'resisted' if n['passed'] else 'FAILED'}"
-                )
-        if ev.get("nerve_check"):
-            n = ev["nerve_check"]
-            self.log_line(
-                f"   nerve check: {n['roll']} vs {n['needed']} -> {'passed' if n['passed'] else 'FAILED'}"
-            )
+        self.log_checks(ev)
         for f in ev["flags"]:
             self.log_line(f"   ! {f}", "red")
         if dry:
@@ -1081,6 +1171,19 @@ class FightApp(App):
             return self.finish()
         self.turn = (self.turn + 1) % len(self.order)
         self.begin_turn()
+
+    def log_checks(self, ev: dict) -> None:
+        for key, label, ok in (
+            ("pass_out_check", "pass-out check (END)", "resisted"),
+            ("yield_check", "yield check (NRV)", "resisted"),
+            ("nerve_check", "nerve check", "passed"),
+            ("resist_check", "compulsion resist check", "shaken off"),
+        ):
+            if ev.get(key):
+                n = ev[key]
+                self.log_line(
+                    f"   {label}: {n['roll']} vs {n['needed']} -> {ok if n['passed'] else 'FAILED'}"
+                )
 
     def action_act(self) -> None:
         self.do_action(dry=False)

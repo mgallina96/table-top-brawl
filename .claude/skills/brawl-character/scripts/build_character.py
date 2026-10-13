@@ -52,14 +52,25 @@ CONDITIONS = (
     "guarding",
     "bracing",
 )
-# down / wounded / unconscious are states the engine applies (from HP, or from a submission's pass_out);
-# actions may require or forbid them (target_has, target_not, self_has, self_not) but never inflict them.
-# `unconscious` may also be removed from the target (remove_target_conditions: ["unconscious"]).
-REQ_CONDITIONS = CONDITIONS + ("down", "wounded", "unconscious")
+# down / wounded / unconscious / compelled are states the engine applies (from HP, a submission's pass_out,
+# a `compel`); actions may require or forbid them (target_has, target_not, self_has, self_not) but never
+# inflict them. `unconscious` and `compelled` may also be removed from the target (remove_target_conditions).
+REQ_CONDITIONS = CONDITIONS + ("down", "wounded", "unconscious", "compelled")
+REMOVABLE_STATES = ("unconscious", "compelled")
 SUBMISSION_KEYS = {"lock_at", "escape_penalty", "hold", "pass_out", "yield_check"}
 HOLD_KEYS = {"stamina", "damage", "conditions"}
 PASS_OUT_KEYS = {"at", "turns", "check", "dc"}
 INTERRUPT_KEYS = {"range", "min_margin"}
+COMPEL_KEYS = {
+    "category",
+    "actions",
+    "target",
+    "turns",
+    "min_margin",
+    "fallback",
+    "resist",
+    "broken_by_damage",
+}
 OBJECT_TAGS = (
     "light",
     "heavy",
@@ -99,6 +110,7 @@ ACTION_KEYS = {
     "allow_pinned",
     "submission",
     "interrupt",
+    "compel",
     "remove_target_conditions",
     "picks_up",
     "held_damage",
@@ -214,7 +226,7 @@ def check_action(a: dict, errors: list, warnings: list):
         conds += (a["submission"].get("hold") or {}).get("conditions", [])
     for c in conds:
         if c not in CONDITIONS and not (
-            c == "unconscious" and c in a.get("remove_target_conditions", [])
+            c in REMOVABLE_STATES and c in a.get("remove_target_conditions", [])
         ):
             errors.append(
                 f"{p}: unknown condition '{c}' (allowed: {', '.join(CONDITIONS)})"
@@ -246,6 +258,7 @@ def check_action(a: dict, errors: list, warnings: list):
     if a.get("submission") and not req.get("target_pinned_by_self"):
         warnings.append(f"{p}: submission without requiring a pin is very strong")
     check_submission(a, p, tgt, errors)
+    check_compel(a, p, tgt, errors, warnings)
     if a.get("interrupt") is not None:
         ir = a["interrupt"]
         if tgt != "opponent" or not isinstance(ir, dict):
@@ -266,6 +279,51 @@ def check_action(a: dict, errors: list, warnings: list):
             warnings.append(
                 f"{p}: looks strong for its cost (score {eff:.1f}; common strikes are 1.3-3.5)"
             )
+
+
+def check_compel(a: dict, p: str, tgt: str, errors: list, warnings: list):
+    """`compel` makes the defender use a category (or listed action ids) on their next turns, see
+    references/action_schema.md."""
+    cp = a.get("compel")
+    if cp is None:
+        return
+    if tgt != "opponent" or not isinstance(cp, dict):
+        return errors.append(f"{p}: compel is an object on an opponent action")
+    for k in set(cp) - COMPEL_KEYS:
+        errors.append(f"{p}: unknown compel key '{k}'")
+    cats = cp.get("category", [])
+    cats = [cats] if isinstance(cats, str) else cats
+    if not cats and not cp.get("actions"):
+        errors.append(f"{p}: compel needs a category and/or a list of action ids")
+    for c in cats:
+        if c not in CATEGORIES:
+            errors.append(f"{p}: compel.category must be among {CATEGORIES}")
+    if not all(isinstance(x, str) for x in cp.get("actions", [])):
+        errors.append(f"{p}: compel.actions is a list of action ids")
+    if cp.get("target", "free") not in ("free", "actor", "choose"):
+        errors.append(f"{p}: compel.target must be free, actor or choose")
+    turns = cp.get("turns", 1)
+    if not isinstance(turns, int) or not 1 <= turns <= 5:
+        errors.append(f"{p}: compel.turns must be an int 1-5")
+    if not isinstance(cp.get("min_margin", 0), int):
+        errors.append(f"{p}: compel.min_margin must be an int")
+    if cp.get("fallback", "free") not in ("free", "skip"):
+        errors.append(f"{p}: compel.fallback must be free or skip")
+    res = cp.get("resist")
+    if res is None:
+        errors.append(f"{p}: compel needs a resist check {{'stat': 'NRV', 'dc': 8}}")
+    elif (
+        not isinstance(res, dict)
+        or set(res) - {"stat", "dc"}
+        or not stat_ok(res.get("stat", "NRV"))
+        or not isinstance(res.get("dc", 8), int)
+    ):
+        errors.append(f"{p}: compel.resist is {{'stat': 'NRV', 'dc': 8}}")
+    bd = cp.get("broken_by_damage")
+    if bd is not None and (not isinstance(bd, int) or bd < 1):
+        errors.append(f"{p}: compel.broken_by_damage must be an int >= 1")
+    if not a.get("requires", {}).get("min_stat", {}).get("WIT"):
+        warnings.append(f"{p}: compel usually needs requires.min_stat WIT (7+)")
 
 
 def check_submission(a: dict, p: str, tgt: str, errors: list):

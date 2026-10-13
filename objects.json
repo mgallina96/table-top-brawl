@@ -1,37 +1,3 @@
 {
-  "objects": [
-    {
-      "name": "car keys on her school lanyard",
-      "tags": [
-        "light",
-        "swingable",
-        "throwable"
-      ]
-    },
-    {
-      "name": "SUV keys on a glittery pom-pom keychain",
-      "tags": [
-        "light",
-        "swingable",
-        "throwable"
-      ]
-    },
-    {
-      "name": "hardback library book",
-      "tags": [
-        "light",
-        "swingable",
-        "throwable"
-      ]
-    },
-    {
-      "name": "shop key ring",
-      "tags": [
-        "light",
-        "swingable",
-        "throwable"
-      ],
-      "damage": "1d4"
-    }
-  ]
+  "objects": []
 }

@@ -838,6 +838,68 @@
       ]
     },
     {
+      "id": "compel_duel",
+      "name": "call them out",
+      "description": "points at them across the room and dares them to come and settle it",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart"
+      ],
+      "cost": 1,
+      "attack": "WIT",
+      "defense": "NRV",
+      "requires": {
+        "min_stat": {
+          "WIT": 7
+        }
+      },
+      "compel": {
+        "actions": [
+          "close_in"
+        ],
+        "target": "actor",
+        "turns": 1,
+        "fallback": "free",
+        "resist": {
+          "stat": "NRV",
+          "dc": 8
+        }
+      }
+    },
+    {
+      "id": "fear",
+      "name": "scare them off",
+      "description": "points at them across the room and dares them to come and settle it, in front of everyone",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking",
+        "clinch"
+      ],
+      "cost": 1,
+      "attack": "STR",
+      "defense": "NRV",
+      "requires": {
+        "min_stat": {
+          "STR": 8
+        }
+      },
+      "compel": {
+        "actions": [
+          "back_off"
+        ],
+        "target": "actor",
+        "turns": 3,
+        "fallback": "skip",
+        "resist": {
+          "stat": "NRV",
+          "dc": 12
+        }
+      }
+    },
+    {
       "id": "pick_up",
       "name": "grab an object",
       "category": "improvised",
