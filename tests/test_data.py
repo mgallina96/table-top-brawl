@@ -224,6 +224,17 @@ def check_submission(a: dict):
 # --------------------------------------------------------------------------- tables
 
 
+def test_builder_knows_every_condition():
+    """The character builder's vocabulary (inflictable + engine-managed states) is the engine's CONDITIONS."""
+    import importlib.util
+
+    path = ROOT / ".claude" / "skills" / "brawl-character" / "scripts" / "build_character.py"
+    spec = importlib.util.spec_from_file_location("build_character", path)
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    assert set(builder.REQ_CONDITIONS) == set(R.CONDITIONS)
+
+
 def test_beat_cond_covers_conditions():
     assert set(R.BEAT_COND) == set(R.CONDITIONS)
 

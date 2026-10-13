@@ -51,6 +51,7 @@ CONDITIONS = (
     "pinned",
     "guarding",
     "bracing",
+    "bolstered",
 )
 # down / wounded / unconscious / compelled are states the engine applies (from HP, a submission's pass_out,
 # a `compel`); actions may require or forbid them (target_has, target_not, self_has, self_not) but never

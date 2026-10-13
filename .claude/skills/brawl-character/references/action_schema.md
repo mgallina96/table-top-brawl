@@ -67,6 +67,7 @@ Actions may inflict (`on_hit`, `on_crit`, `on_miss_self`, `self_conditions`) onl
 | pinned | 0 | −3 | until break_free / clinch ends; only allow_pinned actions |
 | guarding | +3 defense vs strike, improvised, dirty | | until absorbed or owner's next turn |
 | bracing | +3 defense vs grapple, movement | | until absorbed or owner's next turn |
+| bolstered | +2 | +1 | 2; egged on by allies. Give it to someone else with an opponent action (`auto`, category recovery; e.g. a rat's `swarm_bolstering`, `requires.target_type: ["beast"]`). Doesn't stack: applying it again restarts the timer |
 
 ### Engine-managed states (requires only; `unconscious` and `compelled` can also be removed with `remove_target_conditions`)
 | condition | attack | defense | meaning |
