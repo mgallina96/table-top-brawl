@@ -407,6 +407,7 @@ class FightApp(App):
         self.action_id: str | None = None
         self.compel_name: str | None = None  # who a compel "choose" action sends the defender after
         self.last_action: dict[str, str] = {}  # per-fighter last selected action id
+        self.last_target: dict[str, str] = {}  # per-fighter target selected when they last acted (or SELF)
         self._building = False
 
     # ------------------------------------------------------------------ layout
@@ -636,9 +637,14 @@ class FightApp(App):
         opp = self.opponents()
         names = [c["name"] for c in opp]
         forced = (R.compulsion(self.actor) or {}).get("target")
+        remembered = self.last_target.get(self.actor["name"])
         if forced in names:  # compelled to go after someone: start on them
             self.target_name = forced
-        if self.target_name not in names:
+        elif remembered == SELF or (
+            remembered in names and not R.dead(self.by_name(remembered))
+        ):  # the target of this fighter's last turn, while it's still someone to pick
+            self.target_name = remembered
+        elif self.target_name not in names or self.target_name == remembered:  # (remembered, but dead)
             pick = (
                 [c for c in opp if standing(c)]
                 or [c for c in opp if not R.dead(c)]
@@ -1105,6 +1111,7 @@ class FightApp(App):
         self.chars.remove(c)
         self.init_keys.pop(name, None)
         self.last_action.pop(name, None)
+        self.last_target.pop(name, None)
         self.log_line(f"- {name} leaves the fight", "bold magenta")
         if idx < self.turn:
             self.turn -= 1
@@ -1233,6 +1240,7 @@ class FightApp(App):
             self.log_line(f"   ! {f}", "red")
         if dry:
             return
+        self.last_target[actor["name"]] = self.target_name  # the selection they acted with
         for c in self.chars:
             R.save(c)
         R.save_pool()

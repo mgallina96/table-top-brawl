@@ -176,6 +176,81 @@ class TestMount:
 
         drive(duo, t, init=(5, 5))
 
+    def test_target_kept_per_fighter(self, make_char):
+        chars = [make_char(n, initiative=i) for n, i in (("A", 9), ("B", 5), ("C", 1))]
+
+        async def wait_on(app, pilot, target):
+            """Select `target`, then act with `wait` (no roll): the turn passes."""
+            await choose(app, pilot, "wait", target)
+            app.action_act()
+            await pilot.pause()
+
+        async def t(app, pilot):
+            assert app.order == ["A", "B", "C"]
+            await wait_on(app, pilot, "C")  # A
+            assert app.last_target["A"] == "C"
+            await wait_on(app, pilot, F.SELF)  # B
+            assert app.actor["name"] == "C" and app.target_name == "A"  # no memory: the usual default
+            await wait_on(app, pilot, "B")  # C
+            assert app.actor["name"] == "A" and app.target_name == "C"  # back on C, not the default
+            assert app.query_one("#targets", OptionList).highlighted == 1
+            await wait_on(app, pilot, "C")  # A
+            assert app.actor["name"] == "B" and app.target_name == F.SELF  # remembered "no target"
+            await wait_on(app, pilot, "A")  # B
+            await wait_on(app, pilot, "B")  # C
+            R.st(app.by_name("C")).update(hp=0)  # merely down: still remembered
+            R.st(app.by_name("C"))["conditions"]["down"] = None
+            app.turn = 0
+            app.begin_turn()
+            await pilot.pause()
+            assert app.actor["name"] == "A" and app.target_name == "C"
+            R.st(app.by_name("C"))["hp"] = -50  # dead: dropped, the usual default instead
+            app.begin_turn()
+            await pilot.pause()
+            assert app.target_name == "B"
+
+        drive(chars, t, init=(1, 1, 1))
+
+    def test_dry_run_doesnt_change_the_memory(self, make_char):
+        chars = [make_char(n, initiative=i) for n, i in (("A", 9), ("B", 5), ("C", 1))]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "wait", "C")
+            app.action_dry_run()
+            await pilot.pause()
+            assert "A" not in app.last_target and app.actor["name"] == "A"
+
+        drive(chars, t, init=(1, 1, 1))
+
+    def test_compulsion_beats_the_remembered_target(self, make_char):
+        chars = [make_char(n, initiative=i) for n, i in (("A", 9), ("B", 5), ("C", 1))]
+
+        async def t(app, pilot):
+            app.last_target["A"] = "C"
+            R.st(app.by_name("A"))["conditions"]["compelled"] = 2
+            R.st(app.by_name("A"))["compelled"] = {
+                "by": "B", "action": "x", "name": "x", "category": ["strike"], "actions": [],
+                "target": "B", "fallback": "free", "resist": {"stat": "NRV", "dc": 8},
+                "broken_by_damage": None,
+            }
+            app.begin_turn()
+            await pilot.pause()
+            assert app.actor["name"] == "A" and app.target_name == "B"
+
+        drive(chars, t, init=(1, 1, 1))
+
+    def test_leaving_forgets_the_target_memory(self, make_char):
+        chars = [make_char(n, initiative=i) for n, i in (("A", 9), ("B", 5), ("C", 1), ("D", 0))]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "wait", "C")
+            app.action_act()
+            await pilot.pause()
+            assert app.last_target == {"A": "C"}
+            assert app.leave("A") is None and app.last_target == {}
+
+        drive(chars, t, init=(1, 1, 1, 1))
+
     def test_starts_on_first_standing_fighter(self, make_char):
         chars = [
             make_char(
