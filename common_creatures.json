@@ -322,7 +322,9 @@
           "on_hit": [
             "bleeding"
           ],
-          "on_crit": ["bleeding"]
+          "on_crit": [
+            "bleeding"
+          ]
         }
       ]
     },
@@ -444,7 +446,9 @@
               "cond": "bleeding"
             }
           ],
-          "on_crit": ["bleeding"]
+          "on_crit": [
+            "bleeding"
+          ]
         }
       ]
     },
@@ -481,6 +485,26 @@
           "on_hit": [
             {
               "cond": "bleeding"
+            }
+          ]
+        },
+        {
+          "id": "swarm_bolstering",
+          "name": "swarm bolstering",
+          "description": "the rat's squeaks and bites bolster its allies, making them more aggressive",
+          "category": "recovery",
+          "target": "opponent",
+          "cost": 1,
+          "auto": true,
+          "requires": {
+            "target_type": [
+              "beast"
+            ]
+          },
+          "on_hit": [
+            {
+              "cond": "bolstered",
+              "turns": 2
             }
           ]
         }

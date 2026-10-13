@@ -85,6 +85,7 @@ CONDITIONS = {
     ),  # must use a given kind of action (current_status["compelled"]); the action sets the turns
     "guarding": (0, 0, None),
     "bracing": (0, 0, None),
+    "bolstered": (2, 1, 2),  # egged on by the pack (e.g. a rat's swarm_bolstering)
 }
 # damage in one hit that wakes a character from the condition (an early wake-up leaves them dazed)
 WAKE_DAMAGE = {"unconscious": 4}
@@ -108,6 +109,7 @@ BEAT_COND = {
     "compelled": "is compelled",
     "guarding": "covers up",
     "bracing": "braces",
+    "bolstered": "is bolstered",
 }
 
 
