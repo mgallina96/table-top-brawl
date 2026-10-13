@@ -118,17 +118,12 @@ STATUS_KEYS = {
 
 
 def condition_refs(a: dict):
-    for key in (
-        "on_crit",
-        "on_miss_self",
-        "self_conditions",
-        "remove_self_conditions",
-        "remove_target_conditions",
-    ):
+    for key in ("remove_self_conditions", "remove_target_conditions"):
         yield from a.get(key, [])
+    entries = [e for key in R.COND_LISTS for e in a.get(key, [])]
     if isinstance(a.get("submission"), dict):
-        yield from (a["submission"].get("hold") or {}).get("conditions", [])
-    for c in a.get("on_hit", []):
+        entries += (a["submission"].get("hold") or {}).get("conditions", [])
+    for c in entries:  # a name or {cond, min_margin, turns}
         yield c if isinstance(c, str) else c["cond"]
     req = a.get("requires", {})
     for key in ("self_has", "self_not", "target_has", "target_not"):
@@ -143,6 +138,7 @@ def check_action(a: dict):
     )
     assert set(a.get("requires", {})) <= KNOWN_REQUIRES, a["id"]
     assert a["target"] in ("self", "opponent"), a["id"]
+    assert R.check_action_conditions(a) is None, f"{a['id']}: {R.check_action_conditions(a)}"
     for c in condition_refs(a):
         assert c in R.CONDITIONS, f"{a['id']}: unknown condition {c}"
     for r in a.get("range", []):
@@ -275,11 +271,16 @@ def test_creature_ids_unique():
 def test_creature_template(cid, tmp_path):
     tpl = R.creature_template(cid)
     assert R.check_creature(tpl) is None
-    common_ids = {a["id"] for a in R.common_actions()}
+    kind = R.creature_type(tpl)
+    usable = {  # common actions this type gets: an own action with the same id would silently replace one
+        a["id"]
+        for a in R.common_actions()
+        if kind in a.get("requires", {}).get("self_type", R.CREATURE_TYPES)
+    }
     for a in tpl.get("actions", []):
         check_action(dict(a, source="character"))
         assert a.get("description"), f"{cid}.{a['id']}: description required"
-        assert a["id"] not in common_ids, f"{cid}.{a['id']} shadows a common action"
+        assert a["id"] not in usable, f"{cid}.{a['id']} replaces the common action its type would get"
     (c,) = R.spawn_creature(cid, tmp_path)
     s = c["current_status"]
     assert STATUS_KEYS <= set(s) and s == c["starting_status"]

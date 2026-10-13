@@ -15,11 +15,11 @@
 | auto | bool | no roll, always succeeds |
 | damage | "NdS" (S ∈ 4,6,8,10,12) | dice |
 | damage_stat | stat | adds (stat − 4) // 2 |
-| on_hit | list of cond or {"cond", "min_margin"} | conditions on the defender |
-| on_crit | list | extra conditions on margin ≥ 5 |
-| on_miss_self | list | conditions on the attacker when it fails |
+| on_hit | list of cond or {"cond", "min_margin", "turns"} | conditions on the defender. `min_margin` (default 0) asks for a better roll; `turns` overrides how many of the owner's turns it lasts (default: the conditions table; ignored by conditions that last until removed, like prone or pinned; for bleeding it sets just that instance). List bleeding twice for two instances |
+| on_crit | list, same entries as on_hit | extra conditions on margin ≥ 5 |
+| on_miss_self | list, same entries as on_hit | conditions on the attacker when it fails |
 | set_range | apart / striking / clinch | distance after a hit |
-| self_conditions | list | applied to the attacker (self actions always, opponent actions on hit) |
+| self_conditions | list, same entries as on_hit | applied to the attacker (self actions always, opponent actions on hit) |
 | remove_self_conditions | list | removed from the attacker on success |
 | self_damage | int | attacker loses HP (never below 1) |
 | heal | "NdS" | restores HP to the targeted character on success (opponent actions only; can target an ally). Capped at max_hp. A downed target pushed above 0 HP gets up (flag `<name>:back_up`) but keeps `wounded`. Dead targets are never healed. Keep it small (1d4 like the common `help`) and give it a cost |

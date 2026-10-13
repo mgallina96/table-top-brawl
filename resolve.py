@@ -130,6 +130,9 @@ def load(path: str) -> dict:
             raise SystemExit(
                 f"{path}: stat {k} must be an integer {STAT_MIN}-{STAT_MAX}, got {v!r}"
             )
+    for a in data["actions"]:
+        if err := check_action_conditions(a):
+            raise SystemExit(f"{path}: action {a.get('id')!r}: {err}")
     if creature_type(data) not in CREATURE_TYPES:
         raise SystemExit(
             f"{path}: creature_type must be one of {', '.join(CREATURE_TYPES)}, got {data['creature_type']!r}"
@@ -216,6 +219,9 @@ def check_creature(t: dict) -> str | None:
     ids = [a.get("id") for a in t.get("actions", [])]
     if len(ids) != len(set(ids)) or not all(isinstance(i, str) for i in ids):
         return "actions need unique ids"
+    for a in t.get("actions", []):
+        if err := check_action_conditions(a):
+            return f"action {a['id']!r}: {err}"
     for key in ("hp", "stamina", "initiative"):
         if key in t and (type(t[key]) is not int or t[key] < (0 if key == "initiative" else 1)):
             return f"{key} must be a positive integer"
@@ -415,6 +421,8 @@ def common_actions() -> list:
     if _COMMON is None:
         _COMMON = json.loads(Path(COMMON_PATH).read_text(encoding="utf-8"))["actions"]
         for a in _COMMON:
+            if err := check_action_conditions(a):
+                raise SystemExit(f"{COMMON_PATH}: action {a.get('id')!r}: {err}")
             a["source"] = "common"
     return _COMMON
 
@@ -581,17 +589,86 @@ def bleeds(c: dict) -> list:
     return [] if v is None else v if isinstance(v, list) else [v]
 
 
-def apply(c: dict, cond: str, flags: list):
+def apply(c: dict, cond: str, flags: list, turns: int | None = None):
+    """Give `c` the condition for `turns` of their turns (default: the CONDITIONS table). Conditions that last
+    until removed (prone, pinned, cornered, ...) ignore `turns`."""
     s = st(c)
+    default = CONDITIONS[cond][2]
+    timer = default if default is None else (turns or default)
     if cond == "bleeding":  # instances stack, each keeps its own timer
-        s["conditions"]["bleeding"] = bleeds(c) + [CONDITIONS[cond][2]]
+        s["conditions"]["bleeding"] = bleeds(c) + [timer]
         return
     if cond == "prone" and s.get("holding"):
         flags.append(f"{c['name']} drops {s['holding']['name']}")
         drop_held(c)
-    s["conditions"][cond] = CONDITIONS[cond][2]
+    s["conditions"][cond] = timer
     if cond == "winded":
         s["stamina"] = max(0, s["stamina"] - 2)
+
+
+COND_ENTRY_KEYS = {"cond", "min_margin", "turns"}
+COND_LISTS = ("on_hit", "on_crit", "on_miss_self", "self_conditions")  # entries: name or {cond, min_margin, turns}
+
+
+def cond_entries(entries, margin=None) -> list[tuple[str, int | None]]:
+    """(condition, turns) for each entry of a condition list: a name, or {cond, min_margin, turns}. Entries whose
+    min_margin the roll didn't reach are left out (margin None = no roll: everything applies)."""
+    out = []
+    for e in entries:
+        if isinstance(e, str):
+            out.append((e, None))
+        elif margin is None or margin >= e.get("min_margin", 0):
+            out.append((e["cond"], e.get("turns")))
+    return out
+
+
+def apply_all(c: dict, entries: list, flags: list) -> list[str]:
+    """Apply (condition, turns) pairs to `c`: every bleeding entry is its own instance, any other condition is
+    applied once (the longest of its timers). Returns the condition names, in order, once each."""
+    order, timers, bleeding = [], {}, []
+    for cond, turns in entries:
+        if cond == "bleeding":
+            bleeding.append(turns)
+            continue
+        if cond not in timers:
+            order.append(cond)
+            timers[cond] = turns
+        else:
+            default = CONDITIONS[cond][2] or 0
+            timers[cond] = max(timers[cond] or default, turns or default) or None
+    for cond in order:
+        apply(c, cond, flags, timers[cond])
+    for turns in bleeding:
+        apply(c, "bleeding", flags, turns)
+    return order + (["bleeding"] if bleeding else [])
+
+
+def check_action_conditions(a: dict) -> str | None:
+    """Why the condition entries of action `a` are malformed (unknown condition, bad keys), or None."""
+    lists = [(k, a.get(k, [])) for k in COND_LISTS]
+    if isinstance(a.get("submission"), dict):
+        lists.append(("submission.hold.conditions", (a["submission"].get("hold") or {}).get("conditions", [])))
+    for key, entries in lists:
+        if not isinstance(entries, list):
+            return f"{key} must be a list"
+        for e in entries:
+            if isinstance(e, dict):
+                if set(e) - COND_ENTRY_KEYS or "cond" not in e:
+                    return f"{key}: entries are a condition name or {{cond, min_margin, turns}}"
+                if type(e.get("min_margin", 0)) is not int:
+                    return f"{key}: min_margin must be an integer"
+                if "turns" in e and (type(e["turns"]) is not int or e["turns"] < 1):
+                    return f"{key}: turns must be an integer >= 1"
+                name = e["cond"]
+            else:
+                name = e
+            if name not in CONDITIONS:
+                return f"{key}: unknown condition {name!r}"
+    for key in ("remove_self_conditions", "remove_target_conditions"):
+        for name in a.get(key, []):
+            if name not in CONDITIONS:
+                return f"{key}: unknown condition {name!r}"
+    return None
 
 
 def roll(spec: str, rng: random.Random) -> int:
@@ -1023,8 +1100,7 @@ def apply_hold_effects(c: dict, flags: list, rng):
     h = hold.get("hold") or {}
     if h.get("stamina"):
         st(c)["stamina"] = max(0, st(c)["stamina"] - h["stamina"])
-    for cond in h.get("conditions", []):
-        apply(c, cond, flags)
+    apply_all(c, cond_entries(h.get("conditions", [])), flags)
     flags.append(f"{c['name']} is held in a {hold.get('name') or 'submission'}")
     if h.get("damage"):
         dmg = roll(h["damage"], rng)
@@ -1253,9 +1329,9 @@ def resolve(
             ev["actor_state"] = band(actor)
             ev["beat"] = beat(ev)
             return ev
-        for c in a.get("self_conditions", []):
-            apply(actor, c, flags)
-            ev["actor_conditions"].append(c)
+        ev["actor_conditions"] += apply_all(
+            actor, cond_entries(a.get("self_conditions", [])), flags
+        )
         for c in a.get("remove_self_conditions", []):
             if c in sa["conditions"]:
                 del sa["conditions"][c]
@@ -1321,9 +1397,9 @@ def resolve(
         flags.append(f"{held['name']} is thrown")
 
     if not hit:
-        for c in a.get("on_miss_self", []):
-            apply(actor, c, flags)
-            ev["actor_conditions"].append(c)
+        ev["actor_conditions"] += apply_all(
+            actor, cond_entries(a.get("on_miss_self", [])), flags
+        )
         end_turn(actor, flags, ev["actor_conditions"], rng, ev)
         ev["actor_state"], ev["target_state"] = band(actor), band(target)
         ev["beat"] = beat(ev)
@@ -1357,23 +1433,15 @@ def resolve(
             dmg += (stat(actor, dmg_stat) - 4) // 2
         dmg = max(1, dmg + (2 if crit else 0))
 
-    conds = []
-    for c in a.get("on_hit", []):
-        if isinstance(c, str):
-            conds.append(c)
-        elif margin is None or margin >= c.get("min_margin", 0):
-            conds.append(c["cond"])
+    conds = cond_entries(a.get("on_hit", []), margin)
     if crit:
-        conds += a.get("on_crit", [])
-    conds += extra
+        conds += cond_entries(a.get("on_crit", []), margin)
+    conds += [(c, None) for c in extra]
     # damage from the action that knocked them out must not wake them again
     was_out = "unconscious" in st(target)["conditions"]
     if a.get("set_range"):
         set_range(actor, target, a["set_range"])
-    for c in [x for x in dict.fromkeys(conds) if x != "bleeding"] + [
-        "bleeding"
-    ] * conds.count("bleeding"):
-        apply(target, c, flags)
+    for c in apply_all(target, conds, flags):
         if c == "pinned":
             st(target)["pinned_by"] = actor["name"]
         if c not in ev["target_conditions"]:
@@ -1397,9 +1465,9 @@ def resolve(
             set_range(target, v, end)
             ev.setdefault("released", []).append(v["name"])
             flags.append(f"{v['name']}:released")
-    for c in a.get("self_conditions", []):
-        apply(actor, c, flags)
-        ev["actor_conditions"].append(c)
+    ev["actor_conditions"] += apply_all(
+        actor, cond_entries(a.get("self_conditions", []), margin), flags
+    )
     for c in a.get("remove_self_conditions", []):
         if c == "pinned":
             release_pin(actor)
@@ -1407,7 +1475,7 @@ def resolve(
             sa["conditions"].pop(c, None)
     if a.get("self_damage"):
         sa["hp"] = max(1, sa["hp"] - a["self_damage"])
-    if "prone" in conds:
+    if "prone" in ev["target_conditions"]:
         flags.append("knockdown")
     ev["damage"] = dmg
     if a.get("heal") and not dead(target):

@@ -414,12 +414,7 @@
       "cost": 2,
       "attack": "STR|TEC",
       "defense": "AGI|TEC",
-      "set_range": "clinch",
-      "requires": {
-        "self_type": [
-          "humanoid"
-        ]
-      }
+      "set_range": "clinch"
     },
     {
       "id": "tackle",

@@ -949,12 +949,15 @@ class FightApp(App):
                 out.append("Damage from held object: (nothing held)\n")
 
         def conds(items):
-            return ", ".join(
-                i
-                if isinstance(i, str)
-                else f"{i['cond']} (margin>={i.get('min_margin', 0)})"
-                for i in items
-            )
+            def one(i):
+                if isinstance(i, str):
+                    return i
+                bits = ([f"margin>={i['min_margin']}"] if i.get("min_margin") else []) + (
+                    [f"{i['turns']} turns"] if i.get("turns") else []
+                )
+                return i["cond"] + (f" ({', '.join(bits)})" if bits else "")
+
+            return ", ".join(one(i) for i in items)
 
         for key, label in (
             ("on_hit", "On hit"),

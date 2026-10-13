@@ -224,10 +224,17 @@ def check_action(a: dict, errors: list, warnings: list):
     ):
         for c in a.get(key, []):
             name = c.get("cond") if isinstance(c, dict) else c
-            if isinstance(c, dict) and set(c) - {"cond", "min_margin"}:
+            if isinstance(c, dict) and (
+                key.startswith("remove_") or set(c) - {"cond", "min_margin", "turns"}
+            ):
                 errors.append(
-                    f"{p}: {key} entries are 'cond' or {{'cond','min_margin'}}"
+                    f"{p}: {key} entries are 'cond' or {{'cond','min_margin','turns'}}"
+                    + (" (remove lists take names only)" if key.startswith("remove_") else "")
                 )
+            if isinstance(c, dict) and "turns" in c and (
+                type(c["turns"]) is not int or not 1 <= c["turns"] <= 10
+            ):
+                errors.append(f"{p}: {key}: turns must be an int 1-10")
             conds.append(name)
     if isinstance(a.get("submission"), dict):
         conds += (a["submission"].get("hold") or {}).get("conditions", [])
