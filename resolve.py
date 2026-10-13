@@ -1579,7 +1579,11 @@ def summary(e: dict) -> str:
     if e.get("skipped"):
         out.append(f"{a} {e.get('why', 'does nothing')} and loses the turn")
     else:
-        what = e["action_name"] + (f" with the {e['object']}" if e.get("object") else "")
+        what = (
+            e["action_name"]
+            + (f" ({e['description']})" if e.get("description") else "")  # the name alone may not say what it is
+            + (f" with the {e['object']}" if e.get("object") else "")
+        )
         prep = {"movement": "facing", "recovery": "on"}.get(e.get("category"), "against")
         head = f"{a}: {what}" + (f" {prep} {t}" if t else "")
         res = e["result"]

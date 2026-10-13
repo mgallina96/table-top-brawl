@@ -92,6 +92,8 @@ def check_invariants(chars: list[dict], ev: dict):
     assert "beat" not in ev or ev["beat"].endswith(".")
     text = ev["summary"]  # the narrator's line: plain words, no rolls, stats or HP
     assert text.endswith(".")
+    if ev.get("description"):  # the sheet author's prose may have numbers ("2 a.m.")
+        text = text.replace(f" ({ev['description']})", "")
     for name in sorted({c["name"] for c in chars} | {ev["actor"], ev.get("target") or ""}, key=len, reverse=True):
         text = text.replace(name, "") if name else text
     assert not re.search(r"\d", text), ev["summary"]

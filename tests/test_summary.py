@@ -51,6 +51,11 @@ class TestWording:
         act = action(name="haymaker", damage="1d8", on_miss_self=["off_balance"])
         assert run(a, act, b, ScriptedRNG(*MISS)) == "A: haymaker against B, but it fails. A is off balance."
 
+    def test_description_follows_the_name(self, pair):
+        a, b = pair
+        act = action(name="the Glasgow kiss", description="a headbutt to the face", damage="1d4")
+        assert run(a, act, b, ScriptedRNG(*HIT, 3)) == "A: the Glasgow kiss (a headbutt to the face) against B: a solid hit."
+
     def test_no_numbers_and_the_target_state(self, pair):
         a, b = pair
         R.st(b)["hp"] = 7  # 7 - 4 = 3 of 20 left; the nerve check (9) passes
@@ -60,7 +65,7 @@ class TestWording:
     def test_self_actions_say_their_effects(self, pair):
         a, b = pair
         assert run(a, common("guard"), None, ScriptedRNG()) == "A covers up."
-        assert run(a, common("wait"), None, ScriptedRNG()) == "A: do nothing."
+        assert run(a, common("wait"), None, ScriptedRNG()) == "A: do nothing (too spent or stunned to act; the turn passes)."
 
     def test_movement_and_range(self, pair):
         a, b = pair
@@ -100,7 +105,7 @@ class TestWording:
         R.set_range(a, b, "apart")
         a["stats"]["WIT"] = 7
         text = run(a, common("compel_duel"), b, ScriptedRNG(4, 5))  # 4 + 7 vs 5 + 5: margin 1
-        assert text == "A: call them out against B: it works. B is compelled to use close in against A."
+        assert text == "A: call them out (points at them across the room and dares them to come and settle it) against B: it works. B is compelled to use close in against A."
 
 
 class TestTUI:
