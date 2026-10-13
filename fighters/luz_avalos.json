@@ -140,15 +140,40 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 32,
+    "hp": -18,
     "max_hp": 32,
-    "stamina": 17,
+    "stamina": 9,
     "max_stamina": 17,
-    "conditions": {},
+    "conditions": {
+      "bleeding": [
+        2,
+        3,
+        3,
+        4,
+        4,
+        4,
+        4,
+        5,
+        5,
+        5,
+        5
+      ],
+      "down": null,
+      "wounded": null
+    },
     "holding": null,
-    "range": {},
+    "range": {
+      "Rat": "apart",
+      "Rat 2": "apart",
+      "Rat 3": "apart",
+      "Rat 4": "apart",
+      "Rat 5": "apart"
+    },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false
+    "low_hp_checked": true,
+    "submission_hold": null,
+    "submission_by": null,
+    "knockdowns": 1
   }
 }
