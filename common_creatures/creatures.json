@@ -104,6 +104,9 @@
             "rattled"
           ]
         }
+      ],
+      "tags": [
+        "medium"
       ]
     },
     {
@@ -238,7 +241,10 @@
           ]
         }
       ],
-      "willing_to_yield": false
+      "willing_to_yield": false,
+      "tags": [
+        "medium"
+      ]
     },
     {
       "id": "bear",
@@ -327,6 +333,9 @@
             "bleeding"
           ]
         }
+      ],
+      "tags": [
+        "medium"
       ]
     },
     {
@@ -410,6 +419,9 @@
             "rattled"
           ]
         }
+      ],
+      "tags": [
+        "medium"
       ]
     },
     {
@@ -451,6 +463,9 @@
           ],
           "cost": 2
         }
+      ],
+      "tags": [
+        "small"
       ]
     },
     {
@@ -509,6 +524,9 @@
             }
           ]
         }
+      ],
+      "tags": [
+        "small"
       ]
     }
   ]

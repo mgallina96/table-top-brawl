@@ -1034,7 +1034,9 @@ class FightApp(App):
                 bits = (
                     ([f"-{h['stamina']} stamina"] if h.get("stamina") else [])
                     + ([f"{h['damage']} damage"] if h.get("damage") else [])
-                    + h.get("conditions", [])
+                    # names or {cond, turns} entries; a hold doesn't roll, so min_margin means nothing there
+                    + ([conds([c if isinstance(c, str) else {k: v for k, v in c.items() if k != "min_margin"}
+                               for c in h["conditions"]])] if h.get("conditions") else [])
                 )
                 out.append(f"  each turn locked: {', '.join(bits)}\n")
             if po := sub.get("pass_out"):

@@ -177,13 +177,19 @@
   "current_status": {
     "hp": 28,
     "max_hp": 28,
-    "stamina": 15,
+    "stamina": 13,
     "max_stamina": 15,
     "conditions": {},
     "holding": null,
-    "range": {},
+    "range": {
+      "Irina Prikhodko": "clinch"
+    },
     "pinned_by": null,
     "submission_progress": 0,
     "low_hp_checked": false
-  }
+  },
+  "tags": [
+    "male",
+    "medium"
+  ]
 }

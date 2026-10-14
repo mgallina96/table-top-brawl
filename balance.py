@@ -249,6 +249,14 @@ def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "hu
         if self_type and kind not in self_type:
             errors.append(f"requires.self_type excludes this creature's own type ({kind})")
     warnings = []
+    unrolled = [("on_miss_self", a.get("on_miss_self"))]  # where resolve() applies entries without a margin
+    if a.get("target", "opponent") == "self" and not a.get("vs_clinchers"):
+        unrolled.append(("self_conditions", a.get("self_conditions")))
+    if isinstance(a.get("submission"), dict):
+        unrolled.append(("submission.hold.conditions", (a["submission"].get("hold") or {}).get("conditions")))
+    for key, entries in unrolled:
+        if isinstance(entries, list) and any(isinstance(e, dict) and e.get("min_margin") for e in entries):
+            warnings.append(f"{key}: min_margin has no effect there (nothing is rolled), the condition always applies")
     req = a.get("requires") if isinstance(a.get("requires"), dict) else {}
     if known_tags is not None and not errors:
         asked = [t for who in ("self", "target") for t in req.get(f"{who}_tags", [])]

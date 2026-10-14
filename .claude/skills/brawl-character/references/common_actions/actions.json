@@ -449,6 +449,43 @@
       ]
     },
     {
+      "id": "hold_creature",
+      "name": "hold creature",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 3,
+      "attack": "STR",
+      "defense": "AGI",
+      "to_hit": -1,
+      "damage": "1d4",
+      "damage_stat": "STR",
+      "requires": {
+        "min_stat": {
+          "STR": 10
+        },
+        "self_tags": [
+          "large"
+        ],
+        "target_tags_any": [
+          "small",
+          "medium"
+        ]
+      },
+      "on_hit": [
+        "pinned"
+      ],
+      "set_range": "clinch",
+      "on_miss_self": [
+        "off_balance"
+      ],
+      "remove_target_conditions": [
+        "prone"
+      ]
+    },
+    {
       "id": "throw",
       "name": "throw to the ground",
       "category": "grapple",
@@ -1238,6 +1275,51 @@
           "humanoid"
         ]
       }
+    },
+    {
+      "category": "grapple",
+      "target": "opponent",
+      "attack": "STR|AGI",
+      "defense": "AGI",
+      "damage_stat": "STR",
+      "id": "squeeze_her",
+      "name": "squeeze",
+      "range": [
+        "clinch"
+      ],
+      "cost": 1,
+      "allow_prone": true,
+      "requires": {
+        "self_tags": [
+          "male"
+        ],
+        "target_tags": [
+          "female"
+        ],
+        "target_pinned_by_self": true
+      },
+      "submission": {
+        "hold": {
+          "stamina": 1,
+          "conditions": [
+            "winded"
+          ],
+          "damage": "1d2"
+        },
+        "lock_at": 1,
+        "escape_penalty": 1,
+        "pass_out": {
+          "at": 1
+        }
+      },
+      "on_crit": [
+        {
+          "cond": "dazed",
+          "min_margin": 2
+        }
+      ],
+      "narration": "squeezes her",
+      "damage": "1d4"
     }
   ]
 }

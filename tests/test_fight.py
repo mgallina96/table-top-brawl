@@ -1011,6 +1011,22 @@ class TestSubmissionsInTheApp:
 
         drive(chars, t, init=(1, 1))
 
+    def test_hold_conditions_with_entries(self, make_char):
+        """A hold's conditions may be {cond, turns} entries (the editor writes them): the detail lists them (it
+        used to crash), without a margin, which a hold never rolls for."""
+        lock = action(id="lock", name="lock", category="grapple", range=["striking", "clinch"],
+                      submission={"lock_at": 1, "hold": {"stamina": 1, "conditions": [
+                          "winded", {"cond": "dazed", "min_margin": 2}, {"cond": "rattled", "turns": 3}]}})
+        lock.pop("source")
+        chars = [make_char("A", initiative=9, actions=[lock]), make_char("B")]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "lock")
+            text = str(app.query_one("#detail", Static).render())
+            assert "each turn locked: -1 stamina, winded, dazed, rattled (3 turns)" in text
+
+        drive(chars, t, init=(1, 1))
+
 
 # =========================================================================== roster: leaving and joining
 

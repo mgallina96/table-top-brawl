@@ -224,3 +224,19 @@ def test_cli(capsys):
     assert B.main(["--category", "strike", "-n", "50"]) == 0
     out = capsys.readouterr().out
     assert "jab" in out and "haymaker" in out and "grab" not in out
+
+
+def test_lint_flags_margins_that_do_nothing():
+    """min_margin only matters where a roll happened: not on a miss, a self action or a hold's turn."""
+    cross = {k: v for k, v in next(a for a in R.common_actions() if a["id"] == "cross").items() if k != "source"}
+    dz = {"cond": "dazed", "min_margin": 2}
+
+    def warns(a):
+        return " | ".join(B.lint(a)[1])
+
+    assert "min_margin has no effect" not in warns(dict(cross, on_hit=[dz]))
+    assert "on_miss_self: min_margin has no effect" in warns(dict(cross, on_miss_self=[dz]))
+    assert "submission.hold.conditions: min_margin" in warns(dict(cross, submission={"hold": {"conditions": [dz]}}))
+    guard = {k: v for k, v in next(a for a in R.common_actions() if a["id"] == "guard").items() if k != "source"}
+    assert "self_conditions: min_margin" in warns(dict(guard, self_conditions=["guarding", dz]))
+    assert "min_margin has no effect" not in warns(dict(cross, self_conditions=[dz]))  # on a hit: rolled
