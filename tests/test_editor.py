@@ -281,7 +281,7 @@ def test_new_creature_action(data):
 
     async def test(app, pilot):
         o = next(o for o in app.owners if o.scope == "creature" and o.creature["id"] == "wolf")
-        app.owner = o
+        app.new_owner = o  # as if its node had been highlighted
         await pilot.press("ctrl+n")
         await pilot.pause()
         assert "needs a description" in str(app.query_one("#problems", Static).render())
@@ -588,5 +588,38 @@ def test_strength_panel(data):
         assert not app.main.query_one(".matchup").display  # the action matchup is hidden for characters
         await pick(app, pilot, "jab")
         assert app.main.query_one(".matchup").display
+
+    drive(make_app(data), test)
+
+
+def test_highlighting_a_category_keeps_the_form(data):
+    """Highlighting a category or a common file only says where New goes: the open creature (its pending
+    rating) and the open action (its lint and tree place) stay on their own owner."""
+    from textual.widgets import Tree
+
+    async def test(app, pilot):
+        tree = app.query_one(Tree)
+        common = next(o for o in app.owners if o.scope == "common")
+        wolf = owner(app, "creature", "Wolf")
+        app.select_char(wolf)
+        tree.focus()
+        cat = next(iter(common.nodes["owner"].children))
+        tree.move_cursor(cat)
+        await until(pilot, lambda: app.new_owner is common)
+        await pilot.pause(0.8)  # the creature's rating timer fires now
+        await app.workers.wait_for_complete()
+        assert app.mode == "creature" and app.owner is wolf and app.char is wolf.creature
+        assert app.last_rating is not None
+        bite = next(a for a in wolf.actions if a["id"] == "bite")
+        app.select(wolf, bite)
+        tree.move_cursor(list(common.nodes["owner"].children)[1])  # another node: the cursor has to move
+        await until(pilot, lambda: app.new_owner is common)
+        app.rows["id"].query_one(Input).value = "chomp"
+        await pilot.pause()
+        assert app.owner is wolf and id(bite) in wolf.nodes  # re-sorted under the wolf, not the common file
+        assert not any("duplicate" in e for e in app.problems(app.owner, bite)[0])
+        await pilot.press("ctrl+n")
+        await pilot.pause()
+        assert app.action in common.actions  # New goes where the highlight was
 
     drive(make_app(data), test)

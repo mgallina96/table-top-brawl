@@ -777,7 +777,8 @@ class EditorApp(App):
         self.common_root, self.creatures_root, self.fighters_root = Path(common), Path(creatures), fighters
         self.mirror = mirror if mirror and Path(mirror).is_dir() else None
         self.owners = load_owners(self.common_root, self.creatures_root, fighters)
-        self.owner: Owner | None = None
+        self.owner: Owner | None = None  # whose action or character the middle panel is editing
+        self.new_owner: Owner | None = None  # where New puts an action: the file/creature/fighter last highlighted
         self.action: dict | None = None
         self.rows: dict[str, FieldRow] = {}  # the action form
         self.char_rows: dict[str, dict[str, FieldRow]] = {"sheet": {}, "creature": {}}
@@ -920,11 +921,11 @@ class EditorApp(App):
         elif d.get("owner") and "category" not in d and d["owner"].scope != "common":
             if d["owner"].record() is not self.char:
                 self.select_char(d["owner"])
-        elif d.get("owner"):
-            self.owner = d["owner"]
+        elif d.get("owner"):  # a category or a common file: only where New goes, the form stays as it is
+            self.new_owner = d["owner"]
 
     def select(self, o: Owner, a: dict) -> None:
-        self.owner, self.action = o, a
+        self.owner, self.new_owner, self.action = o, o, a
         self.mode, self.char = "action", None
         self.main.query_one("#forms", ContentSwitcher).current = "form"
         self.show_matchup(True)
@@ -938,7 +939,7 @@ class EditorApp(App):
 
     def select_char(self, o: Owner) -> None:
         """Edit a fighter sheet or a creature template in the middle panel (its actions stay in the tree)."""
-        self.owner, self.action = o, None
+        self.owner, self.new_owner, self.action = o, o, None
         self.mode, self.char = o.scope, o.record()
         self.main.query_one("#forms", ContentSwitcher).current = f"form-{o.scope}"
         self.show_matchup(False)
@@ -1103,6 +1104,8 @@ class EditorApp(App):
     # ------------------------------------------------------------------ characters
     def char_problems(self, o: Owner) -> tuple[list, list]:
         c = o.record()
+        if c is None:  # a common file: no character to check
+            return [], []
         if o.scope == "sheet":
             names = {x.record().get("name") for x in self.owners if x.scope == "sheet" and x is not o}
             errors, warnings = B.lint_sheet(c, names)
@@ -1335,7 +1338,7 @@ class EditorApp(App):
         self.select(o, a)
 
     def action_new(self) -> None:
-        o = self.owner
+        o = self.new_owner or self.owner
         if o is None:
             return self.notify("Highlight a file, creature or fighter first", severity="warning")
         a = copy.deepcopy(NEW_ACTION)

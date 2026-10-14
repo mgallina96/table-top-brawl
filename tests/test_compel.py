@@ -331,7 +331,7 @@ class TestCompelDuel:
         R.set_range(a, b, "apart")
         R.resolve(a, common("compel_duel"), b, None, ScriptedRNG(*HIT), trio)
         R.st(b)["stamina"] = 0  # close_in costs 1
-        assert legal(b, "guard", None, trio) is None
+        assert legal(b, "wait", None, trio) is None  # compelled to close in, can't pay: anything free goes
 
 
 
