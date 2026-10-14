@@ -46,6 +46,32 @@ python balance.py [--attacker 5|SHEET] [--defender 5|SHEET] [--category strike] 
 
 `editor.py` (Textual) loads every action list raw (`load_owners()`: a `Source` per file, which keeps indent, newline style and final newline, and an `Owner` per common file, creature template or sheet). It never goes through `R.common_actions()`, which injects `source`. The form is generated from `SECTIONS`/`FIELDS` (`Field(path, kind, label, help, choices)`; dotted paths; kinds text/id/enum/bool/int/dice/stat/multi/conds/minstat/csv/anygroups/toggle). Each field's help is its tooltip and is shown in `#help` on focus, and `test_form_covers_every_field` requires a field for every schema key. Only touched fields change: `field_changed()` compares `row.read()` with `row.canon(old)`, so loading an action writes nothing back (`test_browsing_every_action_changes_nothing`). A field emptied, unchecked or set back to default is removed (`set_path(..., None)` prunes `PRUNE` parents; an emptied `submission` dict becomes `true`). Toggle sections (`submission`, `compel`, `interrupt`) stash their value when switched off. The JSON tab replaces the action in place. ctrl+s refuses while any action of a changed file has lint errors. Sheets are re-read before saving and only `actions` is replaced (a fight may have changed the status since). Common files are also written to the mirror (the skill's `references/common_actions/`), and `R._COMMON`/`R._COMMON_CREATURES` are reset. Stats run in a thread worker after a 0.3 s debounce (`gen` drops stale results, `lock` serializes simulations, `peer_cache` is keyed by peer JSON + matchup). `tests/test_editor.py` drives it on copies in `tmp_path`.
 
+Fighters and creatures are edited in the same app. Highlighting a creature or fighter node in the tree switches the middle panel's `ContentSwitcher` (`#forms`) to `#form-sheet` / `#form-creature`. Those forms are built from `SHEET_SECTIONS` / `CREATURE_SECTIONS` (rows in `char_rows[kind]`, `FieldRow.form` says which record a row edits) and handled by `select_char()` and `char_field_changed()`. Field kinds added for them:
+- `flag`: an explicit true/false with a `default` when the field is absent (`willing_to_yield`).
+- `holding`: a common object, nothing, or the sheet's own object kept as is. `starting_status.holding` is written as `null`, never removed.
+
+Changing END on a sheet recomputes the starting HP and stamina when they were the builder's formula. Lint is `balance.lint_sheet()` / `lint_creature()`:
+- errors: what `R.load`, `R.check_creature` and `tests/test_data.py` reject;
+- warnings: the builder's tier budget, stats 1–10, reasons, initiative ±2, HP from END, more than 5 own actions, and a name shared with another sheet.
+
+Saving a sheet (`sheet_to_save()`) writes everything the editor holds except `current_status`, which is re-read from disk:
+- it becomes the new starting status when it was still equal to the starting status as loaded (`Owner.orig_start`), or when the user pressed "Reset current status" (`Owner.reset_current`);
+- otherwise (mid-fight) it is kept as is.
+
+The JSON tab shows a character without `actions` and `current_status`; applying it keeps those two.
+
+**Strength rating** (`rating.py`, stdlib only; `python rating.py fighters/x.json --creature wolf --level 5 [-n N]`):
+- **How it's measured:** `rate(char, pool)` plays `DUELS` fixed-seed duels per rung against `balance.baseline(N)`: humanoids with every stat at N and only the common pool. It starts at `REFERENCE` (5) and walks the ladder (`LEVELS`, 1–20, the engine's stat range, so monsters get a number too) until the win share crosses 50%. It jumps `BIG_STEP` rungs while a rung is one-sided (≥ 90% or ≤ 10%), then fills in the rungs it jumped over.
+- **What it reports:**
+  - the interpolated `level`, with `low`/`high` from the binomial error, and `beyond` when every rung is won or lost;
+  - `stat_sum` (6 × level) and `tier_of()` (the closest builder budget, or "above elite" / "below frail");
+  - `breakdown()`, from the duels against level 5: won/lost/drawn, damage dealt and taken per own turn, how fights end, and which actions were used most.
+- **When a duel ends** (`duel()`): someone down, dead or out cold is a win for the other side; fleeing is a loss; `MAX_TURNS` without either is a draw. It follows the fight loop's rules (initiative, `upkeep()` when a fighter can't act or `compel_stuck`, `cleanup()`), and saves and restores `R.POOL`.
+- **The AI** plays both sides. `options()` lists legal moves (a `choose` compel targets the actor, pick-ups only when the pool has something). `value()` estimates each move in HP terms: exact hit odds from the live state, average damage, `COND_VALUE` for conditions, submission and compel bonuses, and penalties for stamina, helping the enemy and fleeing. `choose()` takes the best move 85% of the time.
+- **Calibration:** baselines rate at their own level, and the roster roughly follows its tiers (`tests/test_rating.py`). If you change `value()`, rerun the roster and check the frail fighters stay below the elite ones.
+- **Unsaved common edits count:** `actions_for(c, pool)` is `R.all_actions` with the pool passed in.
+- **In the editor**, the rating runs in a thread worker after a 0.6 s debounce. `gen` aborts stale runs between duels through `stop`, `progress` shows each rung as it finishes, results are cached in `rating_cache` (keyed by character + pool JSON), and the `lock` is shared with the action stats.
+
 `--with FILE` (repeatable) adds third characters to the scene. Actions that touch someone besides actor and target (interrupting a hold: `pull_off`) need the held character's sheet; if the target is in reach of someone who wasn't passed, `act` exits 1 with `"more sheets needed"` and writes nothing. Every sheet passed is saved.
 
 Library use: `from resolve import load, save, why_not, resolve, cleanup, upkeep`. `why_not(..., others)` and `resolve(..., others)` take the other sheets in the scene (the TUI passes everyone); call `cleanup(chars)` after every `resolve()`/`upkeep()`.

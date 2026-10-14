@@ -104,36 +104,15 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -25,
+    "hp": 28,
     "max_hp": 28,
-    "stamina": 12,
+    "stamina": 15,
     "max_stamina": 15,
-    "conditions": {
-      "bleeding": [
-        4,
-        5
-      ],
-      "down": null
-    },
+    "conditions": {},
     "holding": null,
-    "range": {
-      "Pete Rammer": "apart",
-      "Irina Prikhodko": "apart",
-      "Julia Hartman": "apart",
-      "Marie-Claire Girardot": "apart",
-      "Britney Rogers": "apart",
-      "Luz Avalos": "apart",
-      "Zoya Mitchell": "apart",
-      "Aida Grassi": "apart",
-      "Daisy Murray": "apart",
-      "Zoie Ross": "apart",
-      "Lola Corredor": "apart",
-      "Hatsumi Masane": "apart"
-    },
+    "range": {},
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": true,
-    "submission_hold": null,
-    "submission_by": null
+    "low_hp_checked": false
   }
 }

@@ -33,7 +33,6 @@
       "range": [
         "clinch"
       ],
-      "cost": 3,
       "attack": "AGI",
       "defense": "AGI|STR",
       "requires": {
@@ -50,7 +49,8 @@
       ],
       "on_miss_self": [
         "off_balance"
-      ]
+      ],
+      "cost": 3
     },
     {
       "id": "toe_touch_kick",
@@ -93,7 +93,6 @@
       "range": [
         "clinch"
       ],
-      "cost": 2,
       "attack": "WIT",
       "defense": "NRV",
       "on_hit": [
@@ -101,7 +100,8 @@
           "cond": "dazed",
           "min_margin": 3
         }
-      ]
+      ],
+      "cost": 2
     }
   ],
   "starting_status": {
@@ -124,35 +124,22 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -18,
+    "hp": 30,
     "max_hp": 30,
-    "stamina": 5,
+    "stamina": 16,
     "max_stamina": 16,
-    "conditions": {
-      "prone": null,
-      "down": null,
-      "wounded": null
+    "conditions": {},
+    "holding": {
+      "name": "SUV keys on a glittery pom-pom keychain",
+      "tags": [
+        "light",
+        "swingable",
+        "throwable"
+      ]
     },
-    "holding": null,
-    "range": {
-      "Pete Rammer": "apart",
-      "Irina Prikhodko": "apart",
-      "Julia Hartman": "apart",
-      "Marie-Claire Girardot": "apart",
-      "Luz Avalos": "apart",
-      "Zoya Mitchell": "apart",
-      "Aida Grassi": "apart",
-      "Aria Calder": "apart",
-      "Daisy Murray": "apart",
-      "Zoie Ross": "apart",
-      "Lola Corredor": "apart",
-      "Hatsumi Masane": "apart"
-    },
+    "range": {},
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": true,
-    "submission_hold": null,
-    "submission_by": null,
-    "knockdowns": 1
+    "low_hp_checked": false
   }
 }

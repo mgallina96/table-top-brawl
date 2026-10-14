@@ -264,6 +264,126 @@ def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "hu
     return errors, warnings
 
 
+STATUS_KEYS = {"hp", "max_hp", "stamina", "max_stamina", "conditions", "range", "holding", "pinned_by",
+               "submission_progress", "low_hp_checked"}
+TIERS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}  # the builder's stat budgets
+STYLES = ("brawler", "grappler", "dodger", "trickster", "tank")
+MAX_OWN_ACTIONS = 5
+
+
+def derived(stats: dict) -> dict:
+    """What the character builder derives from the stats: HP, stamina and the initiative formula."""
+    end = stats.get("END", 0) if isinstance(stats.get("END"), int) else 0
+    agi = stats.get("AGI", 0) if isinstance(stats.get("AGI"), int) else 0
+    wit = stats.get("WIT", 0) if isinstance(stats.get("WIT"), int) else 0
+    return {"hp": 18 + 2 * end, "stamina": 10 + end, "initiative": (2 * agi + wit) // 3}
+
+
+def stats_errors(stats) -> list[str]:
+    if not isinstance(stats, dict):
+        return ["stats must be an object"]
+    e = []
+    for k in R.STATS:
+        v = stats.get(k)
+        if type(v) is not int or not R.STAT_MIN <= v <= R.STAT_MAX:
+            e.append(f"stat {k} must be an integer {R.STAT_MIN}-{R.STAT_MAX}")
+    if extra := sorted(set(stats) - set(R.STATS)):
+        e.append(f"unknown stats {extra}")
+    return e
+
+
+def own_action_errors(c: dict) -> list[str]:
+    ids = [a.get("id") for a in c.get("actions", [])]
+    dup = sorted({i for i in ids if ids.count(i) > 1 and isinstance(i, str)})
+    return [f"duplicate action id {d!r}" for d in dup]
+
+
+def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for a fighter sheet. Errors: what R.load and tests/test_data.py reject. Warnings: the
+    character builder's guidelines (tier budget, stats 1-10, reasons, initiative, HP from END, own actions) and
+    a name another sheet already uses (a fight refuses two fighters with the same name)."""
+    e, w = [], []
+    if not isinstance(c.get("name"), str) or not c["name"].strip():
+        e.append("needs a name")
+    e += stats_errors(c.get("stats"))
+    if R.creature_type(c) not in R.CREATURE_TYPES:
+        e.append(f"creature_type must be one of {', '.join(R.CREATURE_TYPES)}")
+    if not isinstance(c.get("actions"), list):
+        e.append("actions must be a list")
+    e += own_action_errors(c)
+    if "initiative" in c and type(c["initiative"]) is not int:
+        e.append("initiative must be an integer")
+    if "willing_to_yield" in c and not isinstance(c["willing_to_yield"], bool):
+        e.append("willing_to_yield must be true or false")
+    for key in ("starting_status", "current_status"):
+        s = c.get(key)
+        if not isinstance(s, dict) or STATUS_KEYS - set(s):
+            e.append(f"{key} must have {', '.join(sorted(STATUS_KEYS))}")
+            continue
+        if not 0 <= s["stamina"] <= s["max_stamina"]:
+            e.append(f"{key}: stamina must be between 0 and max_stamina")
+        if s["hp"] > s["max_hp"]:
+            e.append(f"{key}: hp above max_hp")
+        if set(s["conditions"]) - set(R.CONDITIONS):
+            e.append(f"{key}: unknown conditions {sorted(set(s['conditions']) - set(R.CONDITIONS))}")
+        if s.get("holding") is not None and (err := R.check_object(s["holding"])):
+            e.append(f"{key}.holding: {err}")
+    start = c.get("starting_status")
+    if isinstance(start, dict) and not e:
+        if start["hp"] != start["max_hp"] or start["conditions"]:
+            e.append("starting_status must be fresh (full HP, no conditions)")
+    if e:
+        return e, w
+    stats = c["stats"]
+    if c.get("name") in other_names:
+        w.append(f"another sheet is also called {c['name']!r}: they can't be in the same fight")
+    if c.get("tier") not in TIERS:
+        w.append(f"tier should be one of {', '.join(TIERS)}")
+    elif sum(stats.values()) != TIERS[c["tier"]]:
+        w.append(f"stats sum {sum(stats.values())}, the {c['tier']} budget is {TIERS[c['tier']]}")
+    if c.get("style") not in STYLES:
+        w.append(f"style should be one of {', '.join(STYLES)}")
+    if any(not 1 <= v <= 10 for v in stats.values()):
+        w.append("the builder keeps stats within 1-10")
+    reasons = c.get("reasons") if isinstance(c.get("reasons"), dict) else {}
+    if missing := [k for k in R.STATS if not reasons.get(k)]:
+        w.append(f"no reason given for {', '.join(missing)}")
+    d = derived(stats)
+    if start["max_hp"] != d["hp"] or start["max_stamina"] != d["stamina"]:
+        w.append(f"HP/stamina {start['max_hp']}/{start['max_stamina']}, the builder gives {d['hp']}/{d['stamina']} "
+                 "from END")
+    adj = R.initiative_of(c) - d["initiative"]
+    if not -2 <= adj <= 2:
+        w.append(f"initiative {R.initiative_of(c)} is {adj:+d} from the formula ({d['initiative']}); the builder "
+                 "allows -2..+2")
+    elif adj and not c.get("initiative_reason"):
+        w.append("initiative differs from the formula without an initiative_reason")
+    n = len(c.get("actions", []))
+    if n > MAX_OWN_ACTIONS:
+        w.append(f"{n} own actions; the builder keeps it to {MAX_OWN_ACTIONS} or fewer")
+    if not n:
+        w.append("no own actions: only the common pool")
+    return e, w
+
+
+def lint_creature(t: dict, other_ids=()) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for a creature template: R.check_creature (what loading the folder rejects), a
+    duplicate id, and missing prose."""
+    e, w = [], []
+    probe = {k: v for k, v in t.items() if k != "actions"}
+    if err := R.check_creature(dict(probe, actions=[])):
+        e.append(err)
+    e += own_action_errors(t)
+    if t.get("id") in other_ids:
+        e.append(f"another creature already has the id {t['id']!r}")
+    if not e:
+        if not t.get("description"):
+            w.append("no description")
+        if any(not 1 <= v <= 10 for v in t["stats"].values()):
+            w.append("stats outside 1-10")
+    return e, w
+
+
 def builder_score(a: dict) -> float | None:
     """The builder's heuristic: (average damage + 1.5 x on_hit conditions + to_hit) / cost. Common strikes are
     1.3-3.5, the builder warns above 4.5."""

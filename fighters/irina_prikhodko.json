@@ -99,31 +99,15 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -29,
+    "hp": 24,
     "max_hp": 24,
-    "stamina": 5,
+    "stamina": 13,
     "max_stamina": 13,
-    "conditions": {
-      "bleeding": [
-        3,
-        3,
-        5,
-        5,
-        5
-      ],
-      "down": null,
-      "wounded": null
-    },
+    "conditions": {},
     "holding": null,
-    "range": {
-      "Ghoul": "apart",
-      "Luz Avalos": "apart"
-    },
+    "range": {},
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false,
-    "submission_hold": null,
-    "submission_by": null,
-    "knockdowns": 1
+    "low_hp_checked": false
   }
 }

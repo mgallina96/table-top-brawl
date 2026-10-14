@@ -15,6 +15,7 @@ from textual.widgets import Checkbox, Input, Select, Static
 
 import balance as B
 import editor as E
+import rating as RT
 import resolve as R
 
 ROOT = Path(R.__file__).resolve().parent
@@ -24,6 +25,7 @@ ROOT = Path(R.__file__).resolve().parent
 def fewer_sims(monkeypatch):
     monkeypatch.setattr(B, "SIMS", 300)
     monkeypatch.setattr(B, "PEER_SIMS", 60)
+    monkeypatch.setattr(RT, "DUELS", 6)
 
 
 @pytest.fixture
@@ -44,11 +46,20 @@ def make_app(d: Path) -> E.EditorApp:
 def drive(app: E.EditorApp, test):
     async def go():
         async with app.run_test(size=(200, 60)) as pilot:
-            await pilot.pause()
+            await pilot.pause(0.2)  # let the start-up cursor move (deferred until the tree is laid out) land
             await test(app, pilot)
 
     asyncio.run(go())
     return app
+
+
+async def until(pilot, cond, tries=20):
+    """Wait for something that lands after a refresh (the tree cursor moves once the tree is laid out)."""
+    for _ in range(tries):
+        if cond():
+            return
+        await pilot.pause(0.025)
+    assert cond()
 
 
 def find(app, aid, scope="common"):
@@ -310,7 +321,8 @@ def test_tree_groups_by_category(data):
         app.rows["category"].query_one(Select).value = "dirty"
         await pilot.pause()
         assert "jab" in dict(layout(o))["dirty"] and "jab" not in dict(layout(o))["strike"]
-        assert app.query_one(Tree).cursor_node.data["action"] is a and app.action is a
+        await until(pilot, lambda: app.query_one(Tree).cursor_node.data.get("action") is a)
+        assert app.action is a
         app.rows["id"].query_one(Input).value = "aaa_jab"
         await pilot.pause()
         assert dict(layout(o))["dirty"][0] == "aaa_jab" and app.action is a
@@ -423,3 +435,158 @@ def test_main_parses_paths(monkeypatch, data):
     assert E.main(["--common", str(data / "common_actions"), "--creatures", str(data / "common_creatures"),
                    "--fighters", str(data / "fighters"), "--no-mirror"]) == 0
     assert seen == {"common": data / "common_actions", "mirror": None}
+
+
+# --------------------------------------------------------------------------- fighters and creatures
+
+
+def owner(app, scope, label):
+    return next(o for o in app.owners if o.scope == scope and o.label == label)
+
+
+def fresh_sheet(data: Path, stem="pete_rammer") -> Path:
+    """The fixture's sheet, reset to its starting status (the real one may be mid-fight)."""
+    path = data / "fighters" / f"{stem}.json"
+    d = json.loads(path.read_text(encoding="utf-8"))
+    d["current_status"] = json.loads(json.dumps(d["starting_status"]))
+    path.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_form_covers_the_character_fields():
+    sheet_paths = {f.path for _, fs in E.SHEET_SECTIONS for f in fs}
+    assert {f"stats.{k}" for k in R.STATS} | {"name", "tier", "style", "initiative"} <= sheet_paths
+    creature_paths = {f.path for _, fs in E.CREATURE_SECTIONS for f in fs}
+    assert R.CREATURE_KEYS - {"stats", "actions"} <= creature_paths
+    assert all(f.help for _, fs in E.SHEET_SECTIONS + E.CREATURE_SECTIONS for f in fs)
+
+
+def test_browsing_every_character_changes_nothing(data):
+    async def test(app, pilot):
+        for o in app.owners:
+            if o.scope == "common":
+                continue
+            before = json.dumps(o.record())
+            app.select_char(o)
+            await pilot.pause()
+            assert json.dumps(o.record()) == before, o.label
+            assert app.main.query_one("#forms").current == f"form-{o.scope}"
+        assert not any(o.source.dirty for o in app.owners)
+
+    drive(make_app(data), test)
+
+
+def test_sheet_edit_and_save_when_fresh(data):
+    path = fresh_sheet(data)
+
+    async def test(app, pilot):
+        o = owner(app, "sheet", "Pete Rammer")
+        app.select_char(o)
+        await pilot.pause()
+        rows = app.char_rows["sheet"]
+        rows["stats.END"].query_one(Input).value = "7"  # HP and stamina follow, as the builder made them
+        await pilot.pause()
+        assert o.record()["starting_status"]["max_hp"] == 32 and o.record()["starting_status"]["max_stamina"] == 17
+        rows["willing_to_yield"].query_one(Checkbox).value = False
+        rows["starting_status.holding"].query_one(Select).value = "baseball bat"
+        rows["name"].query_one(Input).value = "Peter Rammer"
+        await pilot.pause()
+        assert o.label == "Peter Rammer" and "Peter Rammer" in str(o.nodes["owner"].label)
+        assert any("stats sum 35" in w for w in app.char_problems(o)[1])  # over the fit budget now
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert not o.source.dirty
+
+    drive(make_app(data), test)
+    d = json.loads(path.read_text(encoding="utf-8"))
+    assert d["name"] == "Peter Rammer" and d["stats"]["END"] == 7 and d["willing_to_yield"] is False
+    assert d["starting_status"]["holding"]["name"] == "baseball bat"
+    assert d["current_status"] == d["starting_status"]  # it was fresh: it follows
+    R.load(str(path))
+
+
+def test_sheet_mid_fight_keeps_its_state_until_reset(data):
+    path = fresh_sheet(data)
+    d = json.loads(path.read_text(encoding="utf-8"))
+    d["current_status"]["hp"] = 3
+    path.write_text(json.dumps(d, indent=2), encoding="utf-8")
+
+    async def test(app, pilot):
+        o = owner(app, "sheet", "Pete Rammer")
+        app.select_char(o)
+        await pilot.pause()
+        info = str(app.main.query_one("#info-sheet", Static).render())
+        assert "Mid-fight: HP 3/28" in info and app.main.query_one("#reset-current").display
+        app.char_rows["sheet"]["stats.STR"].query_one(Input).value = "8"
+        await pilot.pause()
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert json.loads(path.read_text(encoding="utf-8"))["current_status"]["hp"] == 3  # kept
+        await pilot.click("#reset-current")
+        await pilot.pause()
+        assert o.source.dirty and "will be reset" in str(app.main.query_one("#info-sheet", Static).render())
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+
+    drive(make_app(data), test)
+    d = json.loads(path.read_text(encoding="utf-8"))
+    assert d["stats"]["STR"] == 8 and d["current_status"] == d["starting_status"]
+
+
+def test_creature_edit_and_save(data):
+    async def test(app, pilot):
+        o = owner(app, "creature", "Wolf")
+        app.select_char(o)
+        await pilot.pause()
+        rows = app.char_rows["creature"]
+        rows["stats.AGI"].query_one(Input).value = "9"
+        rows["hp"].query_one(Input).value = "30"
+        await pilot.pause()
+        assert "HP 30" in str(app.main.query_one("#info-creature", Static).render())
+        rows["id"].query_one(Input).value = "bear"  # taken
+        await pilot.pause()
+        assert any("already has the id" in e for e in app.char_problems(o)[0])
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert o.source.dirty  # refused
+        rows["id"].query_one(Input).value = "dire_wolf"
+        await pilot.pause()
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert not o.source.dirty
+
+    drive(make_app(data), test)
+    tpl = next(t for _, t in R.load_entries(data / "common_creatures", "creatures", lambda t: t.get("id"))
+               if t["id"] == "dire_wolf")
+    assert tpl["stats"]["AGI"] == 9 and tpl["hp"] == 30 and R.check_creature(tpl) is None
+
+
+def test_character_json_tab(data):
+    async def test(app, pilot):
+        o = owner(app, "creature", "Wolf")
+        app.select_char(o)
+        await pilot.pause()
+        shown = json.loads(app.main.query_one("#json").text)
+        assert "actions" not in shown and shown["id"] == "wolf"
+        app.main.query_one("#json").load_text(json.dumps(dict(shown, name="Grey Wolf")))
+        app.apply_json()
+        await pilot.pause()
+        assert o.creature["name"] == "Grey Wolf" and o.creature["actions"] is o.actions and o.label == "Grey Wolf"
+
+    drive(make_app(data), test)
+
+
+def test_strength_panel(data):
+    async def test(app, pilot):
+        o = owner(app, "creature", "Wolf")
+        app.select_char(o)
+        await until(pilot, lambda: app.last_rating is not None, tries=200)
+        r = app.last_rating
+        assert r["rungs"] and "breakdown" in r
+        text = str(app.main.query_one("#stats", Static).render())
+        assert "Strength" in text and "What it uses most" in text
+        assert not app.main.query_one(".matchup").display  # the action matchup is hidden for characters
+        await pick(app, pilot, "jab")
+        assert app.main.query_one(".matchup").display
+
+    drive(make_app(data), test)

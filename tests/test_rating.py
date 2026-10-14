@@ -1,0 +1,110 @@
+"""rating.py: duels against the ladder of every-stat-N baselines, and the AI that plays them.
+
+Runs on in-memory copies of the real sheets and creatures (read-only), with few duels per rung.
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+from pathlib import Path
+
+import pytest
+
+import balance as B
+import rating as RT
+import resolve as R
+
+ROOT = Path(R.__file__).resolve().parent
+SHEETS = sorted(glob.glob(str(ROOT / "fighters" / "*.json")))
+
+
+def sheet(stem: str) -> dict:
+    return json.loads((ROOT / "fighters" / f"{stem}.json").read_text(encoding="utf-8"))
+
+
+def test_the_ladder_rates_itself():
+    """A baseline with every stat at N rates about N, and a stronger one higher."""
+    five, six = RT.rate(B.baseline(5), n=40), RT.rate(B.baseline(6), n=40)
+    assert abs(five["level"] - 5) <= 0.6 and abs(six["level"] - 6) <= 0.6
+    assert six["level"] > five["level"]
+    assert five["breakdown"]["drawn"] < 0.2  # the AI finishes fights
+
+
+def test_ratings_are_repeatable():
+    c = sheet("aida_grassi")
+    a, b = RT.rate(c, n=20), RT.rate(c, n=20)
+    assert a["level"] == b["level"] and a["rungs"] == b["rungs"]
+
+
+def test_roster_follows_the_tiers():
+    """The independent check: frail fighters rate below elite ones."""
+    low = max(RT.rate(sheet(s), n=30)["level"] for s in ("irina_prikhodko", "marie_claire_girardot"))
+    assert low < 4.5
+    assert RT.rate(sheet("zoya_mitchell"), n=30)["level"] > low + 2
+
+
+@pytest.mark.parametrize("path", SHEETS, ids=[Path(p).stem for p in SHEETS])
+def test_every_sheet_rates(path):
+    r = RT.rate(json.loads(Path(path).read_text(encoding="utf-8")), n=6)
+    assert 0 <= r["low"] <= r["level"] <= r["high"] <= RT.LEVELS[-1] + 1 and r["breakdown"]["used"]
+
+
+@pytest.mark.parametrize("cid", [t["id"] for t in R.common_creatures()])
+def test_every_creature_rates(cid):
+    t = R.creature_template(cid)
+    r = RT.rate(R.creature_sheet(t, t["name"]), n=6)
+    assert r["breakdown"]["used"]
+
+
+def test_the_ai_only_plays_legal_moves(monkeypatch):
+    """Everything the AI resolves passes why_not first, and the pool is left as it was."""
+    real = R.resolve
+
+    def checked(actor, a, target, obj, rng, others=(), compel_target=None):
+        assert R.why_not(a, actor, target, set(), obj, others, compel_target) is None, a["id"]
+        assert a["id"] != "help" and not a.get("flee") or R.compulsion(actor), a["id"]
+        return real(actor, a, target, obj, rng, others, compel_target)
+
+    monkeypatch.setattr(R, "resolve", checked)
+    R.POOL[:] = [{"name": "stone", "tags": ["light", "throwable"]}]
+    for i, stem in enumerate(("pete_rammer", "zoya_mitchell", "luz_avalos")):
+        RT.duel(sheet(stem), B.baseline(5), i, R.common_actions())
+    assert R.POOL == [{"name": "stone", "tags": ["light", "throwable"]}]
+    R.POOL.clear()
+
+
+def test_a_given_pool_counts():
+    """Unsaved common edits reach the duels: a pool where jab hits like a truck makes a jabber stronger."""
+    pool = [dict(a) for a in R.common_actions()]
+    jab = next(a for a in pool if a["id"] == "jab")
+    jab.update(damage="4d12", cost=0)
+    base = RT.rate(B.baseline(5), n=20)
+    boosted = RT.rate(B.baseline(5), pool=pool, n=20)  # the opponents get it too: same level, but used a lot
+    assert dict(boosted["breakdown"]["used"]).get("jab", 0) > dict(base["breakdown"]["used"]).get("jab", 0)
+
+
+def test_stop_aborts():
+    assert RT.rate(B.baseline(5), n=10, stop=lambda: True) is None
+
+
+def test_estimate_edges():
+    top = RT.LEVELS[-1]
+    assert RT.estimate({5: 1.0, 8: 1.0, top: 1.0}, 20)["beyond"] == "above"
+    assert RT.estimate({5: 1.0, 8: 1.0}, 20)["beyond"] is None  # the ladder goes higher
+    assert RT.estimate({1: 0.0, 5: 0.0}, 20)["beyond"] == "below"
+    mid = RT.estimate({5: 0.75, 6: 0.25}, 20)
+    assert mid["level"] == 5.5 and mid["low"] <= 5.5 <= mid["high"]
+    assert RT.tier_of(30) == "average" and RT.tier_of(54) == "above elite" and RT.tier_of(12) == "below frail"
+
+
+def test_monsters_get_a_number():
+    """The ladder goes up to the engine's stat cap, so a monster above every human is still measured."""
+    t = R.creature_template("cyclops")
+    r = RT.rate(R.creature_sheet(t, t["name"]), n=20)
+    assert r["beyond"] is None and r["level"] > 10
+
+
+def test_cli(capsys):
+    assert RT.main(["--level", "5", "-n", "6"]) == 0
+    assert "baseline 5" in capsys.readouterr().out

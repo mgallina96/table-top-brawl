@@ -237,7 +237,8 @@
             "rattled"
           ]
         }
-      ]
+      ],
+      "willing_to_yield": false
     },
     {
       "id": "bear",

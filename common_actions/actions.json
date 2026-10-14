@@ -71,11 +71,11 @@
       "name": "cover up",
       "category": "defense",
       "target": "self",
-      "cost": 0,
       "allow_prone": true,
       "self_conditions": [
         "guarding"
-      ]
+      ],
+      "cost": 1
     },
     {
       "id": "catch_breath",
@@ -869,10 +869,10 @@
       "name": "set feet and brace",
       "category": "defense",
       "target": "self",
-      "cost": 0,
       "self_conditions": [
         "bracing"
-      ]
+      ],
+      "cost": 1
     },
     {
       "id": "feint",
@@ -1048,7 +1048,8 @@
       },
       "compel": {
         "actions": [
-          "back_off", "flee"
+          "back_off",
+          "flee"
         ],
         "target": "actor",
         "turns": 3,
