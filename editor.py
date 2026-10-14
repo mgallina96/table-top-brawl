@@ -175,6 +175,14 @@ SECTIONS = [
               tuple(R.CONDITIONS)),
         Field("requires.target_has_any", "anygroups", "target_has_any", "The defender needs at least one group. "
               "Groups are separated by commas, conditions within a group joined with +: 'prone+dazed, unconscious'."),
+        Field("requires.self_tags", "csv", "self_tags", "The attacker must carry all of these tags (a fighter's or "
+              "creature's `tags`: undead, armored, wolf...). Comma separated."),
+        Field("requires.self_tags_any", "anygroups", "self_tags_any", "The attacker needs at least one group of "
+              "tags. Groups are separated by commas, tags within a group joined with +: 'undead+large, boss'."),
+        Field("requires.target_tags", "csv", "target_tags", "The defender must carry all of these tags. Comma "
+              "separated."),
+        Field("requires.target_tags_any", "anygroups", "target_tags_any", "The defender needs at least one group "
+              "of tags: 'undead+large, boss' = undead and large, or a boss."),
         Field("requires.env_tag", "text", "env_tag", "A scene tag that must be present (standard: wall, blinding; "
               "anything else must be passed with --env)."),
         Field("requires.holding_tag", "enum", "holding_tag", "The attacker must hold an object with this tag.",
@@ -285,6 +293,8 @@ SHEET_SECTIONS = [
               "object and speech moves.", R.CREATURE_TYPES),
         Field("willing_to_yield", "flag", "willing to yield", "Unticked: never wants out, whatever the nerve check "
               "says (the low-HP check can't make them yield).", default=True),
+        Field("tags", "csv", "tags", "Free snake_case words actions can ask for (requires.self_tags, target_tags, "
+              "..._tags_any): undead, armored, cop, ... Comma separated."),
         Field("notes", "text", "notes", "Free notes for the narrator."),
     ]),
     ("Stats", STAT_FIELDS),
@@ -309,6 +319,8 @@ CREATURE_SECTIONS = [
         Field("description", "text", "description", "What it is, for the narrator."),
         Field("willing_to_yield", "flag", "willing to yield", "Unticked: never wants out (a pack animal that "
               "fights to the end).", default=True),
+        Field("tags", "csv", "tags", "Free snake_case words actions can ask for (requires.self_tags, target_tags, "
+              "..._tags_any); every spawned instance carries them: undead, pack, large, ... Comma separated."),
         Field("notes", "text", "notes", "Free notes."),
     ]),
     ("Stats", [Field(f.path, f.kind, f.label, f.help) for f in STAT_FIELDS]),
@@ -1079,7 +1091,16 @@ class EditorApp(App):
         common = self.common_actions()
         siblings = common if o.scope == "common" else o.actions
         kind = R.creature_type(o.creature if o.creature is not None else o.source.data)
-        return B.lint(a, [s for s in siblings if s is not a], common, o.scope, kind)
+        return B.lint(a, [s for s in siblings if s is not a], common, o.scope, kind, self.known_tags())
+
+    def known_tags(self) -> set:
+        """Every tag a fighter or creature carries (in memory, unsaved edits included)."""
+        out = set()
+        for o in self.owners:
+            rec = o.record()
+            if rec is not None and isinstance(rec.get("tags"), list):
+                out |= {t for t in rec["tags"] if isinstance(t, str)}
+        return out
 
     def changed(self, recompute: bool) -> None:
         if self.mode != "action":
@@ -1576,6 +1597,11 @@ def render_rating(r: dict, c: dict, scope: str) -> Text:
         t.append("\nWhat it uses most\n", "bold")
         for aid, share in bd["used"][:8]:
             t.append(f"  {aid[:24]:<25}{share:4.0%}\n")
+    picky = [a.get("id") for a in c.get("actions", [])
+             if any((a.get("requires") or {}).get(k) for k in ("target_tags", "target_tags_any"))]
+    if picky:
+        t.append(f"\nNot used here: {', '.join(map(str, picky))} (they need a defender tag the reference opponents "
+                 "don't have).\n", "yellow")
     t.append(f"\n{r['duels']} duels a rung, fixed seeds, both sides played by the same simple AI: a relative measure, "
              "not how a person would play them. Unsaved common edits count; scene tags don't.\n", "dim")
     return t

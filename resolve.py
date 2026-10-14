@@ -141,6 +141,8 @@ def load(path: str) -> dict:
         raise SystemExit(
             f"{path}: creature_type must be one of {', '.join(CREATURE_TYPES)}, got {data['creature_type']!r}"
         )
+    if err := tags_error(data.get("tags", [])):
+        raise SystemExit(f"{path}: {err}")
     data["_path"] = path
     return data
 
@@ -239,12 +241,43 @@ CREATURE_KEYS = {
     "hp",
     "stamina",
     "notes",
+    "tags",
 }
 _COMMON_CREATURES: list | None = None
 
 
 def creature_type(c: dict) -> str:
     return c.get("creature_type", "humanoid")
+
+
+TAG = re.compile(r"[a-z0-9_]+")
+
+
+def tags(c: dict) -> set:
+    """A character's tags (sheets and creature templates may list them: "undead", "armored", "wolf"...)."""
+    return set(c.get("tags", []))
+
+
+def tags_error(value) -> str | None:
+    if not isinstance(value, list) or not all(isinstance(t, str) and TAG.fullmatch(t) for t in value):
+        return "tags must be a list of snake_case words"
+    return None
+
+
+def tag_groups(entries) -> list[list[str]]:
+    """A `*_tags_any` list as OR groups: each entry is a tag, or a list of tags that must all be there."""
+    return [[g] if isinstance(g, str) else list(g) for g in entries]
+
+
+def tags_problem(req: dict, c: dict, who: str, prefix: str) -> str | None:
+    """Why `c` fails requires.<prefix>_tags (all of them) or <prefix>_tags_any (one entry of it), or None."""
+    have = tags(c)
+    if missing := [t for t in req.get(f"{prefix}_tags", []) if t not in have]:
+        return f"{who} is not tagged {', '.join(missing)}"
+    groups = tag_groups(req.get(f"{prefix}_tags_any", []))
+    if groups and not any(all(t in have for t in g) for g in groups):
+        return f"{who} needs a tag: " + " / ".join("+".join(g) for g in groups)
+    return None
 
 
 def check_creature(t: dict) -> str | None:
@@ -271,6 +304,8 @@ def check_creature(t: dict) -> str | None:
     for key in ("hp", "stamina", "initiative"):
         if key in t and (type(t[key]) is not int or t[key] < (0 if key == "initiative" else 1)):
             return f"{key} must be a positive integer"
+    if err := tags_error(t.get("tags", [])):
+        return err
     if "willing_to_yield" in t and not isinstance(t["willing_to_yield"], bool):
         return "willing_to_yield must be true or false"
     return None
@@ -327,6 +362,8 @@ def creature_sheet(tpl: dict, name: str) -> dict:
     }
     if "initiative" in tpl:
         sheet["initiative"] = tpl["initiative"]
+    if tpl.get("tags"):
+        sheet["tags"] = list(tpl["tags"])
     if tpl.get("notes"):
         sheet["notes"] = tpl["notes"]
     return sheet
@@ -694,7 +731,8 @@ def apply_all(c: dict, entries: list, flags: list) -> list[str]:
 
 def check_action_conditions(a: dict) -> str | None:
     """Why the condition entries of action `a` are malformed (unknown condition, bad keys), or None. Also checks
-    `narration` (the summary's words for the move, in place of `description`)."""
+    `narration` (the summary's words for the move, in place of `description`) and the shape of the tag
+    requirements (requires.self_tags, self_tags_any, target_tags, target_tags_any)."""
     if "narration" in a and not (isinstance(a["narration"], str) and a["narration"].strip()):
         return "narration must be a non-empty string"
     lists = [(k, a.get(k, [])) for k in COND_LISTS]
@@ -720,6 +758,17 @@ def check_action_conditions(a: dict) -> str | None:
         for name in a.get(key, []):
             if name not in CONDITIONS:
                 return f"{key}: unknown condition {name!r}"
+    req = a.get("requires", {})
+    if isinstance(req, dict):
+        for who in ("self", "target"):
+            if f"{who}_tags" in req and tags_error(req[f"{who}_tags"]):
+                return f"requires.{who}_tags must be a list of snake_case tags"
+            if f"{who}_tags_any" in req:
+                entries = req[f"{who}_tags_any"]
+                if not isinstance(entries, list) or any(
+                    tags_error([g] if isinstance(g, str) else g) or not g for g in entries
+                ):
+                    return f"requires.{who}_tags_any is a list of tags or [tag, tag] groups (snake_case)"
     return None
 
 
@@ -806,6 +855,8 @@ def why_not_free(
     req = a.get("requires", {})
     if req.get("self_type") and creature_type(actor) not in req["self_type"]:
         return f"actor is not {' or '.join(req['self_type'])}"
+    if why := tags_problem(req, actor, "actor", "self"):
+        return why
     for k, v in req.get("min_stat", {}).items():
         if actor["stats"][k] < v:
             return f"needs {k} {v} (has {actor['stats'][k]})"
@@ -846,6 +897,8 @@ def why_not_free(
         return f"wrong range ({r}; needs {'/'.join(a.get('range', RANGES))})"
     if req.get("target_type") and creature_type(target) not in req["target_type"]:
         return f"defender is not {' or '.join(req['target_type'])}"
+    if why := tags_problem(req, target, "defender", "target"):
+        return why
     for c in req.get("target_has", []):
         if not has(target, c):
             return f"defender is not {c}"

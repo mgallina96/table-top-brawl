@@ -149,7 +149,12 @@ REQ_KEYS = {
     "self_type",
     "target_type",
     "clinched",
+    "self_tags",
+    "self_tags_any",
+    "target_tags",
+    "target_tags_any",
 }
+TAG = re.compile(r"[a-z0-9_]+")
 CREATURE_TYPES = ("humanoid", "beast")
 DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
 MAX_OWN_ACTIONS = 5
@@ -284,6 +289,11 @@ def check_action(a: dict, errors: list, warnings: list):
             not isinstance(types, list) or not types or set(types) - set(CREATURE_TYPES)
         ):
             errors.append(f"{p}: requires.{k} is a list of {CREATURE_TYPES}")
+    for who in ("self", "target"):
+        tags = list(req.get(f"{who}_tags", []))
+        tags += [t for g in req.get(f"{who}_tags_any", []) for t in ([g] if isinstance(g, str) else g)]
+        if not all(isinstance(t, str) and TAG.fullmatch(t) for t in tags):
+            errors.append(f"{p}: requires.{who}_tags / {who}_tags_any take snake_case tags")
     if req.get("holding_tag") and req["holding_tag"] not in OBJECT_TAGS:
         errors.append(f"{p}: holding_tag must be one of {OBJECT_TAGS}")
     if a.get("held_after") not in (None, "break_if_breakable", "drop"):
@@ -527,6 +537,10 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
             errors.append("starting_holding.damage must look like 1d8")
         if holding.get("damage_stat") and not stat_ok(holding["damage_stat"]):
             errors.append("starting_holding.damage_stat must be a stat or 'A|B'")
+    tags = draft.get("tags", [])
+    if not isinstance(tags, list) or not all(isinstance(t, str) and TAG.fullmatch(t) for t in tags):
+        errors.append("tags must be a list of snake_case words (undead, armored, ...)")
+        tags = []
     kind = draft.get("creature_type", "humanoid")
     if kind not in CREATURE_TYPES:
         errors.append(f"creature_type must be one of {CREATURE_TYPES}")
@@ -553,6 +567,7 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         "style": style,
         "willing_to_yield": bool(draft.get("willing_to_yield", True)),
         **({"creature_type": kind} if kind != "humanoid" else {}),
+        **({"tags": tags} if tags else {}),
         "stats": stats,
         "reasons": reasons,
         "initiative": initiative,

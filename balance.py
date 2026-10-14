@@ -47,6 +47,7 @@ REQUIRES_FIELDS = {
     "min_stat", "self_has", "self_not", "target_has", "target_has_any", "target_not", "env_tag",
     "holding_tag", "not_holding", "not_clinched", "target_pinned_by_self", "target_holding",
     "target_pins_someone", "not_in_reach", "self_type", "target_type", "clinched",
+    "self_tags", "self_tags_any", "target_tags", "target_tags_any",
 }
 SUBMISSION_FIELDS = {"lock_at", "escape_penalty", "hold", "pass_out", "yield_check"}
 HOLD_FIELDS = {"stamina", "damage", "conditions"}
@@ -228,12 +229,14 @@ def builder():
     return _BUILDER or None
 
 
-def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "humanoid") -> tuple[list[str], list[str]]:
+def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "humanoid",
+         known_tags=None) -> tuple[list[str], list[str]]:
     """(errors, warnings) for action `a`. Errors break the engine or the data tests (tests/test_data.py) and block
     a save; warnings are the character builder's guidelines (shipped data breaks some on purpose) and scope
     checks. `siblings` are the other actions sharing the id space (every common action, or the owner's own);
     `common` is the common pool, which a sheet or creature action with the same id silently replaces; `scope`
-    is common, creature or sheet, and `kind` the creature type of a creature template."""
+    is common, creature or sheet, and `kind` the creature type of a creature template. `known_tags` (the tags
+    the fighters and creatures carry) turns a required tag nobody has into a warning: probably a typo."""
     errors = engine_errors(a)
     if any(s.get("id") == a.get("id") for s in siblings):
         errors.append(f"duplicate id {a.get('id')!r}")
@@ -246,6 +249,12 @@ def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "hu
         if self_type and kind not in self_type:
             errors.append(f"requires.self_type excludes this creature's own type ({kind})")
     warnings = []
+    req = a.get("requires") if isinstance(a.get("requires"), dict) else {}
+    if known_tags is not None and not errors:
+        asked = [t for who in ("self", "target") for t in req.get(f"{who}_tags", [])]
+        asked += [t for who in ("self", "target") for g in R.tag_groups(req.get(f"{who}_tags_any", [])) for t in g]
+        if unknown := sorted(set(asked) - set(known_tags)):
+            warnings.append(f"no fighter or creature is tagged {', '.join(unknown)}")
     shadowed = next((c for c in common if c.get("id") == a.get("id")), None)
     if scope != "common" and shadowed is not None:
         usable = kind in shadowed.get("requires", {}).get("self_type", R.CREATURE_TYPES)
@@ -315,6 +324,8 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
         e.append("initiative must be an integer")
     if "willing_to_yield" in c and not isinstance(c["willing_to_yield"], bool):
         e.append("willing_to_yield must be true or false")
+    if err := R.tags_error(c.get("tags", [])):
+        e.append(err)
     for key in ("starting_status", "current_status"):
         s = c.get(key)
         if not isinstance(s, dict) or STATUS_KEYS - set(s):
@@ -460,6 +471,11 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         if R.creature_type(actor) not in self_type:
             actor["creature_type"] = self_type[0]
             notes.append(f"attacker treated as {self_type[0]}")
+    for who, c in (("self", actor), ("target", target)):
+        wanted = list(req.get(f"{who}_tags", [])) + (R.tag_groups(req.get(f"{who}_tags_any", [])) or [[]])[0]
+        if new := [t for t in wanted if t not in R.tags(c)]:
+            c["tags"] = sorted(R.tags(c) | set(new))
+            notes.append(f"{'attacker' if who == 'self' else 'defender'} tagged {', '.join(new)}")
     if target_type := req.get("target_type"):
         if R.creature_type(target) not in target_type:
             target["creature_type"] = target_type[0]

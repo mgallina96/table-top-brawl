@@ -623,3 +623,35 @@ def test_highlighting_a_category_keeps_the_form(data):
         assert app.action in common.actions  # New goes where the highlight was
 
     drive(make_app(data), test)
+
+
+def test_tags_in_the_editor(data):
+    """A fighter's tags are edited as a comma list; an action asking for a tag nobody carries gets a warning
+    until someone does (unsaved edits count)."""
+    path = fresh_sheet(data)
+
+    async def test(app, pilot):
+        o = owner(app, "sheet", "Pete Rammer")
+        a = await pick(app, pilot, "jab")
+        app.rows["requires.target_tags_any"].query_one(Input).value = "welder+large, boss"
+        await pilot.pause()
+        assert a["requires"]["target_tags_any"] == [["welder", "large"], "boss"]
+        assert any("no fighter or creature is tagged boss, large, welder" in w for w in app.problems(app.owner, a)[1])
+        app.select_char(o)
+        await pilot.pause()
+        app.char_rows["sheet"]["tags"].query_one(Input).value = "welder, large"
+        await pilot.pause()
+        assert o.record()["tags"] == ["welder", "large"]
+        jab_owner = next(x for x in app.owners if x.scope == "common")
+        assert any("tagged boss" in w and "welder" not in w for w in app.problems(jab_owner, a)[1])
+        app.char_rows["sheet"]["tags"].query_one(Input).value = "Welder"
+        await pilot.pause()
+        assert any("tags must be" in e for e in app.char_problems(o)[0])
+        app.char_rows["sheet"]["tags"].query_one(Input).value = "welder, large"
+        await pilot.pause()
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+
+    drive(make_app(data), test)
+    assert json.loads(path.read_text(encoding="utf-8"))["tags"] == ["welder", "large"]
+    assert R.tags(R.load(str(path))) == {"welder", "large"}

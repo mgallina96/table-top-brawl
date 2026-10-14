@@ -76,6 +76,10 @@ KNOWN_REQUIRES = {
     "self_type",
     "target_type",
     "clinched",
+    "self_tags",
+    "self_tags_any",
+    "target_tags",
+    "target_tags_any",
 }
 KNOWN_SUBMISSION = {
     "lock_at",
