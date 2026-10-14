@@ -156,3 +156,53 @@ def test_bear_tear_crits(tmp_path, make_char):
     rng = ScriptedRNG(*CRIT, *[3] * 10)  # then 3s for the damage dice and any nerve check
     ev = R.resolve(bear, tear, luz, None, rng, [bear, luz])
     assert ev["result"] == "crit" and "bleeding" in ev["target_conditions"]
+
+
+class TestKnockout:
+    """`unconscious` in on_hit/on_crit is a knockout blow: the same as a submission's pass-out."""
+
+    KO = {"cond": "unconscious", "turns": 2}
+
+    def test_crit_knocks_out(self, pair):
+        a, b = pair
+        R.st(b)["holding"] = {"name": "bottle", "tags": ["light"]}
+        R.st(b)["submission_hold"] = {"by": "A", "action": "x", "name": "x", "escape_penalty": 0, "hold": {}}
+        act = action(damage="1d6", on_crit=[self.KO])
+        ev = R.resolve(a, act, b, None, ScriptedRNG(*CRIT, 6), [a, b])
+        assert conds(b)["unconscious"] == 2 and "B:unconscious" in ev["flags"]
+        assert R.st(b)["holding"] is None and R.POOL[-1]["name"] == "bottle"
+        assert R.st(b)["submission_hold"] is None
+        assert not R.can_act(b) and R.has(b, "prone")
+        assert ev["damage"] >= R.WAKE_DAMAGE["unconscious"] and "unconscious" in conds(b)  # its own blow doesn't wake
+        assert ev["summary"].count("out cold") == 1 and "passes out" not in ev["summary"]
+
+    def test_plain_hit_doesnt(self, pair):
+        a, b = pair
+        ev = R.resolve(a, action(damage="1d6", on_crit=[self.KO]), b, None, ScriptedRNG(*HIT, 3), [a, b])
+        assert "unconscious" not in conds(b) and "B:unconscious" not in ev["flags"]
+
+    def test_wears_off(self, pair):
+        a, b = pair
+        R.resolve(a, action(on_hit=[self.KO]), b, None, ScriptedRNG(*HIT), [a, b])
+        R.upkeep(b, ScriptedRNG())
+        assert conds(b)["unconscious"] == 1
+        ev = R.upkeep(b, ScriptedRNG())
+        assert "B:woke_up" in ev["flags"] and "unconscious" not in conds(b) and "dazed" in conds(b)
+
+    def test_a_down_target_isnt_knocked_out(self, pair):
+        a, b = pair
+        R.st(b)["hp"] = 0
+        R.settle(b, [], False, False)
+        ev = R.resolve(a, action(on_hit=[self.KO]), b, None, ScriptedRNG(*HIT), [a, b])
+        assert "unconscious" not in conds(b) and "B:unconscious" not in ev["flags"]
+
+    def test_trample(self, tmp_path):
+        """The cyclops's trample: a crit knocks the defender out for 2 turns."""
+        (cy,) = R.spawn_creature("cyclops", tmp_path)
+        (wolf,) = R.spawn_creature("wolf", tmp_path)
+        R.set_range(cy, wolf, "striking")
+        trample = next(a for a in R.all_actions(cy) if a["id"] == "trample")
+        rng = ScriptedRNG(10, 1, 1, 1, *[1] * 5)  # crit, smallest damage dice, then any nerve check
+        ev = R.resolve(cy, trample, wolf, None, rng, [cy, wolf])
+        assert ev["result"] == "crit" and "Wolf:unconscious" in ev["flags"]
+        assert conds(wolf)["unconscious"] == 2 or "down" in conds(wolf)

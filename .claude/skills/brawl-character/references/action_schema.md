@@ -69,12 +69,12 @@ Actions may inflict (`on_hit`, `on_crit`, `on_miss_self`, `self_conditions`) onl
 | guarding | +3 defense vs strike, improvised, dirty | | until absorbed or owner's next turn |
 | bracing | +3 defense vs grapple, movement | | until absorbed or owner's next turn |
 | bolstered | +2 | +1 | 2; egged on by allies. Give it to someone else with an opponent action (`auto`, category recovery; e.g. a rat's `swarm_bolstering`, `requires.target_type: ["beast"]`). Doesn't stack: applying it again restarts the timer |
+| unconscious | 0 | −10 | 3 (`turns` sets it); knocked out cold: by an action (a knockout blow: `on_crit: [{"cond": "unconscious", "turns": 2}]`, or `on_hit` with a high `min_margin`) or by a submission's `pass_out`, both the same way (`<name>:unconscious`, drops what they hold, any hold on them ends). Can't act and counts as prone, but HP stays above 0 and there is no knockdown or wounded stack. Their pin outlasts it (the holder can follow up). The timer runs on their own skipped turns; when it ends, or a later hit of 4+ damage or a `remove_target_conditions: ["unconscious"]` action reaches them, they come to (`<name>:woke_up`) dazed. The blow's own damage doesn't wake them; going down or dying ends it. Strong: keep it behind a crit or a big margin and a high cost |
 
-### Engine-managed states (requires only; `unconscious` and `compelled` can also be removed with `remove_target_conditions`)
+### Engine-managed states (requires only; `compelled` can also be removed with `remove_target_conditions`)
 | condition | attack | defense | meaning |
 |---|---|---|---|
 | down | 0 | −10 | HP ≤ 0. Can't act; counts as prone; attacks against them land almost automatically; still targetable |
-| unconscious | 0 | −10 | choked out by a submission's `pass_out`. Can't act and counts as prone, but HP stays above 0 and there is no knockdown or wounded stack. Their pin outlasts it (the holder can follow up). The timer runs on their own skipped turns; when it ends, or a hit of 4+ damage or a `remove_target_conditions: ["unconscious"]` action reaches them, they come to (`<name>:woke_up`) dazed. Going down or dying ends it |
 | compelled | 0 | 0 | set by a `compel` action (see above), timer = its `turns`. Can be removed with `remove_target_conditions: ["compelled"]` (an ally snapping them out of it) |
 | wounded | | | permanent mark left by a knockdown. Each knockdown adds a stack: −1 attack and −1 defense per stack, kept even after being helped up |
 

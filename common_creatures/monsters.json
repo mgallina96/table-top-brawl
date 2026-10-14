@@ -24,7 +24,6 @@
                         "striking",
                         "clinch"
                     ],
-                    "cost": 1,
                     "attack": "AGI",
                     "defense": "AGI",
                     "damage": "1d6",
@@ -36,7 +35,8 @@
                     ],
                     "on_crit": [
                         "bleeding"
-                    ]
+                    ],
+                    "cost": 2
                 },
                 {
                     "id": "savage_maul",

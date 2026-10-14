@@ -635,10 +635,15 @@ def bleeds(c: dict) -> list:
 
 def apply(c: dict, cond: str, flags: list, turns: int | None = None):
     """Give `c` the condition for `turns` of their turns (default: the CONDITIONS table). Conditions that last
-    until removed (prone, pinned, cornered, ...) ignore `turns`."""
+    until removed (prone, pinned, cornered, ...) ignore `turns`. `unconscious` knocks them out through pass_out()
+    (flag, dropped object, hold over), whatever inflicted it: a submission, an on_hit/on_crit, a hold's effects."""
     s = st(c)
     default = CONDITIONS[cond][2]
     timer = default if default is None else (turns or default)
+    if cond == "unconscious":  # knocked out by a hit: the same as being choked out
+        if s["hp"] > 0:  # down (or dead) already says more
+            pass_out(c, timer, flags)
+        return
     if cond == "bleeding":  # instances stack, each keeps its own timer
         s["conditions"]["bleeding"] = bleeds(c) + [timer]
         return
@@ -1598,6 +1603,10 @@ def summary_flag(f: str, e: dict) -> str | None:
     if f == "knockdown":
         return None  # "is on the ground" already says it
     name, _, tag = f.rpartition(":")
+    if tag == "unconscious" and "unconscious" in e.get(
+        "target_conditions" if name == e.get("target") else "actor_conditions", []
+    ):
+        return None  # "is out cold" already says it
     if name and tag in FLAG_TEXT:
         return FLAG_TEXT[tag].format(n=name)
     if name and tag == "compelled":

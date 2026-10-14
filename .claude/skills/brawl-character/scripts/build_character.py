@@ -62,11 +62,12 @@ CONDITIONS = (
     "guarding",
     "bracing",
     "bolstered",
+    "unconscious",  # a knockout blow: works like a submission's pass_out (`turns` = how long they're out)
 )
-# down / wounded / unconscious / compelled are states the engine applies (from HP, a submission's pass_out,
-# a `compel`); actions may require or forbid them (target_has, target_not, self_has, self_not) but never
-# inflict them. `unconscious` and `compelled` may also be removed from the target (remove_target_conditions).
-REQ_CONDITIONS = CONDITIONS + ("down", "wounded", "unconscious", "compelled")
+# down / wounded / compelled are states the engine applies (from HP, a `compel`); actions may require or forbid
+# them (target_has, target_not, self_has, self_not) but never inflict them. `unconscious` and `compelled` may
+# also be removed from the target (remove_target_conditions).
+REQ_CONDITIONS = CONDITIONS + ("down", "wounded", "compelled")
 REMOVABLE_STATES = ("unconscious", "compelled")
 SUBMISSION_KEYS = {"lock_at", "escape_penalty", "hold", "pass_out", "yield_check"}
 HOLD_KEYS = {"stamina", "damage", "conditions"}
