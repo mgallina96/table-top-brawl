@@ -99,9 +99,9 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -20,
+    "hp": -16,
     "max_hp": 24,
-    "stamina": 7,
+    "stamina": 13,
     "max_stamina": 13,
     "conditions": {
       "dazed": 2,
@@ -111,7 +111,7 @@
     "holding": null,
     "range": {
       "Cyclops": "apart",
-      "Aida Grassi": "apart"
+      "Luz Avalos": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,
