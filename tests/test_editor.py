@@ -291,6 +291,40 @@ def test_new_creature_action(data):
     check_action(dict(new, source="character"))
 
 
+def test_tree_groups_by_category(data):
+    """Under each owner: one node per category, alphabetical, its actions sorted by id; editing the category or
+    the id moves the action. The file keeps its own order."""
+    from textual.widgets import Tree
+
+    def layout(o):
+        return [(c.data["category"], [str(x.label) for x in c.children]) for c in o.nodes["owner"].children]
+
+    async def test(app, pilot):
+        o, _ = find(app, "jab")
+        cats = layout(o)
+        assert [c for c, _ in cats] == sorted(c for c, _ in cats) == sorted({a["category"] for a in o.actions})
+        assert all(ids == sorted(ids) for _, ids in cats)
+        strikes = dict(cats)["strike"]
+        assert {"jab", "cross", "haymaker"} <= set(strikes)
+        a = await pick(app, pilot, "jab")
+        app.rows["category"].query_one(Select).value = "dirty"
+        await pilot.pause()
+        assert "jab" in dict(layout(o))["dirty"] and "jab" not in dict(layout(o))["strike"]
+        assert app.query_one(Tree).cursor_node.data["action"] is a and app.action is a
+        app.rows["id"].query_one(Input).value = "aaa_jab"
+        await pilot.pause()
+        assert dict(layout(o))["dirty"][0] == "aaa_jab" and app.action is a
+        tree = app.query_one(Tree)  # browsing with the keyboard still selects actions
+        tree.focus()
+        await pilot.press("down")
+        await pilot.pause()
+        assert app.action is tree.cursor_node.data["action"] is not a
+
+    drive(make_app(data), test)
+    ids = [a["id"] for a in json.loads(common_file(data).read_text(encoding="utf-8"))["actions"]]
+    assert ids[:3] == ["close_in", "back_off", "flee"]  # not saved, and saving wouldn't reorder anyway
+
+
 def test_save_refused_on_errors(data):
     raw = common_file(data).read_bytes()
 

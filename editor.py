@@ -562,6 +562,11 @@ class Owner:
     nodes: dict = field(default_factory=dict)
 
 
+def sorted_actions(actions: list) -> list:
+    """Display order in the tree (the files keep theirs): by category, then id."""
+    return sorted(actions, key=lambda a: (str(a.get("category") or "?"), str(a.get("id") or "")))
+
+
 def write_atomic(path: Path, text: str):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
@@ -597,7 +602,7 @@ class EditorApp(App):
     TITLE = "Action editor"
     CSS = """
     #main { height: 1fr; }
-    #left { width: 34; }
+    #left { width: 42; }
     #tree { height: 1fr; border: round $primary; }
     #tools { height: 1; }
     #tools Button { margin-right: 1; min-width: 6; }
@@ -727,25 +732,51 @@ class EditorApp(App):
                 parent = files[key]
             node = parent.add(o.label, data={"owner": o}, expand=o.scope == "common")
             o.nodes["owner"] = node
-            for a in o.actions:
-                self.add_leaf(o, a)
+            self.fill_owner(o)
         self.main.query_one("#help", Static).can_focus = False
         first = next((o for o in self.owners if o.actions), None)
         if first:
-            self.select(first, first.actions[0])
+            a = sorted_actions(first.actions)[0]
+            self.select(first, a)
+            first.nodes[id(a)].parent.expand()
+            self.cursor_to(first, a)
         tree.focus()
 
-    def add_leaf(self, o: Owner, a: dict):
-        node = o.nodes["owner"].add_leaf(self.leaf_label(a), data={"owner": o, "action": a})
-        o.nodes[id(a)] = node
-        return node
+    def fill_owner(self, o: Owner, show: dict | None = None) -> None:
+        """(Re)build an owner's subtree: a node per category, alphabetical, its actions sorted by id. Categories
+        the user opened stay open; the one holding `show` is opened and the cursor put on it."""
+        owner_node = o.nodes["owner"]
+        opened = {n.data["category"] for n in owner_node.children if n.is_expanded}
+        owner_node.remove_children()
+        o.nodes = {"owner": owner_node}
+        groups: dict[str, list] = {}
+        for a in sorted_actions(o.actions):
+            groups.setdefault(str(a.get("category") or "?"), []).append(a)
+        for cat in sorted(groups):
+            show_here = show is not None and any(a is show for a in groups[cat])
+            cnode = owner_node.add(f"{cat} [dim]({len(groups[cat])})[/dim]", data={"owner": o, "category": cat},
+                                   expand=cat in opened or show_here)
+            for a in groups[cat]:
+                o.nodes[id(a)] = cnode.add_leaf(str(a.get("id") or "?"), data={"owner": o, "action": a})
+        if show is not None:
+            owner_node.expand()
+            self.cursor_to(o, show)
 
-    @staticmethod
-    def leaf_label(a: dict) -> str:
-        return f"{a.get('id') or '?'}  [dim]{a.get('category', '')}[/dim]"
+    def cursor_to(self, o: Owner, a: dict) -> None:
+        """Put the tree cursor on `a` once the tree has laid out its new lines (a node's line isn't known
+        before; by then the subtree may have been rebuilt again, so look the node up then)."""
+        tree = self.main.query_one(Tree)
+
+        def move() -> None:
+            if (node := o.nodes.get(id(a))) is not None:
+                tree.move_cursor(node)
+
+        tree.call_after_refresh(move)
 
     # ------------------------------------------------------------------ selection
     def on_tree_node_highlighted(self, ev: Tree.NodeHighlighted) -> None:
+        if not ev.control.has_focus:  # the cursor moved because the tree was rebuilt, not by the user
+            return
         d = ev.node.data or {}
         if d.get("action") is not None and d["action"] is not self.action:
             self.select(d["owner"], d["action"])
@@ -817,9 +848,7 @@ class EditorApp(App):
             set_path(a, path, new)
         self.mark_dirty()
         if path in ("id", "category") and self.owner:
-            node = self.owner.nodes.get(id(a))
-            if node:
-                node.set_label(self.leaf_label(a))
+            self.fill_owner(self.owner, a)  # re-sort, or move it to its new category
         self.main.query_one("#json", TextArea).load_text(json.dumps(a, indent=2, ensure_ascii=False))
         self.changed(recompute=True)
 
@@ -956,11 +985,9 @@ class EditorApp(App):
 
     def insert(self, o: Owner, a: dict) -> None:
         o.actions.append(a)
-        node = self.add_leaf(o, a)
-        o.nodes["owner"].expand()
+        self.fill_owner(o, a)
         self.mark_dirty(o)
         self.select(o, a)
-        self.main.query_one(Tree).move_cursor(node)
 
     def action_new(self) -> None:
         o = self.owner
@@ -988,12 +1015,10 @@ class EditorApp(App):
             if not yes:
                 return
             o.actions[:] = [x for x in o.actions if x is not a]
-            node = o.nodes.pop(id(a), None)
-            if node:
-                node.remove()
             self.mark_dirty(o)
             self.action = None
-            nxt = o.actions[0] if o.actions else None
+            nxt = sorted_actions(o.actions)[0] if o.actions else None
+            self.fill_owner(o, nxt)
             if nxt is not None:
                 self.select(o, nxt)
             else:
@@ -1016,9 +1041,7 @@ class EditorApp(App):
         a.clear()
         a.update(new)
         self.mark_dirty()
-        node = self.owner.nodes.get(id(a))
-        if node:
-            node.set_label(self.leaf_label(a))
+        self.fill_owner(self.owner, a)
         self.select(self.owner, a)
         self.notify("JSON applied")
 
