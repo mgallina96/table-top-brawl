@@ -541,6 +541,10 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
     if not isinstance(tags, list) or not all(isinstance(t, str) and TAG.fullmatch(t) for t in tags):
         errors.append("tags must be a list of snake_case words (undead, armored, ...)")
         tags = []
+    if "side" in draft and not (isinstance(draft["side"], str) and draft["side"].strip()):
+        errors.append("side must be a non-empty name (the team they start on)")
+    if draft.get("lethality") not in (None, "unconscious", "down", "dead"):
+        errors.append("lethality must be unconscious, down or dead")
     kind = draft.get("creature_type", "humanoid")
     if kind not in CREATURE_TYPES:
         errors.append(f"creature_type must be one of {CREATURE_TYPES}")
@@ -568,6 +572,8 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         "willing_to_yield": bool(draft.get("willing_to_yield", True)),
         **({"creature_type": kind} if kind != "humanoid" else {}),
         **({"tags": tags} if tags else {}),
+        **({"side": draft["side"]} if draft.get("side") else {}),
+        **({"lethality": draft["lethality"]} if draft.get("lethality") else {}),
         "stats": stats,
         "reasons": reasons,
         "initiative": initiative,

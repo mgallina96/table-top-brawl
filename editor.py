@@ -295,6 +295,9 @@ SHEET_SECTIONS = [
               "says (the low-HP check can't make them yield).", default=True),
         Field("tags", "csv", "tags", "Free snake_case words actions can ask for (requires.self_tags, target_tags, "
               "..._tags_any): undead, armored, cop, ... Comma separated."),
+        Field("side", "text", "side", "The team they start a fight on (any name: bar, cops, ...). Same side = "
+              "allies for the AI; empty = on their own. The fight screen can change it for one fight."),
+        Field("lethality", "enum", "lethality", "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight.", R.LETHALITY),
         Field("notes", "text", "notes", "Free notes for the narrator."),
     ]),
     ("Stats", STAT_FIELDS),
@@ -321,6 +324,9 @@ CREATURE_SECTIONS = [
               "fights to the end).", default=True),
         Field("tags", "csv", "tags", "Free snake_case words actions can ask for (requires.self_tags, target_tags, "
               "..._tags_any); every spawned instance carries them: undead, pack, large, ... Comma separated."),
+        Field("side", "text", "side", "The team every spawned instance starts on. Empty = the instances of this "
+              "creature stick together (one pack) and are against everyone else."),
+        Field("lethality", "enum", "lethality", "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight.", R.LETHALITY),
         Field("notes", "text", "notes", "Free notes."),
     ]),
     ("Stats", [Field(f.path, f.kind, f.label, f.help) for f in STAT_FIELDS]),

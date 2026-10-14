@@ -141,7 +141,7 @@ def load(path: str) -> dict:
         raise SystemExit(
             f"{path}: creature_type must be one of {', '.join(CREATURE_TYPES)}, got {data['creature_type']!r}"
         )
-    if err := tags_error(data.get("tags", [])):
+    if err := tags_error(data.get("tags", [])) or side_error(data):
         raise SystemExit(f"{path}: {err}")
     data["_path"] = path
     return data
@@ -242,6 +242,8 @@ CREATURE_KEYS = {
     "stamina",
     "notes",
     "tags",
+    "side",
+    "lethality",
 }
 _COMMON_CREATURES: list | None = None
 
@@ -261,6 +263,19 @@ def tags(c: dict) -> set:
 def tags_error(value) -> str | None:
     if not isinstance(value, list) or not all(isinstance(t, str) and TAG.fullmatch(t) for t in value):
         return "tags must be a list of snake_case words"
+    return None
+
+
+LETHALITY = ("unconscious", "down", "dead")  # how far an AI-played fighter takes an enemy (ai.py)
+
+
+def side_error(c: dict) -> str | None:
+    """`side` (the team a fighter starts on, a free name) and `lethality` (one of LETHALITY) are optional; they
+    only matter to the AI (ai.py) and the fight screen, which can override them for one fight."""
+    if "side" in c and not (isinstance(c["side"], str) and c["side"].strip()):
+        return "side must be a non-empty name"
+    if "lethality" in c and c["lethality"] not in LETHALITY:
+        return f"lethality must be one of {', '.join(LETHALITY)}"
     return None
 
 
@@ -304,7 +319,7 @@ def check_creature(t: dict) -> str | None:
     for key in ("hp", "stamina", "initiative"):
         if key in t and (type(t[key]) is not int or t[key] < (0 if key == "initiative" else 1)):
             return f"{key} must be a positive integer"
-    if err := tags_error(t.get("tags", [])):
+    if err := tags_error(t.get("tags", [])) or side_error(t):
         return err
     if "willing_to_yield" in t and not isinstance(t["willing_to_yield"], bool):
         return "willing_to_yield must be true or false"
@@ -364,6 +379,9 @@ def creature_sheet(tpl: dict, name: str) -> dict:
         sheet["initiative"] = tpl["initiative"]
     if tpl.get("tags"):
         sheet["tags"] = list(tpl["tags"])
+    for key in ("side", "lethality"):
+        if tpl.get(key):
+            sheet[key] = tpl[key]
     if tpl.get("notes"):
         sheet["notes"] = tpl["notes"]
     return sheet

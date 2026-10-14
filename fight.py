@@ -32,6 +32,8 @@ from textual.screen import ModalScreen
 from textual.selection import Selection
 from textual.strip import Strip
 from textual.widgets import (
+    Label,
+    Select,
     Button,
     DataTable,
     Footer,
@@ -43,6 +45,7 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
+import ai as AI
 import resolve as R
 
 SELF = "__self__"
@@ -394,6 +397,41 @@ class RosterScreen(ModalScreen):
             )
 
 
+class SidesScreen(ModalScreen):
+    """Who is on which side in this fight, and how far each one goes (the AI's lethality). Starts from the
+    sheets' `side` / `lethality`; changes last for this fight only."""
+
+    BINDINGS = [Binding("escape", "dismiss", "Close")]
+    CSS = """
+    SidesScreen { align: center middle; }
+    #sides { width: 90; height: auto; max-height: 90%; border: thick $primary; background: $surface; padding: 0 1; }
+    .siderow { height: 1; margin-bottom: 1; }
+    .siderow Label { width: 28; }
+    .siderow Input { width: 1fr; }
+    .siderow Select { width: 18; }
+    #sideshelp { color: $text-muted; margin-bottom: 1; }
+    """
+
+    def compose(self) -> ComposeResult:
+        app = self.app
+        with VerticalScroll(id="sides"):
+            yield Static("Sides: same name = allies; empty = on their own. Lethality: how far the AI takes an "
+                         "enemy (unconscious, down, dead). Esc closes.", id="sideshelp")
+            for c in app.chars:
+                side = AI.side_of(c, app.sides)
+                with Horizontal(classes="siderow"):
+                    yield Label(c["name"])
+                    yield Input(side or "", placeholder="on their own", name=c["name"], compact=True)
+                    yield Select([(x, x) for x in AI.LETHALITY], value=AI.lethality_of(c, app.lethal),
+                                 allow_blank=False, name=c["name"], compact=True)
+
+    def on_input_changed(self, ev: Input.Changed) -> None:
+        self.app.sides[ev.input.name] = ev.value.strip()
+
+    def on_select_changed(self, ev: Select.Changed) -> None:
+        self.app.lethal[ev.select.name] = ev.value
+
+
 class FightApp(App):
     CSS = """
     #status { height: auto; max-height: 10; }
@@ -423,6 +461,8 @@ class FightApp(App):
         Binding("n", "spawn_object", "Add object"),
         Binding("f", "roster", "Add/remove fighters"),
         Binding("s", "copy_summary", "Copy summary"),
+        Binding("i", "ai_suggest", "AI suggest"),
+        Binding("g", "sides", "Sides"),
     ]
 
     def __init__(
@@ -432,9 +472,15 @@ class FightApp(App):
         seed: int | None,
         log_path: Path | None = None,
         creature_dir: Path | None = None,
+        sides: dict | None = None,
+        lethal: dict | None = None,
     ):
         super().__init__()
         self.chars = chars
+        # this fight's sides and lethality, by name, over the sheets' `side` / `lethality` (ai.py reads both)
+        self.sides: dict[str, str] = dict(sides or {})
+        self.lethal: dict[str, str] = dict(lethal or {})
+        self.ai_note: dict | None = None  # the last suggestion, shown in the details while it's still the pick
         self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
         # every folder a fighter's sheet came from, kept after they leave or flee, so the roster still offers
         # them (and their neighbours) once the fight is down to the fighters of another folder
@@ -802,6 +848,8 @@ class FightApp(App):
             name_cell = Text(c["name"], style=style)
             if R.creature_type(c) != "humanoid":
                 name_cell.append(f" [{R.creature_type(c)}]", style="dim")
+            if AI.side_of(c, self.sides) is not None:
+                name_cell.append(f" ({self.side_label(c)})", style="cyan")
             t.add_row(
                 mark,
                 name_cell,
@@ -1082,7 +1130,51 @@ class FightApp(App):
         req = a.get("requires")
         if req:
             out.append("Requires: " + json.dumps(req) + "\n")
+        note = self.ai_note
+        if note and note["turn"] == self.turn_no and note["actor"] == actor["name"]:
+            out.append("\nAI suggestion\n", "bold cyan")
+            for i, line in enumerate(note["lines"]):
+                out.append(("> " if i == 0 else "  ") + line + "\n", "cyan" if i == 0 else "dim")
         d.update(out)
+
+    # ------------------------------------------------------------------ AI
+    def action_ai_suggest(self) -> None:
+        """Pick the action and target the AI (ai.py) would choose for the fighter whose turn it is. Nothing is
+        played: Act or Dry run confirms it."""
+        if self.over:
+            return
+        actor = self.actor
+        ranked = AI.suggest(actor, self.chars, self.env, self.sides, self.lethal)
+        if not ranked:
+            return self.notify("The AI sees no legal move", severity="warning")
+        best = ranked[0]
+        self.target_name = best["target"]["name"] if best["target"] is not None else SELF
+        self.action_id = best["action"]["id"]
+        self.last_action[actor["name"]] = self.action_id
+        if best["compel_target"] is not None:
+            self.compel_name = best["compel_target"]["name"]
+        self.ai_note = {"turn": self.turn_no, "actor": actor["name"],
+                        "lines": [AI.explain(r) for r in ranked[:4]]}
+        self.rebuild_targets()
+        self.rebuild_actions()
+        if best["object"] is not None:  # pick-ups: the object it had in mind
+            idx = next((i for i, o in enumerate(R.POOL) if o is best["object"]), None)
+            if idx is not None:
+                self.query_one("#pool", OptionList).highlighted = idx
+        self.query_one("#act", Button).focus()
+        self.notify(f"AI: {AI.explain(best, top=2)}", timeout=6)
+
+    def action_sides(self) -> None:
+        self.push_screen(SidesScreen(), lambda _: self.after_sides())
+
+    def after_sides(self) -> None:
+        self.refresh_status()
+        self.log_line("Sides: " + "; ".join(
+            f"{c['name']} {self.side_label(c)} ({AI.lethality_of(c, self.lethal)})" for c in self.chars), "dim")
+
+    def side_label(self, c: dict) -> str:
+        s = AI.side_of(c, self.sides)
+        return "on their own" if s is None else s.removeprefix("pack:") + (" pack" if s.startswith("pack:") else "")
 
     # ------------------------------------------------------------------ actions
     def action_focus_pane(self, wid: str) -> None:
@@ -1388,6 +1480,10 @@ def main() -> int:
         "--env", default="", help="comma-separated scene tags, e.g. wall,blinding"
     )
     p.add_argument("--seed", type=int)
+    p.add_argument("--side", action="append", default=[], metavar="NAME=SIDE",
+                   help="put a fighter on a side for this fight (same side = allies for the AI); repeatable")
+    p.add_argument("--lethality", action="append", default=[], metavar="NAME=LEVEL",
+                   help="how far the AI takes an enemy for this fighter: unconscious, down (default) or dead")
     p.add_argument(
         "--reset",
         action="store_true",
@@ -1435,7 +1531,16 @@ def main() -> int:
     log_path = None
     if not args.no_log:
         log_path = Path(args.logs) / f"{stamp}.txt"
-    FightApp(chars, args.env, args.seed, log_path, creature_dir).run()
+    sides, lethal = {}, {}
+    for raw, out_, check in ((args.side, sides, None), (args.lethality, lethal, AI.LETHALITY)):
+        for item in raw:
+            name, _, value = item.partition("=")
+            if not _ or name not in {c["name"] for c in chars}:
+                p.error(f"{item!r}: expected NAME=VALUE with the name of a fighter in this fight")
+            if check and value not in check:
+                p.error(f"{item!r}: lethality must be one of {', '.join(check)}")
+            out_[name] = value.strip()
+    FightApp(chars, args.env, args.seed, log_path, creature_dir, sides, lethal).run()
     return 0
 
 

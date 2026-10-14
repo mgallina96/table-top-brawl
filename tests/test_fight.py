@@ -12,7 +12,7 @@ import re
 import sys
 
 import pytest
-from textual.widgets import Button, DataTable, Input, OptionList, Static
+from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
 import fight as F
 import resolve as R
@@ -1328,3 +1328,73 @@ def test_ctrl_c_copies_and_ctrl_q_quits(duo):
         assert not app.is_running
 
     drive(duo, t, init=(1, 1))
+
+
+# =========================================================================== AI suggestion and sides
+
+
+class TestAI:
+    def test_suggest_picks_but_does_not_act(self, duo):
+        async def t(app, pilot):
+            before = (app.turn_no, R.st(app.by_name("B"))["hp"], app.actor["name"])
+            app.action_id = "guard"
+            await pilot.press("i")
+            await pilot.pause()
+            assert (app.turn_no, R.st(app.by_name("B"))["hp"], app.actor["name"]) == before  # nothing played
+            assert app.target_name == "B" and app.action_id != "guard"
+            assert app.check(app.selected_action(), real=True) is None  # a legal pick, ready to Act
+            text = str(app.query_one("#detail", Static).render())
+            assert "AI suggestion" in text and "> " in text
+            assert app.focused is app.query_one("#act")
+
+        drive(duo, t, init=(1, 1))
+
+    def test_suggest_follows_sides(self, make_char):
+        chars = [make_char("A", initiative=9, side="bar"), make_char("B", side="bar"), make_char("C")]
+
+        async def t(app, pilot):
+            for c in app.chars[1:]:
+                R.set_range(app.actor, c, "striking")
+            app.rebuild_actions()
+            await pilot.press("i")
+            await pilot.pause()
+            assert app.target_name == "C"
+            app.sides["C"] = "bar"  # everybody friends: nothing to attack
+            app.sides["B"] = "bar"
+            await pilot.press("i")
+            await pilot.pause()
+            assert app.target_name not in ("B", "C") or app.selected_action()["id"] in ("help", "shake_awake")
+
+        drive(chars, t, init=(1, 1, 1))
+
+    def test_sides_screen(self, duo):
+        async def t(app, pilot):
+            await pilot.press("g")
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, F.SidesScreen)
+            box = next(i for i in screen.query(Input) if i.name == "B")
+            box.value = "cops"
+            sel = next(s for s in screen.query(Select) if s.name == "A")
+            sel.value = "dead"
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+            assert app.sides["B"] == "cops" and app.lethal["A"] == "dead"
+            assert any(line.startswith("Sides:") and "B cops" in line for line in app.logged)
+            names = str(app.query_one("#status", DataTable).get_row_at(1)[1])
+            assert "(cops)" in names
+
+        drive(duo, t, init=(1, 1))
+
+    def test_cli_flags(self, monkeypatch, duo):
+        apps = []
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        monkeypatch.setattr(sys, "argv", ["fight.py", duo[0]["_path"], duo[1]["_path"], "--side", "A=bar",
+                                          "--side", "B=bar", "--lethality", "A=unconscious"])
+        assert F.main() == 0
+        assert apps[0].sides == {"A": "bar", "B": "bar"} and apps[0].lethal == {"A": "unconscious"}
+        for bad in (["--lethality", "A=maim"], ["--side", "Nobody=bar"], ["--side", "A"]):
+            monkeypatch.setattr(sys, "argv", ["fight.py", duo[0]["_path"], duo[1]["_path"], *bad])
+            with pytest.raises(SystemExit):
+                F.main()

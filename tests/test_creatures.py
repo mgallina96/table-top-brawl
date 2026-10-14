@@ -197,7 +197,7 @@ class TestTUI:
             assert "+ spawned Wolf 2 (beast)" in app.logged
             rows = app.query_one("#status", DataTable)
             names = [str(rows.get_row_at(i)[1]) for i in range(rows.row_count)]
-            assert "Wolf [beast]" in names and "Wolf 2 [beast]" in names
+            assert "Wolf [beast] (wolf pack)" in names and "Wolf 2 [beast] (wolf pack)" in names  # one pack
             assert {p.name for p in den.iterdir()} == {"wolf.json", "wolf_2.json"}
 
         drive([a, b], t, init=(1, 1), creature_dir=den)

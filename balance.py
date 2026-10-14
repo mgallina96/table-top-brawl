@@ -334,6 +334,8 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
         e.append("willing_to_yield must be true or false")
     if err := R.tags_error(c.get("tags", [])):
         e.append(err)
+    if err := R.side_error(c):
+        e.append(err)
     for key in ("starting_status", "current_status"):
         s = c.get(key)
         if not isinstance(s, dict) or STATUS_KEYS - set(s):
