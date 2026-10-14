@@ -1298,3 +1298,17 @@ def test_log_file(duo, tmp_path):
     assert lines[0].startswith("# Fight started") and lines[0].endswith("A, B (scene: wall)")
     assert lines[1:] == app.logged
     assert "a line" in lines and app.log_file is None
+
+
+def test_ctrl_c_copies_and_ctrl_q_quits(duo):
+    """ctrl+c never quits (it only copies a log selection); ctrl+q does, as in the editor."""
+
+    async def t(app, pilot):
+        await pilot.press("ctrl+c")
+        await pilot.pause()
+        assert app.is_running and any("ctrl+q quits" in m for m, _ in app.notes)
+        await pilot.press("ctrl+q")
+        await pilot.pause()
+        assert not app.is_running
+
+    drive(duo, t, init=(1, 1))

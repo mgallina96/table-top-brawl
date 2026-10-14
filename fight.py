@@ -5,7 +5,7 @@
 
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
-outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+c (which copies instead while log text is selected).
+outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+q; ctrl+c copies the log text selected with the mouse.
 The log is also written to logs/<date>_<time>.txt (--logs DIR, --no-log); spawned creatures (--creature, or the
 roster) get their own sheets in logs/<date>_<time>/.
 """
@@ -410,7 +410,8 @@ class FightApp(App):
     #log { height: 16; border: round $secondary; }
     """
     BINDINGS = [
-        Binding("ctrl+c", "quit", "Copy/Quit", priority=True),
+        Binding("ctrl+q", "quit", "Quit", priority=True),
+        Binding("ctrl+c", "copy_log", "Copy", priority=True),
         Binding("t", "focus_pane('targets')", "Targets"),
         Binding("a", "focus_pane('actions')", "Actions"),
         Binding("e", "focus_pane('env')", "Scene tags"),
@@ -1346,14 +1347,14 @@ class FightApp(App):
                     f"   {label}: {n['roll']} vs {n['needed']} -> {ok if n['passed'] else 'FAILED'}"
                 )
 
-    async def action_quit(self) -> None:
-        """ctrl+c copies the text selected in the log if there is any, and quits otherwise."""
+    def action_copy_log(self) -> None:
+        """ctrl+c copies the text selected in the log (it never quits: that's ctrl+q)."""
         if self.screen.get_selected_text():
             self.screen.action_copy_text()
             self.screen.clear_selection()
             self.notify("Copied")
-            return
-        await super().action_quit()
+        else:
+            self.notify("Select some log text to copy (ctrl+q quits)")
 
     def action_act(self) -> None:
         self.do_action(dry=False)
