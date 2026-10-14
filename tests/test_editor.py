@@ -633,25 +633,25 @@ def test_tags_in_the_editor(data):
     async def test(app, pilot):
         o = owner(app, "sheet", "Pete Rammer")
         a = await pick(app, pilot, "jab")
-        app.rows["requires.target_tags_any"].query_one(Input).value = "welder+large, boss"
+        app.rows["requires.target_tags_any"].query_one(Input).value = "zz_welder+zz_large, zz_boss"
         await pilot.pause()
-        assert a["requires"]["target_tags_any"] == [["welder", "large"], "boss"]
-        assert any("no fighter or creature is tagged boss, large, welder" in w for w in app.problems(app.owner, a)[1])
+        assert a["requires"]["target_tags_any"] == [["zz_welder", "zz_large"], "zz_boss"]
+        assert any("no fighter or creature is tagged zz_boss, zz_large, zz_welder" in w for w in app.problems(app.owner, a)[1])
         app.select_char(o)
         await pilot.pause()
-        app.char_rows["sheet"]["tags"].query_one(Input).value = "welder, large"
+        app.char_rows["sheet"]["tags"].query_one(Input).value = "zz_welder, zz_large"
         await pilot.pause()
-        assert o.record()["tags"] == ["welder", "large"]
+        assert o.record()["tags"] == ["zz_welder", "zz_large"]
         jab_owner = next(x for x in app.owners if x.scope == "common")
-        assert any("tagged boss" in w and "welder" not in w for w in app.problems(jab_owner, a)[1])
+        assert any("tagged zz_boss" in w and "zz_welder" not in w for w in app.problems(jab_owner, a)[1])
         app.char_rows["sheet"]["tags"].query_one(Input).value = "Welder"
         await pilot.pause()
         assert any("tags must be" in e for e in app.char_problems(o)[0])
-        app.char_rows["sheet"]["tags"].query_one(Input).value = "welder, large"
+        app.char_rows["sheet"]["tags"].query_one(Input).value = "zz_welder, zz_large"
         await pilot.pause()
         await pilot.press("ctrl+s")
         await pilot.pause()
 
     drive(make_app(data), test)
-    assert json.loads(path.read_text(encoding="utf-8"))["tags"] == ["welder", "large"]
-    assert R.tags(R.load(str(path))) == {"welder", "large"}
+    assert json.loads(path.read_text(encoding="utf-8"))["tags"] == ["zz_welder", "zz_large"]
+    assert R.tags(R.load(str(path))) == {"zz_welder", "zz_large"}

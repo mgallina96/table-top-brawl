@@ -1679,6 +1679,17 @@ def summary_flag(f: str, e: dict) -> str | None:
     return f
 
 
+DOWN_KEEPS = {"pinned", "bleeding"}  # what still matters about someone who just went down (still held, can bleed out)
+
+
+def still_matters(cond: str, hp_band: str | None) -> bool:
+    """Whether the narrator should hear that someone got `cond`, given how they ended the turn: nothing about the
+    dead, and only DOWN_KEEPS about someone down ("goes down" already says they're on the ground)."""
+    if hp_band == "dead":
+        return False
+    return hp_band != "down" or cond in DOWN_KEEPS
+
+
 def summary(e: dict) -> str:
     """The whole turn in a few plain sentences for the narrator: who did what to whom, whether it worked, how hard
     it landed, what changed. No rolls, stats or HP numbers."""
@@ -1705,11 +1716,14 @@ def summary(e: dict) -> str:
             head += ": it works perfectly"
         elif res == "hit":
             head += ": it works"
-        effects = [f"{t} {BEAT_COND[c]}" for c in e.get("target_conditions", [])]
-        effects += [f"{a} {BEAT_COND[c]}" for c in e.get("actor_conditions", [])]
-        for who, key in ((a, "removed_self_conditions"), (t, "removed_target_conditions")):
+        t_band = (e.get("target_state") or {}).get("hp_band")
+        a_band = (e.get("actor_state") or {}).get("hp_band")
+        effects = [f"{t} {BEAT_COND[c]}" for c in e.get("target_conditions", []) if still_matters(c, t_band)]
+        effects += [f"{a} {BEAT_COND[c]}" for c in e.get("actor_conditions", []) if still_matters(c, a_band)]
+        for who, key, band_ in ((a, "removed_self_conditions", a_band), (t, "removed_target_conditions", t_band)):
             for c in e.get(key, []):
-                effects.append(REMOVED_TEXT.get(c, "{n} is no longer " + c.replace("_", " ")).format(n=who))
+                if band_ != "dead":
+                    effects.append(REMOVED_TEXT.get(c, "{n} is no longer " + c.replace("_", " ")).format(n=who))
         if e.get("healed"):
             effects.append(f"{t} gets some help and recovers a little")
         if e.get("stamina_gained"):
@@ -1726,7 +1740,8 @@ def summary(e: dict) -> str:
     as_ = e.get("actor_state")
     if as_ and as_["stamina_band"] == "exhausted" and as_["hp_band"] not in ("down", "dead"):
         out.append(f"{a} is exhausted")
-    if t and ts and e.get("category") in ("grapple", "movement"):
+    dead_now = "dead" in (ts or {}).get("hp_band", "") or "dead" in (as_ or {}).get("hp_band", "")
+    if t and ts and e.get("category") in ("grapple", "movement") and not dead_now:  # the dead are let go
         out.append(
             {
                 "apart": "they are apart",

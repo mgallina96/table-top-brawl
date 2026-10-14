@@ -261,3 +261,31 @@ class TestTUI:
             assert app.clipboard == "[C covers up.]"
 
         self.drive([a, b, d, c], t, init=(1, 1, 1, 1))
+
+
+class TestFates:
+    """Nothing about the dead but that they're dead; little about the downed; no distance to a corpse."""
+
+    SQUEEZE = dict(name="squeeze", category="grapple", damage="1d4", on_hit=["dazed", "bleeding"], set_range="clinch")
+
+    def test_dead_target(self, pair):
+        a, b = pair
+        R.st(b)["hp"] = -9  # down already; the hit takes them past -max_hp/2 (-10)
+        R.st(b)["conditions"]["down"] = None
+        text = run(a, action(**self.SQUEEZE), b, ScriptedRNG(*HIT, 4))
+        assert text == "A: squeeze against B: a heavy hit, perfectly placed. B is dead."  # down: easy to hit
+
+    def test_downed_target_keeps_what_still_matters(self, pair):
+        a, b = pair
+        R.st(b)["hp"] = 2
+        text = run(a, action(**self.SQUEEZE), b, ScriptedRNG(*HIT, 4))
+        assert "B is dazed" not in text and "B is bleeding" in text and "B goes down" in text
+        assert "They are locked together" in text  # down, not dead: still in the clinch
+
+    def test_actor_who_bleeds_out(self, pair):
+        a, b = pair
+        R.st(a)["hp"] = 1
+        R.st(a)["conditions"]["bleeding"] = [3] * 12  # 12 HP at the end of the turn: past -10
+        text = run(a, action(**dict(self.SQUEEZE, self_conditions=["off_balance"])), b, ScriptedRNG(*HIT, 1))
+        assert "A is dead" in text and "A is off balance" not in text and "ocked together" not in text
+        assert "B is dazed" in text  # the target is fine: theirs are told
