@@ -41,7 +41,7 @@ own level; the roster follows its tiers) but has blind spots that show up in rea
   `python rating.py fighters/*.json --creature wolf --creature cyclops --level 5 -n 30` before and after and
   compare. `tests/test_rating.py` checks the ladder (baseline N rates about N) and frail < elite.
 - `suggest()` must stay deterministic (fixed seeds) so `i` gives the same answer twice.
-- Keep `ai.py` stdlib-only.
+- Keep `ai.py` free of Textual / UI code.
 
 ## Tests (`tests/test_ai.py`)
 

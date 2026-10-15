@@ -1,6 +1,6 @@
 # resolve.py
 
-Standalone, stdlib only (Python 3.10+). Works on `<char_name>.json` sheets made by the `brawl-character` skill.
+Python 3.14+, dependencies managed with `uv` (`uv sync`). Works on `<char_name>.json` sheets made by the `brawl-character` skill.
 
 Keep the `common_actions/` folder next to `resolve.py` (or pass `--common PATH` before the command, a folder or a single file). Every character can use that pool plus the peculiar actions in their own sheet; if a sheet action has a common id, the sheet's version wins for that character. Edit the pool to add or change moves for everyone, and copy the folder into the skill's `references/` so new sheets don't duplicate it.
 
@@ -43,4 +43,4 @@ Down and dead: HP can go negative. At HP <= 0 a character is **down** (condition
 
 Import use: `from resolve import load, save, why_not, resolve` to drive it from your own loop.
 
-Tests: `uv run pytest` (pytest is a dev dependency; `resolve.py` itself stays stdlib only).
+Tests: `uv run pytest` (pytest is a dev dependency).
