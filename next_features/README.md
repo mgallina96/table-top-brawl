@@ -12,16 +12,15 @@ When a feature is done, delete its file (or move what's still useful into `CLAUD
 |---|---|---|---|
 | 1 | [Save per-fight settings](01_persist_fight_settings.md): sides, lethality, auto | small | none |
 | 2 | [AI plays a fighter on its own](02_ai_autoplay.md) (auto turns) | medium | 1 helps |
-| 3 | [Smarter AI choices](03_ai_smarter_choices.md): objects, compel targets, a short simulation | medium | none |
-| 4 | [AI personalities](04_ai_personalities.md) from the sheet's `style` | small–medium | 3 helps |
+| 4 | [AI personalities](04_ai_personalities.md) from the sheet's `style` | small–medium | none |
 | 5 | [Tag negation](05_tag_negation.md): `self_tags_not` / `target_tags_not` | small | none |
 | 6 | [Create and delete fighters/creatures in the editor](06_editor_create_delete.md) | medium | none |
-| 7 | [Better strength ratings](07_rating_improvements.md): packs, scene tags, a fairer ladder | medium–large | 3 |
+| 7 | [Better strength ratings](07_rating_improvements.md): packs, scene tags, a fairer ladder | medium–large | none |
 | 8 | [Balance review of the data](08_balance_review.md): fear, tier mismatches | design work | none |
 | 9 | [Small editor and test polish](09_polish.md) | small | none |
 | 11 | [Property-based fight tests](11_property_tests.md) (hypothesis) | medium | none |
 | 12 | [Linting and formatting](12_lint_and_format.md) (ruff) | small | none |
-| 13 | [Faster simulations](13_faster_simulations.md): profile, then parallel duels | medium | none |
+| 13 | [Faster simulations](13_faster_simulations.md): parallel duels, if ratings get slow | small–medium | none |
 
 ## Where things live (quick map)
 

@@ -5,7 +5,9 @@ Synthetic fighters (every stat 5) from conftest; nothing is resolved, only score
 
 from __future__ import annotations
 
+import copy
 import json
+from pathlib import Path
 
 import pytest
 
@@ -119,9 +121,13 @@ def test_rescue(make_char):
 def test_suggest_explains_itself(three):
     a, b, c = three
     ranked = AI.suggest(a, [a, b, c], set())
-    for r in ranked:
-        assert sum(x for _, x in r["parts"]) == pytest.approx(r["score"])
-    assert [r["score"] for r in ranked] == sorted((r["score"] for r in ranked), reverse=True)
+    for r in ranked:  # the parts explain the heuristic score; the played-out ones keep it aside
+        assert sum(x for _, x in r["parts"]) == pytest.approx(r.get("heuristic", r["score"]))
+    played, rest = ranked[: AI.SIM_TOP], ranked[AI.SIM_TOP :]
+    assert all(r.get("simulated") for r in played) and not any(r.get("simulated") for r in rest)
+    assert [r["score"] for r in played] == sorted((r["score"] for r in played), reverse=True)
+    assert [r["score"] for r in rest] == sorted((r["score"] for r in rest), reverse=True)
+    assert min(r["heuristic"] for r in played) >= max((r["score"] for r in rest), default=-1e9)
     line = AI.explain(ranked[0])
     assert line.startswith(ranked[0]["action"]["name"]) and "(" in line
     for r in ranked:  # every suggestion is legal
@@ -145,3 +151,123 @@ class TestFields:
         monkeypatch.setattr(R, "creature_template", lambda cid: tpl)
         (w,) = R.spawn_creature("wolf", tmp_path)
         assert AI.side_of(w) == "forest" and AI.lethality_of(w) == "dead"
+
+
+# --------------------------------------------------------------------------- smarter choices
+
+
+def ids(ranked):
+    return [(r["action"]["id"], (r["target"] or {}).get("name"), (r["object"] or {}).get("name")) for r in ranked]
+
+
+@pytest.fixture
+def ground():
+    saved = list(R.POOL)
+    yield R.POOL
+    R.POOL[:] = saved
+
+
+@pytest.mark.parametrize("strength, pick", [(6, "big stone"), (3, "small stone")])
+def test_picks_the_best_object_it_can_lift(make_char, ground, strength, pick):
+    a, b = make_char("A", stats={"STR": strength}), make_char("B")
+    ground[:] = [copy.deepcopy(o) for o in R.common_objects() if o["name"] in ("small stone", "big stone")]
+    ups = [r for r in AI.suggest(a, [a, b], set(), deep=False) if r["action"].get("picks_up")]
+    assert ups[0]["object"]["name"] == pick
+    assert len({r["object"]["name"] for r in ups}) == len(ups)  # one option per kind of object
+
+
+def test_a_gun_beats_a_stone(make_char, ground):
+    a, b = make_char("A"), make_char("B")
+    pistol = next(o for o in R.common_objects() if "ranged" in o.get("tags", []))
+    ground[:] = [copy.deepcopy(next(o for o in R.common_objects() if o["name"] == "small stone")), copy.deepcopy(pistol)]
+    stone, gun = (AI.weapon_worth(a, o) for o in ground)
+    assert gun > stone > 0
+    assert AI.weapon_worth(make_char("W", creature_type="beast"), ground[0]) == 0  # nothing to use it with
+
+
+SIC = {"id": "sic_them", "name": "sic them", "category": "dirty", "target": "opponent", "range": ["striking"],
+       "cost": 1, "attack": "WIT", "defense": "NRV",
+       "compel": {"category": "strike", "target": "choose", "turns": 2, "resist": {"stat": "NRV", "dc": 8}}}
+
+
+def test_choose_sends_them_after_their_own(make_char):
+    """A "choose" compulsion is tried on everyone; turning an enemy on their own ally beats drawing fire."""
+    a = make_char("A", side="bar", stats={"WIT": 9}, actions=[SIC])
+    c, d = make_char("C", side="gang"), make_char("D", side="gang")
+    for x, y in ((a, c), (a, d), (c, d)):
+        R.set_range(x, y, "striking")
+    for deep in (False, True):
+        sics = [r for r in AI.suggest(a, [a, c, d], set(), deep=deep) if r["action"]["id"] == "sic_them"]
+        assert {(r["target"]["name"], r["compel_target"]["name"]) for r in sics} == {
+            ("C", "A"), ("C", "D"), ("D", "A"), ("D", "C")}
+        assert sics[0]["compel_target"]["name"] in ("C", "D") and sics[0]["compel_target"] is not sics[0]["target"]
+
+
+def test_compelling_the_compelled_is_worth_little(make_char):
+    """The fear spam: a compulsion replaces the one running, so only the turns beyond it count."""
+    from conftest import ScriptedRNG
+
+    a, b = make_char("A", stats={"STR": 8}), make_char("B")
+    R.set_range(a, b, "striking")
+    fear = next(x for x in R.all_actions(a) if x["id"] == "fear")
+    fresh = AI.value(fear, a, b, None, [a, b])
+    R.resolve(a, fear, b, None, ScriptedRNG(10, 1), [a, b])
+    assert R.compulsion(b)
+    assert AI.value(fear, a, b, None, [a, b]) < fresh / 3
+
+
+def test_lookahead_finds_the_choke(make_char):
+    """Pinned enemy, choke available: playing it out, the choke beats a jab."""
+    a, b = make_char("A", stats={"TEC": 6}), make_char("B")
+    R.set_range(a, b, "clinch")
+    R.st(b)["conditions"].update(prone=None, pinned=None)
+    R.st(b)["pinned_by"] = "A"
+    ranked = AI.suggest(a, [a, b], set())
+    order = [r["action"]["id"] for r in ranked]
+    assert "choke" in order and order.index("choke") < order.index("jab")
+
+
+def test_suggest_is_repeatable(three):
+    a, b, c = three
+    first, second = AI.suggest(a, [a, b, c], set()), AI.suggest(a, [a, b, c], set())
+    assert ids(first) == ids(second) and [r["score"] for r in first] == [r["score"] for r in second]
+
+
+def test_lookahead_leaves_the_scene_alone(make_char, ground):
+    a, b = make_char("A"), make_char("B")
+    R.set_range(a, b, "striking")
+    ground[:] = [{"name": "small stone", "tags": ["light", "throwable", "swingable"]}]
+    before = copy.deepcopy((a, b, list(R.POOL)))
+    AI.suggest(a, [a, b], set())
+    assert (a, b, list(R.POOL)) == before
+
+
+def bear_hugged(stamina: int):
+    """Luz Avalos (a real sheet, read-only) in the cyclops's bear hug: break free is about a 1% shot."""
+    luz = json.loads((Path(R.__file__).parent / "fighters" / "luz_avalos.json").read_text(encoding="utf-8"))
+    luz["current_status"] = copy.deepcopy(luz["starting_status"])
+    cy = R.creature_sheet(R.creature_template("cyclops"), "Cyclops")
+    R.set_range(luz, cy, "clinch")
+    s = R.st(luz)
+    s.update(hp=26, stamina=stamina, pinned_by="Cyclops", submission_progress=1, submission_by="Cyclops",
+             submission_hold={"by": "Cyclops", "action": "bear_hug", "name": "bear hug", "escape_penalty": 3,
+                              "hold": {"stamina": 2, "damage": "1d6", "conditions": ["winded"]}})
+    s["conditions"].update(prone=None, pinned=None)
+    R.st(cy).update(hp=44, stamina=2)
+    return luz, cy
+
+
+@pytest.mark.parametrize("stamina, move", [(15, "break_free"), (4, "wait")])
+def test_struggles_in_a_hold_while_stamina_lasts(stamina, move):
+    """Held in a hold, a long shot at escaping beats letting it run, unless the stamina is needed."""
+    luz, cy = bear_hugged(stamina)
+    bf = next(a for a in R.all_actions(luz) if a["id"] == "break_free")
+    assert AI.hit_odds(bf, luz, cy)[0] <= 0.02
+    assert AI.hold_cost(luz, [luz, cy]) > AI.hold_cost(luz)  # the holder's bear hug can choke her out
+    assert AI.suggest(luz, [luz, cy], set())[0]["action"]["id"] == move
+
+
+def test_playouts_within_the_noise_are_a_tie():
+    assert not AI.apart([1.0, 2.0, 3.0, 4.0], [1.5, 1.5, 3.5, 3.5])
+    assert AI.apart([5.0, 6.0, 5.5, 6.5], [1.0, 1.2, 0.9, 1.1])
+    assert not AI.apart([2.0] * 5, [2.0] * 5)

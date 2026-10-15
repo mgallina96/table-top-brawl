@@ -127,7 +127,11 @@ def fight(
         reverse=True,
     )
     turns, i = 0, 0
+    # R.fork() (simulations, the AI's lookahead) copies only current_status: nothing else may ever change
+    sheets = {id(c): json.dumps({k: v for k, v in c.items() if k != "current_status"}, sort_keys=True) for c in chars}
     while turns < max_turns:
+        for c in chars:
+            assert json.dumps({k: v for k, v in c.items() if k != "current_status"}, sort_keys=True) == sheets[id(c)]
         alive = [c for c in chars if not R.dead(c)]
         if len(alive) <= 1 or not any(R.st(c)["hp"] > 0 for c in chars):
             break

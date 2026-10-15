@@ -426,6 +426,13 @@ def out(obj):
 # --------------------------------------------------------------------------- helpers
 
 
+def fork(chars) -> list[dict]:
+    """Copies of the characters that resolve(), upkeep() and cleanup() may play on freely (simulations,
+    lookahead). Only current_status is copied deeply: the engine never changes anything else of a sheet, so
+    the actions, stats and prose are shared with the originals (much cheaper than deepcopy)."""
+    return [dict(c, current_status=copy.deepcopy(c["current_status"])) for c in chars]
+
+
 def st(c: dict) -> dict:
     return c["current_status"]
 

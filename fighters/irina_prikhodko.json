@@ -99,21 +99,28 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 14,
+    "hp": -18,
     "max_hp": 24,
     "stamina": 11,
     "max_stamina": 13,
     "conditions": {
-      "prone": null
+      "prone": null,
+      "dazed": 1,
+      "down": null,
+      "wounded": null
     },
     "holding": null,
     "range": {
-      "Luz Avalos": "striking",
-      "Cyclops": "clinch"
+      "Cyclops": "apart",
+      "Luz Avalos": "apart",
+      "Julia Hartman": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false
+    "low_hp_checked": true,
+    "submission_hold": null,
+    "submission_by": null,
+    "knockdowns": 1
   },
   "tags": [
     "female",

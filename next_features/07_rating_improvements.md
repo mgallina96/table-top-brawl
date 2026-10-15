@@ -10,7 +10,8 @@ biases:
 - **No scene tags:** `wall` / `blinding` actions never come up.
 - **Reference opponents have no own actions,** so every sheet (3–6 own actions) leans "stronger than its tier".
 - **No tags:** actions that require a defender tag never get used (the editor's rating panel lists them).
-- **AI taste:** weights in `ai.value()` shape the result (e.g. `fear`, see feature 3).
+- **AI taste:** weights in `ai.value()` shape the result. The duels use the heuristic only, not `suggest()`'s
+  lookahead (too slow for hundreds of duels: see `13_faster_simulations.md`).
 
 ## Approach (pick what's worth it)
 

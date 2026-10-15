@@ -377,7 +377,7 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
          "flags": {}}
     try:
         for _ in range(n):
-            actor, defender, others = copy.deepcopy((sc["actor"], sc["defender"], sc["others"]))
+            actor, defender, *others = R.fork([sc["actor"], sc["defender"], *sc["others"]])
             target = defender if sc["target"] is not None else None
             ct = others[0] if sc["compel_target"] is not None else None
             R.POOL[:] = []

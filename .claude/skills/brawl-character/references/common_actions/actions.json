@@ -1090,7 +1090,7 @@
         ],
         "target": "actor",
         "turns": 3,
-        "fallback": "skip",
+        "fallback": "free",
         "resist": {
           "stat": "NRV",
           "dc": 12
