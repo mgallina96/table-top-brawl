@@ -6,14 +6,14 @@ The core rules engine (`resolve.py`): how one action, which is the actor's whole
 and applied to the characters' `current_status`. It covers rolls, damage, conditions and their timers, distance, going
 down, dying, passing out, healing and the action pool each character draws from. It never decides when a fight ends; it
 only reports flags.
-
 ## Requirements
-
 ### Requirement: One action is one turn
 
-The system SHALL treat resolving one action as the actor's whole turn. At the start it SHALL clear the actor's
-`guarding` and `bracing`, give +1 stamina (capped at the maximum, and not while `winded`), then subtract the action's
-`cost`. At the end it SHALL apply bleeding and tick the actor's condition timers.
+The system SHALL treat resolving one action, with the move before it, as the actor's whole turn. At the start it
+SHALL clear the actor's `guarding` and `bracing`, give +1 stamina (capped at the maximum, and not while `winded`),
+then subtract the action's `cost`. It SHALL then move the actor to the requested cell, if any (an action with `move`
+carries the movement itself), and resolve the action from there. At the end it SHALL apply bleeding and tick the
+actor's condition timers.
 
 #### Scenario: Stamina at the start of a turn
 
@@ -24,6 +24,11 @@ The system SHALL treat resolving one action as the actor's whole turn. At the st
 
 - **WHEN** a winded actor with 5 stamina uses an action costing 2
 - **THEN** they end with 3 stamina
+
+#### Scenario: Moving is free
+
+- **WHEN** an actor with 5 of 10 stamina moves 3 cells and uses an action costing 2
+- **THEN** they end with 4 stamina
 
 ### Requirement: Opposed d10 rolls
 
@@ -129,20 +134,27 @@ tick.
 
 ### Requirement: Distance between characters
 
-Distance between two characters SHALL be `apart`, `striking` or `clinch`, stored on both sheets keyed by the other's
-name and kept equal on both. Two characters with no entry SHALL be `apart`. An action's `range` SHALL list the distances
-it can be used from (default: all). Its `set_range` SHALL set the actor–defender distance on a hit. Leaving a clinch
-SHALL release a pin or submission between the two.
+Distance between two characters SHALL be `apart`, `striking` or `clinch`, derived from their positions on the map
+(see grid-movement) and stored on both sheets keyed by the other's name as a cache equal to the derived value.
+Characters who are dead, fled or not in the scene SHALL be `apart`. An action's `range` SHALL list the distances it
+can be used from (default: all), checked from the actor's cell after the move. Its `set_range` SHALL change the
+clinch relation on a hit, and SHALL move fighters only as closing and slipping away describe. Leaving a clinch SHALL
+release a pin or submission between the two.
 
 #### Scenario: Symmetric
 
-- **WHEN** A's distance to B is set to clinch
-- **THEN** B's distance to A is clinch as well
+- **WHEN** A and B become clinched
+- **THEN** both sheets record clinch with the other
 
 #### Scenario: Wrong range
 
 - **WHEN** an action with `range: ["clinch"]` is tried from striking distance
 - **THEN** it is not legal ("wrong range")
+
+#### Scenario: The dead are out of reach
+
+- **WHEN** A, clinched with B, dies
+- **THEN** B is apart from A, no longer clinched, and A has no position
 
 ### Requirement: Legality
 
@@ -297,3 +309,4 @@ shared, because resolving actions SHALL never change anything on a sheet besides
 
 - **WHEN** an action is resolved on forked copies
 - **THEN** the original characters' status is unchanged
+

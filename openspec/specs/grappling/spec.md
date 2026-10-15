@@ -4,19 +4,28 @@
 
 Close-quarters rules: the clinch, pins, submission holds (locks, their effects at the end of each turn, passing out),
 interrupting someone else's hold, and getting up off the ground while clinched.
-
 ## Requirements
-
 ### Requirement: Clinch
 
-Two characters at `clinch` distance SHALL be clinched with each other. A character SHALL count as clinched when they are
-at clinch distance with anyone. Leaving the clinch with someone (any change from clinch to another distance) SHALL
-release a pin or end a submission between the two.
+Two characters at `clinch` distance SHALL be clinched with each other, and SHALL stand on adjacent cells. A
+character SHALL count as clinched when they are at clinch distance with anyone, and a clinched character SHALL not
+move (no free move, dash or disengage) until the clinch ends. Leaving the clinch with someone (any change from clinch
+to another distance, including being pushed apart) SHALL release a pin or end a submission between the two.
 
 #### Scenario: Backing out of a clinch releases the pin
 
 - **WHEN** B is pinned by A and their distance is set to striking
 - **THEN** B is no longer pinned and has no submission progress from A
+
+#### Scenario: Clinched fighters stay put
+
+- **WHEN** A, clinched with B, asks to move one cell
+- **THEN** it is refused ("can't move: clinched with Dario")
+
+#### Scenario: Pushed out of the clinch
+
+- **WHEN** A, clinched with B and pinning them, is shoved one cell away by C
+- **THEN** A and B are apart and B is no longer pinned
 
 ### Requirement: Pinning
 
@@ -73,9 +82,9 @@ While a character is locked in a submission and pinned, any action they use that
 
 ### Requirement: Hold effects
 
-At the end of each of the locked character's own turns (skipped ones included), while they are alive and above 0 HP, the
-system SHALL apply the hold: lose its `stamina` (not below 0), get its `conditions`, then take its `damage` dice, which
-can down them.
+The system SHALL apply the hold at the end of each of the locked character's own turns (skipped ones included), while
+they are alive and above 0 HP: lose its `stamina` (not below 0), get its `conditions`, then take its `damage` dice,
+which can down them.
 
 #### Scenario: Bear hug squeeze
 
@@ -154,3 +163,4 @@ happens.
 
 - **WHEN** the only clincher is down
 - **THEN** scramble_up has nobody to beat and works
+

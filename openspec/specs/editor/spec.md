@@ -6,9 +6,7 @@ The editor (`editor.py`, Textual) edits the common actions, creature templates a
 tree of every action by owner and category, a form generated from field specs (with help on every field), a JSON
 tab, live lint, balance figures for the open action and a strength rating for the open character. It saves only
 what was changed, keeps each file's formatting and never overwrites a running fight's state.
-
 ## Requirements
-
 ### Requirement: Files are loaded raw and saved in their own format
 
 The system SHALL load every common actions file, creatures file and fighter sheet as raw JSON (not through the
@@ -166,3 +164,15 @@ The system SHALL ask for confirmation before quitting with ctrl+q while files ar
 
 - **WHEN** ctrl+q is pressed with an unsaved file
 - **THEN** a confirmation names the unsaved files
+
+### Requirement: Movement fields in the forms
+
+The action form SHALL have a `move` field (enum: none, dash, disengage) and a `push` field (int), and the sheet and
+creature forms a `speed` field (int, empty = the AGI formula, whose value is shown in the help). Clearing them SHALL
+remove the key. Lint SHALL report the data-validation errors for them.
+
+#### Scenario: Speed left to the formula
+
+- **WHEN** a sheet with AGI 7 has its speed field cleared
+- **THEN** the saved sheet has no `speed` key and the help says the speed is 4
+

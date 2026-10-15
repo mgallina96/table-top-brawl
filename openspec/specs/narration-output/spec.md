@@ -6,9 +6,7 @@ Every resolved action and every skipped turn produces one outcome record. It car
 for a narrator who knows nothing about the engine, the engine's facts (rolls, damage, conditions, flags,
 states) for tools, and a factual one-line `beat` for debugging. The fight screen logs the summary, and the CLI
 prints the whole record as JSON.
-
 ## Requirements
-
 ### Requirement: Outcome record of an action
 
 The system SHALL return, for every resolved action, a record with at least: `actor`, `action` (id),
@@ -137,3 +135,21 @@ it works; 3 damage."), listing every flag (the known ones in words, the rest as 
 
 - **WHEN** an action deals 3 damage
 - **THEN** its beat contains "3 damage" while its summary does not
+
+### Requirement: The move is told
+
+When a turn moved the actor, the summary SHALL open with one sentence about it, before the action: "<actor> closes in
+on <target>." when the move ended next to the target and started farther away, "<actor> backs away from <target>."
+when it ended farther from the target than it started, otherwise "<actor> moves.". It SHALL contain no coordinates
+and no digits. The outcome SHALL report `moved` with the start and end cells.
+
+#### Scenario: Closing in
+
+- **WHEN** A moves from 3 cells away to the cell next to B and jabs
+- **THEN** the summary starts with "Marco closes in on Dario."
+
+#### Scenario: Standing still
+
+- **WHEN** A doesn't move
+- **THEN** the summary has no movement sentence
+

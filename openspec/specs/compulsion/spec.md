@@ -94,8 +94,8 @@ damage to the compelled character. The hit that landed the compulsion SHALL not 
 
 ### Requirement: Wanting to yield
 
-When a character's nerve fails (the low-HP check or a submission's yield check) and `willing_to_yield` isn't false, the
-system SHALL raise `<name>:wants_to_yield`. It SHALL give them a compulsion with no compeller, named "wants to yield":
+The system SHALL raise `<name>:wants_to_yield` when a character's nerve fails (the low-HP check or a submission's
+yield check) and `willing_to_yield` isn't false. It SHALL give them a compulsion with no compeller, named "wants to yield":
 only `break_free`, `back_off` or `flee`, fallback free, 3 turns, resisted with NRV vs 9. It SHALL replace any other
 compulsion. Calming down, by a passed check or by the timer running out, SHALL raise `<name>:steadied` instead of
 shook_off or "no longer compelled".
