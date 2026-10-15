@@ -2160,3 +2160,460 @@ class TestGridInTheApp:
                 assert all(1 <= R.position(c)[0] <= 3 and 1 <= R.position(c)[1] <= 2 for c in duo)
 
         asyncio.run(go())
+
+
+# =========================================================================== the map pane, destinations, placement
+
+
+def on_map(*placements):
+    """Place (char, x, y) triples in order and save them: positions and ranges consistent, as the engine keeps them."""
+    done = []
+    for c, x, y in placements:
+        R.place(c, (x, y), done)
+        done.append(c)
+    for c in done:
+        R.save(c)
+    return [c for c, _, _ in placements]
+
+
+def cell_style(text, grid, x, y) -> str:
+    """The style string of map cell (x, y) in map_text()'s output (2 characters per cell, one line per row)."""
+    i = y * (2 * grid["w"] + 1) + 2 * x
+    return " ".join(str(s.style) for s in text.spans if s.start <= i < s.end)
+
+
+def cell_text(text, grid, x, y) -> str:
+    i = y * (2 * grid["w"] + 1) + 2 * x
+    return text.plain[i:i + 2]
+
+
+def run_app(app, test, size=(180, 60)):
+    async def go():
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause()
+            await test(app, pilot)
+
+    asyncio.run(go())
+    return app
+
+
+def test_label_of():
+    assert F.label_of("Marco", ["Marco", "Dario"]) == "Ma"
+    assert F.label_of("A", ["A", "B"]) == "A "
+    assert [F.label_of(n, ["Wolf", "Wolf 2", "Dario"]) for n in ("Wolf", "Wolf 2")] == ["W1", "W2"]
+    assert F.label_of("Dario", ["Wolf", "Wolf 2", "Dario"]) == "Da"
+
+
+class TestMapPane:
+    def test_fighters_features_and_sides(self, make_char):
+        m, d = on_map((make_char("Marco", initiative=5, side="bar"), 2, 3),
+                      (make_char("Dario", initiative=1, side="street"), 5, 3))
+
+        async def t(app, pilot):
+            view = app.query_one("#map", F.MapView)
+            assert view.display  # wide terminal: shown
+            plain = str(view.render())
+            assert "the wall" in plain and "the door" in plain and "bar" in plain and "street" in plain
+            text = F.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors, actor=app.actor)
+            assert cell_text(text, app.grid, 2, 3) == "Ma" and cell_text(text, app.grid, 5, 3) == "Da"
+            assert cell_text(text, app.grid, 0, 0) == "##" and cell_text(text, app.grid, 4, 9) == "DD"
+            assert cell_text(text, app.grid, 1, 1) == "· "
+            ma, da = cell_style(text, app.grid, 2, 3), cell_style(text, app.grid, 5, 3)
+            assert app.side_colors["bar"] in ma and app.side_colors["street"] in da
+            assert app.side_colors["bar"] != app.side_colors["street"]
+            assert "reverse" in ma and "reverse" not in da  # Marco's turn
+
+        drive([m, d], t, init=(5, 5))
+
+    def test_down_dimmed_auto_underlined(self, make_char):
+        a, b = on_map((make_char("A"), 2, 3), (make_char("B", current={"hp": 0}), 6, 3))
+        text = F.map_text(R.default_grid(), [a, b], auto={"A"})
+        assert "underline" in cell_style(text, R.default_grid(), 2, 3)
+        assert "dim" in cell_style(text, R.default_grid(), 6, 3)
+        assert F.NO_SIDE_COLOR in cell_style(text, R.default_grid(), 2, 3)  # on their own: grey
+
+    def test_m_toggles_the_pane_on_a_narrow_terminal(self, duo):
+        app = RecordingApp(duo, "", None)
+        app.rng = ScriptedRNG(1, 1)
+
+        async def t(app, pilot):
+            view = app.query_one("#map", F.MapView)
+            assert not view.display  # under 100 columns: hidden
+            await pilot.press("m")
+            assert view.display and app.focused is view
+            await pilot.press("m")
+            assert not view.display and app.focused is app.query_one("#actions", OptionList)
+
+        run_app(app, t, size=(90, 50))
+
+    def test_refreshed_after_a_turn(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "close_in", "B")
+            app.action_act()
+            await pilot.pause()
+            plain = str(app.query_one("#map", F.MapView).render())
+            row = plain.splitlines()[4]
+            assert row.index("A ") + 2 == row.index("B ")  # A's label right next to B's now
+
+        drive([a, b], t, init=(5, 5), rng=ScriptedRNG())
+
+
+class TestDestination:
+    def chars(self, make_char, bx=8, by=1):
+        return on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), bx, by))
+
+    def test_cursor_stays_inside_the_reachable_cells(self, make_char):
+        chars = self.chars(make_char)
+
+        async def t(app, pilot):
+            view = app.query_one("#map", F.MapView)
+            await pilot.press("m")
+            assert app.focused is view and view.cursor == (2, 4)
+            assert view.shade == set(R.reachable(app.actor, app.chars, app.grid))
+            for _ in range(6):
+                await pilot.press("right")
+            assert view.cursor == (5, 4)  # speed 3: the last reachable cell that way
+            for _ in range(6):
+                await pilot.press("l")
+            assert view.cursor == (5, 4)
+            await pilot.press("k", "k")
+            assert view.cursor == (5, 2)
+            assert app.dest is None  # moving the cursor sets nothing
+            await pilot.press("enter")
+            assert app.dest == (5, 2)
+            await pilot.press("escape")
+            assert app.dest is None and view.cursor == (2, 4)
+
+        drive(chars, t, init=(5, 5))
+
+    def test_enter_then_act_moves_and_jabs(self, make_char):
+        chars = self.chars(make_char, bx=5, by=4)
+
+        async def t(app, pilot):
+            await pilot.press("m", "right", "right", "enter")
+            assert app.dest == (4, 4)
+            await choose(app, pilot, "jab", "B")
+            assert app.check(app.selected_action(), real=True) is None
+            app.action_act()
+            await pilot.pause()
+            assert on_disk(chars[0])["position"] == [4, 4] and R.get_range(*chars) == "striking"
+            assert "   A moves 2,4 -> 4,4" in app.logged
+            assert any(line.startswith("[ACT]") and "jab" in line for line in app.logged)
+            assert app.actor["name"] == "B" and app.dest is None  # the next turn starts standing still
+
+        drive(chars, t, init=(5, 5), rng=ScriptedRNG(1, 10))  # jab misses
+
+    def test_a_click_sets_the_destination(self, make_char):
+        chars = self.chars(make_char)
+
+        async def t(app, pilot):
+            await pilot.click("#map", offset=(2 + 2 * 3, 1 + 4))  # border + padding, then cell 3,4
+            await pilot.pause()
+            assert app.dest == (3, 4)
+            await pilot.click("#map", offset=(2 + 2 * 8, 1 + 8))  # out of reach: nothing
+            await pilot.pause()
+            assert app.dest == (3, 4)
+
+        drive(chars, t, init=(5, 5))
+
+    def test_actions_follow_the_destination(self, make_char):
+        chars = self.chars(make_char, bx=6, by=4)
+
+        async def t(app, pilot):
+            jab = next(a for a in R.all_actions(app.actor) if a["id"] == "jab")
+            app.map_pick((3, 4))  # 3 cells from B
+            await pilot.pause()
+            assert "wrong range" in app.check(jab, real=False)
+            ol = app.query_one("#actions", OptionList)
+            assert "✗ jab" in str(ol.get_option("jab").prompt)
+            await choose(app, pilot, "jab", "B")
+            assert "From 3,4" in str(app.query_one("#detail", Static).render())
+            app.map_pick((5, 4))  # next to B
+            await pilot.pause()
+            assert app.check(jab, real=False) is None
+
+        drive(chars, t, init=(5, 5))
+
+    def test_dash_shades_farther_and_keeps_a_valid_destination(self, make_char):
+        chars = self.chars(make_char)
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jab", "B")
+            near = app.shade_cells()
+            await choose(app, pilot, "close_in")
+            far = app.shade_cells()
+            assert near < far and (7, 4) in far and (7, 4) not in near
+            app.map_pick((7, 4))
+            await pilot.pause()
+            assert app.dest == (7, 4) and app.check(app.selected_action(), real=True) is None
+            await choose(app, pilot, "jab")  # out of the free move's reach: back to standing still
+            assert app.dest is None
+
+        drive(chars, t, init=(5, 5))
+
+    def test_dash_to_the_chosen_cell(self, make_char):
+        chars = self.chars(make_char)
+
+        async def t(app, pilot):
+            await choose(app, pilot, "close_in", "B")
+            app.map_pick((6, 6))
+            await pilot.pause()
+            app.action_act()
+            await pilot.pause()
+            assert on_disk(chars[0])["position"] == [6, 6]
+
+        drive(chars, t, init=(5, 5), rng=ScriptedRNG())
+
+    def test_dry_run_uses_the_destination_on_copies(self, make_char):
+        chars = self.chars(make_char, bx=5, by=4)
+
+        async def t(app, pilot):
+            app.map_pick((4, 4))
+            await choose(app, pilot, "jab", "B")
+            app.action_dry_run()
+            await pilot.pause()
+            assert "   A moves 2,4 -> 4,4" in app.logged
+            assert R.position(chars[0]) == (2, 4) and on_disk(chars[0])["position"] == [2, 4]
+            assert app.query_one("#map", F.MapView).border_subtitle.startswith("dry run")
+            assert app.dest == (4, 4)  # still chosen for the real act
+
+        drive(chars, t, init=(5, 5), rng=ScriptedRNG(1, 10))
+
+    def test_away_cell_for_a_slipping_action(self, make_char):
+        spin = action(id="spin", name="spin", range=["striking", "clinch"], set_range="apart", category="movement")
+        a, b = on_map((make_char("A", initiative=5, actions=[spin]), 3, 4), (make_char("B", initiative=1), 4, 4))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jab", "B")
+            await pilot.press("w")
+            assert not app.away_mode  # jab doesn't slip away
+            await choose(app, pilot, "spin")
+            await pilot.press("w")
+            view = app.query_one("#map", F.MapView)
+            cells = app.away_cells()
+            assert app.away_mode and app.focused is view and view.shade == set(cells)
+            assert (2, 3) in cells
+            view.cursor = (2, 3)
+            await pilot.press("enter")
+            assert app.away == (2, 3) and not app.away_mode and app.dest is None
+            assert "Slips away to 2,3" in str(app.query_one("#detail", Static).render())
+            app.action_act()
+            await pilot.pause()
+            assert on_disk(a)["position"] == [2, 3] and R.get_range(a, b) == "apart"
+
+        drive([a, b], t, init=(5, 5), rng=ScriptedRNG(9, 2))
+
+    def test_ai_suggestion_stays_put(self, make_char):
+        chars = self.chars(make_char, bx=5, by=4)
+
+        async def t(app, pilot):
+            app.map_pick((4, 4))
+            await pilot.pause()
+            app.action_ai_suggest()
+            await pilot.pause()
+            assert app.dest is None
+
+        drive(chars, t, init=(5, 5))
+
+
+class TestPlacement:
+    def app(self, chars, **kw):
+        app = RecordingApp(chars, "", None, placement=True, **kw)
+        app.rng = ScriptedRNG(*[5] * len(chars))
+        return app
+
+    def test_by_cursor_and_undo(self, make_char):
+        chars = [make_char("A", initiative=5), make_char("B", initiative=1)]
+
+        async def t(app, pilot):
+            screen = app.screen
+            assert isinstance(screen, F.PlacementScreen) and screen.current is chars[0]
+            assert app.logged[-1] == "Order: A > B"  # no turn yet
+            view = screen.query_one("#placemap", F.MapView)
+            first = view.cursor
+            assert first == app.suggest_cell(chars[0]) and R.position(chars[0]) is None
+            await pilot.press("enter")
+            assert R.position(chars[0]) == first and screen.current is chars[1]
+            await pilot.press("u")
+            assert R.position(chars[0]) is None and screen.current is chars[0]
+            await pilot.press("right", "enter")
+            assert R.position(chars[0]) == (first[0] + 1, first[1])
+            view.cursor = (first[0] + 2, first[1])
+            await pilot.press("enter")  # right next to A
+            await pilot.pause()
+            assert not isinstance(app.screen, F.PlacementScreen)
+            assert R.position(chars[1]) == (first[0] + 2, first[1]) and R.get_range(*chars) == "striking"
+            assert on_disk(chars[1])["position"] == [first[0] + 2, first[1]]
+            assert "--- Turn 1: A's turn ---" in app.logged
+
+        run_app(self.app(chars), t)
+
+    def test_taken_cells_are_not_offered(self, make_char):
+        chars = [make_char("A", initiative=5), make_char("B", initiative=1)]
+
+        async def t(app, pilot):
+            screen = app.screen
+            view = screen.query_one("#placemap", F.MapView)
+            await pilot.press("enter")
+            assert R.position(chars[0]) not in view.shade and (0, 0) not in view.shade
+
+        run_app(self.app(chars), t)
+
+    def test_a_auto_places_sides_on_opposite_halves(self, make_char):
+        chars = [make_char("A", initiative=5, side="bar"), make_char("B", initiative=1, side="street")]
+
+        async def t(app, pilot):
+            assert isinstance(app.screen, F.PlacementScreen)
+            await pilot.press("a")
+            await pilot.pause()
+            assert not isinstance(app.screen, F.PlacementScreen)
+            (ax, _), (bx, _) = R.position(chars[0]), R.position(chars[1])
+            assert (ax < 5) != (bx < 5) and R.dist(*chars) >= 2
+            assert any(line.startswith("On Arena: A at") and "(auto)" in line for line in app.logged)
+
+        run_app(self.app(chars), t)
+
+    def test_placed_fighters_skip_the_screen(self, make_char):
+        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 6, 4))
+
+        async def t(app, pilot):
+            assert not isinstance(app.screen, F.PlacementScreen)
+            assert R.position(chars[0]) == (2, 4) and app.actor["name"] == "A"
+
+        run_app(self.app(chars), t)
+
+    def test_joiner_placed_by_the_door(self, make_char):
+        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 6, 4))
+        newcomer = make_char("D", initiative=0)
+
+        async def t(app, pilot):
+            app.rng = ScriptedRNG(1)
+            assert app.join(newcomer["_path"], reset=False) is None
+            await pilot.pause()
+            screen = app.screen
+            assert isinstance(screen, F.PlacementScreen) and app.placing
+            view = screen.query_one("#placemap", F.MapView)
+            assert view.cursor == (4, 9)  # the arena's door
+            await pilot.press("up", "enter")
+            await pilot.pause()
+            d = app.by_name("D")
+            assert R.position(d) == (4, 8) and on_disk(d)["position"] == [4, 8] and not app.placing
+            assert "D" in app.order
+
+        run_app(self.app(chars), t)
+
+    def test_spawned_wolves_each_on_their_own_cell(self, make_char, tmp_path):
+        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 6, 4))
+
+        async def t(app, pilot):
+            for _ in range(2):
+                app.rng = ScriptedRNG(1)
+                err, name = app.spawn_creature("wolf")
+                assert err is None
+                await pilot.pause()
+                assert isinstance(app.screen, F.PlacementScreen)
+                await pilot.press("enter")
+                await pilot.pause()
+            wolves = [app.by_name("Wolf"), app.by_name("Wolf 2")]
+            assert all(R.position(w) for w in wolves) and R.position(wolves[0]) != R.position(wolves[1])
+            assert all(on_disk(w)["position"] == list(R.position(w)) for w in wolves)
+
+        run_app(self.app(chars, creature_dir=tmp_path / "fight"), t)
+
+    def test_esc_on_a_joiner_auto_places(self, make_char):
+        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 6, 4))
+        newcomer = make_char("D", initiative=0)
+
+        async def t(app, pilot):
+            app.rng = ScriptedRNG(1)
+            app.join(newcomer["_path"], reset=False)
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+            assert R.position(app.by_name("D")) is not None
+            assert any(line.startswith("D arrives at") for line in app.logged)
+
+        run_app(self.app(chars), t)
+
+
+class TestMapMain:
+    @pytest.fixture
+    def ran(self, monkeypatch):
+        apps = []
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        return apps
+
+    def argv(self, monkeypatch, *args):
+        monkeypatch.setattr(sys, "argv", ["fight.py", *map(str, args)])
+
+    def test_place_flag(self, monkeypatch, ran, duo):
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--place", "A=2,2", "--no-log")
+        assert F.main() == 0
+        assert on_disk(duo[0])["position"] == [2, 2] and "position" not in on_disk(duo[1])
+        assert ran[0].placement  # B is placed on the placement screen
+
+    def test_place_errors(self, monkeypatch, ran, duo, capsys):
+        for bad in ("A=0,0", "Z=2,2", "A=2"):
+            self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--place", bad, "--no-log")
+            with pytest.raises(SystemExit):
+                F.main()
+        err = capsys.readouterr().err
+        assert "blocks" in err and "the name of a fighter" in err and "a cell is X,Y" in err
+
+    def test_auto_place_flag(self, monkeypatch, ran, duo):
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--auto-place", "--no-log")
+        F.main()
+        assert not ran[0].placement
+
+    def write_fight(self, tmp_path, duo, map_path):
+        folder = tmp_path / "fight"
+        folder.mkdir()
+        on_map((duo[0], 1, 1), (duo[1], 3, 2))
+        (folder / F.SETTINGS).write_text(json.dumps({
+            "sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {}, "env": "",
+            "map": str(map_path)}))
+        return folder
+
+    def room(self, tmp_path, name="room.json"):
+        path = tmp_path / name
+        path.write_text(json.dumps({"name": "Bar", "rows": ["#####", "#...#", "#...#", "#####"],
+                                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}}))
+        return path
+
+    def test_resume_keeps_positions_and_the_map(self, monkeypatch, ran, duo, tmp_path):
+        room = self.room(tmp_path)
+        folder = self.write_fight(tmp_path, duo, room)
+        self.argv(monkeypatch, "--resume", folder)
+        F.main()
+        app = ran[0]
+        assert app.map_path == str(room) and app.grid["name"] == "Bar"
+        assert [R.position(c) for c in app.chars] == [(1, 1), (3, 2)]
+
+    def test_map_flag_wins(self, monkeypatch, ran, duo, tmp_path):
+        folder = self.write_fight(tmp_path, duo, self.room(tmp_path))
+        other = self.room(tmp_path, "other.json")
+        self.argv(monkeypatch, "--resume", folder, "--map", other)
+        F.main()
+        assert ran[0].map_path == str(other)
+
+    def test_missing_map_falls_back_to_the_arena(self, monkeypatch, ran, duo, tmp_path, capsys):
+        folder = self.write_fight(tmp_path, duo, tmp_path / "gone.json")
+        self.argv(monkeypatch, "--resume", folder)
+        F.main()
+        assert ran[0].map_path is None and ran[0].grid["name"] == "Arena"
+        assert "is gone, going on in the default arena" in capsys.readouterr().err
+
+    def test_resumed_app_saves_the_map_and_skips_placement(self, duo, tmp_path):
+        room = self.room(tmp_path)
+        folder = self.write_fight(tmp_path, duo, room)
+        app = RecordingApp(duo, "", None, creature_dir=folder, map_path=str(room), placement=True)
+        app.rng = ScriptedRNG(5, 5)
+
+        async def t(app, pilot):
+            assert not isinstance(app.screen, F.PlacementScreen)
+            assert F.load_settings(folder)["map"] == str(room)
+            assert [R.position(c) for c in duo] == [(1, 1), (3, 2)]
+
+        run_app(app, t)
