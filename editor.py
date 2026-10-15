@@ -140,7 +140,15 @@ SECTIONS = [
         Field("on_hit", "conds", "on_hit", "Conditions on the defender when it lands. " + CONDS_HELP, tuple(R.CONDITIONS)),
         Field("on_crit", "conds", "on_crit", "Extra conditions on the defender on a crit (margin 5+). " + CONDS_HELP,
               tuple(R.CONDITIONS)),
-        Field("set_range", "enum", "set_range", "Distance between attacker and defender after a hit.", R.RANGES),
+        Field("set_range", "enum", "set_range", "Distance between attacker and defender after a hit. On the grid "
+              "clinch <-> striking changes only the grip; apart from striking or clinch steps the attacker one "
+              "cell out of reach; striking or clinch on an action usable from apart closes in from 2 cells away "
+              "first (tackle).", R.RANGES),
+        Field("move", "enum", "move", "The action is the turn's movement on the grid. dash: up to twice the "
+              "speed, zone of control applies (close_in: auto, no attack). disengage: rolled; on a hit up to the "
+              "speed, free of the enemies next to them (back_off). Not with set_range or push.", R.MOVES),
+        Field("push", "int", "push", "On a hit the defender is pushed this many cells straight away from the "
+              "attacker, stopping before a wall or someone else (shove: 1). Empty = no push."),
         Field("remove_target_conditions", "multi", "remove from target", "On a hit the defender loses these. "
               "unconscious wakes them (dazed); compelled ends a compulsion.", tuple(R.CONDITIONS)),
         Field("disarm", "bool", "disarm", "On a hit the defender drops what they hold (pair with requires."
@@ -314,6 +322,9 @@ SHEET_SECTIONS = [
               "(2 x AGI + WIT) // 3, adjusted by -2..+2 with a reason; empty = the formula."),
         Field("initiative_reason", "text", "initiative reason", "Why the initiative differs from the formula."),
     ]),
+    ("Movement", [
+        Field("speed", "int", "speed", "Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form."),
+    ]),
     ("Equipment", [
         Field("starting_status.holding", "holding", "starting with", "An object in hand when the fight starts "
               "(from common_objects/), or nothing. A personal object written by the builder is kept as is."),
@@ -340,6 +351,7 @@ CREATURE_SECTIONS = [
         Field("hp", "int", "hp", "Max HP; empty = 18 + 2 x END, like the character builder."),
         Field("stamina", "int", "stamina", "Max stamina; empty = 10 + END."),
         Field("initiative", "int", "initiative", "Turn-order bonus; empty = (2 x AGI + WIT) // 3."),
+        Field("speed", "int", "speed", "Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form."),
     ]),
 ]
 FORMS = {"action": SECTIONS, "sheet": SHEET_SECTIONS, "creature": CREATURE_SECTIONS}
@@ -1236,6 +1248,10 @@ class EditorApp(App):
             t.append("initiative ", "bold").append(f"{ini}")
             if ini != d["initiative"]:
                 t.append(f" (formula {d['initiative']})", "dim")
+            spd = c.get("speed") or d["speed"]
+            t.append("   speed ", "bold").append(f"{spd}")
+            t.append(" (formula)" if not c.get("speed") else f" (formula {d['speed']})" if spd != d["speed"] else "",
+                     "dim")
             total = sum(stats.values())
             t.append("   stat sum ", "bold").append(f"{total}")
             if o.scope == "sheet" and c.get("tier") in B.TIERS:

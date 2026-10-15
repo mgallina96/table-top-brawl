@@ -14,10 +14,19 @@ def run(capsys, *argv):
     return code, json.loads(capsys.readouterr().out)
 
 
+@pytest.fixture(autouse=True)
+def _private_pool(monkeypatch, tmp_path):
+    """act and reset save the object pool: never into the real objects.json."""
+    monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
+
+
 @pytest.fixture
 def files(make_char, tmp_path):
-    make_char("A", initiative=3)
-    make_char("B", initiative=1)
+    """A and B on the default arena, 3 cells apart (3,4 and 6,4)."""
+    a, b = make_char("A", initiative=3), make_char("B", initiative=1)
+    R.set_range(a, b, "apart")
+    R.save(a)
+    R.save(b)
     return tmp_path / "a.json", tmp_path / "b.json"
 
 
@@ -146,9 +155,12 @@ class TestOtherCommands:
     def test_range(self, capsys, files, r):
         a, b = files
         code, out = run(capsys, "range", a, b, r)
-        assert code == 0 and out == {"range": r, "between": ["A", "B"]}
+        assert code == 0 and out["range"] == r and out["between"] == ["A", "B"]
         assert json.loads(a.read_text())["current_status"]["range"]["B"] == r
         assert json.loads(b.read_text())["current_status"]["range"]["A"] == r
+        pa, pb = (json.loads(p.read_text())["current_status"]["position"] for p in (a, b))
+        assert out["positions"] == {"A": pa, "B": pb}
+        assert (R.cell_dist(pa, pb) >= 2) == (r == "apart")  # placed to match
 
     def test_range_rejects_bad_value(self, capsys, files):
         a, b = files

@@ -746,3 +746,50 @@ def test_sheet_json_shows_the_fight_state(data):
         assert not status.display
 
     drive(make_app(data), test)
+
+
+# --------------------------------------------------------------------------- grid fields
+
+
+def test_move_and_push_fields(data):
+    async def test(app, pilot):
+        a = await pick(app, pilot, "cross")
+        app.rows["move"].query_one(Select).value = "dash"
+        app.rows["set_range"].query_one(Select).value = "clinch"
+        await pilot.pause()
+        assert a["move"] == "dash"
+        assert "move and set_range can't be combined" in str(app.query_one("#problems", Static).render())
+        app.rows["set_range"].query_one(Select).clear()
+        app.rows["move"].query_one(Select).clear()  # back to none: removed
+        app.rows["push"].query_one(Input).value = "2"
+        await pilot.pause()
+        assert "move" not in a and "set_range" not in a and a["push"] == 2
+        app.rows["push"].query_one(Input).value = ""
+        await pilot.pause()
+        assert "push" not in a
+
+    drive(make_app(data), test)
+
+
+def test_speed_left_to_the_formula(data):
+    path = fresh_sheet(data)
+
+    async def test(app, pilot):
+        o = owner(app, "sheet", "Pete Rammer")
+        app.select_char(o)
+        await pilot.pause()
+        rows = app.char_rows["sheet"]
+        rows["stats.AGI"].query_one(Input).value = "7"
+        rows["speed"].query_one(Input).value = "6"
+        await pilot.pause()
+        info = lambda: str(app.main.query_one("#info-sheet", Static).render())  # noqa: E731
+        assert o.record()["speed"] == 6 and "speed 6 (formula 4)" in info()
+        rows["speed"].query_one(Input).value = ""
+        await pilot.pause()
+        assert "speed" not in o.record() and "speed 4 (formula)" in info()
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+
+    drive(make_app(data), test)
+    d = json.loads(path.read_text(encoding="utf-8"))
+    assert d["stats"]["AGI"] == 7 and "speed" not in d

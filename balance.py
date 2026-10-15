@@ -136,11 +136,11 @@ MAX_OWN_ACTIONS = 5
 
 
 def derived(stats: dict) -> dict:
-    """What the character builder derives from the stats: HP, stamina and the initiative formula."""
+    """What the character builder derives from the stats: HP, stamina, the initiative formula and the speed."""
     end = stats.get("END", 0) if isinstance(stats.get("END"), int) else 0
     agi = stats.get("AGI", 0) if isinstance(stats.get("AGI"), int) else 0
     wit = stats.get("WIT", 0) if isinstance(stats.get("WIT"), int) else 0
-    return {"hp": 18 + 2 * end, "stamina": 10 + end, "initiative": (2 * agi + wit) // 3}
+    return {"hp": 18 + 2 * end, "stamina": 10 + end, "initiative": (2 * agi + wit) // 3, "speed": 2 + agi // 3}
 
 
 def stats_errors(stats) -> list[str]:
@@ -237,6 +237,9 @@ def fighter(sheet: dict, name: str | None = None) -> dict:
         "current_status": copy.deepcopy(sheet["starting_status"]),
     }
     c["current_status"]["range"] = {}
+    c["current_status"].pop("position", None)
+    if sheet.get("speed"):
+        c["speed"] = sheet["speed"]
     if sheet.get("tags"):
         c["tags"] = list(sheet["tags"])
     return c
@@ -304,7 +307,11 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     if req.get("clinched") or a.get("vs_clinchers") or req.get("target_pinned_by_self"):
         r = "clinch"
     if not self_target or r == "clinch":
-        R.set_range(actor, target, r)
+        R.set_range(actor, target, r)  # placed on the arena: adjacent, or 3 cells apart
+        if r == "apart" and R.closing(a):  # tackle, lunge: used from 2 cells, stepping in first
+            ax, ay = R.position(actor)
+            R.st(target)["position"] = [ax + 2, ay]
+            notes.append("2 cells apart (closes in first)")
     if r != "apart":
         notes.append(f"at {r} range")
     for c in req.get("self_has", []):

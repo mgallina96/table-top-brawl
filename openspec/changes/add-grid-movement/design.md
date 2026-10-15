@@ -165,3 +165,30 @@ places them. `reset` clears `position` (starting status has none). Common data m
 
 - Should crawling while prone (1 cell) be allowed in v1?
 - Does a push into another fighter knock them too (domino), or just stop? v1: stop.
+
+## Implementation notes
+
+Adjustments made while implementing (the specs are unchanged; these refine the design above):
+
+- **Unplaced fighters keep the cache.** The engine doesn't refuse fighters without a `position`: pairs where someone
+  isn't placed keep their stored `range` (`sync_ranges()` skips them), so old setups and tests that never place
+  anyone behave as before. Only the CLI refuses unplaced sheets ("not placed"); movement needs a cell ("not placed").
+  The map side is still one code path (no map = the default arena).
+- **`set_range()`'s first cell** is two cells left of the centre of the middle row (3,4 on the arena), not the
+  leftmost one, so the ring around it has room for a third fighter. Without `others`, it avoids whoever it or
+  `place()` last put on the grid under the names on the two sheets (`_PLACED`) and keeps the mover's recorded
+  distances to them where it can. With that, none of the existing three-fighter setups needed rewriting (task 9.6):
+  the simulation's grid invariants hold for them.
+- **Default destinations in the engine.** A dash or disengage without `to` goes to `default_destination()` (dash:
+  the reachable cell nearest the target, fewest steps, then on the line; disengage: the farthest from the target,
+  then from the other enemies, fewest steps) and is refused when that gains nothing ("nowhere to go closer to B").
+  The AI, the fight screen and `balance.scenario()` all rely on it instead of picking cells themselves.
+- **Slipping away with nowhere to go** ends the clinch but not the reach: the relation becomes striking.
+- **AI:** `ai.range_after()` reads `move`/`push` as the distance they leave (dash → striking, disengage/push →
+  apart), so `value()` and `potential()` treat `close_in`, `back_off` and `shove` as before; no weights changed.
+  `options()` and the lookahead pass `sides`; the lookahead plays on the default arena (no `grid` parameter yet:
+  `add-grid-ai`). The rating calibration in `tests/test_rating.py` still passes, so nothing is marked `xfail`.
+- **Interrupts** whose `range` is `apart` move the released victim one cell out of reach (none is shipped).
+- **Schema:** `push` is also refused on a self action.
+- **Tests that saved the real `objects.json`** (`test_cli.py`, `test_fight.py`, already on main) now keep the pool
+  in `tmp_path`.

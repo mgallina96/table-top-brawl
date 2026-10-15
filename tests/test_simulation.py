@@ -32,8 +32,42 @@ def fresh(path: str) -> dict:
     return c
 
 
+def place_everyone(chars: list[dict], rng: random.Random):
+    """Put whoever the test didn't place on a random free cell of the arena, out of everyone's reach (their sheets
+    record nobody in reach), so every fight is played on the grid."""
+    grid = R.default_grid()
+    for c in chars:
+        if R.position(c) is None:
+            placed = [o for o in chars if R.on_grid(o)]
+            free = sorted(x for x in grid["cells"] if not R.place_problem(c, x, chars, grid)
+                          and all(R.cell_dist(x, R.position(o)) >= 2 for o in placed))
+            R.place(c, rng.choice(free), chars, grid)
+
+
+def check_grid(chars: list[dict]):
+    """Positions are the truth: living fighters stand on distinct floor cells, the range cache is what the cells
+    say, clinched pairs are adjacent, the dead have no cell."""
+    grid = R.default_grid()
+    cells = {}
+    for c in chars:
+        p = R.position(c)
+        if R.dead(c):
+            assert p is None, (c["name"], p)
+            continue
+        assert p is not None and not R.blocking(grid, p), (c["name"], p)
+        assert p not in cells, (c["name"], cells.get(p), p)
+        cells[p] = c["name"]
+        for o in chars:
+            if o is not c and not R.dead(o):
+                assert R.get_range(c, o) == R.derived_range(c, o), (c["name"], o["name"], R.get_range(c, o), p,
+                                                                    R.position(o))
+                if R.get_range(c, o) == "clinch":
+                    assert R.dist(c, o) == 1
+
+
 def check_invariants(chars: list[dict], ev: dict):
     by = {c["name"]: c for c in chars}
+    check_grid(chars)
     for c in chars:
         s = R.st(c)
         assert 0 <= s["stamina"] <= s["max_stamina"], (c["name"], s["stamina"])
@@ -103,6 +137,34 @@ def check_invariants(chars: list[dict], ev: dict):
     json.dumps(ev)
 
 
+def legal_options(actor: dict, chars: list[dict], env: set, rng: random.Random, to) -> list:
+    """Every (action, target, object, compel target) legal for the actor, after moving to `to` first (judged on
+    copies; the targets returned are the real sheets)."""
+    view = chars
+    if to is not None:
+        view = R.fork(chars)
+        R.move_to(view[chars.index(actor)], to, view)
+    me = view[chars.index(actor)]
+    real = {id(v): c for v, c in zip(view, chars, strict=True)}
+    options = []
+    for a in R.all_actions(actor):
+        if to is not None and a.get("move"):
+            continue
+        obj = rng.choice(OBJECTS) if a.get("picks_up") else None
+        if a.get("target", "opponent") == "self":
+            if R.why_not(a, me, None, env, obj, view) is None:
+                options.append((a, None, obj, None))
+        else:
+            choose = (R.compel_spec(a) or {}).get("target") == "choose"
+            for t in view:
+                ct = None
+                if choose and t is not me:
+                    ct = rng.choice([c for c in view if c is not t and not R.dead(c)])
+                if t is not me and R.why_not(a, me, t, env, obj, view, ct) is None:
+                    options.append((a, real[id(t)], obj, ct and real[id(ct)]))
+    return options
+
+
 GRAPPLE = (  # preference tiers: finish what a pin started, rescue, then set up the next pin
     {"choke", "arm_bar"},
     {"pull_off", "shake_awake"},
@@ -121,6 +183,8 @@ def fight(
 ) -> int:
     rng = random.Random(seed)
     env = {"wall", "blinding", "open"} if seed % 2 else set()  # open: somewhere to flee to
+    place_everyone(chars, rng)
+    check_grid(chars)
     order = sorted(
         chars,
         key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()),
@@ -148,25 +212,14 @@ def fight(
                     seen.update(f.split(":")[1] for f in ev["flags"] if ":" in f)
             turns += 1
             continue
-        options = []
-        for a in R.all_actions(actor):
-            obj = rng.choice(OBJECTS) if a.get("picks_up") else None
-            if a.get("target", "opponent") == "self":
-                if R.why_not(a, actor, None, env, obj, chars) is None:
-                    options.append((a, None, obj, None))
-            else:
-                choose = (R.compel_spec(a) or {}).get("target") == "choose"
-                for t in chars:
-                    ct = None
-                    if choose and t is not actor:
-                        ct = rng.choice(
-                            [c for c in chars if c is not t and not R.dead(c)]
-                        )
-                    if (
-                        t is not actor
-                        and R.why_not(a, actor, t, env, obj, chars, ct) is None
-                    ):
-                        options.append((a, t, obj, ct))
+        # half the time the turn starts with a move to a random reachable cell: the options are then listed on
+        # copies with the actor already there (movement actions, which carry their own move, are left out). When
+        # nothing is legal from there (compelled to dash after someone), the turn is played from where they stand.
+        cells = sorted(x for x in R.reachable(actor, chars) if x != R.position(actor))
+        to = rng.choice(cells) if cells and rng.random() < 0.5 else None
+        options = legal_options(actor, chars, env, rng, to)
+        if not options and to is not None:
+            to, options = None, legal_options(actor, chars, env, rng, None)
         assert options, (
             f"{actor['name']} has no legal action (wait should always be legal)"
         )
@@ -182,10 +235,20 @@ def fight(
         req = a.get("requires", {})
         assert R.creature_type(actor) in req.get("self_type", R.CREATURE_TYPES), (actor["name"], a["id"])
         assert t is None or R.creature_type(t) in req.get("target_type", R.CREATURE_TYPES)
-        ev = R.resolve(actor, a, t, obj, rng, chars, ct)
+        if a.get("move") and rng.random() < 0.5:  # a dash or disengage to a cell of its own, not the default one
+            dests = sorted(x for x in R.move_cells(a, actor, chars) if x != R.position(actor))
+            to = rng.choice(dests) if dests else None
+        assert R.why_not(a, actor, t, env, obj, chars, ct, to=to) is None, (a["id"], to)  # the engine agrees
+        start = R.position(actor)
+        ev = R.resolve(actor, a, t, obj, rng, chars, ct, to=to)
+        if ev.get("moved"):
+            assert ev["moved"]["from"] == list(start) and ev["moved"]["to"] == list(R.position(actor))
+        elif not ev.get("fled"):  # moved there and back (a free move, then a closing step) counts as staying
+            assert R.position(actor) == start
         R.cleanup(chars)
         if ev.get("fled"):  # gone: out of the scene and the turn order (the caller's list too)
             assert all(R.get_range(actor, o) == "apart" for o in chars if o is not actor)
+            assert R.position(actor) is None
             idx = order.index(actor)
             order.pop(idx)
             chars.remove(actor)
