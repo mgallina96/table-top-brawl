@@ -655,3 +655,91 @@ def test_tags_in_the_editor(data):
     drive(make_app(data), test)
     assert json.loads(path.read_text(encoding="utf-8"))["tags"] == ["zz_welder", "zz_large"]
     assert R.tags(R.load(str(path))) == {"zz_welder", "zz_large"}
+
+
+# --------------------------------------------------------------------------- polish
+
+
+def test_margin_only_where_a_roll_decides(data):
+    """min_margin means nothing for on_miss_self, a hold's conditions and a self action's self_conditions: no box
+    there (one already filled in stays, so it can be cleared)."""
+
+    async def test(app, pilot):
+        await pick(app, pilot, "haymaker")
+        miss, hit = (app.rows[k].query_one(E.CondList) for k in ("on_miss_self", "on_hit"))
+        hit.set_value(["dazed"])
+        await pilot.pause()
+        assert not miss.rows()[0].margin.display and hit.rows()[0].margin.display
+        miss.set_value([{"cond": "off_balance", "min_margin": 2}])
+        await pilot.pause()
+        assert miss.rows()[0].margin.display  # filled in: shown, to clear it
+        await pick(app, pilot, "guard")
+        mine = app.rows["self_conditions"].query_one(E.CondList)
+        assert not mine.rows()[0].margin.display
+        await pick(app, pilot, "cross")
+        mine.set_value(["off_balance"])
+        await pilot.pause()
+        assert mine.rows()[0].margin.display  # an opponent action: on a hit, so the margin counts
+
+    drive(make_app(data), test)
+
+
+def test_new_takes_the_highlighted_category(data):
+    from textual.widgets import Tree
+
+    async def test(app, pilot):
+        tree = app.query_one(Tree)
+        common = next(o for o in app.owners if o.scope == "common")
+        tree.focus()
+        node = next(n for n in common.nodes["owner"].children if n.data["category"] == "grapple")
+        tree.move_cursor(node)
+        await until(pilot, lambda: app.new_category == "grapple")
+        await pilot.press("ctrl+n")
+        await pilot.pause()
+        assert app.action["id"] == "new_action" and app.action["category"] == "grapple"
+        await pick(app, pilot, "guard")  # next to an action: its category
+        app.action_new()
+        await pilot.pause()
+        assert app.action["category"] == "defense"
+
+    drive(make_app(data), test)
+
+
+def test_rename_updates_the_matchup_lists(data):
+    fresh_sheet(data)
+
+    async def test(app, pilot):
+        o = owner(app, "sheet", "Pete Rammer")
+        await pick(app, pilot, "cross")
+        defender = app.main.query_one("#defender", Select)
+        key = next(v for label, v in app.matchup_options(False) if label == "fighter: Pete Rammer")
+        defender.value = key
+        app.select_char(o)
+        await pilot.pause()
+        app.char_rows["sheet"]["name"].query_one(Input).value = "Pete the Ram"
+        await pilot.pause()
+        labels = [str(label) for label, _ in defender._options]
+        assert "fighter: Pete the Ram" in labels and "fighter: Pete Rammer" not in labels
+        assert defender.value == key  # still the same fighter
+
+    drive(make_app(data), test)
+
+
+def test_sheet_json_shows_the_fight_state(data):
+    from textual.widgets import TextArea
+
+    path = fresh_sheet(data)
+    d = json.loads(path.read_text(encoding="utf-8"))
+    d["current_status"]["hp"] = 3
+    path.write_text(json.dumps(d, indent=2), encoding="utf-8")
+
+    async def test(app, pilot):
+        status = app.main.query_one("#json-status", TextArea)
+        app.select_char(owner(app, "sheet", "Pete Rammer"))
+        await pilot.pause()
+        assert status.display and status.read_only and json.loads(status.text)["hp"] == 3
+        assert "current_status" not in json.loads(app.main.query_one("#json", TextArea).text)
+        await pick(app, pilot, "cross")
+        assert not status.display
+
+    drive(make_app(data), test)

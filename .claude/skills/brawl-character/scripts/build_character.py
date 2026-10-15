@@ -151,8 +151,10 @@ REQ_KEYS = {
     "clinched",
     "self_tags",
     "self_tags_any",
+    "self_tags_not",
     "target_tags",
     "target_tags_any",
+    "target_tags_not",
 }
 TAG = re.compile(r"[a-z0-9_]+")
 CREATURE_TYPES = ("humanoid", "beast")
@@ -290,10 +292,10 @@ def check_action(a: dict, errors: list, warnings: list):
         ):
             errors.append(f"{p}: requires.{k} is a list of {CREATURE_TYPES}")
     for who in ("self", "target"):
-        tags = list(req.get(f"{who}_tags", []))
+        tags = list(req.get(f"{who}_tags", [])) + list(req.get(f"{who}_tags_not", []))
         tags += [t for g in req.get(f"{who}_tags_any", []) for t in ([g] if isinstance(g, str) else g)]
         if not all(isinstance(t, str) and TAG.fullmatch(t) for t in tags):
-            errors.append(f"{p}: requires.{who}_tags / {who}_tags_any take snake_case tags")
+            errors.append(f"{p}: requires.{who}_tags / {who}_tags_any / {who}_tags_not take snake_case tags")
     if req.get("holding_tag") and req["holding_tag"] not in OBJECT_TAGS:
         errors.append(f"{p}: holding_tag must be one of {OBJECT_TAGS}")
     if a.get("held_after") not in (None, "break_if_breakable", "drop"):

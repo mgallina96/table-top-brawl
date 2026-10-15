@@ -173,12 +173,13 @@ class TestFlee:
     def test_gates(self, trio_apart):
         a, b, c = trio_apart
         flee = common("flee")
-        assert R.why_not(flee, b, a, set(), None, trio_apart) is None
+        assert R.why_not(flee, b, a, OPEN, None, trio_apart) is None
+        assert R.why_not(flee, b, a, set(), None, trio_apart) == "scene has no 'open' (pass --env)"  # nowhere to run
         R.set_range(b, c, "striking")
-        assert R.why_not(flee, b, a, set(), None, trio_apart) == "actor is within reach of C"
+        assert R.why_not(flee, b, a, OPEN, None, trio_apart) == "actor is within reach of C"
         R.set_range(b, c, "apart")
         R.set_range(a, b, "striking")
-        assert R.why_not(flee, b, a, set(), None, trio_apart) == "actor is within reach of A"
+        assert R.why_not(flee, b, a, OPEN, None, trio_apart) == "actor is within reach of A"
 
     def test_success_takes_them_away(self, trio_apart):
         a, b, c = trio_apart
@@ -208,11 +209,14 @@ class TestFlee:
         for x in (a, b):
             R.save(x)
         for seed in range(50):
-            R.main(["act", b["_path"], "flee", a["_path"], "--seed", str(seed), "--dry-run"])
+            R.main(["act", b["_path"], "flee", a["_path"], "--env", "open", "--seed", str(seed), "--dry-run"])
             if json.loads(capsys.readouterr().out)["result"] != "miss":
                 break
-        assert R.main(["act", b["_path"], "flee", a["_path"], "--seed", str(seed)]) == 0
+        assert R.main(["act", b["_path"], "flee", a["_path"], "--env", "open", "--seed", str(seed)]) == 0
         assert "B:fled" in json.loads(capsys.readouterr().out)["flags"]
+
+
+OPEN = {"open"}  # flee needs somewhere to run to (requires.env_tag)
 
 
 @pytest.fixture
@@ -223,10 +227,10 @@ def trio_apart(make_char):
 # =========================================================================== TUI
 
 
-def drive(chars, test, init=()):
+def drive(chars, test, init=(), env=""):
     from test_fight import RecordingApp
 
-    app = RecordingApp(chars, "", None)
+    app = RecordingApp(chars, env, None)
     app.rng = ScriptedRNG(*init)
 
     async def go():
@@ -270,7 +274,7 @@ class TestTUI:
             assert app.join(a["_path"], reset=True) is None
             assert not app.over and {c["name"] for c in app.chars} == {"A", "B"}
 
-        drive([a, b], t, init=(1, 1))
+        drive([a, b], t, init=(1, 1), env="open")
 
     def test_after_fleeing_a_creature_the_roster_still_offers_the_sheets_folder(self, tmp_path):
         """The reported bug: the one who fled was the last fighter from fighters/, the creature left behind has
@@ -306,7 +310,7 @@ class TestTUI:
             assert app.join(str(sheets / "irina.json"), reset=True) is None  # the fight goes on
             assert not app.over
 
-        app = __import__("test_fight").RecordingApp([luz, wolf], "", None, creature_dir=fight_dir)
+        app = __import__("test_fight").RecordingApp([luz, wolf], "open", None, creature_dir=fight_dir)
         app.rng = ScriptedRNG(10, 1)
 
         async def go():
@@ -324,7 +328,7 @@ class TestTUI:
             assert not app.over and app.order == ["B", "C"] and app.actor["name"] == "B"
             assert "--- Turn 2: B's turn ---" in app.logged
 
-        drive([a, b, c], t, init=(1, 1, 1))
+        drive([a, b, c], t, init=(1, 1, 1), env="open")
 
     def test_dry_run_flee_changes_nothing(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)

@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import sys
+from pathlib import Path
 
 import pytest
 from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
@@ -589,7 +591,7 @@ class TestDetail:
             ("get_up", "Self loses: prone"),
             ("guard", "Self gains: guarding"),
             ("swing_object", "Damage from held object: (nothing held)"),
-            ("stomp", 'Requires: {"target_has": ["prone"]'),
+            ("stomp", "Needs: defender: prone; defender not: pinned"),
         ],
     )
     def test_detail_lines(self, duo, aid, text):
@@ -1398,3 +1400,105 @@ class TestAI:
             monkeypatch.setattr(sys, "argv", ["fight.py", duo[0]["_path"], duo[1]["_path"], *bad])
             with pytest.raises(SystemExit):
                 F.main()
+
+
+def test_requires_in_words():
+    req = {"min_stat": {"TEC": 5}, "target_has_any": [["prone", "dazed"], "unconscious"], "target_pinned_by_self": True,
+           "self_tags": ["cop"], "target_tags_not": ["undead"], "env_tag": "wall", "holding_tag": "swingable",
+           "self_type": ["humanoid"], "not_holding": False}
+    assert F.requires_text(req) == (
+        "TEC 5+; defender: prone+dazed or unconscious; you pin the defender; you tagged cop; "
+        "defender not tagged undead; scene: wall; holding something swingable; you: humanoid")
+    assert F.requires_text({"new_key": [1]}) == 'new_key [1]'  # a key added later still shows
+
+
+# =========================================================================== saved settings (fight.settings)
+
+
+class TestSettings:
+    def test_written_at_start_and_when_sides_change(self, duo, tmp_path):
+        folder = tmp_path / "fight"
+        app = RecordingApp(duo, "wall", None, creature_dir=folder)
+        app.rng = ScriptedRNG(1, 1)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await pilot.pause()
+                saved = F.load_settings(folder)
+                assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {},
+                                 "env": "wall"}
+                stamp = (folder / F.SETTINGS).stat().st_mtime_ns
+                app.action_act()  # a turn that changes none of it: not rewritten
+                await pilot.pause()
+                assert (folder / F.SETTINGS).stat().st_mtime_ns == stamp
+                await pilot.press("g")
+                await pilot.pause()
+                box = next(i for i in app.screen.query(Input) if i.name == "B")
+                box.value = "cops"
+                sel = next(s for s in app.screen.query(Select) if s.name == "A")
+                sel.value = "dead"
+                await pilot.pause()
+                await pilot.press("escape")
+                await pilot.pause()
+                saved = F.load_settings(folder)
+                assert saved["sides"] == {"B": "cops"} and saved["lethal"]["A"] == "dead"
+                app.query_one("#env", Input).value = "wall,open"
+                await pilot.pause()
+                assert F.load_settings(folder)["env"] == "open,wall"
+                await pilot.press("f")  # the roster scans the folder: the settings file is no sheet
+                await pilot.pause()
+                assert all(not p.endswith(F.SETTINGS) for _, p in app.screen.candidates())
+
+        asyncio.run(go())
+
+    def test_no_folder_no_file(self, duo):
+        app = RecordingApp(duo, "", None)
+        app.save_settings()  # no creature_dir: nothing to write, no error
+        assert app.saved_settings is None
+
+    @pytest.fixture
+    def ran(self, monkeypatch):
+        apps = []
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        return apps
+
+    def resumable(self, duo, tmp_path, **settings) -> Path:
+        folder = tmp_path / "logs" / "2026-10-15_120000"
+        (wolf,) = R.spawn_creature("wolf", folder)
+        data = {"sheets": [c["_path"] for c in duo] + [wolf["_path"]], "sides": {"A": "bar", "B": "bar"},
+                "lethal": {"Wolf": "dead"}, "env": "open", **settings}
+        (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
+        return folder
+
+    def test_resume(self, monkeypatch, ran, duo, tmp_path):
+        folder = self.resumable(duo, tmp_path)
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        app = ran[0]
+        assert [c["name"] for c in app.chars] == ["A", "B", "Wolf"]
+        assert app.sides == {"A": "bar", "B": "bar"} and app.lethal == {"Wolf": "dead"} and app.env_text == "open"
+        assert app.creature_dir == folder and app.log_path == folder.parent / "2026-10-15_120000.txt"
+
+    def test_resume_flags_win_and_files_join(self, monkeypatch, ran, duo, tmp_path, make_char):
+        folder = self.resumable(duo, tmp_path)
+        c = make_char("C")
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), c["_path"], "--side", "A=cops",
+                                          "--env", "wall"])
+        assert F.main() == 0
+        app = ran[0]
+        assert [x["name"] for x in app.chars] == ["A", "B", "Wolf", "C"]
+        assert app.sides == {"A": "cops", "B": "bar"} and app.env_text == "wall"
+
+    def test_resume_a_moved_folder(self, monkeypatch, ran, duo, tmp_path, capsys):
+        """A sheet that's gone is left out (with a word on stderr); one found next to the settings is used."""
+        folder = self.resumable(duo, tmp_path, sheets=[duo[0]["_path"], str(tmp_path / "elsewhere" / "wolf.json"),
+                                                      str(tmp_path / "gone.json")])
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert [c["name"] for c in ran[0].chars] == ["A", "Wolf"]
+        assert "gone.json is gone" in capsys.readouterr().err
+
+    def test_resume_needs_settings(self, monkeypatch, ran, tmp_path):
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(tmp_path)])
+        with pytest.raises(SystemExit, match="no fight.settings"):
+            F.main()

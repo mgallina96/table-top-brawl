@@ -22,8 +22,7 @@
    - Each duel must keep its seed (`seed + 1000 * level + i`), so results don't change.
 2. **Cheaper legality** if `options()` dominates more: `why_not()` runs for every action x target each turn;
    the checks that don't depend on the target (stamina, own conditions, stats) could run once per action.
-3. **Tests:** `pytest-xdist` (`-n auto`), see `09_polish.md`.
-4. **numpy**: not useful here (the odds are already exact; the time is in Python-level rule checks).
+3. **numpy**: not useful here (the odds are already exact; the time is in Python-level rule checks).
 
 ## Pitfalls
 

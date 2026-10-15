@@ -21,7 +21,7 @@ it uses comes from outside the repo (not from `pyproject.toml`), so results depe
 
 ## Pitfalls
 
-- Some files are CRLF in the working tree (see `09_polish.md`); make sure the formatter keeps line endings
+- Some files are CRLF in the working tree (see `CLAUDE.md`); make sure the formatter keeps line endings
   consistent with git's `autocrlf`.
 - `RUF012` on Textual classes (`BINDINGS`, `CSS`) is usually noise; ignore it per file or annotate `ClassVar`.
 

@@ -7,7 +7,8 @@ Rolls initiative, then cycles through the fighters in order. Each turn: pick a t
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
 outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+q; ctrl+c copies the log text selected with the mouse.
 The log is also written to logs/<date>_<time>.txt (--logs DIR, --no-log); spawned creatures (--creature, or the
-roster) get their own sheets in logs/<date>_<time>/.
+roster) get their own sheets in logs/<date>_<time>/. That folder also keeps the fight's settings (fight.settings:
+who is in it, sides, lethality, scene tags), so `--resume logs/<date>_<time>` goes on with the same fight.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import json
 import os
 import random
 import sys
+import tempfile
 from pathlib import Path
 
 from rich.segment import Segment
@@ -116,8 +118,72 @@ def out_label(c: dict) -> str:
     return " (unconscious)" if R.st(c)["hp"] > 0 else " (down)"
 
 
+SETTINGS = "fight.settings"  # in the fight's folder; not *.json, so nothing takes it for a sheet
+
+
+def load_settings(folder) -> dict:
+    """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env}."""
+    path = Path(folder) / SETTINGS
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise SystemExit(f"{folder}: no {SETTINGS} (not a fight folder, or a fight from before settings were saved)")
+    except ValueError as e:
+        raise SystemExit(f"{path}: invalid JSON ({e})")
+    return {"sheets": list(data.get("sheets", [])), "sides": dict(data.get("sides", {})),
+            "lethal": dict(data.get("lethal", {})), "env": str(data.get("env", ""))}
+
+
 def is_self(a: dict) -> bool:
     return a.get("target", "opponent") == "self"
+
+
+def groups_text(entries) -> str:
+    """A `*_any` list: 'prone+dazed or unconscious'."""
+    return " or ".join("+".join(g) for g in R.tag_groups(entries))
+
+
+# requires keys that are a plain yes/no, in words
+REQUIRES_FLAGS = {
+    "not_holding": "empty hands",
+    "not_clinched": "not in a clinch",
+    "clinched": "in a clinch",
+    "target_pinned_by_self": "you pin the defender",
+    "target_holding": "the defender holds something",
+    "target_pins_someone": "the defender holds someone down",
+    "not_in_reach": "nobody in reach",
+}
+
+
+def requires_text(req: dict) -> str:
+    """An action's `requires`, readable: 'TEC 5+; defender: prone; you tagged cop'."""
+    bits = []
+    for key, v in req.items():
+        who = "you" if key.startswith("self") else "defender"
+        if key == "min_stat":
+            bits += [f"{s} {n}+" for s, n in v.items()]
+        elif key in REQUIRES_FLAGS:
+            if v:
+                bits.append(REQUIRES_FLAGS[key])
+        elif key in ("self_has", "target_has", "self_type", "target_type"):
+            bits.append(f"{who}: {', '.join(v)}")
+        elif key in ("self_not", "target_not"):
+            bits.append(f"{who} not: {', '.join(v)}")
+        elif key == "target_has_any":
+            bits.append(f"defender: {groups_text(v)}")
+        elif key.endswith("_tags"):
+            bits.append(f"{who} tagged {', '.join(v)}")
+        elif key.endswith("_tags_any"):
+            bits.append(f"{who} tagged {groups_text(v)}")
+        elif key.endswith("_tags_not"):
+            bits.append(f"{who} not tagged {', '.join(v)}")
+        elif key == "env_tag":
+            bits.append(f"scene: {v}")
+        elif key == "holding_tag":
+            bits.append(f"holding something {v}")
+        else:  # a key added later: still shown
+            bits.append(f"{key} {json.dumps(v)}")
+    return "; ".join(bits)
 
 
 def obj_details(o: dict) -> str:
@@ -501,6 +567,29 @@ class FightApp(App):
         self.last_action: dict[str, str] = {}  # per-fighter last selected action id
         self.last_target: dict[str, str] = {}  # per-fighter target selected when they last acted (or SELF)
         self._building = False
+        self.saved_settings: dict | None = None  # what fight.settings holds, so it is written only on a change
+
+    # ------------------------------------------------------------------ settings
+    def settings(self) -> dict:
+        """This fight's settings: the sheets in it, sides and lethality overrides, scene tags."""
+        env = ",".join(sorted(self.env)) if self.is_mounted else self.env_text
+        return {"sheets": [os.path.abspath(c["_path"]) for c in self.chars], "sides": dict(self.sides),
+                "lethal": dict(self.lethal), "env": env}
+
+    def save_settings(self) -> None:
+        """Write fight.settings in the fight's folder when something in it changed (atomic, like R.save)."""
+        if not self.creature_dir:
+            return
+        data = self.settings()
+        if data == self.saved_settings:
+            return
+        folder = Path(self.creature_dir)
+        folder.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=folder, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2, ensure_ascii=False)
+        os.replace(tmp, folder / SETTINGS)
+        self.saved_settings = data
 
     # ------------------------------------------------------------------ layout
     def compose(self) -> ComposeResult:
@@ -695,6 +784,7 @@ class FightApp(App):
 
     # ------------------------------------------------------------------ turn flow
     def begin_turn(self) -> None:
+        self.save_settings()  # who is in the fight may have changed (joins, leaves, fleeing)
         if len(self.alive_chars()) <= 1 or self.nobody_left_to_act():
             return self.finish()
         while not standing(self.actor) or R.compel_stuck(
@@ -775,6 +865,7 @@ class FightApp(App):
 
     def finish(self) -> None:
         self.over = True
+        self.save_settings()
         left = self.alive_chars()
         if len(left) == 1:
             msg = f"Fight over: {left[0]['name']} is the last one in the fight."
@@ -960,8 +1051,10 @@ class FightApp(App):
             self.query_one("#act", Button).focus()
 
     def on_input_changed(self, ev: Input.Changed) -> None:
-        if ev.input.id == "env" and self.is_mounted and not self.over:
-            self.rebuild_actions()
+        if ev.input.id == "env" and self.is_mounted:
+            self.save_settings()
+            if not self.over:
+                self.rebuild_actions()
 
     # ------------------------------------------------------------------ detail
     def update_detail(self) -> None:
@@ -1129,7 +1222,7 @@ class FightApp(App):
             out.append("Needs an object from the ground (o); add one with n\n")
         req = a.get("requires")
         if req:
-            out.append("Requires: " + json.dumps(req) + "\n")
+            out.append("Needs: " + requires_text(req) + "\n")
         note = self.ai_note
         if note and note["turn"] == self.turn_no and note["actor"] == actor["name"]:
             out.append("\nAI suggestion\n", "bold cyan")
@@ -1168,6 +1261,7 @@ class FightApp(App):
         self.push_screen(SidesScreen(), lambda _: self.after_sides())
 
     def after_sides(self) -> None:
+        self.save_settings()
         self.refresh_status()
         self.log_line("Sides: " + "; ".join(
             f"{c['name']} {self.side_label(c)} ({AI.lethality_of(c, self.lethal)})" for c in self.chars), "dim")
@@ -1496,11 +1590,27 @@ def main() -> int:
         help="folder for fight logs (default: logs/ next to fight.py)",
     )
     p.add_argument("--no-log", action="store_true", help="don't write a log file")
+    p.add_argument("--resume", metavar="DIR",
+                   help="go on with a fight: its folder (logs/<date>_<time>/). Its sheets, sides, lethality and scene "
+                        "tags come back (fight.settings), the log goes on in the same file; --side, --lethality and "
+                        "--env given too win, and sheet files given too join")
     p.add_argument(
         "--pool",
         help="path to the dropped-objects file (default: objects.json next to resolve.py)",
     )
     args = p.parse_args()
+    saved = {"sheets": [], "sides": {}, "lethal": {}, "env": ""}
+    if args.resume:
+        saved = load_settings(args.resume)
+        found = []
+        for f in saved["sheets"]:  # the folder may have moved: try the sheet next to the settings too
+            alt = Path(args.resume) / Path(f).name
+            if os.path.exists(f) or alt.exists():
+                found.append(f if os.path.exists(f) else str(alt))
+            else:
+                print(f"--resume: {f} is gone, going on without it", file=sys.stderr)
+        known = {os.path.abspath(f) for f in found}
+        args.files = found + [f for f in args.files if os.path.abspath(f) not in known]
     if len(args.files) + len(args.creature) < 2:
         p.error("need at least two characters")
     if args.common:
@@ -1521,6 +1631,9 @@ def main() -> int:
         R.save_pool()
     stamp = f"{datetime.datetime.now():%Y-%m-%d_%H%M%S}"
     creature_dir = Path(args.logs) / stamp  # the fight's folder, next to its log
+    if args.resume:  # the same folder and log file
+        creature_dir = Path(args.resume)
+        args.logs, stamp = str(creature_dir.parent), creature_dir.name
     for cid in args.creature:
         R.creature_template(cid)  # unknown id: exits with the known ones
         chars += R.spawn_creature(cid, creature_dir, [c["name"] for c in chars])
@@ -1531,7 +1644,7 @@ def main() -> int:
     log_path = None
     if not args.no_log:
         log_path = Path(args.logs) / f"{stamp}.txt"
-    sides, lethal = {}, {}
+    sides, lethal = dict(saved["sides"]), dict(saved["lethal"])
     for raw, out_, check in ((args.side, sides, None), (args.lethality, lethal, AI.LETHALITY)):
         for item in raw:
             name, _, value = item.partition("=")
@@ -1540,7 +1653,7 @@ def main() -> int:
             if check and value not in check:
                 p.error(f"{item!r}: lethality must be one of {', '.join(check)}")
             out_[name] = value.strip()
-    FightApp(chars, args.env, args.seed, log_path, creature_dir, sides, lethal).run()
+    FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal).run()
     return 0
 
 

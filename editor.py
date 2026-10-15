@@ -35,6 +35,7 @@ from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
 from textual.content import Content
 from textual.screen import ModalScreen
 from textual.widgets import (
@@ -96,6 +97,7 @@ class Field:
     blank: bool = True  # enums: may be left empty (= field absent)
     section: str = ""
     default: object = None  # flag: the value when the field is absent
+    rolled: bool = True  # conds: entries apply after a roll, so a min_margin means something
 
 
 CONDS_HELP = (
@@ -150,7 +152,7 @@ SECTIONS = [
         Field("self_conditions", "conds", "self_conditions", "Conditions on the attacker: always for self actions, "
               "on a hit for opponent actions. " + CONDS_HELP, tuple(R.CONDITIONS)),
         Field("on_miss_self", "conds", "on_miss_self", "Conditions on the attacker when it misses (the price of a "
-              "wild swing). " + CONDS_HELP, tuple(R.CONDITIONS)),
+              "wild swing). " + CONDS_HELP, tuple(R.CONDITIONS), rolled=False),
         Field("remove_self_conditions", "multi", "remove from self", "Removed from the attacker on success "
               "(pinned also releases the pin).", tuple(R.CONDITIONS)),
         Field("self_damage", "int", "self_damage", "The attacker loses this much HP (never below 1)."),
@@ -183,6 +185,10 @@ SECTIONS = [
               "separated."),
         Field("requires.target_tags_any", "anygroups", "target_tags_any", "The defender needs at least one group "
               "of tags: 'undead+large, boss' = undead and large, or a boss."),
+        Field("requires.self_tags_not", "csv", "self_tags_not", "The attacker must carry none of these tags (a beast "
+              "that won't bite its own: wolf). Comma separated."),
+        Field("requires.target_tags_not", "csv", "target_tags_not", "The defender must carry none of these tags "
+              "(poison that does nothing to the undead: undead). Comma separated."),
         Field("requires.env_tag", "text", "env_tag", "A scene tag that must be present (standard: wall, blinding; "
               "anything else must be passed with --env)."),
         Field("requires.holding_tag", "enum", "holding_tag", "The attacker must hold an object with this tag.",
@@ -221,7 +227,7 @@ SECTIONS = [
         Field("submission.hold.damage", "dice", "hold: damage", "Damage the locked defender takes at the end of each "
               "of their turns (can down them)."),
         Field("submission.hold.conditions", "conds", "hold: conditions", "Conditions the locked defender gets at the "
-              "end of each of their turns. " + CONDS_HELP, tuple(R.CONDITIONS)),
+              "end of each of their turns. " + CONDS_HELP, tuple(R.CONDITIONS), rolled=False),
         Field("submission.pass_out.at", "int", "pass_out: at", "From this hit on (>= lock_at), each hit forces a "
               "check: d10 + check stat vs dc + (progress - at). A fail knocks them unconscious. Empty = no "
               "knockout."),
@@ -397,7 +403,7 @@ class Tick(Checkbox):
 
 
 class CondRow(Horizontal):
-    def __init__(self, entry, choices):
+    def __init__(self, entry, choices, rolled: bool = True):
         super().__init__(classes="condrow")
         cond = entry if isinstance(entry, str) else (entry or {}).get("cond")
         margin = "" if isinstance(entry, str) or entry is None else str(entry.get("min_margin", ""))
@@ -409,6 +415,12 @@ class CondRow(Horizontal):
         self.turns = Input(turns, placeholder="std turns", type="integer", compact=True, classes="small",
                            tooltip="turns: how long it lasts (empty = the condition's default)")
         self.gone = False
+        self.show_margin(rolled)
+
+    def show_margin(self, rolled: bool) -> None:
+        """The margin box only where a roll decides; one already filled in stays, so it can be cleared (lint
+        warns about it)."""
+        self.margin.display = rolled or bool(self.margin.value.strip())
 
     def compose(self) -> ComposeResult:
         yield self.sel
@@ -427,9 +439,15 @@ class CondRow(Horizontal):
 
 
 class CondList(Vertical):
-    def __init__(self, choices):
+    def __init__(self, choices, rolled: bool = True):
         super().__init__(classes="condlist")
         self.choices = choices
+        self.rolled = rolled  # see Field.rolled; self_conditions changes with the action (set_rolled)
+
+    def set_rolled(self, rolled: bool) -> None:
+        self.rolled = rolled
+        for r in self.rows():
+            r.show_margin(rolled)
 
     def compose(self) -> ComposeResult:
         yield Button("+ add condition", classes="add", compact=True)
@@ -443,7 +461,7 @@ class CondList(Vertical):
             r.remove()
         add = self.query_one(".add")
         for e in entries or []:
-            self.mount(CondRow(e, self.choices), before=add)
+            self.mount(CondRow(e, self.choices, self.rolled), before=add)
 
     def value(self):
         out = [e for e in (r.entry() for r in self.rows()) if e is not None]
@@ -452,7 +470,7 @@ class CondList(Vertical):
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         ev.stop()
         if ev.button.has_class("add"):
-            row = CondRow(None, self.choices)
+            row = CondRow(None, self.choices, self.rolled)
             self.mount(row, before=self.query_one(".add"))
             row.call_after_refresh(row.sel.focus)
             return
@@ -498,7 +516,7 @@ class FieldRow(Vertical):
                     for c in f.choices:
                         yield Tick(c, compact=True, name=c, tooltip=f.help)
             elif f.kind == "conds":
-                yield CondList(f.choices)
+                yield CondList(f.choices, f.rolled)
 
     # -- the value, in the action's terms (None = field absent)
     def read(self):
@@ -781,6 +799,8 @@ class EditorApp(App):
     Collapsible { height: auto; padding-bottom: 0; }
     Collapsible > Contents { padding: 0 0 0 1; }
     #json { height: 1fr; }
+    #json-status { height: 12; }
+    #status-label { margin-top: 1; color: $text-muted; }
     #jsonbar { height: 1; }
     """
     BINDINGS = [
@@ -797,6 +817,7 @@ class EditorApp(App):
         self.owners = load_owners(self.common_root, self.creatures_root, fighters)
         self.owner: Owner | None = None  # whose action or character the middle panel is editing
         self.new_owner: Owner | None = None  # where New puts an action: the file/creature/fighter last highlighted
+        self.new_category: str | None = None  # ... and its category, when a category node was highlighted
         self.action: dict | None = None
         self.rows: dict[str, FieldRow] = {}  # the action form
         self.char_rows: dict[str, dict[str, FieldRow]] = {"sheet": {}, "creature": {}}
@@ -849,6 +870,9 @@ class EditorApp(App):
                         yield TextArea(id="json", tab_behavior="indent")
                         with Horizontal(id="jsonbar"):
                             yield Button("Apply JSON", id="apply", compact=True, variant="primary")
+                        yield Label("current_status (the fight state, read-only: reset it from the form)",
+                                    id="status-label")
+                        yield TextArea(id="json-status", read_only=True)
                 yield Static("Hover or focus a field to see what it does.", id="help")
             with VerticalScroll(id="right"):
                 with Horizontal(classes="matchup"):
@@ -869,6 +893,16 @@ class EditorApp(App):
         opts += [(f"creature: {o.label}", f"creature:{i}") for i, o in enumerate(self.owners) if o.scope == "creature"]
         opts += [(f"fighter: {o.label}", f"sheet:{i}") for i, o in enumerate(self.owners) if o.scope == "sheet"]
         return opts
+
+    def rebuild_matchups(self) -> None:
+        """The attacker / defender lists name fighters and creatures: rebuild them after a rename, keeping the
+        selection."""
+        for wid, attacker in (("#attacker", True), ("#defender", False)):
+            sel = self.main.query_one(wid, Select)
+            keep = sel.value
+            with sel.prevent(Select.Changed):
+                sel.set_options(self.matchup_options(attacker))
+                sel.value = keep
 
     def on_mount(self) -> None:
         tree = self.main.query_one(Tree)
@@ -941,9 +975,11 @@ class EditorApp(App):
                 self.select_char(d["owner"])
         elif d.get("owner"):  # a category or a common file: only where New goes, the form stays as it is
             self.new_owner = d["owner"]
+            self.new_category = d.get("category") if d.get("category") in R.CATEGORIES else None
 
     def select(self, o: Owner, a: dict) -> None:
         self.owner, self.new_owner, self.action = o, o, a
+        self.new_category = a.get("category") if a.get("category") in R.CATEGORIES else None
         self.mode, self.char = "action", None
         self.main.query_one("#forms", ContentSwitcher).current = "form"
         self.show_matchup(True)
@@ -958,6 +994,7 @@ class EditorApp(App):
     def select_char(self, o: Owner) -> None:
         """Edit a fighter sheet or a creature template in the middle panel (its actions stay in the tree)."""
         self.owner, self.new_owner, self.action = o, o, None
+        self.new_category = None
         self.mode, self.char = o.scope, o.record()
         self.main.query_one("#forms", ContentSwitcher).current = f"form-{o.scope}"
         self.show_matchup(False)
@@ -980,6 +1017,12 @@ class EditorApp(App):
 
     def show_json(self) -> None:
         self.main.query_one("#json", TextArea).load_text(json.dumps(self.json_view(), indent=2, ensure_ascii=False))
+        sheet = self.mode == "sheet"
+        for wid in ("#status-label", "#json-status"):
+            self.main.query_one(wid).display = sheet
+        if sheet:
+            status = self.char.get("current_status")
+            self.main.query_one("#json-status", TextArea).load_text(json.dumps(status, indent=2, ensure_ascii=False))
 
     def refresh_visibility(self) -> None:
         a = self.action or {}
@@ -987,6 +1030,9 @@ class EditorApp(App):
             root = path.split(".")[0]
             if root in TOGGLE_DEFAULTS and "." in path:
                 row.display = root in a
+        # self_conditions of a self action land without a roll (unless it rolls against clinchers)
+        rolled = a.get("target", "opponent") != "self" or bool(a.get("vs_clinchers"))
+        self.rows["self_conditions"].query_one(CondList).set_rolled(rolled)
 
     # ------------------------------------------------------------------ editing
     def row_of(self, w) -> FieldRow | None:
@@ -1039,6 +1085,8 @@ class EditorApp(App):
         self.mark_dirty()
         if path in ("id", "category") and self.owner:
             self.fill_owner(self.owner, a)  # re-sort, or move it to its new category
+        if path in ("target", "vs_clinchers"):
+            self.refresh_visibility()
         self.show_json()
         self.changed(recompute=True)
 
@@ -1066,6 +1114,7 @@ class EditorApp(App):
             set_path(c, path, new)
         if path == "name":
             self.owner.label = str(new or "?")
+            self.rebuild_matchups()
         self.mark_dirty()
         self.show_json()
         self.changed(recompute=True)
@@ -1254,17 +1303,27 @@ class EditorApp(App):
         except RuntimeError:
             pass
 
+    def stats_box(self) -> Static | None:
+        """The right panel, or None while the app shuts down (a worker's result can arrive after the screen
+        is gone)."""
+        if not self.screen_stack:
+            return None
+        try:
+            return self.main.query_one("#stats", Static)
+        except NoMatches:
+            return None
+
     def show_rating_progress(self, gen, partial) -> None:
-        if gen != self.gen or not self.screen_stack:
+        if gen != self.gen or (box := self.stats_box()) is None:
             return
         done = ", ".join(f"level {k}: {v:.0%}" for k, v in sorted(partial["rungs"].items()))
-        self.main.query_one("#stats", Static).update(Text(f"Strength: fighting the ladder... {done}", "dim"))
+        box.update(Text(f"Strength: fighting the ladder... {done}", "dim"))
 
     def show_rating(self, gen, r) -> None:
-        if gen != self.gen or not self.screen_stack:
+        if gen != self.gen or (box := self.stats_box()) is None:
             return
         self.last_rating = r
-        self.main.query_one("#stats", Static).update(render_rating(r, self.char, self.owner.scope))
+        box.update(render_rating(r, self.char, self.owner.scope))
 
     def reset_current(self) -> None:
         if self.mode == "sheet":
@@ -1330,10 +1389,10 @@ class EditorApp(App):
             pass
 
     def show_stats(self, gen, a, rep, grid, peer_list) -> None:
-        if gen != self.gen or not self.screen_stack:
+        if gen != self.gen or (box := self.stats_box()) is None:
             return
         self.last_stats = {"report": rep, "grid": grid, "peers": peer_list}
-        self.main.query_one("#stats", Static).update(render_stats(a, rep, grid, peer_list))
+        box.update(render_stats(a, rep, grid, peer_list))
 
     # ------------------------------------------------------------------ actions
     def on_button_pressed(self, ev: Button.Pressed) -> None:
@@ -1370,6 +1429,8 @@ class EditorApp(App):
             return self.notify("Highlight a file, creature or fighter first", severity="warning")
         a = copy.deepcopy(NEW_ACTION)
         a["id"] = self.unique_id(o, a["id"])
+        if self.new_category:  # New from a category node (or next to an action): same category
+            a["category"] = self.new_category
         if o.scope == "creature" and R.creature_type(o.creature) == "beast":
             a.update(attack="AGI", damage_stat="STR", name="new move")
         self.insert(o, a)

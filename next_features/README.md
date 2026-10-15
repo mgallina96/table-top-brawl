@@ -10,14 +10,11 @@ When a feature is done, delete its file (or move what's still useful into `CLAUD
 
 | # | Feature | Size | Depends on |
 |---|---|---|---|
-| 1 | [Save per-fight settings](01_persist_fight_settings.md): sides, lethality, auto | small | none |
-| 2 | [AI plays a fighter on its own](02_ai_autoplay.md) (auto turns) | medium | 1 helps |
+| 2 | [AI plays a fighter on its own](02_ai_autoplay.md) (auto turns) | medium | none |
 | 4 | [AI personalities](04_ai_personalities.md) from the sheet's `style` | small–medium | none |
-| 5 | [Tag negation](05_tag_negation.md): `self_tags_not` / `target_tags_not` | small | none |
 | 6 | [Create and delete fighters/creatures in the editor](06_editor_create_delete.md) | medium | none |
 | 7 | [Better strength ratings](07_rating_improvements.md): packs, scene tags, a fairer ladder | medium–large | none |
 | 8 | [Balance review of the data](08_balance_review.md): fear, tier mismatches | design work | none |
-| 9 | [Small editor and test polish](09_polish.md) | small | none |
 | 11 | [Property-based fight tests](11_property_tests.md) (hypothesis) | medium | none |
 | 12 | [Linting and formatting](12_lint_and_format.md) (ruff) | small | none |
 | 13 | [Faster simulations](13_faster_simulations.md): parallel duels, if ratings get slow | small–medium | none |
@@ -41,6 +38,6 @@ When a feature is done, delete its file (or move what's still useful into `CLAUD
 - Tests never write to `fighters/*.json`, `common_*` or `objects.json`; use `tmp_path` copies and
   `make_char` (`tests/conftest.py`).
 - The narrator `summary` has no digits and no "turn" (the simulation test checks it).
-- Run `uv run pytest` (about 2–3 minutes). If you touch `ai.value()`, rerun
+- Run `uv run pytest -n auto` (about 35 s; plain `uv run pytest` takes about 3 minutes). If you touch `ai.value()`, rerun
   `uv run python rating.py fighters/*.json --creature wolf --level 5 -n 30` and check the frail sheets stay below the
   elite ones (see `tests/test_rating.py`).

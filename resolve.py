@@ -208,10 +208,13 @@ def tag_groups(entries) -> list[list[str]]:
 
 
 def tags_problem(req: dict, c: dict, who: str, prefix: str) -> str | None:
-    """Why `c` fails requires.<prefix>_tags (all of them) or <prefix>_tags_any (one entry of it), or None."""
+    """Why `c` fails requires.<prefix>_tags (all of them), <prefix>_tags_any (one entry of it) or
+    <prefix>_tags_not (none of them), or None."""
     have = tags(c)
     if missing := [t for t in req.get(f"{prefix}_tags", []) if t not in have]:
         return f"{who} is not tagged {', '.join(missing)}"
+    if barred := [t for t in req.get(f"{prefix}_tags_not", []) if t in have]:
+        return f"{who} is tagged {', '.join(barred)}"
     groups = tag_groups(req.get(f"{prefix}_tags_any", []))
     if groups and not any(all(t in have for t in g) for g in groups):
         return f"{who} needs a tag: " + " / ".join("+".join(g) for g in groups)

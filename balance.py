@@ -108,7 +108,7 @@ def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "hu
             warnings.append(f"{key}: min_margin has no effect there (nothing is rolled), the condition always applies")
     req = a.get("requires") if isinstance(a.get("requires"), dict) else {}
     if known_tags is not None and not errors:
-        asked = [t for who in ("self", "target") for t in req.get(f"{who}_tags", [])]
+        asked = [t for who in ("self", "target") for k in ("tags", "tags_not") for t in req.get(f"{who}_{k}", [])]
         asked += [t for who in ("self", "target") for g in R.tag_groups(req.get(f"{who}_tags_any", [])) for t in g]
         if unknown := sorted(set(asked) - set(known_tags)):
             warnings.append(f"no fighter or creature is tagged {', '.join(unknown)}")
@@ -225,7 +225,8 @@ def baseline(level: int = 5, name: str = "Baseline", kind: str = "humanoid") -> 
 
 
 def fighter(sheet: dict, name: str | None = None) -> dict:
-    """A clean copy of a sheet for simulations: fresh status, no prose, no own actions."""
+    """A clean copy of a sheet for simulations: fresh status, no prose, no own actions; its tags kept (actions
+    may ask for them)."""
     c = {
         "name": name or sheet["name"],
         "creature_type": R.creature_type(sheet),
@@ -236,6 +237,8 @@ def fighter(sheet: dict, name: str | None = None) -> dict:
         "current_status": copy.deepcopy(sheet["starting_status"]),
     }
     c["current_status"]["range"] = {}
+    if sheet.get("tags"):
+        c["tags"] = list(sheet["tags"])
     return c
 
 
@@ -286,6 +289,9 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         if new := [t for t in wanted if t not in R.tags(c)]:
             c["tags"] = sorted(R.tags(c) | set(new))
             notes.append(f"{'attacker' if who == 'self' else 'defender'} tagged {', '.join(new)}")
+        if barred := sorted(R.tags(c) & set(req.get(f"{who}_tags_not", []))):  # a real sheet given as the matchup
+            c["tags"] = sorted(R.tags(c) - set(barred))
+            notes.append(f"{'attacker' if who == 'self' else 'defender'} untagged {', '.join(barred)}")
     if target_type := req.get("target_type"):
         if R.creature_type(target) not in target_type:
             target["creature_type"] = target_type[0]

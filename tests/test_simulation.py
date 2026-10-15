@@ -120,7 +120,7 @@ def fight(
     seen: Counter | None = None,
 ) -> int:
     rng = random.Random(seed)
-    env = {"wall", "blinding"} if seed % 2 else set()
+    env = {"wall", "blinding", "open"} if seed % 2 else set()  # open: somewhere to flee to
     order = sorted(
         chars,
         key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()),

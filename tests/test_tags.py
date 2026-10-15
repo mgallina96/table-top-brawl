@@ -2,7 +2,8 @@
 
 A sheet or creature template may carry `tags` (snake_case words). requires.self_tags / target_tags need all of
 theirs on the actor / defender; self_tags_any / target_tags_any need one entry, where an entry is a tag or a
-list of tags that must all be there (AND inside, OR between).
+list of tags that must all be there (AND inside, OR between); self_tags_not / target_tags_not rule out any of
+theirs.
 """
 
 from __future__ import annotations
@@ -52,6 +53,15 @@ class TestRequires:
         assert why(a, b, {"self_tags_any": [["cop", "armored"]]}) is None
         assert why(a, b, {"self_tags_any": ["priest", "medic"]}) == "actor needs a tag: priest / medic"
 
+    def test_not_rules_out_any_of_them(self, duo):
+        a, b = duo
+        assert why(a, b, {"target_tags_not": ["boss", "child"]}) is None
+        assert why(a, b, {"target_tags_not": ["boss", "undead"]}) == "defender is tagged undead"
+        assert why(a, b, {"self_tags_not": ["armored", "cop"]}) == "actor is tagged armored, cop"
+        assert why(a, b, {"target_tags_any": ["undead", "boss"], "target_tags_not": ["small"]}) is None
+        assert why(a, b, {"target_tags_any": ["undead", "boss"], "target_tags_not": ["large"]}) == (
+            "defender is tagged large")
+
     def test_both_kinds_together(self, duo):
         a, b = duo
         req = {"self_tags": ["cop"], "target_tags_any": ["boss", "undead"]}
@@ -85,7 +95,7 @@ class TestValidation:
     @pytest.mark.parametrize(
         "req",
         [{"self_tags": "cop"}, {"target_tags": ["Cop"]}, {"target_tags_any": "boss"}, {"self_tags_any": [[]]},
-         {"self_tags_any": [["ok", "Not Ok"]]}],
+         {"self_tags_any": [["ok", "Not Ok"]]}, {"target_tags_not": "undead"}, {"self_tags_not": ["Not Ok"]}],
     )
     def test_malformed_requirements_are_rejected_on_load(self, req):
         assert "requires." in R.check_action_conditions({"requires": req})
@@ -110,6 +120,17 @@ class TestTools:
         rep = B.analyze(smite, n=50)
         assert rep["blocked"] is None
         assert "attacker tagged priest" in rep["notes"] and "defender tagged undead, large" in rep["notes"]
+
+    def test_balance_takes_excluded_tags_off(self, make_char):
+        """A real sheet as the matchup may carry a tag the action rules out: the scenario drops it."""
+        smite = action(id="smite", damage="1d8", damage_stat="STR", requires={"target_tags_not": ["armored"]})
+        rep = B.analyze(smite, defender=tagged(make_char, "D", "armored", "cop"), n=50)
+        assert rep["blocked"] is None and "defender untagged armored" in rep["notes"]
+
+    def test_lint_excluded_tags(self):
+        a = action(requires={"target_tags_not": ["undaed"]})
+        a.pop("source")
+        assert "no fighter or creature is tagged undaed" in B.lint(a, known_tags={"undead"})[1]
 
     def test_lint(self):
         a = action(requires={"target_tags": ["undaed"]})

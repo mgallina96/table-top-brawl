@@ -224,8 +224,10 @@ class Requires(Strict):
     target_type: Annotated[list[CreatureType], AfterValidator(_not_empty)] | None = None
     self_tags: Tags = []
     self_tags_any: TagGroups = []
+    self_tags_not: Tags = []
     target_tags: Tags = []
     target_tags_any: TagGroups = []
+    target_tags_not: Tags = []
 
 
 class Hold(Strict):
@@ -349,8 +351,10 @@ class LooseSubmission(Loose):
 class LooseRequires(Loose):
     self_tags: Tags = []
     self_tags_any: TagGroups = []
+    self_tags_not: Tags = []
     target_tags: Tags = []
     target_tags_any: TagGroups = []
+    target_tags_not: Tags = []
 
 
 def _loose(model):

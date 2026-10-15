@@ -19,6 +19,8 @@ while the user keeps playing the others. This is the "slowly introduce AI charac
    - Toggle with a key (e.g. `A`, shift+a) for the fighter whose turn it is, and in `SidesScreen` as a third
      column.
    - `--auto NAME` (repeatable) on the command line.
+   - Save it with the other per-fight settings: add `auto` (a sorted list) to `FightApp.settings()` and
+     `load_settings()`, so `--resume` brings it back.
    - Optional sheet default `"ai": true`, if wanted. Then also add it to `resolve.load` validation, the
      editor forms and the builder, like `side`.
 2. **Playing an auto turn.** At the end of `begin_turn()`, if the actor is in `auto`:
