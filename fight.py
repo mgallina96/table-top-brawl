@@ -9,7 +9,8 @@ outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit wi
 The log is also written to logs/<date>_<time>.txt (--logs DIR, --no-log); spawned creatures (--creature, or the
 roster) get their own sheets in logs/<date>_<time>/. That folder also keeps the fight's settings (fight.settings:
 who is in it, sides, lethality, scene tags, AI-played fighters), so `--resume logs/<date>_<time>` goes on with the
-same fight. Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps.
+same fight. Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps;
+--delay SECONDS sets the pause before an AI turn is played (+ faster, - slower).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import copy
 import datetime
 import glob
 import json
+import math
 import os
 import random
 import sys
@@ -56,7 +58,9 @@ import resolve as R
 SELF = "__self__"
 LOG_DIR = Path(__file__).resolve().parent / "logs"
 SUMMARY_STYLE = "bold #ff9e3d"  # the narrator's line: a color no other log line uses
-DELAY = 0.8  # seconds between an auto fighter's pick showing and it being played, so the log can be followed
+DELAY = 0.8  # default seconds between an auto fighter's pick showing and it being played, so the log can be followed
+DELAYS = (0, 0.2, 0.4, 0.8, 1.5, 3, 6)  # the ladder + and - step through
+MIN_DELAY = 0.01  # Textual timers divide by the interval, so a delay of 0 is scheduled with this
 AUTO_CAP = 200  # consecutive auto turns (no user turn in between) before auto-play pauses itself
 
 
@@ -127,8 +131,8 @@ SETTINGS = "fight.settings"  # in the fight's folder; not *.json, so nothing tak
 
 
 def load_settings(folder) -> dict:
-    """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env, auto}. A file from before
-    `auto` was saved loads with no auto fighters."""
+    """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env, auto, delay}. A file from
+    before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay."""
     path = Path(folder) / SETTINGS
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -138,7 +142,7 @@ def load_settings(folder) -> dict:
         raise SystemExit(f"{path}: invalid JSON ({e})")
     return {"sheets": list(data.get("sheets", [])), "sides": dict(data.get("sides", {})),
             "lethal": dict(data.get("lethal", {})), "env": str(data.get("env", "")),
-            "auto": list(data.get("auto", []))}
+            "auto": list(data.get("auto", [])), "delay": data.get("delay", DELAY)}
 
 
 def is_self(a: dict) -> bool:
@@ -555,6 +559,9 @@ class FightApp(App):
         Binding("A", "toggle_auto", "AI plays them"),
         Binding("p", "pause_auto", "Pause AI"),
         Binding("full_stop", "step_auto", "Step AI"),
+        Binding("plus", "faster", "AI faster"),
+        Binding("equals_sign", "faster", "AI faster", show=False),
+        Binding("minus", "slower", "AI slower"),
     ]
 
     def __init__(
@@ -567,6 +574,7 @@ class FightApp(App):
         sides: dict | None = None,
         lethal: dict | None = None,
         auto=None,
+        delay: float | None = None,
     ):
         super().__init__()
         self.chars = chars
@@ -574,6 +582,7 @@ class FightApp(App):
         self.sides: dict[str, str] = dict(sides or {})
         self.lethal: dict[str, str] = dict(lethal or {})
         self.auto: set[str] = set(auto or ())  # fighters the AI plays (by name): their turns play themselves
+        self.delay: float = DELAY if delay is None else delay  # seconds before an auto turn is played
         self.auto_paused = False
         self.auto_streak = 0  # auto turns played in a row with no user turn in between (pauses at AUTO_CAP)
         self.auto_acting = False  # the turn being played is an auto one (for the streak)
@@ -607,7 +616,8 @@ class FightApp(App):
         """This fight's settings: the sheets in it, sides and lethality overrides, scene tags, auto fighters."""
         env = ",".join(sorted(self.env)) if self.is_mounted else self.env_text
         return {"sheets": [os.path.abspath(c["_path"]) for c in self.chars], "sides": dict(self.sides),
-                "lethal": dict(self.lethal), "env": env, "auto": sorted(self.auto)}
+                "lethal": dict(self.lethal), "env": env, "auto": sorted(self.auto),
+                "delay": self.delay}
 
     def save_settings(self) -> None:
         """Write fight.settings in the fight's folder when something in it changed (atomic, like R.save)."""
@@ -757,9 +767,14 @@ class FightApp(App):
         ol.highlighted = min(keep, len(R.POOL) - 1) if R.POOL else None
         ol.display = bool(a and a.get("picks_up"))
         self._building = False
-        self.sub_title = "On the ground: " + (
-            ", ".join(o["name"] for o in R.POOL) or "nothing"
-        )
+        self.update_subtitle()
+
+    def update_subtitle(self) -> None:
+        """The ground objects, plus the auto-play delay while the AI plays anyone."""
+        text = "On the ground: " + (", ".join(o["name"] for o in R.POOL) or "nothing")
+        if self.auto:
+            text += f"  |  AI delay {self.delay:g} s"
+        self.sub_title = text
 
     def needs_compel_target(self, a: dict | None) -> bool:
         spec = R.compel_spec(a) if a else None
@@ -1342,7 +1357,7 @@ class FightApp(App):
 
     def start_auto(self) -> None:
         """At the start of a turn: if the actor is AI-played and auto-play runs, pick their move now and play it
-        after DELAY (the pick shows in the meantime)."""
+        after the delay (the pick shows in the meantime)."""
         if self.over or self.auto_paused or self.actor["name"] not in self.auto:
             return
         if self.auto_timer and self.auto_timer[1] == self.turn_no:
@@ -1352,7 +1367,7 @@ class FightApp(App):
         if self.auto_pick() is None:
             return
         turn = self.turn_no
-        self.auto_timer = (self.set_timer(DELAY, lambda: self.auto_fire(turn)), turn)
+        self.auto_timer = (self.set_timer(max(self.delay, MIN_DELAY), lambda: self.auto_fire(turn)), turn)
 
     def auto_fire(self, turn: int) -> None:
         """The delayed half of an auto turn; does nothing if things moved on in the meantime."""
@@ -1394,8 +1409,33 @@ class FightApp(App):
             self.log_line(f"The AI plays {name}" + (" (auto-play is paused: p)" if self.auto_paused else ""),
                           "magenta")
         self.save_settings()
+        self.update_subtitle()
         self.refresh_status()
         self.start_auto()
+
+    def step_delay(self, faster: bool) -> None:
+        """Move the auto-play delay one rung along DELAYS (the nearest rung in that direction from an off-ladder
+        value). Applies from the next auto turn scheduled."""
+        if faster:
+            options = [d for d in DELAYS if d < self.delay]
+            new = max(options) if options else None
+        else:
+            options = [d for d in DELAYS if d > self.delay]
+            new = min(options) if options else None
+        if new is None:
+            return self.notify(f"Auto-play is already as {'fast' if faster else 'slow'} as it goes "
+                               f"({self.delay:g} s)", severity="warning")
+        self.delay = new
+        self.log_line(f"Auto-play delay: {new:g} s", "magenta")
+        self.notify(f"AI delay {new:g} s")
+        self.update_subtitle()
+        self.save_settings()
+
+    def action_faster(self) -> None:
+        self.step_delay(True)
+
+    def action_slower(self) -> None:
+        self.step_delay(False)
 
     def action_pause_auto(self) -> None:
         if self.auto_paused:
@@ -1721,6 +1761,17 @@ class FightApp(App):
         self.do_action(dry=ev.button.id == "dry")
 
 
+def delay_arg(text: str) -> float:
+    """--delay: a finite number of seconds >= 0."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number")
+    if not math.isfinite(value) or value < 0:
+        raise argparse.ArgumentTypeError("must be a finite number >= 0")
+    return value
+
+
 def main() -> int:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -1747,6 +1798,9 @@ def main() -> int:
                    help="how far the AI takes an enemy for this fighter: unconscious, down (default) or dead")
     p.add_argument("--auto", action="append", default=[], metavar="NAME",
                    help="the AI plays this fighter (their turns play themselves; A toggles, p pauses); repeatable")
+    p.add_argument("--delay", type=delay_arg, metavar="SECONDS",
+                   help=f"seconds before an AI-played turn is played (default {DELAY:g}; 0 = as fast as the screen "
+                        "can go); + and - change it during the fight")
     p.add_argument(
         "--reset",
         action="store_true",
@@ -1762,13 +1816,13 @@ def main() -> int:
     p.add_argument("--resume", metavar="DIR",
                    help="go on with a fight: its folder (logs/<date>_<time>/). Its sheets, sides, lethality, scene "
                         "tags and AI-played fighters come back (fight.settings), the log goes on in the same file; "
-                        "--side, --lethality and --env given too win, --auto adds, and sheet files given too join")
+                        "--side, --lethality, --env and --delay given too win, --auto adds, and sheet files given too join")
     p.add_argument(
         "--pool",
         help="path to the dropped-objects file (default: objects.json next to resolve.py)",
     )
     args = p.parse_args()
-    saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": []}
+    saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": [], "delay": DELAY}
     if args.resume:
         saved = load_settings(args.resume)
         found = []
@@ -1827,7 +1881,8 @@ def main() -> int:
         if name not in names:
             p.error(f"--auto {name!r}: not the name of a fighter in this fight")
     auto = {n for n in saved["auto"] if n in names} | set(args.auto)  # a saved name no longer here is dropped
-    FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto).run()
+    FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto,
+            saved["delay"] if args.delay is None else args.delay).run()
     return 0
 
 
