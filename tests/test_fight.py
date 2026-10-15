@@ -1426,7 +1426,7 @@ class TestSettings:
                 await pilot.pause()
                 saved = F.load_settings(folder)
                 assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {},
-                                 "env": "wall", "auto": []}
+                                 "env": "wall", "auto": [], "delay": F.DELAY}
                 stamp = (folder / F.SETTINGS).stat().st_mtime_ns
                 app.action_act()  # a turn that changes none of it: not rewritten
                 await pilot.pause()
@@ -1751,3 +1751,184 @@ class TestAutoplay:
             assert any(line.startswith("Sides:") and "B on their own (down) [AI]" in line for line in app.logged)
 
         self.run(duo, t, creature_dir=folder)
+
+
+# =========================================================================== auto-play delay
+
+
+class TestAutoplayDelay:
+    @pytest.fixture(autouse=True)
+    def quiet(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
+        monkeypatch.setattr(R, "POOL", [])
+
+    def run(self, chars, test, *, auto=(), delay=None, creature_dir=None):
+        app = RecordingApp(chars, "", None, creature_dir=creature_dir, auto=auto, delay=delay)
+        app.rng = ThenRandom(1, 1, seed=1)
+        app.timers = []
+        real = app.set_timer
+
+        def spy(interval, callback, *a, **kw):
+            app.timers.append(interval)
+            return real(60, callback, *a, **kw)  # never fires during the test
+
+        app.set_timer = spy
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await pilot.pause()
+                await test(app, pilot)
+
+        asyncio.run(go())
+        return app
+
+    def test_default_is_the_constant(self, duo, monkeypatch):
+        assert F.FightApp(duo, "", None).delay == F.DELAY == 0.8
+        monkeypatch.setattr(F, "DELAY", 2)
+        assert F.FightApp(duo, "", None).delay == 2
+
+    def test_keys_step_the_ladder(self, duo):
+        async def t(app, pilot):
+            await pilot.press("plus")
+            assert app.delay == 0.4
+            await pilot.press("minus")
+            await pilot.press("minus")
+            assert app.delay == 1.5
+            assert [x for x in app.logged if x.startswith("Auto-play delay")] == [
+                "Auto-play delay: 0.4 s", "Auto-play delay: 0.8 s", "Auto-play delay: 1.5 s"]
+            await pilot.press("equals_sign")  # the same as plus
+            assert app.delay == 0.8
+
+        self.run(duo, t)
+
+    def test_ends_of_the_ladder(self, duo):
+        async def t(app, pilot):
+            app.delay = 0.2
+            await pilot.press("plus")
+            assert app.delay == 0 and "Auto-play delay: 0 s" in app.logged
+            n = len(app.logged)
+            await pilot.press("plus")
+            assert app.delay == 0 and len(app.logged) == n
+            assert "already as fast as it goes" in app.notes[-1][0]
+            app.delay = F.DELAYS[-1]
+            await pilot.press("minus")
+            assert app.delay == 6 and "already as slow as it goes" in app.notes[-1][0]
+
+        self.run(duo, t)
+
+    def test_off_the_ladder(self, duo):
+        async def t(app, pilot):
+            await pilot.press("plus")
+            assert app.delay == 0.8
+            app.delay = 1
+            await pilot.press("minus")
+            assert app.delay == 1.5
+
+        self.run(duo, t, delay=1)
+
+    def test_timer_uses_the_delay(self, duo):
+        async def t(app, pilot):
+            assert app.timers == [3]
+
+        self.run(duo, t, auto={"A"}, delay=3)
+
+    def test_zero_uses_min_delay(self, duo):
+        async def t(app, pilot):
+            assert app.timers == [F.MIN_DELAY] and app.delay == 0
+
+        self.run(duo, t, auto={"A"}, delay=0)
+
+    def test_scheduled_turn_keeps_its_delay(self, duo):
+        async def t(app, pilot):
+            assert app.timers == [3]
+            await pilot.press("plus")  # the pending timer is untouched
+            assert app.delay == 1.5 and app.timers == [3] and app.auto_timer is not None
+            await pilot.press("full_stop")  # A plays; B's turn is picked with the new delay
+            await pilot.pause()
+            assert app.timers[-1] == 1.5
+
+        self.run(duo, t, auto={"A", "B"}, delay=3)
+
+    def test_subtitle(self, duo):
+        async def t(app, pilot):
+            assert "AI delay" not in app.sub_title
+            await pilot.press("A")
+            assert "AI delay 0.8 s" in app.sub_title
+            await pilot.press("plus")
+            assert "AI delay 0.4 s" in app.sub_title
+            await pilot.press("A")
+            assert "AI delay" not in app.sub_title
+
+        self.run(duo, t)
+
+    def test_subtitle_with_auto_fighter(self, duo):
+        async def t(app, pilot):
+            assert "AI delay 1.5 s" in app.sub_title and "On the ground" in app.sub_title
+
+        self.run(duo, t, auto={"B"}, delay=1.5)
+
+    def test_change_is_saved(self, duo, tmp_path):
+        folder = tmp_path / "logs" / "fight"
+
+        async def t(app, pilot):
+            assert F.load_settings(folder)["delay"] == 0.8
+            await pilot.press("plus")
+            assert F.load_settings(folder)["delay"] == 0.4
+
+        self.run(duo, t, creature_dir=folder)
+
+
+class TestDelayOption:
+    @pytest.fixture
+    def ran(self, monkeypatch):
+        apps = []
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        return apps
+
+    def argv(self, monkeypatch, duo, *extra):
+        monkeypatch.setattr(sys, "argv", ["fight.py", duo[0]["_path"], duo[1]["_path"], *extra])
+
+    def test_option(self, monkeypatch, ran, duo):
+        self.argv(monkeypatch, duo, "--delay", "1.5")
+        assert F.main() == 0
+        assert ran[0].delay == 1.5
+        self.argv(monkeypatch, duo, "--delay", "0")
+        assert F.main() == 0
+        assert ran[1].delay == 0
+        self.argv(monkeypatch, duo)
+        assert F.main() == 0
+        assert ran[2].delay == F.DELAY
+
+    @pytest.mark.parametrize("bad", ["-1", "fast", "nan", "inf"])
+    def test_invalid(self, monkeypatch, ran, duo, capsys, bad):
+        self.argv(monkeypatch, duo, "--delay", bad)
+        with pytest.raises(SystemExit) as e:
+            F.main()
+        assert e.value.code == 2 and "--delay" in capsys.readouterr().err
+        assert ran == []
+
+    def resumable(self, duo, tmp_path, **settings) -> Path:
+        folder = tmp_path / "logs" / "2026-10-15_120000"
+        folder.mkdir(parents=True)
+        data = {"sheets": [c["_path"] for c in duo], **settings}
+        (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
+        return folder
+
+    def test_resume_restores_it(self, monkeypatch, ran, duo, tmp_path):
+        folder = self.resumable(duo, tmp_path, delay=0.2)
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert ran[0].delay == 0.2
+
+    def test_option_wins_over_saved(self, monkeypatch, ran, duo, tmp_path):
+        folder = self.resumable(duo, tmp_path, delay=0.2)
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--delay", "3"])
+        assert F.main() == 0
+        assert ran[0].delay == 3
+
+    def test_older_settings_default(self, monkeypatch, ran, duo, tmp_path):
+        folder = self.resumable(duo, tmp_path)
+        assert "delay" not in json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert ran[0].delay == 0.8

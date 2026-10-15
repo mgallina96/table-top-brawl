@@ -149,7 +149,10 @@ def test_source_round_trip(tmp_path):
 
 
 def test_edit_fields_and_save(data):
-    before = json.loads(common_file(data).read_text(encoding="utf-8"))
+    # the working tree's newlines depend on git autocrlf (LF on CI): force CRLF so the save has something to keep
+    raw = common_file(data).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    common_file(data).write_bytes(raw)
+    before =json.loads(common_file(data).read_text(encoding="utf-8"))
 
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
