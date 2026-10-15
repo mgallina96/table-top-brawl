@@ -61,10 +61,11 @@ def test_the_ai_only_plays_legal_moves(monkeypatch):
     """Everything the AI resolves passes why_not first, and the pool is left as it was."""
     real = R.resolve
 
-    def checked(actor, a, target, obj, rng, others=(), compel_target=None):
-        assert R.why_not(a, actor, target, set(), obj, others, compel_target) is None, a["id"]
+    def checked(actor, a, target, obj, rng, others=(), compel_target=None, **kw):
+        assert R.why_not(a, actor, target, set(), obj, others, compel_target, sides=kw.get("sides"),
+                         grid=kw.get("grid")) is None, a["id"]
         assert a["id"] != "help" and not a.get("flee") or R.compulsion(actor), a["id"]
-        return real(actor, a, target, obj, rng, others, compel_target)
+        return real(actor, a, target, obj, rng, others, compel_target, **kw)
 
     monkeypatch.setattr(R, "resolve", checked)
     R.POOL[:] = [{"name": "stone", "tags": ["light", "throwable"]}]

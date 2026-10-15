@@ -959,8 +959,9 @@ class TestGrapple:
 
     def test_close_in(self, make_char):
         a, b = make_char("A"), make_char("B")
+        R.set_range(a, b, "apart")  # on the arena, 3 cells apart: a dash covers it
         ev = R.resolve(a, common("close_in"), b, None, ScriptedRNG())
-        assert R.get_range(b, a) == "striking"
+        assert R.get_range(b, a) == "striking" and R.dist(a, b) == 1
         assert ev["beat"].endswith("they are within arm's reach.")
 
     def test_back_off_removes_cornered(self, pair):

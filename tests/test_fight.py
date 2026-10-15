@@ -297,7 +297,7 @@ class TestAct:
             assert on_disk(duo[0])["stamina"] == 9
             assert app.actor["name"] == "B" and app.turn == 1
             assert any(
-                line.startswith("[ACT] A tries: close the distance on B")
+                line.startswith("[ACT] A moves") and "A tries: close the distance on B" in line
                 for line in app.logged
             )
             assert "--- Turn 2: B's turn ---" in app.logged
@@ -347,9 +347,10 @@ class TestAct:
         assert [open(c["_path"], "rb").read() for c in duo] == before
 
     def test_blocked_action_notifies_and_stays(self, duo):
-        before = [open(c["_path"], "rb").read() for c in duo]
+        before = []
 
         async def t(app, pilot):
+            before.extend(open(c["_path"], "rb").read() for c in duo)  # as placed on the arena at the start
             await choose(app, pilot, "jab", "B")
             app.action_act()
             await pilot.pause()
@@ -1431,7 +1432,7 @@ class TestSettings:
                 await pilot.pause()
                 saved = F.load_settings(folder)
                 assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {},
-                                 "env": "wall", "auto": [], "delay": F.DELAY}
+                                 "env": "wall", "auto": [], "delay": F.DELAY, "map": None}
                 stamp = (folder / F.SETTINGS).stat().st_mtime_ns
                 app.action_act()  # a turn that changes none of it: not rewritten
                 await pilot.pause()

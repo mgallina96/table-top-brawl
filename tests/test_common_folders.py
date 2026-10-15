@@ -149,6 +149,9 @@ class TestObjectsAndCreatures:
 
 def test_cli_common_takes_a_folder(tmp_path, capsys, make_char):
     a, b = make_char("A"), make_char("B")
+    R.set_range(a, b, "apart")  # the CLI needs everyone placed
+    R.save(a)
+    R.save(b)
     root = tmp_path / "pool"
     put(root, "x/only.json", {"actions": [{"id": "only", "name": "only", "category": "recovery", "target": "self"}]})
     R.main(["--common", str(root), "options", a["_path"], b["_path"]])

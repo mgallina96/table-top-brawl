@@ -92,7 +92,7 @@ class TestWording:
         a, b = pair
         R.set_range(a, b, "apart")
         assert run(a, common("close_in"), b, ScriptedRNG()) == (
-            "A: close the distance facing B. They are within arm's reach."
+            "A closes in on B. A: close the distance facing B. They are within arm's reach."
         )
 
     def test_numbers_in_flags_are_reworded(self, pair):
