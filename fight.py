@@ -11,6 +11,9 @@ roster) get their own sheets in logs/<date>_<time>/. That folder also keeps the 
 who is in it, sides, lethality, scene tags, AI-played fighters), so `--resume logs/<date>_<time>` goes on with the
 same fight. Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps;
 --delay SECONDS sets the pause before an AI turn is played (+ faster, - slower).
+The map pane (m) shows the room: with it focused, arrows/hjkl move the cursor over the cells the actor can reach,
+Enter (or a click) sets where they move before acting, Esc stays; w picks where a slipping-away action ends.
+Unplaced fighters (and joiners) are put on the map on a placement screen (--place NAME=X,Y, --auto-place).
 """
 
 from __future__ import annotations
@@ -218,6 +221,305 @@ def obj_details(o: dict) -> str:
             + ", ".join(f"{k} {v:+d}" for k, v in o["range_mod"].items())
         )
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------- the map pane
+
+SIDE_COLORS = ("#4fc3f7", "#ef5350", "#81c784", "#ffb74d", "#ba68c8", "#4db6ac", "#f06292", "#dce775")
+NO_SIDE_COLOR = "#9e9e9e"  # fighters on their own
+SHADE_BG = "on #1d3a4f"  # a cell the cursor can go to (reachable, free, a way out)
+CURSOR_BG = "on #3d84b8"
+DEST_BG = "on #2e6b3a"  # the turn's destination
+AWAY_BG = "on #6b2e6b"  # where a slipping-away action ends
+NARROW = 100  # under this many columns the map starts hidden (m shows it)
+_LAYOUTS: dict = {}  # map path -> (rows, {glyph: name})
+
+
+def label_of(name: str, names) -> str:
+    """A fighter's 2-character label on the map: the first two letters of the name ("Ma"), or, when another
+    fighter's would be the same, the initial and their number among those (Wolf, Wolf 2 -> "W1", "W2")."""
+    def two(n):
+        return n[:2].ljust(2)
+
+    same = [n for n in names if two(n).lower() == two(name).lower()]
+    if len(same) <= 1 or name not in same:
+        return two(name)
+    i = same.index(name) + 1
+    return name[0] + (str(i) if i < 10 else chr(ord("a") + i - 10) if i < 36 else "+")
+
+
+def map_layout(grid: dict) -> tuple[list, dict]:
+    """The rows (glyphs) and the legend's names of a loaded map, read from its file (the engine keeps only what
+    each cell is)."""
+    path = grid["path"]
+    if path not in _LAYOUTS:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        _LAYOUTS[path] = (list(data["rows"]), {g: e["name"] for g, e in data["legend"].items()})
+    return _LAYOUTS[path]
+
+
+def side_color(c: dict, sides: dict | None, colors: dict) -> str:
+    """The color of c's side (colors: side -> color, given out in order of appearance), grey on their own."""
+    s = AI.side_of(c, sides)
+    if s is None:
+        return NO_SIDE_COLOR
+    if s not in colors:
+        colors[s] = SIDE_COLORS[len(colors) % len(SIDE_COLORS)]
+    return colors[s]
+
+
+def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(), shade=(), cursor=None,
+             dest=None, away=None, ghost=None) -> Text:
+    """The map, 2 characters per cell: floor `· `, other features their glyph doubled (`##`), fighters their
+    label (label_of()) in their side's color, the actor reversed, AI-played ones underlined, down and unconscious
+    ones dimmed. Backgrounds: `shade` cells, the `cursor`, `dest` and `away`; an empty destination shows `[]`, an
+    empty away cell `<>`, and `ghost` (the label of whoever is being placed) is drawn at the cursor."""
+    colors = {} if colors is None else colors
+    rows, _ = map_layout(grid)
+    names = [c["name"] for c in chars]
+    at = {R.position(c): c for c in chars if R.on_grid(c)}
+    out = Text(no_wrap=True, end="")
+    for y in range(grid["h"]):
+        if y:
+            out.append("\n")
+        for x in range(grid["w"]):
+            cell = (x, y)
+            bg = (CURSOR_BG if cell == cursor else DEST_BG if cell == dest else AWAY_BG if cell == away
+                  else SHADE_BG if cell in shade else "")
+            c = at.get(cell)
+            if c is not None:
+                col = side_color(c, sides, colors)
+                style = f"dim {col}" if not standing(c) else f"bold {col}"
+                if c is actor:
+                    style += " reverse"
+                if c["name"] in auto:
+                    style += " underline"
+                text = label_of(c["name"], names)
+            elif cell == cursor and ghost:
+                text, style = ghost, "bold italic"
+            elif cell == dest:
+                text, style = "[]", "bold"
+            elif cell == away:
+                text, style = "<>", "bold"
+            else:
+                g = rows[y][x]
+                feat = grid["cells"][cell]
+                if g == ".":
+                    text, style = "· ", "#5f6b73"
+                else:
+                    text, style = g * 2, "#8a8a8a" if feat["blocks"] else "#d7b46a"
+            out.append(text, style=f"{style} {bg}".strip())
+    return out
+
+
+def legend_text(grid: dict, chars, sides, colors: dict, width: int) -> Text:
+    """Under the map: the features it has (glyph and name) and the sides' colors, wrapped to `width`."""
+    rows, legend = map_layout(grid)
+    seen = {g for row in rows for g in row}
+    items = []
+    for g, name in legend.items():
+        if g != "." and g in seen:
+            blocks = any(grid["cells"][(x, y)]["blocks"] for y, row in enumerate(rows) for x, h in enumerate(row)
+                         if h == g)
+            items.append(Text.assemble((g * 2, "#8a8a8a" if blocks else "#d7b46a"), " " + name))
+    groups: dict = {}
+    for c in chars:
+        if not R.dead(c):
+            s = AI.side_of(c, sides)
+            groups.setdefault(s, side_color(c, sides, colors))
+    for s, col in groups.items():
+        label = "on their own" if s is None else s.removeprefix("pack:") + (" pack" if s.startswith("pack:") else "")
+        items.append(Text.assemble(("■ ", col), label))
+    out, line = Text(end=""), 0
+    for it in items:
+        n = len(it.plain)
+        if line and line + 2 + n > width:
+            out.append("\n")
+            line = 0
+        elif line:
+            out.append("  ")
+            line += 2
+        out.append_text(it)
+        line += n
+    return out
+
+
+class MapView(Static, can_focus=True):
+    """The map with a cursor. Its owner (the fight screen, the placement screen) draws it and sets `grid`,
+    `shade` (the cells the cursor may go to) and the callbacks: `redraw()`, `pick(cell)` (Enter or a click on a
+    shaded cell), `clear()` (Esc) and `blurred()`."""
+
+    BINDINGS = [
+        *(Binding(k, f"step({dx},{dy})", show=False)
+          for keys, dx, dy in ((("left", "h"), -1, 0), (("right", "l"), 1, 0), (("up", "k"), 0, -1),
+                               (("down", "j"), 0, 1))
+          for k in keys),
+        Binding("enter", "pick", "Go there"),
+        Binding("escape", "clear", "Stay"),
+    ]
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self.grid: dict | None = None
+        self.shade: set = set()
+        self.cursor: tuple | None = None
+        self.home: tuple | None = None  # where the cursor goes when the map gets the focus
+        self.redraw = lambda: None
+        self.pick = lambda cell: None
+        self.clear = lambda: None
+        self.blurred = lambda: None
+
+    def on_focus(self) -> None:
+        if self.cursor not in self.shade:
+            self.cursor = self.home if self.home in self.shade else next(iter(sorted(self.shade)), None)
+        self.redraw()
+
+    def on_blur(self) -> None:
+        self.cursor = None
+        self.blurred()
+        self.redraw()
+
+    def action_step(self, dx: int, dy: int) -> None:
+        """Move the cursor to the next shaded cell that way (along the row or column); none: it stays."""
+        if self.cursor is None or self.grid is None:
+            return
+        x, y = self.cursor
+        for i in range(1, max(self.grid["w"], self.grid["h"])):
+            n = (x + dx * i, y + dy * i)
+            if n not in self.grid["cells"]:
+                break
+            if n in self.shade:
+                self.cursor = n
+                break
+        self.redraw()
+
+    def action_pick(self) -> None:
+        if self.cursor in self.shade:
+            self.pick(self.cursor)
+
+    def action_clear(self) -> None:
+        self.clear()
+
+    def cell_at(self, ev) -> tuple | None:
+        """The map cell under a mouse event (from the content region, borders and padding left out)."""
+        off = ev.get_content_offset(self)
+        if off is None or self.grid is None:
+            return None
+        cell = (off.x // 2, off.y)
+        return cell if cell in self.grid["cells"] else None
+
+    def on_click(self, ev) -> None:
+        cell = self.cell_at(ev)
+        if cell is not None and cell in self.shade:
+            self.cursor = cell
+            self.pick(cell)
+
+
+class PlacementScreen(ModalScreen):
+    """Put fighters on the map one by one: the cursor moves over the free cells, Enter (or a click) places the
+    current one, `a` auto-places the rest, `u` undoes the last one, Esc auto-places the rest. `entry`: joiners,
+    the cursor starts by an exit. Dismissed with the names placed by hand."""
+
+    BINDINGS = [
+        Binding("a", "auto", "Auto-place the rest"),
+        Binding("u", "undo", "Undo"),
+        Binding("escape", "auto", "Auto-place the rest", show=False),
+    ]
+    CSS = """
+    PlacementScreen { align: center middle; }
+    #placebox { width: auto; height: auto; max-width: 90%; border: round $primary; background: $surface;
+                padding: 0 1; }
+    #placehead { width: auto; max-width: 70; }
+    #placemap { width: auto; height: auto; border: round $secondary; padding: 0 1; }
+    #placemap:focus { border: round $warning; }
+    """
+
+    def __init__(self, names: list[str], entry: bool = False):
+        super().__init__()
+        self.names = list(names)
+        self.entry = entry
+        self.done: list[tuple[str, dict]] = []  # (name, everyone's status before they were placed), for undo
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="placebox"):
+            yield Static(id="placehead")
+            yield MapView(id="placemap")
+            yield Static(id="placemsg")
+
+    @property
+    def current(self) -> dict | None:
+        left = [n for n in self.names if n not in {d[0] for d in self.done}]
+        return self.app.by_name(left[0]) if left else None
+
+    def on_mount(self) -> None:
+        view = self.query_one("#placemap", MapView)
+        view.grid = self.app.grid
+        view.redraw, view.pick, view.clear = self.redraw, self.place, self.action_auto
+        self.start()
+        view.focus()
+
+    def free(self, c: dict) -> set:
+        return {x for x in self.app.grid["cells"] if not R.place_problem(c, x, self.app.chars, self.app.grid)}
+
+    def start(self) -> None:
+        """Set up the map for the next fighter to place; everyone placed: done."""
+        c = self.current
+        if c is None:
+            return self.dismiss([d[0] for d in self.done])
+        view = self.query_one("#placemap", MapView)
+        view.shade = self.free(c)
+        view.cursor = view.home = (self.app.entry_cell(c, view.shade) if self.entry
+                                   else self.app.suggest_cell(c))
+        self.redraw()
+
+    def redraw(self) -> None:
+        if not self.is_mounted:
+            return
+        c, app = self.current, self.app
+        view = self.query_one("#placemap", MapView)
+        if c is None:
+            return
+        n = len(self.names)
+        i = len(self.done) + 1
+        self.query_one("#placehead", Static).update(Text(
+            f"Place {c['name']} ({app.side_label(c)}){f', {i} of {n}' if n > 1 else ''}: arrows/hjkl move, "
+            "Enter or a click places, a auto-places the rest, u undoes the last one, Esc = auto-place the rest"))
+        text = map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors, auto=app.auto,
+                        shade=view.shade, cursor=view.cursor, ghost=label_of(c["name"], [x["name"] for x in app.chars]))
+        text.append("\n")
+        text.append_text(legend_text(app.grid, app.chars, app.sides, app.side_colors, max(2 * app.grid["w"], 24)))
+        view.update(text)
+        view.border_title = app.grid["name"] + (f"  {R.fmt_cell(view.cursor)}" if view.cursor else "")
+
+    def place(self, cell) -> None:
+        c = self.current
+        if c is None:
+            return
+        snap = {x["name"]: copy.deepcopy(x["current_status"]) for x in self.app.chars}
+        try:
+            R.place(c, cell, self.app.chars, self.app.grid)
+        except ValueError as e:
+            self.query_one("#placemsg", Static).update(Text(str(e), style="red"))
+            return
+        self.done.append((c["name"], snap))
+        self.app.log_line(f"{c['name']} placed at {R.fmt_cell(cell)}")
+        self.query_one("#placemsg", Static).update("")
+        self.start()
+
+    def action_undo(self) -> None:
+        if not self.done:
+            self.query_one("#placemsg", Static).update(Text("nothing to undo", style="red"))
+            return
+        name, snap = self.done.pop()
+        for x in self.app.chars:  # back as they were, the ranges the placement changed included
+            if x["name"] in snap:
+                x["current_status"].clear()
+                x["current_status"].update(snap[x["name"]])
+        self.app.log_line(f"{name} taken off the map again")
+        self.start()
+
+    def action_auto(self) -> None:
+        self.dismiss([d[0] for d in self.done])  # the app auto-places whoever is left
 
 
 class SpawnScreen(ModalScreen):
@@ -529,7 +831,10 @@ class SidesScreen(ModalScreen):
 
 class FightApp(App):
     CSS = """
-    #status { height: auto; max-height: 10; }
+    #top { height: auto; }
+    #status { width: 1fr; height: auto; max-height: 10; }
+    #map { width: auto; height: auto; border: round $primary; padding: 0 1; }
+    #map:focus { border: round $warning; }
     #panes { height: 1fr; }
     #targets { width: 24; border: round $primary; }
     #actions { width: 1fr; border: round $primary; }
@@ -564,6 +869,8 @@ class FightApp(App):
         Binding("plus", "faster", "AI faster"),
         Binding("equals_sign", "faster", "AI faster", show=False),
         Binding("minus", "slower", "AI slower"),
+        Binding("m", "map", "Map"),
+        Binding("w", "where_away", "Slip away to"),
     ]
 
     def __init__(
@@ -578,6 +885,7 @@ class FightApp(App):
         auto=None,
         delay: float | None = None,
         map_path: str | None = None,
+        placement: bool = False,
     ):
         super().__init__()
         self.chars = chars
@@ -617,6 +925,14 @@ class FightApp(App):
         self.last_target: dict[str, str] = {}  # per-fighter target selected when they last acted (or SELF)
         self._building = False
         self.saved_settings: dict | None = None  # what fight.settings holds, so it is written only on a change
+        # the grid: unplaced fighters at the start and joiners go through PlacementScreen (else auto-placed)
+        self.placement = placement
+        self.placing = False  # a placement screen is up: auto turns wait
+        self.dest: tuple | None = None  # this turn's destination (None = stay; a movement action's engine pick)
+        self.away: tuple | None = None  # where a slipping-away action ends (None = the engine's pick)
+        self.away_mode = False  # the map cursor is picking `away` (w) instead of `dest`
+        self.side_colors: dict[str, str] = {}  # side -> map color, given out in order of appearance
+        self.map_shown: bool | None = None  # the user's m toggle (None: shown unless the terminal is narrow)
 
     # ------------------------------------------------------------------ settings
     def settings(self) -> dict:
@@ -646,7 +962,9 @@ class FightApp(App):
         yield Header()
         status = DataTable(id="status", cursor_type="none")
         status.can_focus = False
-        yield status
+        with Horizontal(id="top"):
+            yield status
+            yield MapView(id="map")
         with Horizontal(id="panes"):
             yield OptionList(id="targets")
             yield OptionList(id="actions")
@@ -690,14 +1008,50 @@ class FightApp(App):
         for key, name, die in rows:
             self.log_line(f"  {name}: d10={die} + {key[1]} = {key[0]}")
         self.log_line("Order: " + " > ".join(self.order))
-        placed = [self.place_fighter(self.by_name(n)) for n in self.order if R.position(self.by_name(n)) is None]
-        if placed:
+        view = self.query_one("#map", MapView)
+        view.grid = self.grid
+        view.redraw, view.pick, view.clear, view.blurred = self.refresh_map, self.map_pick, self.map_clear, \
+            self.map_blurred
+        self.fit_map()
+        unplaced = [n for n in self.order if R.position(self.by_name(n)) is None]
+        if unplaced and self.placement:
+            self.placing = True
+            self.push_screen(PlacementScreen(unplaced), lambda _: self.after_placement(unplaced))
+        else:
+            self.after_placement(unplaced)
+
+    def after_placement(self, unplaced: list[str]) -> None:
+        """The start, once the placement screen (if any) is closed: whoever is still unplaced is auto-placed, the
+        sheets are saved and the first turn begins."""
+        self.placing = False
+        auto = [self.place_fighter(self.by_name(n)) for n in unplaced if R.position(self.by_name(n)) is None]
+        if unplaced:
             R.sync_ranges(self.chars)
             for c in self.chars:
                 R.save(c)
             self.log_line(f"On {self.grid['name']}: " + ", ".join(
-                f"{n} at {R.fmt_cell(R.position(self.by_name(n)))}" for n in placed))
+                f"{n} at {R.fmt_cell(R.position(self.by_name(n)))}" + (" (auto)" if n in auto and self.placement
+                                                                        else "") for n in unplaced))
         self.begin_turn()
+
+    def suggest_cell(self, c: dict) -> tuple:
+        """Where auto-placement would put the unplaced `c` now (place_fighter() without keeping it)."""
+        self.place_fighter(c)
+        return tuple(R.st(c).pop("position"))
+
+    def entry_cell(self, c: dict, free) -> tuple | None:
+        """Where a joiner's placement cursor starts: the free cell nearest an `exit` feature (else the edge of the
+        map), out of everyone's reach when there's such a cell."""
+        exits = [x for x, cell in self.grid["cells"].items() if "exit" in cell["tags"]]
+        others = [R.position(o) for o in self.chars if o is not c and R.on_grid(o)]
+        w, h = self.grid["w"], self.grid["h"]
+
+        def key(x):
+            near = min((R.cell_dist(x, e) for e in exits), default=None)
+            edge = min(x[0], x[1], w - 1 - x[0], h - 1 - x[1])
+            return (any(R.cell_dist(x, o) < 2 for o in others), edge if near is None else near, x[1], x[0])
+
+        return min(free, key=key) if free else None
 
     def place_fighter(self, c: dict) -> str:
         """Put an unplaced fighter on the map. Someone their sheet says they are in reach of (a fight saved before
@@ -874,7 +1228,164 @@ class FightApp(App):
         ct = self.chosen_compel_target() if real else None
         if real and self.needs_compel_target(a) and ct is None:
             return "needs a compel target: pick who they must go after (c)"
-        return R.why_not(a, self.actor, t, self.env, obj, self.chars, ct, sides=self.sides, grid=self.grid)
+        return R.why_not(a, self.actor, t, self.env, obj, self.chars, ct, to=self.to_for(a), sides=self.sides,
+                         grid=self.grid)
+
+    # ------------------------------------------------------------------ the map: destination and away cell
+    def to_for(self, a: dict | None) -> tuple | None:
+        """The `to` for why_not()/resolve(): the destination, unless it is where the actor stands (stay; for a
+        movement action, the engine's default destination)."""
+        if self.dest is None or self.over or not self.order or self.dest == R.position(self.actor):
+            return None
+        return self.dest
+
+    def shade_cells(self) -> set:
+        """Where the map cursor may go: the away cells while picking one (w), a movement action's own reach (dash:
+        twice the speed; disengage: free of the starting zone of control), else the free move's reach."""
+        if self.over or not self.order or not R.on_grid(self.actor):
+            return set()
+        if self.away_mode:
+            return set(self.away_cells())
+        a = self.selected_action()
+        if a and a.get("move"):
+            return set(R.move_cells(a, self.actor, self.chars, self.grid, self.sides))
+        return set(R.reachable(self.actor, self.chars, self.grid, self.sides))
+
+    def away_cells(self) -> list:
+        """The cells the selected slipping-away action can end on, seen from the destination (on copies)."""
+        a, t = self.selected_action(), self.selected_target()
+        if self.over or not a or not R.slipping(a) or t is None or not R.on_grid(t) or not R.on_grid(self.actor):
+            return []
+        copies = R.fork(self.chars)
+        by = {c["name"]: c for c in copies}
+        me = by[self.actor["name"]]
+        if (to := self.to_for(a)) is not None:
+            R.move_to(me, to, copies)
+        return R.slip_cells(me, by[t["name"]], copies, self.grid, self.sides)
+
+    def fit_dest(self) -> bool:
+        """Drop a destination the selection can't reach any more (and an away cell that's no longer one).
+        True when the destination changed (the actions' legality with it)."""
+        changed = False
+        if self.dest is not None and self.dest not in self.shade_cells_for_dest():
+            self.dest, changed = None, True
+        if self.away is not None and self.away not in self.away_cells():
+            self.away = None
+        if self.away_mode and not self.away_cells():
+            self.away_mode = False
+        return changed
+
+    def shade_cells_for_dest(self) -> set:
+        mode, self.away_mode = self.away_mode, False
+        try:
+            return self.shade_cells()
+        finally:
+            self.away_mode = mode
+
+    def map_view(self) -> MapView | None:
+        return self.query_one("#map", MapView) if self.panes_up() else None
+
+    def refresh_map(self, scene: list | None = None, note: str = "") -> None:
+        """Draw the map pane: the fight, or `scene` (a dry run's copies) with `note` under it."""
+        view = self.map_view()
+        if view is None:
+            return
+        chars = self.chars if scene is None else scene
+        actor = None
+        if not self.over and self.order:
+            actor = next((c for c in chars if c["name"] == self.order[self.turn]), None)
+        view.shade = set() if scene is not None else self.shade_cells()
+        view.home = self.away if self.away_mode else self.dest or (R.position(actor) if actor else None)
+        if self.away_mode and view.home is None and view.shade:
+            view.home = self.away_cells()[0]
+        if self.focused is view and view.cursor not in view.shade:
+            view.cursor = view.home if view.home in view.shade else None
+        text = map_text(self.grid, chars, sides=self.sides, colors=self.side_colors, actor=actor, auto=self.auto,
+                        shade=view.shade, cursor=view.cursor if self.focused is view else None,
+                        dest=None if scene is not None else self.dest, away=None if scene is not None else self.away)
+        text.append("\n")
+        text.append_text(legend_text(self.grid, chars, self.sides, self.side_colors, max(2 * self.grid["w"], 24)))
+        view.update(text)
+        view.border_title = f"Map (m): {self.grid['name']}"
+        if note:
+            sub = note
+        elif self.focused is view and view.cursor is not None:
+            sub = ("slip away to " if self.away_mode else "go to ") + R.fmt_cell(view.cursor)
+        elif self.dest is not None:
+            sub = f"to {R.fmt_cell(self.dest)}"
+        else:
+            sub = ""
+        view.border_subtitle = sub
+
+    def map_pick(self, cell) -> None:
+        """Enter or a click on the map: the cell becomes the destination (or the away cell with w)."""
+        if self.over or not self.panes_up():
+            return
+        if self.away_mode:
+            self.away, self.away_mode = tuple(cell), False
+            self.refresh_map()
+            return self.update_detail()
+        self.dest = None if tuple(cell) == R.position(self.actor) else tuple(cell)
+        self.away = None
+        self.rebuild_actions()  # every action judged from there
+
+    def map_clear(self) -> None:
+        """Esc on the map: stay (or let the engine pick where to slip away to)."""
+        if self.over or not self.panes_up():
+            return
+        view = self.map_view()
+        if self.away_mode:
+            self.away_mode, self.away = False, None
+        else:
+            self.dest, self.away = None, None
+        view.cursor = R.position(self.actor)
+        self.rebuild_actions()
+
+    def map_blurred(self) -> None:
+        if self.away_mode:  # leaving the map ends picking the away cell
+            self.away_mode = False
+
+    def fit_map(self) -> None:
+        """Show the map pane, unless the terminal is narrow and the user hasn't asked for it (m)."""
+        view = self.map_view()
+        if view is not None:
+            view.display = self.map_shown if self.map_shown is not None else self.size.width >= NARROW
+
+    def on_resize(self, ev) -> None:
+        self.fit_map()
+
+    def action_map(self) -> None:
+        """m: show and focus the map; on the focused map, hide it."""
+        view = self.map_view()
+        if view is None:
+            return
+        if not view.display:
+            self.map_shown = view.display = True
+            view.focus()
+        elif self.focused is view:
+            self.map_shown = view.display = False
+            self.query_one("#actions", OptionList).focus()
+        else:
+            view.focus()
+
+    def action_where_away(self) -> None:
+        """w: pick on the map where the selected slipping-away action ends."""
+        if self.over or not self.panes_up():
+            return
+        a = self.selected_action()
+        if not a or not R.slipping(a):
+            return self.notify("w: only for an action that slips out of reach", severity="warning")
+        cells = self.away_cells()
+        if not cells:
+            return self.notify(f"{a['name']}: nowhere to slip away to from there", severity="warning")
+        view = self.map_view()
+        self.away_mode = True
+        self.map_shown = view.display = True
+        view.cursor = self.away if self.away in cells else cells[0]
+        if self.focused is view:
+            self.refresh_map()
+        else:
+            view.focus()
 
     # ------------------------------------------------------------------ turn flow
     def begin_turn(self) -> None:
@@ -910,6 +1421,7 @@ class FightApp(App):
                     return self.finish()
             self.turn = (self.turn + 1) % len(self.order)
         self.turn_no += 1
+        self.dest, self.away, self.away_mode = None, None, False  # every turn starts standing still
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         opp = self.opponents()
         names = [c["name"] for c in opp]
@@ -1049,6 +1561,7 @@ class FightApp(App):
                 b["holding"] or "-",
                 rng,
             )
+        self.refresh_map()
 
     # ------------------------------------------------------------------ lists
     def rebuild_targets(self) -> None:
@@ -1076,6 +1589,7 @@ class FightApp(App):
     def rebuild_actions(self) -> None:
         if not self.panes_up():
             return
+        self.fit_dest()
         ol = self.query_one("#actions", OptionList)
         self._building = True
         ol.clear_options()
@@ -1123,6 +1637,7 @@ class FightApp(App):
         self.update_detail()
         self.rebuild_pool()
         self.rebuild_compel()
+        self.refresh_map()
 
     def on_option_list_option_highlighted(
         self, ev: OptionList.OptionHighlighted
@@ -1137,9 +1652,12 @@ class FightApp(App):
         elif ev.option_list.id == "actions":
             self.action_id = ev.option.id
             self.last_action[self.actor["name"]] = ev.option.id
+            if self.fit_dest():  # the destination is out of this action's reach: back to standing still
+                return self.rebuild_actions()
             self.update_detail()
             self.rebuild_pool()
             self.rebuild_compel()
+            self.refresh_map()
         elif ev.option_list.id == "compel":
             self.compel_name = ev.option.id
 
@@ -1187,6 +1705,15 @@ class FightApp(App):
             "Usable now\n" if not reason else f"Blocked: {reason}\n",
             "green" if not reason else "red",
         )
+        to = self.to_for(a)
+        if a.get("move"):
+            out.append(f"Moves to {R.fmt_cell(to)}\n" if to else "Moves to the cell the engine picks (set one on the map, m)\n")
+        elif to:
+            out.append(f"From {R.fmt_cell(to)} (moving there first)\n")
+        if R.slipping(a) and self.away:
+            out.append(f"Slips away to {R.fmt_cell(self.away)}\n")
+        elif R.slipping(a) and R.on_grid(actor):
+            out.append("Slips away to the cell the engine picks (w picks one)\n")
         out.append("\n")
         if is_self(a):
             out.append("Target: self\n")
@@ -1402,6 +1929,7 @@ class FightApp(App):
         """Select a suggest() pick in the panes: target, action, the object to pick up, the compel target."""
         self.target_name = best["target"]["name"] if best["target"] is not None else SELF
         self.action_id = best["action"]["id"]
+        self.dest, self.away, self.away_mode = None, None, False  # the AI stays put (destinations: add-grid-ai)
         self.last_action[self.actor["name"]] = self.action_id
         if best["compel_target"] is not None:
             self.compel_name = best["compel_target"]["name"]
@@ -1468,6 +1996,9 @@ class FightApp(App):
             self.auto_timer = None
         if (not self.panes_up() or self.over or self.auto_paused or turn != self.turn_no
                 or self.actor["name"] not in self.auto):
+            return
+        if self.placing:  # someone is being placed: try again after the delay
+            self.auto_timer = (self.set_timer(max(self.delay, MIN_DELAY), lambda: self.auto_fire(turn)), turn)
             return
         self.play_auto(auto=True)
 
@@ -1699,10 +2230,6 @@ class FightApp(App):
         R.st(c).pop("position", None)  # a cell from an earlier fight means nothing here
         for o in self.chars:
             R.relate(c, o, "apart")  # arrives at a distance; use the range key to close in
-        self.chars.append(c)
-        self.place_fighter(c)
-        self.chars.remove(c)
-        R.sync_ranges([c, *self.chars])
         die, key = self.roll_initiative(c)
         pos = next(
             (i for i, n in enumerate(self.order) if self.init_keys[n] < key),
@@ -1712,14 +2239,29 @@ class FightApp(App):
         self.chars.append(c)
         if pos <= self.turn:  # keep the current actor on the move
             self.turn += 1
-        for x in self.chars:
-            R.save(x)
         self.log_line(
             f"+ {c['name']} joins the fight: d10={die} + {key[1]} = {key[0]}"
             f"{' (reset)' if reset else ''}",
             "bold magenta",
         )
         self.log_line("Order: " + " > ".join(self.order))
+        if self.placement and self.panes_up():  # the user puts them on the map (the cursor starts by an exit)
+            self.placing = True
+            self.push_screen(PlacementScreen([c["name"]], entry=True), lambda _: self.arrive(c))
+        else:
+            self.arrive(c)
+        return None
+
+    def arrive(self, c: dict) -> None:
+        """A joiner on the map: auto-placed unless the placement screen put them somewhere; sheets saved, and a
+        finished fight resumes."""
+        self.placing = False
+        if R.position(c) is None:
+            self.place_fighter(c)
+            self.log_line(f"{c['name']} arrives at {R.fmt_cell(R.position(c))}")
+        R.sync_ranges(self.chars)
+        for x in self.chars:
+            R.save(x)
         if self.over:  # reinforcements arrive after the end: the fight resumes with the next fighter in line
             self.over = False
             self.query_one("#act", Button).disabled = False
@@ -1728,7 +2270,6 @@ class FightApp(App):
             self.begin_turn()
         else:
             self.refresh_roster()
-        return None
 
     def action_cycle_range(self) -> None:
         t = self.selected_target()
@@ -1778,11 +2319,15 @@ class FightApp(App):
             actor = by[actor["name"]]
             target = by[target["name"]] if target else None
             compel_t = by[compel_t["name"]] if compel_t else None
-        ev = R.resolve(actor, a, target, obj, self.rng, scene, compel_t, sides=self.sides, grid=self.grid)
+        to, away = self.to_for(a), self.away if R.slipping(a) else None
+        ev = R.resolve(actor, a, target, obj, self.rng, scene, compel_t, to=to, away=away, sides=self.sides,
+                       grid=self.grid)
         if dry:
             R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
         self.log_line(f"[{tag}] {ev['beat']}", "yellow" if dry else "bold cyan")
+        if mv := ev.get("moved"):
+            self.log_line(f"   {actor['name']} moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
         for k in ev.get("contests", []):
             self.log_line(
                 f"   vs {k['vs']}: attack {k['attack_roll']} vs defense {k['defense_roll']} "
@@ -1797,7 +2342,7 @@ class FightApp(App):
         for f in ev["flags"]:
             self.log_line(f"   ! {f}", "red")
         if dry:
-            return
+            return self.refresh_map(scene, "dry run: where they would end up")
         key = (actor["name"], a["id"], fp)
         self.history[key] = self.history.get(key, 0) + 1
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
@@ -1926,8 +2471,12 @@ def main() -> int:
         "--pool",
         help="path to the dropped-objects file (default: objects.json next to resolve.py)",
     )
-    p.add_argument("--map", help="the map file (default: maps/arena.json); fighters without a cell are placed on it, "
-                                 "sides on opposite halves")
+    p.add_argument("--map", help="the map file (default: maps/arena.json; with --resume, the fight's own)")
+    p.add_argument("--place", action="append", default=[], metavar="NAME=X,Y",
+                   help="put a fighter on a cell before the fight starts; repeatable. Whoever is still unplaced is "
+                        "placed on the placement screen (a auto-places, sides on opposite halves)")
+    p.add_argument("--auto-place", action="store_true",
+                   help="no placement screen: unplaced fighters are auto-placed (joiners too)")
     args = p.parse_args()
     saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": [], "delay": DELAY, "map": None}
     if args.resume:
@@ -1988,9 +2537,25 @@ def main() -> int:
         if name not in names:
             p.error(f"--auto {name!r}: not the name of a fighter in this fight")
     auto = {n for n in saved["auto"] if n in names} | set(args.auto)  # a saved name no longer here is dropped
+    map_path = os.path.abspath(args.map) if args.map else saved["map"]
+    if map_path and not args.map and not os.path.exists(map_path):
+        print(f"--resume: the map {map_path} is gone, going on in the default arena", file=sys.stderr)
+        map_path = None
+    grid = R.load_map(map_path)
+    for item in args.place:
+        name, _, cell = item.partition("=")
+        if not _ or name not in names:
+            p.error(f"--place {item!r}: expected NAME=X,Y with the name of a fighter in this fight")
+        try:
+            R.place(next(c for c in chars if c["name"] == name), R.parse_cell(cell), chars, grid)
+        except (SystemExit, ValueError) as e:
+            p.error(f"--place {item!r}: {e}")
+    if args.place:
+        for c in chars:
+            R.save(c)
     FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto,
-            saved["delay"] if args.delay is None else args.delay,
-            map_path=os.path.abspath(args.map) if args.map else saved["map"]).run()
+             saved["delay"] if args.delay is None else args.delay, map_path=map_path,
+             placement=not args.auto_place).run()
     return 0
 
 
