@@ -45,6 +45,21 @@ import sys
 import tempfile
 from pathlib import Path
 
+import schema
+from vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
+    CATEGORIES,
+    COMPEL_FALLBACKS,
+    COMPEL_TARGETS,
+    COND_LISTS,
+    CONDITIONS,
+    CREATURE_TYPES,
+    LETHALITY,
+    RANGES,
+    STAT_MAX,
+    STAT_MIN,
+    STATS,
+)
+
 HERE = Path(__file__).resolve().parent
 COMMON_PATH = HERE / "common_actions"  # folders of JSON files (any names, any subfolders), or a single file
 COMMON_OBJECTS_PATH = HERE / "common_objects"
@@ -53,42 +68,7 @@ POOL_PATH = HERE / "objects.json"
 POOL: list[
     dict
 ] = []  # objects on the ground: {"name", "tags"}; shared by every character
-STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
-STAT_MIN, STAT_MAX = 0, 20  # the generator stays within 1-10; above 10 is custom on purpose
-RANGES = ("apart", "striking", "clinch")
-CREATURE_TYPES = ("humanoid", "beast")  # a sheet without creature_type is humanoid
 
-# name: (attack_mod, defense_mod, default duration in owner's turns; None = until removed)
-CONDITIONS = {
-    "dazed": (-2, -2, 2),
-    "winded": (-1, 0, 2),
-    "off_balance": (0, -2, 1),
-    "blinded": (-3, -2, 2),
-    "rattled": (-1, 0, 2),
-    "cornered": (0, -2, None),  # defense mod only vs AGI-based defense
-    "prone": (-1, -2, None),
-    "bleeding": (0, 0, 5),
-    "pinned": (0, -3, None),
-    "down": (0, -10, None),  # hp <= 0: can't act, anyone hits easily; counts as prone
-    "unconscious": (
-        0,
-        -10,
-        3,
-    ),  # choked out: like down but HP stays above 0; wears off by itself (the action sets the turns)
-    "wounded": (
-        0,
-        0,
-        None,
-    ),  # permanent scar of a knockdown; the penalty scales with s["knockdowns"]
-    "compelled": (
-        0,
-        0,
-        None,
-    ),  # must use a given kind of action (current_status["compelled"]); the action sets the turns
-    "guarding": (0, 0, None),
-    "bracing": (0, 0, None),
-    "bolstered": (2, 1, 2),  # egged on by the pack (e.g. a rat's swarm_bolstering)
-}
 # damage in one hit that wakes a character from the condition (an early wake-up leaves them dazed)
 WAKE_DAMAGE = {"unconscious": 4}
 STANCES = {
@@ -120,28 +100,7 @@ BEAT_COND = {
 
 def load(path: str) -> dict:
     data = json.loads(Path(path).read_text(encoding="utf-8"))
-    for key in ("name", "stats", "actions", "starting_status", "current_status"):
-        if key not in data:
-            raise SystemExit(f"{path}: missing '{key}'")
-    stats = data["stats"]
-    if not isinstance(stats, dict):
-        raise SystemExit(f"{path}: 'stats' must be an object")
-    for k in STATS:
-        v = stats.get(k)
-        if k not in stats:
-            raise SystemExit(f"{path}: stats missing {k}")
-        if type(v) is not int or not STAT_MIN <= v <= STAT_MAX:
-            raise SystemExit(
-                f"{path}: stat {k} must be an integer {STAT_MIN}-{STAT_MAX}, got {v!r}"
-            )
-    for a in data["actions"]:
-        if err := check_action_conditions(a):
-            raise SystemExit(f"{path}: action {a.get('id')!r}: {err}")
-    if creature_type(data) not in CREATURE_TYPES:
-        raise SystemExit(
-            f"{path}: creature_type must be one of {', '.join(CREATURE_TYPES)}, got {data['creature_type']!r}"
-        )
-    if err := tags_error(data.get("tags", [])) or side_error(data):
+    if err := schema.load_error(data):
         raise SystemExit(f"{path}: {err}")
     data["_path"] = path
     return data
@@ -229,22 +188,7 @@ def spawn_object(name: str, count: int = 1) -> list:
 
 # --------------------------------------------------------------------------- creatures
 
-CREATURE_KEYS = {
-    "id",
-    "name",
-    "creature_type",
-    "description",
-    "stats",
-    "actions",
-    "initiative",
-    "willing_to_yield",
-    "hp",
-    "stamina",
-    "notes",
-    "tags",
-    "side",
-    "lethality",
-}
+CREATURE_KEYS = schema.CREATURE_FIELDS
 _COMMON_CREATURES: list | None = None
 
 
@@ -252,31 +196,10 @@ def creature_type(c: dict) -> str:
     return c.get("creature_type", "humanoid")
 
 
-TAG = re.compile(r"[a-z0-9_]+")
-
 
 def tags(c: dict) -> set:
     """A character's tags (sheets and creature templates may list them: "undead", "armored", "wolf"...)."""
     return set(c.get("tags", []))
-
-
-def tags_error(value) -> str | None:
-    if not isinstance(value, list) or not all(isinstance(t, str) and TAG.fullmatch(t) for t in value):
-        return "tags must be a list of snake_case words"
-    return None
-
-
-LETHALITY = ("unconscious", "down", "dead")  # how far an AI-played fighter takes an enemy (ai.py)
-
-
-def side_error(c: dict) -> str | None:
-    """`side` (the team a fighter starts on, a free name) and `lethality` (one of LETHALITY) are optional; they
-    only matter to the AI (ai.py) and the fight screen, which can override them for one fight."""
-    if "side" in c and not (isinstance(c["side"], str) and c["side"].strip()):
-        return "side must be a non-empty name"
-    if "lethality" in c and c["lethality"] not in LETHALITY:
-        return f"lethality must be one of {', '.join(LETHALITY)}"
-    return None
 
 
 def tag_groups(entries) -> list[list[str]]:
@@ -296,34 +219,8 @@ def tags_problem(req: dict, c: dict, who: str, prefix: str) -> str | None:
 
 
 def check_creature(t: dict) -> str | None:
-    """Why a creature template (from common_creatures/) is malformed, or None."""
-    if set(t) - CREATURE_KEYS:
-        return f"unknown fields {sorted(set(t) - CREATURE_KEYS)}"
-    if not isinstance(t.get("id"), str) or not re.fullmatch(r"[a-z0-9_]+", t["id"]):
-        return "id must be snake_case"
-    if not isinstance(t.get("name"), str) or not t["name"].strip():
-        return "needs a name"
-    if creature_type(t) not in CREATURE_TYPES:
-        return f"creature_type must be one of {', '.join(CREATURE_TYPES)}"
-    stats = t.get("stats")
-    if not isinstance(stats, dict) or set(stats) != set(STATS):
-        return f"stats must have exactly {', '.join(STATS)}"
-    if any(type(v) is not int or not STAT_MIN <= v <= STAT_MAX for v in stats.values()):
-        return f"stats must be integers {STAT_MIN}-{STAT_MAX}"
-    ids = [a.get("id") for a in t.get("actions", [])]
-    if len(ids) != len(set(ids)) or not all(isinstance(i, str) for i in ids):
-        return "actions need unique ids"
-    for a in t.get("actions", []):
-        if err := check_action_conditions(a):
-            return f"action {a['id']!r}: {err}"
-    for key in ("hp", "stamina", "initiative"):
-        if key in t and (type(t[key]) is not int or t[key] < (0 if key == "initiative" else 1)):
-            return f"{key} must be a positive integer"
-    if err := tags_error(t.get("tags", [])) or side_error(t):
-        return err
-    if "willing_to_yield" in t and not isinstance(t["willing_to_yield"], bool):
-        return "willing_to_yield must be true or false"
-    return None
+    """Why a creature template (from common_creatures/) is malformed (schema.CreatureTemplate), or None."""
+    return schema.check_creature(t)
 
 
 def common_creatures() -> list:
@@ -453,7 +350,6 @@ def pool_object(name: str) -> dict | None:
 # Objects are {"name", "tags", and optionally "requires": {STAT: min, ...} (all must be met to pick it up),
 # "damage": "NdS" (swung; thrown is one die step lower), "damage_stat": "STR" or "STR|TEC" (the better one)}.
 DICE_LADDER = (4, 6, 8, 10, 12)
-OBJ_DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
 
 
 def obj_unmet(actor: dict, o: dict) -> list:
@@ -465,26 +361,8 @@ def obj_unmet(actor: dict, o: dict) -> list:
 
 
 def check_object(o: dict) -> str | None:
-    """Validation error for an object definition (None = ok)."""
-    if not isinstance(o, dict) or not o.get("name"):
-        return "object needs a name"
-    if not isinstance(o.get("tags", []), list):
-        return "tags must be a list"
-    for k, v in o.get("requires", {}).items():
-        if k not in STATS or not isinstance(v, int) or not 1 <= v <= 10:
-            return f"requires must map stats ({', '.join(STATS)}) to 1-10"
-    if o.get("damage") and not OBJ_DICE.match(str(o["damage"])):
-        return "damage must look like 1d8"
-    if o.get("damage_stat") and any(
-        p not in STATS for p in o["damage_stat"].split("|")
-    ):
-        return "damage_stat must be a stat or 'A|B'"
-    if "bleeds" in o and not isinstance(o["bleeds"], bool):
-        return "bleeds must be true or false"
-    for k, v in o.get("range_mod", {}).items():
-        if k not in RANGES or not isinstance(v, int) or not -10 <= v <= 3:
-            return f"range_mod must map {'/'.join(RANGES)} to a to-hit modifier -10..3"
-    return None
+    """Validation error for an object definition (schema.GameObject; None = ok)."""
+    return schema.check_object(o)
 
 
 def is_heavy(o: dict) -> bool:
@@ -710,8 +588,6 @@ def apply(c: dict, cond: str, flags: list, turns: int | None = None):
         s["stamina"] = max(0, s["stamina"] - 2)
 
 
-COND_ENTRY_KEYS = {"cond", "min_margin", "turns"}
-COND_LISTS = ("on_hit", "on_crit", "on_miss_self", "self_conditions")  # entries: name or {cond, min_margin, turns}
 
 
 def cond_entries(entries, margin=None) -> list[tuple[str, int | None]]:
@@ -748,46 +624,10 @@ def apply_all(c: dict, entries: list, flags: list) -> list[str]:
 
 
 def check_action_conditions(a: dict) -> str | None:
-    """Why the condition entries of action `a` are malformed (unknown condition, bad keys), or None. Also checks
-    `narration` (the summary's words for the move, in place of `description`) and the shape of the tag
-    requirements (requires.self_tags, self_tags_any, target_tags, target_tags_any)."""
-    if "narration" in a and not (isinstance(a["narration"], str) and a["narration"].strip()):
-        return "narration must be a non-empty string"
-    lists = [(k, a.get(k, [])) for k in COND_LISTS]
-    if isinstance(a.get("submission"), dict):
-        lists.append(("submission.hold.conditions", (a["submission"].get("hold") or {}).get("conditions", [])))
-    for key, entries in lists:
-        if not isinstance(entries, list):
-            return f"{key} must be a list"
-        for e in entries:
-            if isinstance(e, dict):
-                if set(e) - COND_ENTRY_KEYS or "cond" not in e:
-                    return f"{key}: entries are a condition name or {{cond, min_margin, turns}}"
-                if type(e.get("min_margin", 0)) is not int:
-                    return f"{key}: min_margin must be an integer"
-                if "turns" in e and (type(e["turns"]) is not int or e["turns"] < 1):
-                    return f"{key}: turns must be an integer >= 1"
-                name = e["cond"]
-            else:
-                name = e
-            if name not in CONDITIONS:
-                return f"{key}: unknown condition {name!r}"
-    for key in ("remove_self_conditions", "remove_target_conditions"):
-        for name in a.get(key, []):
-            if name not in CONDITIONS:
-                return f"{key}: unknown condition {name!r}"
-    req = a.get("requires", {})
-    if isinstance(req, dict):
-        for who in ("self", "target"):
-            if f"{who}_tags" in req and tags_error(req[f"{who}_tags"]):
-                return f"requires.{who}_tags must be a list of snake_case tags"
-            if f"{who}_tags_any" in req:
-                entries = req[f"{who}_tags_any"]
-                if not isinstance(entries, list) or any(
-                    tags_error([g] if isinstance(g, str) else g) or not g for g in entries
-                ):
-                    return f"requires.{who}_tags_any is a list of tags or [tag, tag] groups (snake_case)"
-    return None
+    """Why action `a` can't be loaded (schema.LooseAction: unknown condition or malformed condition entry,
+    `narration`, the shape of the tag requirements), or None. The full rules are schema.Action
+    (balance.engine_errors())."""
+    return schema.action_condition_error(a)
 
 
 def roll(spec: str, rng: random.Random) -> int:
@@ -942,7 +782,6 @@ def why_not_free(
 
 # --------------------------------------------------------------------------- compulsion
 
-COMPEL_TARGETS = ("free", "actor", "choose")
 # a character who wants to yield is compelled (by nobody) to get away: out of the clinch, out of reach, gone
 YIELD_COMPEL = {
     "actions": ["break_free", "back_off", "flee"],
@@ -950,7 +789,6 @@ YIELD_COMPEL = {
     "fallback": "free",
     "resist": {"stat": "NRV", "dc": 9},
 }
-COMPEL_FALLBACKS = ("free", "skip")
 PLACEHOLDER_OBJ = {"name": "object", "tags": []}
 
 

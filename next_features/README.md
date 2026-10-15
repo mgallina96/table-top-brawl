@@ -19,7 +19,6 @@ When a feature is done, delete its file (or move what's still useful into `CLAUD
 | 7 | [Better strength ratings](07_rating_improvements.md): packs, scene tags, a fairer ladder | medium–large | 3 |
 | 8 | [Balance review of the data](08_balance_review.md): fear, tier mismatches | design work | none |
 | 9 | [Small editor and test polish](09_polish.md) | small | none |
-| 10 | [One schema for the data](10_schema_validation.md) (pydantic) | medium | none |
 | 11 | [Property-based fight tests](11_property_tests.md) (hypothesis) | medium | none |
 | 12 | [Linting and formatting](12_lint_and_format.md) (ruff) | small | none |
 | 13 | [Faster simulations](13_faster_simulations.md): profile, then parallel duels | medium | none |
@@ -44,5 +43,5 @@ When a feature is done, delete its file (or move what's still useful into `CLAUD
   `make_char` (`tests/conftest.py`).
 - The narrator `summary` has no digits and no "turn" (the simulation test checks it).
 - Run `uv run pytest` (about 2–3 minutes). If you touch `ai.value()`, rerun
-  `python rating.py fighters/*.json --creature wolf --level 5 -n 30` and check the frail sheets stay below the
+  `uv run python rating.py fighters/*.json --creature wolf --level 5 -n 30` and check the frail sheets stay below the
   elite ones (see `tests/test_rating.py`).

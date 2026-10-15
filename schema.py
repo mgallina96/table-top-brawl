@@ -1,0 +1,686 @@
+"""The data schema: pydantic models for actions, objects, creature templates and fighter sheets.
+
+Validation only. The engine keeps working on plain dicts (resolve() mutates them, the editor keeps raw JSON with
+its formatting), so the models are used to check data and to list the fields, never as the engine's data.
+
+Two strictness levels for actions:
+- `Action`: everything the engine and the data tests require. `action_errors()` is what balance.engine_errors()
+  reports (the editor refuses to save with any of them).
+- `LooseAction`: what loading a sheet, a creature template or the common pool rejects (condition entries,
+  narration, tag requirements); the rest is ignored. `action_condition_error()` is resolve.check_action_conditions().
+
+The other records (`check_*` / `*_errors()` at the end):
+- `GameObject`: common objects, the ground pool, `--object` JSON and held objects (resolve.check_object()).
+- `CreatureTemplate`: an entry of common_creatures/ (resolve.check_creature()); its actions get the loose check.
+- `LoadSheet`: what resolve.load() rejects in a fighter sheet. `Sheet` adds what the editor and the data tests
+  require (balance.lint_sheet()): exact stats, the status shape (`Status`), a fresh starting status, unique
+  action ids. It doesn't look inside the actions: the editor lints each action on its own.
+
+Errors come out as the project's one-line messages ("cost must be an integer >= 0", "on_hit: unknown condition
+'x'"), not pydantic's: see `messages()`.
+
+The field sets (`ACTION_FIELDS`, `REQUIRES_FIELDS`, ...) are read from the models; the editor's form, balance.py
+and the tests use them, so a new field is added here once.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Annotated, Any, Literal
+
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, PlainValidator, ValidationError, model_validator
+from pydantic_core import PydanticCustomError
+
+from vocab import (
+    CATEGORIES,
+    COMPEL_FALLBACKS,
+    COMPEL_TARGETS,
+    CONDITIONS,
+    CREATURE_TYPES,
+    LETHALITY,
+    RANGES,
+    STAT_MAX,
+    STAT_MIN,
+    STATS,
+)
+
+SNAKE = re.compile(r"[a-z0-9_]+")
+DICE = re.compile(r"^\d*d\d+$")
+OBJ_DICE = re.compile(r"^\d*d(4|6|8|10|12)$")  # an object's own damage: the ladder thrown objects step down
+COND_ENTRY_KEYS = {"cond", "min_margin", "turns"}
+
+
+def fail(text: str, whole: bool = False):
+    """A validation error with the project's own wording: `text` follows the field name ("must be ..."), or is
+    the whole message when `whole`."""
+    raise PydanticCustomError("whole" if whole else "house", text)
+
+
+# --------------------------------------------------------------------------- value types
+
+
+def _at_least(n: int):
+    return AfterValidator(lambda v: v if v >= n else fail(f"must be an integer >= {n}"))
+
+
+def _not_empty(v):
+    return v or fail("must not be empty")
+
+
+def _snake(v: str) -> str:
+    if not SNAKE.fullmatch(v):
+        fail("must be snake_case (a-z, 0-9, _)")
+    return v
+
+
+def _text(v: str) -> str:
+    if not v.strip():
+        raise PydanticCustomError("missing", "missing")
+    return v
+
+
+def _narration(v: Any) -> str:
+    if not isinstance(v, str) or not v.strip():
+        fail("must be a non-empty string")
+    return v
+
+
+def _stat(v: Any) -> str:
+    if v not in STATS:
+        fail("must be a single stat")
+    return v
+
+
+def _stat_spec(v: Any) -> str:
+    if not isinstance(v, str) or not v or any(p not in STATS for p in v.split("|")):
+        fail("must be a stat or 'A|B'")
+    return v
+
+
+def _dice(v: Any) -> str:
+    if not isinstance(v, str) or not DICE.match(v.lower()) or int(v.lower().split("d")[1]) < 1:
+        fail("must look like 1d6")
+    return v
+
+
+def _cond(v: Any) -> str:
+    if v not in CONDITIONS:
+        fail(f"unknown condition {v!r}")
+    return v
+
+
+def _cond_entry(v: Any):
+    """A condition name, or {cond, min_margin, turns}."""
+    if isinstance(v, dict):
+        if set(v) - COND_ENTRY_KEYS or "cond" not in v:
+            fail("entries are a condition name or {cond, min_margin, turns}")
+        if type(v.get("min_margin", 0)) is not int:
+            fail("min_margin must be an integer")
+        if "turns" in v and (type(v["turns"]) is not int or v["turns"] < 1):
+            fail("turns must be an integer >= 1")
+        _cond(v["cond"])
+    else:
+        _cond(v)
+    return v
+
+
+def _cond_groups(v: Any):
+    """requires.target_has_any: conditions, or [cond, cond] groups that must all be there."""
+    if not isinstance(v, list):
+        fail("must be a list")
+    for g in v:
+        for c in [g] if isinstance(g, str) else g if isinstance(g, list) else [g]:
+            _cond(c)
+    return v
+
+
+def _tags(v: Any):
+    if not isinstance(v, list) or not all(isinstance(t, str) and SNAKE.fullmatch(t) for t in v):
+        fail("must be a list of snake_case words")
+    return v
+
+
+def _tag_groups(v: Any):
+    """`*_tags_any`: tags, or [tag, tag] groups that must all be there."""
+    if not isinstance(v, list) or any(not g or _bad_tags([g] if isinstance(g, str) else g) for g in v):
+        fail("must be a list of tags or [tag, tag] groups (snake_case)")
+    return v
+
+
+def _bad_tags(v) -> bool:
+    try:
+        _tags(v)
+    except PydanticCustomError:
+        return True
+    return False
+
+
+def _min_stat(v: Any):
+    if not isinstance(v, dict) or any(k not in STATS or type(n) is not int for k, n in v.items()):
+        fail("must map stats to integers")
+    return v
+
+
+def _listify(v: Any):
+    return [v] if isinstance(v, str) else v
+
+
+def _submission(v: Any):
+    """`true` is shorthand for {lock_at: 2}."""
+    if v is True:
+        return {}
+    if not isinstance(v, dict):
+        fail("must be true or an object")
+    return v
+
+
+Snake = Annotated[str, AfterValidator(_snake)]
+Text = Annotated[str, AfterValidator(_text)]
+Narration = Annotated[str, PlainValidator(_narration)]
+Stat = Annotated[str, PlainValidator(_stat)]
+StatSpec = Annotated[str, PlainValidator(_stat_spec)]
+Dice = Annotated[str, PlainValidator(_dice)]
+Cond = Annotated[str, PlainValidator(_cond)]
+CondEntry = Annotated[Any, PlainValidator(_cond_entry)]
+CondGroups = Annotated[list, PlainValidator(_cond_groups)]
+Tags = Annotated[list, PlainValidator(_tags)]
+TagGroups = Annotated[list, PlainValidator(_tag_groups)]
+MinStat = Annotated[dict, PlainValidator(_min_stat)]
+Range = Literal[RANGES]
+CreatureType = Literal[CREATURE_TYPES]
+Category = Literal[CATEGORIES]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class Loose(BaseModel):
+    """Only the declared fields are checked; anything else passes."""
+
+    model_config = ConfigDict(strict=True, extra="ignore")
+
+
+# --------------------------------------------------------------------------- actions
+
+
+class Requires(Strict):
+    min_stat: MinStat = {}
+    self_has: list[Cond] = []
+    self_not: list[Cond] = []
+    target_has: list[Cond] = []
+    target_has_any: CondGroups = []
+    target_not: list[Cond] = []
+    env_tag: str | None = None
+    holding_tag: str | None = None
+    not_holding: bool = False
+    not_clinched: bool = False
+    target_pinned_by_self: bool = False
+    target_holding: bool = False
+    target_pins_someone: bool = False
+    not_in_reach: bool = False
+    clinched: bool = False
+    self_type: Annotated[list[CreatureType], AfterValidator(_not_empty)] | None = None
+    target_type: Annotated[list[CreatureType], AfterValidator(_not_empty)] | None = None
+    self_tags: Tags = []
+    self_tags_any: TagGroups = []
+    target_tags: Tags = []
+    target_tags_any: TagGroups = []
+
+
+class Hold(Strict):
+    stamina: int = 0
+    damage: Dice | None = None
+    conditions: list[CondEntry] = []
+
+
+class PassOut(Strict):
+    at: int
+    turns: Annotated[int, _at_least(1)] = 3
+    check: Stat = "END"
+    dc: int = 10
+
+
+class Submission(Strict):
+    lock_at: Annotated[int, _at_least(1)] = 2
+    escape_penalty: int = 0
+    hold: Hold | None = None
+    pass_out: PassOut | None = None
+    yield_check: bool = False
+
+    @model_validator(mode="after")
+    def _pass_out_after_lock(self):
+        if self.pass_out and self.pass_out.at < self.lock_at:
+            fail("pass_out.at can't come before lock_at")
+        return self
+
+
+class Resist(Strict):
+    stat: StatSpec = "NRV"
+    dc: int = 8
+
+
+class Compel(Strict):
+    category: Annotated[list[Category], BeforeValidator(_listify)] = []
+    actions: list[str] = []
+    target: Literal[COMPEL_TARGETS] = "free"
+    turns: Annotated[int, _at_least(1)] = 1
+    min_margin: int = 0
+    fallback: Literal[COMPEL_FALLBACKS] = "free"
+    resist: Resist  # required: compel_spec() would default to NRV vs 8, but a compulsion must say how to shake it
+    broken_by_damage: Annotated[int, _at_least(1)] | None = None
+
+    @model_validator(mode="after")
+    def _what(self):
+        if not self.category and not self.actions:
+            fail("needs a category and/or action ids")
+        return self
+
+
+class Interrupt(Strict):
+    range: Range = "striking"
+    min_margin: int = 0
+
+
+class Action(Strict):
+    """An action as the engine reads it (common pool, creature template or sheet). `source` is added by the
+    engine when loading and is stripped before validating."""
+
+    id: Snake
+    name: Text
+    description: str | None = None
+    narration: Narration = None  # explicit null is an error
+    category: Category
+    target: Literal["self", "opponent"]
+    range: list[Range] = []
+    cost: Annotated[int, _at_least(0)] = 0
+    attack: StatSpec = None  # absent is fine, an explicit null isn't (the same for every `= None` below)
+    defense: StatSpec = None
+    to_hit: int = 0
+    auto: bool = False
+    damage: Dice | None = None
+    damage_stat: Stat | None = None
+    on_hit: list[CondEntry] = []
+    on_crit: list[CondEntry] = []
+    on_miss_self: list[CondEntry] = []
+    self_conditions: list[CondEntry] = []
+    remove_self_conditions: list[Cond] = []
+    set_range: Range | None = None
+    requires: Requires = Requires()
+    allow_prone: bool = False
+    allow_pinned: bool = False
+    picks_up: bool = False
+    held_damage: bool = False
+    held_after: Literal["break_if_breakable", "drop"] | None = None
+    submission: Annotated[Submission, BeforeValidator(_submission)] | None = None
+    stamina_gain: int = 0
+    heal: Dice | None = None
+    disarm: bool = False
+    self_damage: int = 0
+    remove_target_conditions: list[Cond] = []
+    interrupt: Interrupt = None
+    compel: Compel | None = None
+    flee: bool = False
+    vs_clinchers: bool = False
+
+    @model_validator(mode="after")
+    def _shape(self):
+        opp = self.target == "opponent"
+        if opp and not self.auto and not (self.attack and self.defense):
+            fail("a rolled opponent action needs attack and defense")
+        for key, what in (("submission", "true or an object"), ("compel", "an object"), ("interrupt", "an object")):
+            if getattr(self, key) is not None and not opp:
+                fail(f"{key} is {what} on an opponent action")
+        if self.vs_clinchers and not (not opp and self.attack and self.defense and self.requires.clinched):
+            fail("vs_clinchers is a self action with attack, defense and requires.clinched")
+        if self.flee and not (opp and self.range == ["apart"] and self.requires.not_in_reach):
+            fail("flee is an opponent action with range [apart] and requires.not_in_reach")
+        return self
+
+
+class LooseHold(Loose):
+    conditions: list[CondEntry] = []
+
+
+class LooseSubmission(Loose):
+    hold: LooseHold | None = None
+
+
+class LooseRequires(Loose):
+    self_tags: Tags = []
+    self_tags_any: TagGroups = []
+    target_tags: Tags = []
+    target_tags_any: TagGroups = []
+
+
+def _loose(model):
+    """Validate with `model` when the value is an object; anything else is the strict schema's business."""
+
+    def check(v):
+        return model.model_validate(v) if isinstance(v, dict) else v
+
+    return check
+
+
+class LooseAction(Loose):
+    """What loading rejects: condition entries, narration and the tag requirements (in this order)."""
+
+    narration: Narration = None
+    on_hit: list[CondEntry] = []
+    on_crit: list[CondEntry] = []
+    on_miss_self: list[CondEntry] = []
+    self_conditions: list[CondEntry] = []
+    submission: Annotated[Any, PlainValidator(_loose(LooseSubmission))] = None
+    remove_self_conditions: list[Cond] = []
+    remove_target_conditions: list[Cond] = []
+    requires: Annotated[Any, PlainValidator(_loose(LooseRequires))] = None
+
+
+# --------------------------------------------------------------------------- objects
+
+
+def _obj_requires(v: Any):
+    if not isinstance(v, dict) or any(k not in STATS or type(n) is not int or not 1 <= n <= 10 for k, n in v.items()):
+        fail(f"must map stats ({', '.join(STATS)}) to 1-10")
+    return v
+
+
+def _obj_dice(v: Any):
+    if not isinstance(v, str) or not OBJ_DICE.match(v):
+        fail("must look like 1d8 (d4, d6, d8, d10 or d12)")
+    return v
+
+
+def _range_mod(v: Any):
+    if not isinstance(v, dict) or any(k not in RANGES or type(n) is not int or not -10 <= n <= 3 for k, n in v.items()):
+        fail(f"must map {'/'.join(RANGES)} to a to-hit modifier -10..3")
+    return v
+
+
+class GameObject(Strict):
+    """An object: {name, tags} plus optional requires (stats needed to pick it up), damage, damage_stat, bleeds
+    and range_mod (to-hit by distance, for ranged objects)."""
+
+    name: Text
+    tags: list[str] = []
+    requires: Annotated[dict, PlainValidator(_obj_requires)] = {}
+    damage: Annotated[str, PlainValidator(_obj_dice)] | None = None
+    damage_stat: StatSpec | None = None
+    bleeds: bool = False
+    range_mod: Annotated[dict, PlainValidator(_range_mod)] = {}
+
+
+# --------------------------------------------------------------------------- creatures and sheets
+
+
+def _stats(exact: bool):
+    """The six stats, integers STAT_MIN-STAT_MAX. `exact` (creatures, the editor): no other keys."""
+
+    def check(v: Any):
+        if not isinstance(v, dict):
+            fail("stats must be an object", whole=True)
+        if exact and set(v) != set(STATS):
+            if extra := sorted(set(v) - set(STATS)):
+                fail(f"unknown stats {extra}", whole=True)
+            fail(f"stats must have exactly {', '.join(STATS)}", whole=True)
+        for k in STATS:
+            if k not in v:
+                fail(f"stats missing {k}", whole=True)
+            if type(v[k]) is not int or not STAT_MIN <= v[k] <= STAT_MAX:
+                fail(f"stat {k} must be an integer {STAT_MIN}-{STAT_MAX}, got {v[k]!r}", whole=True)
+        return v
+
+    return check
+
+
+def _own_actions(unique: bool, loose: bool = True):
+    """A character's own actions: a list of objects. `unique`: string ids, no two alike. `loose`: each passes
+    the load check (LooseAction), reported as "action 'id': ..."."""
+
+    def check(v: Any):
+        if not isinstance(v, list) or not all(isinstance(a, dict) for a in v):
+            fail("must be a list of objects")
+        ids = [a.get("id") for a in v]
+        if unique and not all(isinstance(i, str) for i in ids):
+            fail("actions need string ids", whole=True)
+        if unique and (dup := sorted({i for i in ids if ids.count(i) > 1})):
+            fail(f"duplicate action id {dup[0]!r}", whole=True)
+        for a in v if loose else ():
+            if err := action_condition_error(a):
+                fail(f"action {a.get('id')!r}: {err}", whole=True)
+        return v
+
+    return check
+
+
+def _side(v: Any):
+    if not isinstance(v, str) or not v.strip():
+        fail("must be a non-empty name")
+    return v
+
+
+Side = Annotated[str, PlainValidator(_side)]
+Lethality = Literal[LETHALITY]
+
+
+class CreatureTemplate(Strict):
+    """A generic creature (common_creatures/); spawn_creature() turns it into ordinary sheets."""
+
+    id: Snake
+    name: Text
+    creature_type: CreatureType = "humanoid"
+    description: str | None = None
+    stats: Annotated[dict, PlainValidator(_stats(exact=True))]
+    actions: Annotated[list, PlainValidator(_own_actions(unique=True))] = []
+    initiative: Annotated[int, _at_least(0)] = None
+    willing_to_yield: bool = True
+    hp: Annotated[int, _at_least(1)] = None
+    stamina: Annotated[int, _at_least(1)] = None
+    notes: str | None = None
+    tags: Tags = []
+    side: Side = None
+    lethality: Lethality = None
+
+
+def _conditions(v: Any):
+    if not isinstance(v, dict):
+        fail("must be an object")
+    if unknown := sorted(set(v) - set(CONDITIONS)):
+        fail(f"unknown conditions {unknown}")
+    return v
+
+
+class Status(BaseModel):
+    """starting_status / current_status. Keys the engine adds during a fight (knockdowns, submission_hold,
+    compelled, ...) are allowed; real sheets don't all have them."""
+
+    model_config = ConfigDict(strict=True, extra="allow")
+
+    hp: int
+    max_hp: int
+    stamina: int
+    max_stamina: int
+    conditions: Annotated[dict, PlainValidator(_conditions)]
+    range: dict[str, Range]
+    holding: GameObject | None
+    pinned_by: str | None
+    submission_progress: int
+    low_hp_checked: bool
+
+    @model_validator(mode="after")
+    def _bounds(self):
+        if not 0 <= self.stamina <= self.max_stamina:
+            fail("stamina must be between 0 and max_stamina")
+        if self.hp > self.max_hp:
+            fail("hp above max_hp")
+        return self
+
+
+class LoadSheet(BaseModel):
+    """What resolve.load() rejects. Prose keys (reasons, notes, tier, style, ...) are free."""
+
+    model_config = ConfigDict(strict=True, extra="allow")
+
+    name: str
+    stats: Annotated[dict, PlainValidator(_stats(exact=False))]
+    actions: Annotated[list, PlainValidator(_own_actions(unique=False))]
+    starting_status: Any
+    current_status: Any
+    creature_type: CreatureType = "humanoid"
+    tags: Tags = []
+    side: Side = None
+    lethality: Lethality = None
+
+
+class Sheet(LoadSheet):
+    """What the editor and the data tests require of a sheet (balance.lint_sheet()), the actions' content aside."""
+
+    name: Text
+    stats: Annotated[dict, PlainValidator(_stats(exact=True))]
+    actions: Annotated[list, PlainValidator(_own_actions(unique=True, loose=False))]
+    starting_status: Status
+    current_status: Status
+    initiative: int = None
+    willing_to_yield: bool = True
+
+    @model_validator(mode="after")
+    def _fresh_start(self):
+        s = self.starting_status
+        if s.hp != s.max_hp or s.conditions:
+            fail("starting_status must be fresh (full HP, no conditions)", whole=True)
+        return self
+
+
+ACTION_FIELDS = frozenset(Action.model_fields)
+REQUIRES_FIELDS = frozenset(Requires.model_fields)
+SUBMISSION_FIELDS = frozenset(Submission.model_fields)
+HOLD_FIELDS = frozenset(Hold.model_fields)
+PASS_OUT_FIELDS = frozenset(PassOut.model_fields)
+INTERRUPT_FIELDS = frozenset(Interrupt.model_fields)
+COMPEL_FIELDS = frozenset(Compel.model_fields)
+RESIST_FIELDS = frozenset(Resist.model_fields)
+CREATURE_FIELDS = frozenset(CreatureTemplate.model_fields)
+STATUS_FIELDS = frozenset(Status.model_fields)  # the keys every status has
+
+
+# --------------------------------------------------------------------------- messages
+
+GENERIC = {
+    "int_type": "must be an integer",
+    "bool_type": "must be true or false",
+    "string_type": "must be a string",
+    "list_type": "must be a list",
+    "dict_type": "must be an object",
+    "model_type": "must be an object",
+    "model_attributes_type": "must be an object",
+    "too_short": "must not be empty",
+}
+
+
+def where(loc: tuple) -> tuple[str, bool]:
+    """A pydantic location as the project writes it: `requires.min_stat`, or `on_hit` for an entry of that list
+    (the index is left out). The flag says whether the location pointed into a list."""
+    parts, in_list = [], False
+    for p in loc:
+        if isinstance(p, int):
+            in_list = True
+            continue
+        parts.append(str(p))
+    return ".".join(parts), in_list
+
+
+def message(e: dict) -> str:
+    """One pydantic error as a project message."""
+    kind, loc = e["type"], e["loc"]
+    name, in_list = where(loc)
+    if kind == "missing":
+        return f"missing '{name}'"
+    if kind == "whole":
+        return e["msg"]
+    if kind == "house":
+        text = e["msg"]
+    elif kind == "literal_error":
+        text = f"must be {e['ctx']['expected']}"
+    elif kind in ("greater_than_equal", "less_than_equal"):
+        text = f"must be an integer {'>=' if kind == 'greater_than_equal' else '<='} {next(iter(e['ctx'].values()))}"
+    else:
+        text = GENERIC.get(kind, e["msg"])
+    if not name:
+        return text
+    return f"{name}: {text}" if in_list or not text.startswith("must") else f"{name} {text}"
+
+
+def messages(err: ValidationError) -> list[str]:
+    """Every error, in the order pydantic reports them; unknown keys are grouped per object
+    ("unknown fields ['zap']", "unknown requires keys ['x']")."""
+    out, unknown = [], {}
+    for e in err.errors():
+        if e["type"] != "extra_forbidden":
+            out.append(message(e))
+            continue
+        parent, _ = where(e["loc"][:-1])
+        if parent not in unknown:
+            unknown[parent] = []
+            out.append(unknown[parent])  # filled in place by the next unknown keys of the same object
+        unknown[parent].append(str(e["loc"][-1]))
+    by_list = {id(keys): parent for parent, keys in unknown.items()}
+    return [
+        m if isinstance(m, str)
+        else f"unknown {by_list[id(m)]} keys {sorted(m)}" if by_list[id(m)] else f"unknown fields {sorted(m)}"
+        for m in out
+    ]
+
+
+def errors(model: type[BaseModel], data) -> list[str]:
+    try:
+        model.model_validate(data)
+    except ValidationError as err:
+        return messages(err)
+    return []
+
+
+def action_errors(a: dict) -> list[str]:
+    """Everything that makes the engine refuse or crash on action `a` (balance.engine_errors())."""
+    if not isinstance(a, dict):
+        return ["an action must be an object"]
+    return errors(Action, {k: v for k, v in a.items() if k != "source"})
+
+
+def action_condition_error(a: dict) -> str | None:
+    """The first thing loading rejects in action `a` (resolve.check_action_conditions()), or None."""
+    found = errors(LooseAction, a)
+    return found[0] if found else None
+
+
+def first(model: type[BaseModel], data) -> str | None:
+    found = errors(model, data)
+    return found[0] if found else None
+
+
+def check_object(o) -> str | None:
+    """Why object `o` is malformed (resolve.check_object()), or None."""
+    return first(GameObject, o) if isinstance(o, dict) else "object needs a name"
+
+
+def check_creature(t: dict) -> str | None:
+    """Why a creature template is malformed (resolve.check_creature()), or None."""
+    return first(CreatureTemplate, t)
+
+
+def load_error(data) -> str | None:
+    """Why resolve.load() refuses a sheet, or None."""
+    return first(LoadSheet, data) if isinstance(data, dict) else "a sheet must be a JSON object"
+
+
+def sheet_errors(c: dict) -> list[str]:
+    """What the editor refuses to save in a sheet (balance.lint_sheet()), the actions' content aside."""
+    return errors(Sheet, c)
+
+
+def stats_errors(stats) -> list[str]:
+    """The exact-stats check alone (the editor's header line)."""
+    try:
+        _stats(exact=True)(stats)
+    except PydanticCustomError as e:
+        return [e.message()]
+    return []

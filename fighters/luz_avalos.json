@@ -140,21 +140,20 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 18,
+    "hp": 32,
     "max_hp": 32,
-    "stamina": 6,
+    "stamina": 16,
     "max_stamina": 17,
-    "conditions": {},
+    "conditions": {
+      "guarding": null
+    },
     "holding": null,
     "range": {
-      "Cyclops": "apart",
-      "Irina Prikhodko": "apart"
+      "Irina Prikhodko": "striking"
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false,
-    "submission_hold": null,
-    "submission_by": null
+    "low_hp_checked": false
   },
   "tags": [
     "female",

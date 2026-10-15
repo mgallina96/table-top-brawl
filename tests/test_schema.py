@@ -1,0 +1,127 @@
+"""schema.py: the models behind every validator, and their messages (the project's wording, not pydantic's)."""
+
+from __future__ import annotations
+
+import copy
+
+import pytest
+from conftest import action, sheet
+
+import resolve as R
+import schema as S
+
+
+def test_shipped_records_validate():
+    for o in R.common_objects():
+        assert S.check_object(o) is None, o["name"]
+    for t in R.common_creatures():
+        assert S.check_creature(t) is None, t["id"]
+    for a in R.common_actions():
+        assert S.action_errors(a) == [], a["id"]
+
+
+def test_field_sets_come_from_the_models():
+    assert "compel" in S.ACTION_FIELDS and "source" not in S.ACTION_FIELDS
+    assert "target_tags_any" in S.REQUIRES_FIELDS
+    assert R.CREATURE_KEYS == S.CREATURE_FIELDS
+    assert {"hp", "conditions", "holding"} <= S.STATUS_FIELDS
+
+
+@pytest.mark.parametrize(
+    "patch, msg",
+    [
+        ({"zap": 1, "zip": 2}, "unknown fields ['zap', 'zip']"),
+        ({"requires": {"x": 1, "y": 2}}, "unknown requires keys ['x', 'y']"),
+        ({"submission": {"hold": {"turns": 1}}}, "unknown submission.hold keys ['turns']"),
+        ({"submission": False}, "submission must be true or an object"),
+        ({"submission": {"lock_at": 0}}, "submission.lock_at must be an integer >= 1"),
+        ({"compel": {"category": "brawl", "resist": {}}}, "compel.category: must be"),
+        ({"compel": {"resist": {}}}, "compel: needs a category and/or action ids"),
+        ({"interrupt": {"range": "far"}}, "interrupt.range must be"),
+        ({"target": "self", "interrupt": {}}, "interrupt is an object on an opponent action"),
+        ({"to_hit": True}, "to_hit must be an integer"),
+        ({"range": ["near"]}, "range: must be 'apart', 'striking' or 'clinch'"),
+        ({"requires": {"target_has_any": [["prone", "sleepy"]]}}, "unknown condition 'sleepy'"),
+        ({"category": "kung_fu"}, "category must be"),
+        ({"narration": None}, "narration must be a non-empty string"),
+    ],
+)
+def test_action_messages(patch, msg):
+    errors = S.action_errors(action(**patch))
+    assert any(msg in e for e in errors), errors
+
+
+def test_loose_check_ignores_what_only_the_editor_rejects():
+    assert S.action_condition_error(action(zap=1, cost=-3)) is None
+    assert S.action_condition_error({"requires": "anything"}) is None
+    assert S.action_condition_error(action(on_hit=["sleepy"])) == "on_hit: unknown condition 'sleepy'"
+
+
+@pytest.mark.parametrize(
+    "patch, msg",
+    [
+        ({"name": ""}, "missing 'name'"),
+        ({"damage": "1d7"}, "damage must look like 1d8"),
+        ({"requires": {"STR": 11}}, "requires must map stats"),
+        ({"range_mod": {"clinch": -11}}, "range_mod must map"),
+        ({"bleeds": "yes"}, "bleeds must be true or false"),
+        ({"weight": 3}, "unknown fields ['weight']"),
+    ],
+)
+def test_object_messages(patch, msg):
+    assert msg in S.check_object({"name": "pipe", "tags": ["heavy"], **patch})
+
+
+def lint(data: dict) -> list[str]:
+    return S.sheet_errors(data)
+
+
+def test_sheet_messages():
+    good = sheet("A", tags=["cop"], tier="fit", reasons={}, notes="prose keys are free")
+    assert lint(good) == []
+    assert lint(dict(good, stats={**good["stats"], "LCK": 3})) == ["unknown stats ['LCK']"]
+    assert lint(dict(good, name=" ")) == ["missing 'name'"]
+    assert lint(dict(good, actions=[action(), action()])) == ["duplicate action id 'test_hit'"]
+
+    def status_patch(key, **kw):
+        bad = copy.deepcopy(good)
+        bad[key].update(kw)
+        return lint(bad)
+
+    assert status_patch("current_status", stamina=11) == ["current_status: stamina must be between 0 and max_stamina"]
+    assert status_patch("current_status", conditions={"sleepy": 1}) == [
+        "current_status.conditions: unknown conditions ['sleepy']"
+    ]
+    assert status_patch("current_status", range={"B": "far"}) == ["current_status.range.B must be 'apart', 'striking' or 'clinch'"]
+    assert status_patch("current_status", holding={"name": "pipe", "damage": "2x"})[0].startswith(
+        "current_status.holding.damage must look like"
+    )
+    assert status_patch("starting_status", hp=10) == ["starting_status must be fresh (full HP, no conditions)"]
+    bad = copy.deepcopy(good)
+    del bad["current_status"]["low_hp_checked"]
+    assert lint(bad) == ["missing 'current_status.low_hp_checked'"]
+    # a fight adds keys to the status: still fine
+    assert status_patch("current_status", knockdowns=1, submission_hold=None) == []
+
+
+def test_load_tier_is_lenient_where_load_was():
+    data = sheet("A", stats={"LCK": 3}, actions=[action(cost=-1)])  # extra stat, an action the editor rejects
+    data["current_status"]["conditions"] = {"sleepy": 1}
+    assert S.load_error(data) is None
+    assert S.load_error({k: v for k, v in data.items() if k != "actions"}) == "missing 'actions'"
+
+
+@pytest.mark.parametrize("key", ["initiative", "hp", "stamina", "side", "lethality"])
+def test_explicit_null_is_not_absent_creature(key):
+    """An absent optional field takes its default; an explicit null would reach the engine (max_hp None)."""
+    assert key in S.check_creature({**R.creature_template("wolf"), key: None})
+
+
+@pytest.mark.parametrize("key", ["attack", "defense", "interrupt", "narration"])
+def test_explicit_null_is_not_absent_action(key):
+    assert any(key in e for e in S.action_errors(action(**{key: None})))
+
+
+@pytest.mark.parametrize("key", ["side", "lethality", "initiative"])
+def test_explicit_null_is_not_absent_sheet(key):
+    assert any(key in e for e in S.sheet_errors(sheet("A", **{key: None})))

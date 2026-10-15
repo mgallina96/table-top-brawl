@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Balance reference and lint for actions, on top of resolve.py (stdlib only).
+"""Balance reference and lint for actions, on top of resolve.py.
 
-    python balance.py [--attacker N|SHEET] [--defender N|SHEET] [--category CAT] [--sheet SHEET ...] [-n N]
+    uv run python balance.py [--attacker N|SHEET] [--defender N|SHEET] [--category CAT] [--sheet SHEET ...] [-n N]
 
 Prints every common action (plus the actions of the --sheet files) with its hit and crit chance, average damage
 per use and per stamina point, against one matchup (default: every stat 5 on both sides), sorted by damage
@@ -29,187 +29,36 @@ import sys
 from pathlib import Path
 
 import resolve as R
+import schema as S
 
 HERE = Path(__file__).resolve().parent
 BUILDER_PATH = HERE / ".claude" / "skills" / "brawl-character" / "scripts" / "build_character.py"
 SIMS = 2000  # Monte Carlo runs per analysis
 PEER_SIMS = 600
 
-# every action field resolve.py interprets, plus prose (same lists as tests/test_data.py)
-ACTION_FIELDS = {
-    "id", "name", "description", "narration", "category", "target", "range", "cost", "attack", "defense",
-    "to_hit", "auto", "damage", "damage_stat", "on_hit", "on_crit", "on_miss_self", "self_conditions",
-    "remove_self_conditions", "set_range", "requires", "allow_prone", "allow_pinned", "picks_up",
-    "held_damage", "held_after", "submission", "stamina_gain", "heal", "disarm", "self_damage",
-    "remove_target_conditions", "interrupt", "compel", "flee", "vs_clinchers",
-}
-REQUIRES_FIELDS = {
-    "min_stat", "self_has", "self_not", "target_has", "target_has_any", "target_not", "env_tag",
-    "holding_tag", "not_holding", "not_clinched", "target_pinned_by_self", "target_holding",
-    "target_pins_someone", "not_in_reach", "self_type", "target_type", "clinched",
-    "self_tags", "self_tags_any", "target_tags", "target_tags_any",
-}
-SUBMISSION_FIELDS = {"lock_at", "escape_penalty", "hold", "pass_out", "yield_check"}
-HOLD_FIELDS = {"stamina", "damage", "conditions"}
-PASS_OUT_FIELDS = {"at", "turns", "check", "dc"}
-INTERRUPT_FIELDS = {"range", "min_margin"}
-COMPEL_FIELDS = {"category", "actions", "target", "turns", "min_margin", "fallback", "resist", "broken_by_damage"}
-CATEGORIES = ("strike", "grapple", "movement", "defense", "dirty", "improvised", "recovery")
-DICE = re.compile(r"^\d*d\d+$")
+# the field sets of the action schema (schema.py), for the editor's form and the tests
+ACTION_FIELDS = S.ACTION_FIELDS
+REQUIRES_FIELDS = S.REQUIRES_FIELDS
+SUBMISSION_FIELDS = S.SUBMISSION_FIELDS
+HOLD_FIELDS = S.HOLD_FIELDS
+PASS_OUT_FIELDS = S.PASS_OUT_FIELDS
+INTERRUPT_FIELDS = S.INTERRUPT_FIELDS
+COMPEL_FIELDS = S.COMPEL_FIELDS
+CATEGORIES = R.CATEGORIES
 OP_FACTOR = 1.25  # damage per stamina this far above the best common peer gets flagged
 
 
 # --------------------------------------------------------------------------- lint
 
 
-def stat_ok(spec) -> bool:
-    return isinstance(spec, str) and bool(spec) and all(p in R.STATS for p in spec.split("|"))
-
-
 def dice_ok(spec) -> bool:
-    return isinstance(spec, str) and bool(DICE.match(spec.lower())) and int(spec.lower().split("d")[1]) >= 1
+    return isinstance(spec, str) and bool(S.DICE.match(spec.lower())) and int(spec.lower().split("d")[1]) >= 1
 
 
 def engine_errors(a: dict) -> list[str]:
-    """What would make the engine refuse or crash on this action (the rules tests/test_data.py enforces on the
-    shipped data). Anything here blocks a save."""
-    e = []
-    if not isinstance(a.get("id"), str) or not re.fullmatch(r"[a-z0-9_]+", a.get("id") or ""):
-        e.append("id must be snake_case (a-z, 0-9, _)")
-    for k in ("name", "category"):
-        if not isinstance(a.get(k), str) or not a[k].strip():
-            e.append(f"missing {k}")
-    if unknown := sorted(set(a) - ACTION_FIELDS - {"source"}):
-        e.append(f"unknown fields {unknown}")
-    if err := R.check_action_conditions(a):
-        e.append(err)
-    target = a.get("target")
-    if target not in ("self", "opponent"):
-        e.append("target must be self or opponent")
-        target = "opponent"  # the engine's default, for the checks below
-    req = a.get("requires", {})
-    if not isinstance(req, dict):
-        return e + ["requires must be an object"]
-    if unknown := sorted(set(req) - REQUIRES_FIELDS):
-        e.append(f"unknown requires keys {unknown}")
-    for r in a.get("range", []):
-        if r not in R.RANGES:
-            e.append(f"range: unknown {r!r}")
-    if a.get("set_range") and a["set_range"] not in R.RANGES:
-        e.append(f"set_range must be one of {', '.join(R.RANGES)}")
-    for k in ("attack", "defense"):
-        if k in a and not stat_ok(a[k]):
-            e.append(f"{k} must be a stat or 'A|B'")
-    if a.get("damage_stat") and a["damage_stat"] not in R.STATS:
-        e.append("damage_stat must be a single stat")
-    for k in ("damage", "heal"):
-        if a.get(k) and not dice_ok(a[k]):
-            e.append(f"{k} must look like 1d6")
-    if target == "opponent" and not a.get("auto") and not (a.get("attack") and a.get("defense")):
-        e.append("a rolled opponent action needs attack and defense")
-    if type(a.get("cost", 0)) is not int or a.get("cost", 0) < 0:
-        e.append("cost must be an integer >= 0")
-    for k in ("to_hit", "self_damage", "stamina_gain"):
-        if k in a and type(a[k]) is not int:
-            e.append(f"{k} must be an integer")
-    for k, v in req.get("min_stat", {}).items():
-        if k not in R.STATS or type(v) is not int:
-            e.append("requires.min_stat maps stats to integers")
-    for k in ("self_type", "target_type"):
-        types = req.get(k)
-        if types is not None and (not isinstance(types, list) or not types or set(types) - set(R.CREATURE_TYPES)):
-            e.append(f"requires.{k} is a non-empty list of {', '.join(R.CREATURE_TYPES)}")
-    for k in ("self_has", "self_not", "target_has", "target_not"):
-        for c in req.get(k, []):
-            if c not in R.CONDITIONS:
-                e.append(f"requires.{k}: unknown condition {c!r}")
-    for g in req.get("target_has_any", []):
-        for c in [g] if isinstance(g, str) else g:
-            if c not in R.CONDITIONS:
-                e.append(f"requires.target_has_any: unknown condition {c!r}")
-    if a.get("held_after") not in (None, "break_if_breakable", "drop"):
-        e.append("held_after must be break_if_breakable or drop")
-    e += submission_errors(a, target) + compel_errors(a, target)
-    if a.get("vs_clinchers") and not (target == "self" and a.get("attack") and a.get("defense") and req.get("clinched")):
-        e.append("vs_clinchers is a self action with attack, defense and requires.clinched")
-    if a.get("flee") and not (target == "opponent" and a.get("range") == ["apart"] and req.get("not_in_reach")):
-        e.append("flee is an opponent action with range [apart] and requires.not_in_reach")
-    if "interrupt" in a:
-        ir = a["interrupt"]
-        if target != "opponent" or not isinstance(ir, dict):
-            e.append("interrupt is an object on an opponent action")
-        else:
-            if unknown := sorted(set(ir) - INTERRUPT_FIELDS):
-                e.append(f"unknown interrupt keys {unknown}")
-            if ir.get("range", "striking") not in R.RANGES:
-                e.append("interrupt.range must be apart, striking or clinch")
-    return e
-
-
-def submission_errors(a: dict, target: str) -> list[str]:
-    sub = a.get("submission")
-    if sub is None or sub is True:
-        return []
-    if not isinstance(sub, dict) or target != "opponent":
-        return ["submission is true or an object, on an opponent action"]
-    e = []
-    if unknown := sorted(set(sub) - SUBMISSION_FIELDS):
-        e.append(f"unknown submission keys {unknown}")
-    if type(sub.get("lock_at", 2)) is not int or sub.get("lock_at", 2) < 1:
-        e.append("submission.lock_at must be an integer >= 1")
-    if type(sub.get("escape_penalty", 0)) is not int:
-        e.append("submission.escape_penalty must be an integer")
-    hold = sub.get("hold") or {}
-    if unknown := sorted(set(hold) - HOLD_FIELDS):
-        e.append(f"unknown submission.hold keys {unknown}")
-    if hold.get("damage") and not dice_ok(hold["damage"]):
-        e.append("submission.hold.damage must look like 1d4")
-    po = sub.get("pass_out")
-    if po is not None:
-        if not isinstance(po, dict) or type(po.get("at")) is not int:
-            return e + ["submission.pass_out needs an integer 'at'"]
-        if unknown := sorted(set(po) - PASS_OUT_FIELDS):
-            e.append(f"unknown submission.pass_out keys {unknown}")
-        if po["at"] < sub.get("lock_at", 2):
-            e.append("submission.pass_out.at can't come before lock_at")
-        if po.get("check", "END") not in R.STATS:
-            e.append("submission.pass_out.check must be a stat")
-        if type(po.get("turns", 3)) is not int or po.get("turns", 3) < 1:
-            e.append("submission.pass_out.turns must be an integer >= 1")
-    return e
-
-
-def compel_errors(a: dict, target: str) -> list[str]:
-    cp = a.get("compel")
-    if cp is None:
-        return []
-    if not isinstance(cp, dict) or target != "opponent":
-        return ["compel is an object on an opponent action"]
-    e = []
-    if unknown := sorted(set(cp) - COMPEL_FIELDS):
-        e.append(f"unknown compel keys {unknown}")
-    spec = R.compel_spec(a)
-    if not spec["category"] and not spec["actions"]:
-        e.append("compel needs a category and/or action ids")
-    if set(spec["category"]) - set(CATEGORIES):
-        e.append(f"compel.category must be among {', '.join(CATEGORIES)}")
-    if spec["target"] not in R.COMPEL_TARGETS:
-        e.append(f"compel.target must be {', '.join(R.COMPEL_TARGETS)}")
-    if spec["fallback"] not in R.COMPEL_FALLBACKS:
-        e.append(f"compel.fallback must be {' or '.join(R.COMPEL_FALLBACKS)}")
-    if type(spec["turns"]) is not int or spec["turns"] < 1:
-        e.append("compel.turns must be an integer >= 1")
-    if type(spec["min_margin"]) is not int:
-        e.append("compel.min_margin must be an integer")
-    res = cp.get("resist")
-    if not isinstance(res, dict) or set(res) - {"stat", "dc"}:
-        e.append("compel needs a resist check {stat, dc}")
-    elif not stat_ok(res.get("stat", "NRV")) or type(res.get("dc", 8)) is not int:
-        e.append("compel.resist is {stat, dc}")
-    bd = spec["broken_by_damage"]
-    if bd is not None and (type(bd) is not int or bd < 1):
-        e.append("compel.broken_by_damage must be an integer >= 1")
-    return e
+    """What would make the engine refuse or crash on this action: schema.Action, the rules tests/test_data.py
+    enforces on the shipped data. Anything here blocks a save."""
+    return S.action_errors(a)
 
 
 _BUILDER = None
@@ -281,8 +130,6 @@ def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "hu
     return errors, warnings
 
 
-STATUS_KEYS = {"hp", "max_hp", "stamina", "max_stamina", "conditions", "range", "holding", "pinned_by",
-               "submission_progress", "low_hp_checked"}
 TIERS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}  # the builder's stat budgets
 STYLES = ("brawler", "grappler", "dodger", "trickster", "tank")
 MAX_OWN_ACTIONS = 5
@@ -297,65 +144,18 @@ def derived(stats: dict) -> dict:
 
 
 def stats_errors(stats) -> list[str]:
-    if not isinstance(stats, dict):
-        return ["stats must be an object"]
-    e = []
-    for k in R.STATS:
-        v = stats.get(k)
-        if type(v) is not int or not R.STAT_MIN <= v <= R.STAT_MAX:
-            e.append(f"stat {k} must be an integer {R.STAT_MIN}-{R.STAT_MAX}")
-    if extra := sorted(set(stats) - set(R.STATS)):
-        e.append(f"unknown stats {extra}")
-    return e
-
-
-def own_action_errors(c: dict) -> list[str]:
-    ids = [a.get("id") for a in c.get("actions", [])]
-    dup = sorted({i for i in ids if ids.count(i) > 1 and isinstance(i, str)})
-    return [f"duplicate action id {d!r}" for d in dup]
+    return S.stats_errors(stats)
 
 
 def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
-    """(errors, warnings) for a fighter sheet. Errors: what R.load and tests/test_data.py reject. Warnings: the
-    character builder's guidelines (tier budget, stats 1-10, reasons, initiative, HP from END, own actions) and
-    a name another sheet already uses (a fight refuses two fighters with the same name)."""
-    e, w = [], []
-    if not isinstance(c.get("name"), str) or not c["name"].strip():
-        e.append("needs a name")
-    e += stats_errors(c.get("stats"))
-    if R.creature_type(c) not in R.CREATURE_TYPES:
-        e.append(f"creature_type must be one of {', '.join(R.CREATURE_TYPES)}")
-    if not isinstance(c.get("actions"), list):
-        e.append("actions must be a list")
-    e += own_action_errors(c)
-    if "initiative" in c and type(c["initiative"]) is not int:
-        e.append("initiative must be an integer")
-    if "willing_to_yield" in c and not isinstance(c["willing_to_yield"], bool):
-        e.append("willing_to_yield must be true or false")
-    if err := R.tags_error(c.get("tags", [])):
-        e.append(err)
-    if err := R.side_error(c):
-        e.append(err)
-    for key in ("starting_status", "current_status"):
-        s = c.get(key)
-        if not isinstance(s, dict) or STATUS_KEYS - set(s):
-            e.append(f"{key} must have {', '.join(sorted(STATUS_KEYS))}")
-            continue
-        if not 0 <= s["stamina"] <= s["max_stamina"]:
-            e.append(f"{key}: stamina must be between 0 and max_stamina")
-        if s["hp"] > s["max_hp"]:
-            e.append(f"{key}: hp above max_hp")
-        if set(s["conditions"]) - set(R.CONDITIONS):
-            e.append(f"{key}: unknown conditions {sorted(set(s['conditions']) - set(R.CONDITIONS))}")
-        if s.get("holding") is not None and (err := R.check_object(s["holding"])):
-            e.append(f"{key}.holding: {err}")
-    start = c.get("starting_status")
-    if isinstance(start, dict) and not e:
-        if start["hp"] != start["max_hp"] or start["conditions"]:
-            e.append("starting_status must be fresh (full HP, no conditions)")
+    """(errors, warnings) for a fighter sheet. Errors: schema.Sheet (what R.load and tests/test_data.py reject,
+    the actions' content aside: the editor lints each action). Warnings: the character builder's guidelines
+    (tier budget, stats 1-10, reasons, initiative, HP from END, own actions) and a name another sheet already
+    uses (a fight refuses two fighters with the same name)."""
+    e, w = S.sheet_errors(c), []
     if e:
         return e, w
-    stats = c["stats"]
+    stats, start = c["stats"], c["starting_status"]
     if c.get("name") in other_names:
         w.append(f"another sheet is also called {c['name']!r}: they can't be in the same fight")
     if c.get("tier") not in TIERS:
@@ -388,13 +188,13 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
 
 
 def lint_creature(t: dict, other_ids=()) -> tuple[list[str], list[str]]:
-    """(errors, warnings) for a creature template: R.check_creature (what loading the folder rejects), a
-    duplicate id, and missing prose."""
+    """(errors, warnings) for a creature template: R.check_creature (schema.CreatureTemplate, what loading the
+    folder rejects; the actions' content aside), an id another creature has, and missing prose."""
     e, w = [], []
-    probe = {k: v for k, v in t.items() if k != "actions"}
-    if err := R.check_creature(dict(probe, actions=[])):
+    actions = t.get("actions", [])  # only their ids: the editor lints each action on its own
+    ids = [{"id": a.get("id")} if isinstance(a, dict) else a for a in actions] if isinstance(actions, list) else actions
+    if err := R.check_creature(dict(t, actions=ids)):
         e.append(err)
-    e += own_action_errors(t)
     if t.get("id") in other_ids:
         e.append(f"another creature already has the id {t['id']!r}")
     if not e:

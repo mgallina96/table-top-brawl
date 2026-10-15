@@ -15,7 +15,7 @@ every legal move.
 
 ## Approach
 
-1. **Profile before adding anything**: `python -m cProfile -s cumtime rating.py fighters/x.json -n 30` and the
+1. **Profile before adding anything**: `uv run python -m cProfile -s cumtime rating.py fighters/x.json -n 30` and the
    same for `balance.py`. Note the top functions here.
 2. Cheap wins first, depending on the profile: avoid repeated `deepcopy` (copy only `current_status`), cache
    `all_actions()` per character within a duel, memoize `why_not()` parts that don't change within a turn.

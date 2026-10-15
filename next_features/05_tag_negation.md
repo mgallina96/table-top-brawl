@@ -9,18 +9,17 @@ Tags can be required (all of them, or any group), but not excluded: "poison does
 
 - `resolve.tags_problem(req, c, who, prefix)` checks `<prefix>_tags` (all) and `<prefix>_tags_any`
   (OR of AND groups); `why_not_free` calls it for `self` and `target`.
-- Shape validation for tag requirements is in `check_action_conditions()`, which runs at load.
-- Requires keys are listed in several places that must stay equal:
-  - `tests/test_data.py` `KNOWN_REQUIRES`,
-  - `balance.REQUIRES_FIELDS` (`tests/test_balance.py` checks they are equal),
+- Requires keys and their shapes are declared once in `schema.Requires` (tag shapes also in
+  `schema.LooseRequires`, the load-time check); `REQUIRES_FIELDS` comes from it. Other lists that must follow:
   - the builder's `REQ_KEYS` (`.claude/skills/brawl-character/scripts/build_character.py`),
   - the editor's action form (`editor.SECTIONS`, Requirements); `test_form_covers_every_field` checks it.
 
 ## Approach
 
 1. **Engine:** in `tags_problem`, `<prefix>_tags_not` (a list) fails if the character has any of them:
-   "defender is tagged undead". Validate its shape in `check_action_conditions`.
-2. **Key lists:** add `self_tags_not` and `target_tags_not` to every list above, and to the builder's tag check.
+   "defender is tagged undead".
+2. **Schema:** add `self_tags_not` / `target_tags_not` (type `Tags`) to `schema.Requires` and `LooseRequires`; then
+   the builder's `REQ_KEYS` and tag check.
 3. **Editor:** two `csv` fields after `target_tags_any`.
 4. **Balance scenario** (`balance.scenario`): make sure the scenario doesn't give the excluded tags. It only adds
    tags, so this is fine as long as it never adds an excluded one.

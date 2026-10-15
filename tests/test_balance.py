@@ -10,15 +10,6 @@ import json
 from pathlib import Path
 
 import pytest
-from test_data import (
-    KNOWN_COMPEL,
-    KNOWN_FIELDS,
-    KNOWN_HOLD,
-    KNOWN_INTERRUPT,
-    KNOWN_PASS_OUT,
-    KNOWN_REQUIRES,
-    KNOWN_SUBMISSION,
-)
 
 import balance as B
 import resolve as R
@@ -32,16 +23,6 @@ def shipped_actions():
     for p in sorted(glob.glob(str(ROOT / "fighters" / "*.json"))):
         out += [(Path(p).stem, a) for a in json.loads(Path(p).read_text(encoding="utf-8"))["actions"]]
     return out
-
-
-def test_field_lists_match_test_data():
-    assert B.ACTION_FIELDS == KNOWN_FIELDS
-    assert B.REQUIRES_FIELDS == KNOWN_REQUIRES
-    assert B.SUBMISSION_FIELDS == KNOWN_SUBMISSION
-    assert B.HOLD_FIELDS == KNOWN_HOLD
-    assert B.PASS_OUT_FIELDS == KNOWN_PASS_OUT
-    assert B.INTERRUPT_FIELDS == KNOWN_INTERRUPT
-    assert B.COMPEL_FIELDS == KNOWN_COMPEL
 
 
 def test_shipped_actions_have_no_engine_errors():
@@ -69,7 +50,7 @@ def test_shipped_data_lints_clean_in_its_scope():
     "patch, msg",
     [
         ({"id": "Bad Id"}, "snake_case"),
-        ({"name": ""}, "missing name"),
+        ({"name": ""}, "missing 'name'"),
         ({"zap": 1}, "unknown fields"),
         ({"attack": "STR|LCK"}, "attack must be"),
         ({"damage": "2x6"}, "damage must"),
@@ -107,7 +88,7 @@ def test_lint_matches_the_data_tests():
     assert "damage_stat must be a single stat" in errs(dict(cross, damage_stat="STR|TEC"))
     choke = dict(cross, submission={"pass_out": {"at": 2, "check": "END|NRV"}})
     assert "pass_out.check" in errs(choke)
-    assert "target must be" in errs({k: v for k, v in cross.items() if k != "target"})
+    assert "missing 'target'" in errs({k: v for k, v in cross.items() if k != "target"})
     assert "open to humanoids" in errs(dict(cross, requires={"self_type": ["beast"]}))
     # creature templates
     assert not errs(bite, common=pool, scope="creature", kind="beast")

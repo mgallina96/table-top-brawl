@@ -1,0 +1,48 @@
+"""The data vocabulary shared by the engine (resolve.py) and the data schema (schema.py): stats, ranges,
+creature types, conditions, categories. A leaf module: it imports nothing from the project, so schema.py can use
+it without importing resolve.py (which is __main__ when run as a script).
+
+If you add a condition, update CONDITIONS here and BEAT_COND in resolve.py (and possibly STANCES) together.
+"""
+
+STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
+STAT_MIN, STAT_MAX = 0, 20  # the generator stays within 1-10; above 10 is custom on purpose
+RANGES = ("apart", "striking", "clinch")
+CREATURE_TYPES = ("humanoid", "beast")  # a sheet without creature_type is humanoid
+
+# name: (attack_mod, defense_mod, default duration in owner's turns; None = until removed)
+CONDITIONS = {
+    "dazed": (-2, -2, 2),
+    "winded": (-1, 0, 2),
+    "off_balance": (0, -2, 1),
+    "blinded": (-3, -2, 2),
+    "rattled": (-1, 0, 2),
+    "cornered": (0, -2, None),  # defense mod only vs AGI-based defense
+    "prone": (-1, -2, None),
+    "bleeding": (0, 0, 5),
+    "pinned": (0, -3, None),
+    "down": (0, -10, None),  # hp <= 0: can't act, anyone hits easily; counts as prone
+    "unconscious": (
+        0,
+        -10,
+        3,
+    ),  # choked out: like down but HP stays above 0; wears off by itself (the action sets the turns)
+    "wounded": (
+        0,
+        0,
+        None,
+    ),  # permanent scar of a knockdown; the penalty scales with s["knockdowns"]
+    "compelled": (
+        0,
+        0,
+        None,
+    ),  # must use a given kind of action (current_status["compelled"]); the action sets the turns
+    "guarding": (0, 0, None),
+    "bracing": (0, 0, None),
+    "bolstered": (2, 1, 2),  # egged on by the pack (e.g. a rat's swarm_bolstering)
+}
+CATEGORIES = ("strike", "grapple", "movement", "defense", "dirty", "improvised", "recovery")
+LETHALITY = ("unconscious", "down", "dead")  # how far an AI-played fighter takes an enemy (ai.py)
+COMPEL_TARGETS = ("free", "actor", "choose")
+COMPEL_FALLBACKS = ("free", "skip")
+COND_LISTS = ("on_hit", "on_crit", "on_miss_self", "self_conditions")  # entries: name or {cond, min_margin, turns}
