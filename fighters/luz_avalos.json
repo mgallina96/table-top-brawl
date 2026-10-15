@@ -140,29 +140,20 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -25,
+    "hp": 3,
     "max_hp": 32,
-    "stamina": 9,
+    "stamina": 3,
     "max_stamina": 17,
     "conditions": {
-      "prone": null,
-      "bleeding": [
-        3
-      ],
-      "down": null,
-      "wounded": null,
-      "dazed": 2
+      "prone": null
     },
     "holding": null,
     "range": {
-      "Cyclops": "apart"
+      "Cyclops": "clinch"
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": true,
-    "submission_by": null,
-    "submission_hold": null,
-    "knockdowns": 1
+    "low_hp_checked": true
   },
   "tags": [
     "female",

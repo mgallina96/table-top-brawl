@@ -1426,7 +1426,7 @@ class TestSettings:
                 await pilot.pause()
                 saved = F.load_settings(folder)
                 assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {},
-                                 "env": "wall"}
+                                 "env": "wall", "auto": []}
                 stamp = (folder / F.SETTINGS).stat().st_mtime_ns
                 app.action_act()  # a turn that changes none of it: not rewritten
                 await pilot.pause()
@@ -1502,3 +1502,252 @@ class TestSettings:
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(tmp_path)])
         with pytest.raises(SystemExit, match="no fight.settings"):
             F.main()
+
+    def test_auto_flag(self, monkeypatch, ran, duo, capsys):
+        monkeypatch.setattr(sys, "argv", ["fight.py", duo[0]["_path"], duo[1]["_path"], "--auto", "B"])
+        assert F.main() == 0
+        assert ran[0].auto == {"B"}
+        monkeypatch.setattr(sys, "argv", ["fight.py", duo[0]["_path"], duo[1]["_path"], "--auto", "Nobody"])
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "--auto 'Nobody'" in capsys.readouterr().err
+
+    def test_resume_keeps_auto_and_adds_flags(self, monkeypatch, ran, duo, tmp_path):
+        folder = self.resumable(duo, tmp_path, auto=["Wolf", "Gone"])  # a name no longer in the fight is dropped
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--auto", "A"])
+        assert F.main() == 0
+        assert ran[0].auto == {"Wolf", "A"}
+
+    def test_older_settings_have_no_auto(self, monkeypatch, ran, duo, tmp_path):
+        folder = self.resumable(duo, tmp_path)  # written before `auto` was saved
+        assert "auto" not in json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert ran[0].auto == set()
+
+
+# =========================================================================== AI-played fighters (auto-play)
+
+
+class ThenRandom(ScriptedRNG):
+    """Scripted d10s first (initiative), then a seeded random.Random for the rest of the fight."""
+
+    def __init__(self, *values, seed=1):
+        super().__init__(*values)
+        self.rest = __import__("random").Random(seed)
+
+    def randint(self, a, b):
+        return super().randint(a, b) if self.values else self.rest.randint(a, b)
+
+    def random(self):
+        return self.rest.random()
+
+
+async def settle(pilot, cond, tries=400):
+    """Let timers fire until `cond()` holds (bounded)."""
+    for _ in range(tries):
+        if cond():
+            return
+        await pilot.pause()
+    assert cond()
+
+
+class TestAutoplay:
+    @pytest.fixture(autouse=True)
+    def fast(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(F, "DELAY", 0.001)  # Textual timers divide by the interval
+        monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")  # acts save the pool
+        monkeypatch.setattr(R, "POOL", [])
+
+    def run(self, chars, test, *, auto=(), init=(1, 1), seed=1, creature_dir=None):
+        app = RecordingApp(chars, "", None, creature_dir=creature_dir, auto=auto)
+        app.rng = ThenRandom(*init, seed=seed)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await pilot.pause()
+                await test(app, pilot)
+
+        asyncio.run(go())
+        return app
+
+    @staticmethod
+    def acts(app):
+        return [line for line in app.logged if line.startswith("[ACT]")]
+
+    def test_auto_fighter_answers(self, duo):
+        async def t(app, pilot):
+            assert app.actor["name"] == "A" and self.acts(app) == []  # A is the user's: nothing plays on its own
+            await choose(app, pilot, "guard")
+            app.action_act()
+            await settle(pilot, lambda: len(self.acts(app)) == 2)
+            await pilot.pause()
+            assert app.actor["name"] == "A" and len(self.acts(app)) == 2  # B played once, then it's A again
+            ai = next(i for i, line in enumerate(app.logged) if line.startswith("   AI (B):"))
+            assert ai < app.logged.index(self.acts(app)[1])  # the reason comes before the outcome
+            assert on_disk(duo[1]) == R.st(app.by_name("B"))  # B's turn was saved
+            assert app.auto_streak == 1
+
+        self.run(duo, t, auto={"B"})
+
+    def test_auto_turn_leaves_the_next_fighter_alone(self, duo):
+        """Highlight events queued by the auto turn's selection don't land on the next fighter's panes."""
+        R.set_range(duo[0], duo[1], "striking")
+        for c in duo:
+            R.save(c)
+
+        async def t(app, pilot):
+            await choose(app, pilot, "guard", "B")
+            app.action_act()
+            await settle(pilot, lambda: len(self.acts(app)) == 2)
+            for _ in range(5):
+                await pilot.pause()
+            assert not self.acts(app)[1].startswith("[ACT] B tries: cover up")  # B picked something else
+            assert app.actor["name"] == "A"
+            assert (app.action_id, app.last_action["A"], app.target_name) == ("guard", "guard", "B")
+
+        self.run(duo, t, auto={"B"})
+
+    def test_status_marks_auto(self, duo):
+        async def t(app, pilot):
+            names = [str(app.query_one("#status", DataTable).get_row_at(i)[1]) for i in range(2)]
+            assert names == ["A", "B [AI]"]
+
+        self.run(duo, t, auto={"B"})
+
+    def test_pause_and_step(self, duo, monkeypatch):
+        monkeypatch.setattr(F, "DELAY", 60)  # the timer never fires during the test
+
+        async def t(app, pilot):
+            assert app.actor["name"] == "A" and app.auto_timer is not None  # picked, waiting to play
+            await pilot.press("p")
+            assert app.auto_paused and app.auto_timer is None
+            await pilot.pause()
+            assert self.acts(app) == []
+            await pilot.press("full_stop")  # one turn, still paused
+            await pilot.pause()
+            assert len(self.acts(app)) == 1 and app.actor["name"] == "B" and app.auto_paused
+            assert app.auto_timer is None and app.auto_streak == 0  # a step is the user's call: no streak
+            await pilot.press("full_stop")
+            await pilot.pause()
+            assert len(self.acts(app)) == 2 and app.actor["name"] == "A"
+            await pilot.press("p")  # resume: A's turn is picked and scheduled again
+            assert not app.auto_paused and app.auto_timer is not None
+            assert "Auto-play resumed" in app.logged
+
+        self.run(duo, t, auto={"A", "B"})
+
+    def test_toggle_key(self, duo, monkeypatch):
+        monkeypatch.setattr(F, "DELAY", 60)
+
+        async def t(app, pilot):
+            assert app.actor["name"] == "A" and app.auto == set()
+            await pilot.press("A")
+            assert app.auto == {"A"} and app.auto_timer is not None
+            await pilot.press("A")  # taken back before it played
+            assert app.auto == set() and app.auto_timer is None and self.acts(app) == []
+            assert "A is played by you again" in app.logged
+            await pilot.press("full_stop")  # not an auto fighter: nothing plays
+            assert self.acts(app) == []
+
+        self.run(duo, t)
+
+    def test_stale_timer_plays_nothing(self, duo, monkeypatch):
+        monkeypatch.setattr(F, "DELAY", 60)
+
+        async def t(app, pilot):
+            turn = app.turn_no
+            app.auto_paused = True  # paused after it was scheduled (without cancelling the timer)
+            app.auto_fire(turn)
+            assert self.acts(app) == []
+            app.auto_paused = False
+            await choose(app, pilot, "guard")
+            app.action_act()  # the user plays A's turn themselves: the turn changes
+            await pilot.pause()
+            n = len(self.acts(app))
+            app.auto.discard("B")
+            app.auto_fire(turn)  # the old turn's timer
+            assert len(self.acts(app)) == n
+
+        self.run(duo, t, auto={"A", "B"})
+
+    def test_two_auto_enemies_fight_to_the_end(self, duo):
+        async def t(app, pilot):
+            await settle(pilot, lambda: app.over or app.auto_paused, tries=5000)
+            assert not all(F.standing(c) for c in app.chars), app.logged[-5:]  # someone down, dead or out cold
+            assert app.over or any("nobody left to fight" in line for line in app.logged)
+            assert app.auto_streak < F.AUTO_CAP
+
+        R.set_range(duo[0], duo[1], "striking")  # apart, these two only taunt each other
+        for c in duo:
+            R.save(c)
+        self.run(duo, t, auto={"A", "B"}, seed=3)
+
+    def test_only_allies_left_pauses(self, make_char):
+        chars = [make_char("A", initiative=5, side="bar"), make_char("B", side="bar"),
+                 make_char("C", current={"hp": 0, "conditions": {"down": None}})]
+
+        async def t(app, pilot):
+            assert app.auto_paused and self.acts(app) == []
+            assert any("nobody left to fight" in line for line in app.logged)
+
+        self.run(chars, t, auto={"A", "B"}, init=(1, 1, 1))
+
+    def test_nothing_but_waiting_pauses_at_the_cap(self, duo, monkeypatch, tmp_path):
+        only_wait = tmp_path / "wait.json"
+        only_wait.write_text(json.dumps({"actions": [next(a for a in R.common_actions() if a["id"] == "wait")]}))
+        monkeypatch.setattr(R, "COMMON_PATH", only_wait)
+        monkeypatch.setattr(R, "_COMMON", None)
+        monkeypatch.setattr(F, "AUTO_CAP", 5)
+
+        async def t(app, pilot):
+            await settle(pilot, lambda: app.auto_paused)
+            assert len(self.acts(app)) == 5 and app.auto_streak == 5
+            assert any("5 AI turns in a row" in line for line in app.logged)
+
+        self.run(duo, t, auto={"A", "B"})
+
+    @pytest.mark.parametrize("chair_first", [False, True])  # the object it wants isn't just the one highlighted
+    def test_auto_pick_up_takes_the_chosen_object(self, duo, monkeypatch, tmp_path, chair_first):
+        pool = tmp_path / "pool.json"
+        pool.write_text(json.dumps({"actions": [a for a in R.common_actions()
+                                                if a["id"] in ("pick_up", "swing_object", "wait")]}))
+        monkeypatch.setattr(R, "COMMON_PATH", pool)
+        monkeypatch.setattr(R, "_COMMON", None)
+        chair = {"name": "chair", "tags": ["heavy", "swingable"]}
+        bottle = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
+        R.POOL[:] = [chair, bottle] if chair_first else [bottle, chair]
+        picks = []
+        real = F.AI.suggest
+        monkeypatch.setattr(F.AI, "suggest", lambda *a, **k: picks.append(real(*a, **k)) or picks[-1])
+
+        async def t(app, pilot):
+            await settle(pilot, lambda: len(self.acts(app)) == 1)
+            best = picks[0][0]
+            assert best["action"]["id"] == "pick_up"
+            assert on_disk(duo[0])["holding"] == best["object"]
+            assert all(o is not best["object"] for o in R.POOL) and len(R.POOL) == 1
+
+        R.set_range(duo[0], duo[1], "striking")  # nothing to swing yet: the pick-up is the move
+        for c in duo:
+            R.save(c)
+        self.run(duo, t, auto={"A"})
+
+    def test_sides_screen_auto_column(self, duo, tmp_path, monkeypatch):
+        monkeypatch.setattr(F, "DELAY", 60)
+        folder = tmp_path / "fight"
+
+        async def t(app, pilot):
+            await pilot.press("g")
+            await pilot.pause()
+            box = next(b for b in app.screen.query(F.TickBox) if b.name == "B")
+            assert not box.value and str(box.render()).startswith("[ ]")
+            box.value = True
+            await pilot.pause()
+            assert str(box.render()).startswith("[x]")
+            await pilot.press("escape")
+            await pilot.pause()
+            assert app.auto == {"B"} and F.load_settings(folder)["auto"] == ["B"]
+            assert any(line.startswith("Sides:") and "B on their own (down) [AI]" in line for line in app.logged)
+
+        self.run(duo, t, creature_dir=folder)

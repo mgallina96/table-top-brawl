@@ -20,6 +20,8 @@ AI suggestions: in `fight.py` press `i` and the AI picks an action and a target 
 its reasons in the details); you still confirm with Act or Dry run. It knows who is on which side (a sheet's `side`, or
 `g` / `--side NAME=SIDE` for one fight; creatures of one kind stick together, everyone else fights everyone) and how far
 each fighter goes (`lethality`: unconscious, down, the default, or dead; `g` / `--lethality NAME=LEVEL`).
+The AI can also play fighters for you: mark them with `--auto NAME`, `A` on their turn or the AI column in `g`, and
+their turns play themselves (the AI's reason is logged before each move); `p` pauses and resumes, `.` plays one turn.
 
 Resuming a fight: each fight has a folder `logs/<date>_<time>/` (next to its log) with the spawned creatures' sheets and
 `fight.settings` (who is in the fight, sides, lethality, scene tags).

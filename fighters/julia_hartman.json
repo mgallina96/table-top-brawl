@@ -119,14 +119,20 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -22,
+    "hp": -23,
     "max_hp": 30,
-    "stamina": 13,
+    "stamina": 8,
     "max_stamina": 16,
     "conditions": {
       "prone": null,
-      "dazed": 2,
-      "down": null
+      "bleeding": [
+        2,
+        3
+      ],
+      "down": null,
+      "wounded": null,
+      "rattled": 1,
+      "dazed": 2
     },
     "holding": null,
     "range": {
@@ -134,9 +140,10 @@
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false,
+    "low_hp_checked": true,
+    "submission_by": null,
     "submission_hold": null,
-    "submission_by": null
+    "knockdowns": 1
   },
   "tags": [
     "female",

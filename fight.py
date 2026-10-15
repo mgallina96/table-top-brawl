@@ -8,7 +8,8 @@ action (details shown while you browse), then Act (saves, next turn) or Dry run 
 outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+q; ctrl+c copies the log text selected with the mouse.
 The log is also written to logs/<date>_<time>.txt (--logs DIR, --no-log); spawned creatures (--creature, or the
 roster) get their own sheets in logs/<date>_<time>/. That folder also keeps the fight's settings (fight.settings:
-who is in it, sides, lethality, scene tags), so `--resume logs/<date>_<time>` goes on with the same fight.
+who is in it, sides, lethality, scene tags, AI-played fighters), so `--resume logs/<date>_<time>` goes on with the
+same fight. Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.content import Content
 from textual.screen import ModalScreen
 from textual.selection import Selection
 from textual.strip import Strip
@@ -37,6 +39,7 @@ from textual.widgets import (
     Label,
     Select,
     Button,
+    Checkbox,
     DataTable,
     Footer,
     Header,
@@ -53,6 +56,8 @@ import resolve as R
 SELF = "__self__"
 LOG_DIR = Path(__file__).resolve().parent / "logs"
 SUMMARY_STYLE = "bold #ff9e3d"  # the narrator's line: a color no other log line uses
+DELAY = 0.8  # seconds between an auto fighter's pick showing and it being played, so the log can be followed
+AUTO_CAP = 200  # consecutive auto turns (no user turn in between) before auto-play pauses itself
 
 
 class SelectableLog(RichLog):
@@ -122,7 +127,8 @@ SETTINGS = "fight.settings"  # in the fight's folder; not *.json, so nothing tak
 
 
 def load_settings(folder) -> dict:
-    """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env}."""
+    """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env, auto}. A file from before
+    `auto` was saved loads with no auto fighters."""
     path = Path(folder) / SETTINGS
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -131,7 +137,8 @@ def load_settings(folder) -> dict:
     except ValueError as e:
         raise SystemExit(f"{path}: invalid JSON ({e})")
     return {"sheets": list(data.get("sheets", [])), "sides": dict(data.get("sides", {})),
-            "lethal": dict(data.get("lethal", {})), "env": str(data.get("env", ""))}
+            "lethal": dict(data.get("lethal", {})), "env": str(data.get("env", "")),
+            "auto": list(data.get("auto", []))}
 
 
 def is_self(a: dict) -> bool:
@@ -463,9 +470,17 @@ class RosterScreen(ModalScreen):
             )
 
 
+class TickBox(Checkbox):
+    """A checkbox drawn as `[x]` / `[ ]`: Textual's always shows an X and only recolors it, which is hard to read."""
+
+    @property
+    def _button(self) -> Content:
+        return Content("[x]" if self.value else "[ ]")
+
+
 class SidesScreen(ModalScreen):
-    """Who is on which side in this fight, and how far each one goes (the AI's lethality). Starts from the
-    sheets' `side` / `lethality`; changes last for this fight only."""
+    """Who is on which side in this fight, how far each one goes (the AI's lethality) and who the AI plays.
+    Starts from the sheets' `side` / `lethality`; changes last for this fight only."""
 
     BINDINGS = [Binding("escape", "dismiss", "Close")]
     CSS = """
@@ -475,6 +490,7 @@ class SidesScreen(ModalScreen):
     .siderow Label { width: 28; }
     .siderow Input { width: 1fr; }
     .siderow Select { width: 18; }
+    .siderow Checkbox { width: 10; }
     #sideshelp { color: $text-muted; margin-bottom: 1; }
     """
 
@@ -482,7 +498,7 @@ class SidesScreen(ModalScreen):
         app = self.app
         with VerticalScroll(id="sides"):
             yield Static("Sides: same name = allies; empty = on their own. Lethality: how far the AI takes an "
-                         "enemy (unconscious, down, dead). Esc closes.", id="sideshelp")
+                         "enemy (unconscious, down, dead). AI: the AI plays their turns. Esc closes.", id="sideshelp")
             for c in app.chars:
                 side = AI.side_of(c, app.sides)
                 with Horizontal(classes="siderow"):
@@ -490,12 +506,19 @@ class SidesScreen(ModalScreen):
                     yield Input(side or "", placeholder="on their own", name=c["name"], compact=True)
                     yield Select([(x, x) for x in AI.LETHALITY], value=AI.lethality_of(c, app.lethal),
                                  allow_blank=False, name=c["name"], compact=True)
+                    yield TickBox("AI", c["name"] in app.auto, name=c["name"], compact=True)
 
     def on_input_changed(self, ev: Input.Changed) -> None:
         self.app.sides[ev.input.name] = ev.value.strip()
 
     def on_select_changed(self, ev: Select.Changed) -> None:
         self.app.lethal[ev.select.name] = ev.value
+
+    def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
+        if ev.value:
+            self.app.auto.add(ev.checkbox.name)
+        else:
+            self.app.auto.discard(ev.checkbox.name)
 
 
 class FightApp(App):
@@ -529,6 +552,9 @@ class FightApp(App):
         Binding("s", "copy_summary", "Copy summary"),
         Binding("i", "ai_suggest", "AI suggest"),
         Binding("g", "sides", "Sides"),
+        Binding("A", "toggle_auto", "AI plays them"),
+        Binding("p", "pause_auto", "Pause AI"),
+        Binding("full_stop", "step_auto", "Step AI"),
     ]
 
     def __init__(
@@ -540,12 +566,19 @@ class FightApp(App):
         creature_dir: Path | None = None,
         sides: dict | None = None,
         lethal: dict | None = None,
+        auto=None,
     ):
         super().__init__()
         self.chars = chars
         # this fight's sides and lethality, by name, over the sheets' `side` / `lethality` (ai.py reads both)
         self.sides: dict[str, str] = dict(sides or {})
         self.lethal: dict[str, str] = dict(lethal or {})
+        self.auto: set[str] = set(auto or ())  # fighters the AI plays (by name): their turns play themselves
+        self.auto_paused = False
+        self.auto_streak = 0  # auto turns played in a row with no user turn in between (pauses at AUTO_CAP)
+        self.auto_acting = False  # the turn being played is an auto one (for the streak)
+        self.auto_timer = None  # the pending auto turn: (Timer, turn_no it was scheduled for)
+        self.auto_best = None  # the AI's pick for an auto turn: (suggest() entry, turn_no)
         self.ai_note: dict | None = None  # the last suggestion, shown in the details while it's still the pick
         self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
         # every folder a fighter's sheet came from, kept after they leave or flee, so the roster still offers
@@ -571,10 +604,10 @@ class FightApp(App):
 
     # ------------------------------------------------------------------ settings
     def settings(self) -> dict:
-        """This fight's settings: the sheets in it, sides and lethality overrides, scene tags."""
+        """This fight's settings: the sheets in it, sides and lethality overrides, scene tags, auto fighters."""
         env = ",".join(sorted(self.env)) if self.is_mounted else self.env_text
         return {"sheets": [os.path.abspath(c["_path"]) for c in self.chars], "sides": dict(self.sides),
-                "lethal": dict(self.lethal), "env": env}
+                "lethal": dict(self.lethal), "env": env, "auto": sorted(self.auto)}
 
     def save_settings(self) -> None:
         """Write fight.settings in the fight's folder when something in it changed (atomic, like R.save)."""
@@ -844,6 +877,7 @@ class FightApp(App):
         self.rebuild_actions()
         self.refresh_status()
         self.query_one("#actions", OptionList).focus()
+        self.start_auto()
 
     def cleanup(self) -> None:
         """The dead let go of everyone (range -> apart, pins released) so nobody stays stuck with a corpse, and
@@ -937,6 +971,8 @@ class FightApp(App):
                 else ""
             )
             name_cell = Text(c["name"], style=style)
+            if name in self.auto:
+                name_cell.append(" [AI]", style="magenta")
             if R.creature_type(c) != "humanoid":
                 name_cell.append(f" [{R.creature_type(c)}]", style="dim")
             if AI.side_of(c, self.sides) is not None:
@@ -1023,6 +1059,8 @@ class FightApp(App):
     ) -> None:
         if self._building or ev.option is None:
             return
+        if ev.option is not ev.option_list.highlighted_option:
+            return  # queued before the list was rebuilt (a new turn, an AI pick): it would undo the new selection
         if ev.option_list.id == "targets":
             self.target_name = ev.option.id
             self.rebuild_actions()  # legality depends on the target
@@ -1231,31 +1269,155 @@ class FightApp(App):
         d.update(out)
 
     # ------------------------------------------------------------------ AI
-    def action_ai_suggest(self) -> None:
+    def action_ai_suggest(self, quiet: bool = False) -> dict | None:
         """Pick the action and target the AI (ai.py) would choose for the fighter whose turn it is. Nothing is
-        played: Act or Dry run confirms it."""
+        played: Act or Dry run confirms it. Returns the pick (None: no legal move); `quiet` skips the toasts
+        (auto turns log instead)."""
         if self.over:
-            return
+            return None
         actor = self.actor
         ranked = AI.suggest(actor, self.chars, self.env, self.sides, self.lethal)
         if not ranked:
-            return self.notify("The AI sees no legal move", severity="warning")
+            if not quiet:
+                self.notify("The AI sees no legal move", severity="warning")
+            return None
         best = ranked[0]
-        self.target_name = best["target"]["name"] if best["target"] is not None else SELF
-        self.action_id = best["action"]["id"]
-        self.last_action[actor["name"]] = self.action_id
-        if best["compel_target"] is not None:
-            self.compel_name = best["compel_target"]["name"]
         self.ai_note = {"turn": self.turn_no, "actor": actor["name"],
                         "lines": [AI.explain(r) for r in ranked[:4]]}
+        self.select_pick(best)
+        self.query_one("#act", Button).focus()
+        if not quiet:
+            self.notify(f"AI: {AI.explain(best, top=2)}", timeout=6)
+        return best
+
+    def select_pick(self, best: dict) -> None:
+        """Select a suggest() pick in the panes: target, action, the object to pick up, the compel target."""
+        self.target_name = best["target"]["name"] if best["target"] is not None else SELF
+        self.action_id = best["action"]["id"]
+        self.last_action[self.actor["name"]] = self.action_id
+        if best["compel_target"] is not None:
+            self.compel_name = best["compel_target"]["name"]
         self.rebuild_targets()
         self.rebuild_actions()
         if best["object"] is not None:  # pick-ups: the object it had in mind
             idx = next((i for i, o in enumerate(R.POOL) if o is best["object"]), None)
             if idx is not None:
                 self.query_one("#pool", OptionList).highlighted = idx
-        self.query_one("#act", Button).focus()
-        self.notify(f"AI: {AI.explain(best, top=2)}", timeout=6)
+
+    # ------------------------------------------------------------------ auto-play (AI-played fighters)
+    def auto_stop_reason(self) -> str | None:
+        """Why auto-play should pause before this auto turn (None = go on)."""
+        able = [c for c in self.chars if standing(c)]
+        if all(c["name"] in self.auto for c in able) and all(AI.allied(a, b, self.sides) for a in able for b in able):
+            return "nobody left to fight (only AI-played allies can act)"
+        if self.auto_streak >= AUTO_CAP:
+            return f"{AUTO_CAP} AI turns in a row (p resumes, . plays one more)"
+        return None
+
+    def pause_auto(self, why: str) -> None:
+        self.auto_paused = True
+        self.cancel_auto()
+        self.log_line(f"Auto-play paused: {why}", "bold magenta")
+        self.notify(f"Auto-play paused: {why}", severity="warning")
+
+    def cancel_auto(self) -> None:
+        if self.auto_timer:
+            self.auto_timer[0].stop()
+            self.auto_timer = None
+
+    def auto_pick(self) -> dict | None:
+        """Select the AI's move for the auto actor and log why; pauses auto-play when there is none or it is
+        blocked (None then)."""
+        name = self.actor["name"]
+        best = self.action_ai_suggest(quiet=True)
+        if best is None:
+            self.pause_auto(f"the AI sees no legal move for {name}")
+            return None
+        self.log_line(f"   AI ({name}): {AI.explain(best)}", "dim")
+        if reason := self.check(best["action"], real=True):
+            self.pause_auto(f"{name}'s pick is blocked ({best['action']['name']}: {reason})")
+            return None
+        self.auto_best = (best, self.turn_no)
+        return best
+
+    def start_auto(self) -> None:
+        """At the start of a turn: if the actor is AI-played and auto-play runs, pick their move now and play it
+        after DELAY (the pick shows in the meantime)."""
+        if self.over or self.auto_paused or self.actor["name"] not in self.auto:
+            return
+        if self.auto_timer and self.auto_timer[1] == self.turn_no:
+            return  # already scheduled for this turn
+        if why := self.auto_stop_reason():
+            return self.pause_auto(why)
+        if self.auto_pick() is None:
+            return
+        turn = self.turn_no
+        self.auto_timer = (self.set_timer(DELAY, lambda: self.auto_fire(turn)), turn)
+
+    def auto_fire(self, turn: int) -> None:
+        """The delayed half of an auto turn; does nothing if things moved on in the meantime."""
+        if self.auto_timer and self.auto_timer[1] == turn:
+            self.auto_timer = None
+        if (not self.is_running or self.over or self.auto_paused or turn != self.turn_no
+                or self.actor["name"] not in self.auto):
+            return
+        self.play_auto(auto=True)
+
+    def play_auto(self, auto: bool) -> None:
+        """Act this turn's AI pick as a real turn. `auto`: counts towards AUTO_CAP (a step doesn't). The pick is
+        selected again first: highlight events queued by the panes' rebuilds may have moved the selection."""
+        best, turn = self.auto_best or (None, None)
+        if best is None or turn != self.turn_no:
+            return
+        self.select_pick(best)
+        a = best["action"]
+        if reason := self.check(a, real=True):
+            return self.pause_auto(f"{self.actor['name']}'s pick is blocked ({a['name']}: {reason})")
+        self.auto_best = None
+        self.auto_acting = auto
+        try:
+            self.do_action(dry=False)
+        finally:
+            self.auto_acting = False
+
+    def action_toggle_auto(self) -> None:
+        """The AI plays the fighter whose turn it is from now on, or gives them back to the user."""
+        if self.over:
+            return
+        name = self.actor["name"]
+        if name in self.auto:
+            self.auto.discard(name)
+            self.cancel_auto()
+            self.log_line(f"{name} is played by you again", "magenta")
+        else:
+            self.auto.add(name)
+            self.log_line(f"The AI plays {name}" + (" (auto-play is paused: p)" if self.auto_paused else ""),
+                          "magenta")
+        self.save_settings()
+        self.refresh_status()
+        self.start_auto()
+
+    def action_pause_auto(self) -> None:
+        if self.auto_paused:
+            self.auto_paused = False
+            self.auto_streak = 0
+            self.log_line("Auto-play resumed", "magenta")
+            self.start_auto()
+        else:
+            self.pause_auto("p resumes, . plays one turn")
+
+    def action_step_auto(self) -> None:
+        """Play one auto turn now (also while paused; auto-play stays as it was)."""
+        if self.over:
+            return
+        name = self.actor["name"]
+        if name not in self.auto:
+            return self.notify(f"{name} is played by you (A hands them to the AI)", severity="warning")
+        if not (self.auto_best and self.auto_best[1] == self.turn_no):  # not picked yet (paused)
+            if self.auto_pick() is None:
+                return
+        self.cancel_auto()
+        self.play_auto(auto=False)
 
     def action_sides(self) -> None:
         self.push_screen(SidesScreen(), lambda _: self.after_sides())
@@ -1264,7 +1426,11 @@ class FightApp(App):
         self.save_settings()
         self.refresh_status()
         self.log_line("Sides: " + "; ".join(
-            f"{c['name']} {self.side_label(c)} ({AI.lethality_of(c, self.lethal)})" for c in self.chars), "dim")
+            f"{c['name']} {self.side_label(c)} ({AI.lethality_of(c, self.lethal)})"
+            + (" [AI]" if c["name"] in self.auto else "") for c in self.chars), "dim")
+        if self.actor["name"] not in self.auto:
+            self.cancel_auto()
+        self.start_auto()
 
     def side_label(self, c: dict) -> str:
         s = AI.side_of(c, self.sides)
@@ -1489,6 +1655,7 @@ class FightApp(App):
             self.log_line(f"   ! {f}", "red")
         if dry:
             return
+        self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
         self.summaries = []  # a played turn starts the group `s` copies
         self.log_summary(ev)
         self.last_target[actor["name"]] = self.target_name  # the selection they acted with
@@ -1578,6 +1745,8 @@ def main() -> int:
                    help="put a fighter on a side for this fight (same side = allies for the AI); repeatable")
     p.add_argument("--lethality", action="append", default=[], metavar="NAME=LEVEL",
                    help="how far the AI takes an enemy for this fighter: unconscious, down (default) or dead")
+    p.add_argument("--auto", action="append", default=[], metavar="NAME",
+                   help="the AI plays this fighter (their turns play themselves; A toggles, p pauses); repeatable")
     p.add_argument(
         "--reset",
         action="store_true",
@@ -1591,15 +1760,15 @@ def main() -> int:
     )
     p.add_argument("--no-log", action="store_true", help="don't write a log file")
     p.add_argument("--resume", metavar="DIR",
-                   help="go on with a fight: its folder (logs/<date>_<time>/). Its sheets, sides, lethality and scene "
-                        "tags come back (fight.settings), the log goes on in the same file; --side, --lethality and "
-                        "--env given too win, and sheet files given too join")
+                   help="go on with a fight: its folder (logs/<date>_<time>/). Its sheets, sides, lethality, scene "
+                        "tags and AI-played fighters come back (fight.settings), the log goes on in the same file; "
+                        "--side, --lethality and --env given too win, --auto adds, and sheet files given too join")
     p.add_argument(
         "--pool",
         help="path to the dropped-objects file (default: objects.json next to resolve.py)",
     )
     args = p.parse_args()
-    saved = {"sheets": [], "sides": {}, "lethal": {}, "env": ""}
+    saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": []}
     if args.resume:
         saved = load_settings(args.resume)
         found = []
@@ -1653,7 +1822,12 @@ def main() -> int:
             if check and value not in check:
                 p.error(f"{item!r}: lethality must be one of {', '.join(check)}")
             out_[name] = value.strip()
-    FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal).run()
+    names = {c["name"] for c in chars}
+    for name in args.auto:
+        if name not in names:
+            p.error(f"--auto {name!r}: not the name of a fighter in this fight")
+    auto = {n for n in saved["auto"] if n in names} | set(args.auto)  # a saved name no longer here is dropped
+    FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto).run()
     return 0
 
 
