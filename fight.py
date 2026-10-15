@@ -1068,7 +1068,14 @@ class FightApp(App):
             ol.highlighted = ol.get_option_index(self.target_name)
         self._building = False
 
+    def panes_up(self) -> bool:
+        """The fight's widgets are mounted: False once the app is tearing down, when queued events (a highlight
+        from a rebuilt list) and timers (an auto turn) can still land."""
+        return self.is_running and bool(self.screen_stack) and bool(self.screen_stack[0].query("#actions"))
+
     def rebuild_actions(self) -> None:
+        if not self.panes_up():
+            return
         ol = self.query_one("#actions", OptionList)
         self._building = True
         ol.clear_options()
@@ -1120,7 +1127,7 @@ class FightApp(App):
     def on_option_list_option_highlighted(
         self, ev: OptionList.OptionHighlighted
     ) -> None:
-        if self._building or ev.option is None:
+        if self._building or ev.option is None or not self.panes_up():
             return
         if ev.option is not ev.option_list.highlighted_option:
             return  # queued before the list was rebuilt (a new turn, an AI pick): it would undo the new selection
@@ -1459,7 +1466,7 @@ class FightApp(App):
         """The delayed half of an auto turn; does nothing if things moved on in the meantime."""
         if self.auto_timer and self.auto_timer[1] == turn:
             self.auto_timer = None
-        if (not self.is_running or self.over or self.auto_paused or turn != self.turn_no
+        if (not self.panes_up() or self.over or self.auto_paused or turn != self.turn_no
                 or self.actor["name"] not in self.auto):
             return
         self.play_auto(auto=True)
