@@ -1,0 +1,80 @@
+## Context
+
+`FightApp` has a status table, an action list (`OptionList`), a target pane, a details pane, an object picker and the
+log. `add-grid-movement` gives `R.reachable()`, `why_not(..., to=)` and `resolve(..., to=, away=)`, plus
+auto-placement in `fight.py`. Maps are small (12×8, 10×10), so a 2-columns-per-cell grid is at most 24×10
+characters.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- See the room, the fighters and who is whose at a glance.
+- Pick a destination with the keyboard or the mouse, and see which actions it allows before acting.
+- Place fighters at the start and when they join.
+
+**Non-Goals:**
+
+- Editing maps in the TUI (maps are JSON files; an editor tab can come later).
+- Paths drawn step by step (only the destination matters in v1).
+- AI destinations (`add-grid-ai`).
+
+## Decisions
+
+### MapView widget
+
+A `Static`-based widget rendering a Rich `Text`: each cell is 2 characters. Floor `· `, legend glyphs doubled
+(`##`, `bb`), fighters as their first two letters (`Ma`, `Da`; duplicates fall back to initial + digit: `W1`, `W2`),
+colored by side (a fixed palette per side in order of appearance, unsided fighters grey). The actor is reversed,
+reachable cells get a background, the cursor a brighter one, the chosen destination a marker. Down/unconscious
+fighters are dimmed, ground objects (positions come with `add-grid-features`) are `∘`. A legend line under the grid
+names the features and the side colors. Alternative: a `DataTable` grid. Rejected: per-cell styling and mouse
+coordinates are simpler on one rendered text.
+
+### Turn flow
+
+```
+ begin_turn ── dest = actor's cell ── reachable shaded
+     │  (map focused: arrows/hjkl move the cursor, Enter sets dest, Esc resets to stay; click sets dest)
+     ▼
+ action list rebuilt with why_not(..., to=dest)   ── details show "from 4,5" (coordinates are fine in the UI)
+     │
+     ▼
+ Act / Dry run  →  do_action(to=dest, away=away)  →  log  →  next turn
+```
+
+Selecting a dash or disengage action switches the shading to that action's reach (`reachable(..., budget=2×speed)`
+or without the starting ZOC) and keeps a destination that's still valid; otherwise dest resets to stay. A
+slipping-away action enables `w` ("where to"): the cursor picks among the valid away cells. The remembered
+selection (`last_action`, `last_target`) is kept as it is, but positions change, so a remembered action that is
+blocked from the current dest just isn't highlighted.
+
+### Placement screen
+
+`PlacementScreen(chars, grid, sides)` lists unplaced fighters; the cursor places the current one on a free floor
+cell, `a` auto-places all the rest (sides on opposite halves, in initiative order, as `add-grid-movement`'s
+auto-placement), `u` undoes the last one. Shown in `on_mount` when someone isn't placed (before initiative is
+logged), and for each joiner or spawned creature (default cursor: the nearest free cell to an `exit` feature, else
+an edge). `--place NAME=X,Y` places before the screen; a fighter left unplaced after the screen is auto-placed.
+
+### Settings and resume
+
+`fight.settings` gets `map` (absolute path, like sheets). `--resume` loads it; a missing map file falls back to the
+default arena with a word on stderr. `--map` given too wins. Positions are not in the settings: they live in each
+sheet's `current_status`, so a resumed fight starts where it stopped.
+
+### Tests
+
+Headless `App.run_test()` as in `tests/test_fight.py`: the pane renders the right glyphs, the cursor only lands on
+reachable cells, Enter + Act moves the actor, a click at a cell's screen offset sets dest (Pilot `click` with an
+offset), placement by cursor and by `a`, a joiner placed, resume keeps positions and the map.
+
+## Risks / Trade-offs
+
+- [Terminal too small for map + panels] → the map pane collapses to a toggle (`m`) under 100 columns.
+- [Mouse cell mapping off by one with borders] → compute from the widget's content region; tested with a click.
+- [Too many keys] → arrows only act on the map when it has focus; Tab cycles focus as today.
+
+## Open Questions
+
+- Should the map show each fighter's facing or HP band? v1: no, the status table has HP bands.
