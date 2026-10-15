@@ -132,8 +132,9 @@ SETTINGS = "fight.settings"  # in the fight's folder; not *.json, so nothing tak
 
 
 def load_settings(folder) -> dict:
-    """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env, auto, delay}. A file from
-    before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay."""
+    """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env, auto, delay, map}. A file from
+    before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay, one from
+    before `map` on the default arena (None)."""
     path = Path(folder) / SETTINGS
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -143,7 +144,7 @@ def load_settings(folder) -> dict:
         raise SystemExit(f"{path}: invalid JSON ({e})")
     return {"sheets": list(data.get("sheets", [])), "sides": dict(data.get("sides", {})),
             "lethal": dict(data.get("lethal", {})), "env": str(data.get("env", "")),
-            "auto": list(data.get("auto", [])), "delay": data.get("delay", DELAY)}
+            "auto": list(data.get("auto", [])), "delay": data.get("delay", DELAY), "map": data.get("map")}
 
 
 def is_self(a: dict) -> bool:
@@ -576,9 +577,12 @@ class FightApp(App):
         lethal: dict | None = None,
         auto=None,
         delay: float | None = None,
+        map_path: str | None = None,
     ):
         super().__init__()
         self.chars = chars
+        self.map_path = str(map_path) if map_path else None  # None = the default arena
+        self.grid = R.load_map(map_path)
         # this fight's sides and lethality, by name, over the sheets' `side` / `lethality` (ai.py reads both)
         self.sides: dict[str, str] = dict(sides or {})
         self.lethal: dict[str, str] = dict(lethal or {})
@@ -620,7 +624,7 @@ class FightApp(App):
         env = ",".join(sorted(self.env)) if self.is_mounted else self.env_text
         return {"sheets": [os.path.abspath(c["_path"]) for c in self.chars], "sides": dict(self.sides),
                 "lethal": dict(self.lethal), "env": env, "auto": sorted(self.auto),
-                "delay": self.delay}
+                "delay": self.delay, "map": self.map_path}
 
     def save_settings(self) -> None:
         """Write fight.settings in the fight's folder when something in it changed (atomic, like R.save)."""
@@ -665,7 +669,7 @@ class FightApp(App):
         self.title = "Brawl"
         t = self.query_one("#status", DataTable)
         t.add_columns(
-            "", "Name", "HP", "Stamina", "Conditions", "Holding", "Range to actor"
+            "", "Name", "HP", "Stamina", "Conditions", "Holding", "Range to actor @ cell"
         )
         if self.log_path:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -686,7 +690,46 @@ class FightApp(App):
         for key, name, die in rows:
             self.log_line(f"  {name}: d10={die} + {key[1]} = {key[0]}")
         self.log_line("Order: " + " > ".join(self.order))
+        placed = [self.place_fighter(self.by_name(n)) for n in self.order if R.position(self.by_name(n)) is None]
+        if placed:
+            R.sync_ranges(self.chars)
+            for c in self.chars:
+                R.save(c)
+            self.log_line(f"On {self.grid['name']}: " + ", ".join(
+                f"{n} at {R.fmt_cell(R.position(self.by_name(n)))}" for n in placed))
         self.begin_turn()
+
+    def place_fighter(self, c: dict) -> str:
+        """Put an unplaced fighter on the map. Someone their sheet says they are in reach of (a fight saved before
+        the grid) puts them next to that one, keeping the other recorded distances as far as possible; otherwise
+        they go to the half (west or east) where their side already stands, else the emptier one (west first),
+        near its home column and the middle row, out of everyone's reach when there is room. Returns their name."""
+        others = [o for o in self.chars if o is not c and R.on_grid(o)]
+        w, h = self.grid["w"], self.grid["h"]
+        free = [x for x in self.grid["cells"] if not R.place_problem(c, x, others, self.grid)]
+
+        def miss(x):  # recorded distances the cell would contradict
+            return sum((R.get_range(c, o) == "apart") != (R.cell_dist(x, R.position(o)) >= 2) for o in others)
+
+        near = [o for o in others if R.get_range(c, o) != "apart"]
+        if near:
+            at = R.position(near[0])
+            cell = min(free, key=lambda x: (miss(x), R.cell_dist(x, at), x[1], x[0]))
+        else:
+            west = [o for o in others if R.position(o)[0] < w / 2]
+            east = [o for o in others if R.position(o)[0] >= w / 2]
+            side = AI.side_of(c, self.sides)
+            if side is not None and any(AI.side_of(o, self.sides) == side for o in west):
+                half = "west"
+            elif side is not None and any(AI.side_of(o, self.sides) == side for o in east):
+                half = "east"
+            else:
+                half = "west" if len(west) <= len(east) else "east"
+            col = 2 if half == "west" else w - 3
+            cell = min(free, key=lambda x: (miss(x), (x[0] < w / 2) != (half == "west"), abs(x[0] - col),
+                                            abs(x[1] - (h - 1) / 2), x[1], x[0]))
+        R.st(c)["position"] = list(cell)
+        return c["name"]
 
     def roll_initiative(self, c: dict) -> tuple[int, tuple]:
         """Roll d10 + initiative for `c`; remembers the sort key (total, bonus, tiebreak) for later inserts."""
@@ -831,7 +874,7 @@ class FightApp(App):
         ct = self.chosen_compel_target() if real else None
         if real and self.needs_compel_target(a) and ct is None:
             return "needs a compel target: pick who they must go after (c)"
-        return R.why_not(a, self.actor, t, self.env, obj, self.chars, ct)
+        return R.why_not(a, self.actor, t, self.env, obj, self.chars, ct, sides=self.sides, grid=self.grid)
 
     # ------------------------------------------------------------------ turn flow
     def begin_turn(self) -> None:
@@ -961,6 +1004,8 @@ class FightApp(App):
             c = self.by_name(name)
             b = R.band(c)
             rng = "-" if c is actor or actor is None else R.get_range(actor, c)
+            if R.position(c) is not None:
+                rng += f" @{R.fmt_cell(R.position(c))}"
             mark = "▶" if c is actor else ""
             cond = ", ".join(
                 f"bleeding x{len(R.bleeds(c))} ({','.join(map(str, R.bleeds(c)))})"
@@ -1594,9 +1639,9 @@ class FightApp(App):
         """Take `c` out of the scene and the turn order (roster leave, or a successful flee), without any
         check. True if it was the actor's turn (self.turn then already points at the next fighter)."""
         name = c["name"]
+        R.leave_grid(c, self.chars)  # apart from everyone, off the map; both sheets stay symmetric
         for o in self.chars:
             if o is not c:
-                R.set_range(c, o, "apart")  # keeps both sheets symmetric; nobody keeps a stale "striking" with them
                 if R.forget_target(o, name):
                     self.log_line(f"{o['name']} is no longer compelled to go after {name}", "dim")
         for x in self.chars:
@@ -1644,8 +1689,13 @@ class FightApp(App):
         if R.st(c).get("pinned_by") not in present:  # stale pin from an earlier fight
             R.release_pin(c)
         R.st(c).setdefault("range", {})
+        R.st(c).pop("position", None)  # a cell from an earlier fight means nothing here
         for o in self.chars:
-            R.set_range(c, o, "apart")  # arrives at a distance; use the range key to close in
+            R.relate(c, o, "apart")  # arrives at a distance; use the range key to close in
+        self.chars.append(c)
+        self.place_fighter(c)
+        self.chars.remove(c)
+        R.sync_ranges([c, *self.chars])
         die, key = self.roll_initiative(c)
         pos = next(
             (i for i, n in enumerate(self.order) if self.init_keys[n] < key),
@@ -1678,9 +1728,13 @@ class FightApp(App):
         if self.over or t is None:
             return self.notify("Select an opponent as target first", severity="warning")
         nxt = R.RANGES[(R.RANGES.index(R.get_range(self.actor, t)) + 1) % len(R.RANGES)]
-        R.set_range(self.actor, t, nxt)
-        R.save(self.actor)
-        R.save(t)
+        try:
+            R.set_range(self.actor, t, nxt, [o for o in self.chars if o is not self.actor and o is not t], self.grid)
+        except ValueError as e:
+            return self.notify(str(e), severity="warning")
+        R.sync_ranges(self.chars)
+        for c in self.chars:
+            R.save(c)
         self.log_line(f"Range {self.actor['name']} / {t['name']} set to {nxt}")
         self.rebuild_actions()
         self.refresh_status()
@@ -1717,7 +1771,7 @@ class FightApp(App):
             actor = by[actor["name"]]
             target = by[target["name"]] if target else None
             compel_t = by[compel_t["name"]] if compel_t else None
-        ev = R.resolve(actor, a, target, obj, self.rng, scene, compel_t)
+        ev = R.resolve(actor, a, target, obj, self.rng, scene, compel_t, sides=self.sides, grid=self.grid)
         if dry:
             R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
@@ -1865,8 +1919,10 @@ def main() -> int:
         "--pool",
         help="path to the dropped-objects file (default: objects.json next to resolve.py)",
     )
+    p.add_argument("--map", help="the map file (default: maps/arena.json); fighters without a cell are placed on it, "
+                                 "sides on opposite halves")
     args = p.parse_args()
-    saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": [], "delay": DELAY}
+    saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": [], "delay": DELAY, "map": None}
     if args.resume:
         saved = load_settings(args.resume)
         found = []
@@ -1926,7 +1982,8 @@ def main() -> int:
             p.error(f"--auto {name!r}: not the name of a fighter in this fight")
     auto = {n for n in saved["auto"] if n in names} | set(args.auto)  # a saved name no longer here is dropped
     FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto,
-            saved["delay"] if args.delay is None else args.delay).run()
+            saved["delay"] if args.delay is None else args.delay,
+            map_path=os.path.abspath(args.map) if args.map else saved["map"]).run()
     return 0
 
 

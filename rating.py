@@ -39,6 +39,7 @@ BIG_STEP = 3  # rungs skipped while the score is one-sided (>= 90% or <= 10%)
 REFERENCE = 5  # the rung the breakdown comes from
 TIER_SUMS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}
 
+DUEL_GAP = 4  # cells between the two duellists at the start
 DUEL_SIDES = {"Fighter": "fighter", "Opponent": "opponent"}  # whatever side their sheets name, they're enemies here
 
 # the AI that plays both sides lives in ai.py (fight.py's "AI suggest" uses the same one)
@@ -72,6 +73,10 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS) -> dict:
     x, y = fresh(a, "Fighter"), fresh(b, "Opponent")
     acts = {"Fighter": actions_for(x, pool), "Opponent": actions_for(y, pool)}
     scene = [x, y]
+    grid = R.default_grid()
+    sx, sy = R.start_cell(grid)
+    R.place(x, (sx, sy), [], grid)
+    R.place(y, (sx + DUEL_GAP, sy), [x], grid)  # on the arena, out of reach: closing in is part of the duel
     order = sorted(scene, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
     saved = list(R.POOL)
     R.POOL[:] = []
@@ -85,10 +90,10 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS) -> dict:
                 R.upkeep(actor, rng)
                 R.cleanup(scene)
             else:
-                opts = AI.options(actor, foe, acts[actor["name"]], set(), scene)
+                opts = AI.options(actor, foe, acts[actor["name"]], set(), scene, sides=DUEL_SIDES)
                 a_, t, obj, ct = AI.choose(opts, actor, rng, scene, DUEL_SIDES)
                 hp = R.st(foe)["hp"]
-                ev = R.resolve(actor, a_, t, obj, rng, scene, ct)
+                ev = R.resolve(actor, a_, t, obj, rng, scene, ct, sides=DUEL_SIDES, grid=grid)
                 R.cleanup(scene)
                 if actor is x:
                     res["used"][a_["id"]] += 1
