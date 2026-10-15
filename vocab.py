@@ -45,4 +45,16 @@ CATEGORIES = ("strike", "grapple", "movement", "defense", "dirty", "improvised",
 LETHALITY = ("unconscious", "down", "dead")  # how far an AI-played fighter takes an enemy (ai.py)
 COMPEL_TARGETS = ("free", "actor", "choose")
 COMPEL_FALLBACKS = ("free", "skip")
+MOVES = ("dash", "disengage")  # an action's `move`: the action is the turn's movement (grid-movement)
+# the 8 directions, clockwise from north; (0, 0) is the top-left cell, x grows to the right and y downward
+DIRECTIONS = {
+    "N": (0, -1),
+    "NE": (1, -1),
+    "E": (1, 0),
+    "SE": (1, 1),
+    "S": (0, 1),
+    "SW": (-1, 1),
+    "W": (-1, 0),
+    "NW": (-1, -1),
+}
 COND_LISTS = ("on_hit", "on_crit", "on_miss_self", "self_conditions")  # entries: name or {cond, min_margin, turns}

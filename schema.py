@@ -12,6 +12,7 @@ Two strictness levels for actions:
 The other records (`check_*` / `*_errors()` at the end):
 - `GameObject`: common objects, the ground pool, `--object` JSON and held objects (resolve.check_object()).
 - `CreatureTemplate`: an entry of common_creatures/ (resolve.check_creature()); its actions get the loose check.
+- `Map`: a map file (maps/*.json): ASCII rows plus a legend naming each glyph (resolve.load_map()).
 - `LoadSheet`: what resolve.load() rejects in a fighter sheet. `Sheet` adds what the editor and the data tests
   require (balance.lint_sheet()): exact stats, the status shape (`Status`), a fresh starting status, unique
   action ids. It doesn't look inside the actions: the editor lints each action on its own.
@@ -38,6 +39,7 @@ from vocab import (
     CONDITIONS,
     CREATURE_TYPES,
     LETHALITY,
+    MOVES,
     RANGES,
     STAT_MAX,
     STAT_MIN,
@@ -163,6 +165,18 @@ def _min_stat(v: Any):
 
 def _listify(v: Any):
     return [v] if isinstance(v, str) else v
+
+
+def _move(v: Any) -> str:
+    if v not in MOVES:
+        fail(f"must be one of {', '.join(MOVES)}")
+    return v
+
+
+def _position(v: Any):
+    if not (isinstance(v, list) and len(v) == 2 and all(type(n) is int and n >= 0 for n in v)):
+        fail("must be [x, y], two integers >= 0")
+    return v
 
 
 def _submission(v: Any):
@@ -324,6 +338,8 @@ class Action(Strict):
     compel: Compel | None = None
     flee: bool = False
     vs_clinchers: bool = False
+    move: Annotated[str, PlainValidator(_move)] = None
+    push: Annotated[int, _at_least(1)] = None
 
     @model_validator(mode="after")
     def _shape(self):
@@ -337,6 +353,12 @@ class Action(Strict):
             fail("vs_clinchers is a self action with attack, defense and requires.clinched")
         if self.flee and not (opp and self.range == ["apart"] and self.requires.not_in_reach):
             fail("flee is an opponent action with range [apart] and requires.not_in_reach")
+        if self.move and self.set_range:
+            fail("move and set_range can't be combined", whole=True)
+        if self.move and self.push:
+            fail("move and push can't be combined", whole=True)
+        if self.push and not opp:
+            fail("push is a number of cells on an opponent action", whole=True)
         return self
 
 
@@ -480,6 +502,7 @@ class CreatureTemplate(Strict):
     willing_to_yield: bool = True
     hp: Annotated[int, _at_least(1)] = None
     stamina: Annotated[int, _at_least(1)] = None
+    speed: Annotated[int, _at_least(1)] = None
     notes: str | None = None
     tags: Tags = []
     side: Side = None
@@ -510,6 +533,7 @@ class Status(BaseModel):
     pinned_by: str | None
     submission_progress: int
     low_hp_checked: bool
+    position: Annotated[list, PlainValidator(_position)] = None  # [x, y] on the map; absent = not placed
 
     @model_validator(mode="after")
     def _bounds(self):
@@ -534,6 +558,7 @@ class LoadSheet(BaseModel):
     tags: Tags = []
     side: Side = None
     lethality: Lethality = None
+    speed: Annotated[int, _at_least(1)] = None
 
 
 class Sheet(LoadSheet):
@@ -555,6 +580,47 @@ class Sheet(LoadSheet):
         return self
 
 
+# --------------------------------------------------------------------------- maps
+
+
+class LegendEntry(Strict):
+    name: Text
+    tags: Tags = []
+    blocks: bool = False
+
+
+def _glyph_legend(v: Any):
+    if not isinstance(v, dict):
+        fail("must be an object")
+    if bad := [k for k in v if not isinstance(k, str) or len(k) != 1]:
+        fail(f"keys must be single characters, got {bad[0]!r}")
+    for k, e in v.items():
+        try:
+            LegendEntry.model_validate(e)
+        except ValidationError as err:
+            fail(f"legend {k!r}: {messages(err)[0]}", whole=True)
+    return v
+
+
+class Map(Strict):
+    """A map: `rows` of ASCII cells, every glyph named in `legend` ({name, tags, blocks}); `.` is floor when the
+    legend doesn't say otherwise. (0, 0) is the top-left cell."""
+
+    name: Text
+    rows: Annotated[list[str], AfterValidator(_not_empty)]
+    legend: Annotated[dict, PlainValidator(_glyph_legend)]
+
+    @model_validator(mode="after")
+    def _grid(self):
+        if len({len(r) for r in self.rows}) != 1 or not self.rows[0]:
+            fail("rows must all have the same length", whole=True)
+        for row in self.rows:
+            for g in row:
+                if g != "." and g not in self.legend:
+                    fail(f"rows: unknown glyph {g!r}", whole=True)
+        return self
+
+
 ACTION_FIELDS = frozenset(Action.model_fields)
 REQUIRES_FIELDS = frozenset(Requires.model_fields)
 SUBMISSION_FIELDS = frozenset(Submission.model_fields)
@@ -564,7 +630,8 @@ INTERRUPT_FIELDS = frozenset(Interrupt.model_fields)
 COMPEL_FIELDS = frozenset(Compel.model_fields)
 RESIST_FIELDS = frozenset(Resist.model_fields)
 CREATURE_FIELDS = frozenset(CreatureTemplate.model_fields)
-STATUS_FIELDS = frozenset(Status.model_fields)  # the keys every status has
+STATUS_FIELDS = frozenset(Status.model_fields) - {"position"}  # the keys every status has
+MAP_FIELDS = frozenset(Map.model_fields)
 
 
 # --------------------------------------------------------------------------- messages
@@ -669,6 +736,11 @@ def check_object(o) -> str | None:
 def check_creature(t: dict) -> str | None:
     """Why a creature template is malformed (resolve.check_creature()), or None."""
     return first(CreatureTemplate, t)
+
+
+def map_error(data) -> str | None:
+    """Why a map file is malformed (resolve.load_map()), or None."""
+    return first(Map, data) if isinstance(data, dict) else "a map must be a JSON object"
 
 
 def load_error(data) -> str | None:
