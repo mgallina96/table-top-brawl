@@ -139,7 +139,6 @@
           "range": [
             "clinch"
           ],
-          "cost": 2,
           "attack": "AGI",
           "defense": "AGI",
           "damage": "1d4",
@@ -159,7 +158,8 @@
           ],
           "on_crit": [
             "dazed"
-          ]
+          ],
+          "cost": 2
         },
         {
           "id": "swarm_link",
@@ -179,6 +179,11 @@
               "cond": "bolstered",
               "turns": 2
             }
+          ],
+          "range": [
+            "apart",
+            "striking",
+            "clinch"
           ]
         }
       ],
