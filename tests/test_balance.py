@@ -221,3 +221,17 @@ def test_lint_flags_margins_that_do_nothing():
     guard = {k: v for k, v in next(a for a in R.common_actions() if a["id"] == "guard").items() if k != "source"}
     assert "self_conditions: min_margin" in warns(dict(guard, self_conditions=["guarding", dz]))
     assert "min_margin has no effect" not in warns(dict(cross, self_conditions=[dz]))  # on a hit: rolled
+
+
+def test_scenarios_are_placed_on_the_arena():
+    by_id = {a["id"]: a for a in R.common_actions()}
+    sc = B.scenario(by_id["tackle"], B.baseline(5), B.baseline(5))
+    assert R.dist(sc["actor"], sc["target"]) == 2 and "2 cells apart (closes in first)" in sc["notes"]
+    assert B.analyze(by_id["tackle"], n=10)["blocked"] is None
+    sc = B.scenario(by_id["jab"], B.baseline(5), B.baseline(5))
+    assert R.dist(sc["actor"], sc["target"]) == 1
+    sc = B.scenario(by_id["pull_off"], B.baseline(5), B.baseline(5))
+    third = sc["others"][0]
+    assert R.dist(third, sc["defender"]) == 1 and R.position(third) != R.position(sc["actor"])
+    for aid in ("close_in", "back_off", "shove"):  # the movement actions find somewhere to go
+        assert B.analyze(by_id[aid], n=10)["blocked"] is None, aid

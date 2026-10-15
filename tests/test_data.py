@@ -157,3 +157,21 @@ class TestSheets:
                     a, c, t, {"wall", "blinding"}, {"name": "x", "tags": []}
                 )
                 assert res is None or isinstance(res, str)
+
+
+# --------------------------------------------------------------------------- maps
+
+MAPS = sorted(glob.glob(str(ROOT / "maps" / "*.json")))
+
+
+@pytest.mark.parametrize("path", MAPS, ids=lambda p: Path(p).stem)
+def test_map_validates(path):
+    """Every shipped map is a valid schema.Map, loads, and has room to fight: at least two floor cells."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    assert S.map_error(data) is None, S.map_error(data)
+    grid = R.load_map(path)
+    assert sum(not c["blocks"] for c in grid["cells"].values()) >= 2
+
+
+def test_default_map_is_shipped():
+    assert str(R.DEFAULT_MAP) in MAPS

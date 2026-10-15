@@ -71,6 +71,12 @@ def on_disk(c):
     return json.loads(open(c["_path"]).read())["current_status"]
 
 
+@pytest.fixture(autouse=True)
+def _private_pool(monkeypatch, tmp_path):
+    """Every Act saves the object pool: never into the real objects.json."""
+    monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
+
+
 @pytest.fixture
 def duo(make_char):
     # A has the higher initiative bonus; with equal d10s A goes first
@@ -2087,3 +2093,70 @@ class TestDelayOption:
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         assert ran[0].delay == 0.8
+
+
+# =========================================================================== the grid
+
+
+class TestGridInTheApp:
+    def test_unplaced_fighters_go_to_opposite_halves(self, make_char):
+        chars = [make_char("A", initiative=9, side="bar"), make_char("B", initiative=5),
+                 make_char("C", initiative=1, side="bar")]
+
+        async def t(app, pilot):
+            west = {c["name"] for c in chars if R.position(c)[0] < 5}
+            assert west == {"A", "C"}
+            assert all(R.get_range(x, y) == "apart" for x in chars for y in chars if x is not y)
+            assert all(on_disk(c)["position"] == list(R.position(c)) for c in chars)  # saved
+            assert any(line.startswith("On Arena: A at ") for line in app.logged)
+
+        drive(chars, t, init=(1, 1, 1))
+
+    def test_recorded_distances_are_kept(self, make_char):
+        chars = holding_scene(make_char)  # saved before the grid: C next to A, who pins B
+        c, a, b = chars
+
+        async def t(app, pilot):
+            assert R.dist(a, b) == 1 and R.get_range(a, b) == "clinch" and R.st(b)["pinned_by"] == "A"
+            assert R.dist(c, a) == 1 and R.get_range(c, b) == "apart"
+
+        drive(chars, t, init=(1, 1, 1))
+
+    def test_dash_from_the_start(self, duo):
+        async def t(app, pilot):
+            await choose(app, pilot, "close_in", "B")
+            app.action_act()
+            await pilot.pause()
+            assert R.dist(*duo) == 1 and on_disk(duo[0])["position"] == list(R.position(duo[0]))
+            assert app.summaries[-1].startswith("[A closes in on B.")
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+
+    def test_joiners_arrive_out_of_reach_and_leavers_leave_the_map(self, duo, make_char):
+        newcomer = make_char("D", initiative=0, side="bar")
+
+        async def t(app, pilot):
+            assert app.join(newcomer["_path"], reset=False) is None
+            d = app.by_name("D")
+            assert all(R.dist(d, o) >= 2 for o in app.chars if o is not d)  # app.chars is the duo list
+            assert on_disk(d)["position"] == list(R.position(d))
+            assert app.leave("D") is None
+            assert R.position(d) is None and "position" not in on_disk(d)
+
+        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+
+    def test_the_map_is_saved_in_the_settings(self, duo, tmp_path):
+        room = tmp_path / "room.json"
+        room.write_text(json.dumps({"name": "Bar", "rows": ["#####", "#...#", "#...#", "#####"],
+                                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}}))
+        folder = tmp_path / "fight"
+        app = RecordingApp(duo, "", None, creature_dir=folder, map_path=str(room))
+        app.rng = ScriptedRNG(1, 1)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await pilot.pause()
+                assert F.load_settings(folder)["map"] == str(room)
+                assert all(1 <= R.position(c)[0] <= 3 and 1 <= R.position(c)[1] <= 2 for c in duo)
+
+        asyncio.run(go())
