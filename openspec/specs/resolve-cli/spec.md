@@ -1,0 +1,172 @@
+# resolve-cli Specification
+
+## Purpose
+
+`resolve.py` is a command-line tool that resolves one action at a time between characters stored as JSON
+sheets, updates their `current_status` in place and prints the outcome as JSON. It also lists what a character
+can do, sets distances, rolls initiative, skips turns, resets sheets and manages the objects on the ground and
+spawned creatures. It never decides when a fight ends.
+
+## Requirements
+
+### Requirement: Act
+
+The `act ATTACKER ACTION [DEFENDER]` command SHALL resolve one action of the attacker (their own or a common
+one) as their whole turn, run the cleanup (bury the dead, release holds of those who can't act), save every
+sheet given and the ground pool, and print the outcome record. `--env` SHALL give comma-separated scene tags,
+`--with FILE` (repeatable) SHALL add more characters to the scene, `--seed N` SHALL make the rolls repeatable and
+`--dry-run` SHALL print the outcome without saving anything.
+
+#### Scenario: A dry run changes nothing
+
+- **WHEN** `act a.json jab b.json --seed 3 --dry-run` is run
+- **THEN** the outcome is printed and neither sheet nor the pool file changes
+
+#### Scenario: Unknown action
+
+- **WHEN** the action id is not in the attacker's pool
+- **THEN** it exits with a message listing the known ids
+
+### Requirement: Blocked actions write nothing
+
+The system SHALL refuse an action that isn't legal now (range, stamina, conditions, requirements, scene tags,
+compulsions), print `{"error": "action not allowed", "reason": ..., "action": ...}`, exit with 1 and leave every
+file untouched. `--force` SHALL skip the legality check and add a `forced: <reason>` flag to the outcome.
+
+#### Scenario: Out of range
+
+- **WHEN** A tries `jab` on B while they are apart
+- **THEN** the command exits 1 with the reason and no sheet changes
+
+### Requirement: More sheets needed
+
+The system SHALL refuse with `{"error": "more sheets needed", ...}` and exit 1, writing nothing, when the action
+would touch someone whose sheet wasn't passed: getting up against clinchers not given, an interrupt or
+`target_pins_someone` action on a target in reach of someone not given, an actor compelled to go after someone
+not given, or a `--compel-target` not in the scene. After an action it SHALL warn in the flags when someone who
+can't act is still in reach of characters whose sheets weren't passed.
+
+#### Scenario: Pulling a holder off
+
+- **WHEN** `act a.json pull_off c.json` is run while C pins B and B's sheet isn't passed
+- **THEN** the command exits 1 asking for B's sheet with `--with`
+
+### Requirement: Compulsion target
+
+The system SHALL require `--compel-target NAME` for a compulsion that lets the compeller choose the target, and
+that character's sheet in the scene; without it the action is refused.
+
+#### Scenario: Missing compel target
+
+- **WHEN** an action with compel target "choose" is run without `--compel-target`
+- **THEN** the command exits 1 with the reason that it needs `--compel-target NAME`
+
+### Requirement: Objects for pick-ups
+
+`--object` SHALL take either a name, which picks the first object of that name (any case) from the ground pool,
+or JSON for a new scene object, which is validated first.
+
+#### Scenario: Not on the ground
+
+- **WHEN** `--object stone` is given and no stone is in the pool
+- **THEN** it exits with a message listing what is on the ground
+
+#### Scenario: Bad object JSON
+
+- **WHEN** `--object '{"name": "rock", "damage": "1d7"}'` is given
+- **THEN** it exits with `--object: damage must look like 1d8 ...`
+
+### Requirement: Options
+
+The `options ATTACKER [DEFENDER]` command SHALL print the actor's state, every action they can use now (id, name,
+category, cost, source, description) and, for every other action, why not, using `--env` and `--with` like `act`.
+
+#### Scenario: Reasons listed
+
+- **WHEN** options are listed for a fighter apart from their opponent
+- **THEN** `jab` is under `blocked` with a range reason
+
+### Requirement: Distance, initiative and status
+
+`range A B apart|striking|clinch` SHALL set the distance on both sheets and save them. `initiative FILES...
+[--seed N]` SHALL roll d10 + initiative for each (initiative falls back to (2×AGI + WIT) / 3, rounded down) and
+print the order, highest first, ties broken by initiative then at random. `status FILES...` SHALL print each
+character's state.
+
+#### Scenario: Range is symmetric
+
+- **WHEN** `range a.json b.json clinch` is run
+- **THEN** both sheets record clinch with the other
+
+### Requirement: Skipping a turn
+
+The `upkeep FILE` command SHALL play the turn of a character who can't act (down, unconscious, or compelled with
+nothing they can comply with): no action, but bleeding, condition timers, a hold's effects and a compulsion's
+resist check still run; it saves the sheet and prints the outcome.
+
+#### Scenario: Bleeding while down
+
+- **WHEN** upkeep runs for a downed fighter who is bleeding
+- **THEN** they lose HP and the timer ticks
+
+### Requirement: Reset
+
+`reset FILES...` SHALL copy each sheet's `starting_status` into its `current_status`, save it and empty the
+ground pool.
+
+#### Scenario: Fresh again
+
+- **WHEN** a downed sheet is reset
+- **THEN** its current status equals its starting status and the pool is empty
+
+### Requirement: Ground pool and common objects
+
+`pool` SHALL list the objects on the ground, `objects` the common object templates, and `spawn NAME [-n N]` SHALL
+add N independent copies of a common object to the pool and save it.
+
+#### Scenario: Two bats
+
+- **WHEN** `spawn "baseball bat" -n 2` is run
+- **THEN** two baseball bats are on the ground
+
+### Requirement: Creatures
+
+`creatures` SHALL list the common creature templates (id, name, type, description, stats, action ids), and
+`spawn-creature ID --out DIR [-n N] [--with FILE ...]` SHALL write N new instance sheets with names unique
+against the sheets given and those already in DIR.
+
+#### Scenario: Two wolves
+
+- **WHEN** `spawn-creature wolf --out den -n 2` is run in an empty folder
+- **THEN** sheets for "Wolf" and "Wolf 2" are written
+
+### Requirement: Data locations
+
+The system SHALL take the data locations from the global options given before the subcommand, instead of the
+defaults next to `resolve.py`: `--common`, `--common-objects`, `--common-creatures` (a folder or a single file)
+and `--pool` (the ground pool file).
+
+#### Scenario: Another action pool
+
+- **WHEN** `--common mypool.json act ...` is run
+- **THEN** the common actions come from `mypool.json`
+
+### Requirement: Safe saves
+
+The system SHALL save sheets atomically (write a temporary file, then replace) and SHALL save every sheet passed
+to `act`, including the `--with` ones.
+
+#### Scenario: Interrupted save
+
+- **WHEN** writing a sheet fails midway
+- **THEN** the previous file is left intact
+
+### Requirement: Fleeing is only reported
+
+A successful `flee` SHALL be reported (`fled` true, the `<name>:fled` flag, the character apart from everyone),
+but the CLI SHALL NOT remove anyone from a fight: that is up to the caller.
+
+#### Scenario: Fled
+
+- **WHEN** B flees successfully
+- **THEN** the outcome has `fled` true and B's sheet is saved apart from everyone

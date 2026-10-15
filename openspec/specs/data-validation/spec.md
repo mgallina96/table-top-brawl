@@ -1,0 +1,288 @@
+# data-validation Specification
+
+## Purpose
+
+Every record the engine reads (actions, objects, creature templates, fighter sheets and their status) has one
+declared shape in `schema.py`, checked at the right strictness for where it is used: leniently when loading, fully
+before the editor saves or the data tests pass. The common data folders are read the same way everywhere, and
+errors come out as short one-line messages a person can act on. Validation never changes the data: the engine
+keeps working on plain dicts.
+
+## Requirements
+
+### Requirement: Full action schema
+
+The system SHALL define the full rule set for an action (fields, types, allowed values and cross-field rules) in
+one model, used by the editor's lint (`balance.engine_errors()`) and by the data tests. It SHALL accept only the
+known action fields (plus `source`, which the engine adds when loading and which is ignored), the known
+`requires` keys and the known keys of `submission`, `submission.hold`, `submission.pass_out`, `compel`,
+`compel.resist` and `interrupt`.
+
+#### Scenario: A shipped action passes
+
+- **WHEN** any action of the common pool, a creature template or a fighter sheet is checked
+- **THEN** it has no errors
+
+#### Scenario: Unknown fields are reported together
+
+- **WHEN** an action has the extra fields `zap` and `zip`
+- **THEN** the error is `unknown fields ['zap', 'zip']`
+
+#### Scenario: Unknown nested keys name their object
+
+- **WHEN** an action's `requires` has the unknown keys `x` and `y`
+- **THEN** the error is `unknown requires keys ['x', 'y']`
+
+### Requirement: Value rules of an action
+
+The system SHALL reject an action whose `id` is not snake_case, whose `name` is empty or missing, whose `category`
+is not one of strike, grapple, movement, defense, dirty, improvised, recovery, whose `target` is not `self` or
+`opponent`, whose ranges are not apart/striking/clinch, whose `attack`/`defense` is not a stat or `A|B` of stats,
+whose `damage_stat` is not a single stat, whose `damage`/`heal` dice don't look like `1d6`, whose `cost` is
+negative, whose `held_after` is not `break_if_breakable` or `drop`, and whose `requires.self_type` /
+`target_type` is empty or names an unknown creature type.
+
+#### Scenario: Bad id
+
+- **WHEN** an action's id is `Bad Id`
+- **THEN** the error reads `id must be snake_case (a-z, 0-9, _)`
+
+#### Scenario: Negative cost
+
+- **WHEN** an action's cost is -1
+- **THEN** the error reads `cost must be an integer >= 0`
+
+#### Scenario: Unknown stat in an attack spec
+
+- **WHEN** an action's attack is `STR|LCK`
+- **THEN** the error reads `attack must be a stat or 'A|B'`
+
+### Requirement: Condition entries
+
+The system SHALL accept, in `on_hit`, `on_crit`, `on_miss_self`, `self_conditions` and a submission's
+`hold.conditions`, entries that are a known condition name or an object `{cond, min_margin, turns}` with an
+integer `min_margin` and an integer `turns` of at least 1, and SHALL accept only known condition names in
+`remove_self_conditions`, `remove_target_conditions`, `requires.self_has/self_not/target_has/target_not` and
+`requires.target_has_any` (whose entries may be lists of conditions that must all be there).
+
+#### Scenario: Unknown condition in a list
+
+- **WHEN** an action's `on_hit` is `["sleepy"]`
+- **THEN** the error is `on_hit: unknown condition 'sleepy'`
+
+#### Scenario: Bad entry keys
+
+- **WHEN** an `on_crit` entry is `{"cond": "dazed", "for": 2}`
+- **THEN** the error says entries are a condition name or `{cond, min_margin, turns}`
+
+#### Scenario: Zero turns
+
+- **WHEN** an `on_hit` entry is `{"cond": "dazed", "turns": 0}`
+- **THEN** the error is `on_hit: turns must be an integer >= 1`
+
+### Requirement: Cross-field action rules
+
+The system SHALL reject an opponent action that is rolled (not `auto`) without both `attack` and `defense`; a
+`submission`, `compel` or `interrupt` on a self action; `vs_clinchers` that is not a self action with attack,
+defense and `requires.clinched`; and `flee` that is not an opponent action with range exactly `["apart"]` and
+`requires.not_in_reach`. A submission's `pass_out.at` SHALL NOT come before its `lock_at`, and a compulsion SHALL
+name a category or action ids and SHALL have a `resist` check.
+
+#### Scenario: Flee without the gates
+
+- **WHEN** the common `cross` is given `flee: true`
+- **THEN** the error says flee is an opponent action with range [apart] and requires.not_in_reach
+
+#### Scenario: Pass-out before the lock
+
+- **WHEN** a submission has `lock_at` 2 and `pass_out.at` 1
+- **THEN** the error says `pass_out.at` can't come before `lock_at`
+
+#### Scenario: Compulsion without a resist check
+
+- **WHEN** an action's compel is `{"category": "strike"}`
+- **THEN** the error is `missing 'compel.resist'`
+
+### Requirement: Submission shorthand
+
+The system SHALL accept `submission: true` as shorthand for a submission with default values and SHALL reject
+`submission: false` or any other non-object value.
+
+#### Scenario: false is not a submission
+
+- **WHEN** an action has `submission: false`
+- **THEN** the error is `submission must be true or an object`
+
+### Requirement: Load-time action check
+
+The system SHALL, when loading a sheet, a creature template or the common pool, reject only malformed condition
+entries, an empty or non-string `narration`, and malformed tag requirements (`self_tags`, `target_tags`,
+`*_tags_any`, `*_tags_not`), reporting the first problem; anything else the full schema would reject SHALL NOT
+stop loading. The check SHALL work on fragments such as `{"requires": {...}}` without an id.
+
+#### Scenario: Load ignores what only the editor rejects
+
+- **WHEN** an action has an unknown field `zap` and cost -3 but valid conditions
+- **THEN** loading accepts it
+
+#### Scenario: Load rejects a bad condition
+
+- **WHEN** a sheet's own action `test_hit` has `on_hit: ["dazzled"]`
+- **THEN** loading the sheet fails with `action 'test_hit': on_hit: unknown condition 'dazzled'`
+
+#### Scenario: Malformed tag requirement
+
+- **WHEN** an action's `requires.target_tags_not` is the string `undead`
+- **THEN** the load check reports that `requires.target_tags_not` must be a list of snake_case words
+
+### Requirement: Strict types
+
+The system SHALL NOT coerce values: a string is not an integer, a boolean is not an integer, and an integer is
+not a boolean.
+
+#### Scenario: String for an integer
+
+- **WHEN** a condition entry has `min_margin: "2"`
+- **THEN** it is rejected with `min_margin must be an integer`
+
+#### Scenario: Boolean for an integer
+
+- **WHEN** an action has `to_hit: true`
+- **THEN** the error is `to_hit must be an integer`
+
+### Requirement: Explicit null is not absent
+
+The system SHALL treat an optional field that is absent as its default, but SHALL reject an explicit `null` for
+fields whose absence and `null` would mean different things to the engine: an action's `attack`, `defense`,
+`interrupt` and `narration`; a creature template's `initiative`, `hp`, `stamina`, `side` and `lethality`; a
+sheet's `side`, `lethality` and (for the editor) `initiative`.
+
+#### Scenario: Null HP on a creature
+
+- **WHEN** a creature template has `hp: null`
+- **THEN** it is rejected with `hp must be an integer`, instead of spawning a creature with no max HP
+
+### Requirement: Objects
+
+The system SHALL accept an object (common objects, the ground pool, `--object` JSON, held objects) with a
+non-empty `name`, string `tags`, `requires` mapping stats to 1-10, `damage` dice from d4/d6/d8/d10/d12, a
+`damage_stat` stat spec, a boolean `bleeds` and a `range_mod` mapping ranges to integers from -10 to 3, and SHALL
+reject any other key.
+
+#### Scenario: A die off the ladder
+
+- **WHEN** an object has damage `1d7`
+- **THEN** it is rejected with a message that damage must look like 1d8
+
+#### Scenario: Unknown object key
+
+- **WHEN** an object has `weight: 3`
+- **THEN** the error is `unknown fields ['weight']`
+
+### Requirement: Creature templates
+
+The system SHALL accept a creature template with a snake_case `id`, a non-empty `name`, a known `creature_type`
+(default humanoid), stats with exactly STR, AGI, END, TEC, WIT, NRV as integers 0-20, own actions with unique
+string ids that pass the load-time check, `hp`/`stamina` of at least 1, `initiative` of at least 0, a boolean
+`willing_to_yield`, snake_case `tags`, a non-empty `side`, a known `lethality`, optional prose `description` and
+`notes`, and nothing else.
+
+#### Scenario: Missing stats
+
+- **WHEN** a template's stats are `{"STR": 5}`
+- **THEN** the error says stats must have exactly STR, AGI, END, TEC, WIT, NRV
+
+#### Scenario: Unknown template field
+
+- **WHEN** the wolf template gets `color: "grey"`
+- **THEN** the error is `unknown fields ['color']`
+
+### Requirement: Sheets checked at two levels
+
+The system SHALL, when loading a sheet, require `name`, `stats`, `actions`, `starting_status` and
+`current_status`, each of the six stats present as an integer 0-20 (extra stat keys tolerated), own actions that
+pass the load-time check, a known `creature_type`, snake_case `tags` and a valid `side`/`lethality`, while
+leaving prose keys free. For the editor and the data tests the system SHALL additionally require exactly the six
+stats, a non-empty name, unique own action ids, an integer `initiative` if present, a boolean `willing_to_yield`,
+statuses with hp, max_hp, stamina, max_stamina, conditions, range, holding, pinned_by, submission_progress and
+low_hp_checked, stamina between 0 and max_stamina, hp not above max_hp, only known conditions, ranges that are
+apart/striking/clinch, a valid held object, and a fresh starting status (full HP, no conditions). Status keys the
+engine adds during a fight (knockdowns, submission_hold, compelled, ...) SHALL be allowed.
+
+#### Scenario: Load messages
+
+- **WHEN** a sheet file is `{}`
+- **THEN** loading fails with `missing 'name'`
+
+#### Scenario: Stat out of range at load
+
+- **WHEN** a sheet's STR is 21
+- **THEN** loading fails with `stat STR must be an integer 0-20, got 21`
+
+#### Scenario: Load stays lenient
+
+- **WHEN** a sheet has an extra stat `LCK` and an unknown condition in its current status
+- **THEN** it loads, but the editor's check reports `unknown stats ['LCK']`
+
+#### Scenario: Not a fresh start
+
+- **WHEN** a sheet's starting status has hp 10 of 20
+- **THEN** the editor's check reports `starting_status must be fresh (full HP, no conditions)`
+
+#### Scenario: Fight-time keys are fine
+
+- **WHEN** a sheet's current status also has `knockdowns` and `submission_hold`
+- **THEN** the editor's check reports nothing
+
+### Requirement: Field sets come from the models
+
+The system SHALL derive the lists of known fields (action fields, requires keys, submission, hold, pass-out,
+interrupt, compel and resist keys, creature template fields, status keys) from the models, so a field is
+declared once.
+
+#### Scenario: One declaration
+
+- **WHEN** the creature template fields are read through `resolve.CREATURE_KEYS`
+- **THEN** they equal the schema's creature fields
+
+### Requirement: Common data folders
+
+The system SHALL load the common actions, objects and creatures from a folder (or a single file) by reading
+every `.json` file under it, subfolders included, in path order, skipping hidden files and folders. Each file
+SHALL be an object holding the list (`actions`, `objects` or `creatures`) plus only `_`-prefixed notes. A file
+that isn't valid JSON, lacks the list, has another top-level key, or repeats an entry (action id, object name
+ignoring case, creature id) already seen in the same or another file SHALL stop loading with an error naming
+the file or files. Validation errors SHALL name the file the entry came from.
+
+#### Scenario: Duplicate across files
+
+- **WHEN** two files under `common_actions/` both define the id `jab`
+- **THEN** loading fails with `duplicate 'jab' in <first file> and <second file>`
+
+#### Scenario: Notes are allowed
+
+- **WHEN** a file has `{"_doc": "...", "actions": [...]}`
+- **THEN** it loads
+
+### Requirement: Skill mirror stays equal
+
+The system SHALL keep the brawl-character skill's `references/common_actions/` and `references/common_objects/`
+identical, file for file, to the engine's `common_actions/` and `common_objects/`, and the data tests SHALL fail
+when they differ.
+
+#### Scenario: Editor save mirrors
+
+- **WHEN** a common action file is saved in the editor
+- **THEN** the same file is written to the skill's mirror folder and the mirror test passes
+
+### Requirement: Readable messages
+
+The system SHALL report errors as one-line messages in the project's wording: the field's dotted path followed
+by what is wrong (`cost must be an integer >= 0`), a list field's name followed by a colon for a problem in one
+of its entries (`on_hit: unknown condition 'x'`), `missing '<path>'` for a required field, and unknown keys
+grouped per object.
+
+#### Scenario: Missing nested field
+
+- **WHEN** a status lacks `low_hp_checked`
+- **THEN** the message is `missing 'current_status.low_hp_checked'`

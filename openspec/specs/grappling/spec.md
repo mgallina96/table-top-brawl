@@ -1,0 +1,156 @@
+# grappling Specification
+
+## Purpose
+
+Close-quarters rules: the clinch, pins, submission holds (locks, their effects at the end of each turn, passing out),
+interrupting someone else's hold, and getting up off the ground while clinched.
+
+## Requirements
+
+### Requirement: Clinch
+
+Two characters at `clinch` distance SHALL be clinched with each other. A character SHALL count as clinched when they are
+at clinch distance with anyone. Leaving the clinch with someone (any change from clinch to another distance) SHALL
+release a pin or end a submission between the two.
+
+#### Scenario: Backing out of a clinch releases the pin
+
+- **WHEN** B is pinned by A and their distance is set to striking
+- **THEN** B is no longer pinned and has no submission progress from A
+
+### Requirement: Pinning
+
+An action that inflicts `pinned` on a hit SHALL record the actor as the defender's `pinned_by`. A pinned character SHALL
+get −3 defense and SHALL only use actions with `allow_pinned`. The common `pin` action SHALL need a prone defender who
+isn't already pinned, at clinch distance.
+
+#### Scenario: Pin a downed opponent
+
+- **WHEN** A, clinched with a prone B, lands `pin`
+- **THEN** B is pinned and B's `pinned_by` is A
+
+### Requirement: Releasing a pin
+
+Releasing a pin SHALL clear `pinned_by` and the `pinned` condition and SHALL also end any submission on that character.
+An action that removes `pinned` from its actor (such as `break_free`) SHALL release the actor's pin on a hit.
+
+#### Scenario: Break free
+
+- **WHEN** a pinned B lands `break_free` against A
+- **THEN** B is no longer pinned and the distance becomes striking
+
+### Requirement: Submission progress
+
+An action with `submission` (`true` meaning `{lock_at: 2}`) SHALL add 1 to the defender's submission progress on each
+hit and record who applied it. Progress started by someone else SHALL be reset before counting. No progress SHALL be
+added to a defender who can't act.
+
+#### Scenario: Someone else's progress
+
+- **WHEN** B has 1 point of progress from C and A lands a choke on B
+- **THEN** B has 1 point of progress, from A
+
+### Requirement: Locking a submission
+
+When progress reaches `lock_at`, the system SHALL lock the hold. The defender's status SHALL get `submission_hold` (who
+holds it, the action, its name, `escape_penalty` and `hold` effects, copied from the action because the victim's own
+turns can't see it), and `<name>:submission_locked` SHALL be raised.
+
+#### Scenario: Bear hug locks at once
+
+- **WHEN** `bear_hug` (lock_at 1) hits
+- **THEN** the defender is locked in the hold
+
+### Requirement: Escaping a locked hold is harder
+
+While a character is locked in a submission and pinned, any action they use that removes `pinned` SHALL get the hold's
+`escape_penalty` subtracted from its attack roll, and the penalty SHALL be reported in the outcome.
+
+#### Scenario: Escape penalty
+
+- **WHEN** a character in a choke (escape_penalty 3) tries `break_free`
+- **THEN** their attack total is 3 lower
+
+### Requirement: Hold effects
+
+At the end of each of the locked character's own turns (skipped ones included), while they are alive and above 0 HP, the
+system SHALL apply the hold: lose its `stamina` (not below 0), get its `conditions`, then take its `damage` dice, which
+can down them.
+
+#### Scenario: Bear hug squeeze
+
+- **WHEN** a character locked in a bear hug (stamina 2, winded, 1d6) ends their turn
+- **THEN** they lose 2 stamina, become winded and take 1d6 damage
+
+### Requirement: Passing out
+
+For a submission with `pass_out`, each hit that brings progress to `pass_out.at` or more SHALL force a check: d10 + the
+`check` stat (default END) against `dc` (default 10) + (progress − at). A failure SHALL make the defender unconscious
+for `turns` (default 3) and end the hold, while the pin stays.
+
+#### Scenario: Choked out
+
+- **WHEN** a choke (pass_out at 3, END vs 10) reaches progress 3 and the defender rolls d10 + END = 9
+- **THEN** the defender is unconscious and no longer in the hold, and still pinned
+
+#### Scenario: Harder each step
+
+- **WHEN** the same choke reaches progress 4
+- **THEN** the check needs 11
+
+### Requirement: Yield check when the lock closes
+
+A submission with `yield_check` SHALL give the defender one nerve check when the lock closes (progress equals
+`lock_at`): d10 + NRV (−2 if rattled) against 8. It SHALL be skipped if they passed out on that hit. A failure SHALL
+make them want to yield, unless `willing_to_yield` is false.
+
+#### Scenario: Panics in the lock
+
+- **WHEN** the lock closes and the defender rolls d10 + NRV = 7
+- **THEN** they want to yield
+
+### Requirement: What ends a hold
+
+A submission hold and its progress SHALL end when the pin is released, when the holder leaves the clinch with the
+victim, when the victim goes down, dies or passes out, and when a different character's submission starts on them.
+
+#### Scenario: Knocked down while held
+
+- **WHEN** a locked character goes down
+- **THEN** they have no submission hold and 0 progress
+
+### Requirement: Interrupting a hold
+
+An action with `interrupt` SHALL only be usable on a defender who holds someone (pins them or has them in a submission),
+and it needs the other characters in the scene to know that. On a hit with at least `min_margin`, every character the
+defender holds SHALL be released, their distance to the defender SHALL be set to the interrupt's `range` (default
+striking), and `<victim>:released` SHALL be raised. The action's own `set_range` SHALL still set the actor–defender
+distance. The common `pull_off` SHALL use range striking and leave the actor clinched with the holder.
+
+#### Scenario: Pulling someone off an ally
+
+- **WHEN** C pins B, and A lands `pull_off` on C
+- **THEN** B is released and at striking distance from C, and A is clinched with C
+
+#### Scenario: Nobody held
+
+- **WHEN** `pull_off` is tried on someone who holds nobody
+- **THEN** it is refused ("defender is not holding anyone down")
+
+### Requirement: Getting up
+
+`get_up` SHALL let a prone character stand automatically (cost 2) only when they are not in a clinch. In a clinch the
+way up SHALL be `scramble_up`. It SHALL run one full contest (AGI|STR plus the actor's modifiers against STR|TEC plus
+the opponent's) against every clincher who can act, in scene order. It SHALL work only if every contest is won;
+otherwise the result is a miss, the cost is paid, `kept_down_by` lists who held them, and nothing else of the action
+happens.
+
+#### Scenario: Kept down
+
+- **WHEN** a prone character clinched with two opponents scrambles up, beats one and loses to the other
+- **THEN** they stay prone and the outcome names the one who kept them down
+
+#### Scenario: Down holders don't count
+
+- **WHEN** the only clincher is down
+- **THEN** scramble_up has nobody to beat and works

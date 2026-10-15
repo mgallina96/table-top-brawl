@@ -1,0 +1,249 @@
+# fight-ai Specification
+
+## Purpose
+
+The fight AI (`ai.py`) scores every legal move for a fighter in HP-like terms and picks or suggests one. The same
+scoring plays both sides of the strength-rating duels (heuristic only) and powers the fight screen's suggestion,
+which also plays the best few moves out on copies of the scene. It never acts on its own.
+
+## Requirements
+
+### Requirement: Sides decide allies and enemies
+
+The system SHALL decide a fighter's side from, in order: the fight's override by name, the sheet's `side`, a
+shared `pack:<creature id>` for spawned creatures of one template, and otherwise no side (on their own). Two
+fighters SHALL be allies only when they share a non-empty side; a fighter is always allied with itself.
+
+#### Scenario: Override beats the sheet
+
+- **WHEN** a sheet says `side: "bar"` and the fight's overrides map that fighter's name to `"cops"`
+- **THEN** the fighter's side is `"cops"`
+
+#### Scenario: Creatures of one template stick together
+
+- **WHEN** two wolves spawned from the `wolf` template have no `side`
+- **THEN** both are on side `pack:wolf` and are allies
+
+#### Scenario: No side means everyone is an enemy
+
+- **WHEN** three fighters have no side, no override and no template
+- **THEN** each treats the other two as enemies
+
+### Requirement: Lethality limits how far an enemy is taken
+
+The system SHALL read a fighter's lethality from the fight's override, else the sheet's `lethality`, else `down`
+(an unknown value falls back to `down`). An enemy SHALL count as done at that level: `unconscious` when they can't
+act, `down` when their HP is 0 or less, `dead` when they are dead. A harmful move on a done enemy SHALL cost a large
+penalty (50) so the AI turns elsewhere.
+
+#### Scenario: Default stops at down
+
+- **WHEN** an attacker with no lethality setting considers stomping an enemy who is already down
+- **THEN** the move gets the "already down (lethality down)" penalty and is ranked below moves on others
+
+#### Scenario: Dead keeps going
+
+- **WHEN** the attacker's lethality is `dead` and the enemy is down but not dead
+- **THEN** harming the downed enemy gets no penalty
+
+#### Scenario: Finishing respects the goal
+
+- **WHEN** an expected hit would bring an enemy to the lethality's goal HP (0, or below -max/2 for `dead`)
+- **THEN** the move gets a "can finish them" bonus
+
+### Requirement: Moves are scored by what they do to the target, signed by side
+
+The system SHALL estimate a move's effect on its target (damage with exact hit and crit odds from the current
+state, conditions weighted by `HARM`, disarm, a hold, a compulsion; healing, waking and helpful conditions count
+negative) and add it for an enemy and subtract it for an ally. The actor's own costs and gains (stamina, conditions
+on a miss, self conditions, self damage, escaping a pin, range changes) SHALL count whoever the target is. The
+score SHALL come with labelled parts that add up to it.
+
+#### Scenario: Never attacks an ally
+
+- **WHEN** a fighter has an ally and an enemy within reach
+- **THEN** no strike on the ally ranks above a strike on the enemy, and the parts of every suggestion add up to its
+  score
+
+#### Scenario: Helps a downed ally up
+
+- **WHEN** an ally is down and `help` can heal them back above 0 HP
+- **THEN** `help` on the ally scores positively ("back on their feet")
+
+#### Scenario: Unknown condition gets a weight
+
+- **WHEN** a condition is not in `HARM`
+- **THEN** its weight is derived from its attack and defense modifiers
+
+### Requirement: Submission hits are worth a share of the payoff
+
+The system SHALL value a submission hit as its share of the payoff (8 for the lock, plus 10 when the hold can
+choke them out) over the hits still needed to reach the end (the pass-out point, else the lock). Progress made
+by someone else SHALL not count.
+
+#### Scenario: First squeeze of a choke
+
+- **WHEN** a choke (lock at 2, pass out at 3) has no progress yet on a pinned enemy
+- **THEN** the hit is worth 18/3 = 6 times the hit chance, enough to rank above a jab
+
+### Requirement: Picking up an object is worth what it adds to bare hands
+
+The system SHALL value a pick-up by the average hit with the object (thrown, if throwing is the actor's only use for
+it) minus bare hands (2), at least 0.5 and at most 12, times 1.5 for a ranged object the actor can shoot, and 0 when
+none of the actor's actions can use it. A pick-up with nothing to pick up, or while holding something, SHALL be
+penalised.
+
+#### Scenario: Best object they can lift
+
+- **WHEN** a small stone and a big stone (STR 5 to lift) lie on the ground
+- **THEN** a STR 6 fighter's best pick-up is the big stone, and a STR 3 fighter's is the small stone
+
+#### Scenario: A gun beats a stone
+
+- **WHEN** a pistol and a small stone are on the ground for a humanoid with `shoot`
+- **THEN** the pistol is worth more than the stone; to a beast both are worth nothing
+
+### Requirement: Compulsions are worth the turns they add times what obeying costs
+
+The system SHALL value a compulsion as the expected obeyed turns it adds (the first turn always obeyed, then a
+resist check after each turn but the last; minus what is left of a compulsion already running, since a new one
+replaces it) times what obeying costs the defender: their best free move against their best obedient move, or the
+whole turn when nothing obeys and the fallback is `skip`. The defender's moves SHALL be scored with a flat
+compulsion rate to avoid recursion.
+
+#### Scenario: Compelling the compelled is worth little
+
+- **WHEN** an enemy is already under a fresh 3-turn `fear`
+- **THEN** using `fear` on them again is worth less than a third of using it on them fresh
+
+### Requirement: A "choose" compulsion is tried on everyone it may name
+
+The system SHALL offer a `choose` compulsion once per living character it may name (the actor first) and add, per
+obeyed turn, +1 when the named character is an enemy of the actor, 0 for the actor, -1.5 for an ally. When the
+playout can't tell the options apart, the heuristic SHALL decide.
+
+#### Scenario: Turning an enemy on their own ally
+
+- **WHEN** the actor can compel C to strike, and C's ally D and the actor are both possible names
+- **THEN** the top-ranked option names D
+
+### Requirement: Buffs on allies depend on whether the ally can use them
+
+The system SHALL scale a helpful condition given to an ally by 0.2 when the ally can't act, 1.5 when an enemy is
+within the ally's reach, and 1 otherwise.
+
+#### Scenario: Buffing an ally who is out
+
+- **WHEN** the actor could bolster an unconscious ally or one clinched with an enemy
+- **THEN** bolstering the clinched ally scores higher
+
+### Requirement: Someone held down struggles while stamina lasts
+
+The system SHALL treat stamina above half the maximum as spare for a fighter who is pinned or in a submission hold:
+a move's stamina cost SHALL not count against them when they would still have half their stamina after paying. An
+escape attempt (a move removing `pinned`) from a submission hold SHALL add its hit chance times what the hold would
+cost them from then on (three turns of its end-of-turn damage, stamina and conditions, plus 10 when the holder's
+move can choke them out), as a part about later turns.
+
+#### Scenario: A 1% escape beats waiting
+
+- **WHEN** a fighter in a bear hug has 15 of 17 stamina and break free has about a 1% chance
+- **THEN** the suggestion is break free
+
+#### Scenario: Low stamina waits
+
+- **WHEN** the same fighter has 4 stamina
+- **THEN** the suggestion is to wait
+
+### Requirement: Several enemies bring focus and rescue
+
+The system SHALL, when the actor has two or more living enemies, add a bonus for harming the more hurt enemy (share
+of HP lost), and SHALL add a large bonus (8 times the hit chance) for an interrupt that pulls a holder off an ally.
+
+#### Scenario: Pull the holder off a pinned ally
+
+- **WHEN** an enemy pins the actor's ally and `pull_off` is legal
+- **THEN** `pull_off` on the holder is the suggestion
+
+### Requirement: Legal moves are listed per action, target, object and named character
+
+The system SHALL list every legal (action, target, object, named character) for the actor using the engine's
+legality check: self actions once, a pick-up once per kind of object on the ground (by name), opponent actions once
+per living target other than the actor. A free mode SHALL ignore any compulsion the actor is under.
+
+#### Scenario: One pick-up per kind
+
+- **WHEN** two small stones and a brick lie on the ground
+- **THEN** the pick-up is offered twice: one small stone and the brick
+
+#### Scenario: Every suggestion is legal
+
+- **WHEN** suggestions are listed for any scene
+- **THEN** the engine's legality check accepts each one as given
+
+### Requirement: Duel choice is seeded and mostly the best
+
+The system SHALL, for duels, pick the best-valued option 85% of the time and otherwise one of the next three best,
+using the duel's seeded random generator, without any playout.
+
+#### Scenario: Repeatable duels
+
+- **WHEN** the same duel is played twice with the same seed
+- **THEN** the same moves are chosen
+
+### Requirement: Suggestions play the best moves out
+
+The system SHALL rank every legal move by the heuristic, then play the best five 100 times each through the engine
+on copies of the scene (only the fight state copied), run i using the same seed for every move, restoring the
+ground pool, and score each by the average change of an evaluation of the scene. The played-out moves SHALL come
+first, ordered by that score plus their later-turn parts, followed by the rest by heuristic. The original scene and
+pool SHALL be unchanged.
+
+#### Scenario: Played out first
+
+- **WHEN** suggestions are listed
+- **THEN** the first five are marked `simulated` and keep their heuristic score aside; the rest keep heuristic order
+
+#### Scenario: Lookahead leaves the scene alone
+
+- **WHEN** suggestions are computed with an object on the ground
+- **THEN** both fighters' sheets and the ground pool are exactly as before
+
+#### Scenario: Repeatable suggestions
+
+- **WHEN** the same scene is asked twice
+- **THEN** the ranking and scores are identical
+
+### Requirement: The evaluation counts trouble on both sides
+
+The system SHALL evaluate a scene from the actor's side as the enemies' trouble minus the trouble of the actor and
+their allies, where trouble is HP lost, the `HARM` of their conditions (bleeding per stack), 6 for being pinned, 8
+for being caught in a hold, 5 per point of submission progress against them, minus stamina (spare stamina not
+counted when held) and a held weapon's worth. An enemy the actor is done with SHALL count as just done, however much
+more they took, and a kill beyond the actor's lethality SHALL cost the large penalty. A move after which the actor
+fled SHALL score -20.
+
+#### Scenario: Choke beats a jab when played out
+
+- **WHEN** the actor pins an enemy and has both a choke and a jab available
+- **THEN** the choke ranks above the jab
+
+### Requirement: Close playouts are ties the heuristic breaks
+
+The system SHALL treat played-out moves whose run-by-run difference from the best is within two standard errors as
+tied with it; tied moves SHALL be ordered by heuristic ahead of the rest and marked `tied`.
+
+#### Scenario: Different dice draws are not a win
+
+- **WHEN** break free and waiting differ by less than their noise in the playout
+- **THEN** the heuristic order decides between them and the runner-up is marked `tied`
+
+### Requirement: Suggestions explain themselves
+
+The system SHALL turn a suggestion into one line: the action, the target, the named character if any, the score, and
+the biggest parts; played-out ones say "played out" (and "too close to call" when tied) with the heuristic score.
+
+#### Scenario: Explaining the pick
+
+- **WHEN** the best suggestion is explained
+- **THEN** the line starts with the action's name and lists its largest parts in parentheses

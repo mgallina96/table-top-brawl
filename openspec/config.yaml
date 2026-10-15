@@ -1,0 +1,32 @@
+schema: spec-driven
+
+context: |
+  A dice-based brawl resolver for fiction (Python 3.14, uv). Read CLAUDE.md first: it maps every module.
+  - resolve.py: the engine. Legality is why_not(), one action is resolve(), then cleanup(). R.fork() copies a
+    scene for simulations (only current_status is copied deeply).
+  - schema.py (pydantic) + vocab.py: the shape of every record; validation only, the engine keeps plain dicts.
+  - ai.py: sides, lethality, value(), suggest() (with lookahead), choose(). Used by rating.py and fight.py.
+  - rating.py: strength rating through duels against a ladder of every-stat-N baselines.
+  - balance.py: lint (errors block editor saves; warnings are builder guidelines) and per-action figures.
+  - fight.py: the Textual fight screen (FightApp). editor.py: the Textual editor (EditorApp).
+  - .claude/skills/brawl-character/: the character builder skill; its references/common_actions/ and
+    common_objects/ mirror the engine's folders (tests check).
+
+  House rules every change keeps:
+  - Packages are fine when they help (uv add). The engine modules (resolve, ai, rating, balance, schema, vocab)
+    stay free of Textual and UI code.
+  - Tests never write to fighters/*.json, common_* or objects.json: tmp_path copies and make_char (conftest.py).
+  - The narrator summary has no digits and no "turn" (the simulation test checks it).
+  - Results stay deterministic for a given seed (ratings, suggestions, simulations).
+  - Run `uv run pytest -n auto` (about 35 s). If ai.value() changes, rerun
+    `uv run python rating.py fighters/*.json --creature wolf --creature cyclops -n 30` and check the frail
+    sheets stay below the elite ones (tests/test_rating.py).
+  - Some files are CRLF in the working tree: keep each file's own newline when patching.
+  - When a change lands, update CLAUDE.md and archive the change so its delta merges into openspec/specs/.
+
+rules:
+  specs:
+    - Use SHALL/MUST in the first sentence of each requirement (the validator looks there).
+    - Ground every requirement in the code; use real values in scenarios.
+  tasks:
+    - Include the tests to write, the CLAUDE.md update and, for AI or rating work, the roster rating rerun.

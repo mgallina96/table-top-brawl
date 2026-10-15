@@ -1,0 +1,179 @@
+# balance-analysis Specification
+
+## Purpose
+
+`balance.py` helps design actions, fighters and creatures. It lints them (errors that would break loading, the
+engine or the data tests, and warnings that are only guidelines), and it measures what one use of an action does
+in a given matchup, through the engine itself, so a new mechanic shows up without changes to the analysis.
+
+## Requirements
+
+### Requirement: Errors versus warnings
+
+The system SHALL lint an action into errors and warnings. Errors SHALL be what the action schema rejects, a
+duplicate id among its siblings, and the scope rules; the editor SHALL refuse to save while any error remains.
+Warnings SHALL be guidelines that never block a save. Untouched shipped data SHALL have no errors in its own
+scope.
+
+#### Scenario: Duplicate id
+
+- **WHEN** a common action is renamed to `jab` while the pool has a `jab`
+- **THEN** the lint has the error `duplicate id 'jab'`
+
+#### Scenario: Shipped data is clean
+
+- **WHEN** every common action, creature action and sheet action is linted in its own scope
+- **THEN** none has errors
+
+### Requirement: Scope rules
+
+The system SHALL report as errors: a common action not open to humanoids (`requires.self_type` without
+humanoid); a creature action without a description, whose `self_type` excludes the creature's own type, or
+whose id is a common action that creature type already has. A sheet or creature action that replaces a common
+action the character wouldn't otherwise get SHALL only be a warning.
+
+#### Scenario: Creature shadowing a common move
+
+- **WHEN** a wolf's own action is named `pin`, which beasts already have
+- **THEN** the lint has an error telling to pick another id
+
+#### Scenario: Sheet shadowing
+
+- **WHEN** a fighter's own action is named `jab`
+- **THEN** the lint warns that it replaces the common action `jab` for this character
+
+### Requirement: Tag typos
+
+When the tags fighters and creatures carry are known, the system SHALL warn about any tag an action requires,
+accepts in a `*_tags_any` group or excludes in `*_tags_not` that nobody carries.
+
+#### Scenario: Misspelt tag
+
+- **WHEN** an action requires the target tag `undaed` and the only known tag is `undead`
+- **THEN** the lint warns `no fighter or creature is tagged undaed`
+
+### Requirement: Guideline warnings
+
+The system SHALL add the character builder's checks on an action as warnings (when the builder skill is
+present), and SHALL warn when a condition entry has a `min_margin` where nothing is rolled (`on_miss_self`, a
+hold's conditions, `self_conditions` of a self action that doesn't roll against clinchers).
+
+#### Scenario: Pointless margin
+
+- **WHEN** a self action's `self_conditions` has `{"cond": "guarding", "min_margin": 2}`
+- **THEN** the lint warns that min_margin has no effect there
+
+### Requirement: Sheet and creature lint
+
+The system SHALL lint a fighter sheet with the schema's editor-level sheet check as errors and, only when there
+are none, warnings for: a name another sheet uses, a tier outside frail/average/fit/trained/elite or a stat sum
+off that tier's budget (24/30/33/36/40), a style outside brawler/grappler/dodger/trickster/tank, stats outside
+1-10, a stat without a reason, max HP/stamina other than 18 + 2×END and 10 + END, initiative more than 2 away
+from (2×AGI + WIT) / 3 or different without an `initiative_reason`, more than 5 own actions, and none. A creature
+template SHALL be linted with its schema check (own actions only by id) plus an id another creature has as
+errors, and a missing description or stats outside 1-10 as warnings.
+
+#### Scenario: Over budget
+
+- **WHEN** a "fit" sheet's stats sum to 35
+- **THEN** the lint warns `stats sum 35, the fit budget is 33`
+
+### Requirement: Scenario from requirements
+
+The system SHALL build throwaway attacker and defender sheets (from a baseline or a real sheet, with fresh
+status and the sheet's tags kept, but no own actions) set up so the action is legal: the attacker's stats raised
+to `min_stat` (noted), creature types as required, the tags the action asks for added (the first `*_tags_any`
+entry) and the tags it excludes removed, the right range, conditions on either side, a pin, a held object of the
+needed tag, the scene tag, a pinned bystander for interrupts, an object to pick up, and a compulsion target. Each
+assumption SHALL be listed in the report's notes. If the action still isn't legal, the report SHALL hold the
+reason instead of figures.
+
+#### Scenario: Excluded tag on a real sheet
+
+- **WHEN** an action with `target_tags_not: ["armored"]` is analysed against a sheet tagged armored
+- **THEN** the defender is untagged for the scenario and the notes say "defender untagged armored"
+
+#### Scenario: Shipped actions can be set up
+
+- **WHEN** any shipped action is analysed against every-stat-5 baselines
+- **THEN** it isn't blocked
+
+### Requirement: Exact hit and crit odds
+
+The system SHALL compute the hit and crit chance of a rolled action exactly, over the 100 pairs of d10s, with the
+same fixed modifiers the engine adds (stat or better of two stats, to_hit, condition and knockdown modifiers,
+escape penalty, a ranged weapon's range modifier, cornered against an AGI defense, after the turn's stamina is
+paid). A hit is a margin above 0 and a crit a margin of 5 or more.
+
+#### Scenario: Even stats
+
+- **WHEN** a STR-vs-AGI strike is analysed between every-stat-5 fighters
+- **THEN** the hit chance is 45% and the crit chance 15%
+
+### Requirement: Everything else through the engine
+
+The system SHALL measure damage, conditions, flags, healing, stamina, chance to down a fresh defender, uses to
+down, submission uses to lock and a compulsion's chance and expected obeyed turns with a fixed-seed Monte Carlo
+of the action through the engine on cheap copies of the scenario (only the status copied), restoring the ground
+pool afterwards. An action the engine fails on SHALL be reported as blocked with the error, not crash.
+
+#### Scenario: Repeatable
+
+- **WHEN** the same action is analysed twice with the same matchup
+- **THEN** the figures are identical
+
+### Requirement: Hit grid
+
+The system SHALL give, for a rolled action, the exact hit chance with every stat at 3, 5 and 7 for the attacker
+(rows) against the defender (columns), leaving a cell empty when the attacker's level is under the action's
+`min_stat`.
+
+#### Scenario: Gated cells
+
+- **WHEN** the grid is computed for an action needing TEC 5
+- **THEN** the attacker row at level 3 is empty
+
+### Requirement: Peers and verdicts
+
+The system SHALL compare an action with the pool's actions of the same category and kind of target, best damage
+per stamina first, and SHALL flag (as things to look at, not rules) a builder score above 4.5, a hit chance of
+85% or more at even stats with damage, free damage at cost 0, damage per stamina more than 1.25 times the best
+peer's, and downing a fresh defender in one use 20% of the time or more.
+
+#### Scenario: Free damage
+
+- **WHEN** a damaging action costs 0
+- **THEN** the verdicts include "free damage: cost 0"
+
+### Requirement: Builder score
+
+The system SHALL compute the builder's heuristic for damaging opponent actions: (average damage + 1.5 × number of
+`on_hit` conditions + to_hit) / cost (cost at least 1).
+
+#### Scenario: Score of a 1d6 strike
+
+- **WHEN** an action deals 1d6, has one on_hit condition, no to_hit and costs 2
+- **THEN** its builder score is (3.5 + 1.5) / 2 = 2.5
+
+### Requirement: Baseline fighters
+
+The system SHALL provide a baseline fighter with every stat at a given level, HP 18 + 2×END and stamina 10 + END,
+humanoid by default, used as the default matchup (level 5) and by the strength rating.
+
+#### Scenario: Level 5
+
+- **WHEN** a level-5 baseline is built
+- **THEN** it has every stat 5, 28 HP and 15 stamina
+
+### Requirement: Command line table
+
+`balance.py` SHALL print a table of every common action (plus `--sheet` files' own actions) with category, id,
+source, cost, hit, crit, average damage, damage per stamina, chance to down, and the conditions and flags it
+causes, sorted by category and then damage per stamina, for `--attacker` / `--defender` given as a level or a
+sheet (default 5), filtered by `--category`, with `-n` simulations per action and `--common` for another pool.
+Blocked actions SHALL show their reason.
+
+#### Scenario: One category
+
+- **WHEN** `balance.py --category grapple` is run
+- **THEN** only grapple actions are listed

@@ -1,0 +1,117 @@
+# objects Specification
+
+## Purpose
+
+Things characters pick up, swing, throw, shoot and drop: the object record, the shared pool of objects on the ground,
+how much damage a held object does, and the common object templates a scene can spawn.
+
+## Requirements
+
+### Requirement: Object record
+
+An object SHALL be `{name, tags}` plus the optional `requires` (stats needed to pick it up, 1–10 each), `damage` (dice
+from d4 to d12), `damage_stat` (a stat or "A|B"), `bleeds` (true/false) and `range_mod` (a to-hit modifier per distance,
+−10 to +3). The same record SHALL be used on the ground, in a character's hands and in common templates, and copying an
+object SHALL copy the whole record.
+
+#### Scenario: Invalid object
+
+- **WHEN** an object has `damage: "1d7"`
+- **THEN** it is rejected ("damage must look like 1d8 ...")
+
+### Requirement: The ground pool
+
+Objects on the ground SHALL be a shared list (`POOL`), saved in `objects.json` (path overridable), available to anyone.
+Whenever a character loses a held object (knocked down, made prone, disarmed, thrown, knocked out, killed), it SHALL
+join the pool. A broken object SHALL be destroyed instead. Resetting the sheets SHALL empty the pool.
+
+#### Scenario: Dropped on a knockdown
+
+- **WHEN** a character holding a bottle goes down
+- **THEN** the bottle is in the pool and they hold nothing
+
+### Requirement: Picking up
+
+A pick-up action SHALL take an object: it is held by the actor (a copy), and if the object is a pool entry (the same
+entry, not just the same name) it SHALL be removed from the pool. A new scene object SHALL leave the pool alone. Every
+stat in the object's `requires` SHALL be met, or the pick-up SHALL be refused, naming the missing stats. The common
+`pick_up` SHALL need empty hands and no clinch.
+
+#### Scenario: Too heavy
+
+- **WHEN** a character with STR 3 tries to pick up a big stone requiring STR 5
+- **THEN** it is refused ("can't handle big stone: needs STR 5 (has 3)")
+
+#### Scenario: Equal objects stay separate
+
+- **WHEN** two stones are on the ground and one is picked up
+- **THEN** one stone is still on the ground
+
+### Requirement: Damage of a held object
+
+An action with `held_damage` SHALL use the held object's dice instead of its own:
+
+- the object's own `damage`; otherwise
+- from its highest `requires` value: ≤1 1d4, ≤3 1d6, ≤5 1d8, more 1d10; otherwise
+- from its tags: `heavy` 1d10, else 1d6.
+
+The object's `damage_stat`, when set, SHALL replace the action's.
+
+#### Scenario: From requirements
+
+- **WHEN** a held chair requires STR 3 and has no damage
+- **THEN** it hits for 1d6
+
+### Requirement: Thrown objects
+
+An action with `held_after: "drop"` SHALL throw the object: it leaves the hand whether the throw hits or misses, and
+joins the pool. A thrown object SHALL do one die step less on the ladder d4, d6, d8, d10, d12 when it has its own
+damage. Without its own damage it SHALL do 1d4 / 1d6 / 1d8 by requirement (≤1 / ≤5 / more), or 1d8 heavy / 1d6
+otherwise.
+
+#### Scenario: Thrown knife
+
+- **WHEN** an object with damage 1d8 is thrown
+- **THEN** it does 1d6
+
+### Requirement: Breaking
+
+An action with `held_after: "break_if_breakable"` SHALL destroy a held object tagged `breakable` on a hit, so it doesn't
+join the pool.
+
+#### Scenario: Bottle breaks
+
+- **WHEN** a swung beer bottle hits
+- **THEN** the bottle is gone
+
+### Requirement: Heavy and sharp objects
+
+A held object that is heavy (tagged `heavy` or requiring STR 5 or more) and isn't ranged SHALL daze the defender on a
+hit with margin 3 or more. An object tagged `sharp`, or with `bleeds: true`, SHALL make the defender bleed on a hit.
+
+#### Scenario: Heavy swing
+
+- **WHEN** an iron bar requiring STR 5 hits with margin 3
+- **THEN** the defender is dazed
+
+### Requirement: Ranged objects
+
+An object tagged `ranged` SHALL be fired with the common `shoot` action (TEC vs AGI, cost 1, from any distance,
+unlimited ammunition). Its `range_mod` for the current distance SHALL be added to the attack and reported in the
+outcome. Ranged objects SHALL never daze.
+
+#### Scenario: Bow in a clinch
+
+- **WHEN** a bow with `range_mod: {"clinch": -5}` is shot in a clinch
+- **THEN** the attack is 5 lower
+
+### Requirement: Common object templates
+
+Every `.json` file under `common_objects/` (or the path given) SHALL hold an `objects` list of templates, validated on
+load. Names SHALL be unique, ignoring case, across all files. Spawning a template SHALL add independent copies to the
+pool.
+
+#### Scenario: Two baseball bats
+
+- **WHEN** "baseball bat" is spawned twice
+- **THEN** the pool has two separate bat records

@@ -1,0 +1,88 @@
+# creatures Specification
+
+## Purpose
+
+Non-human fighters and generic opponents: creature types that gate which actions a character may use or be targeted by,
+the common creature templates, and spawning numbered instances of a template as ordinary character sheets.
+
+## Requirements
+
+### Requirement: Creature types
+
+Every character SHALL have a creature type, `humanoid` or `beast`, and a sheet without `creature_type` SHALL be
+humanoid. `requires.self_type` and `requires.target_type` SHALL list the types an action is open to, for the actor and
+the defender (any of them).
+
+#### Scenario: Default type
+
+- **WHEN** a sheet has no `creature_type`
+- **THEN** it is treated as humanoid
+
+#### Scenario: Humanoid-only target
+
+- **WHEN** `arm_bar` (target_type humanoid) is tried on a beast
+- **THEN** it is refused ("defender is not humanoid")
+
+### Requirement: Pool by type
+
+The common pool SHALL be filtered by the actor's type: common actions whose `self_type` excludes it are not in that
+character's pool. The common pool SHALL tag hand, object and speech moves as humanoid only. Movement, `break_free`,
+`guard`, `brace`, `catch_breath`, `get_up`, `wait`, `tackle`, `pin`, `press` and `fear` SHALL be open to both types. A
+character's own action with a common id SHALL still replace the common one, whatever the type.
+
+#### Scenario: A wolf's pool
+
+- **WHEN** a spawned wolf's actions are listed
+- **THEN** they include `close_in`, `back_off`, `flee`, `break_free`, `pin` and its own `bite`, and not `jab`, `choke`,
+  `pick_up`, `shoot`, `help` or `taunt`
+
+### Requirement: Creature templates
+
+Every `.json` file under `common_creatures/` (or the path given) SHALL hold a `creatures` list. Each template SHALL be
+`{id, name, creature_type, stats, actions}` plus the optional `description`, `initiative`, `willing_to_yield`, `hp`,
+`stamina`, `notes`, `tags`, `side` and `lethality`. Templates SHALL be validated on load: a snake_case id unique across
+files, exactly the six stats, positive hp/stamina, and initiative ≥ 0. A template's own action SHALL not reuse the id of
+a common action its type already has, and SHALL have a description.
+
+#### Scenario: Unknown field
+
+- **WHEN** a template has a `color` field
+- **THEN** loading fails with "unknown fields ['color']"
+
+### Requirement: Instance sheets
+
+Spawning SHALL turn a template into a fresh character sheet. Max HP SHALL be 18 + 2 × END and max stamina 10 + END,
+unless the template sets `hp` / `stamina`. Starting and current status SHALL be equal and fresh. The sheet SHALL record
+the template id (`creature`) and copy the type, description, `willing_to_yield` (default true), stats, actions, and when
+present initiative, tags, side, lethality and notes.
+
+#### Scenario: Wolf HP
+
+- **WHEN** the wolf template (END 5, no `hp`) is spawned
+- **THEN** the instance has 28 max HP and 15 max stamina
+
+### Requirement: Unique instance names
+
+Spawned instances SHALL get names unique against the names already in the fight and the sheets already in the output
+folder ("Wolf", "Wolf 2", ...), because names identify characters everywhere (distances, pins, holds, compulsions). Each
+instance SHALL be written as its own sheet file in the output folder.
+
+#### Scenario: Two wolves
+
+- **WHEN** two wolves are spawned into an empty folder
+- **THEN** they are named Wolf and Wolf 2, in wolf.json and wolf_2.json
+
+#### Scenario: Name already in the fight
+
+- **WHEN** a wolf is spawned and "Wolf" is already fighting
+- **THEN** the new one is Wolf 2
+
+### Requirement: Instances are ordinary characters
+
+After spawning, an instance SHALL be an ordinary character sheet: loaded, saved, rated and fought like any other.
+Spawned instances of one template SHALL be on the same side for the AI (`pack:<id>`) unless a side is set.
+
+#### Scenario: Unknown template
+
+- **WHEN** spawning "dragon" is requested and no such template exists
+- **THEN** it fails, listing the known ids

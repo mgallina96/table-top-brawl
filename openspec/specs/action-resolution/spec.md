@@ -1,0 +1,299 @@
+# action-resolution Specification
+
+## Purpose
+
+The core rules engine (`resolve.py`): how one action, which is the actor's whole turn, is checked for legality, rolled
+and applied to the characters' `current_status`. It covers rolls, damage, conditions and their timers, distance, going
+down, dying, passing out, healing and the action pool each character draws from. It never decides when a fight ends; it
+only reports flags.
+
+## Requirements
+
+### Requirement: One action is one turn
+
+The system SHALL treat resolving one action as the actor's whole turn. At the start it SHALL clear the actor's
+`guarding` and `bracing`, give +1 stamina (capped at the maximum, and not while `winded`), then subtract the action's
+`cost`. At the end it SHALL apply bleeding and tick the actor's condition timers.
+
+#### Scenario: Stamina at the start of a turn
+
+- **WHEN** an actor with 5 of 10 stamina, not winded, uses an action costing 2
+- **THEN** they end with 4 stamina (5 + 1 − 2)
+
+#### Scenario: Winded actors don't recover
+
+- **WHEN** a winded actor with 5 stamina uses an action costing 2
+- **THEN** they end with 3 stamina
+
+### Requirement: Opposed d10 rolls
+
+For an action aimed at an opponent that isn't `auto`, the system SHALL roll d10 + the actor's attack stat + `to_hit` +
+the actor's attack modifiers against d10 + the defender's defense stat + the defender's defense modifiers. A stat spec
+`"A|B"` SHALL use the higher of the two stats. A margin above 0 SHALL be a hit, and a margin of 5 or more SHALL be a
+crit. An `auto` action SHALL always hit and never crit.
+
+#### Scenario: Crit threshold
+
+- **WHEN** the attack total is 14 and the defense total is 9
+- **THEN** the result is a crit (margin 5)
+
+#### Scenario: A tie misses
+
+- **WHEN** the attack total equals the defense total
+- **THEN** the result is a miss
+
+#### Scenario: Better of two stats
+
+- **WHEN** an action attacks with `STR|AGI` and the actor has STR 4, AGI 8
+- **THEN** the roll adds 8
+
+### Requirement: Condition modifiers
+
+Each condition SHALL carry an attack modifier, a defense modifier and a default duration in the owner's turns (
+`CONDITIONS` in `vocab.py`; for example dazed −2/−2 for 2 turns, pinned 0/−3 until removed, down 0/−10 until removed,
+bolstered +2/+1 for 2 turns). The modifiers of every condition on a character SHALL add up. `cornered` SHALL lower
+defense by 2 only against a defense that uses AGI. Each knockdown SHALL be a permanent −1 to attack and defense, and 0
+stamina SHALL be −2 to both.
+
+#### Scenario: Cornered only against AGI defense
+
+- **WHEN** a cornered defender defends with `STR`
+- **THEN** cornered changes nothing
+- **WHEN** they defend with `STR|AGI`
+- **THEN** their defense is 2 lower
+
+#### Scenario: Out of stamina
+
+- **WHEN** a character has 0 stamina
+- **THEN** their attack and defense are both 2 lower
+
+### Requirement: Stances absorb one attack
+
+A `guarding` defender SHALL get +3 defense against `strike`, `improvised` and `dirty` actions, and a `bracing` one +3
+against `grapple` and `movement` actions. The stance SHALL be used up by that attack, and it SHALL last until the
+owner's next turn, including a turn they skip.
+
+#### Scenario: Guard used up
+
+- **WHEN** a guarding defender is attacked with a strike
+- **THEN** their defense gets +3 and they are no longer guarding
+
+### Requirement: Damage
+
+On a hit, the system SHALL roll the action's `damage` dice, add (damage stat − 4) // 2 when `damage_stat` is set, add 2
+on a crit, and deal at least 1. Damage SHALL lower HP and may take it below 0.
+
+#### Scenario: Damage stat bonus
+
+- **WHEN** a 1d6 action with `damage_stat` STR rolls 3 for an actor with STR 8, without a crit
+- **THEN** it deals 5 damage (3 + (8 − 4) // 2)
+
+### Requirement: Conditions from an action
+
+On a hit the system SHALL apply `on_hit` entries, add `on_crit` entries on a crit, apply `on_miss_self` to the actor on
+a miss, and apply `self_conditions` to the actor (on a hit for opponent actions, always for self actions). An entry
+SHALL be a condition name or `{cond, min_margin, turns}`. An entry SHALL be skipped when the roll's margin is below its
+`min_margin`. Its `turns` SHALL override the default duration of timed conditions and be ignored by conditions that last
+until removed. A condition listed twice SHALL keep the longest timer.
+
+#### Scenario: min_margin
+
+- **WHEN** an action has `on_hit: [{"cond": "dazed", "min_margin": 3}]` and hits with margin 2
+- **THEN** the defender is not dazed
+
+#### Scenario: turns override
+
+- **WHEN** an action has `on_hit: [{"cond": "rattled", "turns": 2}]` and hits
+- **THEN** the defender is rattled for 2 of their own turns
+
+### Requirement: Condition timers
+
+At the end of a character's own turn, the system SHALL lower each timed condition by 1 and remove it at 0. Conditions
+that last until removed (`null` timer) SHALL stay. Conditions the actor gained during that same turn SHALL not tick.
+
+#### Scenario: A fresh condition lasts its full time
+
+- **WHEN** an actor makes themselves off balance (1 turn) during their own turn
+- **THEN** they are still off balance after that turn, and it ends at the end of their next turn
+
+### Requirement: Bleeding stacks
+
+Each `bleeding` application SHALL be a separate instance with its own timer (default 5 turns). At the end of the
+bleeder's own turn they SHALL lose 1 HP per instance, which can down or kill them, and each instance's timer SHALL then
+tick.
+
+#### Scenario: Two instances
+
+- **WHEN** a character with two bleeding instances ends their turn
+- **THEN** they lose 2 HP
+
+### Requirement: Distance between characters
+
+Distance between two characters SHALL be `apart`, `striking` or `clinch`, stored on both sheets keyed by the other's
+name and kept equal on both. Two characters with no entry SHALL be `apart`. An action's `range` SHALL list the distances
+it can be used from (default: all). Its `set_range` SHALL set the actor–defender distance on a hit. Leaving a clinch
+SHALL release a pin or submission between the two.
+
+#### Scenario: Symmetric
+
+- **WHEN** A's distance to B is set to clinch
+- **THEN** B's distance to A is clinch as well
+
+#### Scenario: Wrong range
+
+- **WHEN** an action with `range: ["clinch"]` is tried from striking distance
+- **THEN** it is not legal ("wrong range")
+
+### Requirement: Legality
+
+The system SHALL refuse an action, giving a reason, when:
+
+- the actor is dead, down or unconscious;
+- the actor doesn't have stamina for its cost;
+- the actor is prone or pinned and the action lacks `allow_prone` or `allow_pinned`;
+- any `requires` condition fails: creature type (`self_type`, `target_type`), tags (`*_tags` all, `*_tags_any` one entry
+  where an entry may be an AND group, `*_tags_not` none), `min_stat`, conditions on either side (`self_has`, `self_not`,
+  `target_has`, `target_not`, `target_has_any`), scene tag (`env_tag`), held object (`holding_tag`, `not_holding`,
+  `target_holding`), clinch state (`clinched`, `not_clinched`), `not_in_reach`, `target_pinned_by_self` or
+  `target_pins_someone`;
+- an opponent action has no defender, the defender is dead, or the distance isn't in its `range`.
+
+A compulsion on the actor SHALL further restrict what is legal (see the compulsion spec).
+
+#### Scenario: Scene tag missing
+
+- **WHEN** an action requires `env_tag: "wall"` and the scene tags don't include wall
+- **THEN** it is refused with "scene has no 'wall' (pass --env)"
+
+#### Scenario: Excluded tag
+
+- **WHEN** an action has `requires.target_tags_not: ["undead"]` and the defender is tagged undead
+- **THEN** it is refused with "defender is tagged undead"
+
+#### Scenario: Down characters remain targets
+
+- **WHEN** an action requires `target_has: ["down"]` and the defender is down
+- **THEN** the defender is a legal target
+
+### Requirement: Going down
+
+When HP reaches 0 or below, the character SHALL go down: they get `down` (−10 defense; it counts as prone) and the
+permanent `wounded`, their knockdown count goes up by one, they drop what they hold, any submission on them ends, and
+the flag `<name>:down` is raised. A down character SHALL not act but SHALL remain targetable.
+
+#### Scenario: Knocked down
+
+- **WHEN** a character at 3 HP takes 5 damage
+- **THEN** they are at −2 HP, down and wounded, with one more knockdown
+
+### Requirement: Death
+
+A character SHALL be dead when HP is below −(max HP / 2). The dead SHALL be untargetable and unhealable, drop what they
+hold, and raise `<name>:dead` once. Cleaning up the scene after every action (`cleanup`) SHALL put everyone apart from
+the dead, release their pins, and drop any compulsion targeting them.
+
+#### Scenario: Dead threshold
+
+- **WHEN** a character with 20 max HP falls to −11 HP
+- **THEN** they are dead (−10 would still be only down)
+
+#### Scenario: No clinch with a corpse
+
+- **WHEN** a character clinched with someone dies and the scene is cleaned up
+- **THEN** the survivor is apart from them
+
+### Requirement: Holders who can't act let go
+
+When cleaning up the scene, someone who can no longer act (down or unconscious) SHALL release whoever they pinned or
+held. The clinch itself SHALL stay.
+
+#### Scenario: Pinner knocked out
+
+- **WHEN** A pins B and A goes down
+- **THEN** after cleanup B is no longer pinned and is still clinched with A
+
+### Requirement: Unconscious
+
+`unconscious` SHALL be a timed condition that stops the character from acting while HP stays above 0, gives −10 defense
+and counts as prone. Inflicting it by any route SHALL drop the held object, end a submission on them (a pin stays) and
+raise `<name>:unconscious`. It SHALL do nothing to someone already down. At the end of each of their skipped turns the
+timer SHALL tick, and at 0 they SHALL wake up dazed (`<name>:woke_up`). A single hit of 4 or more damage SHALL wake them
+early, but not the hit that knocked them out. `remove_target_conditions: ["unconscious"]` SHALL also wake them.
+
+#### Scenario: Hard hit wakes
+
+- **WHEN** an unconscious character takes 4 damage in one hit
+- **THEN** they wake up dazed
+
+#### Scenario: The knockout blow doesn't wake
+
+- **WHEN** a 6-damage hit makes someone unconscious
+- **THEN** they stay unconscious
+
+### Requirement: Who can act
+
+A character SHALL be able to take a turn only while HP is above 0 and they aren't unconscious. Others SHALL skip their
+turns through upkeep: no action, but bleeding, condition timers and hold effects still run, and a stance still ends.
+
+#### Scenario: Down fighter's turn
+
+- **WHEN** a down character with one bleeding instance has their turn
+- **THEN** the turn is skipped and they lose 1 HP
+
+### Requirement: Healing
+
+An action with `heal` dice SHALL restore that many HP to a living target, up to max HP. A target brought back above 0
+SHALL lose `down` and raise `<name>:back_up`, but keep `wounded` and their knockdown count. The common `help` action
+SHALL heal 1d4 to a downed target from striking or clinch distance, automatically.
+
+#### Scenario: Back up
+
+- **WHEN** a downed character at 0 HP is healed for 3
+- **THEN** they have 3 HP, are no longer down, and are still wounded
+
+### Requirement: Catching breath
+
+An action with `stamina_gain` SHALL restore that much plus END // 4 stamina, up to the maximum. If anyone is within
+striking or clinch distance, the actor SHALL become off balance.
+
+#### Scenario: Breathing in reach
+
+- **WHEN** an actor with END 8 uses catch_breath (gain 4) while clinched
+- **THEN** they gain 6 stamina and are off balance
+
+### Requirement: Low HP nerve check
+
+When a hit leaves a character above 0 HP but at or below 30% of max HP, they SHALL roll d10 + NRV (−2 if rattled)
+against 7, or 9 on later checks. A failed check SHALL make them want to yield (see the compulsion spec), unless
+`willing_to_yield` is false.
+
+#### Scenario: First check
+
+- **WHEN** a character with 20 max HP drops to 5 HP and rolls d10 + NRV = 6
+- **THEN** they want to yield
+
+### Requirement: Each character's action pool
+
+Each character SHALL be able to use the common pool plus the actions in their own sheet. An own action with the id of a
+common action SHALL replace it for that character. A common action whose `requires.self_type` excludes the character's
+creature type SHALL not be in their pool at all.
+
+#### Scenario: Override by id
+
+- **WHEN** a sheet has its own `jab`
+- **THEN** that character's pool has their jab, not the common one
+
+#### Scenario: Beasts don't see hand moves
+
+- **WHEN** a beast's pool is listed
+- **THEN** it has no `jab` (the common jab is humanoid only)
+
+### Requirement: Copies for simulation
+
+`fork(chars)` SHALL return copies of characters whose `current_status` is copied deeply and whose other fields are
+shared, because resolving actions SHALL never change anything on a sheet besides `current_status`.
+
+#### Scenario: Playing on a fork
+
+- **WHEN** an action is resolved on forked copies
+- **THEN** the original characters' status is unchanged

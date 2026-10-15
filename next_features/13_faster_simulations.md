@@ -15,11 +15,11 @@
 1. **Parallel duels** for `rating.py` (`concurrent.futures.ProcessPoolExecutor`, stdlib): duels are independent
    and seeded, so spreading a rung's duels over cores gives identical results. Worth it if rating the whole
    roster (about 30 s for 15 sheets at `-n 30`) gets in the way, e.g. while tuning `ai.value()`.
-   - On Windows workers re-import the modules (`spawn`): about 0.3 s each (pydantic), so use a pool that lives
-     for the whole run, not one per rung.
-   - Module state (`R.POOL`, `_COMMON*`, an unsaved pool from the editor) must be passed to the workers.
-   - The editor cancels stale ratings between duels (`gen`, `stop`): cancel pending futures, ignore late results.
-   - Each duel must keep its seed (`seed + 1000 * level + i`), so results don't change.
+    - On Windows workers re-import the modules (`spawn`): about 0.3 s each (pydantic), so use a pool that lives
+      for the whole run, not one per rung.
+    - Module state (`R.POOL`, `_COMMON*`, an unsaved pool from the editor) must be passed to the workers.
+    - The editor cancels stale ratings between duels (`gen`, `stop`): cancel pending futures, ignore late results.
+    - Each duel must keep its seed (`seed + 1000 * level + i`), so results don't change.
 2. **Cheaper legality** if `options()` dominates more: `why_not()` runs for every action x target each turn;
    the checks that don't depend on the target (stamina, own conditions, stats) could run once per action.
 3. **numpy**: not useful here (the odds are already exact; the time is in Python-level rule checks).

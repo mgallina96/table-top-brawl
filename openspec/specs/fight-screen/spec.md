@@ -1,0 +1,204 @@
+# fight-screen Specification
+
+## Purpose
+
+The fight screen (`fight.py`, Textual) runs a fight turn by turn on top of the engine: it rolls initiative, lets the
+user pick a target, action, object and compel target for whoever's turn it is, resolves or dry-runs it, saves the
+sheets and logs everything. It manages who is in the fight (leaving, joining, spawning creatures, fleeing), per-fight
+sides and lethality, the AI's suggestion, and saves its settings so a fight can be resumed.
+
+## Requirements
+
+### Requirement: Starting a fight
+
+The system SHALL start from sheet files and common creatures (`--creature ID`, repeatable, spawned into the fight's
+folder), with optional scene tags (`--env`), seed, alternative common actions, creatures and pool paths. It SHALL
+refuse to start with fewer than two characters, with two characters of the same name, or when fewer than two are
+alive or nobody is standing; `--reset` SHALL first reset every sheet to its starting status and empty the ground
+pool.
+
+#### Scenario: Needs two
+
+- **WHEN** only one sheet is given
+- **THEN** it exits with "need at least two characters" and no app runs
+
+#### Scenario: A finished fight is refused
+
+- **WHEN** one of two sheets is dead
+- **THEN** it exits saying the fight is already over (use --reset)
+
+#### Scenario: Reset first
+
+- **WHEN** `--reset` is given with a sheet that is down
+- **THEN** that sheet's current status equals its starting status before the fight starts
+
+### Requirement: Initiative and turn order
+
+The system SHALL roll d10 plus initiative for every fighter at the start, log the rolls and order them highest
+first, and cycle through that order.
+
+#### Scenario: Higher initiative goes first
+
+- **WHEN** A has initiative 5 and B 1, and both roll the same d10
+- **THEN** A acts first
+
+### Requirement: Turns that can't be played are skipped
+
+The system SHALL skip the turn of a fighter who is down, unconscious, or compelled with no way to comply, running
+upkeep for them (timers and bleeding still tick), saving their sheet, logging why with the turn number and the
+narrator line, and moving on; the dead are skipped without upkeep.
+
+#### Scenario: A downed fighter skips
+
+- **WHEN** it is the turn of a fighter at 0 HP
+- **THEN** the log says they are down and skip the turn, and the next fighter is up
+
+### Requirement: Acting and dry runs
+
+The system SHALL check legality for the selected action, target, object and compel target and report why it is
+blocked. Act SHALL resolve it, save every sheet and the ground pool, clean up, log the beat, rolls, checks, flags and
+narrator line, and start the next turn. Dry run SHALL resolve it on copies of the whole scene and restore the pool,
+changing nothing.
+
+#### Scenario: Dry run changes nothing
+
+- **WHEN** a dry run of a pick-up is made
+- **THEN** the sheets and the ground pool are unchanged and the log is tagged DRY RUN
+
+#### Scenario: Blocked action
+
+- **WHEN** the selected action is not legal
+- **THEN** Act notifies the reason and nothing is resolved
+
+### Requirement: Per-fighter remembered selections
+
+The system SHALL remember each fighter's highlighted action and the target they acted with ("self / no target"
+included) and restore them on their next turn; a compulsion's forced target SHALL win over the memory, and a
+remembered target who died or left SHALL fall back to the default pick (standing opponents first).
+
+#### Scenario: Back to the same target
+
+- **WHEN** A struck B last turn and it is A's turn again
+- **THEN** B is selected and A's last action is highlighted if still legal
+
+### Requirement: Action list and details
+
+The system SHALL list the actor's actions with usable ones first, grouped by category, blocked ones marked, costs
+shown and personal actions starred, and SHALL show details for the highlighted action: why it is blocked, its roll,
+damage, conditions, submission, compulsion, and its requirements in words.
+
+#### Scenario: Requirements in words
+
+- **WHEN** `stomp` is highlighted
+- **THEN** the details say "Needs: defender: prone; defender not: pinned"
+
+### Requirement: Log, narrator lines and copying
+
+The system SHALL append every log line to `logs/<date>_<time>.txt` unless `--no-log`, show the narrator line of
+every played or skipped turn in a colour nothing else uses, copy the mouse selection with ctrl+c (which never
+quits; ctrl+q quits), and copy with `s` the last played turn's narrator line plus those of the turns skipped after it.
+
+#### Scenario: ctrl+c without a selection
+
+- **WHEN** ctrl+c is pressed with nothing selected
+- **THEN** nothing is copied, the app keeps running and a hint is shown
+
+### Requirement: Leaving the fight
+
+The system SHALL let a fighter leave only while the fight isn't over, when they are standing, not clinched with
+anyone alive, and at least two others stay alive. Leaving SHALL set their range to everyone to apart, drop any
+compulsion aimed at them, and remove them from the scene and the order (the next fighter is up if it was their
+turn).
+
+#### Scenario: Clinched can't leave
+
+- **WHEN** a fighter in a clinch with a living opponent tries to leave
+- **THEN** it is refused with "can't leave: clinched with <name>"
+
+### Requirement: Joining and spawning
+
+The system SHALL offer as join candidates the sheets in every folder a fighter of this fight came from and in the
+fight's folder, plus a typed path, optionally reset to their starting status, and a spawn row per common creature.
+A joiner SHALL be standing and not already in the fight, roll initiative, be inserted into the order without
+changing whose turn it is, and arrive apart from everyone. Joining a finished fight SHALL restart it with the
+fighter after the last actor.
+
+#### Scenario: Spawning two wolves
+
+- **WHEN** a wolf is spawned twice from the roster
+- **THEN** "Wolf" and "Wolf 2" join, both in the wolf pack, with their sheets in the fight's folder
+
+#### Scenario: Rejoin after the end
+
+- **WHEN** the fight is over and a sheet joins
+- **THEN** the fight resumes and the buttons are enabled again
+
+### Requirement: Fleeing removes the fighter
+
+The system SHALL take a fighter who successfully flees out of the fight without the leave checks; when that leaves
+fewer than two alive the fight SHALL end, and the one who fled SHALL remain a join candidate.
+
+#### Scenario: Fleeing the last rival
+
+- **WHEN** A flees from B, the only other fighter
+- **THEN** the fight is over, B is the last one in it, and A can be joined back
+
+### Requirement: The end of a fight
+
+The system SHALL end the fight when one or no fighter is alive or nobody alive can act or will wake up, log and
+notify who is left (pointing to `f` to bring someone in), and disable Act and Dry run.
+
+#### Scenario: Last one standing
+
+- **WHEN** the last opponent dies
+- **THEN** the log says "Fight over: <name> is the last one in the fight" and the buttons are disabled
+
+### Requirement: Sides and lethality per fight
+
+The system SHALL let the user set, per fight, each fighter's side and lethality in a sides screen (`g`) and with
+`--side NAME=SIDE` / `--lethality NAME=LEVEL` (names must be in the fight, lethality one of unconscious, down,
+dead), log them when the screen closes, and show each side in the status table.
+
+#### Scenario: Setting a side
+
+- **WHEN** B's side is set to "cops" in the sides screen
+- **THEN** the log line starting with "Sides:" mentions "B cops" and the status table shows "(cops)"
+
+### Requirement: The AI suggestion never acts
+
+The system SHALL, on `i`, select the AI's best target, action, object and compel target for the actor, focus Act,
+and show the top four suggestions in the details, without resolving anything.
+
+#### Scenario: Suggest then act
+
+- **WHEN** `i` is pressed
+- **THEN** the selection changes and no turn is played until Act or Dry run
+
+### Requirement: Saved settings and resuming
+
+The system SHALL keep `fight.settings` in the fight's folder (sheets in the fight as absolute paths, sides,
+lethality, scene tags), written atomically and only when something changed: at every turn start, at the end, after
+the sides screen and when the scene tags change. `--resume DIR` SHALL bring back the listed sheets (one moved is
+looked for next to the settings, one gone is skipped with a message), the settings and the same log file, with
+`--side`, `--lethality` and `--env` given too winning and extra sheet files joining; initiative is rolled again.
+
+#### Scenario: Resume a fight
+
+- **WHEN** `--resume` points at a fight folder with two sheets, a wolf, sides and scene tags saved
+- **THEN** the app starts with those three fighters, sides, lethality and scene tags, logging to the same file
+
+#### Scenario: Not rewritten without a change
+
+- **WHEN** a turn changes none of the settings
+- **THEN** `fight.settings` is not rewritten
+
+### Requirement: Objects on the ground
+
+The system SHALL show the ground pool when the highlighted action picks something up (objects the actor can't lift
+dimmed) and pass the highlighted entry itself so the engine takes it off the ground, and SHALL let the user add an
+instance of a common object to the ground with `n`.
+
+#### Scenario: Adding an object
+
+- **WHEN** a baseball bat is added with `n`
+- **THEN** it appears in the ground pool and the pool file is saved
