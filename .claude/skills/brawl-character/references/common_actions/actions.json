@@ -6,12 +6,9 @@
       "name": "close the distance",
       "category": "movement",
       "target": "opponent",
-      "range": [
-        "apart"
-      ],
       "cost": 1,
       "auto": true,
-      "set_range": "striking"
+      "move": "dash"
     },
     {
       "id": "back_off",
@@ -25,7 +22,7 @@
       "attack": "AGI",
       "defense": "AGI",
       "to_hit": 1,
-      "set_range": "apart",
+      "move": "disengage",
       "remove_self_conditions": [
         "cornered"
       ]
@@ -765,7 +762,7 @@
       "cost": 2,
       "attack": "STR",
       "defense": "STR|TEC",
-      "set_range": "apart",
+      "push": 1,
       "on_hit": [
         "off_balance"
       ],

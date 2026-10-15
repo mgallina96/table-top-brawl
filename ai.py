@@ -80,21 +80,20 @@ def harm_of(cond: str) -> float:
 # --------------------------------------------------------------------------- sides and lethality
 
 
-def side_of(c: dict, sides: dict | None = None) -> str | None:
-    """The fight's override (`sides`, by name), else the sheet's `side`, else creatures of one template stick
-    together; None = on their own."""
-    if sides and c["name"] in sides:
-        return sides[c["name"]] or None
-    if c.get("side"):
-        return c["side"]
-    return f"pack:{c['creature']}" if c.get("creature") else None
+side_of = R.side_of  # the engine's (zone of control needs them); kept here for the AI's callers
+allied = R.allied
 
 
-def allied(a: dict, b: dict, sides: dict | None = None) -> bool:
-    if a is b:
-        return True
-    sa, sb = side_of(a, sides), side_of(b, sides)
-    return sa is not None and sa == sb
+def range_after(a: dict) -> str | None:
+    """The distance a hit leaves actor and target at, as far as value() is concerned: `set_range`, or what a
+    movement action does on the grid (a dash closes in, a disengage or a push puts them apart)."""
+    if a.get("set_range"):
+        return a["set_range"]
+    if a.get("move") == "dash":
+        return "striking"
+    if a.get("move") == "disengage" or a.get("push"):
+        return "apart"
+    return None
 
 
 def lethality_of(c: dict, lethal: dict | None = None) -> str:
@@ -349,14 +348,15 @@ def value(a: dict, actor: dict, target: dict | None, obj, scene=(), sides=None, 
     if a.get("self_damage"):
         add("self damage", -0.5 * a["self_damage"])
     r = R.get_range(actor, target)
+    after = range_after(a)
     if not friend:
-        if a.get("set_range") == "clinch" and r != "clinch":
+        if after == "clinch" and r != "clinch":
             add("into a clinch", p * 0.5)  # a step towards a pin
-        if a.get("set_range") == "striking" and r == "apart":
+        if after == "striking" and r == "apart":
             add("closing in", 3.0)  # nothing else works from apart
-        if a.get("set_range") == "apart" and r != "apart":
+        if after == "apart" and r != "apart":
             add("backing off", -2.0)  # a waste unless a compulsion forces it
-    elif a.get("set_range") == "striking" and r == "apart" and needs_help(target):
+    elif after == "striking" and r == "apart" and needs_help(target):
         add("going to help", 2.0)
     return sum(x for _, x in parts)
 
@@ -407,11 +407,12 @@ def ally_readiness(c: dict, scene, sides) -> float:
     return 1.5 if near else 1.0
 
 
-def options(actor: dict, targets, acts: list, env: set, scene: list, free: bool = False) -> list:
+def options(actor: dict, targets, acts: list, env: set, scene: list, free: bool = False, sides=None) -> list:
     """Every legal (action, target, object, compel_target) for the actor; `targets` is whoever they may aim at
     (one opponent in a duel, everyone else in a fight). A pick-up is offered once per kind of object on the
     ground, a "choose" compulsion once per character it may name (the actor first). `free` ignores a compulsion
-    the actor is under (what they would do without it)."""
+    the actor is under (what they would do without it). `sides` (the fight's) decide zones of control. Moves are
+    judged from where the actor stands: dash and disengage go to their default destination."""
     targets = [targets] if isinstance(targets, dict) else list(targets)
     out = []
     for a in acts:
@@ -420,10 +421,10 @@ def options(actor: dict, targets, acts: list, env: set, scene: list, free: bool 
                 seen = set()
                 for obj in R.POOL:
                     key = obj["name"].lower()
-                    if key not in seen and legal(a, actor, None, env, obj, scene, None, free):
+                    if key not in seen and legal(a, actor, None, env, obj, scene, None, free, sides):
                         out.append((a, None, obj, None))
                     seen.add(key)
-            elif legal(a, actor, None, env, None, scene, None, free):
+            elif legal(a, actor, None, env, None, scene, None, free, sides):
                 out.append((a, None, None, None))
             continue
         spec = R.compel_spec(a)
@@ -434,15 +435,17 @@ def options(actor: dict, targets, acts: list, env: set, scene: list, free: bool 
             if t is actor or R.dead(t):
                 continue
             for ct in named:
-                if legal(a, actor, t, env, None, scene, ct, free):
+                if legal(a, actor, t, env, None, scene, ct, free, sides):
                     out.append((a, t, None, ct))
     return out
 
 
-def legal(a, actor, t, env, obj, scene, ct, free: bool) -> bool:
+def legal(a, actor, t, env, obj, scene, ct, free: bool, sides=None) -> bool:
     if not free:
-        return R.why_not(a, actor, t, env, obj, scene, ct) is None
-    return R.why_not_free(a, actor, t, env, obj, scene) is None and R.compel_target_problem(a, t, ct) is None
+        return R.why_not(a, actor, t, env, obj, scene, ct, sides=sides) is None
+    return (R.why_not_free(a, actor, t, env, obj, scene) is None
+            and R.movement_problem(a, actor, t, None, scene, sides, None) is None
+            and R.compel_target_problem(a, t, ct) is None)
 
 
 def choose(opts: list, actor: dict, rng: random.Random, scene=(), sides=None, lethal=None):
@@ -487,8 +490,8 @@ def potential(c: dict, scene, env, sides=None, lethal=None) -> float:
         return 0.0
     foes = [o for o in scene if o is not c and not allied(c, o, sides)]
     best = 0.0
-    for a, t, obj, ct in options(c, foes, R.all_actions(c), env or set(), list(scene)):
-        if t is None or a.get("set_range"):
+    for a, t, obj, ct in options(c, foes, R.all_actions(c), env or set(), list(scene), sides=sides):
+        if t is None or range_after(a):
             continue
         best = max(best, value(a, c, t, obj, scene, sides, lethal, ct=ct, shallow=True))
     return best
@@ -546,7 +549,7 @@ def lookahead(r: dict, actor: dict, scene: list, sides=None, lethal=None, runs: 
             me = copies[where[id(actor)]]
             R.POOL[:] = saved
             ev = R.resolve(me, r["action"], pick(copies, r["target"]), r["object"], random.Random(seed + i), copies,
-                           pick(copies, r["compel_target"]))
+                           pick(copies, r["compel_target"]), sides=sides)
             R.cleanup(copies)
             out.append((-20.0 if ev.get("fled") else evaluate(me, copies, sides, lethal, env, cache)) - before)
     finally:
@@ -572,7 +575,7 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
     acts = R.all_actions(actor) if acts is None else acts
     scene = list(scene) if any(c is actor for c in scene) else [actor, *scene]
     ranked = []
-    for i, (a, t, obj, ct) in enumerate(options(actor, scene, acts, env, scene)):
+    for i, (a, t, obj, ct) in enumerate(options(actor, scene, acts, env, scene, sides=sides)):
         parts: list = []
         score = value(a, actor, t, obj, scene, sides, lethal, parts, ct=ct)
         ranked.append({"action": a, "target": t, "object": obj, "compel_target": ct, "score": score,

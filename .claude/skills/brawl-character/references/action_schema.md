@@ -20,6 +20,8 @@
 | on_crit | list, same entries as on_hit | extra conditions on margin ≥ 5 |
 | on_miss_self | list, same entries as on_hit | conditions on the attacker when it fails |
 | set_range | apart / striking / clinch | distance after a hit |
+| move | dash / disengage | the action is the turn's movement on the grid: `dash` goes up to twice the speed (zone of control applies, no attack: common `close_in`), `disengage` (rolled) gets away up to the speed on a hit, free of the enemies next to them (common `back_off`). Not with `set_range` or `push` |
+| push | int ≥ 1 | on a hit the defender is pushed that many cells straight away from the attacker, stopping before a wall or someone else (common `shove`: 1) |
 | self_conditions | list, same entries as on_hit | applied to the attacker (self actions always, opponent actions on hit) |
 | remove_self_conditions | list | removed from the attacker on success |
 | self_damage | int | attacker loses HP (never below 1) |
