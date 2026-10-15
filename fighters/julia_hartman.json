@@ -119,20 +119,24 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 30,
+    "hp": -22,
     "max_hp": 30,
-    "stamina": 14,
+    "stamina": 13,
     "max_stamina": 16,
-    "conditions": {},
+    "conditions": {
+      "prone": null,
+      "dazed": 2,
+      "down": null
+    },
     "holding": null,
     "range": {
-      "Luz Avalos": "apart",
-      "Irina Prikhodko": "apart",
       "Cyclops": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false
+    "low_hp_checked": false,
+    "submission_hold": null,
+    "submission_by": null
   },
   "tags": [
     "female",

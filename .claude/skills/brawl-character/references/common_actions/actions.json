@@ -44,7 +44,8 @@
       "attack": "AGI",
       "defense": "AGI",
       "requires": {
-        "not_in_reach": true
+        "not_in_reach": true,
+        "env_tag": "open"
       },
       "flee": true
     },

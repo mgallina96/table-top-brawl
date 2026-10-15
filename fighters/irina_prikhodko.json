@@ -99,21 +99,18 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": -18,
+    "hp": -14,
     "max_hp": 24,
-    "stamina": 11,
+    "stamina": 9,
     "max_stamina": 13,
     "conditions": {
       "prone": null,
-      "dazed": 1,
       "down": null,
       "wounded": null
     },
     "holding": null,
     "range": {
-      "Cyclops": "apart",
-      "Luz Avalos": "apart",
-      "Julia Hartman": "apart"
+      "Cyclops": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,

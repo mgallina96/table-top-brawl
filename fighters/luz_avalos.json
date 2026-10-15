@@ -140,27 +140,29 @@
     "low_hp_checked": false
   },
   "current_status": {
-    "hp": 32,
+    "hp": -25,
     "max_hp": 32,
-    "stamina": 15,
+    "stamina": 9,
     "max_stamina": 17,
-    "conditions": {},
-    "holding": {
-      "name": "car keys on her school lanyard",
-      "tags": [
-        "light",
-        "swingable",
-        "throwable"
-      ]
+    "conditions": {
+      "prone": null,
+      "bleeding": [
+        3
+      ],
+      "down": null,
+      "wounded": null,
+      "dazed": 2
     },
+    "holding": null,
     "range": {
-      "Irina Prikhodko": "apart",
-      "Julia Hartman": "apart",
       "Cyclops": "apart"
     },
     "pinned_by": null,
     "submission_progress": 0,
-    "low_hp_checked": false
+    "low_hp_checked": true,
+    "submission_by": null,
+    "submission_hold": null,
+    "knockdowns": 1
   },
   "tags": [
     "female",
