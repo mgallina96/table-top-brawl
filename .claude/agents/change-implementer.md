@@ -48,8 +48,22 @@ The title is exactly the change name. The body is a short summary (a few lines: 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ```
 
-CI (`.github/workflows/tests.yml`) runs the tests on the PR; you don't need to wait for it.
+## 4. Wait for CI and fix failures
 
-## 4. Report
+CI (`.github/workflows/tests.yml`) runs `uv run pytest -n auto` on the PR. Wait for it and don't report until it is green:
 
-Reply with the PR URL, tasks completed (N/M), anything left undone or blocked, and the worktree path. Leave the worktree in place.
+```bash
+gh pr checks <pr-number> --watch --fail-fast
+```
+
+If a check fails:
+
+1. Read the log (`gh run list --branch changes/<change-name>`, then `gh run view <run-id> --log-failed`).
+2. Reproduce it locally. The runner is Linux, so a failure that passes on Windows is often environmental (LF vs CRLF checkouts, path separators, ordering); fix the test or code so it holds on both, never by skipping or weakening a test.
+3. Commit the fix (same trailer as above), push, and watch the checks again.
+
+Stop after 3 fix attempts, or when a failure is clearly unrelated to your change and not fixable inside it, and report the failing check with its log excerpt instead of guessing further.
+
+## 5. Report
+
+Reply with the PR URL, the CI result (green, or what still fails), tasks completed (N/M), anything left undone or blocked, and the worktree path. Leave the worktree in place.
