@@ -1337,6 +1337,11 @@ def test_ctrl_c_copies_and_ctrl_q_quits(duo):
 
 class TestAI:
     def test_suggest_picks_but_does_not_act(self, duo):
+        # at striking range there is something to hit with. Apart, the two equal fighters' best move is a
+        # toss-up between cover up and taunting (the position term sees no gain in closing in), so a target
+        # isn't guaranteed there
+        R.set_range(duo[0], duo[1], "striking")
+
         async def t(app, pilot):
             before = (app.turn_no, R.st(app.by_name("B"))["hp"], app.actor["name"])
             app.action_id = "guard"
@@ -1550,6 +1555,155 @@ async def settle(pilot, cond, tries=400):
             return
         await pilot.pause()
     assert cond()
+
+
+def entry(app, action_id, score, tied=False, simulated=True):
+    """A suggest() entry for a test: only what rank_with_repeats() reads."""
+    r = {"action": {"id": action_id, "name": action_id}, "target": None, "score": score, "parts": [],
+         "simulated": simulated, "heuristic": score}
+    if tied:
+        r["tied"] = True
+    return r
+
+
+class TestRepeats:
+    """The anti-loop penalty on the AI's suggestion (fight.py rank_with_repeats / history)."""
+
+    def ids(self, ranked):
+        return [r["action"]["id"] for r in ranked]
+
+    def test_no_history_keeps_suggests_order(self, duo):
+        async def t(app, pilot):
+            ranked = [entry(app, "x", 3.0), entry(app, "y", 2.0, tied=True), entry(app, "z", 1.0),
+                      entry(app, "rest", 0.5, simulated=False)]
+            assert self.ids(app.rank_with_repeats(ranked)) == ["x", "y", "z", "rest"]
+            assert not any("repeat" in r for r in ranked)
+
+        drive(duo, t, init=(1, 1))
+
+    def test_penalty_values_and_rerank(self, duo):
+        async def t(app, pilot):
+            fp, name = app.fingerprint(), app.actor["name"]
+            for n, pen in ((1, 0.5), (2, 1.5), (3, 3.0)):
+                app.history[(name, "x", fp)] = n
+                ranked = [entry(app, "x", 10.0), entry(app, "y", 9.0)]
+                out = app.rank_with_repeats(ranked)
+                assert ranked[0]["repeat"] == pen and ranked[0]["played"] == n
+                assert "repeat" not in ranked[1]
+                assert (self.ids(out)[0] == "x") == (pen < 1.0)  # x leads by 1.0
+
+        drive(duo, t, init=(1, 1))
+
+    def test_clear_best_is_kept(self, duo):
+        async def t(app, pilot):
+            app.history[(app.actor["name"], "x", app.fingerprint())] = 2  # penalty 1.5
+            ranked = [entry(app, "x", 10.0), entry(app, "y", 5.0)]
+            assert self.ids(app.rank_with_repeats(ranked)) == ["x", "y"]
+
+        drive(duo, t, init=(1, 1))
+
+    def test_tied_moves_count_as_the_best_and_keep_their_order(self, duo):
+        async def t(app, pilot):
+            app.history[(app.actor["name"], "x", app.fingerprint())] = 1
+            ranked = [entry(app, "x", 4.0), entry(app, "y", 3.9, tied=True), entry(app, "z", 3.8, tied=True),
+                      entry(app, "w", 1.0), entry(app, "rest", 9.0, simulated=False)]
+            # x pays 0.5, so the tied y and z (at the best's 4.0) pass it, in suggest()'s order; the unplayed
+            # moves stay behind the played-out block whatever their heuristic
+            assert self.ids(app.rank_with_repeats(ranked)) == ["y", "z", "x", "w", "rest"]
+
+        drive(duo, t, init=(1, 1))
+
+    def test_other_fighters_and_situations_are_separate(self, duo):
+        async def t(app, pilot):
+            fp = app.fingerprint()
+            app.history[("B", "x", fp)] = 5  # someone else's repeats
+            app.history[(app.actor["name"], "x", fp + (("ghost", 1, (), ()),))] = 5  # another situation
+            ranked = [entry(app, "x", 2.0), entry(app, "y", 1.9)]
+            assert self.ids(app.rank_with_repeats(ranked)) == ["x", "y"]
+
+        drive(duo, t, init=(1, 1))
+
+    def test_stances_are_not_progress(self, duo):
+        async def t(app, pilot):
+            fp = app.fingerprint()
+            R.st(app.actor)["conditions"]["guarding"] = None
+            R.st(app.actor)["conditions"]["bracing"] = 1
+            assert app.fingerprint() == fp
+            R.st(app.actor)["conditions"]["dazed"] = 2
+            assert app.fingerprint() != fp
+            R.st(app.actor)["conditions"]["dazed"] = 1  # the timer isn't part of it
+            again = app.fingerprint()
+            R.st(app.actor)["conditions"]["dazed"] = 3
+            assert app.fingerprint() == again
+            R.st(app.actor)["hp"] -= 1
+            assert app.fingerprint() != again
+
+        drive(duo, t, init=(1, 1))
+
+    def test_real_turns_count_alternation_and_the_users_too(self, duo, monkeypatch, tmp_path):
+        monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
+        monkeypatch.setattr(R, "POOL", [])
+
+        async def t(app, pilot):
+            a, b = app.by_name("A"), app.by_name("B")
+            # a dry run counts for nothing
+            await choose(app, pilot, "guard")
+            app.action_dry_run()
+            assert app.history == {}
+            seen = []
+            for _ in range(2):  # A and B each cover up, twice: nothing changes, so the situation repeats
+                fp = app.fingerprint()
+                for who in ("A", "B"):
+                    assert app.actor["name"] == who
+                    await choose(app, pilot, "guard")
+                    app.action_act()
+                    await pilot.pause()
+                seen.append(fp)
+            assert seen[0] == seen[1]
+            assert app.history[("A", "guard", seen[0])] == 2
+            assert app.history[("B", "guard", seen[0])] == 2
+
+        drive(duo, t, init=(1, 1))
+
+    def test_history_is_not_saved(self, duo, tmp_path):
+        """A fight starts with no history and the settings file carries none, so a resume starts clean."""
+        async def t(app, pilot):
+            assert app.history == {}
+            app.history[("A", "guard", app.fingerprint())] = 3
+            assert "history" not in app.settings() and "guard" not in F.json.dumps(app.settings())
+
+        drive(duo, t, init=(1, 1))
+
+    def test_penalized_pick_says_so(self, duo):
+        async def t(app, pilot):
+            app.history[(app.actor["name"], "x", app.fingerprint())] = 2
+            ranked = app.rank_with_repeats([entry(app, "x", 10.0)])
+            assert "repeat -1.5" in app.explain_pick(ranked[0])
+            assert "repeat" not in app.explain_pick(entry(app, "y", 1.0))
+
+        drive(duo, t, init=(1, 1))
+
+    def test_a_loop_breaks_in_a_real_suggestion(self, make_char, monkeypatch, tmp_path):
+        """Auto fighter whose best moves are marginal: after some repeats a different move is on top."""
+        monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
+        monkeypatch.setattr(R, "POOL", [])
+        chars = [make_char("A", initiative=5), make_char("B", initiative=1)]
+
+        async def t(app, pilot):
+            first = app.rank_with_repeats(AI_suggest(app))[0]["action"]["id"]
+            fp = app.fingerprint()
+            for _ in range(60):
+                app.history[(app.actor["name"], first, fp)] = app.history.get((app.actor["name"], first, fp), 0) + 1
+                nxt = app.rank_with_repeats(AI_suggest(app))[0]["action"]["id"]
+                if nxt != first:
+                    return
+            raise AssertionError(f"still {first} after 60 repeats")
+
+        drive(chars, t, init=(1, 1))
+
+
+def AI_suggest(app):
+    return F.AI.suggest(app.actor, app.chars, app.env, app.sides, app.lethal)
 
 
 class TestAutoplay:

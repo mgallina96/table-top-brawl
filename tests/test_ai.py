@@ -271,3 +271,116 @@ def test_playouts_within_the_noise_are_a_tie():
     assert not AI.apart([1.0, 2.0, 3.0, 4.0], [1.5, 1.5, 3.5, 3.5])
     assert AI.apart([5.0, 6.0, 5.5, 6.5], [1.0, 1.2, 0.9, 1.1])
     assert not AI.apart([2.0] * 5, [2.0] * 5)
+
+
+# --------------------------------------------------------------------------- the position term
+
+
+@pytest.fixture
+def mismatch(make_char):
+    """A strong fighter and a weak one, apart and with nothing on the ground (a clean scene to compare moves in)."""
+    strong = make_char("Strong", stats={"STR": 9, "AGI": 9, "END": 9, "TEC": 9})
+    weak = make_char("Weak", stats={"STR": 2, "AGI": 2, "END": 2, "TEC": 2})
+    R.set_range(strong, weak, "apart")
+    return strong, weak
+
+
+def rank_of(actor, scene, action_id):
+    return [r["action"]["id"] for r in AI.suggest(actor, scene, {"open"})].index(action_id)
+
+
+def test_stronger_fighter_closes_in(mismatch, ground):
+    """Closing in ranks above the idle moves (taunt, cover up) for the one who is better at striking range."""
+    strong, weak = mismatch
+    close = rank_of(strong, [strong, weak], "close_in")
+    assert close < rank_of(strong, [strong, weak], "taunt")
+    assert close < rank_of(strong, [strong, weak], "guard")
+
+
+def test_weaker_fighter_does_not_close_in(mismatch, ground):
+    strong, weak = mismatch
+    ranked = AI.suggest(weak, [weak, strong], {"open"})
+    ids_ = [r["action"]["id"] for r in ranked]
+    assert ids_.index("close_in") > ids_.index("taunt") and ids_.index("close_in") > ids_.index("guard")
+    assert next(r for r in ranked if r["action"]["id"] == "close_in")["score"] < 0  # worse than standing still
+
+
+def test_potential_is_what_you_can_do_at_this_range(mismatch, ground):
+    strong, weak = mismatch
+    apart = AI.potential(strong, [strong, weak], {"open"})
+    R.set_range(strong, weak, "striking")
+    scene = [strong, weak]
+    assert AI.potential(strong, scene, {"open"}) > apart  # more to do from here (a tackle reaches from apart)
+    assert AI.potential(strong, scene, {"open"}) > AI.potential(weak, scene, {"open"}) > 0
+
+
+def test_a_fighter_who_cannot_act_adds_nothing(mismatch, ground):
+    strong, weak = mismatch
+    R.set_range(strong, weak, "striking")
+    assert AI.potential(weak, [strong, weak], {"open"}) > 0
+    down(weak)
+    assert AI.potential(weak, [strong, weak], {"open"}) == 0.0
+    weak2 = copy.deepcopy(weak)
+    R.st(weak2)["hp"] = 5
+    R.st(weak2)["conditions"] = {"unconscious": 3}
+    assert AI.potential(weak2, [strong, weak2], {"open"}) == 0.0
+
+
+def test_position_term_signs(mismatch, ground):
+    strong, weak = mismatch
+    R.set_range(strong, weak, "striking")
+    scene = [strong, weak]
+    plain = AI.evaluate(strong, scene)
+    with_pos = AI.evaluate(strong, scene, env={"open"})
+    p_strong, p_weak = AI.potential(strong, scene, {"open"}), AI.potential(weak, scene, {"open"})
+    assert with_pos == pytest.approx(plain + AI.POSITION_WEIGHT * (p_strong - p_weak))
+    assert AI.evaluate(weak, scene, env={"open"}) == pytest.approx(AI.evaluate(weak, scene) - AI.POSITION_WEIGHT * (p_strong - p_weak))
+
+
+def test_choose_does_not_use_the_position_term(mismatch, ground, monkeypatch):
+    strong, weak = mismatch
+    monkeypatch.setattr(AI, "potential", lambda *a, **k: pytest.fail("duels must not compute potential"))
+    opts = AI.options(strong, weak, R.all_actions(strong), {"open"}, [strong, weak])
+    import random
+    AI.choose(opts, strong, random.Random(1), [strong, weak])
+
+
+def play(attacker, defender, turns, seed=3):
+    """Both fighters play suggest()'s first move through resolve(), alternating; returns the HP each lost."""
+    import random
+    rng = random.Random(seed)
+    order = [attacker, defender]
+    start = [R.st(c)["hp"] for c in order]
+    for i in range(turns):
+        me = order[i % 2]
+        other = order[(i + 1) % 2]
+        scene = [me, other]
+        if not R.can_act(me):
+            R.upkeep(me, scene)
+            R.cleanup(scene)
+            continue
+        r = AI.suggest(me, scene, {"open"})[0]
+        R.resolve(me, r["action"], r["target"], r["object"], rng, scene, r["compel_target"])
+        R.cleanup(scene)
+        if r["action"]["id"] == "flee":
+            break
+    return [s - R.st(c)["hp"] for s, c in zip(start, order, strict=True)]
+
+
+def test_kiting_still_ends_in_damage(mismatch, ground):
+    """The strong one closes in and the weak one backs off: they don't dance forever without a blow."""
+    strong, weak = mismatch
+    lost_strong, lost_weak = play(strong, weak, 40)
+    assert lost_weak > 0
+
+
+def test_suggest_is_fast(mismatch, three, ground):
+    import time
+    strong, weak = mismatch
+    t = time.perf_counter()
+    AI.suggest(strong, [strong, weak], {"open"})
+    assert time.perf_counter() - t < 0.5  # about 25 ms on a laptop; a generous bound for a shared runner
+    a, b, c = three
+    t = time.perf_counter()
+    AI.suggest(a, [a, b, c], {"open"})
+    assert time.perf_counter() - t < 1.0
