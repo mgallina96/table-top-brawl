@@ -65,6 +65,7 @@ PASS_OUT_WORTH = 10.0  # ... and choking them out (a submission with pass_out)
 HOLD_TROUBLE = LOCK_WORTH  # being caught in a submission hold, for evaluate()
 PROGRESS_TROUBLE = 5.0  # per point of submission progress against them (a step towards a lock or passing out)
 PIN_TROUBLE = 6.0  # pinned by someone, on top of the condition: the setup for a choke or a beating
+POSITION_WEIGHT = 1.0  # evaluate(): how much each side's potential at the current range counts, against trouble
 HOLD_TURNS = 3  # turns a submission hold is expected to keep hurting someone who doesn't get out of it
 LATER = "later: "  # a part of value() about the turns after this one: lookahead() can't see it, so it is added on
 
@@ -478,12 +479,47 @@ def trouble(c: dict) -> float:
     return t
 
 
-def evaluate(actor: dict, scene, sides=None, lethal=None) -> float:
+def potential(c: dict, scene, env, sides=None, lethal=None) -> float:
+    """What `c` could do to an opponent from where they stand: the best shallow value() of their moves at the
+    current range that target someone not allied and don't change the range (the flat "closing in" parts of
+    value() would inflate it); 0 if they can't act or have none."""
+    if not R.can_act(c):
+        return 0.0
+    foes = [o for o in scene if o is not c and not allied(c, o, sides)]
+    best = 0.0
+    for a, t, obj, ct in options(c, foes, R.all_actions(c), env or set(), list(scene)):
+        if t is None or a.get("set_range"):
+            continue
+        best = max(best, value(a, c, t, obj, scene, sides, lethal, ct=ct, shallow=True))
+    return best
+
+
+def situation_key(scene) -> str:
+    """Everything that decides what the fighters can do and how well (for caching potential())."""
+    return repr([(c["name"], R.st(c)) for c in scene]) + repr(sorted(o["name"] for o in R.POOL))
+
+
+def evaluate(actor: dict, scene, sides=None, lethal=None, env=None, cache: dict | None = None) -> float:
     """The scene from `actor`'s side: how badly off the enemies are, minus how badly off the actor and their
     allies are. An enemy the actor is done with (lethality) counts as just done, however much more they took;
-    one killed when the actor's lethality stops short of that costs DONE_PENALTY."""
+    one killed when the actor's lethality stops short of that costs DONE_PENALTY. Plus the position term:
+    POSITION_WEIGHT times the potential() of the actor's side minus the enemies' (with `env`; `cache` keeps
+    potentials by situation)."""
     level = lethality_of(actor, lethal)
     total = 0.0
+    if env is not None:
+        key = situation_key(scene)
+        pos = 0.0
+        for c in scene:
+            k = (key, c["name"])
+            if cache is None or k not in cache:
+                p = potential(c, scene, env, sides, lethal)
+                if cache is not None:
+                    cache[k] = p
+            else:
+                p = cache[k]
+            pos += p if allied(actor, c, sides) else -p
+        total += POSITION_WEIGHT * pos
     for c in scene:
         if allied(actor, c, sides):
             total -= trouble(c)
@@ -495,13 +531,13 @@ def evaluate(actor: dict, scene, sides=None, lethal=None) -> float:
 
 
 def lookahead(r: dict, actor: dict, scene: list, sides=None, lethal=None, runs: int = SIM_RUNS,
-              seed: int = SIM_SEED) -> list[float]:
+              seed: int = SIM_SEED, env=None, cache: dict | None = None) -> list[float]:
     """Play suggestion `r` `runs` times through resolve() on copies of the scene (R.fork()) and return the change
     of evaluate() in each run. Run i uses seed + i for every move, so moves are compared on the same dice (as far
     as they draw the same number of dice). The ground pool is restored."""
     where = {id(c): i for i, c in enumerate(scene)}
     pick = lambda copies, c: None if c is None else copies[where[id(c)]]  # noqa: E731
-    before = evaluate(actor, scene, sides, lethal)
+    before = evaluate(actor, scene, sides, lethal, env, cache)
     saved = list(R.POOL)
     out = []
     try:
@@ -512,7 +548,7 @@ def lookahead(r: dict, actor: dict, scene: list, sides=None, lethal=None, runs: 
             ev = R.resolve(me, r["action"], pick(copies, r["target"]), r["object"], random.Random(seed + i), copies,
                            pick(copies, r["compel_target"]))
             R.cleanup(copies)
-            out.append((-20.0 if ev.get("fled") else evaluate(me, copies, sides, lethal)) - before)
+            out.append((-20.0 if ev.get("fled") else evaluate(me, copies, sides, lethal, env, cache)) - before)
     finally:
         R.POOL[:] = saved
     return out
@@ -545,11 +581,12 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
     if deep:
         top = ranked[:SIM_TOP]
         runs = {}
+        cache: dict = {}
         for r in top:
             r["heuristic"], r["simulated"] = r["score"], True
             # the playout sees this turn; what value() says about the turns after it is added on
             later = sum(x for label, x in r["parts"] if label.startswith(LATER))
-            runs[r["_i"]] = [x + later for x in lookahead(r, actor, scene, sides, lethal)]
+            runs[r["_i"]] = [x + later for x in lookahead(r, actor, scene, sides, lethal, env=env, cache=cache)]
             r["score"] = sum(runs[r["_i"]]) / len(runs[r["_i"]])
         top.sort(key=lambda r: (-r["score"], r["_i"]))
         # the moves the playout can't tell from the best one (exact ties, e.g. who a compulsion names, or within

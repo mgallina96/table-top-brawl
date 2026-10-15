@@ -61,6 +61,7 @@ SUMMARY_STYLE = "bold #ff9e3d"  # the narrator's line: a color no other log line
 DELAY = 0.8  # default seconds between an auto fighter's pick showing and it being played, so the log can be followed
 DELAYS = (0, 0.2, 0.4, 0.8, 1.5, 3, 6)  # the ladder + and - step through
 MIN_DELAY = 0.01  # Textual timers divide by the interval, so a delay of 0 is scheduled with this
+REPEAT_STEP = 0.5  # AI suggestion: score lost by a move already played n times in this situation: STEP * n(n+1)/2
 AUTO_CAP = 200  # consecutive auto turns (no user turn in between) before auto-play pauses itself
 
 
@@ -588,6 +589,8 @@ class FightApp(App):
         self.auto_acting = False  # the turn being played is an auto one (for the streak)
         self.auto_timer = None  # the pending auto turn: (Timer, turn_no it was scheduled for)
         self.auto_best = None  # the AI's pick for an auto turn: (suggest() entry, turn_no)
+        # how often each (fighter, action id, situation) was played this fight: the AI penalizes loops (not saved)
+        self.history: dict[tuple, int] = {}
         self.ai_note: dict | None = None  # the last suggestion, shown in the details while it's still the pick
         self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
         # every folder a fighter's sheet came from, kept after they leave or flee, so the roster still offers
@@ -1291,19 +1294,57 @@ class FightApp(App):
         if self.over:
             return None
         actor = self.actor
-        ranked = AI.suggest(actor, self.chars, self.env, self.sides, self.lethal)
+        ranked = self.rank_with_repeats(AI.suggest(actor, self.chars, self.env, self.sides, self.lethal))
         if not ranked:
             if not quiet:
                 self.notify("The AI sees no legal move", severity="warning")
             return None
         best = ranked[0]
         self.ai_note = {"turn": self.turn_no, "actor": actor["name"],
-                        "lines": [AI.explain(r) for r in ranked[:4]]}
+                        "lines": [self.explain_pick(r) for r in ranked[:4]]}
         self.select_pick(best)
         self.query_one("#act", Button).focus()
         if not quiet:
-            self.notify(f"AI: {AI.explain(best, top=2)}", timeout=6)
+            self.notify(f"AI: {self.explain_pick(best, top=2)}", timeout=6)
         return best
+
+    def fingerprint(self) -> tuple:
+        """The situation, for the AI's loop check: everyone's name, HP, range map and condition names (no timers,
+        no stances: cover up makes and clears one every turn, which is not progress)."""
+        return tuple(
+            (c["name"], R.st(c)["hp"], tuple(sorted(R.st(c).get("range", {}).items())),
+             tuple(sorted(k for k in R.st(c)["conditions"] if k not in R.STANCES)))
+            for c in self.chars
+        )
+
+    def repeats(self, name: str, action_id: str, fp: tuple) -> int:
+        return self.history.get((name, action_id, fp), 0)
+
+    def rank_with_repeats(self, ranked: list[dict]) -> list[dict]:
+        """suggest()'s ranking with the anti-loop penalty: each played-out move that this fighter already played
+        n times in this situation loses REPEAT_STEP * n(n+1)/2, and the played-out block is re-ranked on that
+        (moves tied with the best count as its score; equal scores keep suggest()'s order). The moves that weren't
+        played out stay behind. A penalized entry gets `repeat` (the penalty) and `played` (n)."""
+        sims = [r for r in ranked if r.get("simulated")]
+        if not sims:
+            return ranked
+        name, fp = self.actor["name"], self.fingerprint()
+        top = max(r["score"] for r in sims)
+        eff = {}
+        for r in sims:
+            n = self.repeats(name, r["action"]["id"], fp)
+            pen = REPEAT_STEP * n * (n + 1) / 2
+            if pen:
+                r["repeat"], r["played"] = pen, n
+            eff[id(r)] = (top if r.get("tied") else r["score"]) - pen
+        sims.sort(key=lambda r: -eff[id(r)])  # stable
+        return sims + [r for r in ranked if not r.get("simulated")]
+
+    def explain_pick(self, r: dict, top: int = 4) -> str:
+        line = AI.explain(r, top=top)
+        if r.get("repeat"):
+            line += f" [repeat -{r['repeat']:.1f}: played {r['played']}x in this situation]"
+        return line
 
     def select_pick(self, best: dict) -> None:
         """Select a suggest() pick in the panes: target, action, the object to pick up, the compel target."""
@@ -1348,7 +1389,7 @@ class FightApp(App):
         if best is None:
             self.pause_auto(f"the AI sees no legal move for {name}")
             return None
-        self.log_line(f"   AI ({name}): {AI.explain(best)}", "dim")
+        self.log_line(f"   AI ({name}): {self.explain_pick(best)}", "dim")
         if reason := self.check(best["action"], real=True):
             self.pause_auto(f"{name}'s pick is blocked ({best['action']['name']}: {reason})")
             return None
@@ -1666,6 +1707,7 @@ class FightApp(App):
                 f"{a['name']}: needs a compel target (c)", severity="error"
             )
         pool_before = list(R.POOL)
+        fp = None if dry else self.fingerprint()  # the situation this move is chosen in
         if dry:
             actor, target = copy.deepcopy(actor), copy.deepcopy(target)
         scene = self.chars
@@ -1695,6 +1737,8 @@ class FightApp(App):
             self.log_line(f"   ! {f}", "red")
         if dry:
             return
+        key = (actor["name"], a["id"], fp)
+        self.history[key] = self.history.get(key, 0) + 1
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
         self.summaries = []  # a played turn starts the group `s` copies
         self.log_summary(ev)
