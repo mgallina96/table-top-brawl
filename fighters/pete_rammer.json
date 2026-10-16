@@ -95,6 +95,7 @@
         "pinned"
       ],
       "set_range": "clinch",
+      "charge": true,
       "on_miss_self": [
         "prone",
         "off_balance"

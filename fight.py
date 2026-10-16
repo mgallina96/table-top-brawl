@@ -269,16 +269,22 @@ def side_color(c: dict, sides: dict | None, colors: dict) -> str:
     return colors[s]
 
 
+OBJECT_GLYPH = "∘ "  # an object lying on a cell (no fighter there)
+OBJECT_COLOR = "#c9a14a"
+
+
 def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(), shade=(), cursor=None,
-             dest=None, away=None, ghost=None) -> Text:
+             dest=None, away=None, ghost=None, objects=()) -> Text:
     """The map, 2 characters per cell: floor `· `, other features their glyph doubled (`##`), fighters their
     label (label_of()) in their side's color, the actor reversed, AI-played ones underlined, down and unconscious
     ones dimmed. Backgrounds: `shade` cells, the `cursor`, `dest` and `away`; an empty destination shows `[]`, an
-    empty away cell `<>`, and `ghost` (the label of whoever is being placed) is drawn at the cursor."""
+    empty away cell `<>`, and `ghost` (the label of whoever is being placed) is drawn at the cursor. `objects`
+    (the ground pool) are drawn as `∘` on their cells, under fighters."""
     colors = {} if colors is None else colors
     rows, _ = map_layout(grid)
     names = [c["name"] for c in chars]
     at = {R.position(c): c for c in chars if R.on_grid(c)}
+    lying = {tuple(o["at"]) for o in objects if o.get("at")}
     out = Text(no_wrap=True, end="")
     for y in range(grid["h"]):
         if y:
@@ -302,6 +308,8 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
                 text, style = "[]", "bold"
             elif cell == away:
                 text, style = "<>", "bold"
+            elif cell in lying:
+                text, style = OBJECT_GLYPH, OBJECT_COLOR
             else:
                 g = rows[y][x]
                 feat = grid["cells"][cell]
@@ -313,8 +321,9 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
     return out
 
 
-def legend_text(grid: dict, chars, sides, colors: dict, width: int) -> Text:
-    """Under the map: the features it has (glyph and name) and the sides' colors, wrapped to `width`."""
+def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=()) -> Text:
+    """Under the map: the features it has (glyph and name), objects on the ground and the sides' colors, wrapped
+    to `width`."""
     rows, legend = map_layout(grid)
     seen = {g for row in rows for g in row}
     items = []
@@ -323,6 +332,8 @@ def legend_text(grid: dict, chars, sides, colors: dict, width: int) -> Text:
             blocks = any(grid["cells"][(x, y)]["blocks"] for y, row in enumerate(rows) for x, h in enumerate(row)
                          if h == g)
             items.append(Text.assemble((g * 2, "#8a8a8a" if blocks else "#d7b46a"), " " + name))
+    if any(o.get("at") for o in objects):
+        items.append(Text.assemble((OBJECT_GLYPH, OBJECT_COLOR), "object"))
     groups: dict = {}
     for c in chars:
         if not R.dead(c):
@@ -488,9 +499,11 @@ class PlacementScreen(ModalScreen):
             f"Place {c['name']} ({app.side_label(c)}){f', {i} of {n}' if n > 1 else ''}: arrows/hjkl move, "
             "Enter or a click places, a auto-places the rest, u undoes the last one, Esc = auto-place the rest"))
         text = map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors, auto=app.auto,
-                        shade=view.shade, cursor=view.cursor, ghost=label_of(c["name"], [x["name"] for x in app.chars]))
+                        shade=view.shade, cursor=view.cursor, ghost=label_of(c["name"], [x["name"] for x in app.chars]),
+                        objects=R.POOL)
         text.append("\n")
-        text.append_text(legend_text(app.grid, app.chars, app.sides, app.side_colors, max(2 * app.grid["w"], 24)))
+        text.append_text(legend_text(app.grid, app.chars, app.sides, app.side_colors, max(2 * app.grid["w"], 24),
+                                     R.POOL))
         view.update(text)
         view.border_title = app.grid["name"] + (f"  {R.fmt_cell(view.cursor)}" if view.cursor else "")
 
@@ -537,6 +550,7 @@ class SpawnScreen(ModalScreen):
     #spawnrow { height: 1fr; }
     #spawnlist { width: 1fr; }
     #spawninfo { width: 1fr; padding: 0 1; }
+    #spawncell { height: 3; }
     #spawnmsg { height: 1; }
     """
 
@@ -552,6 +566,7 @@ class SpawnScreen(ModalScreen):
                     id="spawnlist",
                 )
                 yield Static(id="spawninfo")
+            yield Input(placeholder="cell X,Y (blank: the free cell nearest the actor)", id="spawncell")
             yield Static(id="spawnmsg")
 
     def on_mount(self) -> None:
@@ -568,9 +583,19 @@ class SpawnScreen(ModalScreen):
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
         tpl = R.common_objects()[int(ev.option.id[1:])]
-        n = self.app.spawn(tpl)
+        text = self.query_one("#spawncell", Input).value.strip()
+        at = None
+        if text:  # blank: the free cell nearest the actor
+            try:
+                at = R.parse_cell(text)
+            except SystemExit as e:
+                return self.query_one("#spawnmsg", Static).update(str(e))
+            cell = self.app.grid["cells"].get(at)
+            if cell is None or cell["blocks"]:
+                return self.query_one("#spawnmsg", Static).update(f"{R.fmt_cell(at)} isn't a floor cell of the map")
+        n = self.app.spawn(tpl, at)
         self.query_one("#spawnmsg", Static).update(
-            f"Added {tpl['name']} ({n} on the ground)"
+            f"Added {tpl['name']} at {R.fmt_cell(R.POOL[-1]['at'])} ({n} on the ground)"
         )
 
 
@@ -896,6 +921,7 @@ class FightApp(App):
         self.chars = chars
         self.map_path = str(map_path) if map_path else None  # None = the default arena
         self.grid = R.load_map(map_path)
+        R.place_pool(self.grid, missing=False)  # an object on a cell this map blocks gets another
         # this fight's sides and lethality, by name, over the sheets' `side` / `lethality` (ai.py reads both)
         self.sides: dict[str, str] = dict(sides or {})
         self.lethal: dict[str, str] = dict(lethal or {})
@@ -1152,25 +1178,35 @@ class FightApp(App):
             return None
         return R.POOL[int(ol.get_option_at_index(ol.highlighted).id[1:])]
 
+    def in_reach(self, o: dict) -> bool:
+        """The object lies on or next to the cell the actor will pick it up from (the destination, else where they
+        stand); objects without a cell, or an actor without one, count as in reach."""
+        a = self.selected_action()
+        p = self.to_for(a) or R.position(self.actor)
+        at = o.get("at")
+        return at is None or p is None or R.cell_dist(p, at) <= 1
+
     def rebuild_pool(self) -> None:
         ol = self.query_one("#pool", OptionList)
         a = self.selected_action()
         keep = ol.highlighted or 0
         self._building = True
         ol.clear_options()
+        near = [(i, o) for i, o in enumerate(R.POOL) if self.in_reach(o)]
         ol.add_options(
             [
                 Option(
                     Text(
-                        obj_label(o), style="dim" if R.obj_unmet(self.actor, o) else ""
+                        obj_label(o) + (f" @{R.fmt_cell(o['at'])}" if o.get("at") else ""),
+                        style="dim" if R.obj_unmet(self.actor, o) else "",
                     ),
                     id=f"p{i}",
                 )
-                for i, o in enumerate(R.POOL)
+                for i, o in near
             ]
         )
-        ol.border_title = "On the ground (o)"
-        ol.highlighted = min(keep, len(R.POOL) - 1) if R.POOL else None
+        ol.border_title = "On the ground, in reach (o)"
+        ol.highlighted = min(keep, len(near) - 1) if near else None
         ol.display = bool(a and a.get("picks_up"))
         self._building = False
         self.update_subtitle()
@@ -1255,18 +1291,26 @@ class FightApp(App):
         a = self.selected_action()
         if a and a.get("move"):
             return set(R.move_cells(a, self.actor, self.chars, self.grid, self.sides))
+        if a and a.get("drag"):  # a drag: where the actor can haul the clinched defender to
+            t = self.selected_target()
+            if t is not None and R.on_grid(t):
+                return set(R.drag_paths(self.actor, t, self.chars, self.grid, a["drag"]))
         return set(R.reachable(self.actor, self.chars, self.grid, self.sides))
 
     def away_cells(self) -> list:
-        """The cells the selected slipping-away action can end on, seen from the destination (on copies)."""
+        """The cells the selected slipping-away action can end on (or a throw can land the defender on), seen from
+        the destination (on copies)."""
         a, t = self.selected_action(), self.selected_target()
-        if self.over or not a or not R.slipping(a) or t is None or not R.on_grid(t) or not R.on_grid(self.actor):
+        if (self.over or not a or not (R.slipping(a) or R.landing_action(a)) or t is None or not R.on_grid(t)
+                or not R.on_grid(self.actor)):
             return []
         copies = R.fork(self.chars)
         by = {c["name"]: c for c in copies}
         me = by[self.actor["name"]]
         if (to := self.to_for(a)) is not None:
             R.move_to(me, to, copies)
+        if R.landing_action(a):
+            return R.land_cells(me, by[t["name"]], copies, self.grid)
         return R.slip_cells(me, by[t["name"]], copies, self.grid, self.sides)
 
     def fit_dest(self) -> bool:
@@ -1308,9 +1352,11 @@ class FightApp(App):
             view.cursor = view.home if view.home in view.shade else None
         text = map_text(self.grid, chars, sides=self.sides, colors=self.side_colors, actor=actor, auto=self.auto,
                         shade=view.shade, cursor=view.cursor if self.focused is view else None,
-                        dest=None if scene is not None else self.dest, away=None if scene is not None else self.away)
+                        dest=None if scene is not None else self.dest, away=None if scene is not None else self.away,
+                        objects=R.POOL)
         text.append("\n")
-        text.append_text(legend_text(self.grid, chars, self.sides, self.side_colors, max(2 * self.grid["w"], 24)))
+        text.append_text(legend_text(self.grid, chars, self.sides, self.side_colors, max(2 * self.grid["w"], 24),
+                                     R.POOL))
         view.update(text)
         view.border_title = f"Map (m): {self.grid['name']}"
         if note:
@@ -1379,8 +1425,8 @@ class FightApp(App):
         if self.over or not self.panes_up():
             return
         a = self.selected_action()
-        if not a or not R.slipping(a):
-            return self.notify("w: only for an action that slips out of reach", severity="warning")
+        if not a or not (R.slipping(a) or R.landing_action(a)):
+            return self.notify("w: only for an action that slips out of reach or throws", severity="warning")
         cells = self.away_cells()
         if not cells:
             return self.notify(f"{a['name']}: nowhere to slip away to from there", severity="warning")
@@ -1720,6 +1766,13 @@ class FightApp(App):
             out.append(f"Slips away to {R.fmt_cell(self.away)}\n")
         elif R.slipping(a) and R.on_grid(actor):
             out.append("Slips away to the cell the engine picks (w picks one)\n")
+        if R.landing_action(a) and self.away:
+            out.append(f"They land on {R.fmt_cell(self.away)}\n")
+        elif R.landing_action(a) and R.on_grid(actor):
+            out.append("They land behind the thrower, or the first free cell clockwise (w picks one)\n")
+        if a.get("drag"):
+            out.append(f"Drags them to {R.fmt_cell(to)}\n" if to
+                       else "Drags them to the cell the engine picks (set one on the map, m)\n")
         out.append("\n")
         if is_self(a):
             out.append("Target: self\n")
@@ -2113,11 +2166,24 @@ class FightApp(App):
     def action_spawn_object(self) -> None:
         self.push_screen(SpawnScreen())
 
-    def spawn(self, tpl: dict) -> int:
-        """Add one instance of a common object to the pool; returns how many objects are on the ground."""
-        R.spawn_object(tpl["name"])
+    def spawn_cell(self) -> tuple:
+        """Where a new object goes by default: the free cell nearest the actor (no fighter, no object on it)."""
+        p = R.position(self.actor) if self.order and self.chars else None
+        if p is None:
+            return R.spots(self.grid)[0]
+        taken = {R.position(c) for c in self.chars if R.on_grid(c)} | {tuple(o["at"]) for o in R.POOL if o.get("at")}
+        cells = sorted(
+            (c for c in self.grid["cells"] if not R.blocking(self.grid, c) and c not in taken),
+            key=lambda c: (R.cell_dist(c, p), (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2, c[1], c[0]),
+        )
+        return cells[0] if cells else R.spots(self.grid)[0]
+
+    def spawn(self, tpl: dict, at=None) -> int:
+        """Add one instance of a common object to the pool, on `at` (default: spawn_cell()); returns how many
+        objects are on the ground."""
+        R.spawn_object(tpl["name"], at=at if at is not None else self.spawn_cell(), grid=self.grid)
         R.save_pool()
-        self.log_line(f"+ {tpl['name']} added to the ground")
+        self.log_line(f"+ {tpl['name']} added to the ground at {R.fmt_cell(R.POOL[-1]['at'])}")
         self.rebuild_actions()  # also refreshes the pool list and its "can't handle" dimming
         return len(R.POOL)
 
@@ -2326,8 +2392,9 @@ class FightApp(App):
             target = by[target["name"]] if target else None
             compel_t = by[compel_t["name"]] if compel_t else None
         to, away = self.to_for(a), self.away if R.slipping(a) else None
+        land = self.away if R.landing_action(a) else None
         ev = R.resolve(actor, a, target, obj, self.rng, scene, compel_t, to=to, away=away, sides=self.sides,
-                       grid=self.grid)
+                       grid=self.grid, land=land)
         if dry:
             R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"

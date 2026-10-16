@@ -6,6 +6,10 @@
         "light",
         "swingable",
         "throwable"
+      ],
+      "at": [
+        4,
+        4
       ]
     }
   ]

@@ -42,7 +42,9 @@
       "defense": "AGI",
       "requires": {
         "not_in_reach": true,
-        "env_tag": "open"
+        "self_near": [
+          "exit"
+        ]
       },
       "flee": true
     },
@@ -442,9 +444,24 @@
         "prone"
       ],
       "set_range": "clinch",
+      "charge": true,
       "on_miss_self": [
         "prone"
       ]
+    },
+    {
+      "id": "drag",
+      "name": "drag along",
+      "description": "hauls the other along by the collar, two steps and not letting go",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR",
+      "defense": "STR|AGI",
+      "drag": 2
     },
     {
       "id": "hold_creature",
@@ -532,7 +549,9 @@
         "target_not": [
           "prone"
         ],
-        "env_tag": "wall",
+        "target_near": [
+          "wall"
+        ],
         "self_type": [
           "humanoid"
         ]
@@ -890,7 +909,9 @@
       "attack": "AGI",
       "defense": "AGI",
       "requires": {
-        "env_tag": "wall",
+        "target_near": [
+          "wall"
+        ],
         "target_not": [
           "cornered"
         ]
@@ -1245,7 +1266,9 @@
       "damage": "1d4",
       "damage_stat": "STR",
       "requires": {
-        "env_tag": "tree",
+        "self_near": [
+          "tree"
+        ],
         "self_type": [
           "humanoid"
         ]

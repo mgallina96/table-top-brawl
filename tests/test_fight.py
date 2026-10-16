@@ -475,15 +475,15 @@ class TestControls:
             R.save(c)
 
         async def t(app, pilot):
-            press = next(a for a in R.all_actions(app.actor) if a["id"] == "press")
-            assert app.check(press, real=False) == "scene has no 'wall' (pass --env)"
+            dirt = next(a for a in R.all_actions(app.actor) if a["id"] == "throw_dirt")
+            assert app.check(dirt, real=False) == "scene has no 'blinding' (pass --env)"
             ol = app.query_one("#actions", OptionList)
-            idx = lambda: ol.get_option_index("press")
+            idx = lambda: ol.get_option_index("throw_dirt")
             before = idx()
             app.query_one("#env", Input).value = " wall , blinding"
             await pilot.pause()
             assert app.env == {"wall", "blinding"}
-            assert app.check(press, real=False) is None
+            assert app.check(dirt, real=False) is None
             assert idx() < before  # moved up among the usable actions
 
         drive(duo, t, init=(5, 5))
@@ -2636,3 +2636,161 @@ class TestMapMain:
             assert [R.position(c) for c in duo] == [(1, 1), (3, 2)]
 
         run_app(app, t)
+
+
+# =========================================================================== objects on the map, throws, drags
+
+
+class TestFeaturesInTheApp:
+    BOTTLE = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
+
+    @pytest.fixture(autouse=True)
+    def _ground(self):
+        saved = list(R.POOL)
+        R.POOL[:] = []
+        yield
+        R.POOL[:] = saved
+
+    def test_objects_are_drawn_on_the_map(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
+        R.POOL.append(dict(self.BOTTLE, at=[4, 4]))
+        R.POOL.append(dict(self.BOTTLE, at=[2, 4]))  # under A: the fighter is drawn
+
+        async def t(app, pilot):
+            text = F.map_text(app.grid, app.chars, objects=R.POOL)
+            assert cell_text(text, app.grid, 4, 4) == F.OBJECT_GLYPH == "∘ "
+            assert cell_text(text, app.grid, 2, 4) == "A "
+            assert cell_text(text, app.grid, 5, 4) == "· "
+            assert "object" in F.legend_text(app.grid, app.chars, None, {}, 30, R.POOL).plain
+            assert "object" not in F.legend_text(app.grid, app.chars, None, {}, 30).plain
+            assert "∘" in str(app.query_one("#map", F.MapView).render())
+
+        drive([a, b], t, init=(5, 5))
+
+    def test_the_picker_lists_what_is_in_reach_of_the_destination(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 8, 1))
+        near, far = dict(self.BOTTLE, at=[3, 4]), dict(self.BOTTLE, name="brick", at=[6, 4])
+        R.POOL.extend([near, far])
+
+        async def t(app, pilot):
+            await choose(app, pilot, "pick_up", "B")
+            ol = app.query_one("#pool", OptionList)
+            assert [o.id for o in ol.options] == ["p0"] and ol.display
+            assert app.chosen_object() is near
+            assert app.check(app.selected_action(), real=True) is None
+            app.map_pick((5, 4))  # walk toward the brick: it is in reach from there, the bottle is not
+            await pilot.pause()
+            assert [o.id for o in ol.options] == ["p1"]
+            assert app.chosen_object() is far
+            assert app.check(app.selected_action(), real=True) is None
+            app.action_act()
+            await pilot.pause()
+            assert R.st(a)["holding"]["name"] == "brick" and R.POOL == [near]
+            assert on_disk(a)["position"] == [5, 4]
+
+        drive([a, b], t, init=(5, 5), rng=ScriptedRNG())
+
+    def test_spawn_goes_to_the_free_cell_nearest_the_actor(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
+
+        async def t(app, pilot):
+            tpl = next(o for o in R.common_objects() if o["name"] == "beer bottle")
+            assert app.spawn_cell() == (2, 3)  # nobody on it, nothing on it, nearest to 2,4 (straight before diagonal)
+            app.spawn(tpl)
+            assert R.POOL[-1]["at"] == [2, 3]
+            assert app.spawn_cell() == (1, 4)  # taken cells are skipped
+            app.spawn(tpl, at=(5, 5))
+            assert R.POOL[-1]["at"] == [5, 5]
+            assert any("added to the ground at 5,5" in line for line in app.logged)
+
+        drive([a, b], t, init=(5, 5))
+
+    def test_the_spawn_screen_asks_for_a_cell(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
+
+        async def t(app, pilot):
+            await pilot.press("n")
+            screen = app.screen
+            assert isinstance(screen, F.SpawnScreen)
+            ol = screen.query_one("#spawnlist", OptionList)
+            ol.highlighted = 0
+            screen.query_one("#spawncell", Input).value = "6,6"
+            ol.focus()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert R.POOL[-1]["at"] == [6, 6]
+            screen.query_one("#spawncell", Input).value = "0,0"  # a wall
+            await pilot.press("enter")
+            await pilot.pause()
+            assert len(R.POOL) == 1 and "isn't a floor cell" in str(screen.query_one("#spawnmsg", Static).render())
+            screen.query_one("#spawncell", Input).value = ""  # blank: the default
+            await pilot.press("enter")
+            await pilot.pause()
+            assert len(R.POOL) == 2 and R.POOL[-1]["at"] == [2, 3]
+
+        drive([a, b], t, init=(5, 5))
+
+    def test_an_object_on_a_wall_of_this_map_is_moved_when_the_app_starts(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
+        R.POOL.append(dict(self.BOTTLE))  # no cell: in reach wherever they stand (library use)
+        R.POOL.append(dict(self.BOTTLE, at=[0, 0]))  # on a wall of this map
+
+        async def t(app, pilot):
+            assert "at" not in R.POOL[0]
+            assert R.POOL[1]["at"] and not R.blocking(app.grid, R.POOL[1]["at"])
+
+        drive([a, b], t, init=(5, 5))
+
+    def test_w_picks_where_a_thrown_defender_lands(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 3, 4), (make_char("B", initiative=1), 4, 4))
+        R.relate(a, b, "clinch")
+        R.save(a)
+        R.save(b)
+
+        async def t(app, pilot):
+            await choose(app, pilot, "throw", "B")
+            assert "land behind the thrower" in str(app.query_one("#detail", Static).render())
+            await pilot.press("w")
+            cells = app.away_cells()
+            assert app.away_mode and (2, 4) in cells and (3, 3) in cells and app.query_one("#map", F.MapView).shade == set(cells)
+            view = app.query_one("#map", F.MapView)
+            view.cursor = (3, 3)
+            await pilot.press("enter")
+            assert app.away == (3, 3)
+            assert "They land on 3,3" in str(app.query_one("#detail", Static).render())
+            app.action_act()
+            await pilot.pause()
+            assert on_disk(b)["position"] == [3, 3] and "prone" in on_disk(b)["conditions"]
+
+        drive([a, b], t, init=(5, 5), rng=ScriptedRNG(10, 1, 3))
+
+    def test_w_is_for_slipping_and_throwing_only(self, duo):
+        async def t(app, pilot):
+            await choose(app, pilot, "jab", "B")
+            await pilot.press("w")
+            assert not app.away_mode
+            assert any("only for an action that slips out of reach or throws" in m for m, _ in app.notes)
+
+        drive(duo, t, init=(5, 5))
+
+    def test_a_drag_shades_its_cells_and_goes_where_picked(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 4, 4), (make_char("B", initiative=1), 5, 4))
+        R.relate(a, b, "clinch")
+        R.save(a)
+        R.save(b)
+
+        async def t(app, pilot):
+            await choose(app, pilot, "drag", "B")
+            cells = app.shade_cells()
+            assert cells == set(R.drag_paths(a, b, app.chars, app.grid, 2)) and (2, 4) in cells
+            assert (6, 4) in cells  # the defender's own cell can be crossed: they follow
+            app.map_pick((2, 4))
+            await pilot.pause()
+            assert app.dest == (2, 4) and app.check(app.selected_action(), real=True) is None
+            assert "Drags them to 2,4" in str(app.query_one("#detail", Static).render())
+            app.action_act()
+            await pilot.pause()
+            assert on_disk(a)["position"] == [2, 4] and on_disk(b)["position"] == [3, 4]
+            assert R.get_range(a, b) == "clinch" and "   A moves 4,4 -> 2,4" in app.logged
+
+        drive([a, b], t, init=(5, 5), rng=ScriptedRNG(10, 1))

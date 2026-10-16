@@ -109,9 +109,9 @@ class TestAct:
     def test_env(self, capsys, files):
         a, b = files
         run(capsys, "range", a, b, "striking")
-        assert run(capsys, "act", a, "press", b, "--dry-run")[0] == 1
+        assert run(capsys, "act", a, "throw_dirt", b, "--dry-run")[0] == 1
         assert (
-            run(capsys, "act", a, "press", b, "--env", "blinding,wall", "--dry-run")[0]
+            run(capsys, "act", a, "throw_dirt", b, "--env", "wall,blinding", "--dry-run")[0]
             == 0
         )
 
@@ -134,7 +134,7 @@ class TestOtherCommands:
         usable = {u["id"] for u in out["usable"]}
         assert {"close_in", "guard", "pick_up", "taunt"} <= usable
         assert out["blocked"]["jab"].startswith("wrong range")
-        assert out["blocked"]["press"] == "scene has no 'wall' (pass --env)"
+        assert out["blocked"]["throw_dirt"] == "scene has no 'blinding' (pass --env)"
         assert usable.isdisjoint(out["blocked"])
         assert len(usable) + len(out["blocked"]) == len(R.common_actions())
         assert out["state"]["hp_band"] == "fresh"
