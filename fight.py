@@ -58,6 +58,31 @@ from textual.widgets.option_list import Option
 
 import ai as AI
 import resolve as R
+from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
+    AWAY_BG,
+    CURSOR_BG,
+    DEST_BG,
+    NARROW,
+    NO_SIDE_COLOR,
+    OBJECT_COLOR,
+    OBJECT_GLYPH,
+    SHADE_BG,
+    SIDE_COLORS,
+    ZONE_BG,
+    MapView,
+    Viewport,
+    label_of,
+    legend_text,
+    map_layout,
+    map_text,
+    offscreen,
+    offscreen_text,
+    overview_cell,
+    overview_scale,
+    overview_text,
+    side_color,
+    standing,
+)
 
 SELF = "__self__"
 LOG_DIR = Path(__file__).resolve().parent / "logs"
@@ -66,6 +91,10 @@ DELAY = 0.8  # default seconds between an auto fighter's pick showing and it bei
 DELAYS = (0, 0.2, 0.4, 0.8, 1.5, 3, 6)  # the ladder + and - step through
 MIN_DELAY = 0.01  # Textual timers divide by the interval, so a delay of 0 is scheduled with this
 REPEAT_STEP = 0.5  # AI suggestion: score lost by a move already played n times in this situation: STEP * n(n+1)/2
+MIN_CELLS = 10  # the map's window is never smaller than this many cells either way (the arena always fits whole)
+TOP_SPARE = 30  # terminal rows kept for the header, the panes, the controls, the log and the footer under the map
+BIG_FIGHT = 12  # more fighters than this: the status table sorts (actor first, v picks the order) and grows
+STATUS_ORDERS = ("distance", "initiative", "side")  # v cycles through these
 AUTO_ROUNDS = 30  # rounds (a pass through the turn order) of auto turns with no user turn in between before auto-play pauses
 
 
@@ -118,11 +147,6 @@ def obj_label(o: dict) -> str:
     return " ".join(bits)
 
 
-def standing(c: dict) -> bool:
-    """Can act: HP above 0 and awake. Down (HP <= 0) and unconscious characters are skipped; dead ones are
-    out for good."""
-    return R.can_act(c)
-
 
 def out_label(c: dict) -> str:
     if R.dead(c):
@@ -136,9 +160,9 @@ SETTINGS = "fight.settings"  # in the fight's folder; not *.json, so nothing tak
 
 
 def load_settings(folder) -> dict:
-    """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env, auto, delay, map}. A file from
-    before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay, one from
-    before `map` on the default arena (None)."""
+    """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env, auto, delay, map, zones}. A file
+    from before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay, one
+    from before `map` on the default arena (None), one from before `zones` with no deploy zones."""
     path = Path(folder) / SETTINGS
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -148,7 +172,75 @@ def load_settings(folder) -> dict:
         raise SystemExit(f"{path}: invalid JSON ({e})")
     return {"sheets": list(data.get("sheets", [])), "sides": dict(data.get("sides", {})),
             "lethal": dict(data.get("lethal", {})), "env": str(data.get("env", "")),
-            "auto": list(data.get("auto", [])), "delay": data.get("delay", DELAY), "map": data.get("map")}
+            "auto": list(data.get("auto", [])), "delay": data.get("delay", DELAY), "map": data.get("map"),
+            "zones": {str(s): zone_rect(r[:2], r[2:]) for s, r in dict(data.get("zones") or {}).items()
+                      if isinstance(r, list) and len(r) == 4 and all(isinstance(v, int) for v in r)}}
+
+
+# ---------------------------------------------------------------------------- deploy zones and the status order
+
+def zone_rect(a, b) -> tuple:
+    """The rectangle (x1, y1, x2, y2) with corners `a` and `b`, any order, x1 <= x2 and y1 <= y2."""
+    return (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
+
+
+def in_zone(cell, rect) -> bool:
+    return rect[0] <= cell[0] <= rect[2] and rect[1] <= cell[1] <= rect[3]
+
+
+def zone_cells(rect, grid: dict) -> list:
+    """The cells of the zone a fighter can stand on (not blocking), row by row."""
+    return [(x, y) for y in range(rect[1], rect[3] + 1) for x in range(rect[0], rect[2] + 1)
+            if (x, y) in grid["cells"] and not grid["cells"][(x, y)]["blocks"]]
+
+
+def parse_zone(text: str) -> tuple[str, tuple]:
+    """--zone SIDE=X1,Y1,X2,Y2 -> (side, rectangle); ValueError with the reason."""
+    side, eq, rest = text.partition("=")
+    side = side.strip()
+    if not eq or not side:
+        raise ValueError("expected SIDE=X1,Y1,X2,Y2 with the side's name")
+    try:
+        nums = [int(v) for v in rest.split(",")]
+    except ValueError:
+        nums = []
+    if len(nums) != 4:
+        raise ValueError("expected SIDE=X1,Y1,X2,Y2 (four whole numbers, two opposite corners)")
+    return side, zone_rect(nums[:2], nums[2:])
+
+
+def zone_problem(side: str, rect, grid: dict, chars, sides=None) -> str | None:
+    """Why the zone can't take its side: a corner off the map, or fewer cells to stand on than the side has living
+    fighters."""
+    if not all(0 <= rect[i] < (grid["w"] if i % 2 == 0 else grid["h"]) for i in range(4)):
+        return f"outside the map ({grid['w']}x{grid['h']}, cells 0,0 to {grid['w'] - 1},{grid['h'] - 1})"
+    n = sum(AI.side_of(c, sides) == side and not R.dead(c) for c in chars)
+    k = len(zone_cells(rect, grid))
+    if k < n:
+        return f"the zone holds {k} cells for {n} fighters"
+    return None
+
+
+def status_order(chars, actor, mode: str = "distance", sides=None) -> list:
+    """A big fight's status rows: `chars` (in initiative order) with the actor first, then the living by `mode` —
+    distance to the actor (nearest first, ties by initiative), initiative, or side (by name, those on their own
+    last) then distance — and the dead last, in initiative order."""
+    rank = {id(c): i for i, c in enumerate(chars)}
+    here = R.position(actor) if actor is not None else None
+
+    def dist(c):
+        cell = R.position(c)
+        return R.cell_dist(here, cell) if here is not None and cell is not None else math.inf
+
+    if mode == "distance":
+        key = lambda c: (dist(c), rank[id(c)])  # noqa: E731
+    elif mode == "side":
+        key = lambda c: (AI.side_of(c, sides) is None, AI.side_of(c, sides) or "", dist(c), rank[id(c)])  # noqa: E731
+    else:
+        key = lambda c: rank[id(c)]  # noqa: E731
+    rest = [c for c in chars if c is not actor]
+    first = [actor] if actor is not None and any(c is actor for c in chars) else []
+    return first + sorted((c for c in rest if not R.dead(c)), key=key) + [c for c in rest if R.dead(c)]
 
 
 def is_self(a: dict) -> bool:
@@ -222,209 +314,6 @@ def obj_details(o: dict) -> str:
             + ", ".join(f"{k} {v:+d}" for k, v in o["range_mod"].items())
         )
     return "\n".join(lines)
-
-
-# ---------------------------------------------------------------------------- the map pane
-
-SIDE_COLORS = ("#4fc3f7", "#ef5350", "#81c784", "#ffb74d", "#ba68c8", "#4db6ac", "#f06292", "#dce775")
-NO_SIDE_COLOR = "#9e9e9e"  # fighters on their own
-SHADE_BG = "on #1d3a4f"  # a cell the cursor can go to (reachable, free, a way out)
-CURSOR_BG = "on #3d84b8"
-DEST_BG = "on #2e6b3a"  # the turn's destination
-AWAY_BG = "on #6b2e6b"  # where a slipping-away action ends
-NARROW = 100  # under this many columns the map starts hidden (m shows it)
-_LAYOUTS: dict = {}  # map path -> (rows, {glyph: name})
-
-
-def label_of(name: str, names) -> str:
-    """A fighter's 2-character label on the map: the first two letters of the name ("Ma"), or, when another
-    fighter's would be the same, the initial and their number among those (Wolf, Wolf 2 -> "W1", "W2")."""
-    def two(n):
-        return n[:2].ljust(2)
-
-    same = [n for n in names if two(n).lower() == two(name).lower()]
-    if len(same) <= 1 or name not in same:
-        return two(name)
-    i = same.index(name) + 1
-    return name[0] + (str(i) if i < 10 else chr(ord("a") + i - 10) if i < 36 else "+")
-
-
-def map_layout(grid: dict) -> tuple[list, dict]:
-    """The rows (glyphs) and the legend's names of a loaded map, read from its file (the engine keeps only what
-    each cell is)."""
-    path = grid["path"]
-    if path not in _LAYOUTS:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-        _LAYOUTS[path] = (list(data["rows"]), {g: e["name"] for g, e in data["legend"].items()})
-    return _LAYOUTS[path]
-
-
-def side_color(c: dict, sides: dict | None, colors: dict) -> str:
-    """The color of c's side (colors: side -> color, given out in order of appearance), grey on their own."""
-    s = AI.side_of(c, sides)
-    if s is None:
-        return NO_SIDE_COLOR
-    if s not in colors:
-        colors[s] = SIDE_COLORS[len(colors) % len(SIDE_COLORS)]
-    return colors[s]
-
-
-OBJECT_GLYPH = "∘ "  # an object lying on a cell (no fighter there)
-OBJECT_COLOR = "#c9a14a"
-
-
-def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(), shade=(), cursor=None,
-             dest=None, away=None, ghost=None, objects=()) -> Text:
-    """The map, 2 characters per cell: floor `· `, other features their glyph doubled (`##`), fighters their
-    label (label_of()) in their side's color, the actor reversed, AI-played ones underlined, down and unconscious
-    ones dimmed. Backgrounds: `shade` cells, the `cursor`, `dest` and `away`; an empty destination shows `[]`, an
-    empty away cell `<>`, and `ghost` (the label of whoever is being placed) is drawn at the cursor. `objects`
-    (the ground pool) are drawn as `∘` on their cells, under fighters."""
-    colors = {} if colors is None else colors
-    rows, _ = map_layout(grid)
-    names = [c["name"] for c in chars]
-    at = {R.position(c): c for c in chars if R.on_grid(c)}
-    lying = {tuple(o["at"]) for o in objects if o.get("at")}
-    out = Text(no_wrap=True, end="")
-    for y in range(grid["h"]):
-        if y:
-            out.append("\n")
-        for x in range(grid["w"]):
-            cell = (x, y)
-            bg = (CURSOR_BG if cell == cursor else DEST_BG if cell == dest else AWAY_BG if cell == away
-                  else SHADE_BG if cell in shade else "")
-            c = at.get(cell)
-            if c is not None:
-                col = side_color(c, sides, colors)
-                style = f"dim {col}" if not standing(c) else f"bold {col}"
-                if c is actor:
-                    style += " reverse"
-                if c["name"] in auto:
-                    style += " underline"
-                text = label_of(c["name"], names)
-            elif cell == cursor and ghost:
-                text, style = ghost, "bold italic"
-            elif cell == dest:
-                text, style = "[]", "bold"
-            elif cell == away:
-                text, style = "<>", "bold"
-            elif cell in lying:
-                text, style = OBJECT_GLYPH, OBJECT_COLOR
-            else:
-                g = rows[y][x]
-                feat = grid["cells"][cell]
-                if g == ".":
-                    text, style = "· ", "#5f6b73"
-                else:
-                    text, style = g * 2, "#8a8a8a" if feat["blocks"] else "#d7b46a"
-            out.append(text, style=f"{style} {bg}".strip())
-    return out
-
-
-def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=()) -> Text:
-    """Under the map: the features it has (glyph and name), objects on the ground and the sides' colors, wrapped
-    to `width`."""
-    rows, legend = map_layout(grid)
-    seen = {g for row in rows for g in row}
-    items = []
-    for g, name in legend.items():
-        if g != "." and g in seen:
-            blocks = any(grid["cells"][(x, y)]["blocks"] for y, row in enumerate(rows) for x, h in enumerate(row)
-                         if h == g)
-            items.append(Text.assemble((g * 2, "#8a8a8a" if blocks else "#d7b46a"), " " + name))
-    if any(o.get("at") for o in objects):
-        items.append(Text.assemble((OBJECT_GLYPH, OBJECT_COLOR), "object"))
-    groups: dict = {}
-    for c in chars:
-        if not R.dead(c):
-            s = AI.side_of(c, sides)
-            groups.setdefault(s, side_color(c, sides, colors))
-    for s, col in groups.items():
-        label = "on their own" if s is None else s.removeprefix("pack:") + (" pack" if s.startswith("pack:") else "")
-        items.append(Text.assemble(("■ ", col), label))
-    out, line = Text(end=""), 0
-    for it in items:
-        n = len(it.plain)
-        if line and line + 2 + n > width:
-            out.append("\n")
-            line = 0
-        elif line:
-            out.append("  ")
-            line += 2
-        out.append_text(it)
-        line += n
-    return out
-
-
-class MapView(Static, can_focus=True):
-    """The map with a cursor. Its owner (the fight screen, the placement screen) draws it and sets `grid`,
-    `shade` (the cells the cursor may go to) and the callbacks: `redraw()`, `pick(cell)` (Enter or a click on a
-    shaded cell), `clear()` (Esc) and `blurred()`."""
-
-    BINDINGS = [
-        *(Binding(k, f"step({dx},{dy})", show=False)
-          for keys, dx, dy in ((("left", "h"), -1, 0), (("right", "l"), 1, 0), (("up", "k"), 0, -1),
-                               (("down", "j"), 0, 1))
-          for k in keys),
-        Binding("enter", "pick", "Go there"),
-        Binding("escape", "clear", "Stay"),
-    ]
-
-    def __init__(self, *args, **kw):
-        super().__init__(*args, **kw)
-        self.grid: dict | None = None
-        self.shade: set = set()
-        self.cursor: tuple | None = None
-        self.home: tuple | None = None  # where the cursor goes when the map gets the focus
-        self.redraw = lambda: None
-        self.pick = lambda cell: None
-        self.clear = lambda: None
-        self.blurred = lambda: None
-
-    def on_focus(self) -> None:
-        if self.cursor not in self.shade:
-            self.cursor = self.home if self.home in self.shade else next(iter(sorted(self.shade)), None)
-        self.redraw()
-
-    def on_blur(self) -> None:
-        self.cursor = None
-        self.blurred()
-        self.redraw()
-
-    def action_step(self, dx: int, dy: int) -> None:
-        """Move the cursor to the next shaded cell that way (along the row or column); none: it stays."""
-        if self.cursor is None or self.grid is None:
-            return
-        x, y = self.cursor
-        for i in range(1, max(self.grid["w"], self.grid["h"])):
-            n = (x + dx * i, y + dy * i)
-            if n not in self.grid["cells"]:
-                break
-            if n in self.shade:
-                self.cursor = n
-                break
-        self.redraw()
-
-    def action_pick(self) -> None:
-        if self.cursor in self.shade:
-            self.pick(self.cursor)
-
-    def action_clear(self) -> None:
-        self.clear()
-
-    def cell_at(self, ev) -> tuple | None:
-        """The map cell under a mouse event (from the content region, borders and padding left out)."""
-        off = ev.get_content_offset(self)
-        if off is None or self.grid is None:
-            return None
-        cell = (off.x // 2, off.y)
-        return cell if cell in self.grid["cells"] else None
-
-    def on_click(self, ev) -> None:
-        cell = self.cell_at(ev)
-        if cell is not None and cell in self.shade:
-            self.cursor = cell
-            self.pick(cell)
 
 
 class PlacementScreen(ModalScreen):
@@ -863,8 +752,11 @@ class FightApp(App):
     CSS = """
     #top { height: auto; }
     #status { width: 1fr; height: auto; max-height: 10; }
-    #map { width: auto; height: auto; border: round $primary; padding: 0 1; }
+    #map { width: auto; height: auto; max-width: 50%; border: round $primary; padding: 0 1; }
     #map:focus { border: round $warning; }
+    .-expanded #status, .-expanded #panes, .-expanded #controls, .-expanded #log { display: none; }
+    .-expanded #top { height: 1fr; }
+    .-expanded #map { width: 1fr; height: 1fr; max-width: 100%; }
     #panes { height: 1fr; }
     #targets { width: 24; border: round $primary; }
     #actions { width: 1fr; border: round $primary; }
@@ -900,6 +792,8 @@ class FightApp(App):
         Binding("equals_sign", "faster", "AI faster", show=False),
         Binding("minus", "slower", "AI slower"),
         Binding("m", "map", "Map"),
+        Binding("M", "expand", "Big map"),
+        Binding("v", "status_order", "Order fighters", show=False),
         Binding("w", "where_away", "Slip away to"),
     ]
 
@@ -916,6 +810,7 @@ class FightApp(App):
         delay: float | None = None,
         map_path: str | None = None,
         placement: bool = False,
+        zones: dict | None = None,
     ):
         super().__init__()
         self.chars = chars
@@ -967,6 +862,11 @@ class FightApp(App):
         self.away_mode = False  # the map cursor is picking `away` (w) instead of `dest`
         self.side_colors: dict[str, str] = {}  # side -> map color, given out in order of appearance
         self.map_shown: bool | None = None  # the user's m toggle (None: shown unless the terminal is narrow)
+        self.expanded = False  # M: the map takes the whole screen
+        self.status_mode = STATUS_ORDERS[0]  # how a big fight's status table is ordered (v)
+        self.status_title = "Name"  # the status table's name column header (says the order in a big fight)
+        # deploy zones: side -> (x1, y1, x2, y2), cells inclusive; auto-placement puts the side's fighters in it
+        self.zones: dict[str, tuple] = {s: tuple(r) for s, r in (zones or {}).items()}
 
     # ------------------------------------------------------------------ settings
     def settings(self) -> dict:
@@ -974,7 +874,8 @@ class FightApp(App):
         env = ",".join(sorted(self.env)) if self.is_mounted else self.env_text
         return {"sheets": [os.path.abspath(c["_path"]) for c in self.chars], "sides": dict(self.sides),
                 "lethal": dict(self.lethal), "env": env, "auto": sorted(self.auto),
-                "delay": self.delay, "map": self.map_path}
+                "delay": self.delay, "map": self.map_path,
+                "zones": {s: list(r) for s, r in sorted(self.zones.items())}}
 
     def save_settings(self) -> None:
         """Write fight.settings in the fight's folder when something in it changed (atomic, like R.save)."""
@@ -1020,7 +921,7 @@ class FightApp(App):
     def on_mount(self) -> None:
         self.title = "Brawl"
         t = self.query_one("#status", DataTable)
-        t.add_columns(
+        self.status_cols = t.add_columns(
             "", "Name", "HP", "Stamina", "Conditions", "Holding", "Range to actor @ cell"
         )
         if self.log_path:
@@ -1044,8 +945,10 @@ class FightApp(App):
         self.log_line("Order: " + " > ".join(self.order))
         view = self.query_one("#map", MapView)
         view.grid = self.grid
+        view.window = Viewport.whole(self.grid)  # sized by fit_window() from the terminal
         view.redraw, view.pick, view.clear, view.blurred = self.refresh_map, self.map_pick, self.map_clear, \
             self.map_blurred
+        view.actor_cell, view.fighter_cells = self.actor_cell, self.fighter_cells
         self.fit_map()
         self.refresh_status()  # the table and the map behind the placement screen, before the first turn
         unplaced = [n for n in self.order if R.position(self.by_name(n)) is None]
@@ -1077,6 +980,8 @@ class FightApp(App):
     def entry_cell(self, c: dict, free) -> tuple | None:
         """Where a joiner's placement cursor starts: the free cell nearest an `exit` feature (else the edge of the
         map), out of everyone's reach when there's such a cell."""
+        if cell := self.zone_cell(c, free or ()):  # their side has a deploy zone: it starts there
+            return cell
         exits = [x for x, cell in self.grid["cells"].items() if "exit" in cell["tags"]]
         others = [R.position(o) for o in self.chars if o is not c and R.on_grid(o)]
         w, h = self.grid["w"], self.grid["h"]
@@ -1096,6 +1001,9 @@ class FightApp(App):
         others = [o for o in self.chars if o is not c and R.on_grid(o)]
         w, h = self.grid["w"], self.grid["h"]
         free = [x for x in self.grid["cells"] if not R.place_problem(c, x, others, self.grid)]
+        if cell := self.zone_cell(c, free):  # their side has a deploy zone with room left
+            R.st(c)["position"] = list(cell)
+            return c["name"]
 
         def miss(x):  # recorded distances the cell would contradict
             return sum((R.get_range(c, o) == "apart") != (R.cell_dist(x, R.position(o)) >= 2) for o in others)
@@ -1119,6 +1027,18 @@ class FightApp(App):
                                             abs(x[1] - (h - 1) / 2), x[1], x[0]))
         R.st(c)["position"] = list(cell)
         return c["name"]
+
+    def zone_cell(self, c: dict, free) -> tuple | None:
+        """The free cell of c's side's deploy zone nearest its centre (so the side fills it outward from the
+        middle, compactly); None without a zone or with the zone full."""
+        side = AI.side_of(c, self.sides)
+        rect = self.zones.get(side) if side is not None else None
+        if rect is None:
+            return None
+        cx, cy = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
+        inside = [x for x in free if in_zone(x, rect)]
+        return min(inside, key=lambda x: (max(abs(x[0] - cx), abs(x[1] - cy)), abs(x[0] - cx) + abs(x[1] - cy),
+                                          x[1], x[0]), default=None)
 
     def roll_initiative(self, c: dict) -> tuple[int, tuple]:
         """Roll d10 + initiative for `c`; remembers the sort key (total, bonus, tiebreak) for later inserts."""
@@ -1353,16 +1273,29 @@ class FightApp(App):
             view.home = self.away_cells()[0]
         if self.focused is view and view.cursor not in view.shade:
             view.cursor = view.home if view.home in view.shade else None
-        text = map_text(self.grid, chars, sides=self.sides, colors=self.side_colors, actor=actor, auto=self.auto,
-                        shade=view.shade, cursor=view.cursor if self.focused is view else None,
-                        dest=None if scene is not None else self.dest, away=None if scene is not None else self.away,
-                        objects=R.POOL)
-        text.append("\n")
-        text.append_text(legend_text(self.grid, chars, self.sides, self.side_colors, max(2 * self.grid["w"], 24),
-                                     R.POOL))
+        win = view.window
+        if view.overview and self.focused is view:
+            cols, rows = view.budget or (2 * self.grid["w"], self.grid["h"])
+            text, view.ov_scale = overview_text(self.grid, chars, sides=self.sides, colors=self.side_colors,
+                                                actor=actor, window=win, cursor=view.ov_cursor, cols=cols, rows=rows)
+            text.append("\n")
+            text.append("overview: arrows move the window, Enter or a click goes there, z or Esc back", style="dim")
+        else:
+            text = map_text(self.grid, chars, sides=self.sides, colors=self.side_colors, actor=actor,
+                            auto=self.auto, shade=view.shade, cursor=view.cursor if self.focused is view else None,
+                            dest=None if scene is not None else self.dest,
+                            away=None if scene is not None else self.away, objects=R.POOL, window=win)
+        text.append("\n")  # the legend after the map: the map gives the sides' colors out first, as it always has
+        text.append_text(legend_text(self.grid, chars, self.sides, self.side_colors,
+                                     max(2 * (win.cols if win else self.grid["w"]), 24), R.POOL))
+        if not view.overview and (counts := offscreen(win, chars, self.sides, actor)):
+            text.append("\n")
+            text.append_text(offscreen_text(counts, self.side_colors))
         view.update(text)
         view.border_title = f"Map (m): {self.grid['name']}"
-        if note:
+        if view.overview and self.focused is view:
+            sub = f"overview, 1 character = {view.ov_scale}x{2 * view.ov_scale} cells"
+        elif note:
             sub = note
         elif self.focused is view and view.cursor is not None:
             sub = ("slip away to " if self.away_mode else "go to ") + R.fmt_cell(view.cursor)
@@ -1370,6 +1303,8 @@ class FightApp(App):
             sub = f"to {R.fmt_cell(self.dest)}"
         else:
             sub = ""
+        if actor is not None and win is not None and R.on_grid(actor) and not win.contains(R.position(actor)):
+            sub = f"{actor['name']} off screen (c)" + (f" · {sub}" if sub else "")
         view.border_subtitle = sub
 
     def map_pick(self, cell) -> None:
@@ -1383,6 +1318,8 @@ class FightApp(App):
         self.dest = None if tuple(cell) == R.position(self.actor) else tuple(cell)
         self.away = None
         self.rebuild_actions()  # every action judged from there
+        if self.expanded:  # picked on the big map: back to the panes, the window showing the destination
+            self.set_expanded(False)
 
     def map_clear(self) -> None:
         """Esc on the map: stay (or let the engine pick where to slip away to)."""
@@ -1395,24 +1332,101 @@ class FightApp(App):
             self.dest, self.away = None, None
         view.cursor = R.position(self.actor)
         self.rebuild_actions()
+        if self.expanded:
+            self.set_expanded(False)
 
     def map_blurred(self) -> None:
         if self.away_mode:  # leaving the map ends picking the away cell
             self.away_mode = False
 
     def fit_map(self) -> None:
-        """Show the map pane, unless the terminal is narrow and the user hasn't asked for it (m)."""
+        """Show the map pane, unless the terminal is narrow and the user hasn't asked for it (m) (the big map, M, is
+        always shown), and size its window to the terminal."""
         view = self.map_view()
         if view is not None:
-            view.display = self.map_shown if self.map_shown is not None else self.size.width >= NARROW
+            view.display = self.expanded or (self.map_shown if self.map_shown is not None
+                                             else self.size.width >= NARROW)
+            if self.fit_window():
+                self.refresh_map()
+
+    def fit_window(self) -> bool:
+        """The map's window for the terminal's size: half its width beside the status table and the rows the panes,
+        controls and log leave (TOP_SPARE), at least MIN_CELLS either way so a small map (the arena) is always shown
+        whole as before; the whole screen with M. The legend and the off-screen line come out of those rows.
+        Also the room the overview may take. True when the window changed."""
+        view = self.map_view()
+        if view is None or view.grid is None or view.window is None or not self.size.width:
+            return False
+        w, h = self.size.width, self.size.height
+        if self.expanded:
+            cols, rows = max(1, (w - 4) // 2), max(1, h - 4)  # header, footer, the border
+        else:
+            cols, rows = max(MIN_CELLS, (w // 2 - 4) // 2), max(MIN_CELLS, h - TOP_SPARE - 2)
+        width = max(2 * min(cols, self.grid["w"]), 24)
+        lines = legend_text(self.grid, self.chars, self.sides, dict(self.side_colors), width, R.POOL).plain
+        spare = lines.count("\n") + 1 + 1  # the legend, and a line for the fighters off screen
+        before = view.window.key()
+        view.window.fit(self.grid, cols, max(1 if self.expanded else MIN_CELLS, rows - spare))
+        view.budget = (2 * cols, max(1, rows - 1 - (lines.count("\n") + 1)))  # the overview's hint and the legend
+        return view.window.key() != before
+
+    def actor_cell(self) -> tuple | None:
+        """Where the map's c recentres: the actor (nobody's turn yet: None)."""
+        if self.over or not self.order or not self.turn_no:
+            return None
+        return R.position(self.actor)
+
+    def fighter_cells(self) -> list:
+        """The cells [ and ] go through: everyone on the map, in initiative order."""
+        return [R.position(self.by_name(n)) for n in self.order if R.on_grid(self.by_name(n))]
 
     def on_resize(self, ev) -> None:
         self.fit_map()
 
+    def set_expanded(self, on: bool) -> None:
+        """M: the map takes the whole screen (the panes, controls, log and table hidden; the map focused), or comes
+        back to its pane. The window is fitted again, around the cursor going in and the destination coming out."""
+        view = self.map_view()
+        if view is None or self.expanded == on:
+            return
+        self.expanded = on
+        self.screen_stack[0].set_class(on, "-expanded")
+        self.fit_map()
+        self.fit_window()
+        if on:
+            view.focus()
+            cell = view.cursor or self.dest or self.actor_cell()
+            if cell is not None:
+                view.window.centre_on(cell)
+        else:
+            view.overview = False
+            if (cell := self.dest or view.cursor or self.actor_cell()) is not None:
+                view.reveal(cell)
+            if not view.display and self.focused is view:
+                self.query_one("#actions", OptionList).focus()
+        self.refresh_map()
+
+    def action_expand(self) -> None:
+        """M: the big map in, or back out unchanged."""
+        if self.panes_up():
+            self.set_expanded(not self.expanded)
+
+    def action_status_order(self) -> None:
+        """v: the next order for a big fight's status table (distance, initiative, side)."""
+        self.status_mode = STATUS_ORDERS[(STATUS_ORDERS.index(self.status_mode) + 1) % len(STATUS_ORDERS)]
+        if len(self.order) <= BIG_FIGHT:
+            self.notify(f"Fighters ordered by {self.status_mode} once more than {BIG_FIGHT} are in the fight")
+        self.refresh_status()
+
     def action_map(self) -> None:
-        """m: show and focus the map; on the focused map, hide it."""
+        """m: show and focus the map; on the focused map, hide it (the big map: back and hidden)."""
         view = self.map_view()
         if view is None:
+            return
+        if self.expanded:
+            self.set_expanded(False)
+            self.map_shown = view.display = False
+            self.query_one("#actions", OptionList).focus()
             return
         if not view.display:
             self.map_shown = view.display = True
@@ -1477,6 +1491,7 @@ class FightApp(App):
             self.turn = (self.turn + 1) % len(self.order)
         self.turn_no += 1
         self.dest, self.away, self.away_mode = None, None, False  # every turn starts standing still
+        self.follow_actor()
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         opp = self.opponents()
         names = [c["name"] for c in opp]
@@ -1504,8 +1519,18 @@ class FightApp(App):
             self.action_id = last
         self.rebuild_actions()
         self.refresh_status()
-        self.query_one("#actions", OptionList).focus()
+        if not self.expanded:  # on the big map the map keeps the focus
+            self.query_one("#actions", OptionList).focus()
         self.start_auto()
+
+    def follow_actor(self) -> None:
+        """At the start of a turn the window centres on the actor: always for a fighter the user plays (they must see
+        them), for an AI-played one only while the map follows (c), so a user looking elsewhere isn't pulled away."""
+        view = self.map_view()
+        if view is None or view.window is None or not R.on_grid(self.actor):
+            return
+        if self.actor["name"] not in self.auto or view.follow:
+            view.window.centre_on(R.position(self.actor))
 
     def cleanup(self) -> None:
         """The dead let go of everyone (range -> apart, pins released) so nobody stays stuck with a corpse, and
@@ -1567,8 +1592,17 @@ class FightApp(App):
         t = self.query_one("#status", DataTable)
         t.clear()
         actor = self.actor if not self.over and self.turn_no else None  # nobody's turn before the first one
-        for name in self.order:
-            c = self.by_name(name)
+        rows = [self.by_name(n) for n in self.order]
+        big = len(rows) > BIG_FIGHT
+        if big:  # the actor pinned first, the rest in the order v picks, the dead last
+            rows = status_order(rows, actor, self.status_mode, self.sides)
+        title = f"Fighters, by {self.status_mode} (v)" if big else "Name"
+        if title != self.status_title and getattr(self, "status_cols", None):
+            self.status_title = title
+            t.columns[self.status_cols[1]].label = Text(title)
+        t.styles.max_height = min(self.size.height // 3, 18) if big and self.size.height else 10
+        for c in rows:
+            name = c["name"]
             b = R.band(c)
             rng = "-" if c is actor or actor is None else R.get_range(actor, c)
             if R.position(c) is not None:
@@ -2548,9 +2582,11 @@ class FightApp(App):
             self.notify("Select some log text to copy (ctrl+q quits)")
 
     def action_act(self) -> None:
+        self.set_expanded(False)  # x and d work from the big map too, and bring the panes back
         self.do_action(dry=False)
 
     def action_dry_run(self) -> None:
+        self.set_expanded(False)
         self.do_action(dry=True)
 
     def on_button_pressed(self, ev: Button.Pressed) -> None:

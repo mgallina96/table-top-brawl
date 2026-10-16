@@ -175,3 +175,28 @@ def test_map_validates(path):
 
 def test_default_map_is_shipped():
     assert str(R.DEFAULT_MAP) in MAPS
+
+
+WAREHOUSE = ROOT / "maps" / "warehouse.json"
+
+
+def test_warehouse_is_a_big_connected_map():
+    """The shipped 50x50 map: valid, 50x50, two exits, and every floor cell reaches one (4-way flood fill, so no
+    corner-cutting between two blocking cells is needed)."""
+    data = json.loads(WAREHOUSE.read_text(encoding="utf-8"))
+    assert S.map_error(data) is None, S.map_error(data)
+    grid = R.load_map(str(WAREHOUSE))
+    assert (grid["w"], grid["h"]) == (50, 50)
+    exits = [x for x, c in grid["cells"].items() if "exit" in c["tags"]]
+    assert len({x[1] for x in exits}) == 2  # two loading doors, one north and one south
+    seen, todo = set(exits), list(exits)
+    while todo:
+        x, y = todo.pop()
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if n in grid["cells"] and not grid["cells"][n]["blocks"] and n not in seen:
+                seen.add(n)
+                todo.append(n)
+    floor = {x for x, c in grid["cells"].items() if not c["blocks"]}
+    assert floor <= seen, sorted(floor - seen)[:5]
+    hall = [(x, y) for x in range(16, 34) for y in range(16, 34)]
+    assert sum(not grid["cells"][x]["blocks"] for x in hall) >= 300  # the central hall is open ground

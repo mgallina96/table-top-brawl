@@ -1440,7 +1440,7 @@ class TestSettings:
                 await pilot.pause()
                 saved = F.load_settings(folder)
                 assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {},
-                                 "env": "wall", "auto": [], "delay": F.DELAY, "map": None}
+                                 "env": "wall", "auto": [], "delay": F.DELAY, "map": None, "zones": {}}
                 stamp = (folder / F.SETTINGS).stat().st_mtime_ns
                 app.action_act()  # a turn that changes none of it: not rewritten
                 await pilot.pause()
