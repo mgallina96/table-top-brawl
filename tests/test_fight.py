@@ -1563,6 +1563,7 @@ async def settle(pilot, cond, tries=400):
         if cond():
             return
         await pilot.pause()
+        await asyncio.sleep(0.002)  # pause() can return at once: let worker threads run
     assert cond()
 
 
@@ -1941,7 +1942,7 @@ class TestAutoplay:
     # ------------------------------------------------------------------ the AI's pick is computed off the screen's thread
 
     @staticmethod
-    def slow(monkeypatch, seconds=0.4):
+    def slow(monkeypatch, seconds=2.0):
         """A suggest() that takes a while, and the threads that ran it."""
         real, seen = F.AI.suggest, []
 
@@ -1951,10 +1952,11 @@ class TestAutoplay:
             return real(*a, **k)
 
         monkeypatch.setattr(F.AI, "suggest", slowly)
+        monkeypatch.setattr(F, "DELAY", 60)  # the pick stays pending: the turn is not played behind the test
         return seen
 
     def test_the_screen_stays_responsive_while_the_pick_computes(self, duo, monkeypatch):
-        seen = self.slow(monkeypatch, 1.0)
+        seen = self.slow(monkeypatch, 4.0)
 
         async def t(app, pilot):
             assert app.thinking and app.actor["name"] == "A" and app.auto_best is None

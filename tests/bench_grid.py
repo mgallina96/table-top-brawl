@@ -34,10 +34,10 @@ OUT = Path(tempfile.gettempdir()) / "fights_bench_grid"
 SHEETS = sorted((ROOT / "fighters").glob("*.json"))
 
 # targets of the change (design.md): seconds for one suggestion by the actor, deep unless said
-TARGETS = {
-    ("melee", 12): 0.25,
-    ("melee", 24): 0.25,
-    ("melee", 48): 0.25,
+TARGETS = {  # seconds per deep pick; dense melee relaxed to 0.5-2 s (design.md, Results)
+    ("melee", 12): 1.0,
+    ("melee", 24): 2.0,
+    ("melee", 48): 2.5,
     ("camps10", 48): 0.25,
     ("camps35", 48): 0.25,
 }

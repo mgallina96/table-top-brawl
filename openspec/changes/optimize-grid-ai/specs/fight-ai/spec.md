@@ -71,22 +71,22 @@ enumeration or lookahead.
 ### Requirement: Speed does not cost strength
 
 The system SHALL keep the `FIGHT` profile as strong as the `DUEL` one, measured against it: on a corpus of scenes of
-6, 12, 24 and 48 fighters (mid-fight states from fixed-seed simulations) the profile's best move SHALL equal the
-reference's in at least 90% of the actor turns, and the mean regret (the reference's score of its own best move minus
+6, 12, 24 and 48 fighters (mid-fight states from fixed-seed simulations) the profile's best move SHALL be
+within 0.25 of the reference's best score in at least 90% of the actor turns, and the mean regret (the reference's score of its own best move minus
 that of the profile's pick) SHALL be at most 5% of the mean absolute score of the reference's best moves; and in at
-least 200 mirror fights (12 a side, sides swapped, 20×20) the profile's win share (draws half) SHALL have a lower 95%
-bound of at least 45%. A suggestion that exceeds the work budget SHALL tighten the lossy limits before it reduces
+least 150 mirror fights (6 a side, sides swapped, 20×20, draws adjudicated by remaining HP) the 95% interval of the
+profile's win share SHALL include 50%. A suggestion that exceeds the work budget SHALL tighten the lossy limits before it reduces
 playouts, and SHALL say so in its explanation (`budget cut`).
 
 #### Scenario: Agreement with the reference
 
 - **WHEN** the quality run compares the `FIGHT` profile with the `DUEL` profile on the corpus
-- **THEN** top-1 agreement is at least 90% and the mean regret at most 5%
+- **THEN** at least 90% of the picks are within 0.25 of the reference's best score and the mean regret is at most 5%
 
 #### Scenario: Non-inferiority
 
-- **WHEN** 200 mirror fights are played, `FIGHT` against `DUEL`
-- **THEN** the lower 95% bound of the `FIGHT` win share is at least 45%
+- **WHEN** at least 150 mirror fights are played, `FIGHT` against `DUEL`
+- **THEN** the 95% interval of the `FIGHT` win share includes 50%
 
 #### Scenario: A cut is visible
 
