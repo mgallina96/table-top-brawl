@@ -130,6 +130,10 @@ ACTION_KEYS = {
     "picks_up",
     "held_damage",
     "held_after",
+    "move",
+    "push",
+    "drag",
+    "charge",
 }
 REQ_KEYS = {
     "min_stat",
@@ -155,6 +159,8 @@ REQ_KEYS = {
     "target_tags",
     "target_tags_any",
     "target_tags_not",
+    "self_near",
+    "target_near",
 }
 TAG = re.compile(r"[a-z0-9_]+")
 CREATURE_TYPES = ("humanoid", "beast")

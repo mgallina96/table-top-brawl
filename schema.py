@@ -179,6 +179,13 @@ def _position(v: Any):
     return v
 
 
+def _near(v: Any):
+    """requires.self_near / target_near: a non-empty list of feature tags (snake_case)."""
+    if not isinstance(v, list) or not v or not all(isinstance(t, str) and SNAKE.fullmatch(t) for t in v):
+        fail("must be a list of tags")
+    return v
+
+
 def _submission(v: Any):
     """`true` is shorthand for {lock_at: 2}."""
     if v is True:
@@ -242,6 +249,8 @@ class Requires(Strict):
     target_tags: Tags = []
     target_tags_any: TagGroups = []
     target_tags_not: Tags = []
+    self_near: Annotated[list, PlainValidator(_near)] = None  # map features: tags of the cell or its neighbours
+    target_near: Annotated[list, PlainValidator(_near)] = None
 
 
 class Hold(Strict):
@@ -340,6 +349,8 @@ class Action(Strict):
     vs_clinchers: bool = False
     move: Annotated[str, PlainValidator(_move)] = None
     push: Annotated[int, _at_least(1)] = None
+    drag: Annotated[int, _at_least(1)] = None  # cells the actor drags a clinched defender along
+    charge: bool = False  # +1 attack and damage after a straight run-up of 2+ cells
 
     @model_validator(mode="after")
     def _shape(self):
@@ -359,6 +370,12 @@ class Action(Strict):
             fail("move and push can't be combined", whole=True)
         if self.push and not opp:
             fail("push is a number of cells on an opponent action", whole=True)
+        if self.drag and not (opp and self.range == ["clinch"]):
+            fail("drag is a number of cells on an opponent action with range [clinch]", whole=True)
+        if self.drag and (self.move or self.push or self.set_range):
+            fail("drag can't be combined with move, push or set_range", whole=True)
+        if self.charge and not opp:
+            fail("charge is true on an opponent action", whole=True)
         return self
 
 
@@ -418,8 +435,10 @@ def _obj_dice(v: Any):
 
 
 def _range_mod(v: Any):
-    if not isinstance(v, dict) or any(k not in RANGES or type(n) is not int or not -10 <= n <= 3 for k, n in v.items()):
-        fail(f"must map {'/'.join(RANGES)} to a to-hit modifier -10..3")
+    if not isinstance(v, dict) or any(
+        k not in (*RANGES, "far") or type(n) is not int or not -10 <= n <= 3 for k, n in v.items()
+    ):
+        fail(f"must map {'/'.join(RANGES)} or far to a to-hit modifier -10..3")
     return v
 
 
@@ -434,6 +453,7 @@ class GameObject(Strict):
     damage_stat: StatSpec | None = None
     bleeds: bool = False
     range_mod: Annotated[dict, PlainValidator(_range_mod)] = {}
+    at: Annotated[list, PlainValidator(_position)] = None  # [x, y]: where it lies (ground objects only)
 
 
 # --------------------------------------------------------------------------- creatures and sheets
@@ -609,6 +629,7 @@ class Map(Strict):
     name: Text
     rows: Annotated[list[str], AfterValidator(_not_empty)]
     legend: Annotated[dict, PlainValidator(_glyph_legend)]
+    tags: Tags = []  # scene tags of the whole map (merged with --env)
 
     @model_validator(mode="after")
     def _grid(self):
@@ -728,8 +749,10 @@ def first(model: type[BaseModel], data) -> str | None:
     return found[0] if found else None
 
 
-def check_object(o) -> str | None:
-    """Why object `o` is malformed (resolve.check_object()), or None."""
+def check_object(o, template: bool = False) -> str | None:
+    """Why object `o` is malformed (resolve.check_object()), or None. A template (common_objects/) has no cell."""
+    if template and isinstance(o, dict) and "at" in o:
+        return "templates can't have 'at'"
     return first(GameObject, o) if isinstance(o, dict) else "object needs a name"
 
 
