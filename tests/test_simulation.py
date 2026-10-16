@@ -44,10 +44,10 @@ def place_everyone(chars: list[dict], rng: random.Random):
             R.place(c, rng.choice(free), chars, grid)
 
 
-def check_grid(chars: list[dict]):
+def check_grid(chars: list[dict], grid: dict | None = None):
     """Positions are the truth: living fighters stand on distinct floor cells, the range cache is what the cells
     say, clinched pairs are adjacent, the dead have no cell; objects on the ground lie on floor cells."""
-    grid = R.default_grid()
+    grid = grid or R.default_grid()
     for o in R.POOL:
         assert o.get("at") is not None and not R.blocking(grid, o["at"]), o
     cells = {}
@@ -67,9 +67,9 @@ def check_grid(chars: list[dict]):
                     assert R.dist(c, o) == 1
 
 
-def check_invariants(chars: list[dict], ev: dict):
+def check_invariants(chars: list[dict], ev: dict, grid: dict | None = None):
     by = {c["name"]: c for c in chars}
-    check_grid(chars)
+    check_grid(chars, grid)
     for c in chars:
         s = R.st(c)
         assert 0 <= s["stamina"] <= s["max_stamina"], (c["name"], s["stamina"])

@@ -1966,7 +1966,7 @@ class FightApp(App):
         cover up makes and clears one every turn, which is not progress). A distant fight doesn't change it."""
         members = self.chars
         if self.order and self.chars and self.actor in self.chars:
-            view, _, pruned, _ = AI.neighbourhood(self.actor, self.chars, self.sides, self.grid, AI.FIGHT)
+            view, _, pruned, _, _ = AI.neighbourhood(self.actor, self.chars, self.sides, self.grid, AI.FIGHT)
             if pruned:
                 members = view
         return tuple(

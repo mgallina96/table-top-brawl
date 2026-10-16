@@ -20,6 +20,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
 import random
 import sys
 import time
@@ -155,7 +156,14 @@ def compare(chars: list, actor: dict, grid: dict, cfg: dict) -> dict:
     budget = ai.FIGHT._replace(k_enemies=cfg["ke"], k_allies=cfg["ka"])
     ai.RACE_RUNS = cfg["race"]
     ref = ai.suggest(actor, chars, env, grid=grid, budget=ai.DUEL)
-    got = ai.suggest(actor, chars, env, grid=grid, budget=budget)
+    saved = (ai.SIM_TOP, ai.SIM_RUNS, ai.POTENTIAL_CELLS, ai.WIDE)
+    ai.SIM_TOP, ai.SIM_RUNS, ai.POTENTIAL_CELLS, ai.WIDE = cfg["top"], cfg["runs"], cfg["pcells"], cfg["wide"]
+    try:
+        t0 = time.perf_counter()
+        got = ai.suggest(actor, chars, env, grid=grid, budget=budget)
+        spent = time.perf_counter() - t0
+    finally:
+        ai.SIM_TOP, ai.SIM_RUNS, ai.POTENTIAL_CELLS, ai.WIDE = saved
     best, pick = ref[0], got[0]
     same = key_of(best) == key_of(pick)
     near = {key_of(r) for r in ref[:ai.SIM_TOP] if r.get("simulated") and (r is best or r.get("tied"))}
@@ -168,7 +176,7 @@ def compare(chars: list, actor: dict, grid: dict, cfg: dict) -> dict:
     engaged = any(c is not actor and R.on_grid(c) and not ai.allied(actor, c, None)
                   and R.cell_dist(R.position(c), R.position(actor)) <= ai.horizon(actor, budget) for c in chars)
     return {"same": same, "equal": key_of(pick) in near or same, "regret": regret, "ref": best["score"],
-            "legal": legal, "hp": R.st(actor)["hp"], "engaged": engaged, "n": len(chars), "cut": bool(pick.get("cut")),
+            "legal": legal, "ms": spent * 1000, "hp": R.st(actor)["hp"], "engaged": engaged, "n": len(chars), "cut": bool(pick.get("cut")),
             "ref_pick": f"{best['action']['id']}->{(best['target'] or {}).get('name')}",
             "pick": f"{pick['action']['id']}->{(pick['target'] or {}).get('name')}"}
 
@@ -177,7 +185,7 @@ def scene_task(args: tuple) -> list[dict]:
     """Simulate one fight of n fighters and compare the profiles on a few actors in a few of its rounds."""
     n, size, seed, rounds, actors, cfg = args
     ai.RACE_RUNS = cfg["race"]
-    grid = G.mkmap(size, f"q{size}")
+    grid = G.mkmap(size, f"q{size}_{os.getpid()}")
     chars = camps(n, grid, seed, gap=max(6, size // 3))
     rng = random.Random(seed)
     out = []
@@ -222,12 +230,19 @@ def report_decisions(rows: list[dict]) -> dict:
               f"mean regret {reg:6.3f} = {reg / scale:6.1%} of {scale:5.2f}")
         return top1, reg / scale
 
+    (G.OUT / "decisions.json").write_text(json.dumps(rows), encoding="utf-8")
     print("decision agreement (pruned FIGHT against the DUEL reference)")
     allr = summary(rows, "all turns")
     eng = summary([r for r in rows if r["engaged"]], "enemy within the horizon")
     summary([r for r in rows if r["engaged"] and r["n"] > ai.SMALL], "... and pruned (more than SMALL)")
     for n in sorted({r["n"] for r in rows}):
         summary([r for r in rows if r["n"] == n], f"{n} fighters")
+        sub = sorted(r["ms"] for r in rows if r["n"] == n)
+        print(f"      time per turn: median {sub[len(sub) // 2]:.0f} ms, 90th {sub[int(len(sub) * 0.9)]:.0f} ms, "
+              f"max {sub[-1]:.0f} ms")
+    same_action = sum(r["pick"].split("->")[0] == r["ref_pick"].split("->")[0] for r in rows) / len(rows)
+    close = sum(r["regret"] <= 0.25 for r in rows) / len(rows)
+    print(f"  same action (any target) {same_action:.1%}; regret within 0.25 of the reference's best {close:.1%}")
     bad = [r for r in rows if not r["legal"] or r["regret"] > 2 * max(1, r["hp"])]
     for r in bad:
         print("  LIST:", {k: r[k] for k in ("n", "size", "seed", "round", "legal", "hp", "regret", "pick", "ref_pick")})
@@ -245,7 +260,7 @@ def fight_task(args: tuple) -> dict:
     ai.RACE_RUNS = cfg["race"]
     fight_b = ai.FIGHT._replace(k_enemies=cfg["ke"], k_allies=cfg["ka"])
     budgets = {"red": fight_b if red == "fight" else ai.DUEL, "blue": fight_b if blue == "fight" else ai.DUEL}
-    grid = G.mkmap(size, f"q{size}")
+    grid = G.mkmap(size, f"q{size}_{os.getpid()}")
     chars = camps(2 * per_side, grid, seed, gap=max(6, size // 3))
     winner, rounds, _ = play(chars, grid, seed + 7, budgets, max_rounds=cfg["rounds"])
     left = {s: sum(R.can_act(c) for c in chars if c["side"] == s) for s in ("red", "blue")}
@@ -311,8 +326,13 @@ def run(argv: list[str] | None = None) -> int:
     p.add_argument("--ka", type=int, default=ai.K_ALLIES)
     p.add_argument("--race", type=int, default=ai.RACE_RUNS)
     p.add_argument("--rounds", type=int, default=60)
+    p.add_argument("--top", type=int, default=ai.SIM_TOP)
+    p.add_argument("--runs", type=int, default=ai.SIM_RUNS)
+    p.add_argument("--pcells", type=int, default=ai.POTENTIAL_CELLS)
+    p.add_argument("--wide", type=int, default=1)
     args, _ = p.parse_known_args(argv if argv is not None else sys.argv[1:])
-    cfg = {"ke": args.ke, "ka": args.ka, "race": args.race, "rounds": args.rounds}
+    cfg = {"ke": args.ke, "ka": args.ka, "race": args.race, "rounds": args.rounds, "top": args.top,
+           "runs": args.runs, "pcells": args.pcells, "wide": args.wide}
     print("config", cfg)
     if args.what in ("decisions", "all"):
         decisions(cfg, args.workers)

@@ -102,8 +102,11 @@ SMALL = 6  # fighters within the horizon (the actor included) up to which the FI
 K_ENEMIES = 5  # the FIGHT profile's neighbourhood: this many nearest enemies (by path steps) ...
 K_ALLIES = 2  # ... and this many nearest allies, plus whoever holds or is held by them
 K_HELP = 3  # ... and this many nearest allies who need help (down, held down, compelled)
+K_HURT = 2  # ... the most hurt allies (a heal is worth walking to) ...
+K_WEAK = 2  # ... and the weakest enemies (their hit points as a share of the maximum)
+WIDE = 1  # FIGHT: a move is also played out among the shooters (1) and the fighters near where it ends (2): play_view()
 RACE_RUNS = 20  # FIGHT: runs every played-out move gets before the ones clearly behind the best stop
-MAX_UNITS = 600_000  # FIGHT: work (value() and resolve() calls) one suggestion may cost before it cuts back
+MAX_UNITS = 150_000  # FIGHT: work (value() and playout calls) one suggestion may cost before it cuts back (the benchmark scenes use at most about 20_000)
 ADVANCE_WORTH = 1.0  # walking up to the nearest enemy: as much as a dash's closer-for-next-turn worth, times this
 ADVANCE_FLOOR = 1.0  # ... and at least this while no blow is possible this turn: a free move beats waiting
 
@@ -112,7 +115,7 @@ ADVANCE_FLOOR = 1.0  # ... and at least this while no blow is possible this turn
 # every playout (ratings, duels, tests: exactly the AI without profiles). FIGHT looks at the fighters within the
 # horizon only (twice the actor's speed plus a step, plus `pad`, a throw's reach) and, when more than `small` of
 # them are there, at the `k_enemies` nearest enemies, the `k_allies` nearest allies and whoever holds or is held by
-# them; `race` stops the playouts of a move that falls clearly behind; `max_units` is the work it may cost.
+# them; `race` stops the playouts of a move that falls clearly behind (only where it prunes, beyond `small`); `max_units` is the work it may cost.
 Budget = namedtuple("Budget", "name k_enemies k_allies small pad race max_units")
 DUEL = Budget("duel", None, None, 0, 0, False, None)
 FIGHT = Budget("fight", K_ENEMIES, K_ALLIES, SMALL, R.THROW_RANGE, True, MAX_UNITS)
@@ -1201,6 +1204,11 @@ def horizon(actor: dict, budget: Budget) -> int:
     return 2 * (R.speed(actor) + 1) + budget.pad
 
 
+def hp_share(c: dict) -> float:
+    s = R.st(c)
+    return s["hp"] / s["max_hp"]
+
+
 def holder_name(c: dict) -> str | None:
     """Who holds `c` down (a pin or a submission hold), by name."""
     s = R.st(c)
@@ -1208,21 +1216,22 @@ def holder_name(c: dict) -> str | None:
 
 
 def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None, budget: Budget = FIGHT,
-                  ke: int | None = None, ka: int | None = None) -> tuple[list, list, bool, list]:
-    """Who one suggestion looks at: (members, local, pruned, enemies beyond). DUEL: everyone. FIGHT: the fighters
+                  ke: int | None = None, ka: int | None = None) -> tuple[list, list, bool, list, list]:
+    """Who one suggestion looks at: (members, local, pruned, enemies beyond, wide). DUEL: everyone. FIGHT: the fighters
     within the horizon, and when more than `small` of them are there (the actor included) the `ke` nearest enemies
     (path steps, then straight distance, then who hits harder), the `ka` nearest allies, whoever holds or is held
-    by any of them or is clinched with them, the nearest allies who need help, the enemy with the fewest hit
-    points and whoever holds an ally down:
+    by any of them or is clinched with them, the nearest allies who need help, the most hurt allies, the weakest
+    enemies and whoever holds an ally down:
     the `members`, the ones the moves are aimed at and the playouts are played with. `local` adds everyone within a
     dash and a step of the actor: where they can walk to depends on their cells and zones of control, so a move is
-    only legal if it is legal with them there. Both keep the scene's order and the actor in it; `beyond` are the
-    enemies outside the horizon (what a fighter with nobody near walks towards)."""
+    only legal if it is legal with them there. `wide` is everyone within the horizon: a move is played out among
+    the members and whoever of them could reach where it ends. All keep the scene's order and the actor in it;
+    `beyond` are the enemies outside the horizon (what a fighter with nobody near walks towards)."""
     if budget.k_enemies is None:
-        return list(scene), list(scene), False, []
+        return list(scene), list(scene), False, [], list(scene)
     start = R.position(actor)
     if start is None:
-        return list(scene), list(scene), False, []
+        return list(scene), list(scene), False, [], list(scene)
     ke = budget.k_enemies if ke is None else ke
     ka = budget.k_allies if ka is None else ka
     h = horizon(actor, budget)
@@ -1239,7 +1248,7 @@ def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None
     if len(near) + 1 <= budget.small:
         keep = {id(c) for c in near} | {id(c) for c in loose} | {id(actor)}
         members = [c for c in scene if id(c) in keep]
-        return members, members, False, beyond
+        return members, members, False, beyond, members
     grid = grid or R.default_grid()
     field = R.path_steps(grid, start)
     enemies = [c for c in near if not allied(actor, c, sides)]
@@ -1257,12 +1266,13 @@ def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None
             victims.setdefault(by, []).append(c)
     for c in [c for c in friends if needs_help(c)][:K_HELP]:  # an ally who is down, held or compelled
         chosen[id(c)] = c
+    for c in sorted((c for c in friends if hp_share(c) < 1), key=lambda c: (hp_share(c), order(c)))[:K_HURT]:
+        chosen[id(c)] = c  # the most hurt allies (something to mend)
     for c in enemies:  # whoever holds an ally down
         if any(allied(actor, v, sides) for v in victims.get(c["name"], ())):
             chosen[id(c)] = c
-    if enemies:
-        low = min(enemies, key=lambda c: (R.st(c)["hp"], order(c)))
-        chosen[id(low)] = low
+    for c in sorted(enemies, key=lambda c: (hp_share(c), order(c)))[:K_WEAK]:  # the weakest enemies (one blow from
+        chosen[id(c)] = c  # down: a shot from afar, a verbal jab, a finishing move)
     byname = {c["name"]: c for c in near}
     for c in list(chosen.values()):
         for v in victims.get(c["name"], ()):  # who they hold
@@ -1276,7 +1286,9 @@ def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None
     keep = set(chosen) | {id(c) for c in loose}
     core = 2 * R.speed(actor) + 1
     around = keep | {id(c) for c in near if R.cell_dist(R.position(c), start) <= core}
-    return ([c for c in scene if id(c) in keep], [c for c in scene if id(c) in around], True, beyond)
+    wide = keep | {id(c) for c in near}
+    return ([c for c in scene if id(c) in keep], [c for c in scene if id(c) in around], True, beyond,
+            [c for c in scene if id(c) in wide])
 
 
 def rank_moves(actor: dict, view: list, acts: list, env: set, sides, lethal, grid, march=None, targets=None) -> list:
@@ -1295,31 +1307,62 @@ def rank_moves(actor: dict, view: list, acts: list, env: set, sides, lethal, gri
     return ranked
 
 
+def shoots(c: dict) -> bool:
+    """`c` holds a ranged weapon: they can hurt someone from anywhere, so what happens to their targets changes
+    what they could do, near or far (words from afar are worth little, a gun is not)."""
+    return "ranged" in (R.st(c).get("holding") or {}).get("tags", ())
+
+
+def play_view(actor: dict, r: dict, view: list, wide: list | None) -> list:
+    """The scene move `r` is played out in: the members, and whoever of the others within the horizon could reach
+    the cell it ends on (within their speed and two), holds a ranged weapon (shoots()) or is named by it: standing
+    next to a fighter the playout left out would look safe, and a blow that weakens a target takes away what a
+    far-off shooter could do."""
+    if not WIDE or wide is None or len(wide) == len(view):
+        return view
+    end = tuple(r["to"]) if r.get("to") else R.position(actor)
+    spots = [end] if end is not None else []
+    have = {id(c) for c in view}
+    named = id(r["compel_target"]) if r.get("compel_target") is not None else None
+    extra = {id(c) for c in wide if id(c) not in have and (id(c) == named or (
+        R.on_grid(c) and (shoots(c) or (WIDE > 1 and any(
+            R.cell_dist(R.position(c), p) <= R.speed(c) + 2 for p in spots)))))}
+    return [c for c in wide if id(c) in have or id(c) in extra] if extra else view
+
+
 def play_out(ranked: list, actor: dict, view: list, env, sides, lethal, grid, top_n: int, runs_n: int,
-             race: bool) -> None:
+             race: bool, wide: list | None = None) -> None:
     """Play the best `top_n` of `ranked` out (lookahead()) and put them first, in place: see suggest(). With `race`
-    every move gets RACE_RUNS runs and only the ones not yet apart() from the best get the rest."""
+    every move gets RACE_RUNS runs and only the ones not yet apart() from the best get the rest. `wide` (everyone
+    within the horizon) lets a move be played out among the fighters near where it ends (play_view())."""
     top = ranked[:top_n]
     runs: dict = {}
     cache: dict = {}
-    before = evaluate(actor, view, sides, lethal, env, cache, grid)
+    scenes: dict = {}  # the scene each move is played in, and evaluate() of it as it is
     stage = min(RACE_RUNS, runs_n) if race else runs_n
     later = {}
     for r in top:
         r["heuristic"], r["simulated"] = r["score"], True
         # the playout sees this turn; what value() says about the turns after it is added on
         later[r["_i"]] = sum(x for label, x in r["parts"] if label.startswith(LATER))
-        runs[r["_i"]] = [x + later[r["_i"]] for x in lookahead(r, actor, view, sides, lethal, runs=stage, env=env,
-                                                              cache=cache, grid=grid, before=before)]
+        sc = play_view(actor, r, view, wide)
+        key = tuple(id(c) for c in sc)
+        if key not in scenes:
+            scenes[key] = evaluate(actor, sc, sides, lethal, env, cache, grid)
+        r["_scene"] = (sc, scenes[key])
+        runs[r["_i"]] = [x + later[r["_i"]] for x in lookahead(r, actor, sc, sides, lethal, runs=stage, env=env,
+                                                              cache=cache, grid=grid, before=scenes[key])]
     if stage < runs_n:
         lead = max(top, key=lambda r: (sum(runs[r["_i"]]) / len(runs[r["_i"]]), -r["_i"]))
         for r in top:
             if r is lead or not apart(runs[r["_i"]], runs[lead["_i"]]):
+                sc, before = r["_scene"]
                 runs[r["_i"]] += [x + later[r["_i"]] for x in lookahead(
-                    r, actor, view, sides, lethal, runs=runs_n, env=env, cache=cache, grid=grid, first=stage,
+                    r, actor, sc, sides, lethal, runs=runs_n, env=env, cache=cache, grid=grid, first=stage,
                     before=before)]
     for r in top:
         r["score"] = sum(runs[r["_i"]]) / len(runs[r["_i"]])
+        del r["_scene"]
     top.sort(key=lambda r: (-r["score"], r["_i"]))
     # the moves the playout can't tell from the best one (exact ties, e.g. who a compulsion names, or within
     # the noise): the heuristic orders them, ahead of the rest
@@ -1366,7 +1409,7 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget) -> 
     for li, (ke, ka) in enumerate(levels):
         last = li + 1 == len(levels)
         _WORK[0] = 0
-        view, local, pruned, beyond = neighbourhood(actor, scene, sides, grid, budget, ke, ka)
+        view, local, pruned, beyond, wide = neighbourhood(actor, scene, sides, grid, budget, ke, ka)
         enemies_near = any(c is not actor and R.on_grid(c) and not allied(actor, c, sides) for c in view)
         if not enemies_near and beyond and R.position(actor) is not None:  # nobody near: march, don't think
             return rank_moves(actor, local, acts, env, sides, lethal, grid, march=beyond, targets=[])
@@ -1378,9 +1421,11 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget) -> 
         lookahead(ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid)  # what one playout costs
         per_run = max(1, _WORK[0] - spent)
 
+        race = budget.race and pruned  # below SMALL the profile plays everything, as DUEL does
+
         def cost():
-            stage = min(RACE_RUNS, runs_n) if budget.race else runs_n
-            return spent + per_run * (top_n * stage + (2 * (runs_n - stage) if budget.race else 0))
+            stage = min(RACE_RUNS, runs_n) if race else runs_n
+            return spent + per_run * (top_n * stage + (2 * (runs_n - stage) if race else 0))
 
         if budget.max_units is not None and cost() > budget.max_units:
             cut = True
@@ -1395,7 +1440,7 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget) -> 
                     runs_n = RACE_RUNS
                 else:
                     break
-        play_out(ranked, actor, view, env, sides, lethal, grid, top_n, runs_n, budget.race)
+        play_out(ranked, actor, view, env, sides, lethal, grid, top_n, runs_n, race, wide)
         break
     if cut:
         for r in ranked:

@@ -1954,17 +1954,20 @@ class TestAutoplay:
         return seen
 
     def test_the_screen_stays_responsive_while_the_pick_computes(self, duo, monkeypatch):
-        seen = self.slow(monkeypatch)
+        seen = self.slow(monkeypatch, 1.0)
 
         async def t(app, pilot):
             assert app.thinking and app.actor["name"] == "A" and app.auto_best is None
-            before = app.query_one("#map").display
-            await pilot.press("m")  # a key is handled meanwhile
-            assert app.query_one("#map").display != before
+            await pilot.press("g")  # a key is handled meanwhile: the sides screen opens
+            await pilot.pause()
+            assert isinstance(app.screen, F.SidesScreen) and app.thinking
+            await pilot.press("escape")
+            await pilot.pause()
+            assert not isinstance(app.screen, F.SidesScreen)
             assert app.query_one("#act", Button).disabled and app.query_one("#dry", Button).disabled
             app.do_action(dry=False)  # Act is refused until the pick is in
             assert self.acts(app) == [] and any("still thinking" in n for n, _ in app.notes)
-            await settle(pilot, lambda: not app.thinking)
+            await settle(pilot, lambda: not app.thinking, tries=5000)
             assert seen and all(th is not threading.main_thread() for th in seen)  # not on the screen's thread
             assert app.auto_best is not None and app.auto_timer is not None  # the result was applied
             assert not app.query_one("#act", Button).disabled
@@ -1977,7 +1980,7 @@ class TestAutoplay:
         async def t(app, pilot):
             assert app.thinking
             await pilot.press("p")  # paused while the pick is being computed
-            await settle(pilot, lambda: not app.thinking)
+            await settle(pilot, lambda: not app.thinking, tries=5000)
             for _ in range(5):
                 await pilot.pause()
             assert app.auto_paused and app.auto_best is None and app.auto_timer is None and self.acts(app) == []
@@ -1991,7 +1994,7 @@ class TestAutoplay:
         async def t(app, pilot):
             await pilot.press("p")
             await pilot.press("p")  # paused and resumed before the pick came in
-            await settle(pilot, lambda: app.auto_timer is not None)
+            await settle(pilot, lambda: app.auto_timer is not None, tries=5000)
             assert not app.auto_paused and not app.thinking
 
         self.run(duo, t, auto={"A"})
@@ -2025,7 +2028,7 @@ class TestAutoplay:
         rows = ["." * 50 for _ in range(50)]
         big = tmp_path / "big.json"
         big.write_text(json.dumps({"name": "big", "rows": rows, "legend": {}}))
-        near = [make_char(f"N{i}", side="red", file=f"n{i}.json") for i in range(8)]
+        near = [make_char(f"N{i}", side="red", file=f"n{i}.json", initiative=9) for i in range(8)]
         far = [make_char(f"F{i}", side="blue", file=f"f{i}.json") for i in range(2)]
         placed = [(c, 5 + i % 4, 5 + i // 4) for i, c in enumerate(near)] + [(c, 40 + i, 40) for i, c in enumerate(far)]
         chars = on_map_in(big, *placed)
