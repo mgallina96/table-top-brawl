@@ -73,14 +73,16 @@ OBJECT_COLOR = "#c9a14a"
 
 
 def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(), shade=(), cursor=None,
-             dest=None, away=None, ghost=None, objects=(), window=None, zone=(), rows=None) -> Text:
+             dest=None, away=None, ghost=None, objects=(), window=None, zone=(), rows=None,
+             anchor=None) -> Text:
     """The map, 2 characters per cell: floor `· `, other features their glyph doubled (`##`), fighters their
     label (label_of()) in their side's color, the actor reversed, AI-played ones underlined, down and unconscious
     ones dimmed. Backgrounds: `shade` cells, the `cursor`, `dest` and `away`; an empty destination shows `[]`, an
     empty away cell `<>`, and `ghost` (the label of whoever is being placed) is drawn at the cursor. `objects`
     (the ground pool) are drawn as `∘` on their cells, under fighters. `window` (a Viewport): only its cells are
     drawn (None: the whole map); `zone` cells (a deploy zone being placed) get a lighter background. `rows` (the
-    glyph rows of a map being edited) are drawn instead of the file's (map_layout())."""
+    glyph rows of a map being edited) are drawn instead of the file's (map_layout()); `anchor` (where the map
+    editor's shape starts) gets DEST_BG without hiding what is on the cell."""
     colors = {} if colors is None else colors
     if rows is None:
         rows, _ = map_layout(grid)
@@ -94,7 +96,7 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
             out.append("\n")
         for x in xs:
             cell = (x, y)
-            bg = (CURSOR_BG if cell == cursor else DEST_BG if cell == dest else AWAY_BG if cell == away
+            bg = (CURSOR_BG if cell == cursor else DEST_BG if cell == dest or cell == anchor else AWAY_BG if cell == away
                   else ZONE_BG if cell in zone else SHADE_BG if cell in shade else "")
             c = at.get(cell)
             if c is not None:

@@ -30,17 +30,18 @@ def fewer_sims(monkeypatch):
 
 @pytest.fixture
 def data(tmp_path):
-    """Copies of the real common actions and creatures, one real sheet, and an empty mirror folder."""
+    """Copies of the real common actions, creatures and maps, one real sheet, and an empty mirror folder."""
     shutil.copytree(ROOT / "common_actions", tmp_path / "common_actions")
     shutil.copytree(ROOT / "common_creatures", tmp_path / "common_creatures")
     (tmp_path / "fighters").mkdir()
     shutil.copy(ROOT / "fighters" / "pete_rammer.json", tmp_path / "fighters" / "pete_rammer.json")
     (tmp_path / "mirror").mkdir()
+    shutil.copytree(ROOT / "maps", tmp_path / "maps")
     return tmp_path
 
 
 def make_app(d: Path) -> E.EditorApp:
-    return E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", d / "mirror")
+    return E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", d / "mirror", d / "maps")
 
 
 def drive(app: E.EditorApp, test):
@@ -432,12 +433,13 @@ def test_stats_panel(data):
 
 def test_main_parses_paths(monkeypatch, data):
     seen = {}
-    monkeypatch.setattr(E.EditorApp, "run", lambda self: seen.update(common=self.common_root, mirror=self.mirror))
+    monkeypatch.setattr(E.EditorApp, "run", lambda self: seen.update(common=self.common_root, mirror=self.mirror,
+                                                                     maps=self.maps_root))
     monkeypatch.setattr(R, "COMMON_PATH", R.COMMON_PATH)
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", R.COMMON_CREATURES_PATH)
     assert E.main(["--common", str(data / "common_actions"), "--creatures", str(data / "common_creatures"),
-                   "--fighters", str(data / "fighters"), "--no-mirror"]) == 0
-    assert seen == {"common": data / "common_actions", "mirror": None}
+                   "--fighters", str(data / "fighters"), "--no-mirror", "--maps", str(data / "maps")]) == 0
+    assert seen == {"common": data / "common_actions", "mirror": None, "maps": data / "maps"}
 
 
 # --------------------------------------------------------------------------- fighters and creatures
@@ -826,3 +828,437 @@ def test_speed_left_to_the_formula(data):
     drive(make_app(data), test)
     d = json.loads(path.read_text(encoding="utf-8"))
     assert d["stats"]["AGI"] == 7 and "speed" not in d
+
+
+# --------------------------------------------------------------------------- maps
+
+
+def arena_file(d: Path) -> Path:
+    return d / "maps" / "arena.json"
+
+
+def mapdoc(app, name):
+    return next(m for m in app.maps if m.name == name)
+
+
+async def open_map(app, pilot, name="Arena"):
+    doc = mapdoc(app, name)
+    app.select_map(doc)
+    await pilot.pause()
+    return doc
+
+
+def notes(app) -> list:
+    """What the app notifies from now on."""
+    seen = []
+    app.notify = lambda message, **kw: seen.append(str(message))
+    return seen
+
+
+def legend_row(app, glyph) -> E.LegendRow:
+    return next(r for r in app.main.query(E.LegendRow) if not r.gone and r.glyph == glyph)
+
+
+async def paint(pilot, painter, glyph, *cells):
+    painter.glyph = glyph
+    for c in cells:
+        painter.cursor = c
+        painter.action_paint()
+    await pilot.pause()
+
+
+def write_map(path: Path, rows, legend=None, name=None):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"name": name or path.stem.title(), "rows": rows,
+                                "legend": legend if legend is not None else {}}, indent=2), encoding="utf-8")
+
+
+def test_maps_in_the_tree(data):
+    maps = data / "maps"
+    write_map(maps / "bars" / "dive.json", ["....", "...."], name="The Dive")
+    write_map(maps / ".drafts" / "old.json", ["."], name="Old")
+    write_map(maps / "broken.json", ["...", ".."], name="Broken")  # a JSON object the engine rejects
+    (maps / "list.json").write_text("[1, 2]", encoding="utf-8")  # not a map at all
+
+    async def test(app, pilot):
+        assert [str(n.label) for n in app.maps_node.children] == [
+            "Arena", "The Dive (bars/dive.json)", "Broken", "Warehouse"]
+        assert app.skipped_maps == ["list.json"]
+        broken = mapdoc(app, "Broken")
+        assert app.map_problems(broken)[0] == ["rows must all have the same length"]
+        await open_map(app, pilot, "Broken")
+        assert app.painter().grid is None and "broken" in str(app.painter().render())
+
+    drive(make_app(data), test)
+
+
+def test_opening_a_map_from_the_tree(data):
+    async def test(app, pilot):
+        tree = app.main.query_one(E.Tree)
+        app.maps_node.expand()
+        await pilot.pause()
+        tree.focus()
+        tree.move_cursor(mapdoc(app, "Arena").node)
+        await until(pilot, lambda: app.mode == "map")
+        assert app.main.query_one("#forms", E.ContentSwitcher).current == "form-map"
+        assert not any(m.display for m in app.main.query(".matchup"))
+        assert app.main.query_one("#map-name", Input).value == "Arena"
+        assert (app.main.query_one("#map-w", Input).value, app.main.query_one("#map-h", Input).value) == ("10", "10")
+        assert [r.glyph for r in app.main.query(E.LegendRow)] == ["#", ".", "D"]
+        assert [app.main.query_one("#palette", E.OptionList).get_option_at_index(i).id for i in range(3)] == [
+            ".", "#", "D"]
+        p = app.painter()
+        await until(pilot, lambda: p.window.is_whole)  # fitted once the form has its size
+        assert (p.grid["w"], p.grid["h"]) == (10, 10)
+        assert "##" in str(p.render())
+        assert "no problems" in str(app.main.query_one("#problems", Static).render())
+        assert "Size 10x10" in str(app.main.query_one("#stats", Static).render())
+
+    drive(make_app(data), test)
+
+
+def test_browsing_every_map_changes_nothing(data):
+    async def test(app, pilot):
+        for doc in app.maps:
+            before = json.dumps(doc.data)
+            app.select_map(doc)
+            await pilot.pause(0.05)
+            assert json.dumps(doc.data) == before, doc.name
+        await pick(app, pilot, "jab")
+        await pilot.pause(0.05)
+        assert not any(d.source.dirty for d in app.maps)
+
+    drive(make_app(data), test)
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+def test_map_round_trip(data, newline):
+    """Both shipped maps saved untouched are byte for byte what they were (arena: compact, warehouse: indented
+    JSON), whatever the newline style; painting one cell changes only that row's line."""
+    for name in ("arena.json", "warehouse.json"):
+        f = data / "maps" / name
+        f.write_bytes(f.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", newline.encode()))
+    before = {f.name: f.read_bytes() for f in (data / "maps").glob("*.json")}
+
+    async def test(app, pilot):
+        assert {d.name: d.source.layout for d in app.maps} == {"Arena": "compact", "Warehouse": "json"}
+        for d in app.maps:
+            d.source.dirty = True
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert {f.name: f.read_bytes() for f in (data / "maps").glob("*.json")} == before
+        await open_map(app, pilot)
+        await paint(pilot, app.painter(), "#", (4, 4))
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+
+    drive(make_app(data), test)
+    old = before["arena.json"].decode().split(newline)
+    new = arena_file(data).read_bytes().decode().split(newline)
+    assert [i for i, (a, b) in enumerate(zip(old, new)) if a != b] == [7] and len(old) == len(new)
+    assert new[7] == '    "#...#....#",'
+
+
+def test_painting_tools(data):
+    async def test(app, pilot):
+        doc = await open_map(app, pilot)
+        p = app.painter()
+        p.focus()
+        await pilot.pause()
+        rows = lambda: doc.data["rows"]  # noqa: E731
+        p.glyph = "#"
+        p.cursor = (2, 2)
+        await pilot.press("o")
+        assert p.anchor == (2, 2) and "outline from 2,2" in str(app.main.query_one("#map-status").render())
+        p.cursor = (4, 4)
+        p.draw()
+        assert p.preview() and len(p.preview()) == 8
+        await pilot.press("o")
+        assert p.anchor is None and doc.source.dirty
+        assert rows()[2][2:5] == "###" and rows()[3][2:5] == "#.#" and rows()[4][2:5] == "###"
+        before_fill = list(rows())
+        p.cursor = (5, 5)
+        await pilot.press("r")
+        p.cursor = (7, 6)
+        await pilot.press("r")
+        assert rows()[5][5:8] == "###" and rows()[6][5:8] == "###" and rows()[7][5:8] == "..."
+        await pilot.press("ctrl+z")
+        assert rows() == before_fill
+        await pilot.press("ctrl+y")
+        assert rows()[6][5:8] == "###"
+        await pilot.press("ctrl+z")
+        p.cursor = (1, 1)  # a line: Esc drops the anchor, then straight down the diagonal
+        await pilot.press("minus")
+        await pilot.press("escape")
+        assert p.anchor is None
+        await pilot.press("minus")
+        p.cursor = (4, 4)
+        await pilot.press("minus")
+        assert [rows()[i][i] for i in range(1, 5)] == ["#"] * 4
+        p.cursor = (4, 9)  # eyedropper: the door, and the palette follows
+        await pilot.press("e")
+        pal = app.main.query_one("#palette", E.OptionList)
+        assert p.glyph == "D" and pal.get_option_at_index(pal.highlighted).id == "D"
+        await pilot.press("space")  # the door painted on itself: nothing changes, no undo step
+        assert len(doc.undo) == 2  # outline, line (the fill was undone)
+        p.glyph = "#"
+        await pilot.click("#painter", offset=(1 + 2 * 6, 1 + 1))  # a click on 6,1 paints it
+        await pilot.pause()
+        assert rows()[1][6] == "#" and p.cursor == (6, 1)
+        assert all(len(r) == 10 for r in rows())
+
+    drive(make_app(data), test)
+
+
+def test_line_cells_follow_bresenham():
+    assert E.line_cells((1, 1), (5, 2)) == [(1, 1), (2, 1), (3, 2), (4, 2), (5, 2)]
+    assert E.line_cells((3, 0), (3, 3)) == [(3, 0), (3, 1), (3, 2), (3, 3)]
+    assert E.line_cells((4, 4), (1, 1)) == [(4, 4), (3, 3), (2, 2), (1, 1)]
+    assert E.outline_cells((0, 0), (2, 2)) == [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2)]
+
+
+def test_the_warehouse_window_follows_the_cursor(data):
+    async def test(app, pilot):
+        await open_map(app, pilot, "Warehouse")
+        p = app.painter()
+        assert p.window.cols < 50 and p.window.x0 == 0
+        p.focus()
+        await pilot.pause()
+        p.cursor = (0, 0)
+        for _ in range(p.window.cols + 2):
+            await pilot.press("right")
+        assert p.cursor == (p.window.cols + 2, 0)
+        assert p.window.x0 > 0 and p.window.contains(p.cursor)
+
+    drive(make_app(data), test)
+
+
+def test_legend_editing(data):
+    async def test(app, pilot):
+        seen = notes(app)
+        doc = await open_map(app, pilot)
+        legend_row(app, "D").g.value = "E"  # renaming a glyph rewrites its cells
+        await pilot.pause()
+        assert doc.data["rows"][9][4] == "E" and list(doc.data["legend"]) == ["#", ".", "E"]
+        assert doc.data["legend"]["E"] == {"name": "the door", "tags": ["exit"]}
+        legend_row(app, "E").name_in.focus()
+        await pilot.press("ctrl+z")  # from a legend field: the form's binding
+        await pilot.pause()
+        assert doc.data["rows"][9][4] == "D" and "D" in doc.data["legend"]
+        app.add_legend()
+        await pilot.pause()
+        assert doc.data["legend"]["C"] == {"name": "new feature", "tags": []}
+        row = legend_row(app, "C")
+        row.g.value = "#"  # taken: refused
+        await pilot.pause()
+        assert any('`#` is already "the wall"' in m for m in seen)
+        assert row.g.value == "C" and "C" in doc.data["legend"] and doc.data["legend"]["#"]["name"] == "the wall"
+        row.name_in.value = "a crate"
+        row.tags_in.value = "crate, cover"
+        row.blocks.value = True
+        await pilot.pause()
+        assert doc.data["legend"]["C"] == {"name": "a crate", "tags": ["crate", "cover"], "blocks": True}
+        legend_row(app, "#").blocks.value = False  # unchecked: the key goes
+        await pilot.pause()
+        assert doc.data["legend"]["#"] == {"name": "the wall", "tags": ["wall"]}
+        assert not app.painter().grid["cells"][(0, 0)]["blocks"]
+
+    drive(make_app(data), test)
+
+
+def test_removing_a_used_legend_entry(data):
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "Warehouse")
+        crates = sum(r.count("C") for r in doc.data["rows"])
+        assert crates
+        app.remove_legend(legend_row(app, "C"))
+        await pilot.pause()
+        assert isinstance(app.screen, E.ConfirmScreen)
+        await pilot.click("#no")
+        await pilot.pause()
+        assert "C" in doc.data["legend"] and not doc.source.dirty
+        app.remove_legend(legend_row(app, "C"))
+        await pilot.pause()
+        await pilot.click("#yes")
+        await pilot.pause()
+        assert "C" not in doc.data["legend"] and not any("C" in r for r in doc.data["rows"])
+        assert not any(r.glyph == "C" for r in app.main.query(E.LegendRow) if not r.gone)
+
+    drive(make_app(data), test)
+
+
+def test_resize(data):
+    async def test(app, pilot):
+        doc = await open_map(app, pilot)
+        w, h = app.main.query_one("#map-w", Input), app.main.query_one("#map-h", Input)
+        w.value = "12"
+        w.focus()
+        await pilot.press("enter")
+        await pilot.pause()
+        assert all(len(r) == 12 and r.endswith("..") for r in doc.data["rows"])
+        assert app.painter().grid["w"] == 12
+        h.focus()
+        await pilot.pause()
+        h.value = "8"  # the bottom wall and the door would go: asks first
+        await pilot.press("enter")
+        await pilot.pause()
+        assert isinstance(app.screen, E.ConfirmScreen) and "loses 12 cells" in str(app.screen.question)
+        await pilot.click("#no")
+        await pilot.pause()
+        assert len(doc.data["rows"]) == 10 and h.value == "10"
+        h.value = "8"
+        app.apply_size()
+        await pilot.pause()
+        await pilot.click("#yes")
+        await pilot.pause()
+        assert len(doc.data["rows"]) == 8 and app.painter().grid["h"] == 8
+        h.value = "121"
+        app.apply_size()
+        assert len(doc.data["rows"]) == 8 and h.value == "8"
+
+    drive(make_app(data), test)
+
+
+def test_new_map_saved(data):
+    target = data / "maps" / "back_alley.json"
+
+    async def test(app, pilot):
+        await open_map(app, pilot)
+        await pilot.press("ctrl+n")
+        await pilot.pause()
+        assert isinstance(app.screen, E.NewMapScreen)
+        app.screen.query_one("#newmap-name", Input).value = "arena"  # taken (case doesn't matter)
+        await pilot.click("#newmap-create")
+        await pilot.pause()
+        assert "Another map is named 'arena'" in str(app.screen.query_one("#newmap-error", Static).render())
+        app.screen.query_one("#newmap-name", Input).value = "Back Alley"
+        app.screen.query_one("#newmap-w", Input).value = "12"
+        app.screen.query_one("#newmap-h", Input).value = "8"
+        app.screen.query_one("#newmap-create", E.Button).press()  # (a second click right away is a double click)
+        await pilot.pause()
+        doc = app.map
+        assert doc.name == "Back Alley" and doc.new and doc.source.dirty and not target.exists()
+        assert str(doc.node.label) == "* Back Alley"
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert not doc.source.dirty and not doc.new
+
+    drive(make_app(data), test)
+    grid = R.load_map(str(target))
+    assert (grid["w"], grid["h"]) == (12, 8)
+    assert all(grid["cells"][(x, y)]["blocks"] for x in range(12) for y in (0,))
+    assert grid["cells"][(6, 7)]["tags"] == ["exit"] and grid["cells"][(0, 4)]["blocks"]
+    data_ = json.loads(target.read_text(encoding="utf-8"))
+    assert B.lint_map(data_)[0] == []
+    assert target.read_text(encoding="utf-8") == E.map_json_compact(data_) + "\n"
+
+
+def test_new_map_not_saved_is_not_written(data):
+    async def test(app, pilot):
+        await open_map(app, pilot)
+        app.add_map(E.new_map_data("Yard", 6, 6, False), data / "maps" / "yard.json")
+        await pilot.pause()
+        assert app.map.data["rows"] == ["......"] * 6 and list(app.map.data["legend"]) == ["."]
+        await pilot.press("ctrl+q")
+        await pilot.pause()
+        assert isinstance(app.screen, E.ConfirmScreen) and "yard.json" in app.screen.question
+        await pilot.click("#yes")
+        await pilot.pause()
+
+    drive(make_app(data), test)
+    assert not (data / "maps" / "yard.json").exists()
+
+
+def test_copy_map(data):
+    async def test(app, pilot):
+        arena = await open_map(app, pilot)
+        await pilot.click("#copy")
+        await pilot.pause()
+        doc = app.map
+        assert doc is not arena and doc.name == "Arena copy" and doc.source.dirty
+        assert doc.source.path == data / "maps" / "arena_copy.json"
+        assert doc.data["rows"] == arena.data["rows"] and doc.data["legend"] == arena.data["legend"]
+        assert doc.data["legend"] is not arena.data["legend"]
+        assert "* Arena copy" in [str(n.label) for n in app.maps_node.children]
+        app.select_map(arena)
+        app.action_copy()  # the name and the file are taken now: numbered
+        await pilot.pause()
+        assert app.map.name == "Arena copy 2" and app.map.source.path.name == "arena_copy_2.json"
+        assert app.map.source.layout == "compact"
+
+    drive(make_app(data), test)
+
+
+def test_map_saves_refused_on_errors(data):
+    async def test(app, pilot):
+        seen = notes(app)
+        app.add_map(E.new_map_data("Box", 5, 5, True), data / "maps" / "box.json")
+        await pilot.pause()
+        p = app.painter()
+        p.glyph = "#"
+        p.cursor = (0, 0)
+        p.action_tool("fill")
+        p.cursor = (4, 4)
+        p.action_tool("fill")
+        await pilot.pause()
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert any("the map has no cell to stand on" in m for m in seen) and not (data / "maps" / "box.json").exists()
+        await until(pilot, lambda: "the map has no cell to stand on" in str(
+            app.main.query_one("#problems", Static).render()))
+        app.map.source.dirty = False  # out of the way
+        await open_map(app, pilot)  # a ragged map from the JSON tab
+        raw = json.loads(arena_file(data).read_text(encoding="utf-8"))
+        raw["rows"][3] = raw["rows"][3][:-1]
+        app.main.query_one("#json", E.TextArea).load_text(json.dumps(raw))
+        app.apply_json()
+        await pilot.pause()
+        seen.clear()
+        before = arena_file(data).read_bytes()
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert any("rows must all have the same length" in m for m in seen)
+        assert arena_file(data).read_bytes() == before
+
+    drive(make_app(data), test)
+
+
+def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
+    path = str(arena_file(data))
+    sheet = data / "fighters" / "pete_rammer.json"
+    sheet_before = sheet.read_bytes()
+
+    async def test(app, pilot):
+        assert not R.blocking(R.load_map(path), (4, 4))  # cached before the edit
+        doc = await open_map(app, pilot)
+        await paint(pilot, app.painter(), "#", (4, 9), (4, 4))
+        await until(pilot, lambda: "warning: no exit" in str(app.main.query_one("#problems", Static).render()))
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert not doc.source.dirty
+
+    drive(make_app(data), test)
+    grid = R.load_map(path)
+    assert R.blocking(grid, (4, 4)) and R.blocking(grid, (4, 9))
+    # nothing that refers to the map is touched: sheets (positions), no objects.json, no fight.settings
+    assert sheet.read_bytes() == sheet_before
+    assert sorted(p.name for p in data.iterdir()) == ["common_actions", "common_creatures", "fighters", "maps",
+                                                     "mirror"]
+    assert not list((data / "mirror").iterdir())
+
+
+def test_an_unsaved_map_tag_silences_the_action_lint(data):
+    async def test(app, pilot):
+        a = await pick(app, pilot, "jab")
+        app.rows["requires.self_near"].query_one(Input).value = "tree"
+        await pilot.pause()
+        assert any("no map has a feature tagged tree" in w for w in app.problems(app.owner, a)[1])
+        doc = await open_map(app, pilot)
+        app.add_legend()
+        await pilot.pause()
+        legend_row(app, "C").tags_in.value = "tree"
+        await pilot.pause()
+        assert doc.source.dirty
+        assert not any("feature tagged" in w for w in app.problems(*find(app, "jab"))[1])
+
+    drive(make_app(data), test)
