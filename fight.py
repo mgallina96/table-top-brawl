@@ -15,8 +15,9 @@ The map pane (m) shows the room through a window: with it focused, arrows/hjkl m
 actor can reach (the window follows), Enter (or a click) sets where they move before acting, Esc stays; w picks where
 a slipping-away action ends. H J K L / shift+arrows, PgUp/PgDn and the wheel pan, c recentres on the actor, [ and ]
 jump between fighters, z shows the whole map (overview); M gives the map the whole screen. v orders a big fight's
-status table. Unplaced fighters (and joiners) are put on the map on a placement screen (--place NAME=X,Y,
---auto-place; --zone SIDE=X1,Y1,X2,Y2 or z there gives a side a deploy zone).
+status table. ? lists every key in groups (the footer shows only those of every turn). Unplaced fighters (and
+joiners) are put on the map on a placement screen (--place NAME=X,Y, --auto-place; --zone SIDE=X1,Y1,X2,Y2 or z
+there gives a side a deploy zone).
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from pathlib import Path
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
+from textual.actions import SkipAction
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -327,6 +329,7 @@ class PlacementScreen(ModalScreen):
     window like the fight screen's. `entry`: joiners, the cursor starts by an exit (or in their side's zone).
     Dismissed with the names placed by hand."""
 
+    HELP_GROUP = "Placing"
     BINDINGS = [
         Binding("a", "auto", "Auto-place the rest"),
         Binding("u", "undo", "Undo"),
@@ -544,6 +547,7 @@ class PlacementScreen(ModalScreen):
 class SpawnScreen(ModalScreen):
     """Pick a common object and drop an instance of it on the ground (the shared pool)."""
 
+    HELP_GROUP = "Add object"
     BINDINGS = [Binding("escape", "dismiss", "Close")]
     CSS = """
     SpawnScreen { align: center middle; }
@@ -604,6 +608,7 @@ class RosterScreen(ModalScreen):
     """Add or remove fighters mid-fight: Enter on a fighter makes them leave, Enter on a sheet from the sheets
     folder (or a path typed below) brings it in."""
 
+    HELP_GROUP = "Roster"
     BINDINGS = [
         Binding("escape", "dismiss", "Close"),
         Binding("r", "toggle_reset", "Toggle reset"),
@@ -821,6 +826,7 @@ class SidesScreen(ModalScreen):
     """Who is on which side in this fight, how far each one goes (the AI's lethality) and who the AI plays.
     Starts from the sheets' `side` / `lethality`; changes last for this fight only."""
 
+    HELP_GROUP = "Sides"
     BINDINGS = [Binding("escape", "dismiss", "Close")]
     CSS = """
     SidesScreen { align: center middle; }
@@ -860,6 +866,116 @@ class SidesScreen(ModalScreen):
             self.app.auto.discard(ev.checkbox.name)
 
 
+# The fight screen's keys, by what they are for (the keys screen, ?, lists them in this order). FightApp.BINDINGS is
+# this table flattened: a new key goes in a group here (tests/test_fight.py checks it). Only the keys of every turn
+# are shown in the footer; MapView and the modal screens name their own group with HELP_GROUP.
+KEY_GROUPS: list[tuple[str, list[Binding]]] = [
+    ("General", [
+        Binding("question_mark", "keys", "Keys", priority=True),  # priority: works over the modal screens too
+        Binding("ctrl+c", "copy_log", "Copy the selected log text", show=False, priority=True),
+        Binding("ctrl+q", "quit", "Quit", priority=True),
+    ]),
+    ("Turn", [
+        Binding("x", "act", "Act"),
+        Binding("d", "dry_run", "Dry run"),
+        Binding("w", "where_away", "Slip away to", show=False),
+        Binding("r", "cycle_range", "Range", show=False),
+    ]),
+    ("Panes", [
+        Binding("t", "focus_pane('targets')", "Targets", show=False),
+        Binding("a", "focus_pane('actions')", "Actions", show=False),
+        Binding("e", "focus_pane('env')", "Scene tags", show=False),
+        Binding("o", "focus_pane('pool')", "Ground objects", show=False),
+        Binding("c", "focus_pane('compel')", "Compel target", show=False),
+    ]),
+    ("AI", [
+        Binding("i", "ai_suggest", "AI suggest"),
+        Binding("A", "toggle_auto", "AI plays them", show=False),
+        Binding("p", "pause_auto", "Pause AI", show=False),
+        Binding("full_stop", "step_auto", "Step AI", show=False),
+        Binding("plus", "faster", "AI faster", show=False),
+        Binding("equals_sign", "faster", "AI faster", show=False),
+        Binding("minus", "slower", "AI slower", show=False),
+    ]),
+    ("Map", [
+        Binding("m", "map", "Map"),
+        Binding("M", "expand", "Big map", show=False),
+        Binding("v", "status_order", "Order fighters", show=False),
+    ]),
+    ("Fight", [
+        Binding("f", "roster", "Fighters", tooltip="Add or remove fighters"),
+        Binding("g", "sides", "Sides", show=False),
+        Binding("n", "spawn_object", "Add object", show=False),
+        Binding("s", "copy_summary", "Copy summary", show=False),
+    ]),
+]
+MAP_SUBLINE = "on the focused map"  # the Map group's rows after it are MapView's own keys
+
+
+def key_rows(app: App, screen=None) -> list[tuple[str, list[tuple[str, str]]]]:
+    """The keys screen's content: [(group, [(keys, description)])], built from the bindings themselves.
+    KEY_GROUPS in order, the Map group followed by MapView's keys (after a row ("", MAP_SUBLINE)), ctrl+p for the
+    command palette in General; bindings of a group with the same description share a row (keys in declaration
+    order, as app.get_key_display() shows them; a binding's tooltip, when it has one, is the description).
+    `screen`: a modal screen with a HELP_GROUP, whose keys come first."""
+
+    def rows(bindings) -> list[tuple[str, str]]:
+        merged: dict[str, list[str]] = {}
+        for b in bindings:
+            merged.setdefault(b.tooltip or b.description, []).append(app.get_key_display(b))
+        return [(" ".join(keys), desc) for desc, keys in merged.items()]
+
+    out = []
+    for name, bindings in KEY_GROUPS:
+        group = rows(bindings)
+        if name == "General" and app.ENABLE_COMMAND_PALETTE:
+            palette = Binding(app.COMMAND_PALETTE_BINDING, "command_palette", "Command palette")
+            group.append((app.get_key_display(palette), "Command palette"))
+        if name == "Map":
+            group += [("", MAP_SUBLINE)] + rows(MapView.BINDINGS)
+        out.append((name, group))
+    if screen is not None and getattr(screen, "HELP_GROUP", None):
+        out.insert(0, (screen.HELP_GROUP, rows(type(screen).BINDINGS)))
+    return out
+
+
+class KeysScreen(ModalScreen):
+    """Every key of the fight screen, in groups (key_rows()); opened with ?, closed with Esc, ? or q."""
+
+    HELP_GROUP = None  # its own keys are not listed
+    BINDINGS = [
+        Binding("escape", "dismiss", "Close"),
+        Binding("question_mark", "dismiss", "Close"),
+        Binding("q", "dismiss", "Close"),
+    ]
+    CSS = """
+    KeysScreen { align: center middle; }
+    #keysbox { width: auto; height: auto; max-height: 90%; max-width: 90%; border: round $primary;
+               background: $surface; padding: 0 1; }
+    #keyshint { color: $text-muted; margin-bottom: 1; }
+    .keygroup { width: auto; margin-bottom: 1; }
+    """
+
+    def __init__(self, groups: list[tuple[str, list[tuple[str, str]]]]):
+        super().__init__()
+        self.groups = groups
+
+    def compose(self) -> ComposeResult:
+        width = max((len(k) for _, rows in self.groups for k, _ in rows), default=0)
+        with VerticalScroll(id="keysbox"):
+            yield Static("Keys. Esc, ? or q close (in a text field, Esc leaves it first)", id="keyshint")
+            for name, rows in self.groups:
+                text = Text(name + "\n", "bold underline")
+                for keys, desc in rows:
+                    if keys:
+                        text.append(f"  {keys:<{width}}  ", "bold")
+                        text.append(desc + "\n")
+                    else:
+                        text.append(f"  {desc}\n", "dim italic")
+                text.rstrip()
+                yield Static(text, classes="keygroup")
+
+
 class FightApp(App):
     CSS = """
     #top { height: auto; }
@@ -881,33 +997,7 @@ class FightApp(App):
     Button { margin-right: 1; min-width: 14; }
     #log { height: 16; border: round $secondary; }
     """
-    BINDINGS = [
-        Binding("ctrl+q", "quit", "Quit", priority=True),
-        Binding("ctrl+c", "copy_log", "Copy", priority=True),
-        Binding("t", "focus_pane('targets')", "Targets"),
-        Binding("a", "focus_pane('actions')", "Actions"),
-        Binding("e", "focus_pane('env')", "Scene tags"),
-        Binding("o", "focus_pane('pool')", "Ground objects"),
-        Binding("c", "focus_pane('compel')", "Compel target"),
-        Binding("x", "act", "Act"),
-        Binding("d", "dry_run", "Dry run"),
-        Binding("r", "cycle_range", "Range"),
-        Binding("n", "spawn_object", "Add object"),
-        Binding("f", "roster", "Add/remove fighters"),
-        Binding("s", "copy_summary", "Copy summary"),
-        Binding("i", "ai_suggest", "AI suggest"),
-        Binding("g", "sides", "Sides"),
-        Binding("A", "toggle_auto", "AI plays them"),
-        Binding("p", "pause_auto", "Pause AI"),
-        Binding("full_stop", "step_auto", "Step AI"),
-        Binding("plus", "faster", "AI faster"),
-        Binding("equals_sign", "faster", "AI faster", show=False),
-        Binding("minus", "slower", "AI slower"),
-        Binding("m", "map", "Map"),
-        Binding("M", "expand", "Big map"),
-        Binding("v", "status_order", "Order fighters", show=False),
-        Binding("w", "where_away", "Slip away to"),
-    ]
+    BINDINGS = [b for _, group in KEY_GROUPS for b in group]  # declare a new key in KEY_GROUPS
 
     def __init__(
         self,
@@ -2683,6 +2773,15 @@ class FightApp(App):
                 self.log_line(
                     f"   {label}: {n['roll']} vs {n['needed']} -> {ok if n['passed'] else 'FAILED'}"
                 )
+
+    def action_keys(self) -> None:
+        """?: the keys screen (KeysScreen), over a modal screen with that screen's keys first. Touches no fight
+        state. With the keys screen already up it steps aside (SkipAction), so that screen's own ? closes it. A
+        priority binding (modal screens cut the app's other keys off), but a focused Input still types the ?."""
+        if isinstance(self.screen, KeysScreen):
+            raise SkipAction()
+        own = self.screen if isinstance(self.screen, ModalScreen) and getattr(self.screen, "HELP_GROUP", None) else None
+        self.push_screen(KeysScreen(key_rows(self, own)))
 
     def action_copy_log(self) -> None:
         """ctrl+c copies the text selected in the log (it never quits: that's ctrl+q)."""

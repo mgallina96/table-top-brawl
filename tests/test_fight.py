@@ -3443,3 +3443,176 @@ class TestZones:
 def ZONE_CELLS_SHOWN(screen) -> int:  # noqa: N802
     """How many cells the placement screen draws with the zone background."""
     return len(screen.zone_shown(screen.current))
+
+
+# =========================================================================== keys: the footer and the keys screen
+
+import inspect  # noqa: E402
+
+import mapview  # noqa: E402
+
+FOOTER_KEYS = {"x", "d", "i", "m", "f", "question_mark", "ctrl+q"}
+MODAL_SCREENS = (F.PlacementScreen, F.RosterScreen, F.SidesScreen, F.SpawnScreen)
+
+
+def keyed_classes():
+    """Every Screen/Widget class defined in fight.py or mapview.py that declares BINDINGS of its own."""
+    for mod in (F, mapview):
+        for _, cls in inspect.getmembers(mod, inspect.isclass):
+            if cls.__module__ == mod.__name__ and "BINDINGS" in cls.__dict__:
+                yield cls
+
+
+def footer_keys(app) -> set[str]:
+    from textual.widgets._footer import FooterKey
+    return {k.key for k in app.screen.query(FooterKey) if "-command-palette" not in k.classes}
+
+
+class TestKeys:
+    def test_bindings_come_from_the_groups(self):
+        assert F.FightApp.BINDINGS == [b for _, group in F.KEY_GROUPS for b in group]
+        assert [g for g, _ in F.KEY_GROUPS] == ["General", "Turn", "Panes", "AI", "Map", "Fight"]
+
+    def test_every_binding_has_a_description(self):
+        for cls in [F.FightApp, *keyed_classes()]:
+            for b in cls.BINDINGS:
+                assert b.description, f"{cls.__name__}: key {b.key!r} has no description"
+
+    def test_every_keyed_class_has_a_group(self):
+        classes = list(keyed_classes())
+        assert F.MapView in classes and F.RosterScreen in classes
+        for cls in classes:
+            if cls in (F.FightApp, F.KeysScreen):
+                continue
+            assert getattr(cls, "HELP_GROUP", None), f"{cls.__name__} declares BINDINGS but no HELP_GROUP"
+        assert F.MapView.HELP_GROUP == "Map"
+        assert [s.HELP_GROUP for s in MODAL_SCREENS] == ["Placing", "Roster", "Sides", "Add object"]
+
+    def test_a_stray_binding_fails_the_check(self, monkeypatch):
+        """What the grouping test catches: a key appended to BINDINGS outside KEY_GROUPS."""
+        stray = F.Binding("y", "act", "Stray")
+        monkeypatch.setattr(F.FightApp, "BINDINGS", [*F.FightApp.BINDINGS, stray])
+        flat = [b for _, group in F.KEY_GROUPS for b in group]
+        assert [b.key for b in F.FightApp.BINDINGS if b not in flat] == ["y"]
+
+    def test_the_footer_set(self):
+        assert {b.key for b in F.FightApp.BINDINGS if b.show} == FOOTER_KEYS
+        f = next(b for b in F.FightApp.BINDINGS if b.key == "f")
+        assert f.description == "Fighters" and f.tooltip == "Add or remove fighters"
+        shown_map = {b.key for b in F.MapView.BINDINGS if b.show}
+        assert shown_map == {"enter", "escape", "c", "z"}
+
+    @pytest.mark.parametrize("cls", [F.FightApp, F.MapView, *MODAL_SCREENS, F.KeysScreen],
+                             ids=lambda c: c.__name__)
+    def test_every_binding_has_its_action(self, cls):
+        for b in cls.BINDINGS:
+            name = b.action.split("(")[0]
+            assert name in ("dismiss", "quit") or callable(getattr(cls, f"action_{name}", None)), \
+                f"{cls.__name__}: {b.key!r} -> {b.action} has no method"
+
+    def test_footer_headless(self, duo):
+        chars = on_map((duo[0], 2, 4), (duo[1], 5, 4))
+
+        async def t(app, pilot):
+            await pilot.pause()
+            assert app.focused.id == "actions"
+            assert footer_keys(app) == FOOTER_KEYS
+            from textual.widgets._footer import FooterKey
+            assert app.screen.query(FooterKey).filter(".-command-palette")  # Textual's palette entry stays
+            await pilot.press("m")
+            await pilot.pause()
+            assert app.focused is app.query_one("#map", F.MapView)
+            assert footer_keys(app) == FOOTER_KEYS | {"enter", "escape", "c", "z"}
+
+        run_app(RecordingApp(chars, "", None), t, size=(120, 40))
+
+    def test_key_rows(self):
+        app = F.FightApp.__new__(F.FightApp)  # get_key_display() and the palette flags need no running app
+        groups = F.key_rows(app)
+        assert [g for g, _ in groups] == ["General", "Turn", "Panes", "AI", "Map", "Fight"]
+        rows = dict(groups)
+        disp = app.get_key_display
+        # every key of every binding exactly once in its group
+        sources = {name: list(bs) for name, bs in F.KEY_GROUPS}
+        sources["Map"] += F.MapView.BINDINGS
+        for name, bindings in sources.items():
+            listed = [k for keys, _ in rows[name] for k in keys.split(" ") if keys]
+            if name == "General":
+                listed.remove(disp(F.Binding(app.COMMAND_PALETTE_BINDING, "command_palette", "")))
+            assert sorted(listed) == sorted(disp(b) for b in bindings), name
+        assert ("?", "Keys") in rows["General"]
+        assert any(desc == "Command palette" for _, desc in rows["General"])
+        assert ("+ =", "AI faster") in rows["AI"]
+        assert ("w", "Slip away to") in rows["Turn"]
+        assert ("f", "Add or remove fighters") in rows["Fight"]  # the tooltip, not the footer label
+        steps = [disp(b) for b in F.MapView.BINDINGS if b.action.startswith("step(")]
+        assert len(steps) == 8 and (" ".join(steps), "Move the cursor (overview: move the window)") in rows["Map"]
+        assert ("", F.MAP_SUBLINE) in rows["Map"]
+        assert rows["Map"].index(("", F.MAP_SUBLINE)) == 3  # after m, M, v
+        assert any(disp(F.Binding("shift+left", "pan(-1,0)", "")) in keys for keys, _ in rows["Map"])
+
+    def test_key_rows_over_a_modal_screen(self):
+        app = F.FightApp.__new__(F.FightApp)
+        groups = F.key_rows(app, F.RosterScreen())
+        assert groups[0][0] == "Roster" and groups[1][0] == "General"
+        assert [desc for _, desc in groups[0][1]] == ["Close", "Toggle reset"]
+        assert groups[0][1][1][0] == " ".join(app.get_key_display(b) for b in F.RosterScreen.BINDINGS[1:])
+
+    def test_keys_screen_opens_closes_and_changes_nothing(self, duo):
+        chars = on_map((duo[0], 2, 4), (duo[1], 5, 4))
+
+        async def t(app, pilot):
+            await pilot.press("m", "right", "right", "enter")
+            assert app.dest == (4, 4)
+            await choose(app, pilot, "jab", "B")
+            logged, turn_no = len(app.logged), app.turn_no
+            for close in ("escape", "question_mark", "q"):
+                await pilot.press("question_mark")
+                await pilot.pause()
+                assert isinstance(app.screen, F.KeysScreen)
+                text = " ".join(str(s.content) for s in app.screen.query(".keygroup"))
+                assert "General" in text and "Slip away to" in text and "Pan the window" in text
+                with pytest.raises(F.SkipAction):  # already up: no second screen, its own ? closes it
+                    app.action_keys()
+                assert sum(isinstance(s, F.KeysScreen) for s in app.screen_stack) == 1
+                await pilot.press(close)
+                await pilot.pause()
+                assert not isinstance(app.screen, F.KeysScreen), close
+            assert (app.action_id, app.target_name, app.dest) == ("jab", "B", (4, 4))
+            assert app.actor["name"] == "A" and app.turn_no == turn_no
+            assert len(app.logged) == logged and on_disk(chars[0])["position"] == [2, 4]
+
+        drive(chars, t, init=(1, 1))
+
+    def test_keys_over_the_roster(self, duo):
+        async def t(app, pilot):
+            await pilot.press("f")
+            await pilot.pause()
+            assert isinstance(app.screen, F.RosterScreen)
+            await pilot.press("question_mark")
+            await pilot.pause()
+            assert isinstance(app.screen, F.KeysScreen)
+            assert [g for g, _ in app.screen.groups][:2] == ["Roster", "General"]
+            await pilot.press("escape")
+            await pilot.pause()
+            assert isinstance(app.screen, F.RosterScreen)
+            app.screen.query_one("#rosterpath", Input).focus()
+            await pilot.press("question_mark")  # a text field types it
+            await pilot.pause()
+            assert isinstance(app.screen, F.RosterScreen)
+            assert app.screen.query_one("#rosterpath", Input).value == "?"
+
+        drive(duo, t, init=(1, 1))
+
+    def test_hidden_keys_still_work(self, duo):
+        async def t(app, pilot):
+            app.delay = 0.8
+            await pilot.press("plus")
+            assert app.delay == 0.4
+            await pilot.press("t")
+            assert app.focused.id == "targets"
+            before = app.status_mode
+            await pilot.press("v")
+            assert app.status_mode != before
+
+        drive(duo, t, init=(1, 1))
