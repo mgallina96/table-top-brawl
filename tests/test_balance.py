@@ -226,7 +226,10 @@ def test_lint_flags_margins_that_do_nothing():
 def test_scenarios_are_placed_on_the_arena():
     by_id = {a["id"]: a for a in R.common_actions()}
     sc = B.scenario(by_id["tackle"], B.baseline(5), B.baseline(5))
-    assert R.dist(sc["actor"], sc["target"]) == 2 and "2 cells apart (closes in first)" in sc["notes"]
+    # tackle charges: the scenario gives the attacker a straight run-up (one free step, then the closing step)
+    assert R.dist(sc["actor"], sc["target"]) == 3 and sc["to"] is not None
+    assert "2 cells apart (closes in first)" in sc["notes"] and "a straight run-up of 2 cells" in sc["notes"]
+    assert R.cell_dist(sc["to"], R.position(sc["defender"])) == 2
     assert B.analyze(by_id["tackle"], n=10)["blocked"] is None
     sc = B.scenario(by_id["jab"], B.baseline(5), B.baseline(5))
     assert R.dist(sc["actor"], sc["target"]) == 1

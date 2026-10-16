@@ -46,8 +46,10 @@ def place_everyone(chars: list[dict], rng: random.Random):
 
 def check_grid(chars: list[dict]):
     """Positions are the truth: living fighters stand on distinct floor cells, the range cache is what the cells
-    say, clinched pairs are adjacent, the dead have no cell."""
+    say, clinched pairs are adjacent, the dead have no cell; objects on the ground lie on floor cells."""
     grid = R.default_grid()
+    for o in R.POOL:
+        assert o.get("at") is not None and not R.blocking(grid, o["at"]), o
     cells = {}
     for c in chars:
         p = R.position(c)
@@ -150,7 +152,7 @@ def legal_options(actor: dict, chars: list[dict], env: set, rng: random.Random, 
     for a in R.all_actions(actor):
         if to is not None and a.get("move"):
             continue
-        obj = rng.choice(OBJECTS) if a.get("picks_up") else None
+        obj = rng.choice([*OBJECTS, *R.POOL]) if a.get("picks_up") else None  # from the ground, or a new one
         if a.get("target", "opponent") == "self":
             if R.why_not(a, me, None, env, obj, view) is None:
                 options.append((a, None, obj, None))
@@ -182,7 +184,10 @@ def fight(
     seen: Counter | None = None,
 ) -> int:
     rng = random.Random(seed)
-    env = {"wall", "blinding", "open"} if seed % 2 else set()  # open: somewhere to flee to
+    env = {"wall", "blinding", "open"} if seed % 2 else set()
+    R.POOL.clear()  # what earlier tests left on the ground has no business in this room; two objects lie about
+    floor = sorted(c for c in R.default_grid()["cells"] if not R.blocking(R.default_grid(), c))
+    R.POOL.extend(dict(copy.deepcopy(o), at=list(rng.choice(floor))) for o in rng.sample(OBJECTS, 2))
     place_everyone(chars, rng)
     check_grid(chars)
     order = sorted(

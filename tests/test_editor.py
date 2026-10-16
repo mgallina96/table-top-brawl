@@ -660,6 +660,39 @@ def test_tags_in_the_editor(data):
     assert R.tags(R.load(str(path))) == {"zz_welder", "zz_large"}
 
 
+def test_positional_fields_in_the_editor(data):
+    """self_near / target_near are comma lists of map feature tags (warned when no map has one), drag is an int and
+    charge a bool; emptying them removes the key."""
+
+    async def test(app, pilot):
+        a = await pick(app, pilot, "jab")
+        app.rows["requires.target_near"].query_one(Input).value = "wall, exit"
+        await pilot.pause()
+        assert a["requires"]["target_near"] == ["wall", "exit"]
+        assert not any("feature" in w for w in app.problems(app.owner, a)[1])
+        app.rows["requires.self_near"].query_one(Input).value = "wal"
+        await pilot.pause()
+        assert a["requires"]["self_near"] == ["wal"]
+        assert any("no map has a feature tagged wal" in w for w in app.problems(app.owner, a)[1])
+        app.rows["requires.self_near"].query_one(Input).value = ""
+        await pilot.pause()
+        assert "self_near" not in a["requires"]
+        app.rows["charge"].query_one(Checkbox).value = True
+        await pilot.pause()
+        assert a["charge"] is True
+        app.rows["charge"].query_one(Checkbox).value = False
+        await pilot.pause()
+        assert "charge" not in a
+        app.rows["drag"].query_one(Input).value = "2"
+        await pilot.pause()
+        assert a["drag"] == 2 and any("drag" in e for e in app.problems(app.owner, a)[0])  # jab isn't a clinch action
+        app.rows["drag"].query_one(Input).value = ""
+        await pilot.pause()
+        assert "drag" not in a
+
+    drive(make_app(data), test)
+
+
 # --------------------------------------------------------------------------- polish
 
 

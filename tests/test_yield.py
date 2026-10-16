@@ -173,13 +173,17 @@ class TestFlee:
     def test_gates(self, trio_apart):
         a, b, c = trio_apart
         flee = common("flee")
-        assert R.why_not(flee, b, a, OPEN, None, trio_apart) is None
-        assert R.why_not(flee, b, a, set(), None, trio_apart) == "scene has no 'open' (pass --env)"  # nowhere to run
+        for x, cell in ((a, (4, 4)), (b, (4, 8)), (c, (1, 1))):  # B by the door at 4,9
+            R.place(x, cell, trio_apart)
+        assert R.why_not(flee, b, a, set(), None, trio_apart) is None
+        R.place(b, (4, 6), trio_apart)
+        assert R.why_not(flee, b, a, set(), None, trio_apart) == "not next to an exit"  # nowhere to run
+        R.place(b, (4, 8), trio_apart)
         R.set_range(b, c, "striking")
-        assert R.why_not(flee, b, a, OPEN, None, trio_apart) == "actor is within reach of C"
+        assert R.why_not(flee, b, a, set(), None, trio_apart) == "actor is within reach of C"
         R.set_range(b, c, "apart")
         R.set_range(a, b, "striking")
-        assert R.why_not(flee, b, a, OPEN, None, trio_apart) == "actor is within reach of A"
+        assert R.why_not(flee, b, a, set(), None, trio_apart) == "actor is within reach of A"
 
     def test_success_takes_them_away(self, trio_apart):
         a, b, c = trio_apart
@@ -206,17 +210,15 @@ class TestFlee:
     def test_cli(self, capsys, pair):
         a, b = pair
         R.set_range(a, b, "apart")
+        R.place(b, (4, 8), [a])  # next to the door
         for x in (a, b):
             R.save(x)
         for seed in range(50):
-            R.main(["act", b["_path"], "flee", a["_path"], "--env", "open", "--seed", str(seed), "--dry-run"])
+            R.main(["act", b["_path"], "flee", a["_path"], "--seed", str(seed), "--dry-run"])
             if json.loads(capsys.readouterr().out)["result"] != "miss":
                 break
-        assert R.main(["act", b["_path"], "flee", a["_path"], "--env", "open", "--seed", str(seed)]) == 0
+        assert R.main(["act", b["_path"], "flee", a["_path"], "--seed", str(seed)]) == 0
         assert "B:fled" in json.loads(capsys.readouterr().out)["flags"]
-
-
-OPEN = {"open"}  # flee needs somewhere to run to (requires.env_tag)
 
 
 @pytest.fixture
@@ -257,6 +259,8 @@ async def flee_now(app, pilot, target):
 class TestTUI:
     def test_fleeing_the_last_rival_ends_the_fight_and_they_can_come_back(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
+        R.place(a, (4, 8))  # A stands by the door
+        R.place(b, (4, 2), [a])
 
         async def t(app, pilot):
             await flee_now(app, pilot, "B")  # A runs from B
@@ -287,6 +291,8 @@ class TestTUI:
             (sheets / f"{name.lower()}.json").write_text(json.dumps(sheet(name, initiative=9)))
         luz = R.load(str(sheets / "luz.json"))
         (wolf,) = R.spawn_creature("wolf", fight_dir)
+        R.place(luz, (4, 8))  # Luz stands by the door
+        R.place(wolf, (4, 2), [luz])
 
         async def t(app, pilot):
             assert app.actor["name"] == "Luz"
@@ -322,6 +328,9 @@ class TestTUI:
 
     def test_fleeing_a_brawl_lets_it_go_on(self, make_char):
         a, b, c = (make_char(n, initiative=i) for n, i in (("A", 9), ("B", 5), ("C", 1)))
+        R.place(a, (4, 8))  # A stands by the door
+        R.place(b, (4, 2), [a])
+        R.place(c, (7, 2), [a, b])
 
         async def t(app, pilot):
             await flee_now(app, pilot, "B")
