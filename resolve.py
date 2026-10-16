@@ -644,9 +644,23 @@ _GRIDS_BY_ARG: dict = {}  # the path as given -> loaded map (a shortcut to _GRID
 _PLACED: dict = {}  # name -> current_status of whoever set_range()/place() last put on the grid (set_range's hint)
 
 
+def grid_of(data: dict, path=None) -> dict:
+    """The grid of a map record (schema.Map, already valid): {name, w, h, cells: {(x, y): {name, tags, blocks}},
+    tags, path}. No validation and no cache: load_map() uses it for files, the editor and balance.lint_map() for
+    maps being edited."""
+    legend = {".": FLOOR, **data["legend"]}
+    cells = {
+        (x, y): {"name": legend[g]["name"], "tags": list(legend[g].get("tags", [])),
+                 "blocks": bool(legend[g].get("blocks", False))}
+        for y, row in enumerate(data["rows"])
+        for x, g in enumerate(row)
+    }
+    return {"name": data["name"], "w": len(data["rows"][0]), "h": len(data["rows"]), "cells": cells,
+            "tags": list(data.get("tags", [])), "path": None if path is None else str(path)}
+
+
 def load_map(path=None) -> dict:
-    """A map file (schema.Map) as a plain dict {name, w, h, cells: {(x, y): {name, tags, blocks}}, path}. Cached
-    by path; None = DEFAULT_MAP."""
+    """A map file (schema.Map) as a plain dict (grid_of()). Cached by path; None = DEFAULT_MAP."""
     raw = path or DEFAULT_MAP
     if (hit := _GRIDS_BY_ARG.get(raw)) is not None:  # resolving the path is slow (the hot loops ask every time)
         return hit
@@ -655,21 +669,35 @@ def load_map(path=None) -> dict:
     if key not in _GRIDS:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as e:
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
             raise SystemExit(f"{path}: can't read the map ({e})")
         if err := schema.map_error(data):
             raise SystemExit(f"{path}: {err}")
-        legend = {".": FLOOR, **data["legend"]}
-        cells = {
-            (x, y): {"name": legend[g]["name"], "tags": list(legend[g].get("tags", [])),
-                     "blocks": bool(legend[g].get("blocks", False))}
-            for y, row in enumerate(data["rows"])
-            for x, g in enumerate(row)
-        }
-        _GRIDS[key] = {"name": data["name"], "w": len(data["rows"][0]), "h": len(data["rows"]), "cells": cells,
-                       "tags": list(data.get("tags", [])), "path": str(path)}
+        _GRIDS[key] = grid_of(data, path)
     _GRIDS_BY_ARG[raw] = _GRIDS[key]
     return _GRIDS[key]
+
+
+def forget_map(path) -> None:
+    """Drop a map file from the cache (it was saved): the next load_map() of it reads the file again."""
+    key = str(Path(path).resolve())
+    old = _GRIDS.pop(key, None)
+    for arg in [a for a, g in _GRIDS_BY_ARG.items() if g is old or str(Path(a).resolve()) == key]:
+        del _GRIDS_BY_ARG[arg]
+
+
+def map_catalog(folder) -> list[dict]:
+    """Every map file under `folder` (data_files(): subfolders included, hidden ones skipped, path order; a file is
+    a list of one; a missing folder raises SystemExit), as {path, grid, error}: `grid` is load_map(path) and
+    `error` None, or, for a file load_map() refuses, `grid` None and `error` its message. Never raises for a bad
+    file, and caches nothing for one."""
+    out = []
+    for f in data_files(folder):
+        try:
+            out.append({"path": str(f), "grid": load_map(str(f)), "error": None})
+        except SystemExit as e:
+            out.append({"path": str(f), "grid": None, "error": str(e)})
+    return out
 
 
 def default_grid() -> dict:

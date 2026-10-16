@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import balance as B
 import resolve as R
 import schema as S
 
@@ -171,6 +172,14 @@ def test_map_validates(path):
     assert S.map_error(data) is None, S.map_error(data)
     grid = R.load_map(path)
     assert sum(not c["blocks"] for c in grid["cells"].values()) >= 2
+
+
+@pytest.mark.parametrize("path", MAPS, ids=lambda p: Path(p).stem)
+def test_map_lints_without_errors(path):
+    """The editor's map lint (balance.lint_map()) has no errors on the shipped maps (warnings are the author's call)."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    errors, _ = B.lint_map(data, asked=R.common_actions())
+    assert errors == [], errors
 
 
 def test_default_map_is_shipped():
