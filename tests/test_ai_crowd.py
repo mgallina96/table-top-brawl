@@ -268,3 +268,20 @@ class TestTheLookahead:
         monkeypatch.setattr(AI, "neighbourhood", hood)
         AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(max_units=1))
         assert sizes[0] > sizes[-1] and len(sizes) == 3  # the limits were tightened, twice
+
+
+def test_a_compelled_fighter_can_always_go_after_who_they_are_compelled_to(tmp_path):
+    """The one they are forced to go after is a target however far down the list, so there is always a legal move."""
+    grid, chars = melee(tmp_path, n=24)
+    actor = chars[0]
+    foes = sorted((c for c in chars if not AI.allied(actor, c)),
+                  key=lambda c: (R.steps_to(grid, R.position(actor), R.position(c)), c["name"]))
+    far = foes[-1]
+    R.st(actor)["conditions"]["compelled"] = 3
+    R.st(actor)["compelled"] = {"by": far["name"], "action": "goad", "name": "goad", "category": [],
+                                "actions": ["close_in"], "target": far["name"], "fallback": "free",
+                                "resist": {"stat": "NRV", "dc": 8}, "broken_by_damage": None}
+    members, *_ = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
+    assert far in members
+    ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT, deep=False)
+    assert ranked and ranked[0]["target"] is far

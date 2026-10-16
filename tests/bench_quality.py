@@ -263,8 +263,13 @@ def fight_task(args: tuple) -> dict:
     grid = G.mkmap(size, f"q{size}_{os.getpid()}")
     chars = camps(2 * per_side, grid, seed, gap=max(6, size // 3))
     winner, rounds, _ = play(chars, grid, seed + 7, budgets, max_rounds=cfg["rounds"])
+    if winner is None:  # nobody finished in time: the side with the most hit points left is ahead
+        hp = {s: sum(max(0, R.st(c)["hp"]) for c in chars if c["side"] == s) for s in ("red", "blue")}
+        if hp["red"] != hp["blue"]:
+            winner = max(hp, key=hp.get)
     left = {s: sum(R.can_act(c) for c in chars if c["side"] == s) for s in ("red", "blue")}
-    return {"seed": seed, "red": red, "blue": blue, "winner": winner, "rounds": rounds, "left": left}
+    return {"seed": seed, "red": red, "blue": blue, "winner": winner, "rounds": rounds, "left": left,
+            "finished": rounds < cfg["rounds"]}
 
 
 def interval(wins: float, n: int) -> tuple[float, float]:
@@ -273,10 +278,11 @@ def interval(wins: float, n: int) -> tuple[float, float]:
     return p - 1.96 * se, p + 1.96 * se
 
 
-def selfplay(cfg: dict, workers: int, fights: int, per_side: int, size: int) -> dict:
-    """Pairs of fights on the same scene: FIGHT as red against DUEL as blue, then the other way round."""
+def selfplay(cfg: dict, workers: int, fights: int, per_side: int, size: int, start: int = 0) -> dict:
+    """Pairs of fights on the same scene: FIGHT as red against DUEL as blue, then the other way round. The rows
+    are kept in a file per `start` (a batch), and the report covers every batch of this shape found."""
     tasks = []
-    for s in range(fights // 2):
+    for s in range(start, start + fights // 2):
         seed = 5000 + s
         tasks.append((per_side, size, seed, "fight", "duel", cfg))
         tasks.append((per_side, size, seed, "duel", "fight", cfg))
@@ -284,6 +290,8 @@ def selfplay(cfg: dict, workers: int, fights: int, per_side: int, size: int) -> 
     with ProcessPoolExecutor(workers) as pool:
         rows = list(pool.map(fight_task, tasks))
     print(f"{len(rows)} fights in {time.perf_counter() - t0:.0f} s")
+    (G.OUT / f"selfplay_{per_side}x{size}_{start}.json").write_text(json.dumps(rows), encoding="utf-8")
+    rows = [r for p in sorted(G.OUT.glob(f"selfplay_{per_side}x{size}_*.json")) for r in json.loads(p.read_text())]
     score = []
     for r in rows:
         mine = "red" if r["red"] == "fight" else "blue"
@@ -326,6 +334,7 @@ def run(argv: list[str] | None = None) -> int:
     p.add_argument("--ka", type=int, default=ai.K_ALLIES)
     p.add_argument("--race", type=int, default=ai.RACE_RUNS)
     p.add_argument("--rounds", type=int, default=60)
+    p.add_argument("--start", type=int, default=0, help="first scene seed of this batch of self-play")
     p.add_argument("--top", type=int, default=ai.SIM_TOP)
     p.add_argument("--runs", type=int, default=ai.SIM_RUNS)
     p.add_argument("--pcells", type=int, default=ai.POTENTIAL_CELLS)
@@ -337,7 +346,7 @@ def run(argv: list[str] | None = None) -> int:
     if args.what in ("decisions", "all"):
         decisions(cfg, args.workers)
     if args.what in ("selfplay", "all"):
-        selfplay(cfg, args.workers, args.fights, args.per_side, args.size)
+        selfplay(cfg, args.workers, args.fights, args.per_side, args.size, args.start)
     if args.what in ("whole", "all"):
         whole_fights(cfg, args.workers, max(10, args.fights // 5), args.per_side, args.size)
     return 0

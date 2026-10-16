@@ -1221,7 +1221,7 @@ def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None
     within the horizon, and when more than `small` of them are there (the actor included) the `ke` nearest enemies
     (path steps, then straight distance, then who hits harder), the `ka` nearest allies, whoever holds or is held
     by any of them or is clinched with them, the nearest allies who need help, the most hurt allies, the weakest
-    enemies and whoever holds an ally down:
+    enemies, whoever holds an ally down and whoever the actor is compelled to go after:
     the `members`, the ones the moves are aimed at and the playouts are played with. `local` adds everyone within a
     dash and a step of the actor: where they can walk to depends on their cells and zones of control, so a move is
     only legal if it is legal with them there. `wide` is everyone within the horizon: a move is played out among
@@ -1245,8 +1245,10 @@ def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None
             near.append(c)
         elif not allied(actor, c, sides):
             beyond.append(c)
+    forced = (R.compulsion(actor) or {}).get("target")  # who they are compelled to go after must be a target
+    must = {id(c) for c in scene if c["name"] == forced and not R.dead(c)} if forced else set()
     if len(near) + 1 <= budget.small:
-        keep = {id(c) for c in near} | {id(c) for c in loose} | {id(actor)}
+        keep = {id(c) for c in near} | {id(c) for c in loose} | {id(actor)} | must
         members = [c for c in scene if id(c) in keep]
         return members, members, False, beyond, members
     grid = grid or R.default_grid()
@@ -1283,7 +1285,7 @@ def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None
             if o is not c and R.get_range(c, o) == "clinch":
                 chosen[id(o)] = o
     chosen[id(actor)] = actor
-    keep = set(chosen) | {id(c) for c in loose}
+    keep = set(chosen) | {id(c) for c in loose} | must
     core = 2 * R.speed(actor) + 1
     around = keep | {id(c) for c in near if R.cell_dist(R.position(c), start) <= core}
     wide = keep | {id(c) for c in near}
@@ -1396,9 +1398,12 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
             return ranked
         outer, _WORK = _WORK, [0]
         try:
-            return suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget)
+            ranked = suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget)
         finally:
             _WORK = outer
+        if not ranked:  # nothing legal among the few: look at everyone (a compulsion, a rule the view cut off)
+            ranked = rank_moves(actor, scene, acts, env, sides, lethal, grid)
+        return ranked
 
 
 def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget) -> list[dict]:
