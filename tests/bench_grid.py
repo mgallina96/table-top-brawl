@@ -186,14 +186,14 @@ def main(argv=None) -> int:
     p.add_argument("--only", action="append", help="scene kinds to time (camps35, camps10, melee)")
     p.add_argument("--sizes", default="10,20,50")
     p.add_argument("--counts", default="2,6,12,24,48")
-    args = p.parse_args(argv)
+    args, rest = p.parse_known_args(argv)
     if args.freeze:
         FROZEN.write_text(json.dumps(frozen_cases(), indent=1) + "\n", encoding="utf-8")
         print(f"wrote {FROZEN}")
         return 0
     if args.quality:
         import bench_quality  # noqa: PLC0415  (kept apart: it needs the profile code)
-        return bench_quality.run()
+        return bench_quality.run(rest)
     res = timings(tuple(int(x) for x in args.sizes.split(",")), tuple(int(x) for x in args.counts.split(",")),
                   only=args.only)
     if args.check:

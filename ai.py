@@ -101,6 +101,7 @@ YIELD_FLEE = 6.0  # fleeing for someone who wants to yield, when the exit is at 
 SMALL = 6  # fighters within the horizon (the actor included) up to which the FIGHT profile prunes nothing
 K_ENEMIES = 5  # the FIGHT profile's neighbourhood: this many nearest enemies (by path steps) ...
 K_ALLIES = 2  # ... and this many nearest allies, plus whoever holds or is held by them
+K_HELP = 3  # ... and this many nearest allies who need help (down, held down, compelled)
 RACE_RUNS = 20  # FIGHT: runs every played-out move gets before the ones clearly behind the best stop
 MAX_UNITS = 600_000  # FIGHT: work (value() and resolve() calls) one suggestion may cost before it cuts back
 ADVANCE_WORTH = 1.0  # walking up to the nearest enemy: as much as a dash's closer-for-next-turn worth, times this
@@ -855,18 +856,14 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
             a, actor, m.target, scene, sides, grid, start, foes, threats, engaged, rows)
     found: dict = {}
     for d in near[:cells]:
-        copies = R.fork(scene)
-        me = copies[idx[id(actor)]]
-        R.move_to(me, d, copies)
-        tgt = [copies[idx[id(t)]] for t in targets if id(t) in idx]
-        fits = [a for a in plain if a.get("target", "opponent") == "self" or any(
-            R.get_range(me, t2) in a.get("range", R.RANGES) or R.closing(a) for t2 in tgt if t2 is not me)]
-        for a, t2, obj, ct2 in options(me, tgt, fits, env, copies, free, sides, grid, skip_base=True):
-            t = None if t2 is None else scene[copies_index(copies, t2)]
-            ct = None if ct2 is None else scene[copies_index(copies, ct2)]
-            key = (a["id"], id(t), obj_key(obj), id(ct))
-            score = place_score(a, me, t2, copies, sides, grid, start, foes, threats, engaged, rows)
-            found.setdefault(key, []).append((score, reach[d], d, a, t, obj, ct))
+        with at(actor, d, scene):  # the actor on that cell for a moment: what they would see from there
+            tgt = [t for t in targets if id(t) in idx]
+            fits = [a for a in plain if a.get("target", "opponent") == "self" or any(
+                R.get_range(actor, t2) in a.get("range", R.RANGES) or R.closing(a) for t2 in tgt if t2 is not actor)]
+            for a, t, obj, ct in options(actor, tgt, fits, env, scene, free, sides, grid, skip_base=True):
+                key = (a["id"], id(t), obj_key(obj), id(ct))
+                score = place_score(a, actor, t, scene, sides, grid, start, foes, threats, engaged, rows)
+                found.setdefault(key, []).append((score, reach[d], d, a, t, obj, ct))
     for key, cand in found.items():
         cand.sort(key=lambda c: (-c[0], c[1], c[2][1], c[2][0]))
         base = here_score.get(key)
@@ -885,6 +882,8 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
             if not a.get("move") or a.get("target", "opponent") == "self":
                 continue
             for t in live:
+                if allied(actor, t, sides) and not needs_help(t):
+                    continue  # a dash towards a friend is only worth it to help them
                 tp = R.position(t)
                 mc = R.move_cells(a, actor, scene, grid, sides)
                 if not (R.why_not_free(a, actor, t, env, None, scene, grid=grid) is None
@@ -913,7 +912,7 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
                         break
                 for d in kept:
                     gain = ()
-                    if a["move"] == "dash":
+                    if a["move"] == "dash" and not allied(actor, t, sides):
                         before, after, in_reach = far, field.get(d, R.UNREACHABLE), R.speed(actor) + 1
                         share = 1.0 if after <= in_reach else (before - after) / max(1, before - in_reach)
                         mine, theirs = threat(actor), threats.get(id(t), 0.0)
@@ -1209,18 +1208,21 @@ def holder_name(c: dict) -> str | None:
 
 
 def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None, budget: Budget = FIGHT,
-                  ke: int | None = None, ka: int | None = None) -> tuple[list, bool, list]:
-    """Who one suggestion looks at: (members, pruned, enemies beyond). DUEL: everyone. FIGHT: the fighters within
-    the horizon, and when more than `small` of them are there (the actor included) the `ke` nearest enemies (path
-    steps, then straight distance, then who hits harder), the `ka` nearest allies, whoever holds or is held by
-    any of them or is clinched with them, the enemy with the fewest hit points and whoever holds an ally down.
-    `members` keeps the scene's order and the actor in it; `beyond` are the enemies outside the horizon (what a
-    fighter with nobody near walks towards)."""
+                  ke: int | None = None, ka: int | None = None) -> tuple[list, list, bool, list]:
+    """Who one suggestion looks at: (members, local, pruned, enemies beyond). DUEL: everyone. FIGHT: the fighters
+    within the horizon, and when more than `small` of them are there (the actor included) the `ke` nearest enemies
+    (path steps, then straight distance, then who hits harder), the `ka` nearest allies, whoever holds or is held
+    by any of them or is clinched with them, the nearest allies who need help, the enemy with the fewest hit
+    points and whoever holds an ally down:
+    the `members`, the ones the moves are aimed at and the playouts are played with. `local` adds everyone within a
+    dash and a step of the actor: where they can walk to depends on their cells and zones of control, so a move is
+    only legal if it is legal with them there. Both keep the scene's order and the actor in it; `beyond` are the
+    enemies outside the horizon (what a fighter with nobody near walks towards)."""
     if budget.k_enemies is None:
-        return list(scene), False, []
+        return list(scene), list(scene), False, []
     start = R.position(actor)
     if start is None:
-        return list(scene), False, []
+        return list(scene), list(scene), False, []
     ke = budget.k_enemies if ke is None else ke
     ka = budget.k_allies if ka is None else ka
     h = horizon(actor, budget)
@@ -1236,7 +1238,8 @@ def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None
             beyond.append(c)
     if len(near) + 1 <= budget.small:
         keep = {id(c) for c in near} | {id(c) for c in loose} | {id(actor)}
-        return [c for c in scene if id(c) in keep], False, beyond
+        members = [c for c in scene if id(c) in keep]
+        return members, members, False, beyond
     grid = grid or R.default_grid()
     field = R.path_steps(grid, start)
     enemies = [c for c in near if not allied(actor, c, sides)]
@@ -1252,6 +1255,8 @@ def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None
     for c in near:
         if by := holder_name(c):
             victims.setdefault(by, []).append(c)
+    for c in [c for c in friends if needs_help(c)][:K_HELP]:  # an ally who is down, held or compelled
+        chosen[id(c)] = c
     for c in enemies:  # whoever holds an ally down
         if any(allied(actor, v, sides) for v in victims.get(c["name"], ())):
             chosen[id(c)] = c
@@ -1269,11 +1274,14 @@ def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None
                 chosen[id(o)] = o
     chosen[id(actor)] = actor
     keep = set(chosen) | {id(c) for c in loose}
-    return [c for c in scene if id(c) in keep], True, beyond
+    core = 2 * R.speed(actor) + 1
+    around = keep | {id(c) for c in near if R.cell_dist(R.position(c), start) <= core}
+    return ([c for c in scene if id(c) in keep], [c for c in scene if id(c) in around], True, beyond)
 
 
 def rank_moves(actor: dict, view: list, acts: list, env: set, sides, lethal, grid, march=None, targets=None) -> list:
-    """Every legal move of `actor` in `view`, scored by value() (the parts kept), best first."""
+    """Every legal move of `actor` in `view` (aimed at `targets`, default everyone in it), scored by value() (the
+    parts kept), best first."""
     ranked = []
     for i, m in enumerate(moves(actor, view if targets is None else targets, acts, env, view, sides=sides, grid=grid,
                                 march=march)):
@@ -1358,11 +1366,11 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget) -> 
     for li, (ke, ka) in enumerate(levels):
         last = li + 1 == len(levels)
         _WORK[0] = 0
-        view, pruned, beyond = neighbourhood(actor, scene, sides, grid, budget, ke, ka)
+        view, local, pruned, beyond = neighbourhood(actor, scene, sides, grid, budget, ke, ka)
         enemies_near = any(c is not actor and R.on_grid(c) and not allied(actor, c, sides) for c in view)
         if not enemies_near and beyond and R.position(actor) is not None:  # nobody near: march, don't think
-            return rank_moves(actor, view, acts, env, sides, lethal, grid, march=beyond, targets=[])
-        ranked = rank_moves(actor, view, acts, env, sides, lethal, grid)
+            return rank_moves(actor, local, acts, env, sides, lethal, grid, march=beyond, targets=[])
+        ranked = rank_moves(actor, local, acts, env, sides, lethal, grid, targets=view)
         if not deep or not ranked:
             break
         top_n, runs_n = SIM_TOP, SIM_RUNS

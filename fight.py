@@ -66,7 +66,7 @@ DELAY = 0.8  # default seconds between an auto fighter's pick showing and it bei
 DELAYS = (0, 0.2, 0.4, 0.8, 1.5, 3, 6)  # the ladder + and - step through
 MIN_DELAY = 0.01  # Textual timers divide by the interval, so a delay of 0 is scheduled with this
 REPEAT_STEP = 0.5  # AI suggestion: score lost by a move already played n times in this situation: STEP * n(n+1)/2
-AUTO_CAP = 200  # consecutive auto turns (no user turn in between) before auto-play pauses itself
+AUTO_ROUNDS = 30  # rounds (a pass through the turn order) of auto turns with no user turn in between before auto-play pauses
 
 
 class SelectableLog(RichLog):
@@ -928,7 +928,10 @@ class FightApp(App):
         self.auto: set[str] = set(auto or ())  # fighters the AI plays (by name): their turns play themselves
         self.delay: float = DELAY if delay is None else delay  # seconds before an auto turn is played
         self.auto_paused = False
-        self.auto_streak = 0  # auto turns played in a row with no user turn in between (pauses at AUTO_CAP)
+        self.auto_streak = 0  # auto turns played in a row with no user turn in between (pauses after AUTO_ROUNDS rounds)
+        self.thinking = False  # a worker thread is computing the AI's pick (the sheets must stay as they are)
+        self.think_again = False  # a pick was asked for meanwhile: start it when the thread is done
+        self.think_then = "schedule"  # what to do when the pick lands: "schedule" (play after the delay) or "play"
         self.auto_acting = False  # the turn being played is an auto one (for the streak)
         self.auto_timer = None  # the pending auto turn: (Timer, turn_no it was scheduled for)
         self.auto_best = None  # the AI's pick for an auto turn: (suggest() entry, turn_no)
@@ -1931,9 +1934,19 @@ class FightApp(App):
         (auto turns log instead)."""
         if self.over:
             return None
+        if self.thinking:
+            if not quiet:
+                self.notify("The AI is still thinking", severity="warning")
+            return None
+        ranked = AI.suggest(self.actor, self.chars, self.env, self.sides, self.lethal, grid=self.grid,
+                            budget=AI.FIGHT)
+        return self.take_pick(ranked, quiet)
+
+    def take_pick(self, ranked: list[dict], quiet: bool = False) -> dict | None:
+        """Put a suggest() ranking through the anti-loop penalty and select its best move in the panes (None: no
+        legal move)."""
         actor = self.actor
-        ranked = self.rank_with_repeats(AI.suggest(actor, self.chars, self.env, self.sides, self.lethal,
-                                                    grid=self.grid))
+        ranked = self.rank_with_repeats(ranked)
         if not ranked:
             if not quiet:
                 self.notify("The AI sees no legal move", severity="warning")
@@ -1948,12 +1961,18 @@ class FightApp(App):
         return best
 
     def fingerprint(self) -> tuple:
-        """The situation, for the AI's loop check: everyone's name, HP, cell, range map and condition names (no
-        timers, no stances: cover up makes and clears one every turn, which is not progress)."""
+        """The situation, for the AI's loop check: the actor's neighbourhood (everyone, unless more than a few
+        fighters are within their horizon): name, HP, cell, range map and condition names (no timers, no stances:
+        cover up makes and clears one every turn, which is not progress). A distant fight doesn't change it."""
+        members = self.chars
+        if self.order and self.chars and self.actor in self.chars:
+            view, _, pruned, _ = AI.neighbourhood(self.actor, self.chars, self.sides, self.grid, AI.FIGHT)
+            if pruned:
+                members = view
         return tuple(
             (c["name"], R.st(c)["hp"], R.position(c), tuple(sorted(R.st(c).get("range", {}).items())),
              tuple(sorted(k for k in R.st(c)["conditions"] if k not in R.STANCES)))
-            for c in self.chars
+            for c in members
         )
 
     def repeats(self, name: str, action_id: str, fp: tuple) -> int:
@@ -2010,8 +2029,8 @@ class FightApp(App):
         able = [c for c in self.chars if standing(c)]
         if all(c["name"] in self.auto for c in able) and all(AI.allied(a, b, self.sides) for a in able for b in able):
             return "nobody left to fight (only AI-played allies can act)"
-        if self.auto_streak >= AUTO_CAP:
-            return f"{AUTO_CAP} AI turns in a row (p resumes, . plays one more)"
+        if self.auto_streak >= AUTO_ROUNDS * max(1, len(self.order)):
+            return f"{AUTO_ROUNDS} rounds of AI turns in a row (p resumes, . plays one more)"
         return None
 
     def pause_auto(self, why: str) -> None:
@@ -2025,20 +2044,67 @@ class FightApp(App):
             self.auto_timer[0].stop()
             self.auto_timer = None
 
-    def auto_pick(self) -> dict | None:
-        """Select the AI's move for the auto actor and log why; pauses auto-play when there is none or it is
-        blocked (None then)."""
-        name = self.actor["name"]
-        best = self.action_ai_suggest(quiet=True)
+    def think(self, then: str = "schedule") -> None:
+        """Compute the AI's pick for the auto actor in a worker thread, so the screen stays alive (a big fight's
+        suggestion takes a while). `then`: what to do when it lands, "schedule" (play after the delay) or "play"
+        (now). Act and Dry run stay off meanwhile: the sheets and the ground are read by the thread."""
+        if self.thinking:
+            self.think_again, self.think_then = True, then
+            return
+        self.thinking, self.think_then = True, then
+        self.set_acting(False)
+        actor, turn = self.actor, self.turn_no
+        scene, env, sides, lethal = list(self.chars), set(self.env), dict(self.sides), dict(self.lethal)
+        grid = self.grid
+
+        def job() -> None:
+            try:
+                got = AI.suggest(actor, scene, env, sides, lethal, grid=grid, budget=AI.FIGHT)
+            except Exception as e:  # reported on the main thread
+                got = e
+            try:
+                self.call_from_thread(self.thought, actor["name"], turn, got)
+            except Exception:  # the app is closing: nobody is waiting for it
+                pass
+
+        self.run_worker(job, thread=True, group="ai", exit_on_error=False)
+
+    def set_acting(self, on: bool) -> None:
+        """Act and Dry run on or off (off while the AI thinks and when the fight is over)."""
+        try:
+            for button in ("#act", "#dry"):
+                self.query_one(button, Button).disabled = not on or self.over
+        except NoMatches:
+            pass
+
+    def thought(self, name: str, turn: int, got) -> None:
+        """The worker's result, on the main thread: applied if it is still this turn's auto fighter's and auto-play
+        isn't paused, dropped otherwise."""
+        self.thinking = False
+        if not self.panes_up():
+            return
+        self.set_acting(not self.over)
+        then, again = self.think_then, self.think_again
+        self.think_again, self.think_then = False, "schedule"
+        current = (not self.over and (then == "play" or not self.auto_paused) and turn == self.turn_no
+                   and self.actor["name"] == name and name in self.auto)
+        if not current:
+            if again:
+                self.start_auto()
+            return
+        if isinstance(got, Exception):
+            return self.pause_auto(f"the AI failed for {name}: {got}")
+        best = self.take_pick(got, quiet=True)
         if best is None:
-            self.pause_auto(f"the AI sees no legal move for {name}")
-            return None
+            return self.pause_auto(f"the AI sees no legal move for {name}")
         self.log_line(f"   AI ({name}): {self.explain_pick(best)}", "dim")
         if reason := self.check(best["action"], real=True):
-            self.pause_auto(f"{name}'s pick is blocked ({best['action']['name']}: {reason})")
-            return None
+            return self.pause_auto(f"{name}'s pick is blocked ({best['action']['name']}: {reason})")
         self.auto_best = (best, self.turn_no)
-        return best
+        if then == "play":
+            self.cancel_auto()
+            return self.play_auto(auto=False)
+        self.auto_timer = (self.set_timer(max(self.delay, MIN_DELAY), lambda: self.auto_fire(turn)), turn)
 
     def start_auto(self) -> None:
         """At the start of a turn: if the actor is AI-played and auto-play runs, pick their move now and play it
@@ -2049,10 +2115,7 @@ class FightApp(App):
             return  # already scheduled for this turn
         if why := self.auto_stop_reason():
             return self.pause_auto(why)
-        if self.auto_pick() is None:
-            return
-        turn = self.turn_no
-        self.auto_timer = (self.set_timer(max(self.delay, MIN_DELAY), lambda: self.auto_fire(turn)), turn)
+        self.think()
 
     def auto_fire(self, turn: int) -> None:
         """The delayed half of an auto turn; does nothing if things moved on in the meantime."""
@@ -2067,7 +2130,7 @@ class FightApp(App):
         self.play_auto(auto=True)
 
     def play_auto(self, auto: bool) -> None:
-        """Act this turn's AI pick as a real turn. `auto`: counts towards AUTO_CAP (a step doesn't). The pick is
+        """Act this turn's AI pick as a real turn. `auto`: counts towards AUTO_ROUNDS (a step doesn't). The pick is
         selected again first: highlight events queued by the panes' rebuilds may have moved the selection."""
         best, turn = self.auto_best or (None, None)
         if best is None or turn != self.turn_no:
@@ -2141,9 +2204,8 @@ class FightApp(App):
         name = self.actor["name"]
         if name not in self.auto:
             return self.notify(f"{name} is played by you (A hands them to the AI)", severity="warning")
-        if not (self.auto_best and self.auto_best[1] == self.turn_no):  # not picked yet (paused)
-            if self.auto_pick() is None:
-                return
+        if not (self.auto_best and self.auto_best[1] == self.turn_no):  # not picked yet (paused): think, then play
+            return self.think(then="play")
         self.cancel_auto()
         self.play_auto(auto=False)
 
@@ -2169,6 +2231,8 @@ class FightApp(App):
         self.query_one(f"#{wid}").focus()
 
     def action_spawn_object(self) -> None:
+        if self.thinking:
+            return self.notify("The AI is still thinking", severity="warning")
         self.push_screen(SpawnScreen())
 
     def spawn_cell(self) -> tuple:
@@ -2193,6 +2257,8 @@ class FightApp(App):
         return len(R.POOL)
 
     def action_roster(self) -> None:
+        if self.thinking:
+            return self.notify("The AI is still thinking", severity="warning")
         self.push_screen(RosterScreen())
 
     def leave_blocker(self, c: dict) -> str | None:
@@ -2375,6 +2441,8 @@ class FightApp(App):
         return a
 
     def do_action(self, dry: bool) -> None:
+        if self.thinking:
+            return self.notify("The AI is still thinking", severity="warning")
         a = self.prepare(not dry)
         if not a:
             return
