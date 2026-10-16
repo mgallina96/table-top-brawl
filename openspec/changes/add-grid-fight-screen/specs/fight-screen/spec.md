@@ -4,7 +4,8 @@
 
 The fight screen SHALL show the map with 2 characters per cell: features with their legend glyph, fighters as
 2-letter labels colored by side, the actor highlighted, down and unconscious fighters dimmed, and a legend naming the
-features and the sides' colors. Under 100 columns the pane SHALL be toggled with `m`.
+features and the sides' colors. Under 100 columns the pane SHALL start hidden; `m` SHALL show and focus it, and hide it again when it
+has the focus.
 
 #### Scenario: Fighters on the map
 
@@ -39,6 +40,14 @@ the destination, and the away cell picked with `w` for a slipping-away action.
 When a fighter isn't placed at the start, the screen SHALL open a placement screen where each unplaced fighter is put
 on a free cell by cursor, `a` auto-places the rest (sides on opposite halves) and `u` undoes the last one.
 `--place NAME=X,Y` SHALL place before it; anyone still unplaced after it SHALL be auto-placed.
+`--auto-place` SHALL skip the screen and auto-place everyone unplaced, joiners included.
+The placement screen SHALL be drawn as soon as it opens, and the status table and map behind it SHALL show every
+fighter (nobody's turn yet before the first one) and follow each placement and undo.
+
+#### Scenario: Drawn before any key
+
+- **WHEN** the placement screen opens at the start
+- **THEN** its map and cursor are drawn, and the status table lists every fighter with no actor marked
 
 #### Scenario: Auto-placement
 

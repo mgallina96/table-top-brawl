@@ -78,3 +78,33 @@ offset), placement by cursor and by `a`, a joiner placed, resume keeps positions
 ## Open Questions
 
 - Should the map show each fighter's facing or HP band? v1: no, the status table has HP bands.
+
+## Implementation notes
+
+Built on what `add-grid-movement` actually landed (`--map`, `map` in `fight.settings`, `place_fighter()`,
+`R.default_destination()`, `R.reachable()`/`R.move_cells()`/`R.slip_cells()`, `why_not(..., to=)`,
+`resolve(..., to=, away=)`, `panes_up()`). Adjustments made while implementing:
+
+- **Placement is opt-in on the app.** `FightApp(..., placement=True)` opens `PlacementScreen`; `main()` passes it
+  unless the new `--auto-place` flag is given. Built without it (tests, library use) the app auto-places as before,
+  so the existing headless tests keep their flow.
+- **The screen opens after initiative is logged**, not before: auto-placement (`a`, the suggestions) goes in
+  initiative order. The cursor starts on `suggest_cell()`, the cell auto-placement would pick, which keeps the
+  recorded distances of a fight saved before the grid. Esc closes the screen like `a` (the rest is auto-placed).
+  `u` restores everyone's status from a snapshot, since a placement can change ranges (and release pins).
+- **Joiners** go through the screen after their initiative roll and insertion (`arrive()` then places, saves and,
+  for a finished fight, resumes it). While the screen is up `placing` is set and an auto turn's timer re-arms
+  instead of playing.
+- **Glyphs** come from the map file (`map_layout()` in `fight.py`): the engine's grid keeps only each cell's name,
+  tags and `blocks`. No engine change.
+- **Cursor**: along a row or column it skips to the next reachable cell on that line (so a reach split by an
+  enemy's zone can be crossed); with none, it stays. No diagonal keys (`u`, `b`, `n` are taken); the mouse covers
+  them.
+- **`m`** works at any width: hidden → shown and focused, shown → focused, focused → hidden. The pane starts hidden
+  under 100 columns.
+- **Dry run**: the map shows the copies' positions (subtitle "dry run: where they would end up") until the next
+  refresh; the destination stays chosen for the real act.
+- **Missing map on `--resume`** falls back to the default arena with a message on stderr; a missing `--map` file
+  still exits (`R.load_map()`).
+- **Log line**: `   A moves 2,4 -> 4,4` after the beat (the beat itself already carries the move).
+- Ground objects on cells (`∘`) wait for `add-grid-features`, as planned.
