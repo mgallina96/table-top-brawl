@@ -672,6 +672,20 @@ def load_map(path=None) -> dict:
     return _GRIDS[key]
 
 
+def map_catalog(folder) -> list[dict]:
+    """Every map file under `folder` (data_files(): subfolders included, hidden ones skipped, path order; a file is
+    a list of one; a missing folder raises SystemExit), each as {path, grid, error}: `grid` is load_map(path) when
+    it loads, else None with `error` the reason load_map() gave. Never raises for a bad file, and caches nothing
+    for one (a fixed file loads on the next call)."""
+    out = []
+    for f in data_files(folder):
+        try:
+            out.append({"path": str(f), "grid": load_map(str(f)), "error": None})
+        except SystemExit as e:
+            out.append({"path": str(f), "grid": None, "error": str(e)})
+    return out
+
+
 def default_grid() -> dict:
     return load_map(DEFAULT_MAP)
 

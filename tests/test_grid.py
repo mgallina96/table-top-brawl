@@ -27,6 +27,50 @@ def write_map(tmp_path, rows, legend=None, name="Room"):
 
 
 # =========================================================================== maps
+class TestMapCatalog:
+    """R.map_catalog(folder): every map file under a folder, loaded or with the reason it can't be."""
+
+    def test_the_real_maps(self):
+        cat = R.map_catalog(R.MAPS_PATH)
+        names = {m["grid"]["name"]: m for m in cat if m["grid"] is not None}
+        assert {"Arena", "Warehouse"} <= set(names)
+        assert all(m["error"] is None for m in names.values())
+        assert names["Arena"]["grid"] is R.load_map(names["Arena"]["path"])
+
+    def test_broken_files_have_reasons(self, tmp_path):
+        good = json.dumps({"name": "Bar", "rows": ["###", "#.#", "###"],
+                           "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}})
+        (tmp_path / "a_bad_json.json").write_text('{"name": "Bar"', encoding="utf-8")
+        (tmp_path / "b_schema.json").write_text(json.dumps({"name": "Bad", "rows": ["###", "#.", "###"],
+                                                           "legend": {}}), encoding="utf-8")
+        (tmp_path / "c_good.json").write_text(good, encoding="utf-8")
+        cat = R.map_catalog(tmp_path)
+        assert [m["path"] for m in cat] == [str(tmp_path / f) for f in ("a_bad_json.json", "b_schema.json",
+                                                                         "c_good.json")]
+        bad, schema_bad, ok = cat
+        assert bad["grid"] is None and "can't read the map" in bad["error"] and "a_bad_json.json" in bad["error"]
+        assert schema_bad["grid"] is None and schema_bad["error"].startswith(str(tmp_path / "b_schema.json"))
+        assert ok["error"] is None and ok["grid"]["name"] == "Bar"
+        # nothing cached for a broken file: fixed, it loads on the next call
+        (tmp_path / "a_bad_json.json").write_text(good, encoding="utf-8")
+        assert R.map_catalog(tmp_path)[0]["grid"]["name"] == "Bar"
+
+    def test_like_data_files(self, tmp_path):
+        good = json.dumps({"name": "Bar", "rows": ["..."], "legend": {}})
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "inner.json").write_text(good, encoding="utf-8")
+        (tmp_path / ".hidden.json").write_text("not json", encoding="utf-8")
+        (tmp_path / "top.json").write_text(good, encoding="utf-8")
+        cat = R.map_catalog(tmp_path)
+        assert [m["path"] for m in cat] == [str(f) for f in R.data_files(tmp_path)]
+        assert [m["path"] for m in cat] == [str(tmp_path / "sub" / "inner.json"), str(tmp_path / "top.json")]
+        assert [m["path"] for m in R.map_catalog(tmp_path / "top.json")] == [str(tmp_path / "top.json")]
+
+    def test_missing_folder(self, tmp_path):
+        with pytest.raises(SystemExit, match="no such folder"):
+            R.map_catalog(tmp_path / "nope")
+
+
 
 
 class TestMaps:
