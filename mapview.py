@@ -399,15 +399,17 @@ class MapView(Static, can_focus=True):
     of those (and the jumps) turn `follow` off; `c` turns it on. In the overview (`overview`) the arrows move
     `ov_cursor`, Enter or a click centre the detail view there, `z` or Esc come back."""
 
+    HELP_GROUP = "Map"  # the fight screen's keys screen lists these under Map, "on the focused map"
     BINDINGS = [
-        *(Binding(k, f"step({dx},{dy})", show=False)
+        # the arrows first, then the letters (the keys screen shows one row in this order)
+        *(Binding(keys[i], f"step({dx},{dy})", "Move the cursor (overview: move the window)", show=False)
+          for i in (0, 1)
           for keys, dx, dy in ((("left", "h"), -1, 0), (("right", "l"), 1, 0), (("up", "k"), 0, -1),
-                               (("down", "j"), 0, 1))
-          for k in keys),
-        *(Binding(k, f"pan({dx},{dy})", show=False)
+                               (("down", "j"), 0, 1))),
+        *(Binding(keys[i], f"pan({dx},{dy})", "Pan the window", show=False)
+          for i in (0, 1)
           for keys, dx, dy in ((("shift+left", "H"), -PAN, 0), (("shift+right", "L"), PAN, 0),
-                               (("shift+up", "K"), 0, -PAN), (("shift+down", "J"), 0, PAN))
-          for k in keys),
+                               (("shift+up", "K"), 0, -PAN), (("shift+down", "J"), 0, PAN))),
         Binding("pageup", "page(-1)", "Page up", show=False),
         Binding("pagedown", "page(1)", "Page down", show=False),
         Binding("enter", "pick", "Go there"),
