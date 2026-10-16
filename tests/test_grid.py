@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 import pytest
 
@@ -53,6 +54,48 @@ class TestMaps:
         path = write_map(tmp_path, rows, legend)
         with pytest.raises(SystemExit, match=re.escape(msg)):
             R.load_map(path)
+
+
+class TestMapCatalog:
+    """R.map_catalog(): every map file under a folder (data_files()), each loaded or kept with its reason."""
+
+    def test_shipped_maps(self):
+        cat = R.map_catalog(R.MAPS_PATH)
+        names = {c["grid"]["name"] for c in cat if c["grid"]}
+        assert {"Arena", "Warehouse"} <= names and all(c["error"] is None for c in cat)
+        assert all(isinstance(c["path"], str) for c in cat)
+        arena = next(c for c in cat if c["grid"]["name"] == "Arena")
+        assert arena["grid"] is R.load_map(arena["path"])
+
+    def test_broken_files_are_kept_with_a_reason(self, tmp_path):
+        good = write_map(tmp_path, ["#..", "#.."])
+        (tmp_path / "bad.json").write_text("{not json", encoding="utf-8")
+        (tmp_path / "ragged.json").write_text(json.dumps({"name": "R", "rows": ["...", ".."], "legend": {}}),
+                                              encoding="utf-8")
+        cat = R.map_catalog(tmp_path)
+        assert [Path(c["path"]).name for c in cat] == ["bad.json", "ragged.json", "room.json"]
+        bad, ragged, room = cat
+        assert bad["grid"] is None and "can't read the map" in bad["error"]
+        assert ragged["grid"] is None and ragged["error"].endswith("rows must all have the same length")
+        assert room["error"] is None and room["grid"]["name"] == "Room" and room["path"] == str(good)
+        # nothing cached for a broken file: fixed, it loads on the next call
+        (tmp_path / "ragged.json").write_text(json.dumps({"name": "R", "rows": ["...", "..."], "legend": {}}),
+                                              encoding="utf-8")
+        assert R.map_catalog(tmp_path)[1]["grid"]["name"] == "R"
+
+    def test_subfolders_and_hidden(self, tmp_path):
+        (tmp_path / "bars").mkdir()
+        (tmp_path / ".drafts").mkdir()
+        for p in (tmp_path / "bars" / "dive.json", tmp_path / ".drafts" / "old.json", tmp_path / ".hidden.json",
+                  tmp_path / "a.json"):
+            p.write_text(json.dumps({"name": p.stem, "rows": ["."], "legend": {}}), encoding="utf-8")
+        cat = R.map_catalog(tmp_path)
+        assert [Path(c["path"]).relative_to(tmp_path).as_posix() for c in cat] == ["a.json", "bars/dive.json"]
+        assert len(R.map_catalog(tmp_path / "a.json")) == 1  # a single file is a list of one
+
+    def test_missing_folder_raises(self, tmp_path):
+        with pytest.raises(SystemExit, match="no such folder"):
+            R.map_catalog(tmp_path / "nowhere")
 
 
 # =========================================================================== positions and distance

@@ -73,15 +73,17 @@ OBJECT_COLOR = "#c9a14a"
 
 
 def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(), shade=(), cursor=None,
-             dest=None, away=None, ghost=None, objects=(), window=None, zone=()) -> Text:
+             dest=None, away=None, ghost=None, objects=(), window=None, zone=(), rows=None) -> Text:
     """The map, 2 characters per cell: floor `· `, other features their glyph doubled (`##`), fighters their
     label (label_of()) in their side's color, the actor reversed, AI-played ones underlined, down and unconscious
     ones dimmed. Backgrounds: `shade` cells, the `cursor`, `dest` and `away`; an empty destination shows `[]`, an
     empty away cell `<>`, and `ghost` (the label of whoever is being placed) is drawn at the cursor. `objects`
     (the ground pool) are drawn as `∘` on their cells, under fighters. `window` (a Viewport): only its cells are
-    drawn (None: the whole map); `zone` cells (a deploy zone being placed) get a lighter background."""
+    drawn (None: the whole map); `zone` cells (a deploy zone being placed) get a lighter background. `rows` (the
+    glyph rows of a map being edited) are drawn instead of the file's (map_layout())."""
     colors = {} if colors is None else colors
-    rows, _ = map_layout(grid)
+    if rows is None:
+        rows, _ = map_layout(grid)
     names = [c["name"] for c in chars]
     at = {R.position(c): c for c in chars if R.on_grid(c)}
     lying = {tuple(o["at"]) for o in objects if o.get("at")}
@@ -122,10 +124,14 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
     return out
 
 
-def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=()) -> Text:
+def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), rows=None, names=None) -> Text:
     """Under the map: the features it has (glyph and name), objects on the ground and the sides' colors, wrapped
-    to `width`."""
-    rows, legend = map_layout(grid)
+    to `width`. `rows` and `names` ({glyph: name}, a map being edited) replace the file's (map_layout())."""
+    if rows is None or names is None:
+        file_rows, file_names = map_layout(grid)
+        rows = file_rows if rows is None else rows
+        names = file_names if names is None else names
+    legend = names
     seen = {g for row in rows for g in row}
     items = []
     for g, name in legend.items():
@@ -325,17 +331,19 @@ def _mix(col: str, other: str, share: float) -> str:
 
 
 def overview_text(grid: dict, chars, *, sides=None, colors=None, actor=None, window: Viewport | None = None,
-                  cursor=None, cols: int | None = None, rows: int | None = None) -> tuple[Text, int]:
+                  cursor=None, cols: int | None = None, rows: int | None = None,
+                  glyph_rows=None) -> tuple[Text, int]:
     """The whole map in half blocks: each character is two map rows (`▀`, its color the upper cell's, its background
     the lower one's), one cell per column; when that doesn't fit `cols` x `rows` characters, one character stands
     for a block of s x 2s cells (overview_scale()), colored by what matters most in it: the actor (white), a fighter
     (their side's color, dimmed when down), a feature (blocking grey, others amber), the floor. The window's border
-    cells are drawn lighter, the character holding `cursor` as a yellow ◆. Returns (text, s)."""
+    cells are drawn lighter, the character holding `cursor` as a yellow ◆. `glyph_rows`: the rows of a map being
+    edited instead of the file's. Returns (text, s)."""
     colors = {} if colors is None else colors
     w, h = grid["w"], grid["h"]
     s = overview_scale(grid, cols or w, rows or math.ceil(h / 2))
     paint: dict = {}  # cell -> (priority, color)
-    glyphs, _ = map_layout(grid)
+    glyphs = map_layout(grid)[0] if glyph_rows is None else glyph_rows
     for cell, feat in grid["cells"].items():
         if feat["blocks"]:
             paint[cell] = (1, OV_BLOCK)

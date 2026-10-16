@@ -639,6 +639,9 @@ class Map(Strict):
             for g in row:
                 if g != "." and g not in self.legend:
                     fail(f"rows: unknown glyph {g!r}", whole=True)
+        blocks = {g: bool(e.get("blocks", False)) for g, e in self.legend.items()}
+        if all(blocks.get(g, False) for row in self.rows for g in row):  # `.` is floor unless the legend says so
+            fail("the map has no cell to stand on", whole=True)
         return self
 
 

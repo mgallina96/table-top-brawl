@@ -1,0 +1,156 @@
+"""Maps outside the fight: balance.lint_map() / map_regions(), R.grid_of() and R.forget_map(), and mapview drawing a
+map from rows in memory (the editor's map form)."""
+
+from __future__ import annotations
+
+import copy
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+import balance as B
+import mapview as MV
+import resolve as R
+
+ROOT = Path(R.__file__).resolve().parent
+ARENA = ROOT / "maps" / "arena.json"
+WAREHOUSE = ROOT / "maps" / "warehouse.json"
+WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
+
+
+def arena() -> dict:
+    return json.loads(ARENA.read_text(encoding="utf-8"))
+
+
+def paint(data: dict, cell, glyph: str) -> dict:
+    x, y = cell
+    row = data["rows"][y]
+    data["rows"][y] = row[:x] + glyph + row[x + 1:]
+    return data
+
+
+def room(rows, legend=None, **kw) -> dict:
+    return {"name": "Room", "rows": rows, "legend": legend or {"#": WALL, "D": {"name": "door", "tags": ["exit"]}},
+            **kw}
+
+
+# --------------------------------------------------------------------------- lint
+
+
+@pytest.mark.parametrize("path", [ARENA, WAREHOUSE], ids=lambda p: p.stem)
+def test_shipped_maps_lint_without_errors(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    errors, warnings = B.lint_map(data, asked=R.common_actions())
+    assert errors == [], errors
+    assert not any("reached" in w or "exit" in w for w in warnings), warnings
+
+
+def test_schema_errors_come_through():
+    data = arena()
+    data["rows"][3] = data["rows"][3][:-1]
+    data["legend"]["#"]["tags"] = ["Bad"]
+    errors, _ = B.lint_map(data)
+    assert errors == ["legend '#': tags must be a list of snake_case words"]  # field errors come first
+    data["legend"]["#"]["tags"] = ["wall"]
+    assert B.lint_map(data)[0] == ["rows must all have the same length"]
+    assert B.lint_map(["not", "a", "map"])[0] == ["a map must be a JSON object"]
+
+
+def test_no_floor_is_an_error():
+    errors, _ = B.lint_map(room(["###", "###"]))
+    assert errors == ["the map has no cell to stand on"]
+    # a `.` that blocks is no floor either; a door you can stand on is
+    assert B.lint_map(room(["#.#"], {"#": WALL, ".": WALL}))[0] == ["the map has no cell to stand on"]
+    assert B.lint_map(room(["#D#"]))[0] == []
+
+
+def test_sealed_room_warns():
+    rows = ["#" * 10] + ["#" + "." * 8 + "#"] * 8 + ["####D#####"]
+    rows[5] = "#" * 10  # a wall across row 5, edge to edge
+    errors, warnings = B.lint_map(room(rows))
+    assert errors == []
+    # rows 1-4 (32 cells) are the larger part; rows 6-8 and the door (25) are cut off
+    assert "25 floor cells can't be reached from the rest (first at 1,6)" in warnings
+    regions = B.map_regions(R.grid_of(room(rows)))
+    assert [len(g) for g in regions] == [32, 25] and (4, 9) in regions[1] and regions[1][0] == (1, 6)
+
+
+def test_no_exit_warns():
+    data = paint(arena(), (4, 9), "#")
+    errors, warnings = B.lint_map(data)
+    assert errors == [] and "no exit: flee can't be used here" in warnings
+
+
+def test_unused_glyph_and_blocking_floor_warn():
+    data = arena()
+    data["legend"]["T"] = {"name": "a tree", "tags": ["tree"]}
+    data["legend"]["."] = {"name": "the floor", "tags": [], "blocks": True}
+    paint(data, (4, 9), "T")  # something to stand on
+    _, warnings = B.lint_map(data)
+    assert "legend 'D' (the door) is used by no cell" in warnings
+    assert "floor '.' blocks: most of the map is wall" in warnings
+    assert not any("'.'" in w and "used" in w for w in warnings)
+
+
+def test_tags_nobody_asks_for_warn():
+    data = arena()
+    data["legend"]["T"] = {"name": "a tree", "tags": ["tre"]}
+    data["tags"] = ["blinding", "foggy"]
+    paint(data, (3, 3), "T")
+    _, warnings = B.lint_map(data, asked=R.common_actions())
+    assert "no action asks for the feature tag tre (self_near / target_near)" in warnings
+    assert "no action asks for the scene tag foggy (env_tag)" in warnings
+    assert not any("wall" in w or "exit" in w or "blinding" in w for w in warnings)
+    assert not any("asks" in w for w in B.lint_map(data)[1])  # without `asked`: not checked
+    feats, scene = B.asked_tags([{"requires": {"self_near": ["tre"], "env_tag": "foggy"}}])
+    assert (feats, scene) == ({"tre"}, {"foggy"})
+    assert not any("asks" in w for w in B.lint_map(data, asked=[{"requires": {"self_near": ["tre", "wall", "exit"],
+                                                                              "env_tag": "foggy"}},
+                                                                {"requires": {"env_tag": "blinding"}}])[1])
+
+
+def test_duplicate_name_warns():
+    _, warnings = B.lint_map(arena(), others=["Warehouse", "Arena"])
+    assert "another map is also named 'Arena'" in warnings
+    assert not any("named" in w for w in B.lint_map(arena(), others=[{"name": "Warehouse"}])[1])
+
+
+# --------------------------------------------------------------------------- grid_of, forget_map
+
+
+@pytest.mark.parametrize("path", [ARENA, WAREHOUSE], ids=lambda p: p.stem)
+def test_grid_of_equals_load_map(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert R.grid_of(data, str(path)) == R.load_map(str(path))
+    assert R.grid_of(data)["path"] is None
+
+
+def test_forget_map_rereads_a_changed_file(tmp_path):
+    path = tmp_path / "arena.json"
+    shutil.copy(ARENA, path)
+    assert not R.blocking(R.load_map(str(path)), (4, 4))
+    assert not R.blocking(R.load_map(path), (4, 4))  # cached under both spellings
+    path.write_text(json.dumps(paint(arena(), (4, 4), "#")), encoding="utf-8")
+    assert not R.blocking(R.load_map(str(path)), (4, 4))  # still the cached one
+    R.forget_map(path)
+    assert R.blocking(R.load_map(str(path)), (4, 4)) and R.blocking(R.load_map(path), (4, 4))
+    assert R.load_map(path) is R.load_map(str(path))
+
+
+# --------------------------------------------------------------------------- drawing from memory
+
+
+def test_map_text_from_rows_in_memory():
+    data = arena()
+    grid = R.load_map(str(ARENA))
+    assert MV.map_text(R.grid_of(data), (), rows=data["rows"]).plain == MV.map_text(grid, ()).plain
+    edited = paint(copy.deepcopy(data), (4, 4), "#")
+    text = MV.map_text(R.grid_of(edited), (), rows=edited["rows"]).plain
+    assert text.splitlines()[4] == "##· · · ##· · · · ##"
+    names = {g: e["name"] for g, e in edited["legend"].items()}
+    legend = MV.legend_text(R.grid_of(edited), (), None, {}, 80, rows=edited["rows"], names=names).plain
+    assert "the wall" in legend and "the door" in legend
+    ov, _ = MV.overview_text(R.grid_of(edited), (), glyph_rows=edited["rows"])
+    assert ov.plain == MV.overview_text(grid, ())[0].plain  # 4,4 and the walls are both grey
