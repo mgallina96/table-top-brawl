@@ -11,6 +11,8 @@ import json
 import os
 import re
 import sys
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -1561,6 +1563,7 @@ async def settle(pilot, cond, tries=400):
         if cond():
             return
         await pilot.pause()
+        await asyncio.sleep(0.002)  # pause() can return at once: let worker threads run
     assert cond()
 
 
@@ -1797,20 +1800,24 @@ class TestAutoplay:
         monkeypatch.setattr(F, "DELAY", 60)  # the timer never fires during the test
 
         async def t(app, pilot):
-            assert app.actor["name"] == "A" and app.auto_timer is not None  # picked, waiting to play
+            await settle(pilot, lambda: app.auto_timer is not None)  # picked (by the worker), waiting to play
+            assert app.actor["name"] == "A"
             await pilot.press("p")
             assert app.auto_paused and app.auto_timer is None
             await pilot.pause()
             assert self.acts(app) == []
             await pilot.press("full_stop")  # one turn, still paused
+            await settle(pilot, lambda: len(self.acts(app)) == 1)
             await pilot.pause()
             assert len(self.acts(app)) == 1 and app.actor["name"] == "B" and app.auto_paused
             assert app.auto_timer is None and app.auto_streak == 0  # a step is the user's call: no streak
             await pilot.press("full_stop")
+            await settle(pilot, lambda: len(self.acts(app)) == 2)
             await pilot.pause()
             assert len(self.acts(app)) == 2 and app.actor["name"] == "A"
             await pilot.press("p")  # resume: A's turn is picked and scheduled again
-            assert not app.auto_paused and app.auto_timer is not None
+            await settle(pilot, lambda: app.auto_timer is not None)
+            assert not app.auto_paused
             assert "Auto-play resumed" in app.logged
 
         self.run(duo, t, auto={"A", "B"})
@@ -1821,7 +1828,8 @@ class TestAutoplay:
         async def t(app, pilot):
             assert app.actor["name"] == "A" and app.auto == set()
             await pilot.press("A")
-            assert app.auto == {"A"} and app.auto_timer is not None
+            await settle(pilot, lambda: app.auto_timer is not None)
+            assert app.auto == {"A"}
             await pilot.press("A")  # taken back before it played
             assert app.auto == set() and app.auto_timer is None and self.acts(app) == []
             assert "A is played by you again" in app.logged
@@ -1854,7 +1862,7 @@ class TestAutoplay:
             await settle(pilot, lambda: app.over or app.auto_paused, tries=5000)
             assert not all(F.standing(c) for c in app.chars), app.logged[-5:]  # someone down, dead or out cold
             assert app.over or any("nobody left to fight" in line for line in app.logged)
-            assert app.auto_streak < F.AUTO_CAP
+            assert app.auto_streak < F.AUTO_ROUNDS * len(app.order)
 
         R.set_range(duo[0], duo[1], "striking")  # apart, these two only taunt each other
         for c in duo:
@@ -1876,12 +1884,12 @@ class TestAutoplay:
         only_wait.write_text(json.dumps({"actions": [next(a for a in R.common_actions() if a["id"] == "wait")]}))
         monkeypatch.setattr(R, "COMMON_PATH", only_wait)
         monkeypatch.setattr(R, "_COMMON", None)
-        monkeypatch.setattr(F, "AUTO_CAP", 5)
+        monkeypatch.setattr(F, "AUTO_ROUNDS", 3)
 
         async def t(app, pilot):
             await settle(pilot, lambda: app.auto_paused)
-            assert len(self.acts(app)) == 5 and app.auto_streak == 5
-            assert any("5 AI turns in a row" in line for line in app.logged)
+            assert len(self.acts(app)) == 6 and app.auto_streak == 6  # 3 rounds of two fighters
+            assert any("3 rounds of AI turns in a row" in line for line in app.logged)
 
         self.run(duo, t, auto={"A", "B"})
 
@@ -1929,6 +1937,123 @@ class TestAutoplay:
             assert any(line.startswith("Sides:") and "B on their own (down) [AI]" in line for line in app.logged)
 
         self.run(duo, t, creature_dir=folder)
+
+
+    # ------------------------------------------------------------------ the AI's pick is computed off the screen's thread
+
+    @staticmethod
+    def slow(monkeypatch, seconds=2.0):
+        """A suggest() that takes a while, and the threads that ran it."""
+        real, seen = F.AI.suggest, []
+
+        def slowly(*a, **k):
+            seen.append(threading.current_thread())
+            time.sleep(seconds)
+            return real(*a, **k)
+
+        monkeypatch.setattr(F.AI, "suggest", slowly)
+        monkeypatch.setattr(F, "DELAY", 60)  # the pick stays pending: the turn is not played behind the test
+        return seen
+
+    def test_the_screen_stays_responsive_while_the_pick_computes(self, duo, monkeypatch):
+        seen = self.slow(monkeypatch, 4.0)
+
+        async def t(app, pilot):
+            assert app.thinking and app.actor["name"] == "A" and app.auto_best is None
+            await pilot.press("g")  # a key is handled meanwhile: the sides screen opens
+            await pilot.pause()
+            assert isinstance(app.screen, F.SidesScreen) and app.thinking
+            await pilot.press("escape")
+            await pilot.pause()
+            assert not isinstance(app.screen, F.SidesScreen)
+            assert app.query_one("#act", Button).disabled and app.query_one("#dry", Button).disabled
+            app.do_action(dry=False)  # Act is refused until the pick is in
+            assert self.acts(app) == [] and any("still thinking" in n for n, _ in app.notes)
+            await settle(pilot, lambda: not app.thinking, tries=5000)
+            assert seen and all(th is not threading.main_thread() for th in seen)  # not on the screen's thread
+            assert app.auto_best is not None and app.auto_timer is not None  # the result was applied
+            assert not app.query_one("#act", Button).disabled
+
+        self.run(duo, t, auto={"A"})
+
+    def test_a_result_that_lands_after_a_pause_is_dropped(self, duo, monkeypatch):
+        self.slow(monkeypatch)
+
+        async def t(app, pilot):
+            assert app.thinking
+            await pilot.press("p")  # paused while the pick is being computed
+            await settle(pilot, lambda: not app.thinking, tries=5000)
+            for _ in range(5):
+                await pilot.pause()
+            assert app.auto_paused and app.auto_best is None and app.auto_timer is None and self.acts(app) == []
+            assert not any(line.startswith("   AI (A):") for line in app.logged)
+
+        self.run(duo, t, auto={"A"})
+
+    def test_a_resume_while_thinking_keeps_the_pick(self, duo, monkeypatch):
+        self.slow(monkeypatch)
+
+        async def t(app, pilot):
+            await pilot.press("p")
+            await pilot.press("p")  # paused and resumed before the pick came in
+            await settle(pilot, lambda: app.auto_timer is not None, tries=5000)
+            assert not app.auto_paused and not app.thinking
+
+        self.run(duo, t, auto={"A"})
+
+    def test_a_failing_suggestion_pauses_instead_of_crashing(self, duo, monkeypatch):
+        def broken(*a, **k):
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(F.AI, "suggest", broken)
+
+        async def t(app, pilot):
+            await settle(pilot, lambda: app.auto_paused)
+            assert any("the AI failed for A: boom" in line for line in app.logged)
+            assert not app.thinking and not app.query_one("#act", Button).disabled
+
+        self.run(duo, t, auto={"A"})
+
+    def test_thirty_ai_fighters_are_not_paused_after_two_hundred_turns(self, duo):
+        async def t(app, pilot):
+            app.order = app.order * 15  # a turn order of 30
+            app.auto_streak = 200
+            assert app.auto_stop_reason() is None
+            app.auto_streak = F.AUTO_ROUNDS * 30
+            assert "30 rounds" in app.auto_stop_reason()
+
+        self.run(duo, t)
+
+    def test_the_loop_check_ignores_a_fight_beyond_the_horizon(self, make_char, tmp_path):
+        """With more than a few fighters within reach, the situation is the actor's neighbourhood: someone else's
+        blow far away doesn't make it a new one, and a change next to the actor does."""
+        rows = ["." * 50 for _ in range(50)]
+        big = tmp_path / "big.json"
+        big.write_text(json.dumps({"name": "big", "rows": rows, "legend": {}}))
+        near = [make_char(f"N{i}", side="red", file=f"n{i}.json", initiative=9) for i in range(8)]
+        far = [make_char(f"F{i}", side="blue", file=f"f{i}.json") for i in range(2)]
+        placed = [(c, 5 + i % 4, 5 + i // 4) for i, c in enumerate(near)] + [(c, 40 + i, 40) for i, c in enumerate(far)]
+        chars = on_map_in(big, *placed)
+        app = RecordingApp(chars, "", None, map_path=str(big))
+        app.rng = ScriptedRNG(*([1] * 10))
+
+        async def t(app, pilot):
+            actor = app.actor
+            base = app.fingerprint()
+            assert len(base) < len(chars)  # the neighbourhood, not everyone
+            far_one = next(c for c in chars if c["name"].startswith("F"))
+            R.st(far_one)["hp"] -= 3
+            assert app.fingerprint() == base  # a distant fight goes on
+            close = next(c for c in app.chars if c is not actor and R.cell_dist(R.position(c), R.position(actor)) <= 3)
+            R.st(close)["hp"] -= 3
+            assert app.fingerprint() != base
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await pilot.pause()
+                await t(app, pilot)
+
+        asyncio.run(go())
 
 
 # =========================================================================== auto-play delay
@@ -2006,23 +2131,26 @@ class TestAutoplayDelay:
 
     def test_timer_uses_the_delay(self, duo):
         async def t(app, pilot):
+            await settle(pilot, lambda: app.timers)
             assert app.timers == [3]
 
         self.run(duo, t, auto={"A"}, delay=3)
 
     def test_zero_uses_min_delay(self, duo):
         async def t(app, pilot):
+            await settle(pilot, lambda: app.timers)
             assert app.timers == [F.MIN_DELAY] and app.delay == 0
 
         self.run(duo, t, auto={"A"}, delay=0)
 
     def test_scheduled_turn_keeps_its_delay(self, duo):
         async def t(app, pilot):
+            await settle(pilot, lambda: app.timers)
             assert app.timers == [3]
             await pilot.press("plus")  # the pending timer is untouched
             assert app.delay == 1.5 and app.timers == [3] and app.auto_timer is not None
             await pilot.press("full_stop")  # A plays; B's turn is picked with the new delay
-            await pilot.pause()
+            await settle(pilot, lambda: app.timers[-1] == 1.5)
             assert app.timers[-1] == 1.5
 
         self.run(duo, t, auto={"A", "B"}, delay=3)
@@ -2187,6 +2315,17 @@ def on_map(*placements):
     done = []
     for c, x, y in placements:
         R.place(c, (x, y), done)
+        done.append(c)
+    for c in done:
+        R.save(c)
+    return [c for c, _, _ in placements]
+
+
+def on_map_in(path, *placements):
+    """on_map() on another map (a file): (char, x, y) triples, placed and saved."""
+    grid, done = R.load_map(path), []
+    for c, x, y in placements:
+        R.place(c, (x, y), done, grid)
         done.append(c)
     for c in done:
         R.save(c)

@@ -1,0 +1,356 @@
+"""The strength gates of optimize-grid-ai (run through `tests/bench_grid.py --quality`; slow, not collected by pytest).
+
+Both compare the FIGHT budget profile (the pruned AI) with the DUEL one (the whole scene, every playout), which is the
+reference:
+
+- decisions: mid-fight scenes of 6, 12 and 24 fighters (fixed-seed simulations on 20x20 and 50x50 maps) and, for each,
+  a few actors' turns: the pruned best move against the reference's (top-1 agreement) and the regret, the reference's
+  playout score of its own best move minus that of the pruned pick. Gate: top-1 >= 90% and mean regret <= 5% of the
+  mean absolute score of the reference's best moves; picks that are illegal or whose regret is above twice the actor's
+  HP are listed.
+- selfplay: whole fights between the two profiles on the same sheets (sides swapped), the pruned side's win share
+  (draws half) with its 95% interval; and the pruned AI on both sides against the reference on both sides for fight
+  length and who wins. Gate: lower bound of the share >= 45%.
+
+Everything runs in worker processes (one task per scene or fight, all seeded).
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import math
+import os
+import random
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import ai  # noqa: E402
+import bench_grid as G  # noqa: E402
+import resolve as R  # noqa: E402
+
+CREATURES = ("wolf", "cyclops")
+
+
+# --------------------------------------------------------------------------- scenes and fights
+
+
+def roster_sheet(i: int, name: str, side: str) -> dict:
+    """The i-th fighter of the cycle: the shipped sheets, then the creatures."""
+    cycle = len(G.SHEETS) + len(CREATURES)
+    k = i % cycle
+    if k < len(G.SHEETS):
+        return G.sheet(k, name, side)
+    c = R.creature_sheet(R.creature_template(CREATURES[k - len(G.SHEETS)]), name)
+    c["side"] = side
+    c["current_status"]["range"] = {}
+    return c
+
+
+def camps(n: int, grid: dict, seed: int, gap: int = 10, per_side: bool = False) -> list[dict]:
+    """n fighters (n // 2 a side, the same sheets on both: a mirror) in two camps `gap` cells apart, on free cells."""
+    rng = random.Random(seed)
+    half = n // 2
+    picks = [rng.randrange(1000) for _ in range(half)]
+    chars = []
+    for k in range(half):
+        chars.append(roster_sheet(picks[k], f"R{k}", "red"))
+        chars.append(roster_sheet(picks[k], f"B{k}", "blue"))
+    w, h = grid["w"], grid["h"]
+    mid_x, mid_y = w // 2, h // 2
+    for c in chars:
+        red = c["name"].startswith("R")
+        cx = mid_x - gap // 2 - 1 if red else mid_x + gap // 2 + 1
+        for spread in range(2, 20):
+            cell = (min(w - 2, max(1, cx + rng.randint(-spread // 2, spread // 2))),
+                    min(h - 2, max(1, mid_y + rng.randint(-spread, spread))))
+            if not R.blocking(grid, cell) and all(R.position(o) != cell for o in chars if R.position(o)):
+                R.st(c)["position"] = list(cell)
+                break
+        else:
+            raise RuntimeError("no room")
+    R.sync_ranges(chars)
+    return chars
+
+
+def side_budget(c: dict, budgets: dict) -> ai.Budget:
+    return budgets[c["side"]]
+
+
+def turn(actor: dict, chars: list, order: list, grid: dict, rng: random.Random, budgets: dict, env=frozenset(),
+         deep: bool = True) -> bool:
+    """One fighter's turn by the AI (the best suggestion, deep) or a skipped one; False when they fled."""
+    if not R.can_act(actor) or R.compel_stuck(actor, set(env), chars):
+        if not R.dead(actor):
+            R.upkeep(actor, rng)
+            R.cleanup(chars)
+        return True
+    ranked = ai.suggest(actor, chars, set(env), grid=grid, budget=side_budget(actor, budgets), deep=deep)
+    best = ranked[0]
+    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
+                   to=best.get("to"), away=best.get("away"), grid=grid, land=best.get("land"))
+    R.cleanup(chars)
+    if ev.get("fled"):
+        order.remove(actor)
+        chars.remove(actor)
+        return False
+    return True
+
+
+def finished(chars: list) -> str | None:
+    """The side left standing, "" for none, None while two sides can still act."""
+    sides = {c["side"] for c in chars if R.can_act(c)}
+    if len(sides) > 1:
+        return None
+    return next(iter(sides), "")
+
+
+def play(chars: list, grid: dict, seed: int, budgets: dict, max_rounds: int = 60, stop_round: int | None = None,
+         deep: bool = True):
+    """A fight to the end (or `max_rounds` rounds, or `stop_round`): returns (winner side or None, rounds, order)."""
+    rng = random.Random(seed)
+    saved = list(R.POOL)
+    R.POOL[:] = []
+    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    rounds = 0
+    try:
+        while rounds < max_rounds and (stop_round is None or rounds < stop_round):
+            for actor in list(order):
+                if actor not in order:
+                    continue
+                if (w := finished(chars)) is not None:
+                    return (w or None), rounds, order
+                turn(actor, chars, order, grid, rng, budgets, deep=deep)
+            rounds += 1
+        return None, rounds, order
+    finally:
+        R.POOL[:] = saved
+
+
+# --------------------------------------------------------------------------- decisions
+
+
+def key_of(r: dict) -> tuple:
+    return (r["action"]["id"], (r["target"] or {}).get("name"), tuple(r["to"]) if r.get("to") else None,
+            (r["object"] or {}).get("name"), (r["compel_target"] or {}).get("name"),
+            tuple(r["away"]) if r.get("away") else None)
+
+
+def later_of(r: dict) -> float:
+    return sum(x for label, x in r["parts"] if label.startswith(ai.LATER))
+
+
+def reference_score(r: dict, actor, chars, env, grid) -> float:
+    """The reference's playout score of move `r` on the whole scene (what suggest() would give it if it were played out)."""
+    runs = ai.lookahead(r, actor, chars, None, None, runs=ai.SIM_RUNS, env=env, cache={}, grid=grid)
+    return sum(runs) / len(runs) + later_of(r)
+
+
+def compare(chars: list, actor: dict, grid: dict, cfg: dict) -> dict:
+    env = set()
+    budget = ai.FIGHT._replace(k_enemies=cfg["ke"], k_allies=cfg["ka"])
+    ai.RACE_RUNS = cfg["race"]
+    ref = ai.suggest(actor, chars, env, grid=grid, budget=ai.DUEL)
+    saved = (ai.SIM_TOP, ai.SIM_RUNS, ai.POTENTIAL_CELLS, ai.WIDE)
+    ai.SIM_TOP, ai.SIM_RUNS, ai.POTENTIAL_CELLS, ai.WIDE = cfg["top"], cfg["runs"], cfg["pcells"], cfg["wide"]
+    try:
+        t0 = time.perf_counter()
+        got = ai.suggest(actor, chars, env, grid=grid, budget=budget)
+        spent = time.perf_counter() - t0
+    finally:
+        ai.SIM_TOP, ai.SIM_RUNS, ai.POTENTIAL_CELLS, ai.WIDE = saved
+    best, pick = ref[0], got[0]
+    same = key_of(best) == key_of(pick)
+    near = {key_of(r) for r in ref[:ai.SIM_TOP] if r.get("simulated") and (r is best or r.get("tied"))}
+    legal = R.why_not(pick["action"], actor, pick["target"], env, pick["object"], chars, pick["compel_target"],
+                      to=pick.get("to"), grid=grid) is None
+    regret = 0.0
+    if not same:
+        again = next((r for r in ref if key_of(r) == key_of(pick) and r.get("simulated")), None)
+        regret = best["score"] - (again["score"] if again else reference_score(pick, actor, chars, env, grid))
+    engaged = any(c is not actor and R.on_grid(c) and not ai.allied(actor, c, None)
+                  and R.cell_dist(R.position(c), R.position(actor)) <= ai.horizon(actor, budget) for c in chars)
+    return {"same": same, "equal": key_of(pick) in near or same, "regret": regret, "ref": best["score"],
+            "legal": legal, "ms": spent * 1000, "hp": R.st(actor)["hp"], "engaged": engaged, "n": len(chars), "cut": bool(pick.get("cut")),
+            "ref_pick": f"{best['action']['id']}->{(best['target'] or {}).get('name')}",
+            "pick": f"{pick['action']['id']}->{(pick['target'] or {}).get('name')}"}
+
+
+def scene_task(args: tuple) -> list[dict]:
+    """Simulate one fight of n fighters and compare the profiles on a few actors in a few of its rounds."""
+    n, size, seed, rounds, actors, cfg = args
+    ai.RACE_RUNS = cfg["race"]
+    grid = G.mkmap(size, f"q{size}_{os.getpid()}")
+    chars = camps(n, grid, seed, gap=max(6, size // 3))
+    rng = random.Random(seed)
+    out = []
+    done = 0
+    for r in rounds:
+        if r > done:  # the fight goes on from where it was (the same seed: the same order), quickly: no lookahead
+            play(chars, grid, seed + 1, {"red": ai.FIGHT, "blue": ai.FIGHT}, stop_round=r - done, deep=False)
+        done = r
+        able = [c for c in chars if R.can_act(c)]
+        if len({c["side"] for c in able}) < 2:
+            break
+        for actor in rng.sample(able, min(actors, len(able))):
+            res = compare(chars, actor, grid, cfg)
+            res.update(n=n, size=size, seed=seed, round=r)
+            out.append(res)
+    return out
+
+
+def decisions(cfg: dict, workers: int) -> dict:
+    tasks = []
+    for n, size, seeds in ((6, 20, 14), (6, 50, 6), (12, 20, 14), (12, 50, 6), (24, 20, 6)):
+        for s in range(seeds):
+            tasks.append((n, size, 100 * n + s, (1, 4, 8), 3, cfg))
+    rows = []
+    t0 = time.perf_counter()
+    with ProcessPoolExecutor(workers) as pool:
+        for part in pool.map(scene_task, tasks):
+            rows += part
+    print(f"{len(rows)} actor turns in {time.perf_counter() - t0:.0f} s")
+    return report_decisions(rows)
+
+
+def report_decisions(rows: list[dict]) -> dict:
+    def summary(sub: list[dict], label: str):
+        if not sub:
+            return None
+        top1 = sum(r["same"] for r in sub) / len(sub)
+        eq = sum(r["equal"] for r in sub) / len(sub)
+        scale = sum(abs(r["ref"]) for r in sub) / len(sub) or 1.0
+        reg = sum(r["regret"] for r in sub) / len(sub)
+        print(f"  {label:34} turns {len(sub):4d}  top-1 {top1:6.1%}  or tied with the best {eq:6.1%}  "
+              f"mean regret {reg:6.3f} = {reg / scale:6.1%} of {scale:5.2f}")
+        return top1, reg / scale
+
+    (G.OUT / "decisions.json").write_text(json.dumps(rows), encoding="utf-8")
+    print("decision agreement (pruned FIGHT against the DUEL reference)")
+    allr = summary(rows, "all turns")
+    eng = summary([r for r in rows if r["engaged"]], "enemy within the horizon")
+    summary([r for r in rows if r["engaged"] and r["n"] > ai.SMALL], "... and pruned (more than SMALL)")
+    for n in sorted({r["n"] for r in rows}):
+        summary([r for r in rows if r["n"] == n], f"{n} fighters")
+        sub = sorted(r["ms"] for r in rows if r["n"] == n)
+        print(f"      time per turn: median {sub[len(sub) // 2]:.0f} ms, 90th {sub[int(len(sub) * 0.9)]:.0f} ms, "
+              f"max {sub[-1]:.0f} ms")
+    same_action = sum(r["pick"].split("->")[0] == r["ref_pick"].split("->")[0] for r in rows) / len(rows)
+    close = sum(r["regret"] <= 0.25 for r in rows) / len(rows)
+    print(f"  same action (any target) {same_action:.1%}; regret within 0.25 of the reference's best {close:.1%}")
+    bad = [r for r in rows if not r["legal"] or r["regret"] > 2 * max(1, r["hp"])]
+    for r in bad:
+        print("  LIST:", {k: r[k] for k in ("n", "size", "seed", "round", "legal", "hp", "regret", "pick", "ref_pick")})
+    cut = sum(r["cut"] for r in rows)
+    print(f"  budget cut on {cut} turns; {len(bad)} listed")
+    return {"all": allr, "engaged": eng, "bad": len(bad)}
+
+
+# --------------------------------------------------------------------------- self-play
+
+
+def fight_task(args: tuple) -> dict:
+    """One whole fight: `red` and `blue` are budget names ("fight" or "duel")."""
+    per_side, size, seed, red, blue, cfg = args
+    ai.RACE_RUNS = cfg["race"]
+    fight_b = ai.FIGHT._replace(k_enemies=cfg["ke"], k_allies=cfg["ka"])
+    budgets = {"red": fight_b if red == "fight" else ai.DUEL, "blue": fight_b if blue == "fight" else ai.DUEL}
+    grid = G.mkmap(size, f"q{size}_{os.getpid()}")
+    chars = camps(2 * per_side, grid, seed, gap=max(6, size // 3))
+    winner, rounds, _ = play(chars, grid, seed + 7, budgets, max_rounds=cfg["rounds"])
+    if winner is None:  # nobody finished in time: the side with the most hit points left is ahead
+        hp = {s: sum(max(0, R.st(c)["hp"]) for c in chars if c["side"] == s) for s in ("red", "blue")}
+        if hp["red"] != hp["blue"]:
+            winner = max(hp, key=hp.get)
+    left = {s: sum(R.can_act(c) for c in chars if c["side"] == s) for s in ("red", "blue")}
+    return {"seed": seed, "red": red, "blue": blue, "winner": winner, "rounds": rounds, "left": left,
+            "finished": rounds < cfg["rounds"]}
+
+
+def interval(wins: float, n: int) -> tuple[float, float]:
+    p = wins / n
+    se = math.sqrt(max(p * (1 - p), 0.25 / n) / n)
+    return p - 1.96 * se, p + 1.96 * se
+
+
+def selfplay(cfg: dict, workers: int, fights: int, per_side: int, size: int, start: int = 0) -> dict:
+    """Pairs of fights on the same scene: FIGHT as red against DUEL as blue, then the other way round. The rows
+    are kept in a file per `start` (a batch), and the report covers every batch of this shape found."""
+    tasks = []
+    for s in range(start, start + fights // 2):
+        seed = 5000 + s
+        tasks.append((per_side, size, seed, "fight", "duel", cfg))
+        tasks.append((per_side, size, seed, "duel", "fight", cfg))
+    t0 = time.perf_counter()
+    with ProcessPoolExecutor(workers) as pool:
+        rows = list(pool.map(fight_task, tasks))
+    print(f"{len(rows)} fights in {time.perf_counter() - t0:.0f} s")
+    (G.OUT / f"selfplay_{per_side}x{size}_{start}.json").write_text(json.dumps(rows), encoding="utf-8")
+    rows = [r for p in sorted(G.OUT.glob(f"selfplay_{per_side}x{size}_*.json")) for r in json.loads(p.read_text())]
+    score = []
+    for r in rows:
+        mine = "red" if r["red"] == "fight" else "blue"
+        score.append(1.0 if r["winner"] == mine else 0.5 if r["winner"] is None else 0.0)
+    share = sum(score) / len(score)
+    lo, hi = interval(sum(score), len(score))
+    pairs = [(score[i] + score[i + 1]) / 2 for i in range(0, len(score), 2)]  # same scene, both ways round
+    pm = sum(pairs) / len(pairs)
+    pse = math.sqrt(sum((x - pm) ** 2 for x in pairs) / max(1, len(pairs) - 1) / len(pairs))
+    print(f"selfplay {per_side} a side on {size}x{size}: FIGHT win share {share:.1%} (95% {lo:.1%} .. {hi:.1%}); "
+          f"paired by scene {pm - 1.96 * pse:.1%} .. {pm + 1.96 * pse:.1%}; "
+          f"draws {sum(r['winner'] is None for r in rows)}; mean rounds {sum(r['rounds'] for r in rows) / len(rows):.1f}")
+    return {"share": share, "lo": lo, "hi": hi, "pairs_lo": pm - 1.96 * pse, "rows": rows}
+
+
+def whole_fights(cfg: dict, workers: int, fights: int, per_side: int, size: int) -> None:
+    """FIGHT on both sides against DUEL on both sides: how long fights last and who wins."""
+    out = {}
+    for name in ("fight", "duel"):
+        tasks = [(per_side, size, 7000 + s, name, name, cfg) for s in range(fights)]
+        with ProcessPoolExecutor(workers) as pool:
+            rows = list(pool.map(fight_task, tasks))
+        out[name] = rows
+        reds = sum(r["winner"] == "red" for r in rows)
+        draws = sum(r["winner"] is None for r in rows)
+        print(f"  both sides {name:5}: rounds {sum(r['rounds'] for r in rows) / len(rows):5.1f}, red wins {reds}, "
+              f"blue wins {len(rows) - reds - draws}, draws {draws}, survivors "
+              f"{sum(sum(r['left'].values()) for r in rows) / len(rows):.1f}")
+
+
+def run(argv: list[str] | None = None) -> int:
+    import argparse
+    p = argparse.ArgumentParser()
+    p.add_argument("--what", default="all", choices=["decisions", "selfplay", "whole", "all"])
+    p.add_argument("--workers", type=int, default=10)
+    p.add_argument("--fights", type=int, default=200)
+    p.add_argument("--per-side", type=int, default=12)
+    p.add_argument("--size", type=int, default=20)
+    p.add_argument("--ke", type=int, default=ai.K_ENEMIES)
+    p.add_argument("--ka", type=int, default=ai.K_ALLIES)
+    p.add_argument("--race", type=int, default=ai.RACE_RUNS)
+    p.add_argument("--rounds", type=int, default=60)
+    p.add_argument("--start", type=int, default=0, help="first scene seed of this batch of self-play")
+    p.add_argument("--top", type=int, default=ai.SIM_TOP)
+    p.add_argument("--runs", type=int, default=ai.SIM_RUNS)
+    p.add_argument("--pcells", type=int, default=ai.POTENTIAL_CELLS)
+    p.add_argument("--wide", type=int, default=1)
+    args, _ = p.parse_known_args(argv if argv is not None else sys.argv[1:])
+    cfg = {"ke": args.ke, "ka": args.ka, "race": args.race, "rounds": args.rounds, "top": args.top,
+           "runs": args.runs, "pcells": args.pcells, "wide": args.wide}
+    print("config", cfg)
+    if args.what in ("decisions", "all"):
+        decisions(cfg, args.workers)
+    if args.what in ("selfplay", "all"):
+        selfplay(cfg, args.workers, args.fights, args.per_side, args.size, args.start)
+    if args.what in ("whole", "all"):
+        whole_fights(cfg, args.workers, max(10, args.fights // 5), args.per_side, args.size)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(run())

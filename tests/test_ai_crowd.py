@@ -1,0 +1,287 @@
+"""The fight AI at scale: a crowd on a big map, the FIGHT budget profile, every pick legal as given."""
+
+from __future__ import annotations
+
+import json
+import random
+from collections import Counter
+
+import pytest
+
+import ai as AI
+import resolve as R
+from test_simulation import SHEETS, check_invariants, fresh
+
+ENV: set = set()
+
+
+def big_map(tmp_path, size=50, name="big"):
+    rows = ["." * size for _ in range(size)]
+    for y in (size // 3, 2 * size // 3):  # two ragged walls with gaps, so there is something to walk round
+        rows[y] = "#" * (size // 2 - 3) + "." * 6 + "#" * (size - size // 2 - 3)
+    p = tmp_path / f"{name}.json"
+    p.write_text(json.dumps({"name": name, "rows": rows, "legend": {"#": {"name": "wall", "tags": ["wall"],
+                                                                       "blocks": True}}}))
+    return R.load_map(str(p))
+
+
+def crowd(n_people: int, n_wolves: int, grid: dict, rng: random.Random, tmp_path) -> list[dict]:
+    """People (red) in the north-west, wolves (blue) in the south-east, far apart."""
+    people = []
+    for i in range(n_people):
+        c = fresh(rng.choice(SHEETS))
+        c["name"], c["side"] = f"P{i}", "red"
+        people.append(c)
+    wolves = R.spawn_creature("wolf", tmp_path / "den", [c["name"] for c in people], count=n_wolves) if n_wolves else []
+    for w in wolves:
+        w["side"] = "blue"
+        R.st(w)["range"] = {}
+    chars = people + wolves
+    taken: set = set()
+    for c in chars:
+        red = c["side"] == "red"
+        while True:
+            lo, hi = (2, grid["w"] * 3 // 10) if red else (grid["w"] * 68 // 100, grid["w"] - 3)
+            cell = (rng.randint(lo, hi), rng.randint(lo, hi))
+            if cell not in taken and not R.blocking(grid, cell):
+                taken.add(cell)
+                R.st(c)["position"] = list(cell)
+                break
+    R.sync_ranges(chars)
+    return chars
+
+
+def ai_turn(actor, chars, order, grid, rng, deep):
+    ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT, deep=deep)
+    assert ranked, f"{actor['name']} has no legal move"
+    best = ranked[0]
+    why = R.why_not(best["action"], actor, best["target"], ENV, best["object"], chars, best["compel_target"],
+                    to=best.get("to"), grid=grid)
+    assert why is None, (actor["name"], best["action"]["id"], best.get("to"), why)  # legal as given
+    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
+                   to=best.get("to"), away=best.get("away"), grid=grid, land=best.get("land"))
+    R.cleanup(chars)
+    if ev.get("fled"):
+        order.remove(actor)
+        chars.remove(actor)
+    return best, ev
+
+
+def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
+    """The AI plays every fighter for n_rounds; returns (turns as (name, move) records)."""
+    rng = random.Random(seed)
+    R.POOL.clear()
+    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    log = []
+    for _ in range(n_rounds):
+        for actor in list(order):
+            if actor not in order:
+                continue
+            if len({c["side"] for c in chars if R.can_act(c)}) < 2:
+                return log
+            if not R.can_act(actor) or R.compel_stuck(actor, ENV, chars):
+                if not R.dead(actor):
+                    ev = R.upkeep(actor, rng)
+                    R.cleanup(chars)
+                    if check:
+                        check_invariants(chars, ev, grid)
+                continue
+            before = R.position(actor)
+            near = any(R.cell_dist(R.position(o), before) <= R.speed(actor) + 1 for o in chars
+                       if o is not actor and R.on_grid(o) and not AI.allied(actor, o))
+            best, ev = ai_turn(actor, chars, order, grid, rng, deep)
+            log.append((actor["name"], best["action"]["id"], bool(best.get("to")), near, bool(ev.get("moved"))))
+            if check:
+                check_invariants(chars, ev, grid)
+    return log
+
+
+def test_a_big_brawl_keeps_the_invariants_and_every_pick_is_legal(tmp_path):
+    """40 fighters on 50x50 with the FIGHT profile: the usual invariants after every turn (positions included) and every
+    move the AI picks is legal exactly as given (destination and all)."""
+    rng = random.Random(11)
+    grid = big_map(tmp_path)
+    chars = crowd(20, 20, grid, rng, tmp_path)
+    assert len(chars) == 40
+    log = rounds(chars, grid, 5, 4)
+    assert len(log) > 100
+
+
+def test_twenty_wolves_against_six_people_do_not_stall(tmp_path):
+    """Every AI turn moves or acts on someone: nobody waits or stands about while there is an enemy to walk
+    to or fight, and the two packs meet and hurt each other."""
+    rng = random.Random(3)
+    grid = big_map(tmp_path)
+    chars = crowd(6, 20, grid, rng, tmp_path)
+    hp = {c["name"]: R.st(c)["hp"] for c in chars}
+    log = rounds(chars, grid, 9, 14, check=False)
+    idle = [t for t in log if t[1] in ("wait", "catch_breath", "guard", "brace") and not t[2] and not t[3]]
+    assert len(idle) <= 0.1 * len(log), Counter(t[1] for t in idle)  # a turn with nobody near is a march
+    assert any(R.st(c)["hp"] < hp[c["name"]] for c in chars)  # blows landed
+    assert any(t[4] for t in log if not t[3])  # fighters with nobody near moved
+
+
+@pytest.mark.parametrize("deep", [False, True])
+def test_the_fight_profile_gives_the_same_picks_as_the_duel_one_in_a_small_scene(tmp_path, deep):
+    """Within the horizon, with no more than SMALL fighters there, the budget changes nothing."""
+    rng = random.Random(4)
+    grid = big_map(tmp_path)
+    chars = crowd(3, 3, grid, rng, tmp_path)
+    for c, cell in zip(chars, [(10, 10), (11, 10), (12, 11), (14, 10), (15, 11), (13, 12)], strict=True):
+        R.st(c)["position"] = list(cell)
+    R.sync_ranges(chars)
+    for actor in chars:
+        a = AI.suggest(actor, chars, ENV, grid=grid, deep=deep, budget=AI.DUEL)
+        b = AI.suggest(actor, chars, ENV, grid=grid, deep=deep, budget=AI.FIGHT)
+        assert [(r["action"]["id"], r["target"] and r["target"]["name"], r["to"], round(r["score"], 9)) for r in a] == [
+            (r["action"]["id"], r["target"] and r["target"]["name"], r["to"], round(r["score"], 9)) for r in b]
+
+
+def melee(tmp_path, n=24, seed=2, size=20):
+    """n fighters in two camps on a small open map (all of them within each other's horizon)."""
+    rng = random.Random(seed)
+    p = tmp_path / f"open{size}.json"
+    p.write_text(json.dumps({"name": "open", "rows": ["." * size for _ in range(size)], "legend": {}}))
+    grid = R.load_map(str(p))
+    chars = crowd(n // 2, n // 2, grid, rng, tmp_path)
+    cells = [(x, y) for x in range(5, 15) for y in range(3, 17)]
+    rng.shuffle(cells)
+    for c, cell in zip(chars, cells, strict=False):
+        R.st(c)["position"] = list(cell)
+    R.sync_ranges(chars)
+    return grid, chars
+
+
+class TestNeighbourhood:
+    def test_a_crowd_is_cut_to_the_nearest_and_the_ones_that_matter(self, tmp_path):
+        grid, chars = melee(tmp_path)
+        actor = chars[0]
+        members, local, pruned, beyond, wide = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
+        assert pruned and actor in members and len(members) < len(chars) // 2
+        assert set(map(id, members)) <= set(map(id, local))
+        ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT, deep=False)
+        aimed = {r["target"]["name"] for r in ranked if r["target"] is not None}
+        assert aimed and aimed <= {c["name"] for c in members}  # only the neighbourhood is a target
+        everyone = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.DUEL, deep=False)
+        assert len({r["target"]["name"] for r in everyone if r["target"] is not None}) > len(aimed)
+
+    def test_the_nearest_enemies_are_in_and_so_is_everyone_a_dash_and_a_step_away(self, tmp_path):
+        grid, chars = melee(tmp_path)
+        actor = chars[0]
+        members, local, _, _, _ = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
+        foes = sorted((c for c in chars if not AI.allied(actor, c)),
+                      key=lambda c: (R.steps_to(grid, R.position(actor), R.position(c)), c["name"]))
+        assert all(c in members for c in foes[: AI.K_ENEMIES - 1])
+        core = 2 * R.speed(actor) + 1
+        assert all(c in local for c in chars if R.cell_dist(R.position(c), R.position(actor)) <= core)
+
+    def test_the_holder_of_an_ally_is_a_target_however_far_down_the_list(self, make_char, tmp_path):
+        p = tmp_path / "open20.json"
+        p.write_text(json.dumps({"name": "open", "rows": ["." * 20 for _ in range(20)], "legend": {}}))
+        grid = R.load_map(str(p))
+        actor = make_char("Me", side="red", file="me.json")
+        foes = [make_char(f"E{i}", side="blue", file=f"e{i}.json") for i in range(8)]
+        ally = make_char("Friend", side="red", file="friend.json")
+        chars = [actor, *foes, ally]
+        cells = [(2, 2)] + [(3 + i, 2) for i in range(8)] + [(17, 17)]  # the foes in a row, 1 .. 8 cells away
+        for c, cell in zip(chars, cells, strict=True):
+            R.place(c, cell, chars, grid)
+        holder = foes[5]  # the sixth nearest
+        R.place(ally, (R.position(holder)[0], R.position(holder)[1] + 1), chars, grid)
+        R.relate(ally, holder, "clinch")
+        R.st(ally)["pinned_by"] = holder["name"]
+        R.st(ally)["conditions"].update(pinned=None, prone=None)
+        members, _, pruned, _, _ = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
+        assert pruned and holder in members and ally in members
+        assert foes[7] not in members  # while the eighth is not
+        ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT, deep=False)
+        assert any(r["target"] is holder for r in ranked)
+
+    def test_a_far_fighter_marches_without_a_lookahead(self, make_char, tmp_path):
+        p = tmp_path / "wide.json"
+        p.write_text(json.dumps({"name": "wide", "rows": ["." * 50 for _ in range(50)], "legend": {}}))
+        grid = R.load_map(str(p))
+        a, b = make_char("A", side="red"), make_char("B", side="blue")
+        R.place(a, (2, 25), [b], grid)
+        R.place(b, (47, 25), [a], grid)
+        ranked = AI.suggest(a, [a, b], ENV, grid=grid, budget=AI.FIGHT)
+        best = ranked[0]
+        assert best["action"]["id"] == "wait" and best["to"] is not None and R.cell_dist(best["to"], (47, 25)) < 45
+        assert not any(r.get("simulated") for r in ranked)  # nothing was played out
+        assert all(r["target"] is None for r in ranked)  # and nobody was a target
+
+
+class TestTheLookahead:
+    def test_a_clearly_worse_move_stops_early_and_the_best_keeps_all_its_runs(self, tmp_path, monkeypatch):
+        grid, chars = melee(tmp_path, n=20)
+        actor = chars[0]
+        calls = []
+        real = AI.lookahead
+
+        def recording(r, *a, **k):
+            out = real(r, *a, **k)
+            calls.append((r["_i"], len(out)))
+            return out
+
+        monkeypatch.setattr(AI, "lookahead", recording)
+        ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT)
+        runs = {}
+        for i, n in calls:
+            runs[i] = runs.get(i, 0) + n
+        assert AI.SIM_RUNS in runs.values() and AI.RACE_RUNS in runs.values(), runs  # the leader ran 100, a worse one 20
+        assert runs[ranked[0]["_i"]] == AI.SIM_RUNS or any(r.get("tied") for r in ranked)
+
+    def test_below_the_threshold_every_run_is_played(self, tmp_path, monkeypatch):
+        grid, chars = melee(tmp_path, n=6, size=10)
+        calls = []
+        real = AI.lookahead
+        monkeypatch.setattr(AI, "lookahead", lambda r, *a, **k: calls.append(k.get("first", 0)) or real(r, *a, **k))
+        AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
+        assert 20 not in calls  # no second stage: all the runs came in one go
+
+    def test_the_same_scene_gives_the_same_suggestion_twice(self, tmp_path):
+        grid, chars = melee(tmp_path, n=16)
+        a = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
+        b = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
+        assert [(r["action"]["id"], r["to"], r["score"]) for r in a] == [(r["action"]["id"], r["to"], r["score"]) for r in b]
+
+    def test_a_suggestion_over_the_work_limit_says_so_and_is_repeatable(self, tmp_path):
+        grid, chars = melee(tmp_path, n=24)
+        tight = AI.FIGHT._replace(max_units=1)
+        a = AI.suggest(chars[0], chars, ENV, grid=grid, budget=tight)
+        b = AI.suggest(chars[0], chars, ENV, grid=grid, budget=tight)
+        assert all(r.get("cut") for r in a) and "budget cut" in AI.explain(a[0])
+        assert [(r["action"]["id"], r["to"], r["score"]) for r in a] == [(r["action"]["id"], r["to"], r["score"]) for r in b]
+        free = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
+        assert not any(r.get("cut") for r in free) and "budget cut" not in AI.explain(free[0])
+
+    def test_a_cut_looks_at_fewer_fighters_before_it_plays_fewer_runs(self, tmp_path, monkeypatch):
+        grid, chars = melee(tmp_path, n=24)
+        sizes = []
+        real_n = AI.neighbourhood
+
+        def hood(*a, **k):
+            out = real_n(*a, **k)
+            sizes.append(len(out[0]))
+            return out
+
+        monkeypatch.setattr(AI, "neighbourhood", hood)
+        AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(max_units=1))
+        assert sizes[0] > sizes[-1] and len(sizes) == 3  # the limits were tightened, twice
+
+
+def test_a_compelled_fighter_can_always_go_after_who_they_are_compelled_to(tmp_path):
+    """The one they are forced to go after is a target however far down the list, so there is always a legal move."""
+    grid, chars = melee(tmp_path, n=24)
+    actor = chars[0]
+    foes = sorted((c for c in chars if not AI.allied(actor, c)),
+                  key=lambda c: (R.steps_to(grid, R.position(actor), R.position(c)), c["name"]))
+    far = foes[-1]
+    R.st(actor)["conditions"]["compelled"] = 3
+    R.st(actor)["compelled"] = {"by": far["name"], "action": "goad", "name": "goad", "category": [],
+                                "actions": ["close_in"], "target": far["name"], "fallback": "free",
+                                "resist": {"stat": "NRV", "dc": 8}, "broken_by_damage": None}
+    members, *_ = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
+    assert far in members
+    ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT, deep=False)
+    assert ranked and ranked[0]["target"] is far
