@@ -11,9 +11,12 @@ roster) get their own sheets in logs/<date>_<time>/. That folder also keeps the 
 who is in it, sides, lethality, scene tags, AI-played fighters), so `--resume logs/<date>_<time>` goes on with the
 same fight. Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps;
 --delay SECONDS sets the pause before an AI turn is played (+ faster, - slower).
-The map pane (m) shows the room: with it focused, arrows/hjkl move the cursor over the cells the actor can reach,
-Enter (or a click) sets where they move before acting, Esc stays; w picks where a slipping-away action ends.
-Unplaced fighters (and joiners) are put on the map on a placement screen (--place NAME=X,Y, --auto-place).
+The map pane (m) shows the room through a window: with it focused, arrows/hjkl move the cursor over the cells the
+actor can reach (the window follows), Enter (or a click) sets where they move before acting, Esc stays; w picks where
+a slipping-away action ends. H J K L / shift+arrows, PgUp/PgDn and the wheel pan, c recentres on the actor, [ and ]
+jump between fighters, z shows the whole map (overview); M gives the map the whole screen. v orders a big fight's
+status table. Unplaced fighters (and joiners) are put on the map on a placement screen (--place NAME=X,Y,
+--auto-place; --zone SIDE=X1,Y1,X2,Y2 or z there gives a side a deploy zone).
 """
 
 from __future__ import annotations
@@ -318,13 +321,17 @@ def obj_details(o: dict) -> str:
 
 class PlacementScreen(ModalScreen):
     """Put fighters on the map one by one: the cursor moves over the free cells, Enter (or a click) places the
-    current one, `a` auto-places the rest, `u` undoes the last one, Esc auto-places the rest. `entry`: joiners,
-    the cursor starts by an exit. Dismissed with the names placed by hand."""
+    current one, `a` auto-places the rest, `u` undoes the last one, Esc auto-places the rest. `z` starts a deploy
+    zone: Enter on one corner and on the opposite one places every unplaced fighter of the current one's side in
+    that rectangle (the app keeps it as the side's zone), `u` undoes the group, Esc cancels the zone. The map is a
+    window like the fight screen's. `entry`: joiners, the cursor starts by an exit (or in their side's zone).
+    Dismissed with the names placed by hand."""
 
     BINDINGS = [
         Binding("a", "auto", "Auto-place the rest"),
         Binding("u", "undo", "Undo"),
-        Binding("escape", "auto", "Auto-place the rest", show=False),
+        Binding("z", "zone", "Zone for the side"),
+        Binding("escape", "escape", "Auto-place the rest", show=False),
     ]
     CSS = """
     PlacementScreen { align: center middle; }
@@ -339,7 +346,10 @@ class PlacementScreen(ModalScreen):
         super().__init__()
         self.names = list(names)
         self.entry = entry
-        self.done: list[tuple[str, dict]] = []  # (name, everyone's status before they were placed), for undo
+        # (names placed, everyone's status before, the zones before), for undo: one name, or a zone's group
+        self.done: list[tuple[list, dict, dict]] = []
+        self.zone_mode = False  # z: the cursor marks a zone's corners
+        self.corner: tuple | None = None  # the zone's first corner, once marked
 
     def compose(self) -> ComposeResult:
         with Vertical(id="placebox"):
@@ -347,17 +357,35 @@ class PlacementScreen(ModalScreen):
             yield MapView(id="placemap")
             yield Static(id="placemsg")
 
+    def placed(self) -> set:
+        return {n for d in self.done for n in d[0]}
+
     @property
     def current(self) -> dict | None:
-        left = [n for n in self.names if n not in {d[0] for d in self.done}]
+        left = [n for n in self.names if n not in self.placed()]
         return self.app.by_name(left[0]) if left else None
 
     def on_mount(self) -> None:
         view = self.query_one("#placemap", MapView)
         view.grid = self.app.grid
-        view.redraw, view.pick, view.clear = self.redraw, self.place, self.action_auto
+        view.window = Viewport.whole(self.app.grid)
+        self.fit_window()
+        view.redraw, view.pick, view.clear, view.on_z = self.redraw, self.place, self.action_escape, self.action_zone
+        view.fighter_cells = self.app.fighter_cells
         self.start()
         view.focus()
+
+    def fit_window(self) -> None:
+        """The window for the screen: the box takes up to 90% of the width, the header, messages and legend come
+        out of the height."""
+        view = self.query_one("#placemap", MapView)
+        w, h = self.app.size.width, self.app.size.height
+        if w and h:
+            view.window.fit(self.app.grid, max(MIN_CELLS, (w * 9 // 10 - 8) // 2), max(MIN_CELLS, h - 14))
+
+    def on_resize(self, ev) -> None:
+        self.fit_window()
+        self.redraw()
 
     def free(self, c: dict) -> set:
         return {x for x in self.app.grid["cells"] if not R.place_problem(c, x, self.app.chars, self.app.grid)}
@@ -366,12 +394,26 @@ class PlacementScreen(ModalScreen):
         """Set up the map for the next fighter to place; everyone placed: done."""
         c = self.current
         if c is None:
-            return self.dismiss([d[0] for d in self.done])
+            return self.dismiss(sorted(self.placed(), key=self.names.index))
         view = self.query_one("#placemap", MapView)
+        self.zone_mode, self.corner = False, None
         view.shade = self.free(c)
         view.cursor = view.home = (self.app.entry_cell(c, view.shade) if self.entry
                                    else self.app.suggest_cell(c))
+        view.reveal(view.cursor)
         self.redraw()
+
+    def zone_shown(self, c: dict) -> set:
+        """The cells drawn as a zone: the rectangle being marked, else the current fighter's side's zone."""
+        view = self.query_one("#placemap", MapView)
+        if self.zone_mode and self.corner is not None and view.cursor is not None:
+            rect = zone_rect(self.corner, view.cursor)
+        else:
+            side = AI.side_of(c, self.app.sides)
+            rect = self.app.zones.get(side) if side is not None else None
+        if rect is None:
+            return set()
+        return {(x, y) for y in range(rect[1], rect[3] + 1) for x in range(rect[0], rect[2] + 1)}
 
     def redraw(self) -> None:
         # not `is_mounted`: Textual sets it only after on_mount, whose start() is the first draw
@@ -383,50 +425,120 @@ class PlacementScreen(ModalScreen):
         if c is None:
             return
         n = len(self.names)
-        i = len(self.done) + 1
-        self.query_one("#placehead", Static).update(Text(
-            f"Place {c['name']} ({app.side_label(c)}){f', {i} of {n}' if n > 1 else ''}: arrows/hjkl move, "
-            "Enter or a click places, a auto-places the rest, u undoes the last one, Esc = auto-place the rest"))
+        i = len(self.placed()) + 1
+        if self.zone_mode:
+            head = (f"Zone for {app.side_label(c)}: Enter on {'the opposite corner' if self.corner else 'one corner'}"
+                    f"{f' (from {R.fmt_cell(self.corner)})' if self.corner else ''}, Esc cancels")
+        else:
+            head = (f"Place {c['name']} ({app.side_label(c)}){f', {i} of {n}' if n > 1 else ''}: arrows/hjkl move, "
+                    "Enter or a click places, z zone for the side, a auto-places the rest, u undoes the last one, "
+                    "Esc = auto-place the rest")
+        self.query_one("#placehead", Static).update(Text(head))
+        win = view.window  # (z is the zone here, not the overview)
         text = map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors, auto=app.auto,
-                        shade=view.shade, cursor=view.cursor, ghost=label_of(c["name"], [x["name"] for x in app.chars]),
-                        objects=R.POOL)
+                        shade=view.shade, cursor=view.cursor,
+                        ghost=None if self.zone_mode else label_of(c["name"], [x["name"] for x in app.chars]),
+                        objects=R.POOL, window=win, zone=self.zone_shown(c))
         text.append("\n")
-        text.append_text(legend_text(app.grid, app.chars, app.sides, app.side_colors, max(2 * app.grid["w"], 24),
+        text.append_text(legend_text(app.grid, app.chars, app.sides, app.side_colors, max(2 * win.cols, 24),
                                      R.POOL))
+        if counts := offscreen(win, app.chars, app.sides):
+            text.append("\n")
+            text.append_text(offscreen_text(counts, app.side_colors))
         view.update(text)
         view.border_title = app.grid["name"] + (f"  {R.fmt_cell(view.cursor)}" if view.cursor else "")
+
+    def say(self, text: str = "", style: str = "red") -> None:
+        self.query_one("#placemsg", Static).update(Text(text, style=style) if text else "")
 
     def place(self, cell) -> None:
         c = self.current
         if c is None:
             return
+        if self.zone_mode:
+            return self.mark_corner(tuple(cell))
         snap = {x["name"]: copy.deepcopy(x["current_status"]) for x in self.app.chars}
         try:
             R.place(c, cell, self.app.chars, self.app.grid)
         except ValueError as e:
-            self.query_one("#placemsg", Static).update(Text(str(e), style="red"))
-            return
-        self.done.append((c["name"], snap))
+            return self.say(str(e))
+        self.done.append(([c["name"]], snap, dict(self.app.zones)))
         self.app.log_line(f"{c['name']} placed at {R.fmt_cell(cell)}")
         self.app.refresh_status()  # the fight screen behind shows them on the map
-        self.query_one("#placemsg", Static).update("")
+        self.say()
+        self.start()
+
+    def action_zone(self) -> None:
+        """z: mark a deploy zone for the current fighter's side (z again, or Esc, cancels)."""
+        c = self.current
+        if c is None:
+            return
+        if self.zone_mode:
+            return self.action_escape()
+        if AI.side_of(c, self.app.sides) is None:
+            return self.say(f"{c['name']} is on their own: zones are for a side (g sets sides)")
+        view = self.query_one("#placemap", MapView)
+        self.zone_mode, self.corner = True, None
+        view.shade = {x for x, cell in self.app.grid["cells"].items() if not cell["blocks"]}
+        self.say("")
+        self.redraw()
+
+    def mark_corner(self, cell) -> None:
+        if self.corner is None:
+            self.corner = cell
+            return self.redraw()
+        c, app = self.current, self.app
+        side = AI.side_of(c, app.sides)
+        rect = zone_rect(self.corner, cell)
+        group = [n for n in self.names if n not in self.placed() and AI.side_of(app.by_name(n), app.sides) == side]
+        room = [x for x in zone_cells(rect, app.grid)
+                if not any(R.position(o) == x for o in app.chars if R.on_grid(o))]
+        if len(room) < len(group):
+            self.corner = None
+            self.say(f"the zone holds {len(room)} free cells for {len(group)} fighters: mark a bigger one")
+            return self.redraw()
+        snap = {x["name"]: copy.deepcopy(x["current_status"]) for x in app.chars}
+        zones_before = dict(app.zones)
+        app.zones[side] = rect
+        for n in group:
+            app.place_fighter(app.by_name(n))
+        R.sync_ranges(app.chars)
+        self.done.append((group, snap, zones_before))
+        app.log_line(f"{side} zone {R.fmt_cell(rect[:2])} to {R.fmt_cell(rect[2:])}: " + ", ".join(
+            f"{n} at {R.fmt_cell(R.position(app.by_name(n)))}" for n in group))
+        app.refresh_status()
+        self.say()
         self.start()
 
     def action_undo(self) -> None:
+        if self.zone_mode:
+            return self.action_escape()
         if not self.done:
-            self.query_one("#placemsg", Static).update(Text("nothing to undo", style="red"))
-            return
-        name, snap = self.done.pop()
+            return self.say("nothing to undo")
+        names, snap, zones = self.done.pop()
         for x in self.app.chars:  # back as they were, the ranges the placement changed included
             if x["name"] in snap:
                 x["current_status"].clear()
                 x["current_status"].update(snap[x["name"]])
-        self.app.log_line(f"{name} taken off the map again")
+        self.app.zones.clear()
+        self.app.zones.update(zones)
+        self.app.log_line(f"{', '.join(names)} taken off the map again")
         self.app.refresh_status()
         self.start()
 
+    def action_escape(self) -> None:
+        """Esc: cancel the zone being marked, else auto-place the rest."""
+        if self.zone_mode:
+            self.zone_mode, self.corner = False, None
+            c = self.current
+            if c is not None:
+                self.query_one("#placemap", MapView).shade = self.free(c)
+            self.say("zone cancelled", style="")
+            return self.redraw()
+        self.action_auto()
+
     def action_auto(self) -> None:
-        self.dismiss([d[0] for d in self.done])  # the app auto-places whoever is left
+        self.dismiss(sorted(self.placed(), key=self.names.index))  # the app auto-places whoever is left
 
 
 class SpawnScreen(ModalScreen):
@@ -2647,8 +2759,9 @@ def main() -> int:
     p.add_argument("--no-log", action="store_true", help="don't write a log file")
     p.add_argument("--resume", metavar="DIR",
                    help="go on with a fight: its folder (logs/<date>_<time>/). Its sheets, sides, lethality, scene "
-                        "tags and AI-played fighters come back (fight.settings), the log goes on in the same file; "
-                        "--side, --lethality, --env and --delay given too win, --auto adds, and sheet files given too join")
+                        "tags, AI-played fighters, map and deploy zones come back (fight.settings), the log goes on "
+                        "in the same file; --side, --lethality, --env, --delay, --map and --zone given too win, "
+                        "--auto adds, and sheet files given too join")
     p.add_argument(
         "--pool",
         help="path to the dropped-objects file (default: objects.json next to resolve.py)",
@@ -2657,10 +2770,14 @@ def main() -> int:
     p.add_argument("--place", action="append", default=[], metavar="NAME=X,Y",
                    help="put a fighter on a cell before the fight starts; repeatable. Whoever is still unplaced is "
                         "placed on the placement screen (a auto-places, sides on opposite halves)")
+    p.add_argument("--zone", action="append", default=[], metavar="SIDE=X1,Y1,X2,Y2",
+                   help="a deploy zone: the side's fighters are placed in this rectangle (two opposite corners, cells "
+                        "included), filled from its centre; repeatable, saved with the fight")
     p.add_argument("--auto-place", action="store_true",
                    help="no placement screen: unplaced fighters are auto-placed (joiners too)")
     args = p.parse_args()
-    saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": [], "delay": DELAY, "map": None}
+    saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": [], "delay": DELAY, "map": None,
+             "zones": {}}
     if args.resume:
         saved = load_settings(args.resume)
         found = []
@@ -2724,6 +2841,20 @@ def main() -> int:
         print(f"--resume: the map {map_path} is gone, going on in the default arena", file=sys.stderr)
         map_path = None
     grid = R.load_map(map_path)
+    zones = {}
+    for side, rect in saved["zones"].items():  # a resumed fight's zones, unless the map changed under them
+        if zone_problem(side, rect, grid, [], sides) is None:
+            zones[side] = rect
+        else:
+            print(f"--resume: the {side} zone doesn't fit {grid['name']}, going on without it", file=sys.stderr)
+    for item in args.zone:  # given ones win, side by side
+        try:
+            side, rect = parse_zone(item)
+        except ValueError as e:
+            p.error(f"--zone {item!r}: {e}")
+        if why := zone_problem(side, rect, grid, chars, sides):
+            p.error(f"--zone {item!r}: {why}")
+        zones[side] = rect
     for item in args.place:
         name, _, cell = item.partition("=")
         if not _ or name not in names:
@@ -2737,7 +2868,7 @@ def main() -> int:
             R.save(c)
     FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto,
              saved["delay"] if args.delay is None else args.delay, map_path=map_path,
-             placement=not args.auto_place).run()
+             placement=not args.auto_place, zones=zones).run()
     return 0
 
 

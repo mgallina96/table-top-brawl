@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
@@ -2969,3 +2970,476 @@ class TestFeaturesInTheApp:
             assert R.get_range(a, b) == "clinch" and "   A moves 4,4 -> 2,4" in app.logged
 
         drive([a, b], t, init=(5, 5), rng=ScriptedRNG(10, 1))
+
+
+# =========================================================================== the map window (big maps)
+
+WAREHOUSE = str(Path(R.__file__).resolve().parent / "maps" / "warehouse.json")
+
+
+def big_app(chars, **kw):
+    app = RecordingApp(chars, "", None, map_path=WAREHOUSE, **kw)
+    app.rng = ScriptedRNG(*[5] * len(chars))
+    return app
+
+
+async def wait_turn(app, pilot):
+    """The actor does nothing (draws no dice): the next turn begins."""
+    await choose(app, pilot, "wait")
+    app.action_act()
+    await pilot.pause()
+
+
+def mapv(app) -> F.MapView:
+    return app.query_one("#map", F.MapView)
+
+
+def centred(win, cell) -> bool:
+    """The window is centred on the cell as far as the map's edges allow."""
+    probe = F.Viewport(win.x0, win.y0, win.cols, win.rows, w=win.w, h=win.h).centre_on(cell)
+    return probe == win
+
+
+@pytest.fixture
+def empty_ground(monkeypatch):
+    """No objects left on the ground by another test (the pool is global): they would add a legend line."""
+    monkeypatch.setattr(R, "POOL", [])
+
+
+@pytest.mark.usefixtures("empty_ground")
+class TestMapWindow:
+    def test_the_arena_fits_whole(self, duo):
+        on_map((duo[0], 2, 4), (duo[1], 6, 4))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            assert view.window.is_whole and (view.window.x0, view.window.y0) == (0, 0)
+            assert "off screen" not in str(view.render())
+
+        for size in ((200, 55), (120, 35)):
+            run_app(RecordingApp(duo, "", None), t, size=size)
+
+    def test_a_big_map_is_a_window_on_it(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 5, 5), (make_char("B", initiative=1), 45, 45))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            win = view.window
+            assert (win.cols, win.rows) == (48, 20) and not win.is_whole
+            lines = str(view.render()).split("\n")
+            assert {len(line) for line in lines[:win.rows]} == {96}
+            assert max(len(line) for line in lines[win.rows:]) <= 96  # the legend is no wider than the window
+            assert centred(win, (5, 5))  # A's turn
+            await wait_turn(app, pilot)
+            assert app.actor["name"] == "B" and centred(view.window, (45, 45))  # a user turn recentres
+
+        run_app(big_app(chars), t, size=(200, 55))
+
+    def test_the_cursor_scrolls_the_window(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            await pilot.press("m")
+            assert app.focused is view and view.cursor == (25, 25)
+            view.window.y0 = 25 - (view.window.rows - 3)  # 2 cells between the cursor and the bottom edge
+            await pilot.press("down")
+            assert view.cursor == (25, 26)
+            assert view.window.from_cell(view.cursor)[1] == view.window.rows - 3  # scrolled one cell
+            assert view.window.y0 == 25 - (view.window.rows - 3) + 1
+
+        run_app(big_app(chars), t, size=(200, 55))
+
+    def test_a_click_through_the_offset(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 22, 15), (make_char("B", initiative=1), 45, 45))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            view.window.x0, view.window.y0 = 20, 10
+            view.window.clamp()
+            assert (view.window.x0, view.window.y0) == (20, 10)
+            app.refresh_map()
+            await pilot.click("#map", offset=(2 + 2, 1 + 5))  # border + padding, then the content's column 2, row 5
+            await pilot.pause()
+            assert app.dest == (21, 15)
+
+        run_app(big_app(chars), t, size=(120, 35))
+
+    def test_panning_and_recentring(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            await pilot.press("m")
+            y0 = view.window.y0
+            await pilot.press("J")
+            assert view.window.y0 == y0 + 4 and not view.follow
+            await pilot.press("shift+down", "pagedown")
+            assert view.window.y0 == 30  # the bottom edge stops it
+            await pilot.press("pagedown")
+            assert view.window.y0 == 30
+            assert view.border_subtitle.startswith("A off screen (c)")
+            await pilot.press("c")
+            assert view.follow and centred(view.window, (25, 25))
+            assert "off screen" not in view.border_subtitle
+            await pilot.press("H", "shift+left")
+            assert view.window.x0 == 0 and not view.follow
+            await pilot.press("right_square_bracket")  # the next fighter after the actor: B
+            assert centred(view.window, (45, 45)) and not view.follow
+            await pilot.press("left_square_bracket")
+            assert centred(view.window, (25, 25))
+
+        run_app(big_app(chars), t, size=(200, 55))
+
+    def test_the_wheel_pans(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            x0, y0 = view.window.x0, view.window.y0
+            notch = SimpleNamespace(shift=False, stop=lambda: None)  # what the wheel's events carry
+            view.on_mouse_scroll_down(notch)
+            assert (view.window.x0, view.window.y0) == (x0, y0 + 3) and not view.follow
+            view.on_mouse_scroll_up(SimpleNamespace(shift=True, stop=lambda: None))
+            assert (view.window.x0, view.window.y0) == (x0 - 1, y0 + 3)  # columns, stopped by the edge at 0
+
+        run_app(big_app(chars), t, size=(200, 55))
+
+    def test_follow_across_user_and_ai_turns(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 5, 5), (make_char("B", initiative=3), 45, 45),
+                          (make_char("C", initiative=1), 5, 45))
+        app = big_app(chars, auto={"B", "C"})
+        app.auto_paused = True  # their turns are played by hand here: only who plays them matters
+
+        async def t(app, pilot):
+            view = mapv(app)
+            await pilot.press("m", "J")  # looking elsewhere: follow off
+            win = (view.window.x0, view.window.y0)
+            await wait_turn(app, pilot)
+            assert app.actor["name"] == "B"
+            assert (view.window.x0, view.window.y0) == win  # an AI turn: the window stays
+            assert view.border_subtitle.startswith("B off screen (c)")
+            view.follow = True
+            await wait_turn(app, pilot)
+            assert app.actor["name"] == "C" and centred(view.window, (5, 45))  # following: centred on the AI
+            view.follow = False
+            view.window.pan(40, -40)
+            await wait_turn(app, pilot)
+            assert app.actor["name"] == "A" and centred(view.window, (5, 5))  # the user's turn: always
+
+        run_app(app, t, size=(200, 55))
+
+    def test_offscreen_counts(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5, side="blue"), 40, 25),
+                          (make_char("R1", initiative=1, side="red"), 1, 24),
+                          (make_char("R2", initiative=1, side="red"), 1, 26))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            assert view.window.x0 == 2 and view.window.contains((40, 25))
+            last = str(view.render()).split("\n")[-1]
+            assert last == "off screen:  ← 2 ■"
+            text = view.render()
+            red = text.plain.rindex("■")
+            col = app.side_colors["red"]
+            rgb = "rgb({},{},{})".format(*(int(col[i:i + 2], 16) for i in (1, 3, 5)))
+            assert any(s.start <= red < s.end and rgb in str(s.style) for s in text.spans)  # the red square
+
+        run_app(big_app(chars), t, size=(200, 55))
+
+    def test_the_expanded_map(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            normal = (view.window.cols, view.window.rows)
+            await pilot.press("M")
+            await pilot.pause()
+            assert app.expanded and app.focused is view
+            for wid in ("#panes", "#controls", "#log", "#status"):
+                assert app.query_one(wid).size.height == 0, wid
+            assert (view.window.cols, view.window.rows) == (50, 49) and view.size.width > 100
+            await pilot.press("right", "enter")  # Enter picks and comes back
+            await pilot.pause()
+            assert not app.expanded and app.dest == (26, 25) and (view.window.cols, view.window.rows) == normal
+            assert app.query_one("#panes").size.height > 0
+            assert app.to_for(app.selected_action()) == (26, 25)  # the actions are judged from there
+            await pilot.press("M", "escape")  # Esc resets and comes back
+            await pilot.pause()
+            assert not app.expanded and app.dest is None
+            await pilot.press("M", "right")
+            await pilot.press("M")  # M comes back unchanged
+            await pilot.pause()
+            assert not app.expanded and app.dest is None
+            await pilot.press("M", "m")  # m: back and the pane hidden
+            await pilot.pause()
+            assert not app.expanded and not view.display
+            assert app.focused is app.query_one("#actions", OptionList)
+
+        run_app(big_app(chars), t, size=(200, 55))
+
+    def test_a_destination_from_the_big_map_is_shown(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            await pilot.press("m")
+            for _ in range(4):
+                await pilot.press("K")  # the window panned away from A
+            assert not view.window.contains((25, 25 + 3))
+            await pilot.press("M", "down", "down", "down", "enter")
+            await pilot.pause()
+            assert app.dest == (25, 28) and view.window.contains((25, 28))  # scrolled to show it
+
+        run_app(big_app(chars), t, size=(200, 55))
+
+    def test_x_from_the_big_map_acts_and_comes_back(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "wait")
+            await pilot.press("M")
+            assert app.expanded
+            await pilot.press("x")
+            await pilot.pause()
+            assert not app.expanded and app.actor["name"] == "B"
+
+        run_app(big_app(chars), t, size=(200, 55))
+
+    def test_the_overview(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            await pilot.press("M", "z")
+            await pilot.pause()
+            assert view.overview and view.ov_scale == 1
+            rows = str(view.render()).split("\n")
+            assert len([r for r in rows if set(r) <= {"▀", "◆"}]) == 25 and len(rows[0]) == 50  # 50 x 25
+            before = view.window.key()
+            await pilot.press("right", "escape")  # Esc: back, the window where it was
+            assert not view.overview and view.window.key() == before
+            await pilot.press("M")  # the normal pane
+            await pilot.press("z")
+            for _ in range(10):
+                await pilot.press("down")
+            target = view.ov_cursor
+            await pilot.press("enter")  # the detail view, centred there, following off
+            assert not view.overview and centred(view.window, target) and not view.follow
+            await pilot.press("z")
+            assert view.overview
+            await pilot.click("#map", offset=(2 + 3, 1 + 2))  # the character at 3,2 of the content
+            await pilot.pause()
+            cell = F.overview_cell(view.ov_scale, 3, 2)
+            assert not view.overview and centred(view.window, cell) and app.dest is None  # no destination picked
+
+        run_app(big_app(chars), t, size=(200, 55))
+
+    def test_the_overview_on_a_small_terminal(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            assert view.window.cols == 28 and view.window.rows == 10
+            await pilot.press("m", "z")
+            await pilot.pause()
+            cols, rows = view.budget
+            assert view.overview and view.ov_scale == F.overview_scale(app.grid, cols, rows) > 1
+            lines = [r for r in str(view.render()).split("\n") if r and set(r) <= {"▀", "◆"}]
+            assert len(lines) <= rows and max(map(len, lines)) <= cols
+            assert view.border_subtitle.startswith("overview")
+
+        run_app(big_app(chars), t, size=(120, 35))
+
+
+@pytest.mark.usefixtures("empty_ground")
+class TestBigFight:
+    def forty(self, make_char, dead=0):
+        chars = [make_char(f"Red {i}", initiative=5, side="red") for i in range(20)]
+        chars += [make_char(f"Blue {i}", initiative=1, side="blue") for i in range(20)]
+        for c in chars[:dead]:
+            R.st(c)["hp"] = -50
+            R.save(c)
+        return chars
+
+    def names(self, app) -> list[str]:
+        t = app.query_one("#status", DataTable)
+        return [t.get_row_at(i)[1].plain.split(" (")[0] for i in range(t.row_count)]
+
+    def test_forty_fighters_in_two_zones_play(self, make_char):
+        chars = self.forty(make_char)
+        zones = {"red": (2, 20, 11, 29), "blue": (38, 20, 47, 29)}
+
+        async def t(app, pilot):
+            for c in chars:
+                side = c["side"]
+                assert F.in_zone(R.position(c), zones[side]), c["name"]
+                assert on_disk(c)["position"] == list(R.position(c))
+            for _ in range(3):
+                await wait_turn(app, pilot)
+            assert app.turn_no == 4 and not app.over
+
+        run_app(big_app(chars, zones=zones), t, size=(200, 55))
+
+    def test_the_table_with_forty(self, make_char):
+        chars = self.forty(make_char)
+        zones = {"red": (2, 20, 11, 29), "blue": (38, 20, 47, 29)}
+
+        async def t(app, pilot):
+            actor = app.actor
+            names = self.names(app)
+            assert len(names) == 40 and names[0] == actor["name"]
+            here = R.position(actor)
+            nearest = min((c for c in app.chars if c is not actor),
+                          key=lambda c: (R.cell_dist(here, R.position(c)), app.order.index(c["name"])))
+            assert names[1] == nearest["name"]
+            assert app.status_title == "Fighters, by distance (v)"
+            t_ = app.query_one("#status", DataTable)
+            assert t_.styles.max_height.value == 18
+            await pilot.press("v")
+            assert app.status_title == "Fighters, by initiative (v)"
+            assert self.names(app) == [actor["name"]] + [n for n in app.order if n != actor["name"]]
+            await pilot.press("v")
+            assert app.status_title == "Fighters, by side (v)"
+            await pilot.press("v")
+            assert app.status_mode == "distance"
+
+        run_app(big_app(chars, zones=zones), t, size=(200, 55))
+
+    def test_the_dead_last(self, make_char):
+        chars = self.forty(make_char, dead=2)
+        zones = {"red": (2, 20, 11, 29), "blue": (38, 20, 47, 29)}
+
+        async def t(app, pilot):
+            assert self.names(app)[-2:] == [n for n in app.order if n in ("Red 0", "Red 1")]
+            t_ = app.query_one("#status", DataTable)
+            assert "strike" in str(t_.get_row_at(t_.row_count - 1)[1].style)
+
+        run_app(big_app(chars, zones=zones), t, size=(200, 55))
+
+    def test_a_small_fight_is_unchanged(self, make_char):
+        chars = on_map(*[(make_char(f"F{i}", initiative=6 - i), 1 + i, 4) for i in range(6)])
+
+        async def t(app, pilot):
+            assert self.names(app) == app.order and app.status_title == "Name"
+            t_ = app.query_one("#status", DataTable)
+            assert t_.get_row_at(0)[0] == "▶" and t_.styles.max_height.value == 10
+
+        run_app(RecordingApp(chars, "", None), t, size=(200, 55))
+
+
+class TestZones:
+    @pytest.fixture
+    def ran(self, monkeypatch):
+        apps = []
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        return apps
+
+    def test_from_the_command_line(self, monkeypatch, ran, make_char, capsys):
+        reds = [make_char(f"Red {i}", side="red") for i in range(6)]
+        files = [c["_path"] for c in reds]
+        monkeypatch.setattr(sys, "argv", ["fight.py", *files, "--zone", "red=3,3,1,1"])
+        assert F.main() == 0
+        assert ran[0].zones == {"red": (1, 1, 3, 3)}
+        for bad, why in (("red=2,2,3,3", "the zone holds 4 cells for 6 fighters"), ("red=2,2,12,3", "outside the map"),
+                         ("red=1,2", "expected SIDE=X1,Y1,X2,Y2")):
+            monkeypatch.setattr(sys, "argv", ["fight.py", *files, "--zone", bad])
+            with pytest.raises(SystemExit):
+                F.main()
+            assert why in capsys.readouterr().err
+
+    def test_saved_and_resumed(self, monkeypatch, ran, make_char, tmp_path):
+        a, b = make_char("A", side="red"), make_char("B", side="blue")
+        folder = tmp_path / "fight"
+        app = RecordingApp([a, b], "", None, creature_dir=folder, zones={"red": (1, 1, 3, 3)})
+        app.rng = ScriptedRNG(5, 5)
+
+        async def t(app, pilot):
+            assert F.load_settings(folder)["zones"] == {"red": (1, 1, 3, 3)}
+            assert F.in_zone(R.position(a), (1, 1, 3, 3))
+
+        run_app(app, t)
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert ran[-1].zones == {"red": (1, 1, 3, 3)}
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--zone", "blue=6,6,8,8"])
+        assert F.main() == 0
+        assert ran[-1].zones == {"red": (1, 1, 3, 3), "blue": (6, 6, 8, 8)}
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--zone", "red=5,1,8,3"])
+        assert F.main() == 0
+        assert ran[-1].zones == {"red": (5, 1, 8, 3)}  # given wins for its side
+
+    def test_older_settings_have_no_zones(self, monkeypatch, ran, duo, tmp_path):
+        folder = tmp_path / "fight"
+        folder.mkdir()
+        (folder / F.SETTINGS).write_text(json.dumps({"sheets": [c["_path"] for c in duo]}), encoding="utf-8")
+        assert F.load_settings(folder)["zones"] == {}
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert ran[-1].zones == {}
+
+    def test_a_joiner_of_a_zoned_side(self, make_char):
+        chars = on_map((make_char("A", initiative=5, side="blue"), 2, 4), (make_char("B", initiative=1), 7, 4))
+        red = make_char("Red", side="red")
+
+        async def t(app, pilot):
+            app.rng = ScriptedRNG(1)
+            assert app.join(red["_path"], reset=False) is None
+            await pilot.pause()
+            assert F.in_zone(R.position(app.by_name("Red")), (6, 1, 8, 2))
+
+        run_app(RecordingApp(chars, "", None, zones={"red": (6, 1, 8, 2)}), t)
+
+    def placing(self, make_char):
+        chars = [make_char(f"Red {i}", initiative=5, side="red") for i in range(12)]
+        chars.append(make_char("Blue", initiative=1, side="blue"))
+        app = RecordingApp(chars, "", None, placement=True)
+        app.rng = ScriptedRNG(*[5] * len(chars))
+        return chars, app
+
+    def test_a_zone_from_the_placement_screen(self, make_char):
+        chars, app = self.placing(make_char)
+
+        async def t(app, pilot):
+            screen = app.screen
+            view = screen.query_one("#placemap", F.MapView)
+            assert isinstance(screen, F.PlacementScreen) and screen.current["side"] == "red"
+            await pilot.press("z")
+            assert screen.zone_mode
+            view.cursor = (1, 1)
+            await pilot.press("enter")
+            view.cursor = (2, 2)
+            await pilot.press("enter")  # 4 cells for 12: refused
+            assert screen.zone_mode and screen.corner is None
+            assert "holds 4 free cells for 12 fighters" in str(screen.query_one("#placemsg", Static).content)
+            view.cursor = (1, 1)
+            await pilot.press("enter")
+            view.cursor = (4, 4)
+            assert ZONE_CELLS_SHOWN(screen) == 16  # the rectangle being marked is drawn
+            await pilot.press("enter")
+            assert all(F.in_zone(R.position(c), (1, 1, 4, 4)) for c in chars[:12])
+            assert app.zones == {"red": (1, 1, 4, 4)} and screen.current is chars[12] and not screen.zone_mode
+            await pilot.press("u")  # the whole group comes off
+            assert all(R.position(c) is None for c in chars[:12]) and app.zones == {}
+            assert screen.current["name"] == screen.names[0]
+            await pilot.press("z", "escape")  # Esc cancels the zone, the screen stays
+            assert not screen.zone_mode and isinstance(app.screen, F.PlacementScreen)
+
+        run_app(app, t)
+
+    def test_a_fighter_on_their_own_has_no_zone(self, make_char):
+        a, b = make_char("A", initiative=5), make_char("B", initiative=1)
+        app = RecordingApp([a, b], "", None, placement=True)
+        app.rng = ScriptedRNG(5, 5)
+
+        async def t(app, pilot):
+            screen = app.screen
+            await pilot.press("z")
+            assert not screen.zone_mode and "on their own" in str(screen.query_one("#placemsg", Static).content)
+
+        run_app(app, t)
+
+
+def ZONE_CELLS_SHOWN(screen) -> int:  # noqa: N802
+    """How many cells the placement screen draws with the zone background."""
+    return len(screen.zone_shown(screen.current))
