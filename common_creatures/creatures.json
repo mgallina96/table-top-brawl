@@ -52,6 +52,7 @@
           "defense": "AGI",
           "damage": "1d4",
           "set_range": "clinch",
+          "charge": true,
           "on_hit": [
             {
               "cond": "prone",
@@ -160,6 +161,7 @@
           "defense": "AGI",
           "damage": "1d4",
           "set_range": "clinch",
+          "charge": true,
           "on_hit": [
             {
               "cond": "prone",

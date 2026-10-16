@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import copy
 import importlib.util
+import json
 import random
 import re
 import sys
@@ -78,14 +79,32 @@ def builder():
     return _BUILDER or None
 
 
+_FEATURE_TAGS: set | None = None
+
+
+def feature_tags() -> set:
+    """Every tag a shipped map (maps/*.json) gives to a legend feature: what `self_near` / `target_near` can ask for."""
+    global _FEATURE_TAGS
+    if _FEATURE_TAGS is None:
+        _FEATURE_TAGS = set()
+        for f in sorted(R.MAPS_PATH.glob("*.json")):
+            try:
+                data = json.loads(f.read_text(encoding="utf-8"))
+                _FEATURE_TAGS |= {t for e in data.get("legend", {}).values() for t in e.get("tags", [])}
+            except (OSError, ValueError, AttributeError):
+                pass
+    return _FEATURE_TAGS
+
+
 def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "humanoid",
-         known_tags=None) -> tuple[list[str], list[str]]:
+         known_tags=None, features=None) -> tuple[list[str], list[str]]:
     """(errors, warnings) for action `a`. Errors break the engine or the data tests (tests/test_data.py) and block
     a save; warnings are the character builder's guidelines (shipped data breaks some on purpose) and scope
     checks. `siblings` are the other actions sharing the id space (every common action, or the owner's own);
     `common` is the common pool, which a sheet or creature action with the same id silently replaces; `scope`
     is common, creature or sheet, and `kind` the creature type of a creature template. `known_tags` (the tags
-    the fighters and creatures carry) turns a required tag nobody has into a warning: probably a typo."""
+    the fighters and creatures carry) turns a required tag nobody has into a warning: probably a typo. The same
+    for `self_near` / `target_near` tags no map has (`features`, default: the shipped maps' legends)."""
     errors = engine_errors(a)
     if any(s.get("id") == a.get("id") for s in siblings):
         errors.append(f"duplicate id {a.get('id')!r}")
@@ -112,6 +131,11 @@ def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "hu
         asked += [t for who in ("self", "target") for g in R.tag_groups(req.get(f"{who}_tags_any", [])) for t in g]
         if unknown := sorted(set(asked) - set(known_tags)):
             warnings.append(f"no fighter or creature is tagged {', '.join(unknown)}")
+    if not errors:
+        have = feature_tags() if features is None else set(features)
+        asked = [t for k in ("self_near", "target_near") for t in (req.get(k) or [])]
+        if unknown := sorted(set(asked) - have):
+            warnings.append(f"no map has a feature tagged {', '.join(unknown)}")
     shadowed = next((c for c in common if c.get("id") == a.get("id")), None)
     if scope != "common" and shadowed is not None:
         usable = kind in shadowed.get("requires", {}).get("self_type", R.CREATURE_TYPES)
@@ -273,8 +297,60 @@ def object_with(tag: str) -> dict:
     return copy.deepcopy(o) if o else {"name": f"{tag} object", "tags": [tag]}
 
 
+def feature_name(grid: dict, tag: str) -> str:
+    """The name of the first map feature tagged `tag` ("the wall"), for the notes."""
+    return next((c["name"] for c in grid["cells"].values() if tag in c["tags"]), f"the {tag}")
+
+
+def add_feature(grid: dict, tag: str, beside, taken=()) -> dict:
+    """A copy of `grid` with a non-blocking feature tagged `tag` on a free floor cell next to `beside`."""
+    cells = dict(grid["cells"])
+    cell = next(
+        (c for c in sorted(cells, key=lambda c: (c[1], c[0]))
+         if R.cell_dist(c, beside) == 1 and not R.blocking(grid, c) and not cells[c]["tags"] and c not in taken),
+        None,
+    )
+    if cell is None:
+        raise ValueError(f"no room for a {tag} next to {beside}")
+    cells[cell] = {"name": f"the {tag.replace('_', ' ')}", "tags": [tag], "blocks": False}
+    return {**grid, "cells": cells}
+
+
+def place_by_features(sc: dict, req: dict, r: str, closing: bool, notes: list):
+    """Move the pair so the action's `self_near` / `target_near` features are next to the right fighter, adding a
+    feature cell to a copy of the map when the arena has none of that tag."""
+    grid = sc["grid"]
+    actor, target = sc["actor"], sc["defender"]
+    ap, tp = R.position(actor), R.position(target)
+    want = {"actor": list(req.get("self_near", [])), "defender": list(req.get("target_near", []))}
+    for who, tags in want.items():
+        for tag in tags:
+            if not any(tag in c["tags"] for c in grid["cells"].values()):
+                grid = add_feature(grid, tag, ap if who == "actor" else tp, {ap, tp})
+    sc["grid"] = grid
+
+    def fits(cell, tags):
+        return all(R.near_cell(cell, t, grid) for t in tags)
+
+    gap = 1 if r != "apart" else 2 if closing else R.APART_SETUP
+    walk = [c for c in grid["cells"] if not R.blocking(grid, c)]
+    pairs = sorted(
+        ((p, q) for p in walk for q in walk
+         if R.cell_dist(p, q) == gap and fits(p, want["defender"]) and fits(q, want["actor"])),
+        key=lambda pq: (R.cell_dist(pq[0], tp) + R.cell_dist(pq[1], ap), pq[0][1], pq[0][0], pq[1][1], pq[1][0]),
+    )
+    if not pairs:
+        return
+    tpos, apos = pairs[0]
+    R.st(target)["position"], R.st(actor)["position"] = list(tpos), list(apos)
+    R.sync_ranges([actor, target])
+    for who, tags in want.items():
+        for tag in tags:
+            notes.append(f"{'attacker' if who == 'actor' else who} next to {feature_name(grid, tag)}")
+
+
 def scenario(a: dict, attacker: dict, defender: dict) -> dict:
-    """Throwaway sheets set up so `a` is legal: {actor, target, others, env, obj, compel_target, notes}."""
+    """Throwaway sheets set up so `a` is legal: {actor, target, others, env, obj, compel_target, notes, grid, to}."""
     actor, target = fighter(attacker, "Attacker"), fighter(defender, "Defender")
     third = fighter(defender, "Bystander")
     notes = []
@@ -314,6 +390,31 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
             notes.append("2 cells apart (closes in first)")
     if r != "apart":
         notes.append(f"at {r} range")
+    grid, to = R.default_grid(), None
+    if R.position(actor) is None:  # a self action: stands somewhere so features and objects can be next to them
+        R.st(actor)["position"] = list(R.start_cell(grid))
+    sc = {"actor": actor, "defender": target, "grid": grid}
+    if not self_target and (req.get("self_near") or req.get("target_near")):
+        place_by_features(sc, req, r, R.closing(a) and r == "apart", notes)
+    elif self_target and req.get("self_near"):
+        sc["grid"] = add_feature(grid, req["self_near"][0], R.position(actor)) if not any(
+            req["self_near"][0] in c["tags"] for c in grid["cells"].values()) else grid
+        notes.append(f"attacker next to {feature_name(sc['grid'], req['self_near'][0])}")
+    grid = sc["grid"]
+    if a.get("charge") and not self_target:  # a straight run-up of 2 cells to reach the defender
+        ax, ay = R.position(actor)
+        step = next(
+            (d for d in ((1, 0), (-1, 0), (0, 1), (0, -1))
+             if all(not R.blocking(grid, (ax + k * d[0], ay + k * d[1])) for k in range(1, 4))),
+            None,
+        )
+        if step:
+            R.st(target)["position"] = [ax + 3 * step[0], ay + 3 * step[1]]
+            R.st(target)["range"] = {}
+            R.st(actor)["range"] = {}
+            R.sync_ranges([actor, target])
+            to = (ax + (1 if R.closing(a) else 2) * step[0], ay + (1 if R.closing(a) else 2) * step[1])
+            notes.append("a straight run-up of 2 cells")
     for c in req.get("self_has", []):
         give(actor, c, target)
         notes.append(f"attacker is {c}")
@@ -342,11 +443,16 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     obj = None
     if a.get("picks_up"):
         obj = object_with("light")
-        notes.append(f"picks up {obj['name']}")
+        ap = R.position(actor)
+        at = next((c for c in sorted(grid["cells"], key=lambda c: (c[1], c[0]))
+                   if R.cell_dist(c, ap) == 1 and not R.blocking(grid, c)), None)
+        if at:
+            obj["at"] = list(at)
+        notes.append(f"picks up {obj['name']} next to the attacker")
     spec = R.compel_spec(a)
     compel_target = third if spec and spec["target"] == "choose" else None
     return {"actor": actor, "target": None if self_target else target, "defender": target, "others": [third],
-            "env": env, "obj": obj, "compel_target": compel_target, "notes": notes}
+            "env": env, "obj": obj, "compel_target": compel_target, "notes": notes, "grid": grid, "to": to}
 
 
 def margins(atk: int, dfn: int) -> list[int]:
@@ -354,9 +460,10 @@ def margins(atk: int, dfn: int) -> list[int]:
     return [x + atk - (y + dfn) for x in range(1, 11) for y in range(1, 11)]
 
 
-def roll_bonuses(a: dict, sc: dict, vs: dict | None = None) -> tuple[int, int]:
+def roll_bonuses(a: dict, sc: dict, vs: dict | None = None, flanked: bool = False) -> tuple[int, int]:
     """The fixed parts of attack and defense for `a` in scenario `sc`, as resolve() adds them (after the start
-    of the turn and the cost)."""
+    of the turn and the cost). `flanked`: an ally stands on the far side of the defender (+1 attack); a charge
+    action's run-up in the scenario counts too."""
     actor = copy.deepcopy(sc["actor"])
     target = vs or sc["defender"]
     R.start_turn(actor)
@@ -364,7 +471,8 @@ def roll_bonuses(a: dict, sc: dict, vs: dict | None = None) -> tuple[int, int]:
     atk = R.stat(actor, a["attack"]) + a.get("to_hit", 0) + R.mods(actor)[0] - R.escape_penalty(actor, a)
     wep = R.st(actor).get("holding")
     if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
-        atk += wep.get("range_mod", {}).get(R.get_range(actor, target), 0)
+        atk += R.range_mod(wep, actor, target)
+    atk += (1 if flanked else 0) + (1 if a.get("charge") and sc.get("to") else 0)
     dfn = R.stat(target, a["defense"]) + R.mods(target)[1]
     if R.has(target, "cornered") and "AGI" in a["defense"].split("|"):
         dfn -= 2
@@ -397,7 +505,8 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
             obj = copy.deepcopy(sc["obj"])
             if obj is not None:
                 R.POOL.append(obj)
-            ev = R.resolve(actor, a, target, obj, rng, [actor, defender] + others, ct)
+            ev = R.resolve(actor, a, target, obj, rng, [actor, defender] + others, ct, to=sc.get("to"),
+                           grid=sc.get("grid"))
             t["hits"] += ev["result"] in ("hit", "crit", "auto")
             t["crits"] += ev["result"] == "crit"
             t["damage"].append(ev["damage"])
@@ -436,7 +545,7 @@ def analyze(a: dict, attacker: dict | None = None, defender: dict | None = None,
     sc = scenario(a, attacker, defender)
     out["notes"] = sc["notes"]
     why = R.why_not(a, sc["actor"], sc["target"], sc["env"], sc["obj"], [sc["actor"], sc["defender"]] + sc["others"],
-                    sc["compel_target"])
+                    sc["compel_target"], to=sc.get("to"), grid=sc.get("grid"))
     if why:
         out["blocked"] = why
         return out

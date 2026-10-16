@@ -107,8 +107,9 @@ class TestLethality:
 
 
 def test_rescue(make_char):
-    """An ally pinned by an enemy: pulling the holder off is the move."""
-    a, b, c = make_char("A", side="bar"), make_char("B", side="bar"), make_char("C")
+    """An ally pinned by an enemy: pulling the holder off is the move. (Without TEC for a throw: a thrown holder
+    lands next to the thrower, away from the ally, which frees them too.)"""
+    a, b, c = make_char("A", {"TEC": 3}, side="bar"), make_char("B", side="bar"), make_char("C")
     R.set_range(b, c, "clinch")
     R.set_range(a, c, "clinch")
     R.set_range(a, b, "striking")

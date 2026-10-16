@@ -347,8 +347,8 @@ class TestWhyNot:
 
     def test_env_tag(self, pair):
         a, b = pair
-        assert self.wn(common("press"), a, b) == "scene has no 'wall' (pass --env)"
-        assert self.wn(common("press"), a, b, env={"wall"}) is None
+        assert self.wn(common("throw_dirt"), a, b) == "scene has no 'blinding' (pass --env)"
+        assert self.wn(common("throw_dirt"), a, b, env={"blinding"}) is None
 
     def test_holding_tag(self, pair):
         a, b = pair
