@@ -2450,6 +2450,25 @@ class TestPlacement:
 
         run_app(self.app(chars), t)
 
+    def test_drawn_before_any_key(self, make_char):
+        chars = [make_char("A", initiative=5), make_char("B", initiative=1)]
+
+        async def t(app, pilot):
+            screen = app.screen
+            assert "Place A" in str(screen.query_one("#placehead", Static).content)
+            view = screen.query_one("#placemap", F.MapView)
+            assert "·" in str(view.content) and R.fmt_cell(view.cursor) in str(view.border_title)
+            # the fight screen behind it too: everyone in the table, nobody's turn yet
+            fight = app.screen_stack[0]
+            table = fight.query_one("#status", DataTable)
+            assert table.row_count == 2 and "▶" not in [table.get_row_at(i)[0] for i in range(2)]
+            back = fight.query_one("#map", F.MapView)
+            assert "·" in str(back.content) and not back.shade
+            await pilot.press("enter")
+            assert "@" in str(table.get_row_at(0)[-1]) and "A" in str(back.content)
+
+        run_app(self.app(chars), t)
+
     def test_taken_cells_are_not_offered(self, make_char):
         chars = [make_char("A", initiative=5), make_char("B", initiative=1)]
 

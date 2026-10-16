@@ -41,6 +41,13 @@ When a fighter isn't placed at the start, the screen SHALL open a placement scre
 on a free cell by cursor, `a` auto-places the rest (sides on opposite halves) and `u` undoes the last one.
 `--place NAME=X,Y` SHALL place before it; anyone still unplaced after it SHALL be auto-placed.
 `--auto-place` SHALL skip the screen and auto-place everyone unplaced, joiners included.
+The placement screen SHALL be drawn as soon as it opens, and the status table and map behind it SHALL show every
+fighter (nobody's turn yet before the first one) and follow each placement and undo.
+
+#### Scenario: Drawn before any key
+
+- **WHEN** the placement screen opens at the start
+- **THEN** its map and cursor are drawn, and the status table lists every fighter with no actor marked
 
 #### Scenario: Auto-placement
 

@@ -37,6 +37,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.content import Content
+from textual.css.query import NoMatches
 from textual.screen import ModalScreen
 from textual.selection import Selection
 from textual.strip import Strip
@@ -473,10 +474,12 @@ class PlacementScreen(ModalScreen):
         self.redraw()
 
     def redraw(self) -> None:
-        if not self.is_mounted:
-            return
+        # not `is_mounted`: Textual sets it only after on_mount, whose start() is the first draw
         c, app = self.current, self.app
-        view = self.query_one("#placemap", MapView)
+        try:
+            view = self.query_one("#placemap", MapView)
+        except NoMatches:  # not composed yet, or already gone (the map's blur on dismiss)
+            return
         if c is None:
             return
         n = len(self.names)
@@ -503,6 +506,7 @@ class PlacementScreen(ModalScreen):
             return
         self.done.append((c["name"], snap))
         self.app.log_line(f"{c['name']} placed at {R.fmt_cell(cell)}")
+        self.app.refresh_status()  # the fight screen behind shows them on the map
         self.query_one("#placemsg", Static).update("")
         self.start()
 
@@ -516,6 +520,7 @@ class PlacementScreen(ModalScreen):
                 x["current_status"].clear()
                 x["current_status"].update(snap[x["name"]])
         self.app.log_line(f"{name} taken off the map again")
+        self.app.refresh_status()
         self.start()
 
     def action_auto(self) -> None:
@@ -1013,6 +1018,7 @@ class FightApp(App):
         view.redraw, view.pick, view.clear, view.blurred = self.refresh_map, self.map_pick, self.map_clear, \
             self.map_blurred
         self.fit_map()
+        self.refresh_status()  # the table and the map behind the placement screen, before the first turn
         unplaced = [n for n in self.order if R.position(self.by_name(n)) is None]
         if unplaced and self.placement:
             self.placing = True
@@ -1242,7 +1248,7 @@ class FightApp(App):
     def shade_cells(self) -> set:
         """Where the map cursor may go: the away cells while picking one (w), a movement action's own reach (dash:
         twice the speed; disengage: free of the starting zone of control), else the free move's reach."""
-        if self.over or not self.order or not R.on_grid(self.actor):
+        if self.over or not self.order or not self.turn_no or not R.on_grid(self.actor):
             return set()
         if self.away_mode:
             return set(self.away_cells())
@@ -1292,7 +1298,7 @@ class FightApp(App):
             return
         chars = self.chars if scene is None else scene
         actor = None
-        if not self.over and self.order:
+        if not self.over and self.order and self.turn_no:
             actor = next((c for c in chars if c["name"] == self.order[self.turn]), None)
         view.shade = set() if scene is not None else self.shade_cells()
         view.home = self.away if self.away_mode else self.dest or (R.position(actor) if actor else None)
@@ -1511,7 +1517,7 @@ class FightApp(App):
     def refresh_status(self) -> None:
         t = self.query_one("#status", DataTable)
         t.clear()
-        actor = self.actor if not self.over else None
+        actor = self.actor if not self.over and self.turn_no else None  # nobody's turn before the first one
         for name in self.order:
             c = self.by_name(name)
             b = R.band(c)
