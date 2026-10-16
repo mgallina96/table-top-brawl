@@ -1604,6 +1604,10 @@ def render_stats(a: dict, rep: dict, grid, peer_list) -> Text:
         return t
     if rep["notes"]:
         t.append("Scenario: " + "; ".join(rep["notes"]) + "\n", "dim")
+    if rep.get("speed") is not None and a.get("target", "opponent") != "self":
+        t.append("Reach ", "bold").append(
+            "any distance" if rep["reach"] is None else f"from {rep['reach']} cells away")
+        t.append(f" (speed {rep['speed']})\n", "dim")
     if rep["rolled"]:
         t.append("Hit ", "bold").append(pct(rep["hit"]))
         t.append("   Crit ", "bold").append(pct(rep["crit"]) + "\n")

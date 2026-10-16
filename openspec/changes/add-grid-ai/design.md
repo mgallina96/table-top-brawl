@@ -85,3 +85,72 @@ In order of preference (tune the least invasive first): `speed` formula; `close_
 
 - Should auto-play show the planned destination on the map before acting (during `delay`)? Likely yes; small UI
   task here or in `add-grid-fight-screen` follow-up.
+
+## Implementation notes
+
+What landed, and where it differs from the plan above.
+
+- **`moves()`, not a changed `options()`.** `options()` still lists (action, target, object, named character) from where
+  the actor stands (the compulsion code, `compel_worth()` and the old callers use it as is); `moves()` returns `Move`
+  tuples (action, target, object, compel_target, to, away, land, extra, note): the same moves from other cells, a dash
+  or a disengage with destinations of its own, and the pure moves. `away` and `land` stay `None` (the engine's pick:
+  the farthest cell for a slip-away, behind the actor for a throw). A drag leaves `to` empty: the engine's default
+  drag already prefers a cell next to a wall, and `value()` adds a `LATER` part when that sets up a slam.
+- **Pure moves are a `wait` with a destination** (free movement, then the common `wait`), so they need no engine
+  support. They only exist where the actor has `wait`. The safest-cell move is offered only when two or more enemies
+  can reach the actor: against one enemy a retreat out of reach looked like kiting and cost the duels their pace.
+- **Pruning.** Cells within 2 of a target or 1 of a loose object (plus cells next to an exit for someone who wants to
+  yield) are candidates; cells that stand in the same relation to everyone (same flank/run-up/wall score, same
+  distances, same objects in reach, same exit) are one choice, and so is the cell the actor stands on already. Each
+  candidate cell gets one `R.fork()` copy with the actor on it and the whole action list judged there (only the
+  actions `usable()` from anywhere: no stamina, wrong type, a stance that bars it, are dropped before any cell is
+  tried). A destination is kept only when its `place_score()` beats standing still, one per distinct score, at most
+  `DEST_PER_ACTION` (including the stay-put move).
+- **Exposure** is `EXPOSURE_WEIGHT` x `threat()` of each enemy who can act and is adjacent to the end cell or can step
+  next to it (`speed + 1` cells away, walls ignored); one who has to move to get there counts `REACH_SHARE`, unless
+  they are already next to the actor (stepping back doesn't shake them off). It is the end cell's value relative to
+  where the actor stands (the stay-put move has none), a `LATER` part, so the lookahead adds it to the playout.
+  `threat()` is the hardest blow without a precondition (not a submission or a finisher that needs the target in a
+  state) times 0.6.
+- **Closing in.** The flat "closing in +3" part is gone (a free move now covers the gap whenever a blow can follow). A
+  dash is worth `NEXT_TURN` x the actor's threat x the share of the ground it gains towards being in reach, but at
+  least `CLOSE_FLOOR` of it against a harder hitter, minus the exposure: the strong close in, the weak don't (two
+  equal fighters out of each other's reach may both wait; the fight screen's repeat penalty breaks that).
+- **Potential** is the best shallow `value()` of `moves()` with `POTENTIAL_CELLS` candidate cells (no dash, no pure
+  moves): a free move counts, so being a few cells off is the same as being next to them. The cache key
+  (`situation_key()`) already carries every sheet's position. The lookahead plays `to`/`away`/`land` through
+  `resolve()`; for someone who wants to yield, fleeing is worth `YIELD_FLEE` instead of -20.
+- **Fight screen.** `select_pick()` sets `dest`/`away` from the pick (the map shows it, the log says "A moves ...");
+  `fingerprint()` for the repeat penalty includes cells; `suggest()` gets the fight's map.
+- **Ratings.** `duel()` was already on the arena 4 cells apart; it now swaps who starts west on odd seeds.
+  `balance.analyze()` reports `speed` and `reach` (`balance.reach()`), shown by the editor.
+
+### Numbers (`uv run python rating.py fighters/*.json --creature wolf --creature cyclops -n 30`)
+
+| Sheet | before | after |
+|-------|-------:|------:|
+| aida_grassi | 5.4 | 5.1 |
+| aria_calder | 5.1 | 4.6 |
+| britney_rogers | 5.3 | 5.1 |
+| daisy_murray | 5.3 | 5.2 |
+| hatsumi_masane | 5.7 | 5.3 |
+| irina_prikhodko (frail) | 3.7 | 3.3 |
+| julia_hartman | 5.3 | 5.2 |
+| lola_corredor | 5.0 | 4.8 |
+| luz_avalos | 5.9 | 5.9 |
+| marie_claire_girardot (frail) | 3.8 | 3.6 |
+| pete_rammer | 7.9 | 8.2 |
+| zoie_ross | 5.7 | 5.5 |
+| zoya_mitchell (elite) | 9.8 | 9.5 |
+| wolf | 6.2 | 5.9 |
+| cyclops | 11.3 | 11.6 |
+
+Time for that run: about 41 s before, about 92-105 s after (2.2-2.5x; the budget was 1.5x). A first version took
+4 min 15 s; pruning cells by kind, dropping actions no cell can make usable, and replacing the dash's potential
+lookup with a threat-based estimate got it there. What is left is mostly the legality checks (`why_not_free()` about
+a quarter) and `value()` over about 20 more moves a turn. The calibration holds without a data change (baselines 5
+and 6 within 0.6 of their level, the frail sheets under 4.5, the elite one 6 levels above them), so **no action data,
+speed formula or weight needed tuning**; the weights above are the ones the rerun was made with. Over budget on time,
+so `optimize-grid-ai` is the next step before larger rooms (the candidate-cell prune and the fork per cell are where
+to cut).
+

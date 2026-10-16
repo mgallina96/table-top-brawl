@@ -528,11 +528,34 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
     return t
 
 
+def reach(a: dict, speed: int) -> int | None:
+    """The farthest starting distance, in cells on an empty arena, from which an attacker with this speed can
+    move and use `a` in one turn: free movement up to `speed` and then the action, whose range decides how close
+    it has to end up (adjacent for striking, 2 for a closing action that steps in, the throwing range for a
+    throw), or a dash's whole movement (twice the speed, then adjacent). None: no limit (it works from apart) or
+    not aimed at anyone."""
+    if a.get("target", "opponent") == "self":
+        return None
+    if a.get("move") == "dash":
+        return 2 * speed + 1
+    ranges = a.get("range", R.RANGES)
+    if a.get("move") == "disengage":
+        return 1
+    if R.closing(a):
+        return speed + 2
+    if a.get("held_after") == "drop":
+        return speed + R.THROW_RANGE
+    if "apart" in ranges:
+        return None
+    return speed + 1 if "striking" in ranges else 1
+
+
 def analyze(a: dict, attacker: dict | None = None, defender: dict | None = None, n: int | None = None,
             seed: int = 0) -> dict:
     """What one use of `a` does on average, attacker vs defender (default: every stat 5). Keys: blocked (why
     it can't be simulated, or None), notes (scenario assumptions), rolled, hit, crit (exact), avg_damage
-    (per use), avg_damage_on_hit, per_stamina, down (chance the defender goes down), uses_to_down,
+    (per use), avg_damage_on_hit, per_stamina, speed and reach (cells: reach() says from how far the attacker can move
+    and use it; None = any distance), down (chance the defender goes down), uses_to_down,
     target_conditions / self_conditions / flags ({name: chance}), avg_healed, avg_stamina_gained,
     builder_score, plus submission (uses_to_lock) and compel (chance, expected_turns) when relevant."""
     n = n or SIMS
@@ -549,6 +572,8 @@ def analyze(a: dict, attacker: dict | None = None, defender: dict | None = None,
     if why:
         out["blocked"] = why
         return out
+    out["speed"] = R.speed(sc["actor"])
+    out["reach"] = reach(a, out["speed"])
     out["rolled"] = rolls(a)
     if out["rolled"]:
         atk, dfn = roll_bonuses(a, sc)

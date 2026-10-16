@@ -62,8 +62,8 @@ def test_the_ai_only_plays_legal_moves(monkeypatch):
     real = R.resolve
 
     def checked(actor, a, target, obj, rng, others=(), compel_target=None, **kw):
-        assert R.why_not(a, actor, target, set(), obj, others, compel_target, sides=kw.get("sides"),
-                         grid=kw.get("grid")) is None, a["id"]
+        assert R.why_not(a, actor, target, set(), obj, others, compel_target, to=kw.get("to"),
+                         sides=kw.get("sides"), grid=kw.get("grid")) is None, (a["id"], kw.get("to"))
         assert a["id"] != "help" and not a.get("flee") or R.compulsion(actor), a["id"]
         return real(actor, a, target, obj, rng, others, compel_target, **kw)
 
@@ -73,6 +73,27 @@ def test_the_ai_only_plays_legal_moves(monkeypatch):
         RT.duel(sheet(stem), B.baseline(5), i, R.common_actions())
     assert R.POOL == [{"name": "stone", "tags": ["light", "throwable"]}]
     R.POOL.clear()
+
+
+def test_duels_start_on_the_arena_with_the_sides_swapped(monkeypatch):
+    """Both fighters begin 4 cells apart on the centre row; who starts on the west alternates between duels."""
+    real = R.resolve
+
+    first = {}
+
+    def watch(actor, a, target, obj, rng, others=(), compel_target=None, **kw):
+        for c in others:
+            first.setdefault(c["name"], R.position(c))
+        return real(actor, a, target, obj, rng, others, compel_target, **kw)
+
+    monkeypatch.setattr(R, "resolve", watch)
+    west = []
+    for seed in (0, 1, 2, 3):
+        first.clear()
+        RT.duel(B.baseline(5), B.baseline(5), seed, R.common_actions(), max_turns=1)
+        assert abs(first["Fighter"][0] - first["Opponent"][0]) == RT.DUEL_GAP and first["Fighter"][1] == first["Opponent"][1]
+        west.append(first["Fighter"][0] < first["Opponent"][0])
+    assert west == [True, False, True, False]
 
 
 def test_a_given_pool_counts():

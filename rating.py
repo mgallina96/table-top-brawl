@@ -43,7 +43,7 @@ DUEL_GAP = 4  # cells between the two duellists at the start
 DUEL_SIDES = {"Fighter": "fighter", "Opponent": "opponent"}  # whatever side their sheets name, they're enemies here
 
 # the AI that plays both sides lives in ai.py (fight.py's "AI suggest" uses the same one)
-actions_for, choose, options, value = AI.actions_for, AI.choose, AI.options, AI.value
+actions_for, choose, options, moves, value = AI.actions_for, AI.choose, AI.options, AI.moves, AI.value
 
 
 # --------------------------------------------------------------------------- duels
@@ -75,8 +75,9 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS) -> dict:
     scene = [x, y]
     grid = R.default_grid()
     sx, sy = R.start_cell(grid)
-    R.place(x, (sx, sy), [], grid)
-    R.place(y, (sx + DUEL_GAP, sy), [x], grid)  # on the arena, out of reach: closing in is part of the duel
+    west, east = (x, y) if seed % 2 == 0 else (y, x)  # who starts on the west side alternates between duels
+    R.place(west, (sx, sy), [], grid)
+    R.place(east, (sx + DUEL_GAP, sy), [west], grid)  # on the arena, out of reach: closing in is part of the duel
     order = sorted(scene, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
     saved = list(R.POOL)
     R.POOL[:] = []
@@ -90,10 +91,12 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS) -> dict:
                 R.upkeep(actor, rng)
                 R.cleanup(scene)
             else:
-                opts = AI.options(actor, foe, acts[actor["name"]], set(), scene, sides=DUEL_SIDES)
-                a_, t, obj, ct = AI.choose(opts, actor, rng, scene, DUEL_SIDES)
+                opts = AI.moves(actor, foe, acts[actor["name"]], set(), scene, sides=DUEL_SIDES, grid=grid)
+                m = AI.choose(opts, actor, rng, scene, DUEL_SIDES, grid=grid)
+                a_ = m.action
                 hp = R.st(foe)["hp"]
-                ev = R.resolve(actor, a_, t, obj, rng, scene, ct, sides=DUEL_SIDES, grid=grid)
+                ev = R.resolve(actor, a_, m.target, m.object, rng, scene, m.compel_target, to=m.to, away=m.away,
+                               sides=DUEL_SIDES, grid=grid, land=m.land)
                 R.cleanup(scene)
                 if actor is x:
                     res["used"][a_["id"]] += 1

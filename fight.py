@@ -1932,7 +1932,8 @@ class FightApp(App):
         if self.over:
             return None
         actor = self.actor
-        ranked = self.rank_with_repeats(AI.suggest(actor, self.chars, self.env, self.sides, self.lethal))
+        ranked = self.rank_with_repeats(AI.suggest(actor, self.chars, self.env, self.sides, self.lethal,
+                                                    grid=self.grid))
         if not ranked:
             if not quiet:
                 self.notify("The AI sees no legal move", severity="warning")
@@ -1947,10 +1948,10 @@ class FightApp(App):
         return best
 
     def fingerprint(self) -> tuple:
-        """The situation, for the AI's loop check: everyone's name, HP, range map and condition names (no timers,
-        no stances: cover up makes and clears one every turn, which is not progress)."""
+        """The situation, for the AI's loop check: everyone's name, HP, cell, range map and condition names (no
+        timers, no stances: cover up makes and clears one every turn, which is not progress)."""
         return tuple(
-            (c["name"], R.st(c)["hp"], tuple(sorted(R.st(c).get("range", {}).items())),
+            (c["name"], R.st(c)["hp"], R.position(c), tuple(sorted(R.st(c).get("range", {}).items())),
              tuple(sorted(k for k in R.st(c)["conditions"] if k not in R.STANCES)))
             for c in self.chars
         )
@@ -1985,10 +1986,14 @@ class FightApp(App):
         return line
 
     def select_pick(self, best: dict) -> None:
-        """Select a suggest() pick in the panes: target, action, the object to pick up, the compel target."""
+        """Select a suggest() pick in the panes: destination, target, action, the object to pick up, the compel
+        target."""
         self.target_name = best["target"]["name"] if best["target"] is not None else SELF
         self.action_id = best["action"]["id"]
-        self.dest, self.away, self.away_mode = None, None, False  # the AI stays put (destinations: add-grid-ai)
+        self.dest = tuple(best["to"]) if best.get("to") else None
+        cell = best.get("away") or best.get("land")
+        self.away = tuple(cell) if cell else None
+        self.away_mode = False
         self.last_action[self.actor["name"]] = self.action_id
         if best["compel_target"] is not None:
             self.compel_name = best["compel_target"]["name"]
