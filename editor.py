@@ -149,6 +149,11 @@ SECTIONS = [
               "speed, free of the enemies next to them (back_off). Not with set_range or push.", R.MOVES),
         Field("push", "int", "push", "On a hit the defender is pushed this many cells straight away from the "
               "attacker, stopping before a wall or someone else (shove: 1). Empty = no push."),
+        Field("drag", "int", "drag", "A clinch action: on a hit the attacker moves up to this many cells to the chosen "
+              "cell and the defender follows into the cell behind, still clinched (drag: 2). Not with move, push or "
+              "set_range. Empty = no drag."),
+        Field("charge", "bool", "charge", "+1 attack and +1 damage when this turn's move covered 2 or more cells in "
+              "a straight line and ended next to the defender (tackle, lunge, ram)."),
         Field("remove_target_conditions", "multi", "remove from target", "On a hit the defender loses these. "
               "unconscious wakes them (dazed); compelled ends a compulsion.", tuple(R.CONDITIONS)),
         Field("disarm", "bool", "disarm", "On a hit the defender drops what they hold (pair with requires."
@@ -199,6 +204,10 @@ SECTIONS = [
               "(poison that does nothing to the undead: undead). Comma separated."),
         Field("requires.env_tag", "text", "env_tag", "A scene tag that must be present (standard: wall, blinding; "
               "anything else must be passed with --env)."),
+        Field("requires.self_near", "csv", "self_near", "Map feature tags (wall, exit, tree...): the attacker stands on "
+              "or next to a cell with every one of them. Comma separated; warned when no shipped map has the tag."),
+        Field("requires.target_near", "csv", "target_near", "The same for the defender: next to every one of these "
+              "features (wall_slam: wall)."),
         Field("requires.holding_tag", "enum", "holding_tag", "The attacker must hold an object with this tag.",
               OBJECT_TAGS),
         Field("requires.not_holding", "bool", "not_holding", "The attacker's hands must be empty."),
