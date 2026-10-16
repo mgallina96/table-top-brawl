@@ -2,9 +2,10 @@
 """Brawl editor (Textual): the actions of the common pool, the creature templates and the fighter sheets, and
 the creatures and fighters themselves.
 
-    uv run python editor.py [--common DIR] [--creatures DIR] [--fighters DIR] [--mirror DIR | --no-mirror]
+    uv run python editor.py [--common DIR] [--creatures DIR] [--fighters DIR] [--maps DIR] [--mirror DIR | --no-mirror]
 
-Left: every action, by file (common_actions/, common_creatures/, fighters/), grouped by category. Middle: a form
+Left: every action, by file (common_actions/, common_creatures/, fighters/), grouped by category, and the maps
+(maps/, subfolders included). A map opens a painter (glyph palette, legend, name, tags and size). Middle: a form
 for what is highlighted: an action, or a creature or fighter (its name in the tree); every field with its help
 (hover for the tooltip; the focused field's help is shown under the form), and the raw JSON for anything the
 form can't express. Right: engine errors (they block a save), the character builder's guidelines (warnings),
@@ -47,6 +48,7 @@ from textual.widgets import (
     Header,
     Input,
     Label,
+    OptionList,
     Select,
     Static,
     TabbedContent,
@@ -54,8 +56,10 @@ from textual.widgets import (
     TextArea,
     Tree,
 )
+from textual.widgets.option_list import Option
 
 import balance as B
+import mapview as MV
 import rating as RT
 import resolve as R
 
@@ -680,7 +684,7 @@ class ConfirmScreen(ModalScreen[bool]):
 class Source:
     """A JSON file holding actions: a common actions file, a creatures file or a fighter sheet."""
 
-    kind: str  # common | creatures | sheet
+    kind: str  # common | creatures | sheet | map
     path: Path
     data: dict
     indent: int = 2
@@ -688,6 +692,7 @@ class Source:
     trailing: bool = False
     dirty: bool = False
     rel: str = ""  # path relative to its folder (common files: also the mirror's)
+    layout: str = "json"  # maps: compact (rows and legend entries one per line, arena.json) or json (json.dumps)
 
     @classmethod
     def read(cls, kind: str, path: Path, rel: str = "") -> Source:
@@ -696,8 +701,21 @@ class Source:
         return cls(kind, path, json.loads(raw), len(m.group(1)) if m else 2, "\r\n" if "\r\n" in raw else "\n",
                    raw.endswith("\n"), rel=rel or path.name)
 
+    @classmethod
+    def read_map(cls, path: Path, rel: str = "") -> Source:
+        """A map file, with the layout it was written in (compact when the compact writer gives back its text)."""
+        src = cls.read("map", path, rel)
+        raw = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        if isinstance(src.data, dict) and raw.removesuffix("\n") == map_json_compact(src.data, src.indent):
+            src.layout = "compact"
+        return src
+
     def text(self, data: dict | None = None) -> str:
-        t = json.dumps(self.data if data is None else data, indent=self.indent, ensure_ascii=False)
+        data = self.data if data is None else data
+        if self.kind == "map" and self.layout == "compact":
+            t = map_json_compact(data, self.indent)
+        else:
+            t = json.dumps(data, indent=self.indent, ensure_ascii=False)
         t += "\n" if self.trailing else ""
         return t.replace("\n", self.newline)
 
@@ -770,6 +788,423 @@ def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Ow
     return owners
 
 
+# --------------------------------------------------------------------------- maps
+
+MAX_SIDE = 120  # widest / tallest map the form makes
+PAINTER_HELP = ("Arrows / hjkl move the cursor, H J K L pan, z overview, c recentre. Space, Enter or a click paint "
+                "the selected glyph; r fill, o outline, - line: press at one corner, move, press again (Esc drops "
+                "it); e takes the glyph under the cursor; ctrl+z / ctrl+y undo and redo.")
+UNDO_MAX = 100  # strokes, resizes and legend changes kept for ctrl+z
+NEW_GLYPHS = "#CDTPBW+=*" + "ABEFGHIJKLMNOQRSUVXYZ"  # what Add offers first, in order
+WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
+FLOOR = {"name": "the floor", "tags": []}
+DOOR = {"name": "the door", "tags": ["exit"]}
+
+
+def map_json_compact(data: dict, indent: int = 2) -> str:
+    """A map as arena.json is written: the rows one per line, each legend entry on one line, other keys inline."""
+    pad = " " * indent
+
+    def dump(v) -> str:
+        return json.dumps(v, ensure_ascii=False)
+
+    parts = []
+    for k, v in data.items():
+        if k == "rows" and isinstance(v, list) and v:
+            body = ",\n".join(f"{pad * 2}{dump(r)}" for r in v)
+            parts.append(f"{pad}{dump(k)}: [\n{body}\n{pad}]")
+        elif k == "legend" and isinstance(v, dict) and v:
+            body = ",\n".join(f"{pad * 2}{dump(g)}: {dump(e)}" for g, e in v.items())
+            parts.append(f"{pad}{dump(k)}: {{\n{body}\n{pad}}}")
+        else:
+            parts.append(f"{pad}{dump(k)}: {dump(v)}")
+    return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
+
+
+def slug(name: str) -> str:
+    """A file stem from a map name: "Back Alley" -> back_alley."""
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "map"
+
+
+def new_map_data(name: str, w: int, h: int, walls: bool) -> dict:
+    """A fresh map: walled (a `#` border, a `D` door in the middle of the bottom row, `.` inside) or all floor."""
+    if not walls:
+        return {"name": name, "rows": ["." * w for _ in range(h)], "legend": {".": dict(FLOOR)}}
+    rows = ["#" * w] + ["#" + "." * (w - 2) + "#" for _ in range(h - 2)] + ["#" * w]
+    rows[-1] = rows[-1][: w // 2] + "D" + rows[-1][w // 2 + 1:]
+    return {"name": name, "rows": rows,
+            "legend": {"#": copy.deepcopy(WALL), ".": dict(FLOOR), "D": copy.deepcopy(DOOR)}}
+
+
+def rect_cells(a, b) -> list:
+    return [(x, y) for y in range(min(a[1], b[1]), max(a[1], b[1]) + 1)
+            for x in range(min(a[0], b[0]), max(a[0], b[0]) + 1)]
+
+
+def outline_cells(a, b) -> list:
+    x0, x1, y0, y1 = min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1])
+    return [c for c in rect_cells(a, b) if c[0] in (x0, x1) or c[1] in (y0, y1)]
+
+
+def line_cells(a, b) -> list:
+    """The cells from a to b: straight or diagonal when they line up, else Bresenham's line."""
+    (x0, y0), (x1, y1) = a, b
+    dx, dy = abs(x1 - x0), -abs(y1 - y0)
+    sx, sy = (1 if x1 > x0 else -1), (1 if y1 > y0 else -1)
+    err, out = dx + dy, []
+    while True:
+        out.append((x0, y0))
+        if (x0, y0) == (x1, y1):
+            return out
+        e2 = 2 * err
+        if e2 >= dy:
+            err += dy
+            x0 += sx
+        if e2 <= dx:
+            err += dx
+            y0 += sy
+
+
+SHAPES = {"fill": rect_cells, "outline": outline_cells, "line": line_cells}
+TOOL_KEYS = {"fill": "r", "outline": "o", "line": "-"}
+
+
+def paint_rows(rows: list, cells, glyph: str) -> list:
+    """The rows with `glyph` on every cell of `cells` on the map (strings replaced, never ragged)."""
+    out = [list(r) for r in rows]
+    for x, y in cells:
+        if 0 <= y < len(out) and 0 <= x < len(out[y]):
+            out[y][x] = glyph
+    return ["".join(r) for r in out]
+
+
+def resize_rows(rows: list, w: int, h: int) -> list:
+    """Grown with floor on the right and at the bottom, or cropped there."""
+    out = [(r + "." * w)[:w] for r in rows[:h]]
+    return out + ["." * w] * (h - len(out))
+
+
+def map_size(data: dict) -> tuple | None:
+    """(width, height) of a map whose rows are a non-empty list of strings of one length, else None."""
+    rows = data.get("rows") if isinstance(data, dict) else None
+    if not isinstance(rows, list) or not rows or not all(isinstance(r, str) for r in rows):
+        return None
+    if len({len(r) for r in rows}) != 1 or not rows[0]:
+        return None
+    return len(rows[0]), len(rows)
+
+
+def paint_grid(data: dict) -> dict | None:
+    """The grid to draw a map being edited with, or None when its rows or legend can't make one (fix it in the
+    JSON tab)."""
+    if map_size(data) is None or not isinstance(data.get("legend"), dict):
+        return None
+    try:
+        return R.grid_of({**data, "name": str(data.get("name"))})
+    except (KeyError, TypeError, AttributeError):
+        return None
+
+
+@dataclass
+class MapDoc:
+    """A map file being edited: its Source (the data is the file's, not the engine's grid) and the undo stacks of
+    (rows, legend) snapshots."""
+
+    source: Source
+    undo: list = field(default_factory=list)
+    redo: list = field(default_factory=list)
+    new: bool = False  # not written yet (New / Copy): saved on ctrl+s
+    node: object = None
+
+    @property
+    def data(self) -> dict:
+        return self.source.data
+
+    @property
+    def name(self) -> str:
+        n = self.data.get("name")
+        return n if isinstance(n, str) and n.strip() else self.source.path.stem
+
+    @property
+    def label(self) -> str:
+        """The tree label: the name, plus the path for a map in a subfolder."""
+        return self.name + (f" ({self.source.rel})" if "/" in self.source.rel else "")
+
+    def state(self) -> tuple:
+        return copy.deepcopy(self.data.get("rows")), copy.deepcopy(self.data.get("legend"))
+
+    def restore(self, st: tuple) -> None:
+        for key, v in zip(("rows", "legend"), st):
+            if v is None:
+                self.data.pop(key, None)
+            else:
+                self.data[key] = v
+
+    def snapshot(self) -> None:
+        """Before a stroke, a resize or a legend change: what ctrl+z goes back to."""
+        self.undo.append(self.state())
+        del self.undo[:-UNDO_MAX]
+        self.redo.clear()
+
+    def step_back(self) -> bool:
+        if not self.undo:
+            return False
+        self.redo.append(self.state())
+        self.restore(self.undo.pop())
+        return True
+
+    def step_forward(self) -> bool:
+        if not self.redo:
+            return False
+        self.undo.append(self.state())
+        self.restore(self.redo.pop())
+        return True
+
+    def paint(self, cells, glyph: str) -> bool:
+        """Put `glyph` on `cells` (one undo step); False when nothing changed."""
+        rows = self.data["rows"]
+        new = paint_rows(rows, cells, glyph)
+        if new == rows:
+            return False
+        self.snapshot()
+        self.data["rows"] = new
+        return True
+
+
+def load_maps(root: Path | None) -> tuple[list[MapDoc], list[str]]:
+    """Every map file R.map_catalog() lists under `root`, read raw (a file the engine rejects is still opened when
+    it is a JSON object; its lint shows why), and the files skipped because they aren't one."""
+    if root is None or not Path(root).exists():
+        return [], []
+    root = Path(root)
+    docs, skipped = [], []
+    for entry in R.map_catalog(root):
+        f = Path(entry["path"])
+        rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
+        try:
+            src = Source.read_map(f, rel)
+        except (OSError, ValueError):
+            skipped.append(rel)
+            continue
+        if not isinstance(src.data, dict):
+            skipped.append(rel)
+            continue
+        docs.append(MapDoc(src))
+    return docs, skipped
+
+
+class MapPainter(MV.MapView):
+    """The map being edited, through a window that follows the cursor (MapView's keys: arrows/hjkl, H J K L pan,
+    PgUp/PgDn, the wheel, z overview, c recentre). Every cell is a cursor cell. Space, Enter or a click paint the
+    selected glyph; r, o and - fill, outline and draw a line from an anchor (first press) to the cursor (second
+    press), Esc drops the anchor; e takes the glyph under the cursor. The owner sets `stroke(cells)` (apply a
+    paint), `picked(glyph)` (eyedropper) and `moved()` (the cursor or the tool changed)."""
+
+    BINDINGS = [
+        Binding("space", "paint", "Paint"),
+        Binding("enter", "pick", "Paint", show=False),
+        Binding("escape", "clear", "Drop anchor", show=False),
+        Binding("r", "tool('fill')", "Fill"),
+        Binding("o", "tool('outline')", "Outline"),
+        Binding("minus", "tool('line')", "Line"),
+        Binding("e", "eyedrop", "Pick glyph"),
+    ]
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self.data: dict | None = None
+        self.glyph = "."
+        self.anchor: tuple | None = None
+        self.tool: str | None = None
+        self.window = MV.Viewport()
+        self.stroke = lambda cells: None
+        self.picked = lambda glyph: None
+        self.moved = lambda: None
+        self.redraw = self.draw
+        self.pick = lambda cell: self.stroke([cell])
+        self.clear = self.cancel
+
+    def show(self, data: dict | None) -> None:
+        """Draw `data` (a new map, or its rows or legend changed): the grid is rebuilt and the window refitted."""
+        self.data = data
+        self.grid = None if data is None else paint_grid(data)
+        if self.grid is None:
+            self.shade, self.anchor, self.tool = set(), None, None
+        else:
+            self.shade = set(self.grid["cells"])
+            if self.cursor is not None and self.cursor not in self.shade:
+                self.cursor = (min(self.cursor[0], self.grid["w"] - 1), min(self.cursor[1], self.grid["h"] - 1))
+            if self.anchor not in self.shade:
+                self.anchor = self.tool = None
+            self.fit()
+        self.draw()
+
+    def fit(self) -> None:
+        if self.grid is None:
+            return
+        size = self.content_size
+        if not size.width or not size.height:  # not laid out yet (the form was hidden): once it is
+            return self.call_after_refresh(self.refit)
+        self.window.fit(self.grid, max(1, size.width // 2), max(1, size.height))
+        self.reveal(self.cursor)
+
+    def refit(self) -> None:
+        if self.grid is not None and self.content_size.width and self.content_size.height:
+            self.fit()
+            self.draw()
+
+    def on_resize(self, ev) -> None:
+        self.fit()
+        self.draw()
+
+    def on_blur(self) -> None:  # the cursor stays where it was (MapView drops it)
+        self.overview = False
+        self.draw()
+
+    def preview(self) -> list:
+        if self.anchor is None or self.tool is None or self.cursor is None:
+            return []
+        return SHAPES[self.tool](self.anchor, self.cursor)
+
+    def draw(self) -> None:
+        if self.grid is None:
+            self.update(Text("The rows or the legend are broken: fix them in the JSON tab to paint.", "yellow"))
+        elif self.overview:
+            size = self.content_size
+            t, self.ov_scale = MV.overview_text(self.grid, (), window=self.window, cursor=self.ov_cursor,
+                                                cols=size.width or None, rows=size.height or None,
+                                                glyph_rows=self.data["rows"])
+            self.update(t)
+        else:
+            self.update(MV.map_text(self.grid, (), shade=set(self.preview()), cursor=self.cursor, anchor=self.anchor,
+                                    window=self.window, rows=self.data["rows"]))
+        self.moved()
+
+    def action_paint(self) -> None:
+        if self.grid is not None and self.cursor is not None and not self.overview:
+            self.stroke([self.cursor])
+
+    def action_tool(self, kind: str) -> None:
+        """First press: the anchor; the second press of the same key applies the shape to the cursor."""
+        if self.grid is None or self.cursor is None or self.overview:
+            return
+        if self.anchor is None or self.tool != kind:
+            self.anchor, self.tool = self.cursor, kind
+            return self.draw()
+        cells = SHAPES[kind](self.anchor, self.cursor)
+        self.anchor = self.tool = None
+        self.stroke(cells)
+        self.draw()
+
+    def cancel(self) -> None:
+        self.anchor = self.tool = None
+        self.draw()
+
+    def action_eyedrop(self) -> None:
+        if self.grid is None or self.cursor is None:
+            return
+        x, y = self.cursor
+        self.glyph = self.data["rows"][y][x]
+        self.picked(self.glyph)
+        self.draw()
+
+
+class MapForm(Vertical):
+    """The map form; ctrl+z / ctrl+y work from any of its fields."""
+
+    BINDINGS = [
+        Binding("ctrl+z", "app.map_undo", "Undo"),
+        Binding("ctrl+y", "app.map_redo", "Redo"),
+    ]
+
+
+class LegendRow(Horizontal):
+    """One legend entry: glyph, name, tags, blocks, remove. Bound to a map and a glyph (the key it edits)."""
+
+    def __init__(self, doc: MapDoc, glyph: str):
+        super().__init__(classes="legendrow")
+        self.doc, self.glyph, self.gone = doc, glyph, False
+        e = doc.data["legend"][glyph]
+        tags = e.get("tags")
+        self.g = Input(glyph, max_length=1, compact=True, classes="glyph",
+                       tooltip="the glyph in the rows: one character no other entry uses (its cells follow)")
+        self.name_in = Input(str(e.get("name", "")), placeholder="name", compact=True, classes="lname",
+                             tooltip="what the narrator calls it (the bar, the door)")
+        self.tags_in = Input(", ".join(map(str, tags)) if isinstance(tags, list) else "", placeholder="tags",
+                             compact=True, classes="ltags",
+                             tooltip="feature tags, comma separated: wall, exit, tree... (self_near / target_near)")
+        self.blocks = Tick("blocks", bool(e.get("blocks")), compact=True,
+                           tooltip="nobody can stand on or pass it (a wall, the bar)")
+
+    def compose(self) -> ComposeResult:
+        yield self.g
+        yield self.name_in
+        yield self.tags_in
+        yield self.blocks
+        yield Button("x", classes="ldel", compact=True, tooltip="remove this entry (its cells become floor)")
+
+
+class NewMapScreen(ModalScreen[dict | None]):
+    """New map: a name, a size and whether to put walls around. `check(name, w, h, walls)` returns why it is
+    refused (None: fine)."""
+
+    CSS = """
+    NewMapScreen { align: center middle; }
+    #newmap { width: 64; height: auto; border: thick $primary; background: $surface; padding: 1 2; }
+    #newmap Horizontal { height: auto; margin-top: 1; }
+    #newmap Input.small { width: 10; margin-right: 2; }
+    #newmap Button { margin-right: 2; }
+    #newmap-error { color: $error; height: auto; }
+    """
+    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+
+    def __init__(self, check):
+        super().__init__()
+        self.check = check
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="newmap"):
+            yield Static("New map (written on ctrl+s)")
+            yield Input(placeholder="name", id="newmap-name")
+            with Horizontal():
+                yield Input("20", placeholder="width", type="integer", id="newmap-w", classes="small")
+                yield Input("15", placeholder="height", type="integer", id="newmap-h", classes="small")
+                yield Tick("walls around", True, id="newmap-walls")
+            yield Static("", id="newmap-error")
+            with Horizontal():
+                yield Button("Create", id="newmap-create", variant="primary")
+                yield Button("Cancel", id="newmap-cancel")
+
+    def create(self) -> None:
+        name = self.query_one("#newmap-name", Input).value.strip()
+        try:
+            w, h = (int(self.query_one(f"#newmap-{k}", Input).value) for k in ("w", "h"))
+        except ValueError:
+            w = h = 0
+        walls = self.query_one("#newmap-walls", Tick).value
+        if why := self.check(name, w, h, walls):
+            self.query_one("#newmap-error", Static).update(why)
+            return
+        self.dismiss({"name": name, "w": w, "h": h, "walls": walls})
+
+    def on_button_pressed(self, ev: Button.Pressed) -> None:
+        ev.stop()
+        self.create() if ev.button.id == "newmap-create" else self.dismiss(None)
+
+    def on_input_submitted(self, ev: Input.Submitted) -> None:
+        ev.stop()
+        self.create()
+
+    def on_input_changed(self, ev: Input.Changed) -> None:
+        ev.stop()
+
+    def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
+        ev.stop()
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 # --------------------------------------------------------------------------- app
 
 
@@ -823,6 +1258,25 @@ class EditorApp(App):
     #json-status { height: 12; }
     #status-label { margin-top: 1; color: $text-muted; }
     #jsonbar { height: 1; }
+    #form-map { padding: 0 1; }
+    .mapline { height: 1; }
+    .mapline Label { width: 8; color: $text-muted; }
+    .mapline Input { width: 1fr; }
+    .mapline Input.small { width: 8; margin-right: 2; }
+    #map-status { height: 1; color: $text-muted; }
+    #map-body { height: 1fr; }
+    #painter { width: 1fr; height: 1fr; border: round $primary; }
+    #painter:focus { border: round $accent; }
+    #palette-box { width: 44; }
+    #palette { height: 10; border: round $secondary; }
+    #legend-rows { height: 1fr; }
+    #legend-add { margin-top: 1; }
+    .legendrow { height: 1; }
+    .legendrow Input.glyph { width: 3; }
+    .legendrow Input.lname { width: 1fr; }
+    .legendrow Input.ltags { width: 12; margin-left: 1; }
+    .legendrow Tick { width: 11; }
+    .legendrow Button { min-width: 3; }
     """
     BINDINGS = [
         Binding("ctrl+s", "save", "Save", priority=True),
@@ -831,8 +1285,16 @@ class EditorApp(App):
     ]
 
     def __init__(self, common: Path = R.COMMON_PATH, creatures: Path = R.COMMON_CREATURES_PATH,
-                 fighters: Path | None = FIGHTERS_PATH, mirror: Path | None = MIRROR_PATH):
+                 fighters: Path | None = FIGHTERS_PATH, mirror: Path | None = MIRROR_PATH,
+                 maps: Path | None = R.MAPS_PATH):
         super().__init__()
+        self.maps_root = None if maps is None else Path(maps)
+        self.maps, self.skipped_maps = load_maps(self.maps_root)
+        self.map: MapDoc | None = None  # the map the middle panel is editing (mode "map")
+        self.new_kind: str | None = None  # "map" while a map or the Maps group is highlighted: New makes a map
+        self.maps_node = None
+        self._map_timer = None
+        self.size_pending = False  # a crop confirmation is open
         self.common_root, self.creatures_root, self.fighters_root = Path(common), Path(creatures), fighters
         self.mirror = mirror if mirror and Path(mirror).is_dir() else None
         self.owners = load_owners(self.common_root, self.creatures_root, fighters)
@@ -887,6 +1349,32 @@ class EditorApp(App):
                                             row = FieldRow(f, kind)
                                             self.char_rows[kind][f.path] = row
                                             yield row
+                        with MapForm(id="form-map"):
+                            with Horizontal(classes="mapline"):
+                                yield Label("name")
+                                yield Input(placeholder="map name", id="map-name", compact=True,
+                                            tooltip="the map's name (the map picker lists names)")
+                                yield Label("tags")
+                                yield Input(placeholder="none (scene tags: blinding, ...)", id="map-tags",
+                                            compact=True, tooltip="scene tags of the whole map (requires.env_tag), "
+                                            "comma separated; merged with --env")
+                            with Horizontal(classes="mapline"):
+                                yield Label("width")
+                                yield Input(type="integer", id="map-w", compact=True, classes="small",
+                                            tooltip=f"1-{MAX_SIDE}, applied on Enter: columns are added (floor) or "
+                                            "cropped on the right")
+                                yield Label("height")
+                                yield Input(type="integer", id="map-h", compact=True, classes="small",
+                                            tooltip=f"1-{MAX_SIDE}, applied on Enter: rows are added (floor) or "
+                                            "cropped at the bottom")
+                            yield Static(id="map-status")
+                            with Horizontal(id="map-body"):
+                                yield MapPainter(id="painter")
+                                with Vertical(id="palette-box"):
+                                    yield OptionList(id="palette")
+                                    yield VerticalScroll(id="legend-rows")
+                                    yield Button("+ add feature", id="legend-add", compact=True,
+                                                 tooltip="a new legend entry with an unused glyph")
                     with TabPane("JSON", id="jsontab"):
                         yield TextArea(id="json", tab_behavior="indent")
                         with Horizontal(id="jsonbar"):
@@ -933,6 +1421,13 @@ class EditorApp(App):
             "creature": tree.root.add("Creatures", expand=False),
             "sheet": tree.root.add("Fighters", expand=False),
         }
+        self.maps_node = tree.root.add("Maps", data={"maps": True}, expand=False)
+        for doc in self.maps:
+            doc.node = self.maps_node.add_leaf(doc.label, data={"map": doc})
+        for rel in self.skipped_maps:
+            self.notify(f"maps/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
+        painter = self.main.query_one("#painter", MapPainter)
+        painter.stroke, painter.picked, painter.moved = self.map_stroke, self.map_picked, self.show_map_status
         files = {}
         for o in self.owners:
             parent = groups[o.scope]
@@ -989,6 +1484,14 @@ class EditorApp(App):
         if not ev.control.has_focus:  # the cursor moved because the tree was rebuilt, not by the user
             return
         d = ev.node.data or {}
+        if d.get("map") is not None:
+            if d["map"] is not self.map or self.mode != "map":
+                self.select_map(d["map"])
+            return
+        if d.get("maps"):
+            self.new_kind = "map"
+            return
+        self.new_kind = None
         if d.get("action") is not None and d["action"] is not self.action:
             self.select(d["owner"], d["action"])
         elif d.get("owner") and "category" not in d and d["owner"].scope != "common":
@@ -1001,7 +1504,7 @@ class EditorApp(App):
     def select(self, o: Owner, a: dict) -> None:
         self.owner, self.new_owner, self.action = o, o, a
         self.new_category = a.get("category") if a.get("category") in R.CATEGORIES else None
-        self.mode, self.char = "action", None
+        self.mode, self.char, self.map, self.new_kind = "action", None, None, None
         self.main.query_one("#forms", ContentSwitcher).current = "form"
         self.show_matchup(True)
         self.stash = {}
@@ -1016,7 +1519,7 @@ class EditorApp(App):
         """Edit a fighter sheet or a creature template in the middle panel (its actions stay in the tree)."""
         self.owner, self.new_owner, self.action = o, o, None
         self.new_category = None
-        self.mode, self.char = o.scope, o.record()
+        self.mode, self.char, self.map, self.new_kind = o.scope, o.record(), None, None
         self.main.query_one("#forms", ContentSwitcher).current = f"form-{o.scope}"
         self.show_matchup(False)
         for path, row in self.char_rows[o.scope].items():
@@ -1034,6 +1537,8 @@ class EditorApp(App):
         for a sheet, without the fight state."""
         if self.mode == "action":
             return self.action
+        if self.mode == "map":
+            return self.map.data
         return {k: v for k, v in self.char.items() if k not in ("actions", "current_status", "_path")}
 
     def show_json(self) -> None:
@@ -1063,8 +1568,31 @@ class EditorApp(App):
         return None
 
     def on_input_changed(self, ev: Input.Changed) -> None:
+        if ev.value != ev.input.value:  # queued before the field was rewritten (another map, another record)
+            return
         if row := self.row_of(ev.input):
             self.field_changed(row)
+        elif (lr := self.legend_row_of(ev.input)) is not None:
+            self.legend_changed(lr, ev.input)
+        elif ev.input.id in ("map-name", "map-tags"):
+            self.map_field_changed(ev.input)
+
+    def on_input_submitted(self, ev: Input.Submitted) -> None:
+        if ev.input.id in ("map-w", "map-h"):
+            self.apply_size()
+
+    def on_input_blurred(self, ev: Input.Blurred) -> None:
+        if ev.input.id in ("map-w", "map-h"):
+            self.apply_size()
+
+    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        if ev.option_list.id != "palette" or ev.option_list.highlighted != ev.option_index:
+            return  # an event from before the palette was rebuilt
+        painter = self.main.query_one("#painter", MapPainter)
+        painter.glyph = ev.option.id
+        self.show_map_status()
+        if self.map is not None:
+            self.show_map_summary()
 
     def on_select_changed(self, ev: Select.Changed) -> None:
         if ev.select.id in ("attacker", "defender"):
@@ -1075,6 +1603,8 @@ class EditorApp(App):
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
         if row := self.row_of(ev.checkbox):
             self.field_changed(row)
+        elif (lr := self.legend_row_of(ev.checkbox)) is not None:
+            self.legend_changed(lr, ev.checkbox)
 
     def field_changed(self, row: FieldRow) -> None:
         if row.form != "action":
@@ -1151,13 +1681,21 @@ class EditorApp(App):
             node = x.nodes.get("owner")
             if node:
                 node.set_label(("* " if x.source.dirty else "") + x.label)
-        n = len({x.source.path for x in self.owners if x.source.dirty})
+        for d in self.maps:
+            if d.node is not None:
+                d.node.set_label(("* " if d.source.dirty else "") + d.label)
+        n = len({x.source.path for x in self.owners if x.source.dirty} | {d.source.path for d in self.maps
+                                                                          if d.source.dirty})
         self.title = f"Brawl editor ({n} unsaved file{'s' if n != 1 else ''})" if n else "Brawl editor"
 
     def on_descendant_focus(self, ev) -> None:
         if row := self.row_of(ev.control):
             f = row.f
             self.main.query_one("#help", Static).update(Text.assemble((f"{f.path}", "bold"), "  ", f.help))
+        elif isinstance(ev.control, MapPainter):
+            self.main.query_one("#help", Static).update(Text.assemble(("map", "bold"), "  ", PAINTER_HELP))
+        elif self.mode == "map" and ev.control.tooltip and ev.control.screen is self.main:
+            self.main.query_one("#help", Static).update(str(ev.control.tooltip))
 
     # ------------------------------------------------------------------ problems and stats
     def common_actions(self) -> list:
@@ -1167,7 +1705,21 @@ class EditorApp(App):
         common = self.common_actions()
         siblings = common if o.scope == "common" else o.actions
         kind = R.creature_type(o.creature if o.creature is not None else o.source.data)
-        return B.lint(a, [s for s in siblings if s is not a], common, o.scope, kind, self.known_tags())
+        return B.lint(a, [s for s in siblings if s is not a], common, o.scope, kind, self.known_tags(),
+                      self.map_feature_tags())
+
+    def map_feature_tags(self) -> set | None:
+        """Every feature tag of the maps the editor holds, saved or not (None without a maps folder: the shipped
+        maps then)."""
+        if self.maps_root is None:
+            return None
+        out = set()
+        for d in self.maps:
+            legend = d.data.get("legend")
+            for e in legend.values() if isinstance(legend, dict) else ():
+                tags = e.get("tags") if isinstance(e, dict) else None
+                out |= {t for t in tags if isinstance(t, str)} if isinstance(tags, list) else set()
+        return out
 
     def known_tags(self) -> set:
         """Every tag a fighter or creature carries (in memory, unsaved edits included)."""
@@ -1179,6 +1731,8 @@ class EditorApp(App):
         return out
 
     def changed(self, recompute: bool) -> None:
+        if self.mode == "map":
+            return self.map_changed()
         if self.mode != "action":
             return self.char_changed(recompute)
         if self.action is None:
@@ -1419,6 +1973,428 @@ class EditorApp(App):
         self.last_stats = {"report": rep, "grid": grid, "peers": peer_list}
         box.update(render_stats(a, rep, grid, peer_list))
 
+    # ------------------------------------------------------------------ maps
+    def painter(self) -> MapPainter:
+        return self.main.query_one("#painter", MapPainter)
+
+    def legend_row_of(self, w) -> LegendRow | None:
+        return next((x for x in [w, *w.ancestors] if isinstance(x, LegendRow)), None)
+
+    def select_map(self, doc: MapDoc) -> None:
+        """Edit a map in the middle panel: name, tags, size, the painter, the palette and the legend."""
+        self.owner = self.new_owner = None
+        self.action, self.char, self.map = None, None, doc
+        self.mode, self.new_kind = "map", "map"
+        self.main.query_one("#forms", ContentSwitcher).current = "form-map"
+        self.show_matchup(False)
+        self.painter().anchor = self.painter().tool = None
+        self.refresh_map_form()
+        self.show_json()
+        self.sub_title = f"map: {doc.source.rel}"
+        self.map_changed(now=True)
+
+    def refresh_map_form(self, legend: bool = True) -> None:
+        """Every widget of the map form from the map's data (after a load, an undo, a JSON apply...)."""
+        doc, main = self.map, self.main
+        data = doc.data
+        main.query_one("#map-name", Input).value = data.get("name") if isinstance(data.get("name"), str) else ""
+        tags = data.get("tags")
+        main.query_one("#map-tags", Input).value = ", ".join(map(str, tags)) if isinstance(tags, list) else ""
+        self.show_size()
+        if legend:
+            self.rebuild_legend_rows()
+        self.rebuild_palette()
+        self.painter().show(data)
+
+    def show_size(self) -> None:
+        w, h = map_size(self.map.data) or ("", "")
+        self.main.query_one("#map-w", Input).value = str(w)
+        self.main.query_one("#map-h", Input).value = str(h)
+
+    def legend(self) -> dict:
+        lg = self.map.data.get("legend")
+        return lg if isinstance(lg, dict) else {}
+
+    def rebuild_palette(self) -> None:
+        """`.` floor first, then the legend's glyphs in file order; the painting glyph stays selected when it still
+        exists (else floor)."""
+        lg = self.legend()
+        glyphs = ["."] + [g for g in lg if g != "."]
+        pal = self.main.query_one("#palette", OptionList)
+        painter = self.painter()
+        if painter.glyph not in glyphs:
+            painter.glyph = "."
+        pal.clear_options()
+
+        def label(g):
+            e = lg.get(g) if isinstance(lg.get(g), dict) else FLOOR
+            return Text.assemble(("· " if g == "." else g * 2, "bold"), f"  {g}  {e.get('name', '?')}")
+
+        pal.add_options([Option(label(g), id=g) for g in glyphs])
+        pal.highlighted = glyphs.index(painter.glyph)
+
+    def rebuild_legend_rows(self) -> None:
+        box = self.main.query_one("#legend-rows", VerticalScroll)
+        for r in box.query(LegendRow):
+            r.gone = True
+            r.remove()
+        box.mount_all([LegendRow(self.map, g) for g, e in self.legend().items() if isinstance(e, dict)])
+
+    def mark_map_dirty(self, doc: MapDoc | None = None) -> None:
+        (doc or self.map).source.dirty = True
+        self.show_dirty()
+
+    def after_map_edit(self, rows: bool = True, legend: bool = False) -> None:
+        """A change to the map's rows or legend: redraw, mark unsaved, lint."""
+        self.mark_map_dirty()
+        if legend:
+            self.rebuild_legend_rows()
+            self.rebuild_palette()
+        if rows or legend:
+            self.painter().show(self.map.data)
+        self.show_size()
+        self.show_json()
+        self.map_changed()
+
+    def map_stroke(self, cells) -> None:
+        if self.map is None or self.painter().grid is None:
+            return
+        if self.map.paint(cells, self.painter().glyph):
+            self.after_map_edit()
+
+    def map_picked(self, glyph: str) -> None:
+        """The eyedropper: the palette follows."""
+        pal = self.main.query_one("#palette", OptionList)
+        idx = next((i for i in range(pal.option_count) if pal.get_option_at_index(i).id == glyph), None)
+        if idx is not None:
+            pal.highlighted = idx
+        self.show_map_summary()
+
+    def action_map_undo(self) -> None:
+        if self.mode == "map" and self.map.step_back():
+            self.after_map_edit(legend=True)
+        elif self.mode == "map":
+            self.notify("Nothing to undo")
+
+    def action_map_redo(self) -> None:
+        if self.mode == "map" and self.map.step_forward():
+            self.after_map_edit(legend=True)
+        elif self.mode == "map":
+            self.notify("Nothing to redo")
+
+    def map_field_changed(self, inp: Input) -> None:
+        """Name and scene tags; untouched values write nothing back."""
+        data = self.map.data if self.mode == "map" else None
+        if data is None:
+            return
+        if inp.id == "map-name":
+            if inp.value == data.get("name"):
+                return
+            data["name"] = inp.value
+            self.map.node.set_label(self.map.label)
+        else:
+            new = [t.strip() for t in inp.value.split(",") if t.strip()]
+            old = data.get("tags")
+            if new == (old if isinstance(old, list) else []) and (new or "tags" not in data):
+                return
+            if new:
+                data["tags"] = new
+            else:
+                data.pop("tags", None)
+        self.mark_map_dirty()
+        self.show_json()
+        self.map_changed()
+
+    def legend_changed(self, row: LegendRow, w) -> None:
+        doc = self.map
+        lg = self.legend() if doc is not None else {}
+        if row.gone or row.doc is not doc or row.glyph not in lg:
+            return
+        e = lg[row.glyph]
+        if w is row.g:
+            return self.rename_glyph(row, w.value)
+        if w is row.name_in:
+            if w.value == e.get("name"):
+                return
+            e["name"] = w.value
+            self.rebuild_palette()
+        elif w is row.tags_in:
+            new = [t.strip() for t in w.value.split(",") if t.strip()]
+            if new == (e.get("tags") if isinstance(e.get("tags"), list) else []):
+                return
+            e["tags"] = new  # an empty list is written as [] (the shipped maps' style)
+        elif w is row.blocks:
+            if w.value == bool(e.get("blocks")):
+                return
+            doc.snapshot()
+            if w.value:
+                e["blocks"] = True
+            else:
+                e.pop("blocks", None)
+            self.painter().show(doc.data)
+        else:
+            return
+        self.mark_map_dirty()
+        self.show_json()
+        self.map_changed()
+
+    def rename_glyph(self, row: LegendRow, new: str) -> None:
+        """A legend entry's glyph changed: its cells follow (one undo step). A taken or blank glyph is refused."""
+        old, lg = row.glyph, self.legend()
+        if new == old or new == "":
+            return
+        if len(new) != 1 or not new.isprintable() or new.isspace():
+            row.g.value = old
+            return self.notify(f"{new!r} can't be a glyph: one printable character", severity="error")
+        if new in lg:
+            row.g.value = old
+            name = lg[new].get("name", "?") if isinstance(lg[new], dict) else "?"
+            return self.notify(f"`{new}` is already \"{name}\"", severity="error")
+        doc = self.map
+        doc.snapshot()
+        doc.data["legend"] = {(new if g == old else g): e for g, e in lg.items()}
+        if isinstance(doc.data.get("rows"), list):
+            doc.data["rows"] = [r.replace(old, new) if isinstance(r, str) else r for r in doc.data["rows"]]
+        row.glyph = new
+        if self.painter().glyph == old:
+            self.painter().glyph = new
+        self.after_map_edit()
+        self.rebuild_palette()
+
+    def add_legend(self) -> None:
+        if self.mode != "map" or not isinstance(self.map.data.get("legend"), dict):
+            return
+        lg = self.legend()
+        g = next((c for c in NEW_GLYPHS if c not in lg), None)
+        if g is None:
+            return self.notify("No free glyph left", severity="warning")
+        self.map.snapshot()
+        lg[g] = {"name": "new feature", "tags": []}
+        self.after_map_edit(rows=False, legend=True)
+
+    def remove_legend(self, row: LegendRow) -> None:
+        """Remove an entry; one whose glyph is on the map asks first and turns those cells into floor."""
+        doc, g = self.map, row.glyph
+        if row.gone or row.doc is not doc or g not in self.legend():
+            return
+
+        def go(yes: bool | None = True) -> None:
+            if not yes or g not in self.legend():
+                return
+            doc.snapshot()
+            if isinstance(doc.data.get("rows"), list):
+                doc.data["rows"] = [r.replace(g, ".") if isinstance(r, str) else r for r in doc.data["rows"]]
+            del doc.data["legend"][g]
+            self.after_map_edit(legend=True)
+
+        rows = doc.data.get("rows") if isinstance(doc.data.get("rows"), list) else []
+        if g != "." and any(isinstance(r, str) and g in r for r in rows):
+            name = self.legend()[g].get("name", "?")
+            return self.push_screen(ConfirmScreen(f"`{g}` ({name}) is on the map: its cells become floor. Remove it? "
+                                                  "(Not saved until ctrl+s)", "Remove"), go)
+        go()
+
+    def apply_size(self) -> None:
+        """Width / height (on Enter or leaving the field): grow with floor on the right and at the bottom, crop
+        there (asking first when a cropped cell isn't floor)."""
+        if self.mode != "map" or self.size_pending:
+            return
+        data = self.map.data
+        cur = map_size(data)
+        try:
+            w, h = (int(self.main.query_one(f"#map-{k}", Input).value) for k in ("w", "h"))
+        except ValueError:
+            return self.show_size() if cur else None
+        if cur is None:
+            self.notify("Fix the rows in the JSON tab first", severity="error")
+            return self.show_size()
+        if (w, h) == cur:
+            return
+        if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
+            self.notify(f"Width and height go from 1 to {MAX_SIDE}", severity="error")
+            return self.show_size()
+        doc = self.map
+
+        def go(yes: bool | None = True) -> None:
+            self.size_pending = False
+            if not yes or self.map is not doc:
+                return self.show_size() if self.map is doc else None
+            doc.snapshot()
+            doc.data["rows"] = resize_rows(doc.data["rows"], w, h)
+            self.after_map_edit()
+
+        rows = data["rows"]
+        lost = sum(g != "." for y, r in enumerate(rows) for x, g in enumerate(r) if x >= w or y >= h)
+        if lost:
+            self.size_pending = True
+            return self.push_screen(ConfirmScreen(
+                f"Cropping to {w}x{h} loses {lost} cell{'s' if lost != 1 else ''} that aren't floor. Crop? (Not "
+                "saved until ctrl+s)", "Crop"), go)
+        go()
+
+    def map_problems(self, doc: MapDoc) -> tuple[list, list]:
+        """balance.lint_map() with the other maps' names and every action the editor holds (unsaved ones too)."""
+        others = [d.data.get("name") for d in self.maps if d is not doc]
+        return B.lint_map(doc.data, others, [a for o in self.owners for a in o.actions])
+
+    def map_changed(self, now: bool = False) -> None:
+        """Lint the open map into #problems (debounced 0.2 s after an edit) and show its summary."""
+        if self._map_timer is not None:
+            self._map_timer.stop()
+            self._map_timer = None
+        if now:
+            return self.show_map_problems()
+        self._map_timer = self.set_timer(0.2, self.show_map_problems)
+
+    def show_map_problems(self) -> None:
+        if self.mode != "map" or self.map is None or not self.screen_stack:
+            return
+        try:
+            box = self.main.query_one("#problems", Static)
+        except NoMatches:
+            return
+        errors, warnings = self.map_problems(self.map)
+        t = Text()
+        for e in errors:
+            t.append(f"error: {e}\n", "bold red")
+        for w in warnings:
+            t.append(f"warning: {w}\n", "yellow")
+        if not errors and not warnings:
+            t.append("no problems\n", "green")
+        box.update(t)
+        self.show_map_summary()
+
+    def show_map_summary(self) -> None:
+        """Size, cells to stand on and blocking, exits, connected regions, and the selected glyph's entry."""
+        if self.mode != "map" or (box := self.stats_box()) is None:
+            return
+        doc, grid = self.map, self.painter().grid
+        t = Text()
+        t.append(f"{doc.name}", "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
+        if grid is None:
+            box.update(t.append("The rows or the legend are broken: no summary.\n", "yellow"))
+            return
+        cells = grid["cells"].values()
+        stand = sum(not c["blocks"] for c in cells)
+        exits = [R.fmt_cell(c) for c, e in sorted(grid["cells"].items(), key=lambda i: (i[0][1], i[0][0]))
+                 if "exit" in e["tags"]]
+        regions = B.map_regions(grid)
+        t.append("Size ", "bold").append(f"{grid['w']}x{grid['h']}\n")
+        t.append("Cells ", "bold").append(f"{stand} to stand on, {len(grid['cells']) - stand} blocking\n")
+        t.append("Exits ", "bold").append((f"{len(exits)}: " + ", ".join(exits[:8]) +
+                                           (" ..." if len(exits) > 8 else "")) if exits else "none")
+        t.append("\n")
+        t.append("Regions ", "bold").append(", ".join(str(len(r)) for r in regions[:8]) or "none")
+        t.append(" (cells you can walk between)\n" if len(regions) > 1 else "\n", "dim")
+        g = self.painter().glyph
+        e = self.legend().get(g) if isinstance(self.legend().get(g), dict) else (FLOOR if g == "." else {})
+        t.append("\nPainting ", "bold").append(f"{g}  {e.get('name', '?')}")
+        extra = [f"tags {', '.join(e['tags'])}"] if e.get("tags") else []
+        extra += ["blocks"] if e.get("blocks") else []
+        t.append(f"  ({'; '.join(extra)})\n" if extra else "\n", "dim")
+        t.append("\nSaving a map changes no fighter's position, objects.json or saved fight: a fight resumed on it "
+                 "loads the new version.\n", "dim")
+        box.update(t)
+
+    def show_map_status(self) -> None:
+        """The line above the painter: the cursor's cell, the glyph and the tool being drawn."""
+        if self.mode != "map":
+            return
+        try:
+            line = self.main.query_one("#map-status", Static)
+        except NoMatches:
+            return
+        p = self.painter()
+        t = Text()
+        if p.grid is not None and p.cursor is not None and p.cursor in p.grid["cells"]:
+            t.append(f"{R.fmt_cell(p.cursor)} ", "bold").append(f"{p.grid['cells'][p.cursor]['name']}   ")
+        t.append("painting ", "dim").append(p.glyph, "bold")
+        if p.anchor is not None:
+            t.append(f"   {p.tool} from {R.fmt_cell(p.anchor)}: {TOOL_KEYS[p.tool]} again to apply, Esc to drop",
+                     "cyan")
+        else:
+            t.append("   space paint, r fill, o outline, - line, e pick, ctrl+z undo", "dim")
+        line.update(t)
+
+    def map_name_taken(self, name: str, doc: MapDoc | None = None) -> bool:
+        return any(d is not doc and d.name.lower() == name.lower() for d in self.maps)
+
+    def map_file_taken(self, path: Path) -> bool:
+        key = path.resolve()
+        return path.exists() or any(d.source.path.resolve() == key for d in self.maps)
+
+    def check_new_map(self, name: str, w: int, h: int, walls: bool) -> str | None:
+        if not name:
+            return "A map needs a name."
+        if self.map_name_taken(name):
+            return f"Another map is named {name!r}."
+        if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
+            return f"Width and height go from 1 to {MAX_SIDE}."
+        if walls and (w < 3 or h < 3):
+            return "Walls around need at least 3x3."
+        if self.maps_root is None:
+            return "No maps folder (--maps)."
+        path = self.maps_root / f"{slug(name)}.json"
+        if self.map_file_taken(path):
+            return f"{path.name} already exists."
+        return None
+
+    def new_map(self) -> None:
+        def done(r: dict | None) -> None:
+            if r:
+                data = new_map_data(r["name"], r["w"], r["h"], r["walls"])
+                self.add_map(data, self.maps_root / f"{slug(r['name'])}.json")
+
+        self.push_screen(NewMapScreen(self.check_new_map), done)
+
+    def copy_map(self) -> None:
+        """The open map as "<name> copy", in a free file of the top-level maps folder; written on save."""
+        src = self.map
+        if self.maps_root is None:
+            return self.notify("No maps folder (--maps)", severity="error")
+        base = f"{src.name} copy"
+        name, n = base, 2
+        while self.map_name_taken(name):
+            name, n = f"{base} {n}", n + 1
+        stem = f"{slug(src.name)}_copy"
+        path, n = self.maps_root / f"{stem}.json", 2
+        while self.map_file_taken(path):
+            path, n = self.maps_root / f"{stem}_{n}.json", n + 1
+        data = copy.deepcopy(src.data)
+        data["name"] = name
+        self.add_map(data, path, like=src.source)
+
+    def add_map(self, data: dict, path: Path, like: Source | None = None) -> None:
+        """A new map in the tree, unsaved (its file is written on ctrl+s), and open it."""
+        src = Source("map", path, data, dirty=True, trailing=True, rel=path.relative_to(self.maps_root).as_posix(),
+                     layout="compact")
+        if like is not None:
+            src.indent, src.newline, src.trailing, src.layout = like.indent, like.newline, like.trailing, like.layout
+        doc = MapDoc(src, new=True)
+        self.maps.append(doc)
+        doc.node = self.maps_node.add_leaf(doc.label, data={"map": doc})
+        self.maps_node.expand()
+        self.show_dirty()
+        self.select_map(doc)
+        tree = self.main.query_one(Tree)
+        tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
+
+    def apply_map_json(self) -> None:
+        try:
+            new = json.loads(self.main.query_one("#json", TextArea).text)
+        except json.JSONDecodeError as e:
+            return self.notify(f"invalid JSON: {e}", severity="error")
+        if not isinstance(new, dict):
+            return self.notify("a map is a JSON object", severity="error")
+        doc = self.map
+        doc.snapshot()
+        doc.data.clear()
+        doc.data.update(new)
+        self.mark_map_dirty()
+        doc.node.set_label(("* " if doc.source.dirty else "") + doc.label)
+        self.select_map(doc)
+        self.notify("JSON applied")
+
     # ------------------------------------------------------------------ actions
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         bid = ev.button.id
@@ -1432,6 +2408,10 @@ class EditorApp(App):
             self.apply_json()
         elif bid == "reset-current":
             self.reset_current()
+        elif bid == "legend-add":
+            self.add_legend()
+        elif ev.button.has_class("ldel") and (lr := self.legend_row_of(ev.button)) is not None:
+            self.remove_legend(lr)
 
     def unique_id(self, o: Owner, base: str) -> str:
         taken = {a.get("id") for a in (self.common_actions() if o.scope == "common" else o.actions)}
@@ -1449,6 +2429,8 @@ class EditorApp(App):
         self.select(o, a)
 
     def action_new(self) -> None:
+        if self.new_kind == "map" or self.mode == "map":
+            return self.new_map()
         o = self.new_owner or self.owner
         if o is None:
             return self.notify("Highlight a file, creature or fighter first", severity="warning")
@@ -1461,6 +2443,8 @@ class EditorApp(App):
         self.insert(o, a)
 
     def action_copy(self) -> None:
+        if self.mode == "map":
+            return self.copy_map()
         if self.action is None:
             return
         a = copy.deepcopy(self.action)
@@ -1468,6 +2452,8 @@ class EditorApp(App):
         self.insert(self.owner, a)
 
     def action_delete(self) -> None:
+        if self.mode == "map":
+            return self.notify("Map files aren't deleted from the editor", severity="warning")
         if self.action is None:
             return
         o, a = self.owner, self.action
@@ -1490,6 +2476,8 @@ class EditorApp(App):
                          done)
 
     def apply_json(self) -> None:
+        if self.mode == "map":
+            return self.apply_map_json()
         if self.mode != "action":
             return self.apply_char_json()
         if self.action is None:
@@ -1537,6 +2525,9 @@ class EditorApp(App):
             for a in o.actions:
                 errors, _ = self.problems(o, a)
                 out += [f"{o.label}.{a.get('id')}: {e}" for e in errors]
+        for d in self.maps:
+            if d.source.dirty:
+                out += [f"{d.label}: {e}" for e in self.map_problems(d)[0]]
         return out
 
     def action_save(self) -> None:
@@ -1548,6 +2539,11 @@ class EditorApp(App):
             self.save_source(src)
             src.dirty = False
             saved.append(src.rel)
+        for d in self.maps:
+            if d.source.dirty:
+                self.save_source(d.source)
+                d.source.dirty, d.new = False, False
+                saved.append(d.source.rel)
         if not saved:
             return self.notify("Nothing to save")
         R._COMMON = R._COMMON_CREATURES = None  # the engine rereads the folders
@@ -1563,6 +2559,12 @@ class EditorApp(App):
         write_atomic(src.path, text)
         if src.kind == "common" and self.mirror:
             write_atomic(Path(self.mirror) / src.rel, text)
+        if src.kind == "map":  # the next load_map() reads the new file; nothing that refers to the map is touched
+            R.forget_map(src.path)
+            key = str(src.path.resolve())
+            for k in [k for k in MV._LAYOUTS if str(Path(k).resolve()) == key]:
+                del MV._LAYOUTS[k]
+            B._FEATURE_TAGS = None
 
     def sheet_to_save(self, src: Source) -> dict:
         """Everything the editor holds, but the fight state comes from disk (a fight may have run since it was
@@ -1581,7 +2583,8 @@ class EditorApp(App):
         return data
 
     def action_quit_safely(self) -> None:
-        dirty = sorted({o.source.rel for o in self.owners if o.source.dirty})
+        dirty = sorted({o.source.rel for o in self.owners if o.source.dirty}
+                       | {d.source.rel for d in self.maps if d.source.dirty})
         if not dirty:
             return self.exit()
         self.push_screen(ConfirmScreen(f"Unsaved changes in {', '.join(dirty)}. Quit anyway?", "Discard and quit"),
@@ -1710,11 +2713,12 @@ def main(argv=None) -> int:
     p.add_argument("--fighters", default=str(FIGHTERS_PATH), help="folder of fighter sheets")
     p.add_argument("--mirror", default=str(MIRROR_PATH), help="where common action files are also copied on save")
     p.add_argument("--no-mirror", action="store_true", help="don't copy common action files anywhere")
+    p.add_argument("--maps", default=str(R.MAPS_PATH), help="folder of map files (subfolders included)")
     args = p.parse_args(argv)
     R.COMMON_PATH = Path(args.common)
     R.COMMON_CREATURES_PATH = Path(args.creatures)
     EditorApp(Path(args.common), Path(args.creatures), Path(args.fighters),
-              None if args.no_mirror else Path(args.mirror)).run()
+              None if args.no_mirror else Path(args.mirror), Path(args.maps)).run()
     return 0
 
 

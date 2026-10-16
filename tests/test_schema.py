@@ -125,3 +125,15 @@ def test_explicit_null_is_not_absent_action(key):
 @pytest.mark.parametrize("key", ["side", "lethality", "initiative"])
 def test_explicit_null_is_not_absent_sheet(key):
     assert any(key in e for e in S.sheet_errors(sheet("A", **{key: None})))
+
+
+@pytest.mark.parametrize("rows, legend", [
+    (["##", "##"], {"#": {"name": "the wall", "blocks": True}}),
+    (["#.", ".#"], {"#": {"name": "the wall", "blocks": True}, ".": {"name": "rubble", "blocks": True}}),
+])
+def test_map_needs_a_cell_to_stand_on(rows, legend):
+    assert S.map_error({"name": "Box", "rows": rows, "legend": legend}) == "the map has no cell to stand on"
+
+
+def test_map_with_one_standable_cell_is_fine():
+    assert S.map_error({"name": "Box", "rows": ["#.", "##"], "legend": {"#": {"name": "w", "blocks": True}}}) is None

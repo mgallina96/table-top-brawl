@@ -96,6 +96,75 @@ def feature_tags() -> set:
     return _FEATURE_TAGS
 
 
+def asked_tags(actions) -> tuple[set, set]:
+    """(feature tags, scene tags) the actions ask for: `requires.self_near` / `target_near`, and `requires.env_tag`."""
+    feats, scene = set(), set()
+    for a in actions:
+        req = a.get("requires") if isinstance(a, dict) else None
+        if not isinstance(req, dict):
+            continue
+        for k in ("self_near", "target_near"):
+            if isinstance(req.get(k), list):
+                feats |= {t for t in req[k] if isinstance(t, str)}
+        if isinstance(req.get("env_tag"), str):
+            scene.add(req["env_tag"])
+    return feats, scene
+
+
+def map_regions(grid: dict) -> list[list]:
+    """The groups of cells a fighter can stand on that are connected by walking (R.path_steps()), largest first
+    (ties: the one with the first cell in reading order); each a list of cells in reading order (y, then x)."""
+    left = {c for c, e in grid["cells"].items() if not e["blocks"]}
+    out = []
+    while left:
+        start = min(left, key=lambda c: (c[1], c[0]))
+        group = set(R.path_steps(grid, start)) & left
+        left -= group
+        out.append(sorted(group, key=lambda c: (c[1], c[0])))
+    out.sort(key=lambda g: (-len(g), g[0][1], g[0][0]))
+    return out
+
+
+def lint_map(data, others=(), asked=None) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for a map record. Errors are what schema.Map rejects (R.load_map() refuses the file);
+    warnings: no exit, standable cells that can't be reached from the largest region, a legend glyph no row uses
+    (`.` aside), a `.` entry that blocks, a feature or scene tag no action in `asked` (a list of actions) asks for,
+    and a `name` one of `others` (other maps' names, or map records) also has."""
+    if not isinstance(data, dict):
+        return ["a map must be a JSON object"], []
+    errors = S.errors(S.Map, data)
+    warnings = []
+    names = {o.get("name") if isinstance(o, dict) else o for o in others}
+    if isinstance(data.get("name"), str) and data["name"] in names:
+        warnings.append(f"another map is also named {data['name']!r}")
+    if errors:
+        return errors, warnings
+    grid = R.grid_of(data)
+    if not any("exit" in e["tags"] for e in grid["cells"].values()):
+        warnings.append("no exit: flee can't be used here")
+    regions = map_regions(grid)
+    if len(regions) > 1:
+        cut = sorted((c for g in regions[1:] for c in g), key=lambda c: (c[1], c[0]))
+        warnings.append(f"{len(cut)} floor cell{'s' if len(cut) != 1 else ''} can't be reached from the rest "
+                        f"(first at {R.fmt_cell(cut[0])})")
+    used = {g for row in data["rows"] for g in row}
+    for g, e in data["legend"].items():
+        if g != "." and g not in used:
+            warnings.append(f"legend {g!r} ({e['name']}) is used by no cell")
+    if data["legend"].get(".", {}).get("blocks"):
+        warnings.append("floor '.' blocks: most of the map is wall")
+    if asked is not None:
+        feats, scene = asked_tags(asked)
+        have = {t for g, e in data["legend"].items() if g in used or g == "." for t in e.get("tags", [])}
+        if unasked := sorted(have - feats):
+            warnings.append(f"no action asks for the feature tag{'s' if len(unasked) > 1 else ''} "
+                            f"{', '.join(unasked)} (self_near / target_near)")
+        if unasked := sorted(set(data.get("tags", [])) - scene):
+            warnings.append(f"no action asks for the scene tag{'s' if len(unasked) > 1 else ''} "
+                            f"{', '.join(unasked)} (env_tag)")
+    return errors, warnings
+
+
 def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "humanoid",
          known_tags=None, features=None) -> tuple[list[str], list[str]]:
     """(errors, warnings) for action `a`. Errors break the engine or the data tests (tests/test_data.py) and block

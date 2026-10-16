@@ -19,6 +19,8 @@ only the proposal; design, specs and tasks come once v1 has landed.**
 - Hazards (open question): a `hazard` cell that hurts whoever is pushed into it (a fireplace, broken glass).
 - AI and balance: `place_score()` and exposure count cover and line of sight; scenarios add the features the action
   needs.
+- Narration (`add-grid-narration`): `place_of()` names the nearest feature by straight distance, through walls;
+  with line of sight it should only name features the cell can see.
 
 ## Capabilities
 
