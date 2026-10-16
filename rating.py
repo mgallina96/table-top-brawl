@@ -82,40 +82,41 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS) -> dict:
     saved = list(R.POOL)
     R.POOL[:] = []
     res = {"winner": None, "how": "draw", "turns": 0, "dealt": 0, "taken": 0, "used": Counter(), "own_turns": 0}
-    try:
-        for turn in range(max_turns):
-            actor = order[turn % 2]
-            foe = y if actor is x else x
-            res["turns"] = turn + 1
-            if not R.can_act(actor) or R.compel_stuck(actor, set(), scene):
-                R.upkeep(actor, rng)
-                R.cleanup(scene)
-            else:
-                opts = AI.moves(actor, foe, acts[actor["name"]], set(), scene, sides=DUEL_SIDES, grid=grid)
-                m = AI.choose(opts, actor, rng, scene, DUEL_SIDES, grid=grid)
-                a_ = m.action
-                hp = R.st(foe)["hp"]
-                ev = R.resolve(actor, a_, m.target, m.object, rng, scene, m.compel_target, to=m.to, away=m.away,
-                               sides=DUEL_SIDES, grid=grid, land=m.land)
-                R.cleanup(scene)
-                if actor is x:
-                    res["used"][a_["id"]] += 1
-                    res["own_turns"] += 1
-                    res["dealt"] += max(0, hp - R.st(foe)["hp"])
+    with AI.situation():
+        try:
+            for turn in range(max_turns):
+                actor = order[turn % 2]
+                foe = y if actor is x else x
+                res["turns"] = turn + 1
+                if not R.can_act(actor) or R.compel_stuck(actor, set(), scene):
+                    R.upkeep(actor, rng)
+                    R.cleanup(scene)
                 else:
-                    res["taken"] += max(0, hp - R.st(foe)["hp"])
-                if ev.get("fled"):
-                    res["winner"] = 1 if actor is x else 0
-                    res["how"] = "fled"
+                    opts = AI.moves(actor, foe, acts[actor["name"]], set(), scene, sides=DUEL_SIDES, grid=grid)
+                    m = AI.choose(opts, actor, rng, scene, DUEL_SIDES, grid=grid)
+                    a_ = m.action
+                    hp = R.st(foe)["hp"]
+                    ev = R.resolve(actor, a_, m.target, m.object, rng, scene, m.compel_target, to=m.to, away=m.away,
+                                   sides=DUEL_SIDES, grid=grid, land=m.land)
+                    R.cleanup(scene)
+                    if actor is x:
+                        res["used"][a_["id"]] += 1
+                        res["own_turns"] += 1
+                        res["dealt"] += max(0, hp - R.st(foe)["hp"])
+                    else:
+                        res["taken"] += max(0, hp - R.st(foe)["hp"])
+                    if ev.get("fled"):
+                        res["winner"] = 1 if actor is x else 0
+                        res["how"] = "fled"
+                        break
+                for i, c in enumerate((x, y)):
+                    if how := out_of_it(c):
+                        res["winner"], res["how"] = 1 - i, how
+                        break
+                if res["winner"] is not None:
                     break
-            for i, c in enumerate((x, y)):
-                if how := out_of_it(c):
-                    res["winner"], res["how"] = 1 - i, how
-                    break
-            if res["winner"] is not None:
-                break
-    finally:
-        R.POOL[:] = saved
+        finally:
+            R.POOL[:] = saved
     return res
 
 

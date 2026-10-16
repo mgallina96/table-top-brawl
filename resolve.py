@@ -50,6 +50,7 @@ import random
 import re
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import schema
@@ -466,9 +467,37 @@ def common_actions() -> list:
     return _COMMON
 
 
+_ACTIONS_MEMO: dict | None = None  # inside memo_actions(): (actions list, type) -> (the list, the pool)
+
+
+@contextmanager
+def memo_actions():
+    """While it is open all_actions() remembers each sheet's pool: for a stretch of play in which no sheet's `actions`
+    and no common action changes (one AI suggestion, one duel). Reentrant."""
+    global _ACTIONS_MEMO
+    outer = _ACTIONS_MEMO
+    if outer is None:
+        _ACTIONS_MEMO = {}
+    try:
+        yield
+    finally:
+        _ACTIONS_MEMO = outer
+
+
 def all_actions(c: dict) -> list:
     """Common pool + the character's own actions (same id: the character's version wins). Common actions
     whose requires.self_type excludes the character's creature type aren't part of their pool at all."""
+    if _ACTIONS_MEMO is not None:
+        mine = c.get("actions")
+        key = (id(mine), creature_type(c))
+        hit = _ACTIONS_MEMO.get(key)
+        if hit is None or hit[0] is not mine:
+            hit = _ACTIONS_MEMO[key] = (mine, _all_actions(c))
+        return hit[1]
+    return _all_actions(c)
+
+
+def _all_actions(c: dict) -> list:
     own = {a["id"]: dict(a, source="character") for a in c.get("actions", [])}
     kind = creature_type(c)
     pool = [
@@ -617,9 +646,10 @@ _PLACED: dict = {}  # name -> current_status of whoever set_range()/place() last
 def load_map(path=None) -> dict:
     """A map file (schema.Map) as a plain dict {name, w, h, cells: {(x, y): {name, tags, blocks}}, path}. Cached
     by path; None = DEFAULT_MAP."""
-    path = Path(path or DEFAULT_MAP)
-    if (hit := _GRIDS_BY_ARG.get(str(path))) is not None:  # resolving the path is slow (the hot loops ask every time)
+    raw = path or DEFAULT_MAP
+    if (hit := _GRIDS_BY_ARG.get(raw)) is not None:  # resolving the path is slow (the hot loops ask every time)
         return hit
+    path = Path(raw)
     key = str(path.resolve())
     if key not in _GRIDS:
         try:
@@ -637,7 +667,7 @@ def load_map(path=None) -> dict:
         }
         _GRIDS[key] = {"name": data["name"], "w": len(data["rows"][0]), "h": len(data["rows"]), "cells": cells,
                        "tags": list(data.get("tags", [])), "path": str(path)}
-    _GRIDS_BY_ARG[str(path)] = _GRIDS[key]
+    _GRIDS_BY_ARG[raw] = _GRIDS[key]
     return _GRIDS[key]
 
 
@@ -647,8 +677,10 @@ def default_grid() -> dict:
 
 def position(c: dict | None) -> tuple | None:
     """The cell `c` stands on, or None (not placed, dead or fled)."""
-    p = st(c).get("position") if c is not None else None
-    return tuple(p) if p else None
+    if c is None:
+        return None
+    p = c["current_status"].get("position")
+    return (p[0], p[1]) if p else None
 
 
 def cell_dist(p, q) -> int:
@@ -738,7 +770,7 @@ def place(c: dict, cell, chars=(), grid: dict | None = None):
 def move_to(c: dict, cell, chars):
     """The engine moving `c` (its legality is the caller's): new cell, distances updated for everyone."""
     st(c)["position"] = list(cell)
-    sync_ranges([c, *(o for o in chars if o is not c)])
+    sync_ranges(chars, mover=c)
 
 
 def leave_grid(c: dict, others):
@@ -749,21 +781,28 @@ def leave_grid(c: dict, others):
     st(c).pop("position", None)
 
 
-def sync_ranges(chars):
+def sync_ranges(chars, mover: dict | None = None):
     """Rewrite the `range` cache of every placed pair from their cells: clinch stays clinch while they are adjacent,
     otherwise striking at distance 1 and apart beyond; a clinch whose pair is no longer adjacent ends through
-    relate() (pins and holds are released). Pairs where someone isn't placed keep what they have."""
-    live = []
+    relate() (pins and holds are released). Pairs where someone isn't placed keep what they have. With `mover`
+    (the one who just moved) only that fighter's pairs are rewritten: the others haven't changed."""
+    live, seen = [], set()
     for c in chars:
-        if on_grid(c) and all(c is not x for x in live):
+        if id(c) not in seen and on_grid(c):
+            seen.add(id(c))
             live.append(c)
-    for i, a in enumerate(live):
-        for b in live[i + 1:]:
-            d = cell_dist(position(a), position(b))
-            old = get_range(a, b)
-            new = "clinch" if old == "clinch" and d == 1 else "striking" if d == 1 else "apart"
-            if new != old or b["name"] not in st(a)["range"]:
-                relate(a, b, new)
+    if mover is not None:
+        if not on_grid(mover):
+            return
+        pairs = [(mover, b) for b in live if b is not mover]
+    else:
+        pairs = [(a, b) for i, a in enumerate(live) for b in live[i + 1:]]
+    for a, b in pairs:
+        d = cell_dist(position(a), position(b))
+        old = get_range(a, b)
+        new = "clinch" if old == "clinch" and d == 1 else "striking" if d == 1 else "apart"
+        if new != old or b["name"] not in st(a)["range"]:
+            relate(a, b, new)
 
 
 def derived_range(a: dict, b: dict) -> str | None:
@@ -1334,12 +1373,14 @@ def why_not(
     to=None,
     sides: dict | None = None,
     grid: dict | None = None,
+    skip_base: bool = False,
 ) -> str | None:
     """Why `actor` can't use `a` on `target` now (None = legal). `others` are the other sheets in the scene;
     `compel_target` is who a `compel: {target: "choose"}` action sends the defender after (checked only when
     given, so option listings don't need one). `to` is the cell the actor moves to first (the action is then
     judged from there, on copies), or the destination of a movement action (`move`); `sides` the fight's sides
-    (zone of control), `grid` the map (default arena)."""
+    (zone of control), `grid` the map (default arena). `skip_base`: the checks that don't depend on where anyone
+    stands were made already (base_problem())."""
     if to is not None and not a.get("move") and not a.get("drag") and tuple(to) != position(actor):
         scene = full_scene(actor, target, others)
         if why := reach_problem(actor, to, scene, grid, sides):
@@ -1349,9 +1390,9 @@ def why_not(
         me = mirror[id(actor)]
         move_to(me, to, copies)
         return why_not(a, me, mirror.get(id(target), target), env, obj, [mirror.get(id(o), o) for o in others],
-                       mirror.get(id(compel_target), compel_target), sides=sides, grid=grid)
+                       mirror.get(id(compel_target), compel_target), sides=sides, grid=grid, skip_base=skip_base)
     return (
-        why_not_free(a, actor, target, env, obj, others, grid=grid)
+        why_not_free(a, actor, target, env, obj, others, grid=grid, skip_base=skip_base)
         or movement_problem(a, actor, target, to, others, sides, grid)
         or drag_problem(a, actor, target, to, others, grid)
         or compel_target_problem(a, target, compel_target)
@@ -1393,19 +1434,10 @@ def movement_problem(a, actor, target, to, others, sides, grid) -> str | None:
     return None
 
 
-def why_not_free(
-    a: dict,
-    actor: dict,
-    target: dict | None,
-    env: set,
-    obj: dict | None,
-    others=(),
-    grid: dict | None = None,
-) -> str | None:
-    """Legality ignoring any compulsion the actor is under (from where the actor stands)."""
-    grid = grid or default_grid()
-    env = set(env) | set(grid.get("tags", ()))  # the scene's tags: --env and the map's own
-    s = st(actor)
+def base_problem(a: dict, actor: dict, s: dict, env: set) -> str | None:
+    """The first checks of why_not_free(): the ones about the actor and the action only, not about where anyone
+    stands (alive, awake, stamina, stance, type, tags, stats, conditions, the scene's tags, the hands). `env` has
+    the map's tags in it already. The same answer from every cell the actor could walk to."""
     if dead(actor):
         return "actor is dead"
     if s["hp"] <= 0:
@@ -1440,6 +1472,27 @@ def why_not_free(
             return f"actor is not holding something {req['holding_tag']}"
     if req.get("not_holding") and s.get("holding"):
         return "actor's hands are full"
+    return None
+
+
+def why_not_free(
+    a: dict,
+    actor: dict,
+    target: dict | None,
+    env: set,
+    obj: dict | None,
+    others=(),
+    grid: dict | None = None,
+    skip_base: bool = False,
+) -> str | None:
+    """Legality ignoring any compulsion the actor is under (from where the actor stands). `skip_base` leaves out
+    base_problem(), for a caller that has checked it already (it doesn't depend on the cell)."""
+    grid = grid or default_grid()
+    env = set(env) | set(grid.get("tags", ()))  # the scene's tags: --env and the map's own
+    s = st(actor)
+    if not skip_base and (why := base_problem(a, actor, s, env)):
+        return why
+    req = a.get("requires", {})
     if req.get("not_clinched") and clinched(actor):
         return "actor is in a clinch"
     if req.get("clinched") and not clinched(actor):
