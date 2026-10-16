@@ -3452,7 +3452,7 @@ import inspect  # noqa: E402
 import mapview  # noqa: E402
 
 FOOTER_KEYS = {"x", "d", "i", "m", "f", "question_mark", "ctrl+q"}
-MODAL_SCREENS = (F.PlacementScreen, F.RosterScreen, F.SidesScreen, F.SpawnScreen)
+MODAL_SCREENS = (F.PlacementScreen, F.RosterScreen, F.SidesScreen, F.SpawnScreen, F.MapPickScreen)
 
 
 def keyed_classes():
@@ -3486,7 +3486,8 @@ class TestKeys:
                 continue
             assert getattr(cls, "HELP_GROUP", None), f"{cls.__name__} declares BINDINGS but no HELP_GROUP"
         assert F.MapView.HELP_GROUP == "Map"
-        assert [s.HELP_GROUP for s in MODAL_SCREENS] == ["Placing", "Roster", "Sides", "Add object"]
+        assert [s.HELP_GROUP for s in MODAL_SCREENS] == ["Placing", "Roster", "Sides", "Add object",
+                                                               "Map pick"]
 
     def test_a_stray_binding_fails_the_check(self, monkeypatch):
         """What the grouping test catches: a key appended to BINDINGS outside KEY_GROUPS."""
@@ -3616,3 +3617,302 @@ class TestKeys:
             assert app.status_mode != before
 
         drive(duo, t, init=(1, 1))
+
+
+# =========================================================================== the map picker and misfit cells
+
+ARENA = str(R.DEFAULT_MAP.resolve())
+
+
+def picker_app(chars, folder=None, **kw):
+    """A RecordingApp with the map catalog of `folder` (default: the real maps/), initiative d10s 1, 1."""
+    folder = R.MAPS_PATH if folder is None else folder
+    app = RecordingApp(chars, "", None, maps=R.map_catalog(folder), maps_folder=folder, **kw)
+    app.rng = ScriptedRNG(1, 1)
+    return app
+
+
+def index_of(screen, name):
+    return next(i for i, m in enumerate(screen.maps) if m["grid"] and m["grid"]["name"] == name)
+
+
+def set_cell(c, x, y):
+    """Record a cell on the sheet as an earlier fight left it (no check against any map), saved."""
+    R.st(c)["position"] = [x, y]
+    R.save(c)
+
+
+def a_floor_cell(grid, blocked_on):
+    """A cell standable on `grid` that `blocked_on` blocks (or doesn't have)."""
+    return next(x for x, cell in sorted(grid["cells"].items()) if not cell["blocks"] and R.blocking(blocked_on, x))
+
+
+class TestMapPicker:
+    def test_pick_the_warehouse(self, duo, tmp_path):
+        folder = tmp_path / "fight"
+        log = tmp_path / "fight.txt"
+        app = picker_app(duo, log_path=log, creature_dir=folder)
+
+        async def t(app, pilot):
+            screen = app.screen
+            assert isinstance(screen, F.MapPickScreen)
+            ol = screen.query_one("#picklist", OptionList)
+            assert ol.highlighted == index_of(screen, "Arena") == screen.default
+            assert "Rolling initiative..." not in app.logged and not log.exists() and not app.order
+            ol.highlighted = index_of(screen, "Warehouse")
+            await pilot.pause()
+            assert "50x50" in screen.shown.plain
+            await pilot.press("enter")
+            await pilot.pause()
+            assert not isinstance(app.screen, F.MapPickScreen)
+            assert app.grid["name"] == "Warehouse" and app.map_path == WAREHOUSE
+            assert os.path.isabs(app.map_path)
+            assert "Rolling initiative..." in app.logged and log.exists()
+            assert all(not R.blocking(app.grid, R.position(c)) for c in duo)
+            assert F.load_settings(folder)["map"] == WAREHOUSE
+
+        run_app(app, t)
+
+    def test_esc_takes_the_arena(self, duo, tmp_path):
+        folder = tmp_path / "fight"
+        app = picker_app(duo, creature_dir=folder)
+
+        async def t(app, pilot):
+            app.screen.query_one("#picklist", OptionList).highlighted = index_of(app.screen, "Warehouse")
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+            assert app.grid["name"] == "Arena" and app.map_path is None
+            assert F.load_settings(folder)["map"] is None
+
+        run_app(app, t)
+
+    def test_preview_fits(self):
+        cat = R.map_catalog(R.MAPS_PATH)
+        ware = next(m for m in cat if m["grid"] and m["grid"]["name"] == "Warehouse")
+        text = F.map_preview(ware, [], 40, 20, R.MAPS_PATH).plain
+        lines = text.split("\n")
+        assert len(lines) <= 20 and max(map(len, lines)) <= 40
+        assert "Warehouse" in lines[0] and "50x50" in lines[0] and "warehouse.json" in lines[0]
+        assert "cells to stand on" in text and "exits" in text and "scene tags: none" in text
+        assert "the wall" in text and "the loading door" in text
+        assert "▀" in text  # the map itself is drawn
+        small = F.map_preview(ware, [], 20, 12).plain  # a narrow pane wraps the long lines
+        assert F.text_lines(small, 20) <= 12
+        assert all(len(line) <= 20 for line in small.split("\n") if "▀" in line)
+
+    def test_preview_in_the_screen_fits_the_pane(self, duo):
+        app = picker_app(duo)
+
+        async def t(app, pilot):
+            screen = app.screen
+            screen.query_one("#picklist", OptionList).highlighted = index_of(screen, "Warehouse")
+            await pilot.pause()
+            cols, rows = screen.preview_size()
+            assert F.text_lines(screen.shown.plain, cols) <= rows
+
+        run_app(app, t, size=(100, 30))
+
+    def test_preview_names_who_is_placed_fresh(self, duo):
+        set_cell(duo[0], 3, 4)
+
+        async def t(app, pilot):
+            assert "Placed fresh: A (was 3,4)" in app.screen.shown.plain
+
+        run_app(picker_app(duo), t)
+
+    def test_broken_file(self, duo, tmp_path):
+        maps = tmp_path / "maps"
+        maps.mkdir()
+        (maps / "arena.json").write_bytes(R.DEFAULT_MAP.read_bytes())
+        (maps / "broken.json").write_text('{"name": "Bar"', encoding="utf-8")
+        (maps / "warehouse.json").write_bytes(Path(WAREHOUSE).read_bytes())
+        app = picker_app(duo, folder=maps)
+
+        async def t(app, pilot):
+            screen = app.screen
+            ol = screen.query_one("#picklist", OptionList)
+            assert ol.highlighted == 0  # not the default arena's file: the first usable one
+            assert "unusable" in str(ol.get_option_at_index(1).prompt)
+            ol.highlighted = 1
+            await pilot.pause()
+            assert "can't read the map" in screen.shown.plain
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.screen is screen and screen.message.startswith("can't use broken.json:")
+            ol.highlighted = 0
+            await pilot.pause()
+            assert screen.message == ""
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.grid["name"] == "Arena" and app.map_path == str(maps / "arena.json")
+
+        run_app(app, t)
+
+    @pytest.mark.parametrize("key", ["enter", "escape"])
+    def test_a_pick_clears_every_cell(self, duo, key):
+        a, b = on_map((duo[0], 3, 4), (duo[1], 4, 4))
+        R.relate(a, b, "clinch")
+        R.save(a)
+        R.save(b)
+        app = picker_app(duo, placement=True)
+
+        async def t(app, pilot):
+            await pilot.press(key)
+            await pilot.pause()
+            assert isinstance(app.screen, F.PlacementScreen)
+            assert R.position(a) is None and R.position(b) is None
+            assert R.get_range(a, b) == "apart"
+            assert "On Arena: everyone is placed fresh (A was at 3,4, B was at 4,4)" in app.logged
+            assert app.logged.index("Rolling initiative...") > 0  # the line waited for the log
+            await pilot.press("a")  # auto-place the rest
+            await pilot.pause()
+            assert all(not R.blocking(app.grid, R.position(c)) for c in duo)
+
+        run_app(app, t)
+
+    def test_objects_fit_the_picked_map(self, duo, monkeypatch):
+        arena, ware = R.load_map(ARENA), R.load_map(WAREHOUSE)
+        on_ware = a_floor_cell(ware, arena)  # warehouse floor, off the arena
+        monkeypatch.setattr(R, "POOL", [{"name": "chair", "tags": ["heavy"], "at": [0, 0]},
+                                        {"name": "bottle", "tags": ["light"], "at": list(on_ware)}])
+        app = picker_app(duo)
+        assert R.POOL[1]["at"] == list(on_ware)  # the arena didn't move it before the pick
+
+        async def t(app, pilot):
+            app.screen.query_one("#picklist", OptionList).highlighted = index_of(app.screen, "Warehouse")
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert not R.blocking(ware, R.POOL[0]["at"])
+            assert R.POOL[1]["at"] == list(on_ware)
+
+        run_app(app, t)
+
+    def test_no_catalog_no_picker(self, duo):
+        async def t(app, pilot):
+            assert not isinstance(app.screen, F.MapPickScreen)
+            assert app.maps is None and app.order
+
+        drive(duo, t, init=(1, 1))
+
+    def test_zones_that_do_not_fit_are_dropped(self, duo):
+        app = picker_app(duo, zones={"red": (30, 30, 35, 35), "blue": (1, 1, 2, 2)})
+
+        async def t(app, pilot):
+            await pilot.press("enter")  # the arena
+            await pilot.pause()
+            assert app.zones == {"blue": (1, 1, 2, 2)}
+
+        run_app(app, t)
+
+
+class TestMisfits:
+    def test_misfits(self, make_char):
+        chars = [make_char(n) for n in "ABCDE"]
+        for c, cell in zip(chars, [(30, 40), (0, 0), (3, 4), (3, 4), (5, 5)]):
+            set_cell(c, *cell)
+        got = [(c["name"], cell, why) for c, cell, why in F.misfits(chars, R.load_map(ARENA))]
+        assert got == [("A", (30, 40), "off the map"), ("B", (0, 0), "the wall"), ("D", (3, 4), "taken by C")]
+
+    def test_placed_again(self, make_char):
+        chars = [make_char(n) for n in "ABCDE"]
+        for c, cell in zip(chars, [(30, 40), (0, 0), (3, 4), (3, 4), (5, 5)]):
+            set_cell(c, *cell)
+        a, e = chars[0], chars[4]
+        R.st(a)["range"]["E"] = R.st(e)["range"]["A"] = "clinch"  # from the old map
+        R.save(a)
+        R.save(e)
+        app = RecordingApp(chars, "", None, map_path=ARENA)
+        app.rng = ScriptedRNG(*[1] * 5)
+
+        async def t(app, pilot):
+            assert "A's cell 30,40 doesn't fit Arena (off the map): placed again" in app.logged
+            assert "B's cell 0,0 doesn't fit Arena (the wall): placed again" in app.logged
+            assert "D's cell 3,4 doesn't fit Arena (taken by C): placed again" in app.logged
+            assert not any(line.startswith(("C's cell", "E's cell")) for line in app.logged)
+            assert R.position(chars[2]) == (3, 4) and R.position(e) == (5, 5)
+            cells = [R.position(c) for c in chars]
+            assert len(set(cells)) == 5 and all(not R.blocking(app.grid, x) for x in cells)
+            assert R.get_range(a, e) != "clinch"
+            assert on_disk(a)["position"] == list(R.position(a))
+
+        run_app(app, t)
+
+    def test_cells_that_fit_stay(self, duo):
+        on_map((duo[0], 2, 4), (duo[1], 6, 4))
+        app = RecordingApp(duo, "", None, map_path=ARENA)
+        app.rng = ScriptedRNG(1, 1)
+
+        async def t(app, pilot):
+            assert not any("doesn't fit" in line for line in app.logged)
+            assert R.position(duo[0]) == (2, 4) and R.position(duo[1]) == (6, 4)
+
+        run_app(app, t)
+
+
+class TestMapPickMain:
+    @pytest.fixture
+    def ran(self, monkeypatch):
+        apps = []
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        return apps
+
+    def argv(self, monkeypatch, *args):
+        monkeypatch.setattr(sys, "argv", ["fight.py", *map(str, args)])
+
+    def room(self, folder, name="room.json"):
+        folder.mkdir(exist_ok=True)
+        path = folder / name
+        path.write_text(json.dumps({"name": "Bar", "rows": ["#####", "#...#", "#...#", "#####"],
+                                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}}))
+        return path
+
+    def test_fresh_fight_gets_the_catalog(self, monkeypatch, ran, duo):
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--no-log")
+        assert F.main() == 0
+        names = {m["grid"]["name"] for m in ran[0].maps if m["grid"]}
+        assert {"Arena", "Warehouse"} <= names and ran[0].map_path is None
+
+    @pytest.mark.parametrize("extra", [["--map", "maps/warehouse.json"], ["--place", "A=2,2"],
+                                       ["--zone", "red=1,1,3,3"]])
+    def test_no_picker_with_a_map_or_cells(self, monkeypatch, ran, duo, extra):
+        if extra[0] == "--map":
+            extra = ["--map", WAREHOUSE]
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--no-log", *extra)
+        F.main()
+        assert ran[0].maps is None
+
+    def test_no_picker_on_resume(self, monkeypatch, ran, duo, tmp_path):
+        folder = tmp_path / "fight"
+        folder.mkdir()
+        (folder / F.SETTINGS).write_text(json.dumps({
+            "sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {}, "env": "",
+            "map": WAREHOUSE}))
+        self.argv(monkeypatch, "--resume", folder, "--no-log")
+        F.main()
+        assert ran[0].maps is None and ran[0].map_path == WAREHOUSE
+
+    def test_one_usable_map(self, monkeypatch, ran, duo, tmp_path):
+        maps = tmp_path / "maps"
+        room = self.room(maps)
+        (maps / "broken.json").write_text("{", encoding="utf-8")
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--no-log", "--maps", maps)
+        F.main()
+        assert ran[0].maps is None and ran[0].map_path == str(room) and ran[0].grid["name"] == "Bar"
+
+    def test_only_broken_maps(self, monkeypatch, ran, duo, tmp_path, capsys):
+        maps = tmp_path / "maps"
+        maps.mkdir()
+        (maps / "broken.json").write_text('{"name": "Bar"', encoding="utf-8")
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--no-log", "--maps", maps)
+        with pytest.raises(SystemExit):
+            F.main()
+        err = capsys.readouterr().err
+        assert "no usable map in" in err and "broken.json: can't read the map" in err and not ran
+
+    def test_missing_maps_folder(self, monkeypatch, ran, duo, tmp_path, capsys):
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--no-log", "--maps", tmp_path / "nope")
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "no such folder" in capsys.readouterr().err and not ran

@@ -17,7 +17,10 @@ a slipping-away action ends. H J K L / shift+arrows, PgUp/PgDn and the wheel pan
 jump between fighters, z shows the whole map (overview); M gives the map the whole screen. v orders a big fight's
 status table. ? lists every key in groups (the footer shows only those of every turn). Unplaced fighters (and
 joiners) are put on the map on a placement screen (--place NAME=X,Y, --auto-place; --zone SIDE=X1,Y1,X2,Y2 or z
-there gives a side a deploy zone).
+there gives a side a deploy zone). A fresh fight started without --map, --place or --zone first shows a map picker
+(the maps of --maps DIR, default maps/; Enter picks, Esc takes the arena) and everyone is placed fresh on the map
+picked; cells given with --place / --zone are cells of the default arena unless --map is given. A recorded cell
+that doesn't fit the fight's map (off it, on a wall, taken) is dropped and that fighter placed again.
 """
 
 from __future__ import annotations
@@ -224,6 +227,79 @@ def zone_problem(side: str, rect, grid: dict, chars, sides=None) -> str | None:
     if k < n:
         return f"the zone holds {k} cells for {n} fighters"
     return None
+
+
+def misfits(chars, grid: dict) -> list[tuple[dict, tuple, str]]:
+    """The fighters whose recorded cell doesn't fit `grid`, in sheet order, as (c, cell, reason): off the map, on a
+    blocking cell (the feature's name), or on a cell a fighter earlier in the list already holds ("taken by A");
+    R.place_problem() against the fighters accepted so far."""
+    out, kept = [], []
+    for c in chars:
+        cell = R.position(c)
+        if cell is None or R.dead(c):
+            continue
+        if R.place_problem(c, cell, kept, grid) is None:
+            kept.append(c)
+        elif cell not in grid["cells"]:
+            out.append((c, cell, "off the map"))
+        elif grid["cells"][cell]["blocks"]:
+            out.append((c, cell, grid["cells"][cell]["name"]))
+        else:
+            out.append((c, cell, f"taken by {R.occupant(cell, kept, c)['name']}"))
+    return out
+
+
+def unplace(c: dict, chars) -> None:
+    """Take `c` off the map at the start (a recorded cell that means nothing here): no position, apart from
+    everyone (a clinch or pin recorded with them ends), like a joiner."""
+    R.st(c).setdefault("range", {})
+    R.st(c).pop("position", None)
+    for o in chars:
+        if o is not c:
+            R.st(o).setdefault("range", {})
+            R.relate(c, o, "apart")
+
+
+def map_file(path: str, folder=None) -> str:
+    """A map's file as the picker shows it: relative to the maps folder when it is under it, else its name."""
+    try:
+        return Path(path).relative_to(Path(folder)).as_posix() if folder is not None else Path(path).name
+    except ValueError:
+        return Path(path).name
+
+
+def text_lines(text: str, width: int) -> int:
+    """How many rows `text` takes wrapped at `width` columns (one per line at least)."""
+    return sum(max(1, math.ceil(len(line) / max(1, width))) for line in text.split("\n"))
+
+
+def map_preview(entry: dict, chars, cols: int, rows: int, folder=None) -> Text:
+    """The picker's preview of one catalog entry ({path, grid, error}) in `cols` x `rows` characters: name, file,
+    size, the cells one can stand on, exits, scene tags, who will be placed fresh (fighters with a recorded cell),
+    then the whole map (overview_text(), no fighters) and its features legend; a broken file: only its reason."""
+    cols, rows = max(1, cols), max(1, rows)
+    grid = entry.get("grid")
+    if grid is None:
+        return Text(f"{map_file(entry['path'], folder)}: can't use this map\n{entry['error']}")
+    stand = sum(not cell["blocks"] for cell in grid["cells"].values())
+    exits = sum("exit" in cell["tags"] for cell in grid["cells"].values())
+    info = [f"{grid['name']}  {grid['w']}x{grid['h']}  {map_file(entry['path'], folder)}",
+            f"{stand} cells to stand on, {exits} exit{'' if exits == 1 else 's'}",
+            "scene tags: " + (", ".join(grid.get("tags") or []) or "none")]
+    fresh = [f"{c['name']} (was {R.fmt_cell(R.position(c))})" for c in chars if R.position(c) is not None]
+    if fresh:
+        info.append("Placed fresh: " + ", ".join(fresh))
+    head = "\n".join(info)
+    legend = legend_text(grid, [], None, {}, cols)
+    spare = rows - text_lines(head, cols) - (text_lines(legend.plain, cols) if legend.plain else 0)
+    out = Text(head + "\n", end="")
+    if spare >= 1:
+        drawn, _ = overview_text(grid, [], cols=cols, rows=spare)
+        out.append_text(drawn)
+        out.append("\n")
+    out.append_text(legend)
+    out.rstrip()
+    return out
 
 
 def status_order(chars, actor, mode: str = "distance", sides=None) -> list:
@@ -866,6 +942,100 @@ class SidesScreen(ModalScreen):
             self.app.auto.discard(ev.checkbox.name)
 
 
+class MapPickScreen(ModalScreen):
+    """The room for a fresh fight: the maps of the folder (a catalog, R.map_catalog()) listed with their size and
+    file, a preview of the highlighted one (map_preview()), the default arena preselected. Enter (or a click) on a
+    usable map dismisses with its path; on a broken one it says why and stays. Esc dismisses with the preselected
+    map. ctrl+q (the app's) quits."""
+
+    HELP_GROUP = "Map pick"
+    BINDINGS = [Binding("escape", "default", "Take the default map")]
+    CSS = """
+    MapPickScreen { align: center middle; }
+    #pickbox { width: 95%; height: 90%; border: round $primary; background: $surface; padding: 0 1; }
+    #pickhead { height: 1; color: $text-muted; }
+    #pickpanes { height: 1fr; }
+    #picklist { width: 40; border: round $secondary; }
+    #picklist:focus { border: round $warning; }
+    #pickpreview { width: 1fr; height: 1fr; border: round $secondary; padding: 0 1; }
+    #pickmsg { height: auto; color: $warning; }
+    """
+
+    def __init__(self, maps: list[dict], folder=None):
+        super().__init__()
+        self.maps = list(maps)
+        self.folder = folder
+        default = str(R.DEFAULT_MAP.resolve())
+        usable = [i for i, m in enumerate(self.maps) if m.get("grid") is not None]
+        self.default = next((i for i in usable if str(Path(self.maps[i]["path"]).resolve()) == default),
+                            usable[0] if usable else None)
+        self.message = ""  # the status line (a broken map's "can't use")
+        self.shown: Text | None = None  # the preview as last drawn
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="pickbox"):
+            yield Static("Pick the room: Enter starts on the highlighted map, Esc on the default one", id="pickhead")
+            with Horizontal(id="pickpanes"):
+                yield OptionList(*(self.label(m) for m in self.maps), id="picklist")
+                yield Static(id="pickpreview")
+            yield Static(id="pickmsg")
+
+    def label(self, m: dict) -> Text:
+        file = map_file(m["path"], self.folder)
+        if m.get("grid") is None:
+            return Text(f"{file}  unusable", style="dim")
+        g = m["grid"]
+        return Text(f"{g['name']}  {g['w']}x{g['h']}  {file}")
+
+    def on_mount(self) -> None:
+        ol = self.query_one("#picklist", OptionList)
+        if self.default is not None:
+            ol.highlighted = self.default
+        ol.focus()
+        self.call_after_refresh(self.redraw)
+
+    @property
+    def current(self) -> dict | None:
+        i = self.query_one("#picklist", OptionList).highlighted
+        return self.maps[i] if i is not None and 0 <= i < len(self.maps) else None
+
+    def preview_size(self) -> tuple[int, int]:
+        size = self.query_one("#pickpreview", Static).content_region.size
+        return max(1, size.width), max(1, size.height)
+
+    def redraw(self) -> None:
+        m = self.current
+        pane = self.query_one("#pickpreview", Static)
+        if m is None:
+            self.shown = None
+            pane.update("")
+            return
+        cols, rows = self.preview_size()
+        self.shown = map_preview(m, self.app.chars, cols, rows, self.folder)
+        pane.update(self.shown)
+
+    def say(self, text: str) -> None:
+        self.message = text
+        self.query_one("#pickmsg", Static).update(text)
+
+    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        self.say("")
+        self.redraw()
+
+    def on_resize(self, ev) -> None:
+        self.call_after_refresh(self.redraw)
+
+    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
+        m = self.maps[ev.option_index]
+        if m.get("grid") is None:
+            self.say(f"can't use {map_file(m['path'], self.folder)}: {m['error']}")
+            return
+        self.dismiss(m["path"])
+
+    def action_default(self) -> None:
+        self.dismiss(self.maps[self.default]["path"] if self.default is not None else None)
+
+
 # The fight screen's keys, by what they are for (the keys screen, ?, lists them in this order). FightApp.BINDINGS is
 # this table flattened: a new key goes in a group here (tests/test_fight.py checks it). Only the keys of every turn
 # are shown in the footer; MapView and the modal screens name their own group with HELP_GROUP.
@@ -1013,12 +1183,19 @@ class FightApp(App):
         map_path: str | None = None,
         placement: bool = False,
         zones: dict | None = None,
+        maps: list | None = None,
+        maps_folder=None,
     ):
         super().__init__()
         self.chars = chars
         self.map_path = str(map_path) if map_path else None  # None = the default arena
         self.grid = R.load_map(map_path)
-        R.place_pool(self.grid, missing=False)  # an object on a cell this map blocks gets another
+        # a catalog (R.map_catalog()): the map picker comes first (use_map() fits the objects to the picked map)
+        self.maps = maps
+        self.maps_folder = maps_folder
+        self.pending_log: list[str] = []  # lines from before the log is opened (the pick), written by start()
+        if maps is None:
+            R.place_pool(self.grid, missing=False)  # an object on a cell this map blocks gets another
         # this fight's sides and lethality, by name, over the sheets' `side` / `lethality` (ai.py reads both)
         self.sides: dict[str, str] = dict(sides or {})
         self.lethal: dict[str, str] = dict(lethal or {})
@@ -1126,6 +1303,44 @@ class FightApp(App):
         self.status_cols = t.add_columns(
             "", "Name", "HP", "Stamina", "Conditions", "Holding", "Range to actor @ cell"
         )
+        if self.maps is not None:
+            self.push_screen(MapPickScreen(self.maps, self.maps_folder), self.picked)
+        else:
+            self.start()
+
+    def picked(self, path) -> None:
+        """The map picker closed with `path` (None: the default arena): the fight starts on it."""
+        self.use_map(path)
+        self.start()
+
+    def use_map(self, path) -> None:
+        """The fight is on the map `path` (picked): map_path (None for the default arena, saved as null), the grid,
+        the ground objects fitted to it, every fighter's recorded cell cleared (they are all placed fresh; logged
+        once start() opens the log) and the deploy zones that don't fit it dropped."""
+        default = path is None or os.path.abspath(path) == os.path.abspath(R.DEFAULT_MAP)
+        self.map_path = None if default else os.path.abspath(path)
+        self.grid = R.load_map(self.map_path)
+        R.place_pool(self.grid, missing=False)
+        had = [(c, R.position(c)) for c in self.chars if R.position(c) is not None]
+        for c, _ in had:
+            unplace(c, self.chars)
+        if had:
+            self.pending_log.append(f"On {self.grid['name']}: everyone is placed fresh (" + ", ".join(
+                f"{c['name']} was at {R.fmt_cell(cell)}" for c, cell in had) + ")")
+        self.zones = {s: r for s, r in self.zones.items()
+                      if zone_problem(s, r, self.grid, self.chars, self.sides) is None}
+
+    def drop_misfits(self) -> None:
+        """Fighters whose recorded cell doesn't fit this map (misfits()) are taken off it, logged, and placed again
+        with the unplaced."""
+        for c, cell, why in misfits(self.chars, self.grid):
+            unplace(c, self.chars)
+            self.log_line(f"{c['name']}'s cell {R.fmt_cell(cell)} doesn't fit {self.grid['name']} ({why}): "
+                          "placed again")
+
+    def start(self) -> None:
+        """The fight's start, once the map is known: the log opened, initiative, the map pane, misfit cells
+        dropped, then the placement screen (or auto-placement) and the first turn."""
         if self.log_path:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
             self.log_file = open(self.log_path, "a", encoding="utf-8", buffering=1)
@@ -1135,6 +1350,9 @@ class FightApp(App):
                 + (f" (scene: {self.env_text})" if self.env_text else "")
                 + "\n"
             )
+        for line in self.pending_log:
+            self.log_line(line)
+        self.pending_log = []
         self.log_line("Rolling initiative...")
         rows = []
         for c in self.chars:
@@ -1152,6 +1370,7 @@ class FightApp(App):
             self.map_blurred
         view.actor_cell, view.fighter_cells = self.actor_cell, self.fighter_cells
         self.fit_map()
+        self.drop_misfits()
         self.refresh_status()  # the table and the map behind the placement screen, before the first turn
         unplaced = [n for n in self.order if R.position(self.by_name(n)) is None]
         if unplaced and self.placement:
@@ -2865,7 +3084,13 @@ def main() -> int:
         "--pool",
         help="path to the dropped-objects file (default: objects.json next to resolve.py)",
     )
-    p.add_argument("--map", help="the map file (default: maps/arena.json; with --resume, the fight's own)")
+    p.add_argument("--map", help="the map file (default: the map picker, else maps/arena.json; with --resume, the "
+                                 "fight's own). Cells given with --place / --zone are this map's (without it, the "
+                                 "default arena's)")
+    p.add_argument("--maps", metavar="DIR", default=str(R.MAPS_PATH),
+                   help="the folder the map picker lists (default: maps/ next to resolve.py). The picker is shown for "
+                        "a fresh fight without --map, --place or --zone when it holds two or more usable maps; with "
+                        "one, that map is used")
     p.add_argument("--place", action="append", default=[], metavar="NAME=X,Y",
                    help="put a fighter on a cell before the fight starts; repeatable. Whoever is still unplaced is "
                         "placed on the placement screen (a auto-places, sides on opposite halves)")
@@ -2939,6 +3164,20 @@ def main() -> int:
     if map_path and not args.map and not os.path.exists(map_path):
         print(f"--resume: the map {map_path} is gone, going on in the default arena", file=sys.stderr)
         map_path = None
+    catalog = None  # the map picker's maps: a fresh fight with no map and no cells given
+    if not (args.map or args.resume or args.place or args.zone):
+        try:
+            found = R.map_catalog(args.maps)
+        except SystemExit as e:
+            p.error(f"--maps: {e}")
+        usable = [m for m in found if m["grid"] is not None]
+        if not usable:
+            p.error(f"no usable map in {args.maps}" + "".join(f"\n  {m['error']}" for m in found))
+        if len(usable) == 1:
+            path = usable[0]["path"]
+            map_path = None if os.path.abspath(path) == os.path.abspath(R.DEFAULT_MAP) else os.path.abspath(path)
+        else:
+            catalog = found
     grid = R.load_map(map_path)
     zones = {}
     for side, rect in saved["zones"].items():  # a resumed fight's zones, unless the map changed under them
@@ -2967,7 +3206,7 @@ def main() -> int:
             R.save(c)
     FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto,
              saved["delay"] if args.delay is None else args.delay, map_path=map_path,
-             placement=not args.auto_place, zones=zones).run()
+             placement=not args.auto_place, zones=zones, maps=catalog, maps_folder=args.maps).run()
     return 0
 
 

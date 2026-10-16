@@ -28,8 +28,6 @@ def write_map(tmp_path, rows, legend=None, name="Room"):
 
 
 # =========================================================================== maps
-
-
 class TestMaps:
     def test_default_arena(self):
         g = R.default_grid()
