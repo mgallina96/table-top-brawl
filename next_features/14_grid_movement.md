@@ -46,7 +46,10 @@ narrator.
      └─ add-grid-narration ─────┘   movement sentences: features, circling, flanking, being driven back
  v2     add-act-then-move           split the move budget around the action
  later  add-grid-terrain            slow cells, vaulting, cover, line of sight, reach weapons
-        optimize-grid-ai            bigger rooms: distance fields, cached candidates, cheaper lookahead
+        optimize-grid-ai            big fights (50×50, up to 50 fighters): advance and path distance, exact speed-ups,
+                                    budget profiles, cheaper lookahead, strength gates
+        add-grid-viewport           next after optimize-grid-ai: scrolling map window, minimap, off-screen markers,
+                                    status table and placement for many fighters
 ```
 
 Order: `add-grid-movement` first (everything builds on it). `add-grid-fight-screen` right after, since a grid
