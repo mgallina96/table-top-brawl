@@ -71,5 +71,5 @@ def test_someone_who_wants_out_walks_the_path_to_the_exit(make_char, tmp_path):
     d = walks[0].to
     here, there = R.steps_to(grid, (10, 10), (10, 19)), R.steps_to(grid, d, (10, 19))
     assert there < here  # closer by the way round the wall, not straight at it
-    assert d[0] > 10  # towards the opening in the east, not down to the wall
+    assert here - there == R.speed(a)  # a whole move's worth along the way round, not a step wasted on the wall
 
