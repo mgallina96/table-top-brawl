@@ -51,6 +51,7 @@ import re
 import sys
 import tempfile
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 
 import schema
@@ -1128,6 +1129,7 @@ def push(target: dict, actor: dict, n: int, chars, grid: dict | None = None, inf
 _RING = list(DIRECTIONS.values())  # the 8 neighbours, clockwise from north
 
 
+@lru_cache(maxsize=None)
 def ring_index(dx: int, dy: int) -> int:
     return _RING.index(snap(dx, dy))
 
@@ -1141,8 +1143,8 @@ def flank_ally(actor: dict, target: dict, chars, sides: dict | None = None) -> d
     k = ring_index(t[0] - a[0], t[1] - a[1])
     far = {(t[0] + _RING[(k + i) % 8][0], t[1] + _RING[(k + i) % 8][1]) for i in (-1, 0, 1)}
     return next(
-        (o for o in chars if o is not actor and o is not target and on_grid(o) and can_act(o)
-         and allied(actor, o, sides) and position(o) in far),
+        (o for o in chars if position(o) in far and o is not actor and o is not target and on_grid(o) and can_act(o)
+         and allied(actor, o, sides)),
         None,
     )
 
