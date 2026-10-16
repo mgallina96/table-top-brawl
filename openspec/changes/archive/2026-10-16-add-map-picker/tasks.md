@@ -63,4 +63,4 @@
 - [x] 6.1 CLAUDE.md: the fight-screen paragraph (picker, `--maps`, when it shows, Esc = arena, broken files, a pick clearing every
   recorded cell, misfit cells dropped otherwise, `FightApp(maps=)` off by default like `placement`), `R.map_catalog()` under **Grid**,
   the commands block (`--maps DIR`)
-- [ ] 6.2 Archive the change once merged so its delta merges into `openspec/specs/fight-screen/spec.md`
+- [x] 6.2 Archive the change once merged so its delta merges into `openspec/specs/fight-screen/spec.md`
