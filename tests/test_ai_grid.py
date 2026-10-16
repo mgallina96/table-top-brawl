@@ -1,0 +1,316 @@
+"""ai.py on the grid: moves with destinations, positional scoring, the position term with free movement.
+
+Synthetic fighters from conftest on the default arena (10x10, walls on the border, the door at 4,9).
+"""
+
+from __future__ import annotations
+
+import copy
+import random
+import time
+
+import pytest
+
+import ai as AI
+import resolve as R
+
+ENV = {"open"}
+DOOR = (4, 9)
+
+
+def put(chars, *cells):
+    """Place `chars` on `cells`, in order."""
+    for c, cell in zip(chars, cells, strict=True):
+        R.place(c, cell, chars)
+    return chars
+
+
+def jabs(actor, scene, target, **kw):
+    """The jab moves aimed at `target`, with the score value() gives each (the move's own parts included)."""
+    jab = next(a for a in R.all_actions(actor) if a["id"] == "jab")
+    return [(m, AI.value(m.action, actor, m.target, m.object, scene, to=m.to, extra=m.extra, **kw))
+            for m in AI.moves(actor, scene, [jab], ENV, scene) if m.target is target]
+
+
+def adjacent(cell, other):
+    return R.cell_dist(cell, R.position(other)) == 1
+
+
+@pytest.fixture
+def ground():
+    saved = list(R.POOL)
+    R.POOL[:] = []
+    yield R.POOL
+    R.POOL[:] = saved
+
+
+class TestWalkUp:
+    def test_the_jab_is_offered_from_cells_next_to_the_opponent(self, make_char, ground):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (2, 4), (5, 4))  # 3 apart, speed 3
+        moves = [m for m, _ in jabs(a, [a, b], b)]
+        assert moves and all(m.to is not None and adjacent(m.to, b) for m in moves)  # stand-still isn't legal
+        assert len(moves) <= AI.DEST_PER_ACTION
+
+    def test_walks_up_and_attacks(self, make_char, ground):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (2, 4), (5, 4))
+        for deep in (False, True):
+            best = AI.suggest(a, [a, b], ENV, deep=deep)[0]
+            assert best["target"] is b and best["to"] is not None and adjacent(best["to"], b)
+            assert "moves next to B" in (best["note"] or "") and "[moves next to B" in AI.explain(best)
+
+    def test_standing_next_to_them_stays_put(self, make_char, ground):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (4, 4), (5, 4))
+        best = AI.suggest(a, [a, b], ENV, deep=False)[0]
+        assert best["to"] is None and best["note"] is None and best["target"] is b
+
+    def test_out_of_reach_is_a_dash_not_an_attack(self, make_char, ground):
+        a, b = make_char("A", {"STR": 8}), make_char("B")
+        put([a, b], (1, 4), (8, 4))  # 7 apart: further than a free move and a blow
+        best = AI.suggest(a, [a, b], ENV, deep=False)[0]
+        assert best["action"].get("move") == "dash" and best["to"] is not None
+        assert R.cell_dist(best["to"], R.position(b)) < 7
+
+    def test_an_unplaced_fighter_still_has_moves(self, make_char):
+        a, b = make_char("A"), make_char("B")
+        R.set_range(a, b, "striking")
+        del R.st(a)["position"]
+        assert AI.moves(a, [b], R.all_actions(a), ENV, [a, b])  # judged where they stand, no destinations
+        assert all(m.to is None for m in AI.moves(a, [b], R.all_actions(a), ENV, [a, b]))
+
+
+class TestPositionalValue:
+    def test_flank(self, make_char, ground):
+        """An ally on the far side of the target: standing opposite (or beside the far cell) scores higher."""
+        a, b, c = make_char("A", side="bar"), make_char("B"), make_char("C", side="bar")
+        put([a, b, c], (3, 3), (5, 4), (6, 4))
+        scored = jabs(a, [a, b, c], b)
+        flanked = {m.to for m, _ in scored if R.cell_dist(m.to, (5, 4)) == 1 and (m.to[0] < 5)}
+        assert flanked, scored
+        best = max(scored, key=lambda x: x[1])[0]
+        assert best.to[0] < 5  # on the far side from the ally: caught between them
+        with AI.placed(a, (5, 3)):  # beside the target, no ally opposite
+            assert not R.flank_ally(a, b, [a, b, c])
+        with AI.placed(a, (4, 4)):
+            assert R.flank_ally(a, b, [a, b, c])
+        # the odds count it
+        jab = next(x for x in R.all_actions(a) if x["id"] == "jab")
+        assert AI.value(jab, a, b, None, [a, b, c], to=(4, 4)) > AI.value(jab, a, b, None, [a, b, c], to=(5, 3))
+
+    def test_not_between_two_wolves(self, make_char, ground):
+        a = make_char("A", {"AGI": 8}, side="bar")
+        w1, w2 = make_char("Wolf", side="pack"), make_char("Wolf 2", side="pack")
+        put([a, w1, w2], (1, 4), (4, 4), (6, 4))
+        scored = jabs(a, [a, w1, w2], w1)
+        assert scored
+        best, _ = max(scored, key=lambda x: x[1])
+        assert not adjacent(best.to, w2), best.to  # next to one wolf, not both
+        in_the_middle = next((s for m, s in scored if adjacent(m.to, w2)), None)
+        assert in_the_middle is None or in_the_middle < max(s for _, s in scored)
+
+    def test_exposure_counts_who_can_reach(self, make_char, ground):
+        a, w1, w2 = make_char("A"), make_char("W1"), make_char("W2")
+        put([a, w1, w2], (5, 4), (6, 4), (8, 4))
+        foes = [w1, w2]
+        threats = {id(w): AI.threat(w) for w in foes}
+        engaged = {id(w1)}
+        both = AI.exposure((7, 4), foes, threats, engaged)  # next to both
+        one = AI.exposure((5, 4), foes, threats, engaged)  # next to W1, W2 three cells off (it can still step up)
+        away = AI.exposure((1, 4), foes, threats, engaged)  # out of everyone's reach
+        assert both > one > away == 0.0
+        R.st(w2)["conditions"]["unconscious"] = 3
+        assert AI.exposure((7, 4), foes, threats, engaged) < both  # one who can't act exposes nobody
+
+    def test_fetches_the_bottle(self, make_char, ground):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (2, 2), (8, 1))  # the enemy is out of reach
+        ground[:] = [dict(copy.deepcopy(next(o for o in R.common_objects() if o["name"] == "beer bottle")),
+                          at=[4, 3])]
+        best = AI.suggest(a, [a, b], ENV, deep=False)[0]
+        assert best["action"].get("picks_up") and best["object"] is ground[0]
+        assert best["to"] is not None and R.cell_dist(best["to"], (4, 3)) <= 1
+        assert R.why_not(best["action"], a, None, ENV, best["object"], [a, b], to=best["to"]) is None
+
+    def test_heads_for_a_far_bottle(self, make_char, ground):
+        """Too far to grab this turn: a move towards it, worth its use next turn (marked LATER)."""
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (1, 1), (1, 8))
+        ground[:] = [dict(copy.deepcopy(next(o for o in R.common_objects() if o["name"] == "beer bottle")),
+                          at=[8, 3])]
+        goes = [r for r in AI.suggest(a, [a, b], ENV, deep=False) if r["action"]["id"] == "wait" and r["to"]]
+        toward = [r for r in goes if any(lab.startswith(AI.LATER + "towards beer bottle") for lab, _ in r["parts"])]
+        assert toward and toward[0]["score"] > 0
+        assert R.cell_dist(toward[0]["to"], (8, 3)) < R.cell_dist((1, 1), (8, 3))
+
+    def test_drag_toward_the_wall_when_the_slam_pays(self, make_char, ground):
+        a, b = make_char("A", {"STR": 9}), make_char("B")
+        put([a, b], (8, 5), (7, 5))
+        a_, b_ = R.st(a), R.st(b)
+        a_["range"]["B"] = b_["range"]["A"] = "clinch"
+        drag = next(x for x in R.all_actions(a) if x["id"] == "drag")
+        assert AI.drag_worth(drag, a, b, [a, b], None, None, None) > 0
+        parts = []
+        AI.value(drag, a, b, None, [a, b], why=parts)
+        assert any(lab == AI.LATER + "dragged to a wall" and x > 0 for lab, x in parts)
+        mid_a, mid_b = make_char("A2", {"STR": 9}), make_char("B2")  # mid-room: no wall within a drag
+        put([mid_a, mid_b], (5, 5), (4, 5))
+        R.st(mid_a)["range"]["B2"] = R.st(mid_b)["range"]["A2"] = "clinch"
+        assert AI.drag_worth(drag, mid_a, mid_b, [mid_a, mid_b], None, None, None) == 0.0
+
+    def test_charge_run_up_is_counted(self, make_char, ground):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (2, 4), (5, 4))
+        tackle = next(x for x in R.all_actions(a) if x["id"] == "tackle")
+        straight = AI.value(tackle, a, b, None, [a, b], to=(3, 4))  # a run from 2,4 to 4,4: straight, 2 cells
+        short = AI.value(tackle, a, b, None, [a, b], to=(3, 3))  # 2,4 -> 3,3 -> step in: not a straight run
+        assert straight > short
+
+
+class TestWantingOut:
+    def yielding(self, make_char, a_cell, b_cell):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], a_cell, b_cell)
+        R.want_to_yield(a, [])
+        return a, b
+
+    def test_runs_for_the_door(self, make_char, ground):
+        """Out of reach of everyone: a move to the door, then fleeing, which a yielder wants."""
+        a, b = self.yielding(make_char, (4, 6), (4, 1))
+        best = AI.suggest(a, [a, b], ENV, deep=False)[0]
+        assert best["action"].get("flee") and best["to"] is not None and R.near_cell(best["to"], "exit", R.default_grid())
+        assert any("as they want" in lab for lab, _ in best["parts"])
+        assert R.why_not(best["action"], a, best["target"], ENV, None, [a, b], to=best["to"]) is None
+
+    def test_backs_off_toward_the_door(self, make_char, ground):
+        a, b = self.yielding(make_char, (4, 6), (4, 5))  # nose to nose: flee is out, backing off isn't
+        ranked = AI.suggest(a, [a, b], ENV, deep=False)
+        back = next(r for r in ranked if r["action"].get("move") == "disengage")
+        assert R.cell_dist(back["to"], DOOR) < R.cell_dist((4, 6), DOOR)
+        assert any(lab == AI.LATER + "towards the exit" and x > 0 for lab, x in back["parts"])
+
+    def test_a_calm_fighter_does_not_run(self, make_char, ground):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (4, 6), (4, 1))
+        assert not AI.wants_out(a)
+        assert not any(r["action"].get("flee") and r["score"] > 0 for r in AI.suggest(a, [a, b], ENV, deep=False))
+
+
+class TestLegality:
+    def scenes(self, make_char):
+        rng = random.Random(11)
+        for k in range(8):
+            n = rng.choice((2, 3, 4))
+            names = [f"F{k}{i}" for i in range(n)]
+            chars = [make_char(nm, {"STR": rng.randint(3, 8), "AGI": rng.randint(3, 8)},
+                               **({"side": side} if (side := rng.choice(("red", "blue", None))) else {}))
+                     for nm in names]
+            cells = rng.sample([(x, y) for x in range(1, 9) for y in range(1, 9)], n)
+            put(chars, *cells)
+            if rng.random() < 0.4 and n > 2:  # a clinch somewhere: the second fighter next to the first
+                x, y = R.position(chars[0])
+                free = [(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx or dy)
+                        and not R.blocking(R.default_grid(), (x + dx, y + dy))
+                        and not R.occupant((x + dx, y + dy), chars, chars[1])]
+                R.place(chars[1], free[0], chars)
+                R.st(chars[0])["range"][names[1]] = R.st(chars[1])["range"][names[0]] = "clinch"
+            yield chars
+
+    def test_every_move_is_legal_as_given(self, make_char, ground):
+        grid = R.default_grid()
+        ground[:] = [{"name": "stone", "tags": ["light", "throwable"], "at": [5, 5]}]
+        checked = 0
+        for chars in self.scenes(make_char):
+            for actor in chars:
+                if not R.can_act(actor) or R.move_block(actor) == "not placed":
+                    continue
+                for m in AI.moves(actor, chars, R.all_actions(actor), ENV, chars):
+                    why = R.why_not(m.action, actor, m.target, ENV, m.object, chars, m.compel_target, to=m.to,
+                                    sides=None, grid=grid)
+                    assert why is None, (m.action["id"], m.to, why)
+                    checked += 1
+        assert checked > 100
+
+    def test_suggestions_are_legal_and_playable(self, make_char, ground):
+        grid = R.default_grid()
+        for chars in self.scenes(make_char):
+            actor = chars[0]
+            for r in AI.suggest(actor, chars, ENV, deep=False)[:12]:
+                assert R.why_not(r["action"], actor, r["target"], ENV, r["object"], chars, r["compel_target"],
+                                 to=r["to"], grid=grid) is None
+            top = AI.suggest(actor, chars, ENV)[0]
+            copies = R.fork(chars)
+            me = copies[0]
+            pick = lambda c: None if c is None else copies[chars.index(c)]  # noqa: E731
+            ev = R.resolve(me, top["action"], pick(top["target"]), top["object"], random.Random(1), copies,
+                           pick(top["compel_target"]), to=top["to"], grid=grid)
+            assert ev["result"]  # it resolved without raising: the destination was reachable
+
+    def test_pure_moves_are_waits(self, make_char, ground):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (3, 4), (4, 4))
+        ground[:] = [dict(copy.deepcopy(next(o for o in R.common_objects() if o["name"] == "beer bottle")),
+                          at=[8, 8])]
+        pure = [m for m in AI.moves(a, [b], R.all_actions(a), ENV, [a, b]) if m.action["id"] == "wait" and m.to]
+        assert all(m.target is None for m in pure)
+
+
+class TestDeterminism:
+    def test_suggest_is_repeatable_with_moves(self, make_char, ground):
+        a, b, c = make_char("A"), make_char("B"), make_char("C")
+        put([a, b, c], (2, 4), (6, 3), (6, 6))
+        first, second = AI.suggest(a, [a, b, c], ENV), AI.suggest(a, [a, b, c], ENV)
+        key = lambda rs: [(r["action"]["id"], (r["target"] or {}).get("name"), r["to"], round(r["score"], 9)) for r in rs]  # noqa: E731
+        assert key(first) == key(second)
+
+    def test_suggestion_leaves_the_scene_alone(self, make_char, ground):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (2, 4), (6, 4))
+        before = copy.deepcopy((a, b))
+        AI.suggest(a, [a, b], ENV)
+        assert (a, b) == before
+
+    def test_choose_is_repeatable(self, make_char, ground):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (2, 4), (6, 4))
+        opts = AI.moves(a, b, R.all_actions(a), set(), [a, b])
+        picks = [AI.choose(opts, a, random.Random(5), [a, b]) for _ in range(3)]
+        assert picks[0] == picks[1] == picks[2]
+
+    def test_duels_are_repeatable(self):
+        import balance as B
+        import rating as RT
+
+        a = RT.duel(B.baseline(5), B.baseline(5), 3, R.common_actions())
+        b = RT.duel(B.baseline(5), B.baseline(5), 3, R.common_actions())
+        assert {k: v for k, v in a.items()} == {k: v for k, v in b.items()}
+
+
+class TestPotential:
+    def test_free_movement_counts(self, make_char, ground):
+        """Within a free move of a blow the fighter can already hit: close or a few cells off, the same."""
+        a, b = make_char("A", {"STR": 9}), make_char("B")
+        put([a, b], (4, 4), (5, 4))
+        near = AI.potential(a, [a, b], ENV)
+        put([a, b], (2, 4), (5, 4))
+        assert AI.potential(a, [a, b], ENV) == pytest.approx(near, rel=0.3)
+        put([a, b], (1, 1), (8, 8))  # a free move can't cover this: only what works from afar is left
+        assert AI.potential(a, [a, b], ENV) <= near
+
+    def test_the_cache_key_has_positions(self, make_char, ground):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (2, 4), (5, 4))
+        one = AI.situation_key([a, b])
+        put([a, b], (3, 4), (5, 4))
+        assert AI.situation_key([a, b]) != one
+
+
+class TestSpeed:
+    def test_suggestion_on_the_arena_is_fast(self, make_char, ground):
+        a, b, c, d = (make_char(n) for n in "ABCD")
+        put([a, b, c, d], (2, 4), (6, 3), (6, 6), (4, 1))
+        AI.suggest(a, [a, b, c, d], ENV)  # warm the caches
+        t = time.perf_counter()
+        AI.suggest(a, [a, b, c, d], ENV)
+        assert time.perf_counter() - t < 1.5  # a few tenths of a second on a laptop; generous for a shared runner

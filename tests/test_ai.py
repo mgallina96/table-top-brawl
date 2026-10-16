@@ -46,7 +46,8 @@ class TestSides:
         a, b, c = three
         for r in AI.suggest(a, [a, b, c], set()):
             if r["target"] is b:  # anything aimed at the ally scores no better than helping or doing nothing
-                assert r["score"] <= 0.3, AI.explain(r)
+                own = sum(x for lab, x in r["parts"] if "exposure" not in lab)  # (a safer cell helps any action)
+                assert own <= 0.3, AI.explain(r)
         assert best(a, [a, b, c])[1] in ("C", None)
 
     def test_free_for_all_by_default(self, make_char):

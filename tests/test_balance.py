@@ -238,3 +238,17 @@ def test_scenarios_are_placed_on_the_arena():
     assert R.dist(third, sc["defender"]) == 1 and R.position(third) != R.position(sc["actor"])
     for aid in ("close_in", "back_off", "shove"):  # the movement actions find somewhere to go
         assert B.analyze(by_id[aid], n=10)["blocked"] is None, aid
+
+
+def test_reach_is_how_far_a_turn_goes():
+    """From how many cells away the attacker can move and use the action in one turn (speed 3 here)."""
+    by_id = {a["id"]: a for a in R.common_actions()}
+    reach = {k: B.analyze(by_id[k], n=10) for k in ("jab", "tackle", "close_in", "back_off", "taunt", "headbutt")}
+    assert reach["jab"]["speed"] == 3 and reach["jab"]["reach"] == 4  # three steps, then next to them
+    assert reach["tackle"]["reach"] == 5  # closing actions step in from 2 cells away
+    assert reach["close_in"]["reach"] == 7  # a dash: twice the speed, then adjacent
+    assert reach["back_off"]["reach"] == 1 and reach["headbutt"]["reach"] == 1  # no moving into those
+    assert reach["taunt"]["reach"] is None  # works from anywhere
+    fast = B.baseline()
+    fast["speed"] = 5
+    assert B.analyze(by_id["jab"], attacker=fast, n=10)["reach"] == 6

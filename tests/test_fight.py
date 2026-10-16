@@ -1710,7 +1710,7 @@ class TestRepeats:
 
 
 def AI_suggest(app):
-    return F.AI.suggest(app.actor, app.chars, app.env, app.sides, app.lethal)
+    return F.AI.suggest(app.actor, app.chars, app.env, app.sides, app.lethal, grid=app.grid)
 
 
 class TestAutoplay:
@@ -1750,6 +1750,23 @@ class TestAutoplay:
             assert app.auto_streak == 1
 
         self.run(duo, t, auto={"B"})
+
+    def test_an_auto_turn_walks_up_and_acts(self, make_char):
+        """The AI's pick includes its destination: the auto turn moves (saved, logged) and then acts."""
+        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 6, 4))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "wait")
+            app.action_act()
+            await settle(pilot, lambda: len(self.acts(app)) == 2)
+            await pilot.pause()
+            assert app.actor["name"] == "A"
+            where = on_disk(chars[1])["position"]
+            assert R.cell_dist(where, (2, 4)) <= 1 and where != [6, 4]  # B walked up to A
+            assert any(line.startswith("   B moves 6,4 -> ") for line in app.logged)
+            assert any("[moves next to A" in line for line in app.logged if line.startswith("   AI (B):"))
+
+        self.run(chars, t, auto={"B"})
 
     def test_auto_turn_leaves_the_next_fighter_alone(self, duo):
         """Highlight events queued by the auto turn's selection don't land on the next fighter's panes."""
@@ -2405,15 +2422,34 @@ class TestDestination:
 
         drive([a, b], t, init=(5, 5), rng=ScriptedRNG(9, 2))
 
-    def test_ai_suggestion_stays_put(self, make_char):
+    def test_ai_suggestion_sets_the_destination(self, make_char):
+        """`i` picks the destination with the action (replacing whatever was picked), shows it and plays nothing."""
         chars = self.chars(make_char, bx=5, by=4)
 
         async def t(app, pilot):
-            app.map_pick((4, 4))
+            app.map_pick((3, 4))  # the user's own pick is replaced
             await pilot.pause()
-            app.action_ai_suggest()
+            best = app.action_ai_suggest()
             await pilot.pause()
-            assert app.dest is None
+            assert best["to"] is not None and app.dest == tuple(best["to"])
+            assert R.cell_dist(app.dest, R.position(chars[1])) == 1 and app.dest in app.shade_cells_for_dest()
+            assert app.target_name == "B" and app.check(app.selected_action(), real=True) is None
+            assert app.query_one("#map", F.MapView).home == app.dest  # the map shows it
+            assert "[moves next to B" in app.ai_note["lines"][0]
+            assert not any(line.startswith("[ACT]") for line in app.logged)
+            assert on_disk(chars[0])["position"] == [2, 4]  # nothing moved
+
+        drive(chars, t, init=(5, 5))
+
+    def test_ai_suggestion_stays_put_when_it_is_in_reach(self, make_char):
+        chars = on_map((make_char("A", initiative=5), 4, 4), (make_char("B", initiative=1), 5, 4))
+
+        async def t(app, pilot):
+            app.map_pick((3, 4))
+            await pilot.pause()
+            best = app.action_ai_suggest()
+            await pilot.pause()
+            assert best["to"] is None and app.dest is None
 
         drive(chars, t, init=(5, 5))
 
