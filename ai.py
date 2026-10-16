@@ -97,6 +97,8 @@ DRAG_DISCOUNT = 0.7  # a drag to a wall: this share of what the slam it sets up 
 NEXT_TURN = 0.8  # what a blow that a move makes possible next turn counts, against one this turn
 CLOSE_FLOOR = 0.5  # closing in is worth at least this share of the actor's own threat(), even against a harder hitter
 YIELD_FLEE = 6.0  # fleeing for someone who wants to yield, when the exit is at hand
+ADVANCE_WORTH = 1.0  # walking up to the nearest enemy: as much as a dash's closer-for-next-turn worth, times this
+ADVANCE_FLOOR = 1.0  # ... and at least this while no blow is possible this turn: a free move beats waiting
 
 
 # a legal move: the action, who it is aimed at, the object to pick up, who a "choose" compulsion names; `to` is the
@@ -701,9 +703,19 @@ def drag_worth(a: dict, actor: dict, target: dict, scene, sides, lethal, grid) -
     return DRAG_DISCOUNT * best
 
 
-def progress(start, cell, goal) -> int:
-    """Cells gained towards `goal` by going from `start` to `cell`."""
-    return R.cell_dist(start, goal) - R.cell_dist(cell, goal)
+def progress(grid: dict, start, cell, goal) -> int:
+    """Path steps gained towards `goal` by going from `start` to `cell` (round walls, not through them)."""
+    field = R.path_steps(grid, goal)
+    a, b = field.get(tuple(start), R.UNREACHABLE), field.get(tuple(cell), R.UNREACHABLE)
+    return a - b
+
+
+def nearest_by_path(grid: dict, cells, goal, steps: dict):
+    """The cell of `cells` with the fewest path steps to `goal`: ties on the straight line to it, then the fewest
+    steps taken to get there (`steps`, cell -> steps), then row and column."""
+    field = R.path_steps(grid, goal)
+    return min(cells, key=lambda d: (field.get(d, R.UNREACHABLE), (d[0] - goal[0]) ** 2 + (d[1] - goal[1]) ** 2,
+                                     steps[d], d[1], d[0]))
 
 
 def copies_index(copies: list, c: dict) -> int:
@@ -793,7 +805,7 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
     def exit_part(d):
         if not exits:
             return ()
-        gain = max(progress(start, d, e) for e in exits)
+        gain = max(progress(grid, start, d, e) for e in exits)
         return ((f"{LATER}towards the exit", EXIT_WORTH * gain / max(1, R.speed(actor))),) if gain > 0 else ()
 
     def exposed(d):
@@ -845,17 +857,20 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
                         and R.compel_target_problem(a, t, None) is None
                         and (free or R.compelled_block(a, actor, t, env, scene, grid) is None)):
                     continue
+                field = R.path_steps(grid, tp)
+                far = field.get(start, R.UNREACHABLE)
                 if a["move"] == "dash":
-                    opts = [d for d in mc if d != start and R.cell_dist(d, tp) < R.cell_dist(start, tp)]
-                    opts.sort(key=lambda d: (R.cell_dist(d, tp), -rough(d), mc[d], d[1], d[0]))
+                    opts = [d for d in mc if d != start and field.get(d, R.UNREACHABLE) < far]
+                    opts.sort(key=lambda d: (field.get(d, R.UNREACHABLE), -rough(d),
+                                             (d[0] - tp[0]) ** 2 + (d[1] - tp[1]) ** 2, mc[d], d[1], d[0]))
                 else:
-                    opts = [d for d in mc if d != start and R.cell_dist(d, tp) > R.cell_dist(start, tp)]
-                    opts.sort(key=lambda d: (-rough(d), -R.cell_dist(d, tp), mc[d], d[1], d[0]))
+                    opts = [d for d in mc if d != start and field.get(d, R.UNREACHABLE) > far]
+                    opts.sort(key=lambda d: (-rough(d), -field.get(d, R.UNREACHABLE), mc[d], d[1], d[0]))
                 if exits:
-                    opts.sort(key=lambda d: -max(progress(start, d, e) for e in exits))  # stable
+                    opts.sort(key=lambda d: -max(progress(grid, start, d, e) for e in exits))  # stable
                 kept, seen = [], set()
                 for d in opts:
-                    key2 = (round(rough(d), 6), R.cell_dist(d, tp))
+                    key2 = (round(rough(d), 6), field.get(d, R.UNREACHABLE))
                     if key2 in seen:
                         continue
                     seen.add(key2)
@@ -865,7 +880,7 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
                 for d in kept:
                     gain = ()
                     if a["move"] == "dash":
-                        before, after, in_reach = R.cell_dist(start, tp), R.cell_dist(d, tp), R.speed(actor) + 1
+                        before, after, in_reach = far, field.get(d, R.UNREACHABLE), R.speed(actor) + 1
                         share = 1.0 if after <= in_reach else (before - after) / max(1, before - in_reach)
                         mine, theirs = threat(actor), threats.get(id(t), 0.0)
                         worth = NEXT_TURN * max(mine - theirs, CLOSE_FLOOR * mine) * share  # beyond their reply
@@ -886,9 +901,18 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
             if exposure(safe, foes, threats, rows=foe_rows(foes, threats)) < e_here - 1e-9:
                 goal(safe, exposed(safe))
         if exits:
-            e = min(exits, key=lambda e: (R.cell_dist(start, e), e[1], e[0]))
-            d = min(reach, key=lambda d: (R.cell_dist(d, e), reach[d], d[1], d[0]))
+            e = min(exits, key=lambda e: (R.steps_to(grid, start, e), R.cell_dist(start, e), e[1], e[0]))
+            d = nearest_by_path(grid, reach, e, reach)
             goal(d, exposed(d) + exit_part(d))
+        walker = advance(actor, foes, threats, reach, start, grid)
+        if walker is not None:
+            d, name, worth, marching, e = walker
+            hazard = exposed(d)
+            if marching:  # nobody to fight this turn: the one they walk up to is why they walk, not a danger of it
+                rest = foe_rows([o for o in foes if o is not e], threats, engaged)
+                delta = exposure(start, foes, threats, engaged, rest) - exposure(d, foes, threats, engaged, rest)
+                hazard = ((f"{LATER}exposure", delta),) if abs(delta) > 1e-9 else ()
+            goal(d, hazard + ((f"{LATER}advancing on {name}", worth),))
         if loose:
             best = None
             for o in R.POOL:
@@ -898,10 +922,10 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
                         best = (w, o)
             if best:
                 w, o = best
-                d = min(reach, key=lambda d: (R.cell_dist(d, o["at"]), reach[d], d[1], d[0]))
-                gain = progress(start, d, o["at"])
+                d = nearest_by_path(grid, reach, tuple(o["at"]), reach)
+                gain = progress(grid, start, d, o["at"])
                 if gain > 0:
-                    share = min(1.0, gain / max(1, R.cell_dist(start, o["at"]) - 1))
+                    share = min(1.0, gain / max(1, R.steps_to(grid, start, o["at"]) - 1))
                     goal(d, exposed(d) + ((f"{LATER}towards {o['name']}", OBJECT_DISCOUNT * w * share),))
         if any(a.get("interrupt") is not None for a in acts):
             holders = [h for ally in scene if ally is not actor and allied(actor, ally, sides)
@@ -909,16 +933,45 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
             if holders:
                 h = min(holders, key=lambda h: (R.dist(actor, h) or 0, h["name"]))
                 hp = R.position(h)
-                d = min(reach, key=lambda d: (R.cell_dist(d, hp), reach[d], d[1], d[0]))
-                gain = progress(start, d, hp)
+                d = nearest_by_path(grid, reach, hp, reach)
+                gain = progress(grid, start, d, hp)
                 if gain > 0 and R.cell_dist(start, hp) > 1:
-                    share = min(1.0, gain / max(1, R.cell_dist(start, hp) - 1))
+                    share = min(1.0, gain / max(1, R.steps_to(grid, start, hp) - 1))
                     goal(d, exposed(d) + (
                         (f"{LATER}towards {h['name']}, to free an ally", RESCUE_DISCOUNT * RESCUE * share),))
         for d, extra in goals.items():
             if legal(wait, actor, None, env, None, scene, None, free, sides, grid, to=d):
                 out.append(Move(wait, None, None, None, d, extra=extra))
     return out
+
+
+def advance(actor: dict, foes: list, threats: dict, reach: dict, start, grid: dict):
+    """Walking up to the nearest enemy (by path steps), for a fighter who has nothing better to do: (the reachable
+    cell with the fewest path steps to them, ties on the straight line then the fewest steps taken; their name; what
+    it is worth; whether no blow is possible this turn, the march; the enemy), None when no enemy can be walked to
+    or nothing is gained. Worth what a dash's closing in is
+    (their threat against the actor's, a share of what is left to cover beyond one move), and at least ADVANCE_FLOOR
+    while no blow is possible this turn (nobody within a move and a step): a free move beats waiting."""
+    mine = R.path_steps(grid, start)
+    seen = [(mine[R.position(o)], R.cell_dist(R.position(o), start), o["name"], o) for o in foes
+            if R.position(o) in mine]
+    if not seen:
+        return None
+    before, _, name, e = min(seen, key=lambda s: s[:3])
+    ep = R.position(e)
+    d = nearest_by_path(grid, reach, ep, reach)
+    field = R.path_steps(grid, ep)
+    after = field.get(d, R.UNREACHABLE)
+    if after >= before:
+        return None
+    in_reach = R.speed(actor) + 1
+    share = 1.0 if after <= in_reach else (before - after) / max(1, before - in_reach)
+    me = threat(actor)
+    worth = ADVANCE_WORTH * NEXT_TURN * max(me - threats.get(id(e), 0.0), CLOSE_FLOOR * me) * share
+    marching = before > in_reach
+    if marching:
+        worth = max(worth, ADVANCE_FLOOR)
+    return d, name, worth, marching, e
 
 
 def describe(m: Move, actor: dict, scene, sides=None) -> str | None:

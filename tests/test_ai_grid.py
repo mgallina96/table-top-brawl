@@ -66,12 +66,12 @@ class TestWalkUp:
         best = AI.suggest(a, [a, b], ENV, deep=False)[0]
         assert best["to"] is None and best["note"] is None and best["target"] is b
 
-    def test_out_of_reach_is_a_dash_not_an_attack(self, make_char, ground):
+    def test_out_of_reach_is_a_walk_or_a_dash_not_an_attack(self, make_char, ground):
         a, b = make_char("A", {"STR": 8}), make_char("B")
         put([a, b], (1, 4), (8, 4))  # 7 apart: further than a free move and a blow
         best = AI.suggest(a, [a, b], ENV, deep=False)[0]
-        assert best["action"].get("move") == "dash" and best["to"] is not None
-        assert R.cell_dist(best["to"], R.position(b)) < 7
+        assert best["action"].get("move") == "dash" or best["action"]["id"] == "wait"  # a free walk (advance)
+        assert best["to"] is not None and R.cell_dist(best["to"], R.position(b)) < 7
 
     def test_an_unplaced_fighter_still_has_moves(self, make_char):
         a, b = make_char("A"), make_char("B")

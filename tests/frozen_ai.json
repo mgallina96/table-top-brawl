@@ -17,6 +17,15 @@
     0.665
    ],
    [
+    "wait",
+    null,
+    [
+     3,
+     4
+    ],
+    0.54
+   ],
+   [
     "slap",
     "F1",
     [
@@ -24,12 +33,6 @@
      4
     ],
     0.52
-   ],
-   [
-    "taunt",
-    "F1",
-    null,
-    0.512
    ]
   ],
   "1-2-deep": [
@@ -206,10 +209,19 @@
   ],
   "2-2-shallow": [
    [
+    "wait",
+    null,
+    [
+     2,
+     5
+    ],
+    1.68
+   ],
+   [
     "close_in",
     "F1",
     [
-     1,
+     2,
      6
     ],
     0.73
@@ -225,20 +237,23 @@
     "F1",
     null,
     0.44
-   ],
-   [
-    "catch_breath",
-    null,
-    null,
-    0.3
    ]
   ],
   "2-2-deep": [
    [
+    "wait",
+    null,
+    [
+     2,
+     5
+    ],
+    3.07
+   ],
+   [
     "close_in",
     "F1",
     [
-     1,
+     2,
      6
     ],
     2.12
@@ -248,12 +263,6 @@
     "F1",
     null,
     1.6975
-   ],
-   [
-    "guard",
-    null,
-    null,
-    0.91
    ],
    [
     "taunt",
@@ -569,7 +578,7 @@
     "F2",
     [
      1,
-     6
+     7
     ],
     4.66
    ],
@@ -607,7 +616,7 @@
     "F2",
     [
      1,
-     6
+     7
     ],
     4.66
    ],
@@ -712,7 +721,7 @@
     "F2",
     [
      7,
-     5
+     6
     ],
     2.2
    ],
@@ -726,10 +735,13 @@
     2.2
    ],
    [
-    "compel_duel",
-    "F1",
+    "wait",
     null,
-    0.9008
+    [
+     4,
+     6
+    ],
+    1.2
    ]
   ],
   "4-3-deep": [
@@ -747,7 +759,7 @@
     "F2",
     [
      7,
-     5
+     6
     ],
     2.2
    ],
@@ -970,33 +982,25 @@
   "aria_calder-britney_rogers-12": [
    1,
    "down",
-   57,
-   18,
-   33,
+   49,
+   19,
+   28,
    [
     [
-     "body_shot",
-     1
-    ],
-    [
      "catch_breath",
-     4
+     6
     ],
     [
      "compel_duel",
-     5
+     3
     ],
     [
      "low_blow",
-     4
-    ],
-    [
-     "pick_up",
-     1
+     6
     ],
     [
      "slap",
-     13
+     9
     ]
    ]
   ],
@@ -1045,50 +1049,13 @@
   "britney_rogers-hatsumi_masane-11": [
    1,
    "down",
-   48,
-   23,
-   30,
+   38,
+   19,
+   31,
    [
     [
-     "back_off",
-     1
-    ],
-    [
-     "catch_breath",
-     2
-    ],
-    [
      "compel_duel",
-     4
-    ],
-    [
-     "low_blow",
-     14
-    ],
-    [
-     "pick_up",
-     1
-    ],
-    [
-     "throw_object",
-     2
-    ]
-   ]
-  ],
-  "britney_rogers-hatsumi_masane-12": [
-   1,
-   "down",
-   47,
-   6,
-   30,
-   [
-    [
-     "catch_breath",
-     1
-    ],
-    [
-     "compel_duel",
-     11
+     6
     ],
     [
      "low_blow",
@@ -1099,29 +1066,78 @@
      1
     ],
     [
+     "throw_object",
+     1
+    ],
+    [
+     "wait",
+     3
+    ]
+   ]
+  ],
+  "britney_rogers-hatsumi_masane-12": [
+   1,
+   "down",
+   59,
+   17,
+   31,
+   [
+    [
+     "catch_breath",
+     3
+    ],
+    [
+     "compel_duel",
+     3
+    ],
+    [
+     "kick",
+     1
+    ],
+    [
+     "low_blow",
+     17
+    ],
+    [
+     "slap",
+     2
+    ],
+    [
      "taunt",
      1
     ],
     [
      "throw_object",
      1
+    ],
+    [
+     "wait",
+     1
     ]
    ]
   ],
   "britney_rogers-cyclops-11": [
    1,
-   "out cold",
-   28,
-   17,
-   25,
+   "down",
+   30,
+   11,
+   33,
    [
     [
      "back_off",
      1
     ],
     [
+     "break_free",
+     1
+    ],
+    [
+     "catch_breath",
+     1
+    ],
+    [
      "compel_duel",
-     6
+     5
     ],
     [
      "get_up",
@@ -1129,7 +1145,11 @@
     ],
     [
      "kick",
-     3
+     1
+    ],
+    [
+     "low_blow",
+     1
     ],
     [
      "taunt",
@@ -1137,7 +1157,7 @@
     ],
     [
      "toe_touch_kick",
-     2
+     3
     ]
    ]
   ],

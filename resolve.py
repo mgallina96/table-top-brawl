@@ -949,6 +949,55 @@ def reachable(c: dict, chars, grid: dict | None = None, sides: dict | None = Non
     return {cell: n for cell, n in seen.items() if cell == start or cell not in taken}
 
 
+PATH_FIELDS = 256  # distance fields kept (the oldest goes first); a field is a few kilobytes
+UNREACHABLE = 10 ** 6  # steps_to() of a cell with no way to the goal
+_PATHS: dict = {}  # (id(grid), goal) -> (grid, {cell: steps}), in the order they were last asked for
+path_searches = 0  # how many fields were computed (tests read it)
+
+
+def path_steps(grid: dict, goal) -> dict:
+    """The distance in steps from every cell to `goal` over the cells a fighter may walk (8 directions, a corner
+    can't be cut between two blocking cells, blocking cells excluded): {cell: steps}, the goal itself 0, cells with
+    no way there absent. Fighters don't block it (they move). Computed once per map and goal, then reused; a
+    search with terrain costs would only change this function."""
+    global path_searches
+    goal = tuple(goal)
+    key = (id(grid), goal)
+    hit = _PATHS.get(key)
+    if hit is not None and hit[0] is grid:
+        _PATHS[key] = _PATHS.pop(key)  # now the most recently used
+        return hit[1]
+    path_searches += 1
+    cells = grid["cells"]
+    seen: dict = {}
+    if not blocking(grid, goal):
+        seen[goal] = 0
+        frontier, step = [goal], 0
+        while frontier:
+            step += 1
+            nxt = []
+            for x, y in frontier:
+                for dx, dy in DIRECTIONS.values():
+                    n = (x + dx, y + dy)
+                    c = cells.get(n)
+                    if c is None or c["blocks"] or n in seen:
+                        continue
+                    if dx and dy and cells.get((x + dx, y), {"blocks": True})["blocks"]                             and cells.get((x, y + dy), {"blocks": True})["blocks"]:
+                        continue  # no cutting the corner between two walls
+                    seen[n] = step
+                    nxt.append(n)
+            frontier = nxt
+    _PATHS[key] = (grid, seen)
+    while len(_PATHS) > PATH_FIELDS:
+        del _PATHS[next(iter(_PATHS))]
+    return seen
+
+
+def steps_to(grid: dict, cell, goal) -> int:
+    """Steps from `cell` to `goal` (path_steps()), UNREACHABLE when there is no way."""
+    return path_steps(grid, goal).get(tuple(cell), UNREACHABLE)
+
+
 def reach_problem(c: dict, cell, chars, grid: dict | None = None, sides: dict | None = None,
                   budget: int | None = None, zoc: bool = True, ignore=()) -> str | None:
     """Why `c` can't move to `cell` (with reachable()'s rules), or None."""
@@ -986,20 +1035,23 @@ def move_cells(a: dict, c: dict, chars, grid: dict | None = None, sides: dict | 
 def default_destination(a: dict, c: dict, target: dict | None, chars, grid: dict | None = None,
                         sides: dict | None = None):
     """Where a movement action goes when no cell is given (the AI, the fight screen): a dash to the reachable cell
-    closest to the target (fewest steps among those), a disengage to the one farthest from the target (then from
-    the other enemies). None when that gains nothing."""
+    with the fewest path steps to the target (ties: on the straight line to them, then fewest steps taken), a
+    disengage to the one with the most (then farthest from the other enemies). None when that gains nothing."""
     start, tp = position(c), position(target)
     if start is None or tp is None:
         return None
+    grid = grid or default_grid()
     cells = move_cells(a, c, chars, grid, sides)
+    field = path_steps(grid, tp)
+    far = field.get(start, UNREACHABLE)
     if a.get("move") == "dash":
-        best = min(cells, key=lambda x: (cell_dist(x, tp), cells[x], (x[0] - tp[0]) ** 2 + (x[1] - tp[1]) ** 2,
-                                         x[1], x[0]))
-        return best if cell_dist(best, tp) < cell_dist(start, tp) else None
+        best = min(cells, key=lambda x: (field.get(x, UNREACHABLE), (x[0] - tp[0]) ** 2 + (x[1] - tp[1]) ** 2,
+                                         cells[x], x[1], x[0]))
+        return best if field.get(best, UNREACHABLE) < far else None
     foes = [position(o) for o in chars if o is not c and o is not target and on_grid(o) and not allied(c, o, sides)]
-    best = min(cells, key=lambda x: (-cell_dist(x, tp), -min((cell_dist(x, f) for f in foes), default=0), cells[x],
-                                     x[1], x[0]))
-    return best if cell_dist(best, tp) > cell_dist(start, tp) else None
+    best = min(cells, key=lambda x: (-field.get(x, UNREACHABLE), -min((cell_dist(x, f) for f in foes), default=0),
+                                     cells[x], x[1], x[0]))
+    return best if field.get(best, UNREACHABLE) > far else None
 
 
 def closing(a: dict) -> bool:
