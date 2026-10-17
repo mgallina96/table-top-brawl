@@ -24,8 +24,8 @@
 
 ## 4. Verify and docs
 
-- [ ] 4.1 `tests/stress.sh` (N=10) prints "no failures"; record it in design.md ("After"), with the suite's time
+- [x] 4.1 `tests/stress.sh` (N=10) prints "no failures"; record it in design.md ("After"), with the suite's time
   under `-n auto` before and after
-- [ ] 4.2 `uv run pytest -n auto` green
-- [ ] 4.3 CLAUDE.md tests paragraph: `tests/tui.py` (`until`, `settled`), the apps' `ready`, never assert after a
+- [x] 4.2 `uv run pytest -n auto` green
+- [x] 4.3 CLAUDE.md tests paragraph: `tests/tui.py` (`until`, `settled`), the apps' `ready`, never assert after a
   bare pause, `tests/stress.sh`; the change-implementer agent note is the author's to update
