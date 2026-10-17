@@ -242,3 +242,29 @@ def test_a_legend_entry_names_a_tile():
     legend["#"]["tile"] = "Stone Wall"
     assert S.map_error({"name": "Box", "rows": ["#."], "legend": legend}) == \
         "legend '#': tile must be snake_case (a-z, 0-9, _)"
+
+
+@pytest.mark.parametrize("entry, msg", [
+    ({"name": "a lamp", "light": 0}, "legend 'h': light must be an integer from 1 to 8"),
+    ({"name": "a lamp", "light": 9}, "legend 'h': light must be an integer from 1 to 8"),
+    ({"name": "a lamp", "light": True}, "legend 'h': light must be an integer from 1 to 8"),
+    ({"name": "a lamp", "light": 3, "light_color": "yellow"}, "legend 'h': light_color must be a colour '#rrggbb'"),
+    ({"name": "a lamp", "light_color": "#ffcc66"}, "legend 'h': light_color needs a light"),
+    ({"name": "a plate", "hidden": True, "light": 2, "effects": [{"when": "enter", "damage": "1d4"}]},
+     "legend 'h': a hidden entry can't give light (it would give itself away)"),
+])
+def test_light_messages(entry, msg):
+    err = S.map_error(box(entry))
+    assert err is not None and msg in err, err
+
+
+def test_lights_are_fine():
+    assert S.map_error(box({"name": "a lamp", "blocks": True, "light": 4, "light_color": "#ffcc66"})) is None
+    assert {"light", "light_color"} <= S.LEGEND_FIELDS and {"light", "light_color"} <= S.TILE_FIELDS
+    t = tileset()
+    t["tiles"]["thing"].update(light=3, light_color="#ff8800")
+    assert S.tileset_error(t) is None
+    t["tiles"]["thing"].update(light=12)
+    assert "tiles.thing.light must be an integer from 1 to 8" in S.tileset_error(t)
+    del t["tiles"]["thing"]["light"]
+    assert "light_color needs a light" in S.tileset_error(t)
