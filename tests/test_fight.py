@@ -4431,3 +4431,56 @@ class TestFightState:
 
         drive(duo, t, init=(5, 5))
         assert [o["name"] for o in state_of(R.FIGHT["dir"])["ground"]] == ["baseball bat"]
+
+
+# =========================================================================== terrain on the map pane
+
+
+class TestTerrainPane:
+    def test_the_bar_legend_marks_slow_and_crossable_features(self):
+        grid = R.load_map(str(Path(R.__file__).resolve().parent / "maps" / "bar.json"))
+        plain = F.legend_text(grid, [], {}, {}, 300).plain
+        assert "a crowd (slow 2)" in plain and "the bar (climb 3)" in plain and "the chairs (slow 2)" in plain
+        assert "broken glass" in plain and "broken glass (" not in plain
+
+    def test_a_risky_path_in_the_details(self, make_char, tmp_path):
+        room = tmp_path / "chairs.json"
+        room.write_text(json.dumps({"name": "Chairs", "rows": ["#######", "#.h.g.#", "#######"], "legend": {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+            "h": {"name": "the chairs", "tags": [], "cost": 2, "effects": [
+                {"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"]}]},
+            "g": {"name": "broken glass", "tags": [], "effects": [{"when": "enter", "conditions": ["bleeding"]}]}}}))
+        a, b = make_char("A", initiative=5, speed=5), make_char("B", initiative=1)
+        on_map_in(str(room), (a, 1, 1), (b, 5, 1))
+        app = RecordingApp([a, b], "", None, map_path=str(room))
+        app.rng = ScriptedRNG(1, 1)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await start(app, pilot)
+                assert app.actor is a
+                assert "the chairs (slow 2)" in str(app.query_one("#map", F.MapView).render())
+                app.map_pick((4, 1))
+                await settled(pilot)
+                await choose(app, pilot, "jab", "B")
+                await until(pilot, lambda: "From 4,1" in str(app.query_one("#detail", Static).render()))
+                text = str(app.query_one("#detail", Static).render())
+                assert "through the chairs: AGI 6 or prone" in text and "on broken glass: bleeding" in text
+                assert text.index("From 4,1") < text.index("through the chairs")
+                app.map_pick((3, 1))
+                await settled(pilot)
+                await until(pilot, lambda: "From 3,1" in str(app.query_one("#detail", Static).render()))
+                assert "broken glass" not in str(app.query_one("#detail", Static).render())
+
+        asyncio.run(go())
+
+    def test_terrain_risks(self, make_char, tmp_path):
+        grid = R.grid_of({"name": "R", "rows": ["#####", "#.e.#", "#####"], "legend": {
+            "#": {"name": "w", "blocks": True}, "e": {"name": "the embers", "tags": [], "effects": [
+                {"when": "stay", "damage": "1d4"}]}}})
+        a = make_char("A")
+        R.place(a, (1, 1), [], grid)
+        wait = next(x for x in R.all_actions(a) if x["id"] == "wait")
+        assert F.terrain_risks(wait, a, [a], grid, {}, (2, 1)) == ["on the embers: 1d4 damage"]
+        assert F.terrain_risks(wait, a, [a], grid, {}, (3, 1)) == []  # only passing over: no stay
+        assert F.terrain_risks(wait, a, [a], R.default_grid(), {}, (3, 1)) == []
