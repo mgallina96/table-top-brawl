@@ -4767,8 +4767,9 @@ class TestOverlaysInTheApp:
             app.map_pick((5, 4))  # next to B
             await settled(pilot)
             marks = app.map_marks()
-            path = R.path_to(R.reachable(app.actor, app.chars, app.grid, app.sides, paths=True)[1], (5, 4))
-            assert path[-1] == (5, 4) and all(marks[c] == F.PATH_MARK for c in path)  # the engine's own way
+            path = R.move_path(app.actor, (5, 4), app.chars, app.grid, app.sides)
+            assert path == [(3, 4), (4, 4), (5, 4)]  # the engine's own way, straight along the row
+            assert all(marks[c] == F.PATH_MARK for c in path)
             await choose(app, pilot, "shove", "B")
             marks = app.map_marks()
             assert marks[(7, 4)][0] == "→ "  # from 5,4 B goes east

@@ -50,7 +50,7 @@ def without_cells(ev: dict) -> dict:
 
 
 def walked(ev: dict, start, end, n: int) -> list:
-    """The outcome's path, checked: n cells, one step each from `start`, ending on `end`, as reachable() found it."""
+    """The outcome's path, checked: n cells, one step each from `start`, ending on `end`, as move_path() found it."""
     path = [tuple(c) for c in ev["moved"]["path"]]
     assert len(path) == n and path[-1] == tuple(end)
     for p, q in zip([tuple(start), *path], path):
@@ -90,6 +90,17 @@ class TestRecord:
         assert [f.fighters["A"] for f in anim] == path
         assert {f.fighters["B"] for f in anim} == {(7, 4)}
         assert [f.duration for f in anim] == [M.MOVE_STEP] * 4 and not any(f.flash for f in anim)  # auto: no roll
+
+    def test_a_dash_on_the_bar_keeps_to_the_row(self, make_char, ground):
+        """straight-paths: 4,8 -> 10,8 on the bar walks along row 8 (the search alone zigzags up to row 6)."""
+        bar = R.load_map(str(BAR))
+        a, b = put([make_char("A"), make_char("B")], [(4, 8), (11, 8)], bar)
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("close_in"), b, None, ScriptedRNG(), [a, b], to=(10, 8), grid=bar)
+        row = [(x, 8) for x in range(5, 11)]
+        assert walked(ev, (4, 8), (10, 8), 6) == row
+        anim = M.build_animation(ev, before, [a, b], bar)
+        assert [f.fighters["A"] for f in anim] == row
 
     def test_a_free_move_then_a_jab(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])

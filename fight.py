@@ -1900,8 +1900,8 @@ class FightApp(App):
         return overlay_for(self.overlays, threat, seen)
 
     def map_marks(self) -> dict:
-        """What the map previews of the turn as selected (mapview.preview_marks()): the cheapest path to the
-        destination (the free move's, a movement action's or a drag's, from the engine's own search), the line to
+        """What the map previews of the turn as selected (mapview.preview_marks()): the path to the destination (the
+        free move's, a movement action's or a drag's, the way the engine walks it), the line to
         the target of an action used from 2+ cells away (not a move or a closing step, which go there), stopping at
         what blocks sight, and a push's arrow on the cells it drives the defender over (on the cell beyond them
         when it can't move them: into the wall)."""
@@ -1915,10 +1915,8 @@ class FightApp(App):
             if a and a.get("drag"):
                 if t_ok:
                     path = R.path_to(R.drag_paths(actor, t, self.chars, self.grid, a["drag"]), self.dest)
-            elif a and a.get("move"):
-                path = R.path_to(R.move_cells(a, actor, self.chars, self.grid, self.sides, paths=True)[1], self.dest)
-            else:
-                path = R.path_to(R.reachable(actor, self.chars, self.grid, self.sides, paths=True)[1], self.dest)
+            else:  # the way the move will take (R.move_way(): the straightest of the cheapest)
+                path = R.move_way(a, actor, self.dest, self.chars, self.grid, self.sides)
         line: list = []
         arrow = None
         if a and t_ok and not is_self(a) and not a.get("move") and not a.get("drag"):

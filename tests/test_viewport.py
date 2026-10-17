@@ -664,13 +664,17 @@ class TestOverlays:
         sel = M.map_text(grid, [a], marks=marks, cursor=(6, 2))
         assert cell_of(sel, grid, 6, 2) == ("∙ ", f"{M.PATH_MARK[1]} {M.CURSOR_BG}")  # the selection's background
 
-    def test_the_path_is_the_engines_cheapest_round_the_crowd(self):
+    def test_the_path_is_the_engines_cheapest_round_the_crowd_and_straightest(self):
         bar = R.load_map(str(BAR))
         a = at(sheet("A", speed=12), 2, 9)
         spent, prev = R.reachable(a, [a], bar, paths=True)
         dest = (12, 7)  # past the crowd (%) and the chairs
-        path = R.path_to(prev, dest)
-        assert path == R.move_path(a, dest, [a], bar) and path[-1] == dest
+        path = R.move_path(a, dest, [a], bar)  # among the cheapest (and fewest hazards), the straightest
+        found = R.path_to(prev, dest)
+        hot = R.known_enter_cells(bar)
+        assert path[-1] == dest and sum(c in hot for c in path) == sum(c in hot for c in found)
+        dev = lambda w: sum(R.deviation((2, 9), dest, c) for c in w)  # noqa: E731
+        assert dev(path) <= dev(found)
         assert sum(bar["cells"][c]["cost"] for c in path) == spent[dest]
         assert not any(bar["cells"][c]["opaque"] for c in path)  # not through the crowd: it costs more
 

@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import heapq
 import json
 import math
 import os
@@ -1256,8 +1257,11 @@ def reachable(c: dict, chars, grid: dict | None = None, sides: dict | None = Non
 def path_to(prev: dict, cell) -> list:
     """The cells of the way to `cell` in `prev` (reachable(..., paths=True)'s parents, or drag_paths()), in order,
     the start left out and `cell` last; [] when `cell` is the start or isn't in `prev`."""
-    out = []
     cell = tuple(cell)
+    ways = getattr(prev, "ways", None)
+    if ways is not None:  # drag_paths(): each destination's own way
+        return list(ways.get(cell, []))
+    out = []
     while prev.get(cell) is not None:
         out.append(cell)
         cell = prev[cell]
@@ -1266,14 +1270,67 @@ def path_to(prev: dict, cell) -> list:
 
 def move_path(c: dict, cell, chars, grid: dict | None = None, sides: dict | None = None, budget: int | None = None,
               zoc: bool = True, ignore=()) -> list | None:
-    """The cells a move of `c` to `cell` enters, in order (the start left out, `cell` last): the cheapest way
-    reachable() finds, and among the cheapest the one entering the fewest cells with `enter` effects. [] for their
-    own cell, None when `cell` isn't reachable."""
-    spent, parent = _search(c, chars, grid, sides, budget, zoc, ignore, paths=True)
-    cell = tuple(cell)
-    if cell not in spent:
+    """The cells a move of `c` to `cell` enters, in order (the start left out, `cell` last). Among the ways of
+    least cost, the one entering the fewest cells with known `enter` effects (known_enter_cells()), and among those
+    the straightest: the least sum, over the cells entered, of deviation() from the start-`cell` line; remaining
+    ties go to the direction order. A cheapest-first search of its own with that key, under reachable()'s rules
+    (the same cells, at the same cost). [] for their own cell, None when `cell` isn't reachable."""
+    grid = grid or default_grid()
+    start = position(c)
+    if start is None:
         return None
-    return path_to(parent, cell)
+    cell = tuple(cell)
+    if cell == start:
+        return []
+    if move_block(c):
+        return None
+    budget = speed(c) if budget is None else budget
+    foes = [o for o in chars if o is not c and on_grid(o) and can_act(o) and not allied(c, o, sides)]
+    walls = {position(o) for o in foes}
+    holders = [position(o) for o in foes if o["name"] not in ignore and not fixed(o)] if zoc else []
+    zone = {(x + dx, y + dy) for x, y in holders for dx, dy in DIRECTIONS.values()}
+    one = start in zone  # caught: one cell only
+    cells = grid["cells"]
+    e = cells.get(cell)
+    if e is None or e["blocks"] or any(o is not c and on_grid(o) and position(o) == cell for o in chars):
+        return None  # nobody ends a move on a wall or on someone
+    hot = known_enter_cells(grid) if grid.get("hazards") else frozenset()
+    solid = grid["solid"]
+    sx, sy = start
+    vx, vy = cell[0] - sx, cell[1] - sy
+    best = {start: (0, 0, 0)}
+    parent = {start: None}
+    heap = [(0, 0, 0, 0, start)]
+    order = 0  # push order: the direction order breaks the remaining ties
+    while heap:
+        k, h, d, _, cur = heapq.heappop(heap)
+        if best[cur] != (k, h, d):
+            continue  # found better since
+        if cur == cell:
+            return path_to(parent, cell)
+        if cur != start and (one or cur in zone):
+            continue  # entering an enemy's reach ends the move
+        x, y = cur
+        for dx, dy in _STEPS:
+            n = (x + dx, y + dy)
+            e = cells.get(n)
+            if e is None or n in walls or (e["blocks"] and not e["cross"]):
+                continue
+            if dx and dy and ((x + dx, y) in solid or (x + dx, y) not in cells) \
+                    and ((x, y + dy) in solid or (x, y + dy) not in cells):
+                continue  # no cutting the corner between two walls (or tables)
+            nk = k + e["cost"]
+            if nk > budget:
+                continue
+            cr = vx * (n[1] - sy) - vy * (n[0] - sx)
+            nkey = (nk, h + 1 if n in hot else h, d + cr * cr)
+            old = best.get(n)
+            if old is None or nkey < old:
+                best[n] = nkey
+                parent[n] = cur
+                order += 1
+                heapq.heappush(heap, (*nkey, order, n))
+    return None
 
 
 def _bfs(grid, start, budget, walls, zone, one, taken, paths):
@@ -1458,6 +1515,18 @@ def move_cells(a: dict, c: dict, chars, grid: dict | None = None, sides: dict | 
     return reachable(c, chars, grid, sides, speed(c), ignore=near, paths=paths)
 
 
+def move_way(a: dict | None, c: dict, dest, chars, grid: dict | None = None, sides: dict | None = None) -> list:
+    """The cells `c` enters going to `dest` the way resolve() walks it (move_path()): within a movement action's
+    own reach (move_cells()) for a dash or a disengage, else a free move's. [] when `dest` is their cell or out of
+    reach (the fight screen's path preview)."""
+    budget, ignore = None, ()
+    if a and a.get("move") == "dash":
+        budget = 2 * speed(c)
+    elif a and a.get("move") == "disengage":
+        ignore = [o["name"] for o in enemies_adjacent(c, chars, sides)]
+    return move_path(c, dest, chars, grid, sides, budget, ignore=ignore) or []
+
+
 def default_destination(a: dict, c: dict, target: dict | None, chars, grid: dict | None = None,
                         sides: dict | None = None):
     """Where a movement action goes when no cell is given (the AI, the fight screen): a dash to the reachable cell
@@ -1592,32 +1661,64 @@ def charge_run(start, end, grid: dict) -> bool:
     return all(not blocking(grid, (start[0] + i * sx, start[1] + i * sy)) for i in range(1, k + 1))
 
 
+class DragPaths(dict):
+    """drag_paths()'s {cell: the cell before it on the way}, plus `ways`: {cell: the cells the actor enters to get
+    there, in order}, each destination's own straightest way (path_to() reads it)."""
+    ways: dict
+
+
+def deviation(start, dest, cell) -> int:
+    """How far `cell` is off the straight line from `start` to `dest`: the squared cross product of their offsets
+    from `start` (0 on the line). move_path() and drag_paths() keep the way whose cells add up to the least."""
+    cr = (dest[0] - start[0]) * (cell[1] - start[1]) - (dest[1] - start[1]) * (cell[0] - start[0])
+    return cr * cr
+
+
 def drag_paths(actor: dict, target: dict, chars, grid: dict | None = None, n: int = 1) -> dict:
     """Where `actor` can drag `target` to with a drag of up to `n` cells: {cell: the cell before it on the way},
     free cells only (nobody's, walls excluded, the one being dragged excepted: they follow), no zone of control,
-    no cutting a corner between two blocking cells. The actor ends on the cell, the defender on the one before."""
+    no cutting a corner between two blocking cells. The actor ends on the cell, the defender on the one before.
+    Each cell's way is, among the ways of fewest steps, the straightest (the least sum of deviation() over the
+    cells entered), then the one through the cells nearest the line, then reading order (the result's `ways`)."""
     grid = grid or default_grid()
     start = position(actor)
+    out = DragPaths()
+    out.ways = {}
     if start is None:
-        return {}
+        return out
     taken = {position(o) for o in chars if o is not actor and o is not target and on_grid(o)}
-    prev, frontier = {start: None}, [start]
+    level, parents, frontier = {start: 0}, {}, [start]
     for k in range(1, n + 1):
         found: dict = {}  # new cell -> the frontier cells it can be reached from
         for x, y in frontier:
             for dx, dy in DIRECTIONS.values():
                 c = (x + dx, y + dy)
-                if c in prev or c in taken or blocking(grid, c):
+                if c in level or c in taken or blocking(grid, c):
                     continue
                 if dx and dy and blocking(grid, (x + dx, y)) and blocking(grid, (x, y + dy)):
                     continue
                 found.setdefault(c, []).append((x, y))
-        for c, parents in found.items():  # the way in is the straightest one: the parent nearest the start-c line
-            ex, ey = start[0] + (c[0] - start[0]) * (k - 1) / k, start[1] + (c[1] - start[1]) * (k - 1) / k
-            prev[c] = min(parents, key=lambda p: ((p[0] - ex) ** 2 + (p[1] - ey) ** 2, p[1], p[0]))
+        for c in found:
+            level[c] = k
+        parents.update(found)
         frontier = list(found)
-    del prev[start]
-    return prev
+    for dest in parents:  # in the order found: by steps, then the search's order
+        k = level[dest]
+        ex, ey = start[0] + (dest[0] - start[0]) * (k - 1) / k, start[1] + (dest[1] - start[1]) * (k - 1) / k
+        best: dict = {start: (0, ())}  # cell -> (deviation so far, the way to it)
+        for cell in [*sorted((c for c in parents if level[c] < k), key=level.get), dest]:
+            options = [(best[p][0], p) for p in parents[cell] if p in best]
+            if not options:
+                continue
+            if cell == dest:  # the last step: the old rule (nearest the line, then reading order) breaks ties
+                d, p = min(options, key=lambda o: (o[0], (o[1][0] - ex) ** 2 + (o[1][1] - ey) ** 2, o[1][1], o[1][0]))
+            else:
+                d, p = min(options, key=lambda o: o[0])
+            best[cell] = (d + deviation(start, dest, cell), best[p][1] + (cell,))
+        way = best[dest][1]
+        out.ways[dest] = list(way)
+        out[dest] = way[-2] if len(way) > 1 else start
+    return out
 
 
 def drag_steps(prev: dict, cell) -> int:
@@ -3009,11 +3110,7 @@ def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, 
         prev = drag_paths(actor, target, scene, grid, a["drag"])
         dest = tuple(to) if to is not None and tuple(to) in prev else default_drag(actor, target, scene, grid, a["drag"])
         if dest is not None:  # the actor goes ahead, the defender follows into the cell they left: still clinched
-            way, cell = [], dest
-            while cell in prev:
-                way.append(cell)
-                cell = prev[cell]
-            way.reverse()  # the cells the actor enters; the defender is put on the actor's start, then each but the last
+            way = path_to(prev, dest)  # the cells the actor enters; the defender: the actor's start, then each but the last
             entered(trail, way)
             shoved_onto(trail, target, [position(actor), *way[:-1]])
             st(target)["position"] = list(prev[dest])
