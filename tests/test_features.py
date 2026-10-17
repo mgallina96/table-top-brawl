@@ -32,8 +32,7 @@ def write_map(tmp_path, rows, legend=None, tags=None, name="Room"):
 
 @pytest.fixture
 def ground(monkeypatch, tmp_path):
-    """An empty pool that never touches the real objects.json."""
-    monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
+    """An empty pool for the test."""
     saved = list(R.POOL)
     R.POOL[:] = []
     yield R.POOL
@@ -176,9 +175,12 @@ class TestObjects:
         assert all("at" not in o for o in R.common_objects())
 
     def test_old_pool_files_get_cells_on_load(self, ground, tmp_path):
-        R.POOL_PATH.write_text(json.dumps({"objects": [dict(BOTTLE), dict(BOTTLE), dict(BOTTLE, at=[2, 2])]}),
-                               encoding="utf-8")
-        R.load_pool()
+        folder = tmp_path / "old"
+        folder.mkdir()
+        (folder / R.STATE).write_text(json.dumps({"status": {}, "ground": [dict(BOTTLE), dict(BOTTLE),
+                                                                           dict(BOTTLE, at=[2, 2])]}),
+                                      encoding="utf-8")
+        R.open_fight(folder)
         assert R.POOL[2]["at"] == [2, 2]
         cells = [tuple(o["at"]) for o in R.POOL]
         assert len(set(cells)) == 3 and all(not R.blocking(R.default_grid(), c) for c in cells)
@@ -255,23 +257,35 @@ class TestObjects:
         assert "range_mod" in S.check_object({"name": "sling", "range_mod": {"distant": -2}})
 
     def test_cli_spawn_at_and_listings(self, capsys, tmp_path, monkeypatch):
-        pool = tmp_path / "pool.json"
-        assert R.main(["--pool", str(pool), "spawn", "beer bottle", "--at", "2,1"]) == 0
+        fight = tmp_path / "bar"
+        assert R.main(["--fight", str(fight), "spawn", "beer bottle", "--at", "2,1"]) == 0
         out = json.loads(capsys.readouterr().out)
         assert out["pool"][0]["at"] == [2, 1]
-        assert R.main(["--pool", str(pool), "objects"]) == 0
+        assert R.main(["--fight", str(fight), "objects"]) == 0
         assert json.loads(capsys.readouterr().out)["ground"][0]["at"] == [2, 1]
-        assert R.main(["--pool", str(pool), "pool"]) == 0
+        assert R.main(["--fight", str(fight), "pool"]) == 0
         assert json.loads(capsys.readouterr().out)["objects"][0]["at"] == [2, 1]
+        assert json.loads((fight / R.STATE).read_text())["ground"][0]["at"] == [2, 1]
         with pytest.raises(SystemExit, match="not a floor cell"):
-            R.main(["--pool", str(pool), "spawn", "beer bottle", "--at", "0,0"])
+            R.main(["--fight", str(fight), "spawn", "beer bottle", "--at", "0,0"])
 
     def test_cli_status_lists_the_ground(self, capsys, make_char, tmp_path):
         a = make_char("A")
-        pool = tmp_path / "pool.json"
-        pool.write_text(json.dumps({"objects": [dict(BOTTLE, at=[3, 3])]}), encoding="utf-8")
-        assert R.main(["--pool", str(pool), "status", a["_path"]]) == 0
+        fight = tmp_path / "bar"
+        fight.mkdir()
+        (fight / R.STATE).write_text(json.dumps({"status": {}, "ground": [dict(BOTTLE, at=[3, 3])]}),
+                                     encoding="utf-8")
+        assert R.main(["--fight", str(fight), "status", a["_path"]]) == 0
         assert json.loads(capsys.readouterr().out)["_ground"][0]["at"] == [3, 3]
+
+    def test_each_fight_its_own_ground(self, tmp_path):
+        R.open_fight(tmp_path / "a")
+        R.POOL.append(dict(BOTTLE, at=[3, 3]))
+        R.save_pool()
+        R.open_fight(tmp_path / "b")
+        assert R.POOL == []
+        R.open_fight(tmp_path / "a")
+        assert [o["name"] for o in R.POOL] == [BOTTLE["name"]]
 
 
 # =========================================================================== flanking

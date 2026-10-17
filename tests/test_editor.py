@@ -357,9 +357,9 @@ def test_save_refused_on_errors(data):
     assert common_file(data).read_bytes() == raw
 
 
-def test_sheet_save_keeps_the_fight_state(data):
-    """A fight may have changed the sheet's status since the editor loaded it: only the actions are written."""
-    sheet = data / "fighters" / "pete_rammer.json"
+def test_sheet_save_writes_what_it_holds(data):
+    """A sheet is a definition: saving writes what the editor holds, and no current_status."""
+    sheet = fresh_sheet(data)
 
     async def test(app, pilot):
         o, a = next((o, a) for o in app.owners if o.scope == "sheet" for a in o.actions)
@@ -367,16 +367,14 @@ def test_sheet_save_keeps_the_fight_state(data):
         await pilot.pause()
         app.rows["cost"].query_one(Input).value = "5"
         await pilot.pause()
-        d = json.loads(sheet.read_text(encoding="utf-8"))
-        d["current_status"]["hp"] = 1
-        sheet.write_text(json.dumps(d, indent=2), encoding="utf-8")
         await pilot.press("ctrl+s")
         await pilot.pause()
 
     drive(make_app(data), test)
     d = json.loads(sheet.read_text(encoding="utf-8"))
-    assert d["current_status"]["hp"] == 1 and d["actions"][0]["cost"] == 5
+    assert "current_status" not in d and d["actions"][0]["cost"] == 5
     assert not list((data / "mirror").iterdir())  # sheets aren't mirrored
+    assert not (data / "fight").exists()  # the editor never opens a fight
 
 
 def test_quit_with_unsaved_asks(data):
@@ -450,10 +448,20 @@ def owner(app, scope, label):
 
 
 def fresh_sheet(data: Path, stem="pete_rammer") -> Path:
-    """The fixture's sheet, reset to its starting status (the real one may be mid-fight)."""
+    """The fixture's sheet as a definition only: no current_status (a sheet kept outside the repo may still have
+    one left over)."""
     path = data / "fighters" / f"{stem}.json"
     d = json.loads(path.read_text(encoding="utf-8"))
-    d["current_status"] = json.loads(json.dumps(d["starting_status"]))
+    d.pop("current_status", None)
+    path.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def with_leftover(data: Path, **status) -> Path:
+    """The fixture's sheet with a current_status left over from before fight states."""
+    path = fresh_sheet(data)
+    d = json.loads(path.read_text(encoding="utf-8"))
+    d["current_status"] = dict(d["starting_status"], knockdowns=1, submission_hold=None, **status)
     path.write_text(json.dumps(d, indent=2, ensure_ascii=False), encoding="utf-8")
     return path
 
@@ -506,36 +514,31 @@ def test_sheet_edit_and_save_when_fresh(data):
     d = json.loads(path.read_text(encoding="utf-8"))
     assert d["name"] == "Peter Rammer" and d["stats"]["END"] == 7 and d["willing_to_yield"] is False
     assert d["starting_status"]["holding"]["name"] == "baseball bat"
-    assert d["current_status"] == d["starting_status"]  # it was fresh: it follows
+    assert "current_status" not in d  # a definition only
     R.load(str(path))
 
 
-def test_sheet_mid_fight_keeps_its_state_until_reset(data):
-    path = fresh_sheet(data)
-    d = json.loads(path.read_text(encoding="utf-8"))
-    d["current_status"]["hp"] = 3
-    path.write_text(json.dumps(d, indent=2), encoding="utf-8")
+def test_a_leftover_current_status_survives_a_save(data):
+    path = with_leftover(data, hp=3)
+    leftover = json.loads(path.read_text(encoding="utf-8"))["current_status"]
 
     async def test(app, pilot):
         o = owner(app, "sheet", "Pete Rammer")
         app.select_char(o)
         await pilot.pause()
-        info = str(app.main.query_one("#info-sheet", Static).render())
-        assert "Mid-fight: HP 3/28" in info and app.main.query_one("#reset-current").display
+        assert not app.main.query("#reset-current")  # no reset button any more
         app.char_rows["sheet"]["stats.STR"].query_one(Input).value = "8"
         await pilot.pause()
+        problems = str(app.main.query_one("#problems", Static).render())
+        assert "current_status is left over from before fight states" in problems
+        assert not app.char_problems(o)[0]  # a warning, not an error: it saves
         await pilot.press("ctrl+s")
         await pilot.pause()
-        assert json.loads(path.read_text(encoding="utf-8"))["current_status"]["hp"] == 3  # kept
-        await pilot.click("#reset-current")
-        await pilot.pause()
-        assert o.source.dirty and "will be reset" in str(app.main.query_one("#info-sheet", Static).render())
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        assert not o.source.dirty
 
     drive(make_app(data), test)
     d = json.loads(path.read_text(encoding="utf-8"))
-    assert d["stats"]["STR"] == 8 and d["current_status"] == d["starting_status"]
+    assert d["stats"]["STR"] == 8 and d["current_status"] == leftover
 
 
 def test_creature_edit_and_save(data):
@@ -763,22 +766,27 @@ def test_rename_updates_the_matchup_lists(data):
     drive(make_app(data), test)
 
 
-def test_sheet_json_shows_the_fight_state(data):
+def test_sheet_json_has_no_status(data):
     from textual.widgets import TextArea
 
-    path = fresh_sheet(data)
-    d = json.loads(path.read_text(encoding="utf-8"))
-    d["current_status"]["hp"] = 3
-    path.write_text(json.dumps(d, indent=2), encoding="utf-8")
+    path = with_leftover(data, hp=3)
 
     async def test(app, pilot):
-        status = app.main.query_one("#json-status", TextArea)
-        app.select_char(owner(app, "sheet", "Pete Rammer"))
+        assert not app.main.query("#json-status")
+        o = owner(app, "sheet", "Pete Rammer")
+        for _ in range(20):  # the start-up cursor may land after the selection: select again until it holds
+            app.select_char(o)
+            await pilot.pause(0.025)
+            if app.owner is o and app.mode == "sheet":
+                break
+        shown = json.loads(app.main.query_one("#json", TextArea).text)
+        assert "current_status" not in shown and "actions" not in shown
+        assert shown["stats"] and shown["starting_status"]["hp"] == 28
+        app.main.query_one("#json", TextArea).load_text(json.dumps(dict(shown, notes="edited")))
+        app.apply_json()
         await pilot.pause()
-        assert status.display and status.read_only and json.loads(status.text)["hp"] == 3
-        assert "current_status" not in json.loads(app.main.query_one("#json", TextArea).text)
-        await pick(app, pilot, "cross")
-        assert not status.display
+        assert o.record()["notes"] == "edited" and o.record()["current_status"]["hp"] == 3  # kept
+        assert o.record()["actions"] is o.actions
 
     drive(make_app(data), test)
 
@@ -1262,7 +1270,7 @@ def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
     drive(make_app(data), test)
     grid = R.load_map(path)
     assert R.blocking(grid, (4, 4)) and R.blocking(grid, (4, 9))
-    # nothing that refers to the map is touched: sheets (positions), no objects.json, no fight.settings
+    # nothing that refers to the map is touched: sheets, no fight.state, no fight.settings
     assert sheet.read_bytes() == sheet_before
     assert sorted(p.name for p in data.iterdir()) == ["common_actions", "common_creatures", "fighters", "maps",
                                                      "mirror"]

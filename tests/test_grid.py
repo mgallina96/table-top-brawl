@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import resolve as R
-from conftest import ScriptedRNG, action, common
+from conftest import ScriptedRNG, action, common, saved_status
 
 
 def put(c, x, y, *others):
@@ -235,12 +235,11 @@ class TestPositions:
         assert R.position(a) is None and "died_at" not in a["current_status"]
 
     def test_reset_clears_the_position(self, capsys, make_char, tmp_path, monkeypatch):
-        monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
         a, b = make_char("A"), make_char("B")
         R.set_range(a, b, "striking")
         R.save(a)
         assert R.main(["reset", a["_path"]]) == 0
-        assert "position" not in json.loads((tmp_path / "a.json").read_text())["current_status"]
+        assert "position" not in saved_status((tmp_path / "a.json"))
 
 
 # =========================================================================== speed and reach
@@ -610,14 +609,13 @@ def cli(capsys, *argv):
 
 @pytest.fixture
 def sheets(make_char, tmp_path, monkeypatch):
-    monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
     make_char("A")
     make_char("B")
     return tmp_path / "a.json", tmp_path / "b.json"
 
 
 def on_disk(p):
-    return json.loads(p.read_text())["current_status"]
+    return saved_status(p)
 
 
 class TestCli:

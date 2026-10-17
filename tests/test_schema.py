@@ -104,6 +104,26 @@ def test_sheet_messages():
     assert status_patch("current_status", knockdowns=1, submission_hold=None) == []
 
 
+def test_no_current_status_is_fine():
+    import balance as B
+
+    data = sheet("A", tier="fit")
+    del data["current_status"]
+    assert S.load_error(data) is None and lint(data) == []
+    assert B.LEFTOVER not in B.lint_sheet(data)[1]
+
+
+def test_a_leftover_current_status_is_a_warning():
+    import balance as B
+
+    data = sheet("A", tier="fit")
+    data["current_status"].update(knockdowns=1, submission_hold=None)
+    errors, warnings = B.lint_sheet(data)
+    assert errors == [] and B.LEFTOVER in warnings
+    assert B.LEFTOVER == ("current_status is left over from before fight states: only resuming an old fight "
+                          "reads it")
+
+
 def test_load_tier_is_lenient_where_load_was():
     data = sheet("A", stats={"LCK": 3}, actions=[action(cost=-1)])  # extra stat, an action the editor rejects
     data["current_status"]["conditions"] = {"sleepy": 1}

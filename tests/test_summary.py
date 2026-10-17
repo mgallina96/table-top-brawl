@@ -20,7 +20,6 @@ HIT, CRIT, MISS = (6, 5), (10, 1), (1, 10)
 
 @pytest.fixture(autouse=True)
 def _own_pool(tmp_path, monkeypatch):
-    monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
     monkeypatch.setattr(R, "POOL", [])
 
 

@@ -14,7 +14,7 @@ import json
 import pytest
 
 import resolve as R
-from conftest import ScriptedRNG, action, common
+from conftest import ScriptedRNG, action, common, saved_status
 
 HIT = (6, 5)
 
@@ -724,21 +724,22 @@ class TestCli:
         code, ev = run(capsys, "act", c, "pull_off", a, "--with", b, "--seed", 1)
         assert code == 0
         if ev["result"] != "miss":
-            data = json.loads(b.read_text())["current_status"]
+            data = saved_status(b)
             assert data["pinned_by"] is None and data["range"]["A"] == "striking"
 
     def test_with_is_saved_and_dry_run_leaves_it(self, capsys, scene):
         a, b, c = scene
-        before = b.read_bytes()
+        state = R.FIGHT["dir"] / R.STATE
+        before = b.read_bytes(), state.read_bytes()
         run(capsys, "act", c, "pull_off", a, "--with", b, "--seed", 1, "--dry-run")
-        assert b.read_bytes() == before
+        assert (b.read_bytes(), state.read_bytes()) == before
 
     def test_warns_when_a_downed_holder_has_an_unloaded_victim(self, capsys, scene):
         a, b, c = scene
-        data = json.loads(a.read_text())
-        data["current_status"]["hp"] = 0
-        data["current_status"]["conditions"]["down"] = None
-        a.write_text(json.dumps(data))
+        holder = R.load(str(a))
+        holder["current_status"]["hp"] = 0
+        holder["current_status"]["conditions"]["down"] = None
+        R.save(holder)
         _, ev = run(capsys, "act", a, "wait", "--force")
         assert any(
             f.startswith("warning: A can't act") and "B" in f for f in ev["flags"]
@@ -758,9 +759,9 @@ class TestCli:
 
     def test_a_holder_going_down_frees_the_victim_in_the_files(self, capsys, scene):
         a, b, c = scene
-        data = json.loads(a.read_text())
-        data["current_status"]["hp"] = 1
-        a.write_text(json.dumps(data))
+        holder = R.load(str(a))
+        holder["current_status"]["hp"] = 1
+        R.save(holder)
         stab = {
             "id": "smash",
             "name": "smash",
@@ -778,4 +779,4 @@ class TestCli:
         c.write_text(json.dumps(cdata))
         code, ev = run(capsys, "act", c, "smash", a, "--with", b, "--seed", 1)
         assert code == 0 and "A:down" in ev["flags"]
-        assert json.loads(b.read_text())["current_status"]["pinned_by"] is None
+        assert saved_status(b)["pinned_by"] is None
