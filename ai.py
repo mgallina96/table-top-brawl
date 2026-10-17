@@ -712,8 +712,8 @@ def exposure(cell, foes: list, threats: dict, engaged=(), rows: list | None = No
     their move (speed + 1 cells away: walls aside), by how hard they hit. One who has to move to get there counts
     REACH_SHARE, unless they are `engaged` (next to the actor already: stepping back doesn't shake them off).
     Beyond that, an enemy with a ranged weapon threatens every cell they can see (R.sees() on `grid`): on an open
-    map that is every cell alike, so it is left out, and a cell out of their sight (behind a crowd, round a wall)
-    counts REACH_SHARE of a shot less: cover. On a map where nothing blocks sight (the arena) nothing changes.
+    map that is every cell alike, so it is left out, and a cell within THROW_RANGE of them but out of their sight
+    (behind a crowd, round a wall) counts REACH_SHARE of a shot less: cover (farther off, a shot is a long one). On a map where nothing blocks sight (the arena) nothing changes.
     `rows` (foe_rows()) saves looking at the enemies again for every cell."""
     if rows is None:
         rows = foe_rows(foes, threats, engaged)
@@ -725,7 +725,7 @@ def exposure(cell, foes: list, threats: dict, engaged=(), rows: list | None = No
             total += t
         elif d <= reach:
             total += REACH_SHARE * t
-        elif shot and not R.sees((x, y), cell, grid):
+        elif shot and d <= R.THROW_RANGE and not R.sees((x, y), cell, grid):
             total -= REACH_SHARE * shot  # out of the shooter's sight
     return EXPOSURE_WEIGHT * total
 
