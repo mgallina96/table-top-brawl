@@ -227,6 +227,109 @@ class TestOverview:
         assert M.overview_cell(1, 40, 20) == (40, 41) and M.overview_cell(2, 3, 4) == (7, 18)
 
 
+# --------------------------------------------------------------------------- the dead on the map
+
+
+def corpse(name: str, cell, **kw) -> dict:
+    """A dead fighter who fell on `cell` (no position, `died_at` recorded, as bury() leaves them)."""
+    c = sheet(name, **kw)
+    c["current_status"]["hp"] = -30
+    c["current_status"]["died_at"] = list(cell)
+    return c
+
+
+class TestBodies:
+    def draw(self, chars, **kw):
+        grid = R.default_grid()
+        colors: dict = {}
+        text = M.map_text(grid, chars, colors=colors, **kw)
+        legend = M.legend_text(grid, chars, None, colors, 48, kw.get("objects", ()))
+        return text, legend, colors
+
+    @staticmethod
+    def cell(text, x, y):
+        """(the 2 characters, the style) drawn at x,y of the whole arena (21 characters a row with the newline)."""
+        i = y * 21 + 2 * x
+        styles = [str(sp.style) for sp in text.spans if sp.start <= i < sp.end]
+        return text.plain[i:i + 2], " ".join(styles)
+
+    def test_a_body_where_it_fell(self):
+        dario = corpse("Dario", (5, 3), side="street")
+        lucia = at(sheet("Lucia", side="street"), 6, 3)
+        lucia["current_status"]["hp"] = 0  # down
+        marco = at(sheet("Marco", side="bar"), 2, 3)
+        text, legend, colors = self.draw([marco, dario, lucia])
+        assert self.cell(text, 5, 3) == ("Da", M.DEAD_STYLE)
+        assert M.DEAD_STYLE == "dim strike #9e9e9e"
+        assert self.cell(text, 6, 3) == ("Lu", f"dim {colors['street']}")  # down: the side's color, not struck
+        assert "strike" not in self.cell(text, 6, 3)[1]
+        assert legend.plain.endswith("Xx dead")
+        assert legend.plain.count("street") == 1  # the sides list leaves the dead out (Lucia keeps street in)
+        dead_spans = [str(sp.style) for sp in legend.spans if legend.plain[sp.start:sp.end] == "Xx"]
+        assert dead_spans == [M.DEAD_STYLE]
+
+    def test_the_side_colors_are_unchanged_by_bodies(self):
+        """A body never gets a side color: the first living side still gets the first color."""
+        _, _, colors = self.draw([corpse("Dario", (5, 3), side="street"), at(sheet("Marco", side="bar"), 2, 3)])
+        assert colors == {"bar": M.SIDE_COLORS[0]}
+
+    def test_the_living_win_the_cell(self):
+        marco = at(sheet("Marco", side="bar"), 5, 3)
+        text, _, colors = self.draw([corpse("Dario", (5, 3)), marco])
+        label, style = self.cell(text, 5, 3)
+        assert label == "Ma" and style == f"bold {colors['bar']}"
+        assert "strike" not in str([str(sp.style) for sp in text.spans])
+
+    def test_a_body_over_an_object(self):
+        objs = [{"name": "beer bottle", "tags": [], "at": [5, 3]}]
+        text, _, _ = self.draw([corpse("Dario", (5, 3))], objects=objs)
+        assert self.cell(text, 5, 3) == ("Da", M.DEAD_STYLE)
+
+    @pytest.mark.parametrize("kw, shown", [
+        ({"cursor": (5, 3), "ghost": "Ma"}, "Ma"),
+        ({"dest": (5, 3)}, "[]"),
+        ({"away": (5, 3)}, "<>"),
+    ])
+    def test_the_markers_win_over_a_body(self, kw, shown):
+        text, _, _ = self.draw([corpse("Dario", (5, 3))], **kw)
+        assert self.cell(text, 5, 3)[0] == shown
+
+    @pytest.mark.parametrize("cell", [(0, 3), (40, 40)])  # the west wall, off the map
+    def test_a_body_that_does_not_fit_is_not_drawn(self, cell):
+        dario = corpse("Dario", cell)
+        text, legend, _ = self.draw([dario, at(sheet("Marco"), 2, 3)])
+        assert "Da" not in text.plain and "dead" not in legend.plain
+        assert M.bodies(R.default_grid(), [dario]) == {}
+
+    def test_two_bodies_on_one_cell_draw_the_later(self):
+        text, _, _ = self.draw([corpse("Dario", (5, 3)), corpse("Lucia", (5, 3))])
+        assert self.cell(text, 5, 3) == ("Lu", M.DEAD_STYLE)
+
+    def test_no_dead_no_legend_entry(self):
+        _, legend, _ = self.draw([at(sheet("Marco"), 2, 3), at(sheet("Dario"), 5, 3)])
+        assert "dead" not in legend.plain
+
+    def test_labels_count_the_dead(self):
+        wolf = corpse("Wolf", (5, 3))
+        wolf2 = at(sheet("Wolf 2"), 6, 3)
+        text, _, _ = self.draw([wolf, wolf2])
+        assert self.cell(text, 5, 3)[0] == "W1" and self.cell(text, 6, 3)[0] == "W2"
+
+    def test_not_in_the_overview_nor_counted_off_screen(self):
+        grid = R.default_grid()
+        dario, marco = corpse("Dario", (5, 3), side="street"), at(sheet("Marco", side="bar"), 2, 3)
+        with_body, _ = M.overview_text(grid, [marco, dario], cols=20, rows=5)
+        without, _ = M.overview_text(grid, [marco], cols=20, rows=5)
+        assert [(sp.start, sp.end, str(sp.style)) for sp in with_body.spans] == \
+            [(sp.start, sp.end, str(sp.style)) for sp in without.spans]
+        assert M.offscreen(M.Viewport(0, 0, 3, 3, w=10, h=10), [marco, dario]) == {"↓": {"bar": 1}}  # not ↘
+
+    def test_the_fled_are_not_drawn(self):
+        fled = sheet("Dario")  # fled: no position, no died_at, alive
+        text, legend, _ = self.draw([fled, at(sheet("Marco"), 2, 3)])
+        assert "Da" not in text.plain and "dead" not in legend.plain
+
+
 # --------------------------------------------------------------------------- the status order
 
 

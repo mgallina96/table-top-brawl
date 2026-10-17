@@ -172,6 +172,32 @@ class TestPositions:
         ev = R.resolve(a, common("flee"), b, None, ScriptedRNG(9, 2), [a, b])
         assert ev["fled"] and R.position(a) is None and R.get_range(b, a) == "apart"
 
+    def test_the_dead_record_where_they_fell(self, make_char):
+        a, b = make_char("A"), make_char("B")
+        put(a, 3, 4)
+        put(b, 4, 4, a)
+        b["current_status"]["hp"] = -30
+        R.cleanup([a, b])
+        assert R.position(b) is None and b["current_status"]["died_at"] == [4, 4]
+        R.cleanup([a, b])  # buried twice: still where they fell
+        assert R.position(b) is None and b["current_status"]["died_at"] == [4, 4]
+        assert R.reachable(a, [a, b], R.default_grid()).get((4, 4)) == 1  # a body is no obstacle
+        ev = R.resolve(a, common("wait"), None, None, ScriptedRNG(), [a, b], to=(4, 4))
+        assert ev["result"] == "auto" and R.position(a) == (4, 4)
+        assert b["current_status"]["died_at"] == [4, 4]
+
+    def test_unplaced_dead_record_nothing(self, make_char):
+        a, b = make_char("A"), make_char("B", current={"hp": -30})
+        R.cleanup([a, b])
+        assert "died_at" not in b["current_status"]
+
+    def test_the_fled_record_nothing(self, make_char):
+        a, b = make_char("A"), make_char("B")
+        R.set_range(a, b, "apart")
+        R.resolve(a, common("flee"), b, None, ScriptedRNG(9, 2), [a, b])
+        R.cleanup([a, b])
+        assert R.position(a) is None and "died_at" not in a["current_status"]
+
     def test_reset_clears_the_position(self, capsys, make_char, tmp_path, monkeypatch):
         monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
         a, b = make_char("A"), make_char("B")

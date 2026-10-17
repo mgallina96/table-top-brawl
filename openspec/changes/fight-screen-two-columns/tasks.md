@@ -39,7 +39,7 @@
   shows with the details folded
 - [x] 3.4 Centred arena: the content's lines (14 spaces, 3 blank lines in the large pane); a click at content 16,4
   picks 1,1; a click in the padding picks nothing
-- [ ] 3.5 Constant height (once `show-the-dead` lands, include a dead fighter: its legend item stays within the 2 lines): the pane's line count is the same with nobody off screen and with fighters off screen; a
+- [x] 3.5 Constant height (once `show-the-dead` lands, include a dead fighter: its legend item stays within the 2 lines): the pane's line count is the same with nobody off screen and with fighters off screen; a
   legend longer than 2 lines is cut with `…` in the pane and full in the expanded map
 - [x] 3.6 Overview in the pane: warehouse at 200×55 has `ov_scale == 2` and the pane stays 52×21; in the expanded map
   `ov_scale == 1`
