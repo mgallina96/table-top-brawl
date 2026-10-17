@@ -1,18 +1,22 @@
-"""The strength gates of optimize-grid-ai (run through `tests/bench_grid.py --quality`; slow, not collected by pytest).
+"""The AI's strength gate and quality figures (slow, not collected by pytest; also run by `tests/bench_grid.py --quality`).
 
-Both compare the FIGHT budget profile (the pruned AI) with the DUEL one (the whole scene, every playout), which is the
-reference:
+- versus (the strength gate, stronger-ai): `--what versus --param NAME=OLD,NEW` plays mirror duels, the same sheet
+  on both sides (the roster and baselines 3-7, tests/bench_rating.py's mirror pairs), one side with ai.NAME = OLD
+  and the other with NEW, then the other way round on the same seed; at least 400 (`--duels`). NAME is a module
+  attribute of ai.py (`NOISE`, `RACE_RUNS`, ...) or a field of a profile (`DUEL.race_small`); values are JSON
+  (`true`, `2.5`) or plain text. `--picker suggest` (default: the fight screen's AI, suggest() with `--budget`,
+  first move, no repeat penalty) or `choose` (the rating's AI). Gate: the NEW side's 95% interval reaches 50%. With
+  `--with-fights` it also plays mirror fights (`--fights`, `--per-side`, `--size`: OLD as red against NEW as blue,
+  then swapped), for behaviour that only matters in crowds.
+- decisions (information, not a gate): mid-fight scenes of 6, 12 and 24 fighters (fixed-seed simulations on 20x20
+  and 50x50 maps) and, for each, a few actors' turns: the pruned best move against the reference's (top-1
+  agreement) and the regret, the reference's playout score of its own best move minus that of the pruned pick.
+  Picks that are illegal or whose regret is above twice the actor's HP are listed.
+- selfplay: whole fights between the FIGHT and DUEL profiles on the same sheets (sides swapped), the pruned side's
+  win share (draws half) with its 95% interval; and the pruned AI on both sides against the reference on both sides
+  for fight length and who wins.
 
-- decisions: mid-fight scenes of 6, 12 and 24 fighters (fixed-seed simulations on 20x20 and 50x50 maps) and, for each,
-  a few actors' turns: the pruned best move against the reference's (top-1 agreement) and the regret, the reference's
-  playout score of its own best move minus that of the pruned pick. Gate: top-1 >= 90% and mean regret <= 5% of the
-  mean absolute score of the reference's best moves; picks that are illegal or whose regret is above twice the actor's
-  HP are listed.
-- selfplay: whole fights between the two profiles on the same sheets (sides swapped), the pruned side's win share
-  (draws half) with its 95% interval; and the pruned AI on both sides against the reference on both sides for fight
-  length and who wins. Gate: lower bound of the share >= 45%.
-
-Everything runs in worker processes (one task per scene or fight, all seeded).
+Everything runs in worker processes (one task per scene, duel or fight, all seeded).
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ import random
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -79,18 +84,21 @@ def camps(n: int, grid: dict, seed: int, gap: int = 10, per_side: bool = False) 
 
 
 def side_budget(c: dict, budgets: dict) -> ai.Budget:
-    return budgets[c["side"]]
+    b = budgets[c["side"]]
+    return getattr(ai, b) if isinstance(b, str) else b  # a profile's name: read when it plays (versus fights)
 
 
 def turn(actor: dict, chars: list, order: list, grid: dict, rng: random.Random, budgets: dict, env=frozenset(),
-         deep: bool = True) -> bool:
-    """One fighter's turn by the AI (the best suggestion, deep) or a skipped one; False when they fled."""
+         deep: bool = True, params: dict | None = None) -> bool:
+    """One fighter's turn by the AI (the best suggestion, deep) or a skipped one; False when they fled. `params`
+    {side: (name, value)} sets an ai.py parameter while that side thinks (versus)."""
     if not R.can_act(actor) or R.compel_stuck(actor, set(env), chars):
         if not R.dead(actor):
             R.upkeep(actor, rng)
             R.cleanup(chars)
         return True
-    ranked = ai.suggest(actor, chars, set(env), grid=grid, budget=side_budget(actor, budgets), deep=deep)
+    with param(*(params or {}).get(actor["side"], (None, None))):
+        ranked = ai.suggest(actor, chars, set(env), grid=grid, budget=side_budget(actor, budgets), deep=deep)
     best = ranked[0]
     ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
                    to=best.get("to"), away=best.get("away"), grid=grid, land=best.get("land"))
@@ -111,7 +119,7 @@ def finished(chars: list) -> str | None:
 
 
 def play(chars: list, grid: dict, seed: int, budgets: dict, max_rounds: int = 60, stop_round: int | None = None,
-         deep: bool = True):
+         deep: bool = True, params: dict | None = None):
     """A fight to the end (or `max_rounds` rounds, or `stop_round`): returns (winner side or None, rounds, order)."""
     rng = random.Random(seed)
     saved = list(R.POOL)
@@ -125,7 +133,7 @@ def play(chars: list, grid: dict, seed: int, budgets: dict, max_rounds: int = 60
                     continue
                 if (w := finished(chars)) is not None:
                     return (w or None), rounds, order
-                turn(actor, chars, order, grid, rng, budgets, deep=deep)
+                turn(actor, chars, order, grid, rng, budgets, deep=deep, params=params)
             rounds += 1
         return None, rounds, order
     finally:
@@ -322,10 +330,132 @@ def whole_fights(cfg: dict, workers: int, fights: int, per_side: int, size: int)
               f"{sum(sum(r['left'].values()) for r in rows) / len(rows):.1f}")
 
 
+# --------------------------------------------------------------------------- versus (the strength gate)
+
+
+@contextmanager
+def param(name: str | None, value):
+    """ai.NAME = value for a while (NAME may be PROFILE.field, a field of a budget profile); None: nothing."""
+    if name is None:
+        yield
+        return
+    head, _, field = name.partition(".")
+    old = getattr(ai, head)
+    setattr(ai, head, old._replace(**{field: value}) if field else value)
+    try:
+        yield
+    finally:
+        setattr(ai, head, old)
+
+
+def parse_param(text: str) -> tuple[str, object, object]:
+    """"NAME=OLD,NEW" -> (NAME, old, new); values are JSON when they parse, else text."""
+    name, _, values = text.partition("=")
+    old, sep, new = values.partition(",")
+    if not name or not sep:
+        raise SystemExit(f"--param wants NAME=OLD,NEW, not {text!r}")
+    head = name.partition(".")[0]
+    if not hasattr(ai, head):
+        raise SystemExit(f"ai.py has no {head!r}")
+
+    def val(v):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+
+    return name, val(old), val(new)
+
+
+class Versus:
+    """A duel picker that thinks with ai.NAME = value: suggest()'s first move with the profile `budget` (read
+    while the parameter is set), or choose()'s (the rating's AI)."""
+
+    def __init__(self, name: str, value, how: str = "suggest", budget: str = "DUEL"):
+        self.name, self.value, self.how, self.budget = name, value, how, budget
+
+    def __call__(self, actor, foe, acts, scene, grid, rng):
+        import rating as RT
+        with param(self.name, self.value):
+            if self.how == "choose":
+                return RT.pick_choose(actor, foe, acts, scene, grid, rng)
+            r = ai.suggest(actor, scene, set(), RT.DUEL_SIDES, acts=acts, grid=grid, budget=getattr(ai, self.budget))[0]
+            return ai.Move(r["action"], r["target"], r["object"], r["compel_target"], r.get("to"), r.get("away"),
+                           r.get("land"))
+
+
+def versus_duel_task(args: tuple) -> dict:
+    """One mirror pair on one seed: OLD as the Fighter and NEW as the Opponent, then the other way round."""
+    import rating as RT
+    name, sheet, seed, old, new, pool = args
+    one = RT.duel(sheet, sheet, seed, pool, picker=(old, new))
+    two = RT.duel(sheet, sheet, seed, pool, picker=(new, old))
+
+    def score(r, side):
+        return 0.5 if r["winner"] is None else float(r["winner"] == side)
+
+    return {"name": name, "seed": seed, "scores": [score(one, 1), score(two, 0)], "turns": [one["turns"], two["turns"]],
+            "draws": [one["winner"] is None, two["winner"] is None]}
+
+
+def versus_fight_task(args: tuple) -> dict:
+    """One mirror fight: red thinks with OLD, blue with NEW (or swapped); the score is NEW's."""
+    per_side, size, seed, name, red, blue, new_side, rounds = args
+    grid = G.mkmap(size, f"v{size}_{os.getpid()}")
+    chars = camps(2 * per_side, grid, seed, gap=max(6, size // 3))
+    params = {"red": (name, red), "blue": (name, blue)}
+    winner, n, _ = play(chars, grid, seed + 7, {"red": "FIGHT", "blue": "FIGHT"}, max_rounds=rounds, params=params)
+    if winner is None:  # nobody finished in time: the side with the most hit points left is ahead
+        hp = {s: sum(max(0, R.st(c)["hp"]) for c in chars if c["side"] == s) for s in ("red", "blue")}
+        if hp["red"] != hp["blue"]:
+            winner = max(hp, key=hp.get)
+    return {"seed": seed, "score": 0.5 if winner is None else float(winner == new_side), "rounds": n,
+            "draw": winner is None}
+
+
+def versus(args) -> dict:
+    """The strength gate: NEW against OLD in mirror duels (and fights): NEW's win share with its 95% interval."""
+    import bench_rating as BR
+    name, old, new = parse_param(args.param)
+    pool = R.common_actions()
+    pairs = BR.mirror_pairs(max(1, math.ceil(args.duels / 2 / len(BR.mirror_pairs(1)))))
+    po, pn = (Versus(name, old, args.picker, args.budget), Versus(name, new, args.picker, args.budget))
+    t0 = time.perf_counter()
+    with ProcessPoolExecutor(args.workers) as ex:
+        rows = list(ex.map(versus_duel_task, [(n, s, seed, po, pn, pool) for n, s, _, _, seed in pairs], chunksize=2))
+    sc = [x for r in rows for x in r["scores"]]
+    lo, hi = interval(sum(sc), len(sc))
+    share = sum(sc) / len(sc)
+    out = {"param": name, "old": old, "new": new, "duels": len(sc), "share": share, "lo": lo, "hi": hi,
+           "draws": sum(d for r in rows for d in r["draws"]) / len(sc), "passes": hi >= 0.5 and len(sc) >= 400}
+    print(f"versus {name}: {old!r} -> {new!r}, {args.picker} picks: NEW wins {share:.1%} (95% {lo:.1%} .. {hi:.1%}) "
+          f"of {len(sc)} mirror duels, draws {out['draws']:.1%}, {time.perf_counter() - t0:.0f} s: "
+          f"{'passes' if out['passes'] else 'too few duels for' if len(sc) < 400 else 'FAILS'} the gate", flush=True)
+    if args.with_fights:
+        tasks = []
+        for s in range(args.fights // 2):
+            seed = 9000 + s
+            tasks.append((args.per_side, args.size, seed, name, old, new, "blue", args.rounds))
+            tasks.append((args.per_side, args.size, seed, name, new, old, "red", args.rounds))
+        with ProcessPoolExecutor(args.workers) as ex:
+            fights = list(ex.map(versus_fight_task, tasks))
+        fs = [r["score"] for r in fights]
+        flo, fhi = interval(sum(fs), len(fs))
+        out.update(fights=len(fs), fight_share=sum(fs) / len(fs), fight_lo=flo, fight_hi=fhi)
+        print(f"  mirror fights {args.per_side} a side on {args.size}x{args.size}: NEW wins {sum(fs) / len(fs):.1%} "
+              f"(95% {flo:.1%} .. {fhi:.1%}) of {len(fs)}, draws {sum(r['draw'] for r in fights)}", flush=True)
+    return out
+
+
 def run(argv: list[str] | None = None) -> int:
     import argparse
     p = argparse.ArgumentParser()
-    p.add_argument("--what", default="all", choices=["decisions", "selfplay", "whole", "all"])
+    p.add_argument("--what", default="all", choices=["decisions", "selfplay", "whole", "versus", "all"])
+    p.add_argument("--param", help="versus: NAME=OLD,NEW (an ai.py attribute or PROFILE.field)")
+    p.add_argument("--duels", type=int, default=400, help="versus: at least this many mirror duels")
+    p.add_argument("--picker", default="suggest", choices=["suggest", "choose"], help="versus: the AI the duels use")
+    p.add_argument("--budget", default="DUEL", help="versus: the profile suggest() plays with in the duels")
+    p.add_argument("--with-fights", action="store_true", help="versus: mirror fights too (--fights, --per-side)")
     p.add_argument("--workers", type=int, default=10)
     p.add_argument("--fights", type=int, default=200)
     p.add_argument("--per-side", type=int, default=12)
@@ -343,6 +473,11 @@ def run(argv: list[str] | None = None) -> int:
     cfg = {"ke": args.ke, "ka": args.ka, "race": args.race, "rounds": args.rounds, "top": args.top,
            "runs": args.runs, "pcells": args.pcells, "wide": args.wide}
     print("config", cfg)
+    if args.what == "versus":
+        if not args.param:
+            p.error("--what versus needs --param NAME=OLD,NEW")
+        versus(args)
+        return 0
     if args.what in ("decisions", "all"):
         decisions(cfg, args.workers)
     if args.what in ("selfplay", "all"):

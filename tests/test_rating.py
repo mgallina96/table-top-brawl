@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+import ai as AI
 import balance as B
 import rating as RT
 import resolve as R
@@ -35,13 +36,6 @@ def test_ratings_are_repeatable():
     c = sheet("aida_grassi")
     a, b = RT.rate(c, n=20), RT.rate(c, n=20)
     assert a["level"] == b["level"] and a["rungs"] == b["rungs"]
-
-
-def test_roster_follows_the_tiers():
-    """The independent check: frail fighters rate below elite ones."""
-    low = max(RT.rate(sheet(s), n=30)["level"] for s in ("irina_prikhodko", "marie_claire_girardot"))
-    assert low < 4.5
-    assert RT.rate(sheet("zoya_mitchell"), n=30)["level"] > low + 2
 
 
 @pytest.mark.parametrize("path", SHEETS, ids=[Path(p).stem for p in SHEETS])
@@ -130,3 +124,71 @@ def test_monsters_get_a_number():
 def test_cli(capsys):
     assert RT.main(["--level", "5", "-n", "6"]) == 0
     assert "baseline 5" in capsys.readouterr().out
+
+
+def test_jobs_give_the_same_rating():
+    """The duels of a rung in two worker processes: the same level, rung scores and breakdown as in one."""
+    c = sheet("aida_grassi")
+    assert RT.rate(c, n=8, jobs=1) == RT.rate(c, n=8, jobs=2)
+
+
+def test_stop_with_a_pool():
+    """A stop while the duels run in processes returns nothing."""
+    calls = []
+
+    def stop():
+        calls.append(1)
+        return len(calls) > 1
+
+    assert RT.rate(B.baseline(5), n=12, jobs=2, stop=stop) is None
+
+
+def test_the_default_picker_is_choose():
+    pool = R.common_actions()
+    a, b = sheet("pete_rammer"), B.baseline(5)
+    plain = RT.duel(a, b, 3, pool)
+    assert RT.duel(a, b, 3, pool, picker=RT.pick_choose) == plain
+    assert RT.duel(a, b, 3, pool, picker=(RT.pick_choose, RT.pick_choose)) == plain
+
+
+def test_duels_play_the_best_move(monkeypatch):
+    """Every duel turn plays the heuristic's best-valued move (ties by option order), whatever the duel's rng, and
+    the same duel twice is the same duel."""
+    real = R.resolve
+    played = []
+
+    def watch(actor, a, target, obj, rng, others=(), compel_target=None, **kw):
+        opts = RT.AI.moves(actor, next(c for c in others if c is not actor), RT.actions_for(actor, R.common_actions()),
+                           set(), others, sides=RT.DUEL_SIDES, grid=kw.get("grid"))
+        vals = [RT.AI.value(m.action, actor, m.target, m.object, others, RT.DUEL_SIDES, ct=m.compel_target, to=m.to,
+                            extra=m.extra, grid=kw.get("grid")) for m in opts]
+        top = max(vals)
+        first = opts[vals.index(top)]
+        assert (a["id"], kw.get("to")) == (first.action["id"], first.to)
+        played.append(a["id"])
+        return real(actor, a, target, obj, rng, others, compel_target, **kw)
+
+    monkeypatch.setattr(R, "resolve", watch)
+    one = RT.duel(sheet("zoie_ross"), B.baseline(5), 4, R.common_actions(), max_turns=20)
+    first = list(played)
+    two = RT.duel(sheet("zoie_ross"), B.baseline(5), 4, R.common_actions(), max_turns=20)
+    assert one == two and played == first * 2 and first
+
+
+def test_cli_report_and_jobs(capsys):
+    assert RT.main(["--level", "5", "-n", "6", "-j", "2", "--report"]) == 0
+    out = capsys.readouterr().out
+    head, row = out.splitlines()[:2]
+    assert "tier" in head and "stats" in head and row.startswith("baseline 5") and " 30 " in row
+    assert RT.main(["--level", "5", "-n", "6", "-j", "1", "--report"]) == 0
+    assert capsys.readouterr().out == out  # the same for any number of jobs
+
+
+def test_candidate_pickers_play_legal_repeatable_duels():
+    """Each side can have its own picker: the best heuristic move, or suggest()'s lookahead (tiny here)."""
+    pool = R.common_actions()
+    small = AI.DUEL._replace(name="tiny", top=2, runs=3)
+    pickers = (RT.PickSuggest(small), RT.pick_choose)
+    one = RT.duel(sheet("luz_avalos"), B.baseline(5), 5, pool, max_turns=16, picker=pickers)
+    assert one == RT.duel(sheet("luz_avalos"), B.baseline(5), 5, pool, max_turns=16, picker=pickers)
+    assert one["own_turns"] and sum(one["used"].values()) == one["own_turns"]

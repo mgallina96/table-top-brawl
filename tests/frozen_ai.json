@@ -43,10 +43,19 @@
     2.0692
    ],
    [
+    "low_blow",
+    "F1",
+    [
+     3,
+     4
+    ],
+    0.8865
+   ],
+   [
     "taunt",
     "F1",
     null,
-    0.6527
+    0.6955
    ],
    [
     "slap",
@@ -56,15 +65,6 @@
      4
     ],
     0.5078
-   ],
-   [
-    "low_blow",
-    "F1",
-    [
-     3,
-     4
-    ],
-    0.3189
    ]
   ],
   "1-3-shallow": [
@@ -119,7 +119,7 @@
      6,
      3
     ],
-    8.4848
+    9.0473
    ],
    [
     "body_shot",
@@ -128,7 +128,7 @@
      6,
      3
     ],
-    8.3125
+    8.9567
    ],
    [
     "wait",
@@ -177,19 +177,19 @@
     "camp_gossip",
     "F3",
     null,
-    1.8474
+    2.065
    ],
    [
     "compel_duel",
     "F1",
     null,
-    1.846
+    2.032
    ],
    [
     "camp_gossip",
     "F1",
     null,
-    0.8094
+    0.895
    ]
   ],
   "2-2-shallow": [
@@ -247,13 +247,13 @@
     "compel_duel",
     "F1",
     null,
-    1.6975
+    1.87
    ],
    [
     "taunt",
     "F1",
     null,
-    0.605
+    0.66
    ]
   ],
   "2-3-shallow": [
@@ -305,16 +305,7 @@
      7,
      4
     ],
-    7.8174
-   ],
-   [
-    "rangefinder_jab",
-    "F1",
-    [
-     7,
-     4
-    ],
-    6.7175
+    8.2945
    ],
    [
     "red_zone_flurry",
@@ -323,7 +314,16 @@
      7,
      4
     ],
-    5.4929
+    8.1692
+   ],
+   [
+    "rangefinder_jab",
+    "F1",
+    [
+     7,
+     4
+    ],
+    7.51
    ]
   ],
   "2-4-shallow": [
@@ -373,18 +373,18 @@
    ],
    [
     "compel_duel",
+    "F3",
+    null,
+    2.959
+   ],
+   [
+    "compel_duel",
     "F1",
     [
      1,
      2
     ],
-    2.7197
-   ],
-   [
-    "compel_duel",
-    "F3",
-    null,
-    2.6957
+    2.917
    ],
    [
     "wait",
@@ -460,7 +460,7 @@
     "camp_gossip",
     "F1",
     null,
-    1.0936
+    1.23
    ]
   ],
   "3-3-shallow": [
@@ -509,19 +509,19 @@
      4,
      4
     ],
-    6.7397
+    7.2945
    ],
    [
     "compel_duel",
     "F1",
     null,
-    3.2617
+    3.4887
    ],
    [
     "en_un_sens",
     "F1",
     null,
-    1.4349
+    1.705
    ]
   ],
   "3-4-shallow": [
@@ -588,7 +588,7 @@
      2,
      6
     ],
-    2.1149
+    2.1708
    ],
    [
     "taunt",
@@ -597,7 +597,7 @@
      2,
      6
     ],
-    1.8256
+    1.896
    ]
   ],
   "4-2-shallow": [
@@ -652,19 +652,19 @@
     "ram",
     "F1",
     [
-     2,
-     3
+     3,
+     4
     ],
-    25.082
+    25.99
    ],
    [
     "ram",
     "F1",
     [
-     3,
-     4
+     2,
+     3
     ],
-    24.332
+    25.082
    ],
    [
     "sledgehammer",
@@ -725,13 +725,13 @@
     "taunt",
     "F1",
     null,
-    0.6527
+    0.6955
    ],
    [
-    "catch_breath",
+    "throw_object",
+    "F1",
     null,
-    null,
-    0.0
+    0.4
    ]
   ],
   "4-4-shallow": [
@@ -780,83 +780,84 @@
      6,
      3
     ],
-    3.8196
+    4.4799
    ],
    [
     "slap",
     "F1",
     null,
-    3.2789
+    3.653
    ],
    [
     "body_shot",
     "F1",
     null,
-    1.413
+    1.9356
    ]
   ]
  },
  "duels": {
   "aida_grassi-daisy_murray-11": [
-   1,
+   0,
    "down",
-   26,
-   14,
-   17,
+   19,
+   29,
+   6,
    [
     [
      "book_corner",
      4
     ],
     [
-     "catch_breath",
+     "kick",
      1
     ],
     [
      "low_blow",
-     7
-    ],
-    [
-     "slap",
-     1
+     5
     ]
    ]
   ],
   "aida_grassi-daisy_murray-12": [
-   0,
+   1,
    "down",
-   32,
-   28,
-   15,
+   17,
+   10,
+   17,
    [
     [
      "book_corner",
-     4
-    ],
-    [
-     "catch_breath",
-     1
-    ],
-    [
-     "compel_duel",
-     1
+     2
     ],
     [
      "low_blow",
-     8
-    ],
-    [
-     "slap",
-     2
+     6
     ]
    ]
   ],
   "aida_grassi-wolf-11": [
    1,
    "down",
-   15,
-   4,
-   20,
+   11,
+   1,
+   25,
+   [
+    [
+     "low_blow",
+     3
+    ],
+    [
+     "scramble_up",
+     2
+    ]
+   ]
+  ],
+  "aida_grassi-wolf-12": [
+   1,
+   "down",
+   13,
+   12,
+   26,
    [
     [
      "body_shot",
@@ -868,61 +869,32 @@
     ],
     [
      "low_blow",
-     1
-    ],
-    [
-     "scramble_up",
-     4
-    ]
-   ]
-  ],
-  "aida_grassi-wolf-12": [
-   1,
-   "down",
-   31,
-   15,
-   22,
-   [
-    [
-     "already_clocked_it",
-     1
-    ],
-    [
-     "body_shot",
      2
     ],
     [
-     "catch_breath",
-     1
-    ],
-    [
-     "knee",
-     1
-    ],
-    [
-     "low_blow",
-     6
-    ],
-    [
      "scramble_up",
-     2
+     1
     ],
     [
      "slap",
-     2
+     1
     ]
    ]
   ],
   "aria_calder-britney_rogers-11": [
    1,
    "down",
-   25,
-   7,
-   33,
+   29,
+   14,
+   29,
    [
     [
      "catch_breath",
-     2
+     3
+    ],
+    [
+     "compel_duel",
+     1
     ],
     [
      "low_blow",
@@ -937,21 +909,25 @@
   "aria_calder-britney_rogers-12": [
    1,
    "down",
-   49,
-   19,
-   28,
+   37,
+   22,
+   31,
    [
     [
      "catch_breath",
-     6
-    ],
-    [
-     "compel_duel",
      3
     ],
     [
+     "close_in",
+     1
+    ],
+    [
+     "compel_duel",
+     2
+    ],
+    [
      "low_blow",
-     6
+     3
     ],
     [
      "slap",
@@ -962,30 +938,30 @@
   "aria_calder-irina_prikhodko-11": [
    0,
    "down",
-   15,
-   24,
-   7,
+   17,
+   28,
+   3,
    [
     [
      "low_blow",
-     3
+     1
     ],
     [
      "slap",
-     2
+     1
     ],
     [
      "sternal_rub",
-     3
+     7
     ]
    ]
   ],
   "aria_calder-irina_prikhodko-12": [
    0,
    "down",
+   26,
+   26,
    24,
-   28,
-   19,
    [
     [
      "catch_breath",
@@ -993,6 +969,10 @@
     ],
     [
      "low_blow",
+     1
+    ],
+    [
+     "slap",
      1
     ],
     [
@@ -1004,88 +984,10 @@
   "britney_rogers-hatsumi_masane-11": [
    1,
    "down",
-   38,
-   19,
-   31,
-   [
-    [
-     "compel_duel",
-     6
-    ],
-    [
-     "low_blow",
-     8
-    ],
-    [
-     "slap",
-     1
-    ],
-    [
-     "throw_object",
-     1
-    ],
-    [
-     "wait",
-     3
-    ]
-   ]
-  ],
-  "britney_rogers-hatsumi_masane-12": [
-   1,
-   "down",
-   59,
-   17,
-   31,
-   [
-    [
-     "catch_breath",
-     3
-    ],
-    [
-     "compel_duel",
-     3
-    ],
-    [
-     "kick",
-     1
-    ],
-    [
-     "low_blow",
-     17
-    ],
-    [
-     "slap",
-     2
-    ],
-    [
-     "taunt",
-     1
-    ],
-    [
-     "throw_object",
-     1
-    ],
-    [
-     "wait",
-     1
-    ]
-   ]
-  ],
-  "britney_rogers-cyclops-11": [
-   1,
-   "down",
-   30,
-   11,
+   26,
+   7,
    33,
    [
-    [
-     "back_off",
-     1
-    ],
-    [
-     "break_free",
-     1
-    ],
     [
      "catch_breath",
      1
@@ -1095,44 +997,74 @@
      5
     ],
     [
-     "get_up",
-     1
-    ],
-    [
-     "kick",
-     1
-    ],
-    [
      "low_blow",
-     1
+     4
     ],
-    [
-     "taunt",
-     1
-    ],
-    [
-     "toe_touch_kick",
-     3
-    ]
-   ]
-  ],
-  "britney_rogers-cyclops-12": [
-   1,
-   "out cold",
-   6,
-   3,
-   27,
-   [
     [
      "throw_object",
      1
     ],
     [
-     "up_kick",
+     "wait",
+     2
+    ]
+   ]
+  ],
+  "britney_rogers-hatsumi_masane-12": [
+   1,
+   "down",
+   27,
+   12,
+   30,
+   [
+    [
+     "catch_breath",
      1
     ],
     [
-     "wait",
+     "compel_duel",
+     5
+    ],
+    [
+     "low_blow",
+     5
+    ],
+    [
+     "slap",
+     1
+    ],
+    [
+     "throw_object",
+     1
+    ]
+   ]
+  ],
+  "britney_rogers-cyclops-11": [
+   1,
+   "out cold",
+   4,
+   0,
+   15,
+   [
+    [
+     "compel_duel",
+     2
+    ]
+   ]
+  ],
+  "britney_rogers-cyclops-12": [
+   1,
+   "down",
+   10,
+   0,
+   32,
+   [
+    [
+     "compel_duel",
+     4
+    ],
+    [
+     "get_up",
      1
     ]
    ]
@@ -1140,41 +1072,49 @@
   "daisy_murray-wolf-11": [
    1,
    "down",
-   10,
-   0,
-   18,
+   11,
+   1,
+   25,
    [
     [
-     "break_free",
-     1
+     "low_blow",
+     3
     ],
     [
      "scramble_up",
-     4
+     2
     ]
    ]
   ],
   "daisy_murray-wolf-12": [
-   0,
+   1,
    "down",
-   23,
-   14,
-   6,
+   12,
+   12,
+   22,
    [
     [
      "body_shot",
      1
     ],
     [
-     "guard",
+     "headbutt",
      1
     ],
     [
      "key_fist",
-     8
+     1
+    ],
+    [
+     "low_blow",
+     1
     ],
     [
      "scramble_up",
+     1
+    ],
+    [
+     "slap",
      1
     ]
    ]
@@ -1182,12 +1122,24 @@
   "hatsumi_masane-irina_prikhodko-11": [
    0,
    "down",
-   9,
+   17,
    26,
-   6,
+   9,
    [
     [
      "body_shot",
+     2
+    ],
+    [
+     "catch_breath",
+     1
+    ],
+    [
+     "low_blow",
+     1
+    ],
+    [
+     "slap",
      2
     ],
     [
@@ -1200,12 +1152,12 @@
    0,
    "down",
    15,
-   26,
-   0,
+   27,
+   1,
    [
     [
      "body_shot",
-     3
+     2
     ],
     [
      "low_blow",
@@ -1213,7 +1165,7 @@
     ],
     [
      "slap",
-     2
+     3
     ],
     [
      "spike_slap",
@@ -1226,7 +1178,7 @@
    "out cold",
    2,
    4,
-   15,
+   23,
    [
     [
      "hair_yank",
@@ -1236,14 +1188,14 @@
   ],
   "irina_prikhodko-cyclops-12": [
    1,
-   "dead",
-   5,
+   "down",
+   3,
    0,
-   43,
+   28,
    [
     [
-     "scramble_up",
-     2
+     "get_up",
+     1
     ]
    ]
   ]

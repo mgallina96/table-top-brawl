@@ -66,6 +66,7 @@ import resolve as R
 HERE = Path(__file__).resolve().parent
 MIRROR_PATH = HERE / ".claude" / "skills" / "brawl-character" / "references" / "common_actions"
 FIGHTERS_PATH = HERE / "fighters"
+RATING_JOBS = max(1, (os.cpu_count() or 2) - 1)  # processes the strength rating plays its duels in (one core left for the screen)
 OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")
 STAT_SPECS = list(R.STATS) + [f"{a}|{b}" for i, a in enumerate(R.STATS) for b in R.STATS[i + 1 :]]
 NEW_ACTION = {
@@ -1282,6 +1283,10 @@ class EditorApp(App):
                  fighters: Path | None = FIGHTERS_PATH, mirror: Path | None = MIRROR_PATH,
                  maps: Path | None = R.MAPS_PATH):
         super().__init__()
+        if RATING_JOBS > 1:  # the rating's worker processes need multiprocessing's resource tracker, which can't
+            from multiprocessing import resource_tracker  # start once the app has taken over stderr
+
+            resource_tracker.ensure_running()
         self.maps_root = None if maps is None else Path(maps)
         self.maps, self.skipped_maps = load_maps(self.maps_root)
         self.map: MapDoc | None = None  # the map the middle panel is editing (mode "map")
@@ -1836,7 +1841,7 @@ class EditorApp(App):
             if gen != self.gen:
                 return
             try:
-                r = RT.rate(char, pool, stop=lambda: gen != self.gen, progress=progress)
+                r = RT.rate(char, pool, stop=lambda: gen != self.gen, progress=progress, jobs=RATING_JOBS)
             except Exception as ex:  # an own action the engine can't run
                 r = {"error": f"{type(ex).__name__}: {ex}"}
         if r is None:  # superseded by a newer edit

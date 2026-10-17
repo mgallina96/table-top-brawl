@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import random
 from pathlib import Path
 
 import pytest
@@ -386,3 +387,79 @@ def test_suggest_is_fast(mismatch, three, ground):
     t = time.perf_counter()
     AI.suggest(a, [a, b, c], {"open"})
     assert time.perf_counter() - t < 1.0
+
+
+class TestRepeats:
+    """ai.Repeats: the anti-loop memory of the fight screen (rating duels don't use one)."""
+
+    @staticmethod
+    def entry(aid, score, **kw):
+        return {"action": {"id": aid}, "score": score, "simulated": True, **kw}
+
+    def test_three_plays_cost_three(self, make_char):
+        a, b = make_char("A"), make_char("B")
+        mem = AI.Repeats()
+        fp = mem.fingerprint(a, [a, b])
+        for _ in range(3):
+            mem.record("A", "cover_up", fp)
+        ranked = mem.rank([self.entry("cover_up", 10.0), self.entry("jab", 8.0)], "A", fp)
+        assert [r["action"]["id"] for r in ranked] == ["jab", "cover_up"]
+        assert ranked[1]["repeat"] == 3.0 and ranked[1]["played"] == 3
+        assert mem.rank([self.entry("cover_up", 10.0)], "B", fp)[0].get("repeat") is None  # someone else
+
+    def test_the_fingerprint_ignores_timers_and_stances(self, make_char):
+        a, b = make_char("A"), make_char("B")
+        fp = AI.Repeats.fingerprint(a, [a, b])
+        R.st(a)["conditions"]["guarding"] = 1
+        assert AI.Repeats.fingerprint(a, [a, b]) == fp
+        R.st(a)["conditions"]["dazed"] = 1
+        moved = AI.Repeats.fingerprint(a, [a, b])
+        R.st(a)["conditions"]["dazed"] = 2
+        assert moved != fp and AI.Repeats.fingerprint(a, [a, b]) == moved
+
+
+def test_profiles_play_sim_top_and_sim_runs_and_race():
+    assert AI.playouts(AI.DUEL) == AI.playouts(AI.FIGHT) == (AI.SIM_TOP, AI.SIM_RUNS)
+    assert AI.DUEL.race_small and AI.FIGHT.race_small
+    assert AI.playouts(AI.DUEL._replace(top=3, runs=20)) == (3, 20)
+
+
+class LuckyRng(random.Random):
+    """An rng that would take the old 15% pick every time (random() is 0) and pick the last of any choice."""
+
+    def random(self):
+        return 0.0
+
+    def choice(self, seq):
+        return seq[-1]
+
+
+def test_choose_never_returns_a_second_best(make_char):
+    a, b = make_char("A"), make_char("B")
+    R.set_range(a, b, "striking")
+    opts = AI.options(a, [b], R.all_actions(a), set(), [a, b])
+    scored = sorted(((AI.value(o[0], a, o[1], o[2], [a, b], ct=o[3]), i) for i, o in enumerate(opts)),
+                    key=lambda x: (-x[0], x[1]))
+    want = opts[scored[0][1]][0]["id"]
+    for rng in (LuckyRng(), random.Random(1), random.Random(2)):
+        assert AI.choose(opts, a, rng, [a, b]).action["id"] == want
+
+
+def test_a_duel_races(make_char, monkeypatch):
+    """Two fighters, the DUEL profile: a played-out move clearly behind the best stops after RACE_RUNS runs, the
+    best goes on to SIM_RUNS."""
+    a, b = make_char("A"), make_char("B")
+    R.set_range(a, b, "striking")
+    calls = []
+    real = AI.lookahead
+
+    def watch(r, *args, **kw):
+        out = real(r, *args, **kw)
+        calls.append((r["_i"], kw.get("first", 0), kw.get("runs")))
+        return out
+
+    monkeypatch.setattr(AI, "lookahead", watch)
+    ranked = AI.suggest(a, [a, b], set())
+    played = {i: max(runs for j, _, runs in calls if j == i) for i, *_ in calls}
+    assert played[ranked[0]["_i"]] == AI.SIM_RUNS
+    assert AI.RACE_RUNS in played.values(), played

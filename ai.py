@@ -38,10 +38,11 @@ it, by threat()) and what the move makes possible next turn, both marked LATER. 
 do this turn from where they stand with one free move.
 
 suggest() ranks every legal (action, target) with the parts of each score, for explaining the pick, and then
-plays the best SIM_TOP of them SIM_RUNS times each through resolve() on copies of the scene (lookahead()),
+plays the best SIM_TOP of them up to SIM_RUNS times each through resolve() on copies of the scene (lookahead()),
 scoring the outcome with evaluate(): that catches what the heuristic can't see (a pin now for a choke next turn,
-a wild swing that leaves the actor exposed). choose() is the duel version: heuristic only (the lookahead is too
-slow for hundreds of duels), the best most of the time, seeded randomness otherwise.
+a wild swing that leaves the actor exposed). Every profile races: after RACE_RUNS runs the moves clearly behind the
+best stop. choose() is the duel version: heuristic only, always the best-valued move (measured in stronger-ai: the
+lookahead bought no strength in duels at 8x the cost).
 """
 
 from __future__ import annotations
@@ -112,13 +113,16 @@ ADVANCE_FLOOR = 1.0  # ... and at least this while no blow is possible this turn
 
 
 # A budget profile says how much of the scene one suggestion looks at and how hard it plays. DUEL is the whole scene,
-# every playout (ratings, duels, tests: exactly the AI without profiles). FIGHT looks at the fighters within the
+# no pruning (the CLI, small scenes, tests). FIGHT looks at the fighters within the
 # horizon only (twice the actor's speed plus a step, plus `pad`, a throw's reach) and, when more than `small` of
 # them are there, at the `k_enemies` nearest enemies, the `k_allies` nearest allies and whoever holds or is held by
-# them; `race` stops the playouts of a move that falls clearly behind (only where it prunes, beyond `small`); `max_units` is the work it may cost.
-Budget = namedtuple("Budget", "name k_enemies k_allies small pad race max_units")
-DUEL = Budget("duel", None, None, 0, 0, False, None)
-FIGHT = Budget("fight", K_ENEMIES, K_ALLIES, SMALL, R.THROW_RANGE, True, MAX_UNITS)
+# them; `race` stops the playouts of a move that falls clearly behind where it prunes (beyond `small`), `race_small`
+# in the scenes it doesn't prune too (both profiles: racing costs no measurable strength); `max_units` is the work it
+# may cost. `top` moves are played out `runs` times each (None: SIM_TOP / SIM_RUNS as they are when it plays).
+Budget = namedtuple("Budget", "name k_enemies k_allies small pad race max_units top runs race_small",
+                    defaults=(None, None, False))
+DUEL = Budget("duel", None, None, 0, 0, False, None, race_small=True)
+FIGHT = Budget("fight", K_ENEMIES, K_ALLIES, SMALL, R.THROW_RANGE, True, MAX_UNITS, race_small=True)
 _WORK: list | None = None  # inside suggest(): [units], what value() and the playouts count
 
 # a legal move: the action, who it is aimed at, the object to pick up, who a "choose" compulsion names; `to` is the
@@ -1036,16 +1040,14 @@ def describe(m: Move, actor: dict, scene, sides=None) -> str | None:
 
 
 def choose(opts: list, actor: dict, rng: random.Random, scene=(), sides=None, lethal=None, grid=None):
-    """The duel AI: the best-valued move most of the time, otherwise one of the next best (seeded). `opts` are
-    moves() (or options()) results; the pick is a Move."""
+    """The duel AI: the best-valued move, ties by the order of `opts` (moves() or options() results); the pick is
+    a Move. `rng` is not used (kept for the callers): the pick never depends on it."""
     opts = [o if isinstance(o, Move) else Move(*o) for o in opts]
     scored = sorted(
         ((value(m.action, actor, m.target, m.object, scene, sides, lethal, ct=m.compel_target, to=m.to,
                 extra=m.extra, grid=grid), i, m) for i, m in enumerate(opts)),
         key=lambda x: (-x[0], x[1]),
     )
-    if len(scored) > 1 and rng.random() < 0.15:
-        return rng.choice(scored[1:4])[2]
     return scored[0][2]
 
 
@@ -1375,6 +1377,11 @@ def play_out(ranked: list, actor: dict, view: list, env, sides, lethal, grid, to
     ranked[:top_n] = tied + [r for r in top if r not in tied]
 
 
+def playouts(budget: Budget) -> tuple[int, int]:
+    """(moves played out, runs each) of a profile."""
+    return (SIM_TOP if budget.top is None else budget.top), (SIM_RUNS if budget.runs is None else budget.runs)
+
+
 def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=None, deep: bool = True,
             grid: dict | None = None, budget: Budget = DUEL) -> list[dict]:
     """Every legal move for `actor`, best first: {action, target, object, compel_target, to, away, land, note,
@@ -1394,7 +1401,7 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
         if budget.k_enemies is None:
             ranked = rank_moves(actor, scene, acts, env, sides, lethal, grid)
             if deep:
-                play_out(ranked, actor, scene, env, sides, lethal, grid, SIM_TOP, SIM_RUNS, False)
+                play_out(ranked, actor, scene, env, sides, lethal, grid, *playouts(budget), budget.race_small)
             return ranked
         outer, _WORK = _WORK, [0]
         try:
@@ -1421,12 +1428,12 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget) -> 
         ranked = rank_moves(actor, local, acts, env, sides, lethal, grid, targets=view)
         if not deep or not ranked:
             break
-        top_n, runs_n = SIM_TOP, SIM_RUNS
+        top_n, runs_n = playouts(budget)
         spent = _WORK[0]
         lookahead(ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid)  # what one playout costs
         per_run = max(1, _WORK[0] - spent)
 
-        race = budget.race and pruned  # below SMALL the profile plays everything, as DUEL does
+        race = (budget.race and pruned) or budget.race_small  # below SMALL FIGHT plays everything, as DUEL does
 
         def cost():
             stage = min(RACE_RUNS, runs_n) if race else runs_n
@@ -1467,3 +1474,59 @@ def explain(r: dict, top: int = 4) -> str:
         return (f"{r['action']['name']}{who}: {r['score']:+.1f} played out{close}{cut} "
                 f"(heuristic {r['heuristic']:.1f}: {bits})")
     return f"{r['action']['name']}{who}: {r['score']:.1f}{cut} ({bits})"
+
+
+# --------------------------------------------------------------------------- repeat avoidance
+
+REPEAT_STEP = 0.5  # score lost by a move already played n times in this situation: STEP * n(n+1)/2
+
+
+class Repeats:
+    """The anti-loop memory of one fight (the fight screen; rating duels use none: it cost them strength): how often
+    each (fighter, action id, situation) was played. `rank()` takes a suggest() ranking and lowers the moves played before in the same
+    situation, so a fighter stuck in a loop tries the next best thing."""
+
+    def __init__(self):
+        self.history: dict[tuple, int] = {}
+
+    @staticmethod
+    def fingerprint(actor: dict | None, scene: list, sides=None, grid: dict | None = None) -> tuple:
+        """The situation: the actor's neighbourhood (everyone, unless more than a few fighters are within their
+        horizon): name, HP, cell, range map and condition names (no timers, no stances: cover up makes and clears
+        one every turn, which is not progress). A distant fight doesn't change it."""
+        members = scene
+        if actor is not None and scene and actor in scene:
+            view, _, pruned, _, _ = neighbourhood(actor, scene, sides, grid, FIGHT)
+            if pruned:
+                members = view
+        return tuple(
+            (c["name"], R.st(c)["hp"], R.position(c), tuple(sorted(R.st(c).get("range", {}).items())),
+             tuple(sorted(k for k in R.st(c)["conditions"] if k not in R.STANCES)))
+            for c in members
+        )
+
+    def count(self, name: str, action_id: str, fp: tuple) -> int:
+        return self.history.get((name, action_id, fp), 0)
+
+    def record(self, name: str, action_id: str, fp: tuple) -> None:
+        key = (name, action_id, fp)
+        self.history[key] = self.history.get(key, 0) + 1
+
+    def rank(self, ranked: list[dict], name: str, fp: tuple) -> list[dict]:
+        """suggest()'s ranking with the anti-loop penalty: each played-out move that fighter `name` already played
+        n times in situation `fp` loses REPEAT_STEP * n(n+1)/2, and the played-out block is re-ranked on that
+        (moves tied with the best count as its score; equal scores keep suggest()'s order). The moves that weren't
+        played out stay behind. A penalized entry gets `repeat` (the penalty) and `played` (n)."""
+        sims = [r for r in ranked if r.get("simulated")]
+        if not sims:
+            return ranked
+        top = max(r["score"] for r in sims)
+        eff = {}
+        for r in sims:
+            n = self.count(name, r["action"]["id"], fp)
+            pen = REPEAT_STEP * n * (n + 1) / 2
+            if pen:
+                r["repeat"], r["played"] = pen, n
+            eff[id(r)] = (top if r.get("tied") else r["score"]) - pen
+        sims.sort(key=lambda r: -eff[id(r)])  # stable
+        return sims + [r for r in ranked if not r.get("simulated")]

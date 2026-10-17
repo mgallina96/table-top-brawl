@@ -1,3 +1,7 @@
+> **Revised at the checkpoint (2026-10-17):** ratings use `choose()` always taking the best move (no lookahead,
+> no repeat penalty in duels), racing goes into every profile, and mirror duels are the strength gate. See
+> design.md "Decided at the checkpoint". The lookahead and quick-mode parts below are superseded.
+
 ## Why
 
 The AI work so far treated "the strength ratings don't change" as a requirement. It isn't one. The AI should try to
