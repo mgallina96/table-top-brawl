@@ -377,9 +377,9 @@ def terrain_risks(a: dict, actor: dict, chars, grid: dict, sides, to) -> list[st
     way = R.move_path(actor, to, chars, grid, sides, budget, ignore=ignore) or []
     out, seen = [], set()
     for i, cell in enumerate(way):
-        e = grid["cells"][cell]
+        e = R.shown_entry(grid, cell)
         last = i == len(way) - 1
-        for eff in e["effects"]:
+        for _, eff in R.live_effects(grid, cell, known=True):  # nothing of an unseen trap, nor of a spent one
             if id(eff) not in seen and (eff["when"] == "enter" or (last and eff["when"] == "stay")):
                 seen.add(id(eff))
                 out.append(f"{'on' if last else 'through'} {e['name']}: {risk_text(eff)}")
@@ -1382,6 +1382,7 @@ class FightApp(App):
         self.map_path = None if default else os.path.abspath(path)
         self.grid = R.load_map(self.map_path)
         R.place_pool(self.grid, missing=False)
+        R.clear_traps()  # the traps sprung or seen were another map's
         had = [(c, R.position(c)) for c in self.chars if R.position(c) is not None]
         for c, _ in had:
             unplace(c, self.chars)
@@ -3065,7 +3066,7 @@ class FightApp(App):
             return self.notify(
                 f"{a['name']}: needs a compel target (c)", severity="error"
             )
-        pool_before = list(R.POOL)
+        pool_before, traps_before = list(R.POOL), R.save_traps()
         fp = None if dry else self.fingerprint()  # the situation this move is chosen in
         if dry:
             actor, target = copy.deepcopy(actor), copy.deepcopy(target)
@@ -3083,6 +3084,7 @@ class FightApp(App):
         if dry:
             R.cleanup(scene)  # on the copies: someone killed in the dry run is drawn as a body where they fell
             R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
+            R.restore_traps(traps_before)  # nor traps it set off
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
         self.log_line(f"[{tag}] {ev['beat']}", "yellow" if dry else "bold cyan")
         if mv := ev.get("moved"):
@@ -3317,6 +3319,7 @@ def main() -> int:
         R.FIGHT["status"].clear()
         R.FIGHT["legacy"] = False  # an old fight's leftovers don't count either
         R.POOL.clear()
+        R.clear_traps()  # every trap live and unseen again
         R.save_pool()
     elif args.reset:
         print("--reset: a new fight always starts fresh (it only means something with --resume)", file=sys.stderr)

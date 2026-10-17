@@ -945,6 +945,8 @@ class TestMain:
             current={"hp": -30, "conditions": {"down": None}, "range": {"A": "clinch"}},
         )
         R.POOL.append({"name": "beer bottle", "tags": ["light"], "at": [4, 4]})
+        R.TRAPS["spent"].add((2, 2, 0))  # a trap sprung in that fight: live and unseen again
+        R.TRAPS["revealed"].add((2, 2))
         R.save_pool()
         before = open(b["_path"], "rb").read()
         folder = resumable_here(a, b)
@@ -952,8 +954,10 @@ class TestMain:
         assert F.main() == 0
         assert R.st(ran[0].chars[1]) == R.fresh_status(ran[0].chars[1])
         assert R.st(ran[0].chars[1])["hp"] == 20
-        assert json.loads((folder / R.STATE).read_text()) == {"status": {}, "ground": []}
+        assert json.loads((folder / R.STATE).read_text()) == {"status": {}, "ground": [],
+                                                               "terrain": {"spent": [], "revealed": []}}
         assert R.POOL == [] and open(b["_path"], "rb").read() == before
+        assert R.TRAPS == {"spent": set(), "revealed": set()}
 
     def test_reset_without_resume_says_a_new_fight_is_fresh(self, monkeypatch, ran, duo, capsys):
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--reset", "--no-log")
@@ -4561,3 +4565,61 @@ class TestTerrainPane:
         assert F.terrain_risks(wait, a, [a], grid, {}, (2, 1)) == ["on the embers: 1d4 damage"]
         assert F.terrain_risks(wait, a, [a], grid, {}, (3, 1)) == []  # only passing over: no stay
         assert F.terrain_risks(wait, a, [a], R.default_grid(), {}, (3, 1)) == []
+
+
+# =========================================================================== traps on the fight screen
+
+BAR = str(Path(R.__file__).resolve().parent / "maps" / "bar.json")
+PLATE = (20, 1)
+
+
+class TestTrapsOnScreen:
+    def bar_app(self, make_char):
+        a, b = make_char("A", initiative=5, speed=5), make_char("B", initiative=1)
+        on_map_in(BAR, (a, 22, 1), (b, 2, 2))
+        app = RecordingApp([a, b], "", None, map_path=BAR)
+        app.rng = ScriptedRNG(1, 1)
+        return app, a, b
+
+    def test_nothing_to_see_and_a_dry_run_onto_it(self, make_char):
+        app, a, b = self.bar_app(make_char)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await start(app, pilot)
+                assert app.actor is a
+                pane = str(app.query_one("#map", F.MapView).render())
+                assert "pp" not in pane and "plate" not in pane
+                app.map_pick(PLATE)
+                await settled(pilot)
+                await choose(app, pilot, "wait")
+                await until(pilot, lambda: "From 20,1" in str(app.query_one("#detail", Static).render()))
+                assert "plate" not in str(app.query_one("#detail", Static).render())
+                app.rng = ScriptedRNG(1, 2)  # the plate's check (missed) and its 1d6
+                app.action_dry_run()
+                await settled(pilot)
+                assert any("sprung" in line for line in app.logged)  # the dry run did walk onto it
+                assert R.TRAPS == {"spent": set(), "revealed": set()}  # ... and it stuck to nothing
+                assert "pp" not in str(app.query_one("#map", F.MapView).render())
+                app.rng = ScriptedRNG(1, 2)
+                app.action_act()
+                await settled(pilot)
+                assert R.TRAPS == {"spent": {(20, 1, 0)}, "revealed": {PLATE}}
+                assert any("A sets off a pressure plate." in line for line in app.logged)
+                assert "pp" in F.map_text(app.grid, []).plain  # A stands on it: drawn on an empty map
+                assert "a sprung trap" in F.legend_text(app.grid, app.chars, app.sides, {}, 300).plain
+
+        asyncio.run(go())
+        assert state_of(R.FIGHT["dir"])["terrain"] == {"spent": [[20, 1, 0]], "revealed": [[20, 1]]}
+
+    def test_the_map_picker_clears_them(self, duo, tmp_path):
+        R.TRAPS["spent"].add((20, 1, 0))
+        R.TRAPS["revealed"].add((20, 1))
+        app = picker_app(duo, creature_dir=tmp_path / "fight")
+
+        async def t(app, pilot):
+            await press(pilot, "enter")
+            assert app.grid["name"] == "Arena"
+            assert R.TRAPS == {"spent": set(), "revealed": set()}
+
+        run_app(app, t)

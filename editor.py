@@ -1126,8 +1126,8 @@ SIGHT_OF = {True: "opaque", False: "clear"}
 
 
 class LegendRow(Horizontal):
-    """One legend entry: glyph, name, tags, cost, sight, blocks, remove. Bound to a map and a glyph (the key it
-    edits). Effects are edited in the JSON tab (the summary lists them)."""
+    """One legend entry: glyph, name, tags, cost, sight, blocks, hidden, remove. Bound to a map and a glyph (the key
+    it edits). Effects are edited in the JSON tab (the summary lists them)."""
 
     def __init__(self, doc: MapDoc, glyph: str):
         super().__init__(classes="legendrow")
@@ -1152,6 +1152,9 @@ class LegendRow(Horizontal):
                                      "see-through, a crowd lets you pass but is opaque")
         self.blocks = Tick("blocks", bool(e.get("blocks")), compact=True,
                            tooltip="nobody can stand on or pass it (a wall, the bar); with a cost it can be crossed")
+        self.hidden = Tick("hidden", bool(e.get("hidden")), compact=True,
+                           tooltip="a trap: drawn and named as floor in a fight until one of its effects goes off "
+                                   "on the cell (it must look like floor: no blocks, cost or opaque)")
 
     def compose(self) -> ComposeResult:
         yield self.g
@@ -1160,7 +1163,11 @@ class LegendRow(Horizontal):
         yield self.cost_in
         yield self.opaque
         yield self.blocks
+        yield self.hidden
         yield Button("x", classes="ldel", compact=True, tooltip="remove this entry (its cells become floor)")
+
+
+HIDDEN_RULE = "a hidden entry must look like floor (no blocks, cost or opaque)"  # schema.LegendEntry's message
 
 
 def terrain_words(e: dict) -> str:
@@ -1182,7 +1189,10 @@ def terrain_words(e: dict) -> str:
         what += [f"{x['damage']} damage"] if x.get("damage") else []
         chk = x.get("check") if isinstance(x.get("check"), dict) else None
         body = (f"{chk.get('stat')} {chk.get('dc')} or " if chk else "") + ", ".join(map(str, what))
-        out.append(f"{x.get('when')}: {body}" + (f" ({x['text']})" if isinstance(x.get("text"), str) else ""))
+        out.append(f"{x.get('when')}{' once' if x.get('once') is True else ''}: {body}"
+                   + (f" ({x['text']})" if isinstance(x.get("text"), str) else ""))
+    if e.get("hidden") is True:
+        out.append("hidden" + (f", then {e['spent_name']}" if isinstance(e.get("spent_name"), str) else ""))
     return "; ".join(out)
 
 
@@ -2149,6 +2159,19 @@ class EditorApp(App):
             else:
                 e.pop("blocks", None)
             self.painter().show(doc.data)
+        elif w is row.hidden:
+            if w.value == bool(e.get("hidden")):
+                return
+            if w.value and (e.get("blocks") or (isinstance(e.get("cost"), int) and e["cost"] > 1)
+                            or e.get("opaque")):
+                w.value = False
+                return self.notify(f"legend {row.glyph!r}: {HIDDEN_RULE}", severity="error")
+            doc.snapshot()
+            if w.value:
+                e["hidden"] = True
+            else:
+                e.pop("hidden", None)
+            self.painter().show(doc.data)
         elif w is row.cost_in:
             text = w.value.strip()
             try:
@@ -2320,7 +2343,10 @@ class EditorApp(App):
                  if "exit" in e["tags"]]
         regions = B.map_regions(grid)
         t.append("Size ", "bold").append(f"{grid['w']}x{grid['h']}\n")
-        t.append("Cells ", "bold").append(f"{stand} to stand on, {len(grid['cells']) - stand} blocking\n")
+        t.append("Cells ", "bold").append(f"{stand} to stand on, {len(grid['cells']) - stand} blocking")
+        if hidden := len(grid.get("hidden_cells", ())):
+            t.append(f", {hidden} hidden (traps the fight sees as floor)")
+        t.append("\n")
         t.append("Exits ", "bold").append((f"{len(exits)}: " + ", ".join(exits[:8]) +
                                            (" ..." if len(exits) > 8 else "")) if exits else "none")
         t.append("\n")

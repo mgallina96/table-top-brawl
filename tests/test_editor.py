@@ -15,6 +15,7 @@ from textual.widgets import Checkbox, Input, Select, Static
 
 import balance as B
 import editor as E
+import mapview as MV
 import rating as RT
 import resolve as R
 from tui import click, press, settled, start, until
@@ -1307,5 +1308,40 @@ def test_an_unsaved_map_tag_silences_the_action_lint(data):
         await settled(pilot)
         assert doc.source.dirty
         assert not any("feature tagged" in w for w in app.problems(*find(app, "jab"))[1])
+
+    drive(make_app(data), test)
+
+
+def test_the_hidden_checkbox(data):
+    async def test(app, pilot):
+        doc = await open_map(app, pilot)
+        seen = notes(app)
+        wall = legend_row(app, "#")
+        wall.hidden.value = True  # a hidden wall would give itself away: refused
+        await until(pilot, lambda: any("a hidden entry must look like floor" in m for m in seen))
+        await until(pilot, lambda: not wall.hidden.value)
+        assert "hidden" not in doc.data["legend"]["#"] and not doc.source.dirty
+        door = legend_row(app, "D")
+        door.hidden.value = True  # floor-like: fine (the lint then asks for an effect)
+        await until(pilot, lambda: doc.data["legend"]["D"].get("hidden") is True)
+        await until(pilot, lambda: "a hidden entry needs an effect" in str(app.main.query_one("#problems",
+                                                                                                Static).render()))
+        door.hidden.value = False
+        await until(pilot, lambda: "hidden" not in doc.data["legend"]["D"])
+
+    drive(make_app(data), test)
+
+
+def test_the_author_sees_hidden_cells(data):
+    async def test(app, pilot):
+        await open_map(app, pilot, "The Bar")
+        p = app.painter()
+        await until(pilot, lambda: p.grid is not None)
+        text = MV.map_text(p.grid, [], rows=mapdoc(app, "The Bar").data["rows"])  # what the painter draws
+        assert text.plain.split("\n")[1][40:42] == "pp"  # the plate at 20,1, with its glyph
+        at = len(text.plain.split("\n")[0]) + 1 + 40
+        assert [str(s.style) for s in text.spans if s.start <= at < s.end] == [MV.HIDDEN_STYLE]  # dimmed
+        assert "pp" in str(p.render())
+        assert "1 hidden" in str(app.main.query_one("#stats", Static).render())
 
     drive(make_app(data), test)
