@@ -228,9 +228,10 @@ class TestTiles:
     def test_the_checker(self):
         grid = R.default_grid()
         text = M.map_text(grid, [], tileset="dark")
-        checker = M.load_tileset("dark")["tiles"]["floor"]["checker"]
-        assert cell_of(text, grid, 3, 4)[1].endswith(f"on {checker}")  # x + y odd
-        assert "on " not in cell_of(text, grid, 3, 3)[1]  # even: the terminal's own background
+        floor = M.load_tileset("dark")["tiles"]["floor"]
+        assert cell_of(text, grid, 3, 4)[1].endswith(f"on {floor['checker']}")  # x + y odd
+        assert cell_of(text, grid, 3, 3)[1].endswith(f"on {floor['bg']}")  # even: the tile's own background
+        assert floor["checker"] != floor["bg"]
 
     def test_selection_wins_over_the_tile(self):
         grid = R.default_grid()
@@ -419,8 +420,8 @@ class TestOverviewTiles:
         assert lines[10][20] == "◆"  # 40 // 2, 40 // 4
         i = 5 * 26 + 10  # the character holding 21,21: 21 // 2, 21 // 4
         assert [str(sp.style) for sp in text.spans if sp.start <= i < sp.end][0].startswith(M.OV_ACTOR)
-        wall = M.load_tileset("dark")["tiles"]["stone_wall"]["bg"]
-        assert str(text.spans[0].style).startswith(wall)  # a blocking tile: its background colour
+        wall = M.load_tileset("dark")["tiles"]["stone_wall"]["fg"]
+        assert str(text.spans[0].style).startswith(wall)  # a blocking tile's dots: its ink (half blocks: its bg)
 
     def test_half_blocks_where_they_fit(self):
         grid = R.default_grid()

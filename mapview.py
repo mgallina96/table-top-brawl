@@ -596,8 +596,8 @@ def overview_text(grid: dict, chars, *, sides=None, colors=None, actor=None, win
     """The whole map in half blocks: each character is two map rows (`▀`, its color the upper cell's, its background
     the lower one's), one cell per column; when that doesn't fit `cols` x `rows` characters, one character stands
     for a block of s x 2s cells (overview_scale()), colored by what matters most in it: the actor (white), a fighter
-    (their side's color, dimmed when down), a feature (its tile's colour: a blocking one its background, else its
-    foreground), the floor. When half blocks would need more than one cell per half block and the tileset allows
+    (their side's color, dimmed when down), a feature (its tile's colour: a blocking one its background, in braille
+    its foreground, a standable one its foreground), the floor. When half blocks would need more than one cell per half block and the tileset allows
     it (`braille`), the map is drawn in braille instead (`mode="braille"`, or "half" to force half blocks): 2 x 4
     dots per character, a dot on for a feature or a fighter, the character colored by the most important thing in
     it. The window's border cells are drawn lighter, the character holding `cursor` as a yellow ◆. `glyph_rows`: the
@@ -623,8 +623,8 @@ def overview_text(grid: dict, chars, *, sides=None, colors=None, actor=None, win
             continue
         tile = tile_of(grid, cell, ts, g, shown=shown)[1]
         fg, bg = _colour(tile.get("fg")), _colour(tile.get("bg"))
-        if feat["blocks"]:
-            paint[cell] = (1, ov["block"] or bg or fg or OV_BLOCK)
+        if feat["blocks"]:  # half blocks paint the area (the tile's background); braille dots are strokes (its ink)
+            paint[cell] = (1, ov["block"] or (fg or bg if mode == "braille" else bg or fg) or OV_BLOCK)
         else:
             paint[cell] = (1, ov["feature"] or fg or bg or OV_FEATURE)
     palette = palette_of(ts)

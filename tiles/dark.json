@@ -2,7 +2,7 @@
   "_doc": "For dark terminals. A tile without a glyph draws the map's glyph doubled.",
   "name": "dark",
   "tiles": {
-    "floor": {"glyph": "· ", "fg": "#3f4850", "variants": ["· ", "  ", "  ", " ."], "checker": "#1b1f23"},
+    "floor": {"glyph": "· ", "fg": "#46505a", "bg": "#15181b", "variants": ["· ", "  ", "  ", " ."], "checker": "#1a1e22"},
     "stone_wall": {"glyph": "██", "fg": "#9aa0a8", "bg": "#2c3036", "join": "wall"},
     "window": {"glyph": "░░", "fg": "#7ec8e3", "bg": "#2c3036"},
     "fireplace": {"glyph": "▓▓", "fg": "#ff8a4c", "bg": "#3d1d10"},
@@ -12,7 +12,7 @@
     "broken_glass": {"glyph": "∴ ", "fg": "#9fd8ee"},
     "crowd": {"glyph": "░░", "fg": "#9c86b8"},
     "door": {"glyph": "▯ ", "fg": "#f0b64a", "bg": "#3d2c12"},
-    "doorway": {"glyph": "  ", "bg": "#2a2418"},
+    "doorway": {"glyph": "░░", "fg": "#4a3e28", "bg": "#211d16"},
     "pillar": {"glyph": "■ ", "fg": "#b0b6be", "bg": "#2c3036"},
     "crate": {"glyph": "▣ ", "fg": "#c48a42", "bg": "#2e2414"},
     "pressure_plate": {"glyph": "× ", "fg": "#ff6e5a"},
