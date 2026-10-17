@@ -21,12 +21,12 @@
 
 ## 2. After the checkpoint
 
-- [ ] 2.1 The chosen settings become the `DUEL` / `FIGHT` defaults; refreeze `tests/frozen_ai.json`
-- [ ] 2.2 If ratings switch: `rating.duel()` picks with `suggest()` at the rating settings (no repeat penalty);
-  otherwise record why they stay on `choose()`
-- [ ] 2.3 Rerun the roster (house-rule command) and record old and new levels; look at the biggest movers'
-  breakdowns
-- [ ] 2.4 Delta spec for `strength-rating` if ratings switched; update the depth value in the `fight-ai` delta
-- [ ] 2.5 `uv run pytest -n auto` green; `tests/bench_grid.py --check` within targets
-- [ ] 2.6 CLAUDE.md: AI (rollouts, `play_turn()`, depth, the evaluation switches), Strength rating if changed, the
+- [x] 2.1 The chosen settings become the `DUEL` / `FIGHT` defaults; refreeze `tests/frozen_ai.json`
+- [x] 2.2 If ratings switch: `rating.duel()` picks with `suggest()` at the rating settings (no repeat penalty);
+  otherwise record why they stay on `choose()` (ratings stay on `choose()`: design, Decided 2)
+- [x] 2.3 Rerun the roster (house-rule command) and record old and new levels; look at the biggest movers'
+  breakdowns (skipped: the rating AI is unchanged, so are the levels)
+- [x] 2.4 Delta spec for `strength-rating` if ratings switched; update the depth value in the `fight-ai` delta (no `strength-rating` delta)
+- [x] 2.5 `uv run pytest -n auto` green; `tests/bench_grid.py --check` within targets (camps10 48 misses, as on main: design, timings)
+- [x] 2.6 CLAUDE.md: AI (rollouts, `play_turn()`, depth, the evaluation switches), Strength rating if changed, the
   tests paragraph (`bench_search.py`)

@@ -212,8 +212,8 @@ stay lowest (3.8, 3.9).
   depths, the position weight at 0.5 changes nothing, and dropping LATER at depth 2 changes nothing. The one outlier
   is depth 1 without the position term (52.5%), which suggests that at depth 1 the position term stands in for the
   actor's own next turn; at depth 2 (where that turn is played) it can go (58.0%). All intervals overlap.
-- **Crowds:** mirror fights 3 a side lean the same way but 100 fights can't tell (53.5% and 56.0%, intervals
-  ±10%).
+- **Crowds:** mirror fights 3 a side lean the same way but are **inconclusive**: 100 fights can't tell (53.5%
+  and 56.0%, intervals ±10%).
 
 ### The proposal
 
@@ -229,3 +229,40 @@ stay lowest (3.8, 3.9).
   in 508 s at `-j 8` and the slowest sheet in 65 s, against targets of 180 s and 30 s. No candidate meets the rating
   targets.
 - **Next step for strength:** a tree over the reply, not deeper rollouts (the plateau above).
+
+## Decided at the checkpoint (the author, 2026-10-17)
+
+1. **The fight screen (`DUEL` and `FIGHT`) plays depth 1, 10 runs, top 3, with today's evaluation** (`trouble()`,
+   LATER kept, position weight 1: the switches stay available, off by default). `ai.SEARCH_DEPTH`, `SEARCH_RUNS`,
+   `SEARCH_TOP` hold the values; `SIM_TOP` / `SIM_RUNS` stay `lookahead()`'s and `Budget(top=None, runs=None)`'s
+   defaults. The fight screen passes its turn order (`suggest(..., order=)`). `frozen_ai.json` is refrozen: the deep
+   suggestions change (12 of 24 cases), the shallow ones and the duels don't.
+2. **Ratings stay on `choose()`.** A depth-1 pick costs about 40-130x a `choose()` pick (64 vs 1.5 ms on the arena
+   with 2 fighters, 136-165 ms a pick in the duels), and the roster rating took 508 s at `-j 8` (target 180 s), the
+   slowest sheet 65 s (target 30 s). No rating change, no `strength-rating` delta, and the roster is not rerun
+   (task 2.3): the duels' AI is unchanged, so every level is the same.
+3. **The mirror fights are inconclusive** and no more were played: 100 fights can't separate candidates. (The
+   D2x10x3 fights had already finished when the stop came: 56.0% [46.3, 65.7], as inconclusive as D1x10x3's 53.5%
+   [43.7, 63.3].)
+4. **Deeper rollouts plateau** (depths 1-4 level, 8 lower). Likely causes: few effects that last many turns (a lock,
+   a pin, a compulsion are the exceptions) plus the rollout noise that grows with depth (common dice diverge, a
+   greedy policy plays the later turns). A tree search is the follow-up if multi-turn setups matter.
+
+### After the checkpoint: timings at the chosen settings
+
+`tests/bench_grid.py --check` (50x50, deep picks), against main (same machine, minutes apart):
+
+| Scene | main (D0x100x5) | this change (D1x10x3) | target |
+|---|---|---|---|
+| camps10 12 | 108 ms | 447 ms | - |
+| camps10 24 | 219 ms | 798 ms | - |
+| camps10 48 | 418 ms | 1221 ms | 250 ms (missed on main too) |
+| melee 12 | 403 ms | 743 ms | 1.0 s |
+| melee 24 | 406 ms | 1096 ms | 2.0 s |
+| melee 48 | 328 ms | 1253 ms | 2.5 s |
+| camps35 12-48 | 0-1 ms | 0-1 ms | 0.25 s |
+
+The melee targets hold; camps10 48, already over its target on main, is about 3x further over. Not tuned here:
+the cost is the rollout's `choose()` (most of a depth-1 pick's `value()` calls: 1237 a pick against 354 for
+D0x20x3 on the arena with 2 fighters), so a cheaper
+rollout policy or a tighter `MAX_UNITS` for rollouts would be the lever, measured by the strength gate.

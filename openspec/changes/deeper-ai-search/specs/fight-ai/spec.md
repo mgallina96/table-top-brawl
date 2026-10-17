@@ -6,8 +6,9 @@ The system SHALL, in each playout of a suggestion, resolve the actor's move and 
 turn order (the order the caller passes, else initiative order), every fighter picking with `choose()` through the
 shared turn step `ai.play_turn()`, before evaluating the scene; a playout SHALL stop early once one side has nobody
 able to act or the actor fled. Run i SHALL use one random generator seeded `SIM_SEED + i` for the whole playout.
-`depth` SHALL come from the profile (chosen by measurement, recorded in the change's design); `depth=0` SHALL be the
-one-move playout. In a pruned scene only the neighbourhood's members SHALL take turns in a playout. The original scene
+`depth` SHALL come from the profile: both `DUEL` and `FIGHT` play depth 1 (the reply), 10 runs of the 3 best moves,
+with today's evaluation (chosen by measurement, recorded in the change's design); `depth=0` SHALL be the one-move
+playout. In a pruned scene only the neighbourhood's members SHALL take turns in a playout. The original scene
 and ground pool SHALL be unchanged.
 
 #### Scenario: The reply is seen
