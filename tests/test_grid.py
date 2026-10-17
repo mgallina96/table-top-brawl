@@ -6,12 +6,14 @@ x and y 1..8. Fighters are placed explicitly with R.place() unless a test is abo
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
 
 import pytest
 
+import conftest
 import resolve as R
 from conftest import ScriptedRNG, action, common, saved_status
 
@@ -721,6 +723,12 @@ class TestSchema:
 
 # =========================================================================== paths (map-overlays)
 BAR_MAP = str(Path(R.__file__).resolve().parent / "maps" / "bar.json")
+WAREHOUSE_MAP = str(Path(R.__file__).resolve().parent / "maps" / "warehouse.json")
+
+
+def straightness(start, dest, way) -> int:
+    """The sum of R.deviation() over the cells of a way (what move_path() keeps least, after cost and hazards)."""
+    return sum(R.deviation(start, dest, x) for x in way)
 
 
 class TestPaths:
@@ -738,9 +746,12 @@ class TestPaths:
             plain = R.reachable(a, chars, grid, **kw)
             spent, prev = R.reachable(a, chars, grid, paths=True, **kw)
             assert spent == plain and list(spent) == list(plain)  # the same cells, costs and order
+            hot = R.known_enter_cells(grid)
             for cell, cost in spent.items():
-                way = R.path_to(prev, cell)
-                assert way == R.move_path(a, cell, chars, grid, **kw)
+                way = R.move_path(a, cell, chars, grid, **kw)
+                found = R.path_to(prev, cell)  # the search's own way: as cheap, as few hazards, never straighter
+                assert sum(x in hot for x in way) == sum(x in hot for x in found)
+                assert straightness(R.position(a), cell, way) <= straightness(R.position(a), cell, found)
                 assert (way[-1] if way else R.position(a)) == cell
                 steps = [R.position(a)] + way
                 assert all(R.cell_dist(p, q) == 1 for p, q in zip(steps, steps[1:]))  # one step at a time
@@ -749,6 +760,17 @@ class TestPaths:
         for aid in ("close_in", "back_off"):
             act = common(aid)
             assert R.move_cells(act, a, chars, grid, paths=True)[0] == R.move_cells(act, a, chars, grid)
+
+    def test_off_the_reachable_cells_there_is_no_path(self, make_char):
+        grid = R.default_grid()
+        a, b = make_char("A"), make_char("B", side="x")
+        R.place(a, (2, 4), [], grid)
+        R.place(b, (6, 4), [a], grid)
+        assert R.move_path(a, (2, 4), [a, b], grid) == []
+        assert R.move_path(a, (6, 4), [a, b], grid) is None  # taken
+        assert R.move_path(a, (0, 0), [a, b], grid) is None  # a wall
+        assert R.move_path(a, (8, 8), [a, b], grid) is None  # too far
+        assert R.move_path(make_char("Z"), (3, 3), [a, b], grid) is None  # not placed
 
     def test_path_to(self):
         prev = {(0, 0): None, (1, 0): (0, 0), (2, 1): (1, 0)}
@@ -764,3 +786,191 @@ class TestPaths:
             clear = lambda p, q: not any(x in bar["opaque"] for x in R.line_cells(p, q))  # noqa: E731
             assert R.sees(a, b, bar) <= (clear(a, b) or clear(b, a))  # seeing needs one line with nothing opaque
         assert not R.sees((14, 2), (19, 2), bar) and R.sees((14, 2), (14, 6), bar)
+
+
+# =========================================================================== straight paths (straight-paths)
+MAPS_DIR = Path(R.__file__).resolve().parent / "maps"
+REACH_SCENES = [("arena.json", [(2, 4), (6, 4), (4, 6)]), ("bar.json", [(2, 9), (12, 7), (19, 12)]),
+                ("warehouse.json", [(25, 25), (30, 30), (22, 26)])]
+REACH_DIGEST = "42f5d6780dd6bb2c5244213e9be9b533ea43cd411e8d1fa942280771fb013887"  # main before straight-paths
+
+
+def scene_on(make_char, grid, cells, speed=7):
+    a, b, c = make_char("A", speed=speed), make_char("B", side="x"), make_char("C")
+    done = []
+    for ch, cell in zip((a, b, c), cells):
+        R.place(ch, cell, done, grid)
+        done.append(ch)
+    return done
+
+
+def all_keys(a, grid, budget) -> dict:
+    """Brute force on a scene with nobody else: every way of at most `budget` steps from A's cell under the
+    movement rules (blocking, crossable, corners, costs), and for each end cell the least (cost, known enter cells,
+    deviation) over them."""
+    cells, solid, hot = grid["cells"], grid["solid"], R.known_enter_cells(grid)
+    start = R.position(a)
+    out: dict = {}
+
+    def go(cur, k, h, way):
+        for dx, dy in R.DIRECTIONS.values():
+            x, y = cur
+            n = (x + dx, y + dy)
+            e = cells.get(n)
+            if e is None or (e["blocks"] and not e["cross"]) or n == start or n in way:
+                continue
+            if dx and dy and ((x + dx, y) in solid or (x + dx, y) not in cells) \
+                    and ((x, y + dy) in solid or (x, y + dy) not in cells):
+                continue
+            nk = k + e["cost"]
+            if nk > budget:
+                continue
+            nway = way + (n,)
+            nh = h + (n in hot)
+            if not e["blocks"]:
+                key = (nk, nh, sum(R.deviation(start, n, c) for c in nway))
+                if n not in out or key < out[n]:
+                    out[n] = key
+            go(n, nk, nh, nway)
+
+    go(start, 0, 0, ())
+    return out
+
+
+class TestStraightPaths:
+    def test_along_the_row_on_the_bar(self, make_char):
+        bar = R.load_map(BAR_MAP)
+        a = make_char("A")
+        R.place(a, (4, 8), [], bar)
+        assert R.move_path(a, (10, 8), [a], bar, budget=8) == [(5, 8), (6, 8), (7, 8), (8, 8), (9, 8), (10, 8)]
+        spent, prev = R.reachable(a, [a], bar, budget=8, paths=True)
+        assert R.path_to(prev, (10, 8)) != R.move_path(a, (10, 8), [a], bar, budget=8)  # the search's own zigzags
+
+    def test_a_diagonal(self, make_char):
+        a = make_char("A", speed=6)
+        R.place(a, (2, 2), [])
+        assert R.move_path(a, (5, 5), [a]) == [(3, 3), (4, 4), (5, 5)]
+        assert R.move_path(a, (5, 2), [a]) == [(3, 2), (4, 2), (5, 2)]
+        assert R.move_path(a, (2, 7), [a]) == [(2, 3), (2, 4), (2, 5), (2, 6), (2, 7)]
+
+    def test_an_l_shaped_move_hugs_the_line(self, make_char):
+        a = make_char("A", speed=6)
+        R.place(a, (1, 1), [])
+        way = R.move_path(a, (7, 3), [a])
+        assert len(way) == 6 and way[-1] == (7, 3)
+        # every cell within a cell of the straight line: the two diagonal steps spread out, not bunched at one end
+        assert all(abs(6 * (y - 1) - 2 * (x - 1)) <= 6 for x, y in way)
+        assert way == [(2, 1), (3, 2), (4, 2), (5, 2), (6, 3), (7, 3)]
+
+    def test_round_an_obstacle(self, make_char, tmp_path):
+        path = tmp_path / "pillar.json"
+        rows = ["#########", "#.......#", "#.......#", "#...#...#", "#.......#", "#.......#", "#########"]
+        path.write_text(json.dumps({"name": "Pillar", "rows": rows,
+                                    "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}}))
+        grid = R.load_map(str(path))
+        a = make_char("A", speed=8)
+        R.place(a, (1, 3), [], grid)
+        way = R.move_path(a, (7, 3), [a], grid)
+        assert len(way) == 6 and (4, 3) not in way and way[-1] == (7, 3)
+        assert way == [(2, 3), (3, 3), (4, 2), (5, 3), (6, 3), (7, 3)]  # round the pillar by one cell, back on the line
+        keys = all_keys(a, grid, 5)
+        for cell, key in keys.items():  # exact: the least key over every way there
+            w = R.move_path(a, cell, [a], grid, budget=5)
+            assert (sum(grid["cells"][x]["cost"] for x in w), 0, straightness((1, 3), cell, w)) == key
+
+    @pytest.mark.parametrize("start", [(3, 9), (7, 7), (13, 11)])
+    def test_exact_on_the_bar(self, make_char, start):
+        """Against brute force over every way of up to 4 steps: cost, then glass and chairs, then the line."""
+        bar = R.load_map(BAR_MAP)
+        a = make_char("A")
+        R.place(a, start, [], bar)
+        hot = R.known_enter_cells(bar)
+        keys = all_keys(a, bar, 4)
+        assert keys
+        for cell, key in keys.items():
+            w = R.move_path(a, cell, [a], bar, budget=4)
+            assert (sum(bar["cells"][x]["cost"] for x in w), sum(x in hot for x in w),
+                    straightness(start, cell, w)) == key
+
+    def test_deterministic(self, make_char):
+        bar = R.load_map(BAR_MAP)
+        chars = scene_on(make_char, bar, [(2, 9), (12, 7), (19, 12)])
+        a = chars[0]
+        spent = R.reachable(a, chars, bar)
+        first = {cell: R.move_path(a, cell, chars, bar) for cell in spent}
+        again = R.fork(chars)
+        assert {cell: R.move_path(again[0], cell, again, bar) for cell in spent} == first
+
+    def test_reachable_is_unchanged(self, make_char):
+        """reachable()'s cells, costs and their order on the arena, the bar and the warehouse, as before."""
+        h = hashlib.sha256()
+        for name, cells in REACH_SCENES:
+            grid = R.load_map(str(MAPS_DIR / name))
+            for speed in (3, 7):
+                a, b, c = (conftest.sheet("A", speed=speed), conftest.sheet("B", side="x"), conftest.sheet("C"))
+                done = []
+                for ch, cell in zip((a, b, c), cells):
+                    R.place(ch, cell, done, grid)
+                    done.append(ch)
+                for kw in ({}, {"budget": 12}, {"zoc": False}, {"ignore": ["B"]}):
+                    spent = R.reachable(a, done, grid, **kw)
+                    assert spent == R._search(a, done, grid, None, kw.get("budget"), kw.get("zoc", True),
+                                              kw.get("ignore", ()))[0]
+                    h.update(repr((name, speed, sorted(kw.items()), list(spent.items()))).encode())
+                    for cell, cost in spent.items():  # every way there costs what reachable() says
+                        way = R.move_path(a, cell, done, grid, **kw)
+                        assert sum(grid["cells"][x]["cost"] for x in way) == cost
+        assert h.hexdigest() == REACH_DIGEST
+
+    def test_a_dash_records_the_straight_way(self, make_char):
+        bar = R.load_map(BAR_MAP)
+        a, b = make_char("A"), make_char("B")
+        R.place(a, (4, 8), [], bar)
+        R.place(b, (11, 8), [a], bar)
+        ev = R.resolve(a, common("close_in"), b, None, ScriptedRNG(), [a, b], to=(10, 8), grid=bar)
+        assert ev["moved"]["path"] == [[x, 8] for x in range(5, 11)]
+        assert "terrain" not in ev  # along the row: no chairs, no glass
+
+    def test_a_drag_takes_the_straightest_way(self, make_char):
+        a, b = make_char("A"), make_char("B")
+        R.place(a, (4, 4), [])
+        R.place(b, (3, 4), [a])
+        R.relate(a, b, "clinch")
+        prev = R.drag_paths(a, b, [a, b], R.default_grid(), 2)
+        assert R.path_to(prev, (6, 4)) == [(5, 4), (6, 4)] and prev[(6, 4)] == (5, 4)
+        assert R.path_to(prev, (6, 6)) == [(5, 5), (6, 6)]
+        for cell in prev:  # every way: the straightest of the shortest, its last step what the dict says
+            way = R.path_to(prev, cell)
+            assert way[-1] == cell and prev[cell] == (way[-2] if len(way) > 1 else (4, 4))
+            assert len(way) == R.drag_steps(prev, cell)
+
+    def test_a_long_drag_is_straight_to_the_end(self, make_char):
+        """Each destination keeps its own way (against brute force over every way of fewest steps), even where it
+        differs from the way to the cells on it."""
+        a, b = make_char("A"), make_char("B")
+        R.place(a, (1, 1), [])
+        R.place(b, (1, 2), [a])
+        R.relate(a, b, "clinch")
+        grid = R.default_grid()
+        prev = R.drag_paths(a, b, [a, b], grid, 4)
+        start = (1, 1)
+
+        def ways(cur, k):
+            if k == 0:
+                yield ()
+                return
+            for dx, dy in R.DIRECTIONS.values():
+                n = (cur[0] + dx, cur[1] + dy)
+                if not R.blocking(grid, n):
+                    for rest in ways(n, k - 1):
+                        yield (n, *rest)
+
+        for cell in prev:
+            way = R.path_to(prev, cell)
+            k = R.cell_dist(start, cell)
+            assert len(way) == k and way[-1] == cell  # fewest steps
+            assert all(R.cell_dist(p, q) == 1 for p, q in zip([start, *way], way))
+            best = min(straightness(start, cell, w) for w in ways(start, k) if w[-1] == cell)
+            assert straightness(start, cell, way) == best
+        assert R.path_to(prev, (5, 1)) == [(2, 1), (3, 1), (4, 1), (5, 1)]
+        assert R.path_to(prev, (5, 5)) == [(2, 2), (3, 3), (4, 4), (5, 5)]

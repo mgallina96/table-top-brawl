@@ -446,6 +446,24 @@ class TestTraps:
         R.TRAPS["revealed"].add((2, 1))
         assert R.move_path(a, (3, 1), [a], g) == [(2, 2), (3, 1)]  # seen now: walked round like the glass
 
+    def test_hazards_come_before_the_straight_line(self, make_char, tmp_path):
+        """straight-paths: the straight way crosses the glass, an equally cheap one doesn't: the glass is avoided;
+        an unseen plate on the line changes nothing (the way is the plain room's), a seen one is walked round."""
+        rows = ["#######", "#..x..#", "#.....#", "#######"]
+        plain = room(tmp_path, [r.replace("x", ".") for r in rows])
+        glass = room(tmp_path, [r.replace("x", "g") for r in rows], g=dict(GLASS))
+        plate = room(tmp_path, [r.replace("x", "p") for r in rows], p=PLATE)
+        a = make_char("A", speed=4)
+        put(plain, (a, (1, 1)))
+        straight = [(2, 1), (3, 1), (4, 1), (5, 1)]
+        assert R.move_path(a, (5, 1), [a], plain) == straight
+        way = R.move_path(a, (5, 1), [a], glass)
+        assert (3, 1) not in way and len(way) == 4 and way == [(2, 1), (3, 2), (4, 1), (5, 1)]
+        assert R.move_path(a, (5, 1), [a], plate) == straight  # unseen: nothing to walk round
+        R.TRAPS["revealed"].add((3, 1))
+        assert R.move_path(a, (5, 1), [a], plate) == way
+        assert R.reachable(a, [a], plate) == R.reachable(a, [a], plain)  # the same cells and costs throughout
+
     def test_the_ai_view_never_fires_an_unseen_trap(self, make_char, tmp_path):
         g = room(tmp_path, ["#######", "#.p.p.#", "#######"], p=PLATE)
         a = make_char("A", speed=5)
