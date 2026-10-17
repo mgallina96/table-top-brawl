@@ -6,14 +6,17 @@ from __future__ import annotations
 
 import json
 import math
+import zlib
 from pathlib import Path
 
+from rich.style import Style
 from rich.text import Text
 from textual.binding import Binding
 from textual.widgets import Static
 
 import ai as AI
 import resolve as R
+from tilesets import TILES_PATH, TILESETS, load_tileset, tile_name  # noqa: F401  (mapview.load_tileset ...)
 
 
 def standing(c: dict) -> bool:
@@ -24,7 +27,10 @@ def standing(c: dict) -> bool:
 
 # ---------------------------------------------------------------------------- the map pane
 
-SIDE_COLORS = ("#4fc3f7", "#ef5350", "#81c784", "#ffb74d", "#ba68c8", "#4db6ac", "#f06292", "#dce775")
+# Okabe-Ito based (told apart with the common colour-vision deficiencies), brightened for a dark terminal: sky blue,
+# vermilion, bluish green, orange, reddish purple, yellow, blue, then the old extras. A tileset may override it.
+SIDE_COLORS = ("#56b4e9", "#e8743b", "#1fbf8f", "#e69f00", "#cc79a7", "#f0e442", "#4a90d9", "#4db6ac", "#f06292",
+               "#dce775")
 NO_SIDE_COLOR = "#9e9e9e"  # fighters on their own
 SHADE_BG = "on #1d3a4f"  # a cell the cursor can go to (reachable, free, a way out)
 CURSOR_BG = "on #3d84b8"
@@ -74,19 +80,107 @@ def shown_rows(grid: dict) -> list:
 HIDDEN_STYLE = "dim italic #d7b46a"  # a hidden cell in the map editor (the author sees it; the fight doesn't)
 
 
-def side_color(c: dict, sides: dict | None, colors: dict) -> str:
-    """The color of c's side (colors: side -> color, given out in order of appearance), grey on their own."""
+def side_color(c: dict, sides: dict | None, colors: dict, palette=None) -> str:
+    """The color of c's side (colors: side -> color, given out in order of appearance from `palette`, default
+    SIDE_COLORS; a tileset's `sides` through palette_of()), grey on their own."""
     s = AI.side_of(c, sides)
     if s is None:
         return NO_SIDE_COLOR
     if s not in colors:
-        colors[s] = SIDE_COLORS[len(colors) % len(SIDE_COLORS)]
+        palette = palette or SIDE_COLORS
+        colors[s] = palette[len(colors) % len(palette)]
     return colors[s]
 
 
-OBJECT_GLYPH = "∘ "  # an object lying on a cell (no fighter there)
+OBJECT_GLYPH = "∘ "  # an object lying on a cell (no fighter there): the ascii tileset's object rule
 OBJECT_COLOR = "#c9a14a"
 DEAD_STYLE = "dim strike #9e9e9e"  # a body where it fell (grey whatever the side) and its legend sample
+
+
+# ---------------------------------------------------------------------------- tiles
+
+def palette_of(tileset) -> tuple:
+    """The side colours a tileset gives out (its `sides`, else SIDE_COLORS)."""
+    return tuple(load_tileset(tileset).get("sides") or SIDE_COLORS)
+
+
+def tile_of(grid: dict, cell, tileset=None, glyph: str | None = None, shown: bool = True) -> tuple[str, dict]:
+    """(name, tile) for a cell: what it looks like (R.shown_entry(): an unrevealed hidden cell is the floor, so it
+    draws exactly as one) through tile_name(). `glyph` is the cell's glyph as drawn (default: shown_rows()); `.` is
+    the floor. `shown=False` (the map editor) takes the cell's own entry."""
+    ts = load_tileset(tileset)
+    cell = tuple(cell)
+    e = R.shown_entry(grid, cell) if shown else grid["cells"][cell]
+    if glyph is None:
+        glyph = (shown_rows(grid) if shown else map_layout(grid)[0])[cell[1]][cell[0]]
+    floor = glyph == "." or (shown and R.unrevealed(grid, cell))
+    name = tile_name(ts, e, floor)
+    return name, ts["tiles"][name]
+
+
+def _colour(v):
+    return None if v in (None, "default") else v
+
+
+# a joined tile's characters by line style: the 4-neighbour mask (N, E, S, W) -> its first character (the
+# second continues east, join_glyph()); the order of the strings: none, E W, N S, E S, S W, N E, N W, N E S, N S W,
+# E S W, N E W, all, N alone, S alone, E alone, W alone
+JOIN_MASKS = ((0, 0, 0, 0), (0, 1, 0, 1), (1, 0, 1, 0), (0, 1, 1, 0), (0, 0, 1, 1), (1, 1, 0, 0), (1, 0, 0, 1),
+              (1, 1, 1, 0), (1, 0, 1, 1), (0, 1, 1, 1), (1, 1, 0, 1), (1, 1, 1, 1), (1, 0, 0, 0), (0, 0, 1, 0),
+              (0, 1, 0, 0), (0, 0, 0, 1))
+LINES = {"double": "■═║╔╗╚╝╠╣╦╩╬║║══", "single": "▪─│┌┐└┘├┤┬┴┼││──", "heavy": "■━┃┏┓┗┛┣┫┳┻╋┃┃━━"}
+JOIN_CHARS = {style: dict(zip(JOIN_MASKS, chars)) for style, chars in LINES.items()}
+
+
+def join_glyph(mask: tuple, lines: str = "double") -> str:
+    """The 2 characters of a joined tile with neighbours `mask` (N, E, S, W joined) in a line style (`double`
+    walls, `single`, `heavy`): the horizontal line second when E joins, else a space."""
+    chars = JOIN_CHARS[lines]
+    return chars[mask] + (chars[(0, 1, 0, 1)] if mask[1] else " ")
+
+
+def variant_of(tile: dict, grid: dict, cell) -> str | None:
+    """A tile's variant for the cell: stable across draws and runs (a hash of the map's name and the cell, not
+    Python's hash(), which changes per run)."""
+    v = tile.get("variants")
+    if not v:
+        return None
+    h = zlib.crc32(f"{grid['name']}:{cell[0]},{cell[1]}".encode())
+    h = ((h ^ (h >> 16)) * 0x45D9F3B) & 0xFFFFFFFF  # crc32 is linear: mixed, so neighbours don't make stripes
+    return v[(h ^ (h >> 16)) % len(v)]
+
+
+def tile_look(grid: dict, cell, tile: dict, glyph: str, tile_at) -> tuple[str, str | None, str | None]:
+    """(text, fg, bg) of a tile on a cell, texture included: the joined lines (`tile_at(cell)`: the neighbour's
+    tile, None off the map), else a variant, else the tile's glyph, else the map's glyph doubled; the checker
+    background on odd cells."""
+    if g := tile.get("join"):
+        x, y = cell
+        mask = tuple(int((t := tile_at(n)) is not None and t.get("join") == g)
+                     for n in ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)))
+        text = join_glyph(mask, tile.get("lines") or "double")
+    else:
+        text = variant_of(tile, grid, cell) or tile.get("glyph") or glyph * 2
+    bg = _colour(tile.get("bg"))
+    if tile.get("checker") and (cell[0] + cell[1]) % 2:
+        bg = _colour(tile["checker"])
+    return text, _colour(tile.get("fg")), bg
+
+
+def object_rule(tileset, obj: dict) -> dict:
+    """The first of the tileset's object rules whose tags the object all has."""
+    tags = set(obj.get("tags") or ())
+    return next(r for r in load_tileset(tileset)["objects"] if set(r.get("tags") or ()) <= tags)
+
+
+def tile_sample(tile: dict, glyph: str) -> Text:
+    """A tile as the legend shows it: a joined one as a straight line, else its glyph (or the map's doubled)."""
+    if tile.get("join"):
+        text = join_glyph((0, 1, 0, 1), tile.get("lines") or "double")
+    else:
+        text = tile.get("glyph") or glyph * 2
+    fg, bg = _colour(tile.get("fg")), _colour(tile.get("bg"))
+    return Text(text, style=" ".join(x for x in (fg, f"on {bg}" if bg else None) if x))
 
 
 def bodies(grid: dict, chars) -> dict:
@@ -106,25 +200,39 @@ def bodies(grid: dict, chars) -> dict:
 
 def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(), shade=(), cursor=None,
              dest=None, away=None, ghost=None, objects=(), window=None, zone=(), rows=None,
-             anchor=None) -> Text:
-    """The map, 2 characters per cell: floor `· `, other features their glyph doubled (`##`), fighters their
-    label (label_of()) in their side's color, the actor reversed, AI-played ones underlined, down and unconscious
-    ones dimmed. Backgrounds: `shade` cells, the `cursor`, `dest` and `away`; an empty destination shows `[]`, an
-    empty away cell `<>`, and `ghost` (the label of whoever is being placed) is drawn at the cursor. `objects`
-    (the ground pool) are drawn as `∘` on their cells, under fighters; the dead on their `died_at` cell
-    (bodies()) in DEAD_STYLE, under fighters and the ghost/`[]`/`<>` markers, over objects. `window` (a Viewport): only its cells are
-    drawn (None: the whole map); `zone` cells (a deploy zone being placed) get a lighter background. `rows` (the
-    glyph rows of a map being edited) are drawn instead of the file's (map_layout()); `anchor` (where the map
-    editor's shape starts) gets DEST_BG without hiding what is on the cell. The fight's map (no `rows`) shows
-    unrevealed hidden cells as floor (shown_rows()); the editor's (`rows`) draws them dimmed (HIDDEN_STYLE)."""
+             anchor=None, tileset=None, overlay=None) -> Text:
+    """The map, 2 characters per cell, each composed by draw_cell(): the cell's tile (tile_of(); `tileset`, None =
+    ascii: floor `· `, features their glyph doubled), its texture, `overlay` (a function cell -> style or None: a
+    background tint, `dim`), the selection backgrounds (`shade` cells, the `cursor`, `dest`, `away`, `zone` cells
+    of a deploy zone being placed, `anchor` where the map editor's shape starts), then the content: fighters their
+    label (label_of()) in their side's color (the tileset's palette), the actor reversed, AI-played ones
+    underlined, down and unconscious ones dimmed; an empty destination `[]`, an empty away cell `<>`, `ghost` (the
+    label of whoever is being placed) at the cursor; the dead on their `died_at` cell (bodies()) in DEAD_STYLE,
+    under fighters and markers, over `objects` (the ground pool, drawn by the tileset's object rules). `window` (a
+    Viewport): only its cells are drawn (None: the whole map). `rows` (the glyph rows of a map being edited) are
+    drawn instead of the file's (map_layout()). The fight's map (no `rows`) shows unrevealed hidden cells as floor
+    (shown_rows(), R.shown_entry()); the editor's (`rows`) draws them dimmed (HIDDEN_STYLE)."""
+    ts = load_tileset(tileset)
+    palette = palette_of(ts)
     colors = {} if colors is None else colors
     author = rows is not None
     if rows is None:
         rows = shown_rows(grid)
     names = [c["name"] for c in chars]
     at = {R.position(c): c for c in chars if R.on_grid(c)}
-    lying = {tuple(o["at"]) for o in objects if o.get("at")}
+    lying: dict = {}
+    for o in objects:
+        if o.get("at"):
+            lying.setdefault(tuple(o["at"]), o)
     dead_at = bodies(grid, chars)
+    tiles: dict = {}
+
+    def tile_at(cell):
+        if cell not in tiles:
+            tiles[cell] = (tile_of(grid, cell, ts, rows[cell[1]][cell[0]], shown=not author)[1]
+                           if cell in grid["cells"] else None)
+        return tiles[cell]
+
     out = Text(no_wrap=True, end="")
     xs, ys = (range(grid["w"]), range(grid["h"])) if window is None else window.spans()
     for y in ys:
@@ -132,38 +240,54 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
             out.append("\n")
         for x in xs:
             cell = (x, y)
-            bg = (CURSOR_BG if cell == cursor else DEST_BG if cell == dest or cell == anchor else AWAY_BG if cell == away
-                  else ZONE_BG if cell in zone else SHADE_BG if cell in shade else "")
+            sel = (CURSOR_BG if cell == cursor else DEST_BG if cell == dest or cell == anchor else AWAY_BG if cell == away
+                   else ZONE_BG if cell in zone else SHADE_BG if cell in shade else "")
             c = at.get(cell)
+            content = None
             if c is not None:
-                col = side_color(c, sides, colors)
+                col = side_color(c, sides, colors, palette)
                 style = f"dim {col}" if not standing(c) else f"bold {col}"
                 if c is actor:
                     style += " reverse"
                 if c["name"] in auto:
                     style += " underline"
-                text = label_of(c["name"], names)
+                content = (label_of(c["name"], names), style)
             elif cell == cursor and ghost:
-                text, style = ghost, "bold italic"
+                content = (ghost, "bold italic")
             elif cell == dest:
-                text, style = "[]", "bold"
+                content = ("[]", "bold")
             elif cell == away:
-                text, style = "<>", "bold"
+                content = ("<>", "bold")
             elif cell in dead_at:
-                text, style = label_of(dead_at[cell]["name"], names), DEAD_STYLE
+                content = (label_of(dead_at[cell]["name"], names), DEAD_STYLE)
             elif cell in lying:
-                text, style = OBJECT_GLYPH, OBJECT_COLOR
-            else:
-                g = rows[y][x]
-                feat = grid["cells"][cell]
-                if g == ".":
-                    text, style = "· ", "#5f6b73"
-                elif author and feat.get("hidden"):
-                    text, style = g * 2, HIDDEN_STYLE
-                else:
-                    text, style = g * 2, "#8a8a8a" if feat["blocks"] else "#d7b46a"
-            out.append(text, style=f"{style} {bg}".strip())
+                r = object_rule(ts, lying[cell])
+                content = (r["glyph"], _colour(r.get("fg")) or "")
+            text, style = draw_cell(grid, cell, rows[y][x], tile_at, sel, content, overlay,
+                                    hidden=author and grid["cells"][cell].get("hidden"))
+            out.append(text, style=style)
     return out
+
+
+def draw_cell(grid: dict, cell, glyph: str, tile_at, sel: str = "", content=None, overlay=None,
+              hidden: bool = False) -> tuple[str, str]:
+    """(text, style) of one cell, composed in order: the tile (tile_at(cell)) and its texture (tile_look()), the
+    overlay (overlay(cell): a style whose background tints the cell and whose `dim` dims it), the selection
+    background `sel` ("on #..."), then `content` ((text, style): an object, a body, a fighter or a marker), whose
+    glyph and foreground win while the background stays the composed one. `hidden`: the editor's look of a hidden
+    cell (HIDDEN_STYLE)."""
+    text, fg, bg = tile_look(grid, cell, tile_at(cell), glyph, tile_at)
+    style = HIDDEN_STYLE if hidden else fg or ""
+    if overlay is not None and (o := overlay(cell)):
+        o = Style.parse(o) if isinstance(o, str) else o
+        if o.bgcolor is not None:
+            bg = o.bgcolor.name
+        if o.dim:
+            style = f"dim {style}".strip()
+    if content is not None:
+        text, style = content
+    back = sel or (f"on {bg}" if bg else "")
+    return text, f"{style} {back}".strip()
 
 
 def terrain_mark(kind: dict) -> str:
@@ -174,14 +298,17 @@ def terrain_mark(kind: dict) -> str:
 
 
 def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), rows=None, names=None,
-                max_lines: int | None = None) -> Text:
-    """Under the map: the features it has (glyph and name, a slow or crossable one with its cost: terrain_mark()),
-    objects on the ground, the sides' colors and, last,
-    `dead` when a body is drawn somewhere on the map (bodies()), wrapped to `width`. `rows` and `names` ({glyph:
-    name}, a map being edited) replace the file's (map_layout()). `max_lines`: at most that many lines, the last
-    one ending with `…` when items were left out (the items keep their order, so the last ones are the ones cut).
-    The fight's legend (no `rows`) has no item for a glyph whose cells are all unrevealed hidden ones (shown_rows()),
-    and names a spent trap by its spent name (R.shown_entry())."""
+                max_lines: int | None = None, tileset=None) -> Text:
+    """Under the map: the features it has (their tile's sample, tile_sample(), and name; a slow or crossable one
+    with its cost: terrain_mark()), the objects on the ground (one item per object rule in use), the sides (a
+    sample label in the side's color, or a square with the ascii tileset's `side_sample`) and, last, `dead` when a
+    body is drawn somewhere on the map (bodies()), wrapped to `width`. `rows` and `names` ({glyph: name}, a map
+    being edited) replace the file's (map_layout()). `max_lines`: at most that many lines, the last one ending with
+    `…` when items were left out (the items keep their order, so the last ones are the ones cut). The fight's
+    legend (no `rows`) has no item for a glyph whose cells are all unrevealed hidden ones (shown_rows()), and names
+    a spent trap by its spent name (R.shown_entry())."""
+    ts = load_tileset(tileset)
+    palette = palette_of(ts)
     fight = rows is None
     if rows is None or names is None:
         file_rows, file_names = map_layout(grid)
@@ -196,18 +323,30 @@ def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), 
             kind = grid["cells"][cell]
             if fight and grid.get("traps"):
                 name = R.shown_entry(grid, cell)["name"]
-            items.append(Text.assemble((g * 2, "#8a8a8a" if kind["blocks"] else "#d7b46a"),
-                                       " " + name + terrain_mark(kind)))
-    if any(o.get("at") for o in objects):
-        items.append(Text.assemble((OBJECT_GLYPH, OBJECT_COLOR), "object"))
+            tile = tile_of(grid, cell, ts, g, shown=fight)[1]
+            items.append(Text.assemble(tile_sample(tile, g), " " + name + terrain_mark(kind)))
+    used = []
+    for o in objects:
+        if o.get("at"):
+            r = object_rule(ts, o)
+            if r not in used:
+                used.append(r)
+    for r in sorted(used, key=lambda r: ts["objects"].index(r)):
+        label = r["tags"][0].replace("_", " ") if r.get("tags") else "object"
+        items.append(Text.assemble((r["glyph"], _colour(r.get("fg")) or ""), label))
     groups: dict = {}
     for c in chars:
         if not R.dead(c):
             s = AI.side_of(c, sides)
-            groups.setdefault(s, side_color(c, sides, colors))
-    for s, col in groups.items():
+            if s not in groups:
+                groups[s] = (side_color(c, sides, colors, palette), c["name"])
+    every = [c["name"] for c in chars]
+    for s, (col, first) in groups.items():
         label = "on their own" if s is None else s.removeprefix("pack:") + (" pack" if s.startswith("pack:") else "")
-        items.append(Text.assemble(("■ ", col), label))
+        if ts.get("side_sample", "label") == "square":
+            items.append(Text.assemble(("■ ", col), label))
+        else:
+            items.append(Text.assemble((label_of(first, every), f"bold {col}"), " " + label))
     if bodies(grid, chars):
         items.append(Text.assemble(("Xx", DEAD_STYLE), " dead"))
     lines: list[list[Text]] = []
@@ -397,11 +536,24 @@ def framed(text: Text, px: int, py: int, rows: int) -> Text:
 # ---------------------------------------------------------------------------- the overview
 
 OV_FLOOR = "#262b30"
-OV_BLOCK = "#7a7a7a"  # walls and other blocking features
+OV_BLOCK = "#7a7a7a"  # walls and other blocking features (a tileset without overview colours: the tile's)
 OV_FEATURE = "#c08a2e"  # exits and other features you can stand on
 OV_ACTOR = "#ffffff"
 OV_CURSOR = "#ffd54f"
 OV_TOP = "▀"
+BRAILLE = 0x2800  # the blank braille character; a dot at (col, row) of its 2 x 4 adds BRAILLE_DOTS[row][col]
+BRAILLE_DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
+
+
+class OvScale(int):
+    """The overview's scale s (an int, as before braille) with its `mode` ("half": a character is s x 2s cells;
+    "braille": 2 x 4 dots, each s x s cells) and `cw` x `ch`, the cells one character stands for."""
+
+    def __new__(cls, s: int, mode: str = "half"):
+        o = int.__new__(cls, s)
+        o.mode = mode
+        o.cw, o.ch = (2 * s, 4 * s) if mode == "braille" else (s, 2 * s)
+        return o
 
 
 def overview_scale(grid: dict, cols: int, rows: int) -> int:
@@ -414,75 +566,142 @@ def overview_scale(grid: dict, cols: int, rows: int) -> int:
     return s
 
 
+def braille_scale(grid: dict, cols: int, rows: int) -> int:
+    """The smallest s with the whole map in `cols` x `rows` braille characters (2 x 4 dots, a dot s x s cells)."""
+    s = 1
+    while (math.ceil(grid["w"] / (2 * s)) > cols or math.ceil(grid["h"] / (4 * s)) > rows) and s < max(grid["w"],
+                                                                                                    grid["h"]):
+        s += 1
+    return s
+
+
 def _mix(col: str, other: str, share: float) -> str:
     a = [int(col[i:i + 2], 16) for i in (1, 3, 5)]
     b = [int(other[i:i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(x + (y - x) * share):02x}" for x, y in zip(a, b))
 
 
+def overview_colours(tileset) -> dict:
+    """The overview's floor colour and the tileset's `overview` overrides (ascii: the old OV_* colours)."""
+    ts = load_tileset(tileset)
+    over = ts.get("overview") or {}
+    floor = ts["tiles"][ts["floor"]]
+    return {"floor": _colour(over.get("floor")) or _colour(floor.get("checker")) or OV_FLOOR,
+            "block": _colour(over.get("block")), "feature": _colour(over.get("feature"))}
+
+
 def overview_text(grid: dict, chars, *, sides=None, colors=None, actor=None, window: Viewport | None = None,
                   cursor=None, cols: int | None = None, rows: int | None = None,
-                  glyph_rows=None) -> tuple[Text, int]:
+                  glyph_rows=None, tileset=None, mode: str | None = None) -> tuple[Text, int]:
     """The whole map in half blocks: each character is two map rows (`▀`, its color the upper cell's, its background
     the lower one's), one cell per column; when that doesn't fit `cols` x `rows` characters, one character stands
     for a block of s x 2s cells (overview_scale()), colored by what matters most in it: the actor (white), a fighter
-    (their side's color, dimmed when down), a feature (blocking grey, others amber), the floor. The window's border
-    cells are drawn lighter, the character holding `cursor` as a yellow ◆. `glyph_rows`: the rows of a map being
-    edited instead of the file's. Returns (text, s)."""
+    (their side's color, dimmed when down), a feature (its tile's colour: a blocking one its background, else its
+    foreground), the floor. When half blocks would need more than one cell per half block and the tileset allows
+    it (`braille`), the map is drawn in braille instead (`mode="braille"`, or "half" to force half blocks): 2 x 4
+    dots per character, a dot on for a feature or a fighter, the character colored by the most important thing in
+    it. The window's border cells are drawn lighter, the character holding `cursor` as a yellow ◆. `glyph_rows`: the
+    rows of a map being edited instead of the file's. Returns (text, s), s an OvScale."""
+    ts = load_tileset(tileset)
     colors = {} if colors is None else colors
     w, h = grid["w"], grid["h"]
-    s = overview_scale(grid, cols or w, rows or math.ceil(h / 2))
+    cols, rows = cols or w, rows or math.ceil(h / 2)
+    s = overview_scale(grid, cols, rows)
+    if mode is None:
+        mode = "braille" if s > 1 and ts.get("braille", True) else "half"
+    if mode == "braille":
+        s = braille_scale(grid, cols, rows)
+    scale = OvScale(s, mode)
+    ov = overview_colours(ts)
+    floor_col = ov["floor"]
     paint: dict = {}  # cell -> (priority, color)
-    glyphs = shown_rows(grid) if glyph_rows is None else glyph_rows
+    shown = glyph_rows is None
+    glyphs = shown_rows(grid) if shown else glyph_rows
     for cell, feat in grid["cells"].items():  # a hidden cell never blocks: its glyph (shown_rows()) decides
+        g = glyphs[cell[1]][cell[0]]
+        if not feat["blocks"] and g == ".":
+            continue
+        tile = tile_of(grid, cell, ts, g, shown=shown)[1]
+        fg, bg = _colour(tile.get("fg")), _colour(tile.get("bg"))
         if feat["blocks"]:
-            paint[cell] = (1, OV_BLOCK)
-        elif glyphs[cell[1]][cell[0]] != ".":
-            paint[cell] = (1, OV_FEATURE)
+            paint[cell] = (1, ov["block"] or bg or fg or OV_BLOCK)
+        else:
+            paint[cell] = (1, ov["feature"] or fg or bg or OV_FEATURE)
+    palette = palette_of(ts)
     for c in chars:
         if R.dead(c) or not R.on_grid(c):
             continue
-        col = side_color(c, sides, colors)
+        col = side_color(c, sides, colors, palette)
         if c is actor:
             paint[R.position(c)] = (3, OV_ACTOR)
         else:
-            paint[R.position(c)] = (2, col if standing(c) else _mix(col, OV_FLOOR, 0.55))
+            paint[R.position(c)] = (2, col if standing(c) else _mix(col, floor_col, 0.55))
     border: set = set()
     if window is not None and not window.is_whole:
         xs, ys = window.spans()
         border = {(x, y) for x in xs for y in (ys.start, ys.stop - 1)} | {(x, y) for y in ys for x in
                                                                          (xs.start, xs.stop - 1)}
 
-    def block(bx: int, by: int):
-        """The color of the s x s block whose top-left cell is (bx, by); None when it is off the map."""
+    def block(bx: int, by: int, n: int = s):
+        """(priority, color, edge) of the n x n block whose top-left cell is (bx, by); None when it is off the map."""
         if bx >= w or by >= h:
             return None
-        best, edge = (0, OV_FLOOR), False
-        for y in range(by, min(by + s, h)):
-            for x in range(bx, min(bx + s, w)):
+        best, edge = (0, floor_col), False
+        for y in range(by, min(by + n, h)):
+            for x in range(bx, min(bx + n, w)):
                 p = paint.get((x, y))
                 if p is not None and p[0] > best[0]:
                     best = p
                 edge = edge or (x, y) in border
-        return _mix(best[1], "#ffffff", 0.4) if edge else best[1]
+        return best[0], best[1], edge
 
-    cur = None if cursor is None else (cursor[0] // s, cursor[1] // (2 * s))
+    cur = None if cursor is None else (cursor[0] // scale.cw, cursor[1] // scale.ch)
     out = Text(no_wrap=True, end="")
+    if mode == "braille":
+        for r in range(math.ceil(h / scale.ch)):
+            if r:
+                out.append("\n")
+            for i in range(math.ceil(w / scale.cw)):
+                bits, best, edge = 0, (0, floor_col), False
+                for dy in range(4):
+                    for dx in range(2):
+                        b = block(i * scale.cw + dx * s, r * scale.ch + dy * s)
+                        if b is None:
+                            continue
+                        if b[0] or b[2]:
+                            bits |= BRAILLE_DOTS[dy][dx]
+                        if b[0] > best[0]:
+                            best = b[:2]
+                        edge = edge or b[2]
+                col = _mix(best[1], "#ffffff", 0.4) if edge and best[0] < 2 else best[1]
+                if (i, r) == cur:
+                    out.append("◆", style=f"bold {OV_CURSOR} on {floor_col}")
+                else:
+                    out.append(chr(BRAILLE + bits), style=f"{col} on {floor_col}")
+        return out, scale
+
+    def colour(b):
+        if b is None:
+            return None
+        return _mix(b[1], "#ffffff", 0.4) if b[2] else b[1]
+
     for r in range(math.ceil(h / (2 * s))):
         if r:
             out.append("\n")
         for i in range(math.ceil(w / s)):
-            top, bottom = block(i * s, 2 * r * s), block(i * s, (2 * r + 1) * s)
+            top, bottom = colour(block(i * s, 2 * r * s)), colour(block(i * s, (2 * r + 1) * s))
             if (i, r) == cur:
                 out.append("◆", style=f"bold {OV_CURSOR}" + (f" on {bottom or top}"))
             else:
                 out.append(OV_TOP, style=top + (f" on {bottom}" if bottom else ""))
-    return out, s
+    return out, scale
 
 
 def overview_cell(s: int, col: int, row: int) -> tuple:
-    """The map cell in the middle of the overview's character at (col, row) (scale s)."""
-    return (col * s + s // 2, row * 2 * s + s)
+    """The map cell in the middle of the overview's character at (col, row) (scale s: an OvScale, or an int for
+    half blocks)."""
+    cw, ch = getattr(s, "cw", s), getattr(s, "ch", 2 * s)
+    return (col * cw + cw // 2, row * ch + ch // 2)
 
 
 # ---------------------------------------------------------------------------- the widget
@@ -566,8 +785,9 @@ class MapView(Static, can_focus=True):
         if self.overview:
             x, y = self.ov_cursor or (0, 0)
             s = self.ov_scale
-            self.ov_cursor = (max(0, min(self.grid["w"] - 1, x + dx * s)),
-                              max(0, min(self.grid["h"] - 1, y + dy * 2 * s)))
+            cw, ch = getattr(s, "cw", s), getattr(s, "ch", 2 * s)  # the cells one character stands for
+            self.ov_cursor = (max(0, min(self.grid["w"] - 1, x + dx * cw)),
+                              max(0, min(self.grid["h"] - 1, y + dy * ch)))
             if self.window is not None:  # the window moves with it (Esc or z puts it back)
                 self.window.centre_on(self.ov_cursor)
             return self.redraw()

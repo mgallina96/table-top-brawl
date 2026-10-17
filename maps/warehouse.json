@@ -72,21 +72,24 @@
     },
     "/": {
       "name": "a doorway",
-      "tags": []
+      "tags": [],
+      "tile": "doorway"
     },
     "P": {
       "name": "a pillar",
       "tags": [
         "wall"
       ],
-      "blocks": true
+      "blocks": true,
+      "tile": "pillar"
     },
     "C": {
       "name": "a stack of crates",
       "tags": [
         "wall"
       ],
-      "blocks": true
+      "blocks": true,
+      "tile": "crate"
     }
   }
 }
