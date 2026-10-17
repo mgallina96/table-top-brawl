@@ -180,9 +180,31 @@ Each is behind a parameter and passes the strength gate, or it isn't shipped.
   a test's monkeypatches. Workers get everything through arguments.
 - **Repeat avoidance in duels changes ratings too.** It belongs with "the best move with loop avoidance".
 
-## Open Questions
+## Decided at the checkpoint (the author, 2026-10-17)
 
-- Which candidate, and the time targets: decided at the checkpoint.
+The measurement (Results, below) changes Decisions 2-7. What part 2 implements:
+
+1. **Ratings use Q1.** Rating duels pick with `choose()`, always the best-valued move (ties by option order), no
+   random pick, no lookahead. There is no `RATE` profile and no `quick` mode: every rating is already quick (16 s
+   for the roster at `-j 8`). The lookahead bought no strength in duels at 8x the cost.
+2. **No repeat penalty in rating duels.** It measurably cost strength there (L100x5n vs L100x5: 54.9% [50.4, 59.3]):
+   in a duel a repeated situation mostly means a missed blow, and the same blow is still best. `ai.Repeats` stays
+   (part 1) for the fight screen, where it breaks auto-play loops; duels don't create one.
+3. **Racing in every profile.** `DUEL` and `FIGHT` get `race_small=True`: every played-out move stops after
+   `RACE_RUNS` once it is `apart()` from the best (L100x5r vs L100x5: 49.8% [45.8, 53.8], about a third faster). The
+   fight screen's and the CLI's suggestions change; `frozen_ai.json` is refrozen.
+4. **Mirror duels are the strength gate** (Decision 6): the same sheet on both sides, sides swapped, at least 400
+   duels, the new behaviour's 95% interval reaching 50% or above. Duels between different sheets barely separate AIs
+   (the stronger sheet wins both ways round in about 82% of pairs), so they are reported, not used as the gate.
+   `tests/bench_quality.py --what versus --param NAME=OLD,NEW` plays mirror duels (and mirror fights for profiles
+   that only matter in crowds), reusing `bench_rating.py`'s mirror pairs.
+
+Unchanged from the design: parallel duels (Decision 5; the editor without the quick estimate), `rating.py
+--report` instead of the tier test, the house rule. Decision 7's speed-ups are dropped: the targets are met.
+
+Where strength has to come from instead (a separate change, `deeper-ai-search`): a search that looks more than one
+turn ahead, and an evaluation that judges positions better than the heuristic does (the lookahead leaned weaker in
+mirror duels, 45.7% [41.3, 50.2] against Q0).
 
 ## Results (part 1, the measurement)
 

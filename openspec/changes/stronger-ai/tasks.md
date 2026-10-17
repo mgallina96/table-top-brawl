@@ -19,46 +19,36 @@
   `uv run pytest -n auto` green, push, open the PR as a **draft** and **stop**: report the results to the author;
   the author picks the candidate and confirms the targets
 
-## 2. Ratings with the chosen profile
+## 2. Ratings with Q1, racing everywhere
 
-- [ ] 2.1 `ai.RATE` with the chosen `RATE_TOP`, `RATE_RUNS` and racing; `lookahead()` races per the profile; racing
-  in `DUEL`/`FIGHT` only if the racing comparison passed
-- [ ] 2.2 `choose()` without the random pick (always the best, ties by option order)
-- [ ] 2.3 `rating.duel()` plays the first move of `suggest(..., budget=AI.RATE)` after the duel's `Repeats`;
-  `rate(..., quick=True)` / `rating.py --quick` use `choose()` and are marked quick in `describe()`
-- [ ] 2.4 `rating.py -j N` (default `os.cpu_count()`), `rating.py --report` (each sheet's level, tier, stat sum)
-- [ ] 2.5 Editor: the rating worker shows the quick estimate first, then the full rating with
-  `jobs=max(1, cpu_count - 1)`; `stop` cancels pending duels; `rating_cache` keyed with the mode
+- [ ] 2.1 `choose()` without the random pick (always the best, ties by option order); `rating.duel()`'s default
+  picker is that `choose()`, with no `Repeats`; remove the duel's `Repeats` recording
+- [ ] 2.2 `DUEL` and `FIGHT` with `race_small=True`; refreeze `tests/frozen_ai.json` and say so in the commit
+- [ ] 2.3 `rating.py -j N` (default `os.cpu_count()`), `rating.py --report` (each sheet's level, tier, stat sum)
+- [ ] 2.4 Editor: the rating worker runs the duels with `jobs=max(1, cpu_count - 1)`; `stop` cancels pending duels;
+  progress per rung as today
 
 ## 3. The strength gate
 
-- [ ] 3.1 `tests/bench_quality.py --what versus --param NAME=OLD,NEW` (mirror duels and fights, ≥ 400, interval);
-  `--what decisions` keeps agreement and regret as information
-- [ ] 3.2 Replace `test_roster_follows_the_tiers` by the baselines calibration only (5 and 6 within 0.6, 6 above
-  5); refreeze `tests/frozen_ai.json` (behaviour changes on purpose here) and note it in the commit
-- [ ] 3.3 `openspec/config.yaml` house rule: AI decision changes run the strength gate and the timing benchmarks;
-  ratings may move: rerun the roster and record the new levels in the change
+- [ ] 3.1 `tests/bench_quality.py --what versus --param NAME=OLD,NEW`: mirror duels (≥ 400, sides swapped, interval)
+  and mirror fights; `--what decisions` keeps agreement and regret as information
+- [ ] 3.2 Replace `test_roster_follows_the_tiers` by the baselines calibration only (5 and 6 within 0.6, 6 above 5)
+- [ ] 3.3 `openspec/config.yaml` house rule: AI decision changes run the mirror-duel strength gate and the timing
+  benchmarks; ratings may move: rerun the roster and record the new levels in the change
 
-## 4. Optional speed-ups (only if 1.6 found no candidate within the targets)
+## 4. Tests
 
-- [ ] 4.1 HP bands in `situation_key`, behind a parameter, through the strength gate
-- [ ] 4.2 Calm turns (no enemy reachable this turn, none in reach of the actor) get `RACE_RUNS` only, behind a
-  parameter, through the strength gate
+- [ ] 4.1 `tests/test_rating.py`: `jobs=1` vs `jobs=2` identical (kept from part 1); stop with a pool; `--report` and
+  `-j` on the CLI; duels are repeatable and pick the best move
+- [ ] 4.2 `tests/test_ai*.py`: `choose()` never returns a second-best for any rng state; racing in `DUEL` (a clearly
+  worse move stops after 20 runs in a two-fighter scene)
+- [ ] 4.3 `tests/test_fight.py`: the repeat tests unchanged
+- [ ] 4.4 `uv run pytest -n auto` green; `tests/bench_grid.py --check` no worse than on main
 
-## 5. Tests
+## 5. Rerun and docs
 
-- [ ] 5.1 `tests/test_rating.py`: rating tests that check mechanics use `quick`; one `RATE` determinism test (one
-  rung, few duels); `jobs=1` vs `jobs=2` identical; stop with a pool returns None; `--quick` and `--report` on the
-  CLI; the suite grows by at most about 15 s on `-n auto`
-- [ ] 5.2 `tests/test_ai*.py`: `choose()` never returns a second-best; `Repeats` penalty 3.0 after three plays; the
-  `RATE` profile plays `RATE_TOP` moves; racing per profile
-- [ ] 5.3 `tests/test_fight.py`: the repeat tests unchanged and passing through `ai.Repeats`
-- [ ] 5.4 `uv run pytest -n auto` green; `tests/bench_grid.py --check` no worse than on main
-
-## 6. Rerun and docs
-
-- [ ] 6.1 Rerun `uv run python rating.py fighters/*.json --creature wolf --creature cyclops -n 30` and record the old
-  and new levels in `design.md`; look at the biggest movers' breakdowns and note what they exploit (or the engine
-  bug they found)
-- [ ] 6.2 CLAUDE.md: Strength rating (RATE, quick, `-j`, `--report`, no tier requirement), AI (`Repeats`, profiles,
-  racing, the strength gate), the tests paragraph (`bench_rating.py`)
+- [ ] 5.1 Rerun `uv run python rating.py fighters/*.json --creature wolf --creature cyclops -n 30` and record the old
+  (Q0) and new (Q1) levels in `design.md`
+- [ ] 5.2 Mirror duels for racing in `DUEL` (L100x5r vs L100x5, already measured) noted as the gate's first use
+- [ ] 5.3 CLAUDE.md: Strength rating (the best move, no repeat penalty, `-j`, `--report`, no tier requirement), AI
+  (`Repeats`, racing in every profile, the mirror-duel strength gate), the tests paragraph (`bench_rating.py`)
