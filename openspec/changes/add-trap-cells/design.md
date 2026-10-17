@@ -121,3 +121,35 @@ off balance by a hidden plate", avoid_text: "jumps clear"}`.
 ## Open Questions
 
 None.
+
+## Implementation notes
+
+- **Task 0.1:** `add-grid-terrain` is merged and archived (`openspec/changes/archive/2026-10-17-add-grid-terrain`).
+  Its hazard term is `ai.hazard()` in `place_score()` and `rough()` (the destination's `enter`/`stay` effects), and
+  terrain records go in `ev["terrain"]` with no flags; this change builds on both: `hazard()` reads
+  `R.live_effects(grid, cell, known=True)`, and a trap's record gets `sprung` (and `avoid_text`), no flag.
+- **The AI's view (Decision 4):** `HIDE_UNREVEALED` is a `ContextVar` as planned, but the context manager is
+  `R.ai_view()` in `resolve.py` (the engine reads the flag), and instead of saving and restoring the global `R.TRAPS`
+  it also sets a second `ContextVar` holding a private copy of the trap state (`R.trap_state()` returns it while set).
+  A playout never writes to `R.TRAPS` at all, so the main thread drawing the map while the fight screen's AI thread
+  plays out can't see a trap flicker. `suggest()` and every `lookahead()` (reset to the copy before each run) run
+  inside it.
+- **Saving (Decision 1):** `terrain` is written with every write of the fight state, not only with `pool=True`:
+  the fight screen saves skipped turns with `save_all(chars)`, and a `stay` trap can go off in `upkeep()`.
+- **A further leak:** `move_path()` picks, among equally cheap ways, the one entering the fewest cells with `enter`
+  effects; with the plate counted that tie-break walked round an unseen trap. It now uses `known_enter_cells()`
+  (unrevealed hidden cells and spent effects left out).
+- **The move sentence:** `describe_move()` runs at the end of `resolve()`, after the effects; it now sees the trap
+  state as it was before the turn, so the move isn't told "by a sprung trap" before "sets off a pressure plate".
+- **The rule's messages:** a hidden entry with no effect has its own message, "a hidden entry needs an effect (else it
+  is only floor)"; the floor-look one is as designed.
+- **`features(grid, revealed)`:** `revealed` is the cache key (`trap_key()`: the grid's revealed hidden cells and its
+  cells under a spent name), None = the current state; up to `FEATURE_KEYS` (8) states per grid. On maps without
+  traps the key is `()` and nothing changes. `grid_of()` adds `hidden_cells`, `traps`, `floor_kind`, and the spent
+  names after the legend's in `legend_names` (so the simulation's no-digits check removes them too).
+- **The legend** names a revealed and spent trap by its spent name ("pp a sprung trap").
+- **Not hidden:** an entry's `tags` still count for `near()` (positional requires) on an unrevealed cell; the schema
+  doesn't forbid tags on a hidden entry and the bar's plate has none. A dry run's log line (the beat) says the trap
+  sprung: it is the user's own what-if, and nothing of it sticks.
+- **Ratings and the frozen AI:** the arena has no traps; `rating.duel()` starts each duel with no trap state and
+  restores the fight's after it. `tests/test_frozen_ai.py` passes unchanged.
