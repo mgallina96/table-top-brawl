@@ -232,6 +232,22 @@ class TestOtherCommands:
         a, b = files
         code, out = run(capsys, "status", a, b, "--prose", "--actor", "Nobody")
         assert code == 1 and out == {"error": "unknown actor", "name": "Nobody"}
+    def test_status_and_reset_of_the_dead(self, capsys, files):
+        """B dies at 4,4: status prints where they fell (null for the living); reset clears it."""
+        pa, pb = files
+        a, b = R.load(str(pa)), R.load(str(pb))
+        R.place(b, (4, 4), [a])
+        b["current_status"]["hp"] = -30
+        R.cleanup([a, b])
+        R.save(a)
+        R.save(b)
+        code, out = run(capsys, "status", pa, pb)
+        assert code == 0
+        assert out["B"]["dead"] is True and out["B"]["position"] is None and out["B"]["died_at"] == [4, 4]
+        assert out["A"]["died_at"] is None and out["A"]["position"] == [3, 4]
+        assert run(capsys, "reset", pa, pb)[0] == 0
+        cur = json.loads(pb.read_text())["current_status"]
+        assert "died_at" not in cur and "position" not in cur
 
     def test_common_override(self, capsys, files, tmp_path):
         a, b = files

@@ -2814,6 +2814,83 @@ class TestMapMain:
         run_app(app, t)
 
 
+# =========================================================================== the dead on the map
+
+
+class TestTheDeadOnTheMap:
+    KILL = action(id="kill", name="kill", damage="1d6", source="character")
+
+    def test_a_kill_through_act_leaves_a_body(self, make_char):
+        a, b, c = on_map((make_char("A", initiative=9, actions=[self.KILL]), 3, 4),
+                         (make_char("B", initiative=1, current={"hp": -8, "conditions": {"down": None}}), 4, 4),
+                         (make_char("C", initiative=1), 7, 7))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "kill", "B")
+            app.action_act()
+            await pilot.pause()
+            assert R.dead(b) and R.position(b) is None and R.st(b)["died_at"] == [4, 4]
+            assert on_disk(b)["died_at"] == [4, 4]
+            plain = str(app.query_one("#map", F.MapView).render())
+            assert plain.splitlines()[4][8:10] == "B "
+            assert "dead" in plain
+            text = F.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors)
+            assert cell_text(text, app.grid, 4, 4) == "B " and cell_style(text, app.grid, 4, 4) == F.DEAD_STYLE
+
+        drive([a, b, c], t, init=(5, 1, 1), rng=ScriptedRNG(9, 1, 6))
+
+    def test_a_dry_run_kill_shows_the_body_on_the_copies(self, make_char):
+        a, b, c = on_map((make_char("A", initiative=9, actions=[self.KILL]), 3, 4),
+                         (make_char("B", initiative=1, current={"hp": -8, "conditions": {"down": None}}), 4, 4),
+                         (make_char("C", initiative=1), 7, 7))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "kill", "B")
+            app.action_dry_run()
+            await pilot.pause()
+            assert not R.dead(b) and R.position(b) == (4, 4) and "died_at" not in R.st(b)  # nothing changed
+            view = app.query_one("#map", F.MapView)
+            plain = str(view.render())
+            assert plain.splitlines()[4][8:10] == "B " and "dead" in plain
+
+        drive([a, b, c], t, init=(5, 1, 1), rng=ScriptedRNG(9, 1, 6))
+
+    def test_a_resume_draws_the_bodies(self, monkeypatch, make_char, tmp_path):
+        apps = []
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        a, c = on_map((make_char("A", initiative=9), 1, 1), (make_char("C", initiative=1), 7, 7))
+        b = make_char("B", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 3]})
+        folder = tmp_path / "fight"
+        folder.mkdir()
+        (folder / F.SETTINGS).write_text(json.dumps({
+            "sheets": [os.path.abspath(x["_path"]) for x in (a, b, c)], "sides": {}, "lethal": {}, "env": ""}))
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        app = apps[0]
+        text = F.map_text(app.grid, app.chars)
+        assert cell_text(text, app.grid, 5, 3) == "B " and cell_style(text, app.grid, 5, 3) == F.DEAD_STYLE
+        assert F.legend_text(app.grid, app.chars, None, {}, 48).plain.endswith("dead")
+
+    def test_picking_a_map_clears_the_bodies(self, make_char, tmp_path):
+        a, c = make_char("A", initiative=9), make_char("C", initiative=1)
+        b = make_char("B", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 3]})
+        app = picker_app([a, b, c], creature_dir=tmp_path / "fight")
+        app.rng = ScriptedRNG(1, 1, 1)
+
+        async def t(app, pilot):
+            screen = app.screen
+            assert isinstance(screen, F.MapPickScreen)
+            screen.query_one("#picklist", OptionList).highlighted = index_of(screen, "Warehouse")
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.grid["name"] == "Warehouse"
+            assert "died_at" not in R.st(b) and F.bodies(app.grid, app.chars) == {}
+            assert "dead" not in str(app.query_one("#map", F.MapView).render())
+
+        run_app(app, t)
+
+
 # =========================================================================== objects on the map, throws, drags
 
 

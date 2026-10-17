@@ -47,16 +47,20 @@ def place_everyone(chars: list[dict], rng: random.Random, grid: dict | None = No
 
 def check_grid(chars: list[dict], grid: dict | None = None):
     """Positions are the truth: living fighters stand on distinct floor cells, the range cache is what the cells
-    say, clinched pairs are adjacent, the dead have no cell; objects on the ground lie on floor cells."""
+    say, clinched pairs are adjacent, the dead have no cell but record where they fell (`died_at`, a floor cell:
+    everyone in these fights is placed), the living have no `died_at`; objects on the ground lie on floor cells."""
     grid = grid or R.default_grid()
     for o in R.POOL:
         assert o.get("at") is not None and not R.blocking(grid, o["at"]), o
     cells = {}
     for c in chars:
         p = R.position(c)
+        died_at = R.st(c).get("died_at")
         if R.dead(c):
             assert p is None, (c["name"], p)
+            assert died_at is not None and not R.blocking(grid, tuple(died_at)), (c["name"], died_at)
             continue
+        assert died_at is None, (c["name"], died_at)
         assert p is not None and not R.blocking(grid, p), (c["name"], p)
         assert p not in cells, (c["name"], cells.get(p), p)
         cells[p] = c["name"]
@@ -276,7 +280,7 @@ def fight(
         R.cleanup(chars)
         if ev.get("fled"):  # gone: out of the scene and the turn order (the caller's list too)
             assert all(R.get_range(actor, o) == "apart" for o in chars if o is not actor)
-            assert R.position(actor) is None
+            assert R.position(actor) is None and "died_at" not in R.st(actor)
             idx = order.index(actor)
             order.pop(idx)
             chars.remove(actor)

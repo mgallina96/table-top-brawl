@@ -69,6 +69,7 @@ import resolve as R
 from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     AWAY_BG,
     CURSOR_BG,
+    DEAD_STYLE,
     DEST_BG,
     NARROW,
     NO_SIDE_COLOR,
@@ -79,6 +80,7 @@ from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     ZONE_BG,
     MapView,
     Viewport,
+    bodies,
     label_of,
     legend_text,
     map_layout,
@@ -1319,8 +1321,8 @@ class FightApp(App):
 
     def use_map(self, path) -> None:
         """The fight is on the map `path` (picked): map_path (None for the default arena, saved as null), the grid,
-        the ground objects fitted to it, every fighter's recorded cell cleared (they are all placed fresh; logged
-        once start() opens the log) and the deploy zones that don't fit it dropped."""
+        the ground objects fitted to it, every fighter's recorded cell and `died_at` cleared (they are all placed
+        fresh; logged once start() opens the log) and the deploy zones that don't fit it dropped."""
         default = path is None or os.path.abspath(path) == os.path.abspath(R.DEFAULT_MAP)
         self.map_path = None if default else os.path.abspath(path)
         self.grid = R.load_map(self.map_path)
@@ -1328,6 +1330,8 @@ class FightApp(App):
         had = [(c, R.position(c)) for c in self.chars if R.position(c) is not None]
         for c, _ in had:
             unplace(c, self.chars)
+        for c in self.chars:
+            R.st(c).pop("died_at", None)  # the bodies were on another map
         if had:
             self.pending_log.append(f"On {self.grid['name']}: everyone is placed fresh (" + ", ".join(
                 f"{c['name']} was at {R.fmt_cell(cell)}" for c, cell in had) + ")")
@@ -2930,6 +2934,7 @@ class FightApp(App):
         ev = R.resolve(actor, a, target, obj, self.rng, scene, compel_t, to=to, away=away, sides=self.sides,
                        grid=self.grid, land=land)
         if dry:
+            R.cleanup(scene)  # on the copies: someone killed in the dry run is drawn as a body where they fell
             R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
         self.log_line(f"[{tag}] {ev['beat']}", "yellow" if dry else "bold cyan")

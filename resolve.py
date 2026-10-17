@@ -1438,6 +1438,7 @@ def band(c: dict) -> dict:
         "holding": (s["holding"] or {}).get("name"),
         "range": dict(s["range"]),
         "position": s.get("position"),
+        "died_at": s.get("died_at"),
         "pinned_by": s.get("pinned_by"),
     }
 
@@ -1933,8 +1934,10 @@ def apply_hold_effects(c: dict, flags: list, rng):
 
 def bury(c: dict, others) -> list:
     """A dead character lets go of everyone: distance to the others becomes apart (which also ends any pin
-    between them), holds on them are cleared and they leave the grid (no cell, nobody's way blocked). Needs the
-    other sheets, so callers pass them. Idempotent; returns the names of the characters whose sheet changed."""
+    between them), holds on them are cleared and they leave the grid (no cell, nobody's way blocked). The cell they
+    died on is kept as `died_at` (for the map only: no rule reads it); a later bury() finds no position and leaves
+    it alone. Needs the other sheets, so callers pass them. Idempotent; returns the names of the characters whose
+    sheet changed."""
     changed = []
     for o in others:
         if o is c:
@@ -1945,6 +1948,8 @@ def bury(c: dict, others) -> list:
                 release_pin(o)
             changed.append(o["name"])
     clear_hold(c)
+    if (p := st(c).get("position")) is not None:
+        st(c)["died_at"] = list(p)
     st(c).pop("position", None)
     return changed
 
