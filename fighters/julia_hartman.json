@@ -118,36 +118,6 @@
     "submission_progress": 0,
     "low_hp_checked": false
   },
-  "current_status": {
-    "hp": -20,
-    "max_hp": 30,
-    "stamina": 10,
-    "max_stamina": 16,
-    "conditions": {
-      "prone": null,
-      "bleeding": [
-        1,
-        2,
-        2,
-        3,
-        3
-      ],
-      "down": null,
-      "wounded": null
-    },
-    "holding": null,
-    "range": {
-      "Wolf 2": "apart",
-      "Wolf": "apart",
-      "Wolf Alpha": "apart"
-    },
-    "pinned_by": null,
-    "submission_progress": 0,
-    "low_hp_checked": true,
-    "submission_hold": null,
-    "submission_by": null,
-    "knockdowns": 1
-  },
   "tags": [
     "female",
     "medium"

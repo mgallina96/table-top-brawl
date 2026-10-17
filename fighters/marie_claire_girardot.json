@@ -99,20 +99,6 @@
     "submission_progress": 0,
     "low_hp_checked": false
   },
-  "current_status": {
-    "hp": 22,
-    "max_hp": 22,
-    "stamina": 10,
-    "max_stamina": 12,
-    "conditions": {},
-    "holding": null,
-    "range": {
-      "Pete Rammer": "clinch"
-    },
-    "pinned_by": null,
-    "submission_progress": 0,
-    "low_hp_checked": false
-  },
   "tags": [
     "female",
     "medium"
