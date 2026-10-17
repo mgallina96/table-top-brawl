@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Validate a draft fighter and write <char_name>.json.
 
-    python build_character.py draft.json [--out-dir DIR] [--keep-current]
+    python build_character.py draft.json [--out-dir DIR]
 
 The draft holds name, tier, style, stats, reasons, the character's peculiar
 actions (and optionally initiative_adjust/initiative_reason, willing_to_yield,
 starting_holding, notes). Common actions are NOT stored: resolve.py always
 provides them. This script normalizes stats to the tier budget, checks every
-peculiar action against the schema, computes initiative and starting_status
-and copies it to current_status.
+peculiar action against the schema, computes initiative and starting_status.
+The sheet has no current_status: a fight keeps everyone's status in its own
+folder (fight.state), so the sheet stays a definition.
 Exit code 1 on errors (nothing written); warnings are printed but don't block.
 """
 
@@ -589,7 +590,6 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         "notes": draft.get("notes", ""),
         "actions": actions,
         "starting_status": status,
-        "current_status": copy.deepcopy(status),
     }
     return char, errors, warnings
 
@@ -600,11 +600,6 @@ def main(argv=None) -> int:
     )
     p.add_argument("draft")
     p.add_argument("--out-dir", default=".")
-    p.add_argument(
-        "--keep-current",
-        action="store_true",
-        help="when the output file exists, keep its current_status (e.g. mid-fight edits)",
-    )
     args = p.parse_args(argv)
     draft = json.loads(Path(args.draft).read_text(encoding="utf-8"))
     char, errors, warnings = build(draft)
@@ -615,10 +610,6 @@ def main(argv=None) -> int:
             print(f"ERROR: {e}")
         return 1
     path = Path(args.out_dir) / f"{slug(char['name'])}.json"
-    if args.keep_current and path.exists():
-        char["current_status"] = json.loads(path.read_text(encoding="utf-8"))[
-            "current_status"
-        ]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(char, indent=2, ensure_ascii=False), encoding="utf-8")
     print(

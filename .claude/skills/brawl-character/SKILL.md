@@ -1,11 +1,11 @@
 ---
 name: "brawl-character"
-description: Turn a character profile into a brawl/fight character sheet (char_name.json) — D&D-style stats with reasons, a tier, a fighting style, initiative, the character's own peculiar actions tied to who they are (on top of a common pool every fighter shares), a starting status and a current status — ready for the separate resolve.py dice resolver. Use this skill whenever the user wants fight stats, combat stats, a fighter sheet, brawl actions or signature moves for a character, or wants to prepare characters for a fight, scuffle or bar brawl, even if they only paste a profile and say "make them fight-ready".
+description: Turn a character profile into a brawl/fight character sheet (char_name.json) — D&D-style stats with reasons, a tier, a fighting style, initiative, the character's own peculiar actions tied to who they are (on top of a common pool every fighter shares), and a starting status — ready for the separate resolve.py dice resolver. Use this skill whenever the user wants fight stats, combat stats, a fighter sheet, brawl actions or signature moves for a character, or wants to prepare characters for a fight, scuffle or bar brawl, even if they only paste a profile and say "make them fight-ready".
 ---
 
 # Brawl Character
 
-You create one JSON sheet per character. You don't run or narrate fights: the user resolves actions with `resolve.py` (a separate script that rolls dice and updates `current_status`) and narrates with their own model. So the sheet must be valid for that script; `scripts/build_character.py` checks it.
+You create one JSON sheet per character. You don't run or narrate fights: the user resolves actions with `resolve.py` (a separate script that rolls dice and keeps each fight's state, everyone's current status, in that fight's own folder, never in the sheet) and narrates with their own model. So the sheet must be valid for that script; `scripts/build_character.py` checks it.
 
 ## Workflow
 
@@ -19,7 +19,7 @@ You create one JSON sheet per character. You don't run or narrate fights: the us
    Fix every ERROR and rerun. Treat warnings seriously: a stat rebalance or a "looks strong" warning means your draft needs changing, not accepting.
 5. **Deliver** the `<char_name>.json` file(s). In chat: tier, style, stats and initiative in one line, and each peculiar action in one line. Nothing else.
 
-When updating an existing sheet (new peculiar move, changed stats after story events), edit the file's fields into a draft and rebuild. Add `--keep-current` to keep the ongoing fight state.
+When updating an existing sheet (new peculiar move, changed stats after story events), edit the file's fields into a draft and rebuild. The sheet holds no fight state, so rebuilding never touches an ongoing fight (each fight keeps its own `fight.state`).
 
 ## Stats rubric
 
@@ -88,4 +88,4 @@ The sheet holds only the character's **peculiar actions**: 1–5 moves that only
 }
 ```
 
-The builder outputs the same data plus `schema_version`, normalized `stats`, `initiative`, `starting_status` and an identical `current_status` (hp, max_hp, stamina, max_stamina, conditions, holding, range per opponent, pinned_by, submission_progress, low_hp_checked).
+The builder outputs the same data plus `schema_version`, normalized `stats`, `initiative` and `starting_status` (hp, max_hp, stamina, max_stamina, conditions, holding, range per opponent, pinned_by, submission_progress, low_hp_checked). There is no `current_status`: the sheet is only the character's definition, and each fight keeps everyone's current status in its own folder (`fight.state`), starting from `starting_status`.
