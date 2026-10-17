@@ -1,0 +1,544 @@
+"""Motion on the map (map-motion): the outcome's cells (`moved.path`, `pushed_from` / `pushed_to`, `landed_from`,
+`line`, a terrain record's `at`), the frames build_animation() makes of them, map_text(frame=), and the fight
+screen playing them (motion off by default, any key finishes, the auto-play delay after the animation, `Z`).
+
+Sheets live in tmp_path; rolls are scripted; the app tests use tiny timings (mapview.MOVE_STEP, FLY_STEP, FLASH)
+and the tests/tui.py helpers.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import json
+import time
+from pathlib import Path
+
+import pytest
+from textual.widgets import DataTable
+
+import fight as F
+import mapview as M
+import resolve as R
+from conftest import ScriptedRNG, common
+from tui import press, settled, start, until
+
+BAR = Path(R.__file__).parent / "maps" / "bar.json"
+PLATE_CELL = (20, 1)
+NEW_KEYS = ("line", "pushed_from", "pushed_to", "landed_from", "fled_path")
+
+
+def put(chars, cells, grid=None):
+    """Place each fighter on its cell, in order (and save them)."""
+    for i, (c, cell) in enumerate(zip(chars, cells, strict=True)):
+        R.place(c, cell, chars[:i], grid)
+    for c in chars:
+        R.save(c)
+    return chars
+
+
+def without_cells(ev: dict) -> dict:
+    """The outcome without the keys this change adds (what the summary was built from before it)."""
+    e = copy.deepcopy(ev)
+    for k in NEW_KEYS:
+        e.pop(k, None)
+    if "moved" in e:
+        e["moved"].pop("path", None)
+    for r in e.get("terrain", ()):
+        r.pop("at", None)
+    return e
+
+
+def walked(ev: dict, start, end, n: int) -> list:
+    """The outcome's path, checked: n cells, one step each from `start`, ending on `end`, as reachable() found it."""
+    path = [tuple(c) for c in ev["moved"]["path"]]
+    assert len(path) == n and path[-1] == tuple(end)
+    for p, q in zip([tuple(start), *path], path):
+        assert R.cell_dist(p, q) == 1
+    return path
+
+
+def same_summary(ev: dict) -> None:
+    assert R.summary(without_cells(ev)) == R.summary(ev) == ev["summary"]
+    assert R.beat(without_cells(ev)) == ev["beat"]
+
+
+@pytest.fixture
+def ground():
+    saved = list(R.POOL)
+    R.POOL[:] = []
+    yield R.POOL
+    R.POOL[:] = saved
+
+
+def bottle() -> dict:
+    return {"name": "beer bottle", "tags": ["light", "throwable", "swingable", "breakable"]}
+
+
+# =========================================================================== the outcome's cells
+
+
+class TestRecord:
+    def test_a_dash_records_its_path(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (7, 4)])
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("close_in"), b, None, ScriptedRNG(), [a, b], to=(6, 4))
+        path = walked(ev, (2, 4), (6, 4), 4)  # the start left out, the end last
+        assert path == R.move_path(before[0], (6, 4), before, budget=6)  # the engine's own way there
+        same_summary(ev)
+        anim = M.build_animation(ev, before, [a, b], R.default_grid())
+        assert [f.fighters["A"] for f in anim] == path
+        assert {f.fighters["B"] for f in anim} == {(7, 4)}
+        assert [f.duration for f in anim] == [M.MOVE_STEP] * 4 and not any(f.flash for f in anim)  # auto: no roll
+
+    def test_a_free_move_then_a_jab(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(9, 1, 2), [a, b], to=(5, 4))
+        path = walked(ev, (2, 4), (5, 4), 3)
+        assert ev["result"] == "crit"
+        same_summary(ev)
+        anim = M.build_animation(ev, before, [a, b], R.default_grid())
+        assert [f.fighters["A"] for f in anim] == [*path, (5, 4)]
+        assert anim[-1].flash == {(6, 4): M.CRIT_BG} and anim[-1].duration == M.FLASH  # bright for a crit
+
+    def test_a_closing_step_is_one_cell(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (4, 4)])
+        ev = R.resolve(a, common("tackle"), b, None, ScriptedRNG(1, 10), [a, b])  # misses: stays next to B
+        assert ev["result"] == "miss" and ev["moved"]["path"] == [[3, 4]]
+        same_summary(ev)
+
+    def test_a_throw_records_its_line(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
+        R.st(a)["holding"] = bottle()
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(6, 4, 2), [a, b])
+        assert ev["result"] == "hit" and ev["line"] == [[3, 4], [4, 4], [5, 4]]
+        assert "moved" not in ev
+        same_summary(ev)
+        anim = M.build_animation(ev, before, [a, b], R.default_grid(), None, R.POOL)
+        flight, hit = anim[:3], anim[3]
+        glyph = M.object_rule(None, bottle())["glyph"]
+        assert [list(f.glyphs) for f in flight] == [[(3, 4)], [(4, 4)], [(5, 4)]]
+        assert {f.glyphs[c][0] for f in flight for c in f.glyphs} == {glyph}
+        assert {f.duration for f in flight} == {M.FLY_STEP}
+        assert hit.flash == {(6, 4): M.HIT_BG} and len(anim) == 4
+
+    def test_a_miss_flies_and_doesnt_flash(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
+        R.st(a)["holding"] = bottle()
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(1, 10), [a, b])
+        assert ev["result"] == "miss" and len(ev["line"]) == 3
+        anim = M.build_animation(ev, before, [a, b], R.default_grid(), None, R.POOL)
+        assert len(anim) == 3 and not any(f.flash for f in anim)
+
+    def test_a_shot(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (5, 4)])
+        R.st(a)["holding"] = {"name": "sling", "tags": ["ranged"], "damage": "1d6"}
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("shoot"), b, None, ScriptedRNG(1, 10), [a, b])
+        assert ev["line"] == [[3, 4], [4, 4]]
+        same_summary(ev)
+        anim = M.build_animation(ev, before, [a, b], R.default_grid())
+        assert [f.glyphs for f in anim] == [{(3, 4): M.SHOT_GLYPH}, {(4, 4): M.SHOT_GLYPH}]
+
+    def test_no_line_next_to_them(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (3, 4)])
+        R.st(a)["holding"] = bottle()
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(1, 10), [a, b])
+        assert "line" not in ev
+
+    def test_a_push_slides(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(3, 4), (4, 4)])
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("shove"), b, None, ScriptedRNG(6, 4), [a, b])
+        assert (ev["pushed_from"], ev["pushed_to"]) == ([4, 4], [5, 4])
+        same_summary(ev)
+        anim = M.build_animation(ev, before, [a, b], R.default_grid())
+        assert anim[0].flash == {(4, 4): M.HIT_BG} and anim[0].fighters["B"] == (4, 4)  # struck where they stood
+        assert [f.fighters["B"] for f in anim[1:]] == [(5, 4)] and not anim[1].flash
+
+    def test_a_push_into_the_wall_records_no_slide(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(7, 4), (8, 4)])  # x 9 is the wall
+        ev = R.resolve(a, common("shove"), b, None, ScriptedRNG(6, 4), [a, b])
+        assert ev["push_blocked"] == 1 and "pushed_from" not in ev
+        same_summary(ev)
+
+    def test_a_throw_lands(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(4, 4), (5, 4)])
+        R.set_range(a, b, "clinch")
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("throw"), b, None, ScriptedRNG(6, 3, 3), [a, b])
+        assert ev["landed_from"] == [5, 4] and ev["landed"] == [3, 4]  # behind the thrower
+        same_summary(ev)
+        anim = M.build_animation(ev, before, [a, b], R.default_grid())
+        assert anim[0].flash == {(5, 4): M.HIT_BG}
+        assert [f.fighters["B"] for f in anim[1:]] == [(4, 4), (3, 4)]  # a straight slide (over the thrower)
+
+    def test_a_drag_moves_the_pair(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(4, 4), (5, 4)])
+        R.set_range(a, b, "clinch")
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("drag"), b, None, ScriptedRNG(8, 2), [a, b], to=(2, 4))
+        assert ev["moved"]["path"] == [[3, 4], [2, 4]] and R.position(b) == (3, 4)
+        same_summary(ev)
+        anim = M.build_animation(ev, before, [a, b], R.default_grid())
+        assert [(f.fighters["A"], f.fighters["B"]) for f in anim[:2]] == [((3, 4), (4, 4)), ((2, 4), (3, 4))]
+
+    def test_fleeing_records_the_way_out(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(4, 7), (7, 2)])  # the door is 4,9
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("flee"), b, None, ScriptedRNG(9, 1), [a, b], to=(4, 8))
+        assert ev.get("fled") and R.position(a) is None
+        assert ev["fled_path"] == [[4, 8]] and "moved" not in ev
+        same_summary(ev)
+        anim = M.build_animation(ev, before, [a, b], R.default_grid())
+        assert anim[0].fighters["A"] == (4, 8)
+
+    def test_a_terrain_record_has_its_cell(self, make_char, ground):
+        g = R.load_map(str(BAR))
+        aida = put([make_char("Aida")], [(22, 1)], g)[0]
+        before = R.fork([aida])
+        ev = R.resolve(aida, common("wait"), None, None, ScriptedRNG(1, 2), [aida], to=PLATE_CELL, grid=g)
+        assert ev["terrain"][0]["at"] == list(PLATE_CELL) and ev["moved"]["path"][-1] == list(PLATE_CELL)
+        same_summary(ev)
+        anim = M.build_animation(ev, before, [aida], g)
+        assert anim[-1].flash == {PLATE_CELL: M.TRAP_BG} and anim[-1].duration == M.FLASH
+
+    def test_a_self_action_without_a_move_shows_nothing(self, make_char, ground):
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("guard"), None, None, ScriptedRNG(), [a, b])
+        assert M.build_animation(ev, before, [a, b], R.default_grid()) == []
+
+    def test_move_max_caps_a_long_path(self):
+        ev = {"actor": "A", "target": None, "result": "auto",
+              "moved": {"from": [0, 1], "to": [24, 1], "path": [[x, 1] for x in range(1, 25)]}}
+        anim = M.build_animation(ev, {"A": (0, 1)}, [], R.default_grid())
+        assert len(anim) == 24 and anim.duration == pytest.approx(M.MOVE_MAX)
+        assert anim[0].duration == pytest.approx(M.MOVE_MAX / 24) and anim[0].duration < M.MOVE_STEP
+        short = {**ev, "moved": {**ev["moved"], "path": [[1, 1], [2, 1]]}}
+        assert M.build_animation(short, {"A": (0, 1)}, [], R.default_grid()).duration == 2 * M.MOVE_STEP
+
+
+# =========================================================================== drawing a frame
+
+
+class TestFrames:
+    def test_a_mover_is_drawn_on_the_frame_cell(self, make_char, ground):
+        grid = R.default_grid()
+        a, b = put([make_char("A"), make_char("B")], [(6, 4), (7, 4)])
+        real = M.map_text(grid, [a, b])
+        frame = M.Frame(0.1, {"A": (3, 4), "B": (7, 4)})
+        drawn = M.map_text(grid, [a, b], frame=frame)
+        empty = M.map_text(grid, [b])
+        line = drawn.plain.split("\n")[4]
+        assert line[6:8] == "A " and line[12:14] == empty.plain.split("\n")[4][12:14]  # their own cell: the floor
+        assert drawn.plain.split("\n")[4][14:16] == "B "
+        assert M.map_text(grid, [a, b], frame=None) == real
+
+    def test_glyphs_and_flashes(self, make_char, ground):
+        grid = R.default_grid()
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
+        frame = M.Frame(0.1, {}, glyphs={(4, 4): ("x ", "bold")}, flash={(6, 4): M.HIT_BG})
+        drawn = M.map_text(grid, [a, b], frame=frame, cursor=(6, 4))
+        assert drawn.plain.split("\n")[4][8:10] == "x "
+        styles = [str(s.style) for s in drawn.spans if s.start <= 4 * 21 + 12 < s.end]
+        assert any(st.endswith(f"on {M.HIT_BG}") for st in styles)  # over the selection
+
+    def test_the_dead_are_drawn_alive_until_the_end(self, make_char, ground):
+        grid = R.default_grid()
+        a, b = put([make_char("A"), make_char("B")], [(2, 4), (3, 4)])
+        R.st(b)["hp"] = -30  # dead: buried, where they fell
+        R.cleanup([a, b])
+        assert R.position(b) is None and R.st(b)["died_at"] == [3, 4]
+        after = M.map_text(grid, [a, b])
+        assert any(str(s.style) == M.DEAD_STYLE for s in after.spans)
+        during = M.map_text(grid, [a, b], frame=M.Frame(0.1, {"A": (2, 4), "B": (3, 4)}))
+        assert not any(str(s.style).startswith(M.DEAD_STYLE) for s in during.spans)
+        assert during.plain.split("\n")[4][6:8] == "B "
+
+
+# =========================================================================== hidden traps
+
+
+def plain_bar(tmp_path):
+    data = json.loads(BAR.read_text(encoding="utf-8"))
+    data["rows"] = [r.replace("p", ".") for r in data["rows"]]
+    del data["legend"]["p"]
+    path = tmp_path / "plain_bar.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return R.load_map(str(path))
+
+
+class TestHiddenTraps:
+    def test_an_animated_turn_past_the_plate_leaves_no_trace(self, make_char, ground, tmp_path):
+        """A turn animated next to an unrevealed plate draws, frame by frame, as on the bar without one."""
+        bar, plain = R.load_map(str(BAR)), plain_bar(tmp_path)
+        drawn = []
+        fresh = [make_char("Aida"), make_char("Bo")]
+        for g in (bar, plain):
+            aida, bo = put(copy.deepcopy(fresh), [(22, 2), (18, 2)], g)
+            before = R.fork([aida, bo])
+            ev = R.resolve(aida, common("jab"), bo, None, ScriptedRNG(6, 4, 2), [aida, bo], to=(19, 2), grid=g)
+            assert "terrain" not in ev and list(PLATE_CELL) not in ev["moved"]["path"]
+            anim = M.build_animation(ev, before, [aida, bo], g, "dark")
+            assert not any(M.TRAP_BG in f.flash.values() for f in anim)
+            for ts in ("dark", "ascii"):
+                drawn.append([M.map_text(g, [aida, bo], actor=aida, tileset=ts, frame=f) for f in anim])
+        assert drawn[:2] == drawn[2:]
+
+    def test_a_path_across_it_springs_it_and_then_it_flashes(self, make_char, ground, tmp_path):
+        g = R.load_map(str(BAR))
+        aida = put([make_char("Aida")], [(20, 2)], g)[0]
+        assert R.unrevealed(g, PLATE_CELL)
+        before = R.fork([aida])
+        ev = R.resolve(aida, common("wait"), None, None, ScriptedRNG(6), [aida], to=(20, 0), grid=g)
+        assert ev["moved"]["path"] == [list(PLATE_CELL), [20, 0]]  # over the plate to the back door
+        assert not R.unrevealed(g, PLATE_CELL)  # sprung (jumped clear): revealed
+        anim = M.build_animation(ev, before, [aida], g)
+        assert anim[-1].flash == {PLATE_CELL: M.TRAP_BG}
+
+    def test_the_ai_playouts_record_no_flash(self, make_char, ground):
+        g = R.load_map(str(BAR))
+        aida = put([make_char("Aida")], [(22, 1)], g)[0]
+        with R.ai_view():
+            ev = R.resolve(R.fork([aida])[0], common("wait"), None, None, ScriptedRNG(), [], to=PLATE_CELL,
+                           grid=g)
+        assert "terrain" not in ev and R.unrevealed(g, PLATE_CELL)
+
+
+# =========================================================================== the fight screen
+
+
+class App(F.FightApp):
+    """FightApp that keeps what it logged and every animation it played (with when it started and ended)."""
+
+    def __init__(self, *args, **kw):
+        self.logged: list[str] = []
+        self.played: list[tuple[float, M.Animation]] = []
+        self.ended: list[float] = []
+        super().__init__(*args, **kw)
+
+    def log_line(self, text, style=""):
+        self.logged.append(text)
+        super().log_line(text, style)
+
+    def after_turn(self, ev, actor):
+        self.ended.append(time.monotonic())
+        super().after_turn(ev, actor)
+
+
+class ThenRandom(ScriptedRNG):
+    """Scripted d10s first (initiative), then a seeded random.Random."""
+
+    def __init__(self, *values, seed=1):
+        super().__init__(*values)
+        self.rest = __import__("random").Random(seed)
+
+    def randint(self, a, b):
+        return super().randint(a, b) if self.values else self.rest.randint(a, b)
+
+    def random(self):
+        return self.rest.random()
+
+
+@pytest.fixture
+def quick(monkeypatch):
+    for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):
+        monkeypatch.setattr(M, name, 0.001)
+
+
+@pytest.fixture
+def slow(monkeypatch):
+    """An animation that doesn't end on its own during the test."""
+    for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):
+        monkeypatch.setattr(M, name, 30)
+    monkeypatch.setattr(M, "MOVE_MAX", 300)
+
+
+@pytest.fixture
+def scene(make_char, ground):
+    a, b = make_char("A", initiative=5), make_char("B", initiative=1)
+    return put([a, b], [(2, 4), (7, 4)])
+
+
+def acts(app) -> list[str]:
+    return [x for x in app.logged if x.startswith("[ACT]")]
+
+
+def run(app, test, *, init=(5, 5), rng=None, size=(180, 60)):
+    app.rng = ThenRandom(*init) if rng is None else rng
+    real = M.MapView.play
+
+    def spy(view, anim, done=None):
+        app.played.append((time.monotonic(), M.Animation(anim)))
+        real(view, anim, done)
+
+    async def go():
+        async with app.run_test(size=size) as pilot:
+            await start(app, pilot)
+            await test(app, pilot)
+
+    M.MapView.play = spy
+    try:
+        asyncio.run(go())
+    finally:
+        M.MapView.play = real
+    return app
+
+
+async def dash(app, pilot, to=(6, 4)):
+    ol = app.query_one("#actions")
+    ol.highlighted = ol.get_option_index("close_in")
+    await settled(pilot)
+    app.map_pick(to)
+    await settled(pilot)
+    assert app.action_id == "close_in" and app.dest == to
+
+
+class TestScreen:
+    def test_off_by_default(self, scene):
+        assert F.FightApp(scene, "", None).motion is False
+
+        async def t(app, pilot):
+            await dash(app, pilot)
+            await press(pilot, "x")
+            assert acts(app) and app.played == [] and app.actor["name"] == "B"
+
+        run(App(scene, "", None), t)
+
+    def test_a_dash_plays_and_ends_on_the_real_state(self, scene, quick, monkeypatch):
+        seen = []
+        real = F.map_text
+
+        def spy(*a, **kw):
+            seen.append(kw.get("frame"))
+            return real(*a, **kw)
+
+        monkeypatch.setattr(F, "map_text", spy)
+
+        async def t(app, pilot):
+            await dash(app, pilot)
+            await press(pilot, "x")
+            view = app.query_one("#map", F.MapView)
+            await until(pilot, lambda: not view.playing and app.ended)
+            await settled(pilot)
+            (_, anim), = app.played
+            path = [f.fighters["A"] for f in anim]
+            assert len(path) == 4 and path[-1] == (6, 4)
+            assert [f.fighters["A"] for f in seen if f is not None] == path
+            assert seen[-1] is None and view.frame_now is None and app.actor["name"] == "B"  # the real state last
+            assert R.position(app.by_name("A")) == (6, 4)
+
+        run(App(scene, "", None, motion=True), t)
+
+    def test_a_key_finishes_it_and_still_does_its_job(self, scene, slow):
+        async def t(app, pilot):
+            await dash(app, pilot)
+            await press(pilot, "x")
+            view = app.query_one("#map", F.MapView)
+            assert view.playing and app.actor["name"] == "A" and len(acts(app)) == 1  # B's turn waits for it
+            app.last_action["B"] = "jab"
+            await press(pilot, "x")  # finishes the motion (B's turn begins), then acts for B
+            assert not view.playing
+            assert len(acts(app)) == 2 and "B tries: jab" in acts(app)[1]
+
+        run(App(scene, "", None, motion=True), t)
+
+    def test_a_click_finishes_it(self, scene, slow):
+        async def t(app, pilot):
+            await dash(app, pilot)
+            await press(pilot, "x")
+            view = app.query_one("#map", F.MapView)
+            assert view.playing
+            await pilot.click(DataTable)
+            await until(pilot, lambda: not view.playing and app.actor["name"] == "B")
+
+        run(App(scene, "", None, motion=True), t)
+
+    def test_dry_runs_are_not_animated(self, scene, quick):
+        async def t(app, pilot):
+            await dash(app, pilot)
+            await press(pilot, "d")
+            assert app.played == [] and any(x.startswith("[DRY RUN") for x in app.logged)
+
+        run(App(scene, "", None, motion=True), t)
+
+    def test_not_with_the_map_hidden(self, scene, quick):
+        async def t(app, pilot):
+            await dash(app, pilot)
+            app.show_map(False)
+            await settled(pilot)
+            assert not app.animates()
+            app.action_act()
+            await settled(pilot)
+            assert acts(app) and app.played == [] and app.actor["name"] == "B"
+
+        run(App(scene, "", None, motion=True), t)
+
+    def test_the_ai_waits_for_the_motion(self, scene, monkeypatch):
+        """B (AI-played) is resolved no earlier than A's animation plus the delay after A's turn was resolved."""
+        monkeypatch.setattr(M, "MOVE_STEP", 0.06)
+        monkeypatch.setattr(M, "FLASH", 0.06)
+        resolved = []
+        real = R.resolve
+
+        def spy(*a, **kw):
+            ev = real(*a, **kw)
+            if kw.get("grid") is not None and any(a[0] is c for c in app.chars):
+                resolved.append((time.monotonic(), ev["actor"]))
+            return ev
+
+        monkeypatch.setattr(R, "resolve", spy)
+        app = App(scene, "", None, motion=True, auto={"B"}, delay=0.2)
+
+        async def t(app, pilot):
+            await dash(app, pilot)
+            await press(pilot, "x")
+            await until(pilot, lambda: [n for _, n in resolved] == ["A", "B"], timeout=10)
+            (t0, anim), *_ = app.played
+            assert anim.duration == pytest.approx(0.24)
+            assert app.ended[0] >= t0 + anim.duration
+            assert resolved[1][0] - resolved[0][0] >= anim.duration + app.delay
+
+        run(app, t)
+
+    def test_step_finishes_and_plays(self, scene, slow):
+        async def t(app, pilot):
+            app.auto_paused = True
+            await dash(app, pilot)
+            await press(pilot, "x")
+            view = app.query_one("#map", F.MapView)
+            assert view.playing
+            await pilot.press("full_stop")
+            await until(pilot, lambda: len(acts(app)) == 2, timeout=10)
+            assert acts(app)[1].startswith("[ACT] B")
+
+        run(App(scene, "", None, motion=True, auto={"B"}), t)
+
+    def test_z_toggles_it(self, scene):
+        async def t(app, pilot):
+            assert not app.motion and "motion" not in app.sub_title
+            await press(pilot, "Z")
+            assert app.motion and "Motion: on" in app.logged and "motion off" not in app.sub_title
+            await press(pilot, "Z")
+            assert not app.motion and app.logged[-1] == "Motion: off" and app.sub_title.endswith("|  motion off")
+
+        run(App(scene, "", None), t)
+
+    def test_z_is_in_the_map_group_and_not_the_footer(self):
+        group = dict(F.KEY_GROUPS)["Map"]
+        z = next(b for b in group if b.key == "Z")
+        assert z.action == "toggle_motion" and not z.show
+        assert "Z" not in {b.key for b in F.MapView.BINDINGS}  # the map's own z (overview) is lower case
+
+    def test_main_passes_motion(self, scene, monkeypatch, tmp_path):
+        apps = []
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        for argv, want in (([], True), (["--motion", "off"], False), (["--motion", "on"], True)):
+            monkeypatch.setattr("sys.argv", ["fight.py", *[c["_path"] for c in scene], "--no-log", "--auto-place",
+                                             "--map", str(R.DEFAULT_MAP), *argv])
+            assert F.main() == 0
+            assert apps[-1].motion is want
