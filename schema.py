@@ -573,7 +573,7 @@ class LoadSheet(BaseModel):
     stats: Annotated[dict, PlainValidator(_stats(exact=False))]
     actions: Annotated[list, PlainValidator(_own_actions(unique=False))]
     starting_status: Any
-    current_status: Any
+    current_status: Any = None  # optional: a leftover from before fight states (the state lives in fight.state)
     creature_type: CreatureType = "humanoid"
     tags: Tags = []
     side: Side = None
@@ -588,7 +588,7 @@ class Sheet(LoadSheet):
     stats: Annotated[dict, PlainValidator(_stats(exact=True))]
     actions: Annotated[list, PlainValidator(_own_actions(unique=True, loose=False))]
     starting_status: Status
-    current_status: Status
+    current_status: Status = None  # a leftover, still checked for shape when present
     initiative: int = None
     willing_to_yield: bool = True
 

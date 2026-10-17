@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Brawl action resolver.
 
-Resolves ONE action between characters stored as <char_name>.json files,
-updates their current_status in place and prints the outcome as JSON.
+Resolves ONE action between characters stored as <char_name>.json files (definitions only),
+saves their current status in the fight's state (--fight DIR, default logs/cli/: fight.state)
+and prints the outcome as JSON.
 It never decides when a fight ends: it only reports flags (down, dead, back_up, wants_to_yield, ...).
 
 Commands
@@ -15,7 +16,7 @@ Commands
   place    FILE.json X,Y [--with OTHER.json ...]           put a character on a cell of the map
   initiative FILE.json [FILE.json ...] [--seed N]          roll d10 + initiative, print turn order
   upkeep   FILE.json                                       skip a down character's turn (bleeding and timers still tick)
-  reset    FILE.json [FILE.json ...]                       current_status <- starting_status; empties the object pool
+  reset    FILE.json [FILE.json ...]                       back to the starting status; empties the ground
   status   FILE.json [FILE.json ...]                       print current status
 
 Actions: every character can use the common pool in common_actions/ (next to this script, or
@@ -25,7 +26,7 @@ scene) is checked here. common_actions/, common_objects/ and common_creatures/ a
 "objects" or "creatures" list.
 
 Object pool: whatever a character drops (knocked down, disarmed, thrown, falls prone) lands in
-a shared pool kept in objects.json (next to this script, or --pool PATH), available to anyone.
+a shared pool kept in the fight's state (the "ground" of fight.state), available to anyone.
 Items are {"name", "tags"}; equal items may repeat. A pick-up action takes `--object NAME` to
 grab one from the pool, or `--object '{"name": ..., "tags": [...]}'` for a new scene object.
 Held objects are never in the pool; broken ones are gone.
@@ -75,7 +76,9 @@ HERE = Path(__file__).resolve().parent
 COMMON_PATH = HERE / "common_actions"  # folders of JSON files (any names, any subfolders), or a single file
 COMMON_OBJECTS_PATH = HERE / "common_objects"
 COMMON_CREATURES_PATH = HERE / "common_creatures"
-POOL_PATH = HERE / "objects.json"
+STATE = "fight.state"  # in a fight's folder: {"status": {name: current_status}, "ground": [...]}; not *.json
+FIGHT: dict | None = None  # the open fight (open_fight()): {"dir", "status", "ground", "legacy"}
+CLI_FIGHT = HERE / "logs" / "cli"  # the CLI's standing scratch fight (--fight)
 POOL: list[
     dict
 ] = []  # objects on the ground: {"name", "tags", "at": [x, y]}; shared by every character
@@ -110,21 +113,105 @@ BEAT_COND = {
 # --------------------------------------------------------------------------- io
 
 
+def fresh_status(c: dict) -> dict:
+    """A copy of the sheet's starting status, as a fight starts it: not placed yet, nowhere fallen."""
+    s = copy.deepcopy(c["starting_status"])
+    s.pop("position", None)
+    s.pop("died_at", None)
+    return s
+
+
 def load(path: str) -> dict:
+    """A character sheet, with its `current_status` in memory: the open fight's entry for its name, else (a fight
+    from before fight states, `legacy`) the sheet's own leftover, else a fresh copy of its starting status. A
+    `current_status` left in the file is otherwise ignored."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if err := schema.load_error(data):
         raise SystemExit(f"{path}: {err}")
+    leftover = data.pop("current_status", None)
+    entry = FIGHT["status"].get(data["name"]) if FIGHT else None
+    if entry is not None:
+        data["current_status"] = copy.deepcopy(entry)
+    elif FIGHT and FIGHT["legacy"] and leftover is not None:
+        data["current_status"] = leftover
+    else:
+        data["current_status"] = fresh_status(data)
     data["_path"] = path
     return data
 
 
+def open_fight(folder, grid: dict | None = None) -> dict:
+    """Open the fight whose state lives in `folder` (`fight.state`): its statuses are what load() gives, its ground
+    becomes POOL. A missing file or folder is an empty fight, written on the first save. A folder with a
+    `fight.settings` but no state is a fight from before fight states (`legacy`: the sheets' leftovers count)."""
+    global FIGHT
+    folder = Path(folder)
+    path = folder / STATE
+    status, ground = {}, []
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as e:
+            raise SystemExit(f"{path}: invalid JSON ({e})")
+        if not (isinstance(data, dict) and isinstance(data.get("status"), dict)
+                and isinstance(data.get("ground"), list)):
+            raise SystemExit(f'{path}: expected an object with "status" (an object) and "ground" (a list)')
+        status, ground = data["status"], data["ground"]
+    FIGHT = {"dir": folder, "status": status, "ground": ground,
+             "legacy": not path.exists() and (folder / "fight.settings").exists()}
+    POOL[:] = copy.deepcopy(ground)
+    place_pool(grid)
+    return FIGHT
+
+
+def close_fight():
+    """No fight open any more (saves refuse) and nothing on the ground."""
+    global FIGHT
+    FIGHT = None
+    POOL.clear()
+
+
+def _fight() -> dict:
+    if FIGHT is None:
+        raise RuntimeError("no fight open")
+    return FIGHT
+
+
+def _write_fight():
+    """The whole state file, atomically (a temporary file in the folder, then replace)."""
+    f = _fight()
+    f["dir"].mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=f["dir"], suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump({"status": f["status"], "ground": f["ground"]}, fh, indent=2, ensure_ascii=False)
+        os.replace(tmp, f["dir"] / STATE)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
 def save(char: dict):
-    path = char.pop("_path")
-    fd, tmp = tempfile.mkstemp(dir=Path(path).parent, suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(char, fh, indent=2, ensure_ascii=False)
-    os.replace(tmp, path)
-    char["_path"] = path
+    """Store the character's status in the open fight's state (never in the sheet file)."""
+    save_all([char])
+
+
+def save_all(chars, pool: bool = False):
+    """Store every character's status in the open fight's state (and the ground too with `pool`), in one write."""
+    f = _fight()
+    for c in chars:
+        f["status"][c["name"]] = copy.deepcopy(c["current_status"])
+    if pool:
+        f["ground"] = copy.deepcopy(POOL)
+    _write_fight()
+
+
+def forget_status(names):
+    """Drop these fighters from the open fight's state: they are fresh again on their next load()."""
+    f = _fight()
+    for n in names:
+        f["status"].pop(n, None)
+    _write_fight()
 
 
 def data_files(root) -> list[Path]:
@@ -294,7 +381,7 @@ def creature_sheet(tpl: dict, name: str) -> dict:
         "stats": dict(tpl["stats"]),
         "actions": copy.deepcopy(tpl.get("actions", [])),
         "starting_status": status,
-        "current_status": copy.deepcopy(status),
+        "current_status": copy.deepcopy(status),  # in memory only: spawn_creature() writes the sheet without it
     }
     for key in ("initiative", "speed"):
         if key in tpl:
@@ -336,10 +423,9 @@ def spawn_creature(cid: str, out_dir, taken=(), count: int = 1) -> list[dict]:
             n += 1
             if name not in names and not path.exists():
                 break
-        path.write_text(
-            json.dumps(creature_sheet(tpl, name), indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
+        sheet = creature_sheet(tpl, name)
+        del sheet["current_status"]  # a definition: its status in a fight lives in that fight's state
+        path.write_text(json.dumps(sheet, indent=2, ensure_ascii=False), encoding="utf-8")
         names.add(name)
         made.append(load(str(path)))
     return made
@@ -369,19 +455,11 @@ def place_pool(grid: dict | None = None, missing: bool = True):
         o["at"] = list(spots(grid)[0])
 
 
-def load_pool(grid: dict | None = None):
-    POOL[:] = (
-        json.loads(POOL_PATH.read_text(encoding="utf-8"))["objects"]
-        if Path(POOL_PATH).exists()
-        else []
-    )
-    place_pool(grid)
-
-
 def save_pool():
-    Path(POOL_PATH).write_text(
-        json.dumps({"objects": POOL}, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    """Store the ground (POOL) in the open fight's state."""
+    f = _fight()
+    f["ground"] = copy.deepcopy(POOL)
+    _write_fight()
 
 
 def drop_held(c: dict, at=None):
@@ -3128,9 +3206,7 @@ def cmd_act(args):
     if reason:
         ev["flags"].append(f"forced: {reason}")
     if not args.dry_run:
-        for c in scene:
-            save(c)
-        save_pool()
+        save_all(scene, pool=True)
     out(ev)
     return 0
 
@@ -3268,8 +3344,7 @@ def cmd_range(args):
         out({"error": "can't place", "reason": str(e)})
         return 1
     sync_ranges([a, b, *extra])
-    for c in (a, b, *extra):
-        save(c)
+    save_all([a, b, *extra])
     out({"range": args.range, "between": [a["name"], b["name"]],
          "positions": {c["name"]: st(c)["position"] for c in (a, b)}})
     return 0
@@ -3285,21 +3360,19 @@ def cmd_place(args):
     except ValueError as e:
         out({"error": "can't place", "reason": str(e)})
         return 1
-    for x in (c, *extra):
-        save(x)
+    save_all([c, *extra])
     out({"placed": c["name"], "position": st(c)["position"], "range": dict(st(c)["range"])})
     return 0
 
 
 def cmd_reset(args):
-    for p in args.files:
-        c = load(p)
-        c["current_status"] = copy.deepcopy(c["starting_status"])
-        c["current_status"].pop("position", None)  # placed again for the next fight
-        save(c)
+    """The named fighters are fresh again (dropped from the fight's state) and the ground is emptied; no sheet is
+    written."""
+    names = [load(p)["name"] for p in args.files]
     POOL.clear()
-    save_pool()
-    out({"reset": args.files})
+    FIGHT["ground"] = []
+    forget_status(names)
+    out({"reset": args.files, "fight": str(FIGHT["dir"])})
     return 0
 
 
@@ -3349,6 +3422,7 @@ def cmd_status(args):
     res = {(c := load(p))["name"]: band(c) for p in args.files}
     if POOL:
         res["_ground"] = POOL  # what lies on the floor, each with its cell
+    res["fight"] = str(FIGHT["dir"])  # whose state this is
     out(res)
     return 0
 
@@ -3452,8 +3526,9 @@ def main(argv=None) -> int:
     )
     p.add_argument("--map", help="the map file (default: maps/arena.json next to this script)")
     p.add_argument(
-        "--pool",
-        help="path to the dropped-objects file (default: objects.json next to this script)",
+        "--fight", metavar="DIR",
+        help="the folder of the fight whose state (statuses and the ground, fight.state) is read and written "
+             "(default: logs/cli/ next to this script)",
     )
     p.add_argument(
         "--common-objects",
@@ -3464,16 +3539,13 @@ def main(argv=None) -> int:
         help="folder (or one file) of common creatures (default: common_creatures/ next to this script)",
     )
     args = p.parse_args(argv)
-    if args.pool:
-        global POOL_PATH
-        POOL_PATH = Path(args.pool)
     if args.common_objects:
         global COMMON_OBJECTS_PATH
         COMMON_OBJECTS_PATH = Path(args.common_objects)
     if args.common_creatures:
         global COMMON_CREATURES_PATH
         COMMON_CREATURES_PATH = Path(args.common_creatures)
-    load_pool(load_map(args.map) if args.map else None)
+    open_fight(Path(args.fight) if args.fight else CLI_FIGHT, load_map(args.map) if args.map else None)
     if args.common:
         global COMMON_PATH
         COMMON_PATH = Path(args.common)
