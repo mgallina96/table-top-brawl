@@ -3587,7 +3587,9 @@ class TestTwoColumns:
             await click(pilot, "#map", offset=(2 + 14 + 20 + 2, 1 + 5))  # right of the arena
             assert app.dest is None
 
-        run_app(RecordingApp(chars, "", None, tiles="ascii"), t, size=(200, 55))
+        app = RecordingApp(chars, "", None, tiles="ascii")
+        app.rng = ScriptedRNG(5, 5)  # A first: an unscripted initiative let B start (at 7,7, 1,1 out of reach)
+        run_app(app, t, size=(200, 55))
 
     def test_the_small_frame_centres_too(self, make_char):
         async def t(app, pilot):
