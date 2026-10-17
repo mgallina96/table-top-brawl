@@ -119,10 +119,19 @@ ADVANCE_FLOOR = 1.0  # ... and at least this while no blow is possible this turn
 # them; `race` stops the playouts of a move that falls clearly behind where it prunes (beyond `small`), `race_small`
 # in the scenes it doesn't prune too (both profiles: racing costs no measurable strength); `max_units` is the work it
 # may cost. `top` moves are played out `runs` times each (None: SIM_TOP / SIM_RUNS as they are when it plays).
-Budget = namedtuple("Budget", "name k_enemies k_allies small pad race max_units top runs race_small",
-                    defaults=(None, None, False))
-DUEL = Budget("duel", None, None, 0, 0, False, None, race_small=True)
-FIGHT = Budget("fight", K_ENEMIES, K_ALLIES, SMALL, R.THROW_RANGE, True, MAX_UNITS, race_small=True)
+# A playout goes on for `depth` more turns after the actor's move (play_turn(), everyone on choose(); 0: the move
+# alone), and is scored by evaluate() with these switches: `later` False drops value()'s LATER parts once the rollout
+# sees those turns (depth >= 2), `weight` is the position term's (None: POSITION_WEIGHT), `score` "trouble" (today)
+# or "hp" (the control: HP shares only, no position, no LATER).
+Budget = namedtuple("Budget", "name k_enemies k_allies small pad race max_units top runs race_small depth later weight score",
+                    defaults=(None, None, False, 0, True, None, "trouble"))
+# the rollouts chosen at deeper-ai-search's checkpoint: the reply is played (depth 1), 10 runs of the 3 best moves,
+# today's evaluation (measured: as strong as any deeper or longer setting, 57.5% against choose() in mirror duels)
+SEARCH_DEPTH, SEARCH_RUNS, SEARCH_TOP = 1, 10, 3
+DUEL = Budget("duel", None, None, 0, 0, False, None, top=SEARCH_TOP, runs=SEARCH_RUNS, race_small=True,
+              depth=SEARCH_DEPTH)
+FIGHT = Budget("fight", K_ENEMIES, K_ALLIES, SMALL, R.THROW_RANGE, True, MAX_UNITS, top=SEARCH_TOP, runs=SEARCH_RUNS,
+               race_small=True, depth=SEARCH_DEPTH)
 _WORK: list | None = None  # inside suggest(): [units], what value() and the playouts count
 
 # a legal move: the action, who it is aimed at, the object to pick up, who a "choose" compulsion names; `to` is the
@@ -1098,16 +1107,24 @@ def situation_key(scene) -> str:
     return repr([(c["name"], R.st(c)) for c in scene]) + repr(sorted(o["name"] for o in R.POOL))
 
 
+HP_SCALE = 20.0  # evaluate()'s "hp" control: a share of HP counts as this many HP (a fighter's worth, about)
+
+
 def evaluate(actor: dict, scene, sides=None, lethal=None, env=None, cache: dict | None = None,
-             grid: dict | None = None) -> float:
+             grid: dict | None = None, weight: float | None = None, score: str = "trouble") -> float:
     """The scene from `actor`'s side: how badly off the enemies are, minus how badly off the actor and their
     allies are. An enemy the actor is done with (lethality) counts as just done, however much more they took;
     one killed when the actor's lethality stops short of that costs DONE_PENALTY. Plus the position term:
-    POSITION_WEIGHT times the potential() of the actor's side minus the enemies' (with `env`; `cache` keeps
-    potentials by situation)."""
+    `weight` (None: POSITION_WEIGHT) times the potential() of the actor's side minus the enemies' (with `env`;
+    `cache` keeps potentials by situation). `score` "hp" is the control: HP_SCALE times the actor's side's HP shares
+    (HP above 0 over the maximum) minus the enemies', nothing else."""
+    if score == "hp":
+        return HP_SCALE * sum((1 if allied(actor, c, sides) else -1) * max(0, R.st(c)["hp"]) / R.st(c)["max_hp"]
+                              for c in scene)
+    weight = POSITION_WEIGHT if weight is None else weight
     level = lethality_of(actor, lethal)
     total = 0.0
-    if env is not None:
+    if env is not None and weight:
         key = situation_key(scene)
         pos = 0.0
         for c in scene:
@@ -1119,7 +1136,7 @@ def evaluate(actor: dict, scene, sides=None, lethal=None, env=None, cache: dict 
             else:
                 p = cache[k]
             pos += p if allied(actor, c, sides) else -p
-        total += POSITION_WEIGHT * pos
+        total += weight * pos
     for c in scene:
         if allied(actor, c, sides):
             total -= trouble(c)
@@ -1147,18 +1164,104 @@ class Dice:
         return self.rng.random()
 
 
+def play_turn(actor: dict, scene: list, rng, sides=None, lethal=None, env=None, grid: dict | None = None,
+              acts: list | None = None, picker=None, targets=None) -> dict | None:
+    """One fighter's turn by the AI, the step rating duels and rollouts share: a fighter who can't act or is stuck
+    by a compulsion (or has no legal move) gets upkeep(), anyone else the move `picker(actor, targets, acts, scene,
+    grid, rng)` picks (default: choose() over moves(), aimed at `targets`, default everyone in the scene), resolved;
+    then cleanup(). Returns resolve()'s outcome, or None for a skipped turn. `acts`: the actor's actions (default
+    R.all_actions())."""
+    env = set() if env is None else env
+    if not R.can_act(actor) or R.compel_stuck(actor, env, scene):
+        R.upkeep(actor, rng)
+        R.cleanup(scene)
+        return None
+    acts = R.all_actions(actor) if acts is None else acts
+    targets = scene if targets is None else targets
+    if picker is not None:
+        m = picker(actor, targets, acts, scene, grid, rng)
+    else:
+        opts = moves(actor, targets, acts, env, scene, sides=sides, grid=grid)
+        m = choose(opts, actor, rng, scene, sides, lethal, grid=grid) if opts else None
+    if m is None:
+        R.upkeep(actor, rng)
+        R.cleanup(scene)
+        return None
+    ev = R.resolve(actor, m.action, m.target, m.object, rng, scene, m.compel_target, to=m.to, away=m.away,
+                   sides=sides, grid=grid, land=m.land)
+    R.cleanup(scene)
+    return ev
+
+
+def turn_order(actor: dict, scene: list, order=None) -> list[int]:
+    """The rollout's turns after `actor`'s, as indices into `scene`, cyclic from the next fighter and ending with
+    the actor: `order` (sheets or names, the fight's turn order; fighters of the scene it doesn't name follow in
+    scene order), else initiative order (the scene's order breaks ties)."""
+    names = [c["name"] for c in scene]
+    if order is None:
+        seq = sorted(range(len(scene)), key=lambda i: -R.initiative_of(scene[i]))
+    else:
+        want = [o if isinstance(o, str) else o["name"] for o in order]
+        seq = [names.index(n) for n in want if n in names]
+        seq += [i for i in range(len(scene)) if i not in seq]
+    me = next(i for i, c in enumerate(scene) if c is actor)
+    k = seq.index(me)
+    return seq[k + 1:] + seq[:k + 1]
+
+
+def decided(me: dict, scene: list, sides, gone: set) -> bool:
+    """A rollout's fight is over: one side (the actor's, or everyone not allied with them) has nobody left able
+    to act (`gone`: ids of those who fled)."""
+    mine = theirs = False
+    for c in scene:
+        if id(c) in gone or not R.can_act(c):
+            continue
+        if allied(me, c, sides):
+            mine = True
+        else:
+            theirs = True
+    return not (mine and theirs)
+
+
+def roll_on(me: dict, copies: list, rot: list[int], depth: int, dice, sides, lethal, env, grid, acts: dict) -> bool:
+    """Play `depth` turns of the rollout after the actor's move (rot: turn_order()), each through play_turn() with
+    choose(); stops early once the fight is decided (decided()). The dead and the fled take no turns. Returns
+    whether the actor fled."""
+    gone: set = set()
+    played = k = 0
+    while played < depth and not decided(me, copies, sides, gone):
+        c = copies[rot[k % len(rot)]]
+        k += 1
+        if id(c) in gone or R.dead(c):
+            continue
+        played += 1
+        if _WORK is not None:
+            _WORK[0] += 1
+        ev = play_turn(c, copies, dice, sides, lethal, env, grid, acts=acts.get(c["name"]))
+        if ev and ev.get("fled"):
+            if c is me:
+                return True
+            gone.add(id(c))
+    return False
+
+
 def lookahead(r: dict, actor: dict, scene: list, sides=None, lethal=None, runs: int = SIM_RUNS,
               seed: int = SIM_SEED, env=None, cache: dict | None = None, grid: dict | None = None,
-              first: int = 0, before: float | None = None) -> list[float]:
+              first: int = 0, before: float | None = None, depth: int = 0, order=None, acts: list | None = None,
+              weight: float | None = None, score: str = "trouble") -> list[float]:
     """Play suggestion `r` through resolve() on copies of the scene (R.fork()), the move to its destination
     first, once for each run in range(first, runs), and return the change of evaluate() in each. Run i uses seed + i
     for every move, so moves are compared on the same dice (movement draws none, so two moves that differ only by
-    where they stand see the same rolls). `before` is evaluate() of the scene as it is, when the caller has it.
-    The ground pool is restored."""
+    where they stand see the same rolls). With `depth` the run goes on for that many turns (roll_on(): the fighters
+    of `scene` in `order`, see turn_order(), each playing choose(); the actor with `acts`) on the same dice, until
+    the fight is decided. `before` is evaluate() of the scene as it is, when the caller has it; `weight` and `score`
+    are evaluate()'s switches. The ground pool is restored."""
     where = {id(c): i for i, c in enumerate(scene)}
     pick = lambda copies, c: None if c is None else copies[where[id(c)]]  # noqa: E731
     if before is None:
-        before = evaluate(actor, scene, sides, lethal, env, cache, grid)
+        before = evaluate(actor, scene, sides, lethal, env, cache, grid, weight, score)
+    rot = turn_order(actor, scene, order) if depth else []
+    own = {actor["name"]: acts} if acts is not None else {}
     saved = list(R.POOL)
     out = []
     leaving = wants_out(actor)  # fleeing is what they want
@@ -1174,10 +1277,13 @@ def lookahead(r: dict, actor: dict, scene: list, sides=None, lethal=None, runs: 
                            pick(copies, r["compel_target"]), to=r.get("to"), away=r.get("away"), sides=sides,
                            grid=grid, land=r.get("land"))
             R.cleanup(copies)
-            if ev.get("fled"):
+            fled = bool(ev.get("fled"))
+            if not fled and depth:
+                fled = roll_on(me, copies, rot, depth, dice, sides, lethal, env, grid, own)
+            if fled:
                 out.append(YIELD_FLEE if leaving else -20.0 - before)
             else:
-                out.append(evaluate(me, copies, sides, lethal, env, cache, grid) - before)
+                out.append(evaluate(me, copies, sides, lethal, env, cache, grid, weight, score) - before)
             if not dice.draws:  # nothing was rolled, so every run ends the same
                 out += out[-1:] * (runs - first - 1)
                 break
@@ -1335,10 +1441,16 @@ def play_view(actor: dict, r: dict, view: list, wide: list | None) -> list:
 
 
 def play_out(ranked: list, actor: dict, view: list, env, sides, lethal, grid, top_n: int, runs_n: int,
-             race: bool, wide: list | None = None) -> None:
+             race: bool, wide: list | None = None, budget: Budget = DUEL, depth: int | None = None, order=None,
+             acts: list | None = None) -> None:
     """Play the best `top_n` of `ranked` out (lookahead()) and put them first, in place: see suggest(). With `race`
     every move gets RACE_RUNS runs and only the ones not yet apart() from the best get the rest. `wide` (everyone
-    within the horizon) lets a move be played out among the fighters near where it ends (play_view())."""
+    within the horizon) lets a move be played out among the fighters near where it ends (play_view()). `budget`
+    gives the evaluation switches and the rollout depth (`depth` overrides it: a cut one), `order` the turn order
+    the rollouts follow, `acts` the actor's actions in them."""
+    depth = budget.depth if depth is None else depth
+    kw = {"depth": depth, "order": order, "acts": acts, "weight": budget.weight, "score": budget.score}
+    keep_later = budget.score != "hp" and (budget.later or depth < 2)
     top = ranked[:top_n]
     runs: dict = {}
     cache: dict = {}
@@ -1348,14 +1460,14 @@ def play_out(ranked: list, actor: dict, view: list, env, sides, lethal, grid, to
     for r in top:
         r["heuristic"], r["simulated"] = r["score"], True
         # the playout sees this turn; what value() says about the turns after it is added on
-        later[r["_i"]] = sum(x for label, x in r["parts"] if label.startswith(LATER))
+        later[r["_i"]] = sum(x for label, x in r["parts"] if label.startswith(LATER)) if keep_later else 0.0
         sc = play_view(actor, r, view, wide)
         key = tuple(id(c) for c in sc)
         if key not in scenes:
-            scenes[key] = evaluate(actor, sc, sides, lethal, env, cache, grid)
+            scenes[key] = evaluate(actor, sc, sides, lethal, env, cache, grid, budget.weight, budget.score)
         r["_scene"] = (sc, scenes[key])
         runs[r["_i"]] = [x + later[r["_i"]] for x in lookahead(r, actor, sc, sides, lethal, runs=stage, env=env,
-                                                              cache=cache, grid=grid, before=scenes[key])]
+                                                              cache=cache, grid=grid, before=scenes[key], **kw)]
     if stage < runs_n:
         lead = max(top, key=lambda r: (sum(runs[r["_i"]]) / len(runs[r["_i"]]), -r["_i"]))
         for r in top:
@@ -1363,7 +1475,7 @@ def play_out(ranked: list, actor: dict, view: list, env, sides, lethal, grid, to
                 sc, before = r["_scene"]
                 runs[r["_i"]] += [x + later[r["_i"]] for x in lookahead(
                     r, actor, sc, sides, lethal, runs=runs_n, env=env, cache=cache, grid=grid, first=stage,
-                    before=before)]
+                    before=before, **kw)]
     for r in top:
         r["score"] = sum(runs[r["_i"]]) / len(runs[r["_i"]])
         del r["_scene"]
@@ -1383,7 +1495,7 @@ def playouts(budget: Budget) -> tuple[int, int]:
 
 
 def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=None, deep: bool = True,
-            grid: dict | None = None, budget: Budget = DUEL) -> list[dict]:
+            grid: dict | None = None, budget: Budget = DUEL, order=None) -> list[dict]:
     """Every legal move for `actor`, best first: {action, target, object, compel_target, to, away, land, note,
     score, parts} (`to` is where the actor moves first, None to stay; moves(): a few destinations per action
     and target, and the pure moves). `parts`
@@ -1393,7 +1505,9 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
     `budget` (DUEL: everything; FIGHT: the actor's neighbourhood, racing, the work limit) says how much of the scene
     is looked at and how hard it is played; a fighter with no enemy within the FIGHT horizon takes the advance
     move and no lookahead. A suggestion that would cost more than the budget's work limit looks at fewer fighters
-    first and plays fewer runs last, and says `budget cut` (`cut` true on every move)."""
+    first, then rolls out fewer turns, and plays fewer runs last, and says `budget cut` (`cut` true on every move).
+    The playouts go on for `budget.depth` turns after the move, in `order` (the fight's turn order: sheets or names;
+    None: initiative order), see lookahead()."""
     global _WORK
     with situation():
         acts = R.all_actions(actor) if acts is None else acts
@@ -1401,11 +1515,12 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
         if budget.k_enemies is None:
             ranked = rank_moves(actor, scene, acts, env, sides, lethal, grid)
             if deep:
-                play_out(ranked, actor, scene, env, sides, lethal, grid, *playouts(budget), budget.race_small)
+                play_out(ranked, actor, scene, env, sides, lethal, grid, *playouts(budget), budget.race_small,
+                         budget=budget, order=order, acts=acts)
             return ranked
         outer, _WORK = _WORK, [0]
         try:
-            ranked = suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget)
+            ranked = suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, order)
         finally:
             _WORK = outer
         if not ranked:  # nothing legal among the few: look at everyone (a compulsion, a rule the view cut off)
@@ -1413,7 +1528,7 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
         return ranked
 
 
-def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget) -> list[dict]:
+def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, order=None) -> list[dict]:
     """suggest() with a FIGHT-like budget: the neighbourhood, the march, racing and the work limit."""
     levels = [(budget.k_enemies, budget.k_allies)]
     levels += [x for x in ((max(1, budget.k_enemies - 2), max(1, budget.k_allies - 1)), (2, 1)) if x != levels[0]]
@@ -1431,20 +1546,31 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget) -> 
         top_n, runs_n = playouts(budget)
         spent = _WORK[0]
         lookahead(ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid)  # what one playout costs
-        per_run = max(1, _WORK[0] - spent)
+        per0 = per_run = max(1, _WORK[0] - spent)
+        depth = budget.depth
+        if depth:  # ... and one rolled out: a shallower rollout costs in proportion, roughly
+            mark = _WORK[0]
+            lookahead(ranked[0], actor, view, sides, lethal, runs=1, env=env, grid=grid, depth=depth, order=order,
+                      acts=acts)
+            per_run = max(per0, _WORK[0] - mark)
+            spent += per_run
+        full = per_run
 
         race = (budget.race and pruned) or budget.race_small  # below SMALL FIGHT plays everything, as DUEL does
 
         def cost():
             stage = min(RACE_RUNS, runs_n) if race else runs_n
-            return spent + per_run * (top_n * stage + (2 * (runs_n - stage) if race else 0))
+            each = per0 + (full - per0) * depth / budget.depth if budget.depth else per_run
+            return spent + each * (top_n * stage + (2 * (runs_n - stage) if race else 0))
 
         if budget.max_units is not None and cost() > budget.max_units:
             cut = True
             if not last:
                 continue  # look at fewer fighters
-            while cost() > budget.max_units:  # then play fewer runs
-                if runs_n > RACE_RUNS * 2:
+            while cost() > budget.max_units:  # then roll out fewer turns, then play fewer runs
+                if depth:
+                    depth //= 2
+                elif runs_n > RACE_RUNS * 2:
                     runs_n //= 2
                 elif top_n > 3:
                     top_n = 3
@@ -1452,7 +1578,8 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget) -> 
                     runs_n = RACE_RUNS
                 else:
                     break
-        play_out(ranked, actor, view, env, sides, lethal, grid, top_n, runs_n, race, wide)
+        play_out(ranked, actor, view, env, sides, lethal, grid, top_n, runs_n, race, wide, budget=budget,
+                 depth=depth, order=order, acts=acts)
         break
     if cut:
         for r in ranked:

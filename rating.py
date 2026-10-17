@@ -127,18 +127,12 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=N
                 actor = order[turn % 2]
                 foe = y if actor is x else x
                 res["turns"] = turn + 1
-                if not R.can_act(actor) or R.compel_stuck(actor, set(), scene):
-                    R.upkeep(actor, rng)
-                    R.cleanup(scene)
-                else:
-                    m = pickers[actor["name"]](actor, foe, acts[actor["name"]], scene, grid, rng)
-                    a_ = m.action
-                    hp = R.st(foe)["hp"]
-                    ev = R.resolve(actor, a_, m.target, m.object, rng, scene, m.compel_target, to=m.to, away=m.away,
-                                   sides=DUEL_SIDES, grid=grid, land=m.land)
-                    R.cleanup(scene)
+                hp = R.st(foe)["hp"]
+                ev = AI.play_turn(actor, scene, rng, DUEL_SIDES, env=set(), grid=grid, acts=acts[actor["name"]],
+                                  picker=pickers[actor["name"]], targets=foe)
+                if ev is not None:
                     if actor is x:
-                        res["used"][a_["id"]] += 1
+                        res["used"][ev["action"]] += 1
                         res["own_turns"] += 1
                         res["dealt"] += max(0, hp - R.st(foe)["hp"])
                     else:

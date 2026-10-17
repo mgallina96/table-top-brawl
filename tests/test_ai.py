@@ -126,9 +126,15 @@ def test_suggest_explains_itself(three):
     ranked = AI.suggest(a, [a, b, c], set())
     for r in ranked:  # the parts explain the heuristic score; the played-out ones keep it aside
         assert sum(x for _, x in r["parts"]) == pytest.approx(r.get("heuristic", r["score"]))
-    played, rest = ranked[: AI.SIM_TOP], ranked[AI.SIM_TOP :]
+    top = AI.playouts(AI.DUEL)[0]
+    played, rest = ranked[:top], ranked[top:]
     assert all(r.get("simulated") for r in played) and not any(r.get("simulated") for r in rest)
-    assert [r["score"] for r in played] == sorted((r["score"] for r in played), reverse=True)
+    # the moves tied with the best lead, by heuristic; the others follow by their played-out score
+    lead = [r for r in played if r is played[0] or r.get("tied")]
+    assert played[:len(lead)] == lead
+    assert [r["heuristic"] for r in lead] == sorted((r["heuristic"] for r in lead), reverse=True)
+    others = played[len(lead):]
+    assert [r["score"] for r in others] == sorted((r["score"] for r in others), reverse=True)
     assert [r["score"] for r in rest] == sorted((r["score"] for r in rest), reverse=True)
     assert min(r["heuristic"] for r in played) >= max((r["score"] for r in rest), default=-1e9)
     line = AI.explain(ranked[0])
@@ -418,9 +424,13 @@ class TestRepeats:
         assert moved != fp and AI.Repeats.fingerprint(a, [a, b]) == moved
 
 
-def test_profiles_play_sim_top_and_sim_runs_and_race():
-    assert AI.playouts(AI.DUEL) == AI.playouts(AI.FIGHT) == (AI.SIM_TOP, AI.SIM_RUNS)
+def test_profiles_play_the_chosen_search_and_race():
+    """deeper-ai-search's checkpoint: the reply is played (depth 1), 10 runs of the 3 best, today's evaluation."""
+    assert AI.playouts(AI.DUEL) == AI.playouts(AI.FIGHT) == (AI.SEARCH_TOP, AI.SEARCH_RUNS) == (3, 10)
+    assert AI.DUEL.depth == AI.FIGHT.depth == AI.SEARCH_DEPTH == 1
+    assert all(b.later and b.weight is None and b.score == "trouble" for b in (AI.DUEL, AI.FIGHT))
     assert AI.DUEL.race_small and AI.FIGHT.race_small
+    assert AI.playouts(AI.DUEL._replace(top=None, runs=None)) == (AI.SIM_TOP, AI.SIM_RUNS)
     assert AI.playouts(AI.DUEL._replace(top=3, runs=20)) == (3, 20)
 
 
@@ -447,7 +457,7 @@ def test_choose_never_returns_a_second_best(make_char):
 
 def test_a_duel_races(make_char, monkeypatch):
     """Two fighters, the DUEL profile: a played-out move clearly behind the best stops after RACE_RUNS runs, the
-    best goes on to SIM_RUNS."""
+    best goes on to SIM_RUNS (a profile playing SIM_RUNS: racing needs more than RACE_RUNS runs)."""
     a, b = make_char("A"), make_char("B")
     R.set_range(a, b, "striking")
     calls = []
@@ -459,7 +469,7 @@ def test_a_duel_races(make_char, monkeypatch):
         return out
 
     monkeypatch.setattr(AI, "lookahead", watch)
-    ranked = AI.suggest(a, [a, b], set())
+    ranked = AI.suggest(a, [a, b], set(), budget=AI.DUEL._replace(top=None, runs=None, depth=0))
     played = {i: max(runs for j, _, runs in calls if j == i) for i, *_ in calls}
     assert played[ranked[0]["_i"]] == AI.SIM_RUNS
     assert AI.RACE_RUNS in played.values(), played

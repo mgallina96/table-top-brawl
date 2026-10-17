@@ -2534,7 +2534,7 @@ class FightApp(App):
                 self.notify("The AI is still thinking", severity="warning")
             return None
         ranked = AI.suggest(self.actor, self.chars, self.env, self.sides, self.lethal, grid=self.grid,
-                            budget=AI.FIGHT)
+                            budget=AI.FIGHT, order=list(self.order))
         return self.take_pick(ranked, quiet)
 
     def take_pick(self, ranked: list[dict], quiet: bool = False) -> dict | None:
@@ -2626,11 +2626,11 @@ class FightApp(App):
         self.set_acting(False)
         actor, turn = self.actor, self.turn_no
         scene, env, sides, lethal = list(self.chars), set(self.env), dict(self.sides), dict(self.lethal)
-        grid = self.grid
+        grid, order = self.grid, list(self.order)
 
         def job() -> None:
             try:
-                got = AI.suggest(actor, scene, env, sides, lethal, grid=grid, budget=AI.FIGHT)
+                got = AI.suggest(actor, scene, env, sides, lethal, grid=grid, budget=AI.FIGHT, order=order)
             except Exception as e:  # reported on the main thread
                 got = e
             try:
