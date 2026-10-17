@@ -98,3 +98,48 @@ tests turn motion on and patch `MOVE_STEP`, `FLY_STEP` and `FLASH` to 0.001 s, w
 ## Open Questions
 
 None.
+
+## Implementation notes
+
+- **Task 0.1:** `map-overlays` is merged and archived (`openspec/changes/archive/2026-10-17-map-overlays`); the branch
+  starts from main after it. Frames draw through `map_text()`'s composition, so tiles, lights, overlays and markers
+  stay on during motion; only the selection, the previews and the shading are left out while a turn plays.
+- **The record (Decision 1):** `walk()` now computes `R.move_path()` on every map (before, only on maps with terrain
+  or hazards) and puts its cells in the turn's trail, which already held the closing step, the slip-away and a drag's
+  own cells; `moved.path` is that trail's `enter` list. On a map with no terrain and no hazards nothing reads those
+  cells (no effect, nothing crossable), so no rule changes; `tests/test_frozen_ai.py` passes unchanged and
+  `bench_grid.py --check` gives the same timings as main (its one miss, `camps10` 50x50 48, misses on main too).
+  Two keys beyond the design: `fled_path` (one who got away has no cell left, so `describe_move()` gives no `moved`)
+  and `at` on each `terrain` record (the flash needs the cell; `test_terrain.py`'s two exact records gained it). A
+  throw's or a shot's `line` is `R.flight_line()`, the line `mapview.sight_line()` drew, moved into the engine (the
+  mapview function now calls it). A shot is told from a throw by the outcome's `range_mod`, which only a ranged
+  weapon's shot has.
+- **Frames (Decision 2):** a `Frame` is `(duration, fighters, glyphs, flash)`: `fighters` names the fighters drawn
+  elsewhere ({name: cell}) instead of the design's `{cell: (glyph, style)}` overrides plus `hide`, so a moving
+  label keeps everything `map_text()` gives it (side colour, HP fade, the actor reversed, AI underlined) and the cell
+  it left shows what lies there (tile, object, body). The actor and the target are named in every frame: one the turn
+  killed is drawn alive (bold) until the end, then the real state draws their body. A drag's frames move the pair
+  (the defender one cell behind); the hit's flash comes after the actor's whole path (a disengage or a drag moves
+  after the roll, but the outcome doesn't say which part of the path came before it), then the push or landing
+  slide, then one terrain flash for every cell at once.
+- **Playing (Decision 3):** clicks reach `App.on_event()` twice (before the screen, and bubbling back up; the test
+  pilot forwards mouse events straight to the screen), so `on_event()` finishes on either and the second finds
+  nothing playing. `begin_turn()` finishing an animation returns, since the animation's own continuation has begun
+  the turn. `after_turn()` is the old tail of `do_action()`.
+- **The setting (Decision 5):** with `FightApp(..., motion=False)` the default, a permanent "motion off" in the
+  sub-title would show in every test and library use, so it shows once motion was on (`--motion on`, the default of
+  `fight.py`) or `Z` was pressed. `Z` has a tooltip ("Animate turns on the map (any key finishes one)"), which the
+  keys screen shows.
+- **Paths look like the search found them:** the engine's cheapest path is the first one its breadth-first or bucket
+  search finds, north first, so on open floor a dash can zigzag (on the bar, 4,8 to 10,8 goes up to 6,6 and back
+  down). The overlays' path preview already showed the same cells; straightening it is a tie-break in `_search()`,
+  which on maps with hazards would choose other cells to enter (a rule change), so it is left for its own change.
+- **Hidden traps:** frames are built from the outcome, `before` and the real sheets; a terrain flash needs a record,
+  and a record on a hidden cell means it sprang (and is revealed). `TestHiddenTraps` draws an animated turn past the
+  bar's plate frame by frame against the bar without one (dark and ascii), checks a path across it springs it before
+  it flashes, and that the AI's view records nothing.
+- **Timings:** `MOVE_STEP` 50 ms per cell (a 6-cell dash 0.3 s, capped at `MOVE_MAX` 0.6 s), `FLY_STEP` 30 ms per cell
+  (a throw from 6 cells 0.15 s), `FLASH` 150 ms. A dash and a hit on the bar: about 0.45 s.
+- **Screenshots** (`docs/screenshots/map-motion/`, dark, 140x40): `bar_dash_dark_preview.svg`, `bar_dash_dark_0..4.svg`
+  and `_5_end.svg` (Marco closing in on Lucia across the room), `bar_throw_dark_0..5.svg` and `_6_end.svg` (Dario's
+  beer bottle flying five cells to Marco, then the hit's flash).
