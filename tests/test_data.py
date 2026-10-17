@@ -182,6 +182,12 @@ def test_map_lints_without_errors(path):
     assert errors == [], errors
 
 
+@pytest.mark.parametrize("path", MAPS, ids=lambda p: Path(p).stem)
+def test_map_feature_names_have_no_digits(path):
+    """Feature names reach the narrator's summary, which carries no numbers (balance.map_name_errors())."""
+    assert B.map_name_errors(json.loads(Path(path).read_text(encoding="utf-8"))) == []
+
+
 def test_default_map_is_shipped():
     assert str(R.DEFAULT_MAP) in MAPS
 

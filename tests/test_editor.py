@@ -1223,6 +1223,28 @@ def test_map_saves_refused_on_errors(data):
     drive(make_app(data), test)
 
 
+def test_map_save_refused_for_a_numbered_feature(data):
+    """A legend name with a digit would put a number in the narrator's summary: balance.lint_map() counts it as an
+    error (map_name_errors()), so the editor won't save it."""
+    async def test(app, pilot):
+        seen = notes(app)
+        await open_map(app, pilot)
+        raw = json.loads(arena_file(data).read_text(encoding="utf-8"))
+        raw["legend"]["T"] = {"name": "table 2", "tags": [], "blocks": True}
+        raw["rows"][2] = "#T" + raw["rows"][2][2:]
+        app.main.query_one("#json", E.TextArea).load_text(json.dumps(raw))
+        app.apply_json()
+        await pilot.pause()
+        seen.clear()
+        before = arena_file(data).read_bytes()
+        await pilot.press("ctrl+s")
+        await pilot.pause()
+        assert any("name 'table 2' has a digit" in m for m in seen), seen
+        assert arena_file(data).read_bytes() == before
+
+    drive(make_app(data), test)
+
+
 def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
     path = str(arena_file(data))
     sheet = data / "fighters" / "pete_rammer.json"

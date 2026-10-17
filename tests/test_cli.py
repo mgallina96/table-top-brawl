@@ -8,6 +8,7 @@ import pytest
 
 import resolve as R
 
+WAREHOUSE = str(R.HERE / "maps" / "warehouse.json")
 
 def run(capsys, *argv):
     code = R.main([str(x) for x in argv])
@@ -202,6 +203,35 @@ class TestOtherCommands:
         assert code == 0 and set(out) == {"A", "B"}
         assert out["A"]["hp_band"] == "fresh" and out["A"]["hp"] == 20
 
+    @pytest.fixture
+    def trio(self, make_char, tmp_path):
+        """Marco and Dario by the warehouse's loading door, Lucia near a pillar eleven cells away."""
+        grid = R.load_map(WAREHOUSE)
+        m, d, lu = make_char("Marco"), make_char("Dario"), make_char("Lucia")
+        R.place(m, (24, 1), [], grid)
+        R.place(d, (25, 1), [m], grid)
+        R.place(lu, (17, 12), [m, d], grid)
+        for c in (m, d, lu):
+            R.save(c)
+        return [tmp_path / f"{n}.json" for n in ("marco", "dario", "lucia")]
+
+    def test_status_prose(self, capsys, trio):
+        before = snapshot(*trio)
+        assert R.main(["--map", WAREHOUSE, "status", *map(str, trio), "--prose"]) == 0
+        line = capsys.readouterr().out.strip()
+        assert line == ("Marco is by the loading door, close to Dario; Dario is by the loading door, close to Marco; "
+                        "Lucia is near a pillar.")
+        assert snapshot(*trio) == before  # writes nothing
+
+    def test_status_prose_around_one_fighter(self, capsys, trio):
+        assert R.main(["--map", WAREHOUSE, "status", *map(str, trio), "--prose", "--actor", "Marco"]) == 0
+        line = capsys.readouterr().out.strip()
+        assert line.startswith("Marco is by the loading door") and "Lucia" not in line
+
+    def test_status_prose_unknown_actor(self, capsys, files):
+        a, b = files
+        code, out = run(capsys, "status", a, b, "--prose", "--actor", "Nobody")
+        assert code == 1 and out == {"error": "unknown actor", "name": "Nobody"}
     def test_status_and_reset_of_the_dead(self, capsys, files):
         """B dies at 4,4: status prints where they fell (null for the living); reset clears it."""
         pa, pb = files

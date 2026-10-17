@@ -379,8 +379,9 @@ class TestDrag:
         ev = R.resolve(a, common("drag"), b, None, ScriptedRNG(10, 1), [a, b], to=(1, 4))
         assert R.position(a) == (1, 4) and R.position(b) == (2, 4)  # the cell A left last
         assert R.get_range(a, b) == "clinch" and R.get_range(b, a) == "clinch"
-        assert ev["dragged"] == {"to": [1, 4]} and ev["moved"]["dragging"] == "B"
-        assert "drags B along" in ev["summary"]
+        assert ev["dragged"]["to"] == [1, 4] and ev["moved"]["dragging"] == "B"
+        assert ev["dragged"]["place"] == {"rel": "by", "name": "the wall", "at": [0, 0]}
+        assert "A hauls B toward the wall" in ev["summary"]  # A ends by the wall
 
     def test_pins_and_holds_survive_the_drag(self, clinched):
         a, b = clinched
@@ -499,7 +500,8 @@ class TestDrivenBack:
         assert R.position(b) == (2, 1) and ev["push_blocked"] == 1
         assert ev["against"] == "the bar" and R.has(b, "cornered")
         assert "B:driven_back" in ev["flags"] and "cornered" in ev["target_conditions"]
-        assert "B is driven back against the bar" in ev["summary"]
+        assert "A drives B back against the bar" in ev["summary"]
+        assert "is driven back" not in ev["summary"] and "backed against the wall" not in ev["summary"]
         assert not re.search(r"\d", ev["summary"])
 
     def test_pushed_part_of_the_way_still_counts(self, make_char, tmp_path):
