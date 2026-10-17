@@ -387,3 +387,55 @@ class TestTerrain:
         assert R.why_not(shoot, a, b, ENV, None, [a, b], grid=g) == "can't see B"
         ranked = AI.suggest(a, [a, b], ENV, grid=g, deep=False)
         assert any(r["action"]["id"] == "shoot" and r["to"] is not None for r in ranked)
+
+
+# =========================================================================== fixed creatures
+
+
+def fixture(cid, tmp_path):
+    (c,) = R.spawn_creature(cid, tmp_path / "den")
+    return c
+
+
+class TestFixedFoes:
+    def test_a_blade_trap_threatens_the_cells_next_to_it(self, make_char, ground, tmp_path):
+        a, trap = make_char("A"), fixture("blade_trap", tmp_path)
+        put([a, trap], (1, 1), (5, 5))
+        foes, threats = [trap], {id(trap): AI.threat(trap)}
+        g = R.default_grid()
+        for cell in g["cells"]:
+            if R.blocking(g, cell) or cell == (5, 5):
+                continue
+            e = AI.exposure(cell, foes, threats, grid=g)
+            assert (e > 0) == (R.cell_dist(cell, (5, 5)) == 1), cell  # it never moves: no step up to count
+
+    def test_a_turret_needs_sight(self, make_char, ground, tmp_path):
+        g = terrain_map(tmp_path, ["####################", "#..................#", "#..........%.......#",
+                                   "#..................#", "####################"], **{"%": CROWD})
+        a, turret = make_char("A"), fixture("crossbow_turret", tmp_path)
+        for c, cell in ((a, (17, 1)), (turret, (9, 2))):
+            R.place(c, cell, [a, turret], g)
+        hidden, seen = (14, 2), (13, 1)
+        assert not R.sees((9, 2), hidden, g) and R.sees((9, 2), seen, g)
+        foes, threats = [turret], {id(turret): AI.threat(turret)}
+        assert AI.shoots(turret) and AI.shot_threat(turret) > 0
+        assert AI.exposure(hidden, foes, threats, grid=g) < AI.exposure(seen, foes, threats, grid=g)
+        trap = fixture("blade_trap", tmp_path)  # a blade has no shot: sight changes nothing
+        assert not AI.shoots(trap) and AI.shot_threat(trap) == 0.0
+
+    def test_playing_a_trap(self, make_char, ground, tmp_path):
+        a, trap = make_char("A"), fixture("blade_trap", tmp_path)
+        put([a, trap], (4, 5), (5, 5))
+        best = AI.suggest(trap, [a, trap], ENV, deep=False)[0]
+        assert best["action"]["id"] == "swing" and best["target"] is a and best.get("to") is None
+        R.place(a, (2, 2), [a, trap])
+        assert AI.suggest(trap, [a, trap], ENV, deep=False) == []  # nothing in reach: nothing to do
+        assert R.fixed_idle(trap, ENV, [a, trap])
+
+    def test_smashing_a_trap(self, make_char, ground, tmp_path):
+        a, trap = make_char("A"), fixture("blade_trap", tmp_path)
+        put([a, trap], (4, 5), (5, 5))
+        ranked = AI.suggest(a, [a, trap], ENV, deep=False)
+        hits = [r for r in ranked if r["target"] is trap and r["action"].get("damage")]
+        assert hits and all(R.why_not(r["action"], a, trap, ENV, r.get("object"), [a, trap], to=r.get("to")) is None
+                            for r in hits)
