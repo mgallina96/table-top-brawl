@@ -1,0 +1,119 @@
+## Context
+
+- **The log** (`logs/2026-10-17_233507.txt`): 11 sheets on the warehouse, no sides (all on their own), all AI, delay
+  0.8 s. The worst cases:
+  - **Lola (4,8) and Aida (3,2):** 6 apart, both catch breath every turn ("too close to call", played out ±1.7).
+  - **Britney (46,9):** catch breath ×90 ("+2.9 played out").
+  - **Aria:** cover up ×86.
+  - **Zoie:** `close_in` toward Hatsumi, then Luz, alternately, both down, between 6,33 and 6,35.
+  - **The last 5 standing** all wait.
+- **The code:**
+  - `moves()` builds `foes` from everyone on the grid not allied, the down included.
+  - The dash's `closer for the next turn` part and `advance()` use those foes and `threat()`, with no `done_with()`
+    check.
+  - `suggest()` takes the advance-only path when no enemy is within the horizon, counting the down.
+  - `done_with(target, level)` exists and the damage scoring uses it.
+  - `ai.Repeats` (the fight screen's) penalises the same move in the same fingerprint.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Nobody walks towards, or is held in place by, enemies they're done with.
+- Stalled fights resolve: pressure grows while nothing happens, until someone engages.
+- No loss of strength in normal fights, and no change to ratings.
+
+**Non-Goals:**
+- Changing the free-for-all's logic otherwise. Letting two others weaken each other is still allowed while the fight
+  progresses elsewhere: the clock is per fight, not per fighter.
+- Duels (`choose()`): a duel ends at the first down, and its standoffs are bounded by `MAX_TURNS`.
+
+## Decisions
+
+### 1. Live enemies
+
+`live_foes(actor, scene, sides, lethal)` returns enemies on the grid who aren't `done_with()` at the actor's lethality
+for them (`lethality_of()`). It is used by:
+
+- **the dash goals** in `moves()`: a dash towards a done-with target gets no "closer" part. The move is still listed
+  (so it stays legal), but is worth only its own parts;
+- **`advance()`:** it marches only towards live foes;
+- **`suggest()`'s horizon test:** "no enemy within the horizon" means no live foe within it.
+
+Everything else (exposure, threat, playouts) keeps every fighter who can act: a downed enemy can't act anyway.
+
+### 2. Idle moves
+
+`idle(move, actor, scene, sides, lethal, grid)` is true when the move changes nothing that brings the fight forward:
+
+- **the action** is self-targeted with no `move`, `flee`, `picks_up`, `heal`, and no `remove_self_conditions` of a
+  condition with `HARM > 0` (getting up from prone isn't idle);
+- **resting:** if it has `stamina_gain`, the actor's stamina is at least half its max (resting when spent isn't
+  idle);
+- **moving:** a `wait` or any move with `to` is idle unless the destination is closer by path steps
+  (`path_steps()`) to the nearest live foe than the start is.
+
+Opponent actions are never idle.
+
+### 3. The stall clock
+
+`ai.Stall` keeps `quiet` (quiet rounds in a row), the `best_gap` ratchet, and a turn counter. `Stall.note(before,
+after, order_len)` is called after every turn, the user's and skipped ones included:
+
+- `before` / `after` are light snapshots: each fighter's HP, harmful condition names, pinned or held or compelled, and
+  cell.
+- **The turn is active** if any living fighter lost HP, gained a harmful condition, or became pinned, held or
+  compelled; or if `gap(after)` (the smallest path distance between two live enemies, over all such pairs) is below
+  `best_gap`, in which case `best_gap` is lowered.
+- **The count:** an active turn resets `quiet` to 0. After `order_len` quiet turns in a row, `quiet` += 1, and so on
+  per round.
+- **The gap** is computed from path fields already cached per map (`path_steps()`), bounded to each fighter's
+  nearest live foes. It costs well under a millisecond with 11 fighters.
+
+### 4. Stall pressure
+
+`suggest(..., stall=0)`: when `stall >= QUIET_ROUNDS` (2), each idle move's score (played out or heuristic) loses
+`STALL_STEP × (stall − QUIET_ROUNDS + 1)` (1.0, so 1, 2, 3 …), with a part `("stalling", −x)`.
+
+- **When:** it is applied after the playouts and before the repeat re-rank, so ties and `Repeats` work as today.
+- **Purity:** `suggest()` stays pure. Only the fight screen passes `stall=self.stall.quiet`.
+- **`bench_quality` fights** pass it too, so the benches see what the screen sees.
+
+*Why growing instead of a flat penalty:* a flat one large enough to break every standoff would also push fighters out
+of sensible waits (guarding when outnumbered for a turn). A growing one only bites when the whole fight has stalled.
+
+### 5. The fight screen
+
+- **The clock:** `FightApp.stall = ai.Stall()`, noted in `after_turn()` (and for skipped turns), not saved (a resume
+  starts fresh, like `Repeats`).
+- **Explanations:** `explain_pick()` shows the stalling part.
+- **The log:** the sub-title isn't changed. A log line "The fight has stalled (N rounds): idle moves cost more" is
+  written once when pressure starts, and again whenever it grows by a whole step.
+
+### 6. Measurement
+
+`tests/bench_quality.py --what standoff [--seeds 20]`:
+
+- **The scene:** the author's fight, read from a fixture (`tests/fixtures/standoff_warehouse.json`: the 11 sheets'
+  names and start cells, no sides, lethality down). The sheets come from `fighters/` and are read only.
+- **How it's played:** the fight-screen AI (`FIGHT`, `Repeats`, `Stall`) up to 200 rounds per seed.
+- **What it reports:** the idle share, the longest quiet stretch, rounds to the last fighter standing, and the worst
+  "stuck on two cells" streak, with stall pressure off (today) and on.
+
+**Targets** (on): an idle share of 25% or less, every seed finished, no two-cell streak over 6 turns.
+
+**The strength gate:** `--what versus --param STALL_STEP=0,1.0 --with-fights`. Mirror fights, 3 a side on 20×20,
+≥ 150, and the interval must reach 50%.
+
+If the targets aren't met at `STALL_STEP` 1.0 / `QUIET_ROUNDS` 2, the bench tries 1.5 / 1 and records both. The
+chosen values go in the Results.
+
+## Risks / Trade-offs
+
+- **Reckless play when stalled:** that's the intent, and it's bounded. Pressure resets as soon as anything happens, so
+  a fight that's going stays as it is.
+- **A free-for-all's "let them fight" logic** is weakened while everyone waits, and untouched while someone fights.
+- **Frozen cases with downed enemies** change, so they are refrozen with the reason in the commit.
+
+## Open Questions
+
+None.
