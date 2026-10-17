@@ -14,6 +14,7 @@ from textual.widgets import OptionList
 import fight as F
 import resolve as R
 from conftest import ScriptedRNG, action, common
+from tui import press, settled, start
 
 HIT, CRIT, MISS = (6, 5), (10, 1), (1, 10)
 
@@ -137,7 +138,7 @@ class TestTUI:
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
-                await pilot.pause()
+                await start(app, pilot)
                 await test(app, pilot)
 
         asyncio.run(go())
@@ -158,12 +159,12 @@ class TestTUI:
         async def t(app, pilot):
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("guard")
-            await pilot.pause()
+            await settled(pilot)
             app.action_dry_run()
-            await pilot.pause()
+            await settled(pilot)
             assert not any(is_summary(x) for x in app.logged)  # dry runs aren't narrated
             app.action_act()
-            await pilot.pause()
+            await settled(pilot)
             summaries = [x for x in app.logged if is_summary(x)]
             assert summaries == ["[A covers up.]", "[B is down.]"]
             i = app.logged.index("[A covers up.]")
@@ -181,20 +182,19 @@ class TestTUI:
             log.clear()
             app.log_line("[A covers up.]", F.SUMMARY_STYLE)
             app.log_line("second line")
-            await pilot.pause()
+            await settled(pilot)
             # drag over the first row of text (inside the border) from its first cell to the end of "covers"
             await pilot.mouse_down(log, offset=(1, 1))
             await pilot.hover(log, offset=(9, 1))
             await pilot.mouse_up(log, offset=(9, 1))
-            await pilot.pause()
+            await settled(pilot)
             assert app.screen.get_selected_text() == "[A covers"
             highlight = app.screen.get_component_rich_style("screen--selection").bgcolor
             row = list(log.render_line(0))  # the selected part is highlighted but keeps the summary's color
             picked = "".join(seg.text for seg in row if seg.style.bgcolor == highlight)
             assert picked == "[A covers"
             assert {seg.style.color.name for seg in row if seg.style.bgcolor == highlight} == {"#ff9e3d"}
-            await pilot.press("ctrl+c")  # copies instead of quitting while something is selected
-            await pilot.pause()
+            await press(pilot, "ctrl+c")  # copies instead of quitting while something is selected
             assert app.clipboard == "[A covers"
             assert app.is_running and app.screen.get_selected_text() is None
 
@@ -208,12 +208,12 @@ class TestTUI:
             log.clear()
             app.log_line("short")
             app.log_line("a much longer second line")
-            await pilot.pause()
+            await settled(pilot)
             # from past the end of "short" to the start of the next line: used to crash while rendering
             await pilot.mouse_down(log, offset=(20, 1))
             await pilot.hover(log, offset=(1, 2))
             await pilot.mouse_up(log, offset=(1, 2))
-            await pilot.pause()
+            await settled(pilot)
             for y in range(3):
                 log.render_line(y)
             assert app.screen.get_selected_text().endswith("a")
@@ -224,15 +224,15 @@ class TestTUI:
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
 
         async def t(app, pilot):
-            await pilot.press("s")  # nothing narrated yet
+            await press(pilot, "s")  # nothing narrated yet
             assert app.clipboard == "" and app.notes[-1] == ("No summary yet", "warning")
             ol = app.query_one("#actions", OptionList)
             for summary in ("[A covers up.]", "[B covers up.]"):
                 ol.highlighted = ol.get_option_index("guard")
-                await pilot.pause()
+                await settled(pilot)
                 app.action_act()
-                await pilot.pause()
-                await pilot.press("s")
+                await settled(pilot)
+                await press(pilot, "s")
                 assert app.clipboard == summary
 
         self.drive([a, b], t, init=(1, 1))
@@ -245,18 +245,18 @@ class TestTUI:
         async def t(app, pilot):
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("guard")
-            await pilot.pause()
+            await settled(pilot)
             app.action_act()  # A plays, then B (down) and D (out cold) are skipped on their own
-            await pilot.pause()
+            await settled(pilot)
             assert app.actor["name"] == "C"
-            await pilot.press("s")
+            await press(pilot, "s")
             assert app.clipboard == "[A covers up.]\n[B is down.]\n[D is out cold.]"
             assert app.notes[-1] == ("3 summaries copied", "information")
             ol.highlighted = ol.get_option_index("guard")
-            await pilot.pause()
+            await settled(pilot)
             app.action_act()  # C plays: a new group, then A is up
-            await pilot.pause()
-            await pilot.press("s")
+            await settled(pilot)
+            await press(pilot, "s")
             assert app.clipboard == "[C covers up.]"
 
         self.drive([a, b, d, c], t, init=(1, 1, 1, 1))

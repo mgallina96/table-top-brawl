@@ -81,3 +81,47 @@ and isn't wired into CI, since it takes minutes.
   touches one place; the stress run catches a regression.
 - **The suite could get slower** if conditions are slow to turn true. A condition wait returns as soon as it holds,
   so it should be no slower than today's fixed pauses, and the 0.2 s start-up pause is gone.
+
+## Results
+
+### Before
+
+`tests/stress.sh 10` on main (b8d531e), 8 cores, 16 workers; the machine was also running other work (load average
+around 14 during runs 4-10), so the runs took 52-118 s instead of about 50 s. 15 failures in 10 runs, 9 of 10 runs
+with at least one, 11 tests:
+
+| count | test |
+|---|---|
+| 3 | `test_editor.py::test_creature_edit_and_save` |
+| 2 | `test_fight.py::TestTwoColumns::test_the_arena_centred` |
+| 2 | `test_editor.py::test_new_creature_action` |
+| 1 | `test_editor.py::test_speed_left_to_the_formula` |
+| 1 | `test_editor.py::test_sheet_edit_and_save_when_fresh` |
+| 1 | `test_editor.py::test_save_refused_on_errors` |
+| 1 | `test_editor.py::test_rename_updates_the_matchup_lists` |
+| 1 | `test_editor.py::test_positional_fields_in_the_editor` |
+| 1 | `test_editor.py::test_move_and_push_fields` |
+| 1 | `test_editor.py::test_browsing_every_action_changes_nothing` |
+| 1 | `test_editor.py::test_an_unsaved_map_tag_silences_the_action_lint` |
+
+### After
+
+`tests/stress.sh 10` on this branch (`tests/test_tui.py` added to the files): **no failures**, 473 passed in each of
+the 10 runs, 88-114 s per run. The load average was 20-22 the whole time, higher than during the baseline, because
+another change's benchmarks were running.
+
+Suite time under `uv run pytest -n auto`: the machine was never idle, so these numbers only bound it. Run back to
+back: branch 175 s (load 16), main 294 s (load 13, rising), branch 477 s (load 55). Earlier, one pair: main 169 s,
+branch 198 s. Not enough to measure a difference, only that it is no great slowdown. The extra cost per wait is a
+second pause (`settled()` needs two quiet ones), and the fixed 0.2 s start-up pause and the 0.5 s stats pause are gone.
+
+Deviations from the plan:
+- `tui.press(pilot, *keys)` / `tui.click(pilot, ...)`: the pilot's, then `settled()`. A keypress is a change too,
+  and most tests assert right after one.
+- `settled(..., workers=False)` and `start(..., workers=False, screen=...)`: the auto-play tests look at the app
+  while the AI's worker thinks, and a FightApp with a map catalog stops on its picker before `ready`. A fight whose
+  AI plays every side is never settled (`TestAutoplay.run(still=False)` waits for `ready` only).
+- `settled()` returns once the app is exiting: it never lays out again.
+- `stats()` in `test_editor.py` waits for the figures of the latest edit (`app.gen`, recorded by wrapping the app's
+  `show_stats` in the test), not for "no workers": `settled()` already waits for the stats worker.
+

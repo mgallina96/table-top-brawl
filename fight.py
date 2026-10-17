@@ -1251,6 +1251,7 @@ class FightApp(App):
         # the grid: unplaced fighters at the start and joiners go through PlacementScreen (else auto-placed)
         self.placement = placement
         self.placing = False  # a placement screen is up: auto turns wait
+        self.ready = False  # True once start() has run, with its map and log fit (for tests; the app never reads it)
         self.dest: tuple | None = None  # this turn's destination (None = stay; a movement action's engine pick)
         self.away: tuple | None = None  # where a slipping-away action ends (None = the engine's pick)
         self.away_mode = False  # the map cursor is picking `away` (w) instead of `dest`
@@ -1407,6 +1408,7 @@ class FightApp(App):
             self.push_screen(PlacementScreen(unplaced), lambda _: self.after_placement(unplaced))
         else:
             self.after_placement(unplaced)
+        self.ready = True
 
     def after_placement(self, unplaced: list[str]) -> None:
         """The start, once the placement screen (if any) is closed: whoever is still unplaced is auto-placed, the

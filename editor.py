@@ -1288,6 +1288,7 @@ class EditorApp(App):
 
             resource_tracker.ensure_running()
         self.maps_root = None if maps is None else Path(maps)
+        self.ready = False  # True once the start-up tree cursor has landed (for tests; the app never reads it)
         self.maps, self.skipped_maps = load_maps(self.maps_root)
         self.map: MapDoc | None = None  # the map the middle panel is editing (mode "map")
         self.new_kind: str | None = None  # "map" while a map or the Maps group is highlighted: New makes a map
@@ -1439,6 +1440,7 @@ class EditorApp(App):
             self.select(first, a)
             first.nodes[id(a)].parent.expand()
             self.cursor_to(first, a)
+        tree.call_after_refresh(setattr, self, "ready", True)  # after the cursor's move(), queued before it
         tree.focus()
 
     def fill_owner(self, o: Owner, show: dict | None = None) -> None:
