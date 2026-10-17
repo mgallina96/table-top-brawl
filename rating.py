@@ -222,12 +222,18 @@ def breakdown(results: list) -> dict:
     }
 
 
+FIXED_UNRATED = "fixed creatures aren't rated: they don't duel"
+
+
 def rate(char: dict, pool=None, n: int | None = None, seed: int = 0, stop=None, progress=None, picker=None,
          jobs: int = 1) -> dict | None:
     """The character's rating: {level (equivalent stat level, interpolated), low/high (the uncertainty),
     stat_sum (6 x level), tier (the closest builder tier), rungs {level: score}, breakdown (vs level 5)}.
     `stop()` aborts (returns None); `progress(partial)` is called after every rung. `picker`: see duel(). `jobs`
-    > 1 plays each rung's duels in that many processes (one pool for the whole ladder): the same result."""
+    > 1 plays each rung's duels in that many processes (one pool for the whole ladder): the same result.
+    A fixed creature (a trap) isn't rated: {"error": FIXED_UNRATED}."""
+    if R.fixed(char):
+        return {"error": FIXED_UNRATED}
     pool = R.common_actions() if pool is None else pool
     n = n or DUELS
     ex = pool_for(jobs)
@@ -353,7 +359,9 @@ def main(argv=None) -> int:
         print(f"{'':<24} {'tier':<9} {'stats':>5}  {'level':>6} {'(range)':<12} {'~sum':>4}  rated as")
     for name, c in chars:
         r = rate(c, n=args.n, jobs=jobs)
-        if args.report:
+        if "error" in r:  # a fixed creature: the reason, and on with the others
+            print(f"{name}: {r['error']}", flush=True)
+        elif args.report:
             print(report_line(name, c, r), flush=True)
         else:
             tier = f" [{c['tier']}]" if c.get("tier") else ""

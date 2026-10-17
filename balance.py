@@ -299,6 +299,7 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
     e, w = S.sheet_errors(c), []
     if e:
         return e, w
+    w += fixed_warnings(c)
     stats, start = c["stats"], c["starting_status"]
     if c.get("name") in other_names:
         w.append(f"another sheet is also called {c['name']!r}: they can't be in the same fight")
@@ -328,9 +329,14 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
     n = len(c.get("actions", []))
     if n > MAX_OWN_ACTIONS:
         w.append(f"{n} own actions; the builder keeps it to {MAX_OWN_ACTIONS} or fewer")
-    if not n:
+    if not n and not R.fixed(c):
         w.append("no own actions: only the common pool")
     return e, w
+
+
+def fixed_warnings(c: dict) -> list[str]:
+    """A fixture's speed means nothing."""
+    return ["speed is ignored: a fixed creature never moves"] if R.fixed(c) and c.get("speed") else []
 
 
 def lint_creature(t: dict, other_ids=()) -> tuple[list[str], list[str]]:
@@ -344,6 +350,7 @@ def lint_creature(t: dict, other_ids=()) -> tuple[list[str], list[str]]:
     if t.get("id") in other_ids:
         e.append(f"another creature already has the id {t['id']!r}")
     if not e:
+        w += fixed_warnings(t)
         if not t.get("description"):
             w.append("no description")
         if any(not 1 <= v <= 10 for v in t["stats"].values()):

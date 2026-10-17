@@ -194,6 +194,8 @@ def goal_hp(target: dict, level: str) -> float:
 def actions_for(c: dict, pool) -> list:
     """Like R.all_actions, but with the common pool given (the editor's unsaved edits count)."""
     own = {a["id"]: a for a in c.get("actions", [])}
+    if R.fixed(c):  # a fixture has its own moves only
+        return list(own.values())
     kind = R.creature_type(c)
     merged = [
         own.pop(a["id"]) if a["id"] in own else a
@@ -687,7 +689,8 @@ def threat_of(o: dict) -> float:
 def foe_rows(foes: list, threats: dict, engaged=()) -> list:
     """exposure()'s picture of the enemies, made once for many cells: (x, y, how far they reach in a move, threat,
     already next to the actor, what a shot of theirs is worth) for each who can act. One who can't move reaches
-    only the cells next to them; one who holds a ranged weapon (shoots()) threatens what they can see."""
+    only the cells next to them (a fixed one never moves: R.move_block()); one who holds a ranged weapon, or a fixed
+    one with an action that reaches from afar (shoots()), threatens what they can see."""
     rows = []
     for o in foes:
         if R.can_act(o):
@@ -700,11 +703,24 @@ def foe_rows(foes: list, threats: dict, engaged=()) -> list:
 def shot_threat(o: dict) -> float:
     """What a shot from `o` is worth, roughly (their ranged weapon's dice, the typical chance to land); 0 without
     one."""
+    if R.fixed(o):  # a turret: its own hardest shot from afar
+        return fixed_shot(o) * THREAT_HIT
     if not shoots(o):
         return 0.0
     w = R.st(o)["holding"]
     spec = w.get("damage_stat")
     return (mean_dice(R.held_dice(w)) + ((R.stat(o, spec) - 4) // 2 if spec else 0)) * THREAT_HIT
+
+
+def fixed_shot(o: dict) -> float:
+    """The mean damage of a fixed creature's hardest own action usable from 2+ cells away (0 without one)."""
+    best = 0.0
+    for a in R.all_actions(o):
+        if a.get("target", "opponent") == "self" or not a.get("damage") or "apart" not in a.get("range", R.RANGES):
+            continue
+        spec = a.get("damage_stat")
+        best = max(best, mean_dice(a["damage"]) + ((R.stat(o, spec) - 4) // 2 if spec else 0))
+    return best
 
 
 def exposure(cell, foes: list, threats: dict, engaged=(), rows: list | None = None, grid: dict | None = None) -> float:
@@ -714,6 +730,8 @@ def exposure(cell, foes: list, threats: dict, engaged=(), rows: list | None = No
     Beyond that, an enemy with a ranged weapon threatens every cell they can see (R.sees() on `grid`): on an open
     map that is every cell alike, so it is left out, and a cell within THROW_RANGE of them but out of their sight
     (behind a crowd, round a wall) counts REACH_SHARE of a shot less: cover (farther off, a shot is a long one). On a map where nothing blocks sight (the arena) nothing changes.
+    A fixed enemy (a trap) never moves, so it threatens only the cells next to it, and one whose own action reaches
+    from afar (a turret) is a shooter: out of its sight is cover.
     `rows` (foe_rows()) saves looking at the enemies again for every cell."""
     if rows is None:
         rows = foe_rows(foes, threats, engaged)
@@ -1461,7 +1479,10 @@ def rank_moves(actor: dict, view: list, acts: list, env: set, sides, lethal, gri
 
 def shoots(c: dict) -> bool:
     """`c` holds a ranged weapon: they can hurt someone from anywhere, so what happens to their targets changes
-    what they could do, near or far (words from afar are worth little, a gun is not)."""
+    what they could do, near or far (words from afar are worth little, a gun is not). A fixed creature (a turret)
+    with an own action that reaches from afar shoots too."""
+    if R.fixed(c):
+        return fixed_shot(c) > 0
     return "ranged" in (R.st(c).get("holding") or {}).get("tags", ())
 
 

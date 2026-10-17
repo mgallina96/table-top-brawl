@@ -771,6 +771,76 @@ class TestFlow:
         drive(chars, t, init=(1, 1, 1))
 
 
+# =========================================================================== fixed creatures
+
+
+def fixture_sheet(cid, folder):
+    """A spawned fixed creature (a trap), loaded back like any sheet of the fight's folder."""
+    (c,) = R.spawn_creature(cid, folder)
+    return R.load(c["_path"])
+
+
+class TestFixedInTheApp:
+    def test_the_last_one_standing(self, make_char, tmp_path):
+        """A trap still standing doesn't keep the fight going."""
+        finisher = {"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
+                    "range": ["apart", "striking", "clinch"], "cost": 0, "auto": True, "damage": "1d6"}
+        trap = fixture_sheet("blade_trap", tmp_path / "den")
+        chars = [
+            make_char("Marco", initiative=9, actions=[finisher]),
+            make_char("Dario", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}}),
+            trap,
+        ]
+
+        async def t(app, pilot):
+            assert app.actor["name"] == "Marco"
+            await choose(app, pilot, "finisher", "Dario")
+            app.action_act()
+            await settled(pilot)
+            assert app.over and F.standing(app.by_name("Blade trap"))
+            assert app.logged[-1].startswith("Fight over: Marco is the last one in the fight.")
+
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(6))
+
+    def test_nothing_in_reach_skips_the_turn(self, make_char, tmp_path):
+        trap = fixture_sheet("blade_trap", tmp_path / "den")
+        R.place(trap, (7, 7), [trap])
+        a, b = make_char("A", initiative=0), make_char("B", initiative=0)
+        R.place(a, (2, 2), [trap, a])
+        R.place(b, (2, 4), [trap, a, b])
+
+        async def t(app, pilot):
+            assert "--- Turn 1: Blade trap is fixed with nothing in reach, and skips the turn ---" in app.logged
+            assert app.actor["name"] in ("A", "B") and not app.over
+
+        drive([a, b, trap], t, init=(1, 1, 10))
+
+    def test_cant_leave_and_shown_fixed(self, make_char, tmp_path):
+        turret = fixture_sheet("crossbow_turret", tmp_path / "den")
+        chars = [make_char("A", initiative=9), make_char("B"), make_char("C"), turret]
+
+        async def t(app, pilot):
+            assert app.leave_blocker(app.by_name("Crossbow turret")) == "can't leave: fixed in place"
+            table = app.query_one("#status", DataTable)
+            rows = [table.get_row_at(i) for i in range(table.row_count)]
+            row = next(r for r in rows if str(r[1]).startswith("Crossbow turret"))
+            assert str(row[-1]).endswith(" fixed")
+            await press(pilot, "f")
+            ids = [o.id for o in app.screen.query_one("#rosterlist", OptionList).options]
+            assert "lA" in ids and "lCrossbow turret" not in ids
+
+        drive(chars, t, init=(1, 1, 1, 1))
+
+    def test_a_trap_doesnt_count_for_leaving(self, make_char, tmp_path):
+        """With two fighters and a trap, leaving would end the fight."""
+        chars = [make_char("A", initiative=9), make_char("B"), fixture_sheet("blade_trap", tmp_path / "den")]
+
+        async def t(app, pilot):
+            assert "that would end the fight" in app.leave_blocker(app.by_name("A"))
+
+        drive(chars, t, init=(1, 1, 1))
+
+
 # =========================================================================== main()
 
 
@@ -821,6 +891,13 @@ class TestMain:
             and "need at least two characters" in capsys.readouterr().err
         )
         assert ran == []
+
+    def test_a_trap_is_not_a_second_fighter(self, monkeypatch, ran, duo, capsys, tmp_path):
+        self.argv(monkeypatch, duo[0]["_path"], "--creature", "blade_trap", "--logs", tmp_path / "logs")
+        with pytest.raises(SystemExit) as e:
+            F.main()
+        assert e.value.code == 2 and "need at least two characters" in capsys.readouterr().err
+        assert ran == [] and not (tmp_path / "logs").exists()  # refused before anything is spawned
 
     def test_unique_names(self, monkeypatch, ran, make_char, tmp_path, capsys):
         make_char("A", file="a1.json")

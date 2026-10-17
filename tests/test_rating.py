@@ -48,7 +48,18 @@ def test_every_sheet_rates(path):
 def test_every_creature_rates(cid):
     t = R.creature_template(cid)
     r = RT.rate(R.creature_sheet(t, t["name"]), n=6)
-    assert r["breakdown"]["used"]
+    if R.fixed(t):  # a trap doesn't duel: the reason instead of a level
+        assert r == {"error": RT.FIXED_UNRATED}
+    else:
+        assert r["breakdown"]["used"]
+
+
+def test_fixed_creatures_arent_rated(capsys):
+    """The CLI prints the reason for the turret and goes on with the wolf."""
+    assert RT.main(["--creature", "crossbow_turret", "--creature", "wolf", "-n", "2", "-j", "1"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "crossbow_turret: fixed creatures aren't rated: they don't duel"
+    assert any(line.startswith("wolf") and "level" in line for line in out[1:])
 
 
 def test_the_ai_only_plays_legal_moves(monkeypatch):

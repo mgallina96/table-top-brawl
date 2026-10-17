@@ -308,6 +308,9 @@ STAT_HELP = {
     "NRV": "Nerve: defense against taunts and fear, the nerve check below 30% HP (wanting to yield), shaking off "
            "compulsions.",
 }
+FIXED_HELP = ("Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never "
+              "moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a "
+              "fight going and isn't rated. Needs at least one own action.")
 STAT_FIELDS = [Field(f"stats.{k}", "int", k, STAT_HELP[k]) for k in R.STATS]
 SHEET_SECTIONS = [
     ("Identity", [
@@ -317,10 +320,11 @@ SHEET_SECTIONS = [
               "40 (the stats should sum to it). Compare with the strength rating on the right.", tuple(B.TIERS)),
         Field("style", "enum", "style", "How they fight (brawler, grappler, dodger, trickster, tank): a note for "
               "the builder and the narrator; the engine doesn't read it.", B.STYLES),
-        Field("creature_type", "enum", "creature_type", "humanoid (default) or beast. Beasts lose the common hand, "
+        Field("creature_type", "enum", "creature_type", "humanoid (default), beast or construct. Beasts lose the common hand, "
               "object and speech moves.", R.CREATURE_TYPES),
         Field("willing_to_yield", "flag", "willing to yield", "Unticked: never wants out, whatever the nerve check "
               "says (the low-HP check can't make them yield).", default=True),
+        Field("fixed", "flag", "fixed", FIXED_HELP, default=False),
         Field("tags", "csv", "tags", "Free snake_case words actions can ask for (requires.self_tags, target_tags, "
               "..._tags_any): undead, armored, cop, ... Comma separated."),
         Field("side", "text", "side", "The team they start a fight on (any name: bar, cops, ...). Same side = "
@@ -348,11 +352,12 @@ CREATURE_SECTIONS = [
     ("Identity", [
         Field("id", "id", "id", "Unique snake_case id: what --creature and the roster's spawn use."),
         Field("name", "text", "name", "The name each spawned instance gets (Wolf, Wolf 2, ...)."),
-        Field("creature_type", "enum", "creature_type", "humanoid (default) or beast. Beasts lose the common hand, "
+        Field("creature_type", "enum", "creature_type", "humanoid (default), beast or construct. Beasts lose the common hand, "
               "object and speech moves.", R.CREATURE_TYPES),
         Field("description", "text", "description", "What it is, for the narrator."),
         Field("willing_to_yield", "flag", "willing to yield", "Unticked: never wants out (a pack animal that "
               "fights to the end).", default=True),
+        Field("fixed", "flag", "fixed", FIXED_HELP, default=False),
         Field("tags", "csv", "tags", "Free snake_case words actions can ask for (requires.self_tags, target_tags, "
               "..._tags_any); every spawned instance carries them: undead, pack, large, ... Comma separated."),
         Field("side", "text", "side", "The team every spawned instance starts on. Empty = the instances of this "
@@ -1868,6 +1873,8 @@ class EditorApp(App):
             box.update(Text("Strength: fix the errors first.", "yellow"))
             return
         char = self.rating_input()
+        if R.fixed(char):  # nothing to play: the reason at once
+            return self.show_rating(gen, RT.rate(char))
         pool = copy.deepcopy(self.common_actions())
         key = json.dumps([char, pool], sort_keys=True, default=str)
         if key in self.rating_cache:
@@ -2697,6 +2704,8 @@ def render_stats(a: dict, rep: dict, grid, peer_list) -> Text:
 
 def render_rating(r: dict, c: dict, scope: str) -> Text:
     t = Text()
+    if r.get("error") == RT.FIXED_UNRATED:
+        return t.append(f"Strength: {r['error']}\n", "yellow")
     if "error" in r:
         return t.append(f"Strength: the duels failed: {r['error']}\n", "bold red")
     edge = {"above": "  (beats every rung)", "below": "  (loses to every rung)"}.get(r["beyond"], "")

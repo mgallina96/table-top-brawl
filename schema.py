@@ -510,6 +510,16 @@ Side = Annotated[str, PlainValidator(_side)]
 Lethality = Literal[LETHALITY]
 
 
+FIXED_NEEDS_ACTIONS = "a fixed creature needs its own actions"
+
+
+def _fixed_needs_actions(m):
+    """A fixture has no common pool: with no own actions it could do nothing."""
+    if m.fixed and not m.actions:
+        fail(FIXED_NEEDS_ACTIONS, whole=True)
+    return m
+
+
 class CreatureTemplate(Strict):
     """A generic creature (common_creatures/); spawn_creature() turns it into ordinary sheets."""
 
@@ -528,6 +538,11 @@ class CreatureTemplate(Strict):
     tags: Tags = []
     side: Side = None
     lethality: Lethality = None
+    fixed: bool = False  # a fixture (a trap, a turret): own actions only, never moves, no grapples (R.fixed())
+
+    @model_validator(mode="after")
+    def _fixed_acts(self):
+        return _fixed_needs_actions(self)
 
 
 def _conditions(v: Any):
@@ -580,6 +595,7 @@ class LoadSheet(BaseModel):
     side: Side = None
     lethality: Lethality = None
     speed: Annotated[int, _at_least(1)] = None
+    fixed: bool = False
 
 
 class Sheet(LoadSheet):
@@ -598,7 +614,7 @@ class Sheet(LoadSheet):
         s = self.starting_status
         if s.hp != s.max_hp or s.conditions:
             fail("starting_status must be fresh (full HP, no conditions)", whole=True)
-        return self
+        return _fixed_needs_actions(self)
 
 
 # --------------------------------------------------------------------------- maps

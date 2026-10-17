@@ -223,17 +223,22 @@ def fight(
     turns, i = 0, 0
     # R.fork() (simulations, the AI's lookahead) copies only current_status: nothing else may ever change
     sheets = {id(c): json.dumps({k: v for k, v in c.items() if k != "current_status"}, sort_keys=True) for c in chars}
+    fixtures = {id(c): R.position(c) for c in chars if R.fixed(c)}  # a trap's cell, for good
     while turns < max_turns:
         for c in chars:
             assert json.dumps({k: v for k, v in c.items() if k != "current_status"}, sort_keys=True) == sheets[id(c)]
-        alive = [c for c in chars if not R.dead(c)]
-        if len(alive) <= 1 or not any(R.st(c)["hp"] > 0 for c in chars):
+            if id(c) in fixtures:  # never moved, never pinned, never in a clinch
+                assert R.dead(c) or R.position(c) == fixtures[id(c)], (c["name"], R.position(c))
+                assert "pinned" not in R.st(c)["conditions"] and "clinch" not in R.st(c)["range"].values()
+        alive = [c for c in chars if not R.dead(c) and not R.fixed(c)]  # a trap doesn't keep a fight going
+        if len(alive) <= 1 or not any(R.st(c)["hp"] > 0 for c in chars if not R.fixed(c)):
             break
         actor = order[i % len(order)]
         i += 1
         if not R.can_act(actor) or R.compel_stuck(
             actor, env, chars
-        ):  # down, out cold or compelled with no way to comply: the turn is skipped, timers still tick
+        ) or R.fixed_idle(actor, env, chars, grid):  # down, out cold, compelled with no way to comply or a trap
+            # with nobody in reach: the turn is skipped, timers still tick
             if not R.dead(actor):
                 ev = R.upkeep(actor, rng, grid)
                 R.cleanup(chars)
@@ -499,3 +504,17 @@ def test_pack_brawls_with_spawned_creatures(make_char, tmp_path):
         fight(chars, seed, seen=seen)
     for key in ("used bite", "used lunge", "used maul", "used latch_on", "down"):
         assert seen[key], f"never saw '{key}': {dict(seen)}"
+
+
+def test_brawls_round_a_blade_trap(make_char, tmp_path):
+    """Three fighters, grappling when they can, around a blade trap in the middle of the room: it swings at whoever
+    stands next to it, is hit back, and is never moved, pinned or clinched."""
+    seen: Counter = Counter()
+    for seed in range(12):
+        den = tmp_path / f"fight{seed}"
+        chars = [make_char(f"{n}{seed}", stats={"STR": 7, "TEC": 6}) for n in "ABC"]
+        (trap,) = R.spawn_creature("blade_trap", den, [c["name"] for c in chars])
+        R.place(trap, (4, 4), chars + [trap])
+        R.place(chars[0], (4, 5), chars + [trap])  # someone starts next to it
+        fight(chars + [trap], seed, prefer=GRAPPLE, seen=seen, around=(4, 4))
+    assert seen["used swing"], dict(seen)

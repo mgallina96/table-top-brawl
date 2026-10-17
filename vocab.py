@@ -8,7 +8,7 @@ If you add a condition, update CONDITIONS here and BEAT_COND in resolve.py (and 
 STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
 STAT_MIN, STAT_MAX = 0, 20  # the generator stays within 1-10; above 10 is custom on purpose
 RANGES = ("apart", "striking", "clinch")
-CREATURE_TYPES = ("humanoid", "beast")  # a sheet without creature_type is humanoid
+CREATURE_TYPES = ("humanoid", "beast", "construct")  # a sheet without creature_type is humanoid
 
 # name: (attack_mod, defense_mod, default duration in owner's turns; None = until removed)
 CONDITIONS = {

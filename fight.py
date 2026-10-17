@@ -798,6 +798,8 @@ class RosterScreen(ModalScreen):
         self._paths = self.candidates()
         opts = []
         for c in self.app.chars:
+            if R.fixed(c):  # a trap never leaves: not offered
+                continue
             why = self.app.leave_blocker(c)
             opts.append(
                 Option(
@@ -2050,12 +2052,14 @@ class FightApp(App):
             return self.finish()
         while not standing(self.actor) or R.compel_stuck(
             self.actor, self.env, self.chars
-        ):
+        ) or R.fixed_idle(self.actor, self.env, self.chars, self.grid, self.sides):
             c = self.actor
             if not R.dead(
                 c
-            ):  # down, out cold, or compelled with no way to comply: skips the turn, timers still run
-                if standing(c):
+            ):  # down, out cold, compelled with no way to comply, or a fixture with nothing in reach: skips the turn
+                if standing(c) and R.fixed(c) and not R.compulsion(c):
+                    why = "fixed with nothing in reach,"
+                elif standing(c):
                     comp = R.compulsion(c)
                     src = f"compelled by {comp['by']}" if comp.get("by") else comp["name"]
                     why = f"{src} ({R.compel_what(comp)}) but can't comply,"
@@ -2131,12 +2135,14 @@ class FightApp(App):
             R.save_all(touched)
 
     def nobody_left_to_act(self) -> bool:
-        """Nobody can act now and nobody will wake up (unconscious fighters still count: they come round)."""
-        return not any(R.st(c)["hp"] > 0 for c in self.chars)
+        """Nobody can act now and nobody will wake up (unconscious fighters still count: they come round). Fixed
+        creatures (traps) don't count."""
+        return not any(R.st(c)["hp"] > 0 for c in self.chars if not R.fixed(c))
 
     def alive_chars(self) -> list[dict]:
-        """Everyone not dead (the fight ends when one or fewer remain)."""
-        return [c for c in self.chars if not R.dead(c)]
+        """Everyone not dead and not fixed (the fight ends when one or fewer remain: a trap still standing doesn't
+        keep it going)."""
+        return [c for c in self.chars if not R.dead(c) and not R.fixed(c)]
 
     def finish(self) -> None:
         self.over = True
@@ -2195,6 +2201,8 @@ class FightApp(App):
             rng = "-" if c is actor or actor is None else R.get_range(actor, c)
             if R.position(c) is not None:
                 rng += f" @{R.fmt_cell(R.position(c))}"
+            if R.fixed(c):
+                rng += " fixed"
             mark = "▶" if c is actor else ""
             cond = ", ".join(
                 f"bleeding x{len(R.bleeds(c))} ({','.join(map(str, R.bleeds(c)))})"
@@ -2871,12 +2879,14 @@ class FightApp(App):
         flee; striking and apart are fine."""
         if self.over:
             return "can't leave: the fight is over (a joiner can restart it)"
+        if R.fixed(c):
+            return "can't leave: fixed in place"
         if not standing(c):
             return "can't leave: " + out_label(c).strip(" ()")
         for o in self.chars:
             if o is not c and not R.dead(o) and R.get_range(c, o) == "clinch":
                 return f"can't leave: clinched with {o['name']}"
-        if sum(not R.dead(o) for o in self.chars if o is not c) < 2:
+        if sum(not R.dead(o) and not R.fixed(o) for o in self.chars if o is not c) < 2:
             return "can't leave: that would end the fight (add reinforcements first)"
         return None
 
@@ -3316,10 +3326,13 @@ def main() -> int:
     if args.resume:
         for name in unknown_entries(chars, creature_dir):
             print(f"{R.STATE}: no sheet named {name} (renamed?), its entry is kept", file=sys.stderr)
+    templates = [R.creature_template(cid) for cid in args.creature]  # unknown id: exits with the known ones
+    if sum(not R.fixed(c) for c in chars + templates) < 2:  # a trap doesn't make a fight
+        p.error("need at least two characters")
     for cid in args.creature:
-        R.creature_template(cid)  # unknown id: exits with the known ones
         chars += R.spawn_creature(cid, creature_dir, [c["name"] for c in chars])
-    if sum(not R.dead(c) for c in chars) < 2 or not any(standing(c) for c in chars):
+    if sum(not R.dead(c) and not R.fixed(c) for c in chars) < 2 or not any(standing(c) and not R.fixed(c)
+                                                                           for c in chars):
         p.error(
             "the fight is already over: fewer than two characters alive, or nobody standing (use --reset)"
         )
