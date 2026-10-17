@@ -146,9 +146,12 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
     return out
 
 
-def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), rows=None, names=None) -> Text:
+def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), rows=None, names=None,
+                max_lines: int | None = None) -> Text:
     """Under the map: the features it has (glyph and name), objects on the ground, the sides' colors and, last,
-    `dead` when a body is drawn somewhere on the map (bodies()), wrapped to `width`. `rows` and `names` ({glyph: name}, a map being edited) replace the file's (map_layout())."""
+    `dead` when a body is drawn somewhere on the map (bodies()), wrapped to `width`. `rows` and `names` ({glyph:
+    name}, a map being edited) replace the file's (map_layout()). `max_lines`: at most that many lines, the last
+    one ending with `…` when items were left out (the items keep their order, so the last ones are the ones cut)."""
     if rows is None or names is None:
         file_rows, file_names = map_layout(grid)
         rows = file_rows if rows is None else rows
@@ -173,17 +176,35 @@ def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), 
         items.append(Text.assemble(("■ ", col), label))
     if bodies(grid, chars):
         items.append(Text.assemble(("Xx", DEAD_STYLE), " dead"))
-    out, line = Text(end=""), 0
+    lines: list[list[Text]] = []
+    line = 0
     for it in items:
         n = len(it.plain)
-        if line and line + 2 + n > width:
-            out.append("\n")
+        if not lines or (line and line + 2 + n > width):
+            lines.append([])
             line = 0
         elif line:
-            out.append("  ")
             line += 2
-        out.append_text(it)
+        lines[-1].append(it)
         line += n
+    if max_lines is not None and len(lines) > max_lines:
+        lines = lines[:max(0, max_lines)]
+        if lines:
+            last = lines[-1]
+            while last and sum(len(i.plain) for i in last) + 2 * len(last) + 1 > width:
+                last.pop()  # room for the "…" (after a two-space gap)
+    else:
+        max_lines = None  # nothing left out
+    out = Text(end="")
+    for i, items_ in enumerate(lines):
+        if i:
+            out.append("\n")
+        for j, it in enumerate(items_):
+            if j:
+                out.append("  ")
+            out.append_text(it)
+        if max_lines is not None and i == len(lines) - 1:
+            out.append("  …" if items_ else "…", style="dim")
     return out
 
 
@@ -313,9 +334,9 @@ def offscreen(window: Viewport | None, chars, sides=None, actor=None) -> dict:
     return {a: out[a] for a in sorted(out, key=order.index)}
 
 
-def offscreen_text(counts: dict, colors: dict) -> Text:
+def offscreen_text(counts: dict, colors: dict, width: int | None = None) -> Text:
     """`off screen: ← 3 ■ 1 ■  ↗ 2 ■`: per direction, a count and a square in the side's color (colors: side ->
-    color, as side_color() gives them out; None = on their own)."""
+    color, as side_color() gives them out; None = on their own). `width`: cut to it, ending with `…`."""
     out = Text(end="")
     if not counts:
         return out
@@ -325,7 +346,18 @@ def offscreen_text(counts: dict, colors: dict) -> Text:
         for side, n in by_side.items():
             out.append(f" {n} ")
             out.append("■", style=NO_SIDE_COLOR if side is None else colors.get(side, NO_SIDE_COLOR))
+    if width is not None and len(out.plain) > width:
+        out.truncate(max(1, width), overflow="ellipsis")
     return out
+
+
+def framed(text: Text, px: int, py: int, rows: int) -> Text:
+    """`text` (the map's lines) moved `px` characters right and `py` lines down, padded with blank lines to exactly
+    `rows` lines (a map smaller than the pane's window, centred in its frame)."""
+    lines = list(text.split("\n", allow_blank=True)) if text.plain else []
+    body = [Text("") for _ in range(py)] + [Text(" " * px) + line if px else line for line in lines]
+    body += [Text("") for _ in range(rows - len(body))]
+    return Text("\n", end="").join(body[:max(rows, 0)])
 
 
 # ---------------------------------------------------------------------------- the overview
@@ -457,6 +489,8 @@ class MapView(Static, can_focus=True):
         self.grid: dict | None = None
         self.window: Viewport | None = None
         self.budget: tuple | None = None  # (columns, rows) of text the overview may take
+        self.frame: tuple | None = None  # (cols, rows) cells of a fixed pane (the fight screen); None: as big as needed
+        self.pad: tuple = (0, 0)  # characters and lines before the map's first cell (a small map centred in the frame)
         self.shade: set = set()
         self.cursor: tuple | None = None
         self.home: tuple | None = None  # where the cursor goes when the map gets the focus
@@ -593,9 +627,10 @@ class MapView(Static, can_focus=True):
         if self.overview:
             cell = overview_cell(self.ov_scale, off.x, off.y)
         elif self.window is not None:
-            if off.x // 2 >= self.window.cols or off.y >= self.window.rows:
-                return None
-            cell = self.window.to_cell(off.x // 2, off.y)
+            x, y = off.x - self.pad[0], off.y - self.pad[1]
+            if x < 0 or y < 0 or x // 2 >= self.window.cols or y >= self.window.rows:
+                return None  # the padding round a centred map, or under it
+            cell = self.window.to_cell(x // 2, y)
         else:
             cell = (off.x // 2, off.y)
         return cell if cell in self.grid["cells"] else None

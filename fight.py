@@ -81,6 +81,7 @@ from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     MapView,
     Viewport,
     bodies,
+    framed,
     label_of,
     legend_text,
     map_layout,
@@ -101,9 +102,14 @@ DELAY = 0.8  # default seconds between an auto fighter's pick showing and it bei
 DELAYS = (0, 0.2, 0.4, 0.8, 1.5, 3, 6)  # the ladder + and - step through
 MIN_DELAY = 0.01  # Textual timers divide by the interval, so a delay of 0 is scheduled with this
 REPEAT_STEP = 0.5  # AI suggestion: score lost by a move already played n times in this situation: STEP * n(n+1)/2
-MIN_CELLS = 10  # the map's window is never smaller than this many cells either way (the arena always fits whole)
-TOP_SPARE = 30  # terminal rows kept for the header, the panes, the controls, the log and the footer under the map
-BIG_FIGHT = 12  # more fighters than this: the status table sorts (actor first, v picks the order) and grows
+MIN_CELLS = 10  # the placement screen's map window is never smaller than this many cells either way
+# the fight screen's map pane: (min columns, min rows, window cols, window rows), the first the terminal meets
+WINDOWS = ((140, 40, 24, 16), (0, 0, 16, 12))
+LEGEND_LINES = 2  # the legend's lines in the map pane (cut with "…"; the expanded map shows all of it)
+SIDE_MIN_ROWS = 30  # under this many rows (or NARROW columns) the details fold into the panes row
+PANES_MIN = 10  # rows the panes row keeps: the log gives way to it (down to LOG_MIN)
+LOG_ROWS, LOG_MIN = 16, 6
+BIG_FIGHT = 12  # more fighters than this: the status table sorts (actor first, v picks the order)
 STATUS_ORDERS = ("distance", "initiative", "side")  # v cycles through these
 AUTO_ROUNDS = 30  # rounds (a pass through the turn order) of auto turns with no user turn in between before auto-play pauses
 
@@ -1152,19 +1158,19 @@ class KeysScreen(ModalScreen):
 
 class FightApp(App):
     CSS = """
-    #top { height: auto; }
-    #status { width: 1fr; height: auto; max-height: 10; }
-    #map { width: auto; height: auto; max-width: 50%; border: round $primary; padding: 0 1; }
+    #main { height: 1fr; }
+    #left { width: 1fr; height: 1fr; }
+    #right { width: 52; height: 1fr; }
+    #status { width: 1fr; height: auto; }
+    #map { width: 52; height: 21; border: round $primary; padding: 0 1; }
     #map:focus { border: round $warning; }
-    .-expanded #status, .-expanded #panes, .-expanded #controls, .-expanded #log { display: none; }
-    .-expanded #top { height: 1fr; }
-    .-expanded #map { width: 1fr; height: 1fr; max-width: 100%; }
+    .-expanded #left, .-expanded #detailbox { display: none; }
     #panes { height: 1fr; }
     #targets { width: 24; border: round $primary; }
-    #actions { width: 1fr; border: round $primary; }
+    #actions { width: 1fr; min-width: 20; border: round $primary; }
     #pool { width: 28; border: round $primary; }
     #compel { width: 24; border: round $primary; }
-    #detailbox { width: 1fr; border: round $secondary; padding: 0 1; }
+    #detailbox { width: 1fr; height: 1fr; border: round $secondary; padding: 0 1; }
     OptionList:focus { border: round $warning; }
     #controls { height: 3; }
     #env { width: 1fr; }
@@ -1248,6 +1254,7 @@ class FightApp(App):
         self.side_colors: dict[str, str] = {}  # side -> map color, given out in order of appearance
         self.map_shown: bool | None = None  # the user's m toggle (None: shown unless the terminal is narrow)
         self.expanded = False  # M: the map takes the whole screen
+        self.details_moving = False  # move_details() is re-mounting the details pane on the other side
         self.status_mode = STATUS_ORDERS[0]  # how a big fight's status table is ordered (v)
         self.status_title = "Name"  # the status table's name column header (says the order in a big fight)
         # deploy zones: side -> (x1, y1, x2, y2), cells inclusive; auto-placement puts the side's fighters in it
@@ -1282,26 +1289,36 @@ class FightApp(App):
         yield Header()
         status = DataTable(id="status", cursor_type="none")
         status.can_focus = False
-        with Horizontal(id="top"):
-            yield status
-            yield MapView(id="map")
-        with Horizontal(id="panes"):
-            yield OptionList(id="targets")
-            yield OptionList(id="actions")
-            yield OptionList(id="pool")
-            yield OptionList(id="compel")
-            with VerticalScroll(id="detailbox"):
-                yield Static(id="detail")
-        with Horizontal(id="controls"):
-            yield Input(
-                self.env_text, placeholder="scene tags: wall,blinding", id="env"
-            )
-            yield Button("Act (x)", id="act", variant="success")
-            yield Button("Dry run (d)", id="dry", variant="primary")
-        log = SelectableLog(id="log", wrap=True, markup=False)
-        log.can_focus = False
-        yield log
+        side = self.side_details()
+        with Horizontal(id="main"):
+            with Vertical(id="left"):
+                yield status
+                with Horizontal(id="panes"):
+                    yield OptionList(id="targets")
+                    yield OptionList(id="actions")
+                    yield OptionList(id="pool")
+                    yield OptionList(id="compel")
+                    if not side:
+                        yield self.details_box()
+                with Horizontal(id="controls"):
+                    yield Input(
+                        self.env_text, placeholder="scene tags: wall,blinding", id="env"
+                    )
+                    yield Button("Act (x)", id="act", variant="success")
+                    yield Button("Dry run (d)", id="dry", variant="primary")
+                log = SelectableLog(id="log", wrap=True, markup=False)
+                log.can_focus = False
+                yield log
+            with Vertical(id="right"):
+                yield MapView(id="map")
+                if side:
+                    yield self.details_box()
         yield Footer()
+
+    @staticmethod
+    def details_box() -> VerticalScroll:
+        """The details pane: one in the DOM, under the map (side_details()) or the last of the panes row."""
+        return VerticalScroll(Static(id="detail"), id="detailbox")
 
     def on_mount(self) -> None:
         self.title = "Brawl"
@@ -1309,6 +1326,7 @@ class FightApp(App):
         self.status_cols = t.add_columns(
             "", "Name", "HP", "Stamina", "Conditions", "Holding", "Range to actor @ cell"
         )
+        self.fit_map()  # the columns, the details' side and the log for the terminal (the map's window once it has one)
         if self.maps is not None:
             self.push_screen(MapPickScreen(self.maps, self.maps_folder), self.picked)
         else:
@@ -1705,21 +1723,40 @@ class FightApp(App):
         if self.focused is view and view.cursor not in view.shade:
             view.cursor = view.home if view.home in view.shade else None
         win = view.window
-        if view.overview and self.focused is view:
+        frame = view.frame  # the pane's fixed window: the map, 2 legend lines and the off-screen line, always
+        overview = view.overview and self.focused is view
+        hint = Text("overview: arrows move the window, Enter or a click goes there, z or Esc back", style="dim")
+        if overview:
             cols, rows = view.budget or (2 * self.grid["w"], self.grid["h"])
             text, view.ov_scale = overview_text(self.grid, chars, sides=self.sides, colors=self.side_colors,
                                                 actor=actor, window=win, cursor=view.ov_cursor, cols=cols, rows=rows)
-            text.append("\n")
-            text.append("overview: arrows move the window, Enter or a click goes there, z or Esc back", style="dim")
+            if frame is None:
+                text.append("\n")
+                text.append_text(hint)
         else:
             text = map_text(self.grid, chars, sides=self.sides, colors=self.side_colors, actor=actor,
                             auto=self.auto, shade=view.shade, cursor=view.cursor if self.focused is view else None,
                             dest=None if scene is not None else self.dest,
                             away=None if scene is not None else self.away, objects=R.POOL, window=win)
+        if frame is not None:
+            px, py = (0, 0) if overview else view.pad
+            text = framed(text, px, py, frame[1])
         text.append("\n")  # the legend after the map: the map gives the sides' colors out first, as it always has
-        text.append_text(legend_text(self.grid, chars, self.sides, self.side_colors,
-                                     max(2 * (win.cols if win else self.grid["w"]), 24), R.POOL))
-        if not view.overview and (counts := offscreen(win, chars, self.sides, actor)):
+        width = 2 * frame[0] if frame else max(2 * (win.cols if win else self.grid["w"]), 24)
+        legend = legend_text(self.grid, chars, self.sides, self.side_colors, width, R.POOL,
+                             max_lines=LEGEND_LINES if frame else None)
+        if frame is not None:  # exactly LEGEND_LINES lines
+            legend.append("\n" * (LEGEND_LINES - 1 - legend.plain.count("\n")))
+        text.append_text(legend)
+        counts = None if view.overview else offscreen(win, chars, self.sides, actor)
+        if frame is not None:  # the off-screen line, blank when everyone is in the window; the overview's hint
+            text.append("\n")
+            if overview:
+                hint.truncate(width, overflow="ellipsis")
+                text.append_text(hint)
+            elif counts:
+                text.append_text(offscreen_text(counts, self.side_colors, width))
+        elif counts:
             text.append("\n")
             text.append_text(offscreen_text(counts, self.side_colors))
         view.update(text)
@@ -1770,36 +1807,107 @@ class FightApp(App):
         if self.away_mode:  # leaving the map ends picking the away cell
             self.away_mode = False
 
+    def pane_shown(self) -> bool:
+        """The map pane is shown in the normal layout: the user's m, else from NARROW columns."""
+        return self.map_shown if self.map_shown is not None else self.size.width >= NARROW
+
+    def side_details(self) -> bool:
+        """The details go under the map (the right column): the map shown, at least NARROW columns and SIDE_MIN_ROWS
+        rows; otherwise they fold into the panes row."""
+        w, h = self.size
+        return self.pane_shown() and w >= NARROW and h >= SIDE_MIN_ROWS
+
+    def window_size(self) -> tuple[int, int]:
+        """The map pane's window (cols, rows of cells): the first of WINDOWS the terminal meets, the smallest
+        whenever the details are folded. It depends on the terminal only, never on the map."""
+        w, h = self.size
+        if self.side_details():
+            for min_w, min_h, cols, rows in WINDOWS:
+                if w >= min_w and h >= min_h:
+                    return cols, rows
+        return WINDOWS[-1][2:]
+
     def fit_map(self) -> None:
-        """Show the map pane, unless the terminal is narrow and the user hasn't asked for it (m) (the big map, M, is
-        always shown), and size its window to the terminal."""
-        view = self.map_view()
-        if view is not None:
-            view.display = self.expanded or (self.map_shown if self.map_shown is not None
-                                             else self.size.width >= NARROW)
-            if self.fit_window():
-                self.refresh_map()
+        """Lay the screen out for the terminal: the map pane shown unless the terminal is narrow and the user hasn't
+        asked for it (m) (the big map, M, is always shown), the right column as wide as the pane's fixed window, the
+        details under the map or in the panes row (move_details()), the map's window fitted, the log's height."""
+        if not self.panes_up():
+            return
+        view = self.query_one("#map", MapView)
+        right = self.query_one("#right")
+        was = view.display
+        view.display = right.display = self.expanded or self.pane_shown()
+        self.screen_stack[0].set_class(self.side_details(), "-side-details")
+        if self.expanded:
+            right.styles.width = view.styles.width = view.styles.height = "1fr"
+        else:
+            cols, rows = self.window_size()
+            right.styles.width = view.styles.width = 2 * cols + 4  # the padding and the border
+            view.styles.height = rows + LEGEND_LINES + 1 + 2  # the legend, the off-screen line, the border
+        self.move_details()
+        self.fit_log()
+        if self.fit_window() or (view.display and not was):
+            self.refresh_map()
+
+    def move_details(self) -> None:
+        """The details pane on the side side_details() says: Textual can't move a widget to another parent, so the
+        box is removed and a fresh one mounted there (its scroll position resets), then filled again."""
+        if self.details_moving:
+            return
+        where = self.query_one("#right" if self.side_details() else "#panes")
+        box = self.query("#detailbox")
+        if box and box.first().parent is where:
+            return
+        self.details_moving = True
+
+        async def move() -> None:
+            try:
+                while True:
+                    target = self.query_one("#right" if self.side_details() else "#panes")
+                    old = self.query("#detailbox")
+                    if old and old.first().parent is target:
+                        break
+                    if old:
+                        await old.remove()
+                    await target.mount(self.details_box())
+            finally:
+                self.details_moving = False
+            self.update_detail()
+
+        self.call_later(move)
+
+    def fit_log(self) -> None:
+        """The log keeps LOG_ROWS rows while the panes row keeps PANES_MIN, giving way down to LOG_MIN."""
+        h = self.size.height
+        if not h or not self.panes_up():
+            return
+        status = min(self.query_one("#status", DataTable).row_count + 1, max(1, h // 3))  # rows + the header
+        self.query_one("#log").styles.height = max(LOG_MIN, min(LOG_ROWS, h - 2 - status - 3 - PANES_MIN))
 
     def fit_window(self) -> bool:
-        """The map's window for the terminal's size: half its width beside the status table and the rows the panes,
-        controls and log leave (TOP_SPARE), at least MIN_CELLS either way so a small map (the arena) is always shown
-        whole as before; the whole screen with M. The legend and the off-screen line come out of those rows.
-        Also the room the overview may take. True when the window changed."""
+        """The map's window: in the pane, the fixed cols x rows of window_size() (a map smaller than that drawn whole,
+        centred in the frame through `pad`; the overview gets the frame's characters); the whole screen with M (the
+        full legend and the off-screen line come out of its rows). True when the window changed."""
         view = self.map_view()
         if view is None or view.grid is None or view.window is None or not self.size.width:
             return False
         w, h = self.size.width, self.size.height
+        before = (view.window.key(), view.frame, view.pad)
         if self.expanded:
             cols, rows = max(1, (w - 4) // 2), max(1, h - 4)  # header, footer, the border
+            width = max(2 * min(cols, self.grid["w"]), 24)
+            lines = legend_text(self.grid, self.chars, self.sides, dict(self.side_colors), width, R.POOL).plain
+            spare = lines.count("\n") + 1 + 1  # the legend, and a line for the fighters off screen
+            view.window.fit(self.grid, cols, max(1, rows - spare))
+            view.budget = (2 * cols, max(1, rows - 1 - (lines.count("\n") + 1)))  # the overview's hint, the legend
+            view.frame, view.pad = None, (0, 0)
         else:
-            cols, rows = max(MIN_CELLS, (w // 2 - 4) // 2), max(MIN_CELLS, h - TOP_SPARE - 2)
-        width = max(2 * min(cols, self.grid["w"]), 24)
-        lines = legend_text(self.grid, self.chars, self.sides, dict(self.side_colors), width, R.POOL).plain
-        spare = lines.count("\n") + 1 + 1  # the legend, and a line for the fighters off screen
-        before = view.window.key()
-        view.window.fit(self.grid, cols, max(1 if self.expanded else MIN_CELLS, rows - spare))
-        view.budget = (2 * cols, max(1, rows - 1 - (lines.count("\n") + 1)))  # the overview's hint and the legend
-        return view.window.key() != before
+            cols, rows = self.window_size()
+            view.window.fit(self.grid, cols, rows)
+            view.budget = (2 * cols, rows)
+            view.frame = (cols, rows)
+            view.pad = (cols - view.window.cols, (rows - view.window.rows) // 2)
+        return (view.window.key(), view.frame, view.pad) != before
 
     def actor_cell(self) -> tuple | None:
         """Where the map's c recentres: the actor (nobody's turn yet: None)."""
@@ -1812,7 +1920,15 @@ class FightApp(App):
         return [R.position(self.by_name(n)) for n in self.order if R.on_grid(self.by_name(n))]
 
     def on_resize(self, ev) -> None:
+        # this handler runs before App's own, which records the new size: lay out once it has
+        self.call_later(self.fit_resized)
+
+    def fit_resized(self) -> None:
+        """The layout for the terminal's new size: columns, details, map window, the table's cap, the log."""
         self.fit_map()
+        if self.panes_up() and self.size.height:
+            self.query_one("#status", DataTable).styles.max_height = max(1, self.size.height // 3)
+            self.fit_log()
 
     def set_expanded(self, on: bool) -> None:
         """M: the map takes the whole screen (the panes, controls, log and table hidden; the map focused), or comes
@@ -1856,17 +1972,22 @@ class FightApp(App):
             return
         if self.expanded:
             self.set_expanded(False)
-            self.map_shown = view.display = False
+            self.show_map(False)
             self.query_one("#actions", OptionList).focus()
             return
         if not view.display:
-            self.map_shown = view.display = True
+            self.show_map(True)
             view.focus()
         elif self.focused is view:
-            self.map_shown = view.display = False
+            self.show_map(False)
             self.query_one("#actions", OptionList).focus()
         else:
             view.focus()
+
+    def show_map(self, on: bool) -> None:
+        """m: the map pane shown or hidden; the layout follows (the details fold or come back under it)."""
+        self.map_shown = on
+        self.fit_map()
 
     def action_where_away(self) -> None:
         """w: pick on the map where the selected slipping-away action ends."""
@@ -1880,7 +2001,7 @@ class FightApp(App):
             return self.notify(f"{a['name']}: nowhere to slip away to from there", severity="warning")
         view = self.map_view()
         self.away_mode = True
-        self.map_shown = view.display = True
+        self.show_map(True)
         view.cursor = self.away if self.away in cells else cells[0]
         if self.focused is view:
             self.refresh_map()
@@ -2031,7 +2152,7 @@ class FightApp(App):
         if title != self.status_title and getattr(self, "status_cols", None):
             self.status_title = title
             t.columns[self.status_cols[1]].label = Text(title)
-        t.styles.max_height = min(self.size.height // 3, 18) if big and self.size.height else 10
+        t.styles.max_height = max(1, self.size.height // 3) if self.size.height else 10
         for c in rows:
             name = c["name"]
             b = R.band(c)
@@ -2081,6 +2202,7 @@ class FightApp(App):
                 b["holding"] or "-",
                 rng,
             )
+        self.fit_log()  # the table's height changed with who is in the fight
         self.refresh_map()
 
     # ------------------------------------------------------------------ lists
@@ -2205,7 +2327,10 @@ class FightApp(App):
     # ------------------------------------------------------------------ detail
     def update_detail(self) -> None:
         a = self.selected_action()
-        d = self.query_one("#detail", Static)
+        found = self.query("#detail")
+        if not found:  # being moved to the other side (move_details() fills it once it's mounted)
+            return
+        d = found.first(Static)
         self.query_one("#detailbox").border_title = "Details"
         if not a:
             return d.update("")
