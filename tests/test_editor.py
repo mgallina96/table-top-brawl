@@ -43,8 +43,9 @@ def data(tmp_path):
     return tmp_path
 
 
-def make_app(d: Path) -> E.EditorApp:
-    app = E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", d / "mirror", d / "maps")
+def make_app(d: Path, tiles: str | None = None) -> E.EditorApp:
+    """The editor on the copies in `d`; `tiles`: the painter's tileset (None: by the theme, dark in tests)."""
+    app = E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", d / "mirror", d / "maps", tiles)
     show = app.show_stats
 
     def shown(gen, *args):  # which edit (`gen`) the figures on screen are for: stats() waits for the latest
@@ -914,7 +915,7 @@ def test_opening_a_map_from_the_tree(data):
         assert "no problems" in str(app.main.query_one("#problems", Static).render())
         assert "Size 10x10" in str(app.main.query_one("#stats", Static).render())
 
-    drive(make_app(data), test)
+    drive(make_app(data, tiles="ascii"), test)  # "##": the drawing before tiles
 
 
 def test_browsing_every_map_changes_nothing(data):
@@ -1341,7 +1342,73 @@ def test_the_author_sees_hidden_cells(data):
         assert text.plain.split("\n")[1][40:42] == "pp"  # the plate at 20,1, with its glyph
         at = len(text.plain.split("\n")[0]) + 1 + 40
         assert [str(s.style) for s in text.spans if s.start <= at < s.end] == [MV.HIDDEN_STYLE]  # dimmed
-        assert "pp" in str(p.render())
+        assert app.tileset["name"] == "dark"  # the default theme is dark
+        assert str(p.render()).split("\n")[1][40:42] == "× "  # the painter: the plate's own tile, dimmed
+        drawn = MV.map_text(p.grid, [], rows=mapdoc(app, "The Bar").data["rows"], tileset=app.tileset)
+        assert drawn.plain.split("\n")[1][40:42] == "× "
+        assert [str(s.style) for s in drawn.spans if s.start <= at < s.end] == [MV.HIDDEN_STYLE]
         assert "1 hidden" in str(app.main.query_one("#stats", Static).render())
 
     drive(make_app(data), test)
+
+
+def test_the_tile_picker_writes_and_removes_tile(data):
+    """The warehouse's crates drawn as wooden tables: the picker writes `tile`, the painter draws it, the summary
+    says so, ctrl+s saves it; back to "(default: crate)" removes the key (the warehouse names crate itself, so
+    the default the rules give it is the wall's, stone_wall)."""
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "Warehouse")
+        p = app.painter()
+        cell = next(c for c, e in p.grid["cells"].items() if e["name"] == "a stack of crates")
+        row = legend_row(app, "C")
+        assert row.tile.value == "crate" and row.tile.prompt == "(default: stone_wall)"
+        assert [v for _, v in row.tile._options if v is not Select.NULL] == list(app.tileset["tiles"])
+        row.tile.value = "wood_table"
+        await settled(pilot)
+        assert doc.data["legend"]["C"]["tile"] == "wood_table" and doc.source.dirty
+        drawn = MV.map_text(p.grid, [], rows=doc.data["rows"], tileset=app.tileset)
+        lines = drawn.plain.split("\n")
+        assert lines[cell[1]][2 * cell[0]:2 * cell[0] + 2] == "▬▬"
+        assert MV.tile_of(p.grid, cell, app.tileset, "C", shown=False)[0] == "wood_table"
+        await until(pilot, lambda: "a stack of crates: wood_table (named)" in str(app.stats_box().render()))
+        await press(pilot, "ctrl+s")
+        saved = json.loads((data / "maps" / "warehouse.json").read_text(encoding="utf-8"))
+        assert saved["legend"]["C"]["tile"] == "wood_table"
+        row.tile.value = Select.NULL  # "(default: stone_wall)"
+        await settled(pilot)
+        assert "tile" not in doc.data["legend"]["C"]
+        assert MV.tile_of(p.grid, cell, app.tileset, "C", shown=False)[0] == "stone_wall"
+        await until(pilot, lambda: "a stack of crates: stone_wall (default)" in str(app.stats_box().render()))
+        app.action_map_undo()
+        await settled(pilot)
+        assert doc.data["legend"]["C"]["tile"] == "wood_table"  # one undo step
+
+    drive(make_app(data), test)
+
+
+def test_a_missing_tile_is_a_warning(data):
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "Arena")
+        doc.data["legend"]["D"]["tile"] = "portcullis"
+        app.map_changed(now=True)
+        await settled(pilot)
+        problems = str(app.main.query_one("#problems", Static).render())
+        assert "tile 'portcullis' isn't in the dark tileset: drawn as its default" in problems
+
+    drive(make_app(data), test)
+
+
+def test_the_painter_follows_tiles(data):
+    async def test(app, pilot):
+        await open_map(app, pilot, "Arena")
+        assert app.tileset["name"] == "light"
+        assert "╔═" in str(app.painter().render())
+
+    async def ascii_(app, pilot):
+        await open_map(app, pilot, "Arena")
+        assert app.tileset["name"] == "ascii" and "##" in str(app.painter().render())
+
+    app = make_app(data)
+    app.theme = "textual-light"
+    drive(app, test)
+    drive(make_app(data, tiles="ascii"), ascii_)

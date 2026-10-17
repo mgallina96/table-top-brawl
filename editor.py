@@ -1076,11 +1076,11 @@ class MapPainter(MV.MapView):
             size = self.content_size
             t, self.ov_scale = MV.overview_text(self.grid, (), window=self.window, cursor=self.ov_cursor,
                                                 cols=size.width or None, rows=size.height or None,
-                                                glyph_rows=self.data["rows"])
+                                                glyph_rows=self.data["rows"], tileset=self.app.tileset)
             self.update(t)
         else:
             self.update(MV.map_text(self.grid, (), shade=set(self.preview()), cursor=self.cursor, anchor=self.anchor,
-                                    window=self.window, rows=self.data["rows"]))
+                                    window=self.window, rows=self.data["rows"], tileset=self.app.tileset))
         self.moved()
 
     def action_paint(self) -> None:
@@ -1125,13 +1125,38 @@ SIGHT_CHOICES = [("opaque", "opaque"), ("see-through", "clear")]  # a legend ent
 SIGHT_OF = {True: "opaque", False: "clear"}
 
 
-class LegendRow(Horizontal):
-    """One legend entry: glyph, name, tags, cost, sight, blocks, hidden, remove. Bound to a map and a glyph (the key
-    it edits). Effects are edited in the JSON tab (the summary lists them)."""
+def default_tile(tileset: dict, glyph: str, e: dict) -> str:
+    """The tile a legend entry gets from the tileset's defaults (its tags and blocks; `.` the floor's)."""
+    tags = e.get("tags") if isinstance(e.get("tags"), list) else []
+    return MV.tile_name(tileset, {"tags": [t for t in tags if isinstance(t, str)], "blocks": e.get("blocks") is True},
+                        floor=glyph == ".")
 
-    def __init__(self, doc: MapDoc, glyph: str):
+
+def resolved_tile(tileset: dict, glyph: str, e: dict) -> tuple[str, str]:
+    """(the tile an entry is drawn with, how: "named", "default", or "named 'x' isn't in the tileset")."""
+    own = e.get("tile")
+    if isinstance(own, str) and own in tileset["tiles"]:
+        return own, "named"
+    how = f"'{own}' isn't in the {tileset['name']} tileset, its default" if isinstance(own, str) else "default"
+    return default_tile(tileset, glyph, e), how
+
+
+def tile_options(tileset: dict, own) -> list:
+    """The tile picker's options: every tile of the tileset (a named tile it lacks too, marked)."""
+    opts = [(t, t) for t in tileset["tiles"]]
+    if isinstance(own, str) and own not in tileset["tiles"]:
+        opts.append((f"{own} (not in {tileset['name']})", own))
+    return opts
+
+
+class LegendRow(Horizontal):
+    """One legend entry: glyph, name, tags, cost, sight, blocks, hidden, tile, remove. Bound to a map and a glyph
+    (the key it edits). Effects are edited in the JSON tab (the summary lists them)."""
+
+    def __init__(self, doc: MapDoc, glyph: str, tileset: dict | None = None):
         super().__init__(classes="legendrow")
         self.doc, self.glyph, self.gone = doc, glyph, False
+        self.tileset = MV.load_tileset(tileset)
         e = doc.data["legend"][glyph]
         tags = e.get("tags")
         self.g = Input(glyph, max_length=1, compact=True, classes="glyph",
@@ -1155,6 +1180,15 @@ class LegendRow(Horizontal):
         self.hidden = Tick("hidden", bool(e.get("hidden")), compact=True,
                            tooltip="a trap: drawn and named as floor in a fight until one of its effects goes off "
                                    "on the cell (it must look like floor: no blocks, cost or opaque)")
+        own = e.get("tile")
+        self.tile = Select(tile_options(self.tileset, own), value=own if isinstance(own, str) else Select.NULL,
+                           prompt=self.default_prompt(), compact=True, classes="ltile",
+                           tooltip="how it is drawn (display only): a tile of the tileset, or the default its tags "
+                                   "pick")
+
+    def default_prompt(self) -> str:
+        e = self.doc.data["legend"].get(self.glyph)
+        return f"(default: {default_tile(self.tileset, self.glyph, e if isinstance(e, dict) else {})})"
 
     def compose(self) -> ComposeResult:
         yield self.g
@@ -1164,6 +1198,7 @@ class LegendRow(Horizontal):
         yield self.opaque
         yield self.blocks
         yield self.hidden
+        yield self.tile
         yield Button("x", classes="ldel", compact=True, tooltip="remove this entry (its cells become floor)")
 
 
@@ -1327,6 +1362,7 @@ class EditorApp(App):
     .legendrow Tick { width: 11; }
     .legendrow Input.lcost { width: 6; margin-left: 1; }
     .legendrow Select.lopaque { width: 18; margin-left: 1; }
+    .legendrow Select.ltile { width: 26; margin-left: 1; }
     .legendrow Button { min-width: 3; }
     """
     BINDINGS = [
@@ -1337,8 +1373,10 @@ class EditorApp(App):
 
     def __init__(self, common: Path = R.COMMON_PATH, creatures: Path = R.COMMON_CREATURES_PATH,
                  fighters: Path | None = FIGHTERS_PATH, mirror: Path | None = MIRROR_PATH,
-                 maps: Path | None = R.MAPS_PATH):
+                 maps: Path | None = R.MAPS_PATH, tiles: str | None = None):
         super().__init__()
+        self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
+        self.tileset = MV.load_tileset(tiles or "dark")
         if RATING_JOBS > 1:  # the rating's worker processes need multiprocessing's resource tracker, which can't
             from multiprocessing import resource_tracker  # start once the app has taken over stderr
 
@@ -1463,7 +1501,24 @@ class EditorApp(App):
                 sel.set_options(self.matchup_options(attacker))
                 sel.value = keep
 
+    def pick_tiles(self, *changed) -> None:
+        """The painter's tileset: --tiles, else `light` on a light theme and `dark` otherwise (again on a theme
+        change: the painter, the legend rows and the summary follow)."""
+        if self.tiles:
+            return
+        ts = MV.load_tileset("dark" if self.current_theme.dark else "light")
+        if ts is self.tileset:
+            return
+        self.tileset = ts
+        if changed and self.mode == "map" and self.map is not None:
+            self.rebuild_legend_rows()
+            self.painter().show(self.map.data)
+            self.map_changed(now=True)
+
     def on_mount(self) -> None:
+        self.pick_tiles()
+        if not self.tiles:
+            self.theme_changed_signal.subscribe(self, self.pick_tiles)
         tree = self.main.query_one(Tree)
         tree.show_root = False
         groups = {
@@ -2065,7 +2120,7 @@ class EditorApp(App):
         for r in box.query(LegendRow):
             r.gone = True
             r.remove()
-        box.mount_all([LegendRow(self.map, g) for g, e in self.legend().items() if isinstance(e, dict)])
+        box.mount_all([LegendRow(self.map, g, self.tileset) for g, e in self.legend().items() if isinstance(e, dict)])
 
     def mark_map_dirty(self, doc: MapDoc | None = None) -> None:
         (doc or self.map).source.dirty = True
@@ -2150,6 +2205,8 @@ class EditorApp(App):
             if new == (e.get("tags") if isinstance(e.get("tags"), list) else []):
                 return
             e["tags"] = new  # an empty list is written as [] (the shipped maps' style)
+            row.tile.prompt = row.default_prompt()
+            self.painter().show(doc.data)  # the tags may pick another tile
         elif w is row.blocks:
             if w.value == bool(e.get("blocks")):
                 return
@@ -2158,6 +2215,7 @@ class EditorApp(App):
                 e["blocks"] = True
             else:
                 e.pop("blocks", None)
+            row.tile.prompt = row.default_prompt()
             self.painter().show(doc.data)
         elif w is row.hidden:
             if w.value == bool(e.get("hidden")):
@@ -2185,6 +2243,16 @@ class EditorApp(App):
                 e.pop("cost", None)  # empty: 1, the default
             else:
                 e["cost"] = new
+            self.painter().show(doc.data)
+        elif w is row.tile:
+            new = None if w.value is Select.NULL else w.value
+            if new == e.get("tile") and (new is not None or "tile" not in e):
+                return
+            doc.snapshot()
+            if new is None:
+                e.pop("tile", None)  # the default: the tileset's rules
+            else:
+                e["tile"] = new
             self.painter().show(doc.data)
         elif w is row.opaque:
             new = None if w.value is Select.NULL else w.value == "opaque"
@@ -2298,7 +2366,7 @@ class EditorApp(App):
     def map_problems(self, doc: MapDoc) -> tuple[list, list]:
         """balance.lint_map() with the other maps' names and every action the editor holds (unsaved ones too)."""
         others = [d.data.get("name") for d in self.maps if d is not doc]
-        return B.lint_map(doc.data, others, [a for o in self.owners for a in o.actions])
+        return B.lint_map(doc.data, others, [a for o in self.owners for a in o.actions], tileset=self.tileset)
 
     def map_changed(self, now: bool = False) -> None:
         """Lint the open map into #problems (debounced 0.2 s after an edit) and show its summary."""
@@ -2359,6 +2427,11 @@ class EditorApp(App):
         extra += ["blocks"] if e.get("blocks") else []
         extra += [terrain_words(e)] if terrain_words(e) else []
         t.append(f"  ({'; '.join(extra)})\n" if extra else "\n", "dim")
+        t.append("\nTiles ", "bold").append(f"({self.tileset['name']})\n", "dim")
+        for g, x in self.legend().items():
+            if isinstance(x, dict):
+                name, how = resolved_tile(self.tileset, g, x)
+                t.append(f"  {g}  {x.get('name', '?')}: ").append(f"{name} ({how})\n", "dim")
         terrain = [(g, x) for g, x in self.legend().items() if isinstance(x, dict) and terrain_words(x)]
         if terrain:
             t.append("\nTerrain\n", "bold")
@@ -2778,11 +2851,19 @@ def main(argv=None) -> int:
     p.add_argument("--mirror", default=str(MIRROR_PATH), help="where common action files are also copied on save")
     p.add_argument("--no-mirror", action="store_true", help="don't copy common action files anywhere")
     p.add_argument("--maps", default=str(R.MAPS_PATH), help="folder of map files (subfolders included)")
+    p.add_argument("--tiles", metavar="NAME|PATH",
+                   help=f"how the painter draws maps: a tileset of tiles/ ({', '.join(MV.TILESETS)}) or a file "
+                        "(default: dark or light, following the theme)")
     args = p.parse_args(argv)
+    if args.tiles:
+        try:
+            MV.load_tileset(args.tiles)
+        except SystemExit as e:
+            p.error(f"--tiles: {e}")
     R.COMMON_PATH = Path(args.common)
     R.COMMON_CREATURES_PATH = Path(args.creatures)
     EditorApp(Path(args.common), Path(args.creatures), Path(args.fighters),
-              None if args.no_mirror else Path(args.mirror), Path(args.maps)).run()
+              None if args.no_mirror else Path(args.mirror), Path(args.maps), args.tiles).run()
     return 0
 
 

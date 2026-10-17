@@ -43,9 +43,10 @@ class RecordingApp(F.FightApp):
         super().notify(message, severity=severity, **kw)
 
 
-def drive(chars, test, *, init=(), env="", rng=None):
-    """Mount the app with `init` as the initiative d10s, then run `await test(app, pilot)`."""
-    app = RecordingApp(chars, env, None)
+def drive(chars, test, *, init=(), env="", rng=None, tiles=None):
+    """Mount the app with `init` as the initiative d10s, then run `await test(app, pilot)`. `tiles`: the tileset
+    (None: by the theme; "ascii" for the drawing before tiles)."""
+    app = RecordingApp(chars, env, None, tiles=tiles)
     app.rng = ScriptedRNG(*init)
 
     async def go():
@@ -3060,7 +3061,7 @@ class TestFeaturesInTheApp:
             assert "object" not in F.legend_text(app.grid, app.chars, None, {}, 30).plain
             assert "∘" in str(app.query_one("#map", F.MapView).render())
 
-        drive([a, b], t, init=(5, 5))
+        drive([a, b], t, init=(5, 5), tiles="ascii")
 
     def test_the_picker_lists_what_is_in_reach_of_the_destination(self, make_char):
         a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 8, 1))
@@ -3456,7 +3457,7 @@ class TestMapWindow:
             assert len(lines) <= rows and max(map(len, lines)) <= cols
             assert view.border_subtitle.startswith("overview")
 
-        run_app(big_app(chars), t, size=(120, 35))
+        run_app(big_app(chars, tiles="ascii"), t, size=(120, 35))  # half blocks
 
 
 def outer(app, selector) -> tuple[int, int]:
@@ -3586,7 +3587,7 @@ class TestTwoColumns:
             await click(pilot, "#map", offset=(2 + 14 + 20 + 2, 1 + 5))  # right of the arena
             assert app.dest is None
 
-        run_app(RecordingApp(chars, "", None), t, size=(200, 55))
+        run_app(RecordingApp(chars, "", None, tiles="ascii"), t, size=(200, 55))
 
     def test_the_small_frame_centres_too(self, make_char):
         async def t(app, pilot):
@@ -3594,7 +3595,7 @@ class TestTwoColumns:
             lines = str(mapv(app).render()).split("\n")
             assert len(lines) == 12 + F.LEGEND_LINES + 1 and lines[1].startswith(" " * 6 + "##")
 
-        run_app(RecordingApp(self.arena(make_char), "", None), t, size=(120, 35))
+        run_app(RecordingApp(self.arena(make_char), "", None, tiles="ascii"), t, size=(120, 35))
 
     def test_constant_height(self, make_char):
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5, side="blue"), 40, 25),
@@ -3646,7 +3647,7 @@ class TestTwoColumns:
             await press(pilot, "M")
             assert outer(app, "#map") == (52, 21)
 
-        run_app(big_app(chars), t, size=(200, 55))
+        run_app(big_app(chars, tiles="ascii"), t, size=(200, 55))
 
     def test_the_overview_in_the_pane(self, make_char):
         async def t(app, pilot):
@@ -3664,7 +3665,7 @@ class TestTwoColumns:
             assert outer(app, "#map") == (52, 21) and (view.window.cols, view.window.rows) == (24, 16)
             assert details_parent(app) == "right"
 
-        run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
+        run_app(big_app(self.warehouse(make_char), tiles="ascii"), t, size=(200, 55))  # half blocks
 
     def test_legend_and_offscreen_limits(self, make_char):
         grid = R.load_map(WAREHOUSE)
@@ -4623,3 +4624,76 @@ class TestTrapsOnScreen:
             assert R.TRAPS == {"spent": set(), "revealed": set()}
 
         run_app(app, t)
+
+
+class TestTiles:
+    """The map pane draws with a tileset: --tiles, else dark or light by the theme; its border title is the map's
+    name; the overview of a big map is braille."""
+
+    def warehouse(self, make_char):
+        return on_map_in(WAREHOUSE, (make_char("F0", initiative=6, side="red"), 25, 25),
+                         (make_char("F1", initiative=5, side="blue"), 26, 25))
+
+    def test_the_frame_is_named_and_the_overview_is_braille(self, make_char):
+        async def t(app, pilot):
+            view = mapv(app)
+            assert app.tileset["name"] == "dark"  # the default theme is dark
+            assert view.border_title == "Warehouse"
+            assert app.side_colors == {"red": F.SIDE_COLORS[0], "blue": F.SIDE_COLORS[1]}
+            await press(pilot, "m", "z")
+            s = view.ov_scale
+            assert view.overview and s.mode == "braille" and (s.cw, s.ch) == (2, 4)
+            lines = str(view.render()).split("\n")
+            drawn = [r for r in lines if r and all(0x2800 <= ord(ch) <= 0x28FF or ch == "◆" for ch in r)]
+            assert len(drawn) == 13 and max(map(len, drawn)) == 25  # 50 x 50 in 25 x 13: inside 48 x 16
+            assert len(lines) == 16 + F.LEGEND_LINES + 1 and outer(app, "#map") == (52, 21)
+            assert "braille" in view.border_subtitle and "2x4" in view.border_subtitle
+            x, y = view.ov_cursor
+            await press(pilot, "right", "down")  # the overview's cursor moves by a character: 2 cells, 4 rows
+            assert view.ov_cursor == (x + 2, y + 4)
+            await press(pilot, "escape", "M")
+            assert view.border_title == "Warehouse"  # the expanded map keeps it
+
+        run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
+
+    def test_light_theme_light_tiles(self, make_char):
+        chars = on_map((make_char("A", initiative=5, side="red"), 2, 2), (make_char("B", initiative=1), 7, 7))
+
+        async def t(app, pilot):
+            assert app.tileset["name"] == "light"
+            assert app.side_colors["red"] == F.load_tileset("light")["sides"][0]
+            assert "╔═" in str(mapv(app).render())
+            app.theme = "textual-dark"  # the theme changes: so do the tiles, and the sides' colors
+            await settled(pilot)
+            assert app.tileset["name"] == "dark" and app.side_colors["red"] == F.SIDE_COLORS[0]
+
+        app = RecordingApp(chars, "", None)
+        app.theme = "textual-light"
+        run_app(app, t, size=(200, 55))
+
+    def test_tiles_given_win_over_the_theme(self, make_char):
+        chars = on_map((make_char("A", initiative=5), 2, 2), (make_char("B", initiative=1), 7, 7))
+
+        async def t(app, pilot):
+            assert app.tileset["name"] == "ascii" and "##" in str(mapv(app).render())
+            app.theme = "textual-light"
+            await settled(pilot)
+            assert app.tileset["name"] == "ascii"
+
+        run_app(RecordingApp(chars, "", None, tiles="ascii"), t, size=(200, 55))
+
+
+class TestTilesArgument:
+    def test_tiles_reaches_the_app(self, monkeypatch, duo, tmp_path):
+        apps = []
+        monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
+        paths = [str(duo[0]["_path"]), str(duo[1]["_path"])]
+        monkeypatch.setattr(sys, "argv", ["fight.py", *paths, "--tiles", "light"])
+        assert F.main() == 0
+        assert apps[-1].tiles == "light" and apps[-1].tileset["name"] == "light"
+        monkeypatch.setattr(sys, "argv", ["fight.py", *paths])
+        assert F.main() == 0
+        assert apps[-1].tiles is None  # by the theme, once it runs
+        monkeypatch.setattr(sys, "argv", ["fight.py", *paths, "--tiles", str(tmp_path / "nope.json")])
+        with pytest.raises(SystemExit):
+            F.main()
