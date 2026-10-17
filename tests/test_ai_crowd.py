@@ -231,13 +231,15 @@ class TestTheLookahead:
         assert AI.SIM_RUNS in runs.values() and AI.RACE_RUNS in runs.values(), runs  # the leader ran 100, a worse one 20
         assert runs[ranked[0]["_i"]] == AI.SIM_RUNS or any(r.get("tied") for r in ranked)
 
-    def test_below_the_threshold_every_run_is_played(self, tmp_path, monkeypatch):
+    def test_below_the_threshold_it_races_too(self, tmp_path, monkeypatch):
+        """Racing is in every profile (stronger-ai: it costs no measurable strength): an unpruned scene plays
+        RACE_RUNS first, then the rest only for the moves still close to the best."""
         grid, chars = melee(tmp_path, n=6, size=10)
         calls = []
         real = AI.lookahead
         monkeypatch.setattr(AI, "lookahead", lambda r, *a, **k: calls.append(k.get("first", 0)) or real(r, *a, **k))
         AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
-        assert 20 not in calls  # no second stage: all the runs came in one go
+        assert AI.RACE_RUNS in calls  # a second stage
 
     def test_the_same_scene_gives_the_same_suggestion_twice(self, tmp_path):
         grid, chars = melee(tmp_path, n=16)

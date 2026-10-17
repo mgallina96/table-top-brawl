@@ -26,6 +26,7 @@ def fewer_sims(monkeypatch):
     monkeypatch.setattr(B, "SIMS", 300)
     monkeypatch.setattr(B, "PEER_SIMS", 60)
     monkeypatch.setattr(RT, "DUELS", 6)
+    monkeypatch.setattr(E, "RATING_JOBS", 1)  # no process pools in every editor test (test_strength_panel has one)
 
 
 @pytest.fixture
@@ -584,12 +585,15 @@ def test_character_json_tab(data):
     drive(make_app(data), test)
 
 
-def test_strength_panel(data):
+def test_strength_panel(data, monkeypatch):
+    monkeypatch.setattr(E, "RATING_JOBS", 2)  # the duels in worker processes, as in the editor
+
     async def test(app, pilot):
         o = owner(app, "creature", "Wolf")
         app.select_char(o)
         await until(pilot, lambda: app.last_rating is not None, tries=200)
         r = app.last_rating
+        assert "error" not in r, r
         assert r["rungs"] and "breakdown" in r
         text = str(app.main.query_one("#stats", Static).render())
         assert "Strength" in text and "What it uses most" in text

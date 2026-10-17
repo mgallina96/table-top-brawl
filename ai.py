@@ -38,10 +38,11 @@ it, by threat()) and what the move makes possible next turn, both marked LATER. 
 do this turn from where they stand with one free move.
 
 suggest() ranks every legal (action, target) with the parts of each score, for explaining the pick, and then
-plays the best SIM_TOP of them SIM_RUNS times each through resolve() on copies of the scene (lookahead()),
+plays the best SIM_TOP of them up to SIM_RUNS times each through resolve() on copies of the scene (lookahead()),
 scoring the outcome with evaluate(): that catches what the heuristic can't see (a pin now for a choke next turn,
-a wild swing that leaves the actor exposed). choose() is the duel version: heuristic only (the lookahead is too
-slow for hundreds of duels), the best most of the time, seeded randomness otherwise.
+a wild swing that leaves the actor exposed). Every profile races: after RACE_RUNS runs the moves clearly behind the
+best stop. choose() is the duel version: heuristic only, always the best-valued move (measured in stronger-ai: the
+lookahead bought no strength in duels at 8x the cost).
 """
 
 from __future__ import annotations
@@ -112,16 +113,16 @@ ADVANCE_FLOOR = 1.0  # ... and at least this while no blow is possible this turn
 
 
 # A budget profile says how much of the scene one suggestion looks at and how hard it plays. DUEL is the whole scene,
-# every playout (ratings, duels, tests: exactly the AI without profiles). FIGHT looks at the fighters within the
+# no pruning (the CLI, small scenes, tests). FIGHT looks at the fighters within the
 # horizon only (twice the actor's speed plus a step, plus `pad`, a throw's reach) and, when more than `small` of
 # them are there, at the `k_enemies` nearest enemies, the `k_allies` nearest allies and whoever holds or is held by
-# them; `race` stops the playouts of a move that falls clearly behind (only where it prunes, beyond `small`); `max_units` is the work it may cost.
-# `top` moves are played out `runs` times each (None: SIM_TOP / SIM_RUNS as they are when it plays); `race_small`
-# races in the scenes it doesn't prune too (two duellists).
+# them; `race` stops the playouts of a move that falls clearly behind where it prunes (beyond `small`), `race_small`
+# in the scenes it doesn't prune too (both profiles: racing costs no measurable strength); `max_units` is the work it
+# may cost. `top` moves are played out `runs` times each (None: SIM_TOP / SIM_RUNS as they are when it plays).
 Budget = namedtuple("Budget", "name k_enemies k_allies small pad race max_units top runs race_small",
                     defaults=(None, None, False))
-DUEL = Budget("duel", None, None, 0, 0, False, None)
-FIGHT = Budget("fight", K_ENEMIES, K_ALLIES, SMALL, R.THROW_RANGE, True, MAX_UNITS)
+DUEL = Budget("duel", None, None, 0, 0, False, None, race_small=True)
+FIGHT = Budget("fight", K_ENEMIES, K_ALLIES, SMALL, R.THROW_RANGE, True, MAX_UNITS, race_small=True)
 _WORK: list | None = None  # inside suggest(): [units], what value() and the playouts count
 
 # a legal move: the action, who it is aimed at, the object to pick up, who a "choose" compulsion names; `to` is the
@@ -1039,16 +1040,14 @@ def describe(m: Move, actor: dict, scene, sides=None) -> str | None:
 
 
 def choose(opts: list, actor: dict, rng: random.Random, scene=(), sides=None, lethal=None, grid=None):
-    """The duel AI: the best-valued move most of the time, otherwise one of the next best (seeded). `opts` are
-    moves() (or options()) results; the pick is a Move."""
+    """The duel AI: the best-valued move, ties by the order of `opts` (moves() or options() results); the pick is
+    a Move. `rng` is not used (kept for the callers): the pick never depends on it."""
     opts = [o if isinstance(o, Move) else Move(*o) for o in opts]
     scored = sorted(
         ((value(m.action, actor, m.target, m.object, scene, sides, lethal, ct=m.compel_target, to=m.to,
                 extra=m.extra, grid=grid), i, m) for i, m in enumerate(opts)),
         key=lambda x: (-x[0], x[1]),
     )
-    if len(scored) > 1 and rng.random() < 0.15:
-        return rng.choice(scored[1:4])[2]
     return scored[0][2]
 
 

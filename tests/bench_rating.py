@@ -9,8 +9,8 @@
     uv run python tests/bench_rating.py --what report       # the tables and the proposal, from what was measured
     uv run python tests/bench_rating.py --what all
 
-Candidates (`CANDIDATES`): Q0 is today's duel AI (choose(), the best 85% of the time), Q1 choose() always taking the
-best, L{runs}x{top}[r] the best of suggest() after the duel's repeat penalty (rating.PickSuggest), playing the `top`
+Candidates (`CANDIDATES`): Q0 is the duel AI before stronger-ai (the best move 85% of the time, pick_q0()), Q1
+choose() always taking the best (the rating's AI since then), L{runs}x{top}[r] the best of suggest() after the duel's repeat penalty (rating.PickSuggest), playing the `top`
 best moves `runs` times each, `r` = racing on (RACE_RUNS runs first, then the moves clearly behind stop; with
 runs <= RACE_RUNS it changes nothing), a final `n` without the repeat penalty (a diagnostic). L100x5 is the ceiling: the fight screen's full lookahead, no racing.
 
@@ -56,14 +56,26 @@ TARGET_SHEET = 30.0  # s wall for one sheet, -n 30, -j 8
 def picker(cid: str):
     """The duel picker of a candidate id."""
     if cid == "Q0":
-        return RT.pick_choose
+        return pick_q0
     if cid == "Q1":
-        return RT.PickBest()
+        return RT.pick_choose  # the rating's AI since stronger-ai
     plain = cid.endswith("n")  # a diagnostic: the lookahead without the repeat penalty
     body = cid[1:].rstrip("n")
     runs, top = body.rstrip("r").split("x")
     return RT.PickSuggest(ai.DUEL._replace(name=cid, top=int(top), runs=int(runs), race_small=body.endswith("r")),
                           repeats=not plain)
+
+
+def pick_q0(actor, foe, acts, scene, grid, rng) -> ai.Move:
+    """The duel AI before stronger-ai: the best-valued move, but 15% of the time one of the next three (the duel's
+    rng)."""
+    opts = ai.moves(actor, foe, acts, set(), scene, sides=RT.DUEL_SIDES, grid=grid)
+    scored = sorted(((ai.value(m.action, actor, m.target, m.object, scene, RT.DUEL_SIDES, ct=m.compel_target,
+                               to=m.to, extra=m.extra, grid=grid), i, m) for i, m in enumerate(opts)),
+                    key=lambda x: (-x[0], x[1]))
+    if len(scored) > 1 and rng.random() < 0.15:
+        return rng.choice(scored[1:4])[2]
+    return scored[0][2]
 
 
 def roster() -> list[tuple[str, dict]]:
@@ -86,6 +98,10 @@ class Timed:
 
     def __init__(self, inner):
         self.inner, self.times = inner, []
+
+    def new_duel(self):
+        if hasattr(self.inner, "new_duel"):
+            self.inner.new_duel()
 
     def __call__(self, *args):
         t = time.perf_counter()
