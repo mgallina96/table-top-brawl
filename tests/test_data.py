@@ -222,3 +222,27 @@ def test_warehouse_is_a_big_connected_map():
     assert floor <= seen, sorted(floor - seen)[:5]
     hall = [(x, y) for x in range(16, 34) for y in range(16, 34)]
     assert sum(not grid["cells"][x]["blocks"] for x in hall) >= 300  # the central hall is open ground
+
+
+BAR = ROOT / "maps" / "bar.json"
+
+
+def test_bar_has_every_kind_of_terrain_and_is_connected():
+    """The shipped bar map (design Decision 9): 24x16, lints clean, one walkable region (crossable cells link),
+    and has a crossable bar, crossable tables, slow chairs that trip, glass, an opaque crowd, a window, a
+    fireplace that burns whoever is shoved into it, and two exits."""
+    data = json.loads(BAR.read_text(encoding="utf-8"))
+    assert B.lint_map(data, asked=R.common_actions()) == ([], [])
+    grid = R.load_map(str(BAR))
+    assert (grid["w"], grid["h"]) == (24, 16)
+    assert len(B.map_regions(grid)) == 1
+    kinds = {e["name"]: e for e in grid["cells"].values()}
+    assert kinds["the bar"]["cross"] and kinds["the bar"]["cost"] == 3 and "wall" in kinds["the bar"]["tags"]
+    assert kinds["a table"]["cross"] and kinds["a table"]["cost"] == 2
+    assert kinds["the chairs"]["cost"] == 2 and kinds["the chairs"]["effects"][0]["check"] == {"stat": "AGI", "dc": 6}
+    assert kinds["broken glass"]["effects"][0]["when"] == "enter"
+    assert kinds["a crowd"]["opaque"] and not kinds["a crowd"]["blocks"] and kinds["a crowd"]["cost"] == 2
+    assert kinds["a window"]["blocks"] and not kinds["a window"]["opaque"]
+    assert kinds["the fireplace"]["effects"][0] == {"when": "shoved", "damage": "1d6",
+                                                    "text": "is shoved against the fireplace"}
+    assert len({e["name"] for e in grid["cells"].values() if "exit" in e["tags"]}) == 2

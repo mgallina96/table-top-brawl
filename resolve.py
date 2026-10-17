@@ -2512,7 +2512,7 @@ def apply_set_range(actor: dict, target: dict, a: dict, scene, grid: dict, away,
 def walk(c: dict, dest, scene, grid: dict, sides, trail: dict, budget: int | None = None, ignore=()):
     """The actor's own move to `dest` (its legality was checked): the cells of the way (move_path()) go in the
     trail for `enter` effects, then the move."""
-    if grid.get("hazards"):
+    if grid.get("hazards") or grid.get("terrain"):
         way = move_path(c, dest, scene, grid, sides, budget, ignore=ignore)
         entered(trail, way if way is not None else [dest])
     move_to(c, dest, scene)
@@ -2522,6 +2522,8 @@ def close_turn(actor: dict, trail: dict, grid: dict, rng, flags: list, ev: dict)
     """The end of resolve(): the cell effects of the turn, then end_turn() (conditions gained this turn don't
     tick)."""
     fresh = list(ev["actor_conditions"])
+    if crossed := next((grid["cells"][x]["name"] for x in trail["enter"] if crossable(grid, x)), None):
+        ev["crossed"] = crossed  # the move went over a table or the bar (describe_move(): climbs over)
     terrain_effects(actor, trail, grid, rng, flags, ev, fresh)
     end_turn(actor, flags, fresh, rng, ev)
 
@@ -2870,6 +2872,11 @@ def inst_dist(inst: dict, cell) -> int:
     return min(cell_dist(c, cell) for c in inst["cells"])
 
 
+def inst_seen(inst: dict, cell, grid: dict) -> bool:
+    """A feature instance `cell` can see: one of its cells is the cell itself, a neighbour, or in sight (sees())."""
+    return any(cell_dist(c, cell) <= 1 or sees(cell, c, grid) for c in inst["cells"])
+
+
 def _place(rel: str, inst: dict | None) -> dict:
     return {"rel": rel, "name": inst and inst["name"], "at": inst and list(inst["at"])}
 
@@ -2878,15 +2885,16 @@ def place_of(cell, grid: dict | None = None) -> dict:
     """Where `cell` is, as the narrator hears it: {rel, name, at} with `rel` "by" (the nearest feature at 0 or 1
     cells), "near" (within NEAR_PLACE), "middle" (nothing near, on the map's centre cells), "across" (the room from
     the nearest feature that isn't a wall, else the nearest one) or "open" (a map with no features); `name` the
-    feature's legend name and `at` its instance's anchor (None for middle and open). A map with no features is
-    "open" everywhere, its centre included. Cached per cell."""
+    feature's legend name and `at` its instance's anchor (None for middle and open). Only the instances the cell
+    can see count (inst_seen(): never a crate through a wall); a cell that sees none is "open". A map with no
+    features is "open" everywhere, its centre included. Cached per cell."""
     grid = grid or default_grid()
     f = features(grid)
     cell = tuple(cell)
     if (hit := f["places"].get(cell)) is not None:
         return copy.deepcopy(hit)
     insts = f["instances"]
-    near_ = features_within(cell, grid, NEAR_PLACE)
+    near_ = {k: d for k, d in features_within(cell, grid, NEAR_PLACE).items() if inst_seen(insts[k], cell, grid)}
     if not insts:  # nothing to name anywhere (an all-floor map): the middle is no landmark either
         p = _place("open", None)
     elif near_:
@@ -2896,10 +2904,13 @@ def place_of(cell, grid: dict | None = None) -> dict:
         w, h = grid["w"], grid["h"]
         r = max(1, min(w, h) // 10)
         xs, ys = {(w - 1) // 2, w // 2}, {(h - 1) // 2, h // 2}
+        seen = [i for i in insts if inst_seen(i, cell, grid)]
         if any(cell_dist(cell, (x, y)) <= r for x in xs for y in ys):
             p = _place("middle", None)
+        elif not seen:
+            p = _place("open", None)
         else:
-            soft = [i for i in insts if not i["wall"]] or insts
+            soft = [i for i in seen if not i["wall"]] or seen
             p = _place("across", min(soft, key=lambda i: _inst_key(i, inst_dist(i, cell))))
     f["places"][cell] = p
     return copy.deepcopy(p)
@@ -2964,7 +2975,7 @@ def describe_move(ev: dict, actor: dict, target: dict | None, chars, grid: dict,
                   ground=(), sides: dict | None = None) -> dict | None:
     """The actor's move this turn as facts for the narrator (`ev["moved"]`), or None when they ended where they
     started: `from`, `to`, `toward` / `away` (the target's name), `dragging`, plus `how` (the first that applies:
-    exit, charge, flank, cut_off, close, circle, object, back_off, over; or drag), `place` (place_of() of the end
+    exit, charge, flank, cut_off, close, circle, object, climb (over a crossable cell), back_off, over; or drag), `place` (place_of() of the end
     cell) and the row's `feature` / `ally` / `object`. `ground` is the pool as (name, cell) before the action,
     `obj` the object the action picks up (None otherwise). Exits are found by their tag, never by name."""
     end = position(actor)
@@ -3018,6 +3029,8 @@ def describe_move(ev: dict, actor: dict, target: dict | None, chars, grid: dict,
     for name, at in ground:
         if at is not None and cell_dist(at, end) <= 1 < cell_dist(at, start):
             return row("object", object=name)
+    if ev.get("crossed"):
+        return row("climb", feature=ev["crossed"])
     if t is not None and d1 > d0:
         f = features(grid)
         near_ = features_within(end, grid, NEAR_PLACE)
@@ -3056,6 +3069,8 @@ def move_sentence(mv: dict, a: str, target: str | None, say) -> str:
         return f"{a} circles around {target}"
     if how == "object":
         return f"{a} goes for the {mv['object']}"
+    if how == "climb":
+        return f"{a} climbs over {say(mv['feature'])}"
     if how == "back_off":
         if mv.get("feature"):
             return f"{a} backs off toward {say(mv['feature'])}"
@@ -3197,6 +3212,22 @@ def still_matters(cond: str, hp_band: str | None) -> bool:
     return hp_band != "down" or cond in DOWN_KEEPS
 
 
+def terrain_sentences(e: dict, say) -> list:
+    """The cell effects that applied this turn (ev["terrain"]), after the action: the effect's text, else its
+    conditions as for a hit and "is hurt by <feature>" for damage. An avoided one (check met) says nothing."""
+    out = []
+    for r in e.get("terrain", []):
+        if r["check"] and r["check"]["ok"]:
+            continue
+        if r.get("text"):
+            out.append(f"{r['name']} {r['text']}")
+            continue
+        out += [f"{r['name']} {BEAT_COND[c]}" for c in r["conditions"]]
+        if r["damage"]:
+            out.append(f"{r['name']} is hurt by {say(r['feature'])}: {r.get('severity', 'a glancing blow')}")
+    return out
+
+
 def summary(e: dict) -> str:
     """The whole turn in a few plain sentences for the narrator: who did what to whom, whether it worked, how hard
     it landed, what changed. No rolls, stats or HP numbers."""
@@ -3248,6 +3279,7 @@ def summary(e: dict) -> str:
         if t or res != "auto" or not effects:  # a self action is said by its effects ("A covers up")
             out.append(head)
         out += effects
+    out += terrain_sentences(e, say)
     # (the move-after slot goes here: a move after the action, told like the one before)
     for f in e["flags"]:
         if (text := summary_flag(f, e)) and text not in out:
@@ -3301,6 +3333,15 @@ def beat(e: dict) -> str:
         parts.append(f"{t} recovers {e['healed']} HP")
     parts += [f"{t} {BEAT_COND[c]}" for c in e.get("target_conditions", [])]
     parts += [f"{a} {BEAT_COND[c]}" for c in e.get("actor_conditions", [])]
+    for r in e.get("terrain", []):
+        chk = r["check"]
+        bit = f"{r['name']} vs {r['feature']} ({r['when']})"
+        if chk:
+            bit += f": {chk['roll']} vs {chk['need']}, " + ("avoided" if chk["ok"] else "fails")
+        if not chk or not chk["ok"]:
+            bit += "".join(f", {BEAT_COND[c]}" for c in r["conditions"])
+            bit += f", {r['damage']} damage" if r["damage"] else ""
+        parts.append(bit)
     for f in e["flags"]:
         if f.endswith(":down"):
             parts.append(f"{f.split(':')[0]} goes down")
