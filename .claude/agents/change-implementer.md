@@ -23,7 +23,7 @@ uv sync
 
 Follow the `openspec-apply-change` skill for this change (use `openspec status/instructions` with `--change <change-name>`, read the context files, work through the tasks, tick each checkbox as it's done). Run those commands from the worktree. If a task is unclear or the design is wrong, stop and report back instead of guessing.
 
-Tests are part of the change: add or update tests in `tests/` for every behaviour you add or change, following the conventions in CLAUDE.md (synthetic sheets from `conftest.py`, `ScriptedRNG`, monkeypatch `R.POOL_PATH`). Update the matching `openspec/specs` only as the change's tasks say; do not archive the change (that happens after merge).
+Tests are part of the change: add or update tests in `tests/` for every behaviour you add or change, following the conventions in CLAUDE.md (synthetic sheets from `conftest.py`, `ScriptedRNG`, every test gets a fight in `tmp_path` from conftest, so saves never reach `fighters/` or `logs/`). Update the matching `openspec/specs` only as the change's tasks say; do not archive the change (that happens after merge).
 
 Before finishing run `uv run pytest -n auto` and fix failures. Never skip or weaken a test to get green.
 
