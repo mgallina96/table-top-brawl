@@ -127,3 +127,38 @@ Stamina is irrelevant with cost 0 actions. `catch_breath` isn't in the pool.
 ## Open Questions
 
 None.
+
+## Implementation notes
+
+- **Task 0.1:** `add-grid-terrain` is merged and archived (`openspec/changes/archive/2026-10-17-add-grid-terrain`);
+  the branch starts from main after it.
+- **Exposure (Decision 8):** since `add-grid-terrain`, `exposure()` has no ranged term: on foot, enemies count for
+  the cells within their move, and a shooter's sight only gives a cover discount (a cell within `THROW_RANGE` it
+  can't see counts `REACH_SHARE` of its shot less). The decision is adapted to that: a fixed enemy has no reach
+  (`foe_rows()` already gives 0 to anyone `move_block()` stops, and "fixed" is the first reason), so only the cells
+  next to it count; and `shoots()` / `shot_threat()` treat a fixed creature with an own damaging action usable
+  apart as a shooter (`fixed_shot()`: that action's mean damage), so the turret's threat follows sight the way a
+  sling's does. Nothing changes for a fighter who isn't fixed: `tests/frozen_ai.json` passes untouched and the
+  rating code is the same for every rated character.
+- **Drag (Decisions 3 and 4):** the two decisions name different reasons for a drag; it is refused with "<name>
+  can't be moved" (the spec's sentence for drags and throws), checked before the grapple reasons. In practice a drag
+  or a throw needs a clinch, which no action can make with a fixed creature.
+- **Where the refusals go:** `fixture_problem()` runs in `why_not_free()` right after the `target_type` check, so
+  `arm_bar` on a trap still says "defender is not humanoid" (the spec scenario), and before the range check so
+  that tackle at two cells says "can't be grappled". An action whose `on_hit` / `on_crit` pins counts as a grapple
+  too (`pin`).
+- **A trap needs its own actions:** the rule is in the schema (`CreatureTemplate` and `Sheet` validators), so
+  loading the folder refuses such a template too and `lint_creature()` / `lint_sheet()` report it as an error
+  through the schema, as the other template rules.
+- **Nothing to do (Decision 2):** "the fight screen's usual handling" didn't exist for a fighter with no legal
+  action (only for the down, the unconscious and the compelled with fallback skip; auto-play paused on "no legal
+  move"). `R.fixed_idle()` (a fixture that can act with no legal action on anyone) is the new test: `begin_turn()`
+  skips the turn through `upkeep()` ("is fixed with nothing in reach, and skips the turn"), and the simulation does
+  the same.
+- **The turret's bolt (Decision 9):** damage specs are dice only (`1d6 + 2` isn't one), so the bolt does `2d4`
+  (mean 5, against 5.5) with no `damage_stat`. The templates also say `willing_to_yield: false` (redundant with no
+  nerve, but honest in the editor).
+- **Fight-end start check:** `main()` refuses one sheet plus a trap before spawning anything, counting the templates'
+  `fixed`; the later "already over" check counts only non-fixed fighters too.
+- **Creatures aren't mirrored** into the brawl-character skill (only `common_actions/` and `common_objects/` are), so
+  `traps.json` has no copy.
