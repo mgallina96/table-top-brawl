@@ -867,7 +867,7 @@ def test_maps_in_the_tree(data):
 
     async def test(app, pilot):
         assert [str(n.label) for n in app.maps_node.children] == [
-            "Arena", "The Dive (bars/dive.json)", "Broken", "Warehouse"]
+            "Arena", "The Bar", "The Dive (bars/dive.json)", "Broken", "Warehouse"]
         assert app.skipped_maps == ["list.json"]
         broken = mapdoc(app, "Broken")
         assert app.map_problems(broken)[0] == ["rows must all have the same length"]
@@ -917,15 +917,16 @@ def test_browsing_every_map_changes_nothing(data):
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
 def test_map_round_trip(data, newline):
-    """Both shipped maps saved untouched are byte for byte what they were (arena: compact, warehouse: indented
-    JSON), whatever the newline style; painting one cell changes only that row's line."""
-    for name in ("arena.json", "warehouse.json"):
+    """The shipped maps saved untouched are byte for byte what they were (arena and bar: compact, warehouse:
+    indented JSON), whatever the newline style; painting one cell changes only that row's line."""
+    for name in ("arena.json", "bar.json", "warehouse.json"):
         f = data / "maps" / name
         f.write_bytes(f.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", newline.encode()))
     before = {f.name: f.read_bytes() for f in (data / "maps").glob("*.json")}
 
     async def test(app, pilot):
-        assert {d.name: d.source.layout for d in app.maps} == {"Arena": "compact", "Warehouse": "json"}
+        assert {d.name: d.source.layout for d in app.maps} == {"Arena": "compact", "The Bar": "compact",
+                                                               "Warehouse": "json"}
         for d in app.maps:
             d.source.dirty = True
         await press(pilot, "ctrl+s")

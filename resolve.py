@@ -739,8 +739,8 @@ def cell_kind(e: dict) -> dict:
 def grid_of(data: dict, path=None) -> dict:
     """The grid of a map record (schema.Map, already valid): {name, w, h, cells: {(x, y): cell_kind()}, tags,
     path, ...}. No validation and no cache: load_map() uses it for files, the editor and balance.lint_map() for
-    maps being edited. `terrain`: some cell costs more than 1 or can be crossed; `hazards`: some cell has effects;
-    `opaque`: the cells that block sight."""
+    maps being edited. `terrain`: some cell costs more than 1 or can be crossed; `hazards`: some cell has effects
+    (`enter_cells`: those with `enter` effects); `opaque`: the cells that block sight; `solid`: the blocking ones."""
     legend = {".": FLOOR, **data["legend"]}
     kinds = {g: cell_kind(e) for g, e in legend.items()}
     cells = {
@@ -754,7 +754,9 @@ def grid_of(data: dict, path=None) -> dict:
             "legend_names": list(dict.fromkeys(e["name"] for e in legend.values())),  # legend order (place_of ties)
             "terrain": any(e["cost"] != 1 or e["cross"] for e in cells.values()),
             "hazards": any(e["effects"] for e in cells.values()),
-            "opaque": frozenset(c for c, e in cells.items() if e["opaque"])}
+            "enter_cells": frozenset(c for c, e in cells.items() if any(x["when"] == "enter" for x in e["effects"])),
+            "opaque": frozenset(c for c, e in cells.items() if e["opaque"]),
+            "solid": frozenset(c for c, e in cells.items() if e["blocks"])}  # blocking cells (crossable ones too)
 
 
 def load_map(path=None) -> dict:
@@ -1171,8 +1173,7 @@ def _bfs(grid, start, budget, walls, zone, one, taken, paths):
     return {cell: n for cell, n in seen.items() if cell == start or cell not in taken}, parent
 
 
-def enter_effects(e: dict) -> bool:
-    return any(x["when"] == "enter" for x in e["effects"])
+_STEPS = tuple(DIRECTIONS.values())
 
 
 def _search(c, chars, grid, sides, budget, zoc, ignore, paths: bool = False):
@@ -1196,7 +1197,8 @@ def _search(c, chars, grid, sides, budget, zoc, ignore, paths: bool = False):
     cells = grid["cells"]
     if not grid.get("terrain") and not grid.get("hazards"):  # every step costs 1: breadth-first, the fast way
         return _bfs(grid, start, budget, walls, zone, one, taken, paths)
-    hazards = grid.get("hazards", False)
+    hot = grid.get("enter_cells") or ()  # cells with `enter` effects: the tie-break between equally cheap ways
+    solid = grid["solid"]
     spent, haz, parent = {start: 0}, {start: 0}, {start: None}
     buckets = [[start]]
     k = 0
@@ -1208,17 +1210,18 @@ def _search(c, chars, grid, sides, budget, zoc, ignore, paths: bool = False):
                 continue  # entering an enemy's reach ends the move
             x, y = cur
             h0 = haz[cur]
-            for dx, dy in DIRECTIONS.values():
+            for dx, dy in _STEPS:
                 n = (x + dx, y + dy)
                 e = cells.get(n)
                 if e is None or n in walls or (e["blocks"] and not e["cross"]):
                     continue
-                if dx and dy and blocking(grid, (x + dx, y)) and blocking(grid, (x, y + dy)):
+                if dx and dy and ((x + dx, y) in solid or (x + dx, y) not in cells) \
+                        and ((x, y + dy) in solid or (x, y + dy) not in cells):
                     continue  # no cutting the corner between two walls (or tables)
                 nk = k + e["cost"]
                 if nk > budget:
                     continue
-                nh = h0 + (1 if hazards and enter_effects(e) else 0)
+                nh = h0 + 1 if n in hot else h0
                 old = spent.get(n)
                 if old is None or nk < old or (nk == old and nh < haz[n]):
                     if old != nk:

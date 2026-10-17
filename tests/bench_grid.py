@@ -40,7 +40,10 @@ TARGETS = {  # seconds per deep pick; dense melee relaxed to 0.5-2 s (design.md,
     ("melee", 48): 2.5,
     ("camps10", 48): 0.25,
     ("camps35", 48): 0.25,
+    ("bar", 6): 1.0,  # add-grid-terrain: maps/bar.json (costs, crossable cells, sight, effects), camps 0.3 apart
+    ("bar", 12): 1.5,
 }
+BAR = ROOT / "maps" / "bar.json"
 
 
 # --------------------------------------------------------------------------- scenes
@@ -129,6 +132,15 @@ def timings(sizes=(10, 20, 50), counts=(2, 6, 12, 24, 48), deep_max: int = 48, o
                 out[(kind, size, n)] = (dt1, dt2, len(r))
                 print(f"{kind:8} {size}x{size} n={n:2d} shallow {dt1 * 1000:8.0f} ms ({len(r):3d} moves)"
                       + (f"  deep {dt2 * 1000:8.0f} ms" if dt2 is not None else ""), flush=True)
+    if not only or "bar" in only:  # the terrain scene: the shipped bar, 6 and 12 fighters
+        grid = R.load_map(str(BAR))
+        for n in (6, 12):
+            chars = scene(n, grid, spread=0.3)
+            dt1, r = timed(ai.suggest, chars[0], chars, set(), grid=grid, deep=False, **suggest_kw())
+            dt2, _ = timed(ai.suggest, chars[0], chars, set(), grid=grid, deep=True, **suggest_kw())
+            out[("bar", grid["w"], n)] = (dt1, dt2, len(r))
+            print(f"{'bar':8} {grid['w']}x{grid['h']} n={n:2d} shallow {dt1 * 1000:8.0f} ms ({len(r):3d} moves)"
+                  f"  deep {dt2 * 1000:8.0f} ms", flush=True)
     return out
 
 
@@ -183,7 +195,7 @@ def main(argv=None) -> int:
     p.add_argument("--check", action="store_true")
     p.add_argument("--freeze", action="store_true")
     p.add_argument("--quality", action="store_true")
-    p.add_argument("--only", action="append", help="scene kinds to time (camps35, camps10, melee)")
+    p.add_argument("--only", action="append", help="scene kinds to time (camps35, camps10, melee, bar)")
     p.add_argument("--sizes", default="10,20,50")
     p.add_argument("--counts", default="2,6,12,24,48")
     args, rest = p.parse_known_args(argv)
@@ -198,7 +210,7 @@ def main(argv=None) -> int:
                   only=args.only)
     if args.check:
         bad = [(k, v[1], TARGETS[(k[0], k[2])]) for k, v in res.items()
-               if k[1] == 50 and (k[0], k[2]) in TARGETS and v[1] is not None and v[1] > TARGETS[(k[0], k[2])]]
+               if (k[1] == 50 or k[0] == "bar") and (k[0], k[2]) in TARGETS and v[1] is not None and v[1] > TARGETS[(k[0], k[2])]]
         for k, got, want in bad:
             print(f"MISSED {k}: {got * 1000:.0f} ms > {want * 1000:.0f} ms")
         return 1 if bad else 0
