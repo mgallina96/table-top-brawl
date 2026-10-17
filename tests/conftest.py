@@ -55,7 +55,8 @@ class ScriptedRNG:
     """Stands in for random.Random. randint() pops scripted values and checks them against the bounds,
     so a test fails loudly if resolve() draws in a different order than the test expects.
 
-    resolve() draws: attack d10, defense d10, damage dice, heal dice, nerve d10, then a submission's pass-out d10
+    resolve() draws: attack d10, defense d10, damage dice, heal dice, nerve d10 (never for a fixed creature: it
+    has no nerve), then a submission's pass-out d10
     and yield d10; then the turn's cell effects (the actor's `enter` effects, each shoved fighter's `shoved`
     effects, the actor's `stay` effects: per effect its check d10, then its damage dice and the nerve d10 the
     damage may call for); last, in end_turn, a hold's damage dice and nerve d10, then a compulsion's resist d10.

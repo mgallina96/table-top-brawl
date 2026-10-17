@@ -304,6 +304,12 @@ def creature_type(c: dict) -> str:
     return c.get("creature_type", "humanoid")
 
 
+def fixed(c: dict) -> bool:
+    """A fixture (a trap, a turret: `fixed: true` on the template or the sheet): only its own actions, never moves
+    and is never moved, can't be grappled or compelled, holds no zone of control, doesn't flank, has no nerve."""
+    return bool(c.get("fixed"))
+
+
 
 def tags(c: dict) -> set:
     """A character's tags (sheets and creature templates may list them: "undead", "armored", "wolf"...)."""
@@ -391,6 +397,8 @@ def creature_sheet(tpl: dict, name: str) -> dict:
     for key in ("side", "lethality"):
         if tpl.get(key):
             sheet[key] = tpl[key]
+    if fixed(tpl):
+        sheet["fixed"] = True
     if tpl.get("notes"):
         sheet["notes"] = tpl["notes"]
     return sheet
@@ -568,7 +576,7 @@ def all_actions(c: dict) -> list:
     whose requires.self_type excludes the character's creature type aren't part of their pool at all."""
     if _ACTIONS_MEMO is not None:
         mine = c.get("actions")
-        key = (id(mine), creature_type(c))
+        key = (id(mine), creature_type(c), fixed(c))
         hit = _ACTIONS_MEMO.get(key)
         if hit is None or hit[0] is not mine:
             hit = _ACTIONS_MEMO[key] = (mine, _all_actions(c))
@@ -578,6 +586,8 @@ def all_actions(c: dict) -> list:
 
 def _all_actions(c: dict) -> list:
     own = {a["id"]: dict(a, source="character") for a in c.get("actions", [])}
+    if fixed(c):  # a fixture has its own moves only
+        return list(own.values())
     kind = creature_type(c)
     pool = [
         own.pop(a["id"])
@@ -1091,7 +1101,7 @@ def enemies_adjacent(c: dict, chars, sides: dict | None = None) -> list:
     """The enemies next to `c` who can act: the ones whose zone of control holds them."""
     return [
         o for o in chars
-        if o is not c and on_grid(o) and can_act(o) and not allied(c, o, sides) and dist(c, o) == 1
+        if o is not c and on_grid(o) and can_act(o) and not fixed(o) and not allied(c, o, sides) and dist(c, o) == 1
     ]
 
 
@@ -1104,7 +1114,9 @@ def speed(c: dict) -> int:
 
 
 def move_block(c: dict) -> str | None:
-    """Why `c` can't move at all (not placed, clinched, pinned, on the ground), or None."""
+    """Why `c` can't move at all (fixed, not placed, clinched, pinned, on the ground), or None."""
+    if fixed(c):
+        return "fixed"
     if position(c) is None:
         return "not placed"
     if n := next((n for n, r in st(c)["range"].items() if r == "clinch"), None):
@@ -1190,7 +1202,7 @@ def _search(c, chars, grid, sides, budget, zoc, ignore, paths: bool = False):
     budget = speed(c) if budget is None else budget
     foes = [o for o in chars if o is not c and on_grid(o) and can_act(o) and not allied(c, o, sides)]
     walls = {position(o) for o in foes}
-    holders = [position(o) for o in foes if o["name"] not in ignore] if zoc else []
+    holders = [position(o) for o in foes if o["name"] not in ignore and not fixed(o)] if zoc else []
     zone = {(x + dx, y + dy) for x, y in holders for dx, dy in DIRECTIONS.values()}
     one = start in zone  # caught: one cell only
     taken = {position(o) for o in chars if o is not c and on_grid(o)}
@@ -1404,7 +1416,7 @@ def push(target: dict, actor: dict, n: int, chars, grid: dict | None = None, inf
     blocking cell that stopped them (shoved effects)."""
     grid = grid or default_grid()
     a, t = position(actor), position(target)
-    if a is None or t is None:
+    if a is None or t is None or fixed(target):  # a fixture doesn't budge (and isn't driven back)
         return n
     dx, dy = snap(t[0] - a[0], t[1] - a[1])
     cur, moved = t, 0
@@ -1443,7 +1455,7 @@ def flank_ally(actor: dict, target: dict, chars, sides: dict | None = None) -> d
     far = {(t[0] + _RING[(k + i) % 8][0], t[1] + _RING[(k + i) % 8][1]) for i in (-1, 0, 1)}
     return next(
         (o for o in chars if position(o) in far and o is not actor and o is not target and on_grid(o) and can_act(o)
-         and allied(actor, o, sides)),
+         and not fixed(o) and allied(actor, o, sides)),
         None,
     )
 
@@ -1615,6 +1627,8 @@ def apply(c: dict, cond: str, flags: list, turns: int | None = None):
     until removed (prone, pinned, cornered, ...) ignore `turns`. `unconscious` knocks them out through pass_out()
     (flag, dropped object, hold over), whatever inflicted it: a submission, an on_hit/on_crit, a hold's effects."""
     s = st(c)
+    if cond == "pinned" and fixed(c):  # nothing to hold down
+        return
     default = CONDITIONS[cond][2]
     timer = default if default is None else (turns or default)
     if cond == "unconscious":  # knocked out by a hit: the same as being choked out
@@ -1651,6 +1665,8 @@ def apply_all(c: dict, entries: list, flags: list) -> list[str]:
     applied once (the longest of its timers). Returns the condition names, in order, once each."""
     order, timers, bleeding = [], {}, []
     for cond, turns in entries:
+        if cond == "pinned" and fixed(c):  # a fixture is never pinned (apply() ignores it too)
+            continue
         if cond == "bleeding":
             bleeding.append(turns)
             continue
@@ -1885,6 +1901,8 @@ def why_not_free(
         return why
     if req.get("target_type") and creature_type(target) not in req["target_type"]:
         return f"defender is not {' or '.join(req['target_type'])}"
+    if fixed(target) and (why := fixture_problem(a, target)):
+        return why
     if why := tags_problem(req, target, "defender", "target"):
         return why
     if why := near_problem(target, req.get("target_near", []), "defender", grid):
@@ -1909,6 +1927,20 @@ def why_not_free(
         req.get("target_pins_someone") or a.get("interrupt") is not None
     ) and not held_by(target, others):
         return "defender is not holding anyone down"
+    return None
+
+
+def fixture_problem(a: dict, target: dict) -> str | None:
+    """What a fixed defender refuses: being moved (a drag, a throw), grappled (clinched, pinned, held, submitted)
+    or compelled."""
+    if a.get("drag") or landing_action(a):
+        return f"{target['name']} can't be moved"
+    pins = any(e == "pinned" for e, _ in cond_entries(a.get("on_hit", []) + a.get("on_crit", [])))
+    if (a.get("set_range") == "clinch" or a.get("submission") or a.get("requires", {}).get("target_pinned_by_self")
+            or pins):
+        return f"{target['name']} can't be grappled"
+    if a.get("compel"):
+        return f"{target['name']} can't be compelled"
     return None
 
 
@@ -2037,6 +2069,19 @@ def compel_stuck(c: dict, env: set, others) -> bool:
         and comp.get("fallback", "free") == "skip"
         and not can_comply(c, env, list(others))
     )
+
+
+def fixed_idle(c: dict, env: set, others, grid: dict | None = None, sides: dict | None = None) -> bool:
+    """`c` is a fixture that can act but has nothing legal to do (nobody in reach or in sight): its turn is
+    skipped (callers run upkeep()), as it has no `wait`."""
+    if not fixed(c) or not can_act(c):
+        return False
+    scene = [o for o in others if o is not c]
+    for a in all_actions(c):
+        targets = [None] if a.get("target", "opponent") == "self" else scene
+        if any(not why_not(a, c, t, env, PLACEHOLDER_OBJ, scene, sides=sides, grid=grid) for t in targets):
+            return False
+    return True
 
 
 def forget_target(c: dict, gone: str) -> bool:
@@ -2295,7 +2340,7 @@ def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
     if comp and comp.get("broken_by_damage") and dmg >= comp["broken_by_damage"]:
         end_compulsion(t)  # the pain snaps them out of it
         flags.append(f"{t['name']}:shook_off")
-    if s["hp"] <= 0:
+    if s["hp"] <= 0 or fixed(t):  # a fixture has no nerve to lose: no die
         return None
     if s["hp"] <= 0.3 * s["max_hp"]:
         target_n = 9 if s.get("low_hp_checked") else 7
@@ -2355,7 +2400,7 @@ def submit(actor: dict, target: dict, a: dict, rng, flags: list, ev: dict):
             - (2 if has(target, "rattled") else 0)
         )
         ev["yield_check"] = {"roll": r, "needed": 8, "passed": r >= 8}
-        if r < 8 and target.get("willing_to_yield", True):
+        if r < 8 and target.get("willing_to_yield", True) and not fixed(target):
             want_to_yield(target, flags)
 
 
@@ -2998,7 +3043,7 @@ def flanker_at(cell, t_cell, actor: dict, target: dict, chars, sides: dict | Non
     far = {(t_cell[0] + _RING[(k + i) % 8][0], t_cell[1] + _RING[(k + i) % 8][1]) for i in (-1, 0, 1)}
     return next(
         (o for o in chars if position(o) in far and o is not actor and o is not target and on_grid(o) and can_act(o)
-         and allied(actor, o, sides)),
+         and not fixed(o) and allied(actor, o, sides)),
         None,
     )
 

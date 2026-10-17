@@ -146,6 +146,139 @@ class TestSpawn:
         assert saved_status(w1["_path"])["range"] == {"A": "clinch"}
 
 
+# =========================================================================== fixed creatures
+
+
+@pytest.fixture
+def trap(den):
+    (t,) = R.spawn_creature("blade_trap", den)
+    return t
+
+
+@pytest.fixture
+def turret(den):
+    (t,) = R.spawn_creature("crossbow_turret", den)
+    return t
+
+
+def at(*pairs):
+    """Place each fighter on its cell (the default arena): at((a, (3, 4)), (b, (4, 4))) -> [a, b]."""
+    chars = [c for c, _ in pairs]
+    for c, cell in pairs:
+        R.place(c, cell, chars)
+    return chars
+
+
+class TestFixed:
+    def test_the_template_flag_reaches_the_instance(self, trap):
+        assert R.fixed(trap) and trap["fixed"] is True and R.creature_type(trap) == "construct"
+        assert trap["side"] == "traps" and R.st(trap)["max_hp"] == 30
+
+    def test_only_its_own_actions(self, trap):
+        acts = R.all_actions(trap)
+        assert [a["id"] for a in acts] == ["swing"] and acts[0]["source"] == "character"
+
+    def test_a_non_fixed_construct_gets_the_open_pool(self, make_char):
+        c = make_char("Golem", creature_type="construct")
+        ids = {a["id"] for a in R.all_actions(c)}
+        assert {"close_in", "wait", "tackle"} <= ids and "jab" not in ids
+
+    def test_never_moves(self, make_char, trap):
+        a = make_char("A")
+        scene = at((a, (2, 2)), (trap, (5, 5)))
+        assert R.move_block(trap) == "fixed"
+        assert R.reachable(trap, scene) == {(5, 5): 0}
+        swing = R.all_actions(trap)[0]
+        assert R.why_not(swing, trap, a, set(), None, scene, to=(4, 4)) == "can't move: fixed"
+
+    def test_a_shove_does_nothing(self, make_char, trap):
+        a = make_char("A")
+        scene = at((a, (3, 4)), (trap, (4, 4)))
+        ev = R.resolve(a, common("shove"), trap, None, ScriptedRNG(10, 1), scene)
+        assert ev["result"] in ("hit", "crit") and R.position(trap) == (4, 4)
+        assert ev["push_blocked"] == 1 and ev["pushed"] == 0
+        assert not any("driven_back" in f for f in ev["flags"]) and "cornered" not in R.st(trap)["conditions"]
+
+    def test_no_grapple(self, make_char, turret):
+        a = make_char("A", stats={"STR": 8})
+        scene = at((a, (3, 4)), (turret, (5, 4)))
+        assert R.why_not(common("tackle"), a, turret, set(), None, scene) == "Crossbow turret can't be grappled"
+        R.place(a, (4, 4), scene)
+        assert R.why_not(common("grab"), a, turret, set(), None, scene) == "Crossbow turret can't be grappled"
+
+    def test_no_pin_drag_throw_or_compulsion(self, make_char, trap):
+        a = make_char("A", stats={"STR": 8, "TEC": 6})
+        scene = at((a, (3, 4)), (trap, (4, 4)))
+        R.set_range(a, trap, "clinch")  # a setup only: no action gets there
+        R.st(trap)["conditions"]["prone"] = None
+        assert R.why_not(common("pin"), a, trap, set(), None, scene) == "Blade trap can't be grappled"
+        assert R.why_not(common("drag"), a, trap, set(), None, scene) == "Blade trap can't be moved"
+        assert R.why_not(common("throw"), a, trap, set(), None, scene) == "Blade trap can't be moved"
+        assert R.why_not(common("fear"), a, trap, set(), None, scene) == "Blade trap can't be compelled"
+        sub = action(submission=True, range=["clinch"])
+        assert R.why_not(sub, a, trap, set(), None, scene) == "Blade trap can't be grappled"
+        assert R.why_not(common("arm_bar"), a, trap, set(), None, scene) == "defender is not humanoid"
+
+    def test_never_pinned(self, trap):
+        flags = []
+        assert R.apply_all(trap, [("pinned", None), ("dazed", None)], flags) == ["dazed"]
+        R.apply(trap, "pinned", flags)
+        assert "pinned" not in R.st(trap)["conditions"] and R.st(trap)["pinned_by"] is None
+
+    def test_walking_past(self, make_char, trap):
+        a = make_char("A")
+        scene = at((a, (3, 4)), (trap, (4, 4)))
+        assert R.enemies_adjacent(a, scene) == []
+        assert R.reach_problem(a, (6, 4), scene) is None  # 3 steps, round the trap: no zone of control
+
+    def test_no_flanking(self, make_char, trap):
+        a, b = make_char("A", side="x"), make_char("B")
+        scene = at((a, (3, 4)), (b, (4, 4)), (trap, (5, 4)))
+        sides = {"Blade trap": "x"}
+        assert R.allied(a, trap, sides) and R.flank_ally(a, b, scene, sides) is None
+        c = make_char("C", side="x")
+        R.place(c, (5, 5), scene + [c])
+        assert R.flank_ally(a, b, scene + [c], sides) is c  # an ordinary ally still flanks
+
+    def test_no_nerve(self, make_char, trap):
+        a = make_char("A")
+        scene = at((a, (3, 4)), (trap, (4, 4)))
+        R.st(trap)["hp"] = 10
+        rng = ScriptedRNG(*HIT, 3)  # attack, defense, damage: no nerve d10 after
+        ev = R.resolve(a, action(damage="1d4"), trap, None, rng, scene)
+        assert R.st(trap)["hp"] <= 0.3 * R.st(trap)["max_hp"] and rng.exhausted()
+        assert ev["nerve_check"] is None and not any("wants_to_yield" in f for f in ev["flags"])
+        assert R.compulsion(trap) is None and not R.st(trap)["low_hp_checked"]
+
+    def test_idle_without_anyone_in_reach(self, make_char, trap, turret):
+        a = make_char("A")
+        scene = at((a, (2, 2)), (trap, (6, 6)), (turret, (7, 2)))
+        assert R.fixed_idle(trap, set(), scene)  # the blade reaches the cells next to it only
+        assert not R.fixed_idle(turret, set(), scene)  # the turret sees A
+        R.place(a, (5, 6), scene)
+        assert not R.fixed_idle(trap, set(), scene)
+        assert not R.fixed_idle(a, set(), scene)  # only fixtures are ever idle
+
+    def test_lint(self):
+        import balance as B
+
+        tpl = {k: v for k, v in R.creature_template("blade_trap").items() if k != "actions"}
+        errors, _ = B.lint_creature(tpl)
+        assert errors == ["a fixed creature needs its own actions"]
+        assert R.check_creature(tpl) == "a fixed creature needs its own actions"
+        _, warnings = B.lint_creature(dict(R.creature_template("blade_trap"), speed=3))
+        assert "speed is ignored: a fixed creature never moves" in warnings
+        assert B.lint_creature(R.creature_template("blade_trap"))[0] == []
+
+    def test_lint_sheet(self, make_char):
+        import balance as B
+
+        c = {k: v for k, v in make_char("Statue", fixed=True).items() if not k.startswith("_")}
+        c.pop("current_status", None)
+        assert "a fixed creature needs its own actions" in B.lint_sheet(c)[0]
+        assert B.lint_sheet(dict(c, actions=[action()]))[0] == []
+
+
 # =========================================================================== CLI
 
 
