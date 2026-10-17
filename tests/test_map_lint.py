@@ -112,6 +112,32 @@ def test_tags_nobody_asks_for_warn():
                                                                 {"requires": {"env_tag": "blinding"}}])[1])
 
 
+def test_terrain_that_cant_work_warns():
+    table = {"name": "a table", "tags": [], "blocks": True, "cost": 2}
+    fire = {"name": "the fire", "tags": ["wall"], "blocks": True, "effects": [{"when": "stay", "damage": "1d4"},
+                                                                             {"when": "enter", "damage": "1d4"}]}
+    rows = ["##########", "#T.....TT#", "#...T....#", "####D###F#"]
+    _, warnings = B.lint_map(room(rows, {"#": WALL, "D": {"name": "door", "tags": ["exit"]}, "T": table, "F": fire}))
+    assert "legend 'T' (a table): 2 crossable cells can't be crossed (first at 1,1)" in warnings  # 1,1 and 8,1
+    assert "legend 'F' (the fire): a stay effect on a blocking cell (nobody ends a turn there)" in warnings
+    assert "legend 'F' (the fire): an enter effect on a cell nobody can enter" in warnings
+    shoved = dict(fire, effects=[{"when": "shoved", "damage": "1d4"}])
+    _, warnings = B.lint_map(room(rows[:2] + ["#........#", "####D###F#"],
+                                  {"#": WALL, "D": {"name": "door", "tags": ["exit"]}, "T": table, "F": shoved}))
+    assert not any("'F'" in w for w in warnings)
+
+
+def test_crossable_cells_link_regions():
+    bar = {"name": "the bar", "tags": ["wall"], "blocks": True, "cost": 3}
+    rows = ["#####", "#...#", "#BBB#", "#...#", "##D##"]
+    data = room(rows, {"#": WALL, "D": {"name": "door", "tags": ["exit"]}, "B": bar})
+    assert B.lint_map(data) == ([], [])
+    assert len(B.map_regions(R.grid_of(data))) == 1
+    walled = room(rows, {"#": WALL, "D": {"name": "door", "tags": ["exit"]}, "B": dict(bar, cost=None) | {}})
+    del walled["legend"]["B"]["cost"]
+    assert len(B.map_regions(R.grid_of(walled))) == 2
+
+
 def test_duplicate_name_warns():
     _, warnings = B.lint_map(arena(), others=["Warehouse", "Arena"])
     assert "another map is also named 'Arena'" in warnings
@@ -121,7 +147,7 @@ def test_duplicate_name_warns():
 # --------------------------------------------------------------------------- grid_of, forget_map
 
 
-@pytest.mark.parametrize("path", [ARENA, WAREHOUSE], ids=lambda p: p.stem)
+@pytest.mark.parametrize("path", [ARENA, WAREHOUSE, ROOT / "maps" / "bar.json"], ids=lambda p: p.stem)
 def test_grid_of_equals_load_map(path):
     data = json.loads(path.read_text(encoding="utf-8"))
     assert R.grid_of(data, str(path)) == R.load_map(str(path))

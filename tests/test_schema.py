@@ -157,3 +157,41 @@ def test_map_needs_a_cell_to_stand_on(rows, legend):
 
 def test_map_with_one_standable_cell_is_fine():
     assert S.map_error({"name": "Box", "rows": ["#.", "##"], "legend": {"#": {"name": "w", "blocks": True}}}) is None
+
+
+def box(legend_entry: dict, glyph: str = "h") -> dict:
+    return {"name": "Box", "rows": ["#" + glyph + "."], "legend": {"#": {"name": "w", "blocks": True},
+                                                                   glyph: legend_entry}}
+
+
+@pytest.mark.parametrize("entry, msg", [
+    ({"name": "chairs", "cost": 0}, "legend 'h': cost must be an integer >= 1"),
+    ({"name": "chairs", "cost": True}, "legend 'h': cost must be an integer"),
+    ({"name": "chairs", "opaque": "yes"}, "legend 'h': opaque must be true or false"),
+    ({"name": "chairs", "effects": [{"when": "enter"}]}, "legend 'h': effects: an effect needs conditions or damage"),
+    ({"name": "chairs", "effects": [{"when": "leave", "damage": "1d4"}]}, "legend 'h': effects.when: must be 'enter', 'stay' or 'shoved'"),
+    ({"name": "chairs", "effects": [{"when": "enter", "damage": "1x4"}]}, "legend 'h': effects.damage: must look like 1d6"),
+    ({"name": "chairs", "effects": [{"when": "enter", "conditions": ["sleepy"]}]},
+     "legend 'h': effects.conditions: unknown condition 'sleepy'"),
+    ({"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "check": {"stat": "LCK", "dc": 6}}]},
+     "legend 'h': effects.check.stat: must be a stat or 'A|B'"),
+    ({"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "check": {"stat": "AGI"}}]},
+     "legend 'h': missing 'effects.check.dc'"),
+    ({"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "text": "takes 3 cuts"}]},
+     "legend 'h': effects.text: must have no digits"),
+    ({"name": "chairs", "effects": [{"when": "enter", "damage": "1d4", "zap": 1}]},
+     "legend 'h': unknown effects keys ['zap']"),
+])
+def test_legend_terrain_messages(entry, msg):
+    err = S.map_error(box(entry))
+    assert err is not None and msg in err, err
+
+
+def test_legend_terrain_is_fine():
+    entry = {"name": "the chairs", "tags": [], "cost": 2, "opaque": False, "effects": [
+        {"when": "enter", "check": {"stat": "STR|AGI", "dc": 6}, "conditions": ["prone", {"cond": "bleeding",
+                                                                                            "turns": 2}],
+         "damage": "1d4", "text": "trips over a chair"},
+        {"when": "stay", "damage": "1d6"}, {"when": "shoved", "conditions": ["dazed"]}]}
+    assert S.map_error(box(entry)) is None
+    assert {"cost", "opaque", "effects"} <= S.LEGEND_FIELDS and {"when", "check", "text"} <= S.EFFECT_FIELDS
