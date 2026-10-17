@@ -686,6 +686,49 @@ def threat_of(o: dict) -> float:
     return best * THREAT_HIT
 
 
+def enemy_reach(o: dict) -> int:
+    """How far from their cell an enemy can strike next turn on foot (exposure() and threat_cells() both use it):
+    their speed and one (move, then hit), 0 for one who can't move at all (R.move_block(): fixed, clinched, pinned,
+    down or prone), who reaches only the cells next to them."""
+    return 0 if R.move_block(o) else R.speed(o) + 1
+
+
+def threat_cells(actor: dict, chars, grid: dict | None = None, sides: dict | None = None) -> dict:
+    """{cell: how many enemies} of `actor` who can act could attack that cell next turn (the fight screen's threat
+    tint), with the reach exposure() weighs (enemy_reach()): an enemy who can move, every cell they can reach
+    (R.reachable(), walls, crowds and zones of control included) and the ring round each; one who can't (fixed,
+    clinched, down), the ring round their own cell; and one who shoots (shot_threat(): a ranged weapon in hand, a
+    turret), the cells within THROW_RANGE they can see (R.sees()). Only cells one can stand on; an enemy's own cell
+    isn't theirs."""
+    grid = grid or R.default_grid()
+    cells = grid["cells"]
+    out: dict = {}
+    for o in chars:
+        if o is actor or not R.on_grid(o) or not R.can_act(o) or R.allied(actor, o, sides):
+            continue
+        here = R.position(o)
+        starts = set(R.reachable(o, chars, grid, sides)) if enemy_reach(o) else {here}
+        hit = set()
+        for x, y in starts:
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    n = (x + dx, y + dy)
+                    e = cells.get(n)
+                    if e is not None and not e["blocks"]:
+                        hit.add(n)
+        if shot_threat(o) > 0:
+            x0, y0 = here
+            for y in range(y0 - R.THROW_RANGE, y0 + R.THROW_RANGE + 1):
+                for x in range(x0 - R.THROW_RANGE, x0 + R.THROW_RANGE + 1):
+                    e = cells.get((x, y))
+                    if e is not None and not e["blocks"] and (x, y) not in hit and R.sees(here, (x, y), grid):
+                        hit.add((x, y))
+        hit.discard(here)
+        for n in hit:
+            out[n] = out.get(n, 0) + 1
+    return out
+
+
 def foe_rows(foes: list, threats: dict, engaged=()) -> list:
     """exposure()'s picture of the enemies, made once for many cells: (x, y, how far they reach in a move, threat,
     already next to the actor, what a shot of theirs is worth) for each who can act. One who can't move reaches
@@ -695,7 +738,7 @@ def foe_rows(foes: list, threats: dict, engaged=()) -> list:
     for o in foes:
         if R.can_act(o):
             x, y = R.position(o)
-            rows.append((x, y, 0 if R.move_block(o) else R.speed(o) + 1, threats[id(o)], id(o) in engaged,
+            rows.append((x, y, enemy_reach(o), threats[id(o)], id(o) in engaged,
                          shot_threat(o)))
     return rows
 

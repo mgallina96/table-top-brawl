@@ -800,14 +800,15 @@ def cell_kind(e: dict) -> dict:
     spent_name, tile}. `cost` is the steps it takes to enter (default 1); `cross`: a blocking cell with a cost can be
     crossed but not stood on; `opaque` blocks sight (default: blocks); `effects` what it does to a fighter
     (schema.CellEffect); `hidden`: floor to the eye until set off (shown_entry()); `spent_name` its name once every
-    `once` effect is spent there; `tile` (only when the entry names one) how it is drawn (display only:
-    mapview.tile_of())."""
+    `once` effect is spent there; `tile` (only when the entry names one) how it is drawn, and `light` /
+    `light_color` (only when given) what it lights (display only: mapview.tile_of(), mapview.light_map())."""
     blocks = bool(e.get("blocks", False))
     opaque = e.get("opaque")
     return {"name": e["name"], "tags": list(e.get("tags", [])), "blocks": blocks, "cost": e.get("cost") or 1,
             "cross": blocks and e.get("cost") is not None, "opaque": blocks if opaque is None else bool(opaque),
             "effects": list(e.get("effects", [])), "hidden": bool(e.get("hidden", False)),
-            "spent_name": e.get("spent_name"), **({"tile": e["tile"]} if e.get("tile") else {})}
+            "spent_name": e.get("spent_name"), **({"tile": e["tile"]} if e.get("tile") else {}),
+            **{k: e[k] for k in ("light", "light_color") if e.get(k)}}
 
 
 def grid_of(data: dict, path=None) -> dict:
@@ -963,6 +964,28 @@ def _line_clear(a, b, op) -> bool:
             return True
         if (x, y) in op:
             return False
+
+
+def line_cells(a, b) -> list:
+    """The cells of the Bresenham line from a to b that sees() walks (_line_clear()), strictly between them, in
+    order (the fight screen draws a throw's line with them)."""
+    x, y = tuple(a)
+    b = tuple(b)
+    dx, dy = abs(b[0] - x), -abs(b[1] - y)
+    sx, sy = (1 if b[0] > x else -1), (1 if b[1] > y else -1)
+    err = dx + dy
+    out = []
+    while (x, y) != b:
+        e2 = 2 * err
+        if e2 >= dy:
+            err += dy
+            x += sx
+        if e2 <= dx:
+            err += dx
+            y += sy
+        if (x, y) != b:
+            out.append((x, y))
+    return out
 
 
 def sees(a, b, grid: dict | None = None) -> bool:
@@ -1199,15 +1222,28 @@ def move_block(c: dict) -> str | None:
 
 
 def reachable(c: dict, chars, grid: dict | None = None, sides: dict | None = None, budget: int | None = None,
-              zoc: bool = True, ignore=()) -> dict:
+              zoc: bool = True, ignore=(), paths: bool = False):
     """The cells `c` can end a move on, {cell: steps spent}, their own cell included (0). Up to `budget` steps
     (default speed()) in 8 directions, entering a cell costing its `cost` (1 for floor); no step through a blocking
     cell (a crossable one can be passed, for its cost, never ended on) or a standing enemy, no diagonal between two
     blocking cells; allies, the down, the unconscious and the dead can be passed but not stood on. Zone of control
     (`zoc`): starting next to an enemy who can act allows one cell only (whatever its cost within the budget), and
     entering a cell next to one ends the move there. Enemies named in `ignore` hold nobody (disengaging from them).
-    Nothing when they can't move (move_block())."""
-    return _search(c, chars, grid, sides, budget, zoc, ignore)[0]
+    Nothing when they can't move (move_block()). `paths`: ({cell: spent}, {cell: the cell before it}) from the same
+    search, a cheapest way to every cell (path_to() walks it); the cells and their costs are the same."""
+    spent, parent = _search(c, chars, grid, sides, budget, zoc, ignore, paths=paths)
+    return (spent, parent) if paths else spent
+
+
+def path_to(prev: dict, cell) -> list:
+    """The cells of the way to `cell` in `prev` (reachable(..., paths=True)'s parents, or drag_paths()), in order,
+    the start left out and `cell` last; [] when `cell` is the start or isn't in `prev`."""
+    out = []
+    cell = tuple(cell)
+    while prev.get(cell) is not None:
+        out.append(cell)
+        cell = prev[cell]
+    return out[::-1]
 
 
 def move_path(c: dict, cell, chars, grid: dict | None = None, sides: dict | None = None, budget: int | None = None,
@@ -1219,11 +1255,7 @@ def move_path(c: dict, cell, chars, grid: dict | None = None, sides: dict | None
     cell = tuple(cell)
     if cell not in spent:
         return None
-    out = []
-    while parent.get(cell) is not None:
-        out.append(cell)
-        cell = parent[cell]
-    return out[::-1]
+    return path_to(parent, cell)
 
 
 def _bfs(grid, start, budget, walls, zone, one, taken, paths):
@@ -1398,13 +1430,14 @@ def reach_problem(c: dict, cell, chars, grid: dict | None = None, sides: dict | 
     return f"{pre}: an enemy's reach is in the way"
 
 
-def move_cells(a: dict, c: dict, chars, grid: dict | None = None, sides: dict | None = None) -> dict:
+def move_cells(a: dict, c: dict, chars, grid: dict | None = None, sides: dict | None = None, paths: bool = False):
     """Where a movement action (`move`) can take `c`: a dash up to twice their speed (zone of control applies), a
-    disengage up to their speed, free of the enemies next to them at the start."""
+    disengage up to their speed, free of the enemies next to them at the start. `paths`: with the parents too
+    (reachable(..., paths=True))."""
     if a.get("move") == "dash":
-        return reachable(c, chars, grid, sides, 2 * speed(c))
+        return reachable(c, chars, grid, sides, 2 * speed(c), paths=paths)
     near = [o["name"] for o in enemies_adjacent(c, chars, sides)]
-    return reachable(c, chars, grid, sides, speed(c), ignore=near)
+    return reachable(c, chars, grid, sides, speed(c), ignore=near, paths=paths)
 
 
 def default_destination(a: dict, c: dict, target: dict | None, chars, grid: dict | None = None,
