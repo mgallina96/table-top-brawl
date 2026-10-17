@@ -135,10 +135,11 @@ feature instance's first cell in reading order (null likewise).
 
 ### Requirement: Places in words
 
-The system SHALL describe a cell's place (`place_of(cell, grid)`) by the first that applies: `by` the nearest feature
+The system SHALL describe a cell's place (`place_of(cell, grid)`) as `open` on every cell when the map has no
+feature, else by the first that applies: `by` the nearest feature
 at distance 0 or 1; `near` the nearest feature within 3; `middle` when no feature is within 3 and the cell is within
 `max(1, min(w, h) // 10)` of a centre cell (x in `{(w-1)//2, w//2}`, y likewise); `across` the room from the nearest
-feature not tagged `wall`, else the nearest feature; `open` when the map has no feature. A feature SHALL be a cell
+feature not tagged `wall`, else the nearest feature. A feature SHALL be a cell
 whose legend name is not the floor's (the `.` entry, "the floor" by default); an instance SHALL be the 8-connected
 cells of one name. Distance SHALL be `cell_dist`; ties SHALL go to a feature not tagged `wall`, then legend order,
 then reading order. The words SHALL be "by X", "near X", "in the middle of the room", "across the room from X" and

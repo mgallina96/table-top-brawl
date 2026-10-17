@@ -13,6 +13,7 @@ import pytest
 import balance as B
 import mapview as MV
 import resolve as R
+import schema as S
 
 ROOT = Path(R.__file__).resolve().parent
 ARENA = ROOT / "maps" / "arena.json"
@@ -154,3 +155,17 @@ def test_map_text_from_rows_in_memory():
     assert "the wall" in legend and "the door" in legend
     ov, _ = MV.overview_text(R.grid_of(edited), (), glyph_rows=edited["rows"])
     assert ov.plain == MV.overview_text(grid, ())[0].plain  # 4,4 and the walls are both grey
+
+
+# --------------------------------------------------------------------------- feature names without digits
+
+
+def test_a_numbered_table_is_an_error():
+    data = json.loads(ARENA.read_text(encoding="utf-8"))
+    data["name"] = "Room 101"  # the map's own name never reaches a summary
+    data["legend"]["T"] = {"name": "table 2", "tags": [], "blocks": True}
+    data["rows"][2] = "#T" + data["rows"][2][2:]
+    msg = "legend 'T': name 'table 2' has a digit (the narrator gets no numbers)"
+    assert B.map_name_errors(data) == [msg]
+    assert msg in B.lint_map(data)[0]
+    assert S.map_error(data) is None  # still a valid map: it loads and plays, only the narration would break

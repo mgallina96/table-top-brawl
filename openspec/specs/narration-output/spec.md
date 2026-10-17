@@ -64,9 +64,9 @@ happens (`auto`, no target) SHALL be said through its effects only.
 ### Requirement: No numbers and no turns
 
 The summary SHALL NOT contain digits or the word "turn" once the fighters' names, the action's name and its
-description are removed. Damage SHALL be a severity word by share of the target's max HP: under 10% "a glancing
-blow", under 20% "a solid hit", under 35% "a heavy hit", otherwise "a brutal hit", with ", perfectly placed" on a
-crit. A hit without damage SHALL say "it works" (or "it works perfectly" on a crit).
+description, and the map's feature names are removed. Damage SHALL be a severity word by share of the target's max
+HP: under 10% "a glancing blow", under 20% "a solid hit", under 35% "a heavy hit", otherwise "a brutal hit", with ",
+perfectly placed" on a crit. A hit without damage SHALL say "it works" (or "it works perfectly" on a crit).
 
 #### Scenario: Severity
 
@@ -77,6 +77,11 @@ crit. A hit without damage SHALL say "it works" (or "it works perfectly" on a cr
 
 - **WHEN** the random-fight simulation plays any turn
 - **THEN** its summary passes the no-digits, no-"turn" check
+
+#### Scenario: Feature names removed before the check
+
+- **WHEN** a test map names a feature "the turnstile" and a summary says "Marco makes for the turnstile."
+- **THEN** the check passes, since the feature's name is removed first
 
 ### Requirement: Flags in words
 
@@ -118,12 +123,23 @@ The system SHALL report, when they apply: `submission_progress` (on a submission
 `yield_check` (with roll, needed and result), `escape_penalty` (an escape attempt from a hold), `released`
 (names freed by an interrupt), `compelled` (`{what, target, turns}`), `resist_check` (the victim's resist roll at
 the end of their turn), `fled` (true), `range_mod` (a ranged weapon's to-hit modifier at this distance),
-`contests` and `kept_down_by` (getting up in a clinch), `healed` and `stamina_gained`.
+`contests` and `kept_down_by` (getting up in a clinch), `healed` and `stamina_gained`. On the grid it SHALL also
+report: `moved` (`from`, `to`, `toward` / `away` = the target's name, `dragging`, plus `how`, `place` and the row's
+`feature`, `ally` or `object`), `dragged` (`to`, plus `place`: the actor's end place), `landed` and `landed_place`
+(a throw's landing cell and its place), `pushed` and `push_blocked` (cells moved and not covered), `against` (the
+feature that stopped a push), `flanked_by` and `charged`. A place SHALL be `{rel, name, at}`: `rel` one of `by`,
+`near`, `middle`, `across`, `open`, `name` the feature's legend name (null for `middle` and `open`), `at` the
+feature instance's first cell in reading order (null likewise).
 
 #### Scenario: Locked submission
 
 - **WHEN** a choke's second hit lands
 - **THEN** the record has `submission_progress` 2 and the flag `<name>:submission_locked`
+
+#### Scenario: A landing's place
+
+- **WHEN** on the warehouse a throw lands Dario on 16,14
+- **THEN** the record has `landed` [16, 14] and `landed_place` {"rel": "by", "name": "a pillar", "at": [15, 15]}
 
 ### Requirement: Beat for debugging
 
@@ -138,18 +154,198 @@ it works; 3 damage."), listing every flag (the known ones in words, the rest as 
 
 ### Requirement: The move is told
 
-When a turn moved the actor, the summary SHALL open with one sentence about it, before the action: "<actor> closes in
-on <target>." when the move ended next to the target and started farther away, "<actor> backs away from <target>."
-when it ended farther from the target than it started, otherwise "<actor> moves.". It SHALL contain no coordinates
-and no digits. The outcome SHALL report `moved` with the start and end cells.
+When a turn moved the actor before the action, the summary SHALL tell it in one sentence placed before the action's
+sentence (the slot for the move before the action), chosen by the first row that applies, as recorded in
+`moved.how`: `exit` "<actor> makes for <exit>." (ends on or next to a cell tagged `exit`, nobody able to act next to
+the end cell; the exit is found by its tag, never by its name); `charge` "<actor> charges at <target>." (the action
+charged); `flank` "<actor> comes at <target> from the other side, opposite <ally>." (ends next to the target with an
+ally able to act on the far side, and wasn't flanking at the start); `cut_off` "<actor> cuts <target> off from
+<exit>." (ends next to the target, the target within `R.THROW_RANGE` of an exit, the end cell closer to that exit than
+the target); `close` "<actor> closes in on <target>." (ends next to the target, started farther); `circle` "<actor>
+circles around <target>." (next to the target before and after, the direction from the target turned by two or more
+of the eight steps); `object` "<actor> goes for the <object>." (ends on or next to a ground object it didn't start
+next to, or the one the action picks up); `back_off` "<actor> backs off toward <feature>." (ends farther from the
+target, with a feature within 3 cells of the end cell that the move got closer to) or "<actor> backs away from
+<target>." (without one); `over` "<actor> moves over by <feature>." / "moves over near <feature>." / "moves into the
+middle of the room." / "<actor> moves." (the end cell's place: by, near, middle, otherwise). Rows that need a target
+SHALL be skipped when the action has none. A drag SHALL replace the row (`how` "drag"): "<actor> hauls <target>
+toward <feature>" when the actor ends by or near a feature, else "<actor> drags <target> along". It SHALL contain no
+coordinates and no digits. The outcome SHALL report `moved` with the start and end cells.
 
 #### Scenario: Closing in
 
-- **WHEN** A moves from 3 cells away to the cell next to B and jabs
+- **WHEN** on the arena Marco moves from 1,1 to 3,3, next to Dario on 4,4, and jabs
 - **THEN** the summary starts with "Marco closes in on Dario."
+
+#### Scenario: Making for the loading door
+
+- **WHEN** on the warehouse Marco moves from 24,4 to 24,1 with nobody next to 24,1
+- **THEN** the summary starts with "Marco makes for the loading door." and `moved.how` is "exit"
+
+#### Scenario: Charging
+
+- **WHEN** on the arena Marco on 1,4 moves to 3,4 and tackles Dario on 5,4, stepping in to 4,4, and it hits
+- **THEN** the summary starts with "Marco charges at Dario."
+
+#### Scenario: Coming round to flank
+
+- **WHEN** on the arena Lucia (Marco's ally) stands on 5,4, Dario on 4,4, and Marco moves from 1,4 to 3,4 and jabs
+- **THEN** the summary starts with "Marco comes at Dario from the other side, opposite Lucia."
+
+#### Scenario: Cutting someone off from the door
+
+- **WHEN** on the warehouse Dario stands on 24,4 and Marco moves from 28,2 to 25,3 and jabs
+- **THEN** the summary starts with "Marco cuts Dario off from the loading door."
+
+#### Scenario: Circling a fallen fighter
+
+- **WHEN** on the arena Dario is down on 4,4 and Marco moves from 3,4 to 5,5 and acts on him
+- **THEN** the summary starts with "Marco circles around Dario."
+
+#### Scenario: Going for an object
+
+- **WHEN** on the arena a beer bottle lies on 7,2 and Marco moves from 3,2 to 6,2 with no target
+- **THEN** the summary starts with "Marco goes for the beer bottle."
+
+#### Scenario: Backing off toward a pillar
+
+- **WHEN** on the warehouse Marco on 16,18, next to Dario on 16,19, backs off to 16,16
+- **THEN** the summary starts with "Marco backs off toward a pillar."
+
+#### Scenario: Backing away in the open
+
+- **WHEN** on the warehouse Marco on 40,24, next to Dario on 40,23, backs off to 40,26 (no feature within 3 cells)
+- **THEN** the summary starts with "Marco backs away from Dario."
+
+#### Scenario: Moving over by a pillar
+
+- **WHEN** on the warehouse Marco moves from 13,15 to 16,14 with no target
+- **THEN** the summary starts with "Marco moves over by a pillar."
+
+#### Scenario: Into the middle of the arena
+
+- **WHEN** on the arena Marco moves from 2,4 to 4,4 with no target
+- **THEN** the summary starts with "Marco moves into the middle of the room."
+
+#### Scenario: Hauled toward the loading door
+
+- **WHEN** on the warehouse Marco on 24,4, clinched with Dario on 24,5, drags him and goes to 24,2
+- **THEN** the summary starts with "Marco hauls Dario toward the loading door."
 
 #### Scenario: Standing still
 
 - **WHEN** A doesn't move
-- **THEN** the summary has no movement sentence
+- **THEN** the summary has no movement sentence and the record has no `moved`
 
+### Requirement: Places in words
+
+The system SHALL describe a cell's place (`place_of(cell, grid)`) as `open` on every cell when the map has no
+feature, else by the first that applies: `by` the nearest feature
+at distance 0 or 1; `near` the nearest feature within 3; `middle` when no feature is within 3 and the cell is within
+`max(1, min(w, h) // 10)` of a centre cell (x in `{(w-1)//2, w//2}`, y likewise); `across` the room from the nearest
+feature not tagged `wall`, else the nearest feature. A feature SHALL be a cell
+whose legend name is not the floor's (the `.` entry, "the floor" by default); an instance SHALL be the 8-connected
+cells of one name. Distance SHALL be `cell_dist`; ties SHALL go to a feature not tagged `wall`, then legend order,
+then reading order. The words SHALL be "by X", "near X", "in the middle of the room", "across the room from X" and
+"in the open".
+
+#### Scenario: The arena
+
+- **WHEN** places on `maps/arena.json` are asked for 1,1, 2,2, 4,8 and 4,4
+- **THEN** they are "by the wall", "near the wall", "by the door" and "in the middle of the room"
+
+#### Scenario: The warehouse
+
+- **WHEN** places on `maps/warehouse.json` are asked for 24,1, 17,12, 8,10, 24,24 and 40,24
+- **THEN** they are "by the loading door", "near a pillar", "by a stack of crates", "near a pillar" and "across the
+  room from a doorway"
+
+#### Scenario: No middle on the warehouse
+
+- **WHEN** every standable cell of `maps/warehouse.json` is placed
+- **THEN** none is "in the middle of the room"
+
+#### Scenario: A map with no features
+
+- **WHEN** a 6x6 map is all floor
+- **THEN** every cell is "in the open"
+
+### Requirement: Feature names in sentences
+
+Feature names SHALL be used as written in the legend, except that within one summary a name starting with "a " or
+"an " SHALL be said as "the <rest>" from its second mention on. In the positions line a second instance of an "a" or
+"an" name SHALL be said as "another <rest>". Other names SHALL never change.
+
+#### Scenario: A pillar, then the pillar
+
+- **WHEN** a record has `moved.how` "back_off" with `feature` "a pillar" and a push stopped `against` "a pillar"
+- **THEN** the summary says "backs off toward a pillar" and later "against the pillar"
+
+#### Scenario: The wall stays the wall
+
+- **WHEN** a record backs off toward "the wall" and is pushed against "the wall"
+- **THEN** both sentences say "the wall"
+
+### Requirement: Pushes, drags, throws and flanking in words
+
+The summary SHALL tell, after the action's sentence, a push that moved the defender or was stopped by a wall-tagged
+feature as "<actor> drives <target> back", adding " against <against>" when a feature stopped it (the `driven_back`
+flag then adds no sentence of its own); a throw's landing as "<target> lands <place words>" from `landed_place`; and
+a flanked attack by appending ", with <ally> at <target>'s back" to the action's sentence. A drag SHALL be told by
+the move sentence ("The move is told").
+
+#### Scenario: Against a stack of crates
+
+- **WHEN** on the warehouse Ana on 20,18 shoves Dario on 19,18 and the stack of crates on 18,18 stops him
+- **THEN** the summary says "Ana drives Dario back against a stack of crates" and doesn't also say "Dario is driven
+  back against a stack of crates"
+
+#### Scenario: Landing by a pillar
+
+- **WHEN** on the warehouse Marco on 16,15 throws Dario, who lands on 16,14
+- **THEN** the summary says "Dario lands by a pillar"
+
+#### Scenario: Flanked jab
+
+- **WHEN** Marco's jab on Dario has `flanked_by` "Lucia"
+- **THEN** the action's sentence includes ", with Lucia at Dario's back"
+
+### Requirement: The summary reads only the outcome
+
+`summary(e)` SHALL be a pure function of the outcome record: every map fact it says SHALL be recorded in the record
+by `resolve()` (with the grid and the sheets at resolve time), so the same record always gives the same summary.
+`upkeep()` SHALL record no movement facts (nobody moves on a skipped turn).
+
+#### Scenario: Rebuilt later
+
+- **WHEN** a record of Marco making for the loading door is summarised again after everyone has moved
+- **THEN** the summary is the same as when the turn was played
+
+### Requirement: Where everyone is
+
+The system SHALL describe the fighters' places in one line (`positions_prose(chars, grid, actor=None)`): with an
+actor, the living placed fighters within `R.THROW_RANGE` cells of the actor (`cell_dist`, the AI's horizon), the actor
+included; without one, or when the actor has no cell, every living placed fighter; unplaced fighters SHALL be left
+out. Up to 6 listed (`R.PROSE_SMALL`), it SHALL give one clause per fighter in the order given, joined with "; ":
+"<name> is <place words>", then ", down" or ", out cold" for those who can't act, then ", locked up with <name>"
+(clinch), ", pinned under <name>", ", close to <names>" (others within striking reach). More than 6 listed, it SHALL
+group them by place (rel, name and instance), groups in the order of their first member: "<Place words>: <names>",
+relations in parentheses after a name and "close to" left out. It SHALL contain no digits.
+
+#### Scenario: Positions line
+
+- **WHEN** on the warehouse Marco stands on 24,1, Dario on 25,1 and Lucia on 17,12, and no actor is given
+- **THEN** the line reads "Marco is by the loading door, close to Dario; Dario is by the loading door, close to
+  Marco; Lucia is near a pillar."
+
+#### Scenario: The actor's horizon
+
+- **WHEN** the same line is asked with Marco as the actor
+- **THEN** Lucia (eleven cells away) is left out
+
+#### Scenario: A crowd grouped by place
+
+- **WHEN** on the warehouse Marco (24,1) is clinched with Dario (25,1), Lucia stands on 23,1, Ana on 17,12, Bo on
+  30,12, Cy on 31,12 and Ed on 40,24, and no actor is given
+- **THEN** the line reads "By the loading door: Marco (locked up with Dario), Dario (locked up with Marco) and Lucia;
+  near a pillar: Ana; near another pillar: Bo and Cy; across the room from a doorway: Ed."
