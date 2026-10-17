@@ -81,3 +81,26 @@ and isn't wired into CI, since it takes minutes.
   touches one place; the stress run catches a regression.
 - **The suite could get slower** if conditions are slow to turn true. A condition wait returns as soon as it holds,
   so it should be no slower than today's fixed pauses, and the 0.2 s start-up pause is gone.
+
+## Results
+
+### Before
+
+`tests/stress.sh 10` on main (b8d531e), 8 cores, 16 workers; the machine was also running other work (load average
+around 14 during runs 4-10), so the runs took 52-118 s instead of about 50 s. 15 failures in 10 runs, 9 of 10 runs
+with at least one, 11 tests:
+
+| count | test |
+|---|---|
+| 3 | `test_editor.py::test_creature_edit_and_save` |
+| 2 | `test_fight.py::TestTwoColumns::test_the_arena_centred` |
+| 2 | `test_editor.py::test_new_creature_action` |
+| 1 | `test_editor.py::test_speed_left_to_the_formula` |
+| 1 | `test_editor.py::test_sheet_edit_and_save_when_fresh` |
+| 1 | `test_editor.py::test_save_refused_on_errors` |
+| 1 | `test_editor.py::test_rename_updates_the_matchup_lists` |
+| 1 | `test_editor.py::test_positional_fields_in_the_editor` |
+| 1 | `test_editor.py::test_move_and_push_fields` |
+| 1 | `test_editor.py::test_browsing_every_action_changes_nothing` |
+| 1 | `test_editor.py::test_an_unsaved_map_tag_silences_the_action_lint` |
+
