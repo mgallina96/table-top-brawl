@@ -1144,6 +1144,31 @@ def move_path(c: dict, cell, chars, grid: dict | None = None, sides: dict | None
     return out[::-1]
 
 
+def _bfs(grid, start, budget, walls, zone, one, taken, paths):
+    """_search() on a map where every step costs 1 and no cell has effects (the arena): plain breadth-first."""
+    if one:
+        budget = min(budget, 1)
+    seen, frontier = {start: 0}, [start]
+    parent = {start: None} if paths else None
+    for step in range(1, budget + 1):
+        nxt = []
+        for x, y in frontier:
+            if (x, y) != start and (x, y) in zone:
+                continue  # entering an enemy's reach ends the move
+            for dx, dy in DIRECTIONS.values():
+                n = (x + dx, y + dy)
+                if n in seen or n in walls or blocking(grid, n):
+                    continue
+                if dx and dy and blocking(grid, (x + dx, y)) and blocking(grid, (x, y + dy)):
+                    continue  # no cutting the corner between two walls
+                seen[n] = step
+                if paths:
+                    parent[n] = (x, y)
+                nxt.append(n)
+        frontier = nxt
+    return {cell: n for cell, n in seen.items() if cell == start or cell not in taken}, parent
+
+
 def enter_effects(e: dict) -> bool:
     return any(x["when"] == "enter" for x in e["effects"])
 
@@ -1167,6 +1192,8 @@ def _search(c, chars, grid, sides, budget, zoc, ignore, paths: bool = False):
     one = start in zone  # caught: one cell only
     taken = {position(o) for o in chars if o is not c and on_grid(o)}
     cells = grid["cells"]
+    if not grid.get("terrain") and not grid.get("hazards"):  # every step costs 1: breadth-first, the fast way
+        return _bfs(grid, start, budget, walls, zone, one, taken, paths)
     hazards = grid.get("hazards", False)
     spent, haz, parent = {start: 0}, {start: 0}, {start: None}
     buckets = [[start]]
@@ -1849,7 +1876,7 @@ def why_not_free(
             return f"can't move: {why}"
         if d == 2 and step_in_cell(actor, target, full_scene(actor, target, others), grid) is None:
             return "no room to close in"
-    if why := sight_problem(a, actor, target, grid):
+    if r == "apart" and (why := sight_problem(a, actor, target, grid)):  # nobody is out of sight within reach
         return why
     if req.get("target_type") and creature_type(target) not in req["target_type"]:
         return f"defender is not {' or '.join(req['target_type'])}"
