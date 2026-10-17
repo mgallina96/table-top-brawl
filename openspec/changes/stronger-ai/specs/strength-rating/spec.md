@@ -1,32 +1,26 @@
 ## ADDED Requirements
 
-### Requirement: Duels are played by the lookahead AI
+### Requirement: Duels play the best move
 
-The system SHALL play every rating duel with the `RATE` profile: each turn the actor plays the first move of
-`suggest()` with the `RATE` lookahead, after the duel's repeat penalty, with no random pick. `rate(..., quick=True)`
-(`rating.py --quick`) SHALL instead pick the heuristic's best move through `choose()`, and SHALL be reported as quick.
+The system SHALL play every rating duel by picking, each turn, the best-valued move through `choose()` (ties by the
+order of the options), with no random pick, no lookahead and no repeat penalty; the duel's random generator SHALL only
+roll dice and initiative.
 
 #### Scenario: The best move
 
-- **WHEN** a duel turn's suggestion ranks "jab" first after the repeat penalty
-- **THEN** the actor plays jab
+- **WHEN** a duel turn's options value jab highest
+- **THEN** the actor plays jab, for any state of the duel's random generator
 
-#### Scenario: A loop in a duel breaks
+#### Scenario: A repeated situation
 
-- **WHEN** a duellist has played the same move in the same situation several times and the second move trails it by
-  less than the penalty
-- **THEN** the duellist plays the second move
-
-#### Scenario: Quick rating
-
-- **WHEN** `rating.py --level 5 -n 6 --quick` runs
-- **THEN** it prints a level for "baseline 5" marked quick, without any playout
+- **WHEN** a duellist missed with jab and the situation is the same as before
+- **THEN** jab, still valued highest, is played again
 
 ### Requirement: Duels in parallel give the same rating
 
 The system SHALL be able to play a rung's duels in parallel processes (`rate(..., jobs=N)`, `rating.py -j N`, default
 the CPU count) and SHALL give the same level, rung scores and breakdown for any number of jobs. A stop SHALL cancel the
-duels not yet played and return nothing.
+duels not yet started and return nothing.
 
 #### Scenario: One job or four
 
@@ -36,7 +30,7 @@ duels not yet played and return nothing.
 #### Scenario: Stopping a parallel rating
 
 - **WHEN** the stop callback turns true while a rung's duels are running in 4 processes
-- **THEN** the rating returns nothing and no worker keeps running
+- **THEN** the rating returns nothing and no worker keeps running after the duels already started finish
 
 ## MODIFIED Requirements
 
