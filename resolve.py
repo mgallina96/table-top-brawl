@@ -619,6 +619,9 @@ def set_range(a: dict, b: dict, r: str, others=(), grid: dict | None = None):
     relation; a distance change moves the second one. `others` (the rest of the scene) are avoided and, as far as
     possible, kept at the distance the mover's sheet records; without them, whoever set_range()/place() last put
     on the grid under those names is avoided. The engine itself only moves fighters through move_to() and push()."""
+    for x in (a, b):
+        if dead(x):
+            raise ValueError(f"{x['name']} is dead")
     grid = grid or default_grid()
     anchor, mover = (b, a) if position(a) is None and position(b) is not None else (a, b)
     known = known_cells(anchor, mover, others)
@@ -776,8 +779,15 @@ def occupant(cell, chars, besides: dict | None = None) -> dict | None:
     return next((c for c in chars if c is not besides and on_grid(c) and position(c) == cell), None)
 
 
+def needs_cell(c: dict) -> bool:
+    """Still to be placed: no cell and not dead (the dead keep none; their body is drawn at `died_at`)."""
+    return position(c) is None and not dead(c)
+
+
 def place_problem(c: dict, cell, chars=(), grid: dict | None = None) -> str | None:
-    """Why `c` can't stand on `cell` (off the map, a blocking cell, someone else there), or None."""
+    """Why `c` can't stand on `cell` (dead, off the map, a blocking cell, someone else there), or None."""
+    if dead(c):
+        return f"{c['name']} is dead"
     grid = grid or default_grid()
     cell = tuple(cell)
     if cell not in grid["cells"]:
@@ -3012,7 +3022,7 @@ def cmd_act(args):
     env = set(filter(None, (args.env or "").split(",")))
     obj = parse_object_arg(args.object)
     grid = load_map(args.map)
-    if unplaced := [c["name"] for c in scene if position(c) is None]:
+    if unplaced := [c["name"] for c in scene if needs_cell(c)]:
         out({"error": "not placed", "names": unplaced,
              "reason": "every sheet in the scene needs a cell: use `place FILE X,Y` (or `range`)"})
         return 1
@@ -3174,7 +3184,7 @@ def cmd_options(args):
         return 1
     env = set(filter(None, (args.env or "").split(",")))
     grid = load_map(args.map)
-    if unplaced := [c["name"] for c in scene if position(c) is None]:
+    if unplaced := [c["name"] for c in scene if needs_cell(c)]:
         out({"error": "not placed", "names": unplaced,
              "reason": "every sheet in the scene needs a cell: use `place FILE X,Y` (or `range`)"})
         return 1

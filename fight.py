@@ -1398,7 +1398,7 @@ class FightApp(App):
         self.fit_map()
         self.drop_misfits()
         self.refresh_status()  # the table and the map behind the placement screen, before the first turn
-        unplaced = [n for n in self.order if R.position(self.by_name(n)) is None]
+        unplaced = [n for n in self.order if R.needs_cell(self.by_name(n))]  # the dead keep no cell
         if unplaced and self.placement:
             self.placing = True
             self.push_screen(PlacementScreen(unplaced), lambda _: self.after_placement(unplaced))
@@ -1409,7 +1409,7 @@ class FightApp(App):
         """The start, once the placement screen (if any) is closed: whoever is still unplaced is auto-placed, the
         sheets are saved and the first turn begins."""
         self.placing = False
-        auto = [self.place_fighter(self.by_name(n)) for n in unplaced if R.position(self.by_name(n)) is None]
+        auto = [self.place_fighter(self.by_name(n)) for n in unplaced if R.needs_cell(self.by_name(n))]
         if unplaced:
             R.sync_ranges(self.chars)
             for c in self.chars:

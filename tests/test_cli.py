@@ -338,3 +338,33 @@ class TestOtherCommands:
         p = tmp_path / "edge.json"
         p.write_text(json.dumps(data))
         assert R.load(str(p))["stats"]["STR"] == 20
+
+
+class TestTheDead:
+    @pytest.fixture
+    def dead(self, make_char, tmp_path):
+        make_char("Dario", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]})
+        return tmp_path / "dario.json"
+
+    def test_acting_next_to_a_body(self, capsys, files, dead):
+        a, b = files
+        assert run(capsys, "range", a, b, "striking")[0] == 0
+        code, ev = run(capsys, "act", a, "jab", b, "--with", dead, "--seed", 1)
+        assert code == 0 and ev.get("error") is None and ev["result"] in ("hit", "miss", "crit")
+        cur = json.loads(dead.read_text())["current_status"]
+        assert "position" not in cur and cur["died_at"] == [5, 5]
+        code, out = run(capsys, "options", a, b, "--with", dead)
+        assert code == 0 and out.get("error") is None
+
+    def test_placing_a_corpse(self, capsys, dead):
+        before = dead.read_bytes()
+        code, out = run(capsys, "place", dead, "3,4")
+        assert code == 1 and out == {"error": "can't place", "reason": "Dario is dead"}
+        assert dead.read_bytes() == before
+
+    def test_range_with_a_corpse(self, capsys, files, dead):
+        a, _ = files
+        before = snapshot(a, dead)
+        code, out = run(capsys, "range", a, dead, "striking")
+        assert code == 1 and out["reason"] == "Dario is dead"
+        assert snapshot(a, dead) == before
