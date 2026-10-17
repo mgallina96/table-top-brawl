@@ -220,3 +220,35 @@ damage.
 ## Open Questions
 
 None. The AI hazard term (Decision 8) is decided by the evidence from `deeper-ai-search`.
+
+## Implementation notes
+
+- **Task 0.1 / 5.2:** `deeper-ai-search` is merged and archived (`openspec/changes/archive/2026-10-17-deeper-ai-search`).
+  It shipped rollouts with depth 1 for `DUEL` and `FIGHT` (ratings stay on `choose()`), so the hazard term went in
+  `place_score()` (Decision 8's first branch): `ai.hazard(c, cell, grid)` is the destination's `enter` (when the actor
+  moves there) and `stay` effects, fail chance × (`HARM` of the conditions + mean damage), × `HAZARD_WEIGHT`. It also
+  lowers the candidate cells' `rough()` score and goes in the move's `extra` as a `terrain` part (not `LATER`: the
+  playouts see the effect happen in `resolve()`), so two mirror destinations are told apart. Cells crossed on the way
+  are left to the playouts. `value()` itself is unchanged.
+- **Exposure (Decision 8):** `exposure()` had no ranged term, only who can reach the cell on foot, so "a ranged
+  threat counts only with `sees()`" has nothing to filter. Adding a shot's share to every cell a shooter sees moved
+  `tests/frozen_ai.json` (the roster has a shooter), although the arena has no terrain. It is a cover discount instead:
+  beyond their reach, a cell an enemy holding a ranged weapon can't see counts `REACH_SHARE` of their shot less
+  (`shot_threat()`). On a map where every cell sees every other (the arena, but for the door's three corner pairs, all
+  within reach) nothing changes; the frozen reference and the roster ratings are unchanged.
+- **Reachable (Risks):** the cheapest-first search is a bucket queue (costs are small integers); on a map with no
+  costs and no effects it is the breadth-first search as before (`_bfs()`), so the arena's cells come out in the same
+  order and as fast. Sight is checked only at range apart (distance 1 never needs it) and cached per pair of cells.
+- **The way taken:** cell effects need the cells a move entered. `move_path()` gives the cheapest way; among equally
+  cheap ones, the one entering the fewest cells with `enter` effects (a player walking round the glass when it costs
+  nothing more).
+- **Flags (Decision 4):** `on_hit` raises no `<name>:<condition>` flag (its conditions go in the outcome's lists), so
+  terrain doesn't either: the records in `ev["terrain"]` carry the conditions, and the summary and beat say them.
+  Damage goes through `hurt()`, whose flags (`down`, `dead`, `wants_to_yield`) are raised as for any damage.
+- **The bar map (Decision 9):** the extra tags (`bar`, `table`, `chair`, ...) were dropped: no action asks for them,
+  and `lint_map()` warns about tags nobody asks for; the map lints with no warnings. The bar, the window and the
+  fireplace keep `wall`.
+- **The arena's sight:** the door is a gap in the bottom wall, so from it the Bresenham lines to 1,8, 7,8 and 8,8 both
+  run through the wall: a throw from the doorway to those corners is refused. No duel or frozen case hits it (the
+  ratings and `frozen_ai.json` are unchanged).
+
