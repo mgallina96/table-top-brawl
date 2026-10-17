@@ -58,3 +58,4 @@ DIRECTIONS = {
     "NW": (-1, -1),
 }
 COND_LISTS = ("on_hit", "on_crit", "on_miss_self", "self_conditions")  # entries: name or {cond, min_margin, turns}
+EFFECT_WHEN = ("enter", "stay", "shoved")  # when a map cell's effect applies (grid-movement: cell effects)

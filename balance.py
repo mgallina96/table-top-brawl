@@ -398,7 +398,7 @@ def add_feature(grid: dict, tag: str, beside, taken=()) -> dict:
     )
     if cell is None:
         raise ValueError(f"no room for a {tag} next to {beside}")
-    cells[cell] = {"name": f"the {tag.replace('_', ' ')}", "tags": [tag], "blocks": False}
+    cells[cell] = R.cell_kind({"name": f"the {tag.replace('_', ' ')}", "tags": [tag]})
     return {**grid, "cells": cells}
 
 
