@@ -735,6 +735,10 @@ class Map(Strict):
         blocks = {g: bool(e.get("blocks", False)) for g, e in self.legend.items()}
         if all(blocks.get(g, False) for row in self.rows for g in row):  # `.` is floor unless the legend says so
             fail("the map has no cell to stand on", whole=True)
+        floor_tags = set(self.legend.get(".", {}).get("tags", []))
+        for g, e in self.legend.items():
+            if e.get("hidden") and set(e.get("tags", [])) != floor_tags:  # near() reads tags: others would show
+                fail(f"legend {g!r}: a hidden entry must have the floor's tags (others give it away)", whole=True)
         return self
 
 
