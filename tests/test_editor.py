@@ -17,6 +17,7 @@ import balance as B
 import editor as E
 import rating as RT
 import resolve as R
+from tui import click, press, settled, start, until
 
 ROOT = Path(R.__file__).resolve().parent
 
@@ -42,26 +43,26 @@ def data(tmp_path):
 
 
 def make_app(d: Path) -> E.EditorApp:
-    return E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", d / "mirror", d / "maps")
+    app = E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", d / "mirror", d / "maps")
+    show = app.show_stats
+
+    def shown(gen, *args):  # which edit (`gen`) the figures on screen are for: stats() waits for the latest
+        show(gen, *args)
+        if gen == app.gen:
+            app.stats_gen = gen
+
+    app.stats_gen, app.show_stats = None, shown
+    return app
 
 
 def drive(app: E.EditorApp, test):
     async def go():
         async with app.run_test(size=(200, 60)) as pilot:
-            await pilot.pause(0.2)  # let the start-up cursor move (deferred until the tree is laid out) land
+            await start(app, pilot)  # the start-up cursor move (deferred until the tree is laid out) has landed
             await test(app, pilot)
 
     asyncio.run(go())
     return app
-
-
-async def until(pilot, cond, tries=20):
-    """Wait for something that lands after a refresh (the tree cursor moves once the tree is laid out)."""
-    for _ in range(tries):
-        if cond():
-            return
-        await pilot.pause(0.025)
-    assert cond()
 
 
 def find(app, aid, scope="common"):
@@ -71,14 +72,15 @@ def find(app, aid, scope="common"):
 async def pick(app, pilot, aid, scope="common"):
     o, a = find(app, aid, scope)
     app.select(o, a)
-    await pilot.pause()
+    await settled(pilot)
     return a
 
 
 async def stats(app, pilot):
-    await pilot.pause(0.5)
-    await app.workers.wait_for_complete()
-    await pilot.pause()
+    """The figures for the action as it is now: the debounced worker's result for the latest edit (`app.gen`)."""
+    await settled(pilot)  # the edit's handlers have run and armed the debounce
+    await until(pilot, lambda: app.stats_gen == app.gen, timeout=60, what="the stats for the latest edit")
+    await settled(pilot)
     return app.last_stats
 
 
@@ -130,7 +132,7 @@ def test_browsing_every_action_changes_nothing(data):
             for a in o.actions:
                 before = json.dumps(a)
                 app.select(o, a)
-                await pilot.pause()
+                await settled(pilot)
                 assert json.dumps(a) == before, f"{o.label}.{a['id']}"
         assert not any(o.source.dirty for o in app.owners)
 
@@ -159,21 +161,20 @@ def test_edit_fields_and_save(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
         app.rows["cost"].query_one(Input).value = "3"
-        await pilot.pause()
+        await settled(pilot)
         assert a["cost"] == 3 and app.owner.source.dirty
         app.rows["damage"].query_one(Input).value = ""  # emptied: removed
         next(i for i in app.rows["requires.min_stat"].query(Input) if i.name == "TEC").value = "5"
         next(x for x in app.rows["range"].query(E.Tick) if x.name == "clinch").value = True
         app.rows["set_range"].query_one(Select).value = "clinch"
         app.rows["auto"].query_one(Checkbox).value = True
-        await pilot.pause()
+        await settled(pilot)
         assert "damage" not in a and a["auto"] is True and a["set_range"] == "clinch"
         assert a["requires"]["min_stat"] == {"TEC": 5} and a["range"] == ["striking", "clinch"]
         app.rows["auto"].query_one(Checkbox).value = False  # unchecked: removed, not false
-        await pilot.pause()
+        await settled(pilot)
         assert "auto" not in a
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await press(pilot, "ctrl+s")
         assert not app.owner.source.dirty
 
     drive(make_app(data), test)
@@ -199,18 +200,17 @@ def test_condition_rows(data):
         a = await pick(app, pilot, "cross")
         cl = app.rows["on_hit"].query_one(E.CondList)
         cl.set_value(["winded", {"cond": "bleeding", "turns": 4}])
-        await pilot.pause()
+        await settled(pilot)
         app.field_changed(app.rows["on_hit"])
         assert a["on_hit"] == ["winded", {"cond": "bleeding", "turns": 4}]
         row = cl.rows()[0]
         row.margin.value = "3"
-        await pilot.pause()
+        await settled(pilot)
         assert a["on_hit"][0] == {"cond": "winded", "min_margin": 3}
-        await pilot.click(row.query_one(".del"))
-        await pilot.pause()
+        await click(pilot, row.query_one(".del"))
         assert a["on_hit"] == [{"cond": "bleeding", "turns": 4}]
         cl.rows()[0].query_one(".del").press()
-        await pilot.pause()
+        await settled(pilot)
         assert "on_hit" not in a
 
     drive(make_app(data), test)
@@ -222,19 +222,19 @@ def test_sections_toggle(data):
         sub = app.rows["submission"].query_one(Checkbox)
         assert not app.rows["submission.lock_at"].display
         sub.value = True
-        await pilot.pause()
+        await settled(pilot)
         assert a["submission"] is True and app.rows["submission.lock_at"].display
         app.rows["submission.lock_at"].query_one(Input).value = "3"
-        await pilot.pause()
+        await settled(pilot)
         assert a["submission"] == {"lock_at": 3}
         sub.value = False
-        await pilot.pause()
+        await settled(pilot)
         assert "submission" not in a
         sub.value = True  # switched back on: what it had
-        await pilot.pause()
+        await settled(pilot)
         assert a["submission"] == {"lock_at": 3}
         app.rows["compel"].query_one(Checkbox).value = True
-        await pilot.pause()
+        await settled(pilot)
         assert a["compel"]["resist"] == {"stat": "NRV", "dc": 8}
         assert app.rows["compel.turns"].query_one(Input).value == "1"
 
@@ -246,7 +246,7 @@ def test_json_tab(data):
         a = await pick(app, pilot, "jab")
         app.query_one("#json").load_text(json.dumps(dict(a, cost=4, extra_thing=1)))
         app.apply_json()
-        await pilot.pause()
+        await settled(pilot)
         assert a["cost"] == 4 and app.rows["cost"].query_one(Input).value == "4"
         assert any("unknown fields" in e for e in app.problems(app.owner, a)[0])
 
@@ -261,19 +261,16 @@ def test_new_copy_delete(data):
         o, jab = find(app, "jab")
         app.select(o, jab)
         app.action_copy()
-        await pilot.pause()
+        await settled(pilot)
         assert app.action["id"] == "jab_copy" and app.action is not jab
-        await pilot.press("ctrl+n")
-        await pilot.pause()
+        await press(pilot, "ctrl+n")
         assert app.action["id"] == "new_action" and app.action in o.actions
         n = len(o.actions)
         app.action_delete()
-        await pilot.pause()
-        await pilot.click("#yes")
-        await pilot.pause()
+        await settled(pilot)
+        await click(pilot, "#yes")
         assert len(o.actions) == n - 1 and all(a.get("id") != "new_action" for a in o.actions)
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await press(pilot, "ctrl+s")
 
     drive(make_app(data), test)
     ids = [a["id"] for a in json.loads(common_file(data).read_text(encoding="utf-8"))["actions"]]
@@ -287,16 +284,13 @@ def test_new_creature_action(data):
     async def test(app, pilot):
         o = next(o for o in app.owners if o.scope == "creature" and o.creature["id"] == "wolf")
         app.new_owner = o  # as if its node had been highlighted
-        await pilot.press("ctrl+n")
-        await pilot.pause()
+        await press(pilot, "ctrl+n")
         assert "needs a description" in str(app.query_one("#problems", Static).render())
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await press(pilot, "ctrl+s")
         assert o.source.dirty
         app.rows["description"].query_one(Input).value = "snaps at the nearest limb"
-        await pilot.pause()
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await settled(pilot)
+        await press(pilot, "ctrl+s")
         assert not o.source.dirty
 
     drive(make_app(data), test)
@@ -324,17 +318,16 @@ def test_tree_groups_by_category(data):
         assert {"jab", "cross", "haymaker"} <= set(strikes)
         a = await pick(app, pilot, "jab")
         app.rows["category"].query_one(Select).value = "dirty"
-        await pilot.pause()
+        await settled(pilot)
         assert "jab" in dict(layout(o))["dirty"] and "jab" not in dict(layout(o))["strike"]
         await until(pilot, lambda: app.query_one(Tree).cursor_node.data.get("action") is a)
         assert app.action is a
         app.rows["id"].query_one(Input).value = "aaa_jab"
-        await pilot.pause()
+        await settled(pilot)
         assert dict(layout(o))["dirty"][0] == "aaa_jab" and app.action is a
         tree = app.query_one(Tree)  # browsing with the keyboard still selects actions
         tree.focus()
-        await pilot.press("down")
-        await pilot.pause()
+        await press(pilot, "down")
         assert app.action is tree.cursor_node.data["action"] is not a
 
     drive(make_app(data), test)
@@ -348,10 +341,9 @@ def test_save_refused_on_errors(data):
     async def test(app, pilot):
         await pick(app, pilot, "cross")
         app.rows["id"].query_one(Input).value = "jab"  # duplicate
-        await pilot.pause()
+        await settled(pilot)
         assert "duplicate id 'jab'" in str(app.query_one("#problems", Static).render())
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await press(pilot, "ctrl+s")
         assert app.owner.source.dirty
 
     drive(make_app(data), test)
@@ -365,11 +357,10 @@ def test_sheet_save_writes_what_it_holds(data):
     async def test(app, pilot):
         o, a = next((o, a) for o in app.owners if o.scope == "sheet" for a in o.actions)
         app.select(o, a)
-        await pilot.pause()
+        await settled(pilot)
         app.rows["cost"].query_one(Input).value = "5"
-        await pilot.pause()
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await settled(pilot)
+        await press(pilot, "ctrl+s")
 
     drive(make_app(data), test)
     d = json.loads(sheet.read_text(encoding="utf-8"))
@@ -382,12 +373,10 @@ def test_quit_with_unsaved_asks(data):
     async def test(app, pilot):
         await pick(app, pilot, "jab")
         app.rows["cost"].query_one(Input).value = "2"
-        await pilot.pause()
-        await pilot.press("ctrl+q")
-        await pilot.pause()
+        await settled(pilot)
+        await press(pilot, "ctrl+q")
         assert isinstance(app.screen, E.ConfirmScreen)
-        await pilot.click("#no")
-        await pilot.pause()
+        await click(pilot, "#no")
         assert app.is_running
 
     drive(make_app(data), test)
@@ -399,7 +388,7 @@ def test_stats_while_a_dialog_is_open(data):
     async def test(app, pilot):
         await pick(app, pilot, "jab")
         app.action_delete()
-        await pilot.pause()
+        await settled(pilot)
         app.gen += 1
         app.compute_stats()
         s = await stats(app, pilot)
@@ -482,7 +471,7 @@ def test_browsing_every_character_changes_nothing(data):
                 continue
             before = json.dumps(o.record())
             app.select_char(o)
-            await pilot.pause()
+            await settled(pilot)
             assert json.dumps(o.record()) == before, o.label
             assert app.main.query_one("#forms").current == f"form-{o.scope}"
         assert not any(o.source.dirty for o in app.owners)
@@ -496,20 +485,21 @@ def test_sheet_edit_and_save_when_fresh(data):
     async def test(app, pilot):
         o = owner(app, "sheet", "Pete Rammer")
         app.select_char(o)
-        await pilot.pause()
+        await settled(pilot)
         rows = app.char_rows["sheet"]
         rows["stats.END"].query_one(Input).value = "7"  # HP and stamina follow, as the builder made them
-        await pilot.pause()
+        await until(pilot, lambda: o.record()["stats"]["END"] == 7)
+        await settled(pilot)
         assert o.record()["starting_status"]["max_hp"] == 32 and o.record()["starting_status"]["max_stamina"] == 17
         rows["willing_to_yield"].query_one(Checkbox).value = False
         rows["starting_status.holding"].query_one(Select).value = "baseball bat"
         rows["name"].query_one(Input).value = "Peter Rammer"
-        await pilot.pause()
+        await until(pilot, lambda: o.label == "Peter Rammer")
+        await settled(pilot)
         assert o.label == "Peter Rammer" and "Peter Rammer" in str(o.nodes["owner"].label)
         assert any("stats sum 35" in w for w in app.char_problems(o)[1])  # over the fit budget now
-        await pilot.press("ctrl+s")
-        await pilot.pause()
-        assert not o.source.dirty
+        await press(pilot, "ctrl+s")
+        await until(pilot, lambda: not o.source.dirty)
 
     drive(make_app(data), test)
     d = json.loads(path.read_text(encoding="utf-8"))
@@ -526,15 +516,14 @@ def test_a_leftover_current_status_survives_a_save(data):
     async def test(app, pilot):
         o = owner(app, "sheet", "Pete Rammer")
         app.select_char(o)
-        await pilot.pause()
+        await settled(pilot)
         assert not app.main.query("#reset-current")  # no reset button any more
         app.char_rows["sheet"]["stats.STR"].query_one(Input).value = "8"
-        await pilot.pause()
+        await settled(pilot)
         problems = str(app.main.query_one("#problems", Static).render())
         assert "current_status is left over from before fight states" in problems
         assert not app.char_problems(o)[0]  # a warning, not an error: it saves
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await press(pilot, "ctrl+s")
         assert not o.source.dirty
 
     drive(make_app(data), test)
@@ -546,22 +535,20 @@ def test_creature_edit_and_save(data):
     async def test(app, pilot):
         o = owner(app, "creature", "Wolf")
         app.select_char(o)
-        await pilot.pause()
+        await settled(pilot)
         rows = app.char_rows["creature"]
         rows["stats.AGI"].query_one(Input).value = "9"
         rows["hp"].query_one(Input).value = "30"
-        await pilot.pause()
+        await settled(pilot)
         assert "HP 30" in str(app.main.query_one("#info-creature", Static).render())
         rows["id"].query_one(Input).value = "bear"  # taken
-        await pilot.pause()
+        await settled(pilot)
         assert any("already has the id" in e for e in app.char_problems(o)[0])
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await press(pilot, "ctrl+s")
         assert o.source.dirty  # refused
         rows["id"].query_one(Input).value = "dire_wolf"
-        await pilot.pause()
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await settled(pilot)
+        await press(pilot, "ctrl+s")
         assert not o.source.dirty
 
     drive(make_app(data), test)
@@ -574,12 +561,12 @@ def test_character_json_tab(data):
     async def test(app, pilot):
         o = owner(app, "creature", "Wolf")
         app.select_char(o)
-        await pilot.pause()
+        await settled(pilot)
         shown = json.loads(app.main.query_one("#json").text)
         assert "actions" not in shown and shown["id"] == "wolf"
         app.main.query_one("#json").load_text(json.dumps(dict(shown, name="Grey Wolf")))
         app.apply_json()
-        await pilot.pause()
+        await settled(pilot)
         assert o.creature["name"] == "Grey Wolf" and o.creature["actions"] is o.actions and o.label == "Grey Wolf"
 
     drive(make_app(data), test)
@@ -591,7 +578,7 @@ def test_strength_panel(data, monkeypatch):
     async def test(app, pilot):
         o = owner(app, "creature", "Wolf")
         app.select_char(o)
-        await until(pilot, lambda: app.last_rating is not None, tries=200)
+        await until(pilot, lambda: app.last_rating is not None, timeout=60, what="the rating")
         r = app.last_rating
         assert "error" not in r, r
         assert r["rungs"] and "breakdown" in r
@@ -618,20 +605,17 @@ def test_highlighting_a_category_keeps_the_form(data):
         cat = next(iter(common.nodes["owner"].children))
         tree.move_cursor(cat)
         await until(pilot, lambda: app.new_owner is common)
-        await pilot.pause(0.8)  # the creature's rating timer fires now
-        await app.workers.wait_for_complete()
+        await until(pilot, lambda: app.last_rating is not None, timeout=60, what="the creature's rating")
         assert app.mode == "creature" and app.owner is wolf and app.char is wolf.creature
-        assert app.last_rating is not None
         bite = next(a for a in wolf.actions if a["id"] == "bite")
         app.select(wolf, bite)
         tree.move_cursor(list(common.nodes["owner"].children)[1])  # another node: the cursor has to move
         await until(pilot, lambda: app.new_owner is common)
         app.rows["id"].query_one(Input).value = "chomp"
-        await pilot.pause()
+        await settled(pilot)
         assert app.owner is wolf and id(bite) in wolf.nodes  # re-sorted under the wolf, not the common file
         assert not any("duplicate" in e for e in app.problems(app.owner, bite)[0])
-        await pilot.press("ctrl+n")
-        await pilot.pause()
+        await press(pilot, "ctrl+n")
         assert app.action in common.actions  # New goes where the highlight was
 
     drive(make_app(data), test)
@@ -646,23 +630,22 @@ def test_tags_in_the_editor(data):
         o = owner(app, "sheet", "Pete Rammer")
         a = await pick(app, pilot, "jab")
         app.rows["requires.target_tags_any"].query_one(Input).value = "zz_welder+zz_large, zz_boss"
-        await pilot.pause()
+        await settled(pilot)
         assert a["requires"]["target_tags_any"] == [["zz_welder", "zz_large"], "zz_boss"]
         assert any("no fighter or creature is tagged zz_boss, zz_large, zz_welder" in w for w in app.problems(app.owner, a)[1])
         app.select_char(o)
-        await pilot.pause()
+        await settled(pilot)
         app.char_rows["sheet"]["tags"].query_one(Input).value = "zz_welder, zz_large"
-        await pilot.pause()
+        await settled(pilot)
         assert o.record()["tags"] == ["zz_welder", "zz_large"]
         jab_owner = next(x for x in app.owners if x.scope == "common")
         assert any("tagged zz_boss" in w and "zz_welder" not in w for w in app.problems(jab_owner, a)[1])
         app.char_rows["sheet"]["tags"].query_one(Input).value = "Welder"
-        await pilot.pause()
+        await settled(pilot)
         assert any("tags must be" in e for e in app.char_problems(o)[0])
         app.char_rows["sheet"]["tags"].query_one(Input).value = "zz_welder, zz_large"
-        await pilot.pause()
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await settled(pilot)
+        await press(pilot, "ctrl+s")
 
     drive(make_app(data), test)
     assert json.loads(path.read_text(encoding="utf-8"))["tags"] == ["zz_welder", "zz_large"]
@@ -676,27 +659,27 @@ def test_positional_fields_in_the_editor(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "jab")
         app.rows["requires.target_near"].query_one(Input).value = "wall, exit"
-        await pilot.pause()
+        await settled(pilot)
         assert a["requires"]["target_near"] == ["wall", "exit"]
         assert not any("feature" in w for w in app.problems(app.owner, a)[1])
         app.rows["requires.self_near"].query_one(Input).value = "wal"
-        await pilot.pause()
+        await settled(pilot)
         assert a["requires"]["self_near"] == ["wal"]
         assert any("no map has a feature tagged wal" in w for w in app.problems(app.owner, a)[1])
         app.rows["requires.self_near"].query_one(Input).value = ""
-        await pilot.pause()
+        await settled(pilot)
         assert "self_near" not in a["requires"]
         app.rows["charge"].query_one(Checkbox).value = True
-        await pilot.pause()
+        await settled(pilot)
         assert a["charge"] is True
         app.rows["charge"].query_one(Checkbox).value = False
-        await pilot.pause()
+        await settled(pilot)
         assert "charge" not in a
         app.rows["drag"].query_one(Input).value = "2"
-        await pilot.pause()
+        await settled(pilot)
         assert a["drag"] == 2 and any("drag" in e for e in app.problems(app.owner, a)[0])  # jab isn't a clinch action
         app.rows["drag"].query_one(Input).value = ""
-        await pilot.pause()
+        await settled(pilot)
         assert "drag" not in a
 
     drive(make_app(data), test)
@@ -713,17 +696,17 @@ def test_margin_only_where_a_roll_decides(data):
         await pick(app, pilot, "haymaker")
         miss, hit = (app.rows[k].query_one(E.CondList) for k in ("on_miss_self", "on_hit"))
         hit.set_value(["dazed"])
-        await pilot.pause()
+        await settled(pilot)
         assert not miss.rows()[0].margin.display and hit.rows()[0].margin.display
         miss.set_value([{"cond": "off_balance", "min_margin": 2}])
-        await pilot.pause()
+        await settled(pilot)
         assert miss.rows()[0].margin.display  # filled in: shown, to clear it
         await pick(app, pilot, "guard")
         mine = app.rows["self_conditions"].query_one(E.CondList)
         assert not mine.rows()[0].margin.display
         await pick(app, pilot, "cross")
         mine.set_value(["off_balance"])
-        await pilot.pause()
+        await settled(pilot)
         assert mine.rows()[0].margin.display  # an opponent action: on a hit, so the margin counts
 
     drive(make_app(data), test)
@@ -739,12 +722,11 @@ def test_new_takes_the_highlighted_category(data):
         node = next(n for n in common.nodes["owner"].children if n.data["category"] == "grapple")
         tree.move_cursor(node)
         await until(pilot, lambda: app.new_category == "grapple")
-        await pilot.press("ctrl+n")
-        await pilot.pause()
+        await press(pilot, "ctrl+n")
         assert app.action["id"] == "new_action" and app.action["category"] == "grapple"
         await pick(app, pilot, "guard")  # next to an action: its category
         app.action_new()
-        await pilot.pause()
+        await settled(pilot)
         assert app.action["category"] == "defense"
 
     drive(make_app(data), test)
@@ -760,9 +742,9 @@ def test_rename_updates_the_matchup_lists(data):
         key = next(v for label, v in app.matchup_options(False) if label == "fighter: Pete Rammer")
         defender.value = key
         app.select_char(o)
-        await pilot.pause()
+        await settled(pilot)
         app.char_rows["sheet"]["name"].query_one(Input).value = "Pete the Ram"
-        await pilot.pause()
+        await settled(pilot)
         labels = [str(label) for label, _ in defender._options]
         assert "fighter: Pete the Ram" in labels and "fighter: Pete Rammer" not in labels
         assert defender.value == key  # still the same fighter
@@ -778,18 +760,15 @@ def test_sheet_json_has_no_status(data):
     async def test(app, pilot):
         assert not app.main.query("#json-status")
         o = owner(app, "sheet", "Pete Rammer")
-        for _ in range(20):  # the start-up cursor may land after the selection: select again until it holds
-            app.select_char(o)
-            await pilot.pause(0.025)
-            if app.owner is o and app.mode == "sheet":
-                break
+        app.select_char(o)  # the start-up cursor has landed (drive() waits for app.ready): the selection holds
+        await until(pilot, lambda: app.owner is o and app.mode == "sheet")
         shown = json.loads(app.main.query_one("#json", TextArea).text)
         assert "current_status" not in shown and "actions" not in shown
         assert shown["stats"] and shown["starting_status"]["hp"] == 28
         app.main.query_one("#json", TextArea).load_text(json.dumps(dict(shown, notes="edited")))
         app.apply_json()
-        await pilot.pause()
-        assert o.record()["notes"] == "edited" and o.record()["current_status"]["hp"] == 3  # kept
+        await until(pilot, lambda: o.record().get("notes") == "edited")
+        assert o.record()["current_status"]["hp"] == 3  # kept
         assert o.record()["actions"] is o.actions
 
     drive(make_app(data), test)
@@ -803,17 +782,14 @@ def test_move_and_push_fields(data):
         a = await pick(app, pilot, "cross")
         app.rows["move"].query_one(Select).value = "dash"
         app.rows["set_range"].query_one(Select).value = "clinch"
-        await pilot.pause()
-        assert a["move"] == "dash"
-        assert "move and set_range can't be combined" in str(app.query_one("#problems", Static).render())
+        problems = lambda: str(app.query_one("#problems", Static).render())  # noqa: E731
+        await until(pilot, lambda: a.get("move") == "dash" and "move and set_range can't be combined" in problems())
         app.rows["set_range"].query_one(Select).clear()
         app.rows["move"].query_one(Select).clear()  # back to none: removed
         app.rows["push"].query_one(Input).value = "2"
-        await pilot.pause()
-        assert "move" not in a and "set_range" not in a and a["push"] == 2
+        await until(pilot, lambda: "move" not in a and "set_range" not in a and a.get("push") == 2)
         app.rows["push"].query_one(Input).value = ""
-        await pilot.pause()
-        assert "push" not in a
+        await until(pilot, lambda: "push" not in a)
 
     drive(make_app(data), test)
 
@@ -824,18 +800,15 @@ def test_speed_left_to_the_formula(data):
     async def test(app, pilot):
         o = owner(app, "sheet", "Pete Rammer")
         app.select_char(o)
-        await pilot.pause()
+        await settled(pilot)
         rows = app.char_rows["sheet"]
         rows["stats.AGI"].query_one(Input).value = "7"
         rows["speed"].query_one(Input).value = "6"
-        await pilot.pause()
         info = lambda: str(app.main.query_one("#info-sheet", Static).render())  # noqa: E731
-        assert o.record()["speed"] == 6 and "speed 6 (formula 4)" in info()
+        await until(pilot, lambda: o.record().get("speed") == 6 and "speed 6 (formula 4)" in info())
         rows["speed"].query_one(Input).value = ""
-        await pilot.pause()
-        assert "speed" not in o.record() and "speed 4 (formula)" in info()
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await until(pilot, lambda: "speed" not in o.record() and "speed 4 (formula)" in info())
+        await press(pilot, "ctrl+s")
 
     drive(make_app(data), test)
     d = json.loads(path.read_text(encoding="utf-8"))
@@ -856,7 +829,7 @@ def mapdoc(app, name):
 async def open_map(app, pilot, name="Arena"):
     doc = mapdoc(app, name)
     app.select_map(doc)
-    await pilot.pause()
+    await settled(pilot)
     return doc
 
 
@@ -876,7 +849,7 @@ async def paint(pilot, painter, glyph, *cells):
     for c in cells:
         painter.cursor = c
         painter.action_paint()
-    await pilot.pause()
+    await settled(pilot)
 
 
 def write_map(path: Path, rows, legend=None, name=None):
@@ -908,7 +881,7 @@ def test_opening_a_map_from_the_tree(data):
     async def test(app, pilot):
         tree = app.main.query_one(E.Tree)
         app.maps_node.expand()
-        await pilot.pause()
+        await settled(pilot)
         tree.focus()
         tree.move_cursor(mapdoc(app, "Arena").node)
         await until(pilot, lambda: app.mode == "map")
@@ -934,10 +907,9 @@ def test_browsing_every_map_changes_nothing(data):
         for doc in app.maps:
             before = json.dumps(doc.data)
             app.select_map(doc)
-            await pilot.pause(0.05)
+            await settled(pilot)
             assert json.dumps(doc.data) == before, doc.name
         await pick(app, pilot, "jab")
-        await pilot.pause(0.05)
         assert not any(d.source.dirty for d in app.maps)
 
     drive(make_app(data), test)
@@ -956,13 +928,11 @@ def test_map_round_trip(data, newline):
         assert {d.name: d.source.layout for d in app.maps} == {"Arena": "compact", "Warehouse": "json"}
         for d in app.maps:
             d.source.dirty = True
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await press(pilot, "ctrl+s")
         assert {f.name: f.read_bytes() for f in (data / "maps").glob("*.json")} == before
         await open_map(app, pilot)
         await paint(pilot, app.painter(), "#", (4, 4))
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await press(pilot, "ctrl+s")
 
     drive(make_app(data), test)
     old = before["arena.json"].decode().split(newline)
@@ -976,46 +946,45 @@ def test_painting_tools(data):
         doc = await open_map(app, pilot)
         p = app.painter()
         p.focus()
-        await pilot.pause()
+        await settled(pilot)
         rows = lambda: doc.data["rows"]  # noqa: E731
         p.glyph = "#"
         p.cursor = (2, 2)
-        await pilot.press("o")
+        await press(pilot, "o")
         assert p.anchor == (2, 2) and "outline from 2,2" in str(app.main.query_one("#map-status").render())
         p.cursor = (4, 4)
         p.draw()
         assert p.preview() and len(p.preview()) == 8
-        await pilot.press("o")
+        await press(pilot, "o")
         assert p.anchor is None and doc.source.dirty
         assert rows()[2][2:5] == "###" and rows()[3][2:5] == "#.#" and rows()[4][2:5] == "###"
         before_fill = list(rows())
         p.cursor = (5, 5)
-        await pilot.press("r")
+        await press(pilot, "r")
         p.cursor = (7, 6)
-        await pilot.press("r")
+        await press(pilot, "r")
         assert rows()[5][5:8] == "###" and rows()[6][5:8] == "###" and rows()[7][5:8] == "..."
-        await pilot.press("ctrl+z")
+        await press(pilot, "ctrl+z")
         assert rows() == before_fill
-        await pilot.press("ctrl+y")
+        await press(pilot, "ctrl+y")
         assert rows()[6][5:8] == "###"
-        await pilot.press("ctrl+z")
+        await press(pilot, "ctrl+z")
         p.cursor = (1, 1)  # a line: Esc drops the anchor, then straight down the diagonal
-        await pilot.press("minus")
-        await pilot.press("escape")
+        await press(pilot, "minus")
+        await press(pilot, "escape")
         assert p.anchor is None
-        await pilot.press("minus")
+        await press(pilot, "minus")
         p.cursor = (4, 4)
-        await pilot.press("minus")
+        await press(pilot, "minus")
         assert [rows()[i][i] for i in range(1, 5)] == ["#"] * 4
         p.cursor = (4, 9)  # eyedropper: the door, and the palette follows
-        await pilot.press("e")
+        await press(pilot, "e")
         pal = app.main.query_one("#palette", E.OptionList)
         assert p.glyph == "D" and pal.get_option_at_index(pal.highlighted).id == "D"
-        await pilot.press("space")  # the door painted on itself: nothing changes, no undo step
+        await press(pilot, "space")  # the door painted on itself: nothing changes, no undo step
         assert len(doc.undo) == 2  # outline, line (the fill was undone)
         p.glyph = "#"
-        await pilot.click("#painter", offset=(1 + 2 * 6, 1 + 1))  # a click on 6,1 paints it
-        await pilot.pause()
+        await click(pilot, "#painter", offset=(1 + 2 * 6, 1 + 1))  # a click on 6,1 paints it
         assert rows()[1][6] == "#" and p.cursor == (6, 1)
         assert all(len(r) == 10 for r in rows())
 
@@ -1035,10 +1004,10 @@ def test_the_warehouse_window_follows_the_cursor(data):
         p = app.painter()
         assert p.window.cols < 50 and p.window.x0 == 0
         p.focus()
-        await pilot.pause()
+        await settled(pilot)
         p.cursor = (0, 0)
         for _ in range(p.window.cols + 2):
-            await pilot.press("right")
+            await press(pilot, "right")
         assert p.cursor == (p.window.cols + 2, 0)
         assert p.window.x0 > 0 and p.window.contains(p.cursor)
 
@@ -1050,28 +1019,27 @@ def test_legend_editing(data):
         seen = notes(app)
         doc = await open_map(app, pilot)
         legend_row(app, "D").g.value = "E"  # renaming a glyph rewrites its cells
-        await pilot.pause()
+        await settled(pilot)
         assert doc.data["rows"][9][4] == "E" and list(doc.data["legend"]) == ["#", ".", "E"]
         assert doc.data["legend"]["E"] == {"name": "the door", "tags": ["exit"]}
         legend_row(app, "E").name_in.focus()
-        await pilot.press("ctrl+z")  # from a legend field: the form's binding
-        await pilot.pause()
+        await press(pilot, "ctrl+z")  # from a legend field: the form's binding
         assert doc.data["rows"][9][4] == "D" and "D" in doc.data["legend"]
         app.add_legend()
-        await pilot.pause()
+        await settled(pilot)
         assert doc.data["legend"]["C"] == {"name": "new feature", "tags": []}
         row = legend_row(app, "C")
         row.g.value = "#"  # taken: refused
-        await pilot.pause()
+        await settled(pilot)
         assert any('`#` is already "the wall"' in m for m in seen)
         assert row.g.value == "C" and "C" in doc.data["legend"] and doc.data["legend"]["#"]["name"] == "the wall"
         row.name_in.value = "a crate"
         row.tags_in.value = "crate, cover"
         row.blocks.value = True
-        await pilot.pause()
+        await settled(pilot)
         assert doc.data["legend"]["C"] == {"name": "a crate", "tags": ["crate", "cover"], "blocks": True}
         legend_row(app, "#").blocks.value = False  # unchecked: the key goes
-        await pilot.pause()
+        await settled(pilot)
         assert doc.data["legend"]["#"] == {"name": "the wall", "tags": ["wall"]}
         assert not app.painter().grid["cells"][(0, 0)]["blocks"]
 
@@ -1084,15 +1052,13 @@ def test_removing_a_used_legend_entry(data):
         crates = sum(r.count("C") for r in doc.data["rows"])
         assert crates
         app.remove_legend(legend_row(app, "C"))
-        await pilot.pause()
+        await settled(pilot)
         assert isinstance(app.screen, E.ConfirmScreen)
-        await pilot.click("#no")
-        await pilot.pause()
+        await click(pilot, "#no")
         assert "C" in doc.data["legend"] and not doc.source.dirty
         app.remove_legend(legend_row(app, "C"))
-        await pilot.pause()
-        await pilot.click("#yes")
-        await pilot.pause()
+        await settled(pilot)
+        await click(pilot, "#yes")
         assert "C" not in doc.data["legend"] and not any("C" in r for r in doc.data["rows"])
         assert not any(r.glyph == "C" for r in app.main.query(E.LegendRow) if not r.gone)
 
@@ -1105,24 +1071,20 @@ def test_resize(data):
         w, h = app.main.query_one("#map-w", Input), app.main.query_one("#map-h", Input)
         w.value = "12"
         w.focus()
-        await pilot.press("enter")
-        await pilot.pause()
+        await press(pilot, "enter")
         assert all(len(r) == 12 and r.endswith("..") for r in doc.data["rows"])
         assert app.painter().grid["w"] == 12
         h.focus()
-        await pilot.pause()
+        await settled(pilot)
         h.value = "8"  # the bottom wall and the door would go: asks first
-        await pilot.press("enter")
-        await pilot.pause()
+        await press(pilot, "enter")
         assert isinstance(app.screen, E.ConfirmScreen) and "loses 12 cells" in str(app.screen.question)
-        await pilot.click("#no")
-        await pilot.pause()
+        await click(pilot, "#no")
         assert len(doc.data["rows"]) == 10 and h.value == "10"
         h.value = "8"
         app.apply_size()
-        await pilot.pause()
-        await pilot.click("#yes")
-        await pilot.pause()
+        await settled(pilot)
+        await click(pilot, "#yes")
         assert len(doc.data["rows"]) == 8 and app.painter().grid["h"] == 8
         h.value = "121"
         app.apply_size()
@@ -1136,23 +1098,20 @@ def test_new_map_saved(data):
 
     async def test(app, pilot):
         await open_map(app, pilot)
-        await pilot.press("ctrl+n")
-        await pilot.pause()
+        await press(pilot, "ctrl+n")
         assert isinstance(app.screen, E.NewMapScreen)
         app.screen.query_one("#newmap-name", Input).value = "arena"  # taken (case doesn't matter)
-        await pilot.click("#newmap-create")
-        await pilot.pause()
+        await click(pilot, "#newmap-create")
         assert "Another map is named 'arena'" in str(app.screen.query_one("#newmap-error", Static).render())
         app.screen.query_one("#newmap-name", Input).value = "Back Alley"
         app.screen.query_one("#newmap-w", Input).value = "12"
         app.screen.query_one("#newmap-h", Input).value = "8"
         app.screen.query_one("#newmap-create", E.Button).press()  # (a second click right away is a double click)
-        await pilot.pause()
+        await settled(pilot)
         doc = app.map
         assert doc.name == "Back Alley" and doc.new and doc.source.dirty and not target.exists()
         assert str(doc.node.label) == "* Back Alley"
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await press(pilot, "ctrl+s")
         assert not doc.source.dirty and not doc.new
 
     drive(make_app(data), test)
@@ -1169,13 +1128,11 @@ def test_new_map_not_saved_is_not_written(data):
     async def test(app, pilot):
         await open_map(app, pilot)
         app.add_map(E.new_map_data("Yard", 6, 6, False), data / "maps" / "yard.json")
-        await pilot.pause()
+        await settled(pilot)
         assert app.map.data["rows"] == ["......"] * 6 and list(app.map.data["legend"]) == ["."]
-        await pilot.press("ctrl+q")
-        await pilot.pause()
+        await press(pilot, "ctrl+q")
         assert isinstance(app.screen, E.ConfirmScreen) and "yard.json" in app.screen.question
-        await pilot.click("#yes")
-        await pilot.pause()
+        await click(pilot, "#yes")
 
     drive(make_app(data), test)
     assert not (data / "maps" / "yard.json").exists()
@@ -1184,8 +1141,7 @@ def test_new_map_not_saved_is_not_written(data):
 def test_copy_map(data):
     async def test(app, pilot):
         arena = await open_map(app, pilot)
-        await pilot.click("#copy")
-        await pilot.pause()
+        await click(pilot, "#copy")
         doc = app.map
         assert doc is not arena and doc.name == "Arena copy" and doc.source.dirty
         assert doc.source.path == data / "maps" / "arena_copy.json"
@@ -1194,7 +1150,7 @@ def test_copy_map(data):
         assert "* Arena copy" in [str(n.label) for n in app.maps_node.children]
         app.select_map(arena)
         app.action_copy()  # the name and the file are taken now: numbered
-        await pilot.pause()
+        await settled(pilot)
         assert app.map.name == "Arena copy 2" and app.map.source.path.name == "arena_copy_2.json"
         assert app.map.source.layout == "compact"
 
@@ -1205,16 +1161,15 @@ def test_map_saves_refused_on_errors(data):
     async def test(app, pilot):
         seen = notes(app)
         app.add_map(E.new_map_data("Box", 5, 5, True), data / "maps" / "box.json")
-        await pilot.pause()
+        await settled(pilot)
         p = app.painter()
         p.glyph = "#"
         p.cursor = (0, 0)
         p.action_tool("fill")
         p.cursor = (4, 4)
         p.action_tool("fill")
-        await pilot.pause()
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await settled(pilot)
+        await press(pilot, "ctrl+s")
         assert any("the map has no cell to stand on" in m for m in seen) and not (data / "maps" / "box.json").exists()
         await until(pilot, lambda: "the map has no cell to stand on" in str(
             app.main.query_one("#problems", Static).render()))
@@ -1224,11 +1179,10 @@ def test_map_saves_refused_on_errors(data):
         raw["rows"][3] = raw["rows"][3][:-1]
         app.main.query_one("#json", E.TextArea).load_text(json.dumps(raw))
         app.apply_json()
-        await pilot.pause()
+        await settled(pilot)
         seen.clear()
         before = arena_file(data).read_bytes()
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await press(pilot, "ctrl+s")
         assert any("rows must all have the same length" in m for m in seen)
         assert arena_file(data).read_bytes() == before
 
@@ -1246,11 +1200,10 @@ def test_map_save_refused_for_a_numbered_feature(data):
         raw["rows"][2] = "#T" + raw["rows"][2][2:]
         app.main.query_one("#json", E.TextArea).load_text(json.dumps(raw))
         app.apply_json()
-        await pilot.pause()
+        await settled(pilot)
         seen.clear()
         before = arena_file(data).read_bytes()
-        await pilot.press("ctrl+s")
-        await pilot.pause()
+        await press(pilot, "ctrl+s")
         assert any("name 'table 2' has a digit" in m for m in seen), seen
         assert arena_file(data).read_bytes() == before
 
@@ -1267,9 +1220,8 @@ def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
         doc = await open_map(app, pilot)
         await paint(pilot, app.painter(), "#", (4, 9), (4, 4))
         await until(pilot, lambda: "warning: no exit" in str(app.main.query_one("#problems", Static).render()))
-        await pilot.press("ctrl+s")
-        await pilot.pause()
-        assert not doc.source.dirty
+        await press(pilot, "ctrl+s")
+        await until(pilot, lambda: not doc.source.dirty)
 
     drive(make_app(data), test)
     grid = R.load_map(path)
@@ -1285,13 +1237,13 @@ def test_an_unsaved_map_tag_silences_the_action_lint(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "jab")
         app.rows["requires.self_near"].query_one(Input).value = "tree"
-        await pilot.pause()
+        await settled(pilot)
         assert any("no map has a feature tagged tree" in w for w in app.problems(app.owner, a)[1])
         doc = await open_map(app, pilot)
         app.add_legend()
-        await pilot.pause()
+        await settled(pilot)
         legend_row(app, "C").tags_in.value = "tree"
-        await pilot.pause()
+        await settled(pilot)
         assert doc.source.dirty
         assert not any("feature tagged" in w for w in app.problems(*find(app, "jab"))[1])
 

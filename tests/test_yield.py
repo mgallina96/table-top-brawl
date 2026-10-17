@@ -15,6 +15,7 @@ from textual.widgets import OptionList
 
 import resolve as R
 from conftest import ScriptedRNG, action, common, sheet
+from tui import settled, start
 
 HIT = (6, 5)
 MISS = (1, 10)
@@ -149,16 +150,16 @@ class TestLogWording:
         async def t(app, pilot):
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("jab")
-            await pilot.pause()
+            await settled(pilot)
             app.rng = ScriptedRNG(*HIT, 3, 1)  # B breaks
             app.action_act()
-            await pilot.pause()
+            await settled(pilot)
             assert app.actor["name"] == "B"
             ol.highlighted = ol.get_option_index("back_off")
-            await pilot.pause()
+            await settled(pilot)
             app.rng = ScriptedRNG(*MISS, 4)  # 4 + NRV 5 = 9: steadied
             app.action_act()
-            await pilot.pause()
+            await settled(pilot)
             assert "   steadying check (wants to yield): 9 vs 9 -> steadied" in app.logged
             assert not any("shaken off" in line for line in app.logged)
 
@@ -236,7 +237,7 @@ def drive(chars, test, init=(), env=""):
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
-            await pilot.pause()
+            await start(app, pilot)
             await test(app, pilot)
 
     asyncio.run(go())
@@ -246,13 +247,13 @@ def drive(chars, test, init=(), env=""):
 async def flee_now(app, pilot, target):
     t = app.query_one("#targets", OptionList)
     t.highlighted = t.get_option_index(target)
-    await pilot.pause()
+    await settled(pilot)
     ol = app.query_one("#actions", OptionList)
     ol.highlighted = ol.get_option_index("flee")
-    await pilot.pause()
+    await settled(pilot)
     app.rng = ScriptedRNG(*HIT)
     app.action_act()
-    await pilot.pause()
+    await settled(pilot)
 
 
 class TestTUI:
@@ -269,7 +270,7 @@ class TestTUI:
                 "Fight over: B is the last one in the fight. Press f to bring in a fighter and go on."
             )
             app.push_screen(__import__("fight").RosterScreen())
-            await pilot.pause()
+            await settled(pilot)
             roster = app.screen
             assert any(c["name"] == "A" for c, _ in roster.candidates())
             app.pop_screen()
@@ -299,13 +300,13 @@ class TestTUI:
             t.highlighted = t.get_option_index("Wolf")
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("flee")
-            await pilot.pause()
+            await settled(pilot)
             app.rng = ScriptedRNG(10, 1)  # a sure getaway: the wolf is quicker than Luz
             app.action_act()
-            await pilot.pause()
+            await settled(pilot)
             assert app.over and [c["name"] for c in app.chars] == ["Wolf"]
             app.push_screen(F.RosterScreen())
-            await pilot.pause()
+            await settled(pilot)
             assert {c["name"] for c, _ in app.screen.candidates()} == {"Luz", "Irina"}
             ol = app.screen.query_one("#rosterlist", OptionList)
             rows = [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
@@ -320,7 +321,7 @@ class TestTUI:
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
-                await pilot.pause()
+                await start(app, pilot)
                 await t(app, pilot)
 
         asyncio.run(go())
@@ -345,10 +346,10 @@ class TestTUI:
             t = app.query_one("#targets", OptionList)
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("flee")
-            await pilot.pause()
+            await settled(pilot)
             app.rng = ScriptedRNG(*HIT)
             app.action_dry_run()
-            await pilot.pause()
+            await settled(pilot)
             assert not app.over and len(app.chars) == 2 and app.actor["name"] == "A"
 
         drive([a, b], t, init=(1, 1))

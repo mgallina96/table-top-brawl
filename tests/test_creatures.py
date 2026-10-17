@@ -15,6 +15,7 @@ from textual.widgets import DataTable, OptionList
 import fight as F
 import resolve as R
 from conftest import ScriptedRNG, action, common, saved_status
+from tui import press, settled, start
 
 HIT = (6, 5)
 
@@ -187,7 +188,7 @@ def drive(chars, test, init=(), creature_dir=None):
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
-            await pilot.pause()
+            await start(app, pilot)
             await test(app, pilot)
 
     asyncio.run(go())
@@ -223,15 +224,13 @@ class TestTUI:
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
 
         async def t(app, pilot):
-            await pilot.press("f")
-            await pilot.pause()
+            await press(pilot, "f")
             ol = app.screen.query_one("#rosterlist", OptionList)
             ol.highlighted = ol.get_option_index("sguard_dog")
-            await pilot.pause()
+            await settled(pilot)
             assert "Guard dog (beast)" in str(app.screen.query_one("#rosterdetail").render())
             app.rng = ScriptedRNG(4)
-            await pilot.press("enter")
-            await pilot.pause()
+            await press(pilot, "enter")
             assert "Guard dog" in app.order
             ids = [o.id for o in app.screen.query_one("#rosterlist", OptionList).options]
             assert "lGuard dog" in ids  # in the fight now, so it can also leave

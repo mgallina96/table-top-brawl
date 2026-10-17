@@ -18,6 +18,7 @@ from textual.widgets import OptionList
 
 import resolve as R
 from conftest import ScriptedRNG, action, common, saved_status
+from tui import settled, start
 
 HIT = (6, 5)
 MISS = (1, 10)
@@ -395,7 +396,7 @@ def drive(chars, test, init=()):
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
-            await pilot.pause()
+            await start(app, pilot)
             await test(app, pilot)
 
     asyncio.run(go())
@@ -418,15 +419,15 @@ class TestTUI:
             app.query_one("#targets", OptionList).highlighted = 0  # B
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("goad")
-            await pilot.pause()
+            await settled(pilot)
             assert pane.display
             ids = [pane.get_option_at_index(i).id for i in range(pane.option_count)]
             assert ids == ["C", "A"]  # never the defender; the actor last
             pane.highlighted = 0
-            await pilot.pause()
+            await settled(pilot)
             app.rng = ScriptedRNG(*HIT)
             app.action_act()
-            await pilot.pause()
+            await settled(pilot)
             assert R.compulsion(app.by_name("B"))["target"] == "C"
             assert app.actor["name"] == "B" and app.target_name == "C"  # pre-selected
             assert any("B:compelled" in line for line in app.logged)
@@ -466,9 +467,9 @@ class TestTUI:
         async def t(app, pilot):
             app.rng = ScriptedRNG()
             app.query_one("#actions", OptionList).highlighted = app.query_one("#actions", OptionList).get_option_index("wait")
-            await pilot.pause()
+            await settled(pilot)
             app.action_act()
-            await pilot.pause()
+            await settled(pilot)
             assert any("B is compelled by A" in line and "skips the turn" in line for line in app.logged)
             assert app.actor["name"] == "A"
             assert R.st(app.by_name("B"))["conditions"]["compelled"] == 1

@@ -16,6 +16,7 @@ from textual.widgets import OptionList
 
 import resolve as R
 from conftest import ScriptedRNG, common
+from tui import settled, start
 
 BEATS = (7, 5)  # 7 + 5 - 1 = 11 vs 10
 HELD = (6, 5)  # 6 + 5 - 1 = 10 vs 10: ties go to the defender
@@ -141,15 +142,15 @@ class TestTUI:
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
-                await pilot.pause()
+                await start(app, pilot)
                 assert app.actor["name"] == "B"
                 ol = app.query_one("#actions", OptionList)
                 ol.highlighted = ol.get_option_index("scramble_up")
-                await pilot.pause()
+                await settled(pilot)
                 assert "Contest against every clinching opponent" in str(app.query_one("#detail").render())
                 app.rng = ScriptedRNG(*HELD)
                 app.action_act()
-                await pilot.pause()
+                await settled(pilot)
                 assert "   vs A: attack 10 vs defense 10 (margin 0) -> keeps them down" in app.logged
                 assert not any(line.startswith("   attack None") for line in app.logged)
 
