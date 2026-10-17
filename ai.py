@@ -1482,8 +1482,8 @@ REPEAT_STEP = 0.5  # score lost by a move already played n times in this situati
 
 
 class Repeats:
-    """The anti-loop memory of one fight (the fight screen) or one duel: how often each (fighter, action id,
-    situation) was played. `rank()` takes a suggest() ranking and lowers the moves played before in the same
+    """The anti-loop memory of one fight (the fight screen; rating duels use none: it cost them strength): how often
+    each (fighter, action id, situation) was played. `rank()` takes a suggest() ranking and lowers the moves played before in the same
     situation, so a fighter stuck in a loop tries the next best thing."""
 
     def __init__(self):

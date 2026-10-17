@@ -375,3 +375,38 @@ For the author to decide:
 4. **Time targets:** Q1 meets them by far; L20x3r and L10x3r meet them; L20x5r is 9 s over on the roster.
 5. The head-to-head of the design (different sheets) barely separates AIs; for the strength gate of Decision 6,
    mirror duels (`--what mirror`) are the more sensitive test.
+
+## The roster rerun (part 2: Q0 → Q1)
+
+`uv run python rating.py fighters/*.json --creature wolf --creature cyclops -n 30 --report` with the shipped
+behaviour (duels pick with `choose()`, always the best move, no repeat penalty): 12 s wall at the default `-j 8`.
+The levels are exactly the bench's Q1 column (`PickBest` there is today's `pick_choose()`).
+
+| Sheet | tier | stat sum | Q0 (before) | Q1 (now) | shift | rated as |
+|---|---|---|---|---|---|---|
+| aida_grassi | average | 30 | 5.1 [4.5-5.3] | 5.5 [5.3-5.6] | +0.4 | fit |
+| aria_calder | average | 30 | 4.6 [4.4-4.8] | 5.1 [4.5-5.3] | +0.5 | average |
+| britney_rogers | fit | 33 | 5.1 [4.5-5.2] | 4.8 [4.6-5.0] | -0.3 | average |
+| daisy_murray | average | 30 | 5.2 [4.5-5.4] | 5.5 [5.3-5.7] | +0.3 | fit |
+| hatsumi_masane | fit | 33 | 5.2 [5.1-5.4] | 5.5 [5.4-5.6] | +0.3 | fit |
+| irina_prikhodko | frail | 24 | 3.3 [3.2-3.5] | 3.6 [3.5-3.8] | +0.3 | frail |
+| julia_hartman | average | 30 | 5.1 [4.5-5.3] | 5.4 [5.3-5.5] | +0.3 | fit |
+| lola_corredor | average | 30 | 5.0 [4.5-5.2] | 4.8 [4.6-5.5] | -0.2 | average |
+| luz_avalos | fit | 33 | 5.8 [5.6-5.9] | 5.9 [5.7-6.2] | +0.1 | trained |
+| marie_claire_girardot | frail | 24 | 3.6 [3.4-3.8] | 3.8 [3.6-4.0] | +0.2 | frail |
+| pete_rammer | fit | 33 | 8.2 [7.6-8.6] | 8.3 [7.6-9.5] | +0.1 | above elite |
+| zoie_ross | fit | 33 | 5.5 [5.3-5.6] | 5.5 [5.4-5.6] | +0.0 | fit |
+| zoya_mitchell | elite | 40 | 9.4 [9.3-9.5] | 9.6 [9.5-9.7] | +0.2 | above elite |
+| wolf | creature | 29 | 5.8 [5.6-6.5] | 6.2 [6.0-6.4] | +0.4 | trained |
+| cyclops | creature | 37 | 11.6 [11.1-12.5] | 11.6 [11.2-12.0] | +0.0 | above elite |
+
+Nothing moves by more than 0.5. The small rises are the ladder's baselines, which also play the best move now and
+fall a little behind sheets with a strong move to repeat. The frail sheets stay the lowest. pete_rammer (fit) still
+rates above elite (the sledgehammer, 78% of his moves) and britney_rogers (fit) rates as average: `--report` shows
+both next to their tier, as the calibration requirement asks, and neither is a test failure any more.
+
+**The strength gate's first use** (task 5.2): racing in `DUEL`, measured in part 1 as L100x5r against L100x5 in
+480 mirror duels: 49.4% [44.9%, 53.8%] (and 49.8% [45.8%, 53.8%] head to head). The interval reaches 50%, so racing
+passes, and it is shipped in `DUEL` and `FIGHT` (`race_small=True`). `bench_grid.py` timings: two- to six-fighter
+scenes are 15-35% faster (e.g. melee 20x20 with 6: 317 → 272 ms deep), larger scenes unchanged; the one target
+missed (camps10 50x50 with 48, about 390 ms against 250) is missed on main by the same amount.
