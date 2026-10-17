@@ -8,6 +8,7 @@ import json
 import math
 import zlib
 from pathlib import Path
+from typing import NamedTuple
 
 from rich.style import Style
 from rich.text import Text
@@ -200,7 +201,7 @@ def bodies(grid: dict, chars) -> dict:
 
 def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(), shade=(), cursor=None,
              dest=None, away=None, ghost=None, objects=(), window=None, zone=(), rows=None,
-             anchor=None, tileset=None, overlay=None) -> Text:
+             anchor=None, tileset=None, overlay=None, marks=None) -> Text:
     """The map, 2 characters per cell, each composed by draw_cell(): the cell's tile (tile_of(); `tileset`, None =
     ascii: floor `· `, features their glyph doubled), its texture, `overlay` (a function cell -> style or None: a
     background tint, `dim`), the selection backgrounds (`shade` cells, the `cursor`, `dest`, `away`, `zone` cells
@@ -211,7 +212,11 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
     under fighters and markers, over `objects` (the ground pool, drawn by the tileset's object rules). `window` (a
     Viewport): only its cells are drawn (None: the whole map). `rows` (the glyph rows of a map being edited) are
     drawn instead of the file's (map_layout()). The fight's map (no `rows`) shows unrevealed hidden cells as floor
-    (shown_rows(), R.shown_entry()); the editor's (`rows`) draws them dimmed (HIDDEN_STYLE)."""
+    (shown_rows(), R.shown_entry()); the editor's (`rows`) draws them dimmed (HIDDEN_STYLE).
+    The fight's map also draws: the map's lights (light_map(), over the tile, under the overlay); a living
+    fighter's label faded toward grey as their HP falls (fade()) and, on a cell no selection is on, a marker
+    background for one bleeding or held (marker()); `marks` ({cell: (text, style)}: a path, a line, a push's arrow,
+    preview_marks()) on cells with no content."""
     ts = load_tileset(tileset)
     palette = palette_of(ts)
     colors = {} if colors is None else colors
@@ -225,6 +230,8 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
         if o.get("at"):
             lying.setdefault(tuple(o["at"]), o)
     dead_at = bodies(grid, chars)
+    lights = {} if author else light_map(grid, ts)
+    marks = marks or {}
     tiles: dict = {}
 
     def tile_at(cell):
@@ -244,14 +251,17 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
                    else ZONE_BG if cell in zone else SHADE_BG if cell in shade else "")
             c = at.get(cell)
             content = None
+            mark_bg = None
             if c is not None:
                 col = side_color(c, sides, colors, palette)
-                style = f"dim {col}" if not standing(c) else f"bold {col}"
+                style = f"dim {col}" if not standing(c) else f"bold {fade(c, col)}"
                 if c is actor:
                     style += " reverse"
                 if c["name"] in auto:
                     style += " underline"
                 content = (label_of(c["name"], names), style)
+                if not sel:
+                    mark_bg = marker(c)
             elif cell == cursor and ghost:
                 content = (ghost, "bold italic")
             elif cell == dest:
@@ -263,31 +273,239 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
             elif cell in lying:
                 r = object_rule(ts, lying[cell])
                 content = (r["glyph"], _colour(r.get("fg")) or "")
+            elif cell in marks:
+                content = marks[cell]
             text, style = draw_cell(grid, cell, rows[y][x], tile_at, sel, content, overlay,
-                                    hidden=author and grid["cells"][cell].get("hidden"))
+                                    hidden=author and grid["cells"][cell].get("hidden"), light=lights.get(cell),
+                                    mark_bg=mark_bg)
             out.append(text, style=style)
     return out
 
 
+class Look(NamedTuple):
+    """What an overlay does to a cell (the overlay hook may also return a plain style): `tint` mixed into the
+    composed background by `share` (_mix(); a tile with no background mixes with BASE_BG), then the foreground, the
+    background and the content darkened by `dim` (DIM_SHARE: a cell the actor can't see)."""
+
+    tint: str | None = None
+    share: float = 0.0
+    dim: float = 0.0
+
+
 def draw_cell(grid: dict, cell, glyph: str, tile_at, sel: str = "", content=None, overlay=None,
-              hidden: bool = False) -> tuple[str, str]:
+              hidden: bool = False, light=None, mark_bg: str | None = None) -> tuple[str, str]:
     """(text, style) of one cell, composed in order: the tile (tile_at(cell)) and its texture (tile_look()), the
-    overlay (overlay(cell): a style whose background tints the cell and whose `dim` dims it), the selection
-    background `sel` ("on #..."), then `content` ((text, style): an object, a body, a fighter or a marker), whose
-    glyph and foreground win while the background stays the composed one. `hidden`: the editor's look of a hidden
-    cell (HIDDEN_STYLE)."""
+    `light` on it ((colour, share): light_map(); only a tile with a background), the overlay (overlay(cell): a Look,
+    or a style whose background replaces the cell's and whose `dim` dims it), a fighter's condition marker
+    (`mark_bg`), the selection background `sel` ("on #..."), then `content` ((text, style): an object, a body, a
+    fighter, a marker, a path mark), whose glyph and foreground win while the background stays the composed one
+    (a dimming Look dims the content too). `hidden`: the editor's look of a hidden cell (HIDDEN_STYLE)."""
     text, fg, bg = tile_look(grid, cell, tile_at(cell), glyph, tile_at)
+    if light is not None and bg is not None:
+        bg = _mix(bg, light[0], light[1])
     style = HIDDEN_STYLE if hidden else fg or ""
+    dim = 0.0
     if overlay is not None and (o := overlay(cell)):
-        o = Style.parse(o) if isinstance(o, str) else o
-        if o.bgcolor is not None:
-            bg = o.bgcolor.name
-        if o.dim:
-            style = f"dim {style}".strip()
+        if isinstance(o, Look):
+            if o.tint:
+                bg = _mix(bg or BASE_BG, o.tint, o.share)
+            if o.dim:
+                dim = o.dim
+                bg = _mix(bg, DARK, dim) if bg else bg
+                style = _mix(fg, DARK, dim) if fg and not hidden else f"dim {style}".strip()
+        else:
+            o = Style.parse(o) if isinstance(o, str) else o
+            if o.bgcolor is not None:
+                bg = o.bgcolor.name
+            if o.dim:
+                style = f"dim {style}".strip()
+    if mark_bg:
+        bg = mark_bg
     if content is not None:
         text, style = content
+        if dim:
+            style = f"dim {style}".strip()
     back = sel or (f"on {bg}" if bg else "")
     return text, f"{style} {back}".strip()
+
+
+# ---------------------------------------------------------------------------- overlays
+
+BASE_BG = "#141414"  # what a tint or a light mixes with on a tile with no background (the ascii tileset)
+DARK = "#000000"
+THREAT_BG = "#e03a3a"  # the threat tint: mixed into the cell's background by THREAT_SHARES[0], or [1] for 2+ enemies
+THREAT_SHARES = (0.25, 0.45)
+DIM_SHARE = 0.6  # a cell the actor can't see: its colours this much darker
+LIGHT_COLOR = "#ffcc66"  # a light's colour when its entry or tile names none
+LIGHT_SHARE = 0.35  # the most a light brightens a background (on its own cell), fading to nothing past its reach
+FADE_GREY = "#9e9e9e"  # a hurt fighter's label fades toward it
+FADE_MAX = 0.7  # ... never more than this (the side stays recognisable)
+BLEED_BG = "#4a1414"  # the marker of a bleeding fighter
+HELD_BG = "#3a1f4a"  # ... of a pinned one or one in a hold (wins over bleeding)
+PATH_MARK = ("∙ ", "bold #d0dce8")  # a cell of the move's path
+LINE_MARK = ("∙ ", "bold #e0b050")  # a cell of a throw's or a shot's line
+ARROW_STYLE = "bold #ffd54f"  # a push's arrow
+OVERLAYS = ((), ("threat",), ("sight",), ("threat", "sight"))  # what O cycles through
+_LIGHTS: dict = {}  # (id(grid), tileset name, trap_key()) -> (grid, {cell: (colour, share)})
+
+
+def hp_share(c: dict) -> float:
+    s = R.st(c)
+    return max(0.0, min(1.0, s["hp"] / s["max_hp"])) if s.get("max_hp") else 1.0
+
+
+def fade(c: dict, col: str) -> str:
+    """A living fighter's label colour: their side's `col`, mixed toward FADE_GREY as their HP share falls (at most
+    FADE_MAX of it); unchanged at full HP."""
+    share = hp_share(c)
+    if share >= 1 or not col.startswith("#"):
+        return col
+    return _mix(col, FADE_GREY, min(FADE_MAX, 1 - share))
+
+
+def marker(c: dict) -> str | None:
+    """The background marker of a fighter's cell: HELD_BG pinned or in a submission hold, else BLEED_BG bleeding,
+    else None."""
+    if R.has(c, "pinned") or R.st(c).get("submission_hold"):
+        return HELD_BG
+    if R.bleeds(c):
+        return BLEED_BG
+    return None
+
+
+def light_map(grid: dict, tileset=None) -> dict:
+    """{cell: (colour, share)}: what the map's lights do to each cell. A cell gives light when its entry as the
+    fight sees it (R.shown_entry(): an unrevealed hidden cell never does) or else its tile has `light: N`; it
+    brightens the cells it sees (R.sees()) within N by (1 - d / (N + 1)) x LIGHT_SHARE in its `light_color`
+    (LIGHT_COLOR), the brightest light winning a cell. Drawn only. Cached per map, tileset and trap state."""
+    ts = load_tileset(tileset)
+    key = (id(grid), ts.get("name"), R.trap_key(grid))
+    hit = _LIGHTS.get(key)
+    if hit is not None and hit[0] is grid:
+        return hit[1]
+    cells = grid["cells"]
+    out: dict = {}
+    for cell in cells:
+        e = R.shown_entry(grid, cell) or {}
+        n, col = e.get("light"), e.get("light_color")
+        if not n:
+            tile = tile_of(grid, cell, ts)[1]
+            n, col = tile.get("light"), tile.get("light_color")
+        if not n:
+            continue
+        col = col or LIGHT_COLOR
+        x0, y0 = cell
+        for y in range(y0 - n, y0 + n + 1):
+            for x in range(x0 - n, x0 + n + 1):
+                if (x, y) not in cells:
+                    continue
+                d = max(abs(x - x0), abs(y - y0))
+                share = (1 - d / (n + 1)) * LIGHT_SHARE
+                if share > out.get((x, y), (None, 0.0))[1] and R.sees(cell, (x, y), grid):
+                    out[(x, y)] = (col, share)
+    if len(_LIGHTS) > 32:
+        _LIGHTS.clear()
+    _LIGHTS[key] = (grid, out)
+    return out
+
+
+def seen_cells(cell, grid: dict, cache: dict | None = None):
+    """A function cell -> the actor on `cell` sees it (R.sees(); the cell and its neighbours always), memoised in
+    `cache` (keep one per actor cell: the fight screen does)."""
+    cache = {} if cache is None else cache
+    here = tuple(cell)
+
+    def seen(c) -> bool:
+        got = cache.get(c)
+        if got is None:
+            got = cache[c] = R.sees(here, c, grid)
+        return got
+    return seen
+
+
+def overlay_for(kinds, threat: dict | None = None, seen=None):
+    """The overlay hook for the active overlays (`kinds`, a subset of ("threat", "sight")): the threat tint from
+    `threat` ({cell: enemies}) and the sight dimming from `seen` (cell -> bool; seen_cells()). None when none is
+    on."""
+    sight = "sight" in kinds and seen is not None
+    tint = "threat" in kinds and threat is not None
+    if not sight and not tint:
+        return None
+
+    def look(cell):
+        dim = 0.0 if not sight or seen(cell) else DIM_SHARE
+        n = threat.get(cell, 0) if tint else 0
+        if not n and not dim:
+            return None
+        if not n:
+            return Look(None, 0.0, dim)
+        return Look(THREAT_BG, THREAT_SHARES[1] if n >= 2 else THREAT_SHARES[0], dim)
+    return look
+
+
+def sight_line(a, b, grid: dict) -> list:
+    """The cells a throw's or a shot's line is drawn on, between `a` and `b`: a clear line of the two R.sees()
+    tries (a to b first), else the one from a, stopping before its first opaque cell."""
+    a, b = tuple(a), tuple(b)
+    op = grid["opaque"]
+    there = R.line_cells(a, b)
+    if R.sees(a, b, grid):
+        back = R.line_cells(b, a)[::-1]
+        return there if not any(c in op for c in there) or any(c in op for c in back) else back
+    out = []
+    for c in there:
+        if c in op or c not in grid["cells"]:
+            break
+        out.append(c)
+    return out
+
+
+def push_cells(actor_cell, target: dict, chars, grid: dict, n: int) -> list:
+    """Where a push of `n` cells from `actor_cell` moves `target` (R.push()'s rule: straight away from the actor,
+    stopping before a blocking cell or anyone), without moving them; [] for a fixed target or none to cover."""
+    t = R.position(target)
+    if actor_cell is None or t is None or R.fixed(target):
+        return []
+    dx, dy = R.snap(t[0] - actor_cell[0], t[1] - actor_cell[1])
+    out, cur = [], t
+    for _ in range(n):
+        nxt = (cur[0] + dx, cur[1] + dy)
+        if R.blocking(grid, nxt) or R.occupant(nxt, chars, target) or (
+                dx and dy and R.blocking(grid, (cur[0] + dx, cur[1])) and R.blocking(grid, (cur[0], cur[1] + dy))):
+            break
+        out.append(nxt)
+        cur = nxt
+    return out
+
+
+def preview_marks(path=(), line=(), arrow=None) -> dict:
+    """{cell: (text, style)} for map_text(marks=): the move's `path` (PATH_MARK), a throw's `line` (LINE_MARK) and
+    a push's `arrow` ((cells, (dx, dy)): ARROWS' arrow on each), later ones winning a shared cell."""
+    out = {tuple(c): PATH_MARK for c in path}
+    out.update({tuple(c): LINE_MARK for c in line})
+    if arrow:
+        cells, d = arrow
+        glyph = ARROWS.get(tuple(d))
+        if glyph:
+            out.update({tuple(c): (glyph + " ", ARROW_STYLE) for c in cells})
+    return out
+
+
+def ruled(text: Text, window: Viewport) -> Text:
+    """`text` (the map's lines, a window's worth) with coordinate rulers: a top line with x mod 10 over each cell
+    (every fifth bold, the others dim) and y right-aligned in 2 columns before each line (y mod 100)."""
+    xs, ys = window.spans()
+    top = Text("  ", end="")
+    for x in xs:
+        top.append(f"{x % 10} ", style="bold" if x % 5 == 0 else "dim")
+    lines = list(text.split("\n", allow_blank=True)) if text.plain else []
+    out = [top]
+    for y, line in zip(ys, lines):
+        row = Text(end="")
+        row.append(f"{y % 100:>2}", style="bold" if y % 5 == 0 else "dim")
+        row.append_text(line)
+        out.append(row)
+    return Text("\n", end="").join(out)
 
 
 def terrain_mark(kind: dict) -> str:
@@ -298,7 +516,7 @@ def terrain_mark(kind: dict) -> str:
 
 
 def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), rows=None, names=None,
-                max_lines: int | None = None, tileset=None) -> Text:
+                max_lines: int | None = None, tileset=None, overlays=()) -> Text:
     """Under the map: the features it has (their tile's sample, tile_sample(), and name; a slow or crossable one
     with its cost: terrain_mark()), the objects on the ground (one item per object rule in use), the sides (a
     sample label in the side's color, or a square with the ascii tileset's `side_sample`) and, last, `dead` when a
@@ -306,7 +524,8 @@ def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), 
     being edited) replace the file's (map_layout()). `max_lines`: at most that many lines, the last one ending with
     `…` when items were left out (the items keep their order, so the last ones are the ones cut). The fight's
     legend (no `rows`) has no item for a glyph whose cells are all unrevealed hidden ones (shown_rows()), and names
-    a spent trap by its spent name (R.shown_entry())."""
+    a spent trap by its spent name (R.shown_entry()). `overlays` (the active ones, OVERLAYS) come first: a `threat`
+    sample (the tint at its stronger share) and an `unseen` one (a dimmed floor)."""
     ts = load_tileset(tileset)
     palette = palette_of(ts)
     fight = rows is None
@@ -317,6 +536,16 @@ def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), 
     legend = names
     seen = {g for row in rows for g in row}
     items = []
+    floor = ts["tiles"][ts["floor"]]
+    floor_bg = _colour(floor.get("bg"))
+    if "threat" in overlays:
+        items.append(Text.assemble(("  ", f"on {_mix(floor_bg or BASE_BG, THREAT_BG, THREAT_SHARES[1])}"), " threat"))
+    if "sight" in overlays:
+        glyph = floor.get("glyph") or (floor.get("variants") or ["· "])[0]
+        fg = _colour(floor.get("fg"))
+        style = " ".join(x for x in (_mix(fg, DARK, DIM_SHARE) if fg else "dim",
+                                     f"on {_mix(floor_bg, DARK, DIM_SHARE)}" if floor_bg else None) if x)
+        items.append(Text.assemble((glyph, style), " unseen"))
     for g, name in legend.items():
         if g != "." and g in seen:
             cell = next((x, y) for y, row in enumerate(rows) for x, h in enumerate(row) if h == g)
@@ -744,6 +973,7 @@ class MapView(Static, can_focus=True):
         self.budget: tuple | None = None  # (columns, rows) of text the overview may take
         self.frame: tuple | None = None  # (cols, rows) cells of a fixed pane (the fight screen); None: as big as needed
         self.pad: tuple = (0, 0)  # characters and lines before the map's first cell (a small map centred in the frame)
+        self.ruler: tuple = (0, 0)  # characters and lines the rulers take before the first cell (ruled(); 0: none)
         self.shade: set = set()
         self.cursor: tuple | None = None
         self.home: tuple | None = None  # where the cursor goes when the map gets the focus
@@ -873,15 +1103,15 @@ class MapView(Static, can_focus=True):
         self.clear()
 
     def cell_at(self, ev) -> tuple | None:
-        """The map cell under a mouse event (from the content region, borders and padding left out), through the
-        window's offset; in the overview, the cell in the middle of the character's block."""
+        """The map cell under a mouse event (from the content region, borders, padding and rulers left out), through
+        the window's offset; in the overview, the cell in the middle of the character's block."""
         off = ev.get_content_offset(self)
         if off is None or self.grid is None:
             return None
         if self.overview:
             cell = overview_cell(self.ov_scale, off.x, off.y)
         elif self.window is not None:
-            x, y = off.x - self.pad[0], off.y - self.pad[1]
+            x, y = off.x - self.pad[0] - self.ruler[0], off.y - self.pad[1] - self.ruler[1]
             if x < 0 or y < 0 or x // 2 >= self.window.cols or y >= self.window.rows:
                 return None  # the padding round a centred map, or under it
             cell = self.window.to_cell(x // 2, y)

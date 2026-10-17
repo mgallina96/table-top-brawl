@@ -14,6 +14,7 @@ import re
 
 import pytest
 
+import ai as AI
 import resolve as R
 from conftest import ScriptedRNG, action, common
 
@@ -567,6 +568,16 @@ class TestTraps:
             assert MV.legend_text(g, chars, None, {}, 60, tileset=ts) == MV.legend_text(plain, chars, None, {}, 60,
                                                                                        tileset=ts)
             assert MV.tile_of(g, PLATE_CELL, ts) == MV.tile_of(plain, PLATE_CELL, ts)
+            # with the overlays on (threat, sight, the fireplace's light) and a path across the plate
+            drawn = []
+            for grid in (g, plain):
+                look = MV.overlay_for(("threat", "sight"), AI.threat_cells(chars[0], chars, grid),
+                                      MV.seen_cells(R.position(chars[0]), grid))
+                path = R.path_to(R.reachable(chars[0], chars, grid, paths=True)[1], (19, 2))
+                drawn.append(MV.map_text(grid, chars, actor=chars[0], overlay=look, tileset=ts,
+                                         marks=MV.preview_marks(path=path)))
+                drawn.append(MV.legend_text(grid, chars, None, {}, 60, tileset=ts, overlays=("threat", "sight")))
+            assert drawn[:2] == drawn[2:]
         # places and the positions line
         for cell in g["cells"]:
             assert R.place_of(cell, g) == R.place_of(cell, plain), cell

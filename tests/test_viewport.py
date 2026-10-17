@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+import ai as AI
 import fight as F
 import mapview as M
 import resolve as R
@@ -631,3 +632,244 @@ class TestZones:
             app.place_fighter(c)
         inside = [c for c in chars if F.in_zone(R.position(c), (1, 1, 2, 2))]
         assert len(inside) == 4 and len({R.position(c) for c in chars}) == 6
+
+
+# --------------------------------------------------------------------------- overlays (map-overlays)
+
+
+def bg_of(style: str) -> str | None:
+    """The background colour in a drawn cell's style ("... on #rrggbb")."""
+    return style.rsplit(" on ", 1)[1] if " on " in style else None
+
+
+class TestOverlays:
+    def test_off_by_default_the_frozen_drawing_holds(self):
+        """No overlay, no marks: the ascii drawing is the frozen one (also with an empty marks dict)."""
+        frozen = json.loads(FROZEN.read_text(encoding="utf-8"))
+        assert draw_arena() == frozen
+        grid = R.default_grid()
+        assert M.map_text(grid, scene(), marks={}) == M.map_text(grid, scene())
+        assert M.overlay_for((), {(1, 1): 1}, lambda c: False) is None
+
+    def test_path_marks_go_under_everything(self):
+        grid = R.default_grid()
+        a, b = at(sheet("A"), 2, 2), at(sheet("B"), 4, 2)
+        objs = [{"name": "bottle", "tags": [], "at": [5, 2]}]
+        marks = M.preview_marks(path=[(3, 2), (4, 2), (5, 2), (6, 2), (7, 2)])
+        text = M.map_text(grid, [a, b], dest=(7, 2), objects=objs, marks=marks)
+        assert cell_of(text, grid, 3, 2) == ("∙ ", M.PATH_MARK[1])  # the path on an empty cell
+        assert cell_of(text, grid, 4, 2)[0] == "B "  # a fighter wins
+        assert cell_of(text, grid, 5, 2)[0] == M.OBJECT_GLYPH  # an object wins
+        assert cell_of(text, grid, 7, 2)[0] == "[]"  # the destination is drawn as before
+        sel = M.map_text(grid, [a], marks=marks, cursor=(6, 2))
+        assert cell_of(sel, grid, 6, 2) == ("∙ ", f"{M.PATH_MARK[1]} {M.CURSOR_BG}")  # the selection's background
+
+    def test_the_path_is_the_engines_cheapest_round_the_crowd(self):
+        bar = R.load_map(str(BAR))
+        a = at(sheet("A", speed=12), 2, 9)
+        spent, prev = R.reachable(a, [a], bar, paths=True)
+        dest = (12, 7)  # past the crowd (%) and the chairs
+        path = R.path_to(prev, dest)
+        assert path == R.move_path(a, dest, [a], bar) and path[-1] == dest
+        assert sum(bar["cells"][c]["cost"] for c in path) == spent[dest]
+        assert not any(bar["cells"][c]["opaque"] for c in path)  # not through the crowd: it costs more
+
+    def test_a_throws_line_stops_at_a_wall(self):
+        bar = R.load_map(str(BAR))
+        line = M.sight_line((14, 2), (19, 2), bar)  # the wall at 16,2 between them
+        assert line == [(15, 2)]
+        assert M.sight_line((14, 2), (14, 6), bar) == [(14, 3), (14, 4), (14, 5)]  # a clear line: every cell
+        text = M.map_text(bar, [], marks=M.preview_marks(line=line))
+        assert cell_of(text, bar, 15, 2) == ("∙ ", M.LINE_MARK[1]) and cell_of(text, bar, 17, 2)[0] == "· "
+
+    def test_a_clear_sight_line_takes_the_clear_way(self):
+        """R.sees() is clear when either Bresenham line is: the drawn line is one that crosses nothing opaque."""
+        bar = R.load_map(str(BAR))
+        for a, b in [((2, 2), (20, 12)), ((1, 14), (22, 1)), ((5, 9), (13, 5))]:
+            line = M.sight_line(a, b, bar)
+            if R.sees(a, b, bar):
+                assert line and not any(c in bar["opaque"] for c in line)
+            else:
+                assert all(c not in bar["opaque"] for c in line)
+
+    def test_the_shoves_arrow(self):
+        grid = R.default_grid()
+        a, b = at(sheet("A"), 3, 4), at(sheet("B"), 4, 4)
+        cells = M.push_cells((3, 4), b, [a, b], grid, 1)
+        assert cells == [(5, 4)]
+        text = M.map_text(grid, [a, b], marks=M.preview_marks(arrow=(cells, R.snap(1, 0))))
+        assert cell_of(text, grid, 5, 4) == ("→ ", M.ARROW_STYLE)
+        assert M.push_cells((7, 7), at(sheet("C"), 8, 8), [], grid, 2) == []  # cornered: nowhere to go
+        assert M.preview_marks(arrow=([(1, 1)], (-1, -1)))[(1, 1)][0] == "↖ "
+
+    def test_threat_cells_and_their_strength(self):
+        grid = R.default_grid()
+        me, foe = at(sheet("Me", side="a"), 1, 4), at(sheet("Foe", side="b", speed=4), 7, 4)
+        counts = AI.threat_cells(me, [me, foe], grid)
+        assert counts.get((3, 4)) == 1  # 4 cells off: within the enemy's move
+        assert counts.get((2, 4)) == 1  # the ring round it
+        assert (1, 4) not in counts and (1, 1) not in counts  # 6 cells off: the actor's side is safe
+        assert (7, 4) not in counts  # their own cell isn't theirs
+        two = at(sheet("Two", side="b", speed=4), 7, 5)
+        counts = AI.threat_cells(me, [me, foe, two], grid)
+        assert counts[(3, 4)] == 2
+        look = M.overlay_for(("threat",), counts)
+        drawn = M.map_text(grid, [me, foe, two], overlay=look, tileset="dark")
+        floor = M.load_tileset("dark")["tiles"]["floor"]
+        floor_bg = floor["bg"] if (3 + 4) % 2 == 0 else floor["checker"]
+        assert bg_of(cell_of(drawn, grid, 3, 4)[1]) == M._mix(floor_bg, M.THREAT_BG, M.THREAT_SHARES[1])
+        one = M.map_text(grid, [me, foe], overlay=M.overlay_for(("threat",), AI.threat_cells(me, [me, foe], grid)),
+                         tileset="dark")
+        assert bg_of(cell_of(one, grid, 3, 4)[1]) == M._mix(floor_bg, M.THREAT_BG, M.THREAT_SHARES[0])
+        assert bg_of(cell_of(one, grid, 1, 1)[1]) == floor["bg"]  # 1 + 1 even: the tile's own background
+
+    def test_threat_follows_the_ais_reach(self):
+        """Allies and those who can't act threaten nothing; one who can't move only their ring; a shooter what
+        they see within THROW_RANGE; the reach is ai.enemy_reach(), what exposure() weighs."""
+        grid = R.default_grid()
+        me = at(sheet("Me", side="a"), 1, 1)
+        pal = at(sheet("Pal", side="a"), 5, 5)
+        assert AI.threat_cells(me, [me, pal], grid) == {}
+        down = at(sheet("Down", side="b"), 5, 5)
+        down["current_status"]["hp"] = 0
+        assert AI.threat_cells(me, [me, down], grid) == {}
+        prone = at(sheet("Prone", side="b"), 5, 5)
+        prone["current_status"]["conditions"]["prone"] = None
+        assert AI.enemy_reach(prone) == 0 and AI.enemy_reach(pal) == R.speed(pal) + 1
+        assert set(AI.threat_cells(me, [me, prone], grid)) == {(x, y) for x in (4, 5, 6) for y in (4, 5, 6)} - {(5, 5)}
+        shooter = at(sheet("Gun", side="b"), 8, 8)
+        shooter["current_status"]["holding"] = {"name": "sling", "tags": ["ranged"]}
+        shooter["current_status"]["conditions"]["prone"] = None
+        counts = AI.threat_cells(me, [me, shooter], grid)
+        assert (2, 2) in counts and (1, 1) not in counts  # 6 cells off it sees; 7 is out of range
+
+    def test_sight_dims_but_keeps_fighters(self):
+        grid = R.load_map(WAREHOUSE)
+        me, far = at(sheet("Me"), 5, 5), at(sheet("Far"), 25, 25)
+        seen = M.seen_cells((5, 5), grid)
+        assert seen((8, 8)) and seen((4, 4)) and not seen((25, 24))  # the store room, not the hall past its wall
+        win = M.Viewport(0, 0, 50, 50, w=50, h=50)
+        drawn = M.map_text(grid, [me, far], overlay=M.overlay_for(("sight",), seen=seen), tileset="dark", window=win)
+        plain = M.map_text(grid, [me, far], tileset="dark", window=win)
+        hall, room = cell_of(drawn, grid, 25, 24), cell_of(drawn, grid, 8, 8)
+        assert room == cell_of(plain, grid, 8, 8)  # seen: as drawn without the overlay
+        assert hall[0] == cell_of(plain, grid, 25, 24)[0] and hall[1] != cell_of(plain, grid, 25, 24)[1]
+        old_bg = bg_of(cell_of(plain, grid, 25, 24)[1])
+        assert bg_of(hall[1]) == M._mix(old_bg, M.DARK, M.DIM_SHARE)
+        fighter = cell_of(drawn, grid, 25, 25)
+        assert fighter[0] == "Fa" and fighter[1].startswith("dim ")  # drawn, dimmed
+
+    def test_light_falls_off(self):
+        bar = R.load_map(str(BAR))
+        lights = M.light_map(bar, "dark")
+        assert bar["cells"][(0, 10)]["light"] == 4
+        shares = [lights[(x, 10)][1] for x in range(1, 5)]
+        assert shares == sorted(shares, reverse=True) and shares[0] > shares[-1] > 0
+        assert (5, 10) not in lights and (6, 10) not in lights  # beyond 4
+        assert lights[(1, 10)] == ("#ffb347", pytest.approx((1 - 1 / 5) * M.LIGHT_SHARE))
+        drawn = M.map_text(bar, [], tileset="dark")
+        floor = M.load_tileset("dark")["tiles"]["floor"]
+        bg = bg_of(cell_of(drawn, bar, 2, 10)[1])
+        assert bg != floor["bg"] and bg != floor["checker"]
+        assert bg_of(cell_of(drawn, bar, 10, 10)[1]) in (floor["bg"], floor["checker"])  # out of its reach
+        assert M.light_map(bar, "dark") is lights  # cached
+
+    def test_hp_fades_the_label(self):
+        grid = R.default_grid()
+        colors: dict = {}
+        hurt = at(sheet("Hurt", side="red"), 2, 2)
+        M.map_text(grid, [hurt], colors=colors, tileset="dark")
+        col = colors["red"]
+        assert M.fade(hurt, col) == col  # full HP: the side's colour
+        hurt["current_status"]["hp"] = 5  # a quarter
+        style = cell_of(M.map_text(grid, [hurt], colors=colors, tileset="dark"), grid, 2, 2)[1]
+        faded = M._mix(col, M.FADE_GREY, 0.7)  # 75% would be too much: capped at FADE_MAX
+        assert f"bold {faded}" in style and faded not in (col, M.FADE_GREY)
+        hurt["current_status"]["hp"] = 10
+        assert M.fade(hurt, col) == M._mix(col, M.FADE_GREY, 0.5)
+        hurt["current_status"]["hp"] = 0  # down: dimmed as before
+        assert cell_of(M.map_text(grid, [hurt], colors=colors, tileset="dark"), grid, 2, 2)[1].startswith(f"dim {col}")
+
+    def test_condition_markers(self):
+        grid = R.default_grid()
+        a, b = at(sheet("A"), 2, 2), at(sheet("B"), 3, 2)
+        b["current_status"]["conditions"]["bleeding"] = [3]
+        text = M.map_text(grid, [a, b], tileset="dark")
+        assert bg_of(cell_of(text, grid, 3, 2)[1]) == M.BLEED_BG and bg_of(cell_of(text, grid, 2, 2)[1]) != M.BLEED_BG
+        b["current_status"]["conditions"]["pinned"] = None  # pinned wins over bleeding
+        assert bg_of(cell_of(M.map_text(grid, [a, b], tileset="dark"), grid, 3, 2)[1]) == M.HELD_BG
+        b["current_status"]["conditions"] = {}
+        b["current_status"]["submission_hold"] = {"by": "A"}
+        assert M.marker(b) == M.HELD_BG
+        sel = M.map_text(grid, [a, b], tileset="dark", cursor=(3, 2))
+        assert cell_of(sel, grid, 3, 2)[1].endswith(M.CURSOR_BG)  # the selection wins
+
+    def test_selection_wins_over_the_overlays(self):
+        grid = R.default_grid()
+        look = M.overlay_for(("threat", "sight"), {(2, 2): 2, (3, 3): 1}, lambda c: c != (3, 3))
+        text = M.map_text(grid, [], overlay=look, cursor=(2, 2), dest=(3, 3), shade={(4, 4)}, tileset="dark")
+        assert cell_of(text, grid, 2, 2)[1].endswith(M.CURSOR_BG)
+        assert cell_of(text, grid, 3, 3)[1].endswith(M.DEST_BG)
+        assert M.overlay_for(("threat",), {(2, 2): 2})((2, 2)) == M.Look(M.THREAT_BG, M.THREAT_SHARES[1], 0.0)
+        assert look((3, 3)) == M.Look(M.THREAT_BG, M.THREAT_SHARES[0], M.DIM_SHARE)
+        assert look((5, 5)) is None
+
+    def test_rulers(self):
+        grid = R.load_map(WAREHOUSE)
+        win = M.Viewport(10, 20, 6, 3, w=50, h=50)
+        text = M.ruled(M.map_text(grid, [], window=win), win)
+        lines = text.plain.split("\n")
+        assert lines[0] == "  0 1 2 3 4 5 " and [ln[:2] for ln in lines[1:]] == ["20", "21", "22"]
+        assert len(lines) == 4 and {len(ln) for ln in lines} == {14}
+        bold = [text.plain[sp.start:sp.end] for sp in text.spans if str(sp.style) == "bold"]
+        assert "0 " in bold and "5 " in bold and "20" in bold  # every fifth emphasised
+
+    def test_legend_items_for_the_overlays(self):
+        grid = R.default_grid()
+        assert "threat" not in M.legend_text(grid, [], None, {}, 80, tileset="dark").plain
+        both = M.legend_text(grid, [], None, {}, 80, tileset="dark", overlays=("threat", "sight")).plain
+        assert both.startswith("   threat  ") and "unseen" in both
+
+    def test_no_trace_of_a_hidden_plate_with_the_overlays_on(self, tmp_path):
+        """Threat, sight and light don't see an unrevealed plate either: the bar draws as the bar without one."""
+        data = json.loads(BAR.read_text(encoding="utf-8"))
+        data["rows"] = [r.replace("p", ".") for r in data["rows"]]
+        del data["legend"]["p"]
+        plain_path = tmp_path / "plain_bar.json"
+        plain_path.write_text(json.dumps(data), encoding="utf-8")
+        bar, plain = R.load_map(str(BAR)), R.load_map(str(plain_path))
+        me, foe = at(sheet("Me", side="a"), 21, 2), at(sheet("Foe", side="b", speed=6), 18, 1)
+        chars = [me, foe]
+        for ts in ("dark", "light", "ascii"):
+            drawn = []
+            for g in (bar, plain):
+                look = M.overlay_for(("threat", "sight"), AI.threat_cells(me, chars, g),
+                                     M.seen_cells(R.position(me), g))
+                assert M.light_map(g, ts) == M.light_map(plain, ts)
+                drawn.append(M.map_text(g, chars, actor=me, overlay=look, tileset=ts, marks=M.preview_marks(
+                    path=R.path_to(R.reachable(me, chars, g, paths=True)[1], (20, 2)))))
+            assert drawn[0] == drawn[1], ts
+            assert M.legend_text(bar, chars, None, {}, 90, tileset=ts, overlays=("threat", "sight")) == \
+                M.legend_text(plain, chars, None, {}, 90, tileset=ts, overlays=("threat", "sight"))
+
+    def test_the_cost_of_a_redraw_with_both_overlays(self):
+        """The whole 50x50 warehouse redrawn with threat and sight on (their caches warm, as on a cursor move): the
+        target is under 20 ms (map-overlays' bench); here bounded against the plain drawing, for slow machines."""
+        grid = R.load_map(WAREHOUSE)
+        chars = [at(sheet(f"F{i}", side="ab"[i % 2]), 16 + i % 18, 16 + i // 18) for i in range(24)]
+        me = chars[0]
+        counts = AI.threat_cells(me, chars, grid)
+        cache: dict = {}
+        look = M.overlay_for(("threat", "sight"), counts, M.seen_cells(R.position(me), grid, cache))
+        M.map_text(grid, chars, overlay=look, tileset="dark")  # warms the sight cache
+
+        def timed(**kw):
+            best = float("inf")
+            for _ in range(7):
+                t0 = time.perf_counter()
+                M.map_text(grid, chars, tileset="dark", **kw)
+                best = min(best, time.perf_counter() - t0)
+            return best
+
+        with_overlays, without = timed(overlay=look), timed()
+        assert with_overlays < 2.5 * without + 0.005
