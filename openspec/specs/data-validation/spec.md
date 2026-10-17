@@ -371,12 +371,18 @@ SHALL be range words or `far`.
 The system SHALL accept on a cell effect `once` (a boolean) and `avoid_text` (a non-empty string without digits), and
 on a legend entry `hidden` (a boolean) and `spent_name` (a non-empty string). A hidden entry SHALL be rejected unless it
 doesn't block, has no cost above 1, isn't opaque and has at least one effect, with "legend '<glyph>': a hidden entry
-must look like floor (no blocks, cost or opaque)".
+must look like floor (no blocks, cost or opaque)", and unless its tags are the floor's (`.` entry's) tags, with "legend
+'<glyph>': a hidden entry must have the floor's tags (others give it away)", since positional requirements read tags.
 
 #### Scenario: A hidden wall
 
 - **WHEN** a legend entry has `hidden: true` and `blocks: true`
 - **THEN** the map is rejected with "legend 'p': a hidden entry must look like floor (no blocks, cost or opaque)"
+
+#### Scenario: A tagged trap
+
+- **WHEN** a hidden entry has `tags: ["exit"]` and the floor has none
+- **THEN** the map is rejected with "legend 'p': a hidden entry must have the floor's tags (others give it away)"
 
 #### Scenario: A hidden nothing
 

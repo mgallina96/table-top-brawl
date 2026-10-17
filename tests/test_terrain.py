@@ -487,6 +487,17 @@ class TestTrapRules:
         bad = {"name": "R", "rows": [".p"], "legend": {"p": {"name": "a plate", "hidden": True}}}
         assert schema.map_error(bad) == "legend 'p': a hidden entry needs an effect (else it is only floor)"
 
+    def test_a_hidden_entry_has_the_floors_tags(self):
+        """near() reads a cell's tags: a hidden cell tagged otherwise than the floor would show through a
+        positional requirement (an action open or refused next to it)."""
+        import schema
+
+        bad = {"name": "R", "rows": [".p"], "legend": {"p": dict(PLATE, tags=["exit"])}}
+        assert schema.map_error(bad) == "legend 'p': a hidden entry must have the floor's tags (others give it away)"
+        floor = {".": {"name": "the floor", "tags": ["dusty"]}}
+        assert "the floor's tags" in schema.map_error(dict(bad, legend={**floor, "p": dict(PLATE)}))
+        assert schema.map_error(dict(bad, legend={**floor, "p": dict(PLATE, tags=["dusty"])})) is None
+
     def test_avoid_text_has_no_digits(self):
         import schema
 
