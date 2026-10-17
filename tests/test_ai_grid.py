@@ -338,17 +338,17 @@ GLASS = {"name": "broken glass", "tags": [], "effects": [{"when": "enter", "cond
 
 class TestTerrain:
     def test_behind_the_crowd(self, make_char, ground, tmp_path):
-        g = terrain_map(tmp_path, ["####################", "#..................#", "#.......%..........#",
+        g = terrain_map(tmp_path, ["####################", "#..................#", "#..........%.......#",
                                    "#..................#", "####################"], **{"%": CROWD})
         a, b = make_char("A"), armed(make_char("B", speed=1))
-        for c, cell in ((a, (16, 1)), (b, (2, 2))):
+        for c, cell in ((a, (17, 1)), (b, (9, 2))):
             R.place(c, cell, [a, b], g)
-        hidden, seen = (14, 2), (14, 1)
-        assert not R.sees((2, 2), hidden, g) and R.sees((2, 2), seen, g)
+        hidden, seen = (14, 2), (13, 1)  # both beyond B's reach on foot, within a throw's range
+        assert not R.sees((9, 2), hidden, g) and R.sees((9, 2), seen, g)
         foes, threats = [b], {id(b): AI.threat(b)}
         assert AI.exposure(hidden, foes, threats, grid=g) < AI.exposure(seen, foes, threats, grid=g)
         bare = make_char("C", speed=1)  # no ranged weapon: sight changes nothing
-        R.place(bare, (2, 3), [a, b], g)
+        R.place(bare, (9, 3), [a, b], g)
         assert AI.exposure(hidden, [bare], {id(bare): 1.0}, grid=g) == AI.exposure(seen, [bare], {id(bare): 1.0},
                                                                                      grid=g)
 

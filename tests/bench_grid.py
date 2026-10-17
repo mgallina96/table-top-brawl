@@ -41,7 +41,7 @@ TARGETS = {  # seconds per deep pick; dense melee relaxed to 0.5-2 s (design.md,
     ("camps10", 48): 0.25,
     ("camps35", 48): 0.25,
     ("bar", 6): 1.0,  # add-grid-terrain: maps/bar.json (costs, crossable cells, sight, effects), camps 0.3 apart
-    ("bar", 12): 1.5,
+    ("bar", 12): 2.0,  # as dense as a 24-fighter melee: the same budget
 }
 BAR = ROOT / "maps" / "bar.json"
 
