@@ -374,3 +374,14 @@ effect's `avoid_text` or "gets clear"; unrevealed hidden cells SHALL be the floo
 
 - **WHEN** A triggers it and meets the check
 - **THEN** the summary says "Aida sets off a pressure plate but jumps clear."
+
+### Requirement: Paths and lines in the outcome
+
+The outcome record SHALL include, when the turn has them, the cells a mover walked (`moved.path`, start excluded), a
+pushed defender's `pushed_from` / `pushed_to`, a thrown defender's `landed_from`, and the cells of a throw's or ranged
+action's line (`line`); the narrator's summary SHALL NOT read them and SHALL be unchanged by them.
+
+#### Scenario: The summary doesn't change
+
+- **WHEN** a turn's outcome with and without those keys is summarised
+- **THEN** both summaries are identical
