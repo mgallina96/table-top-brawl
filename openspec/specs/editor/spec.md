@@ -68,13 +68,12 @@ except when a margin is already filled in.
 ### Requirement: JSON tab
 
 The system SHALL show the open action as JSON and replace it in place when applied; for a character it SHALL show
-everything but `actions` and `current_status` and keep those two when applied, and for a sheet show
-`current_status` below, read-only.
+everything but `actions` and a leftover `current_status`, and keep those two when applied.
 
-#### Scenario: A sheet's fight state
+#### Scenario: A sheet in JSON
 
-- **WHEN** a mid-fight sheet is opened in the JSON tab
-- **THEN** its current status appears read-only under the editable JSON, which doesn't contain it
+- **WHEN** a sheet is opened in the JSON tab
+- **THEN** the JSON has its stats and starting status, and no actions and no current status
 
 ### Requirement: Lint blocks saving
 
@@ -100,17 +99,6 @@ of the action being edited), copy the open action with a unique id, and delete i
 
 - **WHEN** the "grapple" node of the common pool is highlighted and ctrl+n is pressed
 - **THEN** a new action with category grapple is added to that file
-
-### Requirement: Sheets keep the fight state on save
-
-The system SHALL re-read a sheet before saving it and write everything the editor holds except `current_status`:
-that SHALL become the new starting status when it was still equal to the starting status as loaded or the user asked
-for a reset, and SHALL otherwise be kept as found on disk.
-
-#### Scenario: Mid-fight sheet
-
-- **WHEN** a mid-fight sheet's STR is changed and saved
-- **THEN** its current status is kept; after "Reset current status" and saving again it equals the starting status
 
 ### Requirement: Common files are mirrored
 
@@ -336,8 +324,7 @@ The editor SHALL save a map atomically with its own indent, newline style and fi
 rows one per line and each legend entry on one line when the file was written that way (`arena.json`), else as
 indented JSON (`warehouse.json`); new maps SHALL use the one-line-entry layout. After a save the engine SHALL load the
 new file: the editor SHALL drop the map from the engine's map cache, from the map pane's layout cache and reset the
-shipped feature tags. The editor SHALL NOT change fighter sheets' positions, `objects.json` or any `fight.settings`
-because a map changed.
+shipped feature tags. The editor SHALL NOT change any `fight.state` or `fight.settings` because a map changed.
 
 #### Scenario: Round trip
 
@@ -348,3 +335,19 @@ because a map changed.
 
 - **WHEN** `R.load_map()` has loaded a map, a cell of it is painted `#` in the editor and saved
 - **THEN** the next `R.load_map()` of that path reports the cell as blocking
+
+### Requirement: Saving a sheet writes the sheet only
+
+The system SHALL save a sheet as the editor holds it, without re-reading it for its status and without a "Reset
+current status" control, and SHALL never open a fight or write a fight's state. A `current_status` left in the file
+from before fight states SHALL be written back exactly as it was loaded.
+
+#### Scenario: Changing STR
+
+- **WHEN** a sheet's STR is changed and saved
+- **THEN** the file has the new STR and still no `current_status`
+
+#### Scenario: A leftover survives
+
+- **WHEN** a sheet with a leftover `current_status` has its STR changed and is saved
+- **THEN** the leftover is in the file as it was, and the lint panel shows the leftover warning

@@ -197,15 +197,17 @@ string ids that pass the load-time check, `hp`/`stamina` of at least 1, `initiat
 
 ### Requirement: Sheets checked at two levels
 
-The system SHALL, when loading a sheet, require `name`, `stats`, `actions`, `starting_status` and
-`current_status`, each of the six stats present as an integer 0-20 (extra stat keys tolerated), own actions that
-pass the load-time check, a known `creature_type`, snake_case `tags` and a valid `side`/`lethality`, while
-leaving prose keys free. For the editor and the data tests the system SHALL additionally require exactly the six
-stats, a non-empty name, unique own action ids, an integer `initiative` if present, a boolean `willing_to_yield`,
-statuses with hp, max_hp, stamina, max_stamina, conditions, range, holding, pinned_by, submission_progress and
-low_hp_checked, stamina between 0 and max_stamina, hp not above max_hp, only known conditions, ranges that are
-apart/striking/clinch, a valid held object, and a fresh starting status (full HP, no conditions). Status keys the
-engine adds during a fight (knockdowns, submission_hold, compelled, ...) SHALL be allowed.
+The system SHALL, when loading a sheet, require `name`, `stats`, `actions` and `starting_status`, each of the six
+stats present as an integer 0-20 (extra stat keys tolerated), own actions that pass the load-time check, a known
+`creature_type`, snake_case `tags` and a valid `side`/`lethality`, while leaving prose keys free; a `current_status`
+SHALL be optional. For the editor and the data tests the system SHALL additionally require exactly the six stats, a
+non-empty name, unique own action ids, an integer `initiative` if present, a boolean `willing_to_yield`, statuses with
+hp, max_hp, stamina, max_stamina, conditions, range, holding, pinned_by, submission_progress and low_hp_checked,
+stamina between 0 and max_stamina, hp not above max_hp, only known conditions, ranges that are apart/striking/clinch, a
+valid held object, and a fresh starting status (full HP, no conditions). Status keys the engine adds during a fight
+(knockdowns, submission_hold, compelled, ...) SHALL be allowed. A sheet that still has a `current_status` SHALL get
+the warning `current_status is left over from before fight states: only resuming an old fight reads it`, and the data
+tests SHALL require that no shipped sheet has one.
 
 #### Scenario: Load messages
 
@@ -219,7 +221,7 @@ engine adds during a fight (knockdowns, submission_hold, compelled, ...) SHALL b
 
 #### Scenario: Load stays lenient
 
-- **WHEN** a sheet has an extra stat `LCK` and an unknown condition in its current status
+- **WHEN** a sheet has an extra stat `LCK` and an unknown condition in its starting status
 - **THEN** it loads, but the editor's check reports `unknown stats ['LCK']`
 
 #### Scenario: Not a fresh start
@@ -227,10 +229,15 @@ engine adds during a fight (knockdowns, submission_hold, compelled, ...) SHALL b
 - **WHEN** a sheet's starting status has hp 10 of 20
 - **THEN** the editor's check reports `starting_status must be fresh (full HP, no conditions)`
 
-#### Scenario: Fight-time keys are fine
+#### Scenario: No current status
 
-- **WHEN** a sheet's current status also has `knockdowns` and `submission_hold`
-- **THEN** the editor's check reports nothing
+- **WHEN** a sheet has no `current_status`
+- **THEN** it loads and the editor's check reports nothing about it
+
+#### Scenario: A leftover current status
+
+- **WHEN** a sheet still has a `current_status` with `knockdowns` and `submission_hold`
+- **THEN** the editor's check has no error and warns that the current status is left over
 
 ### Requirement: Field sets come from the models
 
@@ -282,8 +289,8 @@ grouped per object.
 
 #### Scenario: Missing nested field
 
-- **WHEN** a status lacks `low_hp_checked`
-- **THEN** the message is `missing 'current_status.low_hp_checked'`
+- **WHEN** a starting status lacks `low_hp_checked`
+- **THEN** the message is `missing 'starting_status.low_hp_checked'`
 
 ### Requirement: Map records
 
