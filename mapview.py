@@ -70,6 +70,22 @@ def side_color(c: dict, sides: dict | None, colors: dict) -> str:
 
 OBJECT_GLYPH = "∘ "  # an object lying on a cell (no fighter there)
 OBJECT_COLOR = "#c9a14a"
+DEAD_STYLE = "dim strike #9e9e9e"  # a body where it fell (grey whatever the side) and its legend sample
+
+
+def bodies(grid: dict, chars) -> dict:
+    """{cell: c} for the dead with a `died_at` on a cell of the map that doesn't block (a reshaped map or a
+    hand-edited sheet may put it elsewhere: not drawn); when two died on one cell the later one in `chars` wins."""
+    out = {}
+    for c in chars:
+        p = R.st(c).get("died_at")
+        if not R.dead(c) or not p:
+            continue
+        cell = tuple(p)
+        feat = grid["cells"].get(cell)
+        if feat is not None and not feat["blocks"]:
+            out[cell] = c
+    return out
 
 
 def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(), shade=(), cursor=None,
@@ -79,7 +95,8 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
     label (label_of()) in their side's color, the actor reversed, AI-played ones underlined, down and unconscious
     ones dimmed. Backgrounds: `shade` cells, the `cursor`, `dest` and `away`; an empty destination shows `[]`, an
     empty away cell `<>`, and `ghost` (the label of whoever is being placed) is drawn at the cursor. `objects`
-    (the ground pool) are drawn as `∘` on their cells, under fighters. `window` (a Viewport): only its cells are
+    (the ground pool) are drawn as `∘` on their cells, under fighters; the dead on their `died_at` cell
+    (bodies()) in DEAD_STYLE, under fighters and the ghost/`[]`/`<>` markers, over objects. `window` (a Viewport): only its cells are
     drawn (None: the whole map); `zone` cells (a deploy zone being placed) get a lighter background. `rows` (the
     glyph rows of a map being edited) are drawn instead of the file's (map_layout()); `anchor` (where the map
     editor's shape starts) gets DEST_BG without hiding what is on the cell."""
@@ -89,6 +106,7 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
     names = [c["name"] for c in chars]
     at = {R.position(c): c for c in chars if R.on_grid(c)}
     lying = {tuple(o["at"]) for o in objects if o.get("at")}
+    dead_at = bodies(grid, chars)
     out = Text(no_wrap=True, end="")
     xs, ys = (range(grid["w"]), range(grid["h"])) if window is None else window.spans()
     for y in ys:
@@ -113,6 +131,8 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
                 text, style = "[]", "bold"
             elif cell == away:
                 text, style = "<>", "bold"
+            elif cell in dead_at:
+                text, style = label_of(dead_at[cell]["name"], names), DEAD_STYLE
             elif cell in lying:
                 text, style = OBJECT_GLYPH, OBJECT_COLOR
             else:
@@ -127,8 +147,8 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
 
 
 def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), rows=None, names=None) -> Text:
-    """Under the map: the features it has (glyph and name), objects on the ground and the sides' colors, wrapped
-    to `width`. `rows` and `names` ({glyph: name}, a map being edited) replace the file's (map_layout())."""
+    """Under the map: the features it has (glyph and name), objects on the ground, the sides' colors and, last,
+    `dead` when a body is drawn somewhere on the map (bodies()), wrapped to `width`. `rows` and `names` ({glyph: name}, a map being edited) replace the file's (map_layout())."""
     if rows is None or names is None:
         file_rows, file_names = map_layout(grid)
         rows = file_rows if rows is None else rows
@@ -151,6 +171,8 @@ def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), 
     for s, col in groups.items():
         label = "on their own" if s is None else s.removeprefix("pack:") + (" pack" if s.startswith("pack:") else "")
         items.append(Text.assemble(("■ ", col), label))
+    if bodies(grid, chars):
+        items.append(Text.assemble(("Xx", DEAD_STYLE), " dead"))
     out, line = Text(end=""), 0
     for it in items:
         n = len(it.plain)
