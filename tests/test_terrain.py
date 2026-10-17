@@ -245,7 +245,7 @@ class TestEffects:
         assert R.has(a, "prone")
         assert ev["terrain"] == [{"name": "Aida", "feature": "the chairs", "when": "enter",
                                   "check": {"roll": 5, "need": 6, "ok": False}, "conditions": ["prone"],
-                                  "damage": 0, "text": "trips over a chair"}]
+                                  "damage": 0, "text": "trips over a chair", "at": [2, 1]}]
         jab_at = ev["summary"].index("Aida: jab")
         assert ev["summary"].index("Aida trips over a chair.") > jab_at
 
@@ -294,7 +294,7 @@ class TestEffects:
         assert R.st(b)["hp"] == 16 and ev["against"] == "the fireplace"
         assert ev["terrain"][0] | {} == {"name": "Bo", "feature": "the fireplace", "when": "shoved", "check": None,
                                          "conditions": [], "damage": 4, "text": "is shoved against the fireplace",
-                                         "severity": R.severity(4, 20)}
+                                         "severity": R.severity(4, 20), "at": [0, 1]}
         assert "Bo is shoved against the fireplace." in ev["summary"]
 
     def test_pushed_onto_glass(self, make_char, tmp_path):
