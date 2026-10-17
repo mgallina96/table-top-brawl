@@ -34,7 +34,8 @@ class TestMaps:
         assert (g["name"], g["w"], g["h"]) == ("Arena", 10, 10)
         assert R.blocking(g, (0, 0)) and R.blocking(g, (9, 5)) and not R.blocking(g, (1, 1))
         assert g["cells"][(4, 9)] == {"name": "the door", "tags": ["exit"], "blocks": False, "cost": 1,
-                                      "cross": False, "opaque": False, "effects": []}
+                                      "cross": False, "opaque": False, "effects": [], "hidden": False,
+                                      "spent_name": None}
         assert R.blocking(g, (-1, 3)) and R.blocking(g, (10, 3))  # off the map
 
     def test_plain_legends_are_unchanged(self):
@@ -47,7 +48,8 @@ class TestMaps:
     def test_floor_is_implied(self, tmp_path):
         g = R.load_map(write_map(tmp_path, ["#..", "#.."]))
         assert g["cells"][(1, 0)] == {"name": "the floor", "tags": [], "blocks": False, "cost": 1, "cross": False,
-                                      "opaque": False, "effects": []}
+                                      "opaque": False, "effects": [],
+                                      "hidden": False, "spent_name": None}
         assert (g["w"], g["h"]) == (3, 2)
 
     @pytest.mark.parametrize("rows, legend, msg", [

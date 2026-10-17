@@ -774,12 +774,12 @@ def hazard(c: dict, cell, grid: dict | None, entering: bool = True) -> float:
     """The expected cost of `cell`'s effects for `c` ending a move there (its `enter` effects when `entering`, and
     its `stay` effects): for each, the chance of failing its check times the HARM of its conditions plus its mean
     damage, times HAZARD_WEIGHT. 0 on a map without effects. (The cells passed on the way are left to the
-    playouts.)"""
+    playouts.) Only what the fighter can know counts: no unrevealed hidden trap, no spent effect
+    (R.live_effects(known=True))."""
     if not grid or not grid.get("hazards") or not HAZARD_WEIGHT:
         return 0.0
-    e = grid["cells"].get(tuple(cell))
     total = 0.0
-    for eff in e["effects"] if e else ():
+    for _, eff in R.live_effects(grid, cell, known=True):
         if eff["when"] == "stay" or (entering and eff["when"] == "enter"):
             chk = eff.get("check")
             fail = 1.0 if not chk else min(1.0, max(0.0, (chk["dc"] - R.stat(c, chk["stat"]) - 1) / 10))
@@ -1315,7 +1315,8 @@ def lookahead(r: dict, actor: dict, scene: list, sides=None, lethal=None, runs: 
     where they stand see the same rolls). With `depth` the run goes on for that many turns (roll_on(): the fighters
     of `scene` in `order`, see turn_order(), each playing choose(); the actor with `acts`) on the same dice, until
     the fight is decided. `before` is evaluate() of the scene as it is, when the caller has it; `weight` and `score`
-    are evaluate()'s switches. The ground pool is restored."""
+    are evaluate()'s switches. The ground pool is restored, and the runs see the room as the fighter does
+    (R.ai_view(): unrevealed hidden traps don't fire, traps spent or revealed in a run are forgotten after it)."""
     where = {id(c): i for i, c in enumerate(scene)}
     pick = lambda copies, c: None if c is None else copies[where[id(c)]]  # noqa: E731
     if before is None:
@@ -1325,30 +1326,34 @@ def lookahead(r: dict, actor: dict, scene: list, sides=None, lethal=None, runs: 
     saved = list(R.POOL)
     out = []
     leaving = wants_out(actor)  # fleeing is what they want
-    try:
-        for i in range(first, runs):
-            if _WORK is not None:
-                _WORK[0] += 1
-            copies = R.fork(scene)
-            me = copies[where[id(actor)]]
+    with R.ai_view():
+        traps = R.trap_state()  # the private copy of this lookahead
+        traps0 = (set(traps["spent"]), set(traps["revealed"]))
+        try:
+            for i in range(first, runs):
+                if _WORK is not None:
+                    _WORK[0] += 1
+                copies = R.fork(scene)
+                me = copies[where[id(actor)]]
+                R.POOL[:] = saved
+                traps["spent"], traps["revealed"] = set(traps0[0]), set(traps0[1])
+                dice = Dice(seed + i)
+                ev = R.resolve(me, r["action"], pick(copies, r["target"]), r["object"], dice, copies,
+                               pick(copies, r["compel_target"]), to=r.get("to"), away=r.get("away"), sides=sides,
+                               grid=grid, land=r.get("land"))
+                R.cleanup(copies)
+                fled = bool(ev.get("fled"))
+                if not fled and depth:
+                    fled = roll_on(me, copies, rot, depth, dice, sides, lethal, env, grid, own)
+                if fled:
+                    out.append(YIELD_FLEE if leaving else -20.0 - before)
+                else:
+                    out.append(evaluate(me, copies, sides, lethal, env, cache, grid, weight, score) - before)
+                if not dice.draws:  # nothing was rolled, so every run ends the same
+                    out += out[-1:] * (runs - first - 1)
+                    break
+        finally:
             R.POOL[:] = saved
-            dice = Dice(seed + i)
-            ev = R.resolve(me, r["action"], pick(copies, r["target"]), r["object"], dice, copies,
-                           pick(copies, r["compel_target"]), to=r.get("to"), away=r.get("away"), sides=sides,
-                           grid=grid, land=r.get("land"))
-            R.cleanup(copies)
-            fled = bool(ev.get("fled"))
-            if not fled and depth:
-                fled = roll_on(me, copies, rot, depth, dice, sides, lethal, env, grid, own)
-            if fled:
-                out.append(YIELD_FLEE if leaving else -20.0 - before)
-            else:
-                out.append(evaluate(me, copies, sides, lethal, env, cache, grid, weight, score) - before)
-            if not dice.draws:  # nothing was rolled, so every run ends the same
-                out += out[-1:] * (runs - first - 1)
-                break
-    finally:
-        R.POOL[:] = saved
     return out
 
 
@@ -1572,7 +1577,7 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
     The playouts go on for `budget.depth` turns after the move, in `order` (the fight's turn order: sheets or names;
     None: initiative order), see lookahead()."""
     global _WORK
-    with situation():
+    with situation(), R.ai_view():
         acts = R.all_actions(actor) if acts is None else acts
         scene = list(scene) if any(c is actor for c in scene) else [actor, *scene]
         if budget.k_enemies is None:

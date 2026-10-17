@@ -176,6 +176,55 @@ class TestSave:
         assert sorted(p.name for p in (tmp_path / "x").iterdir()) == [R.STATE]
 
 
+class TestTerrain:
+    """The traps (R.TRAPS) are the room's state, kept with the ground."""
+
+    def spring(self):
+        R.TRAPS["spent"].add((20, 1, 0))
+        R.TRAPS["revealed"].add((20, 1))
+
+    def test_saved_and_resumed(self, tmp_path):
+        R.open_fight(tmp_path / "x")
+        self.spring()
+        R.save_pool()
+        assert state_of(tmp_path / "x")["terrain"] == {"spent": [[20, 1, 0]], "revealed": [[20, 1]]}
+        R.close_fight()
+        assert R.TRAPS == {"spent": set(), "revealed": set()}
+        R.open_fight(tmp_path / "x")
+        assert R.TRAPS == {"spent": {(20, 1, 0)}, "revealed": {(20, 1)}}
+
+    def test_every_save_writes_them(self, tmp_path):
+        R.open_fight(tmp_path / "x")
+        c = R.load(str(write_sheet(tmp_path, "Marco")))
+        self.spring()
+        R.save(c)  # a skipped turn's stay effect may spend one: saved with the statuses too
+        assert state_of(tmp_path / "x")["terrain"]["spent"] == [[20, 1, 0]]
+
+    def test_an_older_state_has_none(self, tmp_path):
+        folder = tmp_path / "x"
+        folder.mkdir()
+        (folder / R.STATE).write_text(json.dumps({"status": {}, "ground": []}))
+        self.spring()
+        R.open_fight(folder)
+        assert R.TRAPS == {"spent": set(), "revealed": set()}
+
+    def test_two_fights_keep_separate_traps(self, tmp_path):
+        R.open_fight(tmp_path / "a")
+        self.spring()
+        R.save_pool()
+        R.open_fight(tmp_path / "b")
+        assert R.TRAPS == {"spent": set(), "revealed": set()}
+
+    def test_the_clis_reset_clears_them(self, tmp_path, capsys):
+        path = write_sheet(tmp_path, "Marco")
+        R.open_fight(R.CLI_FIGHT)
+        self.spring()
+        R.save_pool()
+        assert R.main(["reset", str(path)]) == 0
+        assert state_of(R.CLI_FIGHT)["terrain"] == {"spent": [], "revealed": []}
+        assert R.TRAPS == {"spent": set(), "revealed": set()}
+
+
 class TestBroken:
     @pytest.mark.parametrize("text", ["[1, 2]", '{"status": []}', '{"status": {}, "ground": {}}', "{oops"])
     def test_a_broken_state_names_the_file(self, tmp_path, text):

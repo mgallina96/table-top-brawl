@@ -495,3 +495,93 @@ class TestTerrainWords:
         grid = R.load_map(BAR)
         texts = [x.get("text", "") for e in grid["cells"].values() for x in e["effects"]]
         assert texts and not any(re.search(r"\d", t) for t in texts)
+
+
+# =========================================================================== traps
+
+BAR = R.HERE / "maps" / "bar.json"
+PLATE_CELL = (20, 1)  # one cell inside the back door (20,0)
+
+
+@pytest.fixture
+def bars(tmp_path):
+    """The bar, and the same bar with the pressure plate as plain floor (written to tmp_path)."""
+    data = json.loads(BAR.read_text(encoding="utf-8"))
+    data["rows"] = [r.replace("p", ".") for r in data["rows"]]
+    del data["legend"]["p"]
+    plain = tmp_path / "plain_bar.json"
+    plain.write_text(json.dumps(data), encoding="utf-8")
+    return R.load_map(str(BAR)), R.load_map(str(plain))
+
+
+class TestTraps:
+    def test_the_plate(self, make_char, ground, bars):
+        g, _ = bars
+        aida = make_char("Aida")
+        put([aida], [(22, 1)], g)
+        rng = ScriptedRNG(1, 2)  # AGI 5 + 1 misses the dc 7; 1d6 = 2
+        ev = R.resolve(aida, common("wait"), None, None, rng, [aida], to=PLATE_CELL, grid=g)
+        assert rng.exhausted()
+        assert "Aida sets off a pressure plate. Aida is thrown off balance by a hidden plate." in ev["summary"]
+        assert "plate" not in ev["summary"].split("Aida sets off")[0]  # the move is told as the room looked before
+        assert "sprung" in ev["beat"]
+
+    def test_jumping_clear(self, make_char, ground, bars):
+        g, _ = bars
+        aida = make_char("Aida")
+        put([aida], [(22, 1)], g)
+        ev = R.resolve(aida, common("wait"), None, None, ScriptedRNG(6), [aida], to=PLATE_CELL, grid=g)
+        assert "Aida sets off a pressure plate but jumps clear." in ev["summary"]
+        assert "thrown off balance" not in ev["summary"]
+
+    def test_gets_clear_by_default(self, make_char, ground, tmp_path):
+        plate = {"name": "a plate", "tags": [], "hidden": True, "effects": [
+            {"when": "enter", "check": {"stat": "AGI", "dc": 7}, "damage": "1d6"}]}
+        g = write_map(tmp_path, ["#####", "#.p.#", "#####"], {"#": {"name": "the wall", "tags": ["wall"],
+                                                                      "blocks": True}, "p": plate})
+        a = make_char("A")
+        put([a], [(1, 1)], g)
+        ev = R.resolve(a, common("wait"), None, None, ScriptedRNG(9), [a], to=(2, 1), grid=g)
+        assert "A sets off a plate but gets clear." in ev["summary"]
+        R.resolve(a, common("wait"), None, None, ScriptedRNG(), [a], to=(1, 1), grid=g)
+        a2 = R.resolve(a, common("wait"), None, None, ScriptedRNG(9), [a], to=(2, 1), grid=g)
+        assert "sets off" not in a2["summary"] and "terrain" in a2  # revealed: not sprung again (not once)
+
+    def test_no_trace_before_it_is_revealed(self, make_char, ground, bars, capsys, tmp_path):
+        import fight as F
+        import mapview as MV
+
+        g, plain = bars
+        chars = [make_char("Aida"), make_char("Bo"), make_char("Cy")]
+        put(chars, [(21, 2), (19, 1), (2, 2)], g)
+        for c in chars:
+            R.save(c)
+        # the map pane, the overview, the legend: as on the bar without a plate
+        assert MV.map_text(g, chars) == MV.map_text(plain, chars)
+        assert MV.overview_text(g, chars) == MV.overview_text(plain, chars)
+        assert MV.legend_text(g, chars, None, {}, 60) == MV.legend_text(plain, chars, None, {}, 60)
+        # places and the positions line
+        for cell in g["cells"]:
+            assert R.place_of(cell, g) == R.place_of(cell, plain), cell
+        assert R.positions_prose(chars, g) == R.positions_prose(chars, plain)
+        assert R.positions_prose(chars, g, actor="Aida") == R.positions_prose(chars, plain, actor="Aida")
+        assert "a pressure plate" not in [i["name"] for i in R.features(g)["instances"]]
+        # the details of a move onto it
+        wait = common("wait")
+        assert F.terrain_risks(wait, chars[0], chars, g, None, PLATE_CELL) == []
+        # the CLI
+        paths = [str(tmp_path / f"{n}.json") for n in ("aida", "bo", "cy")]
+        assert R.main(["--map", str(BAR), "options", paths[0], paths[1], "--with", paths[2]]) == 0
+        out = capsys.readouterr().out
+        assert R.main(["--map", str(BAR), "status", *paths, "--prose"]) == 0
+        out += capsys.readouterr().out
+        assert R.main(["--map", str(BAR), "status", *paths]) == 0
+        out += capsys.readouterr().out
+        assert not re.search(r"plate|sprung|trap", out)
+        # and once revealed it shows
+        R.TRAPS["revealed"].add(PLATE_CELL)
+        assert "pp" in MV.map_text(g, chars).plain and "a pressure plate" in MV.legend_text(g, chars, None, {},
+                                                                                           60).plain
+        assert "a pressure plate" in [i["name"] for i in R.features(g)["instances"]]
+        assert F.terrain_risks(wait, chars[0], chars, g, None, PLATE_CELL) == [
+            "on a pressure plate: AGI 7 or prone, 1d6 damage"]

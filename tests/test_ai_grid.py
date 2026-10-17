@@ -439,3 +439,59 @@ class TestFixedFoes:
         hits = [r for r in ranked if r["target"] is trap and r["action"].get("damage")]
         assert hits and all(R.why_not(r["action"], a, trap, ENV, r.get("object"), [a, trap], to=r.get("to")) is None
                             for r in hits)
+
+
+PLATE = {"name": "a pressure plate", "tags": [], "hidden": True, "effects": [
+    {"when": "enter", "once": True, "check": {"stat": "AGI", "dc": 7}, "damage": "1d6", "conditions": ["prone"]}]}
+TRAP_ROWS = ["######", "#..p.#", "#..#.#", "#....#", "######"]
+
+
+def picks(ranked):
+    return [(r["action"]["id"], r["target"] and r["target"]["name"], r["to"], round(r["score"], 9),
+             r.get("simulated")) for r in ranked]
+
+
+class TestHiddenTraps:
+    def scene(self, make_char, g):
+        a, b = make_char("A"), make_char("B")
+        for c, cell in ((a, (1, 2)), (b, (4, 2))):
+            R.place(c, cell, [a, b], g)
+        return a, b
+
+    def test_an_unseen_plate_changes_nothing(self, make_char, ground, tmp_path):
+        g = terrain_map(tmp_path, TRAP_ROWS, p=PLATE)
+        plain = terrain_map(tmp_path, [r.replace("p", ".") for r in TRAP_ROWS])
+        a, b = self.scene(make_char, g)
+        assert AI.hazard(a, (3, 1), g) == 0.0
+        for deep in (False, True):
+            on_trap = picks(AI.suggest(a, [a, b], ENV, grid=g, deep=deep))
+            on_floor = picks(AI.suggest(a, [a, b], ENV, grid=plain, deep=deep))
+            assert on_trap == on_floor
+        assert R.TRAPS == {"spent": set(), "revealed": set()}  # the playouts walked over it: nothing sprung
+
+    def test_once_bitten(self, make_char, ground, tmp_path):
+        g = terrain_map(tmp_path, TRAP_ROWS, p=PLATE)
+        a, b = self.scene(make_char, g)
+        jab = next(x for x in R.all_actions(a) if x["id"] == "jab")
+
+        def scored():
+            return {m.to: AI.value(jab, a, b, None, [a, b], to=m.to, extra=m.extra, grid=g)
+                    for m in AI.moves(a, [b], [jab], ENV, [a, b], grid=g) if m.action is jab}
+
+        before = scored()
+        assert list(before) == [(3, 1)]  # unknown: as good as its mirror 3,3, and found first
+        R.TRAPS["revealed"].add((3, 1))
+        assert AI.hazard(a, (3, 1), g) > 0
+        after = scored()
+        assert after[(3, 1)] < after[(3, 3)] == before[(3, 1)]
+        R.TRAPS["spent"].add((3, 1, 0))  # sprung: harmless now
+        assert AI.hazard(a, (3, 1), g) == 0.0
+
+    def test_a_playout_never_reveals_or_spends(self, make_char, ground, tmp_path):
+        g = terrain_map(tmp_path, TRAP_ROWS, p=PLATE)
+        a, b = self.scene(make_char, g)
+        R.TRAPS["revealed"].add((3, 1))  # seen and live: the playouts may spring it, on their own copy
+        ranked = AI.suggest(a, [a, b], ENV, grid=g, deep=True)
+        for r in ranked[:3]:
+            AI.lookahead(r, a, [a, b], runs=4, env=ENV, grid=g, depth=2)
+        assert R.TRAPS == {"spent": set(), "revealed": {(3, 1)}}

@@ -52,6 +52,7 @@ import re
 import sys
 import tempfile
 from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
@@ -82,6 +83,11 @@ CLI_FIGHT = HERE / "logs" / "cli"  # the CLI's standing scratch fight (--fight)
 POOL: list[
     dict
 ] = []  # objects on the ground: {"name", "tags", "at": [x, y]}; shared by every character
+# traps (cell effects with `once`, legend entries with `hidden`), the room's state like the ground: `spent` holds
+# (x, y, i) for the i-th effect of the cell's entry once it fired there, `revealed` the hidden cells set off
+TRAPS: dict = {"spent": set(), "revealed": set()}
+HIDE_UNREVEALED: ContextVar = ContextVar("HIDE_UNREVEALED", default=False)  # the AI's view: unseen traps don't fire
+_TRAPS_VIEW: ContextVar = ContextVar("_TRAPS_VIEW", default=None)  # a private copy of TRAPS while the AI plays out
 THROW_RANGE = 6  # cells a thrown object reaches; a range_mod's "far" key starts at this distance
 
 # damage in one hit that wakes a character from the condition (an early wake-up leaves them dazed)
@@ -147,7 +153,7 @@ def open_fight(folder, grid: dict | None = None) -> dict:
     global FIGHT
     folder = Path(folder)
     path = folder / STATE
-    status, ground = {}, []
+    status, ground, terrain = {}, [], {}
     if path.exists():
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -156,19 +162,71 @@ def open_fight(folder, grid: dict | None = None) -> dict:
         if not (isinstance(data, dict) and isinstance(data.get("status"), dict)
                 and isinstance(data.get("ground"), list)):
             raise SystemExit(f'{path}: expected an object with "status" (an object) and "ground" (a list)')
-        status, ground = data["status"], data["ground"]
+        status, ground, terrain = data["status"], data["ground"], data.get("terrain") or {}
     FIGHT = {"dir": folder, "status": status, "ground": ground,
              "legacy": not path.exists() and (folder / "fight.settings").exists()}
     POOL[:] = copy.deepcopy(ground)
+    traps_from(terrain)
     place_pool(grid)
     return FIGHT
 
 
 def close_fight():
-    """No fight open any more (saves refuse) and nothing on the ground."""
+    """No fight open any more (saves refuse), nothing on the ground and no trap spent or revealed."""
     global FIGHT
     FIGHT = None
     POOL.clear()
+    clear_traps()
+
+
+def traps_from(terrain: dict) -> None:
+    """TRAPS from a fight state's `terrain` ({"spent": [[x, y, i]], "revealed": [[x, y]]}; absent = none)."""
+    TRAPS["spent"] = {tuple(x) for x in terrain.get("spent", [])}
+    TRAPS["revealed"] = {tuple(x) for x in terrain.get("revealed", [])}
+
+
+def traps_record() -> dict:
+    """TRAPS as the fight state keeps them (sorted lists)."""
+    return {"spent": [list(x) for x in sorted(TRAPS["spent"])],
+            "revealed": [list(x) for x in sorted(TRAPS["revealed"])]}
+
+
+def clear_traps() -> None:
+    """No trap spent, none revealed (a reset, another map)."""
+    TRAPS["spent"] = set()
+    TRAPS["revealed"] = set()
+
+
+def save_traps() -> dict:
+    """A copy of TRAPS, for restore_traps() (dry runs, duels)."""
+    return {"spent": set(TRAPS["spent"]), "revealed": set(TRAPS["revealed"])}
+
+
+def restore_traps(saved: dict) -> None:
+    TRAPS["spent"] = set(saved["spent"])
+    TRAPS["revealed"] = set(saved["revealed"])
+
+
+def trap_state() -> dict:
+    """The trap state the engine reads and writes: the AI's private copy while it plays out (ai_view()), else
+    TRAPS."""
+    v = _TRAPS_VIEW.get()
+    return TRAPS if v is None else v
+
+
+@contextmanager
+def ai_view():
+    """What the AI sees, for its playouts and rollouts: unrevealed hidden cells don't fire (HIDE_UNREVEALED) and
+    every trap spent or revealed in them goes to a private copy of the trap state, dropped at the end (TRAPS never
+    changes). A ContextVar: the fight screen's AI thread and the main thread don't share it."""
+    s = trap_state()
+    t1 = HIDE_UNREVEALED.set(True)
+    t2 = _TRAPS_VIEW.set({"spent": set(s["spent"]), "revealed": set(s["revealed"])})
+    try:
+        yield
+    finally:
+        _TRAPS_VIEW.reset(t2)
+        HIDE_UNREVEALED.reset(t1)
 
 
 def _fight() -> dict:
@@ -184,7 +242,8 @@ def _write_fight():
     fd, tmp = tempfile.mkstemp(dir=f["dir"], suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump({"status": f["status"], "ground": f["ground"]}, fh, indent=2, ensure_ascii=False)
+            json.dump({"status": f["status"], "ground": f["ground"], "terrain": traps_record()},
+                      fh, indent=2, ensure_ascii=False)
         os.replace(tmp, f["dir"] / STATE)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
@@ -197,7 +256,8 @@ def save(char: dict):
 
 
 def save_all(chars, pool: bool = False):
-    """Store every character's status in the open fight's state (and the ground too with `pool`), in one write."""
+    """Store every character's status in the open fight's state (and the ground too with `pool`), in one write. The
+    traps (TRAPS) are written with every write: a skipped turn's `stay` effects may spend one too."""
     f = _fight()
     for c in chars:
         f["status"][c["name"]] = copy.deepcopy(c["current_status"])
@@ -464,7 +524,7 @@ def place_pool(grid: dict | None = None, missing: bool = True):
 
 
 def save_pool():
-    """Store the ground (POOL) in the open fight's state."""
+    """Store the ground (POOL) and the traps (TRAPS) in the open fight's state."""
     f = _fight()
     f["ground"] = copy.deepcopy(POOL)
     _write_fight()
@@ -736,14 +796,17 @@ _PLACED: dict = {}  # name -> current_status of whoever set_range()/place() last
 
 
 def cell_kind(e: dict) -> dict:
-    """A legend entry as the grid keeps it per cell: {name, tags, blocks, cost, cross, opaque, effects}. `cost` is
-    the steps it takes to enter (default 1); `cross`: a blocking cell with a cost can be crossed but not stood on;
-    `opaque` blocks sight (default: blocks); `effects` what it does to a fighter (schema.CellEffect)."""
+    """A legend entry as the grid keeps it per cell: {name, tags, blocks, cost, cross, opaque, effects, hidden,
+    spent_name}. `cost` is the steps it takes to enter (default 1); `cross`: a blocking cell with a cost can be
+    crossed but not stood on; `opaque` blocks sight (default: blocks); `effects` what it does to a fighter
+    (schema.CellEffect); `hidden`: floor to the eye until set off (shown_entry()); `spent_name` its name once every
+    `once` effect is spent there."""
     blocks = bool(e.get("blocks", False))
     opaque = e.get("opaque")
     return {"name": e["name"], "tags": list(e.get("tags", [])), "blocks": blocks, "cost": e.get("cost") or 1,
             "cross": blocks and e.get("cost") is not None, "opaque": blocks if opaque is None else bool(opaque),
-            "effects": list(e.get("effects", []))}
+            "effects": list(e.get("effects", [])), "hidden": bool(e.get("hidden", False)),
+            "spent_name": e.get("spent_name")}
 
 
 def grid_of(data: dict, path=None) -> dict:
@@ -761,7 +824,11 @@ def grid_of(data: dict, path=None) -> dict:
     return {"name": data["name"], "w": len(data["rows"][0]), "h": len(data["rows"]), "cells": cells,
             "tags": list(data.get("tags", [])), "path": None if path is None else str(path),
             "floor": legend["."]["name"],  # the floor's name: every other cell is a feature (features())
-            "legend_names": list(dict.fromkeys(e["name"] for e in legend.values())),  # legend order (place_of ties)
+            "legend_names": list(dict.fromkeys([*(e["name"] for e in legend.values()),  # legend order (ties)
+                                                *(e["spent_name"] for e in legend.values() if e.get("spent_name"))])),
+            "floor_kind": kinds["."],  # what an unrevealed hidden cell looks like (shown_entry())
+            "hidden_cells": (hidden := frozenset(c for c, e in cells.items() if e["hidden"])),
+            "traps": bool(hidden) or any(x.get("once") for e in cells.values() for x in e["effects"]),
             "terrain": any(e["cost"] != 1 or e["cross"] for e in cells.values()),
             "hazards": any(e["effects"] for e in cells.values()),
             "enter_cells": frozenset(c for c, e in cells.items() if any(x["when"] == "enter" for x in e["effects"])),
@@ -1209,7 +1276,7 @@ def _search(c, chars, grid, sides, budget, zoc, ignore, paths: bool = False):
     cells = grid["cells"]
     if not grid.get("terrain") and not grid.get("hazards"):  # every step costs 1: breadth-first, the fast way
         return _bfs(grid, start, budget, walls, zone, one, taken, paths)
-    hot = grid.get("enter_cells") or ()  # cells with `enter` effects: the tie-break between equally cheap ways
+    hot = known_enter_cells(grid)  # cells with known `enter` effects: the tie-break between equally cheap ways
     solid = grid["solid"]
     spent, haz, parent = {start: 0}, {start: 0}, {start: None}
     buckets = [[start]]
@@ -2468,23 +2535,104 @@ def entered(trail: dict | None, cells):
         trail["enter"].extend(tuple(x) for x in cells)
 
 
+def unrevealed(grid: dict, cell, state: dict | None = None) -> bool:
+    """A cell of a hidden entry that nothing has set off yet: floor to the eye (shown_entry())."""
+    cell = tuple(cell)
+    return cell in grid.get("hidden_cells", ()) and cell not in (state or trap_state())["revealed"]
+
+
+def live_effects(grid: dict, cell, known: bool = False, state: dict | None = None) -> list:
+    """(index, effect) for the effects of `cell` that can still trigger: not spent there (`once`) and, with `known`
+    (what a fighter can know of the room: the AI, the details), not on an unrevealed hidden cell."""
+    cell = tuple(cell)
+    e = grid["cells"].get(cell)
+    if not e or not e["effects"]:
+        return []
+    state = state or trap_state()
+    if known and unrevealed(grid, cell, state):
+        return []
+    if not grid.get("traps"):
+        return list(enumerate(e["effects"]))
+    return [(i, eff) for i, eff in enumerate(e["effects"]) if (cell[0], cell[1], i) not in state["spent"]]
+
+
+def cell_spent(grid: dict, cell, state: dict | None = None) -> bool:
+    """Every `once` effect of the cell is spent there (it has one at least)."""
+    cell = tuple(cell)
+    e = grid["cells"].get(cell)
+    once = [i for i, eff in enumerate(e["effects"]) if eff.get("once")] if e else []
+    spent = (state or trap_state())["spent"]
+    return bool(once) and all((cell[0], cell[1], i) in spent for i in once)
+
+
+def shown_entry(grid: dict, cell, state: dict | None = None) -> dict | None:
+    """The cell as the fight sees it: the floor's entry for an unrevealed hidden cell, the entry under its
+    `spent_name` once every once-effect is spent there, else the entry. Everything that shows or names the map
+    (features(), the map pane, the legend, the details) goes through this. None off the map."""
+    cell = tuple(cell)
+    e = grid["cells"].get(cell)
+    if e is None or not grid.get("traps"):
+        return e
+    state = state or trap_state()
+    if unrevealed(grid, cell, state):
+        return grid.get("floor_kind") or cell_kind(FLOOR)
+    if e["spent_name"] and cell_spent(grid, cell, state):
+        return {**e, "name": e["spent_name"]}
+    return e
+
+
+def known_enter_cells(grid: dict):
+    """The cells with an `enter` effect a fighter knows of (move_path()'s tie-break): unrevealed hidden cells and
+    spent effects left out, so the way taken gives no trap away."""
+    hot = grid.get("enter_cells") or frozenset()
+    if not grid.get("traps") or not hot:
+        return hot
+    return frozenset(c for c in hot if any(eff["when"] == "enter" for _, eff in live_effects(grid, c, known=True)))
+
+
 def cell_effects(grid: dict, cells, when: str) -> list:
-    """The effects of `cells` that apply `when`, each once (the first cell that has it), as (effect, feature name)."""
+    """The effects of `cells` that apply `when`, each once (the first cell that has it), as (effect, feature name,
+    cell, index in the entry's list). Spent effects are left out, and so are unrevealed hidden cells while
+    HIDE_UNREVEALED is set (the AI's playouts)."""
     out, seen = [], set()
+    hide = HIDE_UNREVEALED.get()
     for cell in cells:
-        e = grid["cells"].get(tuple(cell))
-        for eff in e["effects"] if e else ():
+        cell = tuple(cell)
+        e = grid["cells"].get(cell)
+        for i, eff in live_effects(grid, cell, known=hide) if e else ():
             if eff["when"] == when and id(eff) not in seen:
                 seen.add(id(eff))
-                out.append((eff, e["name"]))
+                out.append((eff, e["name"], cell, i))
     return out
 
 
-def apply_effect(c: dict, eff: dict, feature: str, when: str, rng, flags: list, fresh: list | None = None) -> dict:
+def spring(grid: dict, cell, i: int, eff: dict, rec: dict) -> None:
+    """A trap triggered (check met or not): a `once` effect is spent on that cell, a hidden cell is revealed; the
+    record says `sprung` when either happened (summary: "<name> sets off <feature>")."""
+    if grid is None or cell is None:
+        return
+    state = trap_state()
+    sprung = False
+    if eff.get("once"):
+        state["spent"].add((cell[0], cell[1], i))
+        sprung = True
+    if cell in grid.get("hidden_cells", ()) and cell not in state["revealed"]:
+        state["revealed"].add(cell)
+        sprung = True
+    if sprung:
+        rec["sprung"] = True
+        if eff.get("avoid_text"):
+            rec["avoid_text"] = eff["avoid_text"]
+
+
+def apply_effect(c: dict, eff: dict, feature: str, when: str, rng, flags: list, fresh: list | None = None,
+                 grid: dict | None = None, cell=None, i: int = 0) -> dict:
     """One cell effect on `c`: the check d10 first (d10 + stat meeting dc avoids it), then the conditions and the
-    damage dice (through hurt(), which may draw a nerve d10). The record for ev["terrain"]."""
+    damage dice (through hurt(), which may draw a nerve d10). A trap (`once`, or a hidden cell on `grid`) springs
+    either way (spring()). The record for ev["terrain"]."""
     rec = {"name": c["name"], "feature": feature, "when": when, "check": None, "conditions": [], "damage": 0,
            "text": eff.get("text")}
+    spring(grid, cell, i, eff, rec)
     if chk := eff.get("check"):
         r = rng.randint(1, 10) + stat(c, chk["stat"])
         rec["check"] = {"roll": r, "need": chk["dc"], "ok": r >= chk["dc"]}
@@ -2507,13 +2655,14 @@ def terrain_effects(actor: dict, trail: dict, grid: dict, rng, flags: list, ev: 
     if not grid.get("hazards"):
         return
     recs = []
-    for eff, feat in cell_effects(grid, trail["enter"], "enter"):
+    for eff, feat, cell, i in cell_effects(grid, trail["enter"], "enter"):
         if not dead(actor):
-            recs.append(apply_effect(actor, eff, feat, "enter", rng, flags, fresh))
+            recs.append(apply_effect(actor, eff, feat, "enter", rng, flags, fresh, grid, cell, i))
     for c, cells in trail["shoved"].values():
-        for eff, feat in cell_effects(grid, cells, "shoved"):
+        for eff, feat, cell, i in cell_effects(grid, cells, "shoved"):
             if not dead(c):
-                recs.append(apply_effect(c, eff, feat, "shoved", rng, flags, fresh if c is actor else None))
+                recs.append(apply_effect(c, eff, feat, "shoved", rng, flags, fresh if c is actor else None, grid,
+                                         cell, i))
     recs += stay_effects(actor, grid, rng, flags, fresh)
     if recs:
         ev["terrain"] = recs
@@ -2524,8 +2673,8 @@ def stay_effects(c: dict, grid: dict | None, rng, flags: list, fresh: list | Non
     p = position(c)
     if grid is None or not grid.get("hazards") or p is None or dead(c):
         return []
-    return [apply_effect(c, eff, feat, "stay", rng, flags, fresh) for eff, feat in cell_effects(grid, [p], "stay")
-            if not dead(c)]
+    return [apply_effect(c, eff, feat, "stay", rng, flags, fresh, grid, cell, i)
+            for eff, feat, cell, i in cell_effects(grid, [p], "stay") if not dead(c)]
 
 
 def resolve(
@@ -2556,9 +2705,19 @@ def resolve(
     start, t_start = position(actor), position(target)
     ground = [(o["name"], tuple(o["at"]) if o.get("at") else None) for o in POOL]  # before anything is picked up
     grid = grid or default_grid()
+    before = None
+    if grid.get("traps"):  # the move is told as the room looked before a trap went off on the way
+        s0 = trap_state()
+        before = {"spent": set(s0["spent"]), "revealed": set(s0["revealed"])}
     ev = _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, sides, grid, land)
-    if mv := describe_move(ev, actor, target, full_scene(actor, target, others), grid, start, t_start,
-                           obj if a.get("picks_up") else None, ground, sides):
+    token = _TRAPS_VIEW.set(before) if before is not None else None
+    try:
+        mv = describe_move(ev, actor, target, full_scene(actor, target, others), grid, start, t_start,
+                           obj if a.get("picks_up") else None, ground, sides)
+    finally:
+        if token is not None:
+            _TRAPS_VIEW.reset(token)
+    if mv:
         ev["moved"] = mv
     ev["beat"], ev["summary"] = beat(ev), summary(ev)
     return ev
@@ -2886,19 +3045,55 @@ def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, 
 
 NEAR_PLACE = 3  # a feature this many cells away (or fewer) is "near"; at 0 or 1 it is "by"
 PROSE_SMALL = 6  # the positions line lists fighters one by one up to this many, then groups them by place (ai.SMALL)
-_FEATURES: dict = {}  # id(grid) -> (grid, features(grid))
+_FEATURES: dict = {}  # id(grid) -> (grid, {trap key: features()})
+FEATURE_KEYS = 8  # trap states remembered per grid (reveals are rare in a fight)
 
 
-def features(grid: dict) -> dict:
-    """The map's features: every cell whose legend name isn't the floor's, grouped into instances (8-connected
-    cells of one name, anchored on their first cell in reading order): {"cell": {cell: instance index},
-    "instances": [{name, tags, wall, rank, at, cells}], "places": {cell: place_of() record}}. Cached per grid."""
+def trap_key(grid: dict, state: dict | None = None) -> tuple:
+    """What of the trap state changes how `grid` looks: its revealed hidden cells and its cells under a spent name."""
+    if not grid.get("traps"):
+        return ()
+    state = state or trap_state()
+    hidden = grid.get("hidden_cells", ())
+    shown = frozenset(c for c in state["revealed"] if c in hidden)
+    renamed = frozenset(c for c in {(x, y) for x, y, _ in state["spent"]}
+                        if c in grid["cells"] and grid["cells"][c]["spent_name"] and cell_spent(grid, c, state))
+    return shown, renamed
+
+
+def features(grid: dict, revealed=None) -> dict:
+    """The map's features as the fight sees them (shown_entry(): unrevealed hidden cells are floor, a spent trap goes
+    by its spent name): every cell whose shown name isn't the floor's, grouped into instances (8-connected cells of
+    one name, anchored on their first cell in reading order): {"cell": {cell: instance index}, "instances": [{name,
+    tags, wall, rank, at, cells}], "places": {cell: place_of() record}}. Cached per grid and trap state (`revealed`:
+    trap_key(); None = the current one), a few states per grid."""
+    key = trap_key(grid) if revealed is None else revealed
     hit = _FEATURES.get(id(grid))
     if hit is not None and hit[0] is grid:
-        return hit[1]
+        if (got := hit[1].get(key)) is not None:
+            return got
+    else:
+        hit = (grid, {})
+        _FEATURES[id(grid)] = hit
     floor = grid.get("floor", FLOOR["name"])
     order = grid.get("legend_names") or []
-    cells = grid["cells"]
+    if key:
+        shown_cells, renamed = key
+        floor_kind = grid.get("floor_kind") or cell_kind(FLOOR)
+        hidden = grid.get("hidden_cells", ())
+        cells = {}
+        for c, e in grid["cells"].items():
+            if c in hidden and c not in shown_cells:
+                e = floor_kind
+            elif c in renamed:
+                e = {**e, "name": e["spent_name"]}
+            cells[c] = e
+    elif grid.get("hidden_cells"):
+        floor_kind = grid.get("floor_kind") or cell_kind(FLOOR)
+        hidden = grid["hidden_cells"]
+        cells = {c: floor_kind if c in hidden else e for c, e in grid["cells"].items()}
+    else:
+        cells = grid["cells"]
     feat = sorted((c for c, e in cells.items() if e["name"] != floor), key=lambda c: (c[1], c[0]))
     of: dict = {}
     instances: list = []
@@ -2921,7 +3116,9 @@ def features(grid: dict) -> dict:
                           "rank": order.index(name) if name in order else len(order), "at": start,
                           "cells": sorted(members, key=lambda c: (c[1], c[0]))})
     out = {"cell": of, "instances": instances, "places": {}}
-    _FEATURES[id(grid)] = (grid, out)
+    if len(hit[1]) >= FEATURE_KEYS:
+        hit[1].pop(next(iter(hit[1])))
+    hit[1][key] = out
     return out
 
 
@@ -3291,10 +3488,16 @@ def still_matters(cond: str, hp_band: str | None) -> bool:
 
 def terrain_sentences(e: dict, say) -> list:
     """The cell effects that applied this turn (ev["terrain"]), after the action: the effect's text, else its
-    conditions as for a hit and "is hurt by <feature>" for damage. An avoided one (check met) says nothing."""
+    conditions as for a hit and "is hurt by <feature>" for damage. An avoided one (check met) says nothing, unless
+    it was a trap going off (`sprung`): "<name> sets off <feature>" first, and "... but <avoid_text>" (else "but
+    gets clear") when the check was met."""
     out = []
     for r in e.get("terrain", []):
-        if r["check"] and r["check"]["ok"]:
+        avoided = bool(r["check"] and r["check"]["ok"])
+        if r.get("sprung"):
+            off = f"{r['name']} sets off {say(r['feature'])}"
+            out.append(f"{off} but {r.get('avoid_text') or 'gets clear'}" if avoided else off)
+        if avoided:
             continue
         if r.get("text"):
             out.append(f"{r['name']} {r['text']}")
@@ -3412,7 +3615,7 @@ def beat(e: dict) -> str:
     parts += [f"{a} {BEAT_COND[c]}" for c in e.get("actor_conditions", [])]
     for r in e.get("terrain", []):
         chk = r["check"]
-        bit = f"{r['name']} vs {r['feature']} ({r['when']})"
+        bit = f"{r['name']} vs {r['feature']} ({r['when']}{', sprung' if r.get('sprung') else ''})"
         if chk:
             bit += f": {chk['roll']} vs {chk['need']}, " + ("avoided" if chk["ok"] else "fails")
         if not chk or not chk["ok"]:
@@ -3759,11 +3962,12 @@ def cmd_place(args):
 
 
 def cmd_reset(args):
-    """The named fighters are fresh again (dropped from the fight's state) and the ground is emptied; no sheet is
-    written."""
+    """The named fighters are fresh again (dropped from the fight's state), the ground is emptied and the traps are
+    live and unseen again; no sheet is written."""
     names = [load(p)["name"] for p in args.files]
     POOL.clear()
     FIGHT["ground"] = []
+    clear_traps()
     forget_status(names)
     out({"reset": args.files, "fight": str(FIGHT["dir"])})
     return 0

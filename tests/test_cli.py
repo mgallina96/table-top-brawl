@@ -176,7 +176,7 @@ class TestOtherCommands:
         assert code == 0 and out["fight"] == str(R.CLI_FIGHT)
         assert snapshot(a, b)[:2] == before  # no sheet written
         state = json.loads((R.CLI_FIGHT / R.STATE).read_text())
-        assert state == {"status": {}, "ground": []}  # forgotten, and the ground emptied
+        assert state == {"status": {}, "ground": [], "terrain": {"spent": [], "revealed": []}}  # all fresh
         for p in (a, b):
             d = json.loads(p.read_text())
             assert R.load(str(p))["current_status"] == d["starting_status"]

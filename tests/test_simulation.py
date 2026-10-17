@@ -197,6 +197,17 @@ GRAPPLE = (  # preference tiers: finish what a pin started, rescue, then set up 
 )
 
 
+def check_traps(before: dict, ev: dict, grid: dict):
+    """Traps only ever get spent and revealed (never live or unseen again), and each trap record of the turn
+    (`sprung`) spends a new effect or reveals a new cell: a spent effect never fires again."""
+    now = R.TRAPS
+    assert before["spent"] <= now["spent"] and before["revealed"] <= now["revealed"]
+    assert all(c in grid.get("hidden_cells", ()) for c in now["revealed"])
+    sprung = sum(1 for r in ev.get("terrain", []) if r.get("sprung"))
+    assert sprung <= len(now["spent"] - before["spent"]) + len(now["revealed"] - before["revealed"])
+    assert sprung >= len(now["spent"] - before["spent"])  # nothing is spent without a record
+
+
 def fight(
     chars: list[dict],
     seed: int,
@@ -240,9 +251,11 @@ def fight(
         ) or R.fixed_idle(actor, env, chars, grid):  # down, out cold, compelled with no way to comply or a trap
             # with nobody in reach: the turn is skipped, timers still tick
             if not R.dead(actor):
+                traps = R.save_traps()
                 ev = R.upkeep(actor, rng, grid)
                 R.cleanup(chars)
                 check_invariants(chars, ev, grid)
+                check_traps(traps, ev, grid)
                 if seen is not None:
                     seen.update(f.split(":")[1] for f in ev["flags"] if ":" in f)
                     seen.update("terrain " + r["when"] for r in ev.get("terrain", []))
@@ -276,7 +289,9 @@ def fight(
             to = rng.choice(dests) if dests else None
         assert R.why_not(a, actor, t, env, obj, chars, ct, to=to, grid=grid) is None, (a["id"], to)  # the engine agrees
         start = R.position(actor)
+        traps = R.save_traps()
         ev = R.resolve(actor, a, t, obj, rng, chars, ct, to=to, grid=grid)
+        check_traps(traps, ev, grid)
         if seen is not None and ev.get("moved"):
             seen.update(["moved " + ev["moved"].get("how", "?")])
         if ev.get("moved"):
@@ -296,6 +311,7 @@ def fight(
             seen.update(f.split(":")[1] for f in ev["flags"] if ":" in f)
             seen.update(["used " + a["id"]])
             seen.update("terrain " + r["when"] for r in ev.get("terrain", []))
+            seen.update("trap sprung" for r in ev.get("terrain", []) if r.get("sprung"))
         turns += 1
     return turns
 
@@ -363,6 +379,18 @@ def test_bar_brawls_reach_the_terrain(make_char):
         fight(chars, seed, max_turns=120, seen=seen, grid=BAR, around=(6, 8))
     for key in ("terrain enter", "moved climb", "used shove"):
         assert seen[key], f"never saw '{key}': {dict(seen)}"
+
+
+def test_bar_brawls_by_the_back_door_spring_the_plate(make_char):
+    """Round the back room, where the hidden pressure plate lies one cell inside the back door: it springs once,
+    stays revealed, never fires again (check_traps()), and the narration of it carries no digits."""
+    seen: Counter = Counter()
+    for seed in range(12):
+        R.clear_traps()
+        chars = [make_char(f"{n}{seed}", stats={"STR": 6, "AGI": 3}) for n in "ABCD"]
+        fight(chars, seed, max_turns=80, seen=seen, grid=BAR, around=(20, 2))
+    R.clear_traps()
+    assert seen["trap sprung"], f"the plate never went off: {dict(seen)}"
 
 
 def test_feature_names_are_removed_before_the_check(make_char, tmp_path):

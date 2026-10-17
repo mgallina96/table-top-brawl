@@ -185,7 +185,8 @@ OPPOSITE = (((0, -1), (0, 1)), ((-1, 0), (1, 0)), ((-1, -1), (1, 1)), ((1, -1), 
 def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
     """Terrain that can't work: a crossable cell with no way across (nothing walkable or crossable on two opposite
     sides), a `stay` effect on a blocking cell (nobody ends a turn there), an `enter` effect on a cell nobody can
-    enter (blocking and not crossable)."""
+    enter (blocking and not crossable), a `once` effect on `stay` (it fires once ever on a cell, the first time
+    anyone ends a turn there)."""
     out = []
     cells = grid["cells"]
 
@@ -210,6 +211,8 @@ def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
             out.append(f"{name}: a stay effect on a blocking cell (nobody ends a turn there)")
         if k["blocks"] and not k["cross"] and "enter" in whens:
             out.append(f"{name}: an enter effect on a cell nobody can enter")
+        if any(x.get("once") and x["when"] == "stay" for x in k["effects"]):
+            out.append(f"{name}: a once effect on stay fires once ever on each cell (the first turn ended there)")
     return out
 
 

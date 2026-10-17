@@ -58,6 +58,22 @@ def map_layout(grid: dict) -> tuple[list, dict]:
     return _LAYOUTS[path]
 
 
+def shown_rows(grid: dict) -> list:
+    """The file's rows as the fight sees them: an unrevealed hidden cell (R.unrevealed()) is floor `.`. What the
+    pane, the overview, the legend and the placement screen draw, so an unseen trap leaves no trace."""
+    rows = map_layout(grid)[0]
+    hidden = [c for c in grid.get("hidden_cells", ()) if R.unrevealed(grid, c)]
+    if not hidden:
+        return rows
+    out = [list(r) for r in rows]
+    for x, y in hidden:
+        out[y][x] = "."
+    return ["".join(r) for r in out]
+
+
+HIDDEN_STYLE = "dim italic #d7b46a"  # a hidden cell in the map editor (the author sees it; the fight doesn't)
+
+
 def side_color(c: dict, sides: dict | None, colors: dict) -> str:
     """The color of c's side (colors: side -> color, given out in order of appearance), grey on their own."""
     s = AI.side_of(c, sides)
@@ -99,10 +115,12 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
     (bodies()) in DEAD_STYLE, under fighters and the ghost/`[]`/`<>` markers, over objects. `window` (a Viewport): only its cells are
     drawn (None: the whole map); `zone` cells (a deploy zone being placed) get a lighter background. `rows` (the
     glyph rows of a map being edited) are drawn instead of the file's (map_layout()); `anchor` (where the map
-    editor's shape starts) gets DEST_BG without hiding what is on the cell."""
+    editor's shape starts) gets DEST_BG without hiding what is on the cell. The fight's map (no `rows`) shows
+    unrevealed hidden cells as floor (shown_rows()); the editor's (`rows`) draws them dimmed (HIDDEN_STYLE)."""
     colors = {} if colors is None else colors
+    author = rows is not None
     if rows is None:
-        rows, _ = map_layout(grid)
+        rows = shown_rows(grid)
     names = [c["name"] for c in chars]
     at = {R.position(c): c for c in chars if R.on_grid(c)}
     lying = {tuple(o["at"]) for o in objects if o.get("at")}
@@ -140,6 +158,8 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
                 feat = grid["cells"][cell]
                 if g == ".":
                     text, style = "· ", "#5f6b73"
+                elif author and feat.get("hidden"):
+                    text, style = g * 2, HIDDEN_STYLE
                 else:
                     text, style = g * 2, "#8a8a8a" if feat["blocks"] else "#d7b46a"
             out.append(text, style=f"{style} {bg}".strip())
@@ -159,17 +179,23 @@ def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), 
     objects on the ground, the sides' colors and, last,
     `dead` when a body is drawn somewhere on the map (bodies()), wrapped to `width`. `rows` and `names` ({glyph:
     name}, a map being edited) replace the file's (map_layout()). `max_lines`: at most that many lines, the last
-    one ending with `…` when items were left out (the items keep their order, so the last ones are the ones cut)."""
+    one ending with `…` when items were left out (the items keep their order, so the last ones are the ones cut).
+    The fight's legend (no `rows`) has no item for a glyph whose cells are all unrevealed hidden ones (shown_rows()),
+    and names a spent trap by its spent name (R.shown_entry())."""
+    fight = rows is None
     if rows is None or names is None:
         file_rows, file_names = map_layout(grid)
-        rows = file_rows if rows is None else rows
+        rows = shown_rows(grid) if rows is None else rows
         names = file_names if names is None else names
     legend = names
     seen = {g for row in rows for g in row}
     items = []
     for g, name in legend.items():
         if g != "." and g in seen:
-            kind = next(grid["cells"][(x, y)] for y, row in enumerate(rows) for x, h in enumerate(row) if h == g)
+            cell = next((x, y) for y, row in enumerate(rows) for x, h in enumerate(row) if h == g)
+            kind = grid["cells"][cell]
+            if fight and grid.get("traps"):
+                name = R.shown_entry(grid, cell)["name"]
             items.append(Text.assemble((g * 2, "#8a8a8a" if kind["blocks"] else "#d7b46a"),
                                        " " + name + terrain_mark(kind)))
     if any(o.get("at") for o in objects):
@@ -407,8 +433,8 @@ def overview_text(grid: dict, chars, *, sides=None, colors=None, actor=None, win
     w, h = grid["w"], grid["h"]
     s = overview_scale(grid, cols or w, rows or math.ceil(h / 2))
     paint: dict = {}  # cell -> (priority, color)
-    glyphs = map_layout(grid)[0] if glyph_rows is None else glyph_rows
-    for cell, feat in grid["cells"].items():
+    glyphs = shown_rows(grid) if glyph_rows is None else glyph_rows
+    for cell, feat in grid["cells"].items():  # a hidden cell never blocks: its glyph (shown_rows()) decides
         if feat["blocks"]:
             paint[cell] = (1, OV_BLOCK)
         elif glyphs[cell[1]][cell[0]] != ".":
