@@ -5,7 +5,8 @@ context: |
   - resolve.py: the engine. Legality is why_not(), one action is resolve(), then cleanup(). R.fork() copies a
     scene for simulations (only current_status is copied deeply).
   - schema.py (pydantic) + vocab.py: the shape of every record; validation only, the engine keeps plain dicts.
-  - ai.py: sides, lethality, value(), suggest() (with lookahead), choose(). Used by rating.py and fight.py.
+  - ai.py: sides, lethality, value(), suggest() (with lookahead), choose() (the rating's duel pick), Repeats
+    (the fight screen's anti-loop). Used by rating.py and fight.py.
   - rating.py: strength rating through duels against a ladder of every-stat-N baselines.
   - balance.py: lint (errors block editor saves; warnings are builder guidelines) and per-action figures.
   - fight.py: the Textual fight screen (FightApp). editor.py: the Textual editor (EditorApp).
@@ -20,9 +21,11 @@ context: |
     (statuses, the ground) lives in its folder's fight.state, never in a sheet.
   - The narrator summary has no digits and no "turn" (the simulation test checks it).
   - Results stay deterministic for a given seed (ratings, suggestions, simulations).
-  - Run `uv run pytest -n auto` (about 35 s). If ai.value() changes, rerun
-    `uv run python rating.py fighters/*.json --creature wolf --creature cyclops -n 30` and check the frail
-    sheets stay below the elite ones (tests/test_rating.py).
+  - Run `uv run pytest -n auto` (about 35 s). If the AI's decisions change, run the strength gate (mirror duels:
+    `uv run python tests/bench_quality.py --what versus --param NAME=OLD,NEW`, at least 400, the new side's 95%
+    interval reaching 50%) and the timing benchmarks (`tests/bench_grid.py --check`); ratings may move: rerun
+    `uv run python rating.py fighters/*.json --creature wolf --creature cyclops -n 30` and record the new levels
+    in the change. Agreement with the old AI and unchanged ratings are not requirements.
   - Some files are CRLF in the working tree: keep each file's own newline when patching.
   - When a change lands, update CLAUDE.md and archive the change so its delta merges into openspec/specs/.
 
