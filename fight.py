@@ -79,6 +79,7 @@ from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     OBJECT_GLYPH,
     SHADE_BG,
     SIDE_COLORS,
+    TILESETS,
     ZONE_BG,
     MapView,
     Viewport,
@@ -86,6 +87,7 @@ from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     framed,
     label_of,
     legend_text,
+    load_tileset,
     map_layout,
     map_text,
     offscreen,
@@ -93,6 +95,7 @@ from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     overview_cell,
     overview_scale,
     overview_text,
+    palette_of,
     side_color,
     standing,
 )
@@ -283,7 +286,7 @@ def text_lines(text: str, width: int) -> int:
     return sum(max(1, math.ceil(len(line) / max(1, width))) for line in text.split("\n"))
 
 
-def map_preview(entry: dict, chars, cols: int, rows: int, folder=None) -> Text:
+def map_preview(entry: dict, chars, cols: int, rows: int, folder=None, tileset=None) -> Text:
     """The picker's preview of one catalog entry ({path, grid, error}) in `cols` x `rows` characters: name, file,
     size, the cells one can stand on, exits, scene tags, who will be placed fresh (fighters with a recorded cell),
     then the whole map (overview_text(), no fighters) and its features legend; a broken file: only its reason."""
@@ -300,11 +303,11 @@ def map_preview(entry: dict, chars, cols: int, rows: int, folder=None) -> Text:
     if fresh:
         info.append("Placed fresh: " + ", ".join(fresh))
     head = "\n".join(info)
-    legend = legend_text(grid, [], None, {}, cols)
+    legend = legend_text(grid, [], None, {}, cols, tileset=tileset)
     spare = rows - text_lines(head, cols) - (text_lines(legend.plain, cols) if legend.plain else 0)
     out = Text(head + "\n", end="")
     if spare >= 1:
-        drawn, _ = overview_text(grid, [], cols=cols, rows=spare)
+        drawn, _ = overview_text(grid, [], cols=cols, rows=spare, tileset=tileset)
         out.append_text(drawn)
         out.append("\n")
     out.append_text(legend)
@@ -558,10 +561,10 @@ class PlacementScreen(ModalScreen):
         text = map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors, auto=app.auto,
                         shade=view.shade, cursor=view.cursor,
                         ghost=None if self.zone_mode else label_of(c["name"], [x["name"] for x in app.chars]),
-                        objects=R.POOL, window=win, zone=self.zone_shown(c))
+                        objects=R.POOL, window=win, zone=self.zone_shown(c), tileset=app.tileset)
         text.append("\n")
         text.append_text(legend_text(app.grid, app.chars, app.sides, app.side_colors, max(2 * win.cols, 24),
-                                     R.POOL))
+                                     R.POOL, tileset=app.tileset))
         if counts := offscreen(win, app.chars, app.sides):
             text.append("\n")
             text.append_text(offscreen_text(counts, app.side_colors))
@@ -1054,7 +1057,7 @@ class MapPickScreen(ModalScreen):
             pane.update("")
             return
         cols, rows = self.preview_size()
-        self.shown = map_preview(m, self.app.chars, cols, rows, self.folder)
+        self.shown = map_preview(m, self.app.chars, cols, rows, self.folder, self.app.tileset)
         pane.update(self.shown)
 
     def say(self, text: str) -> None:
@@ -1230,9 +1233,13 @@ class FightApp(App):
         zones: dict | None = None,
         maps: list | None = None,
         maps_folder=None,
+        tiles: str | None = None,
     ):
         super().__init__()
         self.chars = chars
+        # the map's tileset (mapview.load_tileset()): `tiles` (--tiles NAME|PATH), else by the theme (pick_tiles())
+        self.tiles = tiles
+        self.tileset = load_tileset(tiles or "dark")
         self.map_path = str(map_path) if map_path else None  # None = the default arena
         self.grid = R.load_map(map_path)
         # a catalog (R.map_catalog()): the map picker comes first (use_map() fits the objects to the picked map)
@@ -1357,8 +1364,23 @@ class FightApp(App):
         """The details pane: one in the DOM, under the map (side_details()) or the last of the panes row."""
         return VerticalScroll(Static(id="detail"), id="detailbox")
 
+    def pick_tiles(self, *_) -> None:
+        """The tileset: --tiles, else `light` on a light theme and `dark` otherwise (again when the theme changes;
+        the sides' colors are given out again from its palette)."""
+        if self.tiles:
+            return
+        ts = load_tileset("dark" if self.current_theme.dark else "light")
+        if ts is not self.tileset:
+            self.tileset = ts
+            self.side_colors.clear()
+            if _:  # the theme changed (the signal's callback), not the start
+                self.refresh_map()
+
     def on_mount(self) -> None:
         self.title = "Brawl"
+        self.pick_tiles()  # no argument: at the start
+        if not self.tiles:
+            self.theme_changed_signal.subscribe(self, self.pick_tiles)
         t = self.query_one("#status", DataTable)
         self.status_cols = t.add_columns(
             "", "Name", "HP", "Stamina", "Conditions", "Holding", "Range to actor @ cell"
@@ -1767,7 +1789,8 @@ class FightApp(App):
         if overview:
             cols, rows = view.budget or (2 * self.grid["w"], self.grid["h"])
             text, view.ov_scale = overview_text(self.grid, chars, sides=self.sides, colors=self.side_colors,
-                                                actor=actor, window=win, cursor=view.ov_cursor, cols=cols, rows=rows)
+                                                actor=actor, window=win, cursor=view.ov_cursor, cols=cols, rows=rows,
+                                                tileset=self.tileset)
             if frame is None:
                 text.append("\n")
                 text.append_text(hint)
@@ -1775,14 +1798,15 @@ class FightApp(App):
             text = map_text(self.grid, chars, sides=self.sides, colors=self.side_colors, actor=actor,
                             auto=self.auto, shade=view.shade, cursor=view.cursor if self.focused is view else None,
                             dest=None if scene is not None else self.dest,
-                            away=None if scene is not None else self.away, objects=R.POOL, window=win)
+                            away=None if scene is not None else self.away, objects=R.POOL, window=win,
+                            tileset=self.tileset)
         if frame is not None:
             px, py = (0, 0) if overview else view.pad
             text = framed(text, px, py, frame[1])
         text.append("\n")  # the legend after the map: the map gives the sides' colors out first, as it always has
         width = 2 * frame[0] if frame else max(2 * (win.cols if win else self.grid["w"]), 24)
         legend = legend_text(self.grid, chars, self.sides, self.side_colors, width, R.POOL,
-                             max_lines=LEGEND_LINES if frame else None)
+                             max_lines=LEGEND_LINES if frame else None, tileset=self.tileset)
         if frame is not None:  # exactly LEGEND_LINES lines
             legend.append("\n" * (LEGEND_LINES - 1 - legend.plain.count("\n")))
         text.append_text(legend)
@@ -1798,9 +1822,11 @@ class FightApp(App):
             text.append("\n")
             text.append_text(offscreen_text(counts, self.side_colors))
         view.update(text)
-        view.border_title = f"Map (m): {self.grid['name']}"
+        view.border_title = self.grid["name"]  # the frame's title: the map's name (m shows and hides it)
         if view.overview and self.focused is view:
-            sub = f"overview, 1 character = {view.ov_scale}x{2 * view.ov_scale} cells"
+            s = view.ov_scale
+            sub = (f"overview, 1 character = {getattr(s, 'cw', s)}x{getattr(s, 'ch', 2 * s)} cells"
+                   + (" (braille)" if getattr(s, "mode", "half") == "braille" else ""))
         elif note:
             sub = note
         elif self.focused is view and view.cursor is not None:
@@ -1934,7 +1960,8 @@ class FightApp(App):
         if self.expanded:
             cols, rows = max(1, (w - 4) // 2), max(1, h - 4)  # header, footer, the border
             width = max(2 * min(cols, self.grid["w"]), 24)
-            lines = legend_text(self.grid, self.chars, self.sides, dict(self.side_colors), width, R.POOL).plain
+            lines = legend_text(self.grid, self.chars, self.sides, dict(self.side_colors), width, R.POOL,
+                                tileset=self.tileset).plain
             spare = lines.count("\n") + 1 + 1  # the legend, and a line for the fighters off screen
             view.window.fit(self.grid, cols, max(1, rows - spare))
             view.budget = (2 * cols, max(1, rows - 1 - (lines.count("\n") + 1)))  # the overview's hint, the legend
@@ -3289,7 +3316,16 @@ def main() -> int:
                         "included), filled from its centre; repeatable, saved with the fight")
     p.add_argument("--auto-place", action="store_true",
                    help="no placement screen: unplaced fighters are auto-placed (joiners too)")
+    p.add_argument("--tiles", metavar="NAME|PATH",
+                   help=f"how the map is drawn: a tileset of tiles/ ({', '.join(TILESETS)}) or a tileset file "
+                        "(default: dark or light, following the theme; ascii for terminals and fonts without "
+                        "box-drawing or braille characters)")
     args = p.parse_args()
+    if args.tiles:
+        try:
+            load_tileset(args.tiles)
+        except SystemExit as e:
+            p.error(f"--tiles: {e}")
     saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": [], "delay": DELAY, "map": None,
              "zones": {}}
     if args.resume:
@@ -3401,7 +3437,8 @@ def main() -> int:
         R.save_all(chars)
     FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto,
              saved["delay"] if args.delay is None else args.delay, map_path=map_path,
-             placement=not args.auto_place, zones=zones, maps=catalog, maps_folder=args.maps).run()
+             placement=not args.auto_place, zones=zones, maps=catalog, maps_folder=args.maps,
+             tiles=args.tiles).run()
     return 0
 
 

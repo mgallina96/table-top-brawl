@@ -195,3 +195,27 @@ def test_a_numbered_table_is_an_error():
     assert B.map_name_errors(data) == [msg]
     assert msg in B.lint_map(data)[0]
     assert S.map_error(data) is None  # still a valid map: it loads and plays, only the narration would break
+
+
+def test_a_tile_the_tileset_lacks_warns():
+    data = arena()
+    data["legend"]["D"]["tile"] = "portcullis"
+    errors, warnings = B.lint_map(data, tileset="dark")
+    assert errors == []
+    assert "legend 'D': tile 'portcullis' isn't in the dark tileset: drawn as its default" in warnings
+    assert not any("tile" in w for w in B.lint_map(data)[1])  # no tileset given: nothing to check against
+    data["legend"]["D"]["tile"] = "door"
+    assert not any("tile" in w for w in B.lint_map(data, tileset="dark")[1])
+    assert any("isn't in the ascii tileset" in w for w in B.lint_map(data, tileset="ascii")[1])
+    assert B.lint_map(data, tileset=MV.load_tileset("light")) == B.lint_map(data, tileset="light")
+
+
+def test_map_text_from_rows_in_memory_with_tiles():
+    data = arena()
+    paint(data, (2, 2), "#")  # a lone wall in the room: a cap
+    grid = R.grid_of(data)
+    text = MV.map_text(grid, [], rows=data["rows"], tileset="dark")
+    assert text.plain.split("\n")[2][4:6] == "■ "
+    data["legend"]["#"]["tile"] = "crate"  # what the painter shows once the picker names a tile
+    grid = R.grid_of(data)
+    assert MV.map_text(grid, [], rows=data["rows"], tileset="dark").plain.split("\n")[2][4:6] == "▣ "

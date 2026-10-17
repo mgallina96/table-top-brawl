@@ -170,3 +170,48 @@ height: the border is already there.
 ## Open Questions
 
 None.
+
+## Implementation notes
+
+- **Task 0.1:** `add-trap-cells` and `add-fixed-creatures` are merged and archived
+  (`openspec/changes/archive/2026-10-17-*`); the branch starts from main after them. `tile_of()` takes the cell
+  through `R.shown_entry()` and the glyph through `shown_rows()`, so an unrevealed plate is the floor tile with the
+  floor's variant and checker, and its neighbours' joins don't see it: `test_no_trace_before_it_is_revealed` and
+  `test_an_unrevealed_plate_draws_exactly_as_floor` compare the bar with the same bar without a plate, whole
+  drawings, legend and overview, with every shipped tileset.
+- **No Textual in the lint:** `load_tileset()` and `tile_name()` live in a new engine module, `tilesets.py`
+  (`mapview` re-exports them, so `mapview.load_tileset()` is the design's name), because `balance.lint_map()` needs
+  the tileset and `mapview` imports Textual.
+- **Tileset fields beyond Decision 2**, each needed for "ascii reproduces today's drawing exactly":
+  - a tile's `glyph` is optional: without one the cell shows the map's glyph doubled (the ascii look, and the
+    `feature` / `obstacle` fallbacks of dark and light, so an unknown feature keeps its letter);
+  - `side_sample` (`label` | `square`): the legend's side item, a sample label on dark and light, today's `■` on
+    ascii; `braille` (default true; false on ascii, a fallback for fonts without braille); `overview` (`floor`,
+    `block`, `feature` colours that win over the tiles': ascii keeps the old `OV_*`);
+  - `lines` on a joined tile (`double` default, `heavy`, `single`): the bar counter joins in its own group with
+    heavy lines, so it doesn't read as one more wall. The window doesn't join (the wall stops round it as round a
+    door): joined, it would have been the wall's line in another colour only.
+  - `_`-prefixed keys are notes (`_doc`), as in the common data files.
+- **`tileset=None` is ascii** for `map_text()`, `legend_text()` and `overview_text()` (library use, tests, the
+  frozen drawing); the apps always pass theirs. `SIDE_COLORS` is the new Okabe-Ito order and the ascii tileset's
+  `sides` the old palette.
+- **Shipped maps:** the tags alone would draw the bar counter, the window, the fireplace, the crates and the pillars
+  as stone wall (they are all tagged `wall`, and the bar's extra tags were dropped by `add-grid-terrain`), so the
+  bar and the warehouse name their tiles (legend `tile`, display only); the arena is unchanged and its look comes
+  from the tags. The default rules still cover `bar`, `table`, `tree`, `crate`, `pillar`, `window`, `glass` and
+  `trap` tags for maps that use them.
+- **Variants:** crc32 is linear, so neighbouring cells made stripes; the hash is crc32 followed by an integer mix.
+  The floor has its own background as well as the checker (two close colours), so the pattern doesn't depend on
+  the terminal's background.
+- **Overview colours:** half blocks paint a blocking cell with its tile's background (Decision 6); a braille dot is
+  a stroke, so it takes the tile's foreground (the dark tiles' backgrounds are too close to the floor to see as
+  dots). A dot is on for every feature and fighter, not only blocking cells, or a fighter on the floor would not
+  show. The overview's scale is an `OvScale` (an int, with `mode`, `cw`, `ch`), so the old callers and tests that
+  compare it with an int keep working.
+- **Shape cues (Decision 5):** the sample labels are in; the "underline-dot" style for sides past the fourth isn't:
+  Rich has no dotted underline and plain underline already marks AI-played fighters.
+- **The frame (Decision 9):** the title was "Map (m): <name>"; it is now the name alone, as the spec says.
+- **Tests:** TUI and editor tests that assert today's glyphs (`##`, `∘`, half-block shapes) run with
+  `tiles="ascii"`; new ones cover dark and light, the theme default and a theme change.
+- **Cost:** the whole 50x50 warehouse drawn in 6.1 ms with dark (4.5 ms ascii, 2.0 ms on main), a 24x16 pane window
+  0.9 ms, the braille overview 1.6 ms.

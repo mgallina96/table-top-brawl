@@ -664,6 +664,7 @@ class LegendEntry(Strict):
     effects: list[CellEffect] = []
     hidden: bool = False  # drawn and named as the floor until one of its effects triggers on the cell
     spent_name: Text | None = None  # the cell's name once every `once` effect of it is spent ("a sprung trap")
+    tile: Annotated[str, AfterValidator(_snake)] | None = None  # how it is drawn (a tileset's tile; display only)
 
     @model_validator(mode="after")
     def _hidden_looks_like_floor(self):
@@ -712,6 +713,108 @@ class Map(Strict):
         return self
 
 
+# --------------------------------------------------------------------------- tilesets (display only)
+
+COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def _colour(v: Any) -> str:
+    if not isinstance(v, str) or not (v == "default" or COLOUR.fullmatch(v)):
+        fail("must be a colour '#rrggbb' or 'default'")
+    return v
+
+
+def _cell_glyph(v: Any) -> str:
+    """Exactly two characters, each single-width in a terminal (wcwidth): a cell is two columns."""
+    from wcwidth import wcwidth
+
+    if not isinstance(v, str) or len(v) != 2:
+        fail("must be exactly 2 characters")
+    for ch in v:
+        if wcwidth(ch) != 1:
+            fail(f"glyph {ch!r} is not single-width", whole=True)
+    return v
+
+
+Colour = Annotated[str, PlainValidator(_colour)]
+CellGlyph = Annotated[str, PlainValidator(_cell_glyph)]
+TileName = Annotated[str, AfterValidator(_snake)]
+
+
+class Tile(Strict):
+    """How a cell is drawn: `glyph` (2 characters; absent: the map file's glyph doubled, the ascii look), its
+    colours, floor `variants` (picked per cell by a stable hash), a `checker` background on cells where x + y is
+    odd, and `join` (a group: box-drawing lines towards the neighbours of the same group, in `lines` style)."""
+
+    glyph: CellGlyph | None = None
+    fg: Colour | None = None
+    bg: Colour | None = None
+    variants: Annotated[list[CellGlyph], AfterValidator(_not_empty)] | None = None
+    checker: Colour | None = None
+    join: TileName | None = None
+    lines: Literal["double", "single", "heavy"] | None = None  # a joined tile's line style (default double)
+
+
+class TileRule(Strict):
+    """A default: the first rule whose `tags` the legend entry all has (and whose `blocks`, if given, matches)."""
+
+    tags: Tags = []
+    blocks: bool | None = None
+    tile: TileName
+
+
+class ObjectRule(Strict):
+    """How a ground object is drawn: the first rule whose `tags` the object all has."""
+
+    tags: Tags = []
+    glyph: CellGlyph
+    fg: Colour | None = None
+
+
+class OverviewColours(Strict):
+    """Overview colours that win over the tiles' (the ascii tileset keeps the old overview)."""
+
+    floor: Colour | None = None
+    block: Colour | None = None
+    feature: Colour | None = None
+
+
+class Tileset(Strict):
+    """A tileset (tiles/*.json; `_`-prefixed keys are notes): tiles by name, the default rules from legend tags to a tile, the floor's tile, the
+    rules for ground objects and an optional side palette. `side_sample` is how the legend shows a side (a
+    sample label, or the old square); `braille` lets a big map's overview use braille; `overview` overrides its
+    colours."""
+
+    name: Text
+    tiles: Annotated[dict[TileName, Tile], AfterValidator(_not_empty)]
+    defaults: Annotated[list[TileRule], AfterValidator(_not_empty)]
+    floor: TileName
+    objects: Annotated[list[ObjectRule], AfterValidator(_not_empty)]
+    sides: Annotated[list[Colour], AfterValidator(_not_empty)] | None = None
+    side_sample: Literal["label", "square"] = "label"
+    braille: bool = True
+    overview: OverviewColours | None = None
+
+    @model_validator(mode="after")
+    def _complete(self):
+        last = self.defaults[-1]
+        if last.tags or last.blocks is not None:
+            fail("the last default rule must have no tags and no blocks (every feature needs a tile)", whole=True)
+        if self.objects[-1].tags:
+            fail("the last object rule must have no tags (every object needs a glyph)", whole=True)
+        for name in [self.floor, *(r.tile for r in self.defaults)]:
+            if name not in self.tiles:
+                fail(f"unknown tile {name!r}", whole=True)
+        return self
+
+
+def tileset_error(data) -> str | None:
+    """Why a tileset file is malformed (mapview.load_tileset()), or None."""
+    if not isinstance(data, dict):
+        return "a tileset must be a JSON object"
+    return first(Tileset, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})
+
+
 ACTION_FIELDS = frozenset(Action.model_fields)
 REQUIRES_FIELDS = frozenset(Requires.model_fields)
 SUBMISSION_FIELDS = frozenset(Submission.model_fields)
@@ -725,6 +828,8 @@ STATUS_FIELDS = frozenset(Status.model_fields) - {"position"}  # the keys every 
 MAP_FIELDS = frozenset(Map.model_fields)
 LEGEND_FIELDS = frozenset(LegendEntry.model_fields)
 EFFECT_FIELDS = frozenset(CellEffect.model_fields)
+TILESET_FIELDS = frozenset(Tileset.model_fields)
+TILE_FIELDS = frozenset(Tile.model_fields)
 
 
 # --------------------------------------------------------------------------- messages

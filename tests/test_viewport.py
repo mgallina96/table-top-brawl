@@ -4,6 +4,9 @@ overview, the status order of a big fight and deploy zones (parsing, checks, aut
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -96,17 +99,17 @@ def scene():
     return [at(a, 2, 3), at(b, 5, 3), at(c, 7, 7), at(d, 1, 8)]
 
 
-def draw_arena(window=None):
-    """The frozen scene of tests/frozen_arena_map.json, drawn now."""
+def draw_arena(window=None, tileset=None):
+    """The frozen scene of tests/frozen_arena_map.json, drawn now (with `tileset`: None is ascii)."""
     grid = R.default_grid()
     chars = scene()
     colors: dict = {}
     objs = [{"name": "bottle", "tags": [], "at": [6, 2]}]
     t = M.map_text(grid, chars, sides=None, colors=colors, actor=chars[0], auto={"Dario"},
                    shade={(3, 3), (3, 4), (2, 4)}, cursor=(3, 4), dest=(3, 3), away=(4, 4), objects=objs,
-                   window=window)
+                   window=window, tileset=tileset)
     t.append("\n")
-    t.append_text(M.legend_text(grid, chars, None, colors, max(2 * grid["w"], 24), objs))
+    t.append_text(M.legend_text(grid, chars, None, colors, max(2 * grid["w"], 24), objs, tileset=tileset))
     return {"plain": t.plain, "spans": [[s.start, s.end, str(s.style)] for s in t.spans]}
 
 
@@ -115,6 +118,14 @@ def test_the_arena_is_drawn_as_before_windows():
     frozen = json.loads(FROZEN.read_text(encoding="utf-8"))
     assert draw_arena() == frozen
     assert draw_arena(M.Viewport(3, 3).fit(R.default_grid(), 48, 19)) == frozen
+
+
+def test_the_ascii_tileset_is_the_drawing_before_tiles():
+    """The ascii tileset, named or by default, reproduces the frozen drawing exactly."""
+    frozen = json.loads(FROZEN.read_text(encoding="utf-8"))
+    assert draw_arena(tileset="ascii") == frozen
+    assert draw_arena(tileset=M.load_tileset("ascii")) == frozen
+    assert draw_arena(M.Viewport(3, 3).fit(R.default_grid(), 48, 19), tileset="ascii") == frozen
 
 
 def test_only_the_window_is_drawn():
@@ -149,6 +160,165 @@ def test_the_cost_of_a_redraw_is_bounded_by_the_window():
 
     window, whole = timed(window=win), timed()
     assert window < whole / 2  # 380 cells against 2500: about a sixth, with a wide margin for noise
+
+
+# --------------------------------------------------------------------------- tiles
+
+BAR = ROOT / "maps" / "bar.json"
+PLATE = (20, 1)  # the bar's hidden pressure plate
+
+
+def cell_of(text, grid, x, y, x0=0, y0=0):
+    """(the 2 characters, the style) drawn at x,y (a drawing of the whole map, or of a window from x0,y0)."""
+    width = 2 * grid["w"] + 1 if not x0 and not y0 else None
+    lines = text.plain.split("\n")
+    width = len(lines[0]) + 1
+    i = (y - y0) * width + 2 * (x - x0)
+    styles = [str(sp.style) for sp in text.spans if sp.start <= i < sp.end]
+    return text.plain[i:i + 2], " ".join(styles)
+
+
+class TestTiles:
+    def test_tags_pick_the_tiles(self):
+        grid = R.default_grid()  # the arena's legend names no tile
+        assert M.tile_of(grid, (0, 0), "dark")[0] == "stone_wall"
+        assert M.tile_of(grid, (4, 9), "dark")[0] == "door"
+        assert M.tile_of(grid, (3, 3), "dark")[0] == "floor"
+        assert M.tile_of(grid, (0, 0), "ascii")[0] == "block" and M.tile_of(grid, (4, 9), "ascii")[0] == "feature"
+        text = M.map_text(grid, [], tileset="dark")
+        assert cell_of(text, grid, 4, 9)[0] == "▯ "
+
+    def test_a_named_tile_wins(self, tmp_path):
+        data = json.loads((ROOT / "maps" / "arena.json").read_text(encoding="utf-8"))
+        data["legend"]["D"]["tile"] = "crate"
+        data["legend"]["#"]["tile"] = "nothing_like_it"  # not in the tileset: its default
+        grid = R.grid_of(data, None)
+        assert M.tile_of(grid, (4, 9), "dark", "D")[0] == "crate"
+        assert M.tile_of(grid, (0, 0), "dark", "#")[0] == "stone_wall"
+        assert M.tile_of(R.load_map(WAREHOUSE), (1, 1), "dark")[0] in ("floor",)
+        crates = R.load_map(WAREHOUSE)
+        cell = next(c for c, e in crates["cells"].items() if e["name"] == "a stack of crates")
+        assert M.tile_of(crates, cell, "dark")[0] == "crate"  # the warehouse names it
+        assert M.tile_of(crates, cell, "ascii")[0] == "block"  # ascii has no crate: the default, as before
+
+    def test_the_arena_frame_joins_up(self):
+        grid = R.default_grid()
+        rows = M.map_text(grid, [], tileset="dark").plain.split("\n")
+        assert rows[0][0:2] == "╔═" and rows[0][2:4] == "══" and rows[0][18:20] == "╗ "
+        assert rows[1][0:2] == "║ " and rows[1][18:20] == "║ "
+        assert rows[9][0:2] == "╚═" and rows[9][18:20] == "╝ "
+        assert rows[9][6:8] == "═ " and rows[9][8:10] == "▯ " and rows[9][10:12] == "══"  # round the door
+        assert M.join_glyph((0, 0, 0, 0)) == "■ " and M.join_glyph((1, 1, 1, 1)) == "╬═"
+        assert M.join_glyph((0, 1, 1, 0), "heavy") == "┏━" and M.join_glyph((0, 0, 0, 1), "single") == "─ "
+
+    def test_variants_are_stable(self):
+        grid = R.load_map(WAREHOUSE)
+        one, two = M.map_text(grid, [], tileset="dark"), M.map_text(grid, [], tileset="dark")
+        assert one == two
+        floor = M.load_tileset("dark")["tiles"]["floor"]
+        seen = {M.variant_of(floor, grid, c) for c, e in grid["cells"].items() if not e["blocks"]}
+        assert seen == set(floor["variants"])  # every variant is used somewhere
+        # the same in another run (another hash seed): the hash is the map's name and the cell, not hash()
+        code = ("import json, mapview as M, resolve as R; g = R.load_map(%r); "
+                "print(json.dumps(M.map_text(g, [], tileset='dark').plain))" % WAREHOUSE)
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
+                             env={**os.environ, "PYTHONHASHSEED": "12345"}, check=True).stdout
+        assert json.loads(out) == one.plain
+
+    def test_the_checker(self):
+        grid = R.default_grid()
+        text = M.map_text(grid, [], tileset="dark")
+        floor = M.load_tileset("dark")["tiles"]["floor"]
+        assert cell_of(text, grid, 3, 4)[1].endswith(f"on {floor['checker']}")  # x + y odd
+        assert cell_of(text, grid, 3, 3)[1].endswith(f"on {floor['bg']}")  # even: the tile's own background
+        assert floor["checker"] != floor["bg"]
+
+    def test_selection_wins_over_the_tile(self):
+        grid = R.default_grid()
+        text = M.map_text(grid, [], tileset="dark", cursor=(4, 9))
+        glyph, style = cell_of(text, grid, 4, 9)
+        assert glyph == "▯ " and style.endswith(M.CURSOR_BG) and M.load_tileset("dark")["tiles"]["door"]["fg"] in style
+        text = M.map_text(grid, [], tileset="dark", shade={(0, 0)})
+        assert cell_of(text, grid, 0, 0) == ("╔═", f"{M.load_tileset('dark')['tiles']['stone_wall']['fg']} "
+                                                   f"{M.SHADE_BG}")
+
+    def test_a_fighter_keeps_the_composed_background(self):
+        grid = R.default_grid()
+        a = at(sheet("Marco", side="bar"), 3, 4)  # an odd cell: the checker
+        colors: dict = {}
+        text = M.map_text(grid, [a], colors=colors, tileset="dark")
+        checker = M.load_tileset("dark")["tiles"]["floor"]["checker"]
+        assert cell_of(text, grid, 3, 4) == ("Ma", f"bold {colors['bar']} on {checker}")
+
+    def test_the_overlay_hook(self):
+        grid = R.default_grid()
+        tint = lambda cell: "on #400000" if cell == (2, 2) else "dim" if cell == (2, 3) else None
+        text = M.map_text(grid, [], tileset="dark", overlay=tint, cursor=(5, 5))
+        assert cell_of(text, grid, 2, 2)[1].endswith("on #400000")
+        assert cell_of(text, grid, 2, 3)[1].startswith("dim")
+        assert M.map_text(grid, [], tileset="dark", overlay=lambda c: None) == M.map_text(grid, [], tileset="dark")
+        sel = M.map_text(grid, [], tileset="dark", overlay=lambda c: "on #400000", cursor=(2, 2))
+        assert cell_of(sel, grid, 2, 2)[1].endswith(M.CURSOR_BG)  # the selection over the overlay
+
+    def test_objects_by_their_tags(self):
+        grid = R.default_grid()
+        objs = [{"name": "kitchen knife", "tags": ["sharp", "light"], "at": [2, 2]},
+                {"name": "beer bottle", "tags": ["light", "throwable", "breakable"], "at": [3, 2]},
+                {"name": "sling", "tags": ["ranged"], "at": [4, 2]},
+                {"name": "chair leg", "tags": ["swingable"], "at": [5, 2]}]
+        text = M.map_text(grid, [], objects=objs, tileset="dark")
+        assert [cell_of(text, grid, x, 2)[0] for x in (2, 3, 4, 5)] == ["/ ", "¡ ", "} ", "∘ "]
+        legend = M.legend_text(grid, [], None, {}, 80, objs, tileset="dark").plain
+        assert "/ sharp" in legend and "∘ object" in legend and "} ranged" in legend
+        ascii_ = M.map_text(grid, [], objects=objs)
+        assert {cell_of(ascii_, grid, x, 2)[0] for x in (2, 3, 4, 5)} == {M.OBJECT_GLYPH}
+        assert M.legend_text(grid, [], None, {}, 80, objs).plain.count("object") == 1
+
+    def test_two_sides(self):
+        grid = R.default_grid()
+        red, blue = at(sheet("Rosa", side="red"), 2, 2), at(sheet("Bruno", side="blue"), 5, 5)
+        colors: dict = {}
+        M.map_text(grid, [red, blue], colors=colors, tileset="dark")
+        assert [colors["red"], colors["blue"]] == list(M.SIDE_COLORS[:2])
+        legend = M.legend_text(grid, [red, blue], None, colors, 80, tileset="dark")
+        assert "Ro red" in legend.plain and "Br blue" in legend.plain
+        assert any(legend.plain[sp.start:sp.end] == "Ro" and str(sp.style) == f"bold {colors['red']}"
+                   for sp in legend.spans)
+        light: dict = {}
+        M.map_text(grid, [red, blue], colors=light, tileset="light")
+        assert [light["red"], light["blue"]] == M.load_tileset("light")["sides"][:2]  # the tileset's palette
+
+    def test_the_legend_samples_tiles(self):
+        grid = R.default_grid()
+        legend = M.legend_text(grid, [], None, {}, 80, tileset="dark")
+        assert legend.plain.startswith("══ the wall  ▯  the door")
+        assert legend.plain == "══ the wall  ▯  the door"
+        bar = M.legend_text(R.load_map(str(BAR)), [], None, {}, 200, tileset="dark").plain
+        assert "━━ the bar (climb 3)" in bar and "π  the chairs (slow 2)" in bar  # terrain marks kept
+        assert "░░ a window" in bar  # not joined: the wall stops round it, as round a door
+
+    def test_an_unrevealed_plate_draws_exactly_as_floor(self, tmp_path):
+        data = json.loads(BAR.read_text(encoding="utf-8"))
+        data["rows"] = [r.replace("p", ".") for r in data["rows"]]
+        del data["legend"]["p"]
+        plain_path = tmp_path / "plain_bar.json"  # the same bar (same name: the same variants) with no plate
+        plain_path.write_text(json.dumps(data), encoding="utf-8")
+        bar, plain = R.load_map(str(BAR)), R.load_map(str(plain_path))
+        chars = [at(sheet("Aida"), 21, 2)]
+        for ts in ("dark", "light", "ascii"):
+            assert M.map_text(bar, chars, tileset=ts) == M.map_text(plain, chars, tileset=ts), ts
+            assert M.legend_text(bar, chars, None, {}, 90, tileset=ts) == M.legend_text(plain, chars, None, {}, 90,
+                                                                                       tileset=ts)
+            for kw in ({}, {"cols": 12, "rows": 4}):
+                assert M.overview_text(bar, chars, tileset=ts, **kw) == M.overview_text(plain, chars, tileset=ts,
+                                                                                       **kw)
+        assert M.tile_of(bar, PLATE, "dark") == M.tile_of(plain, PLATE, "dark")
+        drawn = M.map_text(bar, chars, tileset="dark")
+        floor = M.load_tileset("dark")["tiles"]["floor"]
+        assert cell_of(drawn, bar, *PLATE)[0] == M.variant_of(floor, bar, PLATE)  # the floor's variant there
+        R.TRAPS["revealed"].add(PLATE)  # set off: its own tile
+        assert cell_of(M.map_text(bar, chars, tileset="dark"), bar, *PLATE)[0] == "× "
+        assert "a pressure plate" in M.legend_text(bar, chars, None, {}, 90, tileset="dark").plain
 
 
 # --------------------------------------------------------------------------- off screen
@@ -227,6 +397,54 @@ class TestOverview:
         assert M.overview_cell(1, 40, 20) == (40, 41) and M.overview_cell(2, 3, 4) == (7, 18)
 
 
+class TestOverviewTiles:
+    def test_braille_for_the_warehouse_in_the_pane(self):
+        grid = R.load_map(WAREHOUSE)
+        cols, rows = 48, 16  # the large pane's budget (2 x 24 characters, 16 lines)
+        assert M.overview_scale(grid, cols, rows) == 2  # half blocks would need 2 cells per half block
+        text, s = M.overview_text(grid, [], cols=cols, rows=rows, tileset="dark")
+        lines = text.plain.split("\n")
+        assert s.mode == "braille" and s == 1 and (s.cw, s.ch) == (2, 4)
+        assert len(lines) == 13 and {len(r) for r in lines} == {25}  # 50 / 2 x 50 / 4, inside 48 x 16
+        assert all(0x2800 <= ord(ch) <= 0x28FF for r in lines for ch in r)
+        assert lines[0][0] != chr(0x2800)  # the corner wall: dots on
+        assert M.overview_cell(s, 10, 5) == (21, 22)
+
+    def test_braille_colours_and_the_cursor(self):
+        grid = R.load_map(WAREHOUSE)
+        me = at(sheet("Me", side="red"), 21, 21)
+        win = M.Viewport(10, 10, 20, 10, w=50, h=50)
+        text, s = M.overview_text(grid, [me], actor=me, window=win, cursor=(40, 40), cols=48, rows=16,
+                                  tileset="dark")
+        lines = text.plain.split("\n")
+        assert lines[10][20] == "◆"  # 40 // 2, 40 // 4
+        i = 5 * 26 + 10  # the character holding 21,21: 21 // 2, 21 // 4
+        assert [str(sp.style) for sp in text.spans if sp.start <= i < sp.end][0].startswith(M.OV_ACTOR)
+        wall = M.load_tileset("dark")["tiles"]["stone_wall"]["fg"]
+        assert str(text.spans[0].style).startswith(wall)  # a blocking tile's dots: its ink (half blocks: its bg)
+
+    def test_half_blocks_where_they_fit(self):
+        grid = R.default_grid()
+        text, s = M.overview_text(grid, [], cols=20, rows=10, tileset="dark")
+        ascii_, _ = M.overview_text(grid, [], cols=20, rows=10)
+        assert s.mode == "half" and s == 1
+        assert text.plain == ascii_.plain == "\n".join(["▀" * 10] * 5)  # the same shape as before tiles
+        assert M.overview_text(R.load_map(WAREHOUSE), [], cols=48, rows=16)[1].mode == "half"  # ascii: no braille
+
+    def test_tile_colours(self):
+        grid = R.default_grid()
+        text, _ = M.overview_text(grid, [], cols=20, rows=10, tileset="dark")
+        ts = M.load_tileset("dark")
+        floor_col = ts["tiles"]["floor"]["checker"]
+        door = 4 * 11 + 4  # 4,9: the lower half of row 4 (4,8 the floor above it)
+        style = [str(sp.style) for sp in text.spans if sp.start <= door < sp.end][0]
+        assert style == f"{floor_col} on {ts['tiles']['door']['fg']}"  # a standable feature: its foreground
+        wall = [str(sp.style) for sp in text.spans if sp.start <= 0 < sp.end][0]
+        assert wall == f"{ts['tiles']['stone_wall']['bg']} on {ts['tiles']['stone_wall']['bg']}"
+        floor = [str(sp.style) for sp in text.spans if sp.start <= 11 + 3 < sp.end][0]  # 3,2 over 3,3
+        assert floor == f"{floor_col} on {floor_col}"
+
+
 # --------------------------------------------------------------------------- the dead on the map
 
 
@@ -271,7 +489,7 @@ class TestBodies:
     def test_the_side_colors_are_unchanged_by_bodies(self):
         """A body never gets a side color: the first living side still gets the first color."""
         _, _, colors = self.draw([corpse("Dario", (5, 3), side="street"), at(sheet("Marco", side="bar"), 2, 3)])
-        assert colors == {"bar": M.SIDE_COLORS[0]}
+        assert colors == {"bar": M.palette_of(None)[0]}  # the default (ascii) tileset's palette
 
     def test_the_living_win_the_cell(self):
         marco = at(sheet("Marco", side="bar"), 5, 3)

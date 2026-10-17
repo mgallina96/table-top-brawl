@@ -1,0 +1,44 @@
+{
+  "_doc": "For dark terminals. A tile without a glyph draws the map's glyph doubled.",
+  "name": "dark",
+  "tiles": {
+    "floor": {"glyph": "· ", "fg": "#46505a", "bg": "#15181b", "variants": ["· ", "  ", "  ", " ."], "checker": "#1a1e22"},
+    "stone_wall": {"glyph": "██", "fg": "#9aa0a8", "bg": "#2c3036", "join": "wall"},
+    "window": {"glyph": "░░", "fg": "#7ec8e3", "bg": "#2c3036"},
+    "fireplace": {"glyph": "▓▓", "fg": "#ff8a4c", "bg": "#3d1d10"},
+    "bar_counter": {"glyph": "▤▤", "fg": "#d09a5c", "bg": "#3b2814", "join": "counter", "lines": "heavy"},
+    "wood_table": {"glyph": "▬▬", "fg": "#c08850", "bg": "#2e2216"},
+    "chairs": {"glyph": "π ", "fg": "#a07a50"},
+    "broken_glass": {"glyph": "∴ ", "fg": "#9fd8ee"},
+    "crowd": {"glyph": "░░", "fg": "#9c86b8"},
+    "door": {"glyph": "▯ ", "fg": "#f0b64a", "bg": "#3d2c12"},
+    "doorway": {"glyph": "░░", "fg": "#4a3e28", "bg": "#211d16"},
+    "pillar": {"glyph": "■ ", "fg": "#b0b6be", "bg": "#2c3036"},
+    "crate": {"glyph": "▣ ", "fg": "#c48a42", "bg": "#2e2414"},
+    "pressure_plate": {"glyph": "× ", "fg": "#ff6e5a"},
+    "tree": {"glyph": "♣ ", "fg": "#6cc06c"},
+    "obstacle": {"fg": "#b4b8be", "bg": "#2c3036"},
+    "feature": {"fg": "#e0b860"}
+  },
+  "defaults": [
+    {"tags": ["wall"], "tile": "stone_wall"},
+    {"tags": ["exit"], "tile": "door"},
+    {"tags": ["tree"], "tile": "tree"},
+    {"tags": ["bar"], "tile": "bar_counter"},
+    {"tags": ["table"], "tile": "wood_table"},
+    {"tags": ["crate"], "tile": "crate"},
+    {"tags": ["pillar"], "tile": "pillar"},
+    {"tags": ["window"], "tile": "window"},
+    {"tags": ["glass"], "tile": "broken_glass"},
+    {"tags": ["trap"], "tile": "pressure_plate"},
+    {"blocks": true, "tile": "obstacle"},
+    {"tile": "feature"}
+  ],
+  "floor": "floor",
+  "objects": [
+    {"tags": ["ranged"], "glyph": "} ", "fg": "#b8c8d0"},
+    {"tags": ["sharp"], "glyph": "/ ", "fg": "#dde6ea"},
+    {"tags": ["throwable", "breakable"], "glyph": "¡ ", "fg": "#88d8ff"},
+    {"glyph": "∘ ", "fg": "#d8b050"}
+  ]
+}

@@ -246,3 +246,46 @@ def test_bar_has_every_kind_of_terrain_and_is_connected():
     assert kinds["the fireplace"]["effects"][0] == {"when": "shoved", "damage": "1d6",
                                                     "text": "is shoved against the fireplace"}
     assert len({e["name"] for e in grid["cells"].values() if "exit" in e["tags"]}) == 2
+
+
+# --------------------------------------------------------------------------- tilesets
+
+TILESETS = sorted(glob.glob(str(ROOT / "tiles" / "*.json")))
+
+
+def test_the_shipped_tilesets():
+    import tilesets as T
+
+    assert sorted(Path(p).stem for p in TILESETS) == sorted(T.TILESETS)
+
+
+@pytest.mark.parametrize("path", TILESETS, ids=lambda p: Path(p).stem)
+def test_tileset_validates(path):
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    assert S.tileset_error(data) is None, S.tileset_error(data)
+    assert data["name"] == Path(path).stem
+
+
+def test_dark_and_light_have_the_same_tiles():
+    """A map that names a tile looks right on dark and light terminals alike."""
+    import tilesets as T
+
+    assert set(T.load_tileset("dark")["tiles"]) == set(T.load_tileset("light")["tiles"])
+
+
+@pytest.mark.parametrize("path", MAPS, ids=lambda p: Path(p).stem)
+def test_every_feature_resolves_to_a_tile(path):
+    """Every cell of every shipped map gets a tile from every shipped tileset (the cell as the fight sees it and as
+    the editor does), and dark and light have every tile a map names."""
+    import mapview as MV
+
+    grid = R.load_map(path)
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    for name in ("dark", "light", "ascii"):
+        ts = MV.load_tileset(name)
+        for cell in grid["cells"]:
+            for shown in (True, False):
+                tile, look = MV.tile_of(grid, cell, ts, shown=shown)
+                assert ts["tiles"][tile] is look
+        if name != "ascii":  # ascii has no named tiles: they draw as their default, the look before tiles
+            assert not [w for w in B.lint_map(data, tileset=ts)[1] if "tileset" in w]

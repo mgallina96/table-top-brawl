@@ -560,6 +560,13 @@ class TestTraps:
         assert MV.map_text(g, chars) == MV.map_text(plain, chars)
         assert MV.overview_text(g, chars) == MV.overview_text(plain, chars)
         assert MV.legend_text(g, chars, None, {}, 60) == MV.legend_text(plain, chars, None, {}, 60)
+        for ts in ("dark", "light"):  # with tiles too: the plate's cell is the floor's tile, variant and checker
+            assert MV.map_text(g, chars, tileset=ts) == MV.map_text(plain, chars, tileset=ts)
+            assert MV.overview_text(g, chars, tileset=ts, cols=12, rows=4) == MV.overview_text(
+                plain, chars, tileset=ts, cols=12, rows=4)
+            assert MV.legend_text(g, chars, None, {}, 60, tileset=ts) == MV.legend_text(plain, chars, None, {}, 60,
+                                                                                       tileset=ts)
+            assert MV.tile_of(g, PLATE_CELL, ts) == MV.tile_of(plain, PLATE_CELL, ts)
         # places and the positions line
         for cell in g["cells"]:
             assert R.place_of(cell, g) == R.place_of(cell, plain), cell
@@ -580,6 +587,7 @@ class TestTraps:
         assert not re.search(r"plate|sprung|trap", out)
         # and once revealed it shows
         R.TRAPS["revealed"].add(PLATE_CELL)
+        assert MV.tile_of(g, PLATE_CELL, "dark")[0] == "pressure_plate"
         assert "pp" in MV.map_text(g, chars).plain and "a pressure plate" in MV.legend_text(g, chars, None, {},
                                                                                            60).plain
         assert "a pressure plate" in [i["name"] for i in R.features(g)["instances"]]

@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 
 import resolve as R
+from tilesets import load_tileset
 import schema as S
 
 HERE = Path(__file__).resolve().parent
@@ -136,13 +137,14 @@ def map_name_errors(data) -> list[str]:
             if isinstance(e, dict) and isinstance(e.get("name"), str) and re.search(r"\d", e["name"])]
 
 
-def lint_map(data, others=(), asked=None) -> tuple[list[str], list[str]]:
+def lint_map(data, others=(), asked=None, tileset=None) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a map record. Errors are what schema.Map rejects (R.load_map() refuses the file)
     and feature names with a digit (map_name_errors());
     warnings: no exit, standable cells that can't be reached from the largest region (crossable cells link
     regions), a legend glyph no row uses (`.` aside), a `.` entry that blocks, terrain that can't work
     (terrain_warnings()), a feature or scene tag no action in `asked` (a list of actions) asks for,
-    and a `name` one of `others` (other maps' names, or map records) also has."""
+    and a `name` one of `others` (other maps' names, or map records) also has; with a `tileset` (a loaded one, or a
+    name: mapview.load_tileset()), a legend `tile` it lacks (drawn as its default)."""
     if not isinstance(data, dict):
         return ["a map must be a JSON object"], []
     errors = S.errors(S.Map, data) + map_name_errors(data)
@@ -167,6 +169,12 @@ def lint_map(data, others=(), asked=None) -> tuple[list[str], list[str]]:
     if data["legend"].get(".", {}).get("blocks"):
         warnings.append("floor '.' blocks: most of the map is wall")
     warnings += terrain_warnings(data, grid, used)
+    if tileset is not None:
+        ts = load_tileset(tileset)
+        for g, e in data["legend"].items():
+            if e.get("tile") and e["tile"] not in ts["tiles"]:
+                warnings.append(f"legend {g!r}: tile {e['tile']!r} isn't in the {ts['name']} tileset: drawn as its "
+                                "default")
     if asked is not None:
         feats, scene = asked_tags(asked)
         have = {t for g, e in data["legend"].items() if g in used or g == "." for t in e.get("tags", [])}
