@@ -1047,6 +1047,52 @@ def test_legend_editing(data):
     drive(make_app(data), test)
 
 
+def test_legend_cost_and_sight(data):
+    """A slow crowd: cost 2 and opaque; empty cost and sight "as blocks" remove the keys; the summary lists the
+    terrain and counts the crowd's cells as walkable."""
+    async def test(app, pilot):
+        doc = await open_map(app, pilot)
+        stand = sum(not c["blocks"] for c in app.painter().grid["cells"].values())
+        app.add_legend()
+        await settled(pilot)
+        row = legend_row(app, "C")
+        row.name_in.value = "a crowd"
+        row.cost_in.value = "2"
+        row.opaque.value = "opaque"
+        await settled(pilot)
+        assert doc.data["legend"]["C"] == {"name": "a crowd", "tags": [], "cost": 2, "opaque": True}
+        await paint(pilot, app.painter(), "C", (3, 3), (4, 3))
+        assert sum(not c["blocks"] for c in app.painter().grid["cells"].values()) == stand  # walkable
+        assert app.painter().grid["cells"][(3, 3)]["opaque"] and app.painter().grid["cells"][(3, 3)]["cost"] == 2
+        await until(pilot, lambda: "a crowd: slow, cost 2; blocks sight" in str(app.stats_box().render()))
+        row.cost_in.value = ""
+        row.opaque.value = E.Select.NULL
+        await settled(pilot)
+        assert doc.data["legend"]["C"] == {"name": "a crowd", "tags": []}
+        legend_row(app, "#").cost_in.value = "3"  # a blocking one with a cost: crossable
+        await settled(pilot)
+        assert app.painter().grid["cells"][(0, 0)]["cross"]
+        await until(pilot, lambda: "crossable, cost 3" in str(app.stats_box().render()))
+
+    drive(make_app(data), test)
+
+
+def test_terrain_fields_untouched_are_kept(data):
+    """Opening the bar and browsing its legend writes nothing back: cost, opaque and effects stay as loaded."""
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "The Bar")
+        before = json.dumps(doc.data["legend"])
+        assert legend_row(app, "B").cost_in.value == "3" and legend_row(app, "%").opaque.value == "opaque"
+        assert legend_row(app, "W").opaque.value == "clear" and legend_row(app, "#").opaque.value is E.Select.NULL
+        for r in app.main.query(E.LegendRow):
+            r.cost_in.focus()
+            await settled(pilot)
+        assert json.dumps(doc.data["legend"]) == before and not doc.source.dirty
+        await until(pilot, lambda: "trips over a chair" in str(app.stats_box().render()))  # effects, in the summary
+
+    drive(make_app(data), test)
+
+
 def test_removing_a_used_legend_entry(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot, "Warehouse")
