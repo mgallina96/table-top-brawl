@@ -386,3 +386,38 @@ def test_suggest_is_fast(mismatch, three, ground):
     t = time.perf_counter()
     AI.suggest(a, [a, b, c], {"open"})
     assert time.perf_counter() - t < 1.0
+
+
+class TestRepeats:
+    """ai.Repeats: the anti-loop memory the fight screen (and the rating duels) use."""
+
+    @staticmethod
+    def entry(aid, score, **kw):
+        return {"action": {"id": aid}, "score": score, "simulated": True, **kw}
+
+    def test_three_plays_cost_three(self, make_char):
+        a, b = make_char("A"), make_char("B")
+        mem = AI.Repeats()
+        fp = mem.fingerprint(a, [a, b])
+        for _ in range(3):
+            mem.record("A", "cover_up", fp)
+        ranked = mem.rank([self.entry("cover_up", 10.0), self.entry("jab", 8.0)], "A", fp)
+        assert [r["action"]["id"] for r in ranked] == ["jab", "cover_up"]
+        assert ranked[1]["repeat"] == 3.0 and ranked[1]["played"] == 3
+        assert mem.rank([self.entry("cover_up", 10.0)], "B", fp)[0].get("repeat") is None  # someone else
+
+    def test_the_fingerprint_ignores_timers_and_stances(self, make_char):
+        a, b = make_char("A"), make_char("B")
+        fp = AI.Repeats.fingerprint(a, [a, b])
+        R.st(a)["conditions"]["guarding"] = 1
+        assert AI.Repeats.fingerprint(a, [a, b]) == fp
+        R.st(a)["conditions"]["dazed"] = 1
+        moved = AI.Repeats.fingerprint(a, [a, b])
+        R.st(a)["conditions"]["dazed"] = 2
+        assert moved != fp and AI.Repeats.fingerprint(a, [a, b]) == moved
+
+
+def test_profiles_play_sim_top_and_sim_runs_by_default():
+    assert AI.playouts(AI.DUEL) == AI.playouts(AI.FIGHT) == (AI.SIM_TOP, AI.SIM_RUNS)
+    assert not AI.DUEL.race_small and not AI.FIGHT.race_small
+    assert AI.playouts(AI.DUEL._replace(top=3, runs=20)) == (3, 20)

@@ -103,7 +103,7 @@ SUMMARY_STYLE = "bold #ff9e3d"  # the narrator's line: a color no other log line
 DELAY = 0.8  # default seconds between an auto fighter's pick showing and it being played, so the log can be followed
 DELAYS = (0, 0.2, 0.4, 0.8, 1.5, 3, 6)  # the ladder + and - step through
 MIN_DELAY = 0.01  # Textual timers divide by the interval, so a delay of 0 is scheduled with this
-REPEAT_STEP = 0.5  # AI suggestion: score lost by a move already played n times in this situation: STEP * n(n+1)/2
+REPEAT_STEP = AI.REPEAT_STEP  # AI suggestion: score lost by a move already played n times in this situation
 MIN_CELLS = 10  # the placement screen's map window is never smaller than this many cells either way
 # the fight screen's map pane: (min columns, min rows, window cols, window rows), the first the terminal meets
 WINDOWS = ((140, 40, 24, 16), (0, 0, 16, 12))
@@ -1222,7 +1222,8 @@ class FightApp(App):
         self.auto_timer = None  # the pending auto turn: (Timer, turn_no it was scheduled for)
         self.auto_best = None  # the AI's pick for an auto turn: (suggest() entry, turn_no)
         # how often each (fighter, action id, situation) was played this fight: the AI penalizes loops (not saved)
-        self.history: dict[tuple, int] = {}
+        self.memory = AI.Repeats()
+        self.history: dict[tuple, int] = self.memory.history
         self.ai_note: dict | None = None  # the last suggestion, shown in the details while it's still the pick
         self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
         # every folder a fighter's sheet came from, kept after they leave or flee, so the roster still offers
@@ -2553,42 +2554,18 @@ class FightApp(App):
         return best
 
     def fingerprint(self) -> tuple:
-        """The situation, for the AI's loop check: the actor's neighbourhood (everyone, unless more than a few
-        fighters are within their horizon): name, HP, cell, range map and condition names (no timers, no stances:
-        cover up makes and clears one every turn, which is not progress). A distant fight doesn't change it."""
-        members = self.chars
-        if self.order and self.chars and self.actor in self.chars:
-            view, _, pruned, _, _ = AI.neighbourhood(self.actor, self.chars, self.sides, self.grid, AI.FIGHT)
-            if pruned:
-                members = view
-        return tuple(
-            (c["name"], R.st(c)["hp"], R.position(c), tuple(sorted(R.st(c).get("range", {}).items())),
-             tuple(sorted(k for k in R.st(c)["conditions"] if k not in R.STANCES)))
-            for c in members
-        )
+        """The situation, for the AI's loop check (ai.Repeats.fingerprint): the actor's neighbourhood."""
+        actor = self.actor if self.order and self.chars and self.actor in self.chars else None
+        return self.memory.fingerprint(actor, self.chars, self.sides, self.grid)
 
     def repeats(self, name: str, action_id: str, fp: tuple) -> int:
-        return self.history.get((name, action_id, fp), 0)
+        return self.memory.count(name, action_id, fp)
 
     def rank_with_repeats(self, ranked: list[dict]) -> list[dict]:
-        """suggest()'s ranking with the anti-loop penalty: each played-out move that this fighter already played
-        n times in this situation loses REPEAT_STEP * n(n+1)/2, and the played-out block is re-ranked on that
-        (moves tied with the best count as its score; equal scores keep suggest()'s order). The moves that weren't
-        played out stay behind. A penalized entry gets `repeat` (the penalty) and `played` (n)."""
-        sims = [r for r in ranked if r.get("simulated")]
-        if not sims:
+        """suggest()'s ranking with the anti-loop penalty of this fight (ai.Repeats.rank)."""
+        if not any(r.get("simulated") for r in ranked):
             return ranked
-        name, fp = self.actor["name"], self.fingerprint()
-        top = max(r["score"] for r in sims)
-        eff = {}
-        for r in sims:
-            n = self.repeats(name, r["action"]["id"], fp)
-            pen = REPEAT_STEP * n * (n + 1) / 2
-            if pen:
-                r["repeat"], r["played"] = pen, n
-            eff[id(r)] = (top if r.get("tied") else r["score"]) - pen
-        sims.sort(key=lambda r: -eff[id(r)])  # stable
-        return sims + [r for r in ranked if not r.get("simulated")]
+        return self.memory.rank(ranked, self.actor["name"], self.fingerprint())
 
     def explain_pick(self, r: dict, top: int = 4) -> str:
         line = AI.explain(r, top=top)
@@ -3079,8 +3056,7 @@ class FightApp(App):
             self.log_line(f"   ! {f}", "red")
         if dry:
             return self.refresh_map(scene, "dry run: where they would end up")
-        key = (actor["name"], a["id"], fp)
-        self.history[key] = self.history.get(key, 0) + 1
+        self.memory.record(actor["name"], a["id"], fp)
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
         self.summaries = []  # a played turn starts the group `s` copies
         self.summary_actor = actor["name"]

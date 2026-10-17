@@ -66,9 +66,48 @@ def out_of_it(c: dict) -> str | None:
     return None
 
 
-def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS) -> dict:
+def pick_choose(actor: dict, foe: dict, acts: list, scene: list, grid: dict, rng: random.Random,
+                memory: AI.Repeats) -> AI.Move:
+    """The duel AI as it is: moves(), then choose() (the heuristic, the best most of the time, seeded)."""
+    opts = AI.moves(actor, foe, acts, set(), scene, sides=DUEL_SIDES, grid=grid)
+    return AI.choose(opts, actor, rng, scene, DUEL_SIDES, grid=grid)
+
+
+class PickBest:
+    """A duel picker that always takes the heuristic's best move (choose() without the random pick; the duel's rng
+    only rolls dice)."""
+
+    def __call__(self, actor, foe, acts, scene, grid, rng, memory) -> AI.Move:
+        opts = AI.moves(actor, foe, acts, set(), scene, sides=DUEL_SIDES, grid=grid)
+        scored = sorted(((AI.value(m.action, actor, m.target, m.object, scene, DUEL_SIDES, ct=m.compel_target,
+                                   to=m.to, extra=m.extra, grid=grid), i, m) for i, m in enumerate(opts)),
+                        key=lambda x: (-x[0], x[1]))
+        return scored[0][2]
+
+
+class PickSuggest:
+    """A duel picker that plays suggest()'s first move with `budget`, after the duel's repeat penalty (`memory`).
+    A plain object, so it pickles into the rating's worker processes."""
+
+    def __init__(self, budget: AI.Budget):
+        self.budget = budget
+
+    def __call__(self, actor, foe, acts, scene, grid, rng, memory) -> AI.Move:
+        ranked = AI.suggest(actor, scene, set(), DUEL_SIDES, acts=acts, grid=grid, budget=self.budget)
+        ranked = memory.rank(ranked, actor["name"], memory.fingerprint(actor, scene, DUEL_SIDES, grid))
+        r = ranked[0]
+        return AI.Move(r["action"], r["target"], r["object"], r["compel_target"], r.get("to"), r.get("away"),
+                       r.get("land"))
+
+
+def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=None) -> dict:
     """One fight between fresh copies of `a` and `b`. Returns {winner: 0|1|None, how, turns, dealt, taken,
-    used (Counter of a's actions)}."""
+    used (Counter of a's actions)}. `picker(actor, foe, acts, scene, grid, rng, memory)` chooses each turn's Move
+    (default pick_choose(), today's duel AI); a pair (for a, for b) gives each side its own. `memory` is the duel's
+    ai.Repeats, which records every move played."""
+    pa, pb = picker if isinstance(picker, tuple) else (picker, picker)
+    pickers = {"Fighter": pa or pick_choose, "Opponent": pb or pick_choose}
+    memory = AI.Repeats()
     rng = random.Random(seed)
     x, y = fresh(a, "Fighter"), fresh(b, "Opponent")
     acts = {"Fighter": actions_for(x, pool), "Opponent": actions_for(y, pool)}
@@ -92,9 +131,9 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS) -> dict:
                     R.upkeep(actor, rng)
                     R.cleanup(scene)
                 else:
-                    opts = AI.moves(actor, foe, acts[actor["name"]], set(), scene, sides=DUEL_SIDES, grid=grid)
-                    m = AI.choose(opts, actor, rng, scene, DUEL_SIDES, grid=grid)
+                    m = pickers[actor["name"]](actor, foe, acts[actor["name"]], scene, grid, rng, memory)
                     a_ = m.action
+                    memory.record(actor["name"], a_["id"], memory.fingerprint(actor, scene, DUEL_SIDES, grid))
                     hp = R.st(foe)["hp"]
                     ev = R.resolve(actor, a_, m.target, m.object, rng, scene, m.compel_target, to=m.to, away=m.away,
                                    sides=DUEL_SIDES, grid=grid, land=m.land)
@@ -120,14 +159,50 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS) -> dict:
     return res
 
 
-def rung(char: dict, level: int, pool, n: int, seed: int = 0, stop=None) -> dict | None:
-    """n duels against baseline(level): {level, score (wins + draws/2, as a share), results}. None if stopped."""
+def duel_task(args: tuple) -> dict:
+    """One rating duel in a worker process: everything comes in the arguments (nothing is loaded or opened)."""
+    char, opp, seed, pool, picker = args
+    return duel(char, opp, seed, pool, picker=picker)
+
+
+def pool_for(jobs: int):
+    """A process pool for `jobs` > 1 (None: play in this process)."""
+    if jobs <= 1:
+        return None
+    from concurrent.futures import ProcessPoolExecutor
+    return ProcessPoolExecutor(jobs)
+
+
+def rung(char: dict, level: int, pool, n: int, seed: int = 0, stop=None, picker=None, jobs: int = 1,
+         executor=None) -> dict | None:
+    """n duels against baseline(level): {level, score (wins + draws/2, as a share), results}. None if stopped.
+    With `jobs` > 1 (or an `executor` to reuse) the duels run in worker processes; the results are kept in duel
+    order, so the rung is the same for any number of jobs."""
     opp = B.baseline(level)
-    results = []
-    for i in range(n):
-        if stop and stop():
-            return None
-        results.append(duel(char, opp, seed + 1000 * level + i, pool))
+    seeds = [seed + 1000 * level + i for i in range(n)]
+    own = executor is None and jobs > 1
+    ex = pool_for(jobs) if own else executor
+    if ex is None:
+        results = []
+        for s in seeds:
+            if stop and stop():
+                return None
+            results.append(duel(char, opp, s, pool, picker=picker))
+    else:
+        from concurrent.futures import FIRST_COMPLETED, wait
+        try:
+            futs = [ex.submit(duel_task, (char, opp, s, pool, picker)) for s in seeds]
+            pending = set(futs)
+            while pending:
+                done, pending = wait(pending, timeout=0.2, return_when=FIRST_COMPLETED)
+                if stop and stop():
+                    for f in futs:
+                        f.cancel()
+                    return None
+            results = [f.result() for f in futs]
+        finally:
+            if own:
+                ex.shutdown(wait=True, cancel_futures=True)
     score = sum(1.0 if r["winner"] == 0 else 0.5 if r["winner"] is None else 0.0 for r in results) / n
     return {"level": level, "score": score, "results": results}
 
@@ -154,17 +229,28 @@ def breakdown(results: list) -> dict:
     }
 
 
-def rate(char: dict, pool=None, n: int | None = None, seed: int = 0, stop=None, progress=None) -> dict | None:
+def rate(char: dict, pool=None, n: int | None = None, seed: int = 0, stop=None, progress=None, picker=None,
+         jobs: int = 1) -> dict | None:
     """The character's rating: {level (equivalent stat level, interpolated), low/high (the uncertainty),
     stat_sum (6 x level), tier (the closest builder tier), rungs {level: score}, breakdown (vs level 5)}.
-    `stop()` aborts (returns None); `progress(partial)` is called after every rung."""
+    `stop()` aborts (returns None); `progress(partial)` is called after every rung. `picker`: see duel(). `jobs`
+    > 1 plays each rung's duels in that many processes (one pool for the whole ladder): the same result."""
     pool = R.common_actions() if pool is None else pool
     n = n or DUELS
+    ex = pool_for(jobs)
+    try:
+        return ladder(char, pool, n, seed, stop, progress, picker, ex)
+    finally:
+        if ex is not None:
+            ex.shutdown(wait=True, cancel_futures=True)
+
+
+def ladder(char, pool, n, seed, stop, progress, picker, ex) -> dict | None:
     rungs: dict[int, dict] = {}
 
     def run(level):
         if level not in rungs:
-            r = rung(char, level, pool, n, seed, stop)
+            r = rung(char, level, pool, n, seed, stop, picker, executor=ex)
             if r is None:
                 return None
             rungs[level] = r

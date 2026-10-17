@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+import ai as AI
 import balance as B
 import rating as RT
 import resolve as R
@@ -130,3 +131,38 @@ def test_monsters_get_a_number():
 def test_cli(capsys):
     assert RT.main(["--level", "5", "-n", "6"]) == 0
     assert "baseline 5" in capsys.readouterr().out
+
+
+def test_jobs_give_the_same_rating():
+    """The duels of a rung in two worker processes: the same level, rung scores and breakdown as in one."""
+    c = sheet("aida_grassi")
+    assert RT.rate(c, n=8, jobs=1) == RT.rate(c, n=8, jobs=2)
+
+
+def test_stop_with_a_pool():
+    """A stop while the duels run in processes returns nothing."""
+    calls = []
+
+    def stop():
+        calls.append(1)
+        return len(calls) > 1
+
+    assert RT.rate(B.baseline(5), n=12, jobs=2, stop=stop) is None
+
+
+def test_the_default_picker_is_todays_duel_ai():
+    pool = R.common_actions()
+    a, b = sheet("pete_rammer"), B.baseline(5)
+    plain = RT.duel(a, b, 3, pool)
+    assert RT.duel(a, b, 3, pool, picker=RT.pick_choose) == plain
+    assert RT.duel(a, b, 3, pool, picker=(RT.pick_choose, RT.pick_choose)) == plain
+
+
+def test_candidate_pickers_play_legal_repeatable_duels():
+    """Each side can have its own picker: the best heuristic move, or suggest()'s lookahead (tiny here)."""
+    pool = R.common_actions()
+    small = AI.DUEL._replace(name="tiny", top=2, runs=3)
+    pickers = (RT.PickSuggest(small), RT.PickBest())
+    one = RT.duel(sheet("luz_avalos"), B.baseline(5), 5, pool, max_turns=16, picker=pickers)
+    assert one == RT.duel(sheet("luz_avalos"), B.baseline(5), 5, pool, max_turns=16, picker=pickers)
+    assert one["own_turns"] and sum(one["used"].values()) == one["own_turns"]
