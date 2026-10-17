@@ -636,13 +636,17 @@ class EffectCheck(Strict):
 class CellEffect(Strict):
     """What a cell does to a fighter (a legend entry's `effects`): `when` they enter it on their own turn, `stay`
     on it at the end of their own turn, or are `shoved` onto it; an optional `check` (d10 + stat meeting dc avoids
-    it); `conditions` (on_hit's entries) and/or `damage`; `text` for the narrator."""
+    it); `conditions` (on_hit's entries) and/or `damage`; `text` for the narrator. `once`: a trap, spent on a cell
+    the first time it triggers there (check met or not); `avoid_text`: what the narrator hears when the check is met
+    on a trap ("jumps clear")."""
 
     when: Literal[EFFECT_WHEN]
     check: EffectCheck | None = None
     conditions: list[CondEntry] = []
     damage: Dice | None = None
     text: Annotated[str, PlainValidator(_effect_text)] = None
+    once: bool = False
+    avoid_text: Annotated[str, PlainValidator(_effect_text)] = None
 
     @model_validator(mode="after")
     def _does_something(self):
@@ -658,6 +662,17 @@ class LegendEntry(Strict):
     cost: Annotated[int, _at_least(1)] | None = None  # steps to enter (default 1); on a blocking cell: crossable
     opaque: bool | None = None  # blocks sight (default: blocks)
     effects: list[CellEffect] = []
+    hidden: bool = False  # drawn and named as the floor until one of its effects triggers on the cell
+    spent_name: Text | None = None  # the cell's name once every `once` effect of it is spent ("a sprung trap")
+
+    @model_validator(mode="after")
+    def _hidden_looks_like_floor(self):
+        if self.hidden:
+            if self.blocks or (self.cost or 1) > 1 or self.opaque:
+                fail("a hidden entry must look like floor (no blocks, cost or opaque)", whole=True)
+            if not self.effects:
+                fail("a hidden entry needs an effect (else it is only floor)", whole=True)
+        return self
 
 
 def _glyph_legend(v: Any):
