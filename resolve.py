@@ -3642,9 +3642,9 @@ def cmd_spawn_creature(args):
 
 def cmd_upkeep(args):
     """Skip the turn of a character who can't act (down, unconscious, compelled with no way to comply):
-    bleeding and condition timers still tick."""
+    the `stay` effects of their cell on --map, bleeding and condition timers still tick."""
     c = load(args.file)
-    ev = upkeep(c)
+    ev = upkeep(c, grid=load_map(args.map))
     save(c)
     out(ev)
     return 0

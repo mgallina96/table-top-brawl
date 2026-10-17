@@ -2030,7 +2030,7 @@ class FightApp(App):
                     why = f"{src} ({R.compel_what(comp)}) but can't comply,"
                 else:
                     why = "unconscious" if R.st(c)["hp"] > 0 else "down"
-                ev = R.upkeep(c, self.rng)
+                ev = R.upkeep(c, self.rng, self.grid)
                 R.save(c)
                 self.cleanup()
                 self.turn_no += 1

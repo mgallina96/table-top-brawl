@@ -94,7 +94,7 @@ def turn(actor: dict, chars: list, order: list, grid: dict, rng: random.Random, 
     {side: (name, value)} sets an ai.py parameter while that side thinks (versus)."""
     if not R.can_act(actor) or R.compel_stuck(actor, set(env), chars):
         if not R.dead(actor):
-            R.upkeep(actor, rng)
+            R.upkeep(actor, rng, grid)
             R.cleanup(chars)
         return True
     with param(*(params or {}).get(actor["side"], (None, None))):

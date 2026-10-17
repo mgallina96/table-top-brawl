@@ -1173,7 +1173,7 @@ def play_turn(actor: dict, scene: list, rng, sides=None, lethal=None, env=None, 
     R.all_actions())."""
     env = set() if env is None else env
     if not R.can_act(actor) or R.compel_stuck(actor, env, scene):
-        R.upkeep(actor, rng)
+        R.upkeep(actor, rng, grid)
         R.cleanup(scene)
         return None
     acts = R.all_actions(actor) if acts is None else acts
@@ -1184,7 +1184,7 @@ def play_turn(actor: dict, scene: list, rng, sides=None, lethal=None, env=None, 
         opts = moves(actor, targets, acts, env, scene, sides=sides, grid=grid)
         m = choose(opts, actor, rng, scene, sides, lethal, grid=grid) if opts else None
     if m is None:
-        R.upkeep(actor, rng)
+        R.upkeep(actor, rng, grid)
         R.cleanup(scene)
         return None
     ev = R.resolve(actor, m.action, m.target, m.object, rng, scene, m.compel_target, to=m.to, away=m.away,
