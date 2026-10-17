@@ -591,6 +591,20 @@ def test_strength_panel(data, monkeypatch):
     drive(make_app(data), test)
 
 
+def test_strength_panel_for_a_fixed_creature(data):
+    """A trap isn't rated: the panel says why, at once (no duels)."""
+
+    async def test(app, pilot):
+        o = owner(app, "creature", "Blade trap")
+        app.select_char(o)
+        await until(pilot, lambda: app.last_rating is not None, timeout=10, what="the rating")
+        assert app.last_rating == {"error": RT.FIXED_UNRATED}
+        text = str(app.main.query_one("#stats", Static).render())
+        assert "fixed creatures aren't rated: they don't duel" in text and "failed" not in text
+
+    drive(make_app(data), test)
+
+
 def test_highlighting_a_category_keeps_the_form(data):
     """Highlighting a category or a common file only says where New goes: the open creature (its pending
     rating) and the open action (its lint and tree place) stay on their own owner."""
