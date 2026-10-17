@@ -109,3 +109,54 @@ moves at a dictionary lookup per cell. A bench task measures a 50×50 window red
 ## Open Questions
 
 None.
+
+## Implementation notes
+
+- **Task 0.1:** `map-look` is merged and archived (`openspec/changes/archive/2026-10-17-map-look`); the branch starts
+  from main after it. The overlay hook it left (`map_text(..., overlay=)`, cell -> style) is kept as is for a plain
+  style, and also takes a `mapview.Look(tint, share, dim)`, which the design's mixes need (a style can't say "mix 25%
+  into whatever the tile's background is"). A cell is composed: tile, texture, light, overlay, condition marker,
+  selection, content. Overlays are off by default, so `tests/frozen_arena_map.json` passes untouched.
+- **Paths (Decision 1):** `_search()` already kept parents for `move_path()` (terrain's way taken), so
+  `reachable(..., paths=True)` returns them from the same search, and `move_path()` now walks them with `path_to()`.
+  The test checks the same cells, costs and order with and without `paths`, on the arena (breadth-first) and on the
+  bar (the bucket queue), and that each path's cost is the cell's.
+- **Lines (Decision 2):** a line is drawn for any opponent action used from 2+ cells that isn't a movement action, a
+  drag or a closing action: exactly the actions the engine checks sight for. `R.sees()` is clear when either of two
+  Bresenham lines is, so the drawn line is a clear one of the two (`R.line_cells()`, the cells `_line_clear()` walks);
+  when neither is, the one from the actor, stopping before its first opaque cell. On the bar a table is opaque (it
+  blocks and has no `opaque: false`), so a throw over one is refused and its line stops there.
+- **Arrows (Decision 2):** the arrow goes on every cell the push would cover (`push_cells()`, `R.push()`'s rule without
+  moving anyone), so a shove of 1 marks the cell beyond the defender; when nothing can move them, on the cell beyond
+  them (the wall they would hit). None on a fixed target.
+- **Threat (Decision 3):** `threat_cells()` lives in `ai.py`, next to `enemy_reach()` (speed + 1, 0 when
+  `R.move_block()`; what `foe_rows()` used inline, so `exposure()` is unchanged and `tests/frozen_ai.json` passes
+  untouched). An enemy with `enemy_reach()` 0 threatens the ring round their own cell (fixed, clinched, pinned, down,
+  prone: the AI's rule). The ranged term follows the AI too: since `add-grid-terrain` the AI's notion of a ranged
+  threat is `shot_threat()` (a ranged weapon in hand, a fixed shooter via `fixed_shot()`) within `THROW_RANGE`, so a
+  thrown bottle or a taunt from afar doesn't tint. Only cells one can stand on are tinted, and an enemy's own cell is
+  not theirs. The cache key is the map, the actor, the sides and every placed fighter's cell, can-act, move block and
+  speed.
+- **No leak:** a hidden cell is floor for movement and sight by the schema, so threat, sight and paths are the same
+  with or without an unrevealed plate; the path's tie-break already uses only known effects. Lights go through
+  `R.shown_entry()` and the schema refuses a light on a hidden entry. `test_no_trace_before_it_is_revealed` and
+  `TestOverlays.test_no_trace_of_a_hidden_plate_with_the_overlays_on` draw the bar with every overlay, a path across
+  the plate and the legend items, against the bar without a plate.
+- **Light (Decision 5):** the bar's fireplace has `light: 4` and `light_color: #ffb347`. A light brightens a tile's
+  background, so with `ascii` (no backgrounds) nothing is lit. Schema: `light` 1-8, `light_color` `#rrggbb`, both on
+  `LegendEntry` and `Tile`; `light_color` without `light` and a light on a hidden entry are errors, which
+  `balance.lint_map()` reports through the schema (no new warning was needed).
+- **Markers (Decision 6):** the marker is composed after the overlay, so a pinned fighter on an unseen cell keeps a
+  clear marker.
+- **Path colour (Decision 1):** a muted path mark was indistinguishable from the dark floor's dot variants in the
+  screenshots; `PATH_MARK` is a bold light grey `∙ `.
+- **Rulers (Decision 7):** "shown only when the pane has room" is `ruler_room()`: the big map, or a pane window
+  larger than the smallest of `WINDOWS`; with no room `R` still toggles the setting and says so. With rulers the
+  window is one cell narrower and one row shorter, `view.ruler` = (2, 1) and `cell_at()` subtracts it after `pad`.
+- **Bench (task 3.2):** the whole 50x50 warehouse with 24 fighters, dark tiles, threat and sight on, redraws in
+  11.2 ms with the caches warm (6.2 ms with no overlay; 28 ms the first draw for an actor's cell, while the sight
+  cache fills); a 24x16 pane window 1.5 ms; `threat_cells()` 0.5 ms. `test_the_cost_of_a_redraw_with_both_overlays`
+  bounds it against the plain drawing (CI machines vary).
+- **Screenshots** (`docs/screenshots/map-overlays/`, dark): `bar_path_dark.svg`, `bar_throw_dark.svg`,
+  `bar_shove_dark.svg`, `bar_threat_dark.svg`, `warehouse_sight_dark.svg`, `bar_fireplace_light_dark.svg` (with a
+  hurt fighter's faded label), `warehouse_rulers_threat_dark.svg`.
