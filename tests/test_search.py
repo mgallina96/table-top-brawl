@@ -174,11 +174,12 @@ class TestRollouts:
         assert AI.lookahead(best, a, scene, runs=30, env=ENV, depth=0) == pytest.approx(
             one_move(best, a, scene, 30, ENV))
 
-    def test_depth_zero_budget_is_today(self):
+    def test_depth_zero_budget_is_the_one_move_playout(self):
         a, b = duo(a_hp=8)
         scene = [a, b]
-        today = AI.suggest(a, scene, ENV)
-        zero = AI.suggest(a, scene, ENV, budget=AI.DUEL._replace(depth=0, later=False, weight=None))
+        one = AI.DUEL._replace(depth=0)
+        today = AI.suggest(a, scene, ENV, budget=one)
+        zero = AI.suggest(a, scene, ENV, budget=one._replace(later=False, weight=None))
         assert [(r["action"]["id"], r["to"], r["score"]) for r in today] == [
             (r["action"]["id"], r["to"], r["score"]) for r in zero]
 

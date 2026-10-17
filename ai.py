@@ -125,8 +125,13 @@ ADVANCE_FLOOR = 1.0  # ... and at least this while no blow is possible this turn
 # or "hp" (the control: HP shares only, no position, no LATER).
 Budget = namedtuple("Budget", "name k_enemies k_allies small pad race max_units top runs race_small depth later weight score",
                     defaults=(None, None, False, 0, True, None, "trouble"))
-DUEL = Budget("duel", None, None, 0, 0, False, None, race_small=True)
-FIGHT = Budget("fight", K_ENEMIES, K_ALLIES, SMALL, R.THROW_RANGE, True, MAX_UNITS, race_small=True)
+# the rollouts chosen at deeper-ai-search's checkpoint: the reply is played (depth 1), 10 runs of the 3 best moves,
+# today's evaluation (measured: as strong as any deeper or longer setting, 57.5% against choose() in mirror duels)
+SEARCH_DEPTH, SEARCH_RUNS, SEARCH_TOP = 1, 10, 3
+DUEL = Budget("duel", None, None, 0, 0, False, None, top=SEARCH_TOP, runs=SEARCH_RUNS, race_small=True,
+              depth=SEARCH_DEPTH)
+FIGHT = Budget("fight", K_ENEMIES, K_ALLIES, SMALL, R.THROW_RANGE, True, MAX_UNITS, top=SEARCH_TOP, runs=SEARCH_RUNS,
+               race_small=True, depth=SEARCH_DEPTH)
 _WORK: list | None = None  # inside suggest(): [units], what value() and the playouts count
 
 # a legal move: the action, who it is aimed at, the object to pick up, who a "choose" compulsion names; `to` is the

@@ -224,7 +224,7 @@ class TestTheLookahead:
             return out
 
         monkeypatch.setattr(AI, "lookahead", recording)
-        ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT)
+        ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0))
         runs = {}
         for i, n in calls:
             runs[i] = runs.get(i, 0) + n
@@ -238,7 +238,7 @@ class TestTheLookahead:
         calls = []
         real = AI.lookahead
         monkeypatch.setattr(AI, "lookahead", lambda r, *a, **k: calls.append(k.get("first", 0)) or real(r, *a, **k))
-        AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
+        AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0))
         assert AI.RACE_RUNS in calls  # a second stage
 
     def test_the_same_scene_gives_the_same_suggestion_twice(self, tmp_path):
