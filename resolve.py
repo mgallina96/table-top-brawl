@@ -797,16 +797,17 @@ _PLACED: dict = {}  # name -> current_status of whoever set_range()/place() last
 
 def cell_kind(e: dict) -> dict:
     """A legend entry as the grid keeps it per cell: {name, tags, blocks, cost, cross, opaque, effects, hidden,
-    spent_name}. `cost` is the steps it takes to enter (default 1); `cross`: a blocking cell with a cost can be
+    spent_name, tile}. `cost` is the steps it takes to enter (default 1); `cross`: a blocking cell with a cost can be
     crossed but not stood on; `opaque` blocks sight (default: blocks); `effects` what it does to a fighter
     (schema.CellEffect); `hidden`: floor to the eye until set off (shown_entry()); `spent_name` its name once every
-    `once` effect is spent there."""
+    `once` effect is spent there; `tile` (only when the entry names one) how it is drawn (display only:
+    mapview.tile_of())."""
     blocks = bool(e.get("blocks", False))
     opaque = e.get("opaque")
     return {"name": e["name"], "tags": list(e.get("tags", [])), "blocks": blocks, "cost": e.get("cost") or 1,
             "cross": blocks and e.get("cost") is not None, "opaque": blocks if opaque is None else bool(opaque),
             "effects": list(e.get("effects", [])), "hidden": bool(e.get("hidden", False)),
-            "spent_name": e.get("spent_name")}
+            "spent_name": e.get("spent_name"), **({"tile": e["tile"]} if e.get("tile") else {})}
 
 
 def grid_of(data: dict, path=None) -> dict:

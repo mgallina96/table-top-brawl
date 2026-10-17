@@ -195,3 +195,50 @@ def test_legend_terrain_is_fine():
         {"when": "stay", "damage": "1d6"}, {"when": "shoved", "conditions": ["dazed"]}]}
     assert S.map_error(box(entry)) is None
     assert {"cost", "opaque", "effects"} <= S.LEGEND_FIELDS and {"when", "check", "text"} <= S.EFFECT_FIELDS
+
+
+# --------------------------------------------------------------------------- tilesets
+
+
+def tileset(**kw) -> dict:
+    base = {"name": "t", "tiles": {"floor": {"glyph": "· "}, "wall": {"glyph": "██", "join": "wall"},
+                                   "thing": {"fg": "#aabbcc"}},
+            "defaults": [{"tags": ["wall"], "tile": "wall"}, {"tile": "thing"}], "floor": "floor",
+            "objects": [{"tags": ["sharp"], "glyph": "/ "}, {"glyph": "o "}]}
+    return {**base, **kw}
+
+
+def test_a_minimal_tileset_is_fine():
+    assert S.tileset_error(tileset()) is None
+    assert S.tileset_error(tileset(_doc="notes are fine")) is None
+    assert {"tiles", "defaults", "floor", "objects", "sides"} <= S.TILESET_FIELDS
+    assert {"glyph", "fg", "bg", "variants", "checker", "join"} <= S.TILE_FIELDS
+
+
+@pytest.mark.parametrize("change, msg", [
+    (lambda t: t["tiles"].update(brick={"glyph": "🧱 "}), "glyph '🧱' is not single-width"),
+    (lambda t: t["tiles"]["floor"].update(variants=["· ", "́ "]), "is not single-width"),
+    (lambda t: t["tiles"]["floor"].update(glyph="·"), "tiles.floor.glyph must be exactly 2 characters"),
+    (lambda t: t["tiles"]["floor"].update(fg="red"), "tiles.floor.fg must be a colour '#rrggbb' or 'default'"),
+    (lambda t: t["tiles"]["thing"].update(lines="dotted"), "tiles.thing.lines"),
+    (lambda t: t.update(defaults=[{"tags": ["wall"], "tile": "wall"}]), "the last default rule must have no tags"),
+    (lambda t: t.update(defaults=[{"blocks": True, "tile": "wall"}]), "the last default rule must have no tags"),
+    (lambda t: t.update(defaults=[{"tile": "stone"}]), "unknown tile 'stone'"),
+    (lambda t: t.update(floor="sand"), "unknown tile 'sand'"),
+    (lambda t: t.update(objects=[{"tags": ["sharp"], "glyph": "/ "}]), "the last object rule must have no tags"),
+    (lambda t: t.update(sides=["#12345"]), "sides: must be a colour"),
+    (lambda t: t.update(zap=1), "unknown fields ['zap']"),
+])
+def test_tileset_messages(change, msg):
+    t = tileset()
+    change(t)
+    err = S.tileset_error(t)
+    assert err is not None and msg in err, err
+
+
+def test_a_legend_entry_names_a_tile():
+    legend = {"#": {"name": "w", "blocks": True, "tile": "stone_wall"}}
+    assert S.map_error({"name": "Box", "rows": ["#."], "legend": legend}) is None
+    legend["#"]["tile"] = "Stone Wall"
+    assert S.map_error({"name": "Box", "rows": ["#."], "legend": legend}) == \
+        "legend '#': tile must be snake_case (a-z, 0-9, _)"
