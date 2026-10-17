@@ -2,7 +2,7 @@
   "name": "The Bar",
   "rows": [
     "####################d###",
-    "#...............#......#",
+    "#...............#...p..#",
     "#...............#......#",
     "#...............W.hTh..#",
     "#BBBBBBBBBBB....#......#",
@@ -29,6 +29,7 @@
     "W": {"name": "a window", "tags": ["wall"], "blocks": true, "opaque": false},
     "F": {"name": "the fireplace", "tags": ["wall"], "blocks": true, "effects": [{"when": "shoved", "damage": "1d6", "text": "is shoved against the fireplace"}]},
     "D": {"name": "the door", "tags": ["exit"]},
-    "d": {"name": "the back door", "tags": ["exit"]}
+    "d": {"name": "the back door", "tags": ["exit"]},
+    "p": {"name": "a pressure plate", "tags": [], "hidden": true, "spent_name": "a sprung trap", "effects": [{"when": "enter", "once": true, "check": {"stat": "AGI", "dc": 7}, "damage": "1d6", "conditions": ["prone"], "text": "is thrown off balance by a hidden plate", "avoid_text": "jumps clear"}]}
   }
 }
