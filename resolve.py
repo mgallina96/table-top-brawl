@@ -988,6 +988,24 @@ def line_cells(a, b) -> list:
     return out
 
 
+def flight_line(a, b, grid: dict) -> list:
+    """The cells a throw or a shot from `a` to `b` flies over, strictly between them, in order from `a`: a clear
+    line of the two sees() tries (a to b first), else the one from a, stopping before its first opaque cell (the
+    map pane draws it, and the outcome's `line` records it)."""
+    a, b = tuple(a), tuple(b)
+    op = grid["opaque"]
+    there = line_cells(a, b)
+    if sees(a, b, grid):
+        back = line_cells(b, a)[::-1]
+        return there if not any(c in op for c in there) or any(c in op for c in back) else back
+    out = []
+    for c in there:
+        if c in op or c not in grid["cells"]:
+            break
+        out.append(c)
+    return out
+
+
 def sees(a, b, grid: dict | None = None) -> bool:
     """Line of sight between two cells: clear when the Bresenham line from a to b, or the one from b to a, crosses
     no opaque cell strictly between them (a diagonal step between two opaque cells counts as crossing). Symmetric;
@@ -2666,6 +2684,8 @@ def apply_effect(c: dict, eff: dict, feature: str, when: str, rng, flags: list, 
     either way (spring()). The record for ev["terrain"]."""
     rec = {"name": c["name"], "feature": feature, "when": when, "check": None, "conditions": [], "damage": 0,
            "text": eff.get("text")}
+    if cell is not None:
+        rec["at"] = list(cell)  # the cell it happened on (the map flashes it; the narrator never reads it)
     spring(grid, cell, i, eff, rec)
     if chk := eff.get("check"):
         r = rng.randint(1, 10) + stat(c, chk["stat"])
@@ -2744,6 +2764,7 @@ def resolve(
         s0 = trap_state()
         before = {"spent": set(s0["spent"]), "revealed": set(s0["revealed"])}
     ev = _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, sides, grid, land)
+    path = ev.pop("_path", [])
     token = _TRAPS_VIEW.set(before) if before is not None else None
     try:
         mv = describe_move(ev, actor, target, full_scene(actor, target, others), grid, start, t_start,
@@ -2753,6 +2774,10 @@ def resolve(
             _TRAPS_VIEW.reset(token)
     if mv:
         ev["moved"] = mv
+        if path:
+            mv["path"] = path  # the cells walked, in order (the start left out): the map's animation, never said
+    elif path and ev.get("fled"):
+        ev["fled_path"] = path  # the way to the exit of one who got away (they have no cell left to tell it from)
     ev["beat"], ev["summary"] = beat(ev), summary(ev)
     return ev
 
@@ -2781,10 +2806,9 @@ def apply_set_range(actor: dict, target: dict, a: dict, scene, grid: dict, away,
 
 def walk(c: dict, dest, scene, grid: dict, sides, trail: dict, budget: int | None = None, ignore=()):
     """The actor's own move to `dest` (its legality was checked): the cells of the way (move_path()) go in the
-    trail for `enter` effects, then the move."""
-    if grid.get("hazards") or grid.get("terrain"):
-        way = move_path(c, dest, scene, grid, sides, budget, ignore=ignore)
-        entered(trail, way if way is not None else [dest])
+    trail (for `enter` effects, and the outcome's `moved.path`), then the move."""
+    way = move_path(c, dest, scene, grid, sides, budget, ignore=ignore)
+    entered(trail, way if way is not None else [dest])
     move_to(c, dest, scene)
 
 
@@ -2796,6 +2820,7 @@ def close_turn(actor: dict, trail: dict, grid: dict, rng, flags: list, ev: dict)
         ev["crossed"] = crossed  # the move went over a table or the bar (describe_move(): climbs over)
     terrain_effects(actor, trail, grid, rng, flags, ev, fresh)
     end_turn(actor, flags, fresh, rng, ev)
+    ev["_path"] = [list(x) for x in trail["enter"]]  # resolve() puts it in `moved.path` (the map's animation)
 
 
 def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, sides, grid, land=None) -> dict:
@@ -2918,6 +2943,10 @@ def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, 
         )
 
     held = sa.get("holding")
+    if (held and target is not None and position(actor) is not None and position(target) is not None
+            and (a.get("held_after") == "drop" or (a.get("held_damage") and "ranged" in held.get("tags", [])))
+            and cell_dist(position(actor), position(target)) >= 2):
+        ev["line"] = [list(x) for x in flight_line(position(actor), position(target), grid)]  # what flies, where
     if a.get("held_after") == "drop" and held:  # thrown: leaves the hand hit or miss
         drop_held(actor, at=position(target))  # lands on the target's cell, hit or miss
         flags.append(f"{held['name']} is thrown")
@@ -2970,6 +2999,7 @@ def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, 
         cells = land_cells(actor, target, scene, grid)  # thrown: they land next to the thrower
         if cells:
             dest = tuple(land) if land is not None and tuple(land) in cells else cells[0]
+            ev["landed_from"] = list(position(target))
             if dest != position(target):
                 shoved_onto(trail, target, [dest])
                 move_to(target, dest, scene)
@@ -2998,7 +3028,11 @@ def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, 
     if a.get("push"):
         ev["pushed"] = a["push"]
         info: dict = {}
-        if left := push(target, actor, a["push"], scene, grid, info, trail):
+        p0 = position(target)
+        left = push(target, actor, a["push"], scene, grid, info, trail)
+        if p0 is not None and position(target) != p0:
+            ev["pushed_from"], ev["pushed_to"] = list(p0), list(position(target))
+        if left:
             ev["push_blocked"] = left
             ev["pushed"] -= left
             if info.get("against"):  # driven into a wall: backed against it

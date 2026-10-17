@@ -201,7 +201,7 @@ def bodies(grid: dict, chars) -> dict:
 
 def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(), shade=(), cursor=None,
              dest=None, away=None, ghost=None, objects=(), window=None, zone=(), rows=None,
-             anchor=None, tileset=None, overlay=None, marks=None) -> Text:
+             anchor=None, tileset=None, overlay=None, marks=None, frame=None) -> Text:
     """The map, 2 characters per cell, each composed by draw_cell(): the cell's tile (tile_of(); `tileset`, None =
     ascii: floor `· `, features their glyph doubled), its texture, `overlay` (a function cell -> style or None: a
     background tint, `dim`), the selection backgrounds (`shade` cells, the `cursor`, `dest`, `away`, `zone` cells
@@ -216,7 +216,10 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
     The fight's map also draws: the map's lights (light_map(), over the tile, under the overlay); a living
     fighter's label faded toward grey as their HP falls (fade()) and, on a cell no selection is on, a marker
     background for one bleeding or held (marker()); `marks` ({cell: (text, style)}: a path, a line, a push's arrow,
-    preview_marks()) on cells with no content."""
+    preview_marks()) on cells with no content. `frame` (a Frame of an Animation, while it plays): the fighters it
+    names drawn on its cells instead of their own (living, even one the turn killed: their body waits for the end),
+    their own cells showing what lies under them, its flying glyphs over everything and its flashes as the cell's
+    background, over the selection."""
     ts = load_tileset(tileset)
     palette = palette_of(ts)
     colors = {} if colors is None else colors
@@ -225,11 +228,23 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
         rows = shown_rows(grid)
     names = [c["name"] for c in chars]
     at = {R.position(c): c for c in chars if R.on_grid(c)}
+    moved: set = set()
+    if frame is not None and frame.fighters:
+        by = {c["name"]: c for c in chars}
+        moved = {n for n in frame.fighters if n in by}
+        for n in moved:
+            p = R.position(by[n])
+            if p is not None and at.get(p) is by[n]:
+                del at[p]
+        for n in moved:
+            at[tuple(frame.fighters[n])] = by[n]
     lying: dict = {}
     for o in objects:
         if o.get("at"):
             lying.setdefault(tuple(o["at"]), o)
-    dead_at = bodies(grid, chars)
+    dead_at = bodies(grid, [c for c in chars if c["name"] not in moved])
+    flying = frame.glyphs if frame is not None else {}
+    flash = frame.flash if frame is not None else {}
     lights = {} if author else light_map(grid, ts)
     marks = marks or {}
     tiles: dict = {}
@@ -249,12 +264,15 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
             cell = (x, y)
             sel = (CURSOR_BG if cell == cursor else DEST_BG if cell == dest or cell == anchor else AWAY_BG if cell == away
                    else ZONE_BG if cell in zone else SHADE_BG if cell in shade else "")
+            if cell in flash:
+                sel = f"on {flash[cell]}"
             c = at.get(cell)
             content = None
             mark_bg = None
             if c is not None:
                 col = side_color(c, sides, colors, palette)
-                style = f"dim {col}" if not standing(c) else f"bold {fade(c, col)}"
+                style = (f"bold {col}" if R.dead(c) and c["name"] in moved
+                         else f"dim {col}" if not standing(c) else f"bold {fade(c, col)}")
                 if c is actor:
                     style += " reverse"
                 if c["name"] in auto:
@@ -275,6 +293,8 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
                 content = (r["glyph"], _colour(r.get("fg")) or "")
             elif cell in marks:
                 content = marks[cell]
+            if cell in flying:
+                content = flying[cell]
             text, style = draw_cell(grid, cell, rows[y][x], tile_at, sel, content, overlay,
                                     hidden=author and grid["cells"][cell].get("hidden"), light=lights.get(cell),
                                     mark_bg=mark_bg)
@@ -445,19 +465,9 @@ def overlay_for(kinds, threat: dict | None = None, seen=None):
 
 def sight_line(a, b, grid: dict) -> list:
     """The cells a throw's or a shot's line is drawn on, between `a` and `b`: a clear line of the two R.sees()
-    tries (a to b first), else the one from a, stopping before its first opaque cell."""
-    a, b = tuple(a), tuple(b)
-    op = grid["opaque"]
-    there = R.line_cells(a, b)
-    if R.sees(a, b, grid):
-        back = R.line_cells(b, a)[::-1]
-        return there if not any(c in op for c in there) or any(c in op for c in back) else back
-    out = []
-    for c in there:
-        if c in op or c not in grid["cells"]:
-            break
-        out.append(c)
-    return out
+    tries (a to b first), else the one from a, stopping before its first opaque cell (R.flight_line(), the line
+    the outcome records)."""
+    return R.flight_line(a, b, grid)
 
 
 def push_cells(actor_cell, target: dict, chars, grid: dict, n: int) -> list:
@@ -611,6 +621,100 @@ def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), 
 
 
 # ---------------------------------------------------------------------------- the window
+
+# ---------------------------------------------------------------------------- motion
+
+MOVE_STEP = 0.05  # seconds per cell of a move, a push or a landing
+MOVE_MAX = 0.6  # a whole move takes at most this long (a long path steps faster)
+FLY_STEP = 0.03  # seconds per cell of a thrown object's or a shot's flight
+FLASH = 0.15  # seconds a hit's or a cell effect's flash lasts
+HIT_BG = "#9b2226"  # a hit's flash on the target's cell
+CRIT_BG = "#ff7b54"  # ... a crit's, brighter
+TRAP_BG = "#d4a017"  # a cell whose effect applied (a trap that sprang, glass stepped on)
+SHOT_GLYPH = ("• ", "bold #ffe08a")  # what flies along a shot's line
+FRAME_MIN = 0.001  # Textual timers can't take 0
+
+
+class Frame(NamedTuple):
+    """One picture of an animation, shown for `duration` seconds over the real state: `fighters` ({name: cell})
+    are drawn there instead of on their own cells (their own cells show the tile, or what lies there), `glyphs`
+    ({cell: (text, style)}) fly over everything, `flash` ({cell: colour}) is the cell's background."""
+
+    duration: float
+    fighters: dict = {}
+    glyphs: dict = {}
+    flash: dict = {}
+
+
+class Animation(list):
+    """A resolved turn as Frames, in order (build_animation()); the real state is drawn after the last."""
+
+    @property
+    def duration(self) -> float:
+        return sum(f.duration for f in self)
+
+
+def straight(a, b) -> list:
+    """The cells from `a` (left out) to `b` (included) in a straight line: a push's or a landing's slide."""
+    return [*R.line_cells(a, b), tuple(b)] if tuple(a) != tuple(b) else []
+
+
+def build_animation(ev: dict, before, after, grid: dict, tileset=None, objects=()) -> Animation:
+    """The frames of a resolved turn (`ev`, resolve()'s outcome) from `before` (the scene's sheets, or {name:
+    cell}, just before resolve(): a fork() is enough) to `after` (the real sheets, as the map draws them), in order:
+    the actor stepping along `moved.path` (a dragged defender one cell behind them; MOVE_STEP per cell, faster when
+    the path would take more than MOVE_MAX), a throw's or a shot's flight along `line` (FLY_STEP per cell: the
+    object's glyph from the tileset's object rules, SHOT_GLYPH for a shot), a flash on the target for a hit or a
+    crit (none for a miss), a pushed or thrown defender sliding to their end cell, then a flash on every cell whose
+    effect applied (`terrain` records' `at`). Only the outcome and the two states are read, never the live scene
+    beyond `after`; an empty Animation when nothing shows."""
+    if isinstance(before, dict):
+        start = {n: tuple(p) for n, p in before.items() if p is not None}
+    else:
+        start = {c["name"]: R.position(c) for c in before if R.position(c) is not None}
+    actor, target = ev.get("actor"), ev.get("target")
+    cur = {n: start[n] for n in (actor, target) if n in start}
+    frames = Animation()
+
+    def add(duration, **kw):
+        frames.append(Frame(duration, dict(cur), **kw))
+
+    mv = ev.get("moved") or {}
+    path = [tuple(c) for c in (mv.get("path") or ev.get("fled_path") or ())]
+    if path and actor in cur:
+        step = min(MOVE_STEP, MOVE_MAX / len(path))
+        dragging = mv.get("dragging") if mv.get("dragging") in cur else None
+        for cell in path:
+            if dragging:
+                cur[dragging] = cur[actor]  # the defender follows into the cell the actor left
+            cur[actor] = cell
+            add(step)
+    if line := ev.get("line"):
+        if "range_mod" in ev:  # a ranged weapon's shot
+            glyph = SHOT_GLYPH
+        else:
+            obj = next((o for o in objects if o.get("name") == ev.get("object")), {"name": ev.get("object"), "tags": []})
+            r = object_rule(tileset, obj)
+            glyph = (r["glyph"], f"bold {_colour(r.get('fg')) or OBJECT_COLOR}")
+        for cell in line:
+            add(FLY_STEP, glyphs={tuple(cell): glyph})
+    if target in cur and ev.get("result") in ("hit", "crit"):
+        add(FLASH, flash={cur[target]: CRIT_BG if ev["result"] == "crit" else HIT_BG})
+    slides = []
+    if ev.get("pushed_from") and ev.get("pushed_to"):
+        slides.append((ev["pushed_from"], ev["pushed_to"]))
+    if ev.get("landed_from") and ev.get("landed"):
+        slides.append((ev["landed_from"], ev["landed"]))
+    if target in cur:
+        for a, b in slides:
+            for cell in straight(a, b):
+                cur[target] = cell
+                add(MOVE_STEP)
+    hits = {tuple(r["at"]) for r in ev.get("terrain", ()) if r.get("at")}
+    if hits:
+        add(FLASH, flash={c: TRAP_BG for c in hits})
+    return frames
+
 
 MARGIN = 2  # the cursor keeps this many cells between itself and the window's edges (while the map allows)
 PAN = 4  # cells a pan key moves the window
@@ -990,6 +1094,49 @@ class MapView(Static, can_focus=True):
         self.actor_cell = lambda: None
         self.fighter_cells = lambda: []
         self.on_z = None
+        self.playing = False  # an Animation is running (play()); `frame_now` is the Frame to draw
+        self.frame_now: Frame | None = None
+        self.anim: list = []
+        self.anim_i = 0
+        self.anim_timer = None
+        self.anim_done = None
+
+    def play(self, anim, done=None) -> None:
+        """Run `anim`'s frames on a timer, redrawing (redraw(), which draws `frame_now`) at each, then the real state
+        and `done()`. One already running is finished first (its `done()` called)."""
+        self.finish_motion()
+        if not anim:
+            if done is not None:
+                done()
+            return
+        self.anim, self.anim_i, self.anim_done, self.playing = list(anim), -1, done, True
+        self.next_frame()
+
+    def next_frame(self) -> None:
+        self.anim_timer = None
+        if not self.playing:
+            return
+        self.anim_i += 1
+        if self.anim_i >= len(self.anim):
+            self.finish_motion()
+            return
+        self.frame_now = self.anim[self.anim_i]
+        self.redraw()
+        self.anim_timer = self.set_timer(max(self.frame_now.duration, FRAME_MIN), self.next_frame)
+
+    def finish_motion(self) -> bool:
+        """Stop a running animation at once: the real state drawn, then its `done()`. False when none runs."""
+        if not self.playing:
+            return False
+        if self.anim_timer is not None:
+            self.anim_timer.stop()
+            self.anim_timer = None
+        self.playing, self.frame_now, self.anim = False, None, []
+        done, self.anim_done = self.anim_done, None
+        self.redraw()
+        if done is not None:
+            done()
+        return True
 
     def reveal(self, cell) -> None:
         if self.window is not None and cell is not None:

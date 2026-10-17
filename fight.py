@@ -42,6 +42,7 @@ from pathlib import Path
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
+from textual import events
 from textual.actions import SkipAction
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -74,6 +75,9 @@ from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     DEAD_STYLE,
     DEST_BG,
     LINE_MARK,
+    Animation,
+    Frame,
+    build_animation,
     NARROW,
     NO_SIDE_COLOR,
     OBJECT_COLOR,
@@ -1128,6 +1132,8 @@ KEY_GROUPS: list[tuple[str, list[Binding]]] = [
         Binding("v", "status_order", "Order fighters", show=False),
         Binding("O", "overlay_cycle", "Overlays: threat, sight", show=False),
         Binding("R", "rulers", "Rulers", show=False),
+        Binding("Z", "toggle_motion", "Motion", tooltip="Animate turns on the map (any key finishes one)",
+                show=False),
     ]),
     ("Fight", [
         Binding("f", "roster", "Fighters", tooltip="Add or remove fighters"),
@@ -1245,6 +1251,7 @@ class FightApp(App):
         maps: list | None = None,
         maps_folder=None,
         tiles: str | None = None,
+        motion: bool = False,
     ):
         super().__init__()
         self.chars = chars
@@ -1287,6 +1294,9 @@ class FightApp(App):
         self.with_positions = False  # `P`: `s` copies the positions line first (not saved)
         self.overlays: tuple = ()  # `O`: the map's overlays, OVERLAYS in turn (not saved)
         self.rulers = False  # `R`: coordinate rulers on the map pane (when it has room; not saved)
+        # `Z` / --motion: a turn is animated on the map before the next one starts (off in library use and tests)
+        self.motion = motion
+        self.motion_said = motion  # the sub-title says "motion off" once motion was on (or Z was pressed)
         self.threat_memo: tuple | None = None  # (situation key, ai.threat_cells()) of the last threat tint
         self.sight_memo: dict = {}  # (id(grid), the actor's cell) -> {cell: seen} (mapview.seen_cells())
         self.rng = random.Random(seed)
@@ -1665,6 +1675,8 @@ class FightApp(App):
             text += "  |  with positions"
         if self.overlays:
             text += "  |  " + " + ".join(self.overlays)
+        if self.motion_said and not self.motion:
+            text += "  |  motion off"
         self.sub_title = text
 
     def needs_compel_target(self, a: dict | None) -> bool:
@@ -1793,6 +1805,9 @@ class FightApp(App):
         actor = None
         if not self.over and self.order and self.turn_no:
             actor = next((c for c in chars if c["name"] == self.order[self.turn]), None)
+        shown = view.frame_now if view.playing and scene is None else None  # a turn being animated
+        if shown is not None:
+            scene = chars  # no selection, preview or shading while it plays: the turn is over
         view.shade = set() if scene is not None else self.shade_cells()
         view.home = self.away if self.away_mode else self.dest or (R.position(actor) if actor else None)
         if self.away_mode and view.home is None and view.shade:
@@ -1817,7 +1832,7 @@ class FightApp(App):
                             dest=None if scene is not None else self.dest,
                             away=None if scene is not None else self.away, objects=R.POOL, window=win,
                             tileset=self.tileset, overlay=self.map_overlay(actor, chars),
-                            marks=None if scene is not None else self.map_marks())
+                            marks=None if scene is not None else self.map_marks(), frame=shown)
             if view.ruler != (0, 0) and win is not None:
                 text = ruled(text, win)
         if frame is not None:
@@ -2182,6 +2197,8 @@ class FightApp(App):
 
     # ------------------------------------------------------------------ turn flow
     def begin_turn(self) -> None:
+        if self.finish_motion():
+            return  # the animated turn's own continuation (after_turn()) has begun this one
         self.save_settings()  # who is in the fight may have changed (joins, leaves, fleeing)
         if len(self.alive_chars()) <= 1 or self.nobody_left_to_act():
             return self.finish()
@@ -3213,6 +3230,7 @@ class FightApp(App):
             compel_t = by[compel_t["name"]] if compel_t else None
         to, away = self.to_for(a), self.away if R.slipping(a) else None
         land = self.away if R.landing_action(a) else None
+        before = None if dry or not self.animates() else R.fork(self.chars)  # where everyone was, for the motion
         ev = R.resolve(actor, a, target, obj, self.rng, scene, compel_t, to=to, away=away, sides=self.sides,
                        grid=self.grid, land=land)
         if dry:
@@ -3246,6 +3264,18 @@ class FightApp(App):
         self.last_target[actor["name"]] = self.target_name  # the selection they acted with
         R.save_all(self.chars, pool=True)
         self.cleanup()
+        anim = build_animation(ev, before, self.chars, self.grid, self.tileset, R.POOL) if before is not None else []
+        if not anim:
+            return self.after_turn(ev, actor)
+        self.dest, self.away, self.away_mode = None, None, False  # the turn is over: no destination to show
+        self.refresh_status()
+        self.map_view().play(anim, lambda: self.after_turn(ev, actor))
+
+    def after_turn(self, ev: dict, actor: dict) -> None:
+        """The rest of a played turn, once its animation (if any) is over: one who fled leaves, the fight may end,
+        else the next fighter's turn begins (and with it the auto-play delay)."""
+        if not self.panes_up():
+            return
         if ev.get("fled"):  # got away: out of the fight, and begin_turn ends it if that was the last rival
             self.remove_fighter(actor)
             return self.begin_turn()
@@ -3254,6 +3284,40 @@ class FightApp(App):
             return self.finish()
         self.turn = (self.turn + 1) % len(self.order)
         self.begin_turn()
+
+    # ------------------------------------------------------------------ motion
+    def animates(self) -> bool:
+        """A played turn is animated: motion on (Z, --motion) and the map pane showing."""
+        if not self.motion:
+            return False
+        view = self.map_view()
+        return view is not None and view.display and (self.expanded or self.pane_shown())
+
+    def motion_playing(self) -> bool:
+        view = self.map_view() if self.is_running else None
+        return view is not None and view.playing
+
+    def finish_motion(self) -> bool:
+        """Finish a running animation at once (the real state drawn, the turn going on). False when none runs."""
+        view = self.map_view() if self.is_running else None
+        return view is not None and view.finish_motion()
+
+    async def on_event(self, event: events.Event) -> None:
+        """Any key or click finishes a running animation first, then does what it does (a click is seen here
+        before the screen gets it, and again when it bubbles back up: by then nothing plays)."""
+        if isinstance(event, (events.Key, events.MouseDown)) and self.motion_playing():
+            self.finish_motion()
+        await super().on_event(event)
+
+    def action_toggle_motion(self) -> None:
+        """`Z`: animate turns on the map, or not (logged, in the sub-title; not saved)."""
+        self.finish_motion()
+        self.motion = not self.motion
+        self.motion_said = True
+        state = "on" if self.motion else "off"
+        self.log_line(f"Motion: {state}", "magenta")
+        self.notify(f"Motion {state}")
+        self.update_subtitle()
 
     def log_summary(self, ev: dict) -> None:
         """The turn in plain words, without rolls or numbers: the line meant for the narrator."""
@@ -3421,6 +3485,9 @@ def main() -> int:
     p.add_argument("--zone", action="append", default=[], metavar="SIDE=X1,Y1,X2,Y2",
                    help="a deploy zone: the side's fighters are placed in this rectangle (two opposite corners, cells "
                         "included), filled from its centre; repeatable, saved with the fight")
+    p.add_argument("--motion", choices=("on", "off"), default="on",
+                   help="animate each turn on the map: moves, flights, hits (default on; Z toggles it; any key "
+                        "finishes an animation)")
     p.add_argument("--auto-place", action="store_true",
                    help="no placement screen: unplaced fighters are auto-placed (joiners too)")
     p.add_argument("--tiles", metavar="NAME|PATH",
@@ -3545,7 +3612,7 @@ def main() -> int:
     FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto,
              saved["delay"] if args.delay is None else args.delay, map_path=map_path,
              placement=not args.auto_place, zones=zones, maps=catalog, maps_folder=args.maps,
-             tiles=args.tiles).run()
+             tiles=args.tiles, motion=args.motion == "on").run()
     return 0
 
 
