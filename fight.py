@@ -1077,6 +1077,8 @@ KEY_GROUPS: list[tuple[str, list[Binding]]] = [
         Binding("g", "sides", "Sides", show=False),
         Binding("n", "spawn_object", "Add object", show=False),
         Binding("s", "copy_summary", "Copy summary", show=False),
+        Binding("P", "toggle_positions", "With positions",
+                tooltip="s also copies where everyone is, in words, before the summaries", show=False),
     ]),
 ]
 MAP_SUBLINE = "on the focused map"  # the Map group's rows after it are MapView's own keys
@@ -1219,6 +1221,8 @@ class FightApp(App):
         self.log_path = log_path  # every log line is also appended here (opened on mount)
         self.log_file = None
         self.summaries: list[str] = []  # narrator lines of the last played turn and the skipped ones after it, for `s`
+        self.summary_actor: str | None = None  # who played that turn (the positions line's horizon)
+        self.with_positions = False  # `P`: `s` copies the positions line first (not saved)
         self.rng = random.Random(seed)
         self.env_text = env
         self.order: list[str] = []
@@ -1560,6 +1564,8 @@ class FightApp(App):
         text = "On the ground: " + (", ".join(o["name"] for o in R.POOL) or "nothing")
         if self.auto:
             text += f"  |  AI delay {self.delay:g} s"
+        if self.with_positions:
+            text += "  |  with positions"
         self.sub_title = text
 
     def needs_compel_target(self, a: dict | None) -> bool:
@@ -2948,6 +2954,7 @@ class FightApp(App):
         self.history[key] = self.history.get(key, 0) + 1
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
         self.summaries = []  # a played turn starts the group `s` copies
+        self.summary_actor = actor["name"]
         self.log_summary(ev)
         self.last_target[actor["name"]] = self.target_name  # the selection they acted with
         for c in self.chars:
@@ -2974,9 +2981,30 @@ class FightApp(App):
         if not self.summaries:
             self.notify("No summary yet", severity="warning")
             return
-        self.copy_to_clipboard("\n".join(self.summaries))
+        lines = list(self.summaries)
+        if self.with_positions and (where := self.positions_line()):
+            lines.insert(0, where)
+        self.copy_to_clipboard("\n".join(lines))
         n = len(self.summaries)
-        self.notify("Summary copied" if n == 1 else f"{n} summaries copied")
+        self.notify(("Summary copied" if n == 1 else f"{n} summaries copied")
+                    + (" with positions" if len(lines) > n else ""))
+
+    def positions_line(self) -> str:
+        """Where the fighters are, in words (R.positions_prose()), in turn order, around the last played turn's
+        actor."""
+        by = {c["name"]: c for c in self.chars}
+        chars = [by[n] for n in self.order if n in by]
+        actor = next((c for c in chars if c["name"] == self.summary_actor), None)
+        return R.positions_prose(chars, self.grid, actor)
+
+    def action_toggle_positions(self) -> None:
+        """`P`: copy the positions line with the summaries (`s`), or not."""
+        self.with_positions = not self.with_positions
+        state = "on" if self.with_positions else "off"
+        self.log_line(f"With positions: {state} (s copies where everyone is first)" if self.with_positions
+                      else "With positions: off")
+        self.notify(f"With positions {state}")
+        self.update_subtitle()
 
     def log_checks(self, ev: dict) -> None:
         for key, label, ok in (

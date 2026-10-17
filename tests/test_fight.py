@@ -3916,3 +3916,52 @@ class TestMapPickMain:
         with pytest.raises(SystemExit):
             F.main()
         assert "no such folder" in capsys.readouterr().err and not ran
+
+
+# =========================================================================== the positions line (P, s)
+
+
+class TestPositionsCopy:
+    @pytest.fixture
+    def by_the_door(self, make_char):
+        m, d = make_char("Marco", initiative=5), make_char("Dario", initiative=1)
+        return on_map_in(WAREHOUSE, (m, 24, 1), (d, 25, 1))
+
+    def test_p_is_in_the_fight_group_and_not_in_the_footer(self):
+        fight = dict(F.KEY_GROUPS)["Fight"]
+        keys = [b.key for b in fight]
+        p = fight[keys.index("P")]
+        assert keys.index("P") == keys.index("s") + 1 and not p.show and p.description
+        assert "P" not in FOOTER_KEYS
+
+    def test_toggle_shows_in_the_sub_title(self, by_the_door):
+        async def t(app, pilot):
+            assert not app.with_positions and "with positions" not in app.sub_title
+            await pilot.press("P")
+            await pilot.pause()
+            assert app.with_positions and "with positions" in app.sub_title
+            assert any("With positions: on" in line for line in app.logged)
+            assert ("With positions on", "information") in app.notes
+            await pilot.press("P")
+            await pilot.pause()
+            assert not app.with_positions and "with positions" not in app.sub_title
+
+        run_app(big_app(by_the_door), t)
+
+    def test_copy_with_and_without_positions(self, by_the_door):
+        copied: list[str] = []
+
+        async def t(app, pilot):
+            app.copy_to_clipboard = copied.append
+            app.rng = ScriptedRNG(9, 2, 3)
+            await choose(app, pilot, "jab", "Dario")
+            app.action_act()
+            await pilot.pause()
+            line = app.summaries[-1]
+            await pilot.press("s")  # off: the narrator lines only, as before
+            await pilot.press("P", "s")
+            await pilot.pause()
+            assert copied == [line, "Marco is by the loading door, close to Dario; Dario is by the loading door, "
+                                    "close to Marco.\n" + line]
+
+        run_app(big_app(by_the_door), t)
