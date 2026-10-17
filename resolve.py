@@ -1151,6 +1151,8 @@ def _bfs(grid, start, budget, walls, zone, one, taken, paths):
     seen, frontier = {start: 0}, [start]
     parent = {start: None} if paths else None
     for step in range(1, budget + 1):
+        if not frontier:
+            break
         nxt = []
         for x, y in frontier:
             if (x, y) != start and (x, y) in zone:
