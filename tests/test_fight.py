@@ -20,6 +20,7 @@ import pytest
 from rich.text import Text
 from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
+import ai as AI
 import fight as F
 import resolve as R
 from conftest import ScriptedRNG, action, saved_status, sheet, state_of
@@ -3998,7 +3999,8 @@ class TestKeys:
         steps = [disp(b) for b in F.MapView.BINDINGS if b.action.startswith("step(")]
         assert len(steps) == 8 and (" ".join(steps), "Move the cursor (overview: move the window)") in rows["Map"]
         assert ("", F.MAP_SUBLINE) in rows["Map"]
-        assert rows["Map"].index(("", F.MAP_SUBLINE)) == 3  # after m, M, v
+        assert rows["Map"].index(("", F.MAP_SUBLINE)) == 5  # after m, M, v, O, R
+        assert ("O", "Overlays: threat, sight") in rows["Map"] and ("R", "Rulers") in rows["Map"]
         assert any(disp(F.Binding("shift+left", "pan(-1,0)", "")) in keys for keys, _ in rows["Map"])
 
     def test_key_rows_over_a_modal_screen(self):
@@ -4699,3 +4701,125 @@ class TestTilesArgument:
         monkeypatch.setattr(sys, "argv", ["fight.py", *paths, "--tiles", str(tmp_path / "nope.json")])
         with pytest.raises(SystemExit):
             F.main()
+
+
+# =========================================================================== map overlays (map-overlays)
+
+
+def map_lines(app) -> list[str]:
+    return str(mapv(app).render()).splitlines()
+
+
+@pytest.mark.usefixtures("empty_ground")
+class TestOverlaysInTheApp:
+    def test_o_cycles_the_overlays(self, make_char):
+        a, b = on_map((make_char("A", initiative=5, side="a"), 2, 4), (make_char("B", initiative=1, side="b"), 7, 4))
+
+        async def t(app, pilot):
+            assert app.overlays == () and "threat" not in app.sub_title
+            seen = []
+            for _ in range(4):
+                await press(pilot, "O")
+                seen.append(app.overlays)
+            assert seen == [("threat",), ("sight",), ("threat", "sight"), ()]
+            await press(pilot, "O")
+            assert app.sub_title.endswith("|  threat") and "threat" in str(mapv(app).render())  # the legend item
+            hook = app.map_overlay(app.actor, app.chars)
+            assert hook((5, 4)) is not None and hook((1, 1)) is None  # B's reach, not the far corner
+            await press(pilot, "O")
+            assert app.sub_title.endswith("|  sight") and "unseen" in str(mapv(app).render())
+            await press(pilot, "O")
+            assert app.sub_title.endswith("|  threat + sight")
+            await press(pilot, "O")
+            assert "threat" not in app.sub_title and "sight" not in app.sub_title
+
+        drive([a, b], t, init=(5, 5))
+
+    def test_the_threat_is_kept_while_nothing_moves(self, make_char, monkeypatch):
+        a, b = on_map((make_char("A", initiative=5, side="a"), 2, 4), (make_char("B", initiative=1, side="b"), 7, 4))
+        calls = []
+        real = AI.threat_cells
+
+        def counting(*args, **kw):
+            calls.append(1)
+            return real(*args, **kw)
+
+        monkeypatch.setattr(AI, "threat_cells", counting)
+
+        async def t(app, pilot):
+            await press(pilot, "O")
+            n = len(calls)
+            assert n >= 1
+            mapv(app).focus()
+            await press(pilot, "right", "right", "left")  # cursor moves: a lookup, no new search
+            assert len(calls) == n
+            await choose(app, pilot, "close_in", "B")
+            app.action_act()
+            await settled(pilot)  # B's turn now: another actor, another threat
+            assert len(calls) > n
+
+        drive([a, b], t, init=(5, 5), rng=ScriptedRNG())
+
+    def test_the_destination_path_and_the_shove_arrow(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 6, 4))
+
+        async def t(app, pilot):
+            app.map_pick((5, 4))  # next to B
+            await settled(pilot)
+            marks = app.map_marks()
+            path = R.path_to(R.reachable(app.actor, app.chars, app.grid, app.sides, paths=True)[1], (5, 4))
+            assert path[-1] == (5, 4) and all(marks[c] == F.PATH_MARK for c in path)  # the engine's own way
+            await choose(app, pilot, "shove", "B")
+            marks = app.map_marks()
+            assert marks[(7, 4)][0] == "→ "  # from 5,4 B goes east
+            px, py = mapv(app).pad
+            assert map_lines(app)[py + 4][px + 2 * 7:px + 2 * 7 + 2] == "→ "
+
+        drive([a, b], t, init=(5, 5), tiles="ascii")
+
+    def test_a_throws_line(self, make_char):
+        bottle = {"name": "beer bottle", "tags": ["light", "throwable", "breakable"]}
+        a = make_char("A", initiative=5, current={"holding": bottle})
+        a, b = on_map((a, 2, 2), (make_char("B", initiative=1), 6, 2))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "throw_object", "B")
+            marks = app.map_marks()
+            assert [c for c in sorted(marks) if marks[c] == F.LINE_MARK] == [(3, 2), (4, 2), (5, 2)]
+
+        drive([a, b], t, init=(5, 5), tiles="ascii")
+
+    def test_r_rulers_and_a_click_under_them(self, make_char):
+        me = make_char("Me", initiative=5)
+        other = make_char("Other", initiative=1)
+        on_map_in(WAREHOUSE, (me, 13, 22), (other, 40, 40))
+        app = big_app([me, other])
+
+        async def t(app, pilot):
+            view = mapv(app)
+            assert view.ruler == (0, 0)
+            await press(pilot, "R")
+            assert app.rulers and view.ruler == (2, 1) and (view.window.cols, view.window.rows) == (23, 15)
+            view.window.x0, view.window.y0 = 10, 20
+            app.refresh_map()
+            await settled(pilot)
+            lines = map_lines(app)
+            assert lines[0].startswith("  0 1 2 3 4 5") and lines[1].startswith("20") and lines[2].startswith("21")
+            await click(pilot, "#map", offset=(2 + view.pad[0] + 2 + 2 * (12 - 10), 1 + view.pad[1] + 1 + (21 - 20)))
+            assert app.dest == (12, 21)
+            await press(pilot, "R")
+            assert view.ruler == (0, 0) and (view.window.cols, view.window.rows) == (24, 16)
+
+        run_app(app, t)
+
+    def test_no_rulers_in_the_small_pane(self, duo):
+        on_map((duo[0], 2, 4), (duo[1], 6, 4))
+        app = RecordingApp(duo, "", None)
+        app.rng = ScriptedRNG(5, 5)
+
+        async def t(app, pilot):
+            await press(pilot, "R")
+            assert app.rulers and mapv(app).ruler == (0, 0)  # 120 x 35: the small window has no room
+            assert any("no room" in m for m, _ in app.notes)
+
+        run_app(app, t, size=(120, 35))

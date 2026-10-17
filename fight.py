@@ -73,10 +73,13 @@ from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     CURSOR_BG,
     DEAD_STYLE,
     DEST_BG,
+    LINE_MARK,
     NARROW,
     NO_SIDE_COLOR,
     OBJECT_COLOR,
     OBJECT_GLYPH,
+    OVERLAYS,
+    PATH_MARK,
     SHADE_BG,
     SIDE_COLORS,
     TILESETS,
@@ -92,11 +95,17 @@ from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     map_text,
     offscreen,
     offscreen_text,
+    overlay_for,
     overview_cell,
     overview_scale,
     overview_text,
     palette_of,
+    preview_marks,
+    push_cells,
+    ruled,
+    seen_cells,
     side_color,
+    sight_line,
     standing,
 )
 
@@ -1117,6 +1126,8 @@ KEY_GROUPS: list[tuple[str, list[Binding]]] = [
         Binding("m", "map", "Map"),
         Binding("M", "expand", "Big map", show=False),
         Binding("v", "status_order", "Order fighters", show=False),
+        Binding("O", "overlay_cycle", "Overlays: threat, sight", show=False),
+        Binding("R", "rulers", "Rulers", show=False),
     ]),
     ("Fight", [
         Binding("f", "roster", "Fighters", tooltip="Add or remove fighters"),
@@ -1274,6 +1285,10 @@ class FightApp(App):
         self.summaries: list[str] = []  # narrator lines of the last played turn and the skipped ones after it, for `s`
         self.summary_actor: str | None = None  # who played that turn (the positions line's horizon)
         self.with_positions = False  # `P`: `s` copies the positions line first (not saved)
+        self.overlays: tuple = ()  # `O`: the map's overlays, OVERLAYS in turn (not saved)
+        self.rulers = False  # `R`: coordinate rulers on the map pane (when it has room; not saved)
+        self.threat_memo: tuple | None = None  # (situation key, ai.threat_cells()) of the last threat tint
+        self.sight_memo: dict = {}  # (id(grid), the actor's cell) -> {cell: seen} (mapview.seen_cells())
         self.rng = random.Random(seed)
         self.env_text = env
         self.order: list[str] = []
@@ -1648,6 +1663,8 @@ class FightApp(App):
             text += f"  |  AI delay {self.delay:g} s"
         if self.with_positions:
             text += "  |  with positions"
+        if self.overlays:
+            text += "  |  " + " + ".join(self.overlays)
         self.sub_title = text
 
     def needs_compel_target(self, a: dict | None) -> bool:
@@ -1799,14 +1816,18 @@ class FightApp(App):
                             auto=self.auto, shade=view.shade, cursor=view.cursor if self.focused is view else None,
                             dest=None if scene is not None else self.dest,
                             away=None if scene is not None else self.away, objects=R.POOL, window=win,
-                            tileset=self.tileset)
+                            tileset=self.tileset, overlay=self.map_overlay(actor, chars),
+                            marks=None if scene is not None else self.map_marks())
+            if view.ruler != (0, 0) and win is not None:
+                text = ruled(text, win)
         if frame is not None:
             px, py = (0, 0) if overview else view.pad
             text = framed(text, px, py, frame[1])
         text.append("\n")  # the legend after the map: the map gives the sides' colors out first, as it always has
         width = 2 * frame[0] if frame else max(2 * (win.cols if win else self.grid["w"]), 24)
         legend = legend_text(self.grid, chars, self.sides, self.side_colors, width, R.POOL,
-                             max_lines=LEGEND_LINES if frame else None, tileset=self.tileset)
+                             max_lines=LEGEND_LINES if frame else None, tileset=self.tileset,
+                             overlays=self.overlays if actor is not None else ())
         if frame is not None:  # exactly LEGEND_LINES lines
             legend.append("\n" * (LEGEND_LINES - 1 - legend.plain.count("\n")))
         text.append_text(legend)
@@ -1838,6 +1859,90 @@ class FightApp(App):
         if actor is not None and win is not None and R.on_grid(actor) and not win.contains(R.position(actor)):
             sub = f"{actor['name']} off screen (c)" + (f" · {sub}" if sub else "")
         view.border_subtitle = sub
+
+    def map_overlay(self, actor: dict | None, chars: list):
+        """The map's overlay hook for the active overlays (O): the threat tint of the actor's enemies
+        (ai.threat_cells(), kept while the situation doesn't change: everyone's cell, whether they can act and move,
+        the sides) and the dimming of what the actor can't see (mapview.seen_cells(), kept per actor cell). None
+        when no overlay is on or nobody's turn."""
+        if not self.overlays or actor is None or not R.on_grid(actor):
+            return None
+        threat = seen = None
+        if "threat" in self.overlays:
+            key = (id(self.grid), actor["name"], tuple(sorted(self.sides.items())) if self.sides else (),
+                   tuple((c["name"], R.position(c), R.can_act(c), R.move_block(c), R.speed(c)) for c in chars
+                         if R.on_grid(c)))
+            if self.threat_memo is None or self.threat_memo[0] != key:
+                self.threat_memo = (key, AI.threat_cells(actor, chars, self.grid, self.sides))
+            threat = self.threat_memo[1]
+        if "sight" in self.overlays:
+            k = (id(self.grid), R.position(actor))
+            if k not in self.sight_memo:
+                if len(self.sight_memo) > 64:
+                    self.sight_memo.clear()
+                self.sight_memo[k] = {}
+            seen = seen_cells(R.position(actor), self.grid, self.sight_memo[k])
+        return overlay_for(self.overlays, threat, seen)
+
+    def map_marks(self) -> dict:
+        """What the map previews of the turn as selected (mapview.preview_marks()): the cheapest path to the
+        destination (the free move's, a movement action's or a drag's, from the engine's own search), the line to
+        the target of an action used from 2+ cells away (not a move or a closing step, which go there), stopping at
+        what blocks sight, and a push's arrow on the cells it drives the defender over (on the cell beyond them
+        when it can't move them: into the wall)."""
+        if self.over or not self.order or not self.turn_no or not R.on_grid(self.actor):
+            return {}
+        actor, a, t = self.actor, self.selected_action(), self.selected_target()
+        start = R.position(actor)
+        t_ok = t is not None and t is not actor and R.on_grid(t)
+        path: list = []
+        if self.dest is not None and self.dest != start:
+            if a and a.get("drag"):
+                if t_ok:
+                    path = R.path_to(R.drag_paths(actor, t, self.chars, self.grid, a["drag"]), self.dest)
+            elif a and a.get("move"):
+                path = R.path_to(R.move_cells(a, actor, self.chars, self.grid, self.sides, paths=True)[1], self.dest)
+            else:
+                path = R.path_to(R.reachable(actor, self.chars, self.grid, self.sides, paths=True)[1], self.dest)
+        line: list = []
+        arrow = None
+        if a and t_ok and not is_self(a) and not a.get("move") and not a.get("drag"):
+            end = self.to_for(a) or start
+            tp = R.position(t)
+            if not R.closing(a) and R.cell_dist(end, tp) >= 2:
+                line = sight_line(end, tp, self.grid)
+            if a.get("push") and end != tp:
+                others = [c for c in self.chars if c is not actor] if end != start else self.chars
+                cells = push_cells(end, t, others, self.grid, a["push"])
+                d = R.snap(tp[0] - end[0], tp[1] - end[1])
+                if not cells and not R.fixed(t) and (tp[0] + d[0], tp[1] + d[1]) in self.grid["cells"]:
+                    cells = [(tp[0] + d[0], tp[1] + d[1])]
+                arrow = (cells, d) if cells else None
+        return preview_marks(path, line, arrow)
+
+    def action_overlay_cycle(self) -> None:
+        """`O`: the map's overlays, in turn: none, threat, sight, threat and sight (the sub-title says which)."""
+        self.overlays = OVERLAYS[(OVERLAYS.index(self.overlays) + 1) % len(OVERLAYS)]
+        self.notify("Map overlays: " + (" + ".join(self.overlays) or "off"))
+        self.update_subtitle()
+        if self.panes_up():
+            self.fit_window()
+            self.refresh_map()
+
+    def action_rulers(self) -> None:
+        """`R`: coordinate rulers on the map's top and left edges, or not (shown only when the pane has room)."""
+        self.rulers = not self.rulers
+        view = self.map_view()
+        roomy = view is None or self.ruler_room()
+        self.notify("Rulers " + ("on" if self.rulers else "off")
+                    + ("" if roomy or not self.rulers else " (the map pane has no room for them now)"))
+        if view is not None:
+            self.fit_window()
+            self.refresh_map()
+
+    def ruler_room(self) -> bool:
+        """The map pane has room for the rulers: the big map, or the pane at a window bigger than the smallest."""
+        return self.expanded or self.window_size() != tuple(WINDOWS[-1][2:])
 
     def map_pick(self, cell) -> None:
         """Enter or a click on the map: the cell becomes the destination (or the away cell with w)."""
@@ -1956,23 +2061,25 @@ class FightApp(App):
         if view is None or view.grid is None or view.window is None or not self.size.width:
             return False
         w, h = self.size.width, self.size.height
-        before = (view.window.key(), view.frame, view.pad)
+        before = (view.window.key(), view.frame, view.pad, view.ruler)
+        rw = int(self.rulers and self.ruler_room())  # the rulers take a cell column (2 characters) and a line
+        view.ruler = (2 * rw, rw)
         if self.expanded:
             cols, rows = max(1, (w - 4) // 2), max(1, h - 4)  # header, footer, the border
             width = max(2 * min(cols, self.grid["w"]), 24)
             lines = legend_text(self.grid, self.chars, self.sides, dict(self.side_colors), width, R.POOL,
-                                tileset=self.tileset).plain
+                                tileset=self.tileset, overlays=self.overlays).plain
             spare = lines.count("\n") + 1 + 1  # the legend, and a line for the fighters off screen
-            view.window.fit(self.grid, cols, max(1, rows - spare))
+            view.window.fit(self.grid, max(1, cols - rw), max(1, rows - spare - rw))
             view.budget = (2 * cols, max(1, rows - 1 - (lines.count("\n") + 1)))  # the overview's hint, the legend
             view.frame, view.pad = None, (0, 0)
         else:
             cols, rows = self.window_size()
-            view.window.fit(self.grid, cols, rows)
+            view.window.fit(self.grid, cols - rw, rows - rw)
             view.budget = (2 * cols, rows)
             view.frame = (cols, rows)
-            view.pad = (cols - view.window.cols, (rows - view.window.rows) // 2)
-        return (view.window.key(), view.frame, view.pad) != before
+            view.pad = (cols - view.window.cols - rw, (rows - view.window.rows - rw) // 2)
+        return (view.window.key(), view.frame, view.pad, view.ruler) != before
 
     def actor_cell(self) -> tuple | None:
         """Where the map's c recentres: the actor (nobody's turn yet: None)."""

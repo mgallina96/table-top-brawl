@@ -655,6 +655,25 @@ class CellEffect(Strict):
         return self
 
 
+LIGHT_MAX = 8  # the farthest a light reaches (cells)
+
+
+def _light_radius(v: Any) -> int:
+    if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= LIGHT_MAX:
+        fail(f"must be an integer from 1 to {LIGHT_MAX}")
+    return v
+
+
+def _light_colour(v: Any) -> str:
+    if not isinstance(v, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+        fail("must be a colour '#rrggbb'")
+    return v
+
+
+LightRadius = Annotated[int, PlainValidator(_light_radius)]
+LightColour = Annotated[str, PlainValidator(_light_colour)]
+
+
 class LegendEntry(Strict):
     name: Text
     tags: Tags = []
@@ -665,6 +684,8 @@ class LegendEntry(Strict):
     hidden: bool = False  # drawn and named as the floor until one of its effects triggers on the cell
     spent_name: Text | None = None  # the cell's name once every `once` effect of it is spent ("a sprung trap")
     tile: Annotated[str, AfterValidator(_snake)] | None = None  # how it is drawn (a tileset's tile; display only)
+    light: LightRadius | None = None  # it lights the cells it sees within this many cells (drawn only, no rule)
+    light_color: LightColour | None = None  # the light's colour (default mapview.LIGHT_COLOR)
 
     @model_validator(mode="after")
     def _hidden_looks_like_floor(self):
@@ -673,6 +694,10 @@ class LegendEntry(Strict):
                 fail("a hidden entry must look like floor (no blocks, cost or opaque)", whole=True)
             if not self.effects:
                 fail("a hidden entry needs an effect (else it is only floor)", whole=True)
+            if self.light:
+                fail("a hidden entry can't give light (it would give itself away)", whole=True)
+        if self.light_color and not self.light:
+            fail("light_color needs a light", whole=True)
         return self
 
 
@@ -757,6 +782,14 @@ class Tile(Strict):
     checker: Colour | None = None
     join: TileName | None = None
     lines: Literal["double", "single", "heavy"] | None = None  # a joined tile's line style (default double)
+    light: LightRadius | None = None  # a cell drawn with it lights what it sees within this many cells
+    light_color: LightColour | None = None
+
+    @model_validator(mode="after")
+    def _light(self):
+        if self.light_color and not self.light:
+            fail("light_color needs a light", whole=True)
+        return self
 
 
 class TileRule(Strict):

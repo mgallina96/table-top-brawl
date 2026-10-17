@@ -717,3 +717,50 @@ class TestSchema:
         assert R.schema.sheet_errors({**sheet, "current_status": {**cur, "position": [1, 2]}}) == []
         assert R.schema.sheet_errors({**sheet, "current_status": {**cur, "position": [1]}}) == \
             ["current_status.position must be [x, y], two integers >= 0"]
+
+
+# =========================================================================== paths (map-overlays)
+BAR_MAP = str(Path(R.__file__).resolve().parent / "maps" / "bar.json")
+
+
+class TestPaths:
+    @pytest.mark.parametrize("path, cells", [
+        (None, [(2, 4), (5, 4), (7, 7)]),
+        (BAR_MAP, [(2, 9), (12, 7), (19, 12)]),
+    ])
+    def test_paths_are_cheapest_and_legal_and_change_nothing(self, make_char, path, cells):
+        grid = R.load_map(path) if path else R.default_grid()
+        a, b, c = make_char("A", speed=7), make_char("B", side="x"), make_char("C")
+        for ch, cell in zip((a, b, c), cells):
+            R.place(ch, cell, [o for o in (a, b, c) if o is not ch and R.position(o)], grid)
+        chars = [a, b, c]
+        for kw in ({}, {"budget": 12}, {"zoc": False}):
+            plain = R.reachable(a, chars, grid, **kw)
+            spent, prev = R.reachable(a, chars, grid, paths=True, **kw)
+            assert spent == plain and list(spent) == list(plain)  # the same cells, costs and order
+            for cell, cost in spent.items():
+                way = R.path_to(prev, cell)
+                assert way == R.move_path(a, cell, chars, grid, **kw)
+                assert (way[-1] if way else R.position(a)) == cell
+                steps = [R.position(a)] + way
+                assert all(R.cell_dist(p, q) == 1 for p, q in zip(steps, steps[1:]))  # one step at a time
+                assert sum(grid["cells"][x]["cost"] for x in way) == cost  # the cheapest: what it says it spent
+                assert not any(grid["cells"][x]["blocks"] and not grid["cells"][x]["cross"] for x in way)
+        for aid in ("close_in", "back_off"):
+            act = common(aid)
+            assert R.move_cells(act, a, chars, grid, paths=True)[0] == R.move_cells(act, a, chars, grid)
+
+    def test_path_to(self):
+        prev = {(0, 0): None, (1, 0): (0, 0), (2, 1): (1, 0)}
+        assert R.path_to(prev, (2, 1)) == [(1, 0), (2, 1)]
+        assert R.path_to(prev, (0, 0)) == [] and R.path_to(prev, (9, 9)) == []
+
+    def test_line_cells_walk_the_sight_line(self):
+        assert R.line_cells((0, 0), (3, 0)) == [(1, 0), (2, 0)]
+        assert R.line_cells((0, 0), (2, 2)) == [(1, 1)]
+        assert R.line_cells((1, 1), (2, 2)) == []
+        bar = R.load_map(BAR_MAP)
+        for a, b in [((14, 2), (19, 2)), ((2, 2), (20, 12)), ((5, 9), (13, 5)), ((1, 14), (22, 1))]:
+            clear = lambda p, q: not any(x in bar["opaque"] for x in R.line_cells(p, q))  # noqa: E731
+            assert R.sees(a, b, bar) <= (clear(a, b) or clear(b, a))  # seeing needs one line with nothing opaque
+        assert not R.sees((14, 2), (19, 2), bar) and R.sees((14, 2), (14, 6), bar)
