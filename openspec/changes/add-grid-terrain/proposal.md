@@ -1,26 +1,53 @@
 ## Why
 
-v1 maps have two kinds of cell: floor and blocking (walls, the bar, tables). Real rooms have more texture: tables
-you can vault, chairs and crowds that slow you down, a bar you can hide behind, a pillar that blocks a thrown bottle,
-a pool cue that reaches two cells. Agreed as a later addition (plan: `next_features/14_grid_movement.md`). **Draft:
-only the proposal; design, specs and tasks come once v1 has landed.**
+Maps have two kinds of cell: floor and blocking (walls, the bar, pillars). Real rooms have more texture. Some things
+slow you down: chairs, a crowd, broken glass. A table can be climbed over. A crowd hides you, a window doesn't.
+Glass cuts, chairs trip, and a fireplace burns whoever is shoved into it. Today none of this can be said in a map,
+and nothing stops a bottle from being thrown through a wall.
 
 ## What Changes
 
-- **Slow cells**: legend `cost: N` (entering takes N steps of speed): chairs, a crowd, broken glass.
-- **Vaulting**: legend `vault: true` (a blocking cell that can be crossed for 2 steps, with an AGI check? or a
-  `vault` action): tables, the bar.
-- **Line of sight**: blocking cells (legend `opaque`, default = `blocks`) block throws, shoot and speech-at-distance
-  (compels, taunts); Bresenham line between cell centres, symmetric.
-- **Cover**: legend `cover: N` gives defense +N against ranged attacks whose line passes the cell next to the
-  defender.
-- **Reach weapons**: object `reach: 2` (pool cue, broom): striking actions with that object held work at distance 2;
-  zone of control unchanged.
-- Hazards (open question): a `hazard` cell that hurts whoever is pushed into it (a fireplace, broken glass).
-- AI and balance: `place_score()` and exposure count cover and line of sight; scenarios add the features the action
-  needs.
-- Narration (`add-grid-narration`): `place_of()` names the nearest feature by straight distance, through walls;
-  with line of sight it should only name features the cell can see.
+The legend entry of a glyph gains three optional properties.
+
+- **`cost: N`** (an integer ≥ 1, default 1): the steps of speed it takes to enter the cell.
+  - Free moves, dashes, disengages and path distances add costs instead of counting cells.
+  - Floor is 1, a crowd or chairs 2.
+  - A blocking cell with a `cost` is **crossable**: a table or the bar can be climbed over for that cost but not
+    stood on.
+  - Pushes, drags and throw landings ignore cost; they still stop at blocking cells.
+- **`opaque: bool`** (default: the cell's `blocks`): whether it blocks line of sight.
+  - A window blocks movement but not sight. A crowd lets you through but blocks sight.
+  - Opponent actions used at distance 2 or more need line of sight to the target: throws, `shoot`, taunts and compels,
+    and any other ranged action. Otherwise they are refused with "can't see <name>". Movement and closing actions
+    don't need it: they get there first.
+  - Fighters don't block sight.
+- **`effects: [...]`**: what the cell does to a fighter. Each effect has:
+  - **`when`:** `enter` (moving into it on one's own turn), `stay` (ending one's turn on it) or `shoved` (pushed,
+    dragged or thrown into it);
+  - **a `check`** (`{stat, dc}`: d10 + stat against dc avoids it; none = always);
+  - **what happens:** `conditions` (the same entries as `on_hit`: a name or `{cond, turns}`) and/or `damage` (dice);
+  - **optional `text`** for the narrator ("trips over a chair").
+
+  When effects apply: at the end of the turn, after the action, once per effect per turn, so crossing three glass cells
+  is one check. Movement still draws no dice, and the legality of "move, then act" stays fully predictable.
+
+**Around the engine:**
+- **Line of sight** (`R.sees(a, b, grid)`): a symmetric line between cell centres, cached per map.
+- **Places in words:** `place_of()` only names features the cell can see.
+- **The map editor:** cost and opaque get their own fields in each legend row; effects are edited in the JSON tab.
+  `lint_map()` checks the new fields.
+- **The fight screen:** the details of a destination say what it costs and what it may do ("crowd, slow (2)", "broken
+  glass: may cut"). The legend marks slow and crossable features.
+- **The AI:**
+  - Movement costs and line of sight come in through `reachable()`, `path_steps()` and `why_not()`.
+  - Exposure counts only ranged enemies that can see the cell.
+  - Whether hazards need a hand-written term in `value()` or are left to the playouts is decided from
+    `deeper-ai-search`'s result.
+- **A new shipped map, `maps/bar.json`,** uses all of it: tables to climb, chairs that trip, broken glass, a window, a
+  crowd by the bar, and a fireplace.
+
+**Not in this change:** cover bonuses, reach weapons, vaulting as an action with its own check, and new conditions
+(burning, freezing). Effects use the existing conditions until those exist.
 
 ## Capabilities
 
@@ -30,13 +57,23 @@ None
 
 ### Modified Capabilities
 
-- `grid-movement`: cost, vaulting, line of sight, cover.
-- `objects`: reach.
-- `data-validation`: the legend and object fields.
-- `fight-ai`, `balance-analysis`, `fight-screen` (drawing slow/vaultable cells, line-of-sight hints), `narration-output`
-  ("vaults the table", "ducks behind the bar").
+- `grid-movement`: maps (the new legend fields), move then act and zone of control with costs, path distance with
+  costs; new: crossable cells, line of sight, cell effects.
+- `data-validation`: map records (cost, opaque, effects).
+- `narration-output`: places only name visible features; effect sentences.
+- `fight-ai`: terrain in the AI's judgement.
+- `editor`: legend editing (cost, opaque).
+- `fight-screen`: terrain in the map pane's details and legend.
 
 ## Impact
 
-- `resolve.py` (`reachable()` costs, `line_of_sight()`, cover in the roll modifiers), `schema.py`, `ai.py`,
-  `balance.py`, `fight.py`, maps; rerating.
+- `resolve.py`: `reachable()`, `path_steps()`, `move_cells()`, `default_destination()`, `sees()`, `why_not_free()`
+  (line of sight), cell effects in `resolve()`, `features()` / `place_of()`.
+- `schema.py`: `LegendEntry`. `balance.py`: `lint_map()`. `ai.py`: `exposure()`, candidates.
+- `mapview.py` / `fight.py`: legend and details. `editor.py`: `LegendRow`.
+- New map: `maps/bar.json`.
+- Tests: `tests/test_terrain.py` (new); the simulation also runs on the bar map; narration's no-digits check covers
+  effect texts.
+- **Ratings don't move:** duels are on the arena, which has no terrain.
+- **Order:** implemented after `deeper-ai-search` merges. It changes what the AI measures (weighted paths, line-of-sight
+  checks in `why_not()`), and its result decides how much AI work hazards need.
