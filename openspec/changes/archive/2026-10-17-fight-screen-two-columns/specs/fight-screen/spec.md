@@ -96,8 +96,9 @@ fold and showing the same content wherever it is; its scroll position MAY reset 
 ### Requirement: The map pane
 
 The fight screen SHALL show the map with 2 characters per cell: features with their legend glyph, fighters as
-2-letter labels colored by side, the actor highlighted, down and unconscious fighters dimmed, and a legend naming the
-features and the sides' colors, as a window on the map, in the map pane at the top of the right column. Under 100
+2-letter labels colored by side, the actor highlighted, down and unconscious fighters dimmed, the dead on the cell
+where they fell (see "The dead on the map"), and a legend naming the features and the sides' colors, as a window on
+the map, in the map pane at the top of the right column. Under 100
 columns the pane SHALL start hidden; `m` SHALL show and focus it, and hide it again when it has the focus. In the pane
 the legend SHALL take exactly 2 lines, cut with `…` at the end of the second when it holds more (entries keep their
 order: features, objects, sides, then the grey item for the dead), and the off-screen line exactly 1 (blank when
