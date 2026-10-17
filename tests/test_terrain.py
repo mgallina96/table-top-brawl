@@ -354,3 +354,158 @@ class TestEffects:
         ev = R.resolve(a, drag, b, None, ScriptedRNG(9, 2), [a, b], to=(4, 1), grid=g)
         assert R.position(a) == (4, 1) and R.position(b) == (3, 1)
         assert [r["name"] for r in ev["terrain"]] == ["A"]  # the dragger walked onto it; the glass hurts on `enter`
+
+
+# =========================================================================== traps (once, hidden)
+
+PLATE = {"name": "a pressure plate", "tags": [], "hidden": True, "spent_name": "a sprung trap", "effects": [
+    {"when": "enter", "once": True, "check": {"stat": "AGI", "dc": 7}, "damage": "1d6", "conditions": ["prone"],
+     "text": "is thrown off balance by a hidden plate", "avoid_text": "jumps clear"}]}
+SNARE = {"name": "a snare", "tags": [], "effects": [  # a trap anyone can see: once, not hidden
+    {"when": "enter", "once": True, "conditions": ["prone"], "text": "is caught in a snare"}]}
+
+
+def walk_to(c, cell, scene, g, *dice):
+    """`c` waits after a free move to `cell`; the dice are the cell effects'."""
+    rng = ScriptedRNG(*dice)
+    ev = R.resolve(c, common("wait"), None, None, rng, scene, to=cell, grid=g)
+    assert rng.exhausted()
+    return ev
+
+
+class TestTraps:
+    def test_one_plate_one_shot(self, make_char, tmp_path):
+        g = room(tmp_path, ["########", "#..p...#", "#......#", "########"], p=PLATE)
+        a, b = make_char("A", speed=3), make_char("B", speed=3)
+        put(g, (a, (1, 1)), (b, (1, 2)))
+        ev = walk_to(a, (3, 1), [a, b], g, 1, 3)  # AGI 5 + 1 misses the dc 7; 3 damage
+        rec = ev["terrain"][0]
+        assert rec["sprung"] and rec["check"]["ok"] is False and rec["damage"] == 3 and R.has(a, "prone")
+        assert R.TRAPS == {"spent": {(3, 1, 0)}, "revealed": {(3, 1)}}
+        R.st(a)["conditions"].pop("prone")
+        walk_to(a, (6, 1), [a, b], g)
+        ev = walk_to(b, (3, 1), [a, b], g)  # spent: nothing fires, no die drawn
+        assert "terrain" not in ev and R.st(b)["hp"] == 20
+
+    def test_spent_on_a_met_check_too(self, make_char, tmp_path):
+        g = room(tmp_path, ["######", "#.p..#", "######"], p=PLATE)
+        a = make_char("A")
+        put(g, (a, (1, 1)))
+        ev = walk_to(a, (2, 1), [a], g, 5)  # 5 + 5 meets 7: no damage die
+        assert ev["terrain"][0]["check"]["ok"] and ev["terrain"][0]["sprung"]
+        assert (2, 1, 0) in R.TRAPS["spent"] and (2, 1) in R.TRAPS["revealed"] and R.st(a)["hp"] == 20
+
+    def test_another_plate_still_live(self, make_char, tmp_path):
+        g = room(tmp_path, ["########", "#.p.p..#", "########"], p=PLATE)
+        a, b = make_char("A", speed=5), make_char("B", speed=5)
+        put(g, (a, (1, 1)))
+        walk_to(a, (2, 1), [a], g, 1, 2)
+        R.st(a)["conditions"].pop("prone")
+        walk_to(a, (6, 1), [a], g, 1, 2)  # over the second plate on the way: its own trap
+        assert R.TRAPS["spent"] == {(2, 1, 0), (4, 1, 0)}
+        put(g, (b, (1, 1)))
+        ev = walk_to(b, (3, 1), [a, b], g)  # over the spent one
+        assert "terrain" not in ev
+
+    def test_a_visible_snare_is_once_too(self, make_char, tmp_path):
+        g = room(tmp_path, ["######", "#.s..#", "######"], s=SNARE)
+        a = make_char("A")
+        put(g, (a, (1, 1)))
+        ev = walk_to(a, (2, 1), [a], g)
+        assert ev["terrain"][0]["sprung"] and R.TRAPS == {"spent": {(2, 1, 0)}, "revealed": set()}
+        assert "A sets off the snare. A is caught in a snare." in ev["summary"]  # "the": said already
+
+    def test_hidden_cells_are_floor_until_revealed(self, make_char, tmp_path):
+        import mapview as MV
+
+        g = room(tmp_path, ["######", "#.p..#", "######"], p=PLATE)
+        assert R.shown_entry(g, (2, 1))["name"] == "the floor" and R.unrevealed(g, (2, 1))
+        assert R.place_of((3, 1), g)["name"] == "the wall"
+        assert "pp" not in MV.map_text(g, []).plain and "plate" not in MV.legend_text(g, [], None, {}, 80).plain
+        a = make_char("A")
+        put(g, (a, (1, 1)))
+        walk_to(a, (2, 1), [a], g, 5)
+        assert not R.unrevealed(g, (2, 1))
+        assert "pp" in MV.map_text(g, []).plain
+        assert R.place_of((3, 1), g) == {"rel": "by", "name": "a sprung trap", "at": [2, 1]}  # spent: its spent name
+        assert "pp a sprung trap" in MV.legend_text(g, [], None, {}, 80).plain
+
+    def test_revealed_but_live_is_named_as_its_entry(self, tmp_path):
+        g = room(tmp_path, ["######", "#.p..#", "######"], p=PLATE)
+        R.TRAPS["revealed"].add((2, 1))
+        assert R.place_of((3, 1), g)["name"] == "a pressure plate"
+
+    def test_the_way_taken_gives_no_unseen_trap_away(self, make_char, tmp_path):
+        g = room(tmp_path, ["######", "#.p..#", "#....#", "######"], p=PLATE)
+        g2 = room(tmp_path, ["######", "#....#", "#....#", "######"])
+        glass = room(tmp_path, ["######", "#.g..#", "#....#", "######"], g=dict(GLASS))
+        a = make_char("A")
+        put(g, (a, (1, 1)))
+        assert R.move_path(a, (3, 1), [a], g) == R.move_path(a, (3, 1), [a], g2) == [(2, 1), (3, 1)]
+        assert R.move_path(a, (3, 1), [a], glass) == [(2, 2), (3, 1)]  # a known hazard is walked round
+        R.TRAPS["revealed"].add((2, 1))
+        assert R.move_path(a, (3, 1), [a], g) == [(2, 2), (3, 1)]  # seen now: walked round like the glass
+
+    def test_the_ai_view_never_fires_an_unseen_trap(self, make_char, tmp_path):
+        g = room(tmp_path, ["#######", "#.p.p.#", "#######"], p=PLATE)
+        a = make_char("A", speed=5)
+        put(g, (a, (1, 1)))
+        R.TRAPS["revealed"].add((4, 1))
+        with R.ai_view():
+            assert R.HIDE_UNREVEALED.get()
+            ev = walk_to(a, (5, 1), [a], g, 1, 2)  # only the revealed plate fires, in the private copy
+            assert [r["feature"] for r in ev["terrain"]] == ["a pressure plate"]
+            assert R.trap_state()["spent"] == {(4, 1, 0)}
+        assert not R.HIDE_UNREVEALED.get()
+        assert R.TRAPS == {"spent": set(), "revealed": {(4, 1)}}  # nothing stuck
+
+    def test_upkeep_stay_traps(self, make_char, tmp_path):
+        coals = {"name": "hot coals", "tags": [], "hidden": True, "effects": [
+            {"when": "stay", "once": True, "damage": "1d4"}]}
+        g = room(tmp_path, ["#####", "#.c.#", "#####"], c=coals)
+        a = make_char("A")
+        put(g, (a, (2, 1)))
+        R.upkeep(a, rng=ScriptedRNG(2), grid=g)
+        assert R.st(a)["hp"] == 18 and R.TRAPS == {"spent": {(2, 1, 0)}, "revealed": {(2, 1)}}
+        R.upkeep(a, rng=ScriptedRNG(), grid=g)  # spent: no die
+        assert R.st(a)["hp"] == 18
+
+
+class TestTrapRules:
+    def test_a_hidden_wall(self):
+        import schema
+
+        bad = {"name": "R", "rows": [".p"], "legend": {"p": dict(PLATE, blocks=True)}}
+        assert schema.map_error(bad) == "legend 'p': a hidden entry must look like floor (no blocks, cost or opaque)"
+        for extra in ({"cost": 2}, {"opaque": True}):
+            assert "must look like floor" in schema.map_error(dict(bad, legend={"p": dict(PLATE, **extra)}))
+        assert schema.map_error(dict(bad, legend={"p": dict(PLATE, cost=1)})) is None
+
+    def test_a_hidden_nothing(self):
+        import schema
+
+        bad = {"name": "R", "rows": [".p"], "legend": {"p": {"name": "a plate", "hidden": True}}}
+        assert schema.map_error(bad) == "legend 'p': a hidden entry needs an effect (else it is only floor)"
+
+    def test_avoid_text_has_no_digits(self):
+        import schema
+
+        eff = dict(PLATE["effects"][0], avoid_text="jumps 2 cells")
+        bad = {"name": "R", "rows": [".p"], "legend": {"p": dict(PLATE, effects=[eff])}}
+        assert "no digits" in schema.map_error(bad)
+
+    def test_once_on_stay_is_a_warning(self):
+        import balance as B
+
+        data = {"name": "R", "rows": ["#####", "#.cD#", "#####"], "legend": {
+            "#": WALL, "D": {"name": "the door", "tags": ["exit"]},
+            "c": {"name": "hot coals", "tags": [], "effects": [{"when": "stay", "once": True, "damage": "1d4"}]}}}
+        errors, warnings = B.lint_map(data, [], R.common_actions())
+        assert not errors and any("once effect on stay" in w for w in warnings)
+
+    def test_the_bar_plate_lints_clean(self):
+        import balance as B
+
+        data = json.loads(BAR.read_text(encoding="utf-8"))
+        assert data["legend"]["p"]["hidden"] and data["rows"][1][20] == "p"
+        assert B.lint_map(data, [], R.common_actions()) == ([], [])

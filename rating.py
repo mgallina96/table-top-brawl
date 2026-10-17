@@ -118,8 +118,9 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=N
     R.place(west, (sx, sy), [], grid)
     R.place(east, (sx + DUEL_GAP, sy), [west], grid)  # on the arena, out of reach: closing in is part of the duel
     order = sorted(scene, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
-    saved = list(R.POOL)
+    saved, traps = list(R.POOL), R.save_traps()
     R.POOL[:] = []
+    R.clear_traps()  # the duel's arena is a fresh room
     res = {"winner": None, "how": "draw", "turns": 0, "dealt": 0, "taken": 0, "used": Counter(), "own_turns": 0}
     with AI.situation():
         try:
@@ -149,6 +150,7 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=N
                     break
         finally:
             R.POOL[:] = saved
+            R.restore_traps(traps)
     return res
 
 
