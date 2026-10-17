@@ -7,7 +7,8 @@
   (`true`, `2.5`) or plain text. `--picker suggest` (default: the fight screen's AI, suggest() with `--budget`,
   first move, no repeat penalty) or `choose` (the rating's AI). Gate: the NEW side's 95% interval reaches 50%. With
   `--with-fights` it also plays mirror fights (`--fights`, `--per-side`, `--size`: OLD as red against NEW as blue,
-  then swapped), for behaviour that only matters in crowds.
+  then swapped), for behaviour that only matters in crowds; `--map maps/bar.json` plays them on a shipped map and
+  `--duels 0` skips the duels (terrain: `--param HAZARD_WEIGHT=0,1 --duels 0 --with-fights --map maps/bar.json`).
 - decisions (information, not a gate): mid-fight scenes of 6, 12 and 24 fighters (fixed-seed simulations on 20x20
   and 50x50 maps) and, for each, a few actors' turns: the pruned best move against the reference's (top-1
   agreement) and the regret, the reference's playout score of its own best move minus that of the pruned pick.
@@ -94,7 +95,7 @@ def turn(actor: dict, chars: list, order: list, grid: dict, rng: random.Random, 
     {side: (name, value)} sets an ai.py parameter while that side thinks (versus)."""
     if not R.can_act(actor) or R.compel_stuck(actor, set(env), chars):
         if not R.dead(actor):
-            R.upkeep(actor, rng)
+            R.upkeep(actor, rng, grid)
             R.cleanup(chars)
         return True
     with param(*(params or {}).get(actor["side"], (None, None))):
@@ -400,8 +401,8 @@ def versus_duel_task(args: tuple) -> dict:
 
 def versus_fight_task(args: tuple) -> dict:
     """One mirror fight: red thinks with OLD, blue with NEW (or swapped); the score is NEW's."""
-    per_side, size, seed, name, red, blue, new_side, rounds = args
-    grid = G.mkmap(size, f"v{size}_{os.getpid()}")
+    per_side, size, seed, name, red, blue, new_side, rounds, map_path = args
+    grid = R.load_map(map_path) if map_path else G.mkmap(size, f"v{size}_{os.getpid()}")
     chars = camps(2 * per_side, grid, seed, gap=max(6, size // 3))
     params = {"red": (name, red), "blue": (name, blue)}
     winner, n, _ = play(chars, grid, seed + 7, {"red": "FIGHT", "blue": "FIGHT"}, max_rounds=rounds, params=params)
@@ -418,31 +419,36 @@ def versus(args) -> dict:
     import bench_rating as BR
     name, old, new = parse_param(args.param)
     pool = R.common_actions()
-    pairs = BR.mirror_pairs(max(1, math.ceil(args.duels / 2 / len(BR.mirror_pairs(1)))))
-    po, pn = (Versus(name, old, args.picker, args.budget), Versus(name, new, args.picker, args.budget))
-    t0 = time.perf_counter()
-    with ProcessPoolExecutor(args.workers) as ex:
-        rows = list(ex.map(versus_duel_task, [(n, s, seed, po, pn, pool) for n, s, _, _, seed in pairs], chunksize=2))
-    sc = [x for r in rows for x in r["scores"]]
-    lo, hi = interval(sum(sc), len(sc))
-    share = sum(sc) / len(sc)
-    out = {"param": name, "old": old, "new": new, "duels": len(sc), "share": share, "lo": lo, "hi": hi,
-           "draws": sum(d for r in rows for d in r["draws"]) / len(sc), "passes": hi >= 0.5 and len(sc) >= 400}
-    print(f"versus {name}: {old!r} -> {new!r}, {args.picker} picks: NEW wins {share:.1%} (95% {lo:.1%} .. {hi:.1%}) "
-          f"of {len(sc)} mirror duels, draws {out['draws']:.1%}, {time.perf_counter() - t0:.0f} s: "
-          f"{'passes' if out['passes'] else 'too few duels for' if len(sc) < 400 else 'FAILS'} the gate", flush=True)
+    out = {"param": name, "old": old, "new": new}
+    if args.duels:  # --duels 0: the mirror fights alone (a map-only parameter: the duels are on the arena)
+        pairs = BR.mirror_pairs(max(1, math.ceil(args.duels / 2 / len(BR.mirror_pairs(1)))))
+        po, pn = (Versus(name, old, args.picker, args.budget), Versus(name, new, args.picker, args.budget))
+        t0 = time.perf_counter()
+        with ProcessPoolExecutor(args.workers) as ex:
+            rows = list(ex.map(versus_duel_task, [(n, s, seed, po, pn, pool) for n, s, _, _, seed in pairs],
+                               chunksize=2))
+        sc = [x for r in rows for x in r["scores"]]
+        lo, hi = interval(sum(sc), len(sc))
+        share = sum(sc) / len(sc)
+        out.update(duels=len(sc), share=share, lo=lo, hi=hi,
+                   draws=sum(d for r in rows for d in r["draws"]) / len(sc), passes=hi >= 0.5 and len(sc) >= 400)
+        print(f"versus {name}: {old!r} -> {new!r}, {args.picker} picks: NEW wins {share:.1%} (95% {lo:.1%} .. "
+              f"{hi:.1%}) of {len(sc)} mirror duels, draws {out['draws']:.1%}, {time.perf_counter() - t0:.0f} s: "
+              f"{'passes' if out['passes'] else 'too few duels for' if len(sc) < 400 else 'FAILS'} the gate",
+              flush=True)
     if args.with_fights:
         tasks = []
         for s in range(args.fights // 2):
             seed = 9000 + s
-            tasks.append((args.per_side, args.size, seed, name, old, new, "blue", args.rounds))
-            tasks.append((args.per_side, args.size, seed, name, new, old, "red", args.rounds))
+            tasks.append((args.per_side, args.size, seed, name, old, new, "blue", args.rounds, args.map))
+            tasks.append((args.per_side, args.size, seed, name, new, old, "red", args.rounds, args.map))
         with ProcessPoolExecutor(args.workers) as ex:
             fights = list(ex.map(versus_fight_task, tasks))
         fs = [r["score"] for r in fights]
         flo, fhi = interval(sum(fs), len(fs))
         out.update(fights=len(fs), fight_share=sum(fs) / len(fs), fight_lo=flo, fight_hi=fhi)
-        print(f"  mirror fights {args.per_side} a side on {args.size}x{args.size}: NEW wins {sum(fs) / len(fs):.1%} "
+        where = args.map or f"{args.size}x{args.size}"
+        print(f"  mirror fights {args.per_side} a side on {where}: NEW wins {sum(fs) / len(fs):.1%} "
               f"(95% {flo:.1%} .. {fhi:.1%}) of {len(fs)}, draws {sum(r['draw'] for r in fights)}", flush=True)
     return out
 
@@ -460,6 +466,7 @@ def run(argv: list[str] | None = None) -> int:
     p.add_argument("--fights", type=int, default=200)
     p.add_argument("--per-side", type=int, default=12)
     p.add_argument("--size", type=int, default=20)
+    p.add_argument("--map", help="versus: the mirror fights' map file (default: a synthetic --size map)")
     p.add_argument("--ke", type=int, default=ai.K_ENEMIES)
     p.add_argument("--ka", type=int, default=ai.K_ALLIES)
     p.add_argument("--race", type=int, default=ai.RACE_RUNS)

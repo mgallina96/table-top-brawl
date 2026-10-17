@@ -314,3 +314,76 @@ class TestSpeed:
         t = time.perf_counter()
         AI.suggest(a, [a, b, c, d], ENV)
         assert time.perf_counter() - t < 1.5  # a few tenths of a second on a laptop; generous for a shared runner
+
+
+# =========================================================================== terrain
+
+
+def terrain_map(tmp_path, rows, **legend):
+    import json
+    path = tmp_path / f"terrain{len(list(tmp_path.glob('terrain*.json')))}.json"
+    path.write_text(json.dumps({"name": "Room", "rows": rows, "legend": {
+        "#": {"name": "the wall", "tags": ["wall"], "blocks": True}, **legend}}), encoding="utf-8")
+    return R.load_map(str(path))
+
+
+def armed(c, name="sling"):
+    R.st(c)["holding"] = copy.deepcopy(next(o for o in R.common_objects() if o["name"] == name))
+    return c
+
+
+CROWD = {"name": "a crowd", "tags": [], "cost": 2, "opaque": True}
+GLASS = {"name": "broken glass", "tags": [], "effects": [{"when": "enter", "conditions": ["bleeding"]}]}
+
+
+class TestTerrain:
+    def test_behind_the_crowd(self, make_char, ground, tmp_path):
+        g = terrain_map(tmp_path, ["####################", "#..................#", "#..........%.......#",
+                                   "#..................#", "####################"], **{"%": CROWD})
+        a, b = make_char("A"), armed(make_char("B", speed=1))
+        for c, cell in ((a, (17, 1)), (b, (9, 2))):
+            R.place(c, cell, [a, b], g)
+        hidden, seen = (14, 2), (13, 1)  # both beyond B's reach on foot, within a throw's range
+        assert not R.sees((9, 2), hidden, g) and R.sees((9, 2), seen, g)
+        foes, threats = [b], {id(b): AI.threat(b)}
+        assert AI.exposure(hidden, foes, threats, grid=g) < AI.exposure(seen, foes, threats, grid=g)
+        bare = make_char("C", speed=1)  # no ranged weapon: sight changes nothing
+        R.place(bare, (9, 3), [a, b], g)
+        assert AI.exposure(hidden, [bare], {id(bare): 1.0}, grid=g) == AI.exposure(seen, [bare], {id(bare): 1.0},
+                                                                                     grid=g)
+
+    def test_the_arena_is_unchanged_by_shooters(self, make_char, ground):
+        a, b = make_char("A"), armed(make_char("B", speed=1))
+        put([a, b], (8, 1), (1, 8))
+        foes, threats = [b], {id(b): AI.threat(b)}
+        assert all(AI.exposure(c, foes, threats, grid=R.default_grid()) == AI.exposure(c, foes, threats)
+                   for c in R.default_grid()["cells"] if not R.blocking(R.default_grid(), c))
+
+    def test_not_through_the_glass(self, make_char, ground, tmp_path, monkeypatch):
+        g = terrain_map(tmp_path, ["######", "#..g.#", "#..#.#", "#....#", "######"], g=GLASS)
+        a, b = make_char("A"), make_char("B")
+        for c, cell in ((a, (1, 2)), (b, (4, 2))):
+            R.place(c, cell, [a, b], g)
+        assert AI.hazard(a, (3, 1), g) == AI.HARM["bleeding"] and AI.hazard(a, (3, 3), g) == 0.0
+        best = AI.suggest(a, [a, b], ENV, grid=g, deep=False)[0]
+        assert best["target"] is b and best["to"] is not None and tuple(best["to"]) != (3, 1)
+        jab = next(x for x in R.all_actions(a) if x["id"] == "jab")
+        scored = {m.to: AI.value(jab, a, b, None, [a, b], to=m.to, extra=m.extra, grid=g)
+                  for m in AI.moves(a, [b], [jab], ENV, [a, b], grid=g) if m.action is jab}
+        assert scored[(3, 1)] < scored[(3, 3)]  # the mirror cells, but one is glass
+        monkeypatch.setattr(AI, "HAZARD_WEIGHT", 0.0)
+        assert AI.hazard(a, (3, 1), g) == 0.0
+
+    def test_round_the_wall_to_shoot(self, make_char, ground, tmp_path):
+        g = terrain_map(tmp_path, ["##########", "#........#", "#...#....#", "#...#....#", "#........#",
+                                   "##########"])
+        a, b = armed(make_char("A")), make_char("B")
+        for c, cell in ((a, (2, 2)), (b, (7, 2))):
+            R.place(c, cell, [a, b], g)
+        assert not R.sees((2, 2), (7, 2), g)
+        shoot = next(x for x in R.all_actions(a) if x["id"] == "shoot")
+        moves = [m for m in AI.moves(a, [b], [shoot], ENV, [a, b], grid=g) if m.action is shoot]
+        assert moves and all(m.to is not None and R.sees(m.to, (7, 2), g) for m in moves)
+        assert R.why_not(shoot, a, b, ENV, None, [a, b], grid=g) == "can't see B"
+        ranked = AI.suggest(a, [a, b], ENV, grid=g, deep=False)
+        assert any(r["action"]["id"] == "shoot" and r["to"] is not None for r in ranked)

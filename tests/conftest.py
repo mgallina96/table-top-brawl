@@ -53,7 +53,14 @@ def sheet(
 
 class ScriptedRNG:
     """Stands in for random.Random. randint() pops scripted values and checks them against the bounds,
-    so a test fails loudly if resolve() draws in a different order than the test expects."""
+    so a test fails loudly if resolve() draws in a different order than the test expects.
+
+    resolve() draws: attack d10, defense d10, damage dice, heal dice, nerve d10, then a submission's pass-out d10
+    and yield d10; then the turn's cell effects (the actor's `enter` effects, each shoved fighter's `shoved`
+    effects, the actor's `stay` effects: per effect its check d10, then its damage dice and the nerve d10 the
+    damage may call for); last, in end_turn, a hold's damage dice and nerve d10, then a compulsion's resist d10.
+    upkeep() draws its `stay` effects first, then end_turn's. Movement (free, dash, disengage, push) draws
+    nothing."""
 
     def __init__(self, *values, random_values=()):
         self.values = deque(values)

@@ -418,3 +418,80 @@ class TestPositions:
             "By the loading door: Marco (locked up with Dario), Dario (locked up with Marco) and Lucia; "
             "near a pillar: Ana; near another pillar: Bo and Cy; across the room from a doorway: Ed.")
         assert not re.search(r"\d", line)
+
+
+# =========================================================================== terrain in words
+
+BAR = str(R.HERE / "maps" / "bar.json")
+
+
+class TestTerrainWords:
+    def test_places_only_name_what_the_cell_sees(self):
+        """From 3,3 a crate (5,5) and a bit of wall (5,4 / 4,5) are both 2 away, and a crate beats a wall on a tie;
+        but the line to the crate squeezes between the two wall cells: out of sight, so it's never named."""
+        rows = ["###########"] + ["#.........#"] * 9 + ["###########"]
+        rows = [list(r) for r in rows]
+        rows[4][5] = rows[5][4] = "#"
+        rows[5][5] = "C"
+        rows[6][3] = "T"
+        grid = R.grid_of({"name": "R", "rows": ["".join(r) for r in rows], "legend": {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+            "C": {"name": "a crate", "tags": [], "blocks": True},
+            "T": {"name": "a table", "tags": [], "blocks": True}}})
+        assert not R.sees((3, 3), (5, 5), grid) and R.cell_dist((3, 3), (5, 5)) == 2
+        assert R.place_of((3, 3), grid) == {"rel": "near", "name": "the wall", "at": [5, 4]}
+        assert R.place_of((4, 4), grid)["name"] == "a crate"  # next to it: always seen
+
+    def test_a_cell_that_sees_no_feature_is_in_the_open(self):
+        """A crowd (opaque, not a feature: it has the floor's name) all round: the far wall can't be seen."""
+        rows = ["#" * 21] + ["#" + "." * 19 + "#"] * 19 + ["#" * 21]
+        rows = [list(r) for r in rows]
+        for x in range(4, 9):
+            for y in range(4, 9):
+                if max(abs(x - 6), abs(y - 6)) == 2:
+                    rows[y][x] = "%"
+        grid = R.grid_of({"name": "R", "rows": ["".join(r) for r in rows], "legend": {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+            "%": {"name": "the floor", "tags": [], "opaque": True}}})
+        assert R.place_of((6, 6), grid)["rel"] == "open"  # 6 from every wall, and boxed in by the crowd
+        assert R.place_of((14, 14), grid)["rel"] == "across"
+
+    def test_the_trip_follows_the_jab(self, make_char, ground, tmp_path):
+        path = tmp_path / "chairs.json"
+        path.write_text(json.dumps({"name": "R", "rows": ["#######", "#.h...#", "#######"], "legend": {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+            "h": {"name": "the chairs", "tags": [], "cost": 2, "effects": [
+                {"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"],
+                 "text": "trips over a chair"}]}}}), encoding="utf-8")
+        grid = R.load_map(str(path))
+        a, b = make_char("Aida", stats={"AGI": 4}, speed=4), make_char("Dario")
+        put([a, b], [(1, 1), (5, 1)], grid)
+        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(9, 2, 3, 1), [a, b], to=(4, 1), grid=grid)
+        parts = ev["summary"].split(". ")
+        jab = next(i for i, p in enumerate(parts) if p.startswith("Aida: jab"))
+        assert parts[jab + 1].rstrip(".") == "Aida trips over a chair"
+        assert "is on the ground" not in ev["summary"]  # the text says it, once
+
+    def test_conditions_and_damage_without_a_text(self, make_char, ground):
+        grid = R.grid_of({"name": "R", "rows": ["#####", "#.e.#", "#####"], "legend": {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+            "e": {"name": "the embers", "tags": [], "effects": [{"when": "stay", "damage": "1d4",
+                                                                  "conditions": ["dazed"]}]}}})
+        a = make_char("Aida")
+        put([a], [(1, 1)], grid)
+        ev = R.resolve(a, common("wait"), None, None, ScriptedRNG(4), [a], to=(2, 1), grid=grid)
+        assert f"Aida {R.BEAT_COND['dazed']}" in ev["summary"]
+        assert "Aida is hurt by the embers: " + R.severity(4, 20) in ev["summary"]
+        assert not re.search(r"\d", ev["summary"])
+
+    def test_over_the_bar(self, make_char, ground):
+        grid = R.load_map(BAR)
+        a = make_char("Aida", speed=4)
+        put([a], [(2, 3)], grid)
+        ev = R.resolve(a, common("wait"), None, None, ScriptedRNG(), [a], to=(2, 5), grid=grid)
+        assert ev["moved"]["how"] == "climb" and ev["summary"].startswith("Aida climbs over the bar.")
+
+    def test_the_bar_map_has_no_digits_in_its_words(self):
+        grid = R.load_map(BAR)
+        texts = [x.get("text", "") for e in grid["cells"].values() for x in e["effects"]]
+        assert texts and not any(re.search(r"\d", t) for t in texts)

@@ -146,9 +146,17 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
     return out
 
 
+def terrain_mark(kind: dict) -> str:
+    """What a legend item says of a feature's cost: " (climb 3)" for a crossable one, " (slow 2)" for a slow one."""
+    if kind.get("cross"):
+        return f" (climb {kind['cost']})"
+    return f" (slow {kind['cost']})" if kind.get("cost", 1) > 1 else ""
+
+
 def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), rows=None, names=None,
                 max_lines: int | None = None) -> Text:
-    """Under the map: the features it has (glyph and name), objects on the ground, the sides' colors and, last,
+    """Under the map: the features it has (glyph and name, a slow or crossable one with its cost: terrain_mark()),
+    objects on the ground, the sides' colors and, last,
     `dead` when a body is drawn somewhere on the map (bodies()), wrapped to `width`. `rows` and `names` ({glyph:
     name}, a map being edited) replace the file's (map_layout()). `max_lines`: at most that many lines, the last
     one ending with `…` when items were left out (the items keep their order, so the last ones are the ones cut)."""
@@ -161,9 +169,9 @@ def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), 
     items = []
     for g, name in legend.items():
         if g != "." and g in seen:
-            blocks = any(grid["cells"][(x, y)]["blocks"] for y, row in enumerate(rows) for x, h in enumerate(row)
-                         if h == g)
-            items.append(Text.assemble((g * 2, "#8a8a8a" if blocks else "#d7b46a"), " " + name))
+            kind = next(grid["cells"][(x, y)] for y, row in enumerate(rows) for x, h in enumerate(row) if h == g)
+            items.append(Text.assemble((g * 2, "#8a8a8a" if kind["blocks"] else "#d7b46a"),
+                                       " " + name + terrain_mark(kind)))
     if any(o.get("at") for o in objects):
         items.append(Text.assemble((OBJECT_GLYPH, OBJECT_COLOR), "object"))
     groups: dict = {}

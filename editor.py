@@ -1116,8 +1116,13 @@ class MapForm(Vertical):
     ]
 
 
+SIGHT_CHOICES = [("opaque", "opaque"), ("see-through", "clear")]  # a legend entry's `opaque` (unset: as blocks)
+SIGHT_OF = {True: "opaque", False: "clear"}
+
+
 class LegendRow(Horizontal):
-    """One legend entry: glyph, name, tags, blocks, remove. Bound to a map and a glyph (the key it edits)."""
+    """One legend entry: glyph, name, tags, cost, sight, blocks, remove. Bound to a map and a glyph (the key it
+    edits). Effects are edited in the JSON tab (the summary lists them)."""
 
     def __init__(self, doc: MapDoc, glyph: str):
         super().__init__(classes="legendrow")
@@ -1131,15 +1136,49 @@ class LegendRow(Horizontal):
         self.tags_in = Input(", ".join(map(str, tags)) if isinstance(tags, list) else "", placeholder="tags",
                              compact=True, classes="ltags",
                              tooltip="feature tags, comma separated: wall, exit, tree... (self_near / target_near)")
+        cost = e.get("cost")
+        self.cost_in = Input(str(cost) if cost is not None else "", placeholder="cost", type="integer", compact=True,
+                             classes="lcost", tooltip="cost: steps it takes to enter (empty = 1: floor); on a "
+                                                      "blocking cell it makes it crossable (a table, the bar)")
+        op = e.get("opaque")
+        self.opaque = Select(SIGHT_CHOICES, value=Select.NULL if op is None else SIGHT_OF[bool(op)],
+                             prompt="sight: as blocks", compact=True, classes="lopaque",
+                             tooltip="opaque: blocks line of sight (unset: when it blocks); a window blocks but is "
+                                     "see-through, a crowd lets you pass but is opaque")
         self.blocks = Tick("blocks", bool(e.get("blocks")), compact=True,
-                           tooltip="nobody can stand on or pass it (a wall, the bar)")
+                           tooltip="nobody can stand on or pass it (a wall, the bar); with a cost it can be crossed")
 
     def compose(self) -> ComposeResult:
         yield self.g
         yield self.name_in
         yield self.tags_in
+        yield self.cost_in
+        yield self.opaque
         yield self.blocks
         yield Button("x", classes="ldel", compact=True, tooltip="remove this entry (its cells become floor)")
+
+
+def terrain_words(e: dict) -> str:
+    """A legend entry's terrain in one line for the summary: cost (slow, or crossable on a blocking cell), sight,
+    and each effect ("enter: AGI 6 or prone"); "" when it has none."""
+    out = []
+    cost = e.get("cost")
+    if isinstance(cost, int) and not isinstance(cost, bool):
+        out.append(f"crossable, cost {cost}" if e.get("blocks") else f"slow, cost {cost}")
+    if e.get("opaque") is True and not e.get("blocks"):
+        out.append("blocks sight")
+    elif e.get("opaque") is False and e.get("blocks"):
+        out.append("see-through")
+    for x in e.get("effects", []) if isinstance(e.get("effects"), list) else []:
+        if not isinstance(x, dict):
+            continue
+        what = [c if isinstance(c, str) else str(c.get("cond")) for c in x.get("conditions", [])
+                if isinstance(c, (str, dict))]
+        what += [f"{x['damage']} damage"] if x.get("damage") else []
+        chk = x.get("check") if isinstance(x.get("check"), dict) else None
+        body = (f"{chk.get('stat')} {chk.get('dc')} or " if chk else "") + ", ".join(map(str, what))
+        out.append(f"{x.get('when')}: {body}" + (f" ({x['text']})" if isinstance(x.get("text"), str) else ""))
+    return "; ".join(out)
 
 
 class NewMapScreen(ModalScreen[dict | None]):
@@ -1271,6 +1310,8 @@ class EditorApp(App):
     .legendrow Input.lname { width: 1fr; }
     .legendrow Input.ltags { width: 12; margin-left: 1; }
     .legendrow Tick { width: 11; }
+    .legendrow Input.lcost { width: 6; margin-left: 1; }
+    .legendrow Select.lopaque { width: 18; margin-left: 1; }
     .legendrow Button { min-width: 3; }
     """
     BINDINGS = [
@@ -1588,6 +1629,8 @@ class EditorApp(App):
             self.changed(recompute=True)
         elif row := self.row_of(ev.select):
             self.field_changed(row)
+        elif (lr := self.legend_row_of(ev.select)) is not None and ev.value == ev.select.value:
+            self.legend_changed(lr, ev.select)
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
         if row := self.row_of(ev.checkbox):
@@ -2099,6 +2142,29 @@ class EditorApp(App):
             else:
                 e.pop("blocks", None)
             self.painter().show(doc.data)
+        elif w is row.cost_in:
+            text = w.value.strip()
+            try:
+                new = int(text) if text else None
+            except ValueError:
+                return  # half typed ("-"): wait for a number
+            if new == e.get("cost") and (new is not None or "cost" not in e):
+                return
+            doc.snapshot()
+            if new is None:
+                e.pop("cost", None)  # empty: 1, the default
+            else:
+                e["cost"] = new
+            self.painter().show(doc.data)
+        elif w is row.opaque:
+            new = None if w.value is Select.NULL else w.value == "opaque"
+            if new == e.get("opaque") and (new is not None or "opaque" not in e):
+                return
+            doc.snapshot()
+            if new is None:
+                e.pop("opaque", None)  # unset: as blocks
+            else:
+                e["opaque"] = new
         else:
             return
         self.mark_map_dirty()
@@ -2258,7 +2324,13 @@ class EditorApp(App):
         t.append("\nPainting ", "bold").append(f"{g}  {e.get('name', '?')}")
         extra = [f"tags {', '.join(e['tags'])}"] if e.get("tags") else []
         extra += ["blocks"] if e.get("blocks") else []
+        extra += [terrain_words(e)] if terrain_words(e) else []
         t.append(f"  ({'; '.join(extra)})\n" if extra else "\n", "dim")
+        terrain = [(g, x) for g, x in self.legend().items() if isinstance(x, dict) and terrain_words(x)]
+        if terrain:
+            t.append("\nTerrain\n", "bold")
+            for g, x in terrain:
+                t.append(f"  {g}  {x.get('name', '?')}: ").append(terrain_words(x) + "\n", "dim")
         t.append("\nSaving a map changes no saved fight (fight.state, fight.settings): a fight resumed on it "
                  "loads the new version.\n", "dim")
         box.update(t)

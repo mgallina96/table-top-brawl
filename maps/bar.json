@@ -1,0 +1,34 @@
+{
+  "name": "The Bar",
+  "rows": [
+    "####################d###",
+    "#...............#......#",
+    "#...............#......#",
+    "#...............W.hTh..#",
+    "#BBBBBBBBBBB....#......#",
+    "#..ggg.%%%%.....#......#",
+    "#.......%%......###.####",
+    "#......................#",
+    "#......................#",
+    "F....hh....h...........#",
+    "F...hTTh...T....hT.....#",
+    "F..........h.....Th....#",
+    "#.............h........#",
+    "#.............Th.......#",
+    "#......................#",
+    "###########D############"
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
+    ".": {"name": "the floor", "tags": []},
+    "B": {"name": "the bar", "tags": ["wall"], "blocks": true, "cost": 3},
+    "T": {"name": "a table", "tags": [], "blocks": true, "cost": 2},
+    "h": {"name": "the chairs", "tags": [], "cost": 2, "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"], "text": "trips over a chair"}]},
+    "g": {"name": "broken glass", "tags": [], "effects": [{"when": "enter", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "steps on broken glass"}]},
+    "%": {"name": "a crowd", "tags": [], "cost": 2, "opaque": true},
+    "W": {"name": "a window", "tags": ["wall"], "blocks": true, "opaque": false},
+    "F": {"name": "the fireplace", "tags": ["wall"], "blocks": true, "effects": [{"when": "shoved", "damage": "1d6", "text": "is shoved against the fireplace"}]},
+    "D": {"name": "the door", "tags": ["exit"]},
+    "d": {"name": "the back door", "tags": ["exit"]}
+  }
+}

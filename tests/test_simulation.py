@@ -235,11 +235,12 @@ def fight(
             actor, env, chars
         ):  # down, out cold or compelled with no way to comply: the turn is skipped, timers still tick
             if not R.dead(actor):
-                ev = R.upkeep(actor, rng)
+                ev = R.upkeep(actor, rng, grid)
                 R.cleanup(chars)
                 check_invariants(chars, ev, grid)
                 if seen is not None:
                     seen.update(f.split(":")[1] for f in ev["flags"] if ":" in f)
+                    seen.update("terrain " + r["when"] for r in ev.get("terrain", []))
             turns += 1
             continue
         # half the time the turn starts with a move to a random reachable cell: the options are then listed on
@@ -289,6 +290,7 @@ def fight(
         if seen is not None:
             seen.update(f.split(":")[1] for f in ev["flags"] if ":" in f)
             seen.update(["used " + a["id"]])
+            seen.update("terrain " + r["when"] for r in ev.get("terrain", []))
         turns += 1
     return turns
 
@@ -336,6 +338,26 @@ def test_warehouse_brawls_tell_the_moves(make_char):
         fight(chars, seed, max_turns=120, seen=seen, grid=WAREHOUSE, around=(24, 5))
     for how in ("close", "over", "back_off", "exit"):
         assert seen["moved " + how], f"never saw a '{how}' move: {dict(seen)}"
+
+
+BAR = R.load_map(str(ROOT / "maps" / "bar.json"))
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_random_brawl_in_the_bar(make_char, seed):
+    """Four fighters in the bar: slow chairs and crowds, crossable tables and bar, glass, the fireplace. The
+    invariants hold (nobody ends on a table or the bar) and the terrain sentences carry no digits."""
+    chars = [make_char(f"{n}{seed}", stats={"STR": 6, "AGI": 3}) for n in "ABCD"]
+    fight(chars, seed, max_turns=120, grid=BAR, around=(6, 8))
+
+
+def test_bar_brawls_reach_the_terrain(make_char):
+    seen: Counter = Counter()
+    for seed in range(16):
+        chars = [make_char(f"{n}{seed}", stats={"STR": 6, "AGI": 3}) for n in "ABCD"]
+        fight(chars, seed, max_turns=120, seen=seen, grid=BAR, around=(6, 8))
+    for key in ("terrain enter", "moved climb", "used shove"):
+        assert seen[key], f"never saw '{key}': {dict(seen)}"
 
 
 def test_feature_names_are_removed_before_the_check(make_char, tmp_path):

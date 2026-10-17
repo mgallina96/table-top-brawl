@@ -220,3 +220,63 @@ damage.
 ## Open Questions
 
 None. The AI hazard term (Decision 8) is decided by the evidence from `deeper-ai-search`.
+
+## Implementation notes
+
+- **Task 0.1 / 5.2:** `deeper-ai-search` is merged and archived (`openspec/changes/archive/2026-10-17-deeper-ai-search`).
+  It shipped rollouts with depth 1 for `DUEL` and `FIGHT` (ratings stay on `choose()`), so the hazard term went in
+  `place_score()` (Decision 8's first branch): `ai.hazard(c, cell, grid)` is the destination's `enter` (when the actor
+  moves there) and `stay` effects, fail chance × (`HARM` of the conditions + mean damage), × `HAZARD_WEIGHT`. It also
+  lowers the candidate cells' `rough()` score and goes in the move's `extra` as a `terrain` part (not `LATER`: the
+  playouts see the effect happen in `resolve()`), so two mirror destinations are told apart. Cells crossed on the way
+  are left to the playouts. `value()` itself is unchanged.
+- **Exposure (Decision 8):** `exposure()` had no ranged term, only who can reach the cell on foot, so "a ranged
+  threat counts only with `sees()`" has nothing to filter. Adding a shot's share to every cell a shooter sees moved
+  `tests/frozen_ai.json` (the roster has a shooter), although the arena has no terrain. It is a cover discount instead:
+  beyond their reach and within `THROW_RANGE`, a cell an enemy holding a ranged weapon can't see counts
+  `REACH_SHARE` of their shot less (`shot_threat()`). Without the range limit the cover term doubled the 48-fighter
+  `camps10` pick on the bench's walled 50x50 map (more distinct destinations, more playouts). On a map where every cell sees every other (the arena, but for the door's three corner pairs, all
+  within reach) nothing changes; the frozen reference and the roster ratings are unchanged.
+- **Reachable (Risks):** the cheapest-first search is a bucket queue (costs are small integers); on a map with no
+  costs and no effects it is the breadth-first search as before (`_bfs()`), so the arena's cells come out in the same
+  order and as fast. Sight is checked only at range apart (distance 1 never needs it) and cached per pair of cells.
+- **The way taken:** cell effects need the cells a move entered. `move_path()` gives the cheapest way; among equally
+  cheap ones, the one entering the fewest cells with `enter` effects (a player walking round the glass when it costs
+  nothing more).
+- **Flags (Decision 4):** `on_hit` raises no `<name>:<condition>` flag (its conditions go in the outcome's lists), so
+  terrain doesn't either: the records in `ev["terrain"]` carry the conditions, and the summary and beat say them.
+  Damage goes through `hurt()`, whose flags (`down`, `dead`, `wants_to_yield`) are raised as for any damage.
+- **The bar map (Decision 9):** the extra tags (`bar`, `table`, `chair`, ...) were dropped: no action asks for them,
+  and `lint_map()` warns about tags nobody asks for; the map lints with no warnings. The bar, the window and the
+  fireplace keep `wall`.
+- **The arena's sight:** the door is a gap in the bottom wall, so from it the Bresenham lines to 1,8, 7,8 and 8,8 both
+  run through the wall: a throw from the doorway to those corners is refused. No duel or frozen case hits it (the
+  ratings and `frozen_ai.json` are unchanged).
+
+
+## Results
+
+Measured on the author's machine (Apple M1), main (`d0fd911`) and this branch run one after the other with nothing
+else running. `tests/bench_grid.py --check`, deep picks on 50x50 (the scenes `--check` judges):
+
+| Scene | main | branch | target |
+|---|---|---|---|
+| camps10, 48 | 1224 ms | 1270 ms | 250 ms (missed on main too) |
+| camps10, 24 | 798 ms | 617 ms | |
+| melee, 12 | 737 ms | 723 ms | 1.0 s |
+| melee, 24 | 1096 ms | 1089 ms | 2.0 s |
+| melee, 48 | 1249 ms | 1603 ms | 2.5 s |
+| bar 24x16, 6 (new) | | 779 ms | 1.0 s |
+| bar 24x16, 12 (new) | | 1452 ms | 2.0 s |
+
+The only miss is the one main already has. The melee-48 rise comes from the cover term (the bench's maps have
+sparse walls, so shooters lose sight of some cells and more destinations differ); with it off the pick takes 1224 ms.
+On the arena nothing changed: the duel loop runs as fast as on main (3.53 s against 3.50 s for 108 duels), the roster
+rating (`rating.py fighters/*.json --creature wolf --creature cyclops -n 30`) prints the same levels, and
+`tests/frozen_ai.json` passes untouched. On the bar the terrain costs about 10% against the same layout without it
+(6 fighters 754 against 683 ms, 12 fighters 1400 against 1325 ms).
+
+Task 5.4, `bench_quality.py --what versus --param HAZARD_WEIGHT=0,1 --duels 0 --with-fights --map maps/bar.json
+--per-side 2 --fights 60 --rounds 30`: the hazard term wins 50.0% (95% 37.3% .. 62.7%) of 60 mirror fights, 6 drawn.
+Terrain awareness is no weaker than ignoring it, and no measurably stronger in fights this short: the playouts
+already see the effects happen.

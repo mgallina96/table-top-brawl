@@ -355,6 +355,37 @@ REQUIRES_FLAGS = {
 }
 
 
+def risk_text(eff: dict) -> str:
+    """A cell effect as the details say it: "AGI 6 or prone", "bleeding", "1d6 damage"."""
+    what = ", ".join([c for c, _ in R.cond_entries(eff.get("conditions", []))]
+                     + ([f"{eff['damage']} damage"] if eff.get("damage") else []))
+    chk = eff.get("check")
+    return f"{chk['stat']} {chk['dc']} or {what}" if chk else what
+
+
+def terrain_risks(a: dict, actor: dict, chars, grid: dict, sides, to) -> list[str]:
+    """What the move to `to` may do to the actor: the `enter` effects of the cells on its way ("through the chairs:
+    AGI 6 or prone") and the `enter` and `stay` effects of the cell it ends on ("on broken glass: bleeding"), each
+    once, in the order met. The way is the engine's (R.move_path(), a dash's or a disengage's own reach)."""
+    if to is None or not grid.get("hazards") or not R.on_grid(actor):
+        return []
+    budget, ignore = None, ()
+    if a.get("move") == "dash":
+        budget = 2 * R.speed(actor)
+    elif a.get("move") == "disengage":
+        ignore = [o["name"] for o in R.enemies_adjacent(actor, chars, sides)]
+    way = R.move_path(actor, to, chars, grid, sides, budget, ignore=ignore) or []
+    out, seen = [], set()
+    for i, cell in enumerate(way):
+        e = grid["cells"][cell]
+        last = i == len(way) - 1
+        for eff in e["effects"]:
+            if id(eff) not in seen and (eff["when"] == "enter" or (last and eff["when"] == "stay")):
+                seen.add(id(eff))
+                out.append(f"{'on' if last else 'through'} {e['name']}: {risk_text(eff)}")
+    return out
+
+
 def requires_text(req: dict) -> str:
     """An action's `requires`, readable: 'TEC 5+; defender: prone; you tagged cop'."""
     bits = []
@@ -2030,7 +2061,7 @@ class FightApp(App):
                     why = f"{src} ({R.compel_what(comp)}) but can't comply,"
                 else:
                     why = "unconscious" if R.st(c)["hp"] > 0 else "down"
-                ev = R.upkeep(c, self.rng)
+                ev = R.upkeep(c, self.rng, self.grid)
                 R.save(c)
                 self.cleanup()
                 self.turn_no += 1
@@ -2360,6 +2391,9 @@ class FightApp(App):
             out.append(f"Moves to {R.fmt_cell(to)}\n" if to else "Moves to the cell the engine picks (set one on the map, m)\n")
         elif to:
             out.append(f"From {R.fmt_cell(to)} (moving there first)\n")
+        if to and not a.get("drag"):
+            for line in terrain_risks(a, actor, self.chars, self.grid, self.sides, to):
+                out.append(f"  {line}\n", "yellow")
         if R.slipping(a) and self.away:
             out.append(f"Slips away to {R.fmt_cell(self.away)}\n")
         elif R.slipping(a) and R.on_grid(actor):

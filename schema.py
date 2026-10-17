@@ -38,6 +38,7 @@ from vocab import (
     COMPEL_TARGETS,
     CONDITIONS,
     CREATURE_TYPES,
+    EFFECT_WHEN,
     LETHALITY,
     MOVES,
     RANGES,
@@ -603,10 +604,44 @@ class Sheet(LoadSheet):
 # --------------------------------------------------------------------------- maps
 
 
+def _effect_text(v: Any) -> str:
+    if not isinstance(v, str) or not v.strip():
+        fail("must be a non-empty string")
+    if any(ch.isdigit() for ch in v):
+        fail("must have no digits (the narrator's words carry no numbers)")
+    return v
+
+
+class EffectCheck(Strict):
+    stat: StatSpec
+    dc: int
+
+
+class CellEffect(Strict):
+    """What a cell does to a fighter (a legend entry's `effects`): `when` they enter it on their own turn, `stay`
+    on it at the end of their own turn, or are `shoved` onto it; an optional `check` (d10 + stat meeting dc avoids
+    it); `conditions` (on_hit's entries) and/or `damage`; `text` for the narrator."""
+
+    when: Literal[EFFECT_WHEN]
+    check: EffectCheck | None = None
+    conditions: list[CondEntry] = []
+    damage: Dice | None = None
+    text: Annotated[str, PlainValidator(_effect_text)] = None
+
+    @model_validator(mode="after")
+    def _does_something(self):
+        if not self.conditions and not self.damage:
+            fail("an effect needs conditions or damage")
+        return self
+
+
 class LegendEntry(Strict):
     name: Text
     tags: Tags = []
     blocks: bool = False
+    cost: Annotated[int, _at_least(1)] | None = None  # steps to enter (default 1); on a blocking cell: crossable
+    opaque: bool | None = None  # blocks sight (default: blocks)
+    effects: list[CellEffect] = []
 
 
 def _glyph_legend(v: Any):
@@ -623,7 +658,8 @@ def _glyph_legend(v: Any):
 
 
 class Map(Strict):
-    """A map: `rows` of ASCII cells, every glyph named in `legend` ({name, tags, blocks}); `.` is floor when the
+    """A map: `rows` of ASCII cells, every glyph named in `legend` ({name, tags, blocks, cost, opaque, effects});
+    `.` is floor when the
     legend doesn't say otherwise. (0, 0) is the top-left cell."""
 
     name: Text
@@ -656,6 +692,8 @@ RESIST_FIELDS = frozenset(Resist.model_fields)
 CREATURE_FIELDS = frozenset(CreatureTemplate.model_fields)
 STATUS_FIELDS = frozenset(Status.model_fields) - {"position"}  # the keys every status has
 MAP_FIELDS = frozenset(Map.model_fields)
+LEGEND_FIELDS = frozenset(LegendEntry.model_fields)
+EFFECT_FIELDS = frozenset(CellEffect.model_fields)
 
 
 # --------------------------------------------------------------------------- messages

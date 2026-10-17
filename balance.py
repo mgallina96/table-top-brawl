@@ -139,8 +139,9 @@ def map_name_errors(data) -> list[str]:
 def lint_map(data, others=(), asked=None) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a map record. Errors are what schema.Map rejects (R.load_map() refuses the file)
     and feature names with a digit (map_name_errors());
-    warnings: no exit, standable cells that can't be reached from the largest region, a legend glyph no row uses
-    (`.` aside), a `.` entry that blocks, a feature or scene tag no action in `asked` (a list of actions) asks for,
+    warnings: no exit, standable cells that can't be reached from the largest region (crossable cells link
+    regions), a legend glyph no row uses (`.` aside), a `.` entry that blocks, terrain that can't work
+    (terrain_warnings()), a feature or scene tag no action in `asked` (a list of actions) asks for,
     and a `name` one of `others` (other maps' names, or map records) also has."""
     if not isinstance(data, dict):
         return ["a map must be a JSON object"], []
@@ -165,6 +166,7 @@ def lint_map(data, others=(), asked=None) -> tuple[list[str], list[str]]:
             warnings.append(f"legend {g!r} ({e['name']}) is used by no cell")
     if data["legend"].get(".", {}).get("blocks"):
         warnings.append("floor '.' blocks: most of the map is wall")
+    warnings += terrain_warnings(data, grid, used)
     if asked is not None:
         feats, scene = asked_tags(asked)
         have = {t for g, e in data["legend"].items() if g in used or g == "." for t in e.get("tags", [])}
@@ -175,6 +177,40 @@ def lint_map(data, others=(), asked=None) -> tuple[list[str], list[str]]:
             warnings.append(f"no action asks for the scene tag{'s' if len(unasked) > 1 else ''} "
                             f"{', '.join(unasked)} (env_tag)")
     return errors, warnings
+
+
+OPPOSITE = (((0, -1), (0, 1)), ((-1, 0), (1, 0)), ((-1, -1), (1, 1)), ((1, -1), (-1, 1)))
+
+
+def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
+    """Terrain that can't work: a crossable cell with no way across (nothing walkable or crossable on two opposite
+    sides), a `stay` effect on a blocking cell (nobody ends a turn there), an `enter` effect on a cell nobody can
+    enter (blocking and not crossable)."""
+    out = []
+    cells = grid["cells"]
+
+    def passable(c):
+        e = cells.get(c)
+        return e is not None and (not e["blocks"] or e["cross"])
+
+    for g, e in data["legend"].items():
+        if g not in used and g != ".":
+            continue
+        k = R.cell_kind(e)
+        name = f"legend {g!r} ({e['name']})"
+        if k["cross"]:
+            mine = [(x, y) for y, row in enumerate(data["rows"]) for x, h in enumerate(row) if h == g]
+            stuck = [c for c in mine if not any(passable((c[0] + a[0], c[1] + a[1])) and passable((c[0] + b[0],
+                                                c[1] + b[1])) for a, b in OPPOSITE)]
+            if stuck:
+                out.append(f"{name}: {len(stuck)} crossable cell{'s' if len(stuck) != 1 else ''} can't be crossed "
+                           f"(first at {R.fmt_cell(stuck[0])})")
+        whens = {x["when"] for x in k["effects"]}
+        if k["blocks"] and "stay" in whens:
+            out.append(f"{name}: a stay effect on a blocking cell (nobody ends a turn there)")
+        if k["blocks"] and not k["cross"] and "enter" in whens:
+            out.append(f"{name}: an enter effect on a cell nobody can enter")
+    return out
 
 
 def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "humanoid",
@@ -398,7 +434,7 @@ def add_feature(grid: dict, tag: str, beside, taken=()) -> dict:
     )
     if cell is None:
         raise ValueError(f"no room for a {tag} next to {beside}")
-    cells[cell] = {"name": f"the {tag.replace('_', ' ')}", "tags": [tag], "blocks": False}
+    cells[cell] = R.cell_kind({"name": f"the {tag.replace('_', ' ')}", "tags": [tag]})
     return {**grid, "cells": cells}
 
 

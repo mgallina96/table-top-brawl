@@ -92,6 +92,7 @@ EXPOSURE_WEIGHT = 0.5  # what each enemy who can reach the end cell costs, times
 REACH_SHARE = 0.5  # ... for one who has to move to get next to it (one already adjacent counts in full)
 THREAT_HIT = 0.6  # the chance threat() assumes for an enemy's best blow
 STEP_TIE = 0.01  # place_score(): fewer steps win a tie
+HAZARD_WEIGHT = 1.0  # place_score(): times the expected cost of the destination's cell effects (0 = ignore terrain)
 EXIT_WORTH = 2.0  # per speed's worth of ground gained towards an exit, for someone who wants to yield
 OBJECT_DISCOUNT = 0.5  # an object that is a turn or more away is worth this share of its weapon_worth() per turn
 RESCUE_DISCOUNT = 0.5  # getting next to whoever holds an ally down: this share of RESCUE
@@ -685,30 +686,47 @@ def threat_of(o: dict) -> float:
 
 def foe_rows(foes: list, threats: dict, engaged=()) -> list:
     """exposure()'s picture of the enemies, made once for many cells: (x, y, how far they reach in a move, threat,
-    already next to the actor) for each who can act. One who can't move reaches only the cells next to them."""
+    already next to the actor, what a shot of theirs is worth) for each who can act. One who can't move reaches
+    only the cells next to them; one who holds a ranged weapon (shoots()) threatens what they can see."""
     rows = []
     for o in foes:
         if R.can_act(o):
             x, y = R.position(o)
-            rows.append((x, y, 0 if R.move_block(o) else R.speed(o) + 1, threats[id(o)], id(o) in engaged))
+            rows.append((x, y, 0 if R.move_block(o) else R.speed(o) + 1, threats[id(o)], id(o) in engaged,
+                         shot_threat(o)))
     return rows
 
 
-def exposure(cell, foes: list, threats: dict, engaged=(), rows: list | None = None) -> float:
+def shot_threat(o: dict) -> float:
+    """What a shot from `o` is worth, roughly (their ranged weapon's dice, the typical chance to land); 0 without
+    one."""
+    if not shoots(o):
+        return 0.0
+    w = R.st(o)["holding"]
+    spec = w.get("damage_stat")
+    return (mean_dice(R.held_dice(w)) + ((R.stat(o, spec) - 4) // 2 if spec else 0)) * THREAT_HIT
+
+
+def exposure(cell, foes: list, threats: dict, engaged=(), rows: list | None = None, grid: dict | None = None) -> float:
     """What standing on `cell` costs: each enemy who can act and who is next to it, or who could step next to it on
     their move (speed + 1 cells away: walls aside), by how hard they hit. One who has to move to get there counts
     REACH_SHARE, unless they are `engaged` (next to the actor already: stepping back doesn't shake them off).
+    Beyond that, an enemy with a ranged weapon threatens every cell they can see (R.sees() on `grid`): on an open
+    map that is every cell alike, so it is left out, and a cell within THROW_RANGE of them but out of their sight
+    (behind a crowd, round a wall) counts REACH_SHARE of a shot less: cover (farther off, a shot is a long one). On a map where nothing blocks sight (the arena) nothing changes.
     `rows` (foe_rows()) saves looking at the enemies again for every cell."""
     if rows is None:
         rows = foe_rows(foes, threats, engaged)
     cx, cy = cell
     total = 0.0
-    for x, y, reach, t, eng in rows:
+    for x, y, reach, t, eng, shot in rows:
         d = max(abs(x - cx), abs(y - cy))
         if d <= 1 or (d <= reach and eng):
             total += t
         elif d <= reach:
             total += REACH_SHARE * t
+        elif shot and d <= R.THROW_RANGE and not R.sees((x, y), cell, grid):
+            total -= REACH_SHARE * shot  # out of the shooter's sight
     return EXPOSURE_WEIGHT * total
 
 
@@ -717,7 +735,7 @@ def place_score(a: dict, me: dict, t: dict | None, scene, sides, grid: dict, run
     """How good it is to use `a` on `t` from where `me` stands (cell lookups only, no dice): a flank, a charge's
     run-up, a wall behind the target of a shove, less exposure."""
     cell = R.position(me)
-    score = -exposure(cell, foes, threats, engaged, rows)
+    score = -exposure(cell, foes, threats, engaged, rows, grid) - hazard(me, cell, grid, entering=cell != run_from)
     if t is not None and a.get("target", "opponent") != "self" and not a.get("auto") and R.position(t) is not None:
         end = engage_cell(a, me, t, scene, grid)
         if end is not None:
@@ -732,6 +750,24 @@ def place_score(a: dict, me: dict, t: dict | None, scene, sides, grid: dict, run
             if R.blocking(grid, (tp[0] + dx, tp[1] + dy)):
                 score += WALL_WORTH
     return score
+
+
+def hazard(c: dict, cell, grid: dict | None, entering: bool = True) -> float:
+    """The expected cost of `cell`'s effects for `c` ending a move there (its `enter` effects when `entering`, and
+    its `stay` effects): for each, the chance of failing its check times the HARM of its conditions plus its mean
+    damage, times HAZARD_WEIGHT. 0 on a map without effects. (The cells passed on the way are left to the
+    playouts.)"""
+    if not grid or not grid.get("hazards") or not HAZARD_WEIGHT:
+        return 0.0
+    e = grid["cells"].get(tuple(cell))
+    total = 0.0
+    for eff in e["effects"] if e else ():
+        if eff["when"] == "stay" or (entering and eff["when"] == "enter"):
+            chk = eff.get("check")
+            fail = 1.0 if not chk else min(1.0, max(0.0, (chk["dc"] - R.stat(c, chk["stat"]) - 1) / 10))
+            harm = sum(HARM.get(cond, 1.0) for cond, _ in R.cond_entries(eff.get("conditions", [])))
+            total += fail * (harm + mean_dice(eff.get("damage")))
+    return HAZARD_WEIGHT * total
 
 
 def drag_worth(a: dict, actor: dict, target: dict, scene, sides, lethal, grid) -> float:
@@ -814,7 +850,7 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
     threats = {id(o): threat(o) for o in foes}
     engaged = {id(o) for o in foes if R.cell_dist(R.position(o), start) <= 1}
     rows = foe_rows(foes, threats, engaged)
-    e_here = exposure(start, foes, threats, engaged, rows)
+    e_here = exposure(start, foes, threats, engaged, rows, grid)
     live = [t for t in targets if t is not actor and R.on_grid(t) and not R.dead(t)]
     tcells = [R.position(t) for t in live]
     loose = [] if R.st(actor).get("holding") else [tuple(o["at"]) for o in R.POOL if o.get("at")]
@@ -822,7 +858,8 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
 
     def rough(d):
         """What a cell is worth whatever the action: a flank, a run-up, a wall behind the target, exposure."""
-        score = -exposure(d, foes, threats, engaged, rows) - STEP_TIE * reach.get(d, R.cell_dist(start, d))
+        score = (-exposure(d, foes, threats, engaged, rows, grid) - hazard(actor, d, grid, entering=d != start)
+                 - STEP_TIE * reach.get(d, R.cell_dist(start, d)))
         for t, tp in zip(live, tcells, strict=True):
             if R.cell_dist(d, tp) == 1:
                 with placed(actor, d):
@@ -860,8 +897,11 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
         return ((f"{LATER}towards the exit", EXIT_WORTH * gain / max(1, R.speed(actor))),) if gain > 0 else ()
 
     def exposed(d):
-        delta = e_here - exposure(d, foes, threats, engaged, rows)
-        return ((f"{LATER}exposure", delta),) if abs(delta) > 1e-9 else ()
+        delta = e_here - exposure(d, foes, threats, engaged, rows, grid)
+        parts = ((f"{LATER}exposure", delta),) if abs(delta) > 1e-9 else ()
+        if h := hazard(actor, d, grid):  # this turn's: the playouts see it happen (no LATER)
+            parts += (("terrain", -h),)
+        return parts
 
     here_score = {}
     for m in out:
@@ -945,9 +985,9 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
 
         crowd = [o for o in foes if R.can_act(o) and R.cell_dist(R.position(o), start) <= R.speed(o) + 1]
         if len(crowd) > 1:  # several enemies can get at them: somewhere fewer can (one enemy is a fight, not a crowd)
-            safe = min(reach, key=lambda d: (exposure(d, foes, threats, engaged, rows),
+            safe = min(reach, key=lambda d: (exposure(d, foes, threats, engaged, rows, grid),
                                              -min(R.cell_dist(d, R.position(o)) for o in foes), reach[d], d[1], d[0]))
-            if exposure(safe, foes, threats, rows=foe_rows(foes, threats)) < e_here - 1e-9:
+            if exposure(safe, foes, threats, rows=foe_rows(foes, threats), grid=grid) < e_here - 1e-9:
                 goal(safe, exposed(safe))
         if exits:
             e = min(exits, key=lambda e: (R.steps_to(grid, start, e), R.cell_dist(start, e), e[1], e[0]))
@@ -956,12 +996,14 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
         walker = advance(actor, foes if march is None else march, threats, reach, start, grid)
         if walker is not None:
             d, name, worth, marching, e = walker
-            hazard = exposed(d)
+            risk = exposed(d)
             if marching:  # nobody to fight this turn: the one they walk up to is why they walk, not a danger of it
                 rest = foe_rows([o for o in foes if o is not e], threats, engaged)
-                delta = exposure(start, foes, threats, engaged, rest) - exposure(d, foes, threats, engaged, rest)
-                hazard = ((f"{LATER}exposure", delta),) if abs(delta) > 1e-9 else ()
-            goal(d, hazard + ((f"{LATER}advancing on {name}", worth),))
+                delta = (exposure(start, foes, threats, engaged, rest, grid)
+                         - exposure(d, foes, threats, engaged, rest, grid))
+                risk = ((f"{LATER}exposure", delta),) if abs(delta) > 1e-9 else ()
+                risk += tuple(p for p in exposed(d) if p[0] == "terrain")
+            goal(d, risk + ((f"{LATER}advancing on {name}", worth),))
         if loose:
             best = None
             for o in R.POOL:
@@ -1173,7 +1215,7 @@ def play_turn(actor: dict, scene: list, rng, sides=None, lethal=None, env=None, 
     R.all_actions())."""
     env = set() if env is None else env
     if not R.can_act(actor) or R.compel_stuck(actor, env, scene):
-        R.upkeep(actor, rng)
+        R.upkeep(actor, rng, grid)
         R.cleanup(scene)
         return None
     acts = R.all_actions(actor) if acts is None else acts
@@ -1184,7 +1226,7 @@ def play_turn(actor: dict, scene: list, rng, sides=None, lethal=None, env=None, 
         opts = moves(actor, targets, acts, env, scene, sides=sides, grid=grid)
         m = choose(opts, actor, rng, scene, sides, lethal, grid=grid) if opts else None
     if m is None:
-        R.upkeep(actor, rng)
+        R.upkeep(actor, rng, grid)
         R.cleanup(scene)
         return None
     ev = R.resolve(actor, m.action, m.target, m.object, rng, scene, m.compel_target, to=m.to, away=m.away,
