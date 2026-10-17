@@ -52,10 +52,10 @@ at distance 2 or more, other than a movement action (`move`) or a closing action
 
 ### Requirement: Cell effects
 
-A legend entry MAY list `effects`, each with `when` (`enter`: a cell the actor moved into on their own turn; `stay`:
+The system SHALL apply the `effects` a legend entry lists, each with `when` (`enter`: a cell the actor moved into on their own turn; `stay`:
 the cell a fighter ends their own turn on, skipped turns included; `shoved`: a cell a fighter was pushed, dragged or
 thrown onto), an optional `check` `{stat, dc}` (d10 + stat meeting dc avoids it), and `conditions` (entries as in
-`on_hit`) and/or `damage` (dice). The system SHALL apply them at the end of `resolve()`, after the action and before
+`on_hit`) and/or `damage` (dice), at the end of `resolve()`, after the action and before
 `end_turn()`: the actor's `enter` effects, then each shoved fighter's `shoved` effects in scene order, then the actor's
 `stay` effects; `upkeep()` SHALL apply `stay` effects only. Each effect SHALL apply at most once per fighter per turn
 and never to the dead. Each effect SHALL draw its check d10, then its damage dice. Movement itself SHALL still draw no
