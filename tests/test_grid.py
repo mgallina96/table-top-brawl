@@ -315,7 +315,8 @@ class TestMoveThenAct:
         ev = R.resolve(a, jab, b, None, ScriptedRNG(9, 2, 3), [a, b], to=(5, 4))
         assert R.position(a) == (5, 4) and R.get_range(a, b) == "striking"
         assert ev["result"] == "crit" and ev["damage"] > 0
-        assert ev["moved"] == {"from": [2, 4], "to": [5, 4], "toward": "Dario"}
+        assert {k: ev["moved"][k] for k in ("from", "to", "toward", "how")} == {
+            "from": [2, 4], "to": [5, 4], "toward": "Dario", "how": "close"}
         assert ev["summary"].startswith("Marco closes in on Dario. Marco: jab against Dario")
         assert ev["beat"].startswith("Marco moves 2,4 -> 5,4; Marco tries: jab")
 
@@ -369,9 +370,9 @@ class TestMoveThenAct:
         put(a, 3, 4)
         put(b, 6, 4, a)
         ev = R.resolve(a, common("taunt"), b, None, ScriptedRNG(1, 10), [a, b], to=(1, 4))
-        assert ev["summary"].startswith("A backs away from B. ")
+        assert ev["summary"].startswith("A backs off toward the wall. ")  # 1,4 is by the wall
         ev = R.resolve(a, common("guard"), None, None, ScriptedRNG(), [a, b], to=(1, 5))
-        assert ev["summary"].startswith("A moves. ")
+        assert ev["summary"].startswith("A moves over by the wall. ")
         assert not re.search(r"\d", ev["summary"])
 
 
@@ -415,7 +416,7 @@ class TestMovementActions:
         assert R.why_not(back, a, b, set(), None, [a, b], to=(1, 2)) is None  # 2 steps: free of B's reach
         ev = R.resolve(a, back, b, None, ScriptedRNG(9, 2), [a, b], to=(1, 2))
         assert ev["result"] == "crit" and R.position(a) == (1, 2) and R.get_range(a, b) == "apart"
-        assert ev["summary"].startswith("A backs away from B. ")
+        assert ev["summary"].startswith("A backs off toward the wall. ")
 
     def test_disengage_miss_stays(self, make_char):
         a, b = make_char("A"), make_char("B")

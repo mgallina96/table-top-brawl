@@ -32,15 +32,16 @@ def fresh(path: str) -> dict:
     return c
 
 
-def place_everyone(chars: list[dict], rng: random.Random):
-    """Put whoever the test didn't place on a random free cell of the arena, out of everyone's reach (their sheets
-    record nobody in reach), so every fight is played on the grid."""
-    grid = R.default_grid()
+def place_everyone(chars: list[dict], rng: random.Random, grid: dict | None = None, around=None):
+    """Put whoever the test didn't place on a random free cell of the map (within 6 cells of `around` when given),
+    out of everyone's reach (their sheets record nobody in reach), so every fight is played on the grid."""
+    grid = grid or R.default_grid()
     for c in chars:
         if R.position(c) is None:
             placed = [o for o in chars if R.on_grid(o)]
             free = sorted(x for x in grid["cells"] if not R.place_problem(c, x, chars, grid)
-                          and all(R.cell_dist(x, R.position(o)) >= 2 for o in placed))
+                          and all(R.cell_dist(x, R.position(o)) >= 2 for o in placed)
+                          and (around is None or R.cell_dist(x, around) <= 6))
             R.place(c, rng.choice(free), chars, grid)
 
 
@@ -65,6 +66,28 @@ def check_grid(chars: list[dict], grid: dict | None = None):
                                                                     R.position(o))
                 if R.get_range(c, o) == "clinch":
                     assert R.dist(c, o) == 1
+
+
+def narrator_text(ev: dict, chars: list[dict], grid: dict | None = None) -> str:
+    """The summary with what may carry digits or "turn" removed: the sheet author's prose ("2 a.m."), the move's
+    name ("turn them against"), the fighters' names and the map's feature names ("the turnstile"; "a pillar" also
+    as "the pillar" / "another pillar")."""
+    grid = grid or R.default_grid()
+    text = ev["summary"]
+    if desc := ev.get("narration") or ev.get("description"):
+        text = text.replace(f" ({desc})", "")
+    if ev.get("action_name"):
+        text = text.replace(ev["action_name"], "")
+    feats = set()
+    for name in grid.get("legend_names", []):
+        feats.add(name)
+        art, _, rest = name.partition(" ")
+        if art.lower() in ("a", "an") and rest:
+            feats |= {f"the {rest}", f"another {rest}"}
+    words = {c["name"] for c in chars} | {ev["actor"], ev.get("target") or ""} | feats
+    for name in sorted(words, key=len, reverse=True):
+        text = text.replace(name, "") if name else text
+    return text
 
 
 def check_invariants(chars: list[dict], ev: dict, grid: dict | None = None):
@@ -126,20 +149,14 @@ def check_invariants(chars: list[dict], ev: dict, grid: dict | None = None):
                 }
             )
     assert "beat" not in ev or ev["beat"].endswith(".")
-    text = ev["summary"]  # the narrator's line: plain words, no rolls, stats or HP
-    assert text.endswith(".")
-    if desc := ev.get("narration") or ev.get("description"):  # the sheet author's prose may have numbers ("2 a.m.")
-        text = text.replace(f" ({desc})", "")
-    if ev.get("action_name"):  # so may a move's name ("turn them against")
-        text = text.replace(ev["action_name"], "")
-    for name in sorted({c["name"] for c in chars} | {ev["actor"], ev.get("target") or ""}, key=len, reverse=True):
-        text = text.replace(name, "") if name else text
+    assert ev["summary"].endswith(".")  # the narrator's line: plain words, no rolls, stats or HP
+    text = narrator_text(ev, chars, grid)
     assert not re.search(r"\d", text), ev["summary"]
     assert not re.search(r"\bturns?\b", text), ev["summary"]  # the narrator doesn't know the game has turns
     json.dumps(ev)
 
 
-def legal_options(actor: dict, chars: list[dict], env: set, rng: random.Random, to) -> list:
+def legal_options(actor: dict, chars: list[dict], env: set, rng: random.Random, to, grid: dict | None = None) -> list:
     """Every (action, target, object, compel target) legal for the actor, after moving to `to` first (judged on
     copies; the targets returned are the real sheets)."""
     view = chars
@@ -154,7 +171,7 @@ def legal_options(actor: dict, chars: list[dict], env: set, rng: random.Random, 
             continue
         obj = rng.choice([*OBJECTS, *R.POOL]) if a.get("picks_up") else None  # from the ground, or a new one
         if a.get("target", "opponent") == "self":
-            if R.why_not(a, me, None, env, obj, view) is None:
+            if R.why_not(a, me, None, env, obj, view, grid=grid) is None:
                 options.append((a, None, obj, None))
         else:
             choose = (R.compel_spec(a) or {}).get("target") == "choose"
@@ -162,7 +179,7 @@ def legal_options(actor: dict, chars: list[dict], env: set, rng: random.Random, 
                 ct = None
                 if choose and t is not me:
                     ct = rng.choice([c for c in view if c is not t and not R.dead(c)])
-                if t is not me and R.why_not(a, me, t, env, obj, view, ct) is None:
+                if t is not me and R.why_not(a, me, t, env, obj, view, ct, grid=grid) is None:
                     options.append((a, real[id(t)], obj, ct and real[id(ct)]))
     return options
 
@@ -182,14 +199,18 @@ def fight(
     max_turns=300,
     prefer=None,
     seen: Counter | None = None,
+    grid: dict | None = None,
+    around=None,
 ) -> int:
     rng = random.Random(seed)
+    grid = grid or R.default_grid()
     env = {"wall", "blinding", "open"} if seed % 2 else set()
     R.POOL.clear()  # what earlier tests left on the ground has no business in this room; two objects lie about
-    floor = sorted(c for c in R.default_grid()["cells"] if not R.blocking(R.default_grid(), c))
+    floor = sorted(c for c in grid["cells"] if not R.blocking(grid, c)
+                   and (around is None or R.cell_dist(c, around) <= 6))
     R.POOL.extend(dict(copy.deepcopy(o), at=list(rng.choice(floor))) for o in rng.sample(OBJECTS, 2))
-    place_everyone(chars, rng)
-    check_grid(chars)
+    place_everyone(chars, rng, grid, around)
+    check_grid(chars, grid)
     order = sorted(
         chars,
         key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()),
@@ -212,7 +233,7 @@ def fight(
             if not R.dead(actor):
                 ev = R.upkeep(actor, rng)
                 R.cleanup(chars)
-                check_invariants(chars, ev)
+                check_invariants(chars, ev, grid)
                 if seen is not None:
                     seen.update(f.split(":")[1] for f in ev["flags"] if ":" in f)
             turns += 1
@@ -220,11 +241,11 @@ def fight(
         # half the time the turn starts with a move to a random reachable cell: the options are then listed on
         # copies with the actor already there (movement actions, which carry their own move, are left out). When
         # nothing is legal from there (compelled to dash after someone), the turn is played from where they stand.
-        cells = sorted(x for x in R.reachable(actor, chars) if x != R.position(actor))
+        cells = sorted(x for x in R.reachable(actor, chars, grid) if x != R.position(actor))
         to = rng.choice(cells) if cells and rng.random() < 0.5 else None
-        options = legal_options(actor, chars, env, rng, to)
+        options = legal_options(actor, chars, env, rng, to, grid)
         if not options and to is not None:
-            to, options = None, legal_options(actor, chars, env, rng, None)
+            to, options = None, legal_options(actor, chars, env, rng, None, grid)
         assert options, (
             f"{actor['name']} has no legal action (wait should always be legal)"
         )
@@ -241,11 +262,13 @@ def fight(
         assert R.creature_type(actor) in req.get("self_type", R.CREATURE_TYPES), (actor["name"], a["id"])
         assert t is None or R.creature_type(t) in req.get("target_type", R.CREATURE_TYPES)
         if a.get("move") and rng.random() < 0.5:  # a dash or disengage to a cell of its own, not the default one
-            dests = sorted(x for x in R.move_cells(a, actor, chars) if x != R.position(actor))
+            dests = sorted(x for x in R.move_cells(a, actor, chars, grid) if x != R.position(actor))
             to = rng.choice(dests) if dests else None
-        assert R.why_not(a, actor, t, env, obj, chars, ct, to=to) is None, (a["id"], to)  # the engine agrees
+        assert R.why_not(a, actor, t, env, obj, chars, ct, to=to, grid=grid) is None, (a["id"], to)  # the engine agrees
         start = R.position(actor)
-        ev = R.resolve(actor, a, t, obj, rng, chars, ct, to=to)
+        ev = R.resolve(actor, a, t, obj, rng, chars, ct, to=to, grid=grid)
+        if seen is not None and ev.get("moved"):
+            seen.update(["moved " + ev["moved"].get("how", "?")])
         if ev.get("moved"):
             assert ev["moved"]["from"] == list(start) and ev["moved"]["to"] == list(R.position(actor))
         elif not ev.get("fled"):  # moved there and back (a free move, then a closing step) counts as staying
@@ -258,7 +281,7 @@ def fight(
             order.pop(idx)
             chars.remove(actor)
             i = idx
-        check_invariants(chars, ev)
+        check_invariants(chars, ev, grid)
         if seen is not None:
             seen.update(f.split(":")[1] for f in ev["flags"] if ":" in f)
             seen.update(["used " + a["id"]])
@@ -289,6 +312,42 @@ def test_random_duel_synthetic(make_char, seed):
         make_char("B", stats={"AGI": 8, "WIT": 7}),
     ]
     fight(chars, seed)
+
+
+WAREHOUSE = R.load_map(str(ROOT / "maps" / "warehouse.json"))
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_random_brawl_on_the_warehouse(make_char, seed):
+    """Four fighters by the north loading door, among doorways, crates and the inner walls: the move sentences,
+    pushes and landings use the warehouse's names, and still carry no digits once those names are removed."""
+    chars = [make_char(f"{n}{seed}", stats={"STR": 6, "TEC": 6}) for n in "ABCD"]
+    fight(chars, seed, max_turns=120, grid=WAREHOUSE, around=(24, 5))
+
+
+def test_warehouse_brawls_tell_the_moves(make_char):
+    seen: Counter = Counter()
+    for seed in range(12):
+        chars = [make_char(f"{n}{seed}", stats={"STR": 6, "TEC": 6}) for n in "ABCD"]
+        fight(chars, seed, max_turns=120, seen=seen, grid=WAREHOUSE, around=(24, 5))
+    for how in ("close", "over", "back_off", "exit"):
+        assert seen["moved " + how], f"never saw a '{how}' move: {dict(seen)}"
+
+
+def test_feature_names_are_removed_before_the_check(make_char, tmp_path):
+    """A map may name a feature with "turn" in it: the check removes the map's names first."""
+    path = tmp_path / "gate.json"
+    path.write_text(json.dumps({"name": "Gate", "rows": ["#######", "#.....#", "#.....#", "###T###"], "legend": {
+        "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+        "T": {"name": "the turn", "tags": ["exit"]}}}), encoding="utf-8")
+    grid = R.load_map(path)
+    a, b = make_char("Marco"), make_char("Dario")
+    R.place(a, (1, 1), [], grid)
+    R.place(b, (5, 1), [a], grid)
+    wait = next(x for x in R.all_actions(a) if x["id"] == "wait")
+    ev = R.resolve(a, wait, None, None, random.Random(1), [a, b], to=(3, 2), grid=grid)
+    assert ev["summary"].startswith("Marco makes for the turn.")
+    assert not re.search(r"\bturns?\b", narrator_text(ev, [a, b], grid))
 
 
 def test_fights_tend_to_finish(make_char):

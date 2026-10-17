@@ -656,7 +656,9 @@ def grid_of(data: dict, path=None) -> dict:
         for x, g in enumerate(row)
     }
     return {"name": data["name"], "w": len(data["rows"][0]), "h": len(data["rows"]), "cells": cells,
-            "tags": list(data.get("tags", [])), "path": None if path is None else str(path)}
+            "tags": list(data.get("tags", [])), "path": None if path is None else str(path),
+            "floor": legend["."]["name"],  # the floor's name: every other cell is a feature (features())
+            "legend_names": list(dict.fromkeys(e["name"] for e in legend.values()))}  # legend order (ties in place_of)
 
 
 def load_map(path=None) -> dict:
@@ -2138,19 +2140,11 @@ def resolve(
     if spec and spec["target"] == "choose" and compel_target is None:
         raise ValueError(f"{a['id']} needs a compel_target")
     start, t_start = position(actor), position(target)
-    ev = _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, sides, grid or default_grid(),
-                  land)
-    end = position(actor)
-    if start is not None and end is not None and start != end:
-        mv = {"from": list(start), "to": list(end)}
-        if t_start is not None:
-            d0, d1 = cell_dist(start, t_start), cell_dist(end, t_start)
-            if d1 == 1 < d0:
-                mv["toward"] = target["name"]
-            elif d1 > d0:
-                mv["away"] = target["name"]
-        if ev.get("dragged"):
-            mv = {"from": mv["from"], "to": mv["to"], "dragging": target["name"]}
+    ground = [(o["name"], tuple(o["at"]) if o.get("at") else None) for o in POOL]  # before anything is picked up
+    grid = grid or default_grid()
+    ev = _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, sides, grid, land)
+    if mv := describe_move(ev, actor, target, full_scene(actor, target, others), grid, start, t_start,
+                           obj if a.get("picks_up") else None, ground, sides):
         ev["moved"] = mv
     ev["beat"], ev["summary"] = beat(ev), summary(ev)
     return ev
@@ -2348,6 +2342,7 @@ def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, 
             if dest != position(target):
                 move_to(target, dest, scene)
             ev["landed"] = list(dest)
+            ev["landed_place"] = place_of(dest, grid)
     if a.get("drag") and position(actor) is not None and position(target) is not None:
         prev = drag_paths(actor, target, scene, grid, a["drag"])
         dest = tuple(to) if to is not None and tuple(to) in prev else default_drag(actor, target, scene, grid, a["drag"])
@@ -2355,7 +2350,7 @@ def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, 
             st(target)["position"] = list(prev[dest])
             st(actor)["position"] = list(dest)
             sync_ranges(scene)
-            ev["dragged"] = {"to": list(dest)}
+            ev["dragged"] = {"to": list(dest), "place": place_of(dest, grid)}  # the actor's end place
     if a.get("move") == "disengage":  # gets away on a hit only
         dest = to if to is not None else default_destination(a, actor, target, scene, grid, sides)
         if dest is not None:
@@ -2440,6 +2435,331 @@ def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, 
     return ev
 
 
+# --------------------------------------------------------------------------- places in words (narration)
+
+NEAR_PLACE = 3  # a feature this many cells away (or fewer) is "near"; at 0 or 1 it is "by"
+PROSE_SMALL = 6  # the positions line lists fighters one by one up to this many, then groups them by place (ai.SMALL)
+_FEATURES: dict = {}  # id(grid) -> (grid, features(grid))
+
+
+def features(grid: dict) -> dict:
+    """The map's features: every cell whose legend name isn't the floor's, grouped into instances (8-connected
+    cells of one name, anchored on their first cell in reading order): {"cell": {cell: instance index},
+    "instances": [{name, tags, wall, rank, at, cells}], "places": {cell: place_of() record}}. Cached per grid."""
+    hit = _FEATURES.get(id(grid))
+    if hit is not None and hit[0] is grid:
+        return hit[1]
+    floor = grid.get("floor", FLOOR["name"])
+    order = grid.get("legend_names") or []
+    cells = grid["cells"]
+    feat = sorted((c for c, e in cells.items() if e["name"] != floor), key=lambda c: (c[1], c[0]))
+    of: dict = {}
+    instances: list = []
+    for start in feat:
+        if start in of:
+            continue
+        name, k = cells[start]["name"], len(instances)
+        members, todo = [], [start]
+        of[start] = k
+        while todo:
+            x, y = todo.pop()
+            members.append((x, y))
+            for dx, dy in DIRECTIONS.values():
+                n = (x + dx, y + dy)
+                if n not in of and n in cells and cells[n]["name"] == name:
+                    of[n] = k
+                    todo.append(n)
+        tags = cells[start]["tags"]
+        instances.append({"name": name, "tags": list(tags), "wall": "wall" in tags,
+                          "rank": order.index(name) if name in order else len(order), "at": start,
+                          "cells": sorted(members, key=lambda c: (c[1], c[0]))})
+    out = {"cell": of, "instances": instances, "places": {}}
+    _FEATURES[id(grid)] = (grid, out)
+    return out
+
+
+def _inst_key(inst: dict, d: int) -> tuple:
+    """Nearest first; ties: not a wall, then legend order, then reading order."""
+    return d, inst["wall"], inst["rank"], inst["at"][1], inst["at"][0]
+
+
+def features_within(cell, grid: dict, r: int) -> dict:
+    """{instance index: its distance from `cell`} for every feature instance within `r` cells."""
+    f = features(grid)
+    found: dict = {}
+    x0, y0 = cell
+    for y in range(y0 - r, y0 + r + 1):
+        for x in range(x0 - r, x0 + r + 1):
+            k = f["cell"].get((x, y))
+            if k is not None:
+                d = max(abs(x - x0), abs(y - y0))
+                if d < found.get(k, r + 1):
+                    found[k] = d
+    return found
+
+
+def inst_dist(inst: dict, cell) -> int:
+    return min(cell_dist(c, cell) for c in inst["cells"])
+
+
+def _place(rel: str, inst: dict | None) -> dict:
+    return {"rel": rel, "name": inst and inst["name"], "at": inst and list(inst["at"])}
+
+
+def place_of(cell, grid: dict | None = None) -> dict:
+    """Where `cell` is, as the narrator hears it: {rel, name, at} with `rel` "by" (the nearest feature at 0 or 1
+    cells), "near" (within NEAR_PLACE), "middle" (nothing near, on the map's centre cells), "across" (the room from
+    the nearest feature that isn't a wall, else the nearest one) or "open" (a map with no features); `name` the
+    feature's legend name and `at` its instance's anchor (None for middle and open). A map with no features is
+    "open" everywhere, its centre included. Cached per cell."""
+    grid = grid or default_grid()
+    f = features(grid)
+    cell = tuple(cell)
+    if (hit := f["places"].get(cell)) is not None:
+        return copy.deepcopy(hit)
+    insts = f["instances"]
+    near_ = features_within(cell, grid, NEAR_PLACE)
+    if not insts:  # nothing to name anywhere (an all-floor map): the middle is no landmark either
+        p = _place("open", None)
+    elif near_:
+        k = min(near_, key=lambda i: _inst_key(insts[i], near_[i]))
+        p = _place("by" if near_[k] <= 1 else "near", insts[k])
+    else:
+        w, h = grid["w"], grid["h"]
+        r = max(1, min(w, h) // 10)
+        xs, ys = {(w - 1) // 2, w // 2}, {(h - 1) // 2, h // 2}
+        if any(cell_dist(cell, (x, y)) <= r for x in xs for y in ys):
+            p = _place("middle", None)
+        else:
+            soft = [i for i in insts if not i["wall"]] or insts
+            p = _place("across", min(soft, key=lambda i: _inst_key(i, inst_dist(i, cell))))
+    f["places"][cell] = p
+    return copy.deepcopy(p)
+
+
+class Namer:
+    """Says feature names within one text: as written, except a name starting with "a "/"an " said again, which
+    becomes "the <rest>"; with `instances`, the same name of another instance becomes "another <rest>"."""
+
+    def __init__(self, instances: bool = False):
+        self.said: dict = {}  # name -> anchors said
+        self.instances = instances
+
+    def __call__(self, name: str, at=None) -> str:
+        art, _, rest = name.partition(" ")
+        seen = self.said.setdefault(name, [])
+        key = tuple(at) if at is not None else None
+        out = name
+        if art.lower() in ("a", "an") and rest and seen:
+            out = f"another {rest}" if self.instances and key not in seen else f"the {rest}"
+        if key not in seen:
+            seen.append(key)
+        return out
+
+
+def where(p: dict, say=None) -> str:
+    """A place record (place_of()) in words: "by X", "near X", "in the middle of the room", "across the room from
+    X", "in the open". `say` words the feature's name (a Namer)."""
+    rel = p["rel"]
+    if rel == "middle":
+        return "in the middle of the room"
+    if rel == "open" or not p.get("name"):
+        return "in the open"
+    name = say(p["name"], p.get("at")) if say else p["name"]
+    return {"by": "by", "near": "near", "across": "across the room from"}[rel] + " " + name
+
+
+def exit_near(cell, grid: dict, r: int) -> tuple:
+    """The nearest exit-tagged feature instance within `r` cells of `cell` and its distance, or (None, None)."""
+    f = features(grid)
+    found = {k: d for k, d in features_within(cell, grid, r).items() if "exit" in f["instances"][k]["tags"]}
+    if not found:
+        return None, None
+    k = min(found, key=lambda i: _inst_key(f["instances"][i], found[i]))
+    return f["instances"][k], found[k]
+
+
+def flanker_at(cell, t_cell, actor: dict, target: dict, chars, sides: dict | None = None) -> dict | None:
+    """flank_ally() with the actor on `cell` and the target on `t_cell`."""
+    if cell is None or t_cell is None or cell_dist(cell, t_cell) != 1:
+        return None
+    k = ring_index(t_cell[0] - cell[0], t_cell[1] - cell[1])
+    far = {(t_cell[0] + _RING[(k + i) % 8][0], t_cell[1] + _RING[(k + i) % 8][1]) for i in (-1, 0, 1)}
+    return next(
+        (o for o in chars if position(o) in far and o is not actor and o is not target and on_grid(o) and can_act(o)
+         and allied(actor, o, sides)),
+        None,
+    )
+
+
+def describe_move(ev: dict, actor: dict, target: dict | None, chars, grid: dict, start, t_start, obj=None,
+                  ground=(), sides: dict | None = None) -> dict | None:
+    """The actor's move this turn as facts for the narrator (`ev["moved"]`), or None when they ended where they
+    started: `from`, `to`, `toward` / `away` (the target's name), `dragging`, plus `how` (the first that applies:
+    exit, charge, flank, cut_off, close, circle, object, back_off, over; or drag), `place` (place_of() of the end
+    cell) and the row's `feature` / `ally` / `object`. `ground` is the pool as (name, cell) before the action,
+    `obj` the object the action picks up (None otherwise). Exits are found by their tag, never by name."""
+    end = position(actor)
+    if start is None or end is None or tuple(start) == end:
+        return None
+    start = tuple(start)
+    mv: dict = {"from": list(start), "to": list(end)}
+    t = tuple(t_start) if t_start is not None and target is not None else None
+    tn = target["name"] if t is not None else None
+    d0 = d1 = None
+    if t is not None:
+        d0, d1 = cell_dist(start, t), cell_dist(end, t)
+        if d1 == 1 < d0:
+            mv["toward"] = tn
+        elif d1 > d0:
+            mv["away"] = tn
+    mv["place"] = place_of(end, grid)
+    if ev.get("dragged"):
+        mv = {"from": mv["from"], "to": mv["to"], "dragging": target["name"], "how": "drag", "place": mv["place"]}
+        if mv["place"]["rel"] in ("by", "near"):
+            mv["feature"] = mv["place"]["name"]
+        return mv
+
+    def row(how, **kw):
+        mv.update(how=how, **kw)
+        return mv
+
+    door, _ = exit_near(end, grid, 1)
+    if door and not any(o is not actor and on_grid(o) and can_act(o) and cell_dist(position(o), end) == 1
+                        for o in chars):
+        return row("exit", feature=door["name"])
+    if t is not None:
+        if ev.get("charged"):
+            return row("charge")
+        if d1 == 1 and (ally := flanker_at(end, t, actor, target, chars, sides)) and not flanker_at(
+                start, t, actor, target, chars, sides):
+            return row("flank", ally=ally["name"])
+        if d1 == 1 and can_act(target):
+            door, dt = exit_near(t, grid, THROW_RANGE)
+            if door and inst_dist(door, end) < dt and not (d0 == 1 and inst_dist(door, start) < dt):
+                return row("cut_off", feature=door["name"])
+        if d1 == 1 < d0:
+            return row("close")
+        if d0 == d1 == 1:
+            k0 = ring_index(start[0] - t[0], start[1] - t[1])
+            k1 = ring_index(end[0] - t[0], end[1] - t[1])
+            if min((k0 - k1) % 8, (k1 - k0) % 8) >= 2:
+                return row("circle")
+    if obj:
+        return row("object", object=obj["name"])
+    for name, at in ground:
+        if at is not None and cell_dist(at, end) <= 1 < cell_dist(at, start):
+            return row("object", object=name)
+    if t is not None and d1 > d0:
+        f = features(grid)
+        near_ = features_within(end, grid, NEAR_PLACE)
+        was = features_within(start, grid, NEAR_PLACE)
+        closer = [k for k, d in near_.items() if was.get(k, NEAR_PLACE + 1) > d]  # the move got closer to it
+        if closer:
+            k = min(closer, key=lambda i: _inst_key(f["instances"][i], near_[i]))
+            return row("back_off", feature=f["instances"][k]["name"])
+        return row("back_off")
+    return row("over")
+
+
+def move_sentence(mv: dict, a: str, target: str | None, say) -> str:
+    """`moved` in words (summary()'s move slot, `target` the action's): one clause, no cells."""
+    how = mv.get("how")
+    p = mv.get("place") or {}
+    if how == "drag" or (how is None and mv.get("dragging")):
+        if mv.get("feature"):
+            return f"{a} hauls {mv['dragging']} toward {say(mv['feature'], p.get('at'))}"
+        return f"{a} drags {mv['dragging']} along"
+    if how is None:  # a record from before the words (no `how`)
+        return (f"{a} closes in on {mv['toward']}" if mv.get("toward")
+                else f"{a} backs away from {mv['away']}" if mv.get("away") else f"{a} moves")
+    target = target or mv.get("toward") or mv.get("away")
+    if how == "exit":
+        return f"{a} makes for {say(mv['feature'])}"
+    if how == "charge":
+        return f"{a} charges at {target}"
+    if how == "flank":
+        return f"{a} comes at {target} from the other side, opposite {mv['ally']}"
+    if how == "cut_off":
+        return f"{a} cuts {target} off from {say(mv['feature'])}"
+    if how == "close":
+        return f"{a} closes in on {target}"
+    if how == "circle":
+        return f"{a} circles around {target}"
+    if how == "object":
+        return f"{a} goes for the {mv['object']}"
+    if how == "back_off":
+        if mv.get("feature"):
+            return f"{a} backs off toward {say(mv['feature'])}"
+        return f"{a} backs away from {target}"
+    if p.get("rel") in ("by", "near"):
+        return f"{a} moves over {p['rel']} {say(p['name'], p.get('at'))}"
+    if p.get("rel") == "middle":
+        return f"{a} moves into the middle of the room"
+    return f"{a} moves"
+
+
+def names_list(names) -> str:
+    names = list(names)
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def positions_prose(chars, grid: dict | None = None, actor=None) -> str:
+    """Where everyone is, in one line for the narrator: with `actor` (a sheet or a name) the living placed fighters
+    within THROW_RANGE of them (the AI's horizon), them included; without one, or when they have no cell, every
+    living placed fighter. Up to PROSE_SMALL: one clause each ("Marco is by the loading door, close to Dario");
+    beyond: grouped by place ("By the loading door: Marco (locked up with Dario) and Lucia; near a pillar: Ana").
+    "" when nobody is on the map."""
+    grid = grid or default_grid()
+    chars = list(chars)
+    if isinstance(actor, str):
+        actor = next((c for c in chars if c["name"] == actor), None)
+    alive = [c for c in chars if not dead(c) and position(c) is not None]
+    ac = position(actor)
+    listed = [c for c in alive if cell_dist(position(c), ac) <= THROW_RANGE] if ac is not None else alive
+    if not listed:
+        return ""
+    names = {c["name"] for c in listed}
+    say = Namer(instances=True)
+
+    def rels(c, close: bool) -> list:
+        s = st(c)
+        out = []
+        if s["hp"] <= 0:
+            out.append("down")
+        elif has(c, "unconscious"):
+            out.append("out cold")
+        pin = s.get("pinned_by") if has(c, "pinned") else None
+        locked = [o["name"] for o in listed if o is not c and o["name"] != pin and get_range(c, o) == "clinch"]
+        if locked:
+            out.append("locked up with " + names_list(locked))
+        if pin and pin in names:
+            out.append(f"pinned under {pin}")
+        if close:
+            near_ = [o["name"] for o in listed if o is not c and dist(c, o) == 1 and get_range(c, o) != "clinch"
+                     and o["name"] != pin]
+            if near_:
+                out.append("close to " + names_list(near_))
+        return out
+
+    if len(listed) <= PROSE_SMALL:
+        text = "; ".join(
+            f"{c['name']} is {where(place_of(position(c), grid), say)}" + "".join(f", {r}" for r in rels(c, True))
+            for c in listed
+        )
+    else:
+        groups: dict = {}
+        for c in listed:
+            p = place_of(position(c), grid)
+            groups.setdefault((p["rel"], p["name"], tuple(p["at"] or ())), (p, []))[1].append(c)
+        parts = []
+        for p, members in groups.values():
+            who = [c["name"] + (f" ({', '.join(r)})" if (r := rels(c, False)) else "") for c in members]
+            parts.append(f"{where(p, say)}: {names_list(who)}")
+        text = "; ".join(parts)
+    return text[0].upper() + text[1:] + "."
+
+
 SEVERITY = (  # damage as a share of the target's max HP -> how the narrator should hear it
     (0.1, "a glancing blow"),
     (0.2, "a solid hit"),
@@ -2478,7 +2798,7 @@ def summary_flag(f: str, e: dict) -> str | None:
     ):
         return None  # "is out cold" already says it
     if name and tag == "driven_back" and e.get("against"):
-        return f"{name} is driven back against {e['against']}"
+        return None  # the push sentence already says it ("A drives B back against the bar")
     if name and tag in FLAG_TEXT:
         return FLAG_TEXT[tag].format(n=name)
     if name and tag == "compelled":
@@ -2514,13 +2834,9 @@ def summary(e: dict) -> str:
     it landed, what changed. No rolls, stats or HP numbers."""
     a, t = e["actor"], e.get("target")
     out = []
-    if mv := e.get("moved"):  # the move comes first, in words: no cells
-        out.append(
-            f"{a} drags {mv['dragging']} along" if mv.get("dragging")
-            else f"{a} closes in on {mv['toward']}" if mv.get("toward")
-            else f"{a} backs away from {mv['away']}" if mv.get("away")
-            else f"{a} moves"
-        )
+    say = Namer()  # feature names: "a pillar", then "the pillar"
+    if mv := e.get("moved"):  # the move before the action comes first, in words: no cells
+        out.append(move_sentence(mv, a, t, say))
     if e.get("skipped"):
         out.append(f"{a} {e.get('why', 'does nothing')}")  # no "turn": the narrator doesn't know the game has them
     else:
@@ -2531,6 +2847,8 @@ def summary(e: dict) -> str:
         )
         prep = {"movement": "facing", "recovery": "on"}.get(e.get("category"), "against")
         head = f"{a}: {what}" + (f" {prep} {t}" if t else "")
+        if t and e.get("flanked_by"):
+            head += f", with {e['flanked_by']} at {t}'s back"
         res = e["result"]
         if res == "miss":
             head += ", but it fails"
@@ -2544,12 +2862,17 @@ def summary(e: dict) -> str:
             head += ": it works"
         t_band = (e.get("target_state") or {}).get("hp_band")
         a_band = (e.get("actor_state") or {}).get("hp_band")
-        effects = [f"{t} {BEAT_COND[c]}" for c in e.get("target_conditions", []) if still_matters(c, t_band)]
+        effects = [f"{t} {BEAT_COND[c]}" for c in e.get("target_conditions", []) if still_matters(c, t_band)
+                   and not (c == "cornered" and e.get("against"))]  # the push sentence says where
         effects += [f"{a} {BEAT_COND[c]}" for c in e.get("actor_conditions", []) if still_matters(c, a_band)]
         for who, key, band_ in ((a, "removed_self_conditions", a_band), (t, "removed_target_conditions", t_band)):
             for c in e.get(key, []):
                 if band_ != "dead":
                     effects.append(REMOVED_TEXT.get(c, "{n} is no longer " + c.replace("_", " ")).format(n=who))
+        if t and t_band != "dead" and (e.get("pushed") or e.get("against")):
+            effects.append(f"{a} drives {t} back" + (f" against {say(e['against'])}" if e.get("against") else ""))
+        if t and t_band != "dead" and e.get("landed_place"):
+            effects.append(f"{t} lands {where(e['landed_place'], say)}")
         if e.get("healed"):
             effects.append(f"{t} gets some help and recovers a little")
         if e.get("stamina_gained"):
@@ -2557,6 +2880,7 @@ def summary(e: dict) -> str:
         if t or res != "auto" or not effects:  # a self action is said by its effects ("A covers up")
             out.append(head)
         out += effects
+    # (the move-after slot goes here: a move after the action, told like the one before)
     for f in e["flags"]:
         if (text := summary_flag(f, e)) and text not in out:
             out.append(text)
@@ -2997,6 +3321,16 @@ def cmd_initiative(args):
 
 
 def cmd_status(args):
+    if args.prose:  # where everyone is, in words (writes nothing)
+        chars = [load(p) for p in args.files]
+        actor = None
+        if args.actor is not None:
+            actor = next((c for c in chars if c["name"] == args.actor), None)
+            if actor is None:
+                out({"error": "unknown actor", "name": args.actor})
+                return 1
+        print(positions_prose(chars, load_map(args.map), actor))
+        return 0
     res = {(c := load(p))["name"]: band(c) for p in args.files}
     if POOL:
         res["_ground"] = POOL  # what lies on the floor, each with its cell
@@ -3095,6 +3429,8 @@ def main(argv=None) -> int:
     s.set_defaults(fn=cmd_reset)
     s = sub.add_parser("status")
     s.add_argument("files", nargs="+")
+    s.add_argument("--prose", action="store_true", help="where everyone is, in words, instead of the JSON")
+    s.add_argument("--actor", metavar="NAME", help="with --prose: only those within the actor's horizon")
     s.set_defaults(fn=cmd_status)
     p.add_argument(
         "--common", help="folder (or one file) of common actions (default: common_actions/ next to this script)"
