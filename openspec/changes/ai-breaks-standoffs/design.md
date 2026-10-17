@@ -117,3 +117,18 @@ chosen values go in the Results.
 ## Open Questions
 
 None.
+
+## Results
+
+### Before
+
+`uv run python tests/bench_quality.py --what standoff --seeds 20 --stall ""` on today's AI (no live-foes fix, no
+pressure; the clock only counted), 20 seeds of up to 200 rounds, 20 968 acts:
+
+- **Idle share:** 62.5% (cover up 6 087, catch breath 2 612, brace 2 498, wait 1 833, a sheet's wait 68).
+- **Finished:** 0 of 20 seeds within 200 rounds.
+- **Longest quiet stretch:** 151 rounds (median over seeds 92; 1 664 turns in a row).
+- **Worst two-cell streak:** 153 turns (Luz Avalos, seed 1007).
+
+The author's fight is reproduced: nobody finishes, most turns are idle, and the fighters who do move go back and
+forth.
