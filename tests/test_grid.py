@@ -158,10 +158,11 @@ class TestPositions:
         assert R.dist(c, a) == 1 and R.dist(c, b) >= 2
 
     def test_the_dead_leave_the_grid(self, make_char):
-        a, b = make_char("Aida", current={"hp": -30}), make_char("Dario")
+        a, b = make_char("Aida"), make_char("Dario")
         put(a, 2, 2)
         put(b, 3, 2, a)
         R.relate(a, b, "clinch")
+        a["current_status"]["hp"] = -30  # killed on the grid (the dead can't be placed)
         R.cleanup([a, b])
         assert R.position(a) is None and R.get_range(b, a) == "apart"
         put(make_char("C"), 2, 2, a, b)  # the cell is free again
@@ -190,6 +191,41 @@ class TestPositions:
         a, b = make_char("A"), make_char("B", current={"hp": -30})
         R.cleanup([a, b])
         assert "died_at" not in b["current_status"]
+
+    def test_who_needs_a_cell(self, make_char):
+        marco = make_char("Marco")
+        lucia = make_char("Lucia", current={"hp": -2, "conditions": {"down": None}})
+        dario = make_char("Dario", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]})
+        put(marco, 3, 4)
+        assert not R.needs_cell(marco) and R.needs_cell(lucia) and not R.needs_cell(dario)
+        assert R.needs_cell(make_char("Fresh"))
+
+    def test_the_dead_cant_be_placed(self, make_char):
+        a = make_char("A")
+        dario = make_char("Dario", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]})
+        put(a, 3, 4)
+        before = json.dumps(dario["current_status"], sort_keys=True)
+        assert R.place_problem(dario, (3, 3), [a]) == "Dario is dead"
+        assert R.place_problem(dario, (0, 0), [a]) == "Dario is dead"  # before any cell check
+        with pytest.raises(ValueError, match="^Dario is dead$"):
+            R.place(dario, (3, 3), [a])
+        assert R.position(dario) is None and dario["current_status"]["died_at"] == [5, 5]
+        assert json.dumps(dario["current_status"], sort_keys=True) == before
+
+    def test_set_range_refuses_the_dead(self, make_char):
+        a, b = make_char("A"), make_char("B")
+        dario = make_char("Dario", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]})
+        put(a, 3, 4)
+        put(b, 6, 4, a)
+        snap = [json.dumps(c["current_status"], sort_keys=True) for c in (a, b, dario)]
+        for x, y in ((a, dario), (dario, a)):
+            with pytest.raises(ValueError, match="^Dario is dead$"):
+                R.set_range(x, y, "striking", [b])
+        b["current_status"]["hp"] = -30  # placed, then dead (not buried yet): nobody moves either
+        snap[1] = json.dumps(b["current_status"], sort_keys=True)
+        with pytest.raises(ValueError, match="^B is dead$"):
+            R.set_range(a, b, "striking")
+        assert [json.dumps(c["current_status"], sort_keys=True) for c in (a, b, dario)] == snap
 
     def test_the_fled_record_nothing(self, make_char):
         a, b = make_char("A"), make_char("B")

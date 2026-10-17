@@ -147,17 +147,27 @@ class TestSheets:
             check_action(a)
 
     def test_why_not_never_crashes(self, path):
-        c = R.load(path)
-        other = json.loads(json.dumps(c))
-        other["name"] = "Dummy"
-        for r in R.RANGES:
-            R.set_range(c, other, r)
-            for a in R.all_actions(c):
-                t = None if a.get("target", "opponent") == "self" else other
-                res = R.why_not(
-                    a, c, t, {"wall", "blinding"}, {"name": "x", "tags": []}
-                )
-                assert res is None or isinstance(res, str)
+        """Every action of the sheet, as saved and fresh (starting status), at every range. A sheet saved dead
+        (a finished fight) can't be put on the map: it is judged where its status leaves it."""
+        saved = R.load(path)
+        fresh = json.loads(json.dumps(saved))
+        fresh["current_status"] = json.loads(json.dumps(saved["starting_status"]))
+        fresh["current_status"].pop("position", None)
+        for c in (saved, fresh):
+            other = json.loads(json.dumps(c))
+            other["name"] = "Dummy"
+            for r in R.RANGES:
+                if R.dead(c):
+                    with pytest.raises(ValueError, match="is dead"):
+                        R.set_range(c, other, r)
+                else:
+                    R.set_range(c, other, r)
+                for a in R.all_actions(c):
+                    t = None if a.get("target", "opponent") == "self" else other
+                    res = R.why_not(
+                        a, c, t, {"wall", "blinding"}, {"name": "x", "tags": []}
+                    )
+                    assert res is None or isinstance(res, str)
 
 
 # --------------------------------------------------------------------------- maps
