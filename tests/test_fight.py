@@ -2673,6 +2673,45 @@ class TestPlacement:
 
         run_app(self.app(chars), t)
 
+    def with_a_body(self, make_char):
+        """Marco and Lucia unplaced, Dario dead (no cell) where he fell, 5,5."""
+        return [make_char("Marco", initiative=5), make_char("Lucia", initiative=1),
+                make_char("Dario", initiative=3, current={"hp": -30, "conditions": {"down": None},
+                                                          "died_at": [5, 5]})]
+
+    def check_the_body(self, app, dario):
+        assert R.position(dario) is None and R.st(dario)["died_at"] == [5, 5] and "position" not in on_disk(dario)
+        assert all(R.position(app.by_name(n)) not in (None, (5, 5)) for n in ("Marco", "Lucia"))
+        text = F.map_text(app.grid, app.chars)
+        assert cell_text(text, app.grid, 5, 5) == "Da" and cell_style(text, app.grid, 5, 5) == F.DEAD_STYLE
+        line = next(x for x in app.logged if x.startswith("On Arena: "))
+        assert "Marco at" in line and "Lucia at" in line and "Dario" not in line
+
+    def test_the_dead_are_not_placed(self, make_char):
+        chars = self.with_a_body(make_char)
+
+        async def t(app, pilot):
+            screen = app.screen
+            assert isinstance(screen, F.PlacementScreen) and screen.names == ["Marco", "Lucia"]
+            await pilot.press("enter")  # Marco on the suggested cell
+            await pilot.press("a")  # Lucia auto-placed
+            await pilot.pause()
+            assert not isinstance(app.screen, F.PlacementScreen)
+            self.check_the_body(app, chars[2])
+
+        run_app(self.app(chars), t)
+
+    def test_auto_placement_skips_the_dead(self, make_char):
+        chars = self.with_a_body(make_char)
+        app = RecordingApp(chars, "", None)
+        app.rng = ScriptedRNG(5, 5, 5)
+
+        async def t(app, pilot):
+            assert not isinstance(app.screen, F.PlacementScreen)
+            self.check_the_body(app, chars[2])
+
+        run_app(app, t)
+
     def test_placed_fighters_skip_the_screen(self, make_char):
         chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 6, 4))
 
@@ -2759,6 +2798,29 @@ class TestMapMain:
                 F.main()
         err = capsys.readouterr().err
         assert "blocks" in err and "the name of a fighter" in err and "a cell is X,Y" in err
+
+    def test_placing_the_dead(self, monkeypatch, ran, duo, make_char, capsys):
+        dario = make_char("Dario", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]})
+        before = open(dario["_path"], "rb").read()
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], dario["_path"], "--place", "Dario=3,4", "--no-log")
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "Dario is dead" in capsys.readouterr().err and not ran
+        assert open(dario["_path"], "rb").read() == before
+
+    def test_auto_place_with_the_dead(self, monkeypatch, ran, duo, make_char):
+        dario = make_char("Dario", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]})
+        self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], dario["_path"], "--auto-place", "--no-log",
+                   "--map", R.DEFAULT_MAP)  # no map picker
+        assert F.main() == 0
+        app = ran[0]
+        app.rng = ScriptedRNG(5, 5, 5)
+
+        async def t(app, pilot):
+            assert all(R.position(app.by_name(n)) is not None for n in ("A", "B"))
+            assert R.position(app.by_name("Dario")) is None and R.st(app.by_name("Dario"))["died_at"] == [5, 5]
+
+        run_app(app, t)
 
     def test_auto_place_flag(self, monkeypatch, ran, duo):
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--auto-place", "--no-log")
@@ -2893,6 +2955,8 @@ class TestTheDeadOnTheMap:
             assert app.grid["name"] == "Warehouse"
             assert "died_at" not in R.st(b) and F.bodies(app.grid, app.chars) == {}
             assert "dead" not in str(app.query_one("#map", F.MapView).render())
+            assert R.position(b) is None and not R.needs_cell(b)  # placed nowhere on the new map either
+            assert not any("B at" in line for line in app.logged)
 
         run_app(app, t)
 
