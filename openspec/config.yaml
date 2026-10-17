@@ -15,7 +15,9 @@ context: |
   House rules every change keeps:
   - Packages are fine when they help (uv add). The engine modules (resolve, ai, rating, balance, schema, vocab)
     stay free of Textual and UI code.
-  - Tests never write to fighters/*.json, common_* or objects.json: tmp_path copies and make_char (conftest.py).
+  - Tests never write to fighters/*.json, common_* or a real fight folder (logs/): conftest.py opens a fight in
+    tmp_path for every test, and sheets are tmp_path copies or make_char. Sheets are definitions: a fight's state
+    (statuses, the ground) lives in its folder's fight.state, never in a sheet.
   - The narrator summary has no digits and no "turn" (the simulation test checks it).
   - Results stay deterministic for a given seed (ratings, suggestions, simulations).
   - Run `uv run pytest -n auto` (about 35 s). If ai.value() changes, rerun

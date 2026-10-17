@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
 from collections import deque
+from pathlib import Path
 
 import pytest
 
@@ -86,17 +88,50 @@ def _clean_globals(monkeypatch):
     yield
 
 
+@pytest.fixture(autouse=True)
+def _fight(tmp_path, monkeypatch):
+    """Every test plays in its own fight in tmp_path, and the CLI's default scratch fight is that folder too:
+    whatever R.save() / R.save_pool() write lands there, never in the repo (sheets, logs/cli/, and fight.main()'s
+    logs/<date>_<time>/, which goes under tmp_path/logs)."""
+    folder = tmp_path / "fight"
+    monkeypatch.setattr(R, "CLI_FIGHT", folder)
+    if (F := sys.modules.get("fight")) is not None:  # fight.main()'s new fights go under --logs (default LOG_DIR)
+        monkeypatch.setattr(F, "LOG_DIR", tmp_path / "logs")
+    R.open_fight(folder)
+    yield folder
+    R.close_fight()
+
+
+def state_of(folder, name: str | None = None):
+    """The fight state saved in `folder` (fight.state): one fighter's status, or the whole record."""
+    data = json.loads((Path(folder) / R.STATE).read_text(encoding="utf-8"))
+    return data if name is None else data["status"][name]
+
+
+def saved_status(path) -> dict:
+    """The status the open fight saved for the sheet in `path`, read back from its fight.state (not the sheet); a
+    fighter it doesn't record (never saved, or reset) is fresh."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    state = R.FIGHT["dir"] / R.STATE
+    status = state_of(R.FIGHT["dir"])["status"] if state.exists() else {}
+    return status[data["name"]] if data["name"] in status else R.fresh_status(data)
+
+
 @pytest.fixture
 def make_char(tmp_path):
-    """Write a sheet to tmp_path and return it loaded (so save() has a _path)."""
+    """Write a sheet (a definition: no current_status) to tmp_path and return it loaded; `current` is laid over its
+    status and saved in the open fight, so loading the file again gives it back."""
 
     def make(name="A", stats=None, actions=None, current=None, file=None, **extra):
         data = sheet(name, stats, actions, **extra)
-        if current:
-            data["current_status"].update(copy.deepcopy(current))
+        del data["current_status"]
         path = tmp_path / (file or f"{name.lower().replace(' ', '_')}.json")
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        return R.load(str(path))
+        c = R.load(str(path))
+        if current:
+            c["current_status"].update(copy.deepcopy(current))
+            R.save(c)
+        return c
 
     return make
 

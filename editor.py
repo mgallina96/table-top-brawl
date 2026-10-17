@@ -730,9 +730,7 @@ class Owner:
     label: str
     creature: dict | None = None
     nodes: dict = field(default_factory=dict)
-    orig_start: dict | None = None  # sheets: starting_status as loaded (current_status equal to it = fresh)
     orig_name: str = ""
-    reset_current: bool = False  # sheets: on save, current_status <- starting_status
 
     def record(self) -> dict | None:
         """What the character form edits: the creature template, or the whole sheet."""
@@ -781,8 +779,7 @@ def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Ow
             except (OSError, ValueError):
                 continue
             if isinstance(src.data, dict) and isinstance(src.data.get("actions"), list):
-                owners.append(Owner(src, src.data["actions"], "sheet", src.data.get("name", f.stem),
-                                    orig_start=copy.deepcopy(src.data.get("starting_status"))))
+                owners.append(Owner(src, src.data["actions"], "sheet", src.data.get("name", f.stem)))
     for o in owners:
         o.orig_name = o.label
     return owners
@@ -1225,7 +1222,6 @@ class EditorApp(App):
     .matchup Select { width: 1fr; }
     .mlabel { width: 10; color: $text-muted; }
     .info { padding: 0 1; margin-bottom: 1; }
-    #reset-current { margin: 0 1 1 1; }
     #problems { margin-top: 1; }
     .fieldrow { height: auto; }
     .line { height: auto; }
@@ -1255,8 +1251,6 @@ class EditorApp(App):
     Collapsible { height: auto; padding-bottom: 0; }
     Collapsible > Contents { padding: 0 0 0 1; }
     #json { height: 1fr; }
-    #json-status { height: 12; }
-    #status-label { margin-top: 1; color: $text-muted; }
     #jsonbar { height: 1; }
     #form-map { padding: 0 1; }
     .mapline { height: 1; }
@@ -1340,9 +1334,6 @@ class EditorApp(App):
                         for kind in ("sheet", "creature"):
                             with VerticalScroll(id=f"form-{kind}"):
                                 yield Static(id=f"info-{kind}", classes="info")
-                                if kind == "sheet":
-                                    yield Button("Reset current status to starting on save", id="reset-current",
-                                                 compact=True, tooltip="the sheet is mid-fight: start it fresh")
                                 for title, fs in FORMS[kind]:
                                     with Collapsible(title=title, collapsed=title == "Reasons"):
                                         for f in fs:
@@ -1379,9 +1370,6 @@ class EditorApp(App):
                         yield TextArea(id="json", tab_behavior="indent")
                         with Horizontal(id="jsonbar"):
                             yield Button("Apply JSON", id="apply", compact=True, variant="primary")
-                        yield Label("current_status (the fight state, read-only: reset it from the form)",
-                                    id="status-label")
-                        yield TextArea(id="json-status", read_only=True)
                 yield Static("Hover or focus a field to see what it does.", id="help")
             with VerticalScroll(id="right"):
                 with Horizontal(classes="matchup"):
@@ -1533,8 +1521,8 @@ class EditorApp(App):
             m.display = on
 
     def json_view(self) -> dict:
-        """What the JSON tab shows: the action, or the character without its actions (edited in the tree) and,
-        for a sheet, without the fight state."""
+        """What the JSON tab shows: the action, or the character without its actions (edited in the tree) and
+        without a `current_status` left over from before fight states (kept as is on apply and save)."""
         if self.mode == "action":
             return self.action
         if self.mode == "map":
@@ -1543,12 +1531,6 @@ class EditorApp(App):
 
     def show_json(self) -> None:
         self.main.query_one("#json", TextArea).load_text(json.dumps(self.json_view(), indent=2, ensure_ascii=False))
-        sheet = self.mode == "sheet"
-        for wid in ("#status-label", "#json-status"):
-            self.main.query_one(wid).display = sheet
-        if sheet:
-            status = self.char.get("current_status")
-            self.main.query_one("#json-status", TextArea).load_text(json.dumps(status, indent=2, ensure_ascii=False))
 
     def refresh_visibility(self) -> None:
         a = self.action or {}
@@ -1760,9 +1742,9 @@ class EditorApp(App):
         if o.scope == "sheet":
             names = {x.record().get("name") for x in self.owners if x.scope == "sheet" and x is not o}
             errors, warnings = B.lint_sheet(c, names)
-            if c.get("name") != o.orig_name and not self.fresh(o):
-                warnings.append("renamed while a fight is in progress: reset the current status, or the fight "
-                                "loses track of them")
+            if c.get("name") != o.orig_name:
+                warnings.append(f"renamed: a saved fight (fight.state) knows them as {o.orig_name!r} and won't "
+                                "find their status")
         else:
             ids = {x.creature.get("id") for x in self.owners if x.scope == "creature" and x is not o}
             errors, warnings = B.lint_creature(c, ids)
@@ -1770,10 +1752,6 @@ class EditorApp(App):
         if bad:
             errors.append(f"actions with errors: {', '.join(map(str, bad))}")
         return errors, warnings
-
-    def fresh(self, o: Owner) -> bool:
-        """The sheet isn't in the middle of a fight (its current status is still the starting one)."""
-        return o.source.data.get("current_status") == o.orig_start
 
     def char_changed(self, recompute: bool) -> None:
         o = self.owner
@@ -1794,7 +1772,7 @@ class EditorApp(App):
             self._timer = self.set_timer(0.6, self.compute_rating)
 
     def show_info(self) -> None:
-        """The line above the character form: what the stats give, and (sheets) where the fight state stands."""
+        """The line above the character form: what the stats give."""
         o, c = self.owner, self.char
         stats = c.get("stats") if isinstance(c.get("stats"), dict) else {}
         ok = not B.stats_errors(stats)
@@ -1822,18 +1800,6 @@ class EditorApp(App):
                 t.append(f" / {budget} ({c['tier']})", "green" if total == budget else "yellow")
         else:
             t.append("fix the stats to see HP, stamina and initiative", "yellow")
-        reset = self.main.query_one("#reset-current", Button)
-        if o.scope == "sheet":
-            cur = c.get("current_status") or {}
-            if self.fresh(o):
-                t.append("\nNot in a fight: the current status follows the starting one when saved.", "dim")
-            elif o.reset_current:
-                t.append("\nThe current status will be reset to the starting one when saved.", "cyan")
-            else:
-                conds = ", ".join(sorted(cur.get("conditions", {}))) or "no conditions"
-                t.append(f"\nMid-fight: HP {cur.get('hp')}/{cur.get('max_hp')}, {conds}. Kept as is when saved; "
-                         "changes to HP or stamina apply after a reset.", "yellow")
-            reset.display = not self.fresh(o) and not o.reset_current
         self.main.query_one(f"#info-{o.scope}", Static).update(t)
 
     def rating_input(self) -> dict:
@@ -1903,12 +1869,6 @@ class EditorApp(App):
             return
         self.last_rating = r
         box.update(render_rating(r, self.char, self.owner.scope))
-
-    def reset_current(self) -> None:
-        if self.mode == "sheet":
-            self.owner.reset_current = True
-            self.mark_dirty()
-            self.changed(recompute=False)
 
     def fighter_for(self, key: str) -> dict:
         kind, _, rest = key.partition(":")
@@ -2292,7 +2252,7 @@ class EditorApp(App):
         extra = [f"tags {', '.join(e['tags'])}"] if e.get("tags") else []
         extra += ["blocks"] if e.get("blocks") else []
         t.append(f"  ({'; '.join(extra)})\n" if extra else "\n", "dim")
-        t.append("\nSaving a map changes no fighter's position, objects.json or saved fight: a fight resumed on it "
+        t.append("\nSaving a map changes no saved fight (fight.state, fight.settings): a fight resumed on it "
                  "loads the new version.\n", "dim")
         box.update(t)
 
@@ -2406,8 +2366,6 @@ class EditorApp(App):
             self.action_delete()
         elif bid == "apply":
             self.apply_json()
-        elif bid == "reset-current":
-            self.reset_current()
         elif bid == "legend-add":
             self.add_legend()
         elif ev.button.has_class("ldel") and (lr := self.legend_row_of(ev.button)) is not None:
@@ -2567,19 +2525,11 @@ class EditorApp(App):
             B._FEATURE_TAGS = None
 
     def sheet_to_save(self, src: Source) -> dict:
-        """Everything the editor holds, but the fight state comes from disk (a fight may have run since it was
-        loaded): kept as is mid-fight, set to the new starting status when the sheet was fresh or a reset was
-        asked for."""
+        """Everything the editor holds, as it holds it: a sheet is only a definition (a fight's state lives in its
+        own fight.state). A `current_status` left over from before fight states is written back as loaded."""
         o = next(x for x in self.owners if x.source is src)
-        disk = json.loads(src.path.read_text(encoding="utf-8"))
-        cur = disk.get("current_status")
         data = {k: v for k, v in src.data.items() if k != "_path"}
-        start = data.get("starting_status")
-        if o.reset_current or cur is None or cur == o.orig_start:
-            cur = copy.deepcopy(start)
-        data["current_status"] = cur
-        src.data["current_status"] = copy.deepcopy(cur)
-        o.orig_start, o.reset_current, o.orig_name = copy.deepcopy(start), False, data.get("name", o.orig_name)
+        o.orig_name = data.get("name", o.orig_name)
         return data
 
     def action_quit_safely(self) -> None:

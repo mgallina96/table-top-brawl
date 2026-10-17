@@ -42,14 +42,19 @@ with `_` (like `_doc`). The same action id, object name or creature id in two pl
 ```bash
 uv run python resolve.py range marta_ferri.json dario.json striking      # set starting distance (default: apart)
 uv run python resolve.py options marta_ferri.json dario.json --env wall  # what Marta can do now, and why not the rest
-uv run python resolve.py act marta_ferri.json rugby_tackle dario.json     # resolve, update both files, print outcome JSON
+uv run python resolve.py act marta_ferri.json rugby_tackle dario.json     # resolve, save both in the fight's state, print outcome JSON
 uv run python resolve.py act dario.json pick_up --object '{"name":"beer bottle","tags":["light","swingable","throwable","breakable"]}'   # a new scene object
 uv run python resolve.py act dario.json pick_up --object stone            # grab one from the ground pool (see below)
 uv run python resolve.py pool                                             # objects lying on the ground
 uv run python resolve.py initiative marta_ferri.json dario.json          # d10 + initiative each, prints turn order
 uv run python resolve.py status marta_ferri.json dario.json
-uv run python resolve.py reset marta_ferri.json dario.json                # back to starting_status
+uv run python resolve.py reset marta_ferri.json dario.json                # back to starting_status, ground emptied
 ```
+
+The sheets are only definitions: the CLI never writes them. Every status (hp, conditions, position, ...) and the
+ground live in the fight's state, `logs/cli/fight.state` next to `resolve.py`; `--fight DIR` before the command
+uses another fight's folder. `fight.py` keeps each fight's state in its own `logs/<date>_<time>/` folder, so a new
+fight always starts fresh and `--resume` goes on where it stopped.
 
 Objects are `{"name", "tags", "requires": {"STR": 7, "TEC": 5}, "damage": "1d12", "damage_stat": "STR|TEC"}` (everything
 after `tags` optional). `requires` is a hard gate for picking the object up (all stats must be met). `damage` is its
@@ -67,7 +72,7 @@ definitions (stones, bottles, chairs, pipes, knives, katana, greatsword, pistol,
 the ground (the pool below); in `fight.py` press `n`. Edit or add files there to add or tune objects for every scene.
 
 Object pool: anything a character drops (knocked down, falls prone, disarmed, or throws) lands in a shared pool saved in
-`objects.json` next to `resolve.py` (override with `--pool PATH` before the command). Anyone can grab it later with a
+the fight's state (`fight.state`, see above). Anyone can grab it later with a
 pick-up action and `--object NAME` (first match, case-insensitive; equal items like two "stone"s can coexist). Held
 objects are never in the pool; broken ones are gone; `reset` empties it. There is no distance tracking.
 

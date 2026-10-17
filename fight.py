@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Interactive turn loop (Textual) on top of resolve.py.
 
-    uv run python fight.py fighters/a.json fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N] [--reset]
+    uv run python fight.py fighters/a.json fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N]
+    uv run python fight.py --resume logs/<date>_<time> [--reset]
 
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
 outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+q; ctrl+c copies the log text selected with the mouse.
 The log is also written to logs/<date>_<time>.txt (--logs DIR, --no-log); spawned creatures (--creature, or the
 roster) get their own sheets in logs/<date>_<time>/. That folder also keeps the fight's settings (fight.settings:
-who is in it, sides, lethality, scene tags, AI-played fighters), so `--resume logs/<date>_<time>` goes on with the
+who is in it, sides, lethality, scene tags, AI-played fighters) and its state (fight.state: everyone's
+status and the ground; sheet files are never written), so `--resume logs/<date>_<time>` goes on with the
 same fight. Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps;
 --delay SECONDS sets the pause before an AI turn is played (+ faster, - slower).
 The map pane (m) shows the room through a window: with it focused, arrows/hjkl move the cursor over the cells the
@@ -1412,8 +1414,7 @@ class FightApp(App):
         auto = [self.place_fighter(self.by_name(n)) for n in unplaced if R.needs_cell(self.by_name(n))]
         if unplaced:
             R.sync_ranges(self.chars)
-            for c in self.chars:
-                R.save(c)
+            R.save_all(self.chars)
             self.log_line(f"On {self.grid['name']}: " + ", ".join(
                 f"{n} at {R.fmt_cell(R.position(self.by_name(n)))}" + (" (auto)" if n in auto and self.placement
                                                                         else "") for n in unplaced))
@@ -2087,12 +2088,13 @@ class FightApp(App):
     def cleanup(self) -> None:
         """The dead let go of everyone (range -> apart, pins released) so nobody stays stuck with a corpse, and
         anyone who can't act any more (down, unconscious) stops holding down whoever they were pinning."""
+        touched = []
         for name, note in R.cleanup(self.chars):
             self.log_line(note, "dim")
-            R.save(self.by_name(name))
-        for c in self.chars:
-            if R.dead(c):
-                R.save(c)
+            touched.append(self.by_name(name))
+        touched += [c for c in self.chars if R.dead(c) and c not in touched]
+        if touched:
+            R.save_all(touched)
 
     def nobody_left_to_act(self) -> bool:
         """Nobody can act now and nobody will wake up (unconscious fighters still count: they come round)."""
@@ -2915,8 +2917,7 @@ class FightApp(App):
             if o is not c:
                 if R.forget_target(o, name):
                     self.log_line(f"{o['name']} is no longer compelled to go after {name}", "dim")
-        for x in self.chars:
-            R.save(x)
+        R.save_all(self.chars)
         idx = self.order.index(name)
         self.order.pop(idx)
         self.chars.remove(c)
@@ -2993,8 +2994,7 @@ class FightApp(App):
             self.place_fighter(c)
             self.log_line(f"{c['name']} arrives at {R.fmt_cell(R.position(c))}")
         R.sync_ranges(self.chars)
-        for x in self.chars:
-            R.save(x)
+        R.save_all(self.chars)
         if self.over:  # reinforcements arrive after the end: the fight resumes with the next fighter in line
             self.over = False
             self.query_one("#act", Button).disabled = False
@@ -3014,8 +3014,7 @@ class FightApp(App):
         except ValueError as e:
             return self.notify(str(e), severity="warning")
         R.sync_ranges(self.chars)
-        for c in self.chars:
-            R.save(c)
+        R.save_all(self.chars)
         self.log_line(f"Range {self.actor['name']} / {t['name']} set to {nxt}")
         self.rebuild_actions()
         self.refresh_status()
@@ -3087,9 +3086,7 @@ class FightApp(App):
         self.summary_actor = actor["name"]
         self.log_summary(ev)
         self.last_target[actor["name"]] = self.target_name  # the selection they acted with
-        for c in self.chars:
-            R.save(c)
-        R.save_pool()
+        R.save_all(self.chars, pool=True)
         self.cleanup()
         if ev.get("fled"):  # got away: out of the fight, and begin_turn ends it if that was the last rival
             self.remove_fighter(actor)
@@ -3192,6 +3189,20 @@ def delay_arg(text: str) -> float:
     return value
 
 
+def unknown_entries(chars: list[dict], folder) -> list[str]:
+    """Names the open fight's state records that match no sheet: neither one loaded nor one in a folder the roster
+    offers (the loaded sheets' folders and the fight's own, where a fighter who fled still has theirs)."""
+    names = {c["name"] for c in chars}
+    dirs = {Path(c["_path"]).resolve().parent for c in chars} | {Path(folder).resolve()}
+    for d in dirs:
+        for f in d.glob("*.json"):
+            try:
+                names.add(json.loads(f.read_text(encoding="utf-8")).get("name"))
+            except (OSError, ValueError, AttributeError):
+                pass
+    return sorted(n for n in R.FIGHT["status"] if n not in names)
+
+
 def main() -> int:
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -3224,7 +3235,8 @@ def main() -> int:
     p.add_argument(
         "--reset",
         action="store_true",
-        help="reset every sheet to starting_status first",
+        help="with --resume: everyone back to their starting status and the ground emptied first (a new fight "
+             "always starts fresh)",
     )
     p.add_argument("--common", help="folder (or one file) of common actions")
     p.add_argument(
@@ -3238,10 +3250,6 @@ def main() -> int:
                         "tags, AI-played fighters, map and deploy zones come back (fight.settings), the log goes on "
                         "in the same file; --side, --lethality, --env, --delay, --map and --zone given too win, "
                         "--auto adds, and sheet files given too join")
-    p.add_argument(
-        "--pool",
-        help="path to the dropped-objects file (default: objects.json next to resolve.py)",
-    )
     p.add_argument("--map", help="the map file (default: the map picker, else maps/arena.json; with --resume, the "
                                  "fight's own). Cells given with --place / --zone are this map's (without it, the "
                                  "default arena's)")
@@ -3275,25 +3283,27 @@ def main() -> int:
         p.error("need at least two characters")
     if args.common:
         R.COMMON_PATH = R.Path(args.common)
-    if args.pool:
-        R.POOL_PATH = R.Path(args.pool)
     if args.common_creatures:
         R.COMMON_CREATURES_PATH = R.Path(args.common_creatures)
-    R.load_pool()
-    chars = [R.load(f) for f in args.files]
-    if len({c["name"] for c in chars}) != len(chars):
-        p.error("character names must be unique")
-    if args.reset:
-        for c in chars:
-            c["current_status"] = copy.deepcopy(c["starting_status"])
-            R.save(c)
-        R.POOL.clear()
-        R.save_pool()
     stamp = f"{datetime.datetime.now():%Y-%m-%d_%H%M%S}"
-    creature_dir = Path(args.logs) / stamp  # the fight's folder, next to its log
+    creature_dir = Path(args.logs) / stamp  # the fight's folder, next to its log, and where its state is kept
     if args.resume:  # the same folder and log file
         creature_dir = Path(args.resume)
         args.logs, stamp = str(creature_dir.parent), creature_dir.name
+    R.open_fight(creature_dir)  # a new folder has no state: a new fight is fresh
+    if args.reset and args.resume:  # everyone back to their starting status, nothing on the ground
+        R.FIGHT["status"].clear()
+        R.FIGHT["legacy"] = False  # an old fight's leftovers don't count either
+        R.POOL.clear()
+        R.save_pool()
+    elif args.reset:
+        print("--reset: a new fight always starts fresh (it only means something with --resume)", file=sys.stderr)
+    chars = [R.load(f) for f in args.files]
+    if len({c["name"] for c in chars}) != len(chars):
+        p.error("character names must be unique")
+    if args.resume:
+        for name in unknown_entries(chars, creature_dir):
+            print(f"{R.STATE}: no sheet named {name} (renamed?), its entry is kept", file=sys.stderr)
     for cid in args.creature:
         R.creature_template(cid)  # unknown id: exits with the known ones
         chars += R.spawn_creature(cid, creature_dir, [c["name"] for c in chars])
@@ -3360,8 +3370,7 @@ def main() -> int:
         except (SystemExit, ValueError) as e:
             p.error(f"--place {item!r}: {e}")
     if args.place:
-        for c in chars:
-            R.save(c)
+        R.save_all(chars)
     FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto,
              saved["delay"] if args.delay is None else args.delay, map_path=map_path,
              placement=not args.auto_place, zones=zones, maps=catalog, maps_folder=args.maps).run()

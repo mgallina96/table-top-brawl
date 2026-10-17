@@ -252,6 +252,9 @@ def stats_errors(stats) -> list[str]:
     return S.stats_errors(stats)
 
 
+LEFTOVER = "current_status is left over from before fight states: only resuming an old fight reads it"
+
+
 def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a fighter sheet. Errors: schema.Sheet (what R.load and tests/test_data.py reject,
     the actions' content aside: the editor lints each action). Warnings: the character builder's guidelines
@@ -263,6 +266,8 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
     stats, start = c["stats"], c["starting_status"]
     if c.get("name") in other_names:
         w.append(f"another sheet is also called {c['name']!r}: they can't be in the same fight")
+    if "current_status" in c:
+        w.append(LEFTOVER)
     if c.get("tier") not in TIERS:
         w.append(f"tier should be one of {', '.join(TIERS)}")
     elif sum(stats.values()) != TIERS[c["tier"]]:

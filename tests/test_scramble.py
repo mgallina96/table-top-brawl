@@ -23,7 +23,6 @@ HELD = (6, 5)  # 6 + 5 - 1 = 10 vs 10: ties go to the defender
 
 @pytest.fixture(autouse=True)
 def _own_pool(tmp_path, monkeypatch):
-    monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
     monkeypatch.setattr(R, "POOL", [])
 
 

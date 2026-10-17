@@ -126,18 +126,6 @@
     "submission_progress": 0,
     "low_hp_checked": false
   },
-  "current_status": {
-    "hp": 30,
-    "max_hp": 30,
-    "stamina": 16,
-    "max_stamina": 16,
-    "conditions": {},
-    "holding": null,
-    "range": {},
-    "pinned_by": null,
-    "submission_progress": 0,
-    "low_hp_checked": false
-  },
   "tags": [
     "female",
     "medium"

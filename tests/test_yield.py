@@ -23,8 +23,7 @@ YIELD = "wants to yield: may only use break_free or back_off or flee"
 
 @pytest.fixture(autouse=True)
 def _own_pool(tmp_path, monkeypatch):
-    """CLI and TUI act save the object pool: keep it out of the real objects.json."""
-    monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
+    """An empty ground for each test."""
     monkeypatch.setattr(R, "POOL", [])
 
 

@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 from textual.widgets import OptionList
 
 import resolve as R
-from conftest import ScriptedRNG, action, common
+from conftest import ScriptedRNG, action, common, saved_status
 
 HIT = (6, 5)
 MISS = (1, 10)
@@ -42,8 +43,7 @@ def comp(c):
 
 @pytest.fixture(autouse=True)
 def _own_pool(tmp_path, monkeypatch):
-    """reset, CLI act and TUI act all save the object pool: keep it out of the real objects.json."""
-    monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
+    """An empty ground for each test."""
     monkeypatch.setattr(R, "POOL", [])
 
 
@@ -294,7 +294,7 @@ class TestEnding:
         R.resolve(a, compel_action(turns=3), b, None, ScriptedRNG(*HIT), trio)
         R.save(b)
         R.main(["reset", b["_path"]])
-        assert "compelled" not in json.loads(open(b["_path"]).read())["current_status"]
+        assert "compelled" not in saved_status(b["_path"])
 
 
 # =========================================================================== the common compel_duel
@@ -342,8 +342,10 @@ def cli(trio):
     goad = compel_action(target="choose", turns=2)
     del goad["source"]
     a["actions"] = [goad]
-    for x in trio:
-        R.save(x)
+    sheet = json.loads(Path(a["_path"]).read_text())
+    sheet["actions"] = [goad]  # an own action is part of the definition: in the sheet file
+    Path(a["_path"]).write_text(json.dumps(sheet))
+    R.save_all(trio)  # the statuses go to the fight
     return [x["_path"] for x in trio]
 
 
@@ -371,7 +373,7 @@ class TestCLI:
                 break
         code, out = run(capsys, "act", a, "goad", b, "--with", c, "--compel-target", "C", "--seed", seed)
         assert code == 0 and out["compelled"]["target"] == "C"
-        assert json.loads(open(b).read())["current_status"]["compelled"]["target"] == "C"
+        assert saved_status(b)["compelled"]["target"] == "C"
         code, out = run(capsys, "options", b, c)
         assert "guard" in out["blocked"] and any(x["id"] == "jab" for x in out["usable"])
         code, out = run(capsys, "act", b, "jab", a, "--with", c, "--seed", 1)
@@ -446,7 +448,7 @@ class TestTUI:
             assert app.leave("C") is None
             assert "B is no longer compelled to go after C" in app.logged
             assert R.compulsion(app.by_name("B"))["target"] is None
-            saved = json.loads(open(b["_path"]).read())["current_status"]["compelled"]
+            saved = saved_status(b["_path"])["compelled"]
             assert saved["target"] is None
 
         drive([a, b, c, d], t, init=(1, 1, 1, 1))

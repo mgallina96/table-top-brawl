@@ -14,15 +14,14 @@ from textual.widgets import DataTable, OptionList
 
 import fight as F
 import resolve as R
-from conftest import ScriptedRNG, action, common
+from conftest import ScriptedRNG, action, common, saved_status
 
 HIT = (6, 5)
 
 
 @pytest.fixture(autouse=True)
 def _own_pool(tmp_path, monkeypatch):
-    """CLI and TUI act save the object pool: keep it out of the real objects.json."""
-    monkeypatch.setattr(R, "POOL_PATH", tmp_path / "objects.json")
+    """An empty ground for each test."""
     monkeypatch.setattr(R, "POOL", [])
 
 
@@ -94,6 +93,16 @@ class TestSpawn:
         (d,) = R.spawn_creature("guard_dog", den, taken=["Guard dog"])
         assert d["name"] == "Guard dog 2" and d["_path"].endswith("guard_dog_2.json")
 
+    def test_the_sheet_file_has_no_status(self, den):
+        """A spawned instance is a definition: its status in a fight lives in that fight's state."""
+        (w,) = R.spawn_creature("wolf", den)
+        assert "current_status" not in json.loads(open(w["_path"]).read())
+        assert w["current_status"] == w["starting_status"]
+        R.st(w)["hp"] -= 5  # bitten
+        R.save(w)
+        assert "current_status" not in json.loads(open(w["_path"]).read())
+        assert saved_status(w["_path"])["hp"] == w["starting_status"]["hp"] - 5
+
     def test_hp_and_stamina_follow_the_builder(self, den):
         (w,) = R.spawn_creature("wolf", den)
         end = w["stats"]["END"]
@@ -133,7 +142,7 @@ class TestSpawn:
         assert R.st(w2)["range"] == {"A": "striking"}  # the wolves aren't in reach of each other
         for c in scene:
             R.save(c)
-        assert json.loads(open(w1["_path"]).read())["current_status"]["range"] == {"A": "clinch"}
+        assert saved_status(w1["_path"])["range"] == {"A": "clinch"}
 
 
 # =========================================================================== CLI

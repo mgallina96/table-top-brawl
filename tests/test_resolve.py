@@ -34,7 +34,7 @@ class TestLoadSave:
         assert a["name"] == "A"
 
     @pytest.mark.parametrize(
-        "missing", ["name", "stats", "actions", "starting_status", "current_status"]
+        "missing", ["name", "stats", "actions", "starting_status"]
     )
     def test_load_rejects_missing_key(self, tmp_path, missing):
         from conftest import sheet
@@ -46,28 +46,27 @@ class TestLoadSave:
         with pytest.raises(SystemExit, match=f"missing '{missing}'"):
             R.load(str(p))
 
-    def test_save_roundtrip_keeps_path_and_strips_it_from_file(
-        self, make_char, tmp_path
-    ):
+    def test_save_roundtrip_keeps_path_and_leaves_the_file(self, make_char, tmp_path, _fight):
         a = make_char("A")
+        before = (tmp_path / "a.json").read_bytes()
         R.st(a)["hp"] = 7
         R.save(a)
         assert a["_path"].endswith("a.json")
-        raw = json.loads((tmp_path / "a.json").read_text())
-        assert "_path" not in raw
-        assert raw["current_status"]["hp"] == 7
+        assert (tmp_path / "a.json").read_bytes() == before
+        assert json.loads((_fight / R.STATE).read_text())["status"]["A"]["hp"] == 7
         assert R.load(a["_path"])["current_status"]["hp"] == 7
 
-    def test_save_leaves_no_tempfiles(self, make_char, tmp_path):
+    def test_save_leaves_no_tempfiles(self, make_char, tmp_path, _fight):
         a = make_char("A")
         R.save(a)
         R.save(a)
-        assert sorted(os.listdir(tmp_path)) == ["a.json"]
+        assert sorted(os.listdir(tmp_path)) == ["a.json", "fight"]
+        assert os.listdir(_fight) == [R.STATE]
 
-    def test_save_keeps_unicode(self, make_char, tmp_path):
+    def test_save_keeps_unicode(self, make_char, tmp_path, _fight):
         a = make_char("Zoë", file="z.json")
         R.save(a)
-        assert "Zoë" in (tmp_path / "z.json").read_text(encoding="utf-8")
+        assert "Zoë" in (_fight / R.STATE).read_text(encoding="utf-8")
 
 
 # =========================================================================== action pool
