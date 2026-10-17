@@ -109,3 +109,123 @@ The implementer commits the bench and its Results, opens the PR as a draft and s
 ## Open Questions
 
 - Depth, runs, top, the evaluation switches and whether ratings switch: decided at the checkpoint.
+
+## Results (part 1, the measurement)
+
+Measured with `tests/bench_search.py` on the author's machine (Apple M1, 4P + 4E cores, `-j 8` ≈ 3.2x). Part 1
+changes no behaviour: at the defaults (`depth` 0, `later` on, `weight` None, `score` "trouble") `tests/frozen_ai.json`
+passes unchanged, and `rating.duel()` through `ai.play_turn()` reproduces the old loop move for move
+(`tests/test_search.py::TestPlayTurn`).
+
+How it was measured, and where it departs from the plan:
+- **Duels:** mirror duels, `bench_rating.py`'s mirror pairs (13 sheets, the wolf, the cyclops, baselines 3-7) with 10
+  seeds each, both ways round: 400 duels per comparison, draws half, 95% interval (`interval()`). Every `D`
+  candidate, the reference `D0x100x5` included, picks `suggest()`'s first move with **no repeat penalty** (as rating
+  duels do since stronger-ai). In a duel the turn order after the actor is always "the opponent, then me", so no
+  order is passed.
+- **The grid was pruned in stages** (all 30 at 400 duels against both references would have been about 5 hours on a
+  shared machine):
+  1. depth sweep at `x20x3` against `Q1`: 0, 1, 2, 4, 8;
+  2. runs × top around depths 1 and 2 (`D1x{10,20,50}x3`, `D1x{10,20}x5`, `D2x10x{3,5}`, `D2x20x3`, `D4x10x3`), and
+     against today's lookahead for `D1x10x3`, `D1x20x3`, `D2x10x3`, `D2x20x3`, `D4x20x3`;
+  3. the evaluation variants on the two best depths, 1 and 2, at `x10x3`.
+  Not measured, and why: **depth 8** beyond `D8x20x3` (slower than depth 4 and not stronger: dominated); **depth 4**
+  beyond `x10x3`/`x20x3` (no stronger than depth 2 at twice the cost); **`x50` at depth ≥ 2** (over 1.7 s p95 on the
+  arena with 4 fighters, and runs bought nothing at depth 1); **depth 0** beyond `x20x3` and `x100x5` (stronger-ai
+  measured those level with each other).
+- **Speed** was measured serially in one process (20 arena scenes per fighter count, roster sheets placed at random
+  and played 0-8 turns by `choose()`). The machine was shared with another implementer's test runs: the stage that
+  ran at load 3-18 is reported (an earlier run at load 15-60 was thrown away). Besides wall ms the bench records the
+  work per suggestion (`resolve()` and `value()` calls), which doesn't depend on load; CPU ms matched wall ms within
+  2%.
+- **Mirror fights:** 3 a side on 20×20 (`bench_quality.camps()`), 100 fights per candidate (50 scenes, both ways
+  round), the candidate's settings on the `FIGHT` profile against `FIGHT` as it is; rounds after 60 go to the side
+  with more HP. The fights pass the rolled initiative order to `suggest(order=)`.
+- **Rating time** was measured for `D1x10x3` only (the cheapest strong candidate); every other candidate is slower
+  per pick, so it is further from the targets.
+
+### Strength and speed
+
+| Candidate | ms, arena 2 fighters (mean / p95) | ms, arena 4 fighters (mean / p95) | vs Q1 (choose) | won-lost both ways | vs D0x100x5 (today) | won-lost | mirror fights vs FIGHT |
+|---|---|---|---|---|---|---|---|
+| Q1 | 2 / 2 | 5 / 7 | (reference) | | | | |
+| D0x20x3 | 20 / 27 | 39 / 79 | 51.0% [46.1, 55.9] | 29-24 | | | |
+| D0x100x5 (today) | 48 / 67 | 78 / 165 | 52.8% [47.9, 57.6] | 38-27 | (reference) | | |
+| **D1x10x3** | 64 / 96 | 203 / 270 | **57.5% [52.7, 62.3]** | 50-20 | **55.5% [50.6, 60.4]** | 44-21 | 53.5% [43.7, 63.3] |
+| D1x10x5 | 109 / 156 | 345 / 447 | 56.8% [51.9, 61.6] | 49-21 | | | |
+| D1x20x3 | 173 / 300 | 480 / 626 | 56.6% [51.8, 61.5] | 44-17 | 57.0% [52.1, 61.9] | 41-15 | |
+| D1x20x5 | 210 / 298 | 622 / 922 | 56.4% [51.5, 61.2] | 42-16 | | | |
+| D1x50x3 | 239 / 459 | 718 / 1016 | 56.5% [51.6, 61.4] | 49-23 | | | |
+| D2x10x3 | 109 / 144 | 372 / 572 | 55.4% [50.5, 60.2] | 37-15 | 54.4% [49.5, 59.3] | 44-27 | 56.0% [46.3, 65.7] |
+| D2x10x5 | 174 / 223 | 608 / 934 | 55.2% [50.4, 60.1] | 42-21 | | | |
+| D2x20x3 | 205 / 284 | 734 / 1193 | 57.6% [52.8, 62.5] | 52-21 | 56.6% [51.8, 61.5] | 50-23 | |
+| D4x10x3 | 183 / 247 | 664 / 1170 | 55.2% [50.4, 60.1] | 33-12 | | | |
+| D4x20x3 | 377 / 545 | 1315 / 2334 | 58.2% [53.4, 63.1] | 48-15 | 54.1% [49.2, 59.0] | 34-19 | |
+| D8x20x3 | 654 / 912 | 2330 / 3825 | 54.6% [49.7, 59.5] | 35-16 | | | |
+
+### Evaluation variants (against Q1, 400 mirror duels each)
+
+| Variant | depth 1 (`D1x10x3`) | depth 2 (`D2x10x3`) | ms, 4 fighters (mean / p95), depth 1 / depth 2 |
+|---|---|---|---|
+| as today (trouble, LATER kept, weight 1) | 57.5% [52.7, 62.3] | 55.4% [50.5, 60.2] | 203 / 270, 372 / 572 |
+| `-L` LATER dropped (depth ≥ 2 only) | (no-op) | 55.4% [50.5, 60.2] | -, 375 / 591 |
+| `-W0.5` position weight 0.5 | 56.8% [51.9, 61.6] | 56.8% [51.9, 61.6] | 206 / 277, 376 / 580 |
+| `-W0` no position term | 52.5% [47.6, 57.4] | 58.0% [53.2, 62.8] | 158 / 250, 317 / 555 |
+| `-H` HP shares only (control) | 57.8% [52.9, 62.6] | 57.8% [52.9, 62.6] | 158 / 250, 311 / 514 |
+
+### Crowds (`bench_grid.py --check` timings with `FIGHT` set to the candidate; 50×50, deep picks)
+
+| FIGHT = | camps10 12 / 24 / 48 | melee 12 / 24 / 48 | targets |
+|---|---|---|---|
+| today (D0x100x5) | 110 / 220 / 438 ms | 400 / 437 / 326 ms | misses camps10 48 (250 ms) |
+| D1x10x3 | 449 / 791 / 1241 ms | 733 / 1086 / 1253 ms | misses camps10 48 |
+| D1x10x3-H | 394 / 676 / 1080 ms | 569 / 829 / 1077 ms | misses camps10 48 |
+| D2x10x3 | 1203 / 1407 / 2207 ms | 1217 / 1732 / 2126 ms | misses camps10 48 and melee 12 (1 s) |
+
+`camps10` 48 already misses its 250 ms target on main today (391-438 ms measured, `bench_grid.py --check` on the main
+checkout too): not caused by this change, but no rollout candidate brings it back. The melee targets (1 / 2 / 2.5 s)
+hold for depth 1.
+
+### Ratings
+
+| AI in the duels | roster rating, `-j 8` | slowest sheet | targets (≤ 180 s, ≤ 30 s a sheet) |
+|---|---|---|---|
+| Q1 (today) | 18 s | 2.3 s | met |
+| D1x10x3 | 508 s (load 3-22 during the run) | 64.6 s (zoie_ross) | both missed, about 28x Q1 |
+
+Levels with D1x10x3 against Q1 (information; ratings don't switch): within ±0.7 for every sheet; the biggest movers
+are the cyclops 11.6 → 10.9, britney_rogers 4.8 → 5.4, lola_corredor 4.8 → 5.2 and wolf 6.2 → 5.8. The frail sheets
+stay lowest (3.8, 3.9).
+
+### What it says
+
+- **Seeing the reply is what pays.** Depth 1 (one more turn: the opponent's reply) is measurably stronger than
+  `choose()` in every runs × top tried (56.4-57.5%), and measurably stronger than today's lookahead (D1x10x3 55.5%
+  [50.6, 60.4], D1x20x3 57.0% [52.1, 61.9]). Depth 0 is level with `choose()`, as stronger-ai found.
+- **Depth plateaus at 1.** Depths 1, 2 and 4 are within noise of each other (55-58%); depth 8 trends lower (54.6%),
+  as the design's risk said (a greedy policy over many turns, noisier common dice). Deeper rollouts are not the next
+  step: if more strength is wanted, it is a search over the reply (a tree, e.g. expectimax over the opponent's best
+  few replies), or a better rollout policy, not longer rollouts.
+- **More runs or moves buy nothing at depth 1:** `x10x3` is as strong as `x20x3`, `x20x5` and `x50x3`, at a third
+  to a quarter of the cost.
+- **The evaluation hardly matters once the reply is seen.** The HP-share control is as strong as `trouble()` at both
+  depths, the position weight at 0.5 changes nothing, and dropping LATER at depth 2 changes nothing. The one outlier
+  is depth 1 without the position term (52.5%), which suggests that at depth 1 the position term stands in for the
+  actor's own next turn; at depth 2 (where that turn is played) it can go (58.0%). All intervals overlap.
+- **Crowds:** mirror fights 3 a side lean the same way but 100 fights can't tell (53.5% and 56.0%, intervals
+  ±10%).
+
+### The proposal
+
+- **Fight screen (`DUEL` and `FIGHT`): `D1x10x3-H`**, i.e. `depth=1, runs=10, top=3, score="hp"`: 57.8%
+  [52.9, 62.6] against `choose()`, the cheapest strong candidate, and the only one within the arena target (p95
+  250 ms with 4 fighters, at the limit). Crowds stay within the melee targets; camps10 48 stays missed as today.
+  - Alternative, if the author prefers to keep `trouble()` (it values pins and submission progress, which the HP
+    control can't see outside the rollout): **`D1x10x3`**, as strong (57.5%; 55.5% against today), 270 ms p95 with 4
+    fighters, 8% over the arena target.
+  - Both are slower than today everywhere: depth 1 costs about 2.5x today's lookahead with 4 fighters on the arena
+    (203 vs 78 ms mean) and 2.5-3x in crowds.
+- **Ratings stay on `choose()`.** The cheapest candidate that beats `choose()` measurably (D1x10x3) rates the roster
+  in 508 s at `-j 8` and the slowest sheet in 65 s, against targets of 180 s and 30 s. No candidate meets the rating
+  targets.
+- **Next step for strength:** a tree over the reply, not deeper rollouts (the plateau above).
