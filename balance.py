@@ -125,14 +125,26 @@ def map_regions(grid: dict) -> list[list]:
     return out
 
 
+def map_name_errors(data) -> list[str]:
+    """A legend name with a digit in it, one message per entry: feature names reach the narrator's summary, which
+    carries no numbers. The map's own `name` never does, so it isn't checked."""
+    legend = data.get("legend") if isinstance(data, dict) else None
+    if not isinstance(legend, dict):
+        return []
+    return [f"legend {g!r}: name {e['name']!r} has a digit (the narrator gets no numbers)"
+            for g, e in legend.items()
+            if isinstance(e, dict) and isinstance(e.get("name"), str) and re.search(r"\d", e["name"])]
+
+
 def lint_map(data, others=(), asked=None) -> tuple[list[str], list[str]]:
-    """(errors, warnings) for a map record. Errors are what schema.Map rejects (R.load_map() refuses the file);
+    """(errors, warnings) for a map record. Errors are what schema.Map rejects (R.load_map() refuses the file)
+    and feature names with a digit (map_name_errors());
     warnings: no exit, standable cells that can't be reached from the largest region, a legend glyph no row uses
     (`.` aside), a `.` entry that blocks, a feature or scene tag no action in `asked` (a list of actions) asks for,
     and a `name` one of `others` (other maps' names, or map records) also has."""
     if not isinstance(data, dict):
         return ["a map must be a JSON object"], []
-    errors = S.errors(S.Map, data)
+    errors = S.errors(S.Map, data) + map_name_errors(data)
     warnings = []
     names = {o.get("name") if isinstance(o, dict) else o for o in others}
     if isinstance(data.get("name"), str) and data["name"] in names:
