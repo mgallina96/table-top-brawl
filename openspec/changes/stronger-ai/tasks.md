@@ -1,21 +1,21 @@
 ## 1. Measure (ends at the checkpoint)
 
-- [ ] 1.1 `ai.Budget` gains `top`, `runs`, `race` (`DUEL`/`FIGHT` unchanged by default); `rating.duel()` takes a
+- [x] 1.1 `ai.Budget` gains `top`, `runs`, `race` (`DUEL`/`FIGHT` unchanged by default); `rating.duel()` takes a
   `picker` so a candidate can play a duel (default today's `choose()`, nothing else changes yet)
-- [ ] 1.2 `ai.Repeats` (moved from `fight.py`: history, `fingerprint()`, re-ranking, `REPEAT_STEP`); `FightApp` uses
+- [x] 1.2 `ai.Repeats` (moved from `fight.py`: history, `fingerprint()`, re-ranking, `REPEAT_STEP`); `FightApp` uses
   it with no behaviour change (the existing repeat tests pass unchanged)
-- [ ] 1.3 `rung(..., jobs=)` / `rate(..., jobs=)` with a process pool, results by duel index, `stop` cancelling;
+- [x] 1.3 `rung(..., jobs=)` / `rate(..., jobs=)` with a process pool, results by duel index, `stop` cancelling;
   identity test `jobs=1` vs `jobs=2`
-- [ ] 1.4 `tests/bench_rating.py` (offline): candidates `Q0`, `Q1`, `L10x3r`, `L20x3r`, `L20x5r`, `L50x5r`,
+- [x] 1.4 `tests/bench_rating.py` (offline): candidates `Q0`, `Q1`, `L10x3r`, `L20x3r`, `L20x5r`, `L50x5r`,
   `L100x5r`, `L100x5` (ceiling); per candidate ms per AI turn (mean, p95), s per 30-duel rung, the house-rule roster
   rating's wall time at `-j 1` and `-j 8`, every roster sheet's and creature's level with low/high and its shift from
   `Q0`, mean duel turns and draw share
-- [ ] 1.5 Strength in the bench: head-to-head duels (roster sheets against each other and against baselines 4, 5 and
+- [x] 1.5 Strength in the bench: head-to-head duels (roster sheets against each other and against baselines 4, 5 and
   6, both colours, swapped, same seeds, draws half) of each candidate against `Q0` and against the ceiling, at least
   400 duels each, win share with the 95% interval; `L100x5r` against `L100x5` for racing
-- [ ] 1.6 The selection rule printed as a proposal (cheapest candidate not measurably weaker than the ceiling that
+- [x] 1.6 The selection rule printed as a proposal (cheapest candidate not measurably weaker than the ceiling that
   meets ≤ 180 s roster at `-j 8` and ≤ 30 s per sheet; else the trade-off), and the racing verdict
-- [ ] 1.7 Write the results into `design.md` ("Results": the tables, old and new roster levels, the proposal), keep
+- [x] 1.7 Write the results into `design.md` ("Results": the tables, old and new roster levels, the proposal), keep
   `uv run pytest -n auto` green, push, open the PR as a **draft** and **stop**: report the results to the author;
   the author picks the candidate and confirms the targets
 

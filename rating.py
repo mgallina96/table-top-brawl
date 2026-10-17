@@ -86,15 +86,17 @@ class PickBest:
 
 
 class PickSuggest:
-    """A duel picker that plays suggest()'s first move with `budget`, after the duel's repeat penalty (`memory`).
+    """A duel picker that plays suggest()'s first move with `budget`, after the duel's repeat penalty (`memory`;
+    `repeats` False: without it).
     A plain object, so it pickles into the rating's worker processes."""
 
-    def __init__(self, budget: AI.Budget):
-        self.budget = budget
+    def __init__(self, budget: AI.Budget, repeats: bool = True):
+        self.budget, self.repeats = budget, repeats
 
     def __call__(self, actor, foe, acts, scene, grid, rng, memory) -> AI.Move:
         ranked = AI.suggest(actor, scene, set(), DUEL_SIDES, acts=acts, grid=grid, budget=self.budget)
-        ranked = memory.rank(ranked, actor["name"], memory.fingerprint(actor, scene, DUEL_SIDES, grid))
+        if self.repeats:
+            ranked = memory.rank(ranked, actor["name"], memory.fingerprint(actor, scene, DUEL_SIDES, grid))
         r = ranked[0]
         return AI.Move(r["action"], r["target"], r["object"], r["compel_target"], r.get("to"), r.get("away"),
                        r.get("land"))

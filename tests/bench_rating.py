@@ -4,6 +4,7 @@
     uv run python tests/bench_rating.py --what speed        # ms per AI turn, s per 30-duel rung (serial and -j 8)
     uv run python tests/bench_rating.py --what levels       # the house-rule roster rating per candidate, -j 8 (wall time, levels)
     uv run python tests/bench_rating.py --what strength     # head-to-head duels against Q0 and the ceiling
+    uv run python tests/bench_rating.py --what mirror       # extra: mirror duels (the same sheet on both sides)
     uv run python tests/bench_rating.py --what serial       # the roster rating at -j 1 (the cheap candidates only)
     uv run python tests/bench_rating.py --what report       # the tables and the proposal, from what was measured
     uv run python tests/bench_rating.py --what all
@@ -11,7 +12,7 @@
 Candidates (`CANDIDATES`): Q0 is today's duel AI (choose(), the best 85% of the time), Q1 choose() always taking the
 best, L{runs}x{top}[r] the best of suggest() after the duel's repeat penalty (rating.PickSuggest), playing the `top`
 best moves `runs` times each, `r` = racing on (RACE_RUNS runs first, then the moves clearly behind stop; with
-runs <= RACE_RUNS it changes nothing). L100x5 is the ceiling: the fight screen's full lookahead, no racing.
+runs <= RACE_RUNS it changes nothing), a final `n` without the repeat penalty (a diagnostic). L100x5 is the ceiling: the fight screen's full lookahead, no racing.
 
 The roster is the shipped sheets (fighters/*.json, read only) and the wolf and the cyclops; the house-rule rating is
 `rating.py fighters/*.json --creature wolf --creature cyclops -n 30`. Duels never save anything. Results are kept as
@@ -58,8 +59,11 @@ def picker(cid: str):
         return RT.pick_choose
     if cid == "Q1":
         return RT.PickBest()
-    runs, top = cid[1:].rstrip("r").split("x")
-    return RT.PickSuggest(ai.DUEL._replace(name=cid, top=int(top), runs=int(runs), race_small=cid.endswith("r")))
+    plain = cid.endswith("n")  # a diagnostic: the lookahead without the repeat penalty
+    body = cid[1:].rstrip("n")
+    runs, top = body.rstrip("r").split("x")
+    return RT.PickSuggest(ai.DUEL._replace(name=cid, top=int(top), runs=int(runs), race_small=body.endswith("r")),
+                          repeats=not plain)
 
 
 def roster() -> list[tuple[str, dict]]:
@@ -152,6 +156,7 @@ def serial(cands) -> None:
         save(f"serial_{cid}", res)
         j = load(f"levels_{cid}")
         if j is not None:  # the same levels at -j 1 as at -j 8
+            res = json.loads(json.dumps(res))  # the same keys as the file's (rung levels as strings)
             same = all(j["sheets"][k]["rungs"] == v["rungs"] for k, v in res["sheets"].items())
             print(f"{cid:8} roster at -j 1: {res['wall']:.0f} s; levels identical to -j {j['jobs']}: {same}", flush=True)
 
@@ -230,6 +235,34 @@ def summarize(rows: list[dict]) -> dict:
             "ref_ms": 1000 * sum(r["ref_s"] for r in rows) / max(1, sum(r["ref_picks"] for r in rows))}
 
 
+def mirror_pairs(seeds: int) -> list[tuple]:
+    """(S, S, seed): every roster entry and baselines 3-7 against themselves, where only the AI can make a difference."""
+    ents = roster() + [(f"baseline {lv}", B.baseline(lv)) for lv in (3, 4, 5, 6, 7)]
+    return [(n, c, n, c, 40000 + 100 * i + j) for i, (n, c) in enumerate(ents) for j in range(seeds)]
+
+
+MIRRORS = (("Q1", "Q0"), ("L20x3r", "Q0"), ("L100x5r", "Q0"), ("L100x5", "Q0"), ("L100x5r", "L100x5"),
+           ("L20x3r", "L100x5"), ("L100x5n", "Q0"), ("L100x5n", "L100x5"))
+
+
+def mirror(workers: int, seeds: int) -> None:
+    """Extra to the design's head-to-head: mirror duels (the same sheet on both sides), the most sensitive test of
+    the AI alone."""
+    pool = R.common_actions()
+    ps = mirror_pairs(seeds)
+    for cand, ref in MIRRORS:
+        if load(f"mirror_{cand}_vs_{ref}"):
+            continue  # measured already (delete the file in OUT to measure again)
+        t = time.perf_counter()
+        with ProcessPoolExecutor(workers) as ex:
+            rows = list(ex.map(h2h_task, [(*p, cand, ref, pool) for p in ps], chunksize=2))
+        res = summarize(rows)
+        res["seconds"] = time.perf_counter() - t
+        save(f"mirror_{cand}_vs_{ref}", {"summary": res, "rows": rows})
+        print(f"mirror {cand:8} vs {ref:8}: {res['share']:.1%} [{res['lo']:.1%}, {res['hi']:.1%}] of {res['n']} duels, "
+              f"draws {res['draws']:.1%}, turns {res['turns']:.1f} ({res['seconds']:.0f} s)", flush=True)
+
+
 # --------------------------------------------------------------------------- the report
 
 
@@ -297,6 +330,15 @@ def report(cands) -> int:
         tu = "-" if not c or c.get("turns") is None else f"{c['turns']:.1f}"
         print(f"| {cid} | {pct(q)} | {pct(c)} | {dr} | {tu} |")
     rac = strength_of("L100x5r", CEILING)
+    print("\n### Mirror duels (extra: the same sheet on both sides; 95% interval)\n")
+    print("| Candidate | Reference | share | AI-decided pairs (won-lost) |")
+    print("|---|---|---|---|")
+    for cand, ref in MIRRORS:
+        d = load(f"mirror_{cand}_vs_{ref}")
+        if d:
+            won = sum(r["scores"] == [1.0, 1.0] for r in d["rows"])
+            lost = sum(r["scores"] == [0.0, 0.0] for r in d["rows"])
+            print(f"| {cand} | {ref} | {pct(d['summary'])} | {won}-{lost} |")
     print("\n### Levels (house-rule roster rating, -n 30; level [low-high], shift from Q0)\n")
     base = load("levels_Q0")
     have = [c for c in cands if load(f"levels_{c}")]
@@ -352,11 +394,12 @@ def report(cands) -> int:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--what", default="all", choices=["speed", "levels", "strength", "serial", "report", "all"])
+    p.add_argument("--what", default="all", choices=["speed", "levels", "strength", "mirror", "serial", "report", "all"])
     p.add_argument("--candidates", default=",".join(CANDIDATES))
     p.add_argument("--serial", default=",".join(SERIAL), help="candidates rated at -j 1 too")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 8)
     p.add_argument("--seeds", type=int, default=2, help="seeds per pair in the head-to-head (2: 600 duels)")
+    p.add_argument("--mirror-seeds", type=int, default=12, help="seeds per sheet in the mirror duels (12: 480 duels)")
     args = p.parse_args(argv)
     cands = [c for c in args.candidates.split(",") if c]
     if args.what in ("speed", "all"):
@@ -365,6 +408,8 @@ def main(argv=None) -> int:
         levels(cands, args.workers)
     if args.what in ("strength", "all"):
         strength(cands, args.workers, args.seeds)
+    if args.what in ("mirror", "all"):
+        mirror(args.workers, args.mirror_seeds)
     if args.what in ("serial", "all"):
         serial([c for c in args.serial.split(",") if c])
     if args.what in ("report", "all"):
