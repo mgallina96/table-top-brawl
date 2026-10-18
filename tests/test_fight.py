@@ -1120,7 +1120,7 @@ class TestSubmissionsInTheApp:
             app.action_act()
             await settled(pilot)
             s = on_disk(b)
-            assert s["pinned_by"] is None and s["range"]["A"] == "clinch"
+            assert s["pinned_by"] is None and s["range"]["A"] == "striking"  # the clinch ends with them
             assert "A can't hold B any more" in app.logged
 
         drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(5, 5, 6))

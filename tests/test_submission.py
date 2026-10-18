@@ -626,15 +626,35 @@ class TestInterrupt:
 
 
 class TestCleanup:
-    def test_down_holder_lets_go_but_keeps_the_clinch(self, trio):
+    def test_down_holder_lets_go_and_the_clinch_ends(self, trio):
         a, b, c = trio
         put(a, hp=0)
         conds(a)["down"] = None
         notes = R.cleanup([a, b, c])
-        assert notes == [("B", "A can't hold B any more")]
+        assert notes == [("B", "A can't hold B any more"), ("B", "A can't keep hold: B is out of the clinch")]
         assert R.st(b)["pinned_by"] is None and "pinned" not in conds(b)
         assert R.st(b)["submission_progress"] == 0
+        assert R.get_range(a, b) == "striking"  # still next to each other, free to move away
+        assert R.cleanup([a, b, c]) == []  # idempotent
+
+    def test_a_clinch_with_a_downed_partner_ends(self, trio):
+        """No pin at all: a plain clinch ends when one of the pair goes down or out cold, so the other can move."""
+        a, b, c = trio
+        R.release_pin(b)
+        conds(b).pop("prone", None)
         assert R.get_range(a, b) == "clinch"
+        assert R.move_block(b)
+        conds(a)["unconscious"] = 2
+        R.cleanup([a, b, c])
+        assert R.get_range(a, b) == "striking" and not R.move_block(b)
+
+    def test_a_downed_victim_is_let_go_too(self, trio):
+        """The holder standing, the one pinned going down: the clinch ends and so does the pin."""
+        a, b, c = trio
+        put(b, hp=0)
+        conds(b)["down"] = None
+        R.cleanup([a, b, c])
+        assert R.get_range(a, b) == "striking" and R.st(b)["pinned_by"] is None
 
     def test_unconscious_holder_lets_go(self, trio):
         a, b, c = trio

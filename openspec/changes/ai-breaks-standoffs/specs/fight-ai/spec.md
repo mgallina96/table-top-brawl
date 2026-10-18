@@ -40,9 +40,9 @@ idle.
 
 ### Requirement: Stall pressure
 
-The fight screen SHALL keep a stall clock: a turn is active when a living fighter lost HP, gained a harmful condition,
-or became pinned, held or compelled, or when the smallest path distance between two live enemies reached a new low for
-the fight; `quiet` SHALL count the full rounds of quiet turns in a row. From two quiet rounds on, every idle move's
+The fight screen SHALL keep a stall clock. Only harm makes a turn active: a living fighter lost HP, went down or out
+cold, or became pinned or held, or the smallest path distance between two live enemies reached a new low for the
+fight. Words SHALL NOT (a taunt's `rattled`, a compulsion); `quiet` SHALL count the full rounds of quiet turns in a row. From two quiet rounds on, every idle move's
 score SHALL lose one point per quiet round beyond the first (`STALL_STEP × (quiet − QUIET_ROUNDS + 1)`), shown as a
 "stalling" part, until an active turn resets the clock; duels and ratings SHALL NOT use it.
 
@@ -54,6 +54,11 @@ score SHALL lose one point per quiet round beyond the first (`STALL_STEP × (qui
 #### Scenario: Back and forth is still quiet
 
 - **WHEN** a fighter steps toward an enemy and back again each turn and nothing else happens
+- **THEN** the clock keeps counting quiet rounds
+
+#### Scenario: Taunts are no progress
+
+- **WHEN** two fighters trade taunts that land and nobody is hurt
 - **THEN** the clock keeps counting quiet rounds
 
 #### Scenario: A fight in progress

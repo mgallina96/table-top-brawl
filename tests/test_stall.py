@@ -133,20 +133,39 @@ class TestClock:
         assert self.turn(clock, trio, lambda: R.st(trio[1]).update(hp=R.st(trio[1])["hp"] - 3))
         assert clock.quiet == 0 and clock.run == 0
 
-    def test_a_harmful_condition_resets_it_a_stance_doesnt(self, trio):
+    def test_conditions_and_words_dont_reset_it(self, trio):
+        a, b, c = trio
         clock = AI.Stall()
         for _ in range(3):
             self.turn(clock, trio)
-        assert not self.turn(clock, trio, lambda: R.st(trio[0])["conditions"].update(guarding=None))
-        assert clock.quiet == 1
-        assert self.turn(clock, trio, lambda: R.st(trio[0])["conditions"].update(dazed=1))
-        assert clock.quiet == 0
+        assert not self.turn(clock, trio, lambda: R.st(a)["conditions"].update(guarding=None))
+        assert not self.turn(clock, trio, lambda: R.st(a)["conditions"].update(rattled=1))  # a taunt that lands
+        assert not self.turn(clock, trio, lambda: R.compel(a, b, common("compel_duel"), None, [], {}))  # call out
+        assert R.compulsion(b)
+        assert clock.quiet == 2
 
-    def test_pinned_and_compelled_reset_it(self, trio):
+    def test_a_taunt_turn_doesnt_reset_it(self, trio, monkeypatch):
+        """A real taunt that works: rattled, no harm done; the clock goes on counting."""
+        a, b, c = trio
+        from conftest import ScriptedRNG
+        clock = AI.Stall()
+        for _ in range(3):
+            self.turn(clock, trio)
+        R.place(a, (6, 2), trio)  # next to B
+        clock.best_gap = 1
+        taunt = next(x for x in R.all_actions(a) if x["id"] == "taunt")
+        before = AI.Stall.view(trio)
+        ev = R.resolve(a, taunt, b, None, ScriptedRNG(10, 1), trio)
+        R.cleanup(trio)
+        assert ev["result"] in ("hit", "crit") and "rattled" in R.st(b)["conditions"]
+        assert not clock.note(before, AI.Stall.view(trio), 3)
+        assert clock.quiet == 1 and clock.run == 4
+
+    def test_harm_resets_it(self, trio):
         a, b, _ = trio
         for change in (lambda: R.st(a).update(pinned_by="B"),
                        lambda: R.st(a).update(submission_hold={"by": "B"}),
-                       lambda: R.want_to_yield(b, [])):
+                       lambda: R.st(b)["conditions"].update(unconscious=2)):  # out cold, no HP lost
             clock = AI.Stall()
             for _ in range(3):
                 self.turn(clock, trio)

@@ -1867,9 +1867,9 @@ def gap(chars, grid: dict | None = None, sides=None, lethal=None, nearest: int =
 class Stall:
     """The stall clock of one fight (the fight screen, the quality benches; duels and ratings use none): how many
     full rounds in a row nothing happened. note() is called after every turn (played or skipped) with a view() of
-    the scene before and after it. A turn is active when a living fighter lost HP, gained a harmful condition, or
-    became pinned, held or compelled, or when gap() reached a new low for the fight (a ratchet: walking back and
-    forth is no progress). An active turn resets `quiet`; every `order_len` quiet turns in a row add one to it.
+    the scene before and after it. Only harm counts: a turn is active when a living fighter lost HP, went down or
+    out cold, or became pinned or held, or when gap() reached a new low for the fight (a ratchet: walking back and
+    forth is no progress). Words don't: a taunt's `rattled` or a "call them out" compulsion leave the clock running. An active turn resets `quiet`; every `order_len` quiet turns in a row add one to it.
     suggest(..., stall=quiet) turns it into pressure on idle moves (stall_pressure())."""
 
     def __init__(self):
@@ -1880,27 +1880,25 @@ class Stall:
 
     @staticmethod
     def view(chars, grid: dict | None = None, sides=None, lethal=None) -> dict:
-        """What note() compares: each living fighter's HP, harmful conditions, pinned / held / compelled, and the
-        scene's gap()."""
+        """What note() compares: each living fighter's HP, whether they can act, pinned / held, and the scene's
+        gap()."""
         fighters = {}
         for c in chars:
             if R.dead(c):
                 continue
             s = R.st(c)
-            fighters[c["name"]] = (s["hp"], frozenset(k for k in s["conditions"] if harm_of(k) > 0),
-                                   bool(s.get("pinned_by") or "pinned" in s["conditions"]),
-                                   bool(s.get("submission_hold")), R.compulsion(c) is not None)
+            fighters[c["name"]] = (s["hp"], R.can_act(c), bool(s.get("pinned_by") or "pinned" in s["conditions"]),
+                                   bool(s.get("submission_hold")))
         return {"fighters": fighters, "gap": gap(chars, grid, sides, lethal)}
 
     def note(self, before: dict, after: dict, order_len: int) -> bool:
         """Count one turn; True when it was active (the clock is back at zero)."""
         active = False
-        for name, (hp, harm, pinned, held_, compelled) in after["fighters"].items():
+        for name, (hp, able, pinned, held_) in after["fighters"].items():
             was = before["fighters"].get(name)
             if was is None:
                 continue  # a joiner: nothing to compare
-            if hp < was[0] or harm - was[1] or (pinned and not was[2]) or (held_ and not was[3]) or (
-                    compelled and not was[4]):
+            if hp < was[0] or (was[1] and not able) or (pinned and not was[2]) or (held_ and not was[3]):
                 active = True
         if self.best_gap is None:
             self.best_gap = before["gap"]

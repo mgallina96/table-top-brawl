@@ -59,10 +59,9 @@ Opponent actions are never idle.
 `ai.Stall` keeps `quiet` (quiet rounds in a row), the `best_gap` ratchet, and a turn counter. `Stall.note(before,
 after, order_len)` is called after every turn, the user's and skipped ones included:
 
-- `before` / `after` are light snapshots: each fighter's HP, harmful condition names, pinned or held or compelled, and
-  cell.
-- **The turn is active** if any living fighter lost HP, gained a harmful condition, or became pinned, held or
-  compelled; or if `gap(after)` (the smallest path distance between two live enemies, over all such pairs) is below
+- `before` / `after` are light snapshots: each fighter's HP, whether they can act, pinned or held, and the gap.
+- **The turn is active** if any living fighter lost HP, went down or out cold, or became pinned or held; or if
+  `gap(after)` (the smallest path distance between two live enemies, over all such pairs) is below
   `best_gap`, in which case `best_gap` is lowered.
 - **The count:** an active turn resets `quiet` to 0. After `order_len` quiet turns in a row, `quiet` += 1, and so on
   per round.
@@ -178,3 +177,16 @@ The same bench, 20 seeds of up to 200 rounds each (`--stall 1.0/2,1.5/1`):
   - The roster rating (`rating.py fighters/*.json`) prints identically to main.
   - `bench_grid.py --check`: the same single miss as main (`camps10` 50x50 n=48, 1 401 ms against main's 1 259 ms
     on the same machine). The other deep timings are within a few percent of main.
+
+### Follow-up rules (approved after the measurements, not re-measured)
+
+From the traces above, the user approved two rule changes. They were added to this change without re-running the
+benches:
+
+1. **A clinch ends when one of the pair goes down or out cold.** In `R.cleanup()`, alongside a downed holder letting
+   go, every clinch of a fighter who can't act becomes striking (`relate()`, which also ends a pin or hold between
+   the two, whoever held whom). So the one left standing can move.
+2. **Only harm resets the stall clock:** HP loss, going down or out cold, becoming pinned or held, or the gap's new
+   low. Words no longer reset it: harmful conditions alone (a taunt's `rattled`) and compulsions ("call them out").
+
+`frozen_ai.json` didn't change.

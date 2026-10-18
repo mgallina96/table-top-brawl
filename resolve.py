@@ -2501,8 +2501,8 @@ def bury(c: dict, others) -> list:
 
 def cleanup(chars) -> list[tuple[str, str]]:
     """Fix up the scene after anything happened to anyone: the dead let go of everybody (bury) and nobody stays
-    compelled to go after them, and a holder who can no longer act (down, unconscious) loses the pin on whoever
-    they were holding (the clinch stays).
+    compelled to go after them, and a fighter who can no longer act (down, unconscious) loses the pin on whoever
+    they were holding, and every clinch they are in ends (striking: the one left standing can move away).
     Idempotent. Returns (name of the sheet changed, note) pairs so callers can save and log."""
     notes = []
     for c in chars:
@@ -2522,6 +2522,12 @@ def cleanup(chars) -> list[tuple[str, str]]:
                 notes.append(
                     (o["name"], f"{c['name']} can't hold {o['name']} any more")
                 )
+            for o in chars:
+                if o is not c and not dead(o) and get_range(c, o) == "clinch":
+                    relate(c, o, "striking")  # releases a pin or hold between the two either way
+                    notes.append(
+                        (o["name"], f"{c['name']} can't keep hold: {o['name']} is out of the clinch")
+                    )
     return notes
 
 
