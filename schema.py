@@ -865,13 +865,11 @@ Position = Annotated[list, PlainValidator(_position)]
 Zone = Annotated[list, PlainValidator(_zone)]
 
 
-class ScenarioFighter(Strict):
-    """A fighter already in the scene: a sheet (a path) or a common creature (an id), on its cell. `auto` (default
-    true): the AI plays them."""
+class _ScenarioEntry(Strict):
+    """A sheet (a path) or a common creature (an id), with its side, AI (default true) and lethality."""
 
     sheet: Text | None = None
     creature: Snake | None = None
-    at: Position
     side: Side = None
     auto: bool = True
     lethality: Lethality = None
@@ -883,6 +881,91 @@ class ScenarioFighter(Strict):
         if not self.sheet and not self.creature:
             fail("fighters: an entry needs a 'sheet' or a 'creature'", whole=True)
         return self
+
+
+class ScenarioFighter(_ScenarioEntry):
+    """A fighter already in the scene: a sheet (a path) or a common creature (an id), on its cell. `auto` (default
+    true): the AI plays them. `id` (snake_case, unique in the scenario): what objectives call them by."""
+
+    id: Snake | None = None
+    at: Position
+
+
+class WaveFighter(_ScenarioEntry):
+    """A reinforcement: like a preset, on its cell (`at`), in a zone (`zone`, its free cells nearest the centre
+    first) or, with neither, by an exit."""
+
+    at: Position = None
+    zone: Zone = None
+
+    @model_validator(mode="after")
+    def _one_place(self):
+        if self.at is not None and self.zone is not None:
+            fail("waves: a fighter has an 'at' and a 'zone': give one", whole=True)
+        return self
+
+
+OBJECTIVE_TYPES = ("last_side", "defeat", "survive", "escape", "reach", "take", "protect")
+OBJECTIVE_KEYS = ("who", "rounds", "count", "zone", "object")  # the fields some types take
+OBJECTIVE_TAKES = {"last_side": (), "defeat": ("who",), "survive": ("rounds",), "escape": ("count",),
+                   "reach": ("zone",), "take": ("object",), "protect": ("who",)}
+OBJECTIVE_NEEDS = {"survive": ("rounds",), "reach": ("zone",), "take": ("object",), "protect": ("who",)}
+
+
+class Objective(Strict):
+    """What a side must do to end a scenario (objectives.py): `type`, the `side`, optional `text` (how the outcome
+    is said) and the fields the type takes: `who` (preset ids; defeat, protect), `rounds` (survive), `count`
+    (escape), `zone` (reach), `object` (a common object's name; take)."""
+
+    type: Literal[OBJECTIVE_TYPES]
+    side: Side
+    text: Text | None = None
+    who: Annotated[list[Snake], AfterValidator(_not_empty)] | None = None
+    rounds: Annotated[int, _at_least(1)] | None = None
+    count: Annotated[int, _at_least(1)] | None = None
+    zone: Zone = None
+    object: Text | None = None
+
+    @model_validator(mode="after")
+    def _fields(self):
+        given = [k for k in OBJECTIVE_KEYS if getattr(self, k) is not None]
+        extra = [k for k in given if k not in OBJECTIVE_TAKES[self.type]]
+        if extra:
+            fail(f"objectives: {self.type} takes no {', '.join(repr(k) for k in extra)}", whole=True)
+        missing = [k for k in OBJECTIVE_NEEDS.get(self.type, ()) if k not in given]
+        if missing:
+            fail(f"objectives: {self.type} needs {', '.join(repr(k) for k in missing)}", whole=True)
+        return self
+
+
+class Trigger(Strict):
+    """When a wave arrives: exactly one of `round` (at the start of that round), `entered` + `side` (one of the side
+    ends a turn in that zone) or `down` + `count` (that many of the side `down` names can't act)."""
+
+    round: Annotated[int, _at_least(1)] | None = None
+    entered: Zone = None
+    side: Side = None
+    down: Side = None
+    count: Annotated[int, _at_least(1)] | None = None
+
+    @model_validator(mode="after")
+    def _one_kind(self):
+        kinds = [k for k in ("round", "entered", "down") if getattr(self, k) is not None]
+        if len(kinds) != 1:
+            fail("waves: 'when' needs exactly one of 'round', 'entered' or 'down'", whole=True)
+        if (self.entered is None) != (self.side is None):
+            fail("waves: 'entered' goes with a 'side' (and 'side' with 'entered')", whole=True)
+        if (self.down is None) != (self.count is None):
+            fail("waves: 'down' goes with a 'count' (and 'count' with 'down')", whole=True)
+        return self
+
+
+class Wave(Strict):
+    """Reinforcements: `fighters` arriving once when `when` holds, with a `message` for the narrator."""
+
+    when: Trigger
+    message: Text
+    fighters: Annotated[list[WaveFighter], AfterValidator(_not_empty)]
 
 
 class ScenarioObject(Strict):
@@ -921,6 +1004,8 @@ class Scenario(Strict):
     fighters: list[ScenarioFighter] = []
     objects: list[ScenarioObject] = []
     slots: list[Slot] = []
+    objectives: list[Objective] = []
+    waves: list[Wave] = []
 
 
 def scenario_errors(data) -> list[str]:
@@ -954,6 +1039,10 @@ TILE_FIELDS = frozenset(Tile.model_fields)
 SCENARIO_FIELDS = frozenset(Scenario.model_fields)
 SCENARIO_FIGHTER_FIELDS = frozenset(ScenarioFighter.model_fields)
 SLOT_FIELDS = frozenset(Slot.model_fields)
+OBJECTIVE_FIELDS = frozenset(Objective.model_fields)
+WAVE_FIELDS = frozenset(Wave.model_fields)
+TRIGGER_FIELDS = frozenset(Trigger.model_fields)
+WAVE_FIGHTER_FIELDS = frozenset(WaveFighter.model_fields)
 
 
 # --------------------------------------------------------------------------- messages

@@ -1,0 +1,219 @@
+"""A scenario's objectives and reinforcement waves: when a scenario fight ends, and who comes in when.
+
+Engine only (no Textual): the fight screen (fight.py) keeps a `ScenarioState`, calls `due_waves()` and
+`check_outcome()` after every played or skipped turn and at the start of every round, brings the waves in and
+stops the fight on an outcome. Records are a scenario's `objectives` and `waves` (schema.Objective / schema.Wave),
+as plain dicts.
+
+- `able(c)`: in the fight, not dead, able to act (R.can_act()) and not fixed: who counts for the objectives.
+- Objective types (the side's win unless said): `last_side` (everyone able is on the side, at least one),
+  `defeat` (every one of `who`, preset ids, else every enemy ever in the fight, is not able or has fled),
+  `survive` (round `rounds` + 1 has begun and one of the side is able), `escape` (`count`, default everyone of
+  the side at the start, of the side have fled), `reach` (the fighter whose turn just ended is of the side, able,
+  in `zone`), `take` (that fighter is of the side and holds an object named `object`), `protect` (the side
+  **loses** when one of `who` is not able).
+- Triggers: `round` (at the start of that round), `entered` + `side` (one of the side ends a turn in the zone),
+  `down` + `count` (that many of the side are not able).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import resolve as R
+
+# how an outcome is said when the objective has no `text`
+DEFAULT_TEXT = {
+    "last_side": "everyone left standing is with them",
+    "defeat": "every foe is out of the fight",
+    "survive": "they held out",
+    "escape": "they got away",
+    "reach": "the job is done",
+    "take": "the job is done",
+}
+
+
+@dataclass
+class ScenarioState:
+    """Where a scenario fight stands: the round (from 1), preset ids -> names (`refs`), who fled, who each side
+    had at the start (`started`), everyone who was ever in the fight (`seen`: name -> side, fixtures left out),
+    the waves already in (indexes), the outcome ({side, result: win|lose, text}) and whether play went on after
+    it (`done`: no objective is checked again)."""
+
+    round: int = 1
+    refs: dict = field(default_factory=dict)
+    fled: list = field(default_factory=list)
+    started: dict = field(default_factory=dict)
+    seen: dict = field(default_factory=dict)
+    waves_done: list = field(default_factory=list)
+    outcome: dict | None = None
+    done: bool = False
+
+    def to_json(self) -> dict:
+        return {"round": self.round, "refs": dict(self.refs), "fled": list(self.fled),
+                "started": {s: list(n) for s, n in self.started.items()}, "seen": dict(self.seen),
+                "waves_done": list(self.waves_done), "outcome": dict(self.outcome) if self.outcome else None,
+                "done": self.done}
+
+    @classmethod
+    def from_json(cls, data) -> ScenarioState:
+        """A saved state (to_json()); None or something else is a fresh one, missing keys their defaults."""
+        if not isinstance(data, dict):
+            return cls()
+        out = cls()
+        if isinstance(data.get("round"), int) and data["round"] >= 1:
+            out.round = data["round"]
+        out.refs = {str(k): str(v) for k, v in dict(data.get("refs") or {}).items()}
+        out.fled = [str(n) for n in data.get("fled") or []]
+        out.started = {str(s): [str(n) for n in names] for s, names in dict(data.get("started") or {}).items()}
+        out.seen = {str(k): v for k, v in dict(data.get("seen") or {}).items()}
+        out.waves_done = [i for i in data.get("waves_done") or [] if isinstance(i, int)]
+        out.outcome = dict(data["outcome"]) if isinstance(data.get("outcome"), dict) else None
+        out.done = bool(data.get("done"))
+        return out
+
+    def note(self, chars, sides=None) -> None:
+        """Remember everyone in the fight now (name -> side; fixtures aren't), for `defeat` and `escape`."""
+        for c in chars:
+            if not R.fixed(c):
+                self.seen[c["name"]] = R.side_of(c, sides)
+
+    def start(self, chars, sides=None) -> None:
+        """The sides as the fight starts (once: a resumed state keeps its own)."""
+        self.note(chars, sides)
+        if self.started:
+            return
+        for c in chars:
+            side = R.side_of(c, sides)
+            if side is not None and not R.fixed(c):
+                self.started.setdefault(side, []).append(c["name"])
+
+    def flee(self, c: dict, sides=None) -> None:
+        """`c` left the fight (fled, or left through the roster): counts for `escape` and `defeat`."""
+        self.note([c], sides)
+        if c["name"] not in self.fled:
+            self.fled.append(c["name"])
+
+
+def defaults(scenario: dict) -> list[dict]:
+    """A scenario's objectives: its own, else `last_side` for every side of its presets and slots (file order)."""
+    if scenario.get("objectives"):
+        return [dict(o) for o in scenario["objectives"]]
+    sides = [e["side"] for k in ("fighters", "slots") for e in scenario.get(k) or [] if e.get("side")]
+    return [{"type": "last_side", "side": s} for s in dict.fromkeys(sides)]
+
+
+def able(c: dict) -> bool:
+    """Counts for the objectives: not dead, able to act, not a fixture."""
+    return not R.dead(c) and R.can_act(c) and not R.fixed(c)
+
+
+def side_name(side: str) -> str:
+    return side[:1].upper() + side[1:]
+
+
+def in_rect(cell, zone) -> bool:
+    x1, y1, x2, y2 = min(zone[0], zone[2]), min(zone[1], zone[3]), max(zone[0], zone[2]), max(zone[1], zone[3])
+    return cell is not None and x1 <= cell[0] <= x2 and y1 <= cell[1] <= y2
+
+
+def outcome_of(o: dict, result: str = "win", name: str | None = None) -> dict:
+    side = o["side"]
+    if result == "lose":
+        text = o.get("text") or f"{name} is down"
+        return {"side": side, "result": "lose", "type": o["type"], "text": f"{side_name(side)} lose: {text}"}
+    text = o.get("text") or DEFAULT_TEXT[o["type"]]
+    return {"side": side, "result": "win", "type": o["type"], "text": f"{side_name(side)} win: {text}"}
+
+
+def fled_of(side: str, state: ScenarioState) -> list[str]:
+    return [n for n in state.fled if state.seen.get(n) == side]
+
+
+def met(o: dict, chars, grid, sides, state: ScenarioState, ended_turn=None) -> dict | None:
+    """Objective `o`'s outcome when it holds now, else None."""
+    side, kind = o["side"], o["type"]
+    by_name = {c["name"]: c for c in chars}
+    mine = lambda c: R.side_of(c, sides) == side  # noqa: E731
+    if kind == "last_side":
+        up = [c for c in chars if able(c)]
+        return outcome_of(o) if up and all(mine(c) for c in up) else None
+    if kind == "defeat":
+        if o.get("who"):
+            names = [state.refs.get(i) for i in o["who"]]
+            if None in names:
+                return None  # not in the fight (yet)
+        else:
+            names = [n for n, s in state.seen.items() if s != side]
+        if not names:
+            return None
+        beaten = all(n in state.fled or n not in by_name or not able(by_name[n]) for n in names)
+        return outcome_of(o) if beaten else None
+    if kind == "survive":
+        return outcome_of(o) if state.round > o["rounds"] and any(able(c) and mine(c) for c in chars) else None
+    if kind == "escape":
+        need = o.get("count") or len(state.started.get(side, ()))
+        return outcome_of(o) if need and len(fled_of(side, state)) >= need else None
+    if kind in ("reach", "take"):
+        c = ended_turn
+        if c is None or c["name"] not in by_name or not mine(c):
+            return None
+        if kind == "reach":
+            return outcome_of(o) if able(c) and in_rect(R.position(c), o["zone"]) else None
+        held = R.st(c).get("holding")
+        ok = isinstance(held, dict) and str(held.get("name", "")).lower() == o["object"].lower()
+        return outcome_of(o) if ok else None
+    if kind == "protect":
+        for i in o["who"]:
+            name = state.refs.get(i)
+            c = by_name.get(name) if name else None
+            if c is not None and not able(c):
+                return outcome_of(o, "lose", name)
+        return None
+    return None
+
+
+def check_outcome(objectives, chars, grid, sides, state: ScenarioState, *, ended_turn=None) -> dict | None:
+    """The first objective met, in list order, as an outcome ({side, result, type, text}), or None. `ended_turn`:
+    the fighter whose turn just ended (reach, take)."""
+    state.note(chars, sides)
+    for o in objectives:
+        if out := met(o, chars, grid, sides, state, ended_turn):
+            return out
+    return None
+
+
+def due_waves(waves, chars, sides, state: ScenarioState, *, ended_turn=None, round_started=False) -> list[int]:
+    """The indexes of the waves to bring in now (none already in): `round` when that round has just started (or a
+    later one: a resumed fight), `entered` when `ended_turn` is of the side and ends in the zone, `down` when at
+    least `count` of the side are not able."""
+    out = []
+    for i, w in enumerate(waves):
+        if i in state.waves_done:
+            continue
+        when = w["when"]
+        if when.get("round") is not None:
+            if round_started and state.round >= when["round"]:
+                out.append(i)
+        elif when.get("entered") is not None:
+            c = ended_turn
+            if (c is not None and any(o is c for o in chars) and R.side_of(c, sides) == when["side"]
+                    and not R.dead(c) and in_rect(R.position(c), when["entered"])):
+                out.append(i)
+        elif when.get("down") is not None:
+            side = [c for c in chars if R.side_of(c, sides) == when["down"] and not R.fixed(c)]
+            if sum(not able(c) for c in side) >= when["count"]:
+                out.append(i)
+    return out
+
+
+def hint(objectives, chars, sides, state: ScenarioState) -> str:
+    """The sub-title's word on the first objective with a count or a round ("survive to round 8", "1 of 2 out"),
+    or ""."""
+    for o in objectives:
+        if o["type"] == "survive":
+            return f"survive to round {o['rounds']}"
+        if o["type"] == "escape":
+            need = o.get("count") or len(state.started.get(o["side"], ()))
+            return f"{len(fled_of(o['side'], state))} of {need} out"
+    return ""
