@@ -47,6 +47,7 @@ lookahead bought no strength in duels at 8x the cost).
 
 from __future__ import annotations
 
+import math
 import random
 from collections import namedtuple
 from contextlib import contextmanager
@@ -1649,6 +1650,9 @@ def play_out(ranked: list, actor: dict, view: list, env, sides, lethal, grid, to
     tied.sort(key=lambda r: (-r["heuristic"], r["_i"]))
     for r in tied[1:]:
         r["tied"] = True
+    if len(tied) > 1:  # the whole group, its head too (pick_varied() treats them alike; nothing here reads it)
+        for r in tied:
+            r["tie_group"] = True
     ranked[:top_n] = tied + [r for r in top if r not in tied]
 
 
@@ -1769,8 +1773,11 @@ def explain(r: dict, top: int = 4) -> str:
         who += f" (after {r['compel_target']['name']})"
     if r.get("note"):
         who += f" [{r['note']}]"
-    shown = [p for p in r["parts"] if p[0] != STALLING]
+    shown = [p for p in r["parts"] if p[0] != STALLING and p[0] not in RECENT_LABELS]
     bits = ", ".join(f"{lab} {x:+.1f}" for lab, x in sorted(shown, key=lambda p: -abs(p[1]))[:top])
+    for lab, x in r["parts"]:  # recency (the fight screen's): always said
+        if lab in RECENT_LABELS:
+            bits += f"{', ' if bits else ''}{lab} {x:+.2f}"
     if r.get("stalling"):  # always said, whatever the other parts
         bits += f"{', ' if bits else ''}{STALLING} {-r['stalling']:+.1f}"
     cut = ", budget cut" if r.get("cut") else ""
@@ -1835,6 +1842,73 @@ class Repeats:
             eff[id(r)] = (top if r.get("tied") else r["score"]) - pen
         sims.sort(key=lambda r: -eff[id(r)])  # stable
         return sims + [r for r in ranked if not r.get("simulated")]
+
+
+# --------------------------------------------------------------------------- variety (the fight screen only)
+
+CLOSE_MARGIN = 0.5  # played-out moves within this of the best's score are close calls, drawn among (pick_varied())
+CLOSE_TEMP = 0.5  # ... each weighted by exp((score - best) / CLOSE_TEMP)
+RECENT_STEP = 0.75  # score lost by a move whose action the fighter used last turn (half of it: the turn before)
+RECENT_LAST = "used last turn"  # the parts recency adds (always said by explain())
+RECENT_BEFORE = "used the turn before"
+RECENT_LABELS = (RECENT_LAST, RECENT_BEFORE)
+
+
+class Recent(dict):
+    """Each fighter's last two action ids, {name: (last, before_that)}: noted after every real turn of theirs
+    (the fight screen; not saved, skipped turns don't count). pick_varied() makes those actions weigh a little
+    less, in any situation."""
+
+    def note(self, name: str, action_id: str) -> None:
+        self[name] = (action_id, self.get(name, (None, None))[0])
+
+
+def rank_recent(ranked: list[dict], recent, name: str) -> list[dict]:
+    """The ranking (after Repeats.rank()) with recency: a played-out move whose action `name` used last turn
+    loses RECENT_STEP, the turn before RECENT_STEP / 2, as a RECENT_LAST / RECENT_BEFORE part (`recent` on the
+    entry: the amount). Each played-out entry gets `varied`, its adjusted score: its own score (the best's for
+    one tied with it) minus its repeat penalty and recency; the played-out block is re-ranked on that (stable).
+    Unplayed moves stay behind. Applying it twice is the same as once."""
+    sims = [r for r in ranked if r.get("simulated")]
+    if not sims:
+        return ranked
+    top = max(r["score"] for r in sims)
+    last, before = (recent or {}).get(name, (None, None))
+    for r in sims:
+        r["parts"] = [p for p in r["parts"] if p[0] not in RECENT_LABELS]
+        r.pop("recent", None)
+        aid = r["action"]["id"]
+        pen = RECENT_STEP if aid == last else RECENT_STEP / 2 if aid == before else 0.0
+        if pen:
+            r["recent"] = pen
+            r["parts"].append((RECENT_LAST if aid == last else RECENT_BEFORE, -pen))
+        base = top if r.get("tied") or r.get("tie_group") else r["score"]
+        r["varied"] = base - r.get("repeat", 0.0) - pen
+    sims.sort(key=lambda r: -r["varied"])  # stable
+    return sims + [r for r in ranked if not r.get("simulated")]
+
+
+def pick_varied(ranked: list[dict], rng: random.Random, recent, name: str, forced: bool = False):
+    """The fight screen's pick from a ranking (after the playouts, the stall pressure and Repeats.rank()):
+    rank_recent(), then a draw among the close calls, the played-out moves tied with the best or whose adjusted
+    score is within CLOSE_MARGIN of the best's, each weighted by exp((score - best) / CLOSE_TEMP), with `rng`.
+    Returns (entry, candidates); a single candidate, a `forced` pick (a compulsion's forced target) or a ranking
+    with nothing played out takes the first entry. (None, 0) for an empty ranking. suggest() never calls it."""
+    if not ranked:
+        return None, 0
+    if forced:
+        return ranked[0], 1
+    ranked = rank_recent(ranked, recent, name)
+    sims = [r for r in ranked if r.get("simulated")]
+    if not sims:
+        return ranked[0], 1
+    best = sims[0]
+    cands = [r for r in sims if r is best or r.get("tied") or r.get("tie_group")
+             or r["varied"] >= best["varied"] - CLOSE_MARGIN]
+    if len(cands) == 1:
+        return best, 1
+    weights = [math.exp((r["varied"] - best["varied"]) / CLOSE_TEMP) for r in cands]
+    return rng.choices(cands, weights=weights)[0], len(cands)
 
 
 # --------------------------------------------------------------------------- the stall clock
