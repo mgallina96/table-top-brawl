@@ -1498,6 +1498,9 @@ def test_scenarios_in_the_tree(data):
         summary = str(app.main.query_one("#stats", Static).render())
         assert "players 1,3–3,5: 9 free cells for 2 slots (S1, S2)" in summary
         assert "iron pipe 6,6" in summary
+        assert 'players: escape, 1 out  "one of them got away"' in summary
+        assert 'dogs: last side standing  "the alley is theirs"' in summary
+        assert 'round 4: guard_dog  "A fourth dog slips out of the back door."' in summary
         await open_scenario(app, pilot, "Death Match")
         assert {s["name"]: s["current_status"]["position"] for s in p.stubs} == {
             "Blade trap": [12, 9], "Blade trap 2": [17, 10], "S1": [14, 1], "S2": [15, 18]}
@@ -1853,3 +1856,22 @@ def test_renamed_sheets_and_gone_creatures(data):
         assert "fighters: unknown creature 'wolf'" in app.scenario_problems(doc)[0]
 
     drive(make_app(data), test)
+
+
+def test_objective_and_wave_lines():
+    """The scenario summary's objectives and waves, in words; malformed entries said, not raised."""
+    data = {"fighters": [{"side": "dogs"}], "slots": [{"side": "players"}, {}]}
+    assert E.objective_lines(data) == ["none: last side standing wins (dogs, players)"]
+    assert E.wave_lines(data) == ["none"]
+    data["objectives"] = [{"type": "survive", "side": "players", "rounds": 8},
+                          {"type": "protect", "side": "players", "who": ["witness"]},
+                          {"type": "defeat", "side": "players"}, {"type": "take", "side": "p", "object": "brick"},
+                          {"type": "reach", "side": "p", "zone": [1, 2, 3, 4]}, "junk"]
+    assert E.objective_lines(data) == ["players: survive 8 rounds", "players: protect witness (or lose)",
+                                       "players: defeat every enemy", "p: take the brick", "p: reach [1, 2, 3, 4]",
+                                       "'junk' (not an objective)"]
+    data["waves"] = [{"when": {"entered": [1, 1, 2, 2], "side": "players"}, "message": "Sirens.",
+                      "fighters": [{"creature": "wolf"}, {"sheet": "cop.json"}]},
+                     {"when": {"down": "dogs", "count": 2}, "message": "m", "fighters": []}, 3]
+    assert E.wave_lines(data) == ['players enter [1, 1, 2, 2]: wolf, cop.json  "Sirens."',
+                                  '2 of dogs down: nobody  "m"', "3 (not a wave)"]

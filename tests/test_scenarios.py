@@ -266,6 +266,100 @@ class TestLint:
         assert errors == ["fighters: 'x.json': not a sheet"]
 
 
+class TestObjectiveLint:
+    """lint_scenario()'s checks of objectives, waves and preset ids."""
+
+    def test_clean(self):
+        data = dogs(fighters=[{"creature": "guard_dog", "at": [29, 4], "side": "dogs", "id": "alpha"},
+                              {"creature": "guard_dog", "at": [28, 5], "side": "dogs"}],
+                    objectives=[{"type": "escape", "side": "players", "count": 1},
+                                {"type": "defeat", "side": "players", "who": ["alpha"]},
+                                {"type": "reach", "side": "players", "zone": [30, 3, 31, 5]},
+                                {"type": "take", "side": "players", "object": "Iron Pipe"},
+                                {"type": "last_side", "side": "dogs"}],
+                    waves=[{"when": {"round": 4}, "message": "A fourth dog slips out of the back door.",
+                            "fighters": [{"creature": "guard_dog", "at": [11, 10], "side": "dogs"}]},
+                           {"when": {"entered": [10, 3, 16, 9], "side": "players"}, "message": "More dogs.",
+                            "fighters": [{"creature": "guard_dog", "zone": [25, 1, 30, 2], "side": "dogs"},
+                                         {"creature": "guard_dog", "side": "dogs"}]},
+                           {"when": {"down": "dogs", "count": 2}, "message": "The owner comes out.",
+                            "fighters": [{"creature": "guard_dog", "at": [11, 10]}]}])
+        assert lint(data) == ([], [])
+
+    def test_schema(self):
+        errors, _ = lint(dogs(objectives=[{"type": "survive", "side": "players", "rounds": 0}]))
+        assert errors == ["objectives.rounds: must be an integer >= 1"]
+        errors, _ = lint(dogs(objectives=[{"type": "escape", "side": "players", "count": 0}]))
+        assert errors == ["objectives.count: must be an integer >= 1"]
+        errors, _ = lint(dogs(objectives=[{"type": "last_side", "side": "players", "rounds": 3}]))
+        assert errors == ["objectives: last_side takes no 'rounds'"]
+        errors, _ = lint(dogs(objectives=[{"type": "take", "side": "players"}]))
+        assert errors == ["objectives: take needs 'object'"]
+        errors, _ = lint(dogs(waves=[{"when": {"round": 1, "down": "dogs", "count": 1}, "message": "m",
+                                      "fighters": [{"creature": "wolf"}]}]))
+        assert errors == ["waves: 'when' needs exactly one of 'round', 'entered' or 'down'"]
+
+    def test_unknown_id_and_duplicates(self):
+        data = dogs(fighters=[{"creature": "guard_dog", "at": [29, 4], "id": "rex"},
+                              {"creature": "guard_dog", "at": [28, 5], "id": "rex"}],
+                    objectives=[{"type": "protect", "side": "players", "who": ["fido"]}])
+        errors, _ = lint(data)
+        assert errors == ["two presets have the id 'rex'", "objectives: protect for players: unknown id 'fido'"]
+
+    def test_zones_off_the_map_or_blocking(self):
+        data = dogs(objectives=[{"type": "reach", "side": "players", "zone": [30, 3, 40, 5]}],
+                    waves=[{"when": {"entered": [17, 3, 17, 5], "side": "players"}, "message": "m",
+                            "fighters": [{"creature": "guard_dog", "zone": [0, 0, 1, 0]}]}])
+        errors, _ = lint(data)
+        assert errors == ["objectives: reach for players: zone 30,3 to 40,5 is outside the map (32x12)",
+                          "wave 1: zone 17,3 to 17,5 has no cell to stand on",
+                          "wave 1: Guard dog 3: zone 0,0 to 1,0 has no cell to stand on"]
+
+    def test_wave_cells(self):
+        data = dogs(waves=[{"when": {"round": 2}, "message": "m",
+                            "fighters": [{"creature": "guard_dog", "at": [0, 0]}, {"creature": "wolf",
+                                                                                   "at": [50, 1]}]}])
+        errors, _ = lint(data)
+        assert errors == ["wave 1: Guard dog 3: cell 0,0 blocks (the wall)",
+                          "wave 1: Wolf: cell 50,1 is off the map (32x12)"]
+
+    def test_unknown_object_in_take(self):
+        errors, _ = lint(dogs(objectives=[{"type": "take", "side": "players", "object": "laser"}]))
+        assert errors == ["objectives: take for players: unknown object 'laser'"]
+
+    def test_a_wave_fighter_that_doesnt_resolve(self, tmp_path):
+        data = dogs(waves=[{"when": {"round": 2}, "message": "m",
+                            "fighters": [{"creature": "dragon"}, {"sheet": "gone.json"}]}])
+        errors, _ = lint(data, tmp_path / "s.json")
+        assert errors == ["wave 1: unknown creature 'dragon'", "wave 1: sheet 'gone.json' not found"]
+
+    def test_a_digit_in_a_message(self):
+        errors, _ = lint(dogs(waves=[{"when": {"round": 2}, "message": "2 more dogs arrive",
+                                      "fighters": [{"creature": "guard_dog"}]}]))
+        assert errors == ["wave 1: the message has a digit (the narrator's words have no numbers)"]
+
+    def test_a_side_nobody_is_on(self):
+        data = dogs(objectives=[{"type": "last_side", "side": "cops"}],
+                    waves=[{"when": {"down": "cats", "count": 1}, "message": "m",
+                            "fighters": [{"creature": "guard_dog"}]}])
+        errors, _ = lint(data)
+        assert errors == ["objectives: last_side for cops: no preset, slot or wave is on side 'cops'",
+                          "wave 1: no preset, slot or wave is on side 'cats'"]
+
+    def test_a_wave_side_is_a_side(self):
+        """A side only a wave brings is known (no error) but has nobody at the start (the warning)."""
+        data = dogs(objectives=[{"type": "last_side", "side": "cops"}],
+                    waves=[{"when": {"round": 3}, "message": "Sirens.",
+                            "fighters": [{"creature": "guard_dog", "side": "cops"}]}])
+        assert lint(data) == ([], ["objectives: side 'cops' has no slot and no preset that can act"])
+
+    def test_the_warning_for_fixed_presets_only(self):
+        data = dogs(fighters=[{"creature": "blade_trap", "at": [10, 5], "side": "traps"},
+                              {"creature": "guard_dog", "at": [28, 5]}],
+                    objectives=[{"type": "last_side", "side": "traps"}])
+        assert lint(data) == ([], ["objectives: side 'traps' has no slot and no preset that can act"])
+
+
 # =========================================================================== scenario_setup()
 
 
@@ -284,7 +378,7 @@ def setup(tmp_path, _fight):
 class TestSetup:
     def test_dogs_in_the_alley(self, setup, tmp_path, _fight):
         a, b = sheet_file(tmp_path, "A"), sheet_file(tmp_path, "B")
-        sc, grid, (chars, sides, lethal, auto, zones, env, map_path, intro) = setup(dogs(), [a, b])
+        sc, grid, (chars, sides, lethal, auto, zones, env, map_path, intro, refs) = setup(dogs(), [a, b])
         assert [c["name"] for c in chars] == ["Guard dog", "Guard dog 2", "A", "B"]
         cells = {c["name"]: R.position(c) for c in chars}
         assert cells["Guard dog"] == (29, 4) and cells["Guard dog 2"] == (28, 5)
@@ -295,7 +389,7 @@ class TestSetup:
         assert zones == {"players": (1, 3, 3, 5)}
         assert sorted((o["name"], tuple(o["at"])) for o in R.POOL) == [("brick", (10, 9)), ("iron pipe", (6, 6))]
         assert map_path == str(ALLEY.resolve()) and env == ""
-        assert intro == ["Scenario: Dogs", "Dogs off the chain."]
+        assert intro == ["Scenario: Dogs", "Dogs off the chain."] and refs == {}
         assert (_fight / "guard_dog.json").exists() and (_fight / "guard_dog_2.json").exists()
         state = state_of(_fight)
         assert state["status"]["A"]["position"] == [2, 4] and len(state["ground"]) == 2
@@ -309,7 +403,7 @@ class TestSetup:
                       {"creature": "guard_dog", "at": [29, 4]}],
             slots=[{"label": "L", "side": "players", "at": [2, 8], "auto": True, "lethality": "unconscious"},
                    {"label": "Free"}])
-        _, _, (chars, sides, lethal, auto, zones, env, _, intro) = setup(
+        _, _, (chars, sides, lethal, auto, zones, env, _, intro, _) = setup(
             data, [a, b], sides={"B": "loners"}, lethal={"Aida": "down"}, auto={"B"}, env="wall, blinding")
         by = {c["name"]: c for c in chars}
         assert list(by) == ["Aida", "Guard dog", "A", "B"]
@@ -330,11 +424,27 @@ class TestSetup:
         with pytest.raises(ValueError, match="A is already in the scene"):
             setup(dogs(), [a, a])
 
+    def test_preset_ids_become_refs(self, setup, tmp_path):
+        data = dogs(fighters=[{"creature": "guard_dog", "at": [29, 4], "id": "rex"},
+                              {"creature": "guard_dog", "at": [28, 5], "id": "fido"}])
+        *_, refs = setup(data, [sheet_file(tmp_path, "A"), sheet_file(tmp_path, "B")])[2]
+        assert refs == {"rex": "Guard dog", "fido": "Guard dog 2"}
+
+    def test_wave_sheets_resolve_like_presets(self, tmp_path):
+        sheet_file(tmp_path / "scenarios", "Cop")
+        data = dogs(waves=[{"when": {"round": 2}, "message": "m", "fighters": [{"sheet": "cop.json"},
+                                                                              {"creature": "wolf",
+                                                                               "auto": False}]}])
+        sc = R.load_scenario(write(tmp_path / "scenarios" / "s.json", data))
+        cop, wolf = sc["waves"][0]["fighters"]
+        assert cop["sheet"] == str((tmp_path / "scenarios" / "cop.json").resolve()) and cop["auto"] is True
+        assert wolf["auto"] is False and sc["objectives"] == []
+
     def test_no_briefing(self, setup, tmp_path):
         data = dogs()
         del data["briefing"]
         _, _, result = setup(data, [sheet_file(tmp_path, "A"), sheet_file(tmp_path, "B")])
-        assert result[-1] == ["Scenario: Dogs"]
+        assert result[-2] == ["Scenario: Dogs"]
 
 
 class TestHelpers:

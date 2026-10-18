@@ -905,7 +905,7 @@ def scenario_sheet_bases() -> tuple:
 
 def load_scenario(path) -> dict:
     """A scenario file (schema.Scenario), with `path` (absolute), `map_path` (absolute, None for the default arena)
-    and each preset's `sheet` made absolute when it is found (else left as written: balance.lint_scenario() says
+    and each preset's and wave fighter's `sheet` made absolute when it is found (else left as written: balance.lint_scenario() says
     so). A missing file, bad JSON, a schema error or a map that isn't found is a SystemExit naming the file. It
     loads no sheet and spawns nothing."""
     path = Path(path).resolve()
@@ -918,14 +918,14 @@ def load_scenario(path) -> dict:
     if err := schema.scenario_error(data):
         raise SystemExit(f"{path}: {err}")
     data = copy.deepcopy(data)
-    for key in ("tags", "fighters", "objects", "slots"):
+    for key in ("tags", "fighters", "objects", "slots", "objectives", "waves"):
         data.setdefault(key, [])
     found = resolve_scenario_path(data["map"], path.parent, scenario_map_bases())
     if found is None:
         raise SystemExit(f"{path}: map {data['map']!r} not found")
     data["path"] = str(path)
     data["map_path"] = None if found == DEFAULT_MAP.resolve() else str(found)
-    for f in data["fighters"]:
+    for f in [*data["fighters"], *(f for w in data["waves"] for f in w["fighters"])]:
         f.setdefault("auto", True)
         if f.get("sheet") and (sheet := resolve_scenario_path(f["sheet"], path.parent, scenario_sheet_bases())):
             f["sheet"] = str(sheet)

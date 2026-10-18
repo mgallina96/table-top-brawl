@@ -1321,6 +1321,7 @@ class NewMapScreen(ModalScreen[dict | None]):
 # --------------------------------------------------------------------------- scenarios
 
 SCENARIO_LISTS = ("fighters", "slots", "objects")  # the entry lists, in the entry list's order
+SCENARIO_COMPACT = (*SCENARIO_LISTS, "objectives", "waves")  # lists written an entry per line
 KIND_WORD = {"fighters": "Preset", "slots": "Slot", "objects": "Object"}
 SCENARIO_HELP = ("Arrows / hjkl move the cursor, H J K L pan, v overview. f adds a fighter or a creature on the "
                  "cursor, s a slot, o an object; Enter or a click moves the selected entry there; z marks the "
@@ -1330,8 +1331,8 @@ SELECT_BG = "on #2e6b3a"  # the selected entry's cell or zone on the placer
 
 
 def scenario_json_compact(data: dict, indent: int = 2) -> str:
-    """A scenario as the shipped ones are written: each key on its line, each entry of `fighters`, `objects` and
-    `slots` on one line, everything else inline."""
+    """A scenario as the shipped ones are written: each key on its line, each entry of `fighters`, `objects`,
+    `slots`, `objectives` and `waves` on one line, everything else inline."""
     pad = " " * indent
 
     def dump(v) -> str:
@@ -1339,12 +1340,59 @@ def scenario_json_compact(data: dict, indent: int = 2) -> str:
 
     parts = []
     for k, v in data.items():
-        if k in SCENARIO_LISTS and isinstance(v, list) and v:
+        if k in SCENARIO_COMPACT and isinstance(v, list) and v:
             body = ",\n".join(f"{pad * 2}{dump(e)}" for e in v)
             parts.append(f"{pad}{dump(k)}: [\n{body}\n{pad}]")
         else:
             parts.append(f"{pad}{dump(k)}: {dump(v)}")
     return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
+
+
+def objective_words(o) -> str:
+    """One objective in a few words ("players: escape, 1 out", "pack: last side standing")."""
+    if not isinstance(o, dict):
+        return f"{o!r} (not an objective)"
+    kind, side = o.get("type"), o.get("side")
+    what = {"last_side": "last side standing", "defeat": "defeat " + (", ".join(map(str, o.get("who") or []))
+                                                                     or "every enemy"),
+            "survive": f"survive {o.get('rounds')} rounds", "escape": f"escape, {o.get('count') or 'all'} out",
+            "reach": f"reach {o.get('zone')}", "take": f"take the {o.get('object')}",
+            "protect": "protect " + ", ".join(map(str, o.get("who") or [])) + " (or lose)"}.get(kind, repr(kind))
+    return f"{side}: {what}" + (f"  \"{o['text']}\"" if isinstance(o.get("text"), str) else "")
+
+
+def objective_lines(data: dict) -> list[str]:
+    """The scenario summary's objectives: each in words, or the default (last side standing for every side)."""
+    objs = data.get("objectives") if isinstance(data, dict) else None
+    if isinstance(objs, list) and objs:
+        return [objective_words(o) for o in objs]
+    sides = [e.get("side") for k in ("fighters", "slots") for e in (data.get(k) or []) if isinstance(e, dict)]
+    sides = [s for s in dict.fromkeys(sides) if isinstance(s, str) and s]
+    return [f"none: last side standing wins ({', '.join(sides) or 'no sides'})"]
+
+
+def wave_lines(data: dict) -> list[str]:
+    """The scenario summary's waves: the trigger, who comes and the message."""
+    waves = data.get("waves") if isinstance(data, dict) else None
+    if not isinstance(waves, list) or not waves:
+        return ["none"]
+    out = []
+    for w in waves:
+        if not isinstance(w, dict):
+            out.append(f"{w!r} (not a wave)")
+            continue
+        when = w.get("when") if isinstance(w.get("when"), dict) else {}
+        if when.get("round") is not None:
+            trig = f"round {when['round']}"
+        elif when.get("entered") is not None:
+            trig = f"{when.get('side')} enter {when['entered']}"
+        elif when.get("down") is not None:
+            trig = f"{when.get('count')} of {when['down']} down"
+        else:
+            trig = "?"
+        who = [f.get("sheet") or f.get("creature") or "?" for f in (w.get("fighters") or []) if isinstance(f, dict)]
+        out.append(f"{trig}: {', '.join(who) or 'nobody'}  \"{w.get('message', '')}\"")
+    return out
 
 
 def zone_of(e: dict) -> tuple | None:
@@ -3616,7 +3664,13 @@ class EditorApp(App):
                          f"({', '.join(slots)})\n", "red" if isinstance(free, int) and free < len(slots) else "")
         objs = doc.entries("objects")
         t.append("\nObjects ", "bold").append(", ".join(f"{e.get('name')} {where_text(e)}" for e in objs) or "none")
-        t.append("\n\nPresets and sheets are referred to by file and creature id: renaming one keeps the scenario "
+        t.append("\n\nObjectives", "bold").append("  (edited in the JSON tab)\n", "dim")
+        for line in objective_lines(doc.data):
+            t.append(f"  {line}\n")
+        t.append("\nWaves", "bold").append("  (edited in the JSON tab)\n", "dim")
+        for line in wave_lines(doc.data):
+            t.append(f"  {line}\n")
+        t.append("\nPresets and sheets are referred to by file and creature id: renaming one keeps the scenario "
                  "working.\n", "dim")
         box.update(t)
 

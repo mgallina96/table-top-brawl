@@ -14,5 +14,12 @@
   "slots": [
     {"label": "Red", "side": "red", "at": [14, 1], "lethality": "dead"},
     {"label": "Blue", "side": "blue", "at": [15, 18], "lethality": "dead"}
+  ],
+  "objectives": [
+    {"type": "last_side", "side": "red", "text": "red walks out of the pit"},
+    {"type": "last_side", "side": "blue", "text": "blue walks out of the pit"}
+  ],
+  "waves": [
+    {"when": {"round": 5}, "message": "The south gate grinds open and something dead shambles onto the sand.", "fighters": [{"creature": "ghoul", "at": [14, 19], "side": "ghoul", "lethality": "dead"}]}
   ]
 }
