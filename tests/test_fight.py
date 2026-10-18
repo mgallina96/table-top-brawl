@@ -5627,15 +5627,18 @@ class TestScenarioObjectives:
     def test_an_entered_wave_arrives_once(self, make_char, tmp_path):
         chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 7))
         waves = [{"when": {"entered": [3, 1, 5, 3], "side": "players"}, "message": "Two dogs hear the noise.",
-                  "fighters": [{"creature": "guard_dog", "zone": [6, 1, 8, 2], "side": "dogs"}]}]
+                  "fighters": [{"creature": "guard_dog", "zone": [6, 1, 8, 2], "side": "dogs", "auto": False}]}]
         app = self.app(chars, tmp_path, [{"type": "last_side", "side": "players"}], waves, init=(1, 1, 1))
 
         async def t(app, pilot):
+            await choose(app, pilot, "wait")
             app.dest = (3, 3)
-            await self.wait(app, pilot)  # A moves into the zone and waits
+            app.action_act()  # A moves into the zone and waits
+            await settled(pilot)
             await until(pilot, lambda: any(c["name"] == "Guard dog" for c in app.chars), what="the wave")
             assert R.position(app.by_name("A")) == (3, 3)
             assert F.in_zone(R.position(app.by_name("Guard dog")), (6, 1, 8, 2))
+            assert "Guard dog" not in app.auto  # nobody plays themselves while the test plays every turn
             assert app.logged.count("[Two dogs hear the noise.]") == 1
             while app.actor["name"] != "A":
                 await self.wait(app, pilot)
