@@ -126,3 +126,27 @@ Footer
 ## Open Questions
 
 None.
+
+## As built (worked out with the author on screen; supersedes the Decisions above where they differ)
+
+- **The tree:** `#main` = `#side` (a `VerticalScroll` holding `Roster#status`, the whole height) and `#right` (`#map`,
+  the expanded map's strip, then `#work`: `#turn` (`Selector#targets`, `#actions`, `Selector#pool`,
+  `Selector#compel`; the Act / Dry run buttons kept hidden, their keys on the action list's bottom border and in the
+  footer) beside `#detailbox`); `#log` across the bottom. The actions sit next to their details, under the map.
+- **Sizes** (`layout()`): `SIDE_SHARE` 32% (36..56), `LOG_SHARE` 20% (6..14), `WORK_SHARE` 42% (at least 12) of what
+  is left under the map, `TURN_SHARE` half the right column (36..60); a map shorter than its pane shrinks the pane;
+  when less than `DETAIL_MIN_W` (34) would be left for the details, they go under the turn panel
+  (`DETAIL_STACKED` 40%). Under `NARROW` columns or `MAP_MIN_ROWS` (30) rows the map starts hidden.
+- **The roster** is drawn text, not a table, so the second line can use the whole width: bars with "value/max" over
+  them (`meter()`), distance in steps, then creature type, side, "fixed", every condition with its timer, holds,
+  compulsions and what they hold, wrapped (`pack()`); a narrow roster puts the bars under the name. Stripes on every
+  other fighter, the actor's and the target's blocks on their own backgrounds (`ROSTER_BG`), `▶` and `◎`. A click on
+  an opponent targets them (`roster_click()`).
+- **One-line choices** (`Selector`): the target (nearest first, `t`, ←/→, a click on either half, `T` opens
+  `TargetScreen` with a filter, a click on an opponent on the map), the object (`o`) and the compel target (`c`), the
+  last two only while the action needs them. A new turn starts on the nearest standing opponent.
+- **The legend** left the pane (`LEGEND_LINES` 0): hovering a cell shows `describe_cell()` as a tooltip; the focused
+  cursor's cell is named in the pane's bottom border; `M` keeps the full legend.
+- **Folding** is on for `fight.py` (`fold_blocked=True`) and off by default for library use and tests, like
+  `motion` and `callouts`.
+- **Scrollbars** are 1 column wide everywhere in the fight screen.

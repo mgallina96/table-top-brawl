@@ -414,17 +414,15 @@ class TestTUI:
 
         async def t(app, pilot):
             assert app.actor["name"] == "A"
-            pane = app.query_one("#compel", OptionList)
+            pane = app.query_one("#compel")
             assert not pane.display
-            app.query_one("#targets", OptionList).highlighted = 0  # B
+            app.set_target("B")
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("goad")
             await settled(pilot)
             assert pane.display
-            ids = [pane.get_option_at_index(i).id for i in range(pane.option_count)]
-            assert ids == ["C", "A"]  # never the defender; the actor last
-            pane.highlighted = 0
-            await settled(pilot)
+            assert [i for i, _ in pane.items] == ["C", "A"]  # never the defender; the actor last
+            assert pane.value == "C"
             app.rng = ScriptedRNG(*HIT)
             app.action_act()
             await settled(pilot)
