@@ -1544,7 +1544,8 @@ class TestSettings:
                 saved = F.load_settings(folder)
                 assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {},
                                  "env": "wall", "auto": [], "delay": F.DELAY, "map": None, "zones": {},
-                                 "scenario": None, "scenario_name": None}
+                                 "scenario": None, "scenario_name": None, "objectives": None, "waves": [],
+                                 "scenario_state": None}
                 stamp = (folder / F.SETTINGS).stat().st_mtime_ns
                 app.action_act()  # a turn that changes none of it: not rewritten
                 await settled(pilot)
@@ -4244,6 +4245,7 @@ class TestKeys:
         assert ("+ =", "AI faster") in rows["AI"]
         assert ("w", "Slip away to") in rows["Turn"]
         assert ("f", "Add or remove fighters") in rows["Fight"]  # the tooltip, not the footer label
+        assert ("K", "After a scenario's outcome: play on, with no more objectives") in rows["Fight"]
         steps = [disp(b) for b in F.MapView.BINDINGS if b.action.startswith("step(")]
         assert len(steps) == 8 and (" ".join(steps), "Move the cursor (overview: move the window)") in rows["Map"]
         assert ("", F.MAP_SUBLINE) in rows["Map"]
@@ -5343,6 +5345,9 @@ class TestScenarioMain:
         assert app.scenario == str(SCENARIO_DIR / "dogs_in_the_alley.json")
         assert app.creature_dir.parent == tmp_path / "logs" and (app.creature_dir / "guard_dog_3.json").exists()
         assert app.maps is None  # no map picker
+        assert [o["type"] for o in app.objectives] == ["escape", "defeat", "last_side"]
+        assert app.waves[0]["when"] == {"round": 4} and app.waves[0]["fighters"][0]["auto"] is True
+        assert app.sc.refs == {} and app.round_no == 1
 
     def test_overrides_win(self, monkeypatch, ran, duo, tmp_path):
         self.argv(monkeypatch, "--scenario", "Dogs in the Alley", duo[0]["_path"], duo[1]["_path"],
@@ -5464,6 +5469,196 @@ class TestScenarioMain:
         assert back.grid["name"] == "Night Alley" and back.zones == {"players": (1, 3, 3, 5)}
         assert sorted(o["name"] for o in R.POOL) == ["brick", "iron pipe"]
         assert back.scenario == str(path.resolve()) and back.intro == []
+
+    def test_resume_restores_the_scenario_state(self, monkeypatch, ran, duo, tmp_path):
+        """A fight in round 5 with the round-4 wave in comes back in round 5, the wave done, the objectives and
+        waves from fight.settings (the scenario file is gone)."""
+        path = scenario_file(tmp_path / "sc")
+        self.argv(monkeypatch, "--scenario", path, duo[0]["_path"], duo[1]["_path"], "--logs", tmp_path / "logs")
+        assert F.main() == 0
+        app = ran[0]
+        app.auto = set()
+        app.rng = ScriptedRNG(1, 1, 1, 1, 1)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await start(app, pilot)
+                app.sc.round, app.sc.waves_done = 5, [0]
+                app.save_settings()
+                await pilot.press("ctrl+q")
+
+        asyncio.run(go())
+        folder = app.creature_dir
+        objectives, waves = app.objectives, app.waves
+        path.unlink()
+        R.close_fight()
+        self.argv(monkeypatch, "--resume", folder)
+        assert F.main() == 0
+        back = ran[1]
+        assert back.round_no == 5 and back.sc.waves_done == [0]
+        assert back.objectives == objectives and back.waves == waves
+        assert back.sc.started == {"dogs": ["Guard dog", "Guard dog 2", "Guard dog 3"], "players": ["A", "B"]}
+        assert F.OB.due_waves(back.waves, back.chars, back.sides, back.sc, round_started=True) == []
+
+
+class TestScenarioObjectives:
+    """Objectives, rounds and waves on the fight screen: synthetic fighters on the arena, sides players / dogs,
+    every turn a `wait` (no dice), so the scripted d10s are the initiative rolls only."""
+
+    SIDES = {"A": "players", "B": "dogs", "C": "players"}
+
+    def app(self, chars, tmp_path, objectives, waves=(), state=None, init=(1, 1)):
+        app = RecordingApp(chars, "", None, creature_dir=tmp_path / "fight", sides=dict(self.SIDES),
+                           objectives=objectives, waves=list(waves), scenario_state=state)
+        app.rng = ScriptedRNG(*init)
+        return app
+
+    async def wait(self, app, pilot):
+        """The actor does nothing: the turn passes."""
+        await choose(app, pilot, "wait")
+        app.action_act()
+        await settled(pilot)
+
+    def test_an_outcome_ends_the_fight_and_k_goes_on(self, make_char, tmp_path):
+        a = make_char("A", initiative=5)
+        b = make_char("B", initiative=1, current={"hp": 0})
+        chars = on_map((a, 2, 4), (b, 7, 4))
+        objs = [{"type": "last_side", "side": "players"}, {"type": "last_side", "side": "dogs"}]
+        app = self.app(chars, tmp_path, objs)
+
+        async def t(app, pilot):
+            assert app.actor["name"] == "A" and not app.over
+            assert "Round 1" in app.sub_title
+            await self.wait(app, pilot)
+            await until(pilot, lambda: app.over, what="the outcome")
+            msg = "Players win: everyone left standing is with them. K keeps going."
+            assert app.logged[-1] == msg and msg in [m for m, _ in app.notes]
+            assert app.query_one("#act", Button).disabled and app.query_one("#dry", Button).disabled
+            saved = F.load_settings(tmp_path / "fight")
+            assert saved["scenario_state"]["outcome"]["text"] == "Players win: everyone left standing is with them"
+            assert saved["objectives"] == objs
+            await press(pilot, "K")
+            await until(pilot, lambda: not app.over and app.actor["name"] == "A", what="play going on")
+            assert app.sc.done and "=== Round 2 ===" in app.logged  # B (down) skipped, the order wrapped
+            assert not app.query_one("#act", Button).disabled
+            assert F.load_settings(tmp_path / "fight")["scenario_state"]["done"] is True
+            await self.wait(app, pilot)  # no objective is checked again
+            await until(pilot, lambda: app.actor["name"] == "A" and app.round_no == 3, what="round 3")
+            assert not app.over
+
+        run_app(app, t)
+
+    def test_k_before_an_outcome_does_nothing(self, make_char, tmp_path):
+        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
+        app = self.app(chars, tmp_path, [{"type": "last_side", "side": "players"}])
+
+        async def t(app, pilot):
+            await press(pilot, "K")
+            assert not app.over and not app.sc.done
+            assert app.notes[-1][0] == "K keeps a scenario going after its outcome"
+
+        run_app(app, t)
+
+    def test_protect_is_a_loss(self, make_char, tmp_path):
+        a = make_char("A", initiative=5)
+        b = make_char("B", initiative=3)
+        c = make_char("C", initiative=1, current={"hp": 0})
+        chars = on_map((a, 2, 4), (b, 7, 4), (c, 2, 6))
+        app = self.app(chars, tmp_path, [{"type": "protect", "side": "players", "who": ["witness"]}],
+                       state={"refs": {"witness": "C"}}, init=(1, 1, 1))
+
+        async def t(app, pilot):
+            await self.wait(app, pilot)
+            await until(pilot, lambda: app.over, what="the loss")
+            assert app.logged[-1] == "Players lose: C is down. K keeps going."
+            assert app.sc.outcome["result"] == "lose"
+
+        run_app(app, t)
+
+    def test_leaving_counts_as_an_escape(self, make_char, tmp_path):
+        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=3), 7, 4),
+                       (make_char("C", initiative=1), 2, 6))
+        objs = [{"type": "escape", "side": "players", "count": 1, "text": "one of them got away"}]
+        app = self.app(chars, tmp_path, objs, init=(1, 1, 1))
+
+        async def t(app, pilot):
+            assert "1 of 1 out" not in app.sub_title and "0 of 1 out" in app.sub_title
+            assert app.leave("C") is None
+            await until(pilot, lambda: app.over, what="the escape")
+            assert app.logged[-1] == "Players win: one of them got away. K keeps going."
+            assert app.sc.fled == ["C"] and "1 of 1 out" in app.sub_title
+
+        run_app(app, t)
+
+    def test_a_round_wave_arrives_placed_with_its_message(self, make_char, tmp_path):
+        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
+        waves = [{"when": {"round": 2}, "message": "A guard dog slips in at the door.",
+                  "fighters": [{"creature": "guard_dog", "at": [4, 8], "side": "dogs"},
+                               {"creature": "guard_dog", "at": [4, 8], "side": "dogs", "auto": False,
+                                "lethality": "dead"}]}]
+        app = self.app(chars, tmp_path, [{"type": "survive", "side": "players", "rounds": 8}], waves,
+                       init=(1, 1, 1, 1))
+
+        async def t(app, pilot):
+            assert "Round 1 · survive to round 8" in app.sub_title
+            await self.wait(app, pilot)  # A
+            assert not any(c["name"] == "Guard dog" for c in app.chars)
+            await self.wait(app, pilot)  # B: the order wraps
+            await until(pilot, lambda: any(c["name"] == "Guard dog 2" for c in app.chars), what="the wave")
+            dog, dog2 = app.by_name("Guard dog"), app.by_name("Guard dog 2")
+            assert R.position(dog) == (4, 8)
+            assert R.cell_dist(R.position(dog2), (4, 8)) == 1  # its cell was taken: the nearest free one
+            assert app.sides["Guard dog"] == app.sides["Guard dog 2"] == "dogs"
+            assert "Guard dog" in app.auto and "Guard dog 2" not in app.auto
+            assert app.lethal == {"Guard dog 2": "dead"}
+            assert "[A guard dog slips in at the door.]" in app.logged
+            assert "A guard dog slips in at the door." in [m for m, _ in app.notes]
+            assert app.summaries[-1] == "[A guard dog slips in at the door.]"  # s copies it
+            assert app.sc.waves_done == [0] and app.round_no == 2
+            assert "Round 2 · survive to round 8" in app.sub_title
+            assert app.actor["name"] == "A" and set(app.order) == {"A", "B", "Guard dog", "Guard dog 2"}
+            assert not any(isinstance(s, F.PlacementScreen) for s in app.screen_stack)
+            saved = F.load_settings(tmp_path / "fight")
+            assert saved["scenario_state"]["round"] == 2 and saved["scenario_state"]["waves_done"] == [0]
+            assert state_of(tmp_path / "fight", "Guard dog")["position"] == [4, 8]
+
+        run_app(app, t)
+
+    def test_an_entered_wave_arrives_once(self, make_char, tmp_path):
+        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 7))
+        waves = [{"when": {"entered": [3, 1, 5, 3], "side": "players"}, "message": "Two dogs hear the noise.",
+                  "fighters": [{"creature": "guard_dog", "zone": [6, 1, 8, 2], "side": "dogs"}]}]
+        app = self.app(chars, tmp_path, [{"type": "last_side", "side": "players"}], waves, init=(1, 1, 1))
+
+        async def t(app, pilot):
+            app.dest = (3, 3)
+            await self.wait(app, pilot)  # A moves into the zone and waits
+            await until(pilot, lambda: any(c["name"] == "Guard dog" for c in app.chars), what="the wave")
+            assert R.position(app.by_name("A")) == (3, 3)
+            assert F.in_zone(R.position(app.by_name("Guard dog")), (6, 1, 8, 2))
+            assert app.logged.count("[Two dogs hear the noise.]") == 1
+            while app.actor["name"] != "A":
+                await self.wait(app, pilot)
+            await self.wait(app, pilot)  # A ends another turn in the zone: no second wave
+            assert [c["name"] for c in app.chars].count("Guard dog") == 1
+            assert not any(c["name"] == "Guard dog 2" for c in app.chars)
+
+        run_app(app, t)
+
+    def test_no_objectives_without_a_scenario(self, make_char, tmp_path):
+        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
+        app = RecordingApp(chars, "", None, creature_dir=tmp_path / "fight")
+        app.rng = ScriptedRNG(1, 1)
+
+        async def t(app, pilot):
+            await self.wait(app, pilot)
+            await self.wait(app, pilot)
+            assert app.round_no == 2 and "Round" not in app.sub_title
+            assert not any("Round" in line for line in app.logged)
+            saved = F.load_settings(tmp_path / "fight")
+            assert saved["objectives"] is None and saved["scenario_state"] is None
+
+        run_app(app, t)
 
 
 def scenario_entries_app(tmp_path, **kw):

@@ -74,6 +74,7 @@ from textual.widgets.option_list import Option
 
 import ai as AI
 import balance as B
+import objectives as OB
 import resolve as R
 from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     AWAY_BG,
@@ -233,7 +234,8 @@ def load_settings(folder) -> dict:
     scenario, scenario_name}. A file
     from before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay, one
     from before `map` on the default arena (None), one from before `zones` with no deploy zones, one from before
-    `scenario` with none (None)."""
+    `scenario` with none (None), one from before scenario objectives with no `objectives` / `waves` /
+    `scenario_state` (None: the fight ends as one without a scenario)."""
     path = Path(folder) / SETTINGS
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -245,6 +247,9 @@ def load_settings(folder) -> dict:
             "lethal": dict(data.get("lethal", {})), "env": str(data.get("env", "")),
             "auto": list(data.get("auto", [])), "delay": data.get("delay", DELAY), "map": data.get("map"),
             "scenario": data.get("scenario"), "scenario_name": data.get("scenario_name"),
+            "objectives": data["objectives"] if isinstance(data.get("objectives"), list) else None,
+            "waves": list(data.get("waves") or []) if isinstance(data.get("waves"), list) else [],
+            "scenario_state": data.get("scenario_state") if isinstance(data.get("scenario_state"), dict) else None,
             "zones": {str(s): zone_rect(r[:2], r[2:]) for s, r in dict(data.get("zones") or {}).items()
                       if isinstance(r, list) and len(r) == 4 and all(isinstance(v, int) for v in r)}}
 
@@ -1191,6 +1196,8 @@ KEY_GROUPS: list[tuple[str, list[Binding]]] = [
         Binding("s", "copy_summary", "Copy summary", show=False),
         Binding("P", "toggle_positions", "With positions",
                 tooltip="s also copies where everyone is, in words, before the summaries", show=False),
+        Binding("K", "keep_going", "Keep going",
+                tooltip="After a scenario's outcome: play on, with no more objectives", show=False),
     ]),
 ]
 MAP_SUBLINE = "on the focused map"  # the Map group's rows after it are MapView's own keys
@@ -1309,6 +1316,9 @@ class FightApp(App):
         intro: list[str] | None = None,
         scenario: str | None = None,
         scenario_name: str | None = None,
+        objectives: list | None = None,
+        waves: list | None = None,
+        scenario_state: dict | None = None,
     ):
         super().__init__()
         self.chars = chars
@@ -1325,6 +1335,13 @@ class FightApp(App):
         self.intro: list[str] = list(intro or [])
         self.scenario = str(scenario) if scenario else None  # the scenario file it started from (saved)
         self.scenario_name = scenario_name
+        # a scenario's objectives and reinforcement waves (objectives.py): None = no objectives (a fight started from
+        # sheets, or a scenario fight from before them): it ends as always; the state is saved in fight.settings
+        self.objectives: list | None = [dict(o) for o in objectives] if objectives is not None else None
+        self.waves: list = copy.deepcopy(list(waves or []))
+        self.sc = OB.ScenarioState.from_json(scenario_state)
+        self.round_due = False  # the turn order wrapped: the next begin_turn() starts a new round
+        self.next_up = True  # after an end, the fighter after the last actor is up when play goes on
         if maps is None:
             R.place_pool(self.grid, missing=False)  # an object on a cell this map blocks gets another
         # this fight's sides and lethality, by name, over the sheets' `side` / `lethality` (ai.py reads both)
@@ -1417,7 +1434,9 @@ class FightApp(App):
                 "lethal": dict(self.lethal), "env": env, "auto": sorted(self.auto),
                 "delay": self.delay, "map": self.map_path,
                 "zones": {s: list(r) for s, r in sorted(self.zones.items())},
-                "scenario": self.scenario, "scenario_name": self.scenario_name}
+                "scenario": self.scenario, "scenario_name": self.scenario_name,
+                "objectives": copy.deepcopy(self.objectives), "waves": copy.deepcopy(self.waves) or None,
+                "scenario_state": self.sc.to_json() if self.objectives is not None else None}
 
     def save_settings(self) -> None:
         """Write fight.settings in the fight's folder when something in it changed (atomic, like R.save)."""
@@ -1587,6 +1606,8 @@ class FightApp(App):
             self.log_line(f"On {self.grid['name']}: " + ", ".join(
                 f"{n} at {R.fmt_cell(R.position(self.by_name(n)))}" + (" (auto)" if n in auto and self.placement
                                                                         else "") for n in unplaced))
+        if self.objectives is not None:
+            self.sc.start(self.chars, self.sides)  # who each side has at the start (a resumed state keeps its own)
         self.begin_turn()
 
     def suggest_cell(self, c: dict) -> tuple:
@@ -1849,6 +1870,9 @@ class FightApp(App):
     def update_subtitle(self) -> None:
         """The ground objects, plus the auto-play delay while the AI plays anyone."""
         text = "On the ground: " + (", ".join(o["name"] for o in R.POOL) or "nothing")
+        if self.objectives is not None:  # "Round 3 · survive to round 8"
+            hint = OB.hint(self.objectives, self.chars, self.sides, self.sc)
+            text = f"Round {self.round_no}" + (f" · {hint}" if hint else "") + "  |  " + text
         if self.scenario:
             text = f"Scenario: {self.scenario_name or Path(self.scenario).stem}  |  " + text
         if self.auto:
@@ -2384,6 +2408,10 @@ class FightApp(App):
         if self.finish_motion():
             return  # the animated turn's own continuation (after_turn()) has begun this one
         self.save_settings()  # who is in the fight may have changed (joins, leaves, fleeing)
+        if self.objectives is not None and self.sc.outcome and not self.sc.done and not self.over:
+            return self.finish_scenario(self.sc.outcome, again=True)  # a resumed fight that had ended
+        if self.round_due and self.start_round():
+            return
         if len(self.alive_chars()) <= 1 or self.nobody_left_to_act():
             return self.finish()
         while not standing(self.actor) or R.compel_stuck(
@@ -2415,9 +2443,13 @@ class FightApp(App):
                     self.log_line(f"   ! {f}", "red")
                 self.log_summary(ev)
                 self.note_stall(before)
+                if self.scenario_tick(ended_turn=c):
+                    return
                 if len(self.alive_chars()) <= 1:
                     return self.finish()
-            self.turn = (self.turn + 1) % len(self.order)
+            self.advance_turn()
+            if self.round_due and self.start_round():
+                return
         self.turn_no += 1
         self.dest, self.away, self.away_mode = None, None, False  # every turn starts standing still
         self.follow_actor()
@@ -2484,6 +2516,7 @@ class FightApp(App):
 
     def finish(self) -> None:
         self.over = True
+        self.next_up = True
         self.save_settings()
         left = self.alive_chars()
         if len(left) == 1:
@@ -2498,6 +2531,129 @@ class FightApp(App):
         self.query_one("#act", Button).disabled = True
         self.query_one("#dry", Button).disabled = True
         self.refresh_status()
+
+    # ------------------------------------------------------------------ scenario objectives, rounds and waves
+    @property
+    def round_no(self) -> int:
+        """The round (from 1): one more each time the turn order wraps (saved with the scenario state)."""
+        return self.sc.round
+
+    def advance_turn(self) -> None:
+        """The next fighter in the order; wrapping to the first one starts a new round at the next begin_turn()."""
+        self.turn = (self.turn + 1) % len(self.order)
+        if self.turn == 0:
+            self.round_due = True
+
+    def start_round(self) -> bool:
+        """A new round: counted, logged in a scenario fight, the round's waves brought in and the objectives
+        checked. True when that ended the fight."""
+        self.round_due = False
+        self.sc.round += 1
+        if self.objectives is None:
+            return False
+        self.log_line(f"=== Round {self.round_no} ===", "bold")
+        self.update_subtitle()
+        ended = self.scenario_tick(round_started=True, next_up=False)
+        self.save_settings()
+        return ended
+
+    def scenario_tick(self, ended_turn: dict | None = None, round_started: bool = False,
+                      next_up: bool = True) -> bool:
+        """After a played or skipped turn (`ended_turn`: whose), a fighter leaving, or at a round's start: the
+        waves due come in, then the objectives are checked (not after K). True when an outcome ended the fight;
+        `next_up`: play goes on (K) with the fighter after the current one."""
+        if self.objectives is None or self.over:
+            return False
+        for i in OB.due_waves(self.waves, self.chars, self.sides, self.sc, ended_turn=ended_turn,
+                              round_started=round_started):
+            self.bring_wave(i)
+        if self.sc.done:
+            return False
+        outcome = OB.check_outcome(self.objectives, self.chars, self.grid, self.sides, self.sc, ended_turn=ended_turn)
+        if outcome is None:
+            return False
+        self.finish_scenario(outcome, next_up=next_up)
+        return True
+
+    def wave_cell(self, entry: dict, c: dict) -> tuple | None:
+        """Where a wave's fighter arrives: its `at` (taken: the nearest free cell, nearest the map's centre on a
+        tie), else the free cell of its `zone` nearest the zone's centre, else by an exit (entry_cell())."""
+        others = [o for o in self.chars if o is not c and R.on_grid(o)]
+        free = [x for x in self.grid["cells"] if not R.place_problem(c, x, others, self.grid)]
+        if not free:
+            return None
+        if entry.get("at") is not None:
+            at = tuple(entry["at"])
+            cx, cy = (self.grid["w"] - 1) / 2, (self.grid["h"] - 1) / 2  # R.spots()' order on a tie
+            return min(free, key=lambda x: (R.cell_dist(x, at), (x[0] - cx) ** 2 + (x[1] - cy) ** 2, x[1], x[0]))
+        if entry.get("zone") is not None:
+            if cell := nearest_zone_cell(zone_rect(entry["zone"][:2], entry["zone"][2:]), free):
+                return cell
+        return self.entry_cell(c, free)
+
+    def bring_wave(self, i: int) -> None:
+        """Wave `i` arrives: each fighter (a sheet joins reset to its start, a creature is spawned into the fight's
+        folder) with its side, AI (default on) and lethality, on its cell, in its zone or by an exit, never through
+        the placement screen; the message logged as a narrator line and notified. Marked done and saved."""
+        w = self.waves[i]
+        self.sc.waves_done.append(i)
+
+        def placer(entry):
+            def place(c):
+                if entry.get("side"):
+                    self.sides[c["name"]] = entry["side"]
+                if entry.get("lethality"):
+                    self.lethal[c["name"]] = entry["lethality"]
+                if entry.get("auto", True):
+                    self.auto.add(c["name"])
+                return self.wave_cell(entry, c)
+            return place
+
+        for entry in w["fighters"]:
+            if entry.get("sheet"):
+                why = self.join(entry["sheet"], reset=True, place=placer(entry))
+            else:
+                try:
+                    why, _ = self.spawn_creature(entry["creature"], place=placer(entry))
+                except SystemExit as e:
+                    why = str(e)
+            if why:
+                self.log_line(f"wave: {entry.get('sheet') or entry.get('creature')} can't come in: {why}", "yellow")
+        self.summaries.append(f"[{w['message']}]")
+        self.log_line(self.summaries[-1], SUMMARY_STYLE)
+        self.notify(w["message"], timeout=8)
+        self.save_settings()
+
+    def finish_scenario(self, outcome: dict, next_up: bool = True, again: bool = False) -> None:
+        """A scenario objective is met: the fight stops (over) with its outcome, logged bold, notified and saved;
+        K plays on. `again`: a resumed fight that had already ended (the outcome said once more)."""
+        self.sc.outcome = outcome
+        self.over = True
+        self.next_up = next_up and not again  # resumed: the order was rolled again, its first fighter is up
+        msg = f"{outcome['text']}. K keeps going."
+        self.log_line(msg, "bold green" if outcome["result"] == "win" else "bold red")
+        self.notify(msg, timeout=10)
+        self.query_one("#act", Button).disabled = True
+        self.query_one("#dry", Button).disabled = True
+        self.save_settings()
+        self.refresh_status()
+        self.update_subtitle()
+
+    def action_keep_going(self) -> None:
+        """K, after a scenario's outcome: play goes on with no more objective checks (waves still come)."""
+        if self.objectives is None or not self.over or not self.sc.outcome or self.sc.done:
+            return self.notify("K keeps a scenario going after its outcome", severity="warning")
+        if len(self.alive_chars()) <= 1 or self.nobody_left_to_act():
+            return self.notify("Nobody left to keep going with: press f to bring in a fighter", severity="warning")
+        self.sc.done = True
+        self.over = False
+        self.query_one("#act", Button).disabled = False
+        self.query_one("#dry", Button).disabled = False
+        self.log_line("Keep going: the objectives are done with, the fight goes on.", "bold green")
+        if self.next_up:
+            self.advance_turn()
+        self.save_settings()
+        self.begin_turn()
 
     def submission_note(self, c: dict) -> str:
         """`bear hug by Pete: 2/1, out at 3` — progress/lock_at, plus the pass-out threshold if the move has
@@ -3310,9 +3466,11 @@ class FightApp(App):
             return reason
         self.notify(f"{name} fled")  # a big event: a toast, whatever the log shows
         if self.remove_fighter(c):  # the actor left: the next fighter is up
-            self.begin_turn()
+            if not self.scenario_tick(next_up=False):
+                self.begin_turn()
         else:
             self.refresh_roster()
+            self.scenario_tick(next_up=False)  # the actor's turn starts again if play goes on (K)
         return None
 
     def roster_dirs(self) -> list[str]:
@@ -3333,6 +3491,8 @@ class FightApp(App):
                 if R.forget_target(o, name):
                     self.log_line(f"{o['name']} is no longer compelled to go after {name}", "dim")
         R.save_all(self.chars)
+        if self.objectives is not None:
+            self.sc.flee(c, self.sides)  # fled, or left through the roster: both count as getting away
         idx = self.order.index(name)
         self.order.pop(idx)
         self.chars.remove(c)
@@ -3343,22 +3503,25 @@ class FightApp(App):
         if idx < self.turn:
             self.turn -= 1
         elif idx == self.turn:
+            if self.order and idx >= len(self.order):  # the last in the order left: the order wraps
+                self.round_due = True
             self.turn %= max(1, len(self.order))
             return True
         return False
 
-    def spawn_creature(self, cid: str) -> tuple[str | None, str | None]:
-        """Spawn a new instance of a common creature into the fight's folder and bring it in.
+    def spawn_creature(self, cid: str, place=None) -> tuple[str | None, str | None]:
+        """Spawn a new instance of a common creature into the fight's folder and bring it in (`place`: join()'s).
         Returns (reason it was refused or None, the new creature's name)."""
         if not self.creature_dir:
             return "no creature folder for this fight", None
         (c,) = R.spawn_creature(cid, self.creature_dir, [x["name"] for x in self.chars])
         self.log_line(f"+ spawned {c['name']} ({R.creature_type(c)})", "bold magenta")
-        return self.join(c["_path"], reset=False), c["name"]
+        return self.join(c["_path"], reset=False, place=place), c["name"]
 
-    def join(self, path: str, reset: bool) -> str | None:
+    def join(self, path: str, reset: bool, place=None) -> str | None:
         """Bring a character into the fight (reinforcements): rolls initiative and slots them into the order.
-        Returns the reason it was refused, or None. Joining a finished fight restarts it."""
+        Returns the reason it was refused, or None. Joining a finished fight restarts it. `place(c)` (a wave):
+        called once they are in the order, returns their cell (None: auto-placed), never the placement screen."""
         try:
             c = R.load(path)
         except SystemExit as e:
@@ -3370,8 +3533,8 @@ class FightApp(App):
         self.sheet_dirs.add(os.path.dirname(os.path.abspath(path)))
         if reset:
             c["current_status"] = copy.deepcopy(c["starting_status"])
-        if self.over:  # the last actor already acted; the next in line is up once the fight resumes
-            self.turn = (self.turn + 1) % len(self.order)
+        if self.over and self.next_up:  # the last actor already acted; the next in line is up once it resumes
+            self.advance_turn()
         present = {o["name"] for o in self.chars}
         if R.st(c).get("pinned_by") not in present:  # stale pin from an earlier fight
             R.release_pin(c)
@@ -3395,7 +3558,11 @@ class FightApp(App):
         )
         self.log_line("Order: " + " > ".join(self.order))
         self.notify(f"{c['name']} joins")
-        if self.placement and self.panes_up():  # the user puts them on the map (the cursor starts by an exit)
+        if place is not None:
+            if (cell := place(c)) is not None:
+                R.st(c)["position"] = list(cell)
+            self.arrive(c)
+        elif self.placement and self.panes_up():  # the user puts them on the map (the cursor starts by an exit)
             self.placing = True
             self.push_screen(PlacementScreen([c["name"]], entry=True), lambda _: self.arrive(c))
         else:
@@ -3555,11 +3722,15 @@ class FightApp(App):
         if ev.get("fled"):  # got away: out of the fight, and begin_turn ends it if that was the last rival
             self.notify(f"{actor['name']} fled")
             self.remove_fighter(actor)
+            if self.scenario_tick(next_up=False):  # the turn already points at the next fighter
+                return
             return self.begin_turn()
         self.refresh_status()
+        if self.scenario_tick(ended_turn=actor):
+            return
         if len(self.alive_chars()) <= 1:
             return self.finish()
-        self.turn = (self.turn + 1) % len(self.order)
+        self.advance_turn()
         self.begin_turn()
 
     # ------------------------------------------------------------------ motion
@@ -3768,8 +3939,9 @@ def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, l
     `creature_dir` in file order, presets and slots with `at` on their cells, slots with a zone in it (nearest its
     centre first: the zone becomes their side's), the objects on their cells, then one save. Sides, lethality and
     AI from the presets and slots, `sides` / `lethal` / `auto` (the command line's) on top; the scene tags are the
-    scenario's plus `env`. Returns (chars, sides, lethal, auto, zones, env, map_path, intro). ValueError when a
-    cell can't be used or two fighters share a name."""
+    scenario's plus `env`. Returns (chars, sides, lethal, auto, zones, env, map_path, intro, refs), `refs` the
+    presets' ids -> the names they got (objectives call them by id). ValueError when a cell can't be used or two
+    fighters share a name."""
     slot_chars = [R.load(f) for f in slot_files]
     taken = [c["name"] for c in slot_chars] + preset_names(sc)
     out_sides, out_lethal, out_auto, zones = {}, {}, set(), {}
@@ -3779,6 +3951,7 @@ def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, l
         taken.append(c["name"])
         chars.append(c)
         placed.append((c, f))
+    refs = {f["id"]: c["name"] for c, f in placed if f.get("id")}
     for c, s in zip(slot_chars, sc["slots"]):
         chars.append(c)
         placed.append((c, s))
@@ -3813,7 +3986,7 @@ def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, l
     out_auto |= set(auto)
     tags = list(dict.fromkeys([*sc["tags"], *(t.strip() for t in env.split(",") if t.strip())]))
     intro = [f"Scenario: {sc['name']}"] + ([sc["briefing"]] if sc.get("briefing") else [])
-    return chars, out_sides, out_lethal, out_auto, zones, ",".join(tags), sc["map_path"], intro
+    return chars, out_sides, out_lethal, out_auto, zones, ",".join(tags), sc["map_path"], intro, refs
 
 
 def scenario_stubs(sc: dict, creatures=None) -> list[dict]:
@@ -4113,7 +4286,7 @@ def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list
     R.open_fight(creature_dir)
     grid = R.load_map(sc["map_path"])
     try:
-        chars, sides, lethal, auto, zones, env, map_path, intro = scenario_setup(
+        chars, sides, lethal, auto, zones, env, map_path, intro, refs = scenario_setup(
             sc, files, creature_dir, grid, pairs["sides"], pairs["lethal"], args.auto, args.env)
     except ValueError as e:
         p.error(f"--scenario: {e}")
@@ -4125,7 +4298,8 @@ def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list
     FightApp(chars, env, args.seed, log_path, creature_dir, sides, lethal, auto,
              DELAY if args.delay is None else args.delay, map_path=map_path,
              placement=not args.auto_place, zones=zones, tiles=args.tiles, motion=args.motion == "on",
-             callouts=args.callouts == "on", intro=intro, scenario=sc["path"], scenario_name=sc["name"]).run()
+             callouts=args.callouts == "on", intro=intro, scenario=sc["path"], scenario_name=sc["name"],
+             objectives=OB.defaults(sc), waves=sc["waves"], scenario_state={"refs": refs}).run()
     return 0
 
 
@@ -4267,7 +4441,8 @@ def main() -> int:
         if any(e["scenario"] is not None and not e["error"] for e in args.entries):
             return run_scenario(p, args, None, [])
     saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": [], "delay": DELAY, "map": None,
-             "zones": {}, "scenario": None, "scenario_name": None}
+             "zones": {}, "scenario": None, "scenario_name": None, "objectives": None, "waves": [],
+             "scenario_state": None}
     if args.resume:
         saved = load_settings(args.resume)
         found = []
@@ -4375,7 +4550,8 @@ def main() -> int:
              saved["delay"] if args.delay is None else args.delay, map_path=map_path,
              placement=not args.auto_place, zones=zones, maps=catalog, maps_folder=args.maps,
              tiles=args.tiles, motion=args.motion == "on",
-             callouts=args.callouts == "on", scenario=saved["scenario"], scenario_name=saved["scenario_name"]).run()
+             callouts=args.callouts == "on", scenario=saved["scenario"], scenario_name=saved["scenario_name"],
+             objectives=saved["objectives"], waves=saved["waves"], scenario_state=saved["scenario_state"]).run()
     return 0
 
 
