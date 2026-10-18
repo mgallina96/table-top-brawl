@@ -201,7 +201,7 @@ def bodies(grid: dict, chars) -> dict:
 
 def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(), shade=(), cursor=None,
              dest=None, away=None, ghost=None, objects=(), window=None, zone=(), rows=None,
-             anchor=None, tileset=None, overlay=None, marks=None, frame=None) -> Text:
+             anchor=None, tileset=None, overlay=None, marks=None, frame=None, callouts=None) -> Text:
     """The map, 2 characters per cell, each composed by draw_cell(): the cell's tile (tile_of(); `tileset`, None =
     ascii: floor `· `, features their glyph doubled), its texture, `overlay` (a function cell -> style or None: a
     background tint, `dim`), the selection backgrounds (`shade` cells, the `cursor`, `dest`, `away`, `zone` cells
@@ -219,7 +219,8 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
     preview_marks()) on cells with no content. `frame` (a Frame of an Animation, while it plays): the fighters it
     names drawn on its cells instead of their own (living, even one the turn killed: their body waits for the end),
     their own cells showing what lies under them, its flying glyphs over everything and its flashes as the cell's
-    background, over the selection."""
+    background, over the selection. `callouts` (placed Callouts, place_callouts()): the top layer, their characters
+    replacing whatever the cells they cover show, on CALLOUT_BG."""
     ts = load_tileset(tileset)
     palette = palette_of(ts)
     colors = {} if colors is None else colors
@@ -247,6 +248,7 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
     flash = frame.flash if frame is not None else {}
     lights = {} if author else light_map(grid, ts)
     marks = marks or {}
+    over = callout_cells(callouts) if callouts else {}
     tiles: dict = {}
 
     def tile_at(cell):
@@ -298,6 +300,8 @@ def map_text(grid: dict, chars, *, sides=None, colors=None, actor=None, auto=(),
             text, style = draw_cell(grid, cell, rows[y][x], tile_at, sel, content, overlay,
                                     hidden=author and grid["cells"][cell].get("hidden"), light=lights.get(cell),
                                     mark_bg=mark_bg)
+            if cell in over:
+                text, style = over[cell]
             out.append(text, style=style)
     return out
 
@@ -644,6 +648,7 @@ class Frame(NamedTuple):
     fighters: dict = {}
     glyphs: dict = {}
     flash: dict = {}
+    calls: tuple = ()  # the callouts shown in this frame (callout_specs() entries, callout_frames())
 
 
 class Animation(list):
@@ -714,6 +719,144 @@ def build_animation(ev: dict, before, after, grid: dict, tileset=None, objects=(
     if hits:
         add(FLASH, flash={c: TRAP_BG for c in hits})
     return frames
+
+
+# ---------------------------------------------------------------------------- callouts
+
+CALLOUT_HOLD = 1.0  # seconds the callouts stay after the last frame (or after the turn, with motion off)
+CALLOUT_MAX = 12  # a callout is cut to this many characters (the last one "…")
+CALLOUT_BG = "#101010"  # the dark background under a callout: legible on any tile
+CALLOUT_ACTOR = "bold #f0f0f0"  # the action's name next to the actor
+CALLOUT_MISS = "#9e9e9e"  # "miss", grey
+CALLOUT_CRIT = "bold #ffd54f"  # "crit!", bright
+CALLOUT_OUT = "bold #ff6b6b"  # "dead", "down!", "out cold"
+CALLOUT_COND = "bold #d7a8ff"  # one condition word
+CALLOUT_TRAP = "bold #ffb000"  # "trap!"
+# a condition the hit gave, in a word (the ones not listed are said as their name, underscores as spaces)
+COND_WORDS = {"off_balance": "off balance", "blinded": "blinded", "cornered": "cornered"}
+OUT_FLAGS = (("dead", "dead"), ("down", "down!"), ("unconscious", "out cold"))  # the first that applies wins
+
+
+class Callout(NamedTuple):
+    """A short label on the map (callouts()): `text` drawn from `cell` eastwards, 2 characters per cell, in `style`
+    on CALLOUT_BG; `side` where it went from its anchor ("above", "below", "right", "left"); `kind` "actor",
+    "target" or "trap"; `anchor` the cell it labels."""
+
+    cell: tuple
+    text: str
+    style: str
+    side: str = "above"
+    kind: str = "actor"
+    anchor: tuple | None = None
+
+
+def cut(text: str, n: int = CALLOUT_MAX) -> str:
+    """`text` in at most `n` characters, the last one "…" when it was longer."""
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def pure_move(ev: dict, action: dict | None = None) -> bool:
+    """The turn was only a move (the motion shows it): a wait, or an action that moves (`move`, `flee`) and does
+    nothing to the target (no damage, `on_hit` or push). Without the action: an automatic movement that did no
+    damage (a dash)."""
+    if ev.get("action") == "wait":
+        return True
+    if action is not None:
+        return bool(action.get("move") or action.get("flee")) and not (
+            action.get("damage") or action.get("on_hit") or action.get("push"))
+    return ev.get("category") == "movement" and ev.get("result") == "auto" and not ev.get("damage")
+
+
+def callout_specs(ev: dict, actor_cell, target_cell, hit_color: str | None = None, action: dict | None = None) -> list:
+    """What a resolved turn (`ev`, resolve()'s outcome) calls out, not yet placed: [(kind, anchor cell, text,
+    style)]. The actor's: the action's name (cut to CALLOUT_MAX), none for a wait or a pure move (pure_move(), with
+    the `action` when given). The target's: the first of "dead", "down!", "out cold" (their flags), the one
+    condition the turn gave them, "crit!", "hit" (in `hit_color`, the actor's side), "miss"; none for a self action
+    or an automatic one that gave nothing. "trap!" on each cell of a terrain record that sprang (revealed by then:
+    an unrevealed plate is never named). No numbers; a skipped turn (no action) calls out nothing but its traps."""
+    out = []
+    target = ev.get("target")
+    conds = [c for c in ev.get("target_conditions") or () if c not in ("down", "wounded", "unconscious")]
+    if ev.get("action") and not pure_move(ev, action):
+        if actor_cell is not None:
+            out.append(("actor", tuple(actor_cell), cut(ev.get("action_name") or ev["action"]), CALLOUT_ACTOR))
+        if target and target_cell is not None:
+            flags = set(ev.get("flags", ()))
+            said = next(((w, CALLOUT_OUT) for f, w in OUT_FLAGS if f"{target}:{f}" in flags), None)
+            if said is None and len(conds) == 1:
+                said = (cut(COND_WORDS.get(conds[0], conds[0].replace("_", " "))), CALLOUT_COND)
+            if said is None:
+                said = {"crit": ("crit!", CALLOUT_CRIT), "hit": ("hit", f"bold {hit_color or CALLOUT_ACTOR}"),
+                        "miss": ("miss", CALLOUT_MISS)}.get(ev.get("result"))
+            if said is not None:
+                out.append(("target", tuple(target_cell), said[0], said[1]))
+    seen = set()
+    for r in ev.get("terrain", ()):
+        if r.get("sprung") and r.get("at") and tuple(r["at"]) not in seen:
+            seen.add(tuple(r["at"]))
+            out.append(("trap", tuple(r["at"]), "trap!", CALLOUT_TRAP))
+    return out
+
+
+def place_callouts(specs, grid: dict, window=None) -> list:
+    """The callouts of `specs` (callout_specs()) placed in `window` (None: the whole map): each starts at its
+    anchor's x (moved left as far as needed to fit the window) on the row above it; if that row is off the window or
+    would overlap a callout already placed, on the row below, else to the right of the anchor on its row, else to
+    the left. A callout never covers any anchor (the actor's, the target's own cell); one with nowhere to go is left
+    out, and so is one whose anchor is off the window."""
+    if window is None:
+        x0, y0, cols, rows = 0, 0, grid["w"], grid["h"]
+    else:
+        x0, y0, cols, rows = window.x0, window.y0, window.cols, window.rows
+    anchors = {tuple(s[1]) for s in specs}
+    taken: set = set()
+    out = []
+    for kind, (ax, ay), text, style in specs:
+        if not (x0 <= ax < x0 + cols and y0 <= ay < y0 + rows):
+            continue
+        n = (len(text) + 1) // 2
+        if n > cols:
+            continue
+        sx = max(x0, min(ax, x0 + cols - n))
+        tries = (("above", sx, ay - 1), ("below", sx, ay + 1), ("right", ax + 1, ay), ("left", ax - n, ay))
+        for side, x, y in tries:
+            cells = [(x + i, y) for i in range(n)]
+            if (y0 <= y < y0 + rows and x0 <= x and x + n <= x0 + cols
+                    and not any(c in anchors or c in taken for c in cells)):
+                taken.update(cells)
+                out.append(Callout((x, y), text, style, side, kind, (ax, ay)))
+                break
+    return out
+
+
+def callouts(ev: dict, actor_cell, target_cell, grid: dict, window=None, hit_color: str | None = None,
+             action: dict | None = None) -> list:
+    """The turn's callouts, placed (callout_specs() then place_callouts())."""
+    return place_callouts(callout_specs(ev, actor_cell, target_cell, hit_color, action), grid, window)
+
+
+def callout_cells(calls) -> dict:
+    """{cell: (2 characters, style)}: what each placed callout draws over the cells it covers."""
+    out = {}
+    for c in calls:
+        n = (len(c.text) + 1) // 2
+        text = c.text.ljust(2 * n)
+        for i in range(n):
+            out[(c.cell[0] + i, c.cell[1])] = (text[2 * i: 2 * i + 2], f"{c.style} on {CALLOUT_BG}")
+    return out
+
+
+def callout_frames(anim, specs) -> None:
+    """Time the callouts (callout_specs()) with an Animation, in place: the actor's from the first frame, the
+    target's from the hit's flash (a miss: the last frame), the traps' from their flash (the last frame); each frame
+    gets the specs it shows as `calls`."""
+    if not anim:
+        return
+    last = len(anim) - 1
+    hit = next((i for i, f in enumerate(anim) if set(f.flash.values()) & {HIT_BG, CRIT_BG}), last)
+    start = {"actor": 0, "target": hit, "trap": last}
+    for i, f in enumerate(anim):
+        anim[i] = f._replace(calls=tuple(s for s in specs if start[s[0]] <= i))
 
 
 MARGIN = 2  # the cursor keeps this many cells between itself and the window's edges (while the map allows)
@@ -1100,11 +1243,45 @@ class MapView(Static, can_focus=True):
         self.anim_i = 0
         self.anim_timer = None
         self.anim_done = None
+        self.held: tuple = ()  # callouts (callout_specs() entries) held over the real state after a turn
+        self.hold_timer = None
+
+    def shown_callouts(self) -> tuple:
+        """The callouts to draw now: the playing frame's, else the ones held after the turn."""
+        if self.playing and self.frame_now is not None:
+            return self.frame_now.calls
+        return self.held
+
+    def hold_callouts(self, specs, seconds: float | None = None) -> None:
+        """Show `specs` over the real state for `seconds` (CALLOUT_HOLD), then clear them (a newer hold replaces
+        them, clear_callouts() ends them at once)."""
+        self.stop_hold()
+        self.held = tuple(specs)
+        if self.held:
+            wait = CALLOUT_HOLD if seconds is None else seconds
+            self.hold_timer = self.set_timer(max(wait, FRAME_MIN), self.clear_callouts)
+        self.redraw()
+
+    def stop_hold(self) -> None:
+        if self.hold_timer is not None:
+            self.hold_timer.stop()
+            self.hold_timer = None
+
+    def clear_callouts(self) -> bool:
+        """Drop the held callouts (the map redrawn). False when none were held."""
+        self.stop_hold()
+        if not self.held:
+            return False
+        self.held = ()
+        self.redraw()
+        return True
 
     def play(self, anim, done=None) -> None:
         """Run `anim`'s frames on a timer, redrawing (redraw(), which draws `frame_now`) at each, then the real state
-        and `done()`. One already running is finished first (its `done()` called)."""
+        and `done()`. One already running is finished first (its `done()` called); held callouts are dropped."""
         self.finish_motion()
+        self.stop_hold()
+        self.held = ()
         if not anim:
             if done is not None:
                 done()
