@@ -498,14 +498,12 @@ it. A penalized pick's log line SHALL say the penalty.
 
 ### Requirement: The map pane
 
-The fight screen SHALL show the map with 2 characters per cell: features with their legend glyph, fighters as
+The fight screen SHALL show the map with 2 characters per cell: features with their glyph or tile, fighters as
 2-letter labels colored by side, the actor highlighted, down and unconscious fighters dimmed, the dead on the cell
-where they fell (see "The dead on the map"), and a legend naming the features and the sides' colors, as a window on
-the map, in the map pane at the top of the right column. Under 100
-columns the pane SHALL start hidden; `m` SHALL show and focus it, and hide it again when it has the focus. In the pane
-the legend SHALL take exactly 2 lines, cut with `…` at the end of the second when it holds more (entries keep their
-order: features, objects, sides, then the grey item for the dead), and the off-screen line exactly 1 (blank when
-nobody is off screen), so the pane's height doesn't change with the map or the fight.
+where they fell (see "The dead on the map"), as a window on the map, in the map pane at the top of the right column.
+Under 100 columns or 30 rows the pane SHALL start hidden; `m` SHALL show and focus it, and hide it again when it has
+the focus. Under the window the pane SHALL keep exactly one line for the fighters off screen (blank when nobody is off
+screen).
 
 #### Scenario: Fighters on the map
 
@@ -517,15 +515,10 @@ nobody is off screen), so the pane's height doesn't change with the map or the f
 - **WHEN** a fighter stands outside the window
 - **THEN** their label is not drawn and they are counted under the map
 
-#### Scenario: A long legend is cut
-
-- **WHEN** the warehouse is shown with 4 sides in the 24×16 window and the legend needs 3 lines of 48 characters
-- **THEN** the pane shows 2 legend lines, the second ending with "…", and the expanded map shows all 3
-
 #### Scenario: Nobody off screen
 
 - **WHEN** every fighter stands inside the window
-- **THEN** the line under the legend is blank and the pane is still 21 rows high
+- **THEN** the line under the map is blank
 
 ### Requirement: Choosing where to move
 
@@ -597,19 +590,19 @@ fighter (nobody's turn yet before the first one) and follow each placement and u
 
 ### Requirement: The map is a window
 
-The fight screen SHALL show the part of the map that fits the map pane's window (24×16 or 16×12 cells, see the fixed
-size) and draw only that part, with the legend cut to 2 lines of the window's width. A map that fits the window SHALL
-be shown whole, centred in the window's frame. The window SHALL be recomputed when the terminal's size changes.
+The fight screen SHALL show the part of the map that fits the map pane's window and draw only that part. A map that
+fits the window SHALL be shown whole, centred in the window's frame. The window SHALL be recomputed when the pane's size
+changes.
 
 #### Scenario: A big map
 
-- **WHEN** a 50×50 map is shown at 200×55
-- **THEN** only 24×16 cells are drawn, and the legend is 2 lines no wider than 48 characters
+- **WHEN** the 50×50 warehouse is shown at 120×35
+- **THEN** only 39×11 cells are drawn
 
 #### Scenario: A small map is shown whole
 
 - **WHEN** the 10×10 arena is shown
-- **THEN** every cell is drawn, centred in the window's frame, with the legend under the frame
+- **THEN** every cell is drawn, centred in the window's frame
 
 ### Requirement: Moving around the map
 
@@ -707,36 +700,31 @@ only.
 
 ### Requirement: Fighters off screen
 
-The fight screen SHALL show under the map's legend, on a line of its own, for the fighters outside the window, how
-many stand in each of the 8 directions, by side colour, cut with `…` to the window's width, and SHALL leave that line
-blank when everyone is inside it.
+The fight screen SHALL show under the map, on a line of its own, for the fighters outside the window, how many stand
+in each of the 8 directions, by side colour, cut with `…` to the window's width, and SHALL leave that line blank when
+everyone is inside it.
 
 #### Scenario: Two enemies to the west
 
 - **WHEN** two living fighters of side red stand left of the window, at its rows
-- **THEN** the line under the legend shows "←" with 2 and the red square
+- **THEN** the line under the map shows "←" with 2 and the red square
 
 ### Requirement: The status table with many fighters
 
-The status table SHALL be as tall as its rows, at most a third of the screen's height, and scroll beyond that. With
-more than 12 fighters it SHALL list the actor first, then the others in the order chosen with `v` (by distance to the
-actor, nearest first; by initiative; by side and then distance), the dead and the fled last and dimmed, and SHALL name
-the order in its title. With 12 or fewer it SHALL stay in initiative order.
+The roster SHALL scroll when its fighters don't fit. With more than 12 fighters it SHALL list the actor first, then the
+others in the order chosen with `v` (by distance to the actor, nearest first; by initiative; by side and then
+distance), the dead and the fled last and dimmed, and SHALL name the order in its title. With 12 or fewer it SHALL stay
+in initiative order.
 
 #### Scenario: Nearest first
 
 - **WHEN** 40 fighters are in the fight and it is Marco's turn
-- **THEN** Marco is the first row and the nearest living fighter the second
+- **THEN** Marco is the first in the roster and the nearest living fighter the second
 
 #### Scenario: Small fights are unchanged
 
 - **WHEN** 6 fighters are in the fight
-- **THEN** the table is in initiative order with the actor marked, as before
-
-#### Scenario: A capped table
-
-- **WHEN** 40 fighters are in the fight at 200×55
-- **THEN** the table is 18 rows high and scrolls
+- **THEN** the roster is in initiative order with the actor marked, as before
 
 ### Requirement: The footer shows the keys of every turn
 
@@ -983,97 +971,6 @@ the "Fight" group of `KEY_GROUPS` next to `s`, with a description and `show=Fals
 - **WHEN** the keys screen is opened
 - **THEN** the Fight group lists `P` with its description, and the footer doesn't show it
 
-### Requirement: Two columns
-
-The fight screen SHALL be laid out in two columns between the header and the footer. The left column (the remaining
-width) SHALL hold, top to bottom, the status table, the panes row (targets, actions, and the pool and compel panes when
-shown), the controls (scene tags, Act, Dry run) and the log. The right column SHALL have the map pane's fixed width and
-hold the map pane on top and the details pane under it, taking the rest of the height and scrolling. When the details
-are in the right column, the panes row SHALL NOT have a details pane. The log SHALL keep 16 rows while that leaves the
-panes row at least 10 rows, and shrink otherwise, never below 6 rows.
-
-#### Scenario: A wide terminal
-
-- **WHEN** the fight screen is shown at 200×55 on the arena with two fighters
-- **THEN** the right column is 52 columns wide with the map pane (21 rows) on top and the details pane under it, 32
-  rows high, and the left column is 148 columns wide with the status table, targets, actions, controls and log
-
-#### Scenario: The details beside the map at 140×45
-
-- **WHEN** the fight screen is shown at 140×45
-- **THEN** the map pane is 52×21 and the details pane under it is 22 rows high
-
-#### Scenario: Long details scroll
-
-- **WHEN** the highlighted action's details are longer than the details pane
-- **THEN** the details pane scrolls and the map pane keeps its size
-
-#### Scenario: The log gives way to the panes
-
-- **WHEN** the fight screen is shown at 120×35 with 6 fighters
-- **THEN** the status table is 7 rows, the panes row is 10 rows and the log 13
-
-### Requirement: The map pane has a fixed size
-
-The map pane SHALL have a size that depends only on the terminal's size, never on the map: a window of 24×16 cells
-(the pane 52 columns × 21 rows: 2 characters per cell, padding, border, 2 legend lines and 1 off-screen line) when the
-terminal is at least 140 columns wide and 40 rows high, and of 16×12 cells (the pane 36×17) otherwise. A map smaller
-than the window SHALL be drawn whole, centred in the window's frame, and a click or Enter SHALL still act on the cell
-drawn under the pointer or the cursor. The window SHALL be refitted when the terminal crosses a threshold.
-
-#### Scenario: Same pane for the arena and the warehouse
-
-- **WHEN** the fight screen is shown at 200×55 once on the 10×10 arena and once on the 50×50 warehouse
-- **THEN** the map pane is 52×21 both times and the warehouse's window is 24×16 cells
-
-#### Scenario: The arena centred
-
-- **WHEN** the 10×10 arena is shown in the 24×16 window
-- **THEN** every cell is drawn, starting 14 characters from the content's left edge and 3 lines from its top
-
-#### Scenario: A click on the centred arena
-
-- **WHEN** the arena is shown in the 24×16 window and the user clicks the content's character column 16, row 4
-- **THEN** the cell 1,1 is the one picked (if it is reachable)
-
-#### Scenario: A smaller window at 120×35
-
-- **WHEN** the fight screen is shown at 120×35 on the warehouse
-- **THEN** the map pane is 36×17, its window 16×12 cells, and the details pane under it is 16 rows high
-
-### Requirement: The details fold into the panes
-
-The details pane SHALL be in the panes row, as the last pane, when the terminal is under 100 columns (`NARROW`) or under
-30 rows, or when the map is hidden with `m`; the left column SHALL then take the whole width unless the map is shown,
-in which case the right column SHALL hold the map pane alone, at the 16×12 size. Showing the map again with `m` on a
-terminal of at least 100×30 SHALL put the details back under it. There SHALL be a single details pane, moved on a
-fold and showing the same content wherever it is; its scroll position MAY reset on a fold.
-
-#### Scenario: A narrow terminal
-
-- **WHEN** the fight screen is shown at 90×30
-- **THEN** the map is hidden, there is no right column and the details pane is in the panes row after actions
-
-#### Scenario: The map shown on a narrow terminal
-
-- **WHEN** the fight screen is shown at 90×30 and the user presses `m`
-- **THEN** the right column holds the 36×17 map pane alone, focused, and the details stay in the panes row
-
-#### Scenario: Hiding the map on a wide terminal
-
-- **WHEN** the fight screen is shown at 200×55 and the user hides the map with `m`
-- **THEN** the right column is gone, the details pane is in the panes row and the left column is 200 columns wide
-
-#### Scenario: Showing it again
-
-- **WHEN** the map was hidden at 200×55 and the user presses `m`
-- **THEN** the map pane is back at 52×21, focused, with the details under it
-
-#### Scenario: A short terminal
-
-- **WHEN** the fight screen is shown at 120×25
-- **THEN** the map pane is 36×17 in the right column and the details pane is in the panes row
-
 ### Requirement: The dead are not placed at the start
 
 When a fight starts, the fighters to place (on the placement screen, by auto-placement and by `--place`) SHALL be the
@@ -1094,15 +991,16 @@ exit with "<name> is dead".
 
 ### Requirement: Terrain on the map pane
 
-The map pane's legend SHALL mark a slow feature with its cost ("a crowd (slow 2)") and a crossable one with its cost
-("the bar (climb 3)"). When a destination is set, the details SHALL say, after "Moves to X,Y", the features with
-effects the move enters or ends on and what they may do ("through the chairs: AGI 6 or prone"; "on broken glass:
-bleeding"). Shading SHALL show only the cells within the actor's budget with costs counted.
+What a cell is SHALL be said with its cost: a slow feature "a crowd (slow 2)", a crossable one "the bar (climb 3)" (in
+the hover tooltip, the cursor's line and the expanded map's legend). When a destination is set, the details SHALL say,
+after "Moves to X,Y", the features with effects the move enters or ends on and what they may do ("through the chairs:
+AGI 6 or prone"; "on broken glass: bleeding"). Shading SHALL show only the cells within the actor's budget with costs
+counted.
 
-#### Scenario: The legend
+#### Scenario: The costs
 
-- **WHEN** the fight is on `maps/bar.json`
-- **THEN** the legend lists "a crowd (slow 2)" and "the bar (climb 3)"
+- **WHEN** the fight is on `maps/bar.json` and the pointer rests on a table
+- **THEN** the tooltip says "a table (climb 2)"
 
 #### Scenario: A risky path
 
@@ -1430,3 +1328,147 @@ pauses (with its reason) and the fight stalls; ordinary turns SHALL NOT toast.
 
 - **WHEN** the last enemy of Zoie goes down
 - **THEN** a toast says the fight is over and names who is left standing
+
+### Requirement: Map-first layout
+
+The fight screen SHALL lay out, between the header and the footer: the roster on the left (32% of the width, at least 36
+and at most 56 columns, the full height above the log); on the right the map pane and, under it, the work row with the
+turn panel (half the right column's width, 36 to 60 columns) and the details side by side (the work row 42% of the height
+above the log, at least 12 rows; a map shorter than its pane gives the pane only the rows it needs and the work row the
+rest); and the log across the full width at the bottom (20% of the height between header and footer, 6 to 14 rows).
+Shares SHALL be rounded to the nearest row or column, and no panel's size SHALL depend on how much it holds.
+
+#### Scenario: The warehouse at 160×45
+
+- **WHEN** the fight screen is shown at 160×45 on the warehouse
+- **THEN** the roster is 51 columns wide, the map pane 109×20, the turn panel 55×14 beside the details 54×14, and
+  the log 160×9
+
+#### Scenario: The arena at 200×55
+
+- **WHEN** the 10×10 arena is shown at 200×55
+- **THEN** the map pane is 13 rows high (the arena, its border and the off-screen line) and the work row under it 29
+
+### Requirement: The map pane fills its panel
+
+The map pane's window SHALL be as many cells as its content region holds (half its width, its height less the
+off-screen line, less the rulers when shown), refitted when the pane's size changes; a map smaller than the window
+SHALL be drawn whole and centred; a click or Enter SHALL act on the cell drawn under the pointer or the cursor.
+
+#### Scenario: The warehouse at 200×55
+
+- **WHEN** the warehouse is shown at 200×55
+- **THEN** the window is 50×21 cells: all 50 columns, centred in a 70-cell frame, and 21 of its rows
+
+#### Scenario: The warehouse at 120×35
+
+- **WHEN** the warehouse is shown at 120×35
+- **THEN** the window is 39×11 cells and pans like any window
+
+### Requirement: Narrow and short terminals
+
+Under 100 columns or under 30 rows the map SHALL start hidden; `m` SHALL show it anyway, at a window of at least 8×6
+cells. When the right column is too narrow for the details beside the turn panel (less than 34 columns left), the
+details SHALL go under the turn panel instead (40% of the work row). The expanded map (`M`) SHALL hide the roster, the
+work row and the log.
+
+#### Scenario: 90×30
+
+- **WHEN** the fight screen is shown at 90×30
+- **THEN** there is no map pane, the roster is 36 columns wide, and the turn panel (54×14) has the details (54×8)
+  under it
+
+#### Scenario: The map on a short terminal
+
+- **WHEN** the user presses `m` at 120×25 on the warehouse
+- **THEN** the map pane shows with a 39×6 window
+
+### Requirement: The roster
+
+The roster SHALL draw, per fighter: the actor's `▶` or the target's `◎`, the map label in the side's colour, the name
+(cut with "…"; "AI" after it for an AI-played fighter), HP and stamina as bars with "value/max" written over them, and
+the distance to the actor in path steps ("—" for the actor, "off" without a cell); then, wrapped to the roster's width
+on further lines, the creature type (not humanoid), the side, "fixed", and every condition in full (timers,
+bleeding's instances, wounds, a submission hold, a compulsion), and what they hold. Every other fighter SHALL be on a
+stripe, the actor's lines on their own background and the target's on another. When the roster is too narrow for the
+name, the bars SHALL go on a line of their own under it. A click on an opponent's lines SHALL make them the target.
+
+#### Scenario: A hurt target
+
+- **WHEN** Aria Calder, the target, has 9 of 28 HP and is prone for 1 turn and bleeding twice
+- **THEN** her bar reads "9/28", a line under her name says "prone (1) · bleeding ×2 (2, 3)", and her lines are on the
+  target's background
+
+#### Scenario: A click on the roster
+
+- **WHEN** the user clicks B's lines in the roster
+- **THEN** B is the target
+
+### Requirement: One-line choices in the turn panel
+
+The turn panel SHALL show the target as one line ("Target ◂ C · 2 ▸  1/3 (t)"): the opponents nearest first (path
+steps), those without a cell and the dead after them, then "self / no target". `t` SHALL step to the next, ← and → step
+when the line is focused, a click on its left or right half steps back or forward, `T` SHALL open a list filtered by
+what is typed (Enter picks, Esc cancels), and a click on an opponent on the map SHALL make them the target. The object
+to pick up and the compel target SHALL be one-line choices of the same kind, shown under the actions only while the
+highlighted action needs them, stepped with `o` and `c`. A new turn SHALL start on the remembered target, else the
+nearest standing opponent (a compulsion's forced target first).
+
+#### Scenario: Nearest first
+
+- **WHEN** A's opponents are C, 2 steps away, and B, 5 steps away
+- **THEN** the target line shows C first and `t` goes to B, then "self / no target", then C again
+
+#### Scenario: A list for a big fight
+
+- **WHEN** the user presses `T`, types "b" and Enter
+- **THEN** B is the target
+
+### Requirement: Blocked actions folded
+
+The fight screen run from the command line SHALL list the usable actions and, in place of the blocked ones, one line
+"+ N blocked (h)" (the selected action stays listed even when blocked); `h` SHALL show the blocked actions, marked and
+grouped as before, and hide them again. The choice SHALL not be saved; `FightApp` used as a library lists every
+action unless built with `fold_blocked=True`.
+
+#### Scenario: Ten blocked
+
+- **WHEN** the actor has 10 usable and 10 blocked actions
+- **THEN** the list shows the 10 usable ones and "+ 10 blocked (h)", and after `h` all 20 with the blocked marked ✗
+
+### Requirement: Scene tags in a dialog
+
+The fight screen SHALL NOT show a scene tags box; `e` SHALL open a dialog with the fight's tags and the map's own
+(Enter applies, logs "Scene tags: …" and saves them in `fight.settings`, Esc cancels).
+
+#### Scenario: Editing the tags
+
+- **WHEN** the user presses `e`, types "blinding" and Enter
+- **THEN** the log says "Scene tags: blinding", `fight.settings` saves it and actions that need `blinding` become
+  usable
+
+### Requirement: What a cell is, on hover
+
+The map pane SHALL draw no legend: hovering a cell SHALL show a tooltip with the feature as the fight sees it (its cost,
+"blocks", what it does), who stands there, a body, and the objects on it, and the focused map's cursor SHALL name its
+cell's feature in the pane's bottom border. An unrevealed hidden trap SHALL read as floor. The expanded map (`M`)
+SHALL keep the full legend.
+
+#### Scenario: The fireplace
+
+- **WHEN** the pointer rests on the bar's fireplace
+- **THEN** the tooltip says "the fireplace (blocks) — shoved: 1d6 damage"
+
+#### Scenario: The plate
+
+- **WHEN** the pointer rests on the bar's unrevealed pressure plate
+- **THEN** the tooltip says "the floor"
+
+### Requirement: Thin scrollbars
+
+Every vertical scrollbar of the fight screen SHALL be 1 column wide.
+
+#### Scenario: The roster scrolls
+
+- **WHEN** forty fighters are in the fight
+- **THEN** the roster scrolls with a 1-column scrollbar
