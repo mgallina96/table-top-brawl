@@ -2238,6 +2238,158 @@ class TestAutoplay:
         asyncio.run(go())
 
 
+# =========================================================================== variety in the AI's picks
+
+
+class DiceRecorder(__import__("random").Random):
+    """A seeded random.Random that keeps every randint it gave (the fight's dice)."""
+
+    def __init__(self, seed):
+        self.drawn: list[int] = []
+        super().__init__(seed)
+
+    def randint(self, a, b):
+        v = super().randint(a, b)
+        self.drawn.append(v)
+        return v
+
+
+class TestVariety:
+    """The fight screen's varied pick (ai.pick_varied()): its own seeded generator, drawn once per turn,
+    recency noted after real turns, the explanation."""
+
+    @pytest.fixture(autouse=True)
+    def fast(self, monkeypatch):
+        monkeypatch.setattr(F, "DELAY", 0.001)
+        monkeypatch.setattr(R, "POOL", [])
+
+    @staticmethod
+    def play(chars, test, *, seed=7, auto=(), variety=True, rng=None, still=True):
+        app = RecordingApp(chars, "", seed, auto=auto, variety=variety)
+        if rng is not None:
+            app.rng = rng
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                if still:
+                    await start(app, pilot)
+                else:
+                    await until(pilot, lambda: app.ready, what="FightApp.ready")
+                await test(app, pilot)
+
+        asyncio.run(go())
+        return app
+
+    def test_the_generator_is_the_fights_own(self, duo):
+        a = RecordingApp(duo, "", 7)
+        b = RecordingApp(duo, "", 7)
+        assert a.ai_rng is not a.rng
+        assert a.ai_rng.random() == b.ai_rng.random()  # seeded: f"{seed}:ai"
+        assert a.ai_rng.getstate() != __import__("random").Random(7).getstate()
+
+    def test_same_seed_same_fight(self, duo, monkeypatch):
+        import copy
+
+        monkeypatch.setattr(F, "AUTO_ROUNDS", 3)  # six auto turns, then it pauses
+        start_sheets = copy.deepcopy(duo)
+        logs = []
+
+        async def t(app, pilot):
+            await until(pilot, lambda: app.over or app.auto_paused, timeout=30, what="the fight pauses or ends")
+            logs.append(list(app.logged))
+
+        for _ in range(2):
+            self.play(copy.deepcopy(start_sheets), t, auto={"A", "B"}, still=False)
+        assert sum(line.startswith("[ACT]") for line in logs[0]) >= 2
+        assert logs[0] == logs[1]
+
+    def test_the_dice_dont_move(self, duo):
+        drawn = {}
+
+        def run(variety):
+            import copy
+
+            rng = DiceRecorder(7)
+
+            async def t(app, pilot):
+                await until(pilot, lambda: any(line.startswith("[ACT]") for line in app.logged), timeout=30,
+                            what="A's first turn")
+                drawn[variety] = list(rng.drawn)
+
+            self.play(copy.deepcopy(duo), t, auto={"A"}, variety=variety, rng=rng, still=False)
+
+        run(True)
+        run(False)
+        on, off = drawn[True], drawn[False]
+        assert len(on) > 2 and len(off) > 2  # initiative, then the first turn's dice
+        n = min(len(on), len(off))
+        assert on[:n] == off[:n]  # the same rolls, whatever move was picked
+
+    def test_suggest_then_play(self, duo, monkeypatch):
+        real = F.AI.suggest
+
+        def all_close(*args, **kw):  # every played-out move a close call: the draw matters
+            got = real(*args, **kw)
+            for r in got:
+                if r.get("simulated"):
+                    r["tied"] = True
+            return got
+
+        monkeypatch.setattr(F.AI, "suggest", all_close)
+
+        async def t(app, pilot):
+            await press(pilot, "i")
+            first = (app.action_id, app.target_name, app.dest)
+            note = app.ai_note["lines"][0]
+            assert "picked among" in note and "close calls" in note
+            await press(pilot, "i")
+            assert (app.action_id, app.target_name, app.dest) == first  # drawn once this turn
+            app.auto.add("A")
+            app.auto_paused = True  # `.` plays the turn now, through the worker
+            await press(pilot, ".")
+            await until(pilot, lambda: "A" in app.recent, what="A's turn played")
+            assert app.recent["A"] == (first[0], None)  # the move played is the one suggested
+
+        self.play(duo, t)
+
+    def test_recency_is_noted_after_real_turns_only(self, duo):
+        async def t(app, pilot):
+            await choose(app, pilot, "guard")
+            app.action_dry_run()
+            await settled(pilot)
+            assert "A" not in app.recent  # a dry run is no turn
+            app.action_act()
+            await until(pilot, lambda: app.actor["name"] == "B", what="B's turn")
+            assert app.recent["A"] == ("guard", None)
+            assert "recent" not in F.json.dumps(app.settings())  # not saved
+
+        self.play(duo, t)
+
+    def test_variety_off_takes_the_first(self, duo):
+        async def t(app, pilot):
+            ranked = [entry(app, "x", 3.0), entry(app, "y", 3.0, tied=True)]
+            app.recent.note("A", "x")
+            assert [r["action"]["id"] for r in app.vary_pick(ranked)] == ["x", "y"]
+
+        self.play(duo, t, variety=False)
+
+    def test_explanation_says_the_close_calls_and_recency(self, duo):
+        async def t(app, pilot):
+            app.recent.note("A", "x")
+            ranked = [entry(app, "x", 3.0), entry(app, "y", 2.9, tied=True), entry(app, "z", 2.8)]
+            out = app.vary_pick(ranked)
+            pick = out[0]
+            assert pick["close_calls"] == 2  # x paid 0.75: y (tied, at 3.0) and z (2.8) are left within 0.5
+            assert pick["action"]["id"] in ("y", "z")
+            assert "[picked among 2 close calls]" in app.explain_pick(pick)
+            x = next(r for r in out if r["action"]["id"] == "x")
+            assert "used last turn -0.75" in app.explain_pick(x)
+            again = app.vary_pick([entry(app, "x", 3.0), entry(app, "y", 2.9, tied=True), entry(app, "z", 2.8)])
+            assert again[0]["action"]["id"] == pick["action"]["id"]  # the same turn, the same ranking: one draw
+
+        self.play(duo, t)
+
+
 # =========================================================================== auto-play delay
 
 

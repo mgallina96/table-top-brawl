@@ -1252,6 +1252,7 @@ class FightApp(App):
         maps_folder=None,
         tiles: str | None = None,
         motion: bool = False,
+        variety: bool = True,
     ):
         super().__init__()
         self.chars = chars
@@ -1303,6 +1304,12 @@ class FightApp(App):
         self.threat_memo: tuple | None = None  # (situation key, ai.threat_cells()) of the last threat tint
         self.sight_memo: dict = {}  # (id(grid), the actor's cell) -> {cell: seen} (mapview.seen_cells())
         self.rng = random.Random(seed)
+        # the AI's own generator (variety among close calls, ai.pick_varied()): never the dice's, so the dice of a
+        # fight don't move; the same seed gives the same picks (not saved: a resume starts it again)
+        self.ai_rng = random.Random(f"{seed}:ai") if seed is not None else random.Random()
+        self.variety = variety  # off: the AI's pick is always the ranking's first (library use may turn it off)
+        self.recent = AI.Recent()  # each fighter's last two actions, noted after their real turns (not saved)
+        self.varied: tuple | None = None  # this turn's draw: ((turn_no, actor, ranking), move key, candidates)
         self.env_text = env
         self.order: list[str] = []
         self.init_keys: dict[str, tuple] = {}
@@ -2743,6 +2750,7 @@ class FightApp(App):
             if not quiet:
                 self.notify("The AI sees no legal move", severity="warning")
             return None
+        ranked = self.vary_pick(ranked)
         best = ranked[0]
         self.ai_note = {"turn": self.turn_no, "actor": actor["name"],
                         "lines": [self.explain_pick(r) for r in ranked[:4]]}
@@ -2782,7 +2790,43 @@ class FightApp(App):
         line = AI.explain(r, top=top)
         if r.get("repeat"):
             line += f" [repeat -{r['repeat']:.1f}: played {r['played']}x in this situation]"
+        if (r.get("close_calls") or 0) > 1:
+            line += f" [picked among {r['close_calls']} close calls]"
         return line
+
+    @staticmethod
+    def move_key(r: dict) -> tuple:
+        """What identifies a suggested move across two suggest() calls of the same turn."""
+        def name(c):
+            return c["name"] if c is not None else None
+        obj = r.get("object")
+        return (r["action"]["id"], name(r.get("target")), name(r.get("compel_target")),
+                obj.get("name") if obj is not None else None,
+                *(tuple(r[k]) if r.get(k) else None for k in ("to", "away", "land")))
+
+    def vary_pick(self, ranked: list[dict]) -> list[dict]:
+        """The ranking (after the playouts, the stall pressure and the repeat penalty) with recency
+        (ai.rank_recent()) and the varied pick first (ai.pick_varied(), drawn from `ai_rng`). The draw is made once
+        per turn: asking again in the same turn (`i` twice, `i` then the auto turn) gives the same move."""
+        if not self.variety:
+            return ranked
+        name = self.actor["name"]
+        forced = bool((R.compulsion(self.actor) or {}).get("target"))
+        if not forced:
+            ranked = AI.rank_recent(ranked, self.recent, name)
+        for r in ranked:
+            r.pop("close_calls", None)
+        # the same turn and the same ranking (suggest() is deterministic): the same draw; a changed scene draws anew
+        turn = (self.turn_no, name, tuple((self.move_key(r), round(r.get("varied", r["score"]), 6)) for r in ranked))
+        pick, n = None, 1
+        if self.varied and self.varied[0] == turn:
+            pick = next((r for r in ranked if self.move_key(r) == self.varied[1]), None)
+            n = self.varied[2]
+        if pick is None:
+            pick, n = AI.pick_varied(ranked, self.ai_rng, self.recent, name, forced=forced)
+            self.varied = (turn, self.move_key(pick), n)
+        pick["close_calls"] = n
+        return [pick] + [r for r in ranked if r is not pick]
 
     def select_pick(self, best: dict) -> None:
         """Select a suggest() pick in the panes: destination, target, action, the object to pick up, the compel
@@ -3295,6 +3339,8 @@ class FightApp(App):
         if self.stall_before is not None:
             self.note_stall(self.stall_before)
             self.stall_before = None
+        if ev.get("action"):
+            self.recent.note(actor["name"], ev["action"])  # a real turn: recency for the AI's next pick
         if not self.panes_up():
             return
         if ev.get("fled"):  # got away: out of the fight, and begin_turn ends it if that was the last rival
