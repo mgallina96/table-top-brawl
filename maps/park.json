@@ -1,0 +1,42 @@
+{
+  "name": "City Park",
+  "rows": [
+    "RRRRRRRRRRRRRRRRRRGGRRRRRRRRRRRRRRRRRRRR",
+    "R.................::...................R",
+    "R..T.......T......::......T.........T..R",
+    "R....bb..........n::...........T.......R",
+    "R......T.....b...n::...................R",
+    "R............b....::....HHHHH..HHHHH...R",
+    "R.............T...::...................R",
+    "R........T.......L::....bb.............R",
+    "R...T..........::::::::::..T......T....R",
+    "R...........T..::::::::::..............R",
+    "R.....nn..L....:::OOOO:::...L..........R",
+    "G:::::::::::::::::OOOO:::::::::::::::::G",
+    "G:::::::::::::::::OOOO:::::::::::::::::G",
+    "R..............:::OOOO:::L.....nnbb....R",
+    "R.T............::::::::::..............R",
+    "R......www.....::::::::::...T.......T..R",
+    "R...wwwwwwwww.....::..L................R",
+    "R..wwwwwwwwwww.b.L::...................R",
+    "R..wwwwwwwwwww....::n....HHHHHHHHHH....R",
+    "R..wwwwwwwwwww....::n..T.............b.R",
+    "R...wwwwwwwww...T.::..b................R",
+    "R......www........::..b........T.......R",
+    "R.................::...................R",
+    "RRRRRRRRRRRRRRRRRRGGRRRRRRRRRRRRRRRRRRRR"
+  ],
+  "legend": {
+    "R": {"name": "the railings", "tags": ["wall"], "blocks": true, "opaque": false, "tile": "fence"},
+    ".": {"name": "the grass", "tags": [], "tile": "grass"},
+    ":": {"name": "the path", "tags": [], "tile": "gravel"},
+    "T": {"name": "a tree", "tags": ["tree"], "blocks": true, "tile": "tree"},
+    "b": {"name": "a bush", "tags": [], "cost": 2, "opaque": true, "tile": "bush"},
+    "H": {"name": "the hedge", "tags": [], "blocks": true, "cost": 3, "opaque": true, "tile": "hedge"},
+    "n": {"name": "a bench", "tags": [], "blocks": true, "cost": 2, "opaque": false, "tile": "bench"},
+    "L": {"name": "a lamp post", "tags": [], "blocks": true, "opaque": false, "tile": "lamp_post", "light": 4, "light_color": "#ffe9a8"},
+    "O": {"name": "the fountain", "tags": ["wall"], "blocks": true, "opaque": false, "effects": [{"when": "shoved", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"], "text": "is knocked over the fountain's rim"}], "tile": "fountain"},
+    "w": {"name": "the pond", "tags": [], "cost": 3, "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 5}, "conditions": ["prone"], "text": "slips on the muddy bottom"}, {"when": "shoved", "conditions": ["prone"], "text": "goes down in the pond"}], "tile": "water"},
+    "G": {"name": "a gate", "tags": ["exit"]}
+  }
+}

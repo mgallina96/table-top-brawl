@@ -393,6 +393,32 @@ def test_bar_brawls_by_the_back_door_spring_the_plate(make_char):
     assert seen["trap sprung"], f"the plate never went off: {dict(seen)}"
 
 
+
+NEW_MAPS = {"alley": (12, 4), "park": (19, 8), "pit_arena": (14, 8)}  # each map and a cell to start round
+
+
+@pytest.mark.parametrize("seed", range(6))
+@pytest.mark.parametrize("name", sorted(NEW_MAPS))
+def test_random_brawl_on_the_content_maps(make_char, name, seed):
+    """Four fighters on the night alley, the park and the pit: the invariants hold and the terrain and move
+    sentences carry no digits once the maps' names are removed."""
+    R.clear_traps()
+    chars = [make_char(f"{n}{seed}", stats={"STR": 6, "AGI": 4}) for n in "ABCD"]
+    fight(chars, seed, max_turns=100, grid=R.load_map(str(ROOT / "maps" / f"{name}.json")), around=NEW_MAPS[name])
+    R.clear_traps()
+
+
+def test_pit_brawls_reach_the_spikes(make_char):
+    """In the pit, someone ends up on the spikes: walked into, shoved onto, or caught there at the end of a turn."""
+    seen: Counter = Counter()
+    grid = R.load_map(str(ROOT / "maps" / "pit_arena.json"))
+    for seed in range(12):
+        R.clear_traps()
+        chars = [make_char(f"{n}{seed}", stats={"STR": 6, "AGI": 4}) for n in "ABCD"]
+        fight(chars, seed, max_turns=100, seen=seen, grid=grid, around=(14, 8))
+    R.clear_traps()
+    assert seen["terrain enter"] or seen["terrain shoved"] or seen["terrain stay"], dict(seen)
+
 def test_feature_names_are_removed_before_the_check(make_char, tmp_path):
     """A map may name a feature with "turn" in it: the check removes the map's names first."""
     path = tmp_path / "gate.json"

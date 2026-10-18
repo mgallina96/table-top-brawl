@@ -883,7 +883,8 @@ def test_maps_in_the_tree(data):
 
     async def test(app, pilot):
         assert [str(n.label) for n in app.maps_node.children] == [
-            "Arena", "The Bar", "The Dive (bars/dive.json)", "Broken", "Warehouse"]
+            "Night Alley", "Arena", "The Bar", "The Dive (bars/dive.json)", "Broken", "City Park", "The Pit",
+            "Warehouse"]
         assert app.skipped_maps == ["list.json"]
         broken = mapdoc(app, "Broken")
         assert app.map_problems(broken)[0] == ["rows must all have the same length"]
@@ -933,16 +934,17 @@ def test_browsing_every_map_changes_nothing(data):
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
 def test_map_round_trip(data, newline):
-    """The shipped maps saved untouched are byte for byte what they were (arena and bar: compact, warehouse:
-    indented JSON), whatever the newline style; painting one cell changes only that row's line."""
-    for name in ("arena.json", "bar.json", "warehouse.json"):
+    """The shipped maps saved untouched are byte for byte what they were (warehouse: indented JSON, the others
+    compact), whatever the newline style; painting one cell changes only that row's line."""
+    for name in ("arena.json", "bar.json", "warehouse.json", "alley.json", "park.json", "pit_arena.json"):
         f = data / "maps" / name
         f.write_bytes(f.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", newline.encode()))
     before = {f.name: f.read_bytes() for f in (data / "maps").glob("*.json")}
 
     async def test(app, pilot):
         assert {d.name: d.source.layout for d in app.maps} == {"Arena": "compact", "The Bar": "compact",
-                                                               "Warehouse": "json"}
+                                                               "Warehouse": "json", "Night Alley": "compact",
+                                                               "City Park": "compact", "The Pit": "compact"}
         for d in app.maps:
             d.source.dirty = True
         await press(pilot, "ctrl+s")
@@ -1299,13 +1301,13 @@ def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
 def test_an_unsaved_map_tag_silences_the_action_lint(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "jab")
-        app.rows["requires.self_near"].query_one(Input).value = "tree"
+        app.rows["requires.self_near"].query_one(Input).value = "ladder"
         await settled(pilot)
-        assert any("no map has a feature tagged tree" in w for w in app.problems(app.owner, a)[1])
+        assert any("no map has a feature tagged ladder" in w for w in app.problems(app.owner, a)[1])
         doc = await open_map(app, pilot)
         app.add_legend()
         await settled(pilot)
-        legend_row(app, "C").tags_in.value = "tree"
+        legend_row(app, "C").tags_in.value = "ladder"
         await settled(pilot)
         assert doc.source.dirty
         assert not any("feature tagged" in w for w in app.problems(*find(app, "jab"))[1])
