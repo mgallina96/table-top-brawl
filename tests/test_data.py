@@ -311,3 +311,19 @@ def test_every_feature_resolves_to_a_tile(path):
                 assert ts["tiles"][tile] is look
         if name != "ascii":  # ascii has no named tiles: they draw as their default, the look before tiles
             assert not [w for w in B.lint_map(data, tileset=ts)[1] if "tileset" in w]
+
+
+SCENARIOS = sorted((ROOT / "scenarios").glob("*.json"))
+
+
+def test_the_three_scenarios_ship():
+    assert [p.stem for p in SCENARIOS] == ["death_match", "dogs_in_the_alley", "wolves_in_the_park"]
+
+
+@pytest.mark.parametrize("path", SCENARIOS, ids=lambda p: p.stem)
+def test_shipped_scenarios_lint_clean(path):
+    """Every shipped scenario: no errors and no warnings (the map's own warnings included), and it loads."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert B.lint_scenario(data, path) == ([], [])
+    sc = R.load_scenario(path)
+    assert sc["map_path"] and Path(sc["map_path"]).is_file()

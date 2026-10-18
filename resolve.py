@@ -880,6 +880,73 @@ def map_catalog(folder) -> list[dict]:
     return out
 
 
+# --------------------------------------------------------------------------- scenarios
+
+SCENARIOS_PATH = HERE / "scenarios"  # scenario files (schema.Scenario): a map, presets, objects, slots
+
+
+def resolve_scenario_path(raw, folder, bases=(), exists=None) -> Path | None:
+    """The file a scenario names (`map`, a preset's `sheet`): `raw` if absolute, else tried relative to the
+    scenario's `folder`, then each of `bases`; the first that `exists` (default: on disk) as an absolute path, or
+    None."""
+    exists = exists or (lambda p: p.is_file())
+    raw = Path(raw)
+    tries = [raw] if raw.is_absolute() else [Path(b) / raw for b in [folder, *bases] if b is not None]
+    return next((p.resolve() for p in tries if exists(p)), None)
+
+
+def scenario_map_bases() -> tuple:
+    return (MAPS_PATH, HERE)
+
+
+def scenario_sheet_bases() -> tuple:
+    return (HERE,)
+
+
+def load_scenario(path) -> dict:
+    """A scenario file (schema.Scenario), with `path` (absolute), `map_path` (absolute, None for the default arena)
+    and each preset's `sheet` made absolute when it is found (else left as written: balance.lint_scenario() says
+    so). A missing file, bad JSON, a schema error or a map that isn't found is a SystemExit naming the file. It
+    loads no sheet and spawns nothing."""
+    path = Path(path).resolve()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as e:
+        raise SystemExit(f"{path}: can't read the scenario ({e})")
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"{path}: invalid JSON ({e})")
+    if err := schema.scenario_error(data):
+        raise SystemExit(f"{path}: {err}")
+    data = copy.deepcopy(data)
+    for key in ("tags", "fighters", "objects", "slots"):
+        data.setdefault(key, [])
+    found = resolve_scenario_path(data["map"], path.parent, scenario_map_bases())
+    if found is None:
+        raise SystemExit(f"{path}: map {data['map']!r} not found")
+    data["path"] = str(path)
+    data["map_path"] = None if found == DEFAULT_MAP.resolve() else str(found)
+    for f in data["fighters"]:
+        f.setdefault("auto", True)
+        if f.get("sheet") and (sheet := resolve_scenario_path(f["sheet"], path.parent, scenario_sheet_bases())):
+            f["sheet"] = str(sheet)
+    for s in data["slots"]:
+        s.setdefault("auto", False)
+    return data
+
+
+def scenario_catalog(folder) -> list[dict]:
+    """Every scenario file under `folder` (data_files() order; a missing folder raises SystemExit), as
+    {path, scenario, error}: `scenario` is load_scenario(path) and `error` None, or, for a file it refuses,
+    `scenario` None and `error` its message. Never raises for a bad file."""
+    out = []
+    for f in data_files(folder):
+        try:
+            out.append({"path": str(f), "scenario": load_scenario(f), "error": None})
+        except SystemExit as e:
+            out.append({"path": str(f), "scenario": None, "error": str(e)})
+    return out
+
+
 def default_grid() -> dict:
     return load_map(DEFAULT_MAP)
 

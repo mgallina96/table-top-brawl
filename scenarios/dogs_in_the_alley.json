@@ -1,0 +1,19 @@
+{
+  "name": "Dogs in the Alley",
+  "briefing": "Three guard dogs, off the chain, between you and the avenue.",
+  "map": "alley.json",
+  "tags": [],
+  "fighters": [
+    {"creature": "guard_dog", "at": [29, 4], "side": "dogs"},
+    {"creature": "guard_dog", "at": [28, 5], "side": "dogs"},
+    {"creature": "guard_dog", "at": [29, 6], "side": "dogs"}
+  ],
+  "objects": [
+    {"name": "iron pipe", "at": [6, 6]},
+    {"name": "brick", "at": [10, 9]}
+  ],
+  "slots": [
+    {"label": "First in", "side": "players", "zone": [1, 3, 3, 5]},
+    {"label": "Second in", "side": "players", "zone": [1, 3, 3, 5]}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "Wolves in the Park",
+  "briefing": "A pack came down from the hills and found the pond. The alpha has seen you at the north gate.",
+  "map": "park.json",
+  "tags": [],
+  "fighters": [
+    {"creature": "wolf_alpha", "at": [15, 18], "side": "pack"},
+    {"creature": "wolf", "at": [14, 19], "side": "pack"},
+    {"creature": "wolf", "at": [16, 19], "side": "pack"},
+    {"creature": "wolf", "at": [15, 20], "side": "pack"}
+  ],
+  "objects": [
+    {"name": "baseball bat", "at": [16, 4]}
+  ],
+  "slots": [
+    {"label": "Lead", "side": "players", "zone": [16, 1, 21, 3]},
+    {"label": "Second", "side": "players", "zone": [16, 1, 21, 3]},
+    {"label": "Third", "side": "players", "zone": [16, 1, 21, 3]}
+  ]
+}

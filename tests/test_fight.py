@@ -1543,7 +1543,8 @@ class TestSettings:
                 await start(app, pilot)
                 saved = F.load_settings(folder)
                 assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {},
-                                 "env": "wall", "auto": [], "delay": F.DELAY, "map": None, "zones": {}}
+                                 "env": "wall", "auto": [], "delay": F.DELAY, "map": None, "zones": {},
+                                 "scenario": None, "scenario_name": None}
                 stamp = (folder / F.SETTINGS).stat().st_mtime_ns
                 app.action_act()  # a turn that changes none of it: not rewritten
                 await settled(pilot)
@@ -5283,3 +5284,297 @@ class TestToasts:
             assert app.notes == [("The fight has stalled (2 rounds): idle moves cost more", "warning")]
 
         drive(duo, t, init=(1, 1))
+
+
+# =========================================================================== scenarios (--scenario, the picker, slots)
+
+SCENARIO_DIR = Path(R.__file__).resolve().parent / "scenarios"
+
+
+def scenario_file(folder: Path, name="s.json", **over) -> Path:
+    """A copy of the shipped dogs in the alley in `folder` (so it can be changed or removed), `over` laid over it."""
+    data = json.loads((SCENARIO_DIR / "dogs_in_the_alley.json").read_text(encoding="utf-8"))
+    data.update(over)
+    path = folder / name
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+class TestScenarioMain:
+    @pytest.fixture
+    def ran(self, monkeypatch):
+        """main()'s FightApp is a RecordingApp that isn't run (the test mounts it when it wants to)."""
+        apps = []
+        monkeypatch.setattr(F, "FightApp", RecordingApp)
+        monkeypatch.setattr(RecordingApp, "run", lambda self: apps.append(self))
+        return apps
+
+    @pytest.fixture
+    def slots_app(self, monkeypatch):
+        """ScenarioApp.run() answers what the test queues instead of opening (None: quit)."""
+        answers, seen = [], []
+
+        def run(self):
+            seen.append(self)
+            return answers.pop(0)
+
+        monkeypatch.setattr(F.ScenarioApp, "run", run)
+        return SimpleNamespace(answers=answers, seen=seen)
+
+    def argv(self, monkeypatch, *args):
+        monkeypatch.setattr(sys, "argv", ["fight.py", *map(str, args)])
+
+    def test_dogs_in_the_alley(self, monkeypatch, ran, duo, tmp_path):
+        self.argv(monkeypatch, "--scenario", "dogs_in_the_alley", duo[0]["_path"], duo[1]["_path"],
+                  "--logs", tmp_path / "logs")
+        assert F.main() == 0
+        app = ran[0]
+        names = [c["name"] for c in app.chars]
+        assert names == ["Guard dog", "Guard dog 2", "Guard dog 3", "A", "B"]
+        assert [R.position(c) for c in app.chars[:3]] == [(29, 4), (28, 5), (29, 6)]
+        assert all(F.in_zone(R.position(c), (1, 3, 3, 5)) for c in app.chars[3:])
+        assert app.sides == {"Guard dog": "dogs", "Guard dog 2": "dogs", "Guard dog 3": "dogs",
+                             "A": "players", "B": "players"}
+        assert app.auto == {"Guard dog", "Guard dog 2", "Guard dog 3"}
+        assert app.grid["name"] == "Night Alley" and app.zones == {"players": (1, 3, 3, 5)}
+        assert sorted((o["name"], tuple(o["at"])) for o in R.POOL) == [("brick", (10, 9)), ("iron pipe", (6, 6))]
+        assert app.intro[0] == "Scenario: Dogs in the Alley"
+        assert app.scenario == str(SCENARIO_DIR / "dogs_in_the_alley.json")
+        assert app.creature_dir.parent == tmp_path / "logs" and (app.creature_dir / "guard_dog_3.json").exists()
+        assert app.maps is None  # no map picker
+
+    def test_overrides_win(self, monkeypatch, ran, duo, tmp_path):
+        self.argv(monkeypatch, "--scenario", "Dogs in the Alley", duo[0]["_path"], duo[1]["_path"],
+                  "--logs", tmp_path / "logs", "--side", "A=dogs", "--auto", "B", "--lethality", "Guard dog=dead",
+                  "--env", "blinding")
+        assert F.main() == 0
+        app = ran[0]
+        assert app.sides["A"] == "dogs" and "B" in app.auto and app.lethal == {"Guard dog": "dead"}
+        assert app.env_text == "blinding"
+
+    def test_too_many_sheets(self, monkeypatch, ran, make_char, duo, tmp_path, capsys):
+        c = make_char("C")
+        self.argv(monkeypatch, "--scenario", "dogs_in_the_alley", duo[0]["_path"], duo[1]["_path"], c["_path"],
+                  "--logs", tmp_path / "logs")
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "the scenario has 2 slots" in capsys.readouterr().err
+        assert ran == [] and not (tmp_path / "logs").exists()
+
+    @pytest.mark.parametrize("extra", [("--map", "maps/bar.json"), ("--place", "A=3,4"), ("--zone", "p=1,1,2,2"),
+                                       ("--creature", "wolf"), ("--resume", "logs/x")])
+    def test_refused_with(self, monkeypatch, ran, duo, capsys, extra):
+        self.argv(monkeypatch, "--scenario", "death_match", duo[0]["_path"], *extra)
+        with pytest.raises(SystemExit):
+            F.main()
+        assert F.SCENARIO_EXCLUSIVE in capsys.readouterr().err and ran == []
+
+    def test_lint_errors_refused(self, monkeypatch, ran, duo, tmp_path, capsys):
+        path = scenario_file(tmp_path / "sc", objects=[{"name": "laser", "at": [6, 6]}])
+        self.argv(monkeypatch, "--scenario", path, duo[0]["_path"], duo[1]["_path"], "--logs", tmp_path / "logs")
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "objects: unknown object 'laser'" in capsys.readouterr().err
+        assert not (tmp_path / "logs").exists()
+
+    def test_unknown_scenario(self, monkeypatch, ran, duo, capsys):
+        self.argv(monkeypatch, "--scenario", "nope", duo[0]["_path"])
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "no such file, nor a scenario of that name" in capsys.readouterr().err
+
+    def test_a_given_name_a_preset_brings(self, monkeypatch, ran, duo, tmp_path, capsys):
+        path = scenario_file(tmp_path / "sc", fighters=[{"sheet": duo[0]["_path"], "at": [29, 4]},
+                                                        {"creature": "guard_dog", "at": [28, 5]}])
+        self.argv(monkeypatch, "--scenario", path, duo[0]["_path"], "--logs", tmp_path / "logs")
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "A is already in the scene" in capsys.readouterr().err
+
+    def test_fewer_sheets_ask_on_the_slot_screen(self, monkeypatch, ran, slots_app, duo, tmp_path):
+        path = str(SCENARIO_DIR / "dogs_in_the_alley.json")
+        slots_app.answers.append((path, [duo[0]["_path"], duo[1]["_path"]]))
+        self.argv(monkeypatch, "--scenario", "dogs_in_the_alley", duo[0]["_path"], "--logs", tmp_path / "logs",
+                  "--fighters", Path(duo[0]["_path"]).parent)
+        assert F.main() == 0
+        asked = slots_app.seen[0]
+        assert asked.scenario["name"] == "Dogs in the Alley" and asked.given == [duo[0]["_path"]]
+        assert {"A", "B"} <= {n for n, _ in asked.fighters}
+        assert [c["name"] for c in ran[0].chars][-2:] == ["A", "B"]
+
+    def test_quitting_the_slot_screen_writes_nothing(self, monkeypatch, ran, slots_app, duo, tmp_path):
+        slots_app.answers.append(None)
+        self.argv(monkeypatch, "--scenario", "dogs_in_the_alley", "--logs", tmp_path / "logs")
+        assert F.main() == 0
+        assert ran == [] and not (tmp_path / "logs").exists()
+
+    def test_no_sheets_opens_the_picker(self, monkeypatch, ran, slots_app, make_char, tmp_path):
+        files = [make_char(n)["_path"] for n in ("A", "B", "C")]
+        slots_app.answers.append((str(SCENARIO_DIR / "wolves_in_the_park.json"), files))
+        self.argv(monkeypatch, "--logs", tmp_path / "logs")
+        assert F.main() == 0
+        picker = slots_app.seen[0]
+        assert picker.scenario is None
+        assert [e["scenario"]["name"] for e in picker.entries] == ["Death Match", "Dogs in the Alley",
+                                                                    "Wolves in the Park"]
+        app = ran[0]
+        assert app.grid["name"] == "City Park"
+        assert [c["name"] for c in app.chars] == ["Wolf Alpha", "Wolf", "Wolf 2", "Wolf 3", "A", "B", "C"]
+        assert set(app.sides.values()) == {"pack", "players"}
+
+    def test_no_sheets_no_scenarios(self, monkeypatch, ran, tmp_path, capsys):
+        self.argv(monkeypatch, "--scenarios", tmp_path / "none")
+        with pytest.raises(SystemExit):
+            F.main()
+        assert "need at least two characters" in capsys.readouterr().err
+
+    def test_starts_placed_with_the_intro_then_resumes(self, monkeypatch, ran, duo, tmp_path):
+        """The fight starts with everyone on their cells and the intro first in the log, saves the scenario in its
+        settings, and resumes without reading the scenario file (gone by then)."""
+        path = scenario_file(tmp_path / "sc")
+        self.argv(monkeypatch, "--scenario", path, duo[0]["_path"], duo[1]["_path"], "--logs", tmp_path / "logs")
+        assert F.main() == 0
+        app = ran[0]
+        app.auto = set()  # nobody plays themselves while the test looks
+        app.rng = ScriptedRNG(1, 1, 1, 1, 1)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await start(app, pilot)
+                assert app.logged[:3] == ["Scenario: Dogs in the Alley",
+                                          "Three guard dogs, off the chain, between you and the avenue.",
+                                          "Rolling initiative..."]
+                assert not isinstance(app.screen, F.PlacementScreen) and not app.placing
+                assert "Scenario: Dogs in the Alley" in app.sub_title
+                saved = F.load_settings(app.creature_dir)
+                assert saved["scenario"] == str(path.resolve()) and saved["scenario_name"] == "Dogs in the Alley"
+                assert saved["map"] == str(R.MAPS_PATH / "alley.json")
+                await pilot.press("ctrl+q")
+
+        asyncio.run(go())
+        folder = app.creature_dir
+        cells = {c["name"]: R.position(c) for c in app.chars}
+        path.unlink()
+        R.close_fight()
+        self.argv(monkeypatch, "--resume", folder)
+        assert F.main() == 0
+        back = ran[1]
+        assert {c["name"]: R.position(c) for c in back.chars} == cells
+        assert back.grid["name"] == "Night Alley" and back.zones == {"players": (1, 3, 3, 5)}
+        assert sorted(o["name"] for o in R.POOL) == ["brick", "iron pipe"]
+        assert back.scenario == str(path.resolve()) and back.intro == []
+
+
+def scenario_entries_app(tmp_path, **kw):
+    """A ScenarioApp on a folder with a good scenario and a broken one, the sheets of tmp_path/fighters."""
+    folder = tmp_path / "sc"
+    scenario_file(folder, "a_dogs.json")
+    scenario_file(folder, "b_broken.json", objects=[{"name": "laser", "at": [6, 6]}])
+    return F.ScenarioApp(F.scenario_entries(folder), F.sheet_options(tmp_path / "fighters"), folder=folder, **kw)
+
+
+@pytest.fixture
+def roster(tmp_path):
+    """Three sheets in tmp_path/fighters (the slot screen's options)."""
+    folder = tmp_path / "fighters"
+    folder.mkdir()
+    for n in ("Ann", "Bob", "Cid"):
+        data = sheet(n)
+        del data["current_status"]
+        (folder / f"{n.lower()}.json").write_text(json.dumps(data), encoding="utf-8")
+    return folder
+
+
+class TestScenarioApp:
+    def run(self, app, test):
+        async def go():
+            async with app.run_test(size=(160, 50)) as pilot:
+                await start(app, pilot)
+                await test(app, pilot)
+
+        asyncio.run(go())
+        return app.return_value
+
+    def test_pick_and_fill(self, tmp_path, roster):
+        app = scenario_entries_app(tmp_path)
+
+        async def t(app, pilot):
+            screen = app.screen
+            assert isinstance(screen, F.ScenarioPickScreen)
+            ol = screen.query_one("#scnlist", OptionList)
+            assert ol.highlighted == 0
+            await until(pilot, lambda: screen.shown is not None and "Night Alley  32x12" in screen.shown.plain)
+            assert "Guard dog 3" in screen.shown.plain and "First in" in screen.shown.plain
+            assert "unusable" in str(ol.get_option_at_index(1).prompt)
+            ol.highlighted = 1
+            await settled(pilot)
+            assert "can't use this scenario" in screen.shown.plain
+            await press(pilot, "enter")
+            assert screen.message == "can't use b_broken.json: objects: unknown object 'laser'"
+            assert app.screen is screen
+            ol.highlighted = 0
+            await press(pilot, "enter")
+            slots = app.screen
+            assert isinstance(slots, F.SlotScreen)
+            first, second = slots.query_one("#slot0", Select), slots.query_one("#slot1", Select)
+            slots.action_start()
+            assert slots.message == "fill every slot first: First in, Second in"
+            first.value = str((roster / "ann.json").resolve())
+            await settled(pilot)
+            second.value = str((roster / "ann.json").resolve())  # Ann is in the first slot already
+            await until(pilot, lambda: slots.message == "Ann is already in the scene")
+            await until(pilot, lambda: second.value is Select.NULL)
+            second.value = str((roster / "bob.json").resolve())
+            await settled(pilot)
+            await click(pilot, "#slotstart")
+
+        result = self.run(app, t)
+        assert result == (str((tmp_path / "sc" / "a_dogs.json").resolve()),
+                          [str((roster / f"{n}.json").resolve()) for n in ("ann", "bob")])
+
+    def test_esc_goes_back_to_the_picker(self, tmp_path, roster):
+        app = scenario_entries_app(tmp_path)
+
+        async def t(app, pilot):
+            await press(pilot, "enter")
+            assert isinstance(app.screen, F.SlotScreen)
+            await press(pilot, "escape")
+            assert isinstance(app.screen, F.ScenarioPickScreen)
+            await press(pilot, "escape")
+
+        assert self.run(app, t) is None
+
+    def test_a_name_a_preset_brings(self, tmp_path, roster):
+        sc = R.load_scenario(scenario_file(tmp_path / "sc", fighters=[
+            {"sheet": str(roster / "ann.json"), "at": [29, 4]}, {"creature": "guard_dog", "at": [28, 5]}]))
+        app = F.ScenarioApp(fighters=F.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
+
+        async def t(app, pilot):
+            slots = app.screen
+            assert isinstance(slots, F.SlotScreen)
+            assert slots.query_one("#slot0", Select).value == str((roster / "bob.json").resolve())  # given
+            second = slots.query_one("#slot1", Select)
+            second.value = str((roster / "ann.json").resolve())
+            await until(pilot, lambda: slots.message == "Ann is already in the scene")
+            await until(pilot, lambda: second.value is Select.NULL)
+            await press(pilot, "escape")  # with --scenario, Esc quits
+
+        assert self.run(app, t) is None
+
+    def test_quitting_writes_nothing(self, tmp_path, roster, _fight):
+        app = scenario_entries_app(tmp_path)
+        before = sorted(p.name for p in tmp_path.rglob("*"))
+
+        async def t(app, pilot):
+            await press(pilot, "enter")
+            app.screen.query_one("#slot0", Select).value = str((roster / "ann.json").resolve())
+            await settled(pilot)
+            await pilot.press("ctrl+q")
+
+        assert self.run(app, t) is None
+        assert sorted(p.name for p in tmp_path.rglob("*")) == before
+        assert not (_fight / R.STATE).exists()
+
+    def test_screens_have_help_groups(self):
+        assert F.ScenarioPickScreen.HELP_GROUP == "Scenario pick" and F.SlotScreen.HELP_GROUP == "Slots"

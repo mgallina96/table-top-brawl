@@ -852,6 +852,90 @@ def tileset_error(data) -> str | None:
     return first(Tileset, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})
 
 
+# --------------------------------------------------------------------------- scenarios
+
+
+def _zone(v: Any):
+    if not (isinstance(v, list) and len(v) == 4 and all(type(n) is int and n >= 0 for n in v)):
+        fail("must be [x1, y1, x2, y2], four integers >= 0")
+    return v
+
+
+Position = Annotated[list, PlainValidator(_position)]
+Zone = Annotated[list, PlainValidator(_zone)]
+
+
+class ScenarioFighter(Strict):
+    """A fighter already in the scene: a sheet (a path) or a common creature (an id), on its cell. `auto` (default
+    true): the AI plays them."""
+
+    sheet: Text | None = None
+    creature: Snake | None = None
+    at: Position
+    side: Side = None
+    auto: bool = True
+    lethality: Lethality = None
+
+    @model_validator(mode="after")
+    def _one_source(self):
+        if self.sheet and self.creature:
+            fail(f"fighters: {self.sheet!r} and {self.creature!r}: a sheet or a creature, not both", whole=True)
+        if not self.sheet and not self.creature:
+            fail("fighters: an entry needs a 'sheet' or a 'creature'", whole=True)
+        return self
+
+
+class ScenarioObject(Strict):
+    """A common object (by name, any case) lying on a cell."""
+
+    name: Text
+    at: Position
+
+
+class Slot(Strict):
+    """A place for a fighter the player brings: a `label`, optional side, AI (default off) and lethality, and at
+    most one of a cell (`at`) or a deploy zone (`zone`, [x1, y1, x2, y2], cells included)."""
+
+    label: Text
+    side: Side = None
+    auto: bool = False
+    lethality: Lethality = None
+    at: Position = None
+    zone: Zone = None
+
+    @model_validator(mode="after")
+    def _one_place(self):
+        if self.at is not None and self.zone is not None:
+            fail(f"slots: {self.label!r} has an 'at' and a 'zone': give one", whole=True)
+        return self
+
+
+class Scenario(Strict):
+    """A scene set up in a file (scenarios/*.json; `_`-prefixed keys are notes): a map, scene tags, the fighters
+    already there, objects on the ground and slots for the player's fighters."""
+
+    name: Text
+    briefing: str | None = None
+    map: Text
+    tags: Tags = []
+    fighters: list[ScenarioFighter] = []
+    objects: list[ScenarioObject] = []
+    slots: list[Slot] = []
+
+
+def scenario_errors(data) -> list[str]:
+    """Every schema message for a scenario record (notes, `_`-prefixed keys, aside)."""
+    if not isinstance(data, dict):
+        return ["a scenario must be a JSON object"]
+    return errors(Scenario, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})
+
+
+def scenario_error(data) -> str | None:
+    """Why a scenario file is malformed (resolve.load_scenario()), or None."""
+    found = scenario_errors(data)
+    return found[0] if found else None
+
+
 ACTION_FIELDS = frozenset(Action.model_fields)
 REQUIRES_FIELDS = frozenset(Requires.model_fields)
 SUBMISSION_FIELDS = frozenset(Submission.model_fields)
@@ -867,6 +951,9 @@ LEGEND_FIELDS = frozenset(LegendEntry.model_fields)
 EFFECT_FIELDS = frozenset(CellEffect.model_fields)
 TILESET_FIELDS = frozenset(Tileset.model_fields)
 TILE_FIELDS = frozenset(Tile.model_fields)
+SCENARIO_FIELDS = frozenset(Scenario.model_fields)
+SCENARIO_FIGHTER_FIELDS = frozenset(ScenarioFighter.model_fields)
+SLOT_FIELDS = frozenset(Slot.model_fields)
 
 
 # --------------------------------------------------------------------------- messages
