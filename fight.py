@@ -37,6 +37,7 @@ import os
 import random
 import sys
 import tempfile
+from collections import deque
 from pathlib import Path
 
 from rich.segment import Segment
@@ -76,8 +77,13 @@ from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     DEST_BG,
     LINE_MARK,
     Animation,
+    Callout,
     Frame,
     build_animation,
+    callout_frames,
+    callout_specs,
+    callouts,
+    place_callouts,
     NARROW,
     NO_SIDE_COLOR,
     OBJECT_COLOR,
@@ -129,7 +135,31 @@ PANES_MIN = 10  # rows the panes row keeps: the log gives way to it (down to LOG
 LOG_ROWS, LOG_MIN = 16, 6
 BIG_FIGHT = 12  # more fighters than this: the status table sorts (actor first, v picks the order)
 STATUS_ORDERS = ("distance", "initiative", "side")  # v cycles through these
+STRIP_ROWS = 4  # the expanded map's log strip: its rows at first (b cycles STRIP_SIZES; 0 = hidden)
+STRIP_SIZES = (STRIP_ROWS, 8, 0)
+STRIP_KEEP = 200  # lines of each kind (summary, detail) the strip can show again when it switches (B)
 AUTO_ROUNDS = 30  # rounds (a pass through the turn order) of auto turns with no user turn in between before auto-play pauses
+
+
+class StripLog(RichLog):
+    """The expanded map's log strip (FightApp.strip_*): tells the app when it is scrolled (it follows the newest line
+    only while at the bottom) and gives the focus back to the map on Esc."""
+
+    def watch_scroll_y(self, old_value: float, new_value: float) -> None:
+        super().watch_scroll_y(old_value, new_value)
+        if self.is_mounted and hasattr(self.app, "strip_scrolled"):
+            self.app.strip_scrolled()
+
+    def at_bottom(self) -> bool:
+        return self.scroll_y >= self.max_scroll_y
+
+    def on_key(self, event: events.Key) -> None:
+        if event.key != "escape":
+            return
+        event.stop()
+        event.prevent_default()
+        if hasattr(self.app, "map_view") and (view := self.app.map_view()) is not None and view.display:
+            self.call_after_refresh(view.focus)  # after this key: the map's own Esc would leave the big map
 
 
 class SelectableLog(RichLog):
@@ -1132,6 +1162,8 @@ KEY_GROUPS: list[tuple[str, list[Binding]]] = [
         Binding("v", "status_order", "Order fighters", show=False),
         Binding("O", "overlay_cycle", "Overlays: threat, sight", show=False),
         Binding("R", "rulers", "Rulers", show=False),
+        Binding("b", "strip_size", "Big map's log strip: 4, 8 lines, hidden", show=False),
+        Binding("B", "strip_mode", "Big map's log strip: narrator's lines or the whole log", show=False),
         Binding("Z", "toggle_motion", "Motion", tooltip="Animate turns on the map (any key finishes one)",
                 show=False),
     ]),
@@ -1231,6 +1263,9 @@ class FightApp(App):
     #env { width: 1fr; }
     Button { margin-right: 1; min-width: 14; }
     #log { height: 16; border: round $secondary; }
+    #strip { display: none; height: 4; background: $surface; padding: 0 1; }
+    #strip:focus { background: $boost; }
+    #stripnote { display: none; height: 1; color: $warning; padding: 0 1; }
     """
     BINDINGS = [b for _, group in KEY_GROUPS for b in group]  # declare a new key in KEY_GROUPS
 
@@ -1253,6 +1288,7 @@ class FightApp(App):
         tiles: str | None = None,
         motion: bool = False,
         variety: bool = True,
+        callouts: bool = False,
     ):
         super().__init__()
         self.chars = chars
@@ -1301,6 +1337,8 @@ class FightApp(App):
         # `Z` / --motion: a turn is animated on the map before the next one starts (off in library use and tests)
         self.motion = motion
         self.motion_said = motion  # the sub-title says "motion off" once motion was on (or Z was pressed)
+        # --callouts: the action and its outcome as short labels on the map after each turn (off in library use)
+        self.callouts = callouts
         self.threat_memo: tuple | None = None  # (situation key, ai.threat_cells()) of the last threat tint
         self.sight_memo: dict = {}  # (id(grid), the actor's cell) -> {cell: seen} (mapview.seen_cells())
         self.rng = random.Random(seed)
@@ -1333,6 +1371,14 @@ class FightApp(App):
         self.side_colors: dict[str, str] = {}  # side -> map color, given out in order of appearance
         self.map_shown: bool | None = None  # the user's m toggle (None: shown unless the terminal is narrow)
         self.expanded = False  # M: the map takes the whole screen
+        # the log strip under the expanded map: the narrator's lines ("summary") or every line ("all", B), b's height
+        self.strip_mode = "summary"
+        self.strip_size = 0  # index in STRIP_SIZES
+        self.strip_buf = {"summary": deque(maxlen=STRIP_KEEP), "detail": deque(maxlen=STRIP_KEEP)}
+        self.strip_seq = 0
+        self.strip_texts: list[str] = []  # what the strip holds now, as plain text (for tests; the app never reads it)
+        self.strip_following = True  # at the bottom: new lines keep it there; scrolled up: it holds its place
+        self.strip_new = 0  # lines written since it was scrolled up ("↓ N new")
         self.details_moving = False  # move_details() is re-mounting the details pane on the other side
         self.status_mode = STATUS_ORDERS[0]  # how a big fight's status table is ordered (v)
         self.status_title = "Name"  # the status table's name column header (says the order in a big fight)
@@ -1390,6 +1436,8 @@ class FightApp(App):
                 yield log
             with Vertical(id="right"):
                 yield MapView(id="map")
+                yield StripLog(id="strip", wrap=True, markup=False, max_lines=2 * STRIP_KEEP)
+                yield Static(id="stripnote")
                 if side:
                     yield self.details_box()
         yield Footer()
@@ -1626,6 +1674,104 @@ class FightApp(App):
         self.query_one("#log", RichLog).write(Text(text, style=style))
         if self.log_file:
             self.log_file.write(text + "\n")
+        self.strip_add("summary" if style == SUMMARY_STYLE else "detail", Text(text, style=style))
+
+    # ------------------------------------------------------------------ the log strip (expanded map)
+    def strip_shows(self, kind: str) -> bool:
+        return self.strip_mode == "all" or kind == "summary"
+
+    def strip_add(self, kind: str, line: Text) -> None:
+        """A log line into the strip's buffers (the last STRIP_KEEP of each kind) and, when the strip shows its kind,
+        into the strip: kept at the bottom while following, else counted for the "↓ N new" note."""
+        self.strip_seq += 1
+        self.strip_buf[kind].append((self.strip_seq, line))
+        if not self.strip_shows(kind):
+            return
+        strip = self.strip_widget()
+        if strip is None:
+            return
+        strip.write(line, scroll_end=self.strip_following)
+        self.strip_texts.append(line.plain)
+        del self.strip_texts[:-2 * STRIP_KEEP]
+        if not self.strip_following:
+            self.strip_new += 1
+            self.strip_note()
+
+    def strip_widget(self) -> StripLog | None:
+        found = self.screen_stack[0].query("#strip") if self.screen_stack else None
+        return found.first() if found else None
+
+    def strip_lines(self) -> list:
+        """The lines the strip shows in its mode, oldest first (from the buffers)."""
+        kinds = ("summary", "detail") if self.strip_mode == "all" else ("summary",)
+        return [t for _, t in sorted((e for k in kinds for e in self.strip_buf[k]), key=lambda e: e[0])]
+
+    def redraw_strip(self) -> None:
+        """The strip written again from the buffers (a switch of mode or size), at the bottom, following."""
+        strip = self.strip_widget()
+        if strip is None:
+            return
+        strip.clear()
+        lines = self.strip_lines()
+        for line in lines:
+            strip.write(line, scroll_end=False)
+        self.strip_texts = [t.plain for t in lines]
+        self.strip_following, self.strip_new = True, 0
+        strip.scroll_end(animate=False, immediate=False)
+        self.strip_note()
+
+    def strip_scrolled(self) -> None:
+        """The strip moved: at the bottom it follows again (the note goes), above it holds."""
+        strip = self.strip_widget()
+        if strip is None:
+            return
+        following = strip.at_bottom()
+        if following != self.strip_following:
+            self.strip_following = following
+            if following:
+                self.strip_new = 0
+            self.strip_note()
+
+    def strip_rows(self) -> int:
+        """Rows the strip takes under the expanded map (0: not shown)."""
+        return STRIP_SIZES[self.strip_size] if self.expanded else 0
+
+    def strip_note(self) -> None:
+        """The "↓ N new" line under the strip while it holds with new lines below; its row comes out of the
+        strip's own, so the map keeps its size."""
+        if not self.panes_up():
+            return
+        note = self.query_one("#stripnote", Static)
+        rows = self.strip_rows()
+        on = bool(rows and self.strip_new and not self.strip_following)
+        note.update(f"↓ {self.strip_new} new" if on else "")
+        note.display = on
+        strip = self.strip_widget()
+        strip.display = bool(rows)
+        if rows:
+            strip.styles.height = max(1, rows - on)
+
+    def fit_strip(self) -> None:
+        """The strip shown under the expanded map at its size (b), hidden otherwise."""
+        if self.panes_up():
+            self.strip_note()
+
+    def action_strip_size(self) -> None:
+        """b: the expanded map's log strip, 4 lines -> 8 lines -> hidden."""
+        self.strip_size = (self.strip_size + 1) % len(STRIP_SIZES)
+        rows = STRIP_SIZES[self.strip_size]
+        self.notify(f"Log strip: {rows} lines" if rows else "Log strip hidden")
+        self.fit_strip()
+        if self.expanded:
+            if self.fit_window():
+                self.refresh_map()
+            self.call_after_refresh(self.redraw_strip)
+
+    def action_strip_mode(self) -> None:
+        """B: the strip shows the narrator's lines, or the whole log."""
+        self.strip_mode = "all" if self.strip_mode == "summary" else "summary"
+        self.notify("Log strip: " + ("the whole log" if self.strip_mode == "all" else "the narrator's lines"))
+        self.redraw_strip()
 
     def on_unmount(self) -> None:
         if self.log_file:
@@ -1842,7 +1988,9 @@ class FightApp(App):
                             dest=None if scene is not None else self.dest,
                             away=None if scene is not None else self.away, objects=R.POOL, window=win,
                             tileset=self.tileset, overlay=self.map_overlay(actor, chars),
-                            marks=None if scene is not None else self.map_marks(), frame=shown)
+                            marks=None if scene is not None else self.map_marks(), frame=shown,
+                            callouts=place_callouts(view.shown_callouts(), self.grid, win)
+                            if scene is None or shown is not None else None)
             if view.ruler != (0, 0) and win is not None:
                 text = ruled(text, win)
         if frame is not None:
@@ -2038,6 +2186,7 @@ class FightApp(App):
             view.styles.height = rows + LEGEND_LINES + 1 + 2  # the legend, the off-screen line, the border
         self.move_details()
         self.fit_log()
+        self.fit_strip()
         if self.fit_window() or (view.display and not was):
             self.refresh_map()
 
@@ -2088,7 +2237,7 @@ class FightApp(App):
         rw = int(self.rulers and self.ruler_room())  # the rulers take a cell column (2 characters) and a line
         view.ruler = (2 * rw, rw)
         if self.expanded:
-            cols, rows = max(1, (w - 4) // 2), max(1, h - 4)  # header, footer, the border
+            cols, rows = max(1, (w - 4) // 2), max(1, h - 4 - self.strip_rows())  # header, footer, border, strip
             width = max(2 * min(cols, self.grid["w"]), 24)
             lines = legend_text(self.grid, self.chars, self.sides, dict(self.side_colors), width, R.POOL,
                                 tileset=self.tileset, overlays=self.overlays).plain
@@ -2137,6 +2286,7 @@ class FightApp(App):
         self.fit_window()
         if on:
             view.focus()
+            self.call_after_refresh(self.redraw_strip)  # the strip comes in at the bottom of the newest lines
             cell = view.cursor or self.dest or self.actor_cell()
             if cell is not None:
                 view.window.centre_on(cell)
@@ -2776,6 +2926,9 @@ class FightApp(App):
         self.stall.note(before, self.stall_view(), len(self.order))
         if self.stall.quiet > was and self.stall.quiet >= AI.QUIET_ROUNDS:
             self.log_line(f"The fight has stalled ({self.stall.quiet} rounds): idle moves cost more", "magenta")
+            if was < AI.QUIET_ROUNDS:  # a toast when it starts; the log says every further quiet round
+                self.notify(f"The fight has stalled ({self.stall.quiet} rounds): idle moves cost more",
+                            severity="warning")
 
     def repeats(self, name: str, action_id: str, fp: tuple) -> int:
         return self.memory.count(name, action_id, fp)
@@ -3129,6 +3282,7 @@ class FightApp(App):
         c = self.by_name(name)
         if reason := self.leave_blocker(c):
             return reason
+        self.notify(f"{name} fled")  # a big event: a toast, whatever the log shows
         if self.remove_fighter(c):  # the actor left: the next fighter is up
             self.begin_turn()
         else:
@@ -3214,6 +3368,7 @@ class FightApp(App):
             "bold magenta",
         )
         self.log_line("Order: " + " > ".join(self.order))
+        self.notify(f"{c['name']} joins")
         if self.placement and self.panes_up():  # the user puts them on the map (the cursor starts by an exit)
             self.placing = True
             self.push_screen(PlacementScreen([c["name"]], entry=True), lambda _: self.arrive(c))
@@ -3327,11 +3482,39 @@ class FightApp(App):
         R.save_all(self.chars, pool=True)
         self.cleanup()
         anim = build_animation(ev, before, self.chars, self.grid, self.tileset, R.POOL) if before is not None else []
+        calls = self.turn_callouts(ev, actor, a)
         if not anim:
+            if calls:
+                self.map_view().hold_callouts(calls)
             return self.after_turn(ev, actor)
+        callout_frames(anim, calls)
         self.dest, self.away, self.away_mode = None, None, False  # the turn is over: no destination to show
         self.refresh_status()
-        self.map_view().play(anim, lambda: self.after_turn(ev, actor))
+        view = self.map_view()
+
+        def done() -> None:
+            if calls:
+                view.hold_callouts(calls)  # before the next turn begins: its own turn replaces them
+            self.after_turn(ev, actor)
+
+        view.play(anim, done)
+
+    def turn_callouts(self, ev: dict, actor: dict, a: dict | None = None) -> list:
+        """The callouts of a played turn (mapview.callout_specs(), not yet placed): with callouts on and the map
+        showing; the actor's and the target's cells as they ended (a body where it fell), the hit in the actor's
+        side colour."""
+        view = self.map_view()
+        if not self.callouts or view is None or not view.display or not (self.expanded or self.pane_shown()):
+            return []
+
+        def cell(name):
+            c = next((x for x in self.chars if x["name"] == name), None)
+            if c is None:
+                return None
+            return R.position(c) or (tuple(R.st(c)["died_at"]) if R.st(c).get("died_at") else None)
+
+        colour = side_color(actor, self.sides, self.side_colors, palette_of(self.tileset))
+        return callout_specs(ev, cell(actor["name"]), cell(ev.get("target")), colour, a)
 
     def after_turn(self, ev: dict, actor: dict) -> None:
         """The rest of a played turn, once its animation (if any) is over: one who fled leaves, the fight may end,
@@ -3344,6 +3527,7 @@ class FightApp(App):
         if not self.panes_up():
             return
         if ev.get("fled"):  # got away: out of the fight, and begin_turn ends it if that was the last rival
+            self.notify(f"{actor['name']} fled")
             self.remove_fighter(actor)
             return self.begin_turn()
         self.refresh_status()
@@ -3372,8 +3556,12 @@ class FightApp(App):
     async def on_event(self, event: events.Event) -> None:
         """Any key or click finishes a running animation first, then does what it does (a click is seen here
         before the screen gets it, and again when it bubbles back up: by then nothing plays)."""
-        if isinstance(event, (events.Key, events.MouseDown)) and self.motion_playing():
-            self.finish_motion()
+        if isinstance(event, (events.Key, events.MouseDown)):
+            if self.motion_playing():
+                self.finish_motion()
+            view = self.map_view() if self.is_running else None
+            if view is not None and view.held:
+                view.clear_callouts()  # any key or click clears the turn's callouts
         await super().on_event(event)
 
     def action_toggle_motion(self) -> None:
@@ -3555,6 +3743,9 @@ def main() -> int:
     p.add_argument("--motion", choices=("on", "off"), default="on",
                    help="animate each turn on the map: moves, flights, hits (default on; Z toggles it; any key "
                         "finishes an animation)")
+    p.add_argument("--callouts", choices=("on", "off"), default="on",
+                   help="short labels on the map after each turn: the action next to the actor, what happened over "
+                        "the target (default on; any key clears them)")
     p.add_argument("--auto-place", action="store_true",
                    help="no placement screen: unplaced fighters are auto-placed (joiners too)")
     p.add_argument("--tiles", metavar="NAME|PATH",
@@ -3679,7 +3870,8 @@ def main() -> int:
     FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto,
              saved["delay"] if args.delay is None else args.delay, map_path=map_path,
              placement=not args.auto_place, zones=zones, maps=catalog, maps_folder=args.maps,
-             tiles=args.tiles, motion=args.motion == "on").run()
+             tiles=args.tiles, motion=args.motion == "on",
+             callouts=args.callouts == "on").run()
     return 0
 
 

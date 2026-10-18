@@ -3621,7 +3621,8 @@ class TestMapWindow:
             assert app.expanded and app.focused is view
             for wid in ("#panes", "#controls", "#log", "#status"):
                 assert app.query_one(wid).size.height == 0, wid
-            assert (view.window.cols, view.window.rows) == (50, 49) and view.size.width > 100
+            # the log strip under it takes STRIP_ROWS of its rows
+            assert (view.window.cols, view.window.rows) == (50, 49 - F.STRIP_ROWS) and view.size.width > 100
             await press(pilot, "right", "enter")  # Enter picks and comes back
             assert not app.expanded and app.dest == (26, 25) and (view.window.cols, view.window.rows) == normal
             assert app.query_one("#panes").size.height > 0
@@ -4245,7 +4246,7 @@ class TestKeys:
         steps = [disp(b) for b in F.MapView.BINDINGS if b.action.startswith("step(")]
         assert len(steps) == 8 and (" ".join(steps), "Move the cursor (overview: move the window)") in rows["Map"]
         assert ("", F.MAP_SUBLINE) in rows["Map"]
-        assert rows["Map"].index(("", F.MAP_SUBLINE)) == 6  # after m, M, v, O, R, Z
+        assert rows["Map"].index(("", F.MAP_SUBLINE)) == 8  # after m, M, v, O, R, b, B, Z
         assert ("O", "Overlays: threat, sight") in rows["Map"] and ("R", "Rulers") in rows["Map"]
         assert any(disp(F.Binding("shift+left", "pan(-1,0)", "")) in keys for keys, _ in rows["Map"])
 
@@ -5070,3 +5071,215 @@ class TestOverlaysInTheApp:
             assert any("no room" in m for m, _ in app.notes)
 
         run_app(app, t, size=(120, 35))
+
+
+# =========================================================================== the expanded map's log strip
+
+
+def strip(app) -> F.StripLog:
+    return app.query_one("#strip", F.StripLog)
+
+
+async def played(app, pilot, n: int) -> list[str]:
+    """n turns of doing nothing, played as an auto turn plays them (do_action(): x would leave the big map);
+    their narrator lines."""
+    said = []
+    for _ in range(n):
+        await choose(app, pilot, "wait")
+        app.do_action(dry=False)
+        await settled(pilot)
+        said.append(app.summaries[0])
+    return said
+
+
+@pytest.mark.usefixtures("empty_ground")
+class TestStrip:
+    def test_only_under_the_expanded_map(self, duo):
+        async def t(app, pilot):
+            assert not strip(app).display and not app.query_one("#stripnote").display
+            await press(pilot, "M")
+            assert strip(app).display and strip(app).size.height == F.STRIP_ROWS
+            await press(pilot, "M")
+            assert not strip(app).display
+
+        drive(duo, t, init=(1, 1))
+
+    def test_b_cycles_its_size_and_the_window_refits(self, make_char):
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
+
+        async def t(app, pilot):
+            view = mapv(app)
+            await press(pilot, "M")
+            rows = view.window.rows
+            await press(pilot, "b")
+            assert strip(app).size.height == 8 and view.window.rows == rows - 4
+            await press(pilot, "b")
+            assert not strip(app).display and view.window.rows == rows + F.STRIP_ROWS
+            await press(pilot, "b")
+            assert strip(app).size.height == F.STRIP_ROWS and view.window.rows == rows
+            assert view.size.height + strip(app).size.height <= app.size.height - 2  # header and footer
+
+        run_app(big_app(chars), t, size=(200, 55))
+
+    def test_following(self, duo):
+        async def t(app, pilot):
+            await press(pilot, "M")
+            said = await played(app, pilot, 3)
+            assert app.strip_texts[-3:] == said
+            assert all(line.startswith("[") and line.endswith("]") for line in app.strip_texts)  # narrator only
+            assert app.strip_following and not app.query_one("#stripnote").display
+
+        drive(duo, t, init=(1, 1))
+
+    def test_following_ai_turns(self, duo, monkeypatch):
+        """Both fighters AI-played: the strip under the big map shows each turn's narrator line as it is played."""
+        monkeypatch.setattr(F, "DELAY", 0.001)
+        app = RecordingApp(duo, "", None, auto={"A", "B"})
+        app.rng = ThenRandom(1, 1, seed=3)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await until(pilot, lambda: app.ready, what="FightApp.ready")
+                app.set_expanded(True)
+                await until(pilot, lambda: len(app.strip_texts) >= 3, timeout=20, what="three AI turns")
+                app.pause_auto("test over")
+                await until(pilot, lambda: not app.thinking, what="the AI done")
+                narrator = [line for line in app.logged if line.startswith("[") and not line.startswith("[ACT]")
+                            and not line.startswith("[DRY")]
+                assert app.expanded and app.strip_texts == narrator[-len(app.strip_texts):]
+                assert strip(app).display
+
+        asyncio.run(go())
+
+    def test_lines_written_before_it_opened_are_there(self, duo):
+        async def t(app, pilot):
+            said = await played(app, pilot, 2)
+            await press(pilot, "M")
+            await until(pilot, lambda: app.strip_texts[-2:] == said, what="the strip filled from its buffer")
+
+        drive(duo, t, init=(1, 1))
+
+    def test_B_switches_to_the_whole_log_and_back(self, duo):
+        async def t(app, pilot):
+            await press(pilot, "M")
+            said = await played(app, pilot, 2)
+            await press(pilot, "B")
+            assert app.strip_mode == "all" and app.strip_texts == app.logged  # every line, in order
+            await played(app, pilot, 1)
+            assert app.strip_texts == app.logged
+            await press(pilot, "B")
+            assert app.strip_mode == "summary" and app.strip_texts[:2] == said and len(app.strip_texts) == 3
+
+        drive(duo, t, init=(1, 1))
+
+    def test_the_buffers_are_bounded(self, duo, monkeypatch):
+        monkeypatch.setattr(F, "STRIP_KEEP", 3)
+
+        async def t(app, pilot):
+            app.strip_buf = {k: F.deque(maxlen=3) for k in app.strip_buf}
+            said = await played(app, pilot, 5)
+            await press(pilot, "M")
+            await until(pilot, lambda: app.strip_texts == said[-3:], what="the last three narrator lines")
+
+        drive(duo, t, init=(1, 1))
+
+    def test_holding_and_resuming(self, duo):
+        async def t(app, pilot):
+            await press(pilot, "M")
+            await played(app, pilot, 8)
+            log = strip(app)
+            await until(pilot, lambda: log.max_scroll_y > 0 and log.at_bottom(), what="a strip to scroll")
+            log.scroll_to(y=0, animate=False)
+            await until(pilot, lambda: not app.strip_following, what="the strip to hold")
+            await played(app, pilot, 2)
+            note = app.query_one("#stripnote", Static)
+            assert note.display and str(note.render()) == "↓ 2 new"
+            assert log.scroll_y == 0  # it kept its place
+            assert log.size.height == F.STRIP_ROWS - 1  # the note's row comes out of the strip's own
+            log.scroll_end(animate=False)
+            await until(pilot, lambda: app.strip_following and not note.display, what="following again")
+            assert app.strip_new == 0
+
+        drive(duo, t, init=(1, 1))
+
+    def test_esc_gives_the_focus_back_to_the_map(self, duo):
+        async def t(app, pilot):
+            await press(pilot, "M")
+            strip(app).focus()
+            await settled(pilot)
+            assert app.focused is strip(app)
+            await press(pilot, "escape")
+            assert app.focused is mapv(app) and app.expanded
+
+        drive(duo, t, init=(1, 1))
+
+    def test_b_and_B_are_map_keys_not_in_the_footer(self):
+        group = dict(F.KEY_GROUPS)["Map"]
+        keys = {b.key: b for b in group}
+        assert keys["b"].action == "strip_size" and keys["B"].action == "strip_mode"
+        assert not keys["b"].show and not keys["B"].show
+
+
+# =========================================================================== toasts for big events
+
+
+@pytest.mark.usefixtures("empty_ground")
+class TestToasts:
+    def test_ordinary_turns_never_toast(self, duo):
+        async def t(app, pilot):
+            await played(app, pilot, 3)  # (a fourth quiet turn would make two rounds: the stall)
+            assert app.notes == []
+
+        drive(duo, t, init=(1, 1))
+
+    def test_the_end(self, make_char):
+        finisher = {"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent", "cost": 0,
+                    "auto": True, "damage": "1d6"}
+        chars = [make_char("Zoie Ross", initiative=9, actions=[finisher]),
+                 make_char("B", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}})]
+
+        async def t(app, pilot):
+            await choose(app, pilot, "finisher", "B")
+            app.action_act()
+            await settled(pilot)
+            (note,) = app.notes
+            assert note[0].startswith("Fight over: Zoie Ross is the last one in the fight")
+
+        drive(chars, t, init=(1, 1), rng=ScriptedRNG(6))
+
+    def test_a_join_and_a_flee(self, duo, make_char):
+        newcomer = make_char("Wolf 2", initiative=0)
+        third = make_char("C", initiative=0)
+
+        async def t(app, pilot):
+            assert app.join(newcomer["_path"], reset=False) is None
+            assert app.notes == [("Wolf 2 joins", "information")]
+            assert app.join(third["_path"], reset=False) is None
+            assert app.leave("C") is None  # leaving through the roster is fleeing
+            assert app.notes[-1] == ("C fled", "information")
+            app.after_turn({"actor": "A", "action": "flee", "fled": True, "flags": []}, app.by_name("A"))
+            await settled(pilot)
+            assert app.notes[-1] == ("A fled", "information")
+            assert [m for m, _ in app.notes].count("A fled") == 1
+
+        drive(duo, t, init=(1, 1), rng=ScriptedRNG(5, 5))
+
+    def test_auto_play_pausing_says_why(self, duo):
+        async def t(app, pilot):
+            app.pause_auto("nobody left to fight")
+            assert app.notes == [("Auto-play paused: nobody left to fight", "warning")]
+
+        drive(duo, t, init=(1, 1))
+
+    def test_the_stall_toasts_once_when_it_starts(self, duo):
+        async def t(app, pilot):
+            for _ in range(3):
+                for _who in ("A", "B"):
+                    await choose(app, pilot, "guard")
+                    app.action_act()
+                    await settled(pilot)
+            said = [line for line in app.logged if "has stalled" in line]
+            assert len(said) == 2  # 2 rounds, then 3
+            assert app.notes == [("The fight has stalled (2 rounds): idle moves cost more", "warning")]
+
+        drive(duo, t, init=(1, 1))
