@@ -1681,14 +1681,14 @@ class FightApp(App):
         return self.strip_mode == "all" or kind == "summary"
 
     def strip_add(self, kind: str, line: Text) -> None:
-        """A log line into the strip's buffers (the last STRIP_KEEP of each kind) and, when the strip shows its kind,
-        into the strip: kept at the bottom while following, else counted for the "↓ N new" note."""
+        """A log line into the strip's buffers (the last STRIP_KEEP of each kind) and, when the strip is shown and
+        shows its kind, into the strip: kept at the bottom while following, else counted for the "↓ N new" note."""
         self.strip_seq += 1
         self.strip_buf[kind].append((self.strip_seq, line))
         if not self.strip_shows(kind):
             return
         strip = self.strip_widget()
-        if strip is None:
+        if strip is None or not strip.display:  # hidden: redraw_strip() fills it from the buffers when it shows
             return
         strip.write(line, scroll_end=self.strip_following)
         self.strip_texts.append(line.plain)
