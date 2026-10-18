@@ -1555,9 +1555,10 @@ def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None
 def rank_moves(actor: dict, view: list, acts: list, env: set, sides, lethal, grid, march=None, targets=None,
                pressure: float = 0.0) -> list:
     """Every legal move of `actor` in `view` (aimed at `targets`, default everyone in it), scored by value() (the
-    parts kept), best first. `pressure` (stall_pressure()) is then taken off every idle() move's score, as a
-    STALLING part, without reordering: which moves are played out doesn't change, the playouts add the part on
-    to every run (play_out()) and suggest() re-sorts the rest."""
+    parts kept), best first. `pressure` (stall_pressure()) is taken off every idle() move's score, as a STALLING
+    part, before the sort: the moves played out are the best ones with the pressure counted (a way out of a
+    stalled clinch gets looked at instead of a third cover up), and play_out() adds the part on to each of their
+    runs."""
     ranked = []
     for i, m in enumerate(moves(actor, view if targets is None else targets, acts, env, view, sides=sides, grid=grid,
                                 march=march, lethal=lethal)):
@@ -1567,22 +1568,11 @@ def rank_moves(actor: dict, view: list, acts: list, env: set, sides, lethal, gri
         ranked.append({"action": m.action, "target": m.target, "object": m.object, "compel_target": m.compel_target,
                        "to": m.to, "away": m.away, "land": m.land, "note": describe(m, actor, view, sides),
                        "score": score, "parts": parts, "_i": i})
+        if pressure and idle(m, actor, view, sides, lethal, grid):
+            ranked[-1]["score"] -= pressure
+            parts.append((STALLING, -pressure))
+            ranked[-1]["stalling"] = pressure
     ranked.sort(key=lambda r: (-r["score"], r["_i"]))
-    if pressure:
-        for r in ranked:
-            if idle(r, actor, view, sides, lethal, grid):
-                r["score"] -= pressure
-                r["parts"].append((STALLING, -pressure))
-                r["stalling"] = pressure
-    return ranked
-
-
-def stall_order(ranked: list) -> list:
-    """After the stall pressure (rank_moves()): the played-out block as play_out() left it, then the rest by their
-    score (the pressure included), in place."""
-    sims = [r for r in ranked if r.get("simulated")]
-    rest = sorted((r for r in ranked if not r.get("simulated")), key=lambda r: (-r["score"], r["_i"]))
-    ranked[:] = sims + rest
     return ranked
 
 
@@ -1684,8 +1674,10 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
 
     `stall` is the fight's stall clock (Stall.quiet, quiet rounds in a row; the fight screen and the benches pass
     it, duels and ratings don't): from QUIET_ROUNDS on every idle() move loses stall_pressure(stall), a "stalling"
-    part (`stalling` the amount), after the playouts (added on to each run, so ties work as they do) and before
-    the fight screen's Repeats.rank(). The order is: playouts, then the stall pressure, then the repeat penalty."""
+    part (`stalling` the amount): in the heuristic ranking that picks what is played out (rank_moves()) and on
+    each playout run (play_out(), so ties work as they do), and before the fight screen's Repeats.rank(). The
+    order is: the heuristic with the pressure, the playouts (pressure added on), then the repeat penalty (a later
+    re-ranking hook goes after the playouts and before Repeats)."""
     global _WORK
     pressure = stall_pressure(stall)
     with situation(), R.ai_view():
@@ -1696,7 +1688,7 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
             if deep:
                 play_out(ranked, actor, scene, env, sides, lethal, grid, *playouts(budget), budget.race_small,
                          budget=budget, order=order, acts=acts)
-            return stall_order(ranked) if pressure else ranked
+            return ranked
         outer, _WORK = _WORK, [0]
         try:
             ranked = suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, order, pressure)
@@ -1704,7 +1696,7 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
             _WORK = outer
         if not ranked:  # nothing legal among the few: look at everyone (a compulsion, a rule the view cut off)
             ranked = rank_moves(actor, scene, acts, env, sides, lethal, grid, pressure=pressure)
-        return stall_order(ranked) if pressure else ranked
+        return ranked
 
 
 def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, order=None, pressure=0.0) -> list[dict]:
@@ -1719,7 +1711,8 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
         level = lethality_of(actor, lethal)
         enemies_near = bool(live_foes(actor, view, sides, lethal))  # a body nearby doesn't count
         beyond = [c for c in beyond if not done_with(c, level)]
-        if not enemies_near and beyond and R.position(actor) is not None:  # nobody near: march, don't think
+        if not enemies_near and beyond and R.position(actor) is not None and not R.move_block(actor):
+            # nobody near: march, don't think (one who can't walk, clinched with a body, thinks: breaking free)
             return rank_moves(actor, local, acts, env, sides, lethal, grid, march=beyond, targets=[],
                               pressure=pressure)
         ranked = rank_moves(actor, local, acts, env, sides, lethal, grid, targets=view, pressure=pressure)
