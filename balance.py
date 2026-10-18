@@ -222,12 +222,14 @@ def _found(raw, folder, bases, hook):
 
 
 def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=None,
-                  objects=None) -> tuple[list[str], list[str]]:
+                  objects=None, map_bases=None, sheet_bases=None) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a scenario record (schema.Scenario). `path`: its file (paths in it are relative to
     its folder). Hooks, so a caller can lint what it holds in memory: `grid_for(path)` the map record (the JSON)
     for a candidate path, None when there is none (default: the file); `sheet_for(path)` the loaded sheet, None
     when there is none, SystemExit when it is refused (default: R.load()); `creatures` the creature templates
-    (default R.common_creatures()); `objects` the object templates (default R.common_objects()).
+    (default R.common_creatures()); `objects` the object templates (default R.common_objects()); `map_bases` /
+    `sheet_bases` the folders tried after the scenario's own (default R.scenario_map_bases() /
+    R.scenario_sheet_bases(); the editor passes its own maps and fighters folders).
 
     Errors: the schema's messages; the map not found or with lint_map() errors; a sheet not found or refused; an
     unknown creature or object; a cell off the map or on a blocking cell; two fighters or slots on one cell; a zone
@@ -243,7 +245,8 @@ def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=N
     objects = R.common_objects() if objects is None else objects
     folder = Path(path).resolve().parent if path is not None else None
     warnings = []
-    mpath, mdata = _found(data["map"], folder, R.scenario_map_bases(), grid_for)
+    mpath, mdata = _found(data["map"], folder, R.scenario_map_bases() if map_bases is None else map_bases,
+                          grid_for)
     grid = None
     if mpath is None:
         errors.append(f"map {data['map']!r} not found")
@@ -267,7 +270,8 @@ def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=N
     for f in fighters:
         label, is_fixed = None, False
         if f.get("sheet"):
-            spath, sheet = _found(f["sheet"], folder, R.scenario_sheet_bases(), sheet_for)
+            spath, sheet = _found(f["sheet"], folder,
+                                 R.scenario_sheet_bases() if sheet_bases is None else sheet_bases, sheet_for)
             if spath is None:
                 errors.append(f"fighters: sheet {f['sheet']!r} not found")
             elif isinstance(sheet, str):
