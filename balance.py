@@ -234,8 +234,9 @@ def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=N
     Errors: the schema's messages; the map not found or with lint_map() errors; a sheet not found or refused; an
     unknown creature or object; a cell off the map or on a blocking cell; two fighters or slots on one cell; a zone
     off the map, with no side, or with fewer free cells than its slots; a side's slots with two zones; two presets
-    with one name; fewer than two fighters who aren't fixed. Warnings: no slots, and the map's own warnings
-    ("map: ...")."""
+    with one name; fewer than two fighters who aren't fixed; objectives and waves (objective_errors()).
+    Warnings: no slots, the map's own warnings ("map: ..."), an objective for a side with no slot and no preset
+    that can act."""
     errors = S.scenario_errors(data)
     if errors:
         return errors, []
@@ -267,28 +268,34 @@ def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=N
     names: dict[str, int] = {}
     standing = []  # (label, cell) of presets and slots with a cell
     movable = 0
-    for f in fighters:
-        label, is_fixed = None, False
+    s_bases = R.scenario_sheet_bases() if sheet_bases is None else sheet_bases
+
+    def who_is(f, where):
+        """(label, fixed, sheet name or None) of a preset or a wave fighter; errors for one that doesn't resolve."""
         if f.get("sheet"):
-            spath, sheet = _found(f["sheet"], folder,
-                                 R.scenario_sheet_bases() if sheet_bases is None else sheet_bases, sheet_for)
+            spath, sheet = _found(f["sheet"], folder, s_bases, sheet_for)
             if spath is None:
-                errors.append(f"fighters: sheet {f['sheet']!r} not found")
+                errors.append(f"{where}: sheet {f['sheet']!r} not found")
             elif isinstance(sheet, str):
-                errors.append(f"fighters: {f['sheet']!r}: {sheet}")
+                errors.append(f"{where}: {f['sheet']!r}: {sheet}")
             else:
-                label, is_fixed = sheet["name"], R.fixed(sheet)
-                names[label] = names.get(label, 0) + 1
-        else:
-            tpl = by_id.get(f["creature"])
-            if tpl is None:
-                errors.append(f"fighters: unknown creature {f['creature']!r}")
-            else:
-                n = spawned[tpl["id"]] = spawned.get(tpl["id"], 0) + 1
-                label = tpl["name"] if n == 1 else f"{tpl['name']} {n}"
-                is_fixed = R.fixed(tpl)
-        label = label or f.get("sheet") or f.get("creature")
+                return sheet["name"], R.fixed(sheet), sheet["name"]
+            return f["sheet"], False, None
+        tpl = by_id.get(f["creature"])
+        if tpl is None:
+            errors.append(f"{where}: unknown creature {f['creature']!r}")
+            return f["creature"], False, None
+        n = spawned[tpl["id"]] = spawned.get(tpl["id"], 0) + 1
+        return (tpl["name"] if n == 1 else f"{tpl['name']} {n}"), R.fixed(tpl), None
+
+    acting_sides = set()  # sides with a slot or a preset able to act
+    for f in fighters:
+        label, is_fixed, sheet_name = who_is(f, "fighters")
+        if sheet_name:
+            names[sheet_name] = names.get(sheet_name, 0) + 1
         movable += not is_fixed
+        if f.get("side") and not is_fixed:
+            acting_sides.add(f["side"])
         standing.append((label, tuple(f["at"])))
     for name, n in names.items():
         if n > 1:
@@ -340,7 +347,75 @@ def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=N
         errors.append(TOO_FEW)
     if not slots:
         warnings.append(NO_SLOTS)
+    errors += objective_errors(data, grid, who_is, known_objects)
+    acting_sides |= {s["side"] for s in slots if s.get("side")}
+    for o in data.get("objectives", []):
+        if o["side"] in known_sides(data) and o["side"] not in acting_sides:
+            warnings.append(f"objectives: side {o['side']!r} has no slot and no preset that can act")
     return errors, warnings
+
+
+def known_sides(data: dict) -> set:
+    """The sides a scenario's presets, slots and wave fighters are on."""
+    entries = [*data.get("fighters", []), *data.get("slots", []),
+               *(f for w in data.get("waves", []) for f in w["fighters"])]
+    return {e["side"] for e in entries if e.get("side")}
+
+
+def zone_errors(label: str, zone, grid) -> list[str]:
+    """A zone off the map, or with no cell to stand on."""
+    if grid is None:
+        return []
+    x1, y1, x2, y2 = min(zone[0], zone[2]), min(zone[1], zone[3]), max(zone[0], zone[2]), max(zone[1], zone[3])
+    if not (x2 < grid["w"] and y2 < grid["h"]):
+        return [f"{label}: zone {R.fmt_cell((x1, y1))} to {R.fmt_cell((x2, y2))} is outside the map "
+                f"({grid['w']}x{grid['h']})"]
+    if all(grid["cells"][(x, y)]["blocks"] for y in range(y1, y2 + 1) for x in range(x1, x2 + 1)):
+        return [f"{label}: zone {R.fmt_cell((x1, y1))} to {R.fmt_cell((x2, y2))} has no cell to stand on"]
+    return []
+
+
+def objective_errors(data: dict, grid, who_is, known_objects) -> list[str]:
+    """lint_scenario()'s checks of objectives and waves (and the presets' ids): duplicate preset ids, an unknown
+    `who` id, an unknown object in `take`, a zone off the map or with no cell to stand on, a side nobody is on, a
+    wave fighter that doesn't resolve or whose cell is off the map or blocks, a digit in a wave's message."""
+    errors = []
+    ids: dict = {}
+    for f in data.get("fighters", []):
+        if f.get("id"):
+            ids[f["id"]] = ids.get(f["id"], 0) + 1
+    errors += [f"two presets have the id {i!r}" for i, n in ids.items() if n > 1]
+    sides = known_sides(data)
+    for o in data.get("objectives", []):
+        label = f"objectives: {o['type']} for {o['side']}"
+        if o["side"] not in sides:
+            errors.append(f"{label}: no preset, slot or wave is on side {o['side']!r}")
+        errors += [f"{label}: unknown id {i!r}" for i in o.get("who") or [] if i not in ids]
+        if o.get("object") is not None and o["object"].lower() not in known_objects:
+            errors.append(f"{label}: unknown object {o['object']!r}")
+        if o.get("zone") is not None:
+            errors += zone_errors(label, o["zone"], grid)
+    for n, w in enumerate(data.get("waves", []), 1):
+        label = f"wave {n}"
+        when = w["when"]
+        for side in (when.get("side"), when.get("down")):
+            if side is not None and side not in sides:
+                errors.append(f"{label}: no preset, slot or wave is on side {side!r}")
+        if when.get("entered") is not None:
+            errors += zone_errors(label, when["entered"], grid)
+        if any(ch.isdigit() for ch in w["message"]):
+            errors.append(f"{label}: the message has a digit (the narrator's words have no numbers)")
+        for f in w["fighters"]:
+            name, _, _ = who_is(f, label)
+            if f.get("zone") is not None:
+                errors += zone_errors(f"{label}: {name}", f["zone"], grid)
+            if f.get("at") is not None and grid is not None:
+                cell = tuple(f["at"])
+                if cell not in grid["cells"]:
+                    errors.append(f"{label}: {name}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})")
+                elif grid["cells"][cell]["blocks"]:
+                    errors.append(f"{label}: {name}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})")
+    return errors
 
 
 OPPOSITE = (((0, -1), (0, 1)), ((-1, 0), (1, 0)), ((-1, -1), (1, 1)), ((1, -1), (-1, 1)))
