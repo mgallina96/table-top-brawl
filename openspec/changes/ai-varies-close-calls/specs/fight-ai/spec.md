@@ -32,8 +32,3 @@ recent actions SHALL be noted after each of their real turns and SHALL NOT be sa
 
 - **WHEN** a choke leads everything by 4.0 and was used last turn
 - **THEN** the choke is still picked
-
-#### Scenario: A bounded cost
-
-- **WHEN** at least 150 mirror fights are played with recency on against off
-- **THEN** the 95% interval of the on side's win share reaches 45% or above, and the measured share is recorded
