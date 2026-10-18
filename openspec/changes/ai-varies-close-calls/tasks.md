@@ -17,13 +17,11 @@
 - [ ] 2.2 Tests (`tests/test_fight.py`, `tests/tui.py` helpers): two seeded all-AI fights give identical logs; the
   dice of turn 1 are the same with variety on and off; `i` then the auto turn play the same move
 
-## 3. Measure
+## 3. Checks
 
-- [ ] 3.1 `bench_quality.py`: `--variety on|off`, `--param RECENT_STEP=...`, and the repeat share / distinct actions
-  metric
-- [ ] 3.2 Gates: the shuffle alone reaches 50%; with recency 0.75 reaches 45% (else try 0.5, record both); record the
-  costs and the variety metrics before and after in design.md
-- [ ] 3.3 `tests/test_frozen_ai.py` unchanged; the roster rating unchanged; `uv run pytest -n auto` green
+- [ ] 3.1 No benchmarks or strength gates for this change (the author will try it by hand); `bench_quality.py` is not
+  touched
+- [ ] 3.2 `tests/test_frozen_ai.py` unchanged; the roster rating unchanged; `uv run pytest -n auto` green
 
 ## 4. Docs
 

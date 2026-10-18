@@ -24,12 +24,8 @@ The fight screen's picks get two pieces of variety. Ratings, duels and the CLI a
 - **The order:** playouts → stall pressure (`ai-breaks-standoffs`) → repeat penalty (`Repeats`) → recency → the
   close-call pick.
 - **The explanation** says what happened: "picked among 3 close calls", "(used last turn −0.75)".
-- **Measured** with mirror fights (≥ 150, 3 a side, 20×20), variety on against off.
-  - **The shuffle alone** must not be measurably weaker: the interval reaches 50%.
-  - **With recency,** a slight cost is accepted, recorded, and bounded: the interval must reach 45%.
-
-  Plus a variety metric on the standoff scene and on 3-a-side fights: the share of a fighter's turns that repeat
-  their previous action, before and after.
+- **Not benchmarked:** no strength gate or variety metric for this change; the author tries it by hand on the fight
+  screen.
 
 ## Capabilities
 
@@ -50,7 +46,6 @@ None
   - `CLOSE_MARGIN`, `CLOSE_TEMP`, `RECENT_STEP`.
 - **`fight.py`:** `FightApp.ai_rng`, `FightApp.recent` (updated after every real turn, not saved), applied in
   `thought()` and `select_pick()`; `explain_pick()`.
-- **`tests/bench_quality.py`:** the mirror-fight gates with `--param`, and the repeat-share metric.
 - **Tests:** new `tests/test_variety.py`, plus `tests/test_fight.py` (seeded, the explanation, dice unaffected).
 - No rule change. Ratings and `tests/test_frozen_ai.py` (`suggest()` stays deterministic and pure) are unchanged.
 - **Order:** after `ai-breaks-standoffs` (the same ranking code).

@@ -56,24 +56,18 @@ included, in `after_turn()`. Skipped turns don't count. It isn't saved, so it st
 - **The `i` key** shows the same pick the auto turn would make. The draw is made once per turn and cached on
   `turn_no`, so pressing `i` twice shows the same move and the auto turn plays it.
 
-### 5. Measurement
+### 5. No measurement
 
-- **The close-call shuffle alone:** `bench_quality.py --what versus --param RECENT_STEP=0 --variety off,on
-  --with-fights` must reach 50%.
-- **The shuffle plus recency:** `--param RECENT_STEP=0,0.75 --variety on` must reach 45%. The measured cost is
-  recorded.
-- **Variety:** on 3-a-side fights and the standoff scene, the share of each fighter's turns that repeat their
-  previous action id, and the number of distinct actions per fighter per 20 turns, before and after.
-
-If recency at 0.75 misses 45%, the bench tries 0.5 and records both. The chosen value goes in the Results.
+The author chose to skip benchmarks and strength gates for this change and to judge it by hand on the fight
+screen. The constants stay as above; tune them after trying it.
 
 ## Risks / Trade-offs
 
-- **"Slightly weaker" is a choice:** the author asked for it. It is bounded by the 45% floor and stays out of ratings.
+- **"Slightly weaker" is a choice:** the author asked for it. It stays out of ratings.
 - **Shuffling can look erratic** if the margin is too wide. `CLOSE_MARGIN` is small (0.5 HP of score), and the
   weights favour the best.
 - **Interaction with `Repeats`:** both lower repeated moves. Recency is per fighter and situation-free, `Repeats` per
-  situation, and they add up. The bench's repeat share shows whether the sum is too strong.
+  situation, and they add up.
 
 ## Open Questions
 
