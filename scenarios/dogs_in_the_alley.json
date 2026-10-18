@@ -15,5 +15,13 @@
   "slots": [
     {"label": "First in", "side": "players", "zone": [1, 3, 3, 5]},
     {"label": "Second in", "side": "players", "zone": [1, 3, 3, 5]}
+  ],
+  "objectives": [
+    {"type": "escape", "side": "players", "count": 1, "text": "one of them got away"},
+    {"type": "defeat", "side": "players", "text": "the dogs are done"},
+    {"type": "last_side", "side": "dogs", "text": "the alley is theirs"}
+  ],
+  "waves": [
+    {"when": {"round": 4}, "message": "A fourth dog slips out of the back door.", "fighters": [{"creature": "guard_dog", "at": [11, 10], "side": "dogs"}]}
   ]
 }

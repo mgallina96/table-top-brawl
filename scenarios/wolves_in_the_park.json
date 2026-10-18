@@ -16,5 +16,12 @@
     {"label": "Lead", "side": "players", "zone": [16, 1, 21, 3]},
     {"label": "Second", "side": "players", "zone": [16, 1, 21, 3]},
     {"label": "Third", "side": "players", "zone": [16, 1, 21, 3]}
+  ],
+  "objectives": [
+    {"type": "survive", "side": "players", "rounds": 8, "text": "they held out until the wardens came"},
+    {"type": "last_side", "side": "pack", "text": "the park is theirs"}
+  ],
+  "waves": [
+    {"when": {"entered": [2, 14, 15, 22], "side": "players"}, "message": "Two more wolves lope in through the east gate.", "fighters": [{"creature": "wolf", "at": [38, 11], "side": "pack"}, {"creature": "wolf", "at": [38, 12], "side": "pack"}]}
   ]
 }
