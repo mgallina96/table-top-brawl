@@ -245,8 +245,7 @@ def drive(chars, test, init=(), env=""):
 
 
 async def flee_now(app, pilot, target):
-    t = app.query_one("#targets", OptionList)
-    t.highlighted = t.get_option_index(target)
+    app.set_target(target)
     await settled(pilot)
     ol = app.query_one("#actions", OptionList)
     ol.highlighted = ol.get_option_index("flee")
@@ -296,8 +295,7 @@ class TestTUI:
 
         async def t(app, pilot):
             assert app.actor["name"] == "Luz"
-            t = app.query_one("#targets", OptionList)
-            t.highlighted = t.get_option_index("Wolf")
+            app.set_target("Wolf")
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("flee")
             await settled(pilot)
@@ -343,7 +341,6 @@ class TestTUI:
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
 
         async def t(app, pilot):
-            t = app.query_one("#targets", OptionList)
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("flee")
             await settled(pilot)

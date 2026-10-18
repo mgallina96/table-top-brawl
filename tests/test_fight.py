@@ -61,13 +61,31 @@ def drive(chars, test, *, init=(), env="", rng=None, tiles=None):
     return app
 
 
+def roster_of(app) -> dict:
+    """The roster's lines by fighter, in the order shown (app.roster_lines says whose each line is)."""
+    out: dict = {}
+    for name, line in zip(app.roster_lines, app.roster_text.plain.split("\n")):
+        if name:
+            out.setdefault(name, []).append(line.rstrip())
+    return out
+
+
+async def show_action(app, pilot, action):
+    """The action listed, even a blocked one (they are folded until h shows them)."""
+    ol = app.query_one("#actions", OptionList)
+    if action not in [ol.get_option_at_index(i).id for i in range(ol.option_count)]:
+        app.show_blocked = True
+        app.rebuild_actions()
+        await settled(pilot)
+    return ol
+
+
 async def choose(app, pilot, action=None, target=None):
     if target is not None:
-        ol = app.query_one("#targets", OptionList)
-        ol.highlighted = ol.get_option_index(target)
+        app.set_target(target)
         await settled(pilot)
     if action is not None:
-        ol = app.query_one("#actions", OptionList)
+        ol = await show_action(app, pilot, action)
         ol.highlighted = ol.get_option_index(action)
         await settled(pilot)
     assert target is None or app.target_name == target
@@ -122,7 +140,7 @@ class TestMount:
             assert "Order: B > A" in app.logged
             assert "  B: d10=10 + 1 = 11" in app.logged
             assert "--- Turn 1: B's turn ---" in app.logged
-            assert app.query_one("#status", DataTable).row_count == 2
+            assert list(roster_of(app)) == ["B", "A"]
             assert app.focused is app.query_one("#actions", OptionList)
 
         drive(duo, t, init=(1, 10))
@@ -135,8 +153,7 @@ class TestMount:
 
     def test_targets_list_has_opponents_and_self(self, duo):
         async def t(app, pilot):
-            ol = app.query_one("#targets", OptionList)
-            ids = [ol.get_option_at_index(i).id for i in range(ol.option_count)]
+            ids = [i for i, _ in app.query_one("#targets", F.Selector).items]
             assert ids == ["B", F.SELF]
 
         drive(duo, t, init=(5, 5))
@@ -213,7 +230,7 @@ class TestMount:
             assert app.actor["name"] == "C" and app.target_name == "A"  # no memory: the usual default
             await wait_on(app, pilot, "B")  # C
             assert app.actor["name"] == "A" and app.target_name == "C"  # back on C, not the default
-            assert app.query_one("#targets", OptionList).highlighted == 1
+            assert app.query_one("#targets", F.Selector).value == "C"
             await wait_on(app, pilot, "C")  # A
             assert app.actor["name"] == "B" and app.target_name == F.SELF  # remembered "no target"
             await wait_on(app, pilot, "A")  # B
@@ -295,8 +312,7 @@ class TestMount:
 
         async def t(app, pilot):
             assert app.target_name == "B"
-            ol = app.query_one("#targets", OptionList)
-            assert str(ol.get_option_at_index(0).prompt) == "B (down)"
+            assert app.query_one("#targets", F.Selector).items[0][1].plain.split(" · ")[0] == "B (down)"
 
         drive(chars, t, init=(1, 1))
 
@@ -424,7 +440,7 @@ class TestAct:
     def test_act_button(self, duo):
         async def t(app, pilot):
             await choose(app, pilot, "guard")
-            await click(pilot, "#act")
+            await press(pilot, "x")  # no button any more: the footer's x
             assert app.turn == 1
 
         drive(duo, t, init=(5, 5), rng=ScriptedRNG())
@@ -489,9 +505,10 @@ class TestControls:
             ol = app.query_one("#actions", OptionList)
             idx = lambda: ol.get_option_index("throw_dirt")
             before = idx()
-            app.query_one("#env", Input).value = " wall , blinding"
-            await settled(pilot)
-            assert app.env == {"wall", "blinding"}
+            await press(pilot, "e")  # the scene tags' dialog
+            app.screen.query_one("#envinput", Input).value = " wall , blinding"
+            await press(pilot, "enter")
+            assert app.env == {"wall", "blinding"} and "Scene tags: blinding, wall" in app.logged
             assert app.check(dirt, real=False) is None
             assert idx() < before  # moved up among the usable actions
 
@@ -763,12 +780,9 @@ class TestFlow:
         ]
 
         async def t(app, pilot):
-            ol = app.query_one("#targets", OptionList)
-            labels = [
-                str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)
-            ]
+            labels = [t.plain.split(" · ")[0] for _, t in app.query_one("#targets", F.Selector).items]
             assert labels == ["B", "C (dead)", "self / no target"]
-            assert app.query_one("#status", DataTable).row_count == 3
+            assert sorted(roster_of(app)) == ["A", "B", "C"]
 
         drive(chars, t, init=(1, 1, 1))
 
@@ -823,10 +837,7 @@ class TestFixedInTheApp:
 
         async def t(app, pilot):
             assert app.leave_blocker(app.by_name("Crossbow turret")) == "can't leave: fixed in place"
-            table = app.query_one("#status", DataTable)
-            rows = [table.get_row_at(i) for i in range(table.row_count)]
-            row = next(r for r in rows if str(r[1]).startswith("Crossbow turret"))
-            assert str(row[-1]).endswith(" fixed")
+            assert "fixed" in " ".join(roster_of(app)["Crossbow turret"][1:])
             await press(pilot, "f")
             ids = [o.id for o in app.screen.query_one("#rosterlist", OptionList).options]
             assert "lA" in ids and "lCrossbow turret" not in ids
@@ -1023,8 +1034,7 @@ class TestSubmissionsInTheApp:
         ]
 
         async def t(app, pilot):
-            ol = app.query_one("#targets", OptionList)
-            labels = [str(ol.get_option_at_index(i).prompt) for i in range(2)]
+            labels = [t.plain.split(" · ")[0] for _, t in app.query_one("#targets", F.Selector).items]
             assert "C (unconscious)" in labels
             await choose(app, pilot, "guard")
             app.action_act()
@@ -1206,7 +1216,7 @@ class TestRoster:
             assert R.get_range(trio[0], trio[1]) == "apart"  # no stale striking with the leaver
             assert on_disk(trio[0])["range"]["B"] == "apart"
             assert app.target_name == "C"
-            assert app.query_one("#status", DataTable).row_count == 2
+            assert list(roster_of(app)) == ["A", "C"]
 
         drive(trio, t, init=(1, 1, 1))
 
@@ -1501,8 +1511,7 @@ class TestAI:
             await press(pilot, "escape")
             assert app.sides["B"] == "cops" and app.lethal["A"] == "dead"
             assert any(line.startswith("Sides:") and "B cops" in line for line in app.logged)
-            names = str(app.query_one("#status", DataTable).get_row_at(1)[1])
-            assert "(cops)" in names
+            assert "cops" in " ".join(roster_of(app)["B"][1:])
 
         drive(duo, t, init=(1, 1))
 
@@ -1559,8 +1568,9 @@ class TestSettings:
                 await press(pilot, "escape")
                 saved = F.load_settings(folder)
                 assert saved["sides"] == {"B": "cops"} and saved["lethal"]["A"] == "dead"
-                app.query_one("#env", Input).value = "wall,open"
-                await settled(pilot)
+                await press(pilot, "e")
+                app.screen.query_one("#envinput", Input).value = "wall,open"
+                await press(pilot, "enter")
                 assert F.load_settings(folder)["env"] == "open,wall"
                 await press(pilot, "f")  # the roster scans the folder: the settings file is no sheet
                 assert all(not p.endswith(F.SETTINGS) for _, p in app.screen.candidates())
@@ -1979,8 +1989,8 @@ class TestAutoplay:
 
     def test_status_marks_auto(self, duo):
         async def t(app, pilot):
-            names = [str(app.query_one("#status", DataTable).get_row_at(i)[1]) for i in range(2)]
-            assert names == ["A", "B [AI]"]
+            rows = roster_of(app)
+            assert " AI " not in rows["A"][0] + " " and "B AI" in rows["B"][0]
 
         self.run(duo, t, auto={"B"})
 
@@ -2703,8 +2713,9 @@ class TestMapPane:
         async def t(app, pilot):
             view = app.query_one("#map", F.MapView)
             assert view.display  # wide terminal: shown
-            plain = str(view.render())
-            assert "the wall" in plain and "the door" in plain and "bar" in plain and "street" in plain
+            assert "the wall" not in str(view.render())  # no legend in the pane: hovering a cell says what it is
+            assert app.describe_cell((0, 0)) == "the wall (blocks)" and app.describe_cell((4, 9)) == "the door"
+            assert app.describe_cell((2, 3)).endswith("Marco (bar)")
             text = F.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors, actor=app.actor)
             assert cell_text(text, app.grid, 2, 3) == "Ma" and cell_text(text, app.grid, 5, 3) == "Da"
             assert cell_text(text, app.grid, 0, 0) == "##" and cell_text(text, app.grid, 4, 9) == "DD"
@@ -2969,12 +2980,11 @@ class TestPlacement:
             assert "·" in str(view.content) and R.fmt_cell(view.cursor) in str(view.border_title)
             # the fight screen behind it too: everyone in the table, nobody's turn yet
             fight = app.screen_stack[0]
-            table = fight.query_one("#status", DataTable)
-            assert table.row_count == 2 and "▶" not in [table.get_row_at(i)[0] for i in range(2)]
+            assert len(roster_of(app)) == 2 and "▶" not in fight.app.roster_text.plain
             back = fight.query_one("#map", F.MapView)
             assert "·" in str(back.content) and not back.shade
             await press(pilot, "enter")
-            assert "@" in str(table.get_row_at(0)[-1]) and "A" in str(back.content)
+            assert "A" in str(back.content)
 
         run_app(self.app(chars), t)
 
@@ -3226,7 +3236,7 @@ class TestTheDeadOnTheMap:
             plain = str(view.render())
             px, py = view.pad  # the arena centred in the pane's frame
             assert plain.splitlines()[4 + py][px + 8:px + 10] == "B "
-            assert "dead" in plain
+            assert app.describe_cell((4, 4)).endswith("B's body")
             text = F.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors)
             assert cell_text(text, app.grid, 4, 4) == "B " and cell_style(text, app.grid, 4, 4) == F.DEAD_STYLE
 
@@ -3245,7 +3255,7 @@ class TestTheDeadOnTheMap:
             view = app.query_one("#map", F.MapView)
             plain = str(view.render())
             px, py = view.pad
-            assert plain.splitlines()[4 + py][px + 8:px + 10] == "B " and "dead" in plain
+            assert plain.splitlines()[4 + py][px + 8:px + 10] == "B "
 
         drive([a, b, c], t, init=(5, 1, 1), rng=ScriptedRNG(9, 1, 6))
 
@@ -3319,13 +3329,13 @@ class TestFeaturesInTheApp:
 
         async def t(app, pilot):
             await choose(app, pilot, "pick_up", "B")
-            ol = app.query_one("#pool", OptionList)
-            assert [o.id for o in ol.options] == ["p0"] and ol.display
+            ol = app.query_one("#pool", F.Selector)
+            assert [i for i, _ in ol.items] == ["p0"] and ol.display
             assert app.chosen_object() is near
             assert app.check(app.selected_action(), real=True) is None
             app.map_pick((5, 4))  # walk toward the brick: it is in reach from there, the bottle is not
             await settled(pilot)
-            assert [o.id for o in ol.options] == ["p1"]
+            assert [i for i, _ in ol.items] == ["p1"]
             assert app.chosen_object() is far
             assert app.check(app.selected_action(), real=True) is None
             app.action_act()
@@ -3491,16 +3501,15 @@ class TestMapWindow:
         async def t(app, pilot):
             view = mapv(app)
             win = view.window
-            assert (win.cols, win.rows) == (24, 16) and not win.is_whole
+            assert (win.cols, win.rows) == (39, 11) and not win.is_whole
             lines = str(view.render()).split("\n")
-            assert {len(line) for line in lines[:win.rows]} == {48}
-            assert max(len(line) for line in lines[win.rows:]) <= 48  # the legend is no wider than the window
-            assert len(lines) == win.rows + F.LEGEND_LINES + 1
+            assert {len(line) for line in lines[:win.rows]} == {78}
+            assert len(lines) == win.rows + 1  # the window and the off-screen line
             assert centred(win, (5, 5))  # A's turn
             await wait_turn(app, pilot)
             assert app.actor["name"] == "B" and centred(view.window, (45, 45))  # a user turn recentres
 
-        run_app(big_app(chars), t, size=(200, 55))
+        run_app(big_app(chars), t, size=(120, 35))
 
     def test_the_cursor_scrolls_the_window(self, make_char):
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
@@ -3518,16 +3527,16 @@ class TestMapWindow:
         run_app(big_app(chars), t, size=(200, 55))
 
     def test_a_click_through_the_offset(self, make_char):
-        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 22, 15), (make_char("B", initiative=1), 45, 45))
+        chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 12, 15), (make_char("B", initiative=1), 45, 45))
 
         async def t(app, pilot):
             view = mapv(app)
-            view.window.x0, view.window.y0 = 20, 10
+            view.window.x0, view.window.y0 = 10, 10
             view.window.clamp()
-            assert (view.window.x0, view.window.y0) == (20, 10)
+            assert (view.window.x0, view.window.y0) == (10, 10)
             app.refresh_map()
             await click(pilot, "#map", offset=(2 + 2, 1 + 5))  # border + padding, then the content's column 2, row 5
-            assert app.dest == (21, 15)
+            assert app.dest == (11, 15)
 
         run_app(big_app(chars), t, size=(120, 35))
 
@@ -3541,9 +3550,9 @@ class TestMapWindow:
             await press(pilot, "J")
             assert view.window.y0 == y0 + 4 and not view.follow
             await press(pilot, "shift+down", "pagedown")
-            assert view.window.y0 == 34  # the bottom edge stops it (50 - 16)
+            assert view.window.y0 == 39  # the bottom edge stops it (50 - 11)
             await press(pilot, "pagedown")
-            assert view.window.y0 == 34
+            assert view.window.y0 == 39
             assert view.border_subtitle.startswith("A off screen (c)")
             await press(pilot, "c")
             assert view.follow and centred(view.window, (25, 25))
@@ -3555,7 +3564,7 @@ class TestMapWindow:
             await press(pilot, "left_square_bracket")
             assert centred(view.window, (25, 25))
 
-        run_app(big_app(chars), t, size=(200, 55))
+        run_app(big_app(chars), t, size=(120, 35))
 
     def test_the_wheel_pans(self, make_char):
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
@@ -3569,7 +3578,7 @@ class TestMapWindow:
             view.on_mouse_scroll_up(SimpleNamespace(shift=True, stop=lambda: None))
             assert (view.window.x0, view.window.y0) == (x0 - 3, y0 + 3)  # columns
 
-        run_app(big_app(chars), t, size=(200, 55))
+        run_app(big_app(chars), t, size=(120, 35))
 
     def test_follow_across_user_and_ai_turns(self, make_char):
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 5, 5), (make_char("B", initiative=3), 45, 45),
@@ -3602,7 +3611,7 @@ class TestMapWindow:
 
         async def t(app, pilot):
             view = mapv(app)
-            assert view.window.x0 == 26 and view.window.contains((40, 25))  # the right edge stops it
+            assert view.window.x0 == 11 and view.window.contains((40, 25))  # the right edge stops it (50 - 39)
             last = str(view.render()).split("\n")[-1]
             assert last == "off screen:  ← 2 ■"
             text = view.render()
@@ -3611,7 +3620,7 @@ class TestMapWindow:
             rgb = "rgb({},{},{})".format(*(int(col[i:i + 2], 16) for i in (1, 3, 5)))
             assert any(s.start <= red < s.end and rgb in str(s.style) for s in text.spans)  # the red square
 
-        run_app(big_app(chars), t, size=(200, 55))
+        run_app(big_app(chars), t, size=(120, 35))
 
     def test_the_expanded_map(self, make_char):
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5), 25, 25), (make_char("B", initiative=1), 45, 45))
@@ -3621,13 +3630,13 @@ class TestMapWindow:
             normal = (view.window.cols, view.window.rows)
             await press(pilot, "M")
             assert app.expanded and app.focused is view
-            for wid in ("#panes", "#controls", "#log", "#status"):
+            for wid in ("#side", "#work", "#log"):
                 assert app.query_one(wid).size.height == 0, wid
             # the log strip under it takes STRIP_ROWS of its rows
             assert (view.window.cols, view.window.rows) == (50, 49 - F.STRIP_ROWS) and view.size.width > 100
             await press(pilot, "right", "enter")  # Enter picks and comes back
             assert not app.expanded and app.dest == (26, 25) and (view.window.cols, view.window.rows) == normal
-            assert app.query_one("#panes").size.height > 0
+            assert app.query_one("#work").size.height > 0
             assert app.to_for(app.selected_action()) == (26, 25)  # the actions are judged from there
             await press(pilot, "M", "escape")  # Esc resets and comes back
             assert not app.expanded and app.dest is None
@@ -3698,11 +3707,11 @@ class TestMapWindow:
 
         async def t(app, pilot):
             view = mapv(app)
-            assert view.window.cols == 16 and view.window.rows == 12
+            assert view.window.cols == 39 and view.window.rows == 11
             await press(pilot, "m", "z")
             cols, rows = view.budget
-            assert (cols, rows) == (32, 12)
-            assert view.overview and view.ov_scale == F.overview_scale(app.grid, cols, rows) == 3  # 17 x 9
+            assert (cols, rows) == (78, 11)
+            assert view.overview and view.ov_scale == F.overview_scale(app.grid, cols, rows) == 3
             lines = [r for r in str(view.render()).split("\n") if r and set(r) <= {"▀", "◆"}]
             assert len(lines) <= rows and max(map(len, lines)) <= cols
             assert view.border_subtitle.startswith("overview")
@@ -3723,7 +3732,10 @@ def details_parent(app) -> str:
 
 
 @pytest.mark.usefixtures("empty_ground")
-class TestTwoColumns:
+class TestLayout:
+    """The map-first layout: the roster on the left, the map on the right with the turn panel and the details side by
+    side under it, the log across the bottom (fight.py's layout())."""
+
     def arena(self, make_char, n=2):
         return on_map(*[(make_char(f"F{i}", initiative=6 - i), 2 + i, 2) for i in range(n)])
 
@@ -3732,89 +3744,81 @@ class TestTwoColumns:
         return on_map_in(WAREHOUSE, *[(make_char(f"F{i}", initiative=6 - i, **({"side": s} if s else {})),
                                        25 + i, 25) for i, s in enumerate(sides)])
 
-    @pytest.mark.parametrize("size, pane, details, left", [
-        ((200, 55), (52, 21), 32, 148),
-        ((140, 45), (52, 21), 22, 88),
-        ((120, 35), (36, 17), 16, 84),
+    @pytest.mark.parametrize("size, side, map_h, work, turn, details, log, window", [
+        ((200, 55), 56, 24, 18, 60, 84, 11, (50, 21)),  # the sidebar at its cap; the warehouse's 50 columns all show
+        ((160, 45), 51, 20, 14, 55, 54, 9, (50, 17)),
+        ((120, 35), 38, 14, 12, 41, 41, 7, (39, 11)),
     ])
-    @pytest.mark.parametrize("where", ["arena", "warehouse"])
-    def test_the_details_beside_the_map(self, make_char, size, pane, details, left, where):
-        chars = self.arena(make_char) if where == "arena" else self.warehouse(make_char)
-        app = RecordingApp(chars, "", None) if where == "arena" else big_app(chars)
-
+    def test_the_warehouse(self, make_char, size, side, map_h, work, turn, details, log, window):
         async def t(app, pilot):
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            assert details_parent(app) == "right"
-            assert outer(app, "#map") == pane  # the same pane for every map
-            assert outer(app, "#right") == (pane[0], size[1] - 2)
-            assert outer(app, "#detailbox") == (pane[0], details)
-            assert outer(app, "#left")[0] == left
+            await settled(pilot)
+            right = size[0] - side
+            assert outer(app, "#side") == (side, size[1] - 2 - log)
+            assert outer(app, "#map") == (right, map_h) and outer(app, "#work") == (right, work)
+            assert outer(app, "#turn") == (turn, work) and outer(app, "#detailbox") == (details, work)
+            assert outer(app, "#log") == (size[0], log)
             view = mapv(app)
-            if where == "warehouse":
-                assert (view.window.cols, view.window.rows) == ((pane[0] - 4) // 2, pane[1] - 5)
-            else:
-                assert view.window.is_whole
-            assert "Details" in app.query_one("#detailbox").border_title
+            assert (view.window.cols, view.window.rows) == window
+            assert details_parent(app) == "work" and "Details" in app.query_one("#detailbox").border_title
 
-        run_app(app, t, size=size)
+        run_app(big_app(self.warehouse(make_char)), t, size=size)
 
-    def test_a_narrow_terminal_folds(self, make_char):
+    def test_a_small_map_gives_its_rows_to_the_turn_panel(self, make_char):
         async def t(app, pilot):
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            assert not mapv(app).display and not app.query_one("#right").display
-            assert details_parent(app) == "panes"
-            panes = [w.id for w in app.query_one("#panes").children]
-            assert panes.index("detailbox") > panes.index("actions")
-            assert outer(app, "#left")[0] == 90
-            assert "Usable now" in str(app.query_one("#detail", Static).render())
-            await press(pilot, "m")  # the map alone in the right column, small, the details stay
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            assert app.focused is mapv(app) and outer(app, "#map") == (36, 17)
-            assert outer(app, "#right")[0] == 36 and details_parent(app) == "panes"
-
-        run_app(RecordingApp(self.arena(make_char), "", None), t, size=(90, 30))
-
-    def test_hiding_the_map_folds_and_showing_it_restores(self, make_char):
-        async def t(app, pilot):
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            await choose(app, pilot, "wait")
-            await press(pilot, "m", "m")  # focus, then hide
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            assert not app.query_one("#right").display and details_parent(app) == "panes"
-            assert outer(app, "#left")[0] == 200
-            text = str(app.query_one("#detail", Static).render())
-            assert "Wait" in text or "wait" in text  # the highlighted action's details again
-            await press(pilot, "m")
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            assert app.focused is mapv(app) and outer(app, "#map") == (52, 21)
-            assert details_parent(app) == "right" and outer(app, "#detailbox") == (52, 32)
-            assert text == str(app.query_one("#detail", Static).render())
+            await settled(pilot)
+            assert outer(app, "#map") == (144, 13)  # the arena's 10 rows, the border and the off-screen line
+            assert outer(app, "#work") == (144, 29) and mapv(app).window.is_whole
 
         run_app(RecordingApp(self.arena(make_char), "", None), t, size=(200, 55))
 
+    def test_a_narrow_terminal(self, make_char):
+        async def t(app, pilot):
+            await settled(pilot)
+            assert not mapv(app).display and outer(app, "#side")[0] == 36
+            turn, box = app.query_one("#turn"), app.query_one("#detailbox")
+            assert outer(app, "#turn") == (54, 14) and outer(app, "#detailbox") == (54, 8)
+            assert box.region.y > turn.region.y  # under the turn panel: too narrow to sit beside it
+            assert "Usable now" in str(app.query_one("#detail", Static).render())
+            await press(pilot, "m")  # the map shown anyway, focused, over the turn panel
+            assert app.focused is mapv(app) and outer(app, "#map") == (54, 10)
+
+        run_app(RecordingApp(self.arena(make_char), "", None), t, size=(90, 30))
+
     def test_a_short_terminal(self, make_char):
         async def t(app, pilot):
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            assert outer(app, "#map") == (36, 17) and details_parent(app) == "panes"
+            await settled(pilot)
+            assert not mapv(app).display  # under 30 rows the map starts hidden
+            await press(pilot, "m")
+            assert mapv(app).display and (mapv(app).window.cols, mapv(app).window.rows) == (39, 6)
 
-        run_app(RecordingApp(self.arena(make_char), "", None), t, size=(120, 25))
+        run_app(big_app(self.warehouse(make_char)), t, size=(120, 25))
 
-    def test_a_resize_across_the_thresholds(self, make_char):
+    def test_hiding_and_showing_the_map(self, make_char):
         async def t(app, pilot):
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
+            await settled(pilot)
+            await choose(app, pilot, "wait")
+            text = str(app.query_one("#detail", Static).render())
+            await press(pilot, "m", "m")  # focus, then hide
+            assert not mapv(app).display and outer(app, "#work") == (144, 42)
+            assert text == str(app.query_one("#detail", Static).render())  # the same details, never moved
+            await press(pilot, "m")
+            assert app.focused is mapv(app) and outer(app, "#map") == (144, 13)
+
+        run_app(RecordingApp(self.arena(make_char), "", None), t, size=(200, 55))
+
+    def test_a_resize(self, make_char):
+        async def t(app, pilot):
             view = mapv(app)
-            assert outer(app, "#map") == (52, 21) and (view.window.cols, view.window.rows) == (24, 16)
+            await settled(pilot)
+            assert (view.window.cols, view.window.rows) == (50, 21)
             await pilot.resize_terminal(120, 35)
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            assert outer(app, "#map") == (36, 17) and (view.window.cols, view.window.rows) == (16, 12)
-            assert details_parent(app) == "right"
+            await until(pilot, lambda: (view.window.cols, view.window.rows) == (39, 11), what="the 120x35 window")
             await pilot.resize_terminal(90, 30)
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            assert not view.display and details_parent(app) == "panes"
+            await until(pilot, lambda: not view.display, what="the map hidden at 90x30")
             await pilot.resize_terminal(200, 55)
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            assert outer(app, "#map") == (52, 21) and details_parent(app) == "right"
-            assert len(str(view.render()).split("\n")) == 16 + F.LEGEND_LINES + 1
+            await until(pilot, lambda: view.display and (view.window.cols, view.window.rows) == (50, 21),
+                        what="back at 200x55")
+            assert len(str(view.render()).split("\n")) == 21 + 1  # the window and the off-screen line
 
         run_app(big_app(self.warehouse(make_char)), t, size=(200, 55))
 
@@ -3823,31 +3827,18 @@ class TestTwoColumns:
 
         async def t(app, pilot):
             view = mapv(app)
-            await until(pilot, lambda: view.pad == (14, 3))  # fit_window() on the 200x55 terminal
+            await until(pilot, lambda: view.pad == (60, 0), what="the arena centred in the 70-cell frame")
             lines = str(view.render()).split("\n")
-            assert lines[:3] == ["", "", ""]
-            assert all(line.startswith(" " * 14 + "##") for line in lines[3:13])
-            assert lines[3] == " " * 14 + "##" * 10 and lines[13:16] == ["", "", ""]
-            assert lines[3 + 2][14 + 4:14 + 6] == "A "  # A at 2,2
-            await click(pilot, "#map", offset=(2 + 16, 1 + 4))  # border + padding, then the content's 16,4
+            assert len(lines) == 10 + 1 and lines[0] == " " * 60 + "##" * 10
+            assert lines[2][60 + 4:60 + 6] == "A "  # A at 2,2
+            await click(pilot, "#map", offset=(2 + 60 + 2, 1 + 1))  # border + padding, then the cell 1,1
             assert app.dest == (1, 1)
-            await click(pilot, "#map", offset=(2 + 3, 1 + 1))  # in the padding: nothing
+            await click(pilot, "#map", offset=(2 + 3, 1 + 1))  # left of the arena: nothing
             assert app.dest == (1, 1)
-            app.dest = None
-            await click(pilot, "#map", offset=(2 + 14 + 20 + 2, 1 + 5))  # right of the arena
-            assert app.dest is None
 
         app = RecordingApp(chars, "", None, tiles="ascii")
-        app.rng = ScriptedRNG(5, 5)  # A first: an unscripted initiative let B start (at 7,7, 1,1 out of reach)
+        app.rng = ScriptedRNG(5, 5)  # A first
         run_app(app, t, size=(200, 55))
-
-    def test_the_small_frame_centres_too(self, make_char):
-        async def t(app, pilot):
-            assert mapv(app).pad == (6, 1)
-            lines = str(mapv(app).render()).split("\n")
-            assert len(lines) == 12 + F.LEGEND_LINES + 1 and lines[1].startswith(" " * 6 + "##")
-
-        run_app(RecordingApp(self.arena(make_char), "", None, tiles="ascii"), t, size=(120, 35))
 
     def test_constant_height(self, make_char):
         chars = on_map_in(WAREHOUSE, (make_char("A", initiative=5, side="blue"), 40, 25),
@@ -3855,69 +3846,50 @@ class TestTwoColumns:
 
         async def t(app, pilot):
             view = mapv(app)
+            await settled(pilot)
+            rows = view.window.rows
             lines = str(view.render()).split("\n")
-            assert len(lines) == 16 + F.LEGEND_LINES + 1 and lines[-1] == ""  # nobody off screen: blank
-            app.by_name("B")["current_status"]["position"] = [1, 25]  # far to the west
+            assert len(lines) == rows + 1 and lines[-1] == ""  # nobody off screen: blank
+            app.by_name("B")["current_status"]["position"] = [1, 5]  # far to the north-west
             R.sync_ranges(app.chars)
             app.refresh_map()
             lines = str(view.render()).split("\n")
-            assert len(lines) == 16 + F.LEGEND_LINES + 1 and lines[-1].startswith("off screen:")
-            assert outer(app, "#map") == (52, 21)
+            assert len(lines) == rows + 1 and lines[-1].startswith("off screen:")
 
         run_app(big_app(chars), t, size=(200, 55))
 
-    def test_a_body_in_the_capped_legend(self, make_char):
+    def test_no_legend_in_the_pane_but_a_tooltip(self, make_char):
         chars = on_map((make_char("A", initiative=5), 2, 2), (make_char("B", initiative=1), 7, 7))
         body = make_char("C", current={"hp": -50, "died_at": [5, 5]})
 
         async def t(app, pilot):
             view = mapv(app)
-            lines = str(view.render()).split("\n")
-            assert len(lines) == 16 + F.LEGEND_LINES + 1 and outer(app, "#map") == (52, 21)
-            legend = lines[16:18]
-            assert legend[1] == "Xx dead" and "…" not in "".join(legend)  # within the 2 lines
-            assert lines[3 + 5][14 + 10:14 + 12] == "C "  # the body where it fell, in the centred frame
+            await settled(pilot)
+            assert "the wall" not in str(view.render())  # the pane draws no legend
+            assert app.describe_cell((0, 0)) == "the wall (blocks)"
+            assert app.describe_cell((2, 2)).endswith("A (on their own)")
+            assert app.describe_cell((5, 5)).endswith("C's body")
+            assert app.describe_cell((4, 9), short=True) == "the door"
+            await press(pilot, "M")  # the big map keeps the whole legend
+            assert "the wall" in str(view.render()) and "dead" in str(view.render())
 
-        run_app(RecordingApp(chars + [body], "", None), t, size=(200, 55))
-
-    def test_a_long_legend_is_cut(self, make_char):
-        chars = self.warehouse(make_char, ["blue", "red", "green", "grey"])
-        chars.append(make_char("Body", current={"hp": -50, "died_at": [30, 30]}))
-
-        async def t(app, pilot):
-            view = mapv(app)
-            full = F.legend_text(app.grid, app.chars, app.sides, dict(app.side_colors), 48, R.POOL).plain
-            assert full.count("\n") == 2  # 3 lines of 48
-            lines = str(view.render()).split("\n")
-            legend = lines[16:18]
-            assert legend[0] == full.split("\n")[0] and legend[1].endswith("…")
-            assert max(map(len, legend)) <= 48 and len(lines) == 16 + 2 + 1
-            assert outer(app, "#map") == (52, 21)
-            await press(pilot, "M")
-            assert "grey" in str(view.render()) and "…" not in str(view.render())
-            assert "Xx dead" in str(view.render())  # the body's item, last, cut in the pane
-            await press(pilot, "M")
-            assert outer(app, "#map") == (52, 21)
-
-        run_app(big_app(chars, tiles="ascii"), t, size=(200, 55))
+        run_app(RecordingApp(chars + [body], "", None, tiles="ascii"), t, size=(200, 55))
 
     def test_the_overview_in_the_pane(self, make_char):
         async def t(app, pilot):
             view = mapv(app)
+            await settled(pilot)
+            rows = view.window.rows
             await press(pilot, "m", "z")
-            assert view.overview and view.ov_scale == 2
+            assert view.overview
             lines = str(view.render()).split("\n")
-            drawn = [r for r in lines if r and set(r) <= {"▀", "◆"}]
-            assert len(drawn) == 13 and max(map(len, drawn)) == 25
-            assert len(lines) == 16 + F.LEGEND_LINES + 1 and lines[-1].startswith("overview")
-            assert len(lines[-1]) <= 48 and outer(app, "#map") == (52, 21)
+            assert len(lines) == rows + 1 and lines[-1].startswith("overview")
             await press(pilot, "z", "M", "z")
-            assert view.overview and view.ov_scale == 1
+            assert view.overview
             await press(pilot, "escape", "M")
-            assert outer(app, "#map") == (52, 21) and (view.window.cols, view.window.rows) == (24, 16)
-            assert details_parent(app) == "right"
+            assert (view.window.cols, view.window.rows) == (50, 21)
 
-        run_app(big_app(self.warehouse(make_char), tiles="ascii"), t, size=(200, 55))  # half blocks
+        run_app(big_app(self.warehouse(make_char), tiles="ascii"), t, size=(200, 55))
 
     def test_legend_and_offscreen_limits(self, make_char):
         grid = R.load_map(WAREHOUSE)
@@ -3934,22 +3906,173 @@ class TestTwoColumns:
         framed = F.framed(Text("ab\ncd"), 3, 1, 5).plain.split("\n")
         assert framed == ["", "   ab", "   cd", "", ""]
 
-    def test_the_log_gives_way(self, make_char):
-        chars = on_map(*[(make_char(f"F{i}", initiative=6 - i), 1 + i, 4) for i in range(6)])
+    @pytest.mark.parametrize("size, log", [((200, 55), 11), ((160, 45), 9), ((120, 35), 7), ((90, 30), 6),
+                                            ((300, 90), 14)])
+    def test_the_log_is_a_share_of_the_height(self, make_char, size, log):
+        async def t(app, pilot):
+            await settled(pilot)
+            assert outer(app, "#log") == (size[0], log)
+
+        run_app(RecordingApp(self.arena(make_char), "", None), t, size=size)
+
+
+class TestTurnPanel:
+    """The turn panel's one-line choices (target, object, compel target), the folded blocked actions, the scene
+    tags' dialog, and the roster they light up."""
+
+    def trio(self, make_char):
+        return on_map((make_char("A", initiative=9), 2, 2), (make_char("B", initiative=5), 7, 7),
+                      (make_char("C", initiative=1), 4, 2))
+
+    def test_targets_nearest_first_and_t_cycles(self, make_char):
+        async def t(app, pilot):
+            sel = app.query_one("#targets", F.Selector)
+            assert [i for i, _ in sel.items] == ["C", "B", F.SELF]  # C 2 steps away, B 5
+            assert [lab.plain for _, lab in sel.items][:2] == ["C · 2", "B · 5"]
+            assert app.target_name == "C" and "Target ◂ C · 2 ▸  1/3 (t)" in str(sel.render())
+            await press(pilot, "t")
+            assert app.target_name == "B"
+            await press(pilot, "t", "t")  # self, then round again
+            assert app.target_name == "C"
+
+        drive(self.trio(make_char), t, init=(1, 1, 1))
+
+    def test_the_selector_steps_with_the_arrows_and_a_click(self, make_char):
+        async def t(app, pilot):
+            sel = app.query_one("#targets", F.Selector)
+            sel.focus()
+            await press(pilot, "right")
+            assert app.target_name == "B"
+            await press(pilot, "left")
+            assert app.target_name == "C"
+            await click(pilot, "#targets", offset=(sel.size.width - 2, 0))  # the right half: the next one
+            assert app.target_name == "B"
+
+        drive(self.trio(make_char), t, init=(1, 1, 1))
+
+    def test_big_t_filters_and_picks(self, make_char):
+        async def t(app, pilot):
+            await press(pilot, "T")
+            assert isinstance(app.screen, F.TargetScreen)
+            await press(pilot, "b", "enter")
+            assert app.target_name == "B" and not isinstance(app.screen, F.TargetScreen)
+            await press(pilot, "T", "escape")  # Esc changes nothing
+            assert app.target_name == "B"
+
+        drive(self.trio(make_char), t, init=(1, 1, 1))
+
+    def test_a_click_on_the_roster_or_the_map_targets(self, make_char):
+        async def t(app, pilot):
+            line = app.roster_lines.index("B")
+            await click(pilot, "#status", offset=(6, line))
+            assert app.target_name == "B"
+            await click(pilot, "#status", offset=(6, app.roster_lines.index("A")))  # the actor: no change
+            assert app.target_name == "B"
+            app.map_target((4, 2))  # C's cell
+            assert app.target_name == "C"
+            app.map_target((5, 5))  # nobody there
+            assert app.target_name == "C"
+
+        drive(self.trio(make_char), t, init=(1, 1, 1))
+
+    def test_the_roster_lights_the_actor_and_the_target(self, make_char):
+        async def t(app, pilot):
+            stripe, mine, aimed = F.ROSTER_BG[app.current_theme.dark]
+
+            def bg_of(name):  # the styles under the first character of the fighter's first line
+                lines = app.roster_text.plain.split("\n")
+                at = sum(len(line) + 1 for line in lines[:app.roster_lines.index(name)])
+                return " ".join(str(sp.style) for sp in app.roster_text.spans if sp.start <= at < sp.end)
+
+            assert mine in bg_of("A") and aimed in bg_of("C") and aimed not in bg_of("B")
+            first = {n: roster_of(app)[n][0] for n in "ABC"}
+            assert first["A"].startswith("▶") and first["C"].startswith("◎")
+            await press(pilot, "t")  # B the target now: the light moves with it
+            assert aimed in bg_of("B") and aimed not in bg_of("C")
+
+        drive(self.trio(make_char), t, init=(1, 1, 1))
+
+    def test_every_condition_in_full_and_the_bars(self, make_char):
+        chars = self.trio(make_char)
+        R.st(chars[1]).update(hp=9, conditions={"prone": 1, "bleeding": [2, 3], "dazed": 2})
+        R.save(chars[1])
 
         async def t(app, pilot):
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            assert outer(app, "#status")[1] == 7 and outer(app, "#panes")[1] == 10
-            assert outer(app, "#log")[1] == 13
+            rows = roster_of(app)
+            assert "9/" in rows["B"][0]  # the bar says how many out of how many
+            assert "prone (1)" in " ".join(rows["B"]) and "bleeding ×2 (2, 3)" in " ".join(rows["B"])
+            assert len(rows["A"]) == 1  # nothing more to say: one line
+            assert F.meter(9, 28, F.HP_COLORS).plain == "  9/28 "
 
-        run_app(RecordingApp(chars, "", None), t, size=(120, 35))
+        drive(chars, t, init=(1, 1, 1))
 
-    def test_the_log_keeps_its_rows_on_a_tall_terminal(self, make_char):
+    def test_a_narrow_roster_puts_the_bars_under_the_name(self, make_char):
         async def t(app, pilot):
-            await settled(pilot)  # a fold re-mounts the details pane: removal, mount, refill
-            assert outer(app, "#log")[1] == 16 and outer(app, "#panes")[1] >= 10
+            await settled(pilot)
+            rows = roster_of(app)
+            assert "/" not in rows["A"][0] and "/" in rows["A"][1]
 
-        run_app(RecordingApp(self.arena(make_char), "", None), t, size=(200, 55))
+        run_app(RecordingApp(self.trio(make_char), "", None), t, size=(90, 30))
+
+    def test_blocked_actions_fold_and_h_shows_them(self, make_char):
+        async def t(app, pilot):
+            ol = app.query_one("#actions", OptionList)
+            ids = lambda: [ol.get_option_at_index(i).id for i in range(ol.option_count)]
+            blocked = [a["id"] for a in R.all_actions(app.actor) if app.check(a, real=False)]
+            assert blocked and not set(blocked) & set(ids())
+            last = str(ol.get_option_at_index(ol.option_count - 1).prompt)
+            assert last.strip() == f"+ {len(blocked)} blocked (h)"
+            await press(pilot, "h")
+            assert set(blocked) <= set(ids())
+            await press(pilot, "h")
+            assert not set(blocked) & set(ids())
+
+        app = RecordingApp(self.trio(make_char), "", None, fold_blocked=True)
+        app.rng = ScriptedRNG(1, 1, 1)
+        run_app(app, t)
+
+    def test_the_scene_tags_dialog(self, make_char):
+        async def t(app, pilot):
+            await press(pilot, "e")
+            screen = app.screen
+            assert isinstance(screen, F.EnvScreen) and "The map's own: none" in str(
+                screen.query_one("#envmap", Static).render())
+            screen.query_one("#envinput", Input).value = "blinding"
+            await press(pilot, "escape")  # cancelled: nothing
+            assert app.env == set()
+            await press(pilot, "e")
+            app.screen.query_one("#envinput", Input).value = "blinding, wall"
+            await press(pilot, "enter")
+            assert app.env == {"blinding", "wall"} and "Scene tags: blinding, wall" in app.logged
+
+        drive(self.trio(make_char), t, init=(1, 1, 1))
+
+    def test_the_object_selector_and_o(self, make_char):
+        chars = self.trio(make_char)
+        R.POOL.extend([{"name": "brick", "tags": ["throwable"], "at": [2, 3]},
+                       {"name": "beer bottle", "tags": ["throwable", "breakable"], "at": [3, 3]}])
+
+        async def t(app, pilot):
+            sel = app.query_one("#pool", F.Selector)
+            assert not sel.display
+            await choose(app, pilot, "pick_up")
+            assert sel.display and [i for i, _ in sel.items] == ["p0", "p1"]
+            assert app.chosen_object()["name"] == "brick"
+            await press(pilot, "o")
+            assert app.chosen_object()["name"] == "beer bottle"
+
+        drive(chars, t, init=(1, 1, 1))
+
+    def test_the_tooltip_keeps_a_hidden_trap_hidden(self, make_char):
+        a, b = on_map_in(BAR, (make_char("A", initiative=5), 18, 2), (make_char("B", initiative=1), 3, 12))
+
+        async def t(app, pilot):
+            assert app.describe_cell((20, 1)) == app.describe_cell((19, 1)) == "the floor"  # the plate looks so
+            assert app.describe_cell((0, 9)) == "the fireplace (blocks) — shoved: 1d6 damage"
+
+        app = RecordingApp([a, b], "", None, map_path=BAR)
+        app.rng = ScriptedRNG(5, 5)
+        run_app(app, t)
 
 
 @pytest.mark.usefixtures("empty_ground")
@@ -3963,8 +4086,7 @@ class TestBigFight:
         return chars
 
     def names(self, app) -> list[str]:
-        t = app.query_one("#status", DataTable)
-        return [t.get_row_at(i)[1].plain.split(" (")[0] for i in range(t.row_count)]
+        return list(roster_of(app))
 
     def test_forty_fighters_in_two_zones_play(self, make_char):
         chars = self.forty(make_char)
@@ -3994,8 +4116,7 @@ class TestBigFight:
                           key=lambda c: (R.cell_dist(here, R.position(c)), app.order.index(c["name"])))
             assert names[1] == nearest["name"]
             assert app.status_title == "Fighters, by distance (v)"
-            t_ = app.query_one("#status", DataTable)
-            assert t_.styles.max_height.value == 18 and t_.outer_size.height == 18  # a third of 55
+            assert app.query_one("#side").max_scroll_y > 0  # forty fighters: the roster scrolls
             await press(pilot, "v")
             assert app.status_title == "Fighters, by initiative (v)"
             assert self.names(app) == [actor["name"]] + [n for n in app.order if n != actor["name"]]
@@ -4012,8 +4133,9 @@ class TestBigFight:
 
         async def t(app, pilot):
             assert self.names(app)[-2:] == [n for n in app.order if n in ("Red 0", "Red 1")]
-            t_ = app.query_one("#status", DataTable)
-            assert "strike" in str(t_.get_row_at(t_.row_count - 1)[1].style)
+            last = list(roster_of(app))[-1]
+            at = app.roster_text.plain.index(last, app.roster_text.plain.index("\n"))
+            assert any("strike" in str(sp.style) for sp in app.roster_text.spans if sp.start <= at < sp.end)
 
         run_app(big_app(chars, zones=zones), t, size=(200, 55))
 
@@ -4021,9 +4143,8 @@ class TestBigFight:
         chars = on_map(*[(make_char(f"F{i}", initiative=6 - i), 1 + i, 4) for i in range(6)])
 
         async def t(app, pilot):
-            assert self.names(app) == app.order and app.status_title == "Name"
-            t_ = app.query_one("#status", DataTable)
-            assert t_.get_row_at(0)[0] == "▶" and t_.styles.max_height.value == 55 // 3
+            assert self.names(app) == app.order and app.status_title == "Fighters"
+            assert roster_of(app)[app.order[0]][0].startswith("▶")
 
         run_app(RecordingApp(chars, "", None), t, size=(200, 55))
 
@@ -4305,8 +4426,9 @@ class TestKeys:
             app.delay = 0.8
             await press(pilot, "plus")
             assert app.delay == 0.4
-            await press(pilot, "t")
-            assert app.focused.id == "targets"
+            assert app.target_name == "B"
+            await press(pilot, "t")  # the next target: here "self / no target"
+            assert app.target_name == F.SELF
             before = app.status_mode
             await press(pilot, "v")
             assert app.status_mode != before
@@ -4795,7 +4917,7 @@ class TestTerrainPane:
             async with app.run_test(size=(180, 60)) as pilot:
                 await start(app, pilot)
                 assert app.actor is a
-                assert "the chairs (slow 2)" in str(app.query_one("#map", F.MapView).render())
+                assert app.describe_cell((2, 1)) == "the chairs (slow 2) — enter: AGI 6 or prone"
                 app.map_pick((4, 1))
                 await settled(pilot)
                 await choose(app, pilot, "jab", "B")
@@ -4899,8 +5021,8 @@ class TestTiles:
             assert view.overview and s.mode == "braille" and (s.cw, s.ch) == (2, 4)
             lines = str(view.render()).split("\n")
             drawn = [r for r in lines if r and all(0x2800 <= ord(ch) <= 0x28FF or ch == "◆" for ch in r)]
-            assert len(drawn) == 13 and max(map(len, drawn)) == 25  # 50 x 50 in 25 x 13: inside 48 x 16
-            assert len(lines) == 16 + F.LEGEND_LINES + 1 and outer(app, "#map") == (52, 21)
+            assert len(drawn) == 13 and max(map(len, drawn)) == 25  # 50 x 50 in 25 x 13
+            assert len(lines) == view.window.rows + 1
             assert "braille" in view.border_subtitle and "2x4" in view.border_subtitle
             x, y = view.ov_cursor
             await press(pilot, "right", "down")  # the overview's cursor moves by a character: 2 cells, 4 rows
@@ -4973,11 +5095,14 @@ class TestOverlaysInTheApp:
                 seen.append(app.overlays)
             assert seen == [("threat",), ("sight",), ("threat", "sight"), ()]
             await press(pilot, "O")
-            assert app.sub_title.endswith("|  threat") and "threat" in str(mapv(app).render())  # the legend item
+            assert app.sub_title.endswith("|  threat")
             hook = app.map_overlay(app.actor, app.chars)
             assert hook((5, 4)) is not None and hook((1, 1)) is None  # B's reach, not the far corner
             await press(pilot, "O")
-            assert app.sub_title.endswith("|  sight") and "unseen" in str(mapv(app).render())
+            assert app.sub_title.endswith("|  sight")
+            await press(pilot, "M")  # the big map's legend has the overlay's sample
+            assert "unseen" in str(mapv(app).render())
+            await press(pilot, "M")
             await press(pilot, "O")
             assert app.sub_title.endswith("|  threat + sight")
             await press(pilot, "O")
@@ -5049,8 +5174,10 @@ class TestOverlaysInTheApp:
         async def t(app, pilot):
             view = mapv(app)
             assert view.ruler == (0, 0)
-            await press(pilot, "R")
-            assert app.rulers and view.ruler == (2, 1) and (view.window.cols, view.window.rows) == (23, 15)
+            plain = (view.window.cols, view.window.rows)
+            await press(pilot, "R")  # the rulers take a cell column and a line
+            assert app.rulers and view.ruler == (2, 1) and (view.window.cols, view.window.rows) == (
+                plain[0] - 1, plain[1] - 1)
             view.window.x0, view.window.y0 = 10, 20
             app.refresh_map()
             await settled(pilot)
@@ -5059,9 +5186,9 @@ class TestOverlaysInTheApp:
             await click(pilot, "#map", offset=(2 + view.pad[0] + 2 + 2 * (12 - 10), 1 + view.pad[1] + 1 + (21 - 20)))
             assert app.dest == (12, 21)
             await press(pilot, "R")
-            assert view.ruler == (0, 0) and (view.window.cols, view.window.rows) == (24, 16)
+            assert view.ruler == (0, 0) and (view.window.cols, view.window.rows) == plain
 
-        run_app(app, t)
+        run_app(app, t, size=(120, 35))  # a window narrower than the warehouse
 
     def test_no_rulers_in_the_small_pane(self, duo):
         on_map((duo[0], 2, 4), (duo[1], 6, 4))
@@ -5069,11 +5196,11 @@ class TestOverlaysInTheApp:
         app.rng = ScriptedRNG(5, 5)
 
         async def t(app, pilot):
-            await press(pilot, "R")
-            assert app.rulers and mapv(app).ruler == (0, 0)  # 120 x 35: the small window has no room
+            await press(pilot, "m", "R")  # the map shown on a short terminal: a window of 6 rows
+            assert app.rulers and mapv(app).ruler == (0, 0)  # no room for them
             assert any("no room" in m for m, _ in app.notes)
 
-        run_app(app, t, size=(120, 35))
+        run_app(app, t, size=(120, 25))
 
 
 # =========================================================================== the expanded map's log strip

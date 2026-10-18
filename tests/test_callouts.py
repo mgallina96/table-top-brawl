@@ -335,8 +335,7 @@ def run(app, test, *, rolls=(5, 5), size=(180, 60)):
 
 
 async def jab(app, pilot, *rolls, target="B"):
-    ol = app.query_one("#targets")
-    ol.highlighted = ol.get_option_index(target)
+    app.set_target(target)
     await settled(pilot)
     ol = app.query_one("#actions")
     ol.highlighted = ol.get_option_index("jab")

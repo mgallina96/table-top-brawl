@@ -15,7 +15,6 @@ import time
 from pathlib import Path
 
 import pytest
-from textual.widgets import DataTable
 
 import fight as F
 import mapview as M
@@ -464,7 +463,7 @@ class TestScreen:
             await press(pilot, "x")
             view = app.query_one("#map", F.MapView)
             assert view.playing
-            await pilot.click(DataTable)
+            await pilot.click("#status")
             await until(pilot, lambda: not view.playing and app.actor["name"] == "B")
 
         run(App(scene, "", None, motion=True), t)

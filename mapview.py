@@ -1237,6 +1237,9 @@ class MapView(Static, can_focus=True):
         self.actor_cell = lambda: None
         self.fighter_cells = lambda: []
         self.on_z = None
+        self.describe = None  # cell -> the hover tooltip's text (None: no tooltip)
+        self.pick_fighter = None  # cell -> None: a click on a cell the cursor can't go to (a fighter there)
+        self.hover: tuple | None = None  # the cell under the mouse
         self.playing = False  # an Animation is running (play()); `frame_now` is the Frame to draw
         self.frame_now: Frame | None = None
         self.anim: list = []
@@ -1443,6 +1446,19 @@ class MapView(Static, can_focus=True):
             cell = (off.x // 2, off.y)
         return cell if cell in self.grid["cells"] else None
 
+    def on_mouse_move(self, ev) -> None:
+        """Hovering a cell: its tooltip says what it is (`describe(cell)`, the owner's; None: no tooltip)."""
+        if self.describe is None:
+            return
+        cell = self.cell_at(ev)
+        if cell != self.hover:
+            self.hover = cell
+            self.tooltip = self.describe(cell) if cell is not None else None
+
+    def on_leave(self, ev) -> None:
+        self.hover = None
+        self.tooltip = None
+
     def on_click(self, ev) -> None:
         cell = self.cell_at(ev)
         if cell is None:
@@ -1452,6 +1468,8 @@ class MapView(Static, can_focus=True):
         if cell in self.shade:
             self.cursor = cell
             self.pick(cell)
+        elif self.pick_fighter is not None:
+            self.pick_fighter(cell)
 
     def scroll_by(self, ev, step: int) -> None:
         ev.stop()

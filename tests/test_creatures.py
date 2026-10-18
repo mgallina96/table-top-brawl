@@ -10,7 +10,7 @@ import json
 import sys
 
 import pytest
-from textual.widgets import DataTable, OptionList
+from textual.widgets import OptionList
 
 import fight as F
 import resolve as R
@@ -338,9 +338,9 @@ class TestTUI:
             assert app.spawn_creature("wolf") == (None, "Wolf 2")
             assert {"Wolf", "Wolf 2"} <= set(app.order) and app.actor["name"] == "A"
             assert "+ spawned Wolf 2 (beast)" in app.logged
-            rows = app.query_one("#status", DataTable)
-            names = [str(rows.get_row_at(i)[1]) for i in range(rows.row_count)]
-            assert "Wolf [beast] (wolf pack)" in names and "Wolf 2 [beast] (wolf pack)" in names  # one pack
+            from test_fight import roster_of
+            rows = roster_of(app)
+            assert "beast · wolf pack" in rows["Wolf"][1] and "beast · wolf pack" in rows["Wolf 2"][1]  # one pack
             assert {p.name for p in den.glob("*.json")} == {"wolf.json", "wolf_2.json"}  # + fight.settings
 
         drive([a, b], t, init=(1, 1), creature_dir=den)
