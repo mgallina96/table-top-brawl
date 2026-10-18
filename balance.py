@@ -187,6 +187,158 @@ def lint_map(data, others=(), asked=None, tileset=None) -> tuple[list[str], list
     return errors, warnings
 
 
+NO_SLOTS = "nothing for the player to fill"
+TOO_FEW = "a scenario needs at least two fighters who aren't fixed"
+
+
+def _read_map(path: Path):
+    """lint_scenario()'s default map hook: the file's record, None when there is no such file."""
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"can't read the map ({e})")
+
+
+def _read_sheet(path: Path):
+    """lint_scenario()'s default sheet hook: R.load(path), None when there is no such file."""
+    return R.load(str(path)) if path.is_file() else None
+
+
+def _found(raw, folder, bases, hook):
+    """The first candidate path of `raw` (R.resolve_scenario_path()'s order) the hook knows: (path, record), or
+    (None, None). A SystemExit from the hook is (path, the message)."""
+    raw = Path(raw)
+    tries = [raw] if raw.is_absolute() else [Path(b) / raw for b in [folder, *bases] if b is not None]
+    for p in tries:
+        try:
+            rec = hook(p)
+        except SystemExit as e:
+            return p, str(e)
+        if rec is not None:
+            return p, rec
+    return None, None
+
+
+def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=None,
+                  objects=None) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for a scenario record (schema.Scenario). `path`: its file (paths in it are relative to
+    its folder). Hooks, so a caller can lint what it holds in memory: `grid_for(path)` the map record (the JSON)
+    for a candidate path, None when there is none (default: the file); `sheet_for(path)` the loaded sheet, None
+    when there is none, SystemExit when it is refused (default: R.load()); `creatures` the creature templates
+    (default R.common_creatures()); `objects` the object templates (default R.common_objects()).
+
+    Errors: the schema's messages; the map not found or with lint_map() errors; a sheet not found or refused; an
+    unknown creature or object; a cell off the map or on a blocking cell; two fighters or slots on one cell; a zone
+    off the map, with no side, or with fewer free cells than its slots; a side's slots with two zones; two presets
+    with one name; fewer than two fighters who aren't fixed. Warnings: no slots, and the map's own warnings
+    ("map: ...")."""
+    errors = S.scenario_errors(data)
+    if errors:
+        return errors, []
+    grid_for = grid_for or _read_map
+    sheet_for = sheet_for or _read_sheet
+    creatures = R.common_creatures() if creatures is None else creatures
+    objects = R.common_objects() if objects is None else objects
+    folder = Path(path).resolve().parent if path is not None else None
+    warnings = []
+    mpath, mdata = _found(data["map"], folder, R.scenario_map_bases(), grid_for)
+    grid = None
+    if mpath is None:
+        errors.append(f"map {data['map']!r} not found")
+    elif isinstance(mdata, str):
+        errors.append(f"map: {mdata}")
+    else:
+        m_err, m_warn = lint_map(mdata)
+        errors += [f"map: {e}" for e in m_err]
+        warnings += [f"map: {w}" for w in m_warn]
+        if not m_err:
+            grid = R.grid_of(mdata, mpath)
+    by_id = {t.get("id"): t for t in creatures if isinstance(t, dict)}
+    known_objects = {o.get("name", "").lower() for o in objects if isinstance(o, dict)}
+    fighters = data.get("fighters", [])
+    slots = data.get("slots", [])
+    # who stands where, in file order: (label, cell, fixed); the presets get the names they will have
+    spawned: dict[str, int] = {}
+    names: dict[str, int] = {}
+    standing = []  # (label, cell) of presets and slots with a cell
+    movable = 0
+    for f in fighters:
+        label, is_fixed = None, False
+        if f.get("sheet"):
+            spath, sheet = _found(f["sheet"], folder, R.scenario_sheet_bases(), sheet_for)
+            if spath is None:
+                errors.append(f"fighters: sheet {f['sheet']!r} not found")
+            elif isinstance(sheet, str):
+                errors.append(f"fighters: {f['sheet']!r}: {sheet}")
+            else:
+                label, is_fixed = sheet["name"], R.fixed(sheet)
+                names[label] = names.get(label, 0) + 1
+        else:
+            tpl = by_id.get(f["creature"])
+            if tpl is None:
+                errors.append(f"fighters: unknown creature {f['creature']!r}")
+            else:
+                n = spawned[tpl["id"]] = spawned.get(tpl["id"], 0) + 1
+                label = tpl["name"] if n == 1 else f"{tpl['name']} {n}"
+                is_fixed = R.fixed(tpl)
+        label = label or f.get("sheet") or f.get("creature")
+        movable += not is_fixed
+        standing.append((label, tuple(f["at"])))
+    for name, n in names.items():
+        if n > 1:
+            errors.append(f"two fighters are named {name!r}")
+    for s in slots:
+        movable += 1
+        if s.get("at") is not None:
+            standing.append((f"slot {s['label']!r}", tuple(s["at"])))
+    if grid is not None:
+        for label, cell in standing + [(o["name"], tuple(o["at"])) for o in data.get("objects", [])]:
+            if cell not in grid["cells"]:
+                errors.append(f"{label}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})")
+            elif grid["cells"][cell]["blocks"]:
+                errors.append(f"{label}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})")
+    held: dict[tuple, str] = {}
+    for label, cell in standing:
+        if cell in held:
+            errors.append(f"{held[cell]} and {label} share cell {R.fmt_cell(cell)}")
+        else:
+            held[cell] = label
+    for o in data.get("objects", []):
+        if o["name"].lower() not in known_objects:
+            errors.append(f"objects: unknown object {o['name']!r}")
+    zones: dict[str, list] = {}
+    for s in slots:
+        if s.get("zone") is None:
+            continue
+        rect = (min(s["zone"][0], s["zone"][2]), min(s["zone"][1], s["zone"][3]),
+                max(s["zone"][0], s["zone"][2]), max(s["zone"][1], s["zone"][3]))
+        if not s.get("side"):
+            errors.append(f"slot {s['label']!r}: a zone needs a side")
+            continue
+        zones.setdefault(s["side"], []).append(rect)
+    for side, rects in zones.items():
+        if len(set(rects)) > 1:
+            errors.append(f"slots of {side} use two zones")
+            continue
+        rect = rects[0]
+        if grid is None:
+            continue
+        if not (rect[2] < grid["w"] and rect[3] < grid["h"]):
+            errors.append(f"the {side} zone is outside the map ({grid['w']}x{grid['h']})")
+            continue
+        free = [(x, y) for y in range(rect[1], rect[3] + 1) for x in range(rect[0], rect[2] + 1)
+                if not grid["cells"][(x, y)]["blocks"] and (x, y) not in held]
+        if len(free) < len(rects):
+            errors.append(f"the {side} zone holds {len(free)} free cells for {len(rects)} slots")
+    if movable < 2:
+        errors.append(TOO_FEW)
+    if not slots:
+        warnings.append(NO_SLOTS)
+    return errors, warnings
+
+
 OPPOSITE = (((0, -1), (0, 1)), ((-1, 0), (1, 0)), ((-1, -1), (1, 1)), ((1, -1), (-1, 1)))
 
 
