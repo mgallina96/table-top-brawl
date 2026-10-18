@@ -3,6 +3,7 @@
 
     uv run python fight.py fighters/a.json fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N]
     uv run python fight.py --resume logs/<date>_<time> [--reset]
+    uv run python fight.py --scenario dogs_in_the_alley [fighters/a.json ...]   (no sheets at all: a picker)
 
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
@@ -23,6 +24,9 @@ there gives a side a deploy zone). A fresh fight started without --map, --place 
 (the maps of --maps DIR, default maps/; Enter picks, Esc takes the arena) and everyone is placed fresh on the map
 picked; cells given with --place / --zone are cells of the default arena unless --map is given. A recorded cell
 that doesn't fit the fight's map (off it, on a wall, taken) is dropped and that fighter placed again.
+A scenario (scenarios/*.json: a map, fighters and creatures on their cells, objects, slots) starts with
+--scenario PATH|NAME, the sheets given filling its slots (a slot screen asks for the rest); fight.py with no sheets
+opens a picker of --scenarios DIR (default scenarios/), the slot sheets coming from --fighters DIR.
 """
 
 from __future__ import annotations
@@ -50,7 +54,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.content import Content
 from textual.css.query import NoMatches
-from textual.screen import ModalScreen
+from textual.screen import ModalScreen, Screen
 from textual.selection import Selection
 from textual.strip import Strip
 from textual.widgets import (
@@ -69,6 +73,7 @@ from textual.widgets import (
 from textual.widgets.option_list import Option
 
 import ai as AI
+import balance as B
 import resolve as R
 from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     AWAY_BG,
@@ -224,9 +229,11 @@ SETTINGS = "fight.settings"  # in the fight's folder; not *.json, so nothing tak
 
 
 def load_settings(folder) -> dict:
-    """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env, auto, delay, map, zones}. A file
+    """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env, auto, delay, map, zones,
+    scenario, scenario_name}. A file
     from before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay, one
-    from before `map` on the default arena (None), one from before `zones` with no deploy zones."""
+    from before `map` on the default arena (None), one from before `zones` with no deploy zones, one from before
+    `scenario` with none (None)."""
     path = Path(folder) / SETTINGS
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -237,6 +244,7 @@ def load_settings(folder) -> dict:
     return {"sheets": list(data.get("sheets", [])), "sides": dict(data.get("sides", {})),
             "lethal": dict(data.get("lethal", {})), "env": str(data.get("env", "")),
             "auto": list(data.get("auto", [])), "delay": data.get("delay", DELAY), "map": data.get("map"),
+            "scenario": data.get("scenario"), "scenario_name": data.get("scenario_name"),
             "zones": {str(s): zone_rect(r[:2], r[2:]) for s, r in dict(data.get("zones") or {}).items()
                       if isinstance(r, list) and len(r) == 4 and all(isinstance(v, int) for v in r)}}
 
@@ -256,6 +264,15 @@ def zone_cells(rect, grid: dict) -> list:
     """The cells of the zone a fighter can stand on (not blocking), row by row."""
     return [(x, y) for y in range(rect[1], rect[3] + 1) for x in range(rect[0], rect[2] + 1)
             if (x, y) in grid["cells"] and not grid["cells"][(x, y)]["blocks"]]
+
+
+def nearest_zone_cell(rect, free) -> tuple | None:
+    """The cell of `free` inside the zone nearest its centre (a side fills its zone outward from the middle,
+    compactly), or None."""
+    cx, cy = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
+    inside = [x for x in free if in_zone(x, rect)]
+    return min(inside, key=lambda x: (max(abs(x[0] - cx), abs(x[1] - cy)), abs(x[0] - cx) + abs(x[1] - cy),
+                                      x[1], x[0]), default=None)
 
 
 def parse_zone(text: str) -> tuple[str, tuple]:
@@ -1289,6 +1306,9 @@ class FightApp(App):
         motion: bool = False,
         variety: bool = True,
         callouts: bool = False,
+        intro: list[str] | None = None,
+        scenario: str | None = None,
+        scenario_name: str | None = None,
     ):
         super().__init__()
         self.chars = chars
@@ -1301,6 +1321,10 @@ class FightApp(App):
         self.maps = maps
         self.maps_folder = maps_folder
         self.pending_log: list[str] = []  # lines from before the log is opened (the pick), written by start()
+        # a scenario's opening lines ("Scenario: <name>", then the briefing, dimmed), first in the log
+        self.intro: list[str] = list(intro or [])
+        self.scenario = str(scenario) if scenario else None  # the scenario file it started from (saved)
+        self.scenario_name = scenario_name
         if maps is None:
             R.place_pool(self.grid, missing=False)  # an object on a cell this map blocks gets another
         # this fight's sides and lethality, by name, over the sheets' `side` / `lethality` (ai.py reads both)
@@ -1392,7 +1416,8 @@ class FightApp(App):
         return {"sheets": [os.path.abspath(c["_path"]) for c in self.chars], "sides": dict(self.sides),
                 "lethal": dict(self.lethal), "env": env, "auto": sorted(self.auto),
                 "delay": self.delay, "map": self.map_path,
-                "zones": {s: list(r) for s, r in sorted(self.zones.items())}}
+                "zones": {s: list(r) for s, r in sorted(self.zones.items())},
+                "scenario": self.scenario, "scenario_name": self.scenario_name}
 
     def save_settings(self) -> None:
         """Write fight.settings in the fight's folder when something in it changed (atomic, like R.save)."""
@@ -1519,6 +1544,8 @@ class FightApp(App):
                 + (f" (scene: {self.env_text})" if self.env_text else "")
                 + "\n"
             )
+        for i, line in enumerate(self.intro):
+            self.log_line(line, "" if i == 0 else "dim")
         for line in self.pending_log:
             self.log_line(line)
         self.pending_log = []
@@ -1625,10 +1652,7 @@ class FightApp(App):
         rect = self.zones.get(side) if side is not None else None
         if rect is None:
             return None
-        cx, cy = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
-        inside = [x for x in free if in_zone(x, rect)]
-        return min(inside, key=lambda x: (max(abs(x[0] - cx), abs(x[1] - cy)), abs(x[0] - cx) + abs(x[1] - cy),
-                                          x[1], x[0]), default=None)
+        return nearest_zone_cell(rect, free)
 
     def roll_initiative(self, c: dict) -> tuple[int, tuple]:
         """Roll d10 + initiative for `c`; remembers the sort key (total, bonus, tiebreak) for later inserts."""
@@ -1825,6 +1849,8 @@ class FightApp(App):
     def update_subtitle(self) -> None:
         """The ground objects, plus the auto-play delay while the AI plays anyone."""
         text = "On the ground: " + (", ".join(o["name"] for o in R.POOL) or "nothing")
+        if self.scenario:
+            text = f"Scenario: {self.scenario_name or Path(self.scenario).stem}  |  " + text
         if self.auto:
             text += f"  |  AI delay {self.delay:g} s"
         if self.with_positions:
@@ -3655,6 +3681,454 @@ class FightApp(App):
         self.do_action(dry=ev.button.id == "dry")
 
 
+# ---------------------------------------------------------------------------- scenarios
+
+SCENARIO_EXCLUSIVE = "--scenario sets the map, the cells and the creatures"
+FIGHTERS_PATH = R.HERE / "fighters"  # the sheets the slot screen offers (--fighters DIR)
+
+
+def scenario_raw(path) -> dict:
+    """A scenario file's record as written (balance.lint_scenario() lints this, not load_scenario()'s)."""
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def lint_scenario_file(path) -> tuple[list[str], list[str]]:
+    """balance.lint_scenario() of a file on disk (its own errors when it can't be read)."""
+    try:
+        data = scenario_raw(path)
+    except (OSError, ValueError) as e:
+        return [f"can't read the scenario ({e})"], []
+    return B.lint_scenario(data, path)
+
+
+def scenario_entries(folder) -> list[dict]:
+    """R.scenario_catalog(folder) with each loaded scenario linted: one with lint errors gets `error` (its first
+    message) and stays listed, unusable. A missing folder raises SystemExit."""
+    out = []
+    for e in R.scenario_catalog(folder):
+        if e["scenario"] is not None:
+            errors, _ = lint_scenario_file(e["path"])
+            if errors:
+                e = {**e, "error": errors[0]}
+        out.append(e)
+    return out
+
+
+def find_scenario(arg: str, folder) -> str | None:
+    """--scenario PATH|NAME: a file, else a scenario of `folder` whose file stem or `name` matches (any case)."""
+    if Path(arg).is_file():
+        return str(Path(arg).resolve())
+    try:
+        found = R.scenario_catalog(folder)
+    except SystemExit:
+        return None
+    want = arg.lower()
+    for e in found:
+        name = (e["scenario"] or {}).get("name", "")
+        if Path(e["path"]).stem.lower() == want or name.lower() == want:
+            return str(Path(e["path"]).resolve())
+    return None
+
+
+def sheet_options(folder) -> list[tuple[str, str]]:
+    """The sheets the slot screen offers: (name, absolute path) of every sheet under `folder` (R.data_files() order)
+    that loads; none for a missing folder."""
+    out = []
+    try:
+        files = R.data_files(folder)
+    except SystemExit:
+        return out
+    for f in files:
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and R.schema.load_error(data) is None:
+            out.append((data["name"], str(f.resolve())))
+    return out
+
+
+def sheet_name(path) -> str | None:
+    """The `name` of the sheet in `path`, or None when it can't be read."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data.get("name") if isinstance(data, dict) else None
+
+
+def preset_names(sc: dict) -> list[str]:
+    """The names of the sheets a scenario's presets bring (creatures get unique names when spawned)."""
+    return [n for f in sc["fighters"] if f.get("sheet") and (n := sheet_name(f["sheet"]))]
+
+
+def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, lethal=None, auto=(), env=""):
+    """Everything a scenario (R.load_scenario()) puts in place, in the open fight (R.open_fight(creature_dir), a new
+    folder, so everyone is fresh): the preset sheets and the slot sheets loaded, each preset creature spawned into
+    `creature_dir` in file order, presets and slots with `at` on their cells, slots with a zone in it (nearest its
+    centre first: the zone becomes their side's), the objects on their cells, then one save. Sides, lethality and
+    AI from the presets and slots, `sides` / `lethal` / `auto` (the command line's) on top; the scene tags are the
+    scenario's plus `env`. Returns (chars, sides, lethal, auto, zones, env, map_path, intro). ValueError when a
+    cell can't be used or two fighters share a name."""
+    slot_chars = [R.load(f) for f in slot_files]
+    taken = [c["name"] for c in slot_chars] + preset_names(sc)
+    out_sides, out_lethal, out_auto, zones = {}, {}, set(), {}
+    chars, placed = [], []
+    for f in sc["fighters"]:
+        c = R.load(f["sheet"]) if f.get("sheet") else R.spawn_creature(f["creature"], creature_dir, taken)[0]
+        taken.append(c["name"])
+        chars.append(c)
+        placed.append((c, f))
+    for c, s in zip(slot_chars, sc["slots"]):
+        chars.append(c)
+        placed.append((c, s))
+    names = [c["name"] for c in chars]
+    if len(set(names)) != len(names):
+        dup = next(n for n in names if names.count(n) > 1)
+        raise ValueError(f"{dup} is already in the scene")
+    for c, e in placed:
+        if e.get("side"):
+            out_sides[c["name"]] = e["side"]
+        if e.get("lethality"):
+            out_lethal[c["name"]] = e["lethality"]
+        if e.get("auto"):
+            out_auto.add(c["name"])
+        if e.get("at") is not None:
+            R.place(c, e["at"], chars, grid)
+    for c, e in placed:  # the zones once every cell given is taken
+        if e.get("zone") is None:
+            continue
+        rect = zone_rect(e["zone"][:2], e["zone"][2:])
+        zones[e["side"]] = rect
+        free = [x for x in zone_cells(rect, grid) if R.occupant(x, chars) is None]
+        cell = nearest_zone_cell(rect, free)
+        if cell is None:
+            raise ValueError(f"the {e['side']} zone is full")
+        R.place(c, cell, chars, grid)
+    for o in sc["objects"]:
+        R.spawn_object(o["name"], at=o["at"], grid=grid)
+    R.save_all(chars, pool=True)
+    out_sides.update(sides or {})
+    out_lethal.update(lethal or {})
+    out_auto |= set(auto)
+    tags = list(dict.fromkeys([*sc["tags"], *(t.strip() for t in env.split(",") if t.strip())]))
+    intro = [f"Scenario: {sc['name']}"] + ([sc["briefing"]] if sc.get("briefing") else [])
+    return chars, out_sides, out_lethal, out_auto, zones, ",".join(tags), sc["map_path"], intro
+
+
+def scenario_stubs(sc: dict, creatures=None) -> list[dict]:
+    """Stand-ins for the preview's map: a preset (named as it will be) and a slot with a cell, each a minimal
+    sheet on its cell with its side."""
+    by_id = {t["id"]: t for t in (R.common_creatures() if creatures is None else creatures)}
+    out, n = [], {}
+    for f in sc["fighters"]:
+        if f.get("sheet"):
+            name = sheet_name(f["sheet"]) or Path(f["sheet"]).stem
+        else:
+            tpl = by_id.get(f["creature"], {"name": f["creature"]})
+            k = n[f["creature"]] = n.get(f["creature"], 0) + 1
+            name = tpl["name"] if k == 1 else f"{tpl['name']} {k}"
+        out.append(({"name": name, "side": f.get("side")}, f))
+    for s in sc["slots"]:
+        out.append(({"name": s["label"], "side": s.get("side")}, s))
+    stubs = []
+    for c, e in out:
+        status = {"hp": 1, "max_hp": 1, "conditions": {}}
+        if e.get("at") is not None:
+            status["position"] = list(e["at"])
+        stubs.append({**c, "current_status": status})
+    return stubs
+
+
+def place_text(e: dict) -> str:
+    if e.get("at") is not None:
+        return f"at {R.fmt_cell(e['at'])}"
+    if e.get("zone") is not None:
+        return "zone " + " to ".join(R.fmt_cell(e["zone"][i:i + 2]) for i in (0, 2))
+    return "placed at the start"
+
+
+def scenario_preview(entry: dict, cols: int, rows: int, folder=None, tileset=None) -> Text:
+    """The scenario picker's preview of one entry ({path, scenario, error}) in `cols` x `rows` characters: the name,
+    the map's name and size, the briefing, the map (overview_text()) with the presets and the slots that have a
+    cell, then the presets (name, side, AI) and the slots (label, side, where); a broken file: only its reason."""
+    cols, rows = max(1, cols), max(1, rows)
+    sc = entry.get("scenario")
+    file = map_file(entry["path"], folder)
+    if sc is None or entry.get("error"):
+        return Text(f"{file}: can't use this scenario\n{entry['error']}")
+    grid = R.load_map(sc["map_path"])
+    stubs = scenario_stubs(sc)
+    head = [f"{sc['name']}  ({file})", f"{grid['name']}  {grid['w']}x{grid['h']}"]
+    if sc.get("briefing"):
+        head.append(sc["briefing"])
+    tail = ["In the scene:"]
+    for stub, f in zip(stubs, sc["fighters"]):
+        tail.append(f"  {stub['name']}  side {f.get('side') or '-'}  {'AI' if f.get('auto', True) else 'player'}"
+                    f"  {place_text(f)}")
+    tail.append("Slots:" if sc["slots"] else "Slots: none")
+    for s in sc["slots"]:
+        tail.append(f"  {s['label']}  side {s.get('side') or '-'}  {place_text(s)}")
+    head_text, tail_text = "\n".join(head), "\n".join(tail)
+    spare = rows - text_lines(head_text, cols) - text_lines(tail_text, cols)
+    out = Text(head_text + "\n", end="")
+    if spare >= 1:
+        drawn, _ = overview_text(grid, stubs, cols=cols, rows=spare, tileset=tileset)
+        out.append_text(drawn)
+        out.append("\n")
+    out.append(tail_text)
+    return out
+
+
+class ScenarioPickScreen(Screen):
+    """The scenario picker (fight.py with no sheets): the scenarios of the folder (scenario_entries()), broken ones
+    dimmed, and a preview of the highlighted one (scenario_preview()). Enter (or a click) on a usable one opens the
+    slot screen; on a broken one it says why and stays. Esc or ctrl+q quit (nothing written)."""
+
+    HELP_GROUP = "Scenario pick"
+    BINDINGS = [Binding("escape", "app.quit", "Quit")]
+    CSS = """
+    #scnhead { height: 1; color: $text-muted; }
+    #scnpanes { height: 1fr; }
+    #scnlist { width: 40; border: round $secondary; }
+    #scnlist:focus { border: round $warning; }
+    #scnpreview { width: 1fr; height: 1fr; border: round $secondary; padding: 0 1; }
+    #scnmsg { height: auto; color: $warning; }
+    """
+
+    def __init__(self, entries: list[dict], folder=None):
+        super().__init__()
+        self.entries = list(entries)
+        self.folder = folder
+        self.message = ""
+        self.shown: Text | None = None
+
+    def compose(self) -> ComposeResult:
+        yield Static("Pick a scenario: Enter fills its slots, Esc or ctrl+q quits", id="scnhead")
+        with Horizontal(id="scnpanes"):
+            yield OptionList(*(self.label(e) for e in self.entries), id="scnlist")
+            yield Static(id="scnpreview")
+        yield Static(id="scnmsg")
+
+    def label(self, e: dict) -> Text:
+        file = map_file(e["path"], self.folder)
+        if e.get("scenario") is None or e.get("error"):
+            return Text(f"{file}  unusable", style="dim")
+        return Text(f"{e['scenario']['name']}  {len(e['scenario']['slots'])} slots")
+
+    def on_mount(self) -> None:
+        ol = self.query_one("#scnlist", OptionList)
+        usable = [i for i, e in enumerate(self.entries) if e.get("scenario") is not None and not e.get("error")]
+        if self.entries:
+            ol.highlighted = usable[0] if usable else 0
+        ol.focus()
+        self.call_after_refresh(self.redraw)
+        self.app.ready = True
+
+    @property
+    def current(self) -> dict | None:
+        i = self.query_one("#scnlist", OptionList).highlighted
+        return self.entries[i] if i is not None and 0 <= i < len(self.entries) else None
+
+    def redraw(self) -> None:
+        e = self.current
+        pane = self.query_one("#scnpreview", Static)
+        if e is None:
+            self.shown = None
+            pane.update("")
+            return
+        size = pane.content_region.size
+        self.shown = scenario_preview(e, size.width, size.height, self.folder, self.app.tileset)
+        pane.update(self.shown)
+
+    def say(self, text: str) -> None:
+        self.message = text
+        self.query_one("#scnmsg", Static).update(text)
+
+    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        self.say("")
+        self.redraw()
+
+    def on_resize(self, ev) -> None:
+        self.call_after_refresh(self.redraw)
+
+    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
+        e = self.entries[ev.option_index]
+        if e.get("scenario") is None or e.get("error"):
+            self.say(f"can't use {map_file(e['path'], self.folder)}: {e['error']}")
+            return
+        self.app.push_screen(SlotScreen(e["scenario"], self.app.fighters, back=True))
+
+
+class SlotScreen(Screen):
+    """A sheet per slot of the scenario `sc`: a row per slot (label, side, cell or zone) with a Select of the sheets
+    (`options`, (name, path)); `given` (the command line's) fill the first slots. A name a preset brings or another
+    slot holds is refused ("<name> is already in the scene") and the slot emptied. Enter (or Start) starts once every
+    slot is filled: the app exits with (scenario path, sheet paths). Esc goes back to the picker (`back`) or quits;
+    nothing is written."""
+
+    HELP_GROUP = "Slots"
+    BINDINGS = [
+        Binding("enter", "start", "Start the fight"),
+        Binding("escape", "back", "Back to the scenarios (or quit)"),
+    ]
+    CSS = """
+    #slothead { height: auto; color: $text-muted; }
+    .slotrow { height: 3; }
+    .slotrow Static { width: 1fr; padding: 1 1 0 0; }
+    .slotrow Select { width: 40; }
+    #slotmsg { height: auto; color: $warning; }
+    """
+
+    def __init__(self, sc: dict, options, given=(), back: bool = False):
+        super().__init__()
+        self.sc = sc
+        self.back_to = back
+        self.options = list(options)
+        known = {p for _, p in self.options}
+        self.given = [str(Path(g).resolve()) for g in given]
+        for g in self.given:
+            if g not in known:
+                self.options.append((sheet_name(g) or Path(g).stem, g))
+        self.names = {p: n for n, p in self.options}
+        self.presets = set(preset_names(sc))
+        self.message = ""
+
+    def compose(self) -> ComposeResult:
+        yield Static(f"{self.sc['name']}: a sheet for every slot, then Enter (or Start); Esc goes back",
+                     id="slothead")
+        with VerticalScroll(id="slotrows"):
+            for i, s in enumerate(self.sc["slots"]):
+                with Horizontal(classes="slotrow"):
+                    yield Static(f"{s['label']}  side {s.get('side') or '-'}  {place_text(s)}")
+                    value = self.given[i] if i < len(self.given) else Select.NULL
+                    yield Select([(n, p) for n, p in self.options], value=value, prompt="(choose a sheet)",
+                                 id=f"slot{i}")
+        yield Button("Start", id="slotstart", variant="success")
+        yield Static(id="slotmsg")
+
+    def on_mount(self) -> None:
+        self.app.ready = True
+
+    def say(self, text: str) -> None:
+        self.message = text
+        self.query_one("#slotmsg", Static).update(text)
+
+    def picks(self) -> list:
+        return [self.query_one(f"#slot{i}", Select).value for i in range(len(self.sc["slots"]))]
+
+    def on_select_changed(self, ev: Select.Changed) -> None:
+        if ev.value is Select.NULL or ev.select.value is Select.NULL:
+            return
+        name = self.names.get(ev.value)
+        others = [self.names.get(v) for i, v in enumerate(self.picks())
+                  if f"slot{i}" != ev.select.id and v is not Select.NULL]
+        if name in self.presets or name in others:
+            self.say(f"{name} is already in the scene")
+            ev.select.clear()
+        else:
+            self.say("")
+
+    def on_button_pressed(self, ev: Button.Pressed) -> None:
+        if ev.button.id == "slotstart":
+            self.action_start()
+
+    def action_start(self) -> None:
+        picks = self.picks()
+        empty = [s["label"] for s, v in zip(self.sc["slots"], picks) if v is Select.NULL]
+        if empty:
+            self.say("fill every slot first: " + ", ".join(empty))
+            return
+        self.app.exit((self.sc["path"], [str(v) for v in picks]))
+
+    def action_back(self) -> None:
+        if self.back_to:
+            self.app.pop_screen()
+        else:
+            self.app.exit(None)
+
+
+class ScenarioApp(App):
+    """The scenario picker and the slot screen, run by main() before FightApp (which needs its fighters when it is
+    built). `entries` (scenario_entries()) for the picker, or `scenario` (a loaded one, with --scenario) to go
+    straight to its slots with `given` (the command line's sheets). run() returns (scenario path, sheet paths), or
+    None when quit (ctrl+q, or Esc). It writes nothing."""
+
+    def __init__(self, entries=None, fighters=(), scenario: dict | None = None, given=(), folder=None,
+                 tiles: str | None = None):
+        super().__init__()
+        self.entries = list(entries or [])
+        self.fighters = list(fighters)
+        self.scenario = scenario
+        self.given = list(given)
+        self.folder = folder
+        self.tileset = load_tileset(tiles or "dark")
+        self.ready = False  # True once the first screen is up (for tests; the app never reads it)
+
+    def on_mount(self) -> None:
+        self.title = "Brawl: scenarios"
+        if self.scenario is not None:
+            self.push_screen(SlotScreen(self.scenario, self.fighters, self.given))
+        else:
+            self.push_screen(ScenarioPickScreen(self.entries, self.folder))
+
+
+def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list[str]) -> int:
+    """main() for a scenario: `path` (a scenario file; None: the picker), `files` the slot sheets given. Missing
+    slots are asked for (ScenarioApp); then the fight's folder is opened, scenario_setup() and FightApp."""
+    if path is None:  # the picker
+        result = ScenarioApp(args.entries, sheet_options(args.fighters), folder=args.scenarios,
+                             tiles=args.tiles).run()
+        if not result:
+            return 0
+        path, files = result
+    sc = R.load_scenario(path)
+    if len(files) > len(sc["slots"]):
+        p.error(f"the scenario has {len(sc['slots'])} slots")
+    presets = set(preset_names(sc))
+    names = [sheet_name(f) for f in files]
+    for f, n in zip(files, names):
+        if n is None:
+            R.load(f)  # says why
+        if n in presets or names.count(n) > 1:
+            p.error(f"{n} is already in the scene")
+    if len(files) < len(sc["slots"]):
+        result = ScenarioApp(fighters=sheet_options(args.fighters), scenario=sc, given=files,
+                             tiles=args.tiles).run()
+        if not result:
+            return 0
+        files = result[1]
+    pairs = {}
+    for raw, out_, check in ((args.side, pairs.setdefault("sides", {}), None),
+                             (args.lethality, pairs.setdefault("lethal", {}), AI.LETHALITY)):
+        for item in raw:
+            name, eq, value = item.partition("=")
+            if not eq:
+                p.error(f"{item!r}: expected NAME=VALUE with the name of a fighter in this fight")
+            if check and value not in check:
+                p.error(f"{item!r}: lethality must be one of {', '.join(check)}")
+            out_[name] = value.strip()
+    stamp = f"{datetime.datetime.now():%Y-%m-%d_%H%M%S}"
+    creature_dir = Path(args.logs) / stamp
+    R.open_fight(creature_dir)
+    grid = R.load_map(sc["map_path"])
+    try:
+        chars, sides, lethal, auto, zones, env, map_path, intro = scenario_setup(
+            sc, files, creature_dir, grid, pairs["sides"], pairs["lethal"], args.auto, args.env)
+    except ValueError as e:
+        p.error(f"--scenario: {e}")
+    names = {c["name"] for c in chars}
+    for name in [*pairs["sides"], *pairs["lethal"], *args.auto]:
+        if name not in names:
+            p.error(f"{name!r}: not the name of a fighter in this fight")
+    log_path = None if args.no_log else Path(args.logs) / f"{stamp}.txt"
+    FightApp(chars, env, args.seed, log_path, creature_dir, sides, lethal, auto,
+             DELAY if args.delay is None else args.delay, map_path=map_path,
+             placement=not args.auto_place, zones=zones, tiles=args.tiles, motion=args.motion == "on",
+             callouts=args.callouts == "on", intro=intro, scenario=sc["path"], scenario_name=sc["name"]).run()
+    return 0
+
+
 def delay_arg(text: str) -> float:
     """--delay: a finite number of seconds >= 0."""
     try:
@@ -3752,14 +4226,48 @@ def main() -> int:
                    help=f"how the map is drawn: a tileset of tiles/ ({', '.join(TILESETS)}) or a tileset file "
                         "(default: dark or light, following the theme; ascii for terminals and fonts without "
                         "box-drawing or braille characters)")
+    p.add_argument("--scenario", metavar="PATH|NAME",
+                   help="start a scenario: a file, or the file stem or name of one in --scenarios DIR. The sheets "
+                        "given fill its slots in order (the slot screen asks for the rest); not with --resume, "
+                        "--map, --place, --zone or --creature")
+    p.add_argument("--scenarios", metavar="DIR", default=str(R.SCENARIOS_PATH),
+                   help="the folder of scenarios (default: scenarios/ next to resolve.py); fight.py with no sheets "
+                        "opens a picker of them")
+    p.add_argument("--fighters", metavar="DIR", default=str(FIGHTERS_PATH),
+                   help="the sheets the slot screen offers (default: fighters/ next to resolve.py)")
     args = p.parse_args()
     if args.tiles:
         try:
             load_tileset(args.tiles)
         except SystemExit as e:
             p.error(f"--tiles: {e}")
+    if args.common:
+        R.COMMON_PATH = R.Path(args.common)
+    if args.common_creatures:
+        R.COMMON_CREATURES_PATH = R.Path(args.common_creatures)
+    if args.scenario:
+        if args.resume or args.map or args.place or args.zone or args.creature:
+            p.error(SCENARIO_EXCLUSIVE)
+        path = find_scenario(args.scenario, args.scenarios)
+        if path is None:
+            p.error(f"--scenario {args.scenario!r}: no such file, nor a scenario of that name in {args.scenarios}")
+        try:
+            R.load_scenario(path)
+        except SystemExit as e:
+            p.error(f"--scenario: {e}")
+        errors, _ = lint_scenario_file(path)
+        if errors:
+            p.error(f"--scenario {args.scenario!r}:" + "".join(f"\n  {e}" for e in errors))
+        return run_scenario(p, args, path, list(args.files))
+    if not args.files and not args.creature and not args.resume:
+        try:
+            args.entries = scenario_entries(args.scenarios)
+        except SystemExit:
+            args.entries = []
+        if any(e["scenario"] is not None and not e["error"] for e in args.entries):
+            return run_scenario(p, args, None, [])
     saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": [], "delay": DELAY, "map": None,
-             "zones": {}}
+             "zones": {}, "scenario": None, "scenario_name": None}
     if args.resume:
         saved = load_settings(args.resume)
         found = []
@@ -3773,10 +4281,6 @@ def main() -> int:
         args.files = found + [f for f in args.files if os.path.abspath(f) not in known]
     if len(args.files) + len(args.creature) < 2:
         p.error("need at least two characters")
-    if args.common:
-        R.COMMON_PATH = R.Path(args.common)
-    if args.common_creatures:
-        R.COMMON_CREATURES_PATH = R.Path(args.common_creatures)
     stamp = f"{datetime.datetime.now():%Y-%m-%d_%H%M%S}"
     creature_dir = Path(args.logs) / stamp  # the fight's folder, next to its log, and where its state is kept
     if args.resume:  # the same folder and log file
@@ -3871,7 +4375,7 @@ def main() -> int:
              saved["delay"] if args.delay is None else args.delay, map_path=map_path,
              placement=not args.auto_place, zones=zones, maps=catalog, maps_folder=args.maps,
              tiles=args.tiles, motion=args.motion == "on",
-             callouts=args.callouts == "on").run()
+             callouts=args.callouts == "on", scenario=saved["scenario"], scenario_name=saved["scenario_name"]).run()
     return 0
 
 
