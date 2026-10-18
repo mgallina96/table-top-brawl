@@ -680,7 +680,10 @@ class TestLint:
     def test_shipped_tags(self):
         assert {"wall", "exit"} <= B.feature_tags()
         assert not any("feature" in w for w in B.lint(common("bark_rub"), features={"tree"})[1])
-        assert any("tree" in w for w in B.lint({k: v for k, v in common("bark_rub").items() if k != "source"})[1])
+        rub = {k: v for k, v in common("bark_rub").items() if k != "source"}
+        assert "tree" in B.feature_tags()  # the park has trees, so the shipped bark_rub has a map to use it on
+        assert not any("tree" in w for w in B.lint(rub)[1])
+        assert any("tree" in w for w in B.lint(rub, features={"wall", "exit"})[1])
 
     def test_schema_messages(self):
         base = {k: v for k, v in common("press").items() if k != "source"}

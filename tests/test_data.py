@@ -248,6 +248,28 @@ def test_bar_has_every_kind_of_terrain_and_is_connected():
     assert len({e["name"] for e in grid["cells"].values() if "exit" in e["tags"]}) == 2
 
 
+
+@pytest.mark.parametrize("name, size, exits", [("alley", (32, 12), 3), ("park", (40, 24), 1), ("pit_arena", (30, 20), 1)])
+def test_content_maps_are_clean_and_connected(name, size, exits):
+    """The night alley, the park and the pit: lint clean (no warnings either), one walkable region, the named
+    exits, a light, and a hidden trap in the alley and the pit."""
+    path = ROOT / "maps" / f"{name}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert B.lint_map(data, asked=R.common_actions()) == ([], [])
+    grid = R.load_map(str(path))
+    assert (grid["w"], grid["h"]) == size
+    assert len(B.map_regions(grid)) == 1
+    assert len({e["name"] for e in grid["cells"].values() if "exit" in e["tags"]}) == exits
+    assert any(e.get("light") for e in data["legend"].values())
+    assert any(e.get("hidden") for e in data["legend"].values()) == (name != "park")
+
+
+def test_the_pit_hurts_whoever_is_shoved_in():
+    kinds = {e["name"]: e for e in R.load_map(str(ROOT / "maps" / "pit_arena.json"))["cells"].values()}
+    pit = {e["when"]: e for e in kinds["a spiked pit"]["effects"]}
+    assert set(pit) == {"enter", "shoved", "stay"} and "check" not in pit["shoved"] and pit["shoved"]["damage"]
+    assert not kinds["a spiked pit"]["blocks"]
+
 # --------------------------------------------------------------------------- tilesets
 
 TILESETS = sorted(glob.glob(str(ROOT / "tiles" / "*.json")))
