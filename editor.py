@@ -2,10 +2,13 @@
 """Brawl editor (Textual): the actions of the common pool, the creature templates and the fighter sheets, and
 the creatures and fighters themselves.
 
-    uv run python editor.py [--common DIR] [--creatures DIR] [--fighters DIR] [--maps DIR] [--mirror DIR | --no-mirror]
+    uv run python editor.py [--common DIR] [--creatures DIR] [--fighters DIR] [--maps DIR] [--scenarios DIR]
+                            [--mirror DIR | --no-mirror]
 
-Left: every action, by file (common_actions/, common_creatures/, fighters/), grouped by category, and the maps
-(maps/, subfolders included). A map opens a painter (glyph palette, legend, name, tags and size). Middle: a form
+Left: every action, by file (common_actions/, common_creatures/, fighters/), grouped by category, the maps
+(maps/, subfolders included) and the scenarios (scenarios/). A map opens a painter (glyph palette, legend, name,
+tags and size); a scenario opens a placer (its map with the presets, slots, objects and zones, keys to add, move
+and remove them) and its entry list. Middle: a form
 for what is highlighted: an action, or a creature or fighter (its name in the tree); every field with its help
 (hover for the tooltip; the focused field's help is shown under the form), and the raw JSON for anything the
 form can't express. Right: engine errors (they block a save), the character builder's guidelines (warnings),
@@ -690,7 +693,7 @@ class ConfirmScreen(ModalScreen[bool]):
 class Source:
     """A JSON file holding actions: a common actions file, a creatures file or a fighter sheet."""
 
-    kind: str  # common | creatures | sheet | map
+    kind: str  # common | creatures | sheet | map | scenario
     path: Path
     data: dict
     indent: int = 2
@@ -698,7 +701,7 @@ class Source:
     trailing: bool = False
     dirty: bool = False
     rel: str = ""  # path relative to its folder (common files: also the mirror's)
-    layout: str = "json"  # maps: compact (rows and legend entries one per line, arena.json) or json (json.dumps)
+    layout: str = "json"  # maps and scenarios: compact (rows, legend entries, a scenario's entries one per line) or json
 
     @classmethod
     def read(cls, kind: str, path: Path, rel: str = "") -> Source:
@@ -716,10 +719,22 @@ class Source:
             src.layout = "compact"
         return src
 
+    @classmethod
+    def read_scenario(cls, path: Path, rel: str = "") -> Source:
+        """A scenario file, with the layout it was written in (compact when scenario_json_compact() gives back its
+        text)."""
+        src = cls.read("scenario", path, rel)
+        raw = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        if isinstance(src.data, dict) and raw.removesuffix("\n") == scenario_json_compact(src.data, src.indent):
+            src.layout = "compact"
+        return src
+
     def text(self, data: dict | None = None) -> str:
         data = self.data if data is None else data
         if self.kind == "map" and self.layout == "compact":
             t = map_json_compact(data, self.indent)
+        elif self.kind == "scenario" and self.layout == "compact":
+            t = scenario_json_compact(data, self.indent)
         else:
             t = json.dumps(data, indent=self.indent, ensure_ascii=False)
         t += "\n" if self.trailing else ""
@@ -996,7 +1011,42 @@ def load_maps(root: Path | None) -> tuple[list[MapDoc], list[str]]:
     return docs, skipped
 
 
-class MapPainter(MV.MapView):
+class FittedMap(MV.MapView):
+    """A MapView whose window fits its own content size (refitted on resize) and whose cursor stays where it was when
+    it loses the focus: the map painter and the scenario placer. Subclasses set `grid` and draw in draw()."""
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self.window = MV.Viewport()
+        self.redraw = self.draw
+
+    def draw(self) -> None:
+        pass
+
+    def fit(self) -> None:
+        if self.grid is None:
+            return
+        size = self.content_size
+        if not size.width or not size.height:  # not laid out yet (the form was hidden): once it is
+            return self.call_after_refresh(self.refit)
+        self.window.fit(self.grid, max(1, size.width // 2), max(1, size.height))
+        self.reveal(self.cursor)
+
+    def refit(self) -> None:
+        if self.grid is not None and self.content_size.width and self.content_size.height:
+            self.fit()
+            self.draw()
+
+    def on_resize(self, ev) -> None:
+        self.fit()
+        self.draw()
+
+    def on_blur(self) -> None:  # the cursor stays where it was (MapView drops it)
+        self.overview = False
+        self.draw()
+
+
+class MapPainter(FittedMap):
     """The map being edited, through a window that follows the cursor (MapView's keys: arrows/hjkl, H J K L pan,
     PgUp/PgDn, the wheel, z overview, c recentre). Every cell is a cursor cell. Space, Enter or a click paint the
     selected glyph; r, o and - fill, outline and draw a line from an anchor (first press) to the cursor (second
@@ -1019,11 +1069,9 @@ class MapPainter(MV.MapView):
         self.glyph = "."
         self.anchor: tuple | None = None
         self.tool: str | None = None
-        self.window = MV.Viewport()
         self.stroke = lambda cells: None
         self.picked = lambda glyph: None
         self.moved = lambda: None
-        self.redraw = self.draw
         self.pick = lambda cell: self.stroke([cell])
         self.clear = self.cancel
 
@@ -1040,28 +1088,6 @@ class MapPainter(MV.MapView):
             if self.anchor not in self.shade:
                 self.anchor = self.tool = None
             self.fit()
-        self.draw()
-
-    def fit(self) -> None:
-        if self.grid is None:
-            return
-        size = self.content_size
-        if not size.width or not size.height:  # not laid out yet (the form was hidden): once it is
-            return self.call_after_refresh(self.refit)
-        self.window.fit(self.grid, max(1, size.width // 2), max(1, size.height))
-        self.reveal(self.cursor)
-
-    def refit(self) -> None:
-        if self.grid is not None and self.content_size.width and self.content_size.height:
-            self.fit()
-            self.draw()
-
-    def on_resize(self, ev) -> None:
-        self.fit()
-        self.draw()
-
-    def on_blur(self) -> None:  # the cursor stays where it was (MapView drops it)
-        self.overview = False
         self.draw()
 
     def preview(self) -> list:
@@ -1292,6 +1318,334 @@ class NewMapScreen(ModalScreen[dict | None]):
         self.dismiss(None)
 
 
+# --------------------------------------------------------------------------- scenarios
+
+SCENARIO_LISTS = ("fighters", "slots", "objects")  # the entry lists, in the entry list's order
+KIND_WORD = {"fighters": "Preset", "slots": "Slot", "objects": "Object"}
+SCENARIO_HELP = ("Arrows / hjkl move the cursor, H J K L pan, v overview. f adds a fighter or a creature on the "
+                 "cursor, s a slot, o an object; Enter or a click moves the selected entry there; z marks the "
+                 "selected slot's zone (Enter on two opposite corners, Esc cancels); c clears the slot's cell and "
+                 "zone; Delete removes the entry; ctrl+z / ctrl+y undo and redo.")
+SELECT_BG = "on #2e6b3a"  # the selected entry's cell or zone on the placer
+
+
+def scenario_json_compact(data: dict, indent: int = 2) -> str:
+    """A scenario as the shipped ones are written: each key on its line, each entry of `fighters`, `objects` and
+    `slots` on one line, everything else inline."""
+    pad = " " * indent
+
+    def dump(v) -> str:
+        return json.dumps(v, ensure_ascii=False)
+
+    parts = []
+    for k, v in data.items():
+        if k in SCENARIO_LISTS and isinstance(v, list) and v:
+            body = ",\n".join(f"{pad * 2}{dump(e)}" for e in v)
+            parts.append(f"{pad}{dump(k)}: [\n{body}\n{pad}]")
+        else:
+            parts.append(f"{pad}{dump(k)}: {dump(v)}")
+    return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
+
+
+def zone_of(e: dict) -> tuple | None:
+    """A slot's zone as (x1, y1, x2, y2), corners sorted; None without a well-formed one."""
+    z = e.get("zone") if isinstance(e, dict) else None
+    if not (isinstance(z, list) and len(z) == 4 and all(isinstance(v, int) and not isinstance(v, bool) for v in z)):
+        return None
+    return min(z[0], z[2]), min(z[1], z[3]), max(z[0], z[2]), max(z[1], z[3])
+
+
+def cell_of(e: dict) -> tuple | None:
+    """An entry's `at` as a cell; None without a well-formed one."""
+    at = e.get("at") if isinstance(e, dict) else None
+    if isinstance(at, list) and len(at) == 2 and all(isinstance(v, int) and not isinstance(v, bool) for v in at):
+        return tuple(at)
+    return None
+
+
+def where_text(e: dict) -> str:
+    if (c := cell_of(e)) is not None:
+        return R.fmt_cell(c)
+    if (z := zone_of(e)) is not None:
+        return f"zone {R.fmt_cell(z[:2])}–{R.fmt_cell(z[2:])}"
+    return "no cell"
+
+
+@dataclass
+class ScenarioDoc:
+    """A scenario file being edited: its Source (the record as written) and undo stacks of whole-scenario
+    snapshots; `saved` is the record as on disk (an edit undone back to it isn't unsaved)."""
+
+    source: Source
+    undo: list = field(default_factory=list)
+    redo: list = field(default_factory=list)
+    new: bool = False  # not written yet (New / Copy): saved on ctrl+s
+    node: object = None
+    saved: object = None
+
+    def __post_init__(self):
+        if self.saved is None and not self.new:
+            self.saved = copy.deepcopy(self.data)
+
+    @property
+    def data(self) -> dict:
+        return self.source.data
+
+    @property
+    def name(self) -> str:
+        n = self.data.get("name")
+        return n if isinstance(n, str) and n.strip() else self.source.path.stem
+
+    @property
+    def label(self) -> str:
+        return self.name + (f" ({self.source.rel})" if "/" in self.source.rel else "")
+
+    def entries(self, kind: str) -> list:
+        v = self.data.get(kind)
+        return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
+
+    def entry(self, sel) -> dict | None:
+        if sel is None:
+            return None
+        v = self.data.get(sel[0])
+        if isinstance(v, list) and 0 <= sel[1] < len(v) and isinstance(v[sel[1]], dict):
+            return v[sel[1]]
+        return None
+
+    def touched(self) -> bool:
+        return self.new or self.data != self.saved
+
+    def snapshot(self) -> None:
+        self.undo.append(copy.deepcopy(self.data))
+        del self.undo[:-UNDO_MAX]
+        self.redo.clear()
+
+    def restore(self, st: dict) -> None:
+        self.data.clear()
+        self.data.update(copy.deepcopy(st))
+
+    def step_back(self) -> bool:
+        if not self.undo:
+            return False
+        self.redo.append(copy.deepcopy(self.data))
+        self.restore(self.undo.pop())
+        return True
+
+    def step_forward(self) -> bool:
+        if not self.redo:
+            return False
+        self.undo.append(copy.deepcopy(self.data))
+        self.restore(self.redo.pop())
+        return True
+
+
+def load_scenarios(root: Path | None) -> tuple[list[ScenarioDoc], list[str]]:
+    """Every scenario file under `root` (R.data_files(), the order R.scenario_catalog() lists), read raw: a file the
+    schema rejects still opens when it is a JSON object (its lint shows why); the others are skipped."""
+    if root is None or not Path(root).exists():
+        return [], []
+    root = Path(root)
+    docs, skipped = [], []
+    for f in R.data_files(root):
+        rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
+        try:
+            src = Source.read_scenario(f, rel)
+        except (OSError, ValueError):
+            skipped.append(rel)
+            continue
+        if not isinstance(src.data, dict):
+            skipped.append(rel)
+            continue
+        docs.append(ScenarioDoc(src))
+    return docs, skipped
+
+
+class ScenarioPlacer(FittedMap):
+    """The scenario's map (the editor's record of it, unsaved edits included) with its presets as fighter labels in
+    side colours, its slots as S1, S2..., its objects by the tileset's object rules and its slot zones shaded; the
+    selected entry's cell or zone on SELECT_BG. The owner (the app) fills `grid`, `rows`, `stubs`, `objects`,
+    `zones` and `selected` and answers the keys: f / s / o add a preset, a slot or an object on the cursor, Enter or
+    a click move the selected entry there, z marks the selected slot's zone (Enter on two corners, Esc cancels),
+    c clears the slot's cell and zone, Delete removes the entry. `v` is MapView's overview (`z` is the zone here)."""
+
+    HELP_GROUP = "Scenario"
+    BINDINGS = [
+        Binding("f", "add('fighters')", "Add fighter"),
+        Binding("s", "add('slots')", "Add slot"),
+        Binding("o", "add('objects')", "Add object"),
+        Binding("enter", "pick", "Move here"),
+        Binding("escape", "clear", "Cancel zone", show=False),
+        Binding("z", "zone", "Zone"),
+        Binding("c", "clear_slot", "Clear slot"),
+        Binding("delete", "remove", "Remove"),
+        Binding("v", "overview", "Overview", show=False),
+    ]
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        self.rows: list | None = None
+        self.stubs: list = []  # stand-in sheets for the presets and slots with a cell (built fresh each refresh)
+        self.objects: list = []
+        self.zones: set = set()
+        self.selected: set = set()
+        self.anchor: tuple | None = None  # the zone's first corner
+        self.zoning = False  # z was pressed: Enter takes the corners
+        self.side_colors: dict = {}
+        self.empty = "No map to draw."
+        self.moved = lambda: None
+        self.pick = lambda cell: self.app.scenario_pick(cell)
+        self.clear = lambda: self.app.scenario_escape()
+
+    def zone_preview(self) -> list:
+        if not self.zoning or self.anchor is None or self.cursor is None:
+            return []
+        return rect_cells(self.anchor, self.cursor)
+
+    def draw(self) -> None:
+        if self.grid is None:
+            self.update(Text(self.empty, "yellow"))
+        elif self.overview:
+            size = self.content_size
+            t, self.ov_scale = MV.overview_text(self.grid, self.stubs, colors=self.side_colors, window=self.window,
+                                                cursor=self.ov_cursor, cols=size.width or None,
+                                                rows=size.height or None, glyph_rows=self.rows,
+                                                tileset=self.app.tileset)
+            self.update(t)
+        else:
+            sel = self.selected
+            self.update(MV.map_text(self.grid, self.stubs, colors=self.side_colors, shade=set(self.zone_preview()),
+                                    cursor=self.cursor, anchor=self.anchor if self.zoning else None,
+                                    zone=self.zones - sel, objects=self.objects, window=self.window, rows=self.rows,
+                                    tileset=self.app.tileset, overlay=lambda c: SELECT_BG if c in sel else None))
+        self.moved()
+
+    def action_add(self, kind: str) -> None:
+        if self.grid is not None and not self.overview:
+            self.app.scenario_add(kind)
+
+    def action_zone(self) -> None:
+        if self.grid is not None and not self.overview:
+            self.app.scenario_zone()
+
+    def action_clear_slot(self) -> None:
+        self.app.scenario_clear_slot()
+
+    def action_remove(self) -> None:
+        self.app.scenario_remove()
+
+    def action_overview(self) -> None:
+        super().action_z()
+
+
+class PickScreen(ModalScreen[str | None]):
+    """A list to pick one thing from: Enter or a click picks (the option's id), Esc cancels."""
+
+    CSS = """
+    PickScreen { align: center middle; }
+    #pickbox { width: 64; height: 24; border: thick $primary; background: $surface; padding: 1 2; }
+    #picklist { height: 1fr; }
+    """
+    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+    TITLE_TEXT = "Pick one (Enter), Esc cancels"
+
+    def __init__(self, options: list[tuple[str, str]]):
+        super().__init__()
+        self.options = options
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="pickbox"):
+            yield Static(self.TITLE_TEXT)
+            yield OptionList(*(Option(label, id=oid) for label, oid in self.options), id="picklist")
+
+    def on_mount(self) -> None:
+        self.query_one("#picklist", OptionList).focus()
+
+    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
+        ev.stop()
+        self.dismiss(ev.option.id)
+
+    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        ev.stop()
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class PresetPickScreen(PickScreen):
+    """f on the placer: the editor's fighters (by name, `sheet:<path>`) and creatures (by id, `creature:<id>`)."""
+
+    TITLE_TEXT = "A fighter or a creature for the cursor's cell (Enter), Esc cancels"
+
+
+class ObjectPickScreen(PickScreen):
+    """o on the placer: the common objects (`object:<name>`)."""
+
+    TITLE_TEXT = "An object for the cursor's cell (Enter), Esc cancels"
+
+
+class ScenarioForm(Vertical):
+    """The scenario form; ctrl+z / ctrl+y work from any of its fields."""
+
+    BINDINGS = [
+        Binding("ctrl+z", "app.scenario_undo", "Undo"),
+        Binding("ctrl+y", "app.scenario_redo", "Redo"),
+    ]
+
+
+class NewScenarioScreen(ModalScreen[dict | None]):
+    """New scenario: a name and a map (the editor's maps). `check(name)` returns why it is refused (None: fine)."""
+
+    CSS = """
+    NewScenarioScreen { align: center middle; }
+    #newscn { width: 64; height: auto; border: thick $primary; background: $surface; padding: 1 2; }
+    #newscn Horizontal { height: auto; margin-top: 1; }
+    #newscn Button { margin-right: 2; }
+    #newscn-error { color: $error; height: auto; }
+    """
+    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+
+    def __init__(self, check, maps: list[tuple[str, str]]):
+        super().__init__()
+        self.check, self.maps = check, maps
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="newscn"):
+            yield Static("New scenario (written on ctrl+s)")
+            yield Input(placeholder="name", id="newscn-name")
+            yield Select(self.maps, value=self.maps[0][1] if self.maps else Select.NULL, prompt="map",
+                         id="newscn-map")
+            yield Static("", id="newscn-error")
+            with Horizontal():
+                yield Button("Create", id="newscn-create", variant="primary")
+                yield Button("Cancel", id="newscn-cancel")
+
+    def create(self) -> None:
+        name = self.query_one("#newscn-name", Input).value.strip()
+        sel = self.query_one("#newscn-map", Select)
+        why = self.check(name) or (None if not sel.is_blank() else "Pick a map.")
+        if why:
+            self.query_one("#newscn-error", Static).update(why)
+            return
+        self.dismiss({"name": name, "map": sel.value})
+
+    def on_button_pressed(self, ev: Button.Pressed) -> None:
+        ev.stop()
+        self.create() if ev.button.id == "newscn-create" else self.dismiss(None)
+
+    def on_input_submitted(self, ev: Input.Submitted) -> None:
+        ev.stop()
+        self.create()
+
+    def on_input_changed(self, ev: Input.Changed) -> None:
+        ev.stop()
+
+    def on_select_changed(self, ev: Select.Changed) -> None:
+        ev.stop()
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
 # --------------------------------------------------------------------------- app
 
 
@@ -1364,6 +1718,18 @@ class EditorApp(App):
     .legendrow Select.lopaque { width: 18; margin-left: 1; }
     .legendrow Select.ltile { width: 26; margin-left: 1; }
     .legendrow Button { min-width: 3; }
+    #form-scenario { padding: 0 1; }
+    .mapline Select { width: 1fr; }
+    #scn-briefing { height: 4; }
+    #scn-status { height: 1; color: $text-muted; }
+    #scn-body { height: 1fr; }
+    #placer { width: 1fr; height: 1fr; border: round $primary; }
+    #placer:focus { border: round $accent; }
+    #entries-box { width: 44; }
+    #entries { height: 1fr; border: round $secondary; }
+    #entry-fields { height: auto; }
+    #entry-title { height: auto; color: $text-muted; }
+    #entry-fields .mapline Label { width: 10; }
     """
     BINDINGS = [
         Binding("ctrl+s", "save", "Save", priority=True),
@@ -1373,7 +1739,8 @@ class EditorApp(App):
 
     def __init__(self, common: Path = R.COMMON_PATH, creatures: Path = R.COMMON_CREATURES_PATH,
                  fighters: Path | None = FIGHTERS_PATH, mirror: Path | None = MIRROR_PATH,
-                 maps: Path | None = R.MAPS_PATH, tiles: str | None = None):
+                 maps: Path | None = R.MAPS_PATH, tiles: str | None = None,
+                 scenarios: Path | None = R.SCENARIOS_PATH):
         super().__init__()
         self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
         self.tileset = MV.load_tileset(tiles or "dark")
@@ -1389,6 +1756,12 @@ class EditorApp(App):
         self.maps_node = None
         self._map_timer = None
         self.size_pending = False  # a crop confirmation is open
+        self.scenarios_root = None if scenarios is None else Path(scenarios)
+        self.scenarios, self.skipped_scenarios = load_scenarios(self.scenarios_root)
+        self.scenario: ScenarioDoc | None = None  # the scenario the middle panel is editing (mode "scenario")
+        self.entry: tuple | None = None  # the selected entry: (list, index), list one of SCENARIO_LISTS
+        self.scenarios_node = None
+        self._scenario_timer = None
         self.common_root, self.creatures_root, self.fighters_root = Path(common), Path(creatures), fighters
         self.mirror = mirror if mirror and Path(mirror).is_dir() else None
         self.owners = load_owners(self.common_root, self.creatures_root, fighters)
@@ -1466,6 +1839,47 @@ class EditorApp(App):
                                     yield VerticalScroll(id="legend-rows")
                                     yield Button("+ add feature", id="legend-add", compact=True,
                                                  tooltip="a new legend entry with an unused glyph")
+                        with ScenarioForm(id="form-scenario"):
+                            with Horizontal(classes="mapline"):
+                                yield Label("name")
+                                yield Input(placeholder="scenario name", id="scn-name", compact=True,
+                                            tooltip="the scenario's name (the fight's scenario picker lists names)")
+                                yield Label("tags")
+                                yield Input(placeholder="none (scene tags: blinding, ...)", id="scn-tags",
+                                            compact=True, tooltip="scene tags added to the map's (requires.env_tag), "
+                                            "comma separated")
+                            with Horizontal(classes="mapline"):
+                                yield Label("map")
+                                yield Select([], prompt="(no map)", id="scn-map", compact=True,
+                                             tooltip="the map, one of the editor's: written relative to the maps "
+                                             "folder (else to the scenario's folder)")
+                            yield TextArea(id="scn-briefing", soft_wrap=True, tooltip="the briefing: what the log says "
+                                           "after \"Scenario: <name>\" when the fight starts")
+                            yield Static(id="scn-status")
+                            with Horizontal(id="scn-body"):
+                                yield ScenarioPlacer(id="placer")
+                                with Vertical(id="entries-box"):
+                                    yield OptionList(id="entries")
+                                    with Vertical(id="entry-fields"):
+                                        yield Static(id="entry-title")
+                                        with Horizontal(classes="mapline", id="ent-side-line"):
+                                            yield Label("side")
+                                            yield Input(placeholder="on their own", id="ent-side", compact=True,
+                                                        tooltip="the side they start on (any name); empty: the "
+                                                        "sheet's own (a creature: its pack)")
+                                        with Horizontal(classes="mapline", id="ent-label-line"):
+                                            yield Label("label")
+                                            yield Input(placeholder="label", id="ent-label", compact=True,
+                                                        tooltip="what the slot screen asks the player to fill")
+                                        with Horizontal(classes="mapline", id="ent-lethal-line"):
+                                            yield Label("lethality")
+                                            yield Select([(x, x) for x in R.LETHALITY], prompt="the sheet's own",
+                                                         id="ent-lethal", compact=True,
+                                                         tooltip="how far the AI takes an enemy for them (empty: "
+                                                         "the sheet's own)")
+                                        yield Tick("AI plays them", id="ent-auto", compact=True,
+                                                   tooltip="the AI plays this fighter (presets: on by default, "
+                                                   "slots: off)")
                     with TabPane("JSON", id="jsontab"):
                         yield TextArea(id="json", tab_behavior="indent")
                         with Horizontal(id="jsonbar"):
@@ -1514,6 +1928,9 @@ class EditorApp(App):
             self.rebuild_legend_rows()
             self.painter().show(self.map.data)
             self.map_changed(now=True)
+        if changed and self.mode == "scenario" and self.scenario is not None:
+            self.placer().side_colors.clear()
+            self.refresh_placer()
 
     def on_mount(self) -> None:
         self.pick_tiles()
@@ -1531,6 +1948,12 @@ class EditorApp(App):
             doc.node = self.maps_node.add_leaf(doc.label, data={"map": doc})
         for rel in self.skipped_maps:
             self.notify(f"maps/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
+        self.scenarios_node = tree.root.add("Scenarios", data={"scenarios": True}, expand=False)
+        for doc in self.scenarios:
+            doc.node = self.scenarios_node.add_leaf(doc.label, data={"scenario": doc})
+        for rel in self.skipped_scenarios:
+            self.notify(f"scenarios/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
+        self.placer().moved = self.show_scenario_status
         painter = self.main.query_one("#painter", MapPainter)
         painter.stroke, painter.picked, painter.moved = self.map_stroke, self.map_picked, self.show_map_status
         files = {}
@@ -1590,6 +2013,13 @@ class EditorApp(App):
         if not ev.control.has_focus:  # the cursor moved because the tree was rebuilt, not by the user
             return
         d = ev.node.data or {}
+        if d.get("scenario") is not None:
+            if d["scenario"] is not self.scenario or self.mode != "scenario":
+                self.select_scenario(d["scenario"])
+            return
+        if d.get("scenarios"):
+            self.new_kind = "scenario"
+            return
         if d.get("map") is not None:
             if d["map"] is not self.map or self.mode != "map":
                 self.select_map(d["map"])
@@ -1645,6 +2075,8 @@ class EditorApp(App):
             return self.action
         if self.mode == "map":
             return self.map.data
+        if self.mode == "scenario":
+            return self.scenario.data
         return {k: v for k, v in self.char.items() if k not in ("actions", "current_status", "_path")}
 
     def show_json(self) -> None:
@@ -1676,6 +2108,14 @@ class EditorApp(App):
             self.legend_changed(lr, ev.input)
         elif ev.input.id in ("map-name", "map-tags"):
             self.map_field_changed(ev.input)
+        elif ev.input.id in ("scn-name", "scn-tags"):
+            self.scenario_field_changed(ev.input)
+        elif ev.input.id in ("ent-side", "ent-label"):
+            self.entry_field_changed(ev.input)
+
+    def on_text_area_changed(self, ev: TextArea.Changed) -> None:
+        if ev.text_area.id == "scn-briefing":
+            self.scenario_field_changed(ev.text_area)
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
         if ev.input.id in ("map-w", "map-h"):
@@ -1686,6 +2126,8 @@ class EditorApp(App):
             self.apply_size()
 
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        if ev.option_list.id == "entries" and ev.option_list.highlighted == ev.option_index:
+            return self.entry_highlighted(ev.option.id)
         if ev.option_list.id != "palette" or ev.option_list.highlighted != ev.option_index:
             return  # an event from before the palette was rebuilt
         painter = self.main.query_one("#painter", MapPainter)
@@ -1701,12 +2143,18 @@ class EditorApp(App):
             self.field_changed(row)
         elif (lr := self.legend_row_of(ev.select)) is not None and ev.value == ev.select.value:
             self.legend_changed(lr, ev.select)
+        elif ev.select.id == "scn-map" and ev.value == ev.select.value:
+            self.scenario_field_changed(ev.select)
+        elif ev.select.id == "ent-lethal" and ev.value == ev.select.value:
+            self.entry_field_changed(ev.select)
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
         if row := self.row_of(ev.checkbox):
             self.field_changed(row)
         elif (lr := self.legend_row_of(ev.checkbox)) is not None:
             self.legend_changed(lr, ev.checkbox)
+        elif ev.checkbox.id == "ent-auto":
+            self.entry_field_changed(ev.checkbox)
 
     def field_changed(self, row: FieldRow) -> None:
         if row.form != "action":
@@ -1783,11 +2231,11 @@ class EditorApp(App):
             node = x.nodes.get("owner")
             if node:
                 node.set_label(("* " if x.source.dirty else "") + x.label)
-        for d in self.maps:
+        for d in [*self.maps, *self.scenarios]:
             if d.node is not None:
                 d.node.set_label(("* " if d.source.dirty else "") + d.label)
-        n = len({x.source.path for x in self.owners if x.source.dirty} | {d.source.path for d in self.maps
-                                                                          if d.source.dirty})
+        n = len({x.source.path for x in self.owners if x.source.dirty}
+                | {d.source.path for d in [*self.maps, *self.scenarios] if d.source.dirty})
         self.title = f"Brawl editor ({n} unsaved file{'s' if n != 1 else ''})" if n else "Brawl editor"
 
     def on_descendant_focus(self, ev) -> None:
@@ -1796,7 +2244,9 @@ class EditorApp(App):
             self.main.query_one("#help", Static).update(Text.assemble((f"{f.path}", "bold"), "  ", f.help))
         elif isinstance(ev.control, MapPainter):
             self.main.query_one("#help", Static).update(Text.assemble(("map", "bold"), "  ", PAINTER_HELP))
-        elif self.mode == "map" and ev.control.tooltip and ev.control.screen is self.main:
+        elif isinstance(ev.control, ScenarioPlacer):
+            self.main.query_one("#help", Static).update(Text.assemble(("scenario", "bold"), "  ", SCENARIO_HELP))
+        elif self.mode in ("map", "scenario") and ev.control.tooltip and ev.control.screen is self.main:
             self.main.query_one("#help", Static).update(str(ev.control.tooltip))
 
     # ------------------------------------------------------------------ problems and stats
@@ -1835,6 +2285,8 @@ class EditorApp(App):
     def changed(self, recompute: bool) -> None:
         if self.mode == "map":
             return self.map_changed()
+        if self.mode == "scenario":
+            return self.scenario_changed()
         if self.mode != "action":
             return self.char_changed(recompute)
         if self.action is None:
@@ -2540,6 +2992,741 @@ class EditorApp(App):
         self.select_map(doc)
         self.notify("JSON applied")
 
+    # ------------------------------------------------------------------ scenarios
+    def placer(self) -> ScenarioPlacer:
+        return self.main.query_one("#placer", ScenarioPlacer)
+
+    def scenario_map_bases(self) -> tuple:
+        """Where a scenario's map is looked for after its own folder: the editor's maps folder, then the project."""
+        return R.scenario_map_bases() if self.maps_root is None else (self.maps_root, R.HERE)
+
+    def scenario_sheet_bases(self) -> tuple:
+        """... and a preset's sheet: the folder holding the editor's fighters folder, then the project."""
+        return R.scenario_sheet_bases() if self.fighters_root is None else (Path(self.fighters_root).parent, R.HERE)
+
+    def map_doc_at(self, p) -> MapDoc | None:
+        key = Path(p).resolve()
+        return next((d for d in self.maps if d.source.path.resolve() == key), None)
+
+    def sheet_owner_at(self, p) -> Owner | None:
+        key = Path(p).resolve()
+        return next((o for o in self.owners if o.scope == "sheet" and o.source.path.resolve() == key), None)
+
+    def scenario_map(self, doc: ScenarioDoc) -> MapDoc | None:
+        """The editor's map a scenario names (R.resolve_scenario_path()'s order, with the editor's folders)."""
+        raw = doc.data.get("map")
+        if not isinstance(raw, str) or not raw:
+            return None
+        p = R.resolve_scenario_path(raw, doc.source.path.resolve().parent, self.scenario_map_bases(),
+                                    exists=lambda q: self.map_doc_at(q) is not None)
+        return None if p is None else self.map_doc_at(p)
+
+    def preset_owner(self, doc: ScenarioDoc, raw) -> Owner | None:
+        if not isinstance(raw, str) or not raw:
+            return None
+        p = R.resolve_scenario_path(raw, doc.source.path.resolve().parent, self.scenario_sheet_bases(),
+                                    exists=lambda q: self.sheet_owner_at(q) is not None)
+        return None if p is None else self.sheet_owner_at(p)
+
+    @staticmethod
+    def ref_to(path: Path, base: Path | None, folder: Path) -> str:
+        """How a scenario writes a file: relative to `base` when it is inside it, else to the scenario's folder."""
+        path = path.resolve()
+        if base is not None:
+            try:
+                return path.relative_to(Path(base).resolve()).as_posix()
+            except ValueError:
+                pass
+        return Path(os.path.relpath(path, folder.resolve())).as_posix()
+
+    def map_ref(self, folder: Path, mdoc: MapDoc) -> str:
+        return self.ref_to(mdoc.source.path, self.maps_root, folder)
+
+    def sheet_ref(self, folder: Path, o: Owner) -> str:
+        base = None if self.fighters_root is None else Path(self.fighters_root).parent
+        return self.ref_to(o.source.path, base, folder)
+
+    def creature_templates(self) -> list:
+        return [o.creature for o in self.owners if o.scope == "creature"]
+
+    def entry_names(self, doc: ScenarioDoc, data: dict | None = None) -> dict:
+        """{(list, index): name}: a preset's name as it will be in the fight (a sheet's name, a creature's with its
+        number), a slot's `S1`, `S2`..."""
+        data = doc.data if data is None else data
+        by_id = {t.get("id"): t for t in self.creature_templates()}
+        out, n = {}, {}
+        for i, e in enumerate(data.get("fighters") or []):
+            if not isinstance(e, dict):
+                continue
+            if e.get("sheet"):
+                o = self.preset_owner(doc, e["sheet"])
+                name = o.source.data.get("name") if o is not None else None
+                out[("fighters", i)] = name if isinstance(name, str) and name else Path(str(e["sheet"])).stem
+            else:
+                cid = str(e.get("creature"))
+                k = n[cid] = n.get(cid, 0) + 1
+                base = (by_id.get(cid) or {}).get("name") or cid
+                out[("fighters", i)] = base if k == 1 else f"{base} {k}"
+        for i, e in enumerate(data.get("slots") or []):
+            out[("slots", i)] = f"S{i + 1}"
+        return out
+
+    def lint_label(self, names: dict, data: dict, sel) -> str:
+        """An entry as balance.lint_scenario() names it ("Guard dog", "slot 'First in'", "iron pipe")."""
+        kind, i = sel
+        e = data[kind][i]
+        if kind == "slots":
+            return f"slot {e.get('label')!r}"
+        if kind == "objects":
+            return str(e.get("name"))
+        return names.get(sel, "?")
+
+    def cell_problem(self, doc: ScenarioDoc, data: dict, sel, cell) -> str | None:
+        """Why entry `sel` of `data` can't stand on `cell`, in the lint's words (off the map, a blocking cell, a
+        cell another preset or slot holds; objects only the first two); None: fine."""
+        grid = self.placer().grid
+        if grid is None:
+            return "the map can't be drawn: fix it first"
+        names = self.entry_names(doc, data)
+        label = self.lint_label(names, data, sel)
+        if cell not in grid["cells"]:
+            return f"{label}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})"
+        if grid["cells"][cell]["blocks"]:
+            return f"{label}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})"
+        if sel[0] == "objects":
+            return None
+        for kind in ("fighters", "slots"):
+            for i, e in enumerate(data.get(kind) or []):
+                if (kind, i) != sel and cell_of(e) == cell:
+                    return f"{self.lint_label(names, data, (kind, i))} and {label} share cell {R.fmt_cell(cell)}"
+        return None
+
+    def select_scenario(self, doc: ScenarioDoc) -> None:
+        """Edit a scenario in the middle panel: name, tags, map, briefing, the placer and the entry list."""
+        self.owner = self.new_owner = None
+        self.action, self.char, self.map = None, None, None
+        if doc is not self.scenario:
+            self.entry = None
+            self.placer().side_colors.clear()
+            self.placer().cursor = None
+        self.scenario = doc
+        self.mode, self.new_kind = "scenario", "scenario"
+        self.main.query_one("#forms", ContentSwitcher).current = "form-scenario"
+        self.show_matchup(False)
+        self.placer().zoning, self.placer().anchor = False, None
+        self.refresh_scenario_form()
+        self.show_json()
+        self.sub_title = f"scenario: {doc.source.rel}"
+        self.scenario_changed(now=True)
+
+    def refresh_scenario_form(self) -> None:
+        """Every widget of the scenario form from its data (after a load, an undo, a JSON apply...)."""
+        doc, main, data = self.scenario, self.main, self.scenario.data
+        main.query_one("#scn-name", Input).value = data.get("name") if isinstance(data.get("name"), str) else ""
+        tags = data.get("tags")
+        main.query_one("#scn-tags", Input).value = ", ".join(map(str, tags)) if isinstance(tags, list) else ""
+        brief = main.query_one("#scn-briefing", TextArea)
+        text = data.get("briefing") if isinstance(data.get("briefing"), str) else ""
+        if brief.text != text:
+            brief.load_text(text)
+        self.show_map_select()
+        if self.entry is not None and doc.entry(self.entry) is None:
+            self.entry = None
+        if self.entry is None:
+            self.entry = next(((k, 0) for k in SCENARIO_LISTS if doc.entries(k)), None)
+            if (cell := self.entry_cell(self.entry)) is not None:
+                self.placer().cursor = cell
+        self.refresh_placer(refit=True)
+        self.rebuild_entries()
+        self.show_entry_fields()
+
+    def show_map_select(self) -> None:
+        """The map Select: the editor's maps by name; the one the scenario names keeps its written value (so
+        showing it writes nothing back); a map that isn't the editor's is listed as written."""
+        doc = self.scenario
+        raw = doc.data.get("map")
+        cur = self.scenario_map(doc)
+        folder = doc.source.path.resolve().parent
+        opts = [(m.label, raw if m is cur else self.map_ref(folder, m)) for m in self.maps]
+        if isinstance(raw, str) and raw and cur is None:
+            opts.append((f"{raw} (not one of the editor's maps)", raw))
+        sel = self.main.query_one("#scn-map", Select)
+        with sel.prevent(Select.Changed):
+            sel.set_options(opts)
+            if isinstance(raw, str) and raw:
+                sel.value = raw
+            else:
+                sel.clear()
+
+    def entry_cell(self, sel) -> tuple | None:
+        e = self.scenario.entry(sel) if self.scenario is not None else None
+        if e is None:
+            return None
+        z = zone_of(e)
+        return cell_of(e) or (z[:2] if z else None)
+
+    def refresh_placer(self, refit: bool = False) -> None:
+        """Draw the scenario on its map: the stand-ins (presets by name, slots S1..., fresh sheets on their cells,
+        full HP and no conditions, so no fade and no marker), the objects, the zones and the selection."""
+        doc, placer = self.scenario, self.placer()
+        mdoc = self.scenario_map(doc)
+        grid = paint_grid(mdoc.data) if mdoc is not None else None
+        raw = doc.data.get("map")
+        placer.empty = (f"The map {mdoc.name!r} is broken: fix it in its form." if mdoc is not None
+                        else f"No map {raw!r} among the editor's maps: pick one above." if raw
+                        else "Pick a map above.")
+        old = placer.grid
+        placer.grid = grid
+        placer.rows = mdoc.data["rows"] if grid is not None else None
+        placer.shade = set(grid["cells"]) if grid is not None else set()
+        if grid is None:
+            placer.stubs, placer.objects, placer.zones, placer.selected = [], [], set(), set()
+            placer.zoning, placer.anchor = False, None
+            return placer.draw()
+        if placer.cursor is not None and placer.cursor not in grid["cells"]:
+            placer.cursor = (min(placer.cursor[0], grid["w"] - 1), min(placer.cursor[1], grid["h"] - 1))
+        names = self.entry_names(doc)
+        stubs = []
+        for kind in ("fighters", "slots"):
+            for i, e in enumerate(doc.data.get(kind) or []):
+                cell = cell_of(e)
+                if cell is None or cell not in grid["cells"]:
+                    continue
+                side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
+                stubs.append({"name": names[(kind, i)], "side": side,
+                              "current_status": {"hp": 1, "max_hp": 1, "conditions": {}, "position": list(cell)}})
+        placer.stubs = stubs
+        kinds = {o["name"].lower(): o for o in R.common_objects()}
+        placer.objects = [{"name": e.get("name"), "tags": (kinds.get(str(e.get("name")).lower()) or {}).get("tags", []),
+                           "at": list(cell_of(e))} for e in doc.entries("objects") if cell_of(e) is not None]
+        zones = set()
+        for e in doc.entries("slots"):
+            if (z := zone_of(e)) is not None:
+                zones |= {c for c in rect_cells(z[:2], z[2:]) if c in grid["cells"]}
+        placer.zones = zones
+        e = doc.entry(self.entry)
+        z = zone_of(e) if e is not None else None
+        placer.selected = ({cell_of(e)} if e is not None and cell_of(e) is not None
+                           else {c for c in rect_cells(z[:2], z[2:]) if c in grid["cells"]} if z else set())
+        if refit or old is None or (old["w"], old["h"]) != (grid["w"], grid["h"]):
+            placer.fit()
+        placer.draw()
+
+    def entry_label(self, doc: ScenarioDoc, names: dict, kind: str, i: int) -> str:
+        e = doc.data[kind][i]
+        if not isinstance(e, dict):
+            return f"{KIND_WORD[kind]}: ?"
+        if kind == "objects":
+            return f"Object: {e.get('name')} {where_text(e)}"
+        bits = [e["side"]] if isinstance(e.get("side"), str) and e.get("side") else []
+        bits += ["AI"] if e.get("auto", kind == "fighters") else []
+        bits += [e["lethality"]] if e.get("lethality") else []
+        paren = f" ({', '.join(bits)})" if bits else ""
+        if kind == "slots":
+            return f"Slot {names[(kind, i)]}: {e.get('label')}{paren} {where_text(e)}"
+        return f"Preset: {names[(kind, i)]}{paren} {where_text(e)}"
+
+    def rebuild_entries(self) -> None:
+        """The entry list (presets, slots, objects), the selected entry highlighted."""
+        doc = self.scenario
+        names = self.entry_names(doc)
+        ol = self.main.query_one("#entries", OptionList)
+        opts = [Option(self.entry_label(doc, names, k, i), id=f"{k}:{i}")
+                for k in SCENARIO_LISTS for i in range(len(doc.data.get(k) or [])) if isinstance(doc.data[k], list)]
+        ol.clear_options()
+        ol.add_options(opts)
+        ids = [o.id for o in opts]
+        key = f"{self.entry[0]}:{self.entry[1]}" if self.entry else None
+        if key in ids:
+            ol.highlighted = ids.index(key)
+
+    def entry_highlighted(self, oid: str) -> None:
+        """An entry picked in the list: the placer's cursor goes to it and its fields show."""
+        if self.mode != "scenario" or self.scenario is None:
+            return
+        kind, _, i = oid.partition(":")
+        sel = (kind, int(i))
+        if sel == self.entry or self.scenario.entry(sel) is None:
+            return
+        self.entry = sel
+        placer = self.placer()
+        placer.zoning, placer.anchor = False, None
+        if (cell := self.entry_cell(sel)) is not None:
+            placer.cursor = cell
+            placer.reveal(cell)
+        self.refresh_placer()
+        self.show_entry_fields()
+
+    def show_entry_fields(self) -> None:
+        main, e = self.main, self.scenario.entry(self.entry) if self.scenario else None
+        kind = self.entry[0] if e is not None else None
+        title = main.query_one("#entry-title", Static)
+        lines = {k: main.query_one(f"#ent-{k}-line") for k in ("side", "label", "lethal")}
+        auto = main.query_one("#ent-auto", Tick)
+        people = kind in ("fighters", "slots")
+        lines["side"].display = lines["lethal"].display = auto.display = people
+        lines["label"].display = kind == "slots"
+        if e is None:
+            title.update("No entry: f adds a fighter, s a slot, o an object on the placer's cursor.")
+            return
+        names = self.entry_names(self.scenario)
+        title.update(self.entry_label(self.scenario, names, *self.entry))
+        if not people:
+            return
+        main.query_one("#ent-side", Input).value = e.get("side") if isinstance(e.get("side"), str) else ""
+        main.query_one("#ent-label", Input).value = str(e.get("label", "")) if kind == "slots" else ""
+        sel = main.query_one("#ent-lethal", Select)
+        if e.get("lethality") in R.LETHALITY:
+            sel.value = e["lethality"]
+        else:
+            sel.clear()
+        auto.value = bool(e.get("auto", kind == "fighters"))
+
+    def scenario_edited(self, entries: bool = True) -> None:
+        """After a change to the scenario: unsaved unless back to what is on disk, redraw, lint."""
+        doc = self.scenario
+        doc.source.dirty = doc.touched()
+        self.show_dirty()
+        if doc.entry(self.entry) is None:
+            self.entry = None
+        self.refresh_placer()
+        if entries:
+            self.rebuild_entries()
+            self.show_entry_fields()
+        self.show_json()
+        self.scenario_changed()
+
+    def scenario_field_changed(self, w) -> None:
+        """Name, tags, map and briefing; untouched values write nothing back (one undo step per change)."""
+        doc = self.scenario if self.mode == "scenario" else None
+        if doc is None:
+            return
+        data = doc.data
+        if w.id == "scn-name":
+            if w.value == data.get("name"):
+                return
+            doc.snapshot()
+            data["name"] = w.value
+        elif w.id == "scn-tags":
+            new = [t.strip() for t in w.value.split(",") if t.strip()]
+            old = data.get("tags")
+            if new == (old if isinstance(old, list) else []):
+                return
+            doc.snapshot()
+            data["tags"] = new
+        elif w.id == "scn-briefing":
+            new = w.text
+            if new == (data.get("briefing") if isinstance(data.get("briefing"), str) else ""):
+                return
+            doc.snapshot()
+            if new:
+                data["briefing"] = new
+            else:
+                data.pop("briefing", None)
+        elif w.id == "scn-map":
+            if w.is_blank() or w.value == data.get("map"):
+                return
+            doc.snapshot()
+            data["map"] = w.value
+            self.placer().side_colors.clear()
+            self.refresh_placer(refit=True)
+        self.scenario_edited(entries=w.id == "scn-map")
+
+    def entry_field_changed(self, w) -> None:
+        """The selected entry's side, label, lethality and AI; a value set back to its default is removed."""
+        doc = self.scenario if self.mode == "scenario" else None
+        e = doc.entry(self.entry) if doc is not None else None
+        if e is None or self.entry[0] == "objects":
+            return
+        kind = self.entry[0]
+        if w.id == "ent-side":
+            key, new, default = "side", w.value.strip() or None, None
+        elif w.id == "ent-label":
+            if kind != "slots":
+                return
+            key, new, default = "label", w.value, object()
+        elif w.id == "ent-lethal":
+            key, new, default = "lethality", None if w.is_blank() else w.value, None
+        else:
+            key, new, default = "auto", w.value, kind == "fighters"
+        if new == e.get(key, default):
+            return
+        doc.snapshot()
+        if new == default or new is None:
+            e.pop(key, None)
+        else:
+            e[key] = new
+        self.scenario_edited()
+
+    def scenario_add(self, kind: str) -> None:
+        """f / s / o on the placer: a preset (picked), a slot or an object (picked) on the cursor's cell."""
+        doc, cell = self.scenario, self.placer().cursor
+        if self.mode != "scenario" or doc is None or cell is None:
+            return
+        folder = doc.source.path.resolve().parent
+        if kind == "slots":
+            labels = {e.get("label") for e in doc.entries("slots")}
+            n = len(doc.entries("slots")) + 1
+            while f"Slot {n}" in labels:
+                n += 1
+            e = {"label": f"Slot {n}"}
+            cur = doc.entry(self.entry)
+            if self.entry and self.entry[0] == "slots" and isinstance(cur.get("side"), str) and cur["side"]:
+                e["side"] = cur["side"]
+            e["at"] = list(cell)
+            return self.add_entry("slots", e)
+        if kind == "objects":
+            opts = [(o["name"], f"object:{o['name']}") for o in R.common_objects()]
+
+            def got_object(oid):
+                if oid:
+                    self.add_entry("objects", {"name": oid.partition(":")[2], "at": list(cell)})
+
+            return self.push_screen(ObjectPickScreen(opts), got_object)
+        opts = [(f"fighter: {o.label}", f"sheet:{o.source.path}") for o in self.owners if o.scope == "sheet"]
+        opts += [(f"creature: {o.creature.get('id')} ({o.label})", f"creature:{o.creature.get('id')}")
+                 for o in self.owners if o.scope == "creature"]
+
+        def got_preset(oid):
+            if not oid:
+                return
+            what, _, rest = oid.partition(":")
+            if what == "creature":
+                return self.add_entry("fighters", {"creature": rest, "at": list(cell)})
+            o = self.sheet_owner_at(rest)
+            if o is not None:
+                self.add_entry("fighters", {"sheet": self.sheet_ref(folder, o), "at": list(cell)})
+
+        self.push_screen(PresetPickScreen(opts), got_preset)
+
+    def add_entry(self, kind: str, e: dict) -> None:
+        doc = self.scenario
+        if self.mode != "scenario" or doc is None:
+            return
+        trial = copy.deepcopy(doc.data)
+        if not isinstance(trial.get(kind), list):
+            trial[kind] = []
+        trial[kind].append(e)
+        sel = (kind, len(trial[kind]) - 1)
+        if why := self.cell_problem(doc, trial, sel, tuple(e["at"])):
+            return self.notify(why, severity="error")
+        doc.snapshot()
+        if not isinstance(doc.data.get(kind), list):
+            doc.data[kind] = []
+        doc.data[kind].append(e)
+        self.entry = sel
+        self.scenario_edited()
+
+    def scenario_pick(self, cell) -> None:
+        """Enter or a click on the placer: a zone's corner while marking one, else the selected entry moves there."""
+        doc, placer = self.scenario, self.placer()
+        if self.mode != "scenario" or doc is None:
+            return
+        if placer.zoning:
+            if placer.anchor is None:
+                placer.anchor = cell
+                return placer.draw()
+            return self.apply_zone(placer.anchor, cell)
+        e = doc.entry(self.entry)
+        if e is None:
+            return self.notify("Select an entry first (or add one: f, s, o)", severity="warning")
+        if cell_of(e) == cell:
+            return
+        if why := self.cell_problem(doc, doc.data, self.entry, cell):
+            return self.notify(why, severity="error")
+        doc.snapshot()
+        e.pop("zone", None)
+        e["at"] = list(cell)
+        self.scenario_edited()
+
+    def selected_slot(self) -> dict | None:
+        if self.scenario is None or not self.entry or self.entry[0] != "slots":
+            return None
+        return self.scenario.entry(self.entry)
+
+    def scenario_zone(self) -> None:
+        """z: mark the selected slot's zone (Enter on two opposite corners); its side's slots all take it."""
+        e = self.selected_slot()
+        if e is None:
+            return self.notify("Select a slot to mark its zone", severity="warning")
+        if not (isinstance(e.get("side"), str) and e["side"]):
+            return self.notify(f"slot {e.get('label')!r}: a zone needs a side", severity="error")
+        placer = self.placer()
+        placer.zoning, placer.anchor = True, None
+        placer.draw()
+
+    def apply_zone(self, a, b) -> None:
+        placer, doc, e = self.placer(), self.scenario, self.selected_slot()
+        placer.zoning, placer.anchor = False, None
+        if e is None:
+            return placer.draw()
+        rect = [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
+        doc.snapshot()
+        for s in doc.entries("slots"):
+            if s.get("side") == e["side"]:
+                s.pop("at", None)
+                s["zone"] = list(rect)
+        if doc.data == doc.undo[-1]:
+            doc.undo.pop()
+        self.scenario_edited()
+
+    def scenario_escape(self) -> None:
+        placer = self.placer()
+        if placer.zoning:
+            placer.zoning, placer.anchor = False, None
+            placer.draw()
+
+    def scenario_clear_slot(self) -> None:
+        """c: the selected slot loses its cell and zone (the fight places it like anyone without a cell)."""
+        e = self.selected_slot()
+        if e is None:
+            return self.notify("Select a slot to clear its cell and zone", severity="warning")
+        if "at" not in e and "zone" not in e:
+            return
+        self.scenario.snapshot()
+        e.pop("at", None)
+        e.pop("zone", None)
+        self.scenario_edited()
+
+    def scenario_remove(self) -> None:
+        """Delete on the placer: the selected entry goes (the next one in its list is selected)."""
+        doc = self.scenario
+        if self.mode != "scenario" or doc is None or doc.entry(self.entry) is None:
+            return
+        kind, i = self.entry
+        doc.snapshot()
+        del doc.data[kind][i]
+        n = len(doc.data[kind])
+        self.entry = (kind, min(i, n - 1)) if n else None
+        self.scenario_edited()
+
+    def action_scenario_undo(self) -> None:
+        if self.mode != "scenario":
+            return
+        if not self.scenario.step_back():
+            return self.notify("Nothing to undo")
+        self.after_scenario_step()
+
+    def action_scenario_redo(self) -> None:
+        if self.mode != "scenario":
+            return
+        if not self.scenario.step_forward():
+            return self.notify("Nothing to redo")
+        self.after_scenario_step()
+
+    def after_scenario_step(self) -> None:
+        doc = self.scenario
+        doc.source.dirty = doc.touched()
+        self.show_dirty()
+        doc.node.set_label(("* " if doc.source.dirty else "") + doc.label)
+        self.placer().zoning = False
+        self.refresh_scenario_form()
+        self.show_json()
+        self.scenario_changed()
+
+    def scenario_problems(self, doc: ScenarioDoc) -> tuple[list, list]:
+        """balance.lint_scenario() on what the editor holds: its maps, sheets and creatures (unsaved edits too) and
+        the common objects; files the editor doesn't hold are read from disk."""
+
+        def grid_for(p):
+            d = self.map_doc_at(p)
+            return d.data if d is not None else B._read_map(Path(p))
+
+        def sheet_for(p):
+            o = self.sheet_owner_at(p)
+            if o is None:
+                return B._read_sheet(Path(p))
+            if err := R.schema.load_error(o.source.data):
+                raise SystemExit(err)
+            return o.source.data
+
+        return B.lint_scenario(doc.data, doc.source.path, grid_for=grid_for, sheet_for=sheet_for,
+                               creatures=self.creature_templates(), objects=R.common_objects(),
+                               map_bases=self.scenario_map_bases(), sheet_bases=self.scenario_sheet_bases())
+
+    def scenario_changed(self, now: bool = False) -> None:
+        """Lint the open scenario into #problems (debounced 0.2 s after an edit) and show its summary."""
+        if self._scenario_timer is not None:
+            self._scenario_timer.stop()
+            self._scenario_timer = None
+        if now:
+            return self.show_scenario_problems()
+        self._scenario_timer = self.set_timer(0.2, self.show_scenario_problems)
+
+    def show_scenario_problems(self) -> None:
+        if self.mode != "scenario" or self.scenario is None or not self.screen_stack:
+            return
+        try:
+            box = self.main.query_one("#problems", Static)
+        except NoMatches:
+            return
+        errors, warnings = self.scenario_problems(self.scenario)
+        t = Text()
+        for e in errors:
+            t.append(f"error: {e}\n", "bold red")
+        for w in warnings:
+            t.append(f"warning: {w}\n", "yellow")
+        if not errors and not warnings:
+            t.append("no problems\n", "green")
+        box.update(t)
+        self.show_scenario_summary()
+
+    def show_scenario_summary(self) -> None:
+        """The map, who is in it by side (presets and slots), each zone's free cells against its slots, the objects."""
+        if self.mode != "scenario" or (box := self.stats_box()) is None:
+            return
+        doc = self.scenario
+        t = Text()
+        t.append(doc.name, "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
+        mdoc, grid = self.scenario_map(doc), self.placer().grid
+        t.append("Map ", "bold")
+        if mdoc is None:
+            t.append(f"{doc.data.get('map')!r} isn't one of the editor's maps\n", "yellow")
+        else:
+            size = f"{grid['w']}x{grid['h']}" if grid is not None else "broken"
+            t.append(f"{mdoc.name}  {size}  ").append(f"{mdoc.source.rel}\n", "dim")
+        names = self.entry_names(doc)
+        sides: dict = {}
+        for kind in ("fighters", "slots"):
+            for i, e in enumerate(doc.data.get(kind) or []):
+                if not isinstance(e, dict):
+                    continue
+                side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
+                who = names[(kind, i)] + (f" {e.get('label')}" if kind == "slots" else "")
+                who += " (AI)" if e.get("auto", kind == "fighters") else ""
+                sides.setdefault(side, []).append(who)
+        t.append("\nWho\n", "bold")
+        if not sides:
+            t.append("  nobody yet\n", "dim")
+        for side, who in sides.items():
+            t.append(f"  {side or 'own side (sheet or pack)'}: ", "bold" if side else "dim").append(", ".join(who) + "\n")
+        zones: dict = {}
+        for i, e in enumerate(doc.data.get("slots") or []):
+            if isinstance(e, dict) and (z := zone_of(e)) is not None:
+                zones.setdefault((e.get("side"), z), []).append(names[("slots", i)])
+        if zones:
+            t.append("\nZones\n", "bold")
+            held = {cell_of(e) for k in ("fighters", "slots") for e in doc.entries(k)} - {None}
+            for (side, z), slots in zones.items():
+                cells = rect_cells(z[:2], z[2:])
+                free = (sum(1 for c in cells if c in grid["cells"] and not grid["cells"][c]["blocks"] and c not in held)
+                        if grid is not None else "?")
+                t.append(f"  {side or '(no side)'} {where_text({'zone': list(z)})[5:]}: ")
+                t.append(f"{free} free cells for {len(slots)} slot{'s' if len(slots) != 1 else ''} "
+                         f"({', '.join(slots)})\n", "red" if isinstance(free, int) and free < len(slots) else "")
+        objs = doc.entries("objects")
+        t.append("\nObjects ", "bold").append(", ".join(f"{e.get('name')} {where_text(e)}" for e in objs) or "none")
+        t.append("\n\nPresets and sheets are referred to by file and creature id: renaming one keeps the scenario "
+                 "working.\n", "dim")
+        box.update(t)
+
+    def show_scenario_status(self) -> None:
+        """The line above the placer: the cursor's cell and what is there, or the zone being marked."""
+        if self.mode != "scenario":
+            return
+        try:
+            line = self.main.query_one("#scn-status", Static)
+        except NoMatches:
+            return
+        p = self.placer()
+        t = Text()
+        if p.grid is not None and p.cursor is not None and p.cursor in p.grid["cells"]:
+            t.append(f"{R.fmt_cell(p.cursor)} ", "bold").append(f"{p.grid['cells'][p.cursor]['name']}   ")
+        if p.zoning:
+            t.append(f"zone from {R.fmt_cell(p.anchor)}: Enter on the opposite corner" if p.anchor is not None
+                     else "zone: Enter on a corner", "cyan").append(", Esc cancels", "cyan")
+        else:
+            unplaced = [n for (k, i), n in self.entry_names(self.scenario).items()
+                        if k == "slots" and cell_of(self.scenario.data["slots"][i]) is None
+                        and zone_of(self.scenario.data["slots"][i]) is None]
+            if unplaced:
+                t.append(f"no cell: {', '.join(unplaced)}   ", "yellow")
+            t.append("f fighter, s slot, o object, Enter move, z zone, c clear, Del remove", "dim")
+        line.update(t)
+
+    def scenario_name_taken(self, name: str, doc: ScenarioDoc | None = None) -> bool:
+        return any(d is not doc and d.name.lower() == name.lower() for d in self.scenarios)
+
+    def scenario_file_taken(self, path: Path) -> bool:
+        key = path.resolve()
+        return path.exists() or any(d.source.path.resolve() == key for d in self.scenarios)
+
+    def check_new_scenario(self, name: str) -> str | None:
+        if not name:
+            return "A scenario needs a name."
+        if self.scenario_name_taken(name):
+            return f"Another scenario is named {name!r}."
+        if self.scenarios_root is None:
+            return "No scenarios folder (--scenarios)."
+        path = self.scenarios_root / f"{slug(name)}.json"
+        if self.scenario_file_taken(path):
+            return f"{path.name} already exists."
+        return None
+
+    def new_scenario(self) -> None:
+        opts = [(m.label, str(i)) for i, m in enumerate(self.maps)]
+        if not opts:
+            return self.notify("No map to set a scenario on (--maps)", severity="error")
+
+        def done(r: dict | None) -> None:
+            if r:
+                path = self.scenarios_root / f"{slug(r['name'])}.json"
+                data = {"name": r["name"], "map": self.map_ref(path.parent, self.maps[int(r["map"])]), "tags": [],
+                        "fighters": [], "objects": [], "slots": []}
+                self.add_scenario(data, path)
+
+        self.push_screen(NewScenarioScreen(self.check_new_scenario, opts), done)
+
+    def copy_scenario(self) -> None:
+        """The open scenario as "<name> copy", in a free file of the top-level scenarios folder; written on save."""
+        src = self.scenario
+        if self.scenarios_root is None:
+            return self.notify("No scenarios folder (--scenarios)", severity="error")
+        base = f"{src.name} copy"
+        name, n = base, 2
+        while self.scenario_name_taken(name):
+            name, n = f"{base} {n}", n + 1
+        stem = f"{slug(src.name)}_copy"
+        path, n = self.scenarios_root / f"{stem}.json", 2
+        while self.scenario_file_taken(path):
+            path, n = self.scenarios_root / f"{stem}_{n}.json", n + 1
+        data = copy.deepcopy(src.data)
+        data["name"] = name
+        self.add_scenario(data, path, like=src.source)
+
+    def add_scenario(self, data: dict, path: Path, like: Source | None = None) -> None:
+        """A new scenario in the tree, unsaved (its file is written on ctrl+s), and open it."""
+        src = Source("scenario", path, data, dirty=True, trailing=True,
+                     rel=path.relative_to(self.scenarios_root).as_posix(), layout="compact")
+        if like is not None:
+            src.indent, src.newline, src.trailing, src.layout = like.indent, like.newline, like.trailing, like.layout
+        doc = ScenarioDoc(src, new=True)
+        self.scenarios.append(doc)
+        doc.node = self.scenarios_node.add_leaf(doc.label, data={"scenario": doc})
+        self.scenarios_node.expand()
+        self.show_dirty()
+        self.select_scenario(doc)
+        tree = self.main.query_one(Tree)
+        tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
+
+    def apply_scenario_json(self) -> None:
+        try:
+            new = json.loads(self.main.query_one("#json", TextArea).text)
+        except json.JSONDecodeError as e:
+            return self.notify(f"invalid JSON: {e}", severity="error")
+        if not isinstance(new, dict):
+            return self.notify("a scenario is a JSON object", severity="error")
+        doc = self.scenario
+        if new == doc.data:
+            return self.notify("JSON applied (no change)")
+        doc.snapshot()
+        doc.data.clear()
+        doc.data.update(new)
+        doc.source.dirty = doc.touched()
+        self.show_dirty()
+        self.select_scenario(doc)
+        self.notify("JSON applied")
+
     # ------------------------------------------------------------------ actions
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         bid = ev.button.id
@@ -2572,6 +3759,8 @@ class EditorApp(App):
         self.select(o, a)
 
     def action_new(self) -> None:
+        if self.new_kind == "scenario" or self.mode == "scenario":
+            return self.new_scenario()
         if self.new_kind == "map" or self.mode == "map":
             return self.new_map()
         o = self.new_owner or self.owner
@@ -2586,6 +3775,8 @@ class EditorApp(App):
         self.insert(o, a)
 
     def action_copy(self) -> None:
+        if self.mode == "scenario":
+            return self.copy_scenario()
         if self.mode == "map":
             return self.copy_map()
         if self.action is None:
@@ -2597,6 +3788,8 @@ class EditorApp(App):
     def action_delete(self) -> None:
         if self.mode == "map":
             return self.notify("Map files aren't deleted from the editor", severity="warning")
+        if self.mode == "scenario":
+            return self.notify("Scenario files aren't deleted from the editor", severity="warning")
         if self.action is None:
             return
         o, a = self.owner, self.action
@@ -2621,6 +3814,8 @@ class EditorApp(App):
     def apply_json(self) -> None:
         if self.mode == "map":
             return self.apply_map_json()
+        if self.mode == "scenario":
+            return self.apply_scenario_json()
         if self.mode != "action":
             return self.apply_char_json()
         if self.action is None:
@@ -2671,6 +3866,9 @@ class EditorApp(App):
         for d in self.maps:
             if d.source.dirty:
                 out += [f"{d.label}: {e}" for e in self.map_problems(d)[0]]
+        for d in self.scenarios:
+            if d.source.dirty:
+                out += [f"{d.label}: {e}" for e in self.scenario_problems(d)[0]]
         return out
 
     def action_save(self) -> None:
@@ -2686,6 +3884,11 @@ class EditorApp(App):
             if d.source.dirty:
                 self.save_source(d.source)
                 d.source.dirty, d.new = False, False
+                saved.append(d.source.rel)
+        for d in self.scenarios:
+            if d.source.dirty:
+                self.save_source(d.source)
+                d.source.dirty, d.new, d.saved = False, False, copy.deepcopy(d.data)
                 saved.append(d.source.rel)
         if not saved:
             return self.notify("Nothing to save")
@@ -2719,7 +3922,7 @@ class EditorApp(App):
 
     def action_quit_safely(self) -> None:
         dirty = sorted({o.source.rel for o in self.owners if o.source.dirty}
-                       | {d.source.rel for d in self.maps if d.source.dirty})
+                       | {d.source.rel for d in [*self.maps, *self.scenarios] if d.source.dirty})
         if not dirty:
             return self.exit()
         self.push_screen(ConfirmScreen(f"Unsaved changes in {', '.join(dirty)}. Quit anyway?", "Discard and quit"),
@@ -2851,6 +4054,7 @@ def main(argv=None) -> int:
     p.add_argument("--mirror", default=str(MIRROR_PATH), help="where common action files are also copied on save")
     p.add_argument("--no-mirror", action="store_true", help="don't copy common action files anywhere")
     p.add_argument("--maps", default=str(R.MAPS_PATH), help="folder of map files (subfolders included)")
+    p.add_argument("--scenarios", default=str(R.SCENARIOS_PATH), help="folder of scenario files (subfolders included)")
     p.add_argument("--tiles", metavar="NAME|PATH",
                    help=f"how the painter draws maps: a tileset of tiles/ ({', '.join(MV.TILESETS)}) or a file "
                         "(default: dark or light, following the theme)")
@@ -2863,7 +4067,7 @@ def main(argv=None) -> int:
     R.COMMON_PATH = Path(args.common)
     R.COMMON_CREATURES_PATH = Path(args.creatures)
     EditorApp(Path(args.common), Path(args.creatures), Path(args.fighters),
-              None if args.no_mirror else Path(args.mirror), Path(args.maps), args.tiles).run()
+              None if args.no_mirror else Path(args.mirror), Path(args.maps), args.tiles, Path(args.scenarios)).run()
     return 0
 
 
