@@ -1,0 +1,282 @@
+"""The stall clock (ai-breaks-standoffs): idle moves (ai.idle()), the quiet-round count (ai.Stall) and the pressure
+suggest(..., stall=) puts on idle moves while a fight stalls.
+
+Synthetic fighters from conftest on the default arena (10x10, walls on the border).
+"""
+
+from __future__ import annotations
+
+import random
+
+import pytest
+
+import ai as AI
+import resolve as R
+from conftest import common
+
+ENV = set()
+STEADY = {"id": "steady", "name": "steady", "category": "defense", "target": "self", "cost": 0,
+          "self_conditions": [{"cond": "bolstered", "turns": 1}], "description": "Gathers themselves."}
+HOTEL_VOICE = {"id": "hotel_voice", "name": "hotel voice", "category": "defense", "target": "self", "cost": 1,
+               "self_conditions": ["guarding"], "description": "A cover up by another name."}
+
+
+@pytest.fixture(autouse=True)
+def ground():
+    saved = list(R.POOL)
+    R.POOL[:] = []
+    yield R.POOL
+    R.POOL[:] = saved
+
+
+def put(chars, *cells):
+    for c, cell in zip(chars, cells, strict=True):
+        R.place(c, cell, chars)
+    return chars
+
+
+def act(aid: str, c: dict | None = None) -> dict:
+    if c is not None:
+        return next(a for a in R.all_actions(c) if a["id"] == aid)
+    return common(aid)
+
+
+def move(a: dict, to=None, target=None) -> AI.Move:
+    return AI.Move(a, target, None, None, to)
+
+
+def knock_out(c: dict) -> None:
+    """Down, the way a beating leaves them (HP 0, `down` and `wounded`)."""
+    R.st(c)["hp"] = 0
+    R.knock_down(c, [])
+
+
+class TestIdle:
+    @pytest.fixture
+    def duo(self, make_char):
+        a, b = make_char("A", actions=[HOTEL_VOICE]), make_char("B")
+        return put([a, b], (2, 4), (7, 4))
+
+    def test_cover_up_and_a_sheets_own_variant(self, duo):
+        a, b = duo
+        assert AI.idle(move(act("guard")), a, duo)
+        assert AI.idle(move(act("hotel_voice", a)), a, duo)  # only gives guarding: idle without being listed
+        assert AI.idle(move(act("brace")), a, duo)
+
+    def test_wait_in_place_and_a_suggest_entry(self, duo):
+        a, _ = duo
+        assert AI.idle(move(act("wait")), a, duo)
+        assert AI.idle({"action": act("wait"), "target": None, "to": None}, a, duo)
+
+    def test_walking_closer_is_not_idle_a_retreat_is(self, duo):
+        a, _ = duo
+        assert not AI.idle(move(act("wait"), (4, 4)), a, duo)  # 5 -> 3 steps from B
+        assert AI.idle(move(act("wait"), (1, 4)), a, duo)  # backs away
+        assert AI.idle(move(act("wait"), (2, 3)), a, duo)  # sideways: no closer
+        assert not AI.idle(move(act("guard"), (4, 4)), a, duo)  # covering up on the way in is progress
+
+    def test_walking_to_a_body_is_idle(self, duo):
+        a, b = duo
+        knock_out(b)
+        assert AI.idle(move(act("wait"), (4, 4)), a, duo)  # down at A's lethality (down): no live foe
+
+    def test_get_up_is_not_idle(self, duo):
+        a, _ = duo
+        R.st(a)["conditions"]["prone"] = None
+        assert not AI.idle(move(act("get_up")), a, duo)
+
+    def test_catch_breath_when_spent_and_when_not(self, duo):
+        a, _ = duo
+        assert AI.idle(move(act("catch_breath")), a, duo)  # 10 of 10
+        R.st(a)["stamina"] = 5
+        assert AI.idle(move(act("catch_breath")), a, duo)  # half: still idle
+        R.st(a)["stamina"] = 2
+        assert not AI.idle(move(act("catch_breath")), a, duo)  # a quarter: resting when spent
+
+    def test_opponent_actions_never_are(self, duo):
+        a, b = duo
+        assert not AI.idle(move(act("jab"), target=b), a, duo)
+        assert not AI.idle(move(act("close_in"), (4, 4), b), a, duo)
+        knock_out(b)
+        assert not AI.idle(move(act("close_in"), (3, 4), b), a, duo)
+
+    def test_pick_up_and_flee_are_not(self, duo):
+        a, _ = duo
+        assert not AI.idle(move(act("pick_up")), a, duo)
+        assert not AI.idle(move({"id": "run", "target": "self", "flee": True}), a, duo)
+
+
+class TestClock:
+    @pytest.fixture
+    def trio(self, make_char):
+        a, b, c = make_char("A"), make_char("B"), make_char("C")
+        return put([a, b, c], (2, 2), (7, 2), (2, 7))
+
+    def turn(self, clock, chars, change=None, n=3):
+        before = AI.Stall.view(chars)
+        if change:
+            change()
+        return clock.note(before, AI.Stall.view(chars), n)
+
+    def test_rounds_are_counted_by_order_length(self, trio):
+        clock = AI.Stall()
+        for k in range(1, 7):
+            assert not self.turn(clock, trio)
+            assert clock.quiet == k // 3 and clock.run == k
+        assert clock.quiet == 2
+
+    def test_a_hit_resets_it(self, trio):
+        clock = AI.Stall()
+        for _ in range(6):
+            self.turn(clock, trio)
+        assert clock.quiet == 2
+        assert self.turn(clock, trio, lambda: R.st(trio[1]).update(hp=R.st(trio[1])["hp"] - 3))
+        assert clock.quiet == 0 and clock.run == 0
+
+    def test_conditions_and_words_dont_reset_it(self, trio):
+        a, b, c = trio
+        clock = AI.Stall()
+        for _ in range(3):
+            self.turn(clock, trio)
+        assert not self.turn(clock, trio, lambda: R.st(a)["conditions"].update(guarding=None))
+        assert not self.turn(clock, trio, lambda: R.st(a)["conditions"].update(rattled=1))  # a taunt that lands
+        assert not self.turn(clock, trio, lambda: R.compel(a, b, common("compel_duel"), None, [], {}))  # call out
+        assert R.compulsion(b)
+        assert clock.quiet == 2
+
+    def test_a_taunt_turn_doesnt_reset_it(self, trio, monkeypatch):
+        """A real taunt that works: rattled, no harm done; the clock goes on counting."""
+        a, b, c = trio
+        from conftest import ScriptedRNG
+        clock = AI.Stall()
+        for _ in range(3):
+            self.turn(clock, trio)
+        R.place(a, (6, 2), trio)  # next to B
+        clock.best_gap = 1
+        taunt = next(x for x in R.all_actions(a) if x["id"] == "taunt")
+        before = AI.Stall.view(trio)
+        ev = R.resolve(a, taunt, b, None, ScriptedRNG(10, 1), trio)
+        R.cleanup(trio)
+        assert ev["result"] in ("hit", "crit") and "rattled" in R.st(b)["conditions"]
+        assert not clock.note(before, AI.Stall.view(trio), 3)
+        assert clock.quiet == 1 and clock.run == 4
+
+    def test_harm_resets_it(self, trio):
+        a, b, _ = trio
+        for change in (lambda: R.st(a).update(pinned_by="B"),
+                       lambda: R.st(a).update(submission_hold={"by": "B"}),
+                       lambda: R.st(b)["conditions"].update(unconscious=2)):  # out cold, no HP lost
+            clock = AI.Stall()
+            for _ in range(3):
+                self.turn(clock, trio)
+            assert clock.quiet == 1
+            assert self.turn(clock, trio, change)
+            assert clock.quiet == 0
+
+    def test_back_and_forth_stays_quiet(self, trio):
+        a = trio[0]
+        clock = AI.Stall()
+        assert self.turn(clock, trio, lambda: R.place(a, (3, 2), trio))  # 5 -> 4: a new low
+        for k in range(6):  # back, forth, back ...: never below the low
+            cell = (2, 2) if k % 2 == 0 else (3, 2)
+            assert not self.turn(clock, trio, lambda cell=cell: R.place(a, cell, trio))
+        assert clock.quiet == 2
+        assert self.turn(clock, trio, lambda: R.place(a, (4, 2), trio))  # closer than ever: progress
+        assert clock.quiet == 0
+
+    def test_a_body_is_no_gap(self, trio):
+        a, b, c = trio
+        assert AI.gap(trio) == 5
+        knock_out(b)
+        knock_out(c)
+        assert AI.gap(trio) is None  # nobody left who can act against a live foe
+
+    def test_skipped_turns_count(self, trio):
+        a, b, c = trio
+        knock_out(c)
+        clock = AI.Stall()
+        rng = random.Random(1)
+        for _ in range(3):
+            before = AI.Stall.view(trio)
+            R.upkeep(c, rng)  # c is down: the turn is skipped, and still counts
+            assert not clock.note(before, AI.Stall.view(trio), 3)
+        assert clock.quiet == 1
+
+
+class TestPressure:
+    def test_the_pressure_grows_from_quiet_rounds(self):
+        assert [AI.stall_pressure(n) for n in range(6)] == [0, 0, 1.0, 2.0, 3.0, 4.0]
+
+    def test_idle_moves_get_the_part_and_others_dont(self, make_char):
+        a, b = put([make_char("A"), make_char("B")], (2, 4), (7, 4))
+        for stall in (0, 1):  # a fight in progress, or quiet for a round only: no pressure
+            assert not any(p[0] == AI.STALLING for r in AI.suggest(a, [a, b], ENV, deep=False, stall=stall)
+                           for p in r["parts"])
+        calm = AI.suggest(a, [a, b], ENV, deep=False)
+        ranked = AI.suggest(a, [a, b], ENV, deep=False, stall=3)
+        assert ranked
+        for r in ranked:
+            parts = [x for label, x in r["parts"] if label == AI.STALLING]
+            if AI.idle(r, a, [a, b]):
+                assert parts == [-2.0] and r["stalling"] == 2.0
+                assert "stalling -2.0" in AI.explain(r, top=1)  # said whatever the cut
+            else:
+                assert parts == [] and "stalling" not in r
+        assert len(calm) == len(ranked)
+        assert [r["score"] for r in ranked] == sorted((r["score"] for r in ranked), reverse=True)
+
+    def test_played_out_moves_lose_it_too(self, make_char):
+        a, b = put([make_char("A", actions=[STEADY]), make_char("B")], (1, 4), (7, 4))
+        calm = {r["action"]["id"]: r for r in AI.suggest(a, [a, b], ENV) if r.get("simulated")}
+        hot = {r["action"]["id"]: r for r in AI.suggest(a, [a, b], ENV, stall=2) if r.get("simulated")}
+        assert "steady" in calm and "steady" in hot
+        assert hot["steady"]["score"] == pytest.approx(calm["steady"]["score"] - 1.0)
+        assert hot["steady"]["heuristic"] == pytest.approx(calm["steady"]["heuristic"] - 1.0)
+
+    def test_suggest_stays_pure(self, make_char):
+        a, b = put([make_char("A"), make_char("B")], (2, 4), (7, 4))
+        before = (R.st(a), R.st(b))
+        snap = [repr(s) for s in before]
+        AI.suggest(a, [a, b], ENV, stall=5)
+        assert [repr(s) for s in (R.st(a), R.st(b))] == snap
+        again = AI.suggest(a, [a, b], ENV, stall=5)
+        assert [r["score"] for r in again] == [r["score"] for r in AI.suggest(a, [a, b], ENV, stall=5)]
+
+    def test_a_standoff_breaks(self, make_char):
+        """Two lone fighters 6 apart whose best move is to gather themselves (a sheet's own cover up): without the
+        pressure they never move; with it one of them closes in within 4 quiet rounds."""
+        def play(pressure: bool) -> int | None:
+            a, b = make_char("A", actions=[STEADY]), make_char("B", actions=[STEADY])
+            chars = put([a, b], (1, 4), (7, 4))
+            clock, rng = AI.Stall(), random.Random(3)
+            for t in range(16):
+                c = chars[t % 2]
+                before = AI.Stall.view(chars)
+                r = AI.suggest(c, chars, ENV, budget=AI.FIGHT, stall=clock.quiet if pressure else 0)[0]
+                if not AI.idle(r, c, chars):
+                    return clock.quiet
+                R.resolve(c, r["action"], r["target"], r["object"], rng, chars, r["compel_target"], to=r.get("to"))
+                R.cleanup(chars)
+                clock.note(before, AI.Stall.view(chars), len(chars))
+            return None
+
+        assert play(False) is None  # the standoff as it is today
+        broke = play(True)
+        assert broke is not None and AI.QUIET_ROUNDS <= broke <= 4
+
+    def test_clinched_with_a_body_breaks_free_under_pressure(self, make_char, tmp_path):
+        """A survivor clinched with someone they put down can't march: they still think (no march path), and once
+        the fight stalls, breaking free beats covering up."""
+        from test_path import open_map
+        grid = open_map(tmp_path)
+        z, body, far = make_char("Z"), make_char("Body"), make_char("Far")
+        chars = [z, body, far]
+        for c, cell in ((z, (2, 25)), (body, (3, 25)), (far, (40, 25))):
+            R.place(c, cell, chars, grid)
+        R.relate(z, body, "clinch")
+        knock_out(body)
+        assert R.move_block(z)
+        calm = AI.suggest(z, chars, ENV, grid=grid, budget=AI.FIGHT)
+        assert any(r["action"]["id"] == "break_free" for r in calm)  # offered, not left out by a march
+        best = AI.suggest(z, chars, ENV, grid=grid, budget=AI.FIGHT, stall=3)[0]
+        assert not AI.idle(best, z, chars, grid=grid)

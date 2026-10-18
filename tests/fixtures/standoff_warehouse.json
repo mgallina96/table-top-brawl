@@ -1,0 +1,21 @@
+{
+  "_doc": "The author's free-for-all of 2026-10-17 (logs/2026-10-17_233507.txt): 11 roster sheets on the warehouse, nobody on a side, lethality down, every fighter AI-played. Names and start cells as the log placed them; the sheets are read from fighters/ (read only). `order` is the log's final initiative order, for reference: tests/bench_quality.py --what standoff rolls initiative per seed.",
+  "map": "maps/warehouse.json",
+  "lethality": "down",
+  "sides": {},
+  "fighters": [
+    {"name": "Lola Corredor", "sheet": "fighters/lola_corredor.json", "cell": [4, 8]},
+    {"name": "Aida Grassi", "sheet": "fighters/aida_grassi.json", "cell": [3, 2]},
+    {"name": "Aria Calder", "sheet": "fighters/aria_calder.json", "cell": [40, 2]},
+    {"name": "Britney Rogers", "sheet": "fighters/britney_rogers.json", "cell": [46, 9]},
+    {"name": "Daisy Murray", "sheet": "fighters/daisy_murray.json", "cell": [2, 41]},
+    {"name": "Hatsumi Masane", "sheet": "fighters/hatsumi_masane.json", "cell": [9, 46]},
+    {"name": "Irina Prikhodko", "sheet": "fighters/irina_prikhodko.json", "cell": [45, 46]},
+    {"name": "Julia Hartman", "sheet": "fighters/julia_hartman.json", "cell": [39, 39]},
+    {"name": "Luz Avalos", "sheet": "fighters/luz_avalos.json", "cell": [25, 16]},
+    {"name": "Marie-Claire Girardot", "sheet": "fighters/marie_claire_girardot.json", "cell": [16, 30]},
+    {"name": "Zoie Ross", "sheet": "fighters/zoie_ross.json", "cell": [33, 30]}
+  ],
+  "order": ["Luz Avalos", "Lola Corredor", "Marie-Claire Girardot", "Irina Prikhodko", "Hatsumi Masane", "Aida Grassi",
+            "Britney Rogers", "Daisy Murray", "Zoie Ross", "Aria Calder", "Julia Hartman"]
+}

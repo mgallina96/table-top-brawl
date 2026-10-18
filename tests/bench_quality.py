@@ -16,6 +16,15 @@
 - selfplay: whole fights between the FIGHT and DUEL profiles on the same sheets (sides swapped), the pruned side's
   win share (draws half) with its 95% interval; and the pruned AI on both sides against the reference on both sides
   for fight length and who wins.
+- standoff (ai-breaks-standoffs): the author's free-for-all of 2026-10-17 replayed (tests/fixtures/
+  standoff_warehouse.json: 11 roster sheets from fighters/, read only, on the warehouse, all on their own) with the
+  fight screen's AI (FIGHT, ai.Repeats, ai.Stall) for `--seeds` seeds up to `--rounds` (200) rounds, with the stall
+  pressure off (today) and on: the share of idle turns (ai.idle()), the longest quiet stretch, rounds to the last
+  fighter standing and the worst two-cell streak (turns in a row moving back and forth between two cells).
+  `--stall STEP/ROUNDS[,STEP/ROUNDS ...]` names the pressure settings tried (default 1.0/2).
+
+Every fight here (play(), the standoff) keeps an ai.Stall and passes its quiet rounds to suggest(), as the fight
+screen does: `--param STALL_STEP=0,1.0` turns the pressure off for one side.
 
 Everything runs in worker processes (one task per scene, duel or fight, all seeded).
 """
@@ -90,16 +99,27 @@ def side_budget(c: dict, budgets: dict) -> ai.Budget:
 
 
 def turn(actor: dict, chars: list, order: list, grid: dict, rng: random.Random, budgets: dict, env=frozenset(),
-         deep: bool = True, params: dict | None = None) -> bool:
+         deep: bool = True, params: dict | None = None, stall: ai.Stall | None = None) -> bool:
     """One fighter's turn by the AI (the best suggestion, deep) or a skipped one; False when they fled. `params`
-    {side: (name, value)} sets an ai.py parameter while that side thinks (versus)."""
+    {side: (name, value)} sets an ai.py parameter while that side thinks (versus). `stall` is the fight's clock:
+    its quiet rounds go to suggest() and the turn is noted on it."""
+    before = ai.Stall.view(chars, grid) if stall is not None else None
+    try:
+        return _turn(actor, chars, order, grid, rng, budgets, env, deep, params, stall)
+    finally:
+        if stall is not None:
+            stall.note(before, ai.Stall.view(chars, grid), len(order))
+
+
+def _turn(actor, chars, order, grid, rng, budgets, env, deep, params, stall) -> bool:
     if not R.can_act(actor) or R.compel_stuck(actor, set(env), chars):
         if not R.dead(actor):
             R.upkeep(actor, rng, grid)
             R.cleanup(chars)
         return True
     with param(*(params or {}).get(actor["side"], (None, None))):
-        ranked = ai.suggest(actor, chars, set(env), grid=grid, budget=side_budget(actor, budgets), deep=deep)
+        ranked = ai.suggest(actor, chars, set(env), grid=grid, budget=side_budget(actor, budgets), deep=deep,
+                            stall=stall.quiet if stall is not None else 0)
     best = ranked[0]
     ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
                    to=best.get("to"), away=best.get("away"), grid=grid, land=best.get("land"))
@@ -127,6 +147,7 @@ def play(chars: list, grid: dict, seed: int, budgets: dict, max_rounds: int = 60
     R.POOL[:] = []
     order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
     rounds = 0
+    stall = ai.Stall()
     try:
         while rounds < max_rounds and (stop_round is None or rounds < stop_round):
             for actor in list(order):
@@ -134,7 +155,7 @@ def play(chars: list, grid: dict, seed: int, budgets: dict, max_rounds: int = 60
                     continue
                 if (w := finished(chars)) is not None:
                     return (w or None), rounds, order
-                turn(actor, chars, order, grid, rng, budgets, deep=deep, params=params)
+                turn(actor, chars, order, grid, rng, budgets, deep=deep, params=params, stall=stall)
             rounds += 1
         return None, rounds, order
     finally:
@@ -331,6 +352,148 @@ def whole_fights(cfg: dict, workers: int, fights: int, per_side: int, size: int)
               f"{sum(sum(r['left'].values()) for r in rows) / len(rows):.1f}")
 
 
+# --------------------------------------------------------------------------- standoff (ai-breaks-standoffs)
+
+STANDOFF = Path(__file__).resolve().parent / "fixtures" / "standoff_warehouse.json"
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def standoff_scene() -> tuple[list[dict], dict, dict]:
+    """The author's fight as it started: (sheets, grid, lethal). Sheets are read from fighters/ and copied: nothing
+    here is ever saved (no `_path`)."""
+    spec = json.loads(STANDOFF.read_text(encoding="utf-8"))
+    grid = R.load_map(str(ROOT / spec["map"]))
+    chars = []
+    for f in spec["fighters"]:
+        c = copy.deepcopy(R.load(str(ROOT / f["sheet"])))
+        c.pop("_path", None)
+        assert c["name"] == f["name"], (c["name"], f["name"])
+        c["current_status"] = copy.deepcopy(c["starting_status"])
+        R.st(c)["range"] = {}
+        R.st(c)["position"] = list(f["cell"])
+        chars.append(c)
+    R.sync_ranges(chars)
+    lethal = {c["name"]: spec["lethality"] for c in chars}
+    return chars, grid, lethal
+
+
+def standoff_task(args: tuple) -> dict:
+    """One replay of the author's fight with the fight screen's AI (FIGHT, Repeats, Stall). `pressure` False plays
+    today's AI (the clock runs for the figures, suggest() gets stall 0); `step`, `quiet` set STALL_STEP and
+    QUIET_ROUNDS."""
+    seed, pressure, step, quiet, max_rounds = args
+    ai.STALL_STEP, ai.QUIET_ROUNDS = step, quiet
+    chars, grid, lethal = standoff_scene()
+    rng = random.Random(seed)
+    saved = list(R.POOL)
+    R.POOL[:] = []
+    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    stall, memory = ai.Stall(), ai.Repeats()
+    acts = idles = 0
+    max_quiet = max_run = 0
+    used: dict = {}
+    streak: dict = {}  # name -> (cells of the current back-and-forth, its length)
+    worst = (0, None)
+    rounds, finished = 0, False
+    t0 = time.perf_counter()
+    try:
+        while rounds < max_rounds and not finished:
+            for actor in list(order):
+                if actor not in order:
+                    continue
+                if sum(R.can_act(c) for c in chars) <= 1:
+                    finished = True
+                    break
+                before = ai.Stall.view(chars, grid, None, lethal)
+                if not R.can_act(actor) or R.compel_stuck(actor, set(), chars):
+                    if not R.dead(actor):
+                        R.upkeep(actor, rng, grid)
+                        R.cleanup(chars)
+                else:
+                    ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
+                                        order=list(order), stall=stall.quiet if pressure else 0)
+                    fp = memory.fingerprint(actor, chars, None, grid)
+                    if any(r.get("simulated") for r in ranked):
+                        ranked = memory.rank(ranked, actor["name"], fp)
+                    best = ranked[0]
+                    acts += 1
+                    if ai.idle(best, actor, chars, None, lethal, grid):
+                        idles += 1
+                        used[best["action"]["id"]] = used.get(best["action"]["id"], 0) + 1
+                    start = R.position(actor)
+                    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars,
+                                   best["compel_target"], to=best.get("to"), away=best.get("away"), grid=grid,
+                                   land=best.get("land"))
+                    R.cleanup(chars)
+                    memory.record(actor["name"], best["action"]["id"], fp)
+                    end = R.position(actor)
+                    cells, n = streak.get(actor["name"], (frozenset(), 0))
+                    if start is not None and end is not None and start != end:
+                        both = cells | {start, end}
+                        cells, n = (both, n + 1) if len(both) <= 2 else (frozenset((start, end)), 1)
+                    else:
+                        cells, n = frozenset(), 0
+                    streak[actor["name"]] = (cells, n)
+                    if n > worst[0]:
+                        worst = (n, actor["name"])
+                    if ev.get("fled"):
+                        order.remove(actor)
+                        chars.remove(actor)
+                stall.note(before, ai.Stall.view(chars, grid, None, lethal), len(order))
+                max_quiet, max_run = max(max_quiet, stall.quiet), max(max_run, stall.run)
+            else:
+                rounds += 1
+        finished = finished or sum(R.can_act(c) for c in chars) <= 1
+    finally:
+        R.POOL[:] = saved
+    return {"seed": seed, "pressure": pressure, "step": step, "quiet": quiet, "acts": acts, "idle": idles,
+            "max_quiet_rounds": max_quiet, "max_quiet_turns": max_run, "rounds": rounds, "finished": finished,
+            "standing": sum(R.can_act(c) for c in chars), "streak": worst[0], "streak_by": worst[1],
+            "idle_moves": used, "s": time.perf_counter() - t0}
+
+
+def report_standoff(rows: list[dict], label: str) -> dict:
+    acts = sum(r["acts"] for r in rows)
+    share = sum(r["idle"] for r in rows) / max(1, acts)
+    done = [r for r in rows if r["finished"]]
+    rounds = sorted(r["rounds"] for r in rows)
+    worst = max(rows, key=lambda r: r["streak"])
+    quiet = sorted(r["max_quiet_rounds"] for r in rows)
+    used: dict = {}
+    for r in rows:
+        for k, v in r["idle_moves"].items():
+            used[k] = used.get(k, 0) + v
+    top = ", ".join(f"{k} {v}" for k, v in sorted(used.items(), key=lambda kv: -kv[1])[:5])
+    ok = share <= 0.25 and len(done) == len(rows) and worst["streak"] <= 6
+    print(f"standoff {label}: {len(rows)} seeds, idle share {share:.1%} of {acts} acts; finished {len(done)}/"
+          f"{len(rows)}; rounds median {rounds[len(rounds) // 2]}, max {rounds[-1]}; longest quiet stretch "
+          f"{quiet[-1]} rounds (median {quiet[len(quiet) // 2]}, {max(r['max_quiet_turns'] for r in rows)} turns); "
+          f"worst two-cell streak {worst['streak']} ({worst['streak_by']}, seed {worst['seed']}); "
+          f"{sum(r['s'] for r in rows):.0f} s of play; idle moves: {top}; "
+          f"targets {'met' if ok else 'MISSED'}", flush=True)
+    return {"label": label, "share": share, "finished": len(done), "seeds": len(rows), "rounds": rounds,
+            "max_quiet": quiet[-1], "streak": worst["streak"], "ok": ok}
+
+
+def standoff(args) -> list[dict]:
+    """The author's fight, pressure off and on (each `--stall` setting), `--seeds` seeds each."""
+    settings = [(False, ai.STALL_STEP, ai.QUIET_ROUNDS)] if not args.no_off else []
+    for item in filter(None, args.stall.split(",")):
+        step, _, quiet = item.partition("/")
+        settings.append((True, float(step), int(quiet or ai.QUIET_ROUNDS)))
+    G.OUT.mkdir(exist_ok=True)
+    out = []
+    for pressure, step, quiet in settings:
+        tasks = [(1000 + s, pressure, step, quiet, args.rounds) for s in range(args.seeds)]
+        with ProcessPoolExecutor(args.workers) as ex:
+            rows = list(ex.map(standoff_task, tasks))
+        label = f"pressure {step:g}/{quiet}" if pressure else "pressure off"
+        (G.OUT / f"standoff_{label.replace(' ', '_').replace('/', '-')}.json").write_text(json.dumps(rows),
+                                                                                         encoding="utf-8")
+        out.append(report_standoff(rows, label))
+    return out
+
+
 # --------------------------------------------------------------------------- versus (the strength gate)
 
 
@@ -456,7 +619,10 @@ def versus(args) -> dict:
 def run(argv: list[str] | None = None) -> int:
     import argparse
     p = argparse.ArgumentParser()
-    p.add_argument("--what", default="all", choices=["decisions", "selfplay", "whole", "versus", "all"])
+    p.add_argument("--what", default="all", choices=["decisions", "selfplay", "whole", "versus", "standoff", "all"])
+    p.add_argument("--seeds", type=int, default=20, help="standoff: seeds per setting")
+    p.add_argument("--stall", default="1.0/2", help="standoff: STALL_STEP/QUIET_ROUNDS settings tried, comma separated")
+    p.add_argument("--no-off", action="store_true", help="standoff: skip the run with the pressure off")
     p.add_argument("--param", help="versus: NAME=OLD,NEW (an ai.py attribute or PROFILE.field)")
     p.add_argument("--duels", type=int, default=400, help="versus: at least this many mirror duels")
     p.add_argument("--picker", default="suggest", choices=["suggest", "choose"], help="versus: the AI the duels use")
@@ -480,6 +646,11 @@ def run(argv: list[str] | None = None) -> int:
     cfg = {"ke": args.ke, "ka": args.ka, "race": args.race, "rounds": args.rounds, "top": args.top,
            "runs": args.runs, "pcells": args.pcells, "wide": args.wide}
     print("config", cfg)
+    if args.what == "standoff":
+        if args.rounds == 60:  # the default of the other fights: the standoff's cap is 200
+            args.rounds = 200
+        standoff(args)
+        return 0
     if args.what == "versus":
         if not args.param:
             p.error("--what versus needs --param NAME=OLD,NEW")

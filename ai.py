@@ -111,6 +111,9 @@ RACE_RUNS = 20  # FIGHT: runs every played-out move gets before the ones clearly
 MAX_UNITS = 150_000  # FIGHT: work (value() and playout calls) one suggestion may cost before it cuts back (the benchmark scenes use at most about 20_000)
 ADVANCE_WORTH = 1.0  # walking up to the nearest enemy: as much as a dash's closer-for-next-turn worth, times this
 ADVANCE_FLOOR = 1.0  # ... and at least this while no blow is possible this turn: a free move beats waiting
+QUIET_ROUNDS = 2  # the fight screen's stall clock: from this many quiet rounds in a row, idle moves cost more
+STALL_STEP = 1.0  # ... STALL_STEP per quiet round from QUIET_ROUNDS on (1, 2, 3 ...): suggest(..., stall=)
+STALLING = "stalling"  # the part an idle move loses while the fight stalls (added to its playout runs too)
 
 
 # A budget profile says how much of the scene one suggestion looks at and how hard it plays. DUEL is the whole scene,
@@ -186,6 +189,41 @@ def done_with(target: dict, level: str) -> bool:
 def goal_hp(target: dict, level: str) -> float:
     """HP the target has to reach for the attacker to be done with them (0 = down, below -max/2 = dead)."""
     return -R.st(target)["max_hp"] / 2 - 1 if level == "dead" else 0
+
+
+def live_foes(actor: dict, scene, sides=None, lethal=None) -> list:
+    """The enemies on the grid the actor isn't done with (done_with() at the actor's lethality): the ones worth
+    walking towards. A body nearby is no goal, and doesn't count as an enemy within the horizon."""
+    level = lethality_of(actor, lethal)
+    return [o for o in scene if o is not actor and R.on_grid(o) and not allied(actor, o, sides)
+            and not done_with(o, level)]
+
+
+def idle(m, actor: dict, scene=(), sides=None, lethal=None, grid: dict | None = None) -> bool:
+    """The move brings the fight no further: a self action (no move, flee, pick-up, heal, nor getting rid of a
+    harmful condition; resting only while the actor has half their stamina or more) that doesn't take them closer,
+    by path steps, to the nearest live foe (live_foes()). Opponent actions are never idle. `m` is a Move or a
+    suggest() entry. Structural, so a sheet's own cover up counts without being listed."""
+    a, to = (m["action"], m.get("to")) if isinstance(m, dict) else (m.action, m.to)
+    if a.get("target", "opponent") != "self":
+        return False
+    if a.get("move") or a.get("flee") or a.get("picks_up") or a.get("heal"):
+        return False
+    if any(harm_of(c) > 0 for c in a.get("remove_self_conditions", ())):
+        return False
+    s = R.st(actor)
+    if a.get("stamina_gain") and s["stamina"] < s["max_stamina"] / 2:
+        return False
+    start = R.position(actor)
+    if to is None or start is None or tuple(to) == tuple(start):
+        return True
+    grid = grid or R.default_grid()
+    best_from = best_to = R.UNREACHABLE
+    for o in live_foes(actor, scene, sides, lethal):
+        field = R.path_steps(grid, R.position(o))
+        best_from = min(best_from, field.get(tuple(start), R.UNREACHABLE))
+        best_to = min(best_to, field.get(tuple(to), R.UNREACHABLE))
+    return not best_to < best_from
 
 
 # --------------------------------------------------------------------------- actions
@@ -886,7 +924,7 @@ def usable(a: dict, actor: dict, env: set, scene, grid) -> bool:
 
 def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = False, sides=None,
           grid: dict | None = None, cells: int = MAX_CELLS, intents: bool = True, movers: bool = True,
-          march: list | None = None) -> list[Move]:
+          march: list | None = None, lethal: dict | None = None) -> list[Move]:
     """Every legal Move for the actor: options() judged from where they stand, plus the same actions from the
     cells they can reach first (free movement, up to their speed, zone of control and all). For each action and
     target only the DEST_PER_ACTION best cells are kept (place_score(): a flank, a run-up, fewer enemies able to
@@ -895,7 +933,9 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
     the safest cell, towards the exit (for someone who wants to yield), towards the best object on the ground,
     towards whoever holds an ally. `cells` is how many candidate cells are tried (those within 2 of a target or
     next to an object). `free` ignores any compulsion and doesn't move at all. `march` are the enemies to walk up
-    to when they aren't in `scene` (a fighter with nobody near looks at no one, but knows where the enemy is)."""
+    to when they aren't in `scene` (a fighter with nobody near looks at no one, but knows where the enemy is).
+    Only live foes (live_foes(), at the actor's lethality: `lethal`) are goals: a dash towards an enemy the actor
+    is done with is still listed but gets no closing-in worth, and the advance walks to live foes only."""
     targets = [targets] if isinstance(targets, dict) else list(targets)
     everything, acts = acts, [a for a in acts if usable(a, actor, env, scene, grid)]
     out = [Move(*o) for o in options(actor, targets, acts, env, scene, free, sides, grid, skip_base=True)]
@@ -908,6 +948,8 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
     if len(reach) <= 1:
         return out
     foes = [o for o in scene if o is not actor and R.on_grid(o) and not allied(actor, o, sides)]
+    level = lethality_of(actor, lethal)
+    alive = [o for o in foes if not done_with(o, level)]  # live_foes(): the ones worth walking to
     threats = {id(o): threat(o) for o in foes}
     engaged = {id(o) for o in foes if R.cell_dist(R.position(o), start) <= 1}
     rows = foe_rows(foes, threats, engaged)
@@ -1029,7 +1071,7 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
                         break
                 for d in kept:
                     gain = ()
-                    if a["move"] == "dash" and not allied(actor, t, sides):
+                    if a["move"] == "dash" and not allied(actor, t, sides) and not done_with(t, level):
                         before, after, in_reach = far, field.get(d, R.UNREACHABLE), R.speed(actor) + 1
                         share = 1.0 if after <= in_reach else (before - after) / max(1, before - in_reach)
                         mine, theirs = threat(actor), threats.get(id(t), 0.0)
@@ -1054,7 +1096,8 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
             e = min(exits, key=lambda e: (R.steps_to(grid, start, e), R.cell_dist(start, e), e[1], e[0]))
             d = nearest_by_path(grid, reach, e, reach)
             goal(d, exposed(d) + exit_part(d))
-        walker = advance(actor, foes if march is None else march, threats, reach, start, grid)
+        walker = advance(actor, alive if march is None else [o for o in march if not done_with(o, level)], threats,
+                         reach, start, grid)
         if walker is not None:
             d, name, worth, marching, e = walker
             risk = exposed(d)
@@ -1284,7 +1327,7 @@ def play_turn(actor: dict, scene: list, rng, sides=None, lethal=None, env=None, 
     if picker is not None:
         m = picker(actor, targets, acts, scene, grid, rng)
     else:
-        opts = moves(actor, targets, acts, env, scene, sides=sides, grid=grid)
+        opts = moves(actor, targets, acts, env, scene, sides=sides, grid=grid, lethal=lethal)
         m = choose(opts, actor, rng, scene, sides, lethal, grid=grid) if opts else None
     if m is None:
         R.upkeep(actor, rng, grid)
@@ -1509,18 +1552,26 @@ def neighbourhood(actor: dict, scene: list, sides=None, grid: dict | None = None
             [c for c in scene if id(c) in wide])
 
 
-def rank_moves(actor: dict, view: list, acts: list, env: set, sides, lethal, grid, march=None, targets=None) -> list:
+def rank_moves(actor: dict, view: list, acts: list, env: set, sides, lethal, grid, march=None, targets=None,
+               pressure: float = 0.0) -> list:
     """Every legal move of `actor` in `view` (aimed at `targets`, default everyone in it), scored by value() (the
-    parts kept), best first."""
+    parts kept), best first. `pressure` (stall_pressure()) is taken off every idle() move's score, as a STALLING
+    part, before the sort: the moves played out are the best ones with the pressure counted (a way out of a
+    stalled clinch gets looked at instead of a third cover up), and play_out() adds the part on to each of their
+    runs."""
     ranked = []
     for i, m in enumerate(moves(actor, view if targets is None else targets, acts, env, view, sides=sides, grid=grid,
-                                march=march)):
+                                march=march, lethal=lethal)):
         parts: list = []
         score = value(m.action, actor, m.target, m.object, view, sides, lethal, parts, ct=m.compel_target, to=m.to,
                       extra=m.extra, grid=grid)
         ranked.append({"action": m.action, "target": m.target, "object": m.object, "compel_target": m.compel_target,
                        "to": m.to, "away": m.away, "land": m.land, "note": describe(m, actor, view, sides),
                        "score": score, "parts": parts, "_i": i})
+        if pressure and idle(m, actor, view, sides, lethal, grid):
+            ranked[-1]["score"] -= pressure
+            parts.append((STALLING, -pressure))
+            ranked[-1]["stalling"] = pressure
     ranked.sort(key=lambda r: (-r["score"], r["_i"]))
     return ranked
 
@@ -1572,6 +1623,7 @@ def play_out(ranked: list, actor: dict, view: list, env, sides, lethal, grid, to
         r["heuristic"], r["simulated"] = r["score"], True
         # the playout sees this turn; what value() says about the turns after it is added on
         later[r["_i"]] = sum(x for label, x in r["parts"] if label.startswith(LATER)) if keep_later else 0.0
+        later[r["_i"]] -= r.get("stalling", 0.0)  # the stall pressure, after the playout: on every run alike
         sc = play_view(actor, r, view, wide)
         key = tuple(id(c) for c in sc)
         if key not in scenes:
@@ -1606,7 +1658,7 @@ def playouts(budget: Budget) -> tuple[int, int]:
 
 
 def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=None, deep: bool = True,
-            grid: dict | None = None, budget: Budget = DUEL, order=None) -> list[dict]:
+            grid: dict | None = None, budget: Budget = DUEL, order=None, stall: int = 0) -> list[dict]:
     """Every legal move for `actor`, best first: {action, target, object, compel_target, to, away, land, note,
     score, parts} (`to` is where the actor moves first, None to stay; moves(): a few destinations per action
     and target, and the pure moves). `parts`
@@ -1618,28 +1670,36 @@ def suggest(actor: dict, scene: list, env: set, sides=None, lethal=None, acts=No
     move and no lookahead. A suggestion that would cost more than the budget's work limit looks at fewer fighters
     first, then rolls out fewer turns, and plays fewer runs last, and says `budget cut` (`cut` true on every move).
     The playouts go on for `budget.depth` turns after the move, in `order` (the fight's turn order: sheets or names;
-    None: initiative order), see lookahead()."""
+    None: initiative order), see lookahead().
+
+    `stall` is the fight's stall clock (Stall.quiet, quiet rounds in a row; the fight screen and the benches pass
+    it, duels and ratings don't): from QUIET_ROUNDS on every idle() move loses stall_pressure(stall), a "stalling"
+    part (`stalling` the amount): in the heuristic ranking that picks what is played out (rank_moves()) and on
+    each playout run (play_out(), so ties work as they do), and before the fight screen's Repeats.rank(). The
+    order is: the heuristic with the pressure, the playouts (pressure added on), then the repeat penalty (a later
+    re-ranking hook goes after the playouts and before Repeats)."""
     global _WORK
+    pressure = stall_pressure(stall)
     with situation(), R.ai_view():
         acts = R.all_actions(actor) if acts is None else acts
         scene = list(scene) if any(c is actor for c in scene) else [actor, *scene]
         if budget.k_enemies is None:
-            ranked = rank_moves(actor, scene, acts, env, sides, lethal, grid)
+            ranked = rank_moves(actor, scene, acts, env, sides, lethal, grid, pressure=pressure)
             if deep:
                 play_out(ranked, actor, scene, env, sides, lethal, grid, *playouts(budget), budget.race_small,
                          budget=budget, order=order, acts=acts)
             return ranked
         outer, _WORK = _WORK, [0]
         try:
-            ranked = suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, order)
+            ranked = suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, order, pressure)
         finally:
             _WORK = outer
         if not ranked:  # nothing legal among the few: look at everyone (a compulsion, a rule the view cut off)
-            ranked = rank_moves(actor, scene, acts, env, sides, lethal, grid)
+            ranked = rank_moves(actor, scene, acts, env, sides, lethal, grid, pressure=pressure)
         return ranked
 
 
-def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, order=None) -> list[dict]:
+def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, order=None, pressure=0.0) -> list[dict]:
     """suggest() with a FIGHT-like budget: the neighbourhood, the march, racing and the work limit."""
     levels = [(budget.k_enemies, budget.k_allies)]
     levels += [x for x in ((max(1, budget.k_enemies - 2), max(1, budget.k_allies - 1)), (2, 1)) if x != levels[0]]
@@ -1648,10 +1708,14 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
         last = li + 1 == len(levels)
         _WORK[0] = 0
         view, local, pruned, beyond, wide = neighbourhood(actor, scene, sides, grid, budget, ke, ka)
-        enemies_near = any(c is not actor and R.on_grid(c) and not allied(actor, c, sides) for c in view)
-        if not enemies_near and beyond and R.position(actor) is not None:  # nobody near: march, don't think
-            return rank_moves(actor, local, acts, env, sides, lethal, grid, march=beyond, targets=[])
-        ranked = rank_moves(actor, local, acts, env, sides, lethal, grid, targets=view)
+        level = lethality_of(actor, lethal)
+        enemies_near = bool(live_foes(actor, view, sides, lethal))  # a body nearby doesn't count
+        beyond = [c for c in beyond if not done_with(c, level)]
+        if not enemies_near and beyond and R.position(actor) is not None and not R.move_block(actor):
+            # nobody near: march, don't think (one who can't walk, clinched with a body, thinks: breaking free)
+            return rank_moves(actor, local, acts, env, sides, lethal, grid, march=beyond, targets=[],
+                              pressure=pressure)
+        ranked = rank_moves(actor, local, acts, env, sides, lethal, grid, targets=view, pressure=pressure)
         if not deep or not ranked:
             break
         top_n, runs_n = playouts(budget)
@@ -1705,7 +1769,10 @@ def explain(r: dict, top: int = 4) -> str:
         who += f" (after {r['compel_target']['name']})"
     if r.get("note"):
         who += f" [{r['note']}]"
-    bits = ", ".join(f"{lab} {x:+.1f}" for lab, x in sorted(r["parts"], key=lambda p: -abs(p[1]))[:top])
+    shown = [p for p in r["parts"] if p[0] != STALLING]
+    bits = ", ".join(f"{lab} {x:+.1f}" for lab, x in sorted(shown, key=lambda p: -abs(p[1]))[:top])
+    if r.get("stalling"):  # always said, whatever the other parts
+        bits += f"{', ' if bits else ''}{STALLING} {-r['stalling']:+.1f}"
     cut = ", budget cut" if r.get("cut") else ""
     if r.get("simulated"):
         close = ", too close to call" if r.get("tied") else ""
@@ -1768,3 +1835,82 @@ class Repeats:
             eff[id(r)] = (top if r.get("tied") else r["score"]) - pen
         sims.sort(key=lambda r: -eff[id(r)])  # stable
         return sims + [r for r in ranked if not r.get("simulated")]
+
+
+# --------------------------------------------------------------------------- the stall clock
+
+
+def stall_pressure(quiet: int) -> float:
+    """What an idle move loses after `quiet` quiet rounds in a row: nothing before QUIET_ROUNDS, then STALL_STEP
+    per round from there (1, 2, 3 ... at the defaults)."""
+    return STALL_STEP * (quiet - QUIET_ROUNDS + 1) if quiet >= QUIET_ROUNDS else 0.0
+
+
+def gap(chars, grid: dict | None = None, sides=None, lethal=None, nearest: int = 3) -> int | None:
+    """The smallest path distance between a fighter who can act and a live foe of theirs (live_foes()), over every
+    such pair; each fighter looks at their `nearest` live foes by straight distance only (the path fields are
+    cached per map). None: no such pair."""
+    grid = grid or R.default_grid()
+    best = None
+    for a in chars:
+        if not R.can_act(a) or not R.on_grid(a):
+            continue
+        pa = R.position(a)
+        foes = sorted(live_foes(a, chars, sides, lethal), key=lambda o: (R.cell_dist(pa, R.position(o)), o["name"]))
+        for o in foes[:nearest]:
+            d = R.path_steps(grid, R.position(o)).get(pa)
+            if d is not None and (best is None or d < best):
+                best = d
+    return best
+
+
+class Stall:
+    """The stall clock of one fight (the fight screen, the quality benches; duels and ratings use none): how many
+    full rounds in a row nothing happened. note() is called after every turn (played or skipped) with a view() of
+    the scene before and after it. Only harm counts: a turn is active when a living fighter lost HP, went down or
+    out cold, or became pinned or held, or when gap() reached a new low for the fight (a ratchet: walking back and
+    forth is no progress). Words don't: a taunt's `rattled` or a "call them out" compulsion leave the clock running. An active turn resets `quiet`; every `order_len` quiet turns in a row add one to it.
+    suggest(..., stall=quiet) turns it into pressure on idle moves (stall_pressure())."""
+
+    def __init__(self):
+        self.quiet = 0  # quiet rounds in a row
+        self.turns = 0  # quiet turns since the last round was counted
+        self.run = 0  # quiet turns in a row
+        self.best_gap: int | None = None  # the smallest gap() seen this fight
+
+    @staticmethod
+    def view(chars, grid: dict | None = None, sides=None, lethal=None) -> dict:
+        """What note() compares: each living fighter's HP, whether they can act, pinned / held, and the scene's
+        gap()."""
+        fighters = {}
+        for c in chars:
+            if R.dead(c):
+                continue
+            s = R.st(c)
+            fighters[c["name"]] = (s["hp"], R.can_act(c), bool(s.get("pinned_by") or "pinned" in s["conditions"]),
+                                   bool(s.get("submission_hold")))
+        return {"fighters": fighters, "gap": gap(chars, grid, sides, lethal)}
+
+    def note(self, before: dict, after: dict, order_len: int) -> bool:
+        """Count one turn; True when it was active (the clock is back at zero)."""
+        active = False
+        for name, (hp, able, pinned, held_) in after["fighters"].items():
+            was = before["fighters"].get(name)
+            if was is None:
+                continue  # a joiner: nothing to compare
+            if hp < was[0] or (was[1] and not able) or (pinned and not was[2]) or (held_ and not was[3]):
+                active = True
+        if self.best_gap is None:
+            self.best_gap = before["gap"]
+        if after["gap"] is not None and (self.best_gap is None or after["gap"] < self.best_gap):
+            self.best_gap = after["gap"]
+            active = True
+        if active:
+            self.quiet = self.turns = self.run = 0
+            return True
+        self.run += 1
+        self.turns += 1
+        if self.turns >= max(1, order_len):
+            self.quiet += 1
+            self.turns = 0
+        return False

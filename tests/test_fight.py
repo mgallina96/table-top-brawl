@@ -1120,7 +1120,7 @@ class TestSubmissionsInTheApp:
             app.action_act()
             await settled(pilot)
             s = on_disk(b)
-            assert s["pinned_by"] is None and s["range"]["A"] == "clinch"
+            assert s["pinned_by"] is None and s["range"]["A"] == "striking"  # the clinch ends with them
             assert "A can't hold B any more" in app.logged
 
         drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(5, 5, 6))
@@ -1798,6 +1798,100 @@ class TestRepeats:
             raise AssertionError(f"still {first} after 60 repeats")
 
         drive(chars, t, init=(1, 1))
+
+
+class TestStall:
+    """The fight's stall clock (ai-breaks-standoffs): noted after every turn, passed to the AI, logged, not saved."""
+
+    async def cover(self, app, pilot, rounds: int):
+        for _ in range(rounds):
+            for who in ("A", "B"):
+                assert app.actor["name"] == who
+                await choose(app, pilot, "guard")
+                app.action_act()
+                await settled(pilot)
+
+    def test_two_cover_up_rounds_stall_it(self, duo, monkeypatch):
+        monkeypatch.setattr(R, "POOL", [])
+
+        async def t(app, pilot):
+            assert app.stall.quiet == 0
+            app.action_dry_run()  # a dry run is no turn
+            await settled(pilot)
+            assert app.stall.run == 0
+            await self.cover(app, pilot, 1)
+            assert app.stall.quiet == 1 and not any("has stalled" in line for line in app.logged)
+            await self.cover(app, pilot, 1)
+            assert app.stall.quiet == 2
+            said = [line for line in app.logged if "has stalled" in line]
+            assert said == ["The fight has stalled (2 rounds): idle moves cost more"]
+            await self.cover(app, pilot, 1)  # one more step: said again
+            assert [line for line in app.logged if "has stalled" in line][-1] == (
+                "The fight has stalled (3 rounds): idle moves cost more")
+
+        drive(duo, t, init=(1, 1))
+
+    def test_a_hit_resets_it(self, duo, monkeypatch):
+        monkeypatch.setattr(R, "POOL", [])
+
+        async def t(app, pilot):
+            await self.cover(app, pilot, 2)
+            assert app.stall.quiet == 2
+            R.st(app.by_name("B"))["hp"] -= 2  # as if A's turn had hurt B
+            before = app.stall_view()
+            R.st(app.by_name("B"))["hp"] -= 2
+            app.note_stall(before)
+            assert app.stall.quiet == 0
+
+        drive(duo, t, init=(1, 1))
+
+    def test_skipped_turns_count(self, make_char, monkeypatch):
+        monkeypatch.setattr(R, "POOL", [])
+        chars = [make_char("A", initiative=5), make_char("B", initiative=3), make_char("C", initiative=1)]
+
+        async def t(app, pilot):
+            R.st(app.by_name("C"))["hp"] = 0
+            R.knock_down(app.by_name("C"), [])
+            await self.cover(app, pilot, 2)  # C skips each round: three turns a round, all quiet
+            assert app.stall.quiet == 2 and app.stall.run == 6
+
+        drive(chars, t, init=(1, 1, 1))
+
+    def test_the_suggestion_gets_the_clock_and_says_so(self, duo, monkeypatch):
+        monkeypatch.setattr(R, "POOL", [])
+        seen = []
+        real = F.AI.suggest
+
+        def spy(*args, **kw):
+            seen.append(kw.get("stall"))
+            return real(*args, **kw)
+
+        monkeypatch.setattr(F.AI, "suggest", spy)
+
+        async def t(app, pilot):
+            app.stall.quiet = 3
+            app.action_ai_suggest(quiet=True)
+            assert seen == [3]
+            r = entry(app, "guard", 1.0)
+            r["parts"], r["stalling"] = [("guarding", 0.3), ("stamina", -0.2), (F.AI.STALLING, -2.0)], 2.0
+            assert "stalling -2.0" in app.explain_pick(r, top=1)  # shown whatever the cut
+
+        drive(duo, t, init=(1, 1))
+
+    def test_not_saved_a_resume_starts_fresh(self, duo, monkeypatch):
+        monkeypatch.setattr(R, "POOL", [])
+
+        async def t(app, pilot):
+            await self.cover(app, pilot, 2)
+            assert app.stall.quiet == 2
+            assert "stall" not in F.json.dumps(app.settings())
+
+        drive(duo, t, init=(1, 1))
+
+        async def again(app, pilot):  # the same sheets, a new app: what a resume builds
+            assert app.stall.quiet == 0 and app.stall.run == 0 and app.stall.best_gap is None
+
+        drive([R.load(c["_path"]) for c in duo], again, init=(1, 1))
 
 
 def AI_suggest(app):

@@ -1282,6 +1282,9 @@ class FightApp(App):
         # how often each (fighter, action id, situation) was played this fight: the AI penalizes loops (not saved)
         self.memory = AI.Repeats()
         self.history: dict[tuple, int] = self.memory.history
+        # the stall clock: quiet rounds in a row, passed to every suggestion (idle moves cost more; not saved)
+        self.stall = AI.Stall()
+        self.stall_before: dict | None = None  # the scene as the turn being played found it (Stall.view())
         self.ai_note: dict | None = None  # the last suggestion, shown in the details while it's still the pick
         self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
         # every folder a fighter's sheet came from, kept after they leave or flee, so the roster still offers
@@ -2215,6 +2218,7 @@ class FightApp(App):
                     why = f"{src} ({R.compel_what(comp)}) but can't comply,"
                 else:
                     why = "unconscious" if R.st(c)["hp"] > 0 else "down"
+                before = self.stall_view()
                 ev = R.upkeep(c, self.rng, self.grid)
                 R.save(c)
                 self.cleanup()
@@ -2227,6 +2231,7 @@ class FightApp(App):
                 for f in ev["flags"]:
                     self.log_line(f"   ! {f}", "red")
                 self.log_summary(ev)
+                self.note_stall(before)
                 if len(self.alive_chars()) <= 1:
                     return self.finish()
             self.turn = (self.turn + 1) % len(self.order)
@@ -2726,7 +2731,7 @@ class FightApp(App):
                 self.notify("The AI is still thinking", severity="warning")
             return None
         ranked = AI.suggest(self.actor, self.chars, self.env, self.sides, self.lethal, grid=self.grid,
-                            budget=AI.FIGHT, order=list(self.order))
+                            budget=AI.FIGHT, order=list(self.order), stall=self.stall.quiet)
         return self.take_pick(ranked, quiet)
 
     def take_pick(self, ranked: list[dict], quiet: bool = False) -> dict | None:
@@ -2751,6 +2756,18 @@ class FightApp(App):
         """The situation, for the AI's loop check (ai.Repeats.fingerprint): the actor's neighbourhood."""
         actor = self.actor if self.order and self.chars and self.actor in self.chars else None
         return self.memory.fingerprint(actor, self.chars, self.sides, self.grid)
+
+    def stall_view(self) -> dict:
+        """The scene as the stall clock compares it (ai.Stall.view())."""
+        return AI.Stall.view(self.chars, self.grid, self.sides, self.lethal)
+
+    def note_stall(self, before: dict) -> None:
+        """Count the turn just over on the stall clock (played or skipped); once the pressure starts, and every
+        time it grows by a step, say so in the log."""
+        was = self.stall.quiet
+        self.stall.note(before, self.stall_view(), len(self.order))
+        if self.stall.quiet > was and self.stall.quiet >= AI.QUIET_ROUNDS:
+            self.log_line(f"The fight has stalled ({self.stall.quiet} rounds): idle moves cost more", "magenta")
 
     def repeats(self, name: str, action_id: str, fp: tuple) -> int:
         return self.memory.count(name, action_id, fp)
@@ -2818,11 +2835,12 @@ class FightApp(App):
         self.set_acting(False)
         actor, turn = self.actor, self.turn_no
         scene, env, sides, lethal = list(self.chars), set(self.env), dict(self.sides), dict(self.lethal)
-        grid, order = self.grid, list(self.order)
+        grid, order, stall = self.grid, list(self.order), self.stall.quiet
 
         def job() -> None:
             try:
-                got = AI.suggest(actor, scene, env, sides, lethal, grid=grid, budget=AI.FIGHT, order=order)
+                got = AI.suggest(actor, scene, env, sides, lethal, grid=grid, budget=AI.FIGHT, order=order,
+                                 stall=stall)
             except Exception as e:  # reported on the main thread
                 got = e
             try:
@@ -3229,6 +3247,8 @@ class FightApp(App):
         to, away = self.to_for(a), self.away if R.slipping(a) else None
         land = self.away if R.landing_action(a) else None
         before = None if dry or not self.animates() else R.fork(self.chars)  # where everyone was, for the motion
+        if not dry:
+            self.stall_before = self.stall_view()
         ev = R.resolve(actor, a, target, obj, self.rng, scene, compel_t, to=to, away=away, sides=self.sides,
                        grid=self.grid, land=land)
         if dry:
@@ -3272,6 +3292,9 @@ class FightApp(App):
     def after_turn(self, ev: dict, actor: dict) -> None:
         """The rest of a played turn, once its animation (if any) is over: one who fled leaves, the fight may end,
         else the next fighter's turn begins (and with it the auto-play delay)."""
+        if self.stall_before is not None:
+            self.note_stall(self.stall_before)
+            self.stall_before = None
         if not self.panes_up():
             return
         if ev.get("fled"):  # got away: out of the fight, and begin_turn ends it if that was the last rival

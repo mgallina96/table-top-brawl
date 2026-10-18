@@ -495,3 +495,52 @@ class TestHiddenTraps:
         for r in ranked[:3]:
             AI.lookahead(r, a, [a, b], runs=4, env=ENV, grid=g, depth=2)
         assert R.TRAPS == {"spent": set(), "revealed": {(3, 1)}}
+
+
+class TestLiveFoes:
+    """ai-breaks-standoffs: enemies the actor is done with are no goals (no dash towards them, no march to them),
+    and a body within the horizon doesn't stop the march to a live enemy."""
+
+    @staticmethod
+    def down(c):
+        R.st(c)["hp"] = 0
+        R.knock_down(c, [])
+
+    def test_live_foes(self, make_char, ground):
+        a, b, c, d = make_char("A"), make_char("B"), make_char("C", side="red"), make_char("D")
+        put([a, b, c, d], (2, 2), (5, 2), (2, 5), (7, 7))
+        a["side"] = "red"
+        self.down(b)
+        R.leave_grid(d, [a, b, c])
+        assert AI.live_foes(a, [a, b, c, d]) == []  # B is down, C an ally, D off the map
+        assert AI.live_foes(a, [a, b, c, d], lethal={"A": "dead"}) == [b]  # a killer isn't done with the downed
+
+    def test_no_dash_to_a_body(self, make_char, ground):
+        z, h, l = make_char("Z"), make_char("H"), make_char("L")
+        put([z, h, l], (1, 4), (6, 3), (6, 6))
+        self.down(h)
+        self.down(l)
+        for deep in (False, True):
+            ranked = AI.suggest(z, [z, h, l], ENV, deep=deep, budget=AI.FIGHT)
+            assert ranked
+            assert not any("closer for the next turn" in label for r in ranked for label, _ in r["parts"])
+            assert not any("advancing on" in label for r in ranked for label, _ in r["parts"])
+        # the dash is still listed (it is legal), only worth its own parts
+        assert any(m.action.get("move") == "dash" for m in AI.moves(z, [h, l], R.all_actions(z), ENV, [z, h, l]))
+        live = AI.suggest(z, [z, h, l], ENV, deep=False, lethal={"Z": "dead"})  # a killer still goes for them
+        assert any("closer for the next turn" in label for r in live for label, _ in r["parts"])
+
+    def test_a_body_doesnt_stop_the_march(self, make_char, ground, tmp_path):
+        from test_path import open_map
+        grid = open_map(tmp_path)
+        lola, body, far = make_char("Lola"), make_char("Body"), make_char("Far")
+        for c, cell in ((lola, (2, 25)), (body, (5, 25)), (far, (40, 25))):
+            R.place(c, cell, [lola, body, far], grid)
+        self.down(body)
+        chars = [lola, body, far]
+        assert R.cell_dist(R.position(far), R.position(lola)) > AI.horizon(lola, AI.FIGHT)
+        best = AI.suggest(lola, chars, ENV, grid=grid, budget=AI.FIGHT)[0]
+        assert best["action"]["id"] == "wait" and best["to"] is not None
+        assert any(label.endswith("advancing on Far") for label, _ in best["parts"])
+        assert R.steps_to(grid, tuple(best["to"]), (40, 25)) < R.steps_to(grid, (2, 25), (40, 25))
+        assert not best.get("simulated")  # the march: no lookahead
