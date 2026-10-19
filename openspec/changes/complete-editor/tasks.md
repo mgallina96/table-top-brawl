@@ -98,26 +98,26 @@
 
 ## 9. Tests
 
-- [ ] 9.1 Characters: the spec scenarios "New fighter saved", "Not saved, not written", "Taken name", "New creature in
+- [x] 9.1 Characters: the spec scenarios "New fighter saved", "Not saved, not written", "Taken name", "New creature in
   a new file", "Taken id", "Duplicate a creature", "A sheet deleted on save", "Cancelled", plus the matchup scenarios.
-- [ ] 9.2 Objects: "A new throwable" (with the mirror), "Round trip", "Renaming an object a scenario uses", "A taken
+- [x] 9.2 Objects: "A new throwable" (with the mirror), "Round trip", "Renaming an object a scenario uses", "A taken
   object name refused", "Duplicate an object", deleting the last object of a file.
-- [ ] 9.3 Maps and scenarios: "A map a scenario uses" (with a saved fight in a `tmp_path` logs folder named in the
+- [x] 9.3 Maps and scenarios: "A map a scenario uses" (with a saved fight in a `tmp_path` logs folder named in the
   confirmation), deleting a scenario, quitting without saving leaves both files.
-- [ ] 9.4 Scenario rules: "Survive eight rounds", "Type change drops a field", "Protect needs an id", "Naming the
+- [x] 9.4 Scenario rules: "Survive eight rounds", "Type change drops a field", "Protect needs an id", "Naming the
   alpha", "A wave at round three", "Adding a reinforcement", "A digit in the message", round trips of the three shipped
   scenarios.
-- [ ] 9.5 Legend: "Broken glass", "Light without a radius", a hidden entry given light refused, the bar's fireplace
+- [x] 9.5 Legend: "Broken glass", "Light without a radius", a hidden entry given light refused, the bar's fireplace
   round trip.
-- [ ] 9.6 Tilesets: "A pool table in both tilesets", "Live preview in the painter", "Renaming a tile maps use", "A bad
+- [x] 9.6 Tilesets: "A pool table in both tilesets", "Live preview in the painter", "Renaming a tile maps use", "A bad
   colour", "A shipped tileset", the floor tile delete refused, round trips of dark, light and ascii.
-- [ ] 9.7 `tests/test_balance.py`: the Object lint and Tileset lint scenarios.
-- [ ] 9.8 "Night Alley whole at 200x50".
+- [x] 9.7 `tests/test_balance.py`: the Object lint and Tileset lint scenarios.
+- [x] 9.8 "Night Alley whole at 200x50".
 - [ ] 9.9 `uv run pytest -n auto` green, and `tests/stress.sh` after the TUI tests.
 
 ## 10. Docs and manual
 
-- [ ] 10.1 `docs/dev/editor.md`:
+- [x] 10.1 `docs/dev/editor.md`:
   - the dispatch, `new` / `deleted` and save-time files;
   - matchup keys;
   - characters, objects, deleting maps and scenarios;
@@ -125,17 +125,17 @@
   - `LegendDetailScreen`;
   - tilesets and `tilesets.forget()`;
   - the placer fit.
-- [ ] 10.2 `docs/dev/balance.md`: `lint_object()` and `lint_tileset()`. `docs/dev/scenarios.md`: the editor now edits
+- [x] 10.2 `docs/dev/balance.md`: `lint_object()` and `lint_tileset()`. `docs/dev/scenarios.md`: the editor now edits
   objectives and waves (drop "edited in the JSON tab").
-- [ ] 10.3 Manual pages:
+- [x] 10.3 Manual pages:
   - `docs/manual/editor.md` (new, copy, delete per record kind, the Objects and Tilesets groups, the new keys);
   - `docs/manual/characters.md` and `creatures.md` (making one in the editor);
   - `objects.md` (the object form);
   - `maps.md` (effects and lights in the legend dialog; tilesets and tiles);
   - `scenarios.md` (objectives, waves, preset ids, the placer keys `w`, `f` on a wave, `z`).
-- [ ] 10.4 `docs/manual/generate.py`: an `object-fields` section (objects.md) from `OBJECT_SECTIONS`, and the new placer
+- [x] 10.4 `docs/manual/generate.py`: an `object-fields` section (objects.md) from `OBJECT_SECTIONS`, and the new placer
   keys in the key reference. Rerun it.
-- [ ] 10.5 Screenshots:
+- [x] 10.5 Screenshots:
   - rerun `editor-action`, `map-painter` and `scenario-placer`;
   - add the recipes `editor-object`, `legend-effects`, `scenario-objectives` and `tileset-editor`, and shoot them.
-- [ ] 10.6 `CLAUDE.md`: the editor command line (`--objects`, `--tilesets`).
+- [x] 10.6 `CLAUDE.md`: the editor command line (`--objects`, `--tilesets`).

@@ -101,6 +101,10 @@ Each character's entry describes a feature:
 Each effect works at most once per fighter per turn. Moving onto a risky cell is never forbidden: the details pane
 warns ("through the chairs: AGI 6 or prone") and the AI weighs it.
 
+In the editor, the legend row's `more…` button (`effects (1)` once it has one) opens the entry's effects as rows,
+with `+ add effect`, its `spent_name` and its light; it checks them as you type and Apply waits until they are right
+([The editor](editor.md#maps)).
+
 ### Hidden traps
 
 A legend entry with `hidden: true` looks like floor (on the map, in the legend, in the narrator's words) until one of
@@ -142,6 +146,11 @@ A tileset is a JSON file too: `--tiles PATH` loads your own. It has a `name`, `t
 `glyph`, `fg` and `bg` colours, and optional `variants`, a `checker` background, `join` for walls that connect, a
 `light`), `defaults` (which tile a legend entry gets from its tags, in order), the `floor` tile, `objects` (how ground
 objects are drawn, by tag), and optional side colours. `data/tiles/dark.json` is the reference.
+
+The editor's **Tilesets** group edits them: every tile drawn in its own look with its fields, the rules, the colours
+and a preview. A new tile can go into every tileset at once (a pool table needs a look in dark and in light), and a
+renamed tile is renamed in the tilesets, their rules and the maps that name it. New tileset copies the open one under
+a new name; the shipped three can't be deleted ([The editor](editor.md#tilesets)).
 
 ## Checks
 

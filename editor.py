@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Brawl editor (Textual): the actions of the common pool, the creature templates and the fighter sheets, and
-the creatures and fighters themselves.
+"""Brawl editor (Textual): the actions of the common pool, the creature templates and the fighter sheets, the
+creatures and fighters themselves, the common objects, the maps, the scenarios and the tilesets: each made, edited,
+copied and deleted here.
 
-    uv run python editor.py [--common DIR] [--creatures DIR] [--fighters DIR] [--maps DIR] [--scenarios DIR]
-                            [--mirror DIR | --no-mirror]
+    uv run python editor.py [--common DIR] [--creatures DIR] [--objects DIR] [--fighters DIR] [--maps DIR]
+                            [--scenarios DIR] [--tilesets DIR] [--mirror DIR | --no-mirror] [--tiles NAME|PATH]
 
-Left: every action, by file (data/common/actions/, data/common/creatures/, data/fighters/), grouped by category, the maps
-(data/maps/, subfolders included) and the scenarios (data/scenarios/). A map opens a painter (glyph palette, legend, name,
-tags and size); a scenario opens a placer (its map with the presets, slots, objects and zones, keys to add, move
-and remove them) and its entry list. Middle: a form
+Left: every action, by file (data/common/actions/, data/common/creatures/, data/fighters/), grouped by category, the
+common objects (data/common/objects/), the maps (data/maps/, subfolders included), the scenarios (data/scenarios/) and
+the tilesets (data/tiles/). A map opens a painter (glyph palette, legend with its effects and lights, name, tags and
+size); a scenario opens a placer (its map with the presets, slots, objects, zones and the selected wave, keys to add,
+move and remove them) and its entry list (objectives and waves included); a tileset opens its tiles, rules and
+colours. New, Copy and Delete act on the highlighted kind of record; nothing is written before ctrl+s. Middle: a form
 for what is highlighted: an action, or a creature or fighter (its name in the tree); every field with its help
 (hover for the tooltip; the focused field's help is shown under the form), and the raw JSON for anything the
 form can't express. Right: engine errors (they block a save), the character builder's guidelines (warnings),
@@ -423,12 +426,13 @@ OBJECT_SECTIONS = [
         Field("requires", "minstat", "requires", "Stats needed to pick it up at all (empty = anyone): a hard gate, "
               "an engine block for a heavy thing."),
         Field("damage", "dice", "damage", "Its own dice when swung (d4 to d12); thrown it is one die step lower. "
-              "Empty: from its tags (light 1d6, heavy 1d10)."),
-        Field("damage_stat", "stat", "damage_stat", "The stat added to its damage, (stat - 4) // 2 (empty: STR); "
-              "'A|B' for the better of two.", tuple(STAT_SPECS)),
+              "Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags "
+              "(heavy 1d10, else 1d6)."),
+        Field("damage_stat", "stat", "damage_stat", "The stat whose bonus, (stat - 4) // 2, it adds instead of the "
+              "action's; 'A|B' for the better of two.", tuple(STAT_SPECS)),
         Field("bleeds", "bool", "bleeds", "Ticked: a hit makes the target bleed (sharp objects always do)."),
-        Field("range_mod", "rangemod", "range_mod", "To-hit change by distance for a ranged object, -10..3 "
-              "(apart, striking, clinch, far: 3 or more cells); empty = none."),
+        Field("range_mod", "rangemod", "range_mod", "A ranged object's to-hit change by distance, -10..3: apart, "
+              "striking, clinch, and far for 6 cells or more; empty = none."),
     ]),
 ]
 OBJECT_FIELDS = [f for _, fs in OBJECT_SECTIONS for f in fs]
@@ -859,7 +863,7 @@ def new_sheet_data(name: str, tier: str, style: str) -> dict:
 def object_words(o: dict) -> str:
     """An object in a fight, in a line: how it hits swung and thrown, what it needs, what else it does."""
     tags = [t for t in (o.get("tags") or []) if isinstance(t, str)]
-    swung = o.get("damage") or ("1d10" if "heavy" in tags else "1d6")
+    swung = o.get("damage") or "its weight's dice"
     out = [", ".join(tags) or "no tags"]
     if "ranged" in tags:
         out.append(f"shot {swung}")
@@ -2095,7 +2099,7 @@ class EditorApp(App):
     #legend-add { margin-top: 1; }
     .legendrow { height: 1; }
     .legendrow Input.glyph { width: 3; }
-    .legendrow Button.lmore { width: 12; min-width: 6; margin-right: 1; }
+    .legendrow Button.lmore { width: 13; min-width: 6; margin-right: 1; }
     .legendrow Input.lname { width: 1fr; }
     .legendrow Input.ltags { width: 12; margin-left: 1; }
     .legendrow Tick { width: 11; }
@@ -5017,7 +5021,7 @@ class EditorApp(App):
         if name is None:
             title.update("No tile: + tile adds one.")
         else:
-            uses = [f"floor" for _ in [1] if doc.data.get("floor") == name]
+            uses = ["floor"] if doc.data.get("floor") == name else []
             uses += [f"default rule {i + 1}" for i, r in enumerate(doc.data.get("defaults") or [])
                      if isinstance(r, dict) and r.get("tile") == name]
             title.update(Text.assemble(tile_prompt(doc.tiles, name), (f"   {', '.join(uses)}" if uses else "", "dim")))

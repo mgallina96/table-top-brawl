@@ -79,7 +79,7 @@ def tile_prompt(tiles: dict, name: str) -> Text:
     if not (isinstance(t.get("glyph"), str) and len(t["glyph"]) == 2):
         t.pop("glyph", None)
     try:
-        sample = MV.tile_sample(t, "··")
+        sample = MV.tile_sample(t, "·")  # a tile with no glyph: the map's glyph doubled
     except (TypeError, ValueError, AttributeError):
         sample = Text("??")
     return Text.assemble(sample, f"  {name}")

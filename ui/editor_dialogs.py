@@ -1,5 +1,6 @@
-"""The editor's small Textual pieces that don't need its app: the Tick checkbox and the dialogs that ask for a few
-values before New makes a record (a fighter, a creature, an object, a tile, a tileset) or a rename.
+"""The editor's small Textual pieces that don't need its app: the Tick checkbox, the condition rows (CondRow, CondList)
+and the dialogs that ask for a few values before New makes a record (a fighter, a creature, an object, a tile, a
+tileset) or a rename.
 
 editor.py re-exports them (editor.Tick, editor.NewFighterScreen, ...). No engine rules here: every dialog takes a
 `check(values)` that returns why the values are refused (None: fine), so the app keeps its own rules.

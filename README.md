@@ -6,8 +6,8 @@ ends with a narrator's line in plain words, ready to turn into prose.
 
 - **The fight screen** (`fight.py`): play a scenario or a free fight in the terminal, on maps from a 10×10 arena to a
   50×50 warehouse, with the AI suggesting moves or playing any side.
-- **The editor** (`editor.py`): make actions, characters, creatures, maps and scenarios, with checks as you type,
-  balance figures and a strength rating.
+- **The editor** (`editor.py`): make, edit and delete actions, characters, creatures, objects, maps, scenarios and
+  tilesets, with checks as you type, balance figures and a strength rating.
 - **The command line** (`uv run python -m engine.resolve`): resolve one action at a time and get the outcome as JSON, for narrators who run
   the fight themselves.
 

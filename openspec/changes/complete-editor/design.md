@@ -239,3 +239,49 @@ What the editor can't reach today:
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **Deleted records leave their lists.** Instead of a `deleted` flag every list and picker would have to check, a
+  delete moves the record from its live list (`owners`, `objects`, `maps`, `scenarios`, `tilesets`) to the editor's
+  `trash` (the flag is set too). Everything that lists records skips it for free; ctrl+s unlinks the whole-file ones
+  and rewrites the files of the entries. The scenario lint's hooks treat a trashed sheet or map as gone, since its file
+  is still on disk until the save.
+- **Objectives and waves are entries, not separate sections.** The scenario form already has a selection model (the
+  placer's entry list and the fields under it), and `z` must work on an objective's or a trigger's zone while the
+  placer is in view. So objectives, waves and each wave's fighters are entries of that list ("Objective 1: players:
+  survive 8 rounds", "Wave 1: round 4", "Wave 1: Guard dog 4 (dogs, AI) 11,10"), edited in the entry fields; `+
+  objective`, `+ wave`, `↑`, `↓` and `x` sit above the fields. With no objectives a dimmed line in the list says the
+  default.
+- **Sides are typed with suggestions.** An objective's, a trigger's and an entry's side is an Input that suggests the
+  scenario's sides as you type (`SuggestFromList`), rather than a Select plus free text.
+- **Wave fighters on the placer.** Only the selected wave's fighters are drawn (while the wave or one of its fighters
+  is selected), on `WAVE_BG`; the other waves aren't drawn at all, rather than dimmed: several waves on top of the
+  presets were unreadable.
+- **A new wave's placeholder.** Its message names the wave's number, so the digit lint flags it; but a new wave has no
+  fighters yet, so the schema's "waves.fighters: must not be empty" shows first, until `f` adds one.
+- **The placer's fit was the pane, not the Viewport.** At 200x50 the placer had 46 columns beside the 44-column entry
+  list (Night Alley needs 66). When the map fits the form's width but not beside the list, the body is now stacked: the
+  placer above, as tall as the map, the entry list and its fields side by side below. A map too big for either (the
+  warehouse, the park at 200x50) stays beside the list, through the window or the overview, as before.
+- **`lint_object()`'s damage warning** also accepts `ranged`: a ranged object's damage is its shot (the pistol).
+- **The legend's button** sits right after the glyph, so it stays visible in the narrow legend box; it reads "more…",
+  "effects (N)" or "light".
+- **Tiles in every tileset** means every tileset the editor holds, ascii included (ascii's copy draws the glyph `??`
+  with its floor's colour until it is given a look). The tileset lint compares against the other tilesets but ascii,
+  and lints ascii against none (it lacks every coloured tile on purpose).
+- **The live drawing tileset** follows the in-memory record only while the schema accepts it; while it has an error
+  (a bad colour being typed) the painter keeps drawing with the file.
+- **One dialog class.** The new dialogs (`NewFighterScreen`, `NewCreatureScreen`, `NewObjectScreen`,
+  `NewTileScreen`, `NewTilesetScreen`, `RenameScreen`) are thin subclasses of one `AskScreen` (rows of `Ask`, a
+  `check(values)`), in `ui/editor_dialogs.py` with `Tick`, `CondRow` and `CondList`. The legend dialog is
+  `ui/editor_legend.py`, the tileset form `ui/editor_tiles.py`.
+- **A new creature** writes its `creature_type` even when it is `humanoid`, so the template says what it is.
+- **A tileset's variants** are written as quoted strings in their field (`"· ", "  ", " ."`): a variant's spaces count,
+  and a plain comma list can't keep them.
+
+## Results
+
+- **Tests:** `uv run pytest -n auto` green on Windows (2459 passed, 1 xfailed); `tests/stress.sh 5` over the TUI
+  files green.
+- **No AI decision changed:** no strength gate or rating rerun.

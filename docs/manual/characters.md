@@ -11,9 +11,11 @@ another.
   who they are, into a sheet: tier, stats with reasons, style, initiative, a few peculiar actions tied to their story.
   Ask Claude for "a fight sheet for this character" and paste the profile. The skill checks the sheet with its own
   builder script before handing it over.
-- **The editor** (`uv run python editor.py`): select a fighter under Fighters to edit their sheet in a form, with help
-  on every field, checks as you type and their strength rating. [The editor](editor.md) explains it; you can copy an
-  existing sheet's file and edit the copy.
+- **The editor** (`uv run python editor.py`): highlight Fighters and press New (ctrl+n), give a name, a tier and a
+  style, and the editor makes the sheet: every stat at the tier's average, initiative, HP and stamina as the builder
+  computes them, no own actions yet. Then edit it in the form, with help on every field, checks as you type and their
+  strength rating; add their moves under them in the tree. Copy duplicates a fighter ("<name> copy", its own file),
+  Delete removes the sheet on the next save. [The editor](editor.md) explains it.
 - **By hand**, following the fields below. `uv run pytest tests/test_data.py` checks every sheet in `data/fighters/`.
 
 ## What a sheet holds

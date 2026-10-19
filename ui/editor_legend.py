@@ -126,8 +126,9 @@ class LegendDetailScreen(ModalScreen[dict | None]):
 
     DEFAULT_CSS = """
     LegendDetailScreen { align: center middle; }
-    LegendDetailScreen #ldbox { width: 104; height: 90%; border: thick $primary; background: $surface; padding: 0 1; }
-    LegendDetailScreen #ld-effects { height: 1fr; }
+    LegendDetailScreen #ldbox { width: 104; height: auto; max-height: 90%; border: thick $primary;
+                                background: $surface; padding: 0 1; }
+    LegendDetailScreen #ld-effects { height: auto; max-height: 32; }
     LegendDetailScreen .effectrow { height: auto; border: round $secondary; margin-bottom: 1; }
     LegendDetailScreen .eline { height: auto; }
     LegendDetailScreen .elabel { width: 11; color: $text-muted; }
