@@ -69,7 +69,9 @@ Every turn starts with a header (`--- Turn 10: Aida Grassi's turn ---`). Then:
 
 - AI lines (dimmed): what the AI picked for an AI-played fighter and why;
 - the `[ACT]` line: what happened, in short ("Guard dog 3 tries: bark on Zoie Ross; it fails.");
-- the rolls: "attack 7 vs defense 8 (margin -1), damage 0", and any checks;
+- the rolls, each with its die and terms: "attack 7 (d10 2 + STR 5) vs defense 8 (d10 3 + AGI 5)", then the result
+  on its own line, "margin -1 -> miss" (or "margin 2 -> hit, damage 3"), and any checks the same way ("nerve check:
+  6 (d10 3 + NRV 5 - 2 rattled) vs 7 -> FAILED"). [Rules](rules.md#rolls) lists the terms;
 - the narrator line, in brackets and its own colour: the turn in plain words, with no numbers, for you to turn into
   prose. `s` copies it.
 

@@ -99,6 +99,12 @@ and writes nothing. So does a scene with someone not placed (`"not placed"`).
   happened to each side, and the flags in words. This is the line to turn into prose.
 - `beat`: one factual sentence for debugging ("Aida Grassi tries: jab on Zoie Ross; it fails.").
 - `result`: `hit`, `miss`, `crit` or `auto`; `attack_roll`, `defense_roll`, `margin`, `damage`.
+- `attack_parts`, `defense_parts`: how each roll was made, as `[label, value]` pairs that add up to the total:
+  `[["d10", 5], ["AGI", 5], ["dazed", -2]]`. The die first, then the stat that counted (for `STR|AGI`, the higher),
+  then every other term by name (`to hit`, each condition, `knocked down xN`, `winded`, `range`, `charge`,
+  `flanked by NAME`, `escape penalty`, `cornered`, `guarding` / `bracing`). Terms of 0 are left out. Each
+  `contests` entry of a scramble carries its own pair, and every check (`nerve_check`, `yield_check`,
+  `pass_out_check`, `resist_check`, a terrain record's `check`) has `parts` beside its `roll`.
 - `target_conditions`, `actor_conditions`: what each side got.
 - `actor_state`, `target_state`: HP, stamina, conditions, what they hold, their cell; with `hp_band` (fresh,
   hurt, badly hurt, barely standing, down, dead) and `stamina_band` (fresh, tiring, exhausted) for narration.
