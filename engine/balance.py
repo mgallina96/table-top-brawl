@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Balance reference and lint for actions, on top of resolve.py.
 
-    uv run python balance.py [--attacker N|SHEET] [--defender N|SHEET] [--category CAT] [--sheet SHEET ...] [-n N]
+    uv run python -m engine.balance [--attacker N|SHEET] [--defender N|SHEET] [--category CAT] [--sheet SHEET ...] [-n N]
 
 Prints every common action (plus the actions of the --sheet files) with its hit and crit chance, average damage
 per use and per stamina point, against one matchup (default: every stat 5 on both sides), sorted by damage
@@ -29,12 +29,12 @@ import re
 import sys
 from pathlib import Path
 
-import resolve as R
-from tilesets import load_tileset
-import schema as S
+from engine import resolve as R
+from engine.tilesets import load_tileset
+from engine import paths
+from engine import schema as S
 
-HERE = Path(__file__).resolve().parent
-BUILDER_PATH = HERE / ".claude" / "skills" / "brawl-character" / "scripts" / "build_character.py"
+BUILDER_PATH = paths.SKILL / "scripts" / "build_character.py"
 SIMS = 2000  # Monte Carlo runs per analysis
 PEER_SIMS = 600
 
@@ -84,7 +84,7 @@ _FEATURE_TAGS: set | None = None
 
 
 def feature_tags() -> set:
-    """Every tag a shipped map (maps/*.json) gives to a legend feature: what `self_near` / `target_near` can ask for."""
+    """Every tag a shipped map (data/maps/*.json) gives to a legend feature: what `self_near` / `target_near` can ask for."""
     global _FEATURE_TAGS
     if _FEATURE_TAGS is None:
         _FEATURE_TAGS = set()

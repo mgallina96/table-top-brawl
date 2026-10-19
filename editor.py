@@ -5,8 +5,8 @@ the creatures and fighters themselves.
     uv run python editor.py [--common DIR] [--creatures DIR] [--fighters DIR] [--maps DIR] [--scenarios DIR]
                             [--mirror DIR | --no-mirror]
 
-Left: every action, by file (common_actions/, common_creatures/, fighters/), grouped by category, the maps
-(maps/, subfolders included) and the scenarios (scenarios/). A map opens a painter (glyph palette, legend, name,
+Left: every action, by file (data/common/actions/, data/common/creatures/, data/fighters/), grouped by category, the maps
+(data/maps/, subfolders included) and the scenarios (data/scenarios/). A map opens a painter (glyph palette, legend, name,
 tags and size); a scenario opens a placer (its map with the presets, slots, objects and zones, keys to add, move
 and remove them) and its entry list. Middle: a form
 for what is highlighted: an action, or a creature or fighter (its name in the tree); every field with its help
@@ -61,14 +61,14 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
-import balance as B
-import mapview as MV
-import rating as RT
-import resolve as R
+from engine import balance as B
+from engine import paths
+from engine import rating as RT
+from engine import resolve as R
+from ui import mapview as MV
 
-HERE = Path(__file__).resolve().parent
-MIRROR_PATH = HERE / ".claude" / "skills" / "brawl-character" / "references" / "common_actions"
-FIGHTERS_PATH = HERE / "fighters"
+MIRROR_PATH = paths.SKILL / "references" / "common_actions"
+FIGHTERS_PATH = paths.FIGHTERS
 RATING_JOBS = max(1, (os.cpu_count() or 2) - 1)  # processes the strength rating plays its duels in (one core left for the screen)
 OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")
 STAT_SPECS = list(R.STATS) + [f"{a}|{b}" for i, a in enumerate(R.STATS) for b in R.STATS[i + 1 :]]
@@ -348,7 +348,7 @@ SHEET_SECTIONS = [
     ]),
     ("Equipment", [
         Field("starting_status.holding", "holding", "starting with", "An object in hand when the fight starts "
-              "(from common_objects/), or nothing. A personal object written by the builder is kept as is."),
+              "(from data/common/objects/), or nothing. A personal object written by the builder is kept as is."),
     ]),
 ]
 CREATURE_SECTIONS = [
@@ -3046,11 +3046,11 @@ class EditorApp(App):
 
     def scenario_map_bases(self) -> tuple:
         """Where a scenario's map is looked for after its own folder: the editor's maps folder, then the project."""
-        return R.scenario_map_bases() if self.maps_root is None else (self.maps_root, R.HERE)
+        return R.scenario_map_bases() if self.maps_root is None else (self.maps_root, paths.ROOT)
 
     def scenario_sheet_bases(self) -> tuple:
         """... and a preset's sheet: the folder holding the editor's fighters folder, then the project."""
-        return R.scenario_sheet_bases() if self.fighters_root is None else (Path(self.fighters_root).parent, R.HERE)
+        return R.scenario_sheet_bases() if self.fighters_root is None else (Path(self.fighters_root).parent, paths.ROOT)
 
     def map_doc_at(self, p) -> MapDoc | None:
         key = Path(p).resolve()
@@ -4111,7 +4111,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--maps", default=str(R.MAPS_PATH), help="folder of map files (subfolders included)")
     p.add_argument("--scenarios", default=str(R.SCENARIOS_PATH), help="folder of scenario files (subfolders included)")
     p.add_argument("--tiles", metavar="NAME|PATH",
-                   help=f"how the painter draws maps: a tileset of tiles/ ({', '.join(MV.TILESETS)}) or a file "
+                   help=f"how the painter draws maps: a tileset of data/tiles/ ({', '.join(MV.TILESETS)}) or a file "
                         "(default: dark or light, following the theme)")
     return p
 

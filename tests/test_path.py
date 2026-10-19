@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-import resolve as R
+from engine import resolve as R
 
 N = 50
 

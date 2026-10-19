@@ -1,4 +1,4 @@
-"""Tilesets (tiles/*.json, schema.Tileset): how the map's cells are drawn. Display only, and no Textual here, so
+"""Tilesets (data/tiles/*.json, schema.Tileset): how the map's cells are drawn. Display only, and no Textual here, so
 balance.lint_map() can check a map's named tiles; mapview draws with them (mapview.load_tileset() is this one)."""
 
 from __future__ import annotations
@@ -6,15 +6,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import schema
+from engine import paths, schema
 
-TILES_PATH = Path(__file__).resolve().parent / "tiles"
-TILESETS = ("dark", "light", "ascii")  # shipped in tiles/
+TILES_PATH = paths.TILES
+TILESETS = ("dark", "light", "ascii")  # shipped in data/tiles/
 _TILESETS: dict = {}  # name or path as given -> loaded tileset
 
 
 def load_tileset(name_or_path=None) -> dict:
-    """A tileset (schema.Tileset) by name (`dark`, `light`, `ascii`: tiles/<name>.json) or path; None = `ascii`, the
+    """A tileset (schema.Tileset) by name (`dark`, `light`, `ascii`: data/tiles/<name>.json) or path; None = `ascii`, the
     drawing before tiles. A loaded tileset (a dict) is returned as is. Cached; a broken file is a SystemExit."""
     if isinstance(name_or_path, dict):
         return name_or_path

@@ -20,9 +20,10 @@ import pytest
 from rich.text import Text
 from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
-import ai as AI
+from engine import ai as AI
 import fight as F
-import resolve as R
+from engine import paths
+from engine import resolve as R
 from conftest import ScriptedRNG, action, saved_status, sheet, state_of
 from tui import click, press, settled, start, until
 
@@ -1623,6 +1624,20 @@ class TestSettings:
         assert F.main() == 0
         assert [c["name"] for c in ran[0].chars] == ["A", "Wolf"]
         assert "gone.json is gone" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("flag", [True, False], ids=["--fighters", "default"])
+    def test_resume_finds_a_moved_sheet_in_the_fighters_folder(self, monkeypatch, ran, duo, tmp_path, flag):
+        """A fight recorded with the sheets at their old place (.../fighters/b.json, before data/) finds b.json by
+        name in the fighters folder: --fighters DIR, else the default one."""
+        folder = self.resumable(duo, tmp_path, sheets=[duo[0]["_path"], str(tmp_path / "old" / "fighters" / "b.json")])
+        if flag:
+            monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--fighters", str(tmp_path)])
+        else:
+            monkeypatch.setattr(F, "FIGHTERS_PATH", tmp_path)
+            monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert [c["name"] for c in ran[0].chars] == ["A", "B"]
+        assert ran[0].chars[1]["_path"] == duo[1]["_path"]
 
     def test_resume_needs_settings(self, monkeypatch, ran, tmp_path):
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(tmp_path)])
@@ -3450,7 +3465,7 @@ class TestFeaturesInTheApp:
 
 # =========================================================================== the map window (big maps)
 
-WAREHOUSE = str(Path(R.__file__).resolve().parent / "maps" / "warehouse.json")
+WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
 
 def big_app(chars, **kw):
@@ -4270,7 +4285,7 @@ def ZONE_CELLS_SHOWN(screen) -> int:  # noqa: N802
 
 import inspect  # noqa: E402
 
-import mapview  # noqa: E402
+from ui import mapview  # noqa: E402
 
 FOOTER_KEYS = {"x", "d", "i", "m", "f", "question_mark", "ctrl+q"}
 MODAL_SCREENS = (F.PlacementScreen, F.RosterScreen, F.SidesScreen, F.SpawnScreen, F.MapPickScreen)
@@ -4683,7 +4698,7 @@ class TestMapPickMain:
         names = {m["grid"]["name"] for m in ran[0].maps if m["grid"]}
         assert {"Arena", "Warehouse"} <= names and ran[0].map_path is None
 
-    @pytest.mark.parametrize("extra", [["--map", "maps/warehouse.json"], ["--place", "A=2,2"],
+    @pytest.mark.parametrize("extra", [["--map", "data/maps/warehouse.json"], ["--place", "A=2,2"],
                                        ["--zone", "red=1,1,3,3"]])
     def test_no_picker_with_a_map_or_cells(self, monkeypatch, ran, duo, extra):
         if extra[0] == "--map":
@@ -4896,7 +4911,7 @@ class TestFightState:
 
 class TestTerrainPane:
     def test_the_bar_legend_marks_slow_and_crossable_features(self):
-        grid = R.load_map(str(Path(R.__file__).resolve().parent / "maps" / "bar.json"))
+        grid = R.load_map(str(paths.MAPS / "bar.json"))
         plain = F.legend_text(grid, [], {}, {}, 300).plain
         assert "a crowd (slow 2)" in plain and "the bar (climb 3)" in plain and "the chairs (slow 2)" in plain
         assert "broken glass" in plain and "broken glass (" not in plain
@@ -4946,7 +4961,7 @@ class TestTerrainPane:
 
 # =========================================================================== traps on the fight screen
 
-BAR = str(Path(R.__file__).resolve().parent / "maps" / "bar.json")
+BAR = str(paths.MAPS / "bar.json")
 PLATE = (20, 1)
 
 
@@ -5417,7 +5432,7 @@ class TestToasts:
 
 # =========================================================================== scenarios (--scenario, the picker, slots)
 
-SCENARIO_DIR = Path(R.__file__).resolve().parent / "scenarios"
+SCENARIO_DIR = paths.SCENARIOS
 
 
 def scenario_file(folder: Path, name="s.json", **over) -> Path:
@@ -5494,8 +5509,8 @@ class TestScenarioMain:
         assert "the scenario has 2 slots" in capsys.readouterr().err
         assert ran == [] and not (tmp_path / "logs").exists()
 
-    @pytest.mark.parametrize("extra", [("--map", "maps/bar.json"), ("--place", "A=3,4"), ("--zone", "p=1,1,2,2"),
-                                       ("--creature", "wolf"), ("--resume", "logs/x")])
+    @pytest.mark.parametrize("extra", [("--map", "data/maps/bar.json"), ("--place", "A=3,4"), ("--zone", "p=1,1,2,2"),
+                                       ("--creature", "wolf"), ("--resume", "data/logs/x")])
     def test_refused_with(self, monkeypatch, ran, duo, capsys, extra):
         self.argv(monkeypatch, "--scenario", "death_match", duo[0]["_path"], *extra)
         with pytest.raises(SystemExit):

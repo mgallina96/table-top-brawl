@@ -11,16 +11,17 @@ from pathlib import Path
 
 import pytest
 
-import balance as B
-import resolve as R
+from engine import balance as B
+from engine import paths
+from engine import resolve as R
 
-ROOT = Path(R.__file__).resolve().parent
+ROOT = paths.ROOT
 
 
 def shipped_actions():
     out = [("common", a) for a in R.common_actions()]
     out += [(t["id"], a) for t in R.common_creatures() for a in t.get("actions", [])]
-    for p in sorted(glob.glob(str(ROOT / "fighters" / "*.json"))):
+    for p in sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json"))):
         out += [(Path(p).stem, a) for a in json.loads(Path(p).read_text(encoding="utf-8"))["actions"]]
     return out
 
@@ -39,7 +40,7 @@ def test_shipped_data_lints_clean_in_its_scope():
         for a in t["actions"]:
             sib = [x for x in t["actions"] if x is not a]
             assert B.lint(a, sib, pool, "creature", R.creature_type(t))[0] == [], f"{t['id']}.{a['id']}"
-    for p in sorted(glob.glob(str(ROOT / "fighters" / "*.json"))):
+    for p in sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json"))):
         c = json.loads(Path(p).read_text(encoding="utf-8"))
         for a in c["actions"]:
             sib = [x for x in c["actions"] if x is not a]

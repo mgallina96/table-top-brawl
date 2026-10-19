@@ -1,4 +1,4 @@
-"""common_actions/, common_objects/ and common_creatures/ are folders: every .json file under them, subfolders
+"""data/common/actions/, objects/ and creatures/ are folders: every .json file under them, subfolders
 included and whatever their names, holds an "actions" / "objects" / "creatures" list; `load_entries()` merges
 them in path order and rejects malformed files and duplicates, naming the file(s)."""
 
@@ -9,7 +9,7 @@ import json
 import pytest
 from conftest import action
 
-import resolve as R
+from engine import resolve as R
 
 WOLF = R.load_entries(R.COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))[0][1]
 

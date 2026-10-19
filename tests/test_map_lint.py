@@ -10,14 +10,15 @@ from pathlib import Path
 
 import pytest
 
-import balance as B
-import mapview as MV
-import resolve as R
-import schema as S
+from engine import balance as B
+from ui import mapview as MV
+from engine import paths
+from engine import resolve as R
+from engine import schema as S
 
-ROOT = Path(R.__file__).resolve().parent
-ARENA = ROOT / "maps" / "arena.json"
-WAREHOUSE = ROOT / "maps" / "warehouse.json"
+ROOT = paths.ROOT
+ARENA = ROOT / "data" / "maps" / "arena.json"
+WAREHOUSE = ROOT / "data" / "maps" / "warehouse.json"
 WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
 
 
@@ -147,7 +148,7 @@ def test_duplicate_name_warns():
 # --------------------------------------------------------------------------- grid_of, forget_map
 
 
-@pytest.mark.parametrize("path", [ARENA, WAREHOUSE, ROOT / "maps" / "bar.json"], ids=lambda p: p.stem)
+@pytest.mark.parametrize("path", [ARENA, WAREHOUSE, ROOT / "data" / "maps" / "bar.json"], ids=lambda p: p.stem)
 def test_grid_of_equals_load_map(path):
     data = json.loads(path.read_text(encoding="utf-8"))
     assert R.grid_of(data, str(path)) == R.load_map(str(path))

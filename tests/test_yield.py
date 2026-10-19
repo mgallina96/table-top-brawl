@@ -13,7 +13,7 @@ import json
 import pytest
 from textual.widgets import OptionList
 
-import resolve as R
+from engine import resolve as R
 from conftest import ScriptedRNG, action, common, sheet
 from tui import settled, start
 

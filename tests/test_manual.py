@@ -13,9 +13,10 @@ from pathlib import Path
 
 import pytest
 
-import resolve as R
+from engine import paths
+from engine import resolve as R
 
-ROOT = Path(R.__file__).resolve().parent
+ROOT = paths.ROOT
 MANUAL = ROOT / "docs" / "manual"
 IMAGES = MANUAL / "images"
 README = ROOT / "README.md"
@@ -180,10 +181,10 @@ PROGRAMS = ("fight.py", "editor.py", "resolve.py", "rating.py", "balance.py")
 
 
 def parsers() -> dict:
-    import balance
+    from engine import balance
     import editor
     import fight
-    import rating
+    from engine import rating
 
     return {"fight.py": fight.parser(), "editor.py": editor.parser(), "resolve.py": R.parser(),
             "rating.py": rating.parser(), "balance.py": balance.parser()}

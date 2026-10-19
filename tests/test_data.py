@@ -12,12 +12,13 @@ from pathlib import Path
 
 import pytest
 
-import balance as B
-import resolve as R
-import schema as S
+from engine import balance as B
+from engine import paths
+from engine import resolve as R
+from engine import schema as S
 
-ROOT = Path(R.__file__).resolve().parent
-SHEETS = sorted(glob.glob(str(ROOT / "fighters" / "*.json")))
+ROOT = paths.ROOT
+SHEETS = sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json")))
 SKILL_REFS = ROOT / ".claude" / "skills" / "brawl-character" / "references"
 
 def check_action(a: dict):
@@ -71,10 +72,11 @@ def tree(root: Path) -> dict:
     return {f.relative_to(root).as_posix(): json.loads(f.read_text()) for f in R.data_files(root)}
 
 
-@pytest.mark.parametrize("folder", ["common_actions", "common_objects"])
+@pytest.mark.parametrize("folder", ["actions", "objects"])
 def test_skill_copy_in_sync(folder):
-    """The skill's references/ mirror the engine's folders file for file, so the builder sees the same pool."""
-    assert tree(SKILL_REFS / folder) == tree(ROOT / folder)
+    """The skill's references/common_<folder> mirror data/common/<folder> file for file, so the builder sees the
+    same pool."""
+    assert tree(SKILL_REFS / f"common_{folder}") == tree(paths.COMMON / folder)
 
 
 # --------------------------------------------------------------------------- creatures
@@ -169,7 +171,7 @@ class TestSheets:
 
 # --------------------------------------------------------------------------- maps
 
-MAPS = sorted(glob.glob(str(ROOT / "maps" / "*.json")))
+MAPS = sorted(glob.glob(str(ROOT / "data" / "maps" / "*.json")))
 
 
 @pytest.mark.parametrize("path", MAPS, ids=lambda p: Path(p).stem)
@@ -199,7 +201,7 @@ def test_default_map_is_shipped():
     assert str(R.DEFAULT_MAP) in MAPS
 
 
-WAREHOUSE = ROOT / "maps" / "warehouse.json"
+WAREHOUSE = ROOT / "data" / "maps" / "warehouse.json"
 
 
 def test_warehouse_is_a_big_connected_map():
@@ -224,7 +226,7 @@ def test_warehouse_is_a_big_connected_map():
     assert sum(not grid["cells"][x]["blocks"] for x in hall) >= 300  # the central hall is open ground
 
 
-BAR = ROOT / "maps" / "bar.json"
+BAR = ROOT / "data" / "maps" / "bar.json"
 
 
 def test_bar_has_every_kind_of_terrain_and_is_connected():
@@ -253,7 +255,7 @@ def test_bar_has_every_kind_of_terrain_and_is_connected():
 def test_content_maps_are_clean_and_connected(name, size, exits):
     """The night alley, the park and the pit: lint clean (no warnings either), one walkable region, the named
     exits, a light, and a hidden trap in the alley and the pit."""
-    path = ROOT / "maps" / f"{name}.json"
+    path = ROOT / "data" / "maps" / f"{name}.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     assert B.lint_map(data, asked=R.common_actions()) == ([], [])
     grid = R.load_map(str(path))
@@ -265,18 +267,18 @@ def test_content_maps_are_clean_and_connected(name, size, exits):
 
 
 def test_the_pit_hurts_whoever_is_shoved_in():
-    kinds = {e["name"]: e for e in R.load_map(str(ROOT / "maps" / "pit_arena.json"))["cells"].values()}
+    kinds = {e["name"]: e for e in R.load_map(str(ROOT / "data" / "maps" / "pit_arena.json"))["cells"].values()}
     pit = {e["when"]: e for e in kinds["a spiked pit"]["effects"]}
     assert set(pit) == {"enter", "shoved", "stay"} and "check" not in pit["shoved"] and pit["shoved"]["damage"]
     assert not kinds["a spiked pit"]["blocks"]
 
 # --------------------------------------------------------------------------- tilesets
 
-TILESETS = sorted(glob.glob(str(ROOT / "tiles" / "*.json")))
+TILESETS = sorted(glob.glob(str(ROOT / "data" / "tiles" / "*.json")))
 
 
 def test_the_shipped_tilesets():
-    import tilesets as T
+    from engine import tilesets as T
 
     assert sorted(Path(p).stem for p in TILESETS) == sorted(T.TILESETS)
 
@@ -290,7 +292,7 @@ def test_tileset_validates(path):
 
 def test_dark_and_light_have_the_same_tiles():
     """A map that names a tile looks right on dark and light terminals alike."""
-    import tilesets as T
+    from engine import tilesets as T
 
     assert set(T.load_tileset("dark")["tiles"]) == set(T.load_tileset("light")["tiles"])
 
@@ -299,7 +301,7 @@ def test_dark_and_light_have_the_same_tiles():
 def test_every_feature_resolves_to_a_tile(path):
     """Every cell of every shipped map gets a tile from every shipped tileset (the cell as the fight sees it and as
     the editor does), and dark and light have every tile a map names."""
-    import mapview as MV
+    from ui import mapview as MV
 
     grid = R.load_map(path)
     data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -313,7 +315,7 @@ def test_every_feature_resolves_to_a_tile(path):
             assert not [w for w in B.lint_map(data, tileset=ts)[1] if "tileset" in w]
 
 
-SCENARIOS = sorted((ROOT / "scenarios").glob("*.json"))
+SCENARIOS = sorted((ROOT / "data" / "scenarios").glob("*.json"))
 
 
 def test_the_three_scenarios_ship():

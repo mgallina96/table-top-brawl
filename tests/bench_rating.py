@@ -36,13 +36,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import ai  # noqa: E402
-import balance as B  # noqa: E402
-import rating as RT  # noqa: E402
-import resolve as R  # noqa: E402
+from engine import ai  # noqa: E402
+from engine import balance as B  # noqa: E402
+from engine import rating as RT  # noqa: E402
+from engine import resolve as R  # noqa: E402
 
 OUT = Path(tempfile.gettempdir()) / "fights_bench_rating"
-SHEETS = sorted((ROOT / "fighters").glob("*.json"))
+SHEETS = sorted((ROOT / "data" / "fighters").glob("*.json"))
 CREATURES = ("wolf", "cyclops")
 ROSTER_N = 30  # duels per rung in the house-rule rating
 CANDIDATES = ("Q0", "Q1", "L10x3r", "L20x3r", "L20x5r", "L50x5r", "L100x5r", "L100x5")

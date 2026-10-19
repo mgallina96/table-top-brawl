@@ -1,5 +1,5 @@
 {
-  "_doc": "The author's free-for-all of 2026-10-17 (logs/2026-10-17_233507.txt): 11 roster sheets on the warehouse, nobody on a side, lethality down, every fighter AI-played. Names and start cells as the log placed them; the sheets are read from fighters/ (read only). `order` is the log's final initiative order, for reference: tests/bench_quality.py --what standoff rolls initiative per seed.",
+  "_doc": "The author's free-for-all of 2026-10-17 (data/logs/2026-10-17_233507.txt): 11 roster sheets on the warehouse, nobody on a side, lethality down, every fighter AI-played. Names and start cells as the log placed them; the sheets are read from data/fighters/ (read only; the paths resolve against data/, like a scenario's). `order` is the log's final initiative order, for reference: tests/bench_quality.py --what standoff rolls initiative per seed.",
   "map": "maps/warehouse.json",
   "lethality": "down",
   "sides": {},

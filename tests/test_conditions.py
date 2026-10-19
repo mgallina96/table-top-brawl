@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-import resolve as R
+from engine import resolve as R
 from conftest import ScriptedRNG, action
 
 HIT, CRIT, MISS = (6, 5), (10, 1), (1, 10)

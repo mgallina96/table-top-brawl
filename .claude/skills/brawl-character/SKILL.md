@@ -1,11 +1,11 @@
 ---
 name: "brawl-character"
-description: Turn a character profile into a brawl/fight character sheet (char_name.json) — D&D-style stats with reasons, a tier, a fighting style, initiative, the character's own peculiar actions tied to who they are (on top of a common pool every fighter shares), and a starting status — ready for the separate resolve.py dice resolver. Use this skill whenever the user wants fight stats, combat stats, a fighter sheet, brawl actions or signature moves for a character, or wants to prepare characters for a fight, scuffle or bar brawl, even if they only paste a profile and say "make them fight-ready".
+description: Turn a character profile into a brawl/fight character sheet (char_name.json) — D&D-style stats with reasons, a tier, a fighting style, initiative, the character's own peculiar actions tied to who they are (on top of a common pool every fighter shares), and a starting status — ready for the separate dice resolver (engine/resolve.py). Use this skill whenever the user wants fight stats, combat stats, a fighter sheet, brawl actions or signature moves for a character, or wants to prepare characters for a fight, scuffle or bar brawl, even if they only paste a profile and say "make them fight-ready".
 ---
 
 # Brawl Character
 
-You create one JSON sheet per character. You don't run or narrate fights: the user resolves actions with `resolve.py` (a separate script that rolls dice and keeps each fight's state, everyone's current status, in that fight's own folder, never in the sheet) and narrates with their own model. So the sheet must be valid for that script; `scripts/build_character.py` checks it.
+You create one JSON sheet per character. You don't run or narrate fights: the user resolves actions with `engine/resolve.py` (`uv run python -m engine.resolve`, a separate program that rolls dice and keeps each fight's state, everyone's current status, in that fight's own folder, never in the sheet) and narrates with their own model. So the sheet must be valid for that script; `scripts/build_character.py` checks it.
 
 ## Workflow
 
@@ -48,11 +48,11 @@ Base each value on evidence: job, sport, age, build, injuries, temperament, hist
 
 **tags** (optional): a list of snake_case words for what the character *is* that some actions care about, e.g. `["cop", "armored"]` or `["priest"]`. Actions ask for them with `requires.self_tags` / `target_tags` (all of them) or `self_tags_any` / `target_tags_any` (one of them). Add a tag only when an action, theirs or someone else's, uses it, and reuse the words already used by other sheets and creatures.
 
-**creature_type**: leave it out for people (`humanoid`). Set `"creature_type": "beast"` for an individual animal with a profile of its own (someone's dog); it then loses the common hand, object and speech moves, so give it its own (bite, pounce). Generic, repeatable creatures (a wolf, a pack of them) don't need a sheet: they are templates in resolve.py's `common_creatures/` folder, spawned per fight.
+**creature_type**: leave it out for people (`humanoid`). Set `"creature_type": "beast"` for an individual animal with a profile of its own (someone's dog); it then loses the common hand, object and speech moves, so give it its own (bite, pounce). Generic, repeatable creatures (a wolf, a pack of them) don't need a sheet: they are templates in the repo's `data/common/creatures/` folder, spawned per fight.
 
 ## Actions
 
-Every character can always use the common pool in `references/common_actions/` (punches, kicks, clinch work, takedowns, pins, shoves, dirty tricks, improvised objects, guarding, getting up...). resolve.py owns that pool and checks whether stats, status, range and scene allow each move. **Never copy common actions into the sheet.**
+Every character can always use the common pool in `references/common_actions/` (punches, kicks, clinch work, takedowns, pins, shoves, dirty tricks, improvised objects, guarding, getting up...). The resolver owns that pool and checks whether stats, status, range and scene allow each move. **Never copy common actions into the sheet.**
 
 The sheet holds only the character's **peculiar actions**: 1–5 moves that only this person would do, drawn from their life, job, body or temperament (a nurse's pressure-point grip, a mechanic swinging the wrench he always carries, a chef flinging hot oil, a rugby player's low tackle). Read the common pool first so each peculiar action adds something the pool doesn't, rather than renaming a common move.
 

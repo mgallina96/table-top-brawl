@@ -45,9 +45,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import ai  # noqa: E402
+from engine import ai  # noqa: E402
 import bench_grid as G  # noqa: E402
-import resolve as R  # noqa: E402
+from engine import resolve as R  # noqa: E402
 
 CREATURES = ("wolf", "cyclops")
 
@@ -355,17 +355,16 @@ def whole_fights(cfg: dict, workers: int, fights: int, per_side: int, size: int)
 # --------------------------------------------------------------------------- standoff (ai-breaks-standoffs)
 
 STANDOFF = Path(__file__).resolve().parent / "fixtures" / "standoff_warehouse.json"
-ROOT = Path(__file__).resolve().parent.parent
 
 
 def standoff_scene() -> tuple[list[dict], dict, dict]:
-    """The author's fight as it started: (sheets, grid, lethal). Sheets are read from fighters/ and copied: nothing
+    """The author's fight as it started: (sheets, grid, lethal). Sheets are read from data/fighters/ and copied: nothing
     here is ever saved (no `_path`)."""
     spec = json.loads(STANDOFF.read_text(encoding="utf-8"))
-    grid = R.load_map(str(ROOT / spec["map"]))
+    grid = R.load_map(str(R.resolve_scenario_path(spec["map"], None, R.scenario_map_bases())))  # under data/
     chars = []
     for f in spec["fighters"]:
-        c = copy.deepcopy(R.load(str(ROOT / f["sheet"])))
+        c = copy.deepcopy(R.load(str(R.resolve_scenario_path(f["sheet"], None, R.scenario_sheet_bases()))))
         c.pop("_path", None)
         assert c["name"] == f["name"], (c["name"], f["name"])
         c["current_status"] = copy.deepcopy(c["starting_status"])
@@ -539,7 +538,7 @@ class Versus:
         self.name, self.value, self.how, self.budget = name, value, how, budget
 
     def __call__(self, actor, foe, acts, scene, grid, rng):
-        import rating as RT
+        from engine import rating as RT
         with param(self.name, self.value):
             if self.how == "choose":
                 return RT.pick_choose(actor, foe, acts, scene, grid, rng)
@@ -550,7 +549,7 @@ class Versus:
 
 def versus_duel_task(args: tuple) -> dict:
     """One mirror pair on one seed: OLD as the Fighter and NEW as the Opponent, then the other way round."""
-    import rating as RT
+    from engine import rating as RT
     name, sheet, seed, old, new, pool = args
     one = RT.duel(sheet, sheet, seed, pool, picker=(old, new))
     two = RT.duel(sheet, sheet, seed, pool, picker=(new, old))

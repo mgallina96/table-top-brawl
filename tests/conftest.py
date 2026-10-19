@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-import resolve as R
+from engine import resolve as R
 
 REAL_COMMON = R.COMMON_PATH
 REAL_OBJECTS = R.COMMON_OBJECTS_PATH
@@ -99,8 +99,8 @@ def _clean_globals(monkeypatch):
 @pytest.fixture(autouse=True)
 def _fight(tmp_path, monkeypatch):
     """Every test plays in its own fight in tmp_path, and the CLI's default scratch fight is that folder too:
-    whatever R.save() / R.save_pool() write lands there, never in the repo (sheets, logs/cli/, and fight.main()'s
-    logs/<date>_<time>/, which goes under tmp_path/logs)."""
+    whatever R.save() / R.save_pool() write lands there, never in the repo (sheets, data/logs/cli/, and fight.main()'s
+    data/logs/<date>_<time>/, which goes under tmp_path/logs)."""
     folder = tmp_path / "fight"
     monkeypatch.setattr(R, "CLI_FIGHT", folder)
     if (F := sys.modules.get("fight")) is not None:  # fight.main()'s new fights go under --logs (default LOG_DIR)

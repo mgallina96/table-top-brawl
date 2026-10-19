@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 
 import conftest
-import resolve as R
+from engine import paths
+from engine import resolve as R
 from conftest import ScriptedRNG, action, common, saved_status
 
 
@@ -722,8 +723,8 @@ class TestSchema:
 
 
 # =========================================================================== paths (map-overlays)
-BAR_MAP = str(Path(R.__file__).resolve().parent / "maps" / "bar.json")
-WAREHOUSE_MAP = str(Path(R.__file__).resolve().parent / "maps" / "warehouse.json")
+BAR_MAP = str(paths.MAPS / "bar.json")
+WAREHOUSE_MAP = str(paths.MAPS / "warehouse.json")
 
 
 def straightness(start, dest, way) -> int:
@@ -789,7 +790,7 @@ class TestPaths:
 
 
 # =========================================================================== straight paths (straight-paths)
-MAPS_DIR = Path(R.__file__).resolve().parent / "maps"
+MAPS_DIR = paths.MAPS
 REACH_SCENES = [("arena.json", [(2, 4), (6, 4), (4, 6)]), ("bar.json", [(2, 9), (12, 7), (19, 12)]),
                 ("warehouse.json", [(25, 25), (30, 30), (22, 26)])]
 REACH_DIGEST = "42f5d6780dd6bb2c5244213e9be9b533ea43cd411e8d1fa942280771fb013887"  # main before straight-paths

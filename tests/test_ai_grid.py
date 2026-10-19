@@ -11,8 +11,8 @@ import time
 
 import pytest
 
-import ai as AI
-import resolve as R
+from engine import ai as AI
+from engine import resolve as R
 
 ENV = {"open"}
 DOOR = (4, 9)
@@ -279,8 +279,8 @@ class TestDeterminism:
         assert picks[0] == picks[1] == picks[2]
 
     def test_duels_are_repeatable(self):
-        import balance as B
-        import rating as RT
+        from engine import balance as B
+        from engine import rating as RT
 
         a = RT.duel(B.baseline(5), B.baseline(5), 3, R.common_actions())
         b = RT.duel(B.baseline(5), B.baseline(5), 3, R.common_actions())

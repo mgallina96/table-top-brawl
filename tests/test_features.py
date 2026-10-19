@@ -11,9 +11,10 @@ import re
 
 import pytest
 
-import balance as B
-import resolve as R
-import schema as S
+from engine import balance as B
+from engine import paths
+from engine import resolve as R
+from engine import schema as S
 from conftest import ScriptedRNG, action, common
 
 
@@ -481,7 +482,7 @@ class TestCharge:
         assert common("tackle")["charge"] is True
         lunge = [a for t in R.common_creatures() for a in t["actions"] if a["id"] == "lunge"]
         assert lunge and all(a["charge"] for a in lunge)
-        ram = next(a for a in json.loads(open("fighters/pete_rammer.json", encoding="utf-8").read())["actions"]
+        ram = next(a for a in json.loads((paths.FIGHTERS / "pete_rammer.json").read_text(encoding="utf-8"))["actions"]
                    if a["id"] == "ram")
         assert ram["charge"] is True
 

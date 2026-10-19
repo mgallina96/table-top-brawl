@@ -14,11 +14,12 @@ import re
 
 import pytest
 
-import ai as AI
-import resolve as R
+from engine import ai as AI
+from engine import paths
+from engine import resolve as R
 from conftest import ScriptedRNG, action, common
 
-WAREHOUSE = str(R.HERE / "maps" / "warehouse.json")
+WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
 
 @pytest.fixture
@@ -423,7 +424,7 @@ class TestPositions:
 
 # =========================================================================== terrain in words
 
-BAR = str(R.HERE / "maps" / "bar.json")
+BAR = str(paths.MAPS / "bar.json")
 
 
 class TestTerrainWords:
@@ -500,7 +501,7 @@ class TestTerrainWords:
 
 # =========================================================================== traps
 
-BAR = R.HERE / "maps" / "bar.json"
+BAR = paths.MAPS / "bar.json"
 PLATE_CELL = (20, 1)  # one cell inside the back door (20,0)
 
 
@@ -550,7 +551,7 @@ class TestTraps:
 
     def test_no_trace_before_it_is_revealed(self, make_char, ground, bars, capsys, tmp_path):
         import fight as F
-        import mapview as MV
+        from ui import mapview as MV
 
         g, plain = bars
         chars = [make_char("Aida"), make_char("Bo"), make_char("Cy")]

@@ -25,13 +25,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import ai  # noqa: E402
-import rating  # noqa: E402
-import resolve as R  # noqa: E402
+from engine import ai  # noqa: E402
+from engine import rating  # noqa: E402
+from engine import resolve as R  # noqa: E402
 
 FROZEN = ROOT / "tests" / "frozen_ai.json"
 OUT = Path(tempfile.gettempdir()) / "fights_bench_grid"
-SHEETS = sorted((ROOT / "fighters").glob("*.json"))
+SHEETS = sorted((ROOT / "data" / "fighters").glob("*.json"))
 
 # targets of the change (design.md): seconds for one suggestion by the actor, deep unless said
 TARGETS = {  # seconds per deep pick; dense melee relaxed to 0.5-2 s (design.md, Results)
@@ -43,7 +43,7 @@ TARGETS = {  # seconds per deep pick; dense melee relaxed to 0.5-2 s (design.md,
     ("bar", 6): 1.0,  # add-grid-terrain: maps/bar.json (costs, crossable cells, sight, effects), camps 0.3 apart
     ("bar", 12): 2.0,  # as dense as a 24-fighter melee: the same budget
 }
-BAR = ROOT / "maps" / "bar.json"
+BAR = ROOT / "data" / "maps" / "bar.json"
 
 
 # --------------------------------------------------------------------------- scenes
