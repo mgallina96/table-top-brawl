@@ -148,6 +148,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 
 | Keys | What they do |
 | --- | --- |
+| `⏎` | Fill the highlighted scenario's slots |
 | `esc` | Quit |
 
 ### Slots
@@ -156,6 +157,13 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `⏎` | Start the fight |
 | `esc` | Back to the scenarios (or quit) |
+
+### Scenario screens
+
+| Keys | What they do |
+| --- | --- |
+| `^q` | Quit |
+| `?` | Keys |
 
 ## The editor
 
