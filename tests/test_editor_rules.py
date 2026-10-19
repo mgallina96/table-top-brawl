@@ -304,6 +304,14 @@ def dialog_errors(app) -> str:
     return str(app.screen.query_one("#ld-errors", Static).render())
 
 
+async def press_button(app, pilot, bid):
+    """Press a dialog button once its layout has settled: the errors line above Apply grows and shrinks as the
+    checks change, so a click aimed at the old place could land beside it."""
+    await settled(pilot)
+    app.screen.query_one(f"#{bid}").press()
+    await settled(pilot)
+
+
 def test_broken_glass(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot, "Arena")
@@ -314,15 +322,15 @@ def test_broken_glass(data):
         await until(pilot, lambda: doc.data["legend"]["C"]["name"] == "broken glass")
         assert str(row.more.label) == "more…"
         screen = await detail(app, pilot, "C")
-        await click(pilot, "#ld-add")
+        await press_button(app, pilot, "ld-add")
         assert "an effect needs conditions or damage" in dialog_errors(app)
-        await click(pilot, "#ld-apply")
+        await press_button(app, pilot, "ld-apply")
         assert isinstance(app.screen, E.LegendDetailScreen)  # refused
         (er,) = screen.rows()
         er.damage.value = "1d4"
         er.text.value = "steps on broken glass"
         await until(pilot, lambda: dialog_errors(app) == "")
-        await click(pilot, "#ld-apply")
+        await press_button(app, pilot, "ld-apply")
         assert not isinstance(app.screen, E.LegendDetailScreen)
         assert doc.data["legend"]["C"] == {"name": "broken glass", "tags": [], "effects": [
             {"when": "enter", "damage": "1d4", "text": "steps on broken glass"}]}
@@ -343,11 +351,11 @@ def test_light_without_a_radius(data):
         await detail(app, pilot, "D")
         app.screen.query_one("#ld-color", Input).value = "#ffcc66"
         await until(pilot, lambda: "light_color needs a light" in dialog_errors(app))
-        await click(pilot, "#ld-apply")
+        await press_button(app, pilot, "ld-apply")
         assert isinstance(app.screen, E.LegendDetailScreen)
         app.screen.query_one("#ld-light", Input).value = "3"
         await until(pilot, lambda: dialog_errors(app) == "")
-        await click(pilot, "#ld-apply")
+        await press_button(app, pilot, "ld-apply")
         assert doc.data["legend"]["D"] == {**json.loads(before), "light": 3, "light_color": "#ffcc66"}
         assert str(legend_row(app, "D").more.label) == "light"
 
@@ -360,7 +368,7 @@ def test_a_hidden_entry_gets_no_light(data):
         await detail(app, pilot, "p")
         app.screen.query_one("#ld-light", Input).value = "2"
         await until(pilot, lambda: "a hidden entry can't give light" in dialog_errors(app))
-        await click(pilot, "#ld-apply")
+        await press_button(app, pilot, "ld-apply")
         await press(pilot, "escape")
         assert "light" not in doc.data["legend"]["p"] and not doc.source.dirty
 
@@ -378,7 +386,7 @@ def test_the_fireplace_round_trip(data):
             screen = await detail(app, pilot, g)
             assert dialog_errors(app) == ""
             assert screen.result() == json.loads(before)
-            await click(pilot, "#ld-apply")
+            await press_button(app, pilot, "ld-apply")
             assert json.dumps(doc.data["legend"][g]) == before, g
         assert not doc.source.dirty and not doc.undo
         assert str(legend_row(app, "F").more.label) == "effects (1)"
