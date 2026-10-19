@@ -1,0 +1,106 @@
+# The map in play
+
+## Moving
+
+Every turn can start with a free move: up to the fighter's speed in cells (most people 3 or 4), in any of the 8
+directions, before the action. It costs no stamina and rolls nothing.
+
+1. Press `m` to focus the map (its border turns yellow). The cells this fighter can reach are shaded.
+2. Move the cursor with the arrow keys or `h j k l`: it jumps to the next shaded cell in that direction.
+3. Press Enter to set the destination, or click a shaded cell. Esc goes back to standing still.
+
+The destination shows as `[]`, the way there as a row of `∙`, and the bottom border says "go to X,Y". The action list
+is rebuilt as if the fighter stood there: a jab becomes usable once you are next to someone, a throw becomes blocked
+when you can't see the target. Act and Dry run move first, then act.
+
+![A destination picked on the map](images/move-preview.svg)
+
+What limits a move:
+
+- **Terrain.** Some cells cost more than one step: the trash bags are "slow 2", a table is "climb 2" (you can cross it
+  but not stop on it). Walls block. Hover a cell, or look at the cursor's line, to see its cost.
+- **Enemies.** A fighter who starts next to an enemy who can act moves only one cell, and a move that comes next to an
+  enemy stops there. You can walk past allies and the fallen, not through standing enemies.
+- **Being held.** Someone clinched, pinned, prone or down can't move at all. Get up or break free first.
+
+Some cells do something when you walk in or stand on them (broken glass, a puddle, the chairs); the details say what
+the way to your destination may do: "through the chairs: AGI 6 or prone".
+
+### Movement actions
+
+**Close the distance** (`close_in`) is a dash: the whole turn spent moving, up to twice the speed. **Back off**
+(`back_off`) gets away from the enemies next to you on a roll, up to your speed. While one of them is highlighted the
+map shades its own reach.
+
+Actions that slip out of reach or throw someone let you choose where with `w`: the cursor picks among the cells the
+action allows, Enter sets it, Esc goes back to the engine's own pick.
+
+### Previews
+
+While an action is highlighted the map shows what it would do:
+
+- a line from you to the target for an attack from 2 or more cells away (a throw, a shot, a taunt);
+- arrows on the cells a push would drive the target over (shove);
+- the way a drag would go.
+
+## Looking around
+
+A big map doesn't fit the pane: you see a window on it that follows the cursor. With the map focused:
+
+- `H J K L` or shift+arrows pan by 4 cells, PgUp and PgDn by a window, the mouse wheel by 3 rows (with shift, columns);
+- `[` and `]` centre the previous and the next fighter in initiative order;
+- `c` recentres on the fighter whose turn it is.
+
+The window centres on the fighter whose turn it is at the start of each of your turns, and of AI turns too while it is
+following. Panning or jumping stops it following AI turns; `c` turns it back on. While the actor is outside the window
+the pane says so.
+
+### The overview
+
+`z` on the focused map shows the whole map shrunk into the pane: fighters in their side's colours, the window you are
+looking at outlined. The arrows move the window; Enter or a click jumps there; `z` or Esc comes back. Very big maps are
+drawn in braille dots.
+
+![The overview of the warehouse](images/overview.svg)
+
+### The big map
+
+`M` hides everything but the map, so you see as much of it as the screen holds, with the full legend under it. Pick a
+destination there and Enter takes you back to the normal layout with it set; Esc goes back and stays put; `M` goes back
+without changing anything. `x` and `d` still act.
+
+Along the bottom of the big map runs a strip of the latest narrator lines, handy while the AI plays: `B` switches it
+between the narrator's lines and the whole log, `b` between 4 lines, 8 lines and hidden. Scroll it up to read back; it
+holds its place and counts the new lines ("↓ 2 new") until you scroll down again.
+
+![The big map and its log strip](images/big-map.svg)
+
+## Overlays
+
+`O` cycles the map through: no overlay, **threat**, **sight**, threat and sight.
+
+- **Threat** tints every cell an enemy who can act could attack next turn: where they can move and the ring around it,
+  and what they can shoot at. Darker where two or more enemies reach.
+- **Sight** dims every cell the fighter whose turn it is can't see. Fighters there are still drawn, dimmed.
+
+![The threat overlay on the bar](images/threat-overlay.svg)
+
+`R` shows coordinate rulers along the top and left edges (when the pane has room), so you can read a cell's x and y:
+useful with `--place` and `--zone`.
+
+Lights are part of the map: a fireplace or a lamp brightens the cells it sees, fading with distance. They are only
+drawn; they change no rule.
+
+## Motion and callouts
+
+With motion on (the default), each turn is animated on the map before the next one: the mover walks their path, a
+thrown bottle flies, a hit flashes, a pushed fighter slides. Any key or click finishes the animation at once and then
+does what it does. `Z` turns motion off and on; `--motion off` starts with it off. Dry runs are never animated.
+
+Callouts are short labels after each turn: the action's name next to the actor, and what happened over the target
+("hit", "miss", "crit!", "down!", "out cold", "dead", a condition, "trap!"). `--callouts off` turns them off.
+
+## Tiles
+
+The map is drawn with a tileset: `dark` or `light` (following the terminal's theme) or `ascii` for fonts without
+box-drawing characters. `--tiles light` picks one. [Maps](maps.md#tiles-and-tilesets) explains tilesets for creators.

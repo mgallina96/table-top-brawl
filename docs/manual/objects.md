@@ -1,0 +1,54 @@
+# Objects
+
+Bottles, chairs, pipes, knives, a katana, a pistol: anything a fighter can pick up, swing, throw or shoot. The
+ready-made ones live in `common_objects/`; `uv run python resolve.py objects` lists them.
+
+## An object
+
+```json
+{"name": "katana", "tags": ["sharp", "swingable"], "requires": {"TEC": 6}, "damage": "3d8", "damage_stat": "TEC"}
+```
+
+- `name` (unique across `common_objects/`, any case) and `tags`, which say what can be done with it:
+  - `swingable`: **swing held object**; `throwable`: **throw held object** (up to 6 cells); `ranged`: **shoot**;
+  - `sharp`: **stab with held object**, and it makes the target bleed;
+  - `breakable`: smashed by a hit that breaks things (a bottle over a head);
+  - `light`, `heavy`: for the damage when it has none of its own.
+- `requires`: the stats needed to pick it up (`{"STR": 7}`), all of them.
+- `damage`: its dice when swung. A throw does one die step less (d8 becomes d6). Without `damage`, the dice come
+  from its highest requirement (up to 1: 1d4, up to 3: 1d6, up to 5: 1d8, more: 1d10), or from its tags (`heavy`
+  1d10, else 1d6).
+- `damage_stat`: the stat whose bonus it adds instead of the action's (`"STR|TEC"` for the better).
+- `bleeds`: `true` makes a hit bleed without being sharp (a bullet).
+- `range_mod`: a ranged weapon's to-hit by distance, `{"striking": -2, "clinch": -5}`, with `far` for 6 cells or more.
+
+A heavy object (tagged `heavy`, or needing STR 5 or more) dazes on a hit with a margin of 3 or more, unless it is
+ranged. A ranged weapon is fired with **shoot**: TEC against AGI, cost 1, any distance in sight, ammunition unlimited.
+
+To add or change objects for every scene, edit or add files in `common_objects/` (any file name, each with an
+`objects` list), then copy the folder into the `brawl-character` skill's `references/common_objects/` so the
+skill knows them (the tests check the two match).
+
+## The ground
+
+Every fight has a ground: the objects lying on cells of its map. A fighter drops what they hold where they stand when
+they are knocked down, made prone, disarmed, knocked out or killed; a thrown object lands on the target's cell; a
+broken one is gone. Objects never block a cell.
+
+To pick one up, a fighter with empty hands and not clinched uses **grab an object** on or next to its cell. On the fight
+screen the object line under the actions lists what is in reach after the move, and `o` steps through it. `n` puts a
+fresh common object on the ground.
+
+A scenario can lay objects on its map (`objects` with a name and a cell), and a sheet can start a fight holding one
+(`starting_status.holding`).
+
+On the command line ([The command line](command-line.md)):
+
+```bash
+uv run python resolve.py spawn "baseball bat" -n 2 --at 4,4      # two bats on the ground of the CLI fight
+uv run python resolve.py pool                                     # what lies on the ground
+uv run python resolve.py act fighters/a.json pick_up --object "baseball bat"
+uv run python resolve.py act fighters/a.json pick_up --object '{"name": "beer bottle", "tags": ["light", "throwable", "swingable", "breakable"]}'
+```
+
+(`fighters/a.json` stands for any sheet.) `--object` takes a name from the ground, or a new object as JSON.

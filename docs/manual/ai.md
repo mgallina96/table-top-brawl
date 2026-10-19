@@ -1,0 +1,89 @@
+# The AI
+
+The AI can suggest a move for any fighter, and it can play fighters for you, one side or the whole fight.
+
+## Suggestions
+
+On any turn, `i` asks the AI what this fighter should do. It selects its pick in the panes (the move on the map, the
+target, the action, the object to pick up, who to compel), focuses Act, and lists its four best moves in the details,
+each with its move and its reasons. A toast sums up the first. Nothing is played: press `x` to play the pick, `d` to
+try it, or choose something else.
+
+![An AI suggestion in the details](images/ai-suggestion.svg)
+
+The reasons are short: what the move does now ("bark on Zoie Ross: -2.5 played out"), what it sets up later, and
+whether it was "picked among N close calls". The AI looks a few moves ahead by playing them out, so its numbers are
+estimates, not promises.
+
+## Fighters the AI plays
+
+Mark a fighter as AI-played and their turns play themselves:
+
+- `--auto NAME` on the command line (repeatable): `--auto Wolf --auto "Wolf 2"`;
+- `A` on their turn, which hands them to the AI from now on (press it again on a later turn of theirs to take them
+  back);
+- the AI column of the sides screen (`g`).
+
+In a scenario, the creatures it brings are AI-played already, and your slots are yours.
+
+An AI-played fighter is marked `AI` in the roster and underlined on the map. Before each of its turns the log says
+what it picked and why. While it thinks, the screen keeps answering your keys; Act and Dry run wait.
+
+### Speed, pause and step
+
+The AI waits a moment before each of its turns so you can follow: 0.8 seconds unless you say otherwise.
+
+- `+` (or `=`) makes it faster and `-` slower, through 0, 0.2, 0.4, 0.8, 1.5, 3 and 6 seconds. The title bar shows
+  "AI delay 0.8 s" while anyone is AI-played. The change applies from the next AI turn.
+- `--delay SECONDS` sets it at the start (0 plays as fast as the screen can).
+- `p` pauses the AI and resumes it.
+- `.` plays exactly one AI turn, also while paused.
+
+With motion on, the delay starts after the turn's animation.
+
+### When the AI stops by itself
+
+Auto-play pauses, with a line in the log and a toast saying why, when:
+
+- everyone still able to act is AI-played and on the same side (nobody left to fight);
+- the AI's pick is blocked, or it sees no legal move;
+- 30 rounds have gone by with only AI turns, so a fight that has stopped going anywhere can't run forever.
+
+Press `p` to let it go on, or `.` to step.
+
+A fight where nobody does anything stalls: after a while the log says "The fight has stalled (2 rounds): idle moves
+cost more", and the AI starts preferring moves that get things going.
+
+## Sides
+
+Fighters on the same side are allies: the AI goes after their enemies, not after them, and flanks with them; the
+zone-of-control and flanking rules follow sides too. A fighter's side comes from:
+
+1. this fight's setting: the sides screen (`g`) or `--side NAME=SIDE`;
+2. else their sheet's `side`;
+3. else, for creatures, their kind: all the wolves of a fight stick together;
+4. else nobody: they are on their own and everyone is their enemy.
+
+The roster shows each fighter's side and the map colours them by it.
+
+## Lethality
+
+How far the AI goes against an enemy who is losing, per fighter:
+
+| Lethality | The AI stops attacking someone once they are... |
+| --- | --- |
+| `unconscious` | unable to act (out cold or down) |
+| `down` | down (the default) |
+| `dead` | dead: it keeps going on the downed |
+
+Set it in the sides screen (`g`), with `--lethality NAME=LEVEL`, or in the sheet's `lethality`. Death Match sets
+`dead` for both of its slots.
+
+## Same seed, same fight
+
+`--seed N` fixes the dice and the AI's choices: the same fight played twice with the same seed and every fighter
+AI-played gives the same log. The AI has its own random numbers, separate from the dice.
+
+```bash
+uv run python fight.py --scenario dogs_in_the_alley fighters/aida_grassi.json fighters/zoie_ross.json --seed 7 --auto "Aida Grassi" --auto "Zoie Ross" --delay 0.4
+```

@@ -23,6 +23,8 @@ uv sync
 
 Follow the `openspec-apply-change` skill for this change (use `openspec status/instructions` with `--change <change-name>`, read the context files, work through the tasks, tick each checkbox as it's done). Run those commands from the worktree. If a task is unclear or the design is wrong, stop and report back instead of guessing.
 
+If the change alters what a player or creator sees (a key, a screen, a flag, a data field, a rule), update the matching page of the user manual in `docs/manual/`, run `uv run python docs/manual/generate.py`, and rerun the screenshots it affects with `uv run python docs/manual/screenshots.py --only NAME` (`--list` shows the recipes).
+
 Tests are part of the change: add or update tests in `tests/` for every behaviour you add or change, following the conventions in CLAUDE.md and `docs/dev/testing.md` (synthetic sheets from `conftest.py`, `ScriptedRNG`, every test gets a fight in `tmp_path` from conftest, so saves never reach `fighters/` or `logs/`). Update the matching `openspec/specs` only as the change's tasks say; do not archive the change (that happens after merge).
 
 Before finishing run `uv run pytest -n auto` and fix failures. Never skip or weaken a test to get green.

@@ -1,0 +1,126 @@
+# The command line
+
+`resolve.py` resolves one action at a time from the command line, for narrators who run a fight themselves (or let
+another program run it) and turn each outcome into prose. It rolls the dice, keeps everyone's state and prints the
+outcome as JSON. It never decides when a fight ends: it raises flags, and you decide.
+
+In the examples, `fighters/a.json`, `fighters/b.json` and `fighters/c.json` stand for any sheets.
+
+## A fight on the command line
+
+```bash
+uv run python resolve.py range fighters/a.json fighters/b.json striking   # place them next to each other
+uv run python resolve.py initiative fighters/a.json fighters/b.json       # d10 + initiative each, the turn order
+uv run python resolve.py options fighters/a.json fighters/b.json          # what A can do now, and why not the rest
+uv run python resolve.py act fighters/a.json jab fighters/b.json          # A's turn: a jab at B
+uv run python resolve.py act fighters/b.json grab fighters/a.json         # B's turn
+uv run python resolve.py status fighters/a.json fighters/b.json           # where everyone stands
+uv run python resolve.py reset fighters/a.json fighters/b.json            # fresh again, the ground emptied
+```
+
+Each `act` is the attacker's whole turn: their stances end and they get a stamina point back at the start, the action
+is resolved, and bleeding and timers tick at the end. You call the turns in whatever order your story needs
+(`initiative` gives you one).
+
+The sheets are never written. Everyone's status (HP, stamina, conditions, cell, holds) and the objects on the ground
+live in the fight's state, `logs/cli/fight.state`. `--fight DIR`, before the command, uses another fight's folder:
+a fight the fight screen saved in `logs/<date>_<time>/`, for example, so you can go on with it by hand.
+
+```bash
+uv run python resolve.py --fight logs/<date>_<time> status fighters/a.json fighters/b.json
+```
+
+## The grid
+
+Fighters stand on the cells of a map (the default arena, or `--map FILE` before the command). Before acting, every
+fighter has to be placed:
+
+```bash
+uv run python resolve.py place fighters/a.json 3,4 --with fighters/b.json   # put A on 3,4
+uv run python resolve.py range fighters/a.json fighters/b.json apart        # or: place them to match a distance
+```
+
+`act` can move first: `--to X,Y` is the free move before the action, or where a dash or a back-off goes.
+
+```bash
+uv run python resolve.py act fighters/a.json jab fighters/b.json --to 4,5
+uv run python resolve.py act fighters/a.json back_off fighters/b.json --away 6,5   # where a slip-away ends
+uv run python resolve.py act fighters/a.json throw fighters/b.json --land 2,4      # where a thrown defender lands
+```
+
+`options` lists the cells the actor can reach. `status --prose` says where everyone is, in words; `--actor NAME`
+keeps it to those within 6 cells of that fighter:
+
+```bash
+uv run python resolve.py status fighters/a.json fighters/b.json --prose
+```
+
+> Aida Grassi is near the wall, close to Zoie Ross; Zoie Ross is in the middle of the room, close to Aida Grassi.
+
+## The commands
+
+| Command | Does |
+| --- | --- |
+| `act ATTACKER ACTION [DEFENDER]` | resolve one action as the attacker's turn, save, print the outcome |
+| `options ATTACKER [DEFENDER]` | the actor's state, every action usable now, and why each other one isn't |
+| `upkeep FILE` | the turn of someone who can't act (down, out cold, compelled with nothing allowed): timers and bleeding |
+| `range A B apart\|striking\|clinch` | place two fighters at that distance |
+| `place FILE X,Y` | put a fighter on a cell |
+| `initiative FILES...` | roll initiative, print the order |
+| `status FILES...` | everyone's state as the fight has it (`--prose`: in words) |
+| `reset FILES...` | forget their state in this fight, empty the ground |
+| `objects` / `pool` | the common objects / what lies on the ground |
+| `spawn NAME [-n N] [--at X,Y]` | put copies of a common object on the ground |
+| `creatures` | the common creatures |
+| `spawn-creature ID --out DIR [-n N]` | write new creature sheets ("Wolf", "Wolf 2") into a folder |
+
+Options of `act`:
+
+- `--with FILE` (repeatable): other sheets in the scene the action may touch, such as whoever the defender is pinning.
+  When an action needs someone you didn't pass, it is refused with `"more sheets needed"`.
+- `--env wall,blinding`: scene tags this action may need (the map's own tags count too).
+- `--object NAME` or `--object JSON`: what a pick-up takes, from the ground or new
+  (`'{"name": "beer bottle", "tags": ["light", "throwable", "swingable", "breakable"]}'`).
+- `--compel-target NAME`: who a compulsion that lets the compeller choose sends the defender after.
+- `--seed N`: repeatable dice; `--dry-run`: print the outcome, save nothing; `--force`: skip the legality checks.
+
+Before the command: `--fight DIR`, `--map FILE`, `--common`, `--common-objects`, `--common-creatures` (other data
+folders, or single files).
+
+An action that isn't allowed now prints `{"error": "action not allowed", "reason": ..., "action": ...}`, exits with 1
+and writes nothing. So does a scene with someone not placed (`"not placed"`).
+
+## The outcome
+
+`act` prints one JSON record per turn. The fields a narrator needs:
+
+- `summary`: the turn in plain words, for someone who knows nothing of the rules: no numbers, no "turn", no stats.
+  "Aida Grassi: jab against Zoie Ross, but it fails." It includes the move, the hit and how bad it was in words, what
+  happened to each side, and the flags in words. This is the line to turn into prose.
+- `beat`: one factual sentence for debugging ("Aida Grassi tries: jab on Zoie Ross; it fails.").
+- `result`: `hit`, `miss`, `crit` or `auto`; `attack_roll`, `defense_roll`, `margin`, `damage`.
+- `target_conditions`, `actor_conditions`: what each side got.
+- `actor_state`, `target_state`: HP, stamina, conditions, what they hold, their cell; with `hp_band` (fresh,
+  hurt, badly hurt, barely standing, down, dead) and `stamina_band` (fresh, tiring, exhausted) for narration.
+- `source`: `common` or `character` (the character's own move); `description` and `narration`: how they do it.
+- `flags`: things to act on, `<name>:<event>`:
+
+| Flag | Means |
+| --- | --- |
+| `<name>:down` | at 0 HP or below: can't act, still there |
+| `<name>:dead` | dead |
+| `<name>:back_up` | healed back up, weakened |
+| `<name>:unconscious`, `<name>:woke_up` | passed out, came to |
+| `<name>:wants_to_yield`, `<name>:steadied` | lost their nerve and wants out; got it back |
+| `<name>:submission_locked`, `<name>:released` | locked in a hold; pulled free of one |
+| `<name>:compelled`, `<name>:shook_off` | compelled to act a certain way; shook it off |
+| `<name>:fled` | got away (the command line only reports it: take them out of your scene) |
+| `<name>:driven_back` | pushed back against a wall |
+| `knockdown` | the defender ended up on the ground (prone) |
+
+Ending the fight, or letting someone yield, is up to you.
+
+## Using it from Python
+
+`resolve.py` is also a library (`load`, `why_not`, `resolve`, `cleanup`...): the fight screen and the editor are built
+on it. Its interface is described for developers in [docs/dev/cli.md](../dev/cli.md).

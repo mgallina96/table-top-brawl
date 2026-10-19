@@ -1,0 +1,135 @@
+# Maps
+
+Every fight happens on a map: a grid of cells, drawn two characters wide, with walls, furniture, doors and hazards.
+Maps are JSON files in `maps/` (subfolders too). Six come with the project:
+
+| File | Name | Size | What is in it |
+| --- | --- | --- | --- |
+| `arena.json` | Arena | 10×10 | walls and one door: the default |
+| `bar.json` | The Bar | 24×16 | every kind of terrain: the bar, tables, chairs, broken glass, a crowd, a window, a fireplace, a hidden plate |
+| `warehouse.json` | Warehouse | 50×50 | a hall ringed by pillars, four store rooms, crates, loading doors |
+| `alley.json` | Night Alley | 32×12 | dumpsters, trash bags, puddles, a chain-link fence, lamps and neon, a loose manhole cover |
+| `park.json` | City Park | 40×24 | paths, trees, bushes, hedges, a fountain, a pond, four gates |
+| `pit_arena.json` | The Pit | 30×20 | sand, spiked pits, braziers, loose flagstones, two gates |
+
+The fight screen's map picker lists them; `--map FILE` picks one. The easiest way to make one is the editor's map
+painter ([The editor](editor.md#maps)).
+
+![The map painter on Night Alley](images/map-painter.svg)
+
+## A map file
+
+The arena:
+
+```json
+{
+  "name": "Arena",
+  "rows": [
+    "##########",
+    "#........#",
+    "#........#",
+    "#........#",
+    "#........#",
+    "#........#",
+    "#........#",
+    "#........#",
+    "#........#",
+    "####D#####"
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
+    ".": {"name": "the floor", "tags": []},
+    "D": {"name": "the door", "tags": ["exit"]}
+  }
+}
+```
+
+- `rows`: one string per row, all the same length, one character per cell. Cell 0,0 is the top-left one, x grows to
+  the right and y downward.
+- `legend`: what each character means. `.` is floor when the legend doesn't say otherwise.
+- `name`: what the screens call it. `tags` (optional): scene tags the whole map has, added to the fight's own (`--env`).
+
+## Legend entries
+
+Each character's entry describes a feature:
+
+- `name`: how the narrator calls it ("the wall", "a table"); "the" for a single thing, "a" for one of several.
+- `tags`: words actions and the rules look for. `wall` (a wall slam, being driven back against it), `exit` (where
+  fighters can run for it, and where joiners come in), `tree` (a creature's bark rub); any others you like.
+- `blocks`: `true` for a cell nobody can stand on.
+- `cost`: what entering costs, in steps (default 1). On a free cell it is slow ground ("the trash bags (slow 2)"); on a
+  blocking cell it makes it **crossable**: you can climb over, paying the cost, but not stop there ("a table (climb
+  2)").
+- `opaque`: whether it blocks sight. By default what blocks movement blocks sight too: say `false` for a window or a
+  fence, `true` for a crowd or a bush you can push through but not see through.
+
+### Cells that do things
+
+`effects` lists what a cell does to whoever is on it:
+
+```json
+"h": {"name": "the chairs", "tags": [], "cost": 2,
+      "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"],
+                   "text": "trips over a chair"}]}
+```
+
+- `when`: `enter` (a cell the fighter walks into on their turn), `stay` (the cell they end their turn on, even a
+  skipped one) or `shoved` (a cell they are pushed, dragged or thrown onto, or the wall a push stops at: the
+  fireplace burns whoever is shoved against it).
+- `check` (optional): d10 + the stat meeting the `dc` avoids it.
+- `conditions` and/or `damage` (dice): what it does.
+- `text`: what the narrator says it does ("steps on broken glass"); `avoid_text` when the check is met ("jumps clear").
+- `once`: `true` for a trap that springs once per cell, check met or not.
+
+Each effect works at most once per fighter per turn. Moving onto a risky cell is never forbidden: the details pane
+warns ("through the chairs: AGI 6 or prone") and the AI weighs it.
+
+### Hidden traps
+
+A legend entry with `hidden: true` looks like floor (on the map, in the legend, in the narrator's words) until one of
+its effects goes off on that cell; then it shows. It must look like floor to the rules too: no `blocks`, no `cost`,
+not opaque. `spent_name` names the cell once its `once` effects are spent ("a sprung trap"). The bar's pressure plate:
+
+```json
+"p": {"name": "a pressure plate", "tags": [], "hidden": true, "spent_name": "a sprung trap",
+      "effects": [{"when": "enter", "once": true, "check": {"stat": "AGI", "dc": 7}, "damage": "1d6",
+                   "conditions": ["prone"], "text": "is thrown off balance by a hidden plate", "avoid_text": "jumps clear"}]}
+```
+
+The editor draws hidden cells dimmed, so you can see where you put them.
+
+### Lights
+
+`light: N` (1 to 8) makes a feature brighten the cells it sees within N, fading with distance; `light_color`
+(`#rrggbb`) tints it. Lights are only drawn: they change no rule. The bar's fireplace is `"light": 4, "light_color":
+"#ffb347"`.
+
+## Tiles and tilesets
+
+How a cell looks comes from the **tileset**, not from the map file. Three ship in `tiles/`:
+
+- `dark` and `light`: coloured tiles, joined walls, floor textures; the fight screen and the editor pick the one that
+  matches the terminal's theme. [The bar in the light tileset](../screenshots/map-look/bar_light.svg).
+- `ascii`: the map's own characters, doubled, for terminals and fonts without box-drawing or braille characters.
+
+```bash
+uv run python fight.py fighters/aida_grassi.json fighters/zoie_ross.json --map maps/bar.json --tiles light
+uv run python editor.py --tiles ascii
+```
+
+A tileset picks a tile for each legend entry from its tags (a `wall` gets a wall tile, an `exit` a door), so a new map
+looks right without naming any tile. To choose one yourself, give the entry a `tile` (`"tile": "wood_table"`); the
+editor's legend rows list every tile of the tileset. A tile the tileset doesn't have is drawn as its default.
+
+A tileset is a JSON file too: `--tiles PATH` loads your own. It has a `name`, `tiles` (each with a two-character
+`glyph`, `fg` and `bg` colours, and optional `variants`, a `checker` background, `join` for walls that connect, a
+`light`), `defaults` (which tile a legend entry gets from its tags, in order), the `floor` tile, `objects` (how ground
+objects are drawn, by tag), and optional side colours. `tiles/dark.json` is the reference.
+
+## Checks
+
+The editor checks a map as you paint it. **Errors** stop it from being saved: rows of different lengths, a character
+missing from the legend, no cell to stand on, a hidden entry that blocks. **Warnings** don't: no exit (nobody can run
+for it), floor cells that can't be reached from the rest, a legend entry no cell uses, a tile the tileset lacks, a tag
+no action asks for. The right panel also sums the map up: its size, the cells to stand on and the blocking ones, its
+exits, and which tile each entry is drawn with.

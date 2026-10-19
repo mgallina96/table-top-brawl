@@ -29,6 +29,10 @@ context: |
     `uv run python rating.py fighters/*.json --creature wolf --creature cyclops -n 30` and record the new levels
     in the change. Agreement with the old AI and unchanged ratings are not requirements.
   - Some files are CRLF in the working tree: keep each file's own newline when patching.
+  - A change that alters what a player or creator sees (a key, a screen, a flag, a data field, a rule) updates the
+    manual page in docs/manual/ that describes it, reruns `uv run python docs/manual/generate.py` (keys and field
+    references) and `uv run python docs/manual/screenshots.py --only NAME` for each screenshot it affects; its tasks
+    name those pages and shots. tests/test_manual.py checks links, flags and the generated sections.
   - When a change lands, put its implementation details in the matching docs/dev/ file (CLAUDE.md gets at most a
     pointer or a rule that bites), and archive the change so its delta merges into openspec/specs/. Older tasks
     that say "CLAUDE.md: <section>" mean the docs/dev/ file holding that section.
@@ -39,3 +43,4 @@ rules:
     - Ground every requirement in the code; use real values in scenarios.
   tasks:
     - Include the tests to write, the docs/dev/ update and, for AI or rating work, the roster rating rerun.
+    - For a user-facing change, include the manual pages to update and the screenshots to rerun (by recipe name).

@@ -4100,7 +4100,8 @@ def render_rating(r: dict, c: dict, scope: str) -> Text:
     return t
 
 
-def main(argv=None) -> int:
+def parser() -> argparse.ArgumentParser:
+    """The command line's parser (built here so the manual's tests can read its options)."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--common", default=str(R.COMMON_PATH), help="common actions folder (or one file)")
     p.add_argument("--creatures", default=str(R.COMMON_CREATURES_PATH), help="common creatures folder (or one file)")
@@ -4112,6 +4113,11 @@ def main(argv=None) -> int:
     p.add_argument("--tiles", metavar="NAME|PATH",
                    help=f"how the painter draws maps: a tileset of tiles/ ({', '.join(MV.TILESETS)}) or a file "
                         "(default: dark or light, following the theme)")
+    return p
+
+
+def main(argv=None) -> int:
+    p = parser()
     args = p.parse_args(argv)
     if args.tiles:
         try:

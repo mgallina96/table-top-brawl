@@ -1,0 +1,430 @@
+"""The manual's screenshots: each recipe drives fight.py or editor.py headless and writes an SVG.
+
+    uv run python docs/manual/screenshots.py               # every shot, into docs/manual/images/
+    uv run python docs/manual/screenshots.py --only keys   # one shot (repeatable)
+    uv run python docs/manual/screenshots.py --list        # the recipes
+    uv run python docs/manual/screenshots.py --out DIR     # somewhere else (the tests use a temporary folder)
+
+A recipe is a name, the app it builds (in a scratch folder: the fight's state, spawned creatures and logs never
+reach fighters/ or logs/), a terminal size and steps: keys to press, a condition to wait for, a call to make. The
+apps run through Textual's run_test() and export_screenshot(), waiting through the tests' helpers (tests/tui.py:
+start, press, until, settled), never on a timed pause. Every recipe uses a fixed seed, the dark tileset, and motion
+and callouts off, so a rerun on unchanged code (and the same Textual version) gives the same files.
+
+Offline, like the benchmarks: run it when a screen a shot shows changes (the house rule in openspec/config.yaml).
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+
+import editor as E  # noqa: E402
+import fight as F  # noqa: E402
+import objectives as OB  # noqa: E402
+import resolve as R  # noqa: E402
+from textual.widgets import OptionList, Select, Tree  # noqa: E402
+from tui import settled, start, until  # noqa: E402
+
+IMAGES = Path(__file__).resolve().parent / "images"
+SEED = 7
+FIGHT_SIZE = (160, 45)
+EDITOR_SIZE = (200, 50)
+SHEETS = ROOT / "fighters"
+
+
+# --------------------------------------------------------------------------- steps
+
+
+@dataclass
+class Press:
+    """Press keys, then wait until nothing is pending (`settle=False`: don't, for a fight the AI is playing)."""
+
+    keys: tuple
+    settle: bool = True
+
+    def __init__(self, *keys: str, settle: bool = True):
+        self.keys, self.settle = keys, settle
+
+    async def run(self, app, pilot):
+        await pilot.press(*self.keys)
+        if self.settle:
+            await settled(pilot, timeout=30)
+
+
+@dataclass
+class Wait:
+    """Wait until `cond(app)` holds."""
+
+    cond: Callable
+    what: str
+    timeout: float = 30
+
+    async def run(self, app, pilot):
+        await until(pilot, lambda: self.cond(app), timeout=self.timeout, what=self.what)
+
+
+@dataclass
+class Do:
+    """Call `fn(app)` (it may be async), then wait until nothing is pending."""
+
+    fn: Callable
+
+    async def run(self, app, pilot):
+        result = self.fn(app)
+        if asyncio.iscoroutine(result):
+            await result
+        await settled(pilot, timeout=30)
+
+
+@dataclass
+class Turns:
+    """Play `n` of the user's turns, each as the AI would (i, then x); the AI-played fighters answer in between.
+    Waits for the user's next turn after each one, so the shot is taken where nothing is pending."""
+
+    n: int
+
+    async def run(self, app, pilot):
+        for _ in range(self.n):
+            await until(pilot, lambda: users_turn(app), timeout=60, what="the user's turn")
+            await settled(pilot, timeout=30)
+            before = app.turn_no
+            await pilot.press("i")
+            await settled(pilot, timeout=30)
+            await pilot.press("x")
+            await until(pilot, lambda: users_turn(app) and app.turn_no > before, timeout=60,
+                        what="the user's next turn")
+        await settled(pilot, timeout=30)
+
+
+def users_turn(app) -> bool:
+    """A turn the user plays, with no AI pick or auto turn pending."""
+    return (bool(app.order) and app.turn_no > 0 and not app.over and not app.thinking
+            and app.auto_timer is None and app.actor["name"] not in app.auto)
+
+
+# --------------------------------------------------------------------------- apps
+
+
+def sheet(stem: str) -> str:
+    return str(SHEETS / f"{stem}.json")
+
+
+def scenario_fight(name: str, *stems: str):
+    """The fight screen on a shipped scenario, its slots filled with these sheets (as run_scenario() does)."""
+
+    def build(work: Path) -> F.FightApp:
+        sc = R.load_scenario(F.find_scenario(name, R.SCENARIOS_PATH))
+        folder = work / "fight"
+        R.open_fight(folder)
+        grid = R.load_map(sc["map_path"])
+        chars, sides, lethal, auto, zones, env, map_path, intro, refs = F.scenario_setup(
+            sc, [sheet(s) for s in stems], folder, grid)
+        return F.FightApp(chars, env, SEED, None, folder, sides, lethal, auto, 0, map_path=map_path,
+                          placement=False, zones=zones, tiles="dark", motion=False, callouts=False,
+                          fold_blocked=True, intro=intro, scenario=sc["path"], scenario_name=sc["name"],
+                          objectives=OB.defaults(sc), waves=sc["waves"], scenario_state={"refs": refs})
+
+    return build
+
+
+def free_fight(map_file: str | None, *stems: str, placement: bool = False, pick_map: bool = False,
+               sides: dict | None = None):
+    """The fight screen on sheets from fighters/ (a free fight, nobody AI-played). `pick_map`: the map picker first;
+    `sides`: name -> side for this fight."""
+
+    def build(work: Path) -> F.FightApp:
+        folder = work / "fight"
+        R.open_fight(folder)
+        chars = [R.load(sheet(s)) for s in stems]
+        catalog = R.map_catalog(R.MAPS_PATH) if pick_map else None
+        return F.FightApp(chars, "", SEED, None, folder, sides=sides, delay=0,
+                          map_path=None if map_file is None else str(R.MAPS_PATH / map_file),
+                          placement=placement, maps=catalog, maps_folder=str(R.MAPS_PATH) if pick_map else None,
+                          tiles="dark", motion=False, callouts=False, fold_blocked=True)
+
+    return build
+
+
+def scenario_picker(work: Path) -> F.ScenarioApp:
+    return F.ScenarioApp(F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(SHEETS), folder=R.SCENARIOS_PATH,
+                         tiles="dark")
+
+
+def editor(work: Path) -> E.EditorApp:
+    """The editor on the project's own folders, mirror off. Nothing is saved: no recipe presses ctrl+s."""
+    app = E.EditorApp(R.COMMON_PATH, R.COMMON_CREATURES_PATH, SHEETS, None, R.MAPS_PATH, "dark", R.SCENARIOS_PATH)
+    show = app.show_stats
+
+    def shown(gen, *args):  # which edit the figures on screen are for (as tests/test_editor.py does)
+        show(gen, *args)
+        if gen == app.gen:
+            app.stats_gen = gen
+
+    rate = app.show_rating
+
+    def rated(gen, *args):  # the same for the strength panel
+        rate(gen, *args)
+        if gen == app.gen:
+            app.rating_gen = gen
+
+    app.stats_gen, app.show_stats = None, shown
+    app.rating_gen, app.show_rating = None, rated
+    return app
+
+
+# --------------------------------------------------------------------------- step helpers
+
+
+def highlight(selector: str, match: Callable):
+    """Highlight the first option of the OptionList `selector` on the current screen for which `match(text)`."""
+
+    def fn(app):
+        ol = app.screen.query_one(selector, OptionList)
+        ol.highlighted = next(i for i in range(ol.option_count)
+                              if match(str(ol.get_option_at_index(i).prompt)))
+
+    return fn
+
+
+def fill_slots(*stems: str):
+    def fn(app):
+        for i, s in enumerate(stems):
+            app.screen.query_one(f"#slot{i}", Select).value = str(Path(sheet(s)).resolve())
+
+    return fn
+
+
+def tree_node(app, test):
+    """The editor tree's first node whose data passes `test`, its parents expanded."""
+    tree = app.query_one(Tree)
+    stack = [tree.root]
+    while stack:
+        node = stack.pop(0)
+        if node is not tree.root and test(node.data or {}):
+            parent = node.parent
+            while parent is not None:
+                parent.expand()
+                parent = parent.parent
+            return tree, node
+        stack.extend(node.children)
+    raise LookupError("no such node in the editor's tree")
+
+
+def open_node(test):
+    """Move the editor tree's cursor to a node (what the user does with the arrows), which opens it."""
+
+    async def fn(app):
+        tree, node = tree_node(app, test)
+        tree.focus()
+        await asyncio.sleep(0)
+        tree.move_cursor(node)
+        tree.scroll_to_node(node, animate=False)
+
+    return fn
+
+
+def action_node(aid: str, scope: str = "common"):
+    return lambda d: d.get("action") is not None and d["action"].get("id") == aid and d["owner"].scope == scope
+
+
+def owner_node(label: str):
+    return lambda d: (d.get("owner") is not None and "category" not in d and d.get("action") is None
+                      and d["owner"].scope != "common" and d["owner"].label == label)
+
+
+def map_node(name: str):
+    return lambda d: d.get("map") is not None and d["map"].data.get("name") == name
+
+
+def scenario_node(name: str):
+    return lambda d: d.get("scenario") is not None and d["scenario"].data.get("name") == name
+
+
+def cursor_east(app):
+    """Put the focused map's cursor on the reachable cell farthest east (the actor's row first)."""
+    view = app.query_one("#map", F.MapView)
+    y0 = app.actor["current_status"]["position"][1]
+    view.cursor = max(view.shade, key=lambda c: (c[0], -abs(c[1] - y0)))
+    view.reveal(view.cursor)
+    view.redraw()
+
+
+def select_entry(kind: str, i: int):
+    def fn(app):
+        ol = app.main.query_one("#entries", OptionList)
+        ol.highlighted = [ol.get_option_at_index(j).id for j in range(ol.option_count)].index(f"{kind}:{i}")
+
+    return fn
+
+
+# --------------------------------------------------------------------------- recipes
+
+
+@dataclass
+class Recipe:
+    name: str
+    what: str  # what the shot shows (--list)
+    app: Callable  # builds the app in a scratch folder
+    size: tuple = FIGHT_SIZE
+    steps: list = field(default_factory=list)
+    ready: type | None = None  # a screen the app's start may stop on (a picker before the fight)
+    title: str = "fight.py"
+
+
+DOGS = scenario_fight("dogs_in_the_alley", "aida_grassi", "zoie_ross")
+BAR_FOUR = ("aida_grassi", "zoie_ross", "pete_rammer", "lola_corredor")
+TWO_SIDES = {"Aida Grassi": "red", "Zoie Ross": "red", "Pete Rammer": "blue", "Lola Corredor": "blue"}
+
+RECIPES = [
+    Recipe("scenario-picker", "fight.py with no sheets: the scenario picker, Wolves in the Park highlighted",
+           scenario_picker, (150, 40), ready=F.ScenarioPickScreen, steps=[
+               Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
+               Wait(lambda app: app.screen.shown is not None and "Wolves in the Park" in app.screen.shown.plain,
+                    "the preview of Wolves in the Park"),
+           ]),
+    Recipe("slot-screen", "the slot screen of Wolves in the Park, two of its three slots filled",
+           scenario_picker, (150, 40), ready=F.ScenarioPickScreen, steps=[
+               Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
+               Press("enter"),
+               Wait(lambda app: isinstance(app.screen, F.SlotScreen), "the slot screen"),
+               Do(fill_slots("aida_grassi", "zoie_ross")),
+           ]),
+    Recipe("map-picker", "the map picker of a free fight, the warehouse highlighted",
+           free_fight(None, "aida_grassi", "zoie_ross", pick_map=True), ready=F.MapPickScreen, steps=[
+               Wait(lambda app: isinstance(app.screen, F.MapPickScreen), "the map picker"),
+               Do(highlight("#picklist", lambda t: t.startswith("Warehouse"))),
+               Wait(lambda app: app.screen.shown is not None and "Warehouse" in app.screen.shown.plain,
+                    "the preview of the warehouse"),
+           ]),
+    Recipe("placement", "the placement screen on the bar: the first fighter placed, the second on the cursor",
+           free_fight("bar.json", *BAR_FOUR, placement=True), ready=F.PlacementScreen, steps=[
+               Wait(lambda app: isinstance(app.screen, F.PlacementScreen), "the placement screen"),
+               Press("enter"),
+               Press("left", "left", "up"),
+           ]),
+    Recipe("fight", "the fight screen at 160x45 in Dogs in the Alley, a few turns in", DOGS, steps=[Turns(6)]),
+    Recipe("move-preview", "a destination picked on the focused map: the reachable cells shaded, the path marked",
+           DOGS, steps=[
+               Turns(1),
+               Press("m"),
+               Do(cursor_east),
+               Press("enter"),
+           ]),
+    Recipe("ai-suggestion", "i: the AI's pick selected and its top four moves in the details", DOGS, steps=[
+        Turns(2),
+        Press("i"),
+    ]),
+    Recipe("big-map", "M: the expanded map of the warehouse with its log strip of narrator lines",
+           free_fight("warehouse.json", *BAR_FOUR, sides=TWO_SIDES), steps=[
+        Turns(6),
+        Press("M"),
+    ]),
+    Recipe("overview", "z on the focused map: the overview of the warehouse in the map pane",
+           free_fight("warehouse.json", *BAR_FOUR, sides=TWO_SIDES), steps=[
+               Wait(users_turn, "the first turn"),
+               Press("m"),
+               Press("z"),
+           ]),
+    Recipe("threat-overlay", "O: the threat overlay on the bar", free_fight("bar.json", *BAR_FOUR, sides=TWO_SIDES), steps=[
+        Wait(users_turn, "the first turn"),
+        Press("O"),
+    ]),
+    Recipe("keys", "?: the keys screen", DOGS, steps=[
+        Wait(users_turn, "the first turn"),
+        Press("question_mark"),
+        Wait(lambda app: isinstance(app.screen, F.KeysScreen), "the keys screen"),
+    ]),
+    Recipe("editor-action", "the editor on the common haymaker, with its balance figures", editor, EDITOR_SIZE,
+           title="editor.py", steps=[
+               Do(open_node(action_node("haymaker"))),
+               Wait(lambda app: app.action is not None and app.action.get("id") == "haymaker", "the haymaker"),
+               Wait(lambda app: app.stats_gen == app.gen, "the haymaker's figures", timeout=300),
+           ]),
+    Recipe("editor-strength", "the editor on Pete Rammer's sheet, with the strength panel", editor, EDITOR_SIZE,
+           title="editor.py", steps=[
+               Do(open_node(owner_node("Pete Rammer"))),
+               Wait(lambda app: app.mode == "sheet" and app.char.get("name") == "Pete Rammer", "Pete's sheet"),
+               Wait(lambda app: app.rating_gen == app.gen, "Pete's rating",
+                    timeout=900),
+           ]),
+    Recipe("map-painter", "the editor's map painter on Night Alley", editor, EDITOR_SIZE, title="editor.py", steps=[
+        Do(open_node(map_node("Night Alley"))),
+        Wait(lambda app: app.mode == "map" and app.map.data.get("name") == "Night Alley", "the alley's map"),
+    ]),
+    Recipe("scenario-placer", "the editor's scenario placer on Dogs in the Alley, a slot selected", editor,
+           EDITOR_SIZE, title="editor.py", steps=[
+               Do(open_node(scenario_node("Dogs in the Alley"))),
+               Wait(lambda app: app.mode == "scenario" and app.scenario.data.get("name") == "Dogs in the Alley",
+                    "the scenario"),
+               Do(select_entry("slots", 0)),
+               Wait(lambda app: app.entry == ("slots", 0), "the first slot"),
+           ]),
+]
+BY_NAME = {r.name: r for r in RECIPES}
+
+
+# --------------------------------------------------------------------------- running
+
+
+async def shoot(recipe: Recipe, out: Path, work: Path) -> Path:
+    """Run one recipe and write `out / <name>.svg`."""
+    app = recipe.app(work)
+    async with app.run_test(size=recipe.size) as pilot:
+        await start(app, pilot, timeout=60, screen=recipe.ready)
+        for step in recipe.steps:
+            await step.run(app, pilot)
+        app.clear_notifications()  # toasts come and go with time: never in a shot
+        await settled(pilot, timeout=30)
+        svg = app.export_screenshot(title=recipe.title)
+    path = out / f"{recipe.name}.svg"
+    path.write_text(svg, encoding="utf-8", newline="\n")
+    return path
+
+
+def run(names: list[str], out: Path) -> list[Path]:
+    """Shoot the named recipes (in RECIPES order) into `out`, each in its own scratch folder."""
+    out.mkdir(parents=True, exist_ok=True)
+    jobs = E.RATING_JOBS
+    if os.name == "nt":  # the rating's worker processes can't start under a headless app on Windows
+        E.RATING_JOBS = 1  # (the same rating for any number of jobs)
+    written = []
+    try:
+        for recipe in [r for r in RECIPES if r.name in names]:
+            with tempfile.TemporaryDirectory(prefix="fights_shot_") as tmp:
+                try:
+                    written.append(asyncio.run(shoot(recipe, out, Path(tmp))))
+                finally:
+                    R.close_fight()
+    finally:
+        E.RATING_JOBS = jobs
+    return written
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--only", action="append", default=[], metavar="NAME", choices=list(BY_NAME),
+                   help="regenerate only this shot (repeatable)")
+    p.add_argument("--out", type=Path, default=IMAGES, help="the folder the SVGs go to (default docs/manual/images)")
+    p.add_argument("--list", action="store_true", help="list the recipes and exit")
+    args = p.parse_args(argv)
+    if args.list:
+        for r in RECIPES:
+            print(f"{r.name:<18} {r.size[0]}x{r.size[1]}  {r.what}")
+        return 0
+    for path in run(args.only or list(BY_NAME), args.out):
+        print(path)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,107 @@
+# Creatures
+
+Wolves, guard dogs, rats, a bear, a cyclops, an android, and traps that strike: creatures are templates in
+`common_creatures/`, and each one you bring into a fight becomes a fighter of its own ("Wolf", "Wolf 2"...).
+`uv run python resolve.py creatures` lists them with their stats and actions.
+
+## Bringing them in
+
+- On the command line: `--creature ID`, once per creature.
+
+  ```bash
+  uv run python fight.py fighters/luz_avalos.json --creature wolf --creature wolf --creature wolf_alpha
+  ```
+
+- During a fight: `f`, then Enter on a creature's row: a new one joins by an exit.
+- In a scenario: a preset `{"creature": "guard_dog", "at": [29, 4]}` ([Scenarios](scenarios.md)).
+
+Each spawned creature gets a sheet of its own in the fight's folder, so it can be resumed, rated and brought back like
+anyone else. Creatures of one kind are on the same side (one pack) unless the template or the fight says otherwise.
+
+## A template
+
+From `common_creatures/creatures.json`, the wolf, shortened:
+
+```json
+{
+  "id": "wolf",
+  "name": "Wolf",
+  "creature_type": "beast",
+  "description": "a lean grey wolf, all teeth and patience, circling for an opening",
+  "stats": {"STR": 5, "AGI": 7, "END": 5, "TEC": 3, "WIT": 4, "NRV": 5},
+  "tags": ["medium"],
+  "actions": [
+    {"id": "bite", "name": "bite", "category": "strike", "target": "opponent", "range": ["striking", "clinch"],
+     "cost": 2, "attack": "AGI", "defense": "AGI", "damage": "1d6", "damage_stat": "STR",
+     "on_hit": [{"cond": "bleeding", "min_margin": 3}],
+     "description": "darts in and snaps at whatever is closest: a hand, a calf, a forearm"}
+  ]
+}
+```
+
+A template needs an `id` (what `--creature` uses), a `name` and the six `stats`; everything else is optional. HP is
+18 + 2 × END and stamina 10 + END unless `hp` and `stamina` say otherwise.
+
+The **creature type** decides which common actions it gets: a `beast` has no hand, object or speech moves (no
+punches, no picking up, no taunts), so give it actions of its own (bites, lunges, a snarl). A `construct` gets the
+common moves open to every type. A creature's own action can't reuse the id of a common action it already has, and
+needs a description.
+
+Every `.json` file in `common_creatures/` (subfolders too) is read, each with a `creatures` list; the shipped ones are
+split into `creatures.json`, `monsters.json`, `machines.json` and `traps.json`.
+
+## Traps and turrets
+
+A creature with `fixed: true` is a fixture: it takes turns and attacks, but never moves and can't be moved, grabbed,
+pinned or compelled. It uses only its own actions, has no zone of control, doesn't flank, never loses its nerve, and
+isn't rated. It doesn't keep a fight going: once only one person is left, the fight is over, traps or not.
+
+Two come with the project in `traps.json`: the **blade trap** (a pendulum that sweeps the cell beside it) and the
+**crossbow turret** (a bolt at any distance it can see). Death Match puts two blade traps by its central pit. A fixed
+creature with nobody in reach skips its turn.
+
+For hazards that are part of the room rather than fighters (spikes, a pressure plate), use the map's cell effects
+instead ([Maps](maps.md#cells-that-do-things)).
+
+## Field reference
+
+Generated from the editor's creature form by `uv run python docs/manual/generate.py`.
+
+<!-- generated: creature-fields -->
+
+### Identity
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `id` | snake_case id | Unique snake_case id: what --creature and the roster's spawn use. |
+| `name` | text | The name each spawned instance gets (Wolf, Wolf 2, ...). |
+| `creature_type` | one of: humanoid, beast, construct | humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves. |
+| `description` | text | What it is, for the narrator. |
+| willing to yield (`willing_to_yield`) | yes / no (default yes) | Unticked: never wants out (a pack animal that fights to the end). |
+| `fixed` | yes / no (default no) | Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a fight going and isn't rated. Needs at least one own action. |
+| `tags` | comma-separated words | Free snake_case words actions can ask for (requires.self_tags, target_tags, ..._tags_any); every spawned instance carries them: undead, pack, large, ... Comma separated. |
+| `side` | text | The team every spawned instance starts on. Empty = the instances of this creature stick together (one pack) and are against everyone else. |
+| `lethality` | one of: unconscious, down, dead | How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight. |
+| `notes` | text | Free notes. |
+
+### Stats
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `stats.STR` | number | Strength: attack and damage of most blows and grapples (damage_stat adds (STR - 4) // 2), holding and escaping holds, heavy objects. |
+| `stats.AGI` | number | Agility: the usual defense against strikes and grabs, kicks, getting away; twice in the initiative formula. |
+| `stats.END` | number | Endurance: HP (18 + 2 x END) and stamina (10 + END), defense against body shots, staying conscious in a choke, catching breath. |
+| `stats.TEC` | number | Technique: trained strikes (jab, cross), throws, chokes and locks, disarming, shooting. |
+| `stats.WIT` | number | Wits: in the initiative formula; mind games (compel actions are gated on WIT 7). |
+| `stats.NRV` | number | Nerve: defense against taunts and fear, the nerve check below 30% HP (wanting to yield), shaking off compulsions. |
+
+### Overrides
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `hp` | number | Max HP; empty = 18 + 2 x END, like the character builder. |
+| `stamina` | number | Max stamina; empty = 10 + END. |
+| `initiative` | number | Turn-order bonus; empty = (2 x AGI + WIT) // 3. |
+| `speed` | number | Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form. |
+
+<!-- end generated -->

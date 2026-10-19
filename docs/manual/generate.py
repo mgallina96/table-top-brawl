@@ -1,0 +1,198 @@
+"""The manual's generated sections: the key reference and the editor's field references.
+
+    uv run python docs/manual/generate.py           # rewrite every generated section
+    uv run python docs/manual/generate.py --check   # exit 1 naming the pages that are out of date
+
+A generated section lies between `<!-- generated: NAME -->` and `<!-- end generated -->` in a page; only that part
+is rewritten. NAME is one of:
+
+- `keys` (keys.md): the fight screen's key table (fight.KEY_GROUPS through fight.key_rows(), by group, the map's
+  own keys under Map), the fight's other screens (every class of fight.py with a HELP_GROUP), then the editor's app
+  and screens (their BINDINGS);
+- `action-fields` (actions.md), `sheet-fields` (characters.md), `creature-fields` (creatures.md): the editor's form
+  sections (editor.SECTIONS, SHEET_SECTIONS, CREATURE_SECTIONS), each field's label, kind and help text.
+
+tests/test_manual.py calls expected() and fails when a page differs from it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import inspect
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+import editor as E  # noqa: E402
+import fight as F  # noqa: E402
+import mapview as MV  # noqa: E402
+from textual.app import App  # noqa: E402
+
+MANUAL = Path(__file__).resolve().parent
+PAGES = {"keys": "keys.md", "action-fields": "actions.md", "sheet-fields": "characters.md",
+         "creature-fields": "creatures.md"}
+BLOCK = re.compile(r"(<!-- generated: (?P<name>[a-z-]+) -->\n)(?P<body>.*?)(<!-- end generated -->)", re.S)
+
+
+# --------------------------------------------------------------------------- tables
+
+
+def cell(text: str) -> str:
+    return text.replace("|", "\\|").replace("\n", " ")
+
+
+def keys_cell(keys: str) -> str:
+    return " ".join(f"`{k}`" for k in keys.split())
+
+
+def key_table(rows) -> list[str]:
+    out = ["| Keys | What they do |", "| --- | --- |"]
+    for keys, desc in rows:
+        if keys:
+            out.append(f"| {keys_cell(keys)} | {cell(desc)} |")
+        else:  # a sub-heading row (the Map group's "on the focused map")
+            out.append(f"| | *{cell(desc)}:* |")
+    return out
+
+
+def merged(app: App, bindings) -> list[tuple[str, str]]:
+    """Bindings with the same description on one row, as the fight screen's keys screen shows them."""
+    rows: dict[str, list[str]] = {}
+    for b in bindings:
+        keys = rows.setdefault(b.tooltip or b.description, [])
+        if (shown := app.get_key_display(b)) not in keys:  # the dialogs share Esc "Cancel"
+            keys.append(shown)
+    return [(" ".join(k), d) for d, k in rows.items()]
+
+
+def bindings_of(cls) -> list:
+    """A class's bindings as Textual binds them: its own, then those of its bases for keys it doesn't rebind."""
+    out, keys = [], set()
+    for klass in cls.__mro__:
+        for b in klass.__dict__.get("BINDINGS", ()):
+            if b.key not in keys:
+                keys.add(b.key)
+                out.append(b)
+    return out
+
+
+def defined(module, test) -> list:
+    """The classes of `module` passing `test`, in source order."""
+    found = [c for _, c in inspect.getmembers(module, inspect.isclass) if c.__module__ == module.__name__ and test(c)]
+    return sorted(found, key=lambda c: inspect.getsourcelines(c)[1])
+
+
+FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel target)"}
+EDITOR_SCREENS = [("Everywhere", ["EditorApp"]), ("The map painter", ["MapPainter"]),
+                  ("The map form", ["MapForm"]), ("The scenario placer", ["ScenarioPlacer"]),
+                  ("The scenario form", ["ScenarioForm"]),
+                  ("Dialogs", ["ConfirmScreen", "NewMapScreen", "PickScreen", "NewScenarioScreen"])]
+
+
+def keys_section() -> list[str]:
+    app = App()
+    out = ["## The fight screen", ""]
+    for group, rows in F.key_rows(app):
+        out += [f"### {group}", "", *key_table(rows), ""]
+    out += ["## The fight's other screens", ""]
+    for cls in defined(F, lambda c: getattr(c, "HELP_GROUP", None) and "BINDINGS" in c.__dict__
+                       and c is not MV.MapView):
+        title = FIGHT_SCREENS.get(cls.__name__, cls.HELP_GROUP)
+        out += [f"### {title}", "", *key_table(merged(app, cls.__dict__["BINDINGS"])), ""]
+    out += ["## The editor", ""]
+    named = {n for _, cs in EDITOR_SCREENS for n in cs}
+    missing = [c.__name__ for c in defined(E, lambda c: "BINDINGS" in c.__dict__) if c.__name__ not in named]
+    if missing:
+        raise SystemExit(f"generate.py: editor classes with keys and no place in EDITOR_SCREENS: {missing}")
+    for title, names in EDITOR_SCREENS:
+        bindings = [b for n in names for b in (bindings_of(getattr(E, n)) if n in ("MapPainter", "ScenarioPlacer")
+                                               else getattr(E, n).__dict__["BINDINGS"])]
+        out += [f"### {title}", "", *key_table(merged(app, bindings)), ""]
+    return out[:-1]
+
+
+KINDS = {"text": "text", "id": "snake_case id", "bool": "yes / no", "int": "number", "dice": "dice (NdS)",
+         "conds": "condition rows", "minstat": "stat minimums", "csv": "comma-separated words",
+         "anygroups": "tag groups", "toggle": "section on / off", "holding": "an object"}
+
+
+def kind_of(f) -> str:
+    choices = [c for c in f.choices if c]
+    if f.kind == "flag":
+        return f"yes / no (default {'yes' if f.default else 'no'})"
+    if f.kind in ("enum", "multi", "stat"):
+        lead = {"enum": "one of", "multi": "any of", "stat": "a stat"}[f.kind]
+        if f.kind == "stat" and len(choices) > 8:
+            return "a stat, or `A|B` for the better of two".replace("|", "\\|")
+        if len(choices) > 8:
+            return f"{lead} the conditions"
+        return f"{lead}: " + ", ".join(choices) if choices else lead
+    return KINDS.get(f.kind, f.kind)
+
+
+def fields_section(sections) -> list[str]:
+    out = []
+    for title, fields in sections:
+        out += [f"### {title}", "", "| Field | Kind | What it does |", "| --- | --- | --- |"]
+        for f in fields:
+            name = f"`{f.path}`" if f.label in (f.path, f.path.rsplit(".", 1)[-1]) else f"{f.label} (`{f.path}`)"
+            out.append(f"| {name} | {cell(kind_of(f))} | {cell(f.help)} |")
+        out.append("")
+    return out[:-1]
+
+
+SECTIONS = {"keys": keys_section, "action-fields": lambda: fields_section(E.SECTIONS),
+            "sheet-fields": lambda: fields_section(E.SHEET_SECTIONS),
+            "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS)}
+
+
+# --------------------------------------------------------------------------- pages
+
+
+def render(name: str) -> str:
+    return "\n" + "\n".join(SECTIONS[name]()) + "\n\n"
+
+
+def expected(page: Path) -> str:
+    """The page's text with every generated section as generate.py writes it now (its newlines kept)."""
+    raw = page.read_bytes().decode("utf-8")
+    crlf = "\r\n" in raw
+    text = raw.replace("\r\n", "\n")
+
+    def sub(m):
+        if m["name"] not in SECTIONS:
+            raise SystemExit(f"{page.name}: unknown generated section {m['name']!r}")
+        return m.group(1) + render(m["name"]) + m.group(4)
+
+    out = BLOCK.sub(sub, text)
+    return out.replace("\n", "\r\n") if crlf else out
+
+
+def pages() -> list[Path]:
+    return [MANUAL / p for p in dict.fromkeys(PAGES.values())]
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a page is out of date")
+    args = p.parse_args(argv)
+    stale = []
+    for page in pages():
+        want = expected(page)
+        if want != page.read_bytes().decode("utf-8"):
+            stale.append(page)
+            if not args.check:
+                page.write_bytes(want.encode("utf-8"))
+                print(f"rewrote {page.relative_to(ROOT)}")
+    if args.check and stale:
+        for page in stale:
+            print(f"{page.relative_to(ROOT).as_posix()} is out of date: run uv run python docs/manual/generate.py")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
