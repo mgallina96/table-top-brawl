@@ -488,6 +488,12 @@ def test_form_covers_the_character_fields():
     assert all(f.help for _, fs in E.SHEET_SECTIONS + E.CREATURE_SECTIONS for f in fs)
 
 
+def test_form_covers_every_object_field():
+    """Every schema.GameObject field but `at` (a template has no cell) has a row with help."""
+    assert {f.path for f in E.OBJECT_FIELDS} == set(R.schema.GameObject.model_fields) - {"at"}
+    assert all(f.help for f in E.OBJECT_FIELDS)
+
+
 def test_browsing_every_character_changes_nothing(data):
     async def test(app, pilot):
         for o in app.owners:

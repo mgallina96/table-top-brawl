@@ -602,6 +602,33 @@ def lint_creature(t: dict, other_ids=()) -> tuple[list[str], list[str]]:
     return e, w
 
 
+OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")  # what the engine reads
+
+
+def lint_object(o, other_names=()) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for a common object template (data/common/objects/). Errors: what loading the folder
+    rejects (schema.check_object(template=True)) and a name another object has, in any case. Warnings (only without
+    errors): a tag the engine doesn't know, damage on an object that is neither swung nor thrown, a range_mod on one
+    that isn't ranged."""
+    e, w = [], []
+    if err := S.check_object(o, template=True):
+        e.append(err)
+    name = o.get("name") if isinstance(o, dict) else None
+    if isinstance(name, str) and name.lower() in {str(n).lower() for n in other_names}:
+        e.append(f"two objects are named {name!r}")
+    if e:
+        return e, w
+    tags = o.get("tags") or []
+    if bad := [t for t in tags if t not in OBJECT_TAGS]:
+        w.append(f"unknown tag{'s' if len(bad) > 1 else ''} {', '.join(bad)}: the engine reads "
+                 f"{', '.join(OBJECT_TAGS)}")
+    if o.get("damage") and not {"swingable", "throwable", "ranged"} & set(tags):
+        w.append("damage on an object that is neither swingable nor throwable (nor ranged): nothing uses it")
+    if o.get("range_mod") and "ranged" not in tags:
+        w.append("range_mod on an object that isn't ranged: only ranged objects use it")
+    return e, w
+
+
 def builder_score(a: dict) -> float | None:
     """The builder's heuristic: (average damage + 1.5 x on_hit conditions + to_hit) / cost. Common strikes are
     1.3-3.5, the builder warns above 4.5."""

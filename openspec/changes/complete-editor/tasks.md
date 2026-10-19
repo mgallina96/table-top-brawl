@@ -23,15 +23,15 @@
 
 ## 3. Objects
 
-- [ ] 3.1 `ObjectDoc` and the "Objects" group after Fighters, loaded raw from `--objects DIR` (default
+- [x] 3.1 `ObjectDoc` and the "Objects" group after Fighters, loaded raw from `--objects DIR` (default
   `R.COMMON_OBJECTS_PATH`).
-- [ ] 3.2 `OBJECT_SECTIONS`: name, tags, requires (per stat), damage, damage_stat, bleeds, range_mod rows.
+- [x] 3.2 `OBJECT_SECTIONS`: name, tags, requires (per stat), damage, damage_stat, bleeds, range_mod rows.
   `test_form_covers_every_field` covers `schema.GameObject` (every field but `at`).
-- [ ] 3.3 `balance.lint_object(o, other_names=())`: errors and warnings per the balance-analysis delta. The right
+- [x] 3.3 `balance.lint_object(o, other_names=())`: errors and warnings per the balance-analysis delta. The right
   panel and `blocking_errors()` use it.
-- [ ] 3.4 New (name, file), Copy and Delete. The confirmation and the rename warning list the scenarios that name the
+- [x] 3.4 New (name, file), Copy and Delete. The confirmation and the rename warning list the scenarios that name the
   object.
-- [ ] 3.5 Save: own format, mirror into `<mirror>/../common_objects/` (`--no-mirror` turns it off), reset
+- [x] 3.5 Save: own format, mirror into `<mirror>/../common_objects/` (`--no-mirror` turns it off), reset
   `R._COMMON_OBJECTS`. The scenario lint and the object pickers use the in-memory objects.
 
 ## 4. Deleting maps and scenarios

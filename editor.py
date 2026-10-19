@@ -81,7 +81,8 @@ MIRROR_PATH = paths.SKILL / "references" / "common_actions"
 FIGHTERS_PATH = paths.FIGHTERS
 TILESETS_PATH = paths.TILES
 RATING_JOBS = max(1, (os.cpu_count() or 2) - 1)  # processes the strength rating plays its duels in (one core left for the screen)
-OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")
+OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sharp, ranged
+RANGE_KEYS = (*R.RANGES, "far")  # an object's range_mod: a to-hit change per distance
 STAT_SPECS = list(R.STATS) + [f"{a}|{b}" for i, a in enumerate(R.STATS) for b in R.STATS[i + 1 :]]
 NEW_ACTION = {
     "id": "new_action",
@@ -396,7 +397,26 @@ CREATURE_SECTIONS = [
         Field("speed", "int", "speed", "Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form."),
     ]),
 ]
-FORMS = {"action": SECTIONS, "sheet": SHEET_SECTIONS, "creature": CREATURE_SECTIONS}
+OBJECT_SECTIONS = [
+    ("Object", [
+        Field("name", "text", "name", "What it is called: in the narrator's words, the fight's ground list and a "
+              "scenario's objects (by name, any case). Two objects can't share a name."),
+        Field("tags", "csv", "tags", "What it is, comma separated: light (one hand, quick), heavy (two hands, slow, "
+              "dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them "
+              "bleed), ranged (shot, not swung). Actions ask for them (requires.holding_tag)."),
+        Field("requires", "minstat", "requires", "Stats needed to pick it up at all (empty = anyone): a hard gate, "
+              "an engine block for a heavy thing."),
+        Field("damage", "dice", "damage", "Its own dice when swung (d4 to d12); thrown it is one die step lower. "
+              "Empty: from its tags (light 1d6, heavy 1d10)."),
+        Field("damage_stat", "stat", "damage_stat", "The stat added to its damage, (stat - 4) // 2 (empty: STR); "
+              "'A|B' for the better of two.", tuple(STAT_SPECS)),
+        Field("bleeds", "bool", "bleeds", "Ticked: a hit makes the target bleed (sharp objects always do)."),
+        Field("range_mod", "rangemod", "range_mod", "To-hit change by distance for a ranged object, -10..3 "
+              "(apart, striking, clinch, far: 3 or more cells); empty = none."),
+    ]),
+]
+OBJECT_FIELDS = [f for _, fs in OBJECT_SECTIONS for f in fs]
+FORMS = {"action": SECTIONS, "sheet": SHEET_SECTIONS, "creature": CREATURE_SECTIONS, "object": OBJECT_SECTIONS}
 for _sections in FORMS.values():
     for _title, _fs in _sections:
         for _f in _fs:
@@ -543,7 +563,7 @@ class FieldRow(Vertical):
             if f.kind in ("bool", "toggle", "flag"):
                 yield Tick("", compact=True, tooltip=f.help)
             elif f.kind == "holding":
-                yield Select(holding_options(), compact=True, tooltip=f.help, prompt="nothing")
+                yield Select(holding_options(self.templates()), compact=True, tooltip=f.help, prompt="nothing")
             elif f.kind in ("text", "id", "dice", "csv", "anygroups"):
                 ph = {"dice": "none (e.g. 1d6)", "csv": "none (e.g. back_off, flee)",
                       "anygroups": "none (e.g. prone+dazed, unconscious)"}.get(f.kind, "none")
@@ -557,12 +577,21 @@ class FieldRow(Vertical):
                 for s in R.STATS:
                     yield Input(placeholder=s, type="integer", compact=True, classes="small stat", name=s,
                                 tooltip=f"{s} needed (empty = any)")
+            elif f.kind == "rangemod":
+                for r in RANGE_KEYS:
+                    yield Input(placeholder=r, type="integer", compact=True, classes="small range", name=r,
+                                tooltip=f"to-hit {r} (empty = no change)")
             elif f.kind == "multi":
                 with Grid(classes="ticks"):
                     for c in f.choices:
                         yield Tick(c, compact=True, name=c, tooltip=f.help)
             elif f.kind == "conds":
                 yield CondList(f.choices, f.rolled)
+
+    def templates(self) -> list:
+        """The common objects a holding field offers: the editor's in memory (unsaved edits too)."""
+        objects = getattr(self.app, "object_templates", None)
+        return objects() if objects is not None else R.common_objects()
 
     # -- the value, in the action's terms (None = field absent)
     def read(self):
@@ -575,7 +604,7 @@ class FieldRow(Vertical):
             s = self.query_one(Select)
             if s.is_blank():
                 return None
-            return copy.deepcopy(self.custom) if s.value == CUSTOM else common_object(s.value)
+            return copy.deepcopy(self.custom) if s.value == CUSTOM else common_object(s.value, self.templates())
         if k == "multi":
             on = {t.name for t in self.query(Tick) if t.value}
             return [c for c in f.choices if c in on] or None
@@ -584,7 +613,7 @@ class FieldRow(Vertical):
         if k in ("enum", "stat"):
             s = self.query_one(Select)
             return None if s.is_blank() else s.value
-        if k == "minstat":
+        if k in ("minstat", "rangemod"):
             out = {i.name: int(i.value) for i in self.query(Input) if i.value.strip()}
             return out or None
         raw = self.query_one(Input).value
@@ -611,14 +640,14 @@ class FieldRow(Vertical):
             s = self.query_one(Select)
             self.custom = None
             if v is None:
-                s.set_options(holding_options())
+                s.set_options(holding_options(self.templates()))
                 s.clear()
-            elif v == common_object(v.get("name", "")):
-                s.set_options(holding_options())
+            elif v == common_object(v.get("name", ""), self.templates()):
+                s.set_options(holding_options(self.templates()))
                 s.value = v["name"]
             else:  # a personal object: keep it as an option of its own
                 self.custom = copy.deepcopy(v)
-                s.set_options(holding_options() + [(f"{v.get('name', '?')} (own object)", CUSTOM)])
+                s.set_options(holding_options(self.templates()) + [(f"{v.get('name', '?')} (own object)", CUSTOM)])
                 s.value = CUSTOM
         elif k == "multi":
             vals = [v] if isinstance(v, str) else list(v or [])
@@ -635,7 +664,7 @@ class FieldRow(Vertical):
             if v not in f.choices:  # keep an unusual value (a three-way stat spec) instead of losing it
                 s.set_options([(c, c) for c in f.choices] + [(str(v), v)])
             s.value = v
-        elif k == "minstat":
+        elif k in ("minstat", "rangemod"):
             for i in self.query(Input):
                 i.value = str((v or {}).get(i.name, ""))
         elif k == "csv":
@@ -652,6 +681,8 @@ class FieldRow(Vertical):
             return bool(self.f.default if v is None else v)
         if v is None:
             return None
+        if k in ("minstat", "rangemod"):
+            return dict(v) or None if isinstance(v, dict) else v
         if k in ("bool", "toggle"):
             return True if v else None
         if k == "multi":
@@ -782,13 +813,60 @@ class Owner:
 CUSTOM = "__own_object__"
 
 
-def holding_options() -> list:
-    return [(o["name"], o["name"]) for o in R.common_objects()]
+def holding_options(objects=None) -> list:
+    return [(o["name"], o["name"]) for o in (R.common_objects() if objects is None else objects)]
 
 
-def common_object(name: str) -> dict | None:
-    o = next((o for o in R.common_objects() if o["name"] == name), None)
+def common_object(name: str, objects=None) -> dict | None:
+    o = next((o for o in (R.common_objects() if objects is None else objects) if o.get("name") == name), None)
     return copy.deepcopy(o) if o else None
+
+
+@dataclass
+class ObjectDoc:
+    """A common object being edited: the very dict inside its Source's `objects` list, and the Source (the file)."""
+
+    source: Source
+    obj: dict
+    new: bool = False  # added by New / Copy: its file is rewritten on ctrl+s
+    deleted: bool = False
+    node: object = None
+    orig_name: str = ""
+    in_file = True  # an entry of a file's list, not a file of its own (whole_file())
+
+    def __post_init__(self):
+        self.orig_name = self.orig_name or str(self.obj.get("name", ""))
+
+    @property
+    def name(self) -> str:
+        n = self.obj.get("name")
+        return n if isinstance(n, str) and n.strip() else "?"
+
+    @property
+    def label(self) -> str:
+        return self.name
+
+
+def load_objects(root: Path | None) -> tuple[list[ObjectDoc], list[Source], list[str]]:
+    """Every common object under `root` (R.data_files()), read raw: a Source per file and an ObjectDoc per entry.
+    A file that isn't an object with an `objects` list is skipped (its relative path in the third list)."""
+    if root is None or not Path(root).exists():
+        return [], [], []
+    root = Path(root)
+    docs, sources, skipped = [], [], []
+    for f in R.data_files(root):
+        rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
+        try:
+            src = Source.read("objects", f, rel)
+        except (OSError, ValueError):
+            skipped.append(rel)
+            continue
+        if not isinstance(src.data, dict) or not isinstance(src.data.get("objects"), list):
+            skipped.append(rel)
+            continue
+        sources.append(src)
+        docs += [ObjectDoc(src, o) for o in src.data["objects"] if isinstance(o, dict)]
+    return docs, sources, skipped
 
 
 def sorted_actions(actions: list) -> list:
@@ -826,6 +904,32 @@ def new_sheet_data(name: str, tier: str, style: str) -> dict:
     return {"schema_version": 1, "name": name, "tier": tier, "style": style, "willing_to_yield": True,
             "stats": stats, "reasons": {}, "initiative": d["initiative"], "initiative_reason": "", "notes": "",
             "actions": [], "starting_status": status}
+
+
+def object_words(o: dict) -> str:
+    """An object in a fight, in a line: how it hits swung and thrown, what it needs, what else it does."""
+    tags = [t for t in (o.get("tags") or []) if isinstance(t, str)]
+    swung = o.get("damage") or ("1d10" if "heavy" in tags else "1d6")
+    out = [", ".join(tags) or "no tags"]
+    if "ranged" in tags:
+        out.append(f"shot {swung}")
+    else:
+        if "swingable" in tags:
+            out.append(f"swung {swung}")
+        if "throwable" in tags:
+            out.append("thrown one die step lower")
+    if o.get("damage_stat"):
+        out.append(f"+ {o['damage_stat']}")
+    if isinstance(o.get("requires"), dict) and o["requires"]:
+        out.append("needs " + ", ".join(f"{k} {v}" for k, v in o["requires"].items()))
+    if o.get("bleeds") or "sharp" in tags:
+        out.append("makes them bleed")
+    if "breakable" in tags:
+        out.append("breaks on a hit")
+    if isinstance(o.get("range_mod"), dict) and o["range_mod"]:
+        out.append("to-hit " + ", ".join(f"{k} {v:+d}" if isinstance(v, int) else f"{k} {v}"
+                                          for k, v in o["range_mod"].items()))
+    return "; ".join(out)
 
 
 def whole_file(r) -> bool:
@@ -1793,6 +1897,7 @@ class EditorApp(App):
     .line Select { width: 1fr; }
     Input.small { width: 12; }
     .line Input.stat { width: 7; margin-right: 1; }
+    .line Input.range { width: 10; margin-right: 1; }
     /* empty fields: dim italic placeholder, clearly not a value */
     Input > .input--placeholder { color: $text-disabled; text-style: italic; }
     SelectCurrent Static#label { color: $text-disabled; text-style: italic; }
@@ -1872,7 +1977,8 @@ class EditorApp(App):
         self.creature_files: dict = {}  # a creatures file's path -> its tree node
         self.new_file = None  # the creatures (or objects) file node last highlighted: where New puts the record
         self.extra_creature_sources: list = []  # creatures files no template the editor holds is in (New uses them)
-        self.objects: list = []  # ObjectDoc per common object
+        self.objects, self.object_sources, self.skipped_objects = load_objects(self.objects_root)
+        self.object: ObjectDoc | None = None  # the object the middle panel is editing (mode "object")
         self.tilesets: list = []  # TilesetDoc per tileset file
         self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
         self.tileset = MV.load_tileset(tiles or "dark")
@@ -1906,7 +2012,7 @@ class EditorApp(App):
         self.new_category: str | None = None  # ... and its category, when a category node was highlighted
         self.action: dict | None = None
         self.rows: dict[str, FieldRow] = {}  # the action form
-        self.char_rows: dict[str, dict[str, FieldRow]] = {"sheet": {}, "creature": {}}
+        self.char_rows: dict[str, dict[str, FieldRow]] = {"sheet": {}, "creature": {}, "object": {}}
         self.mode = "action"  # what the middle panel edits: action | sheet | creature
         self.char: dict | None = None  # the sheet or creature template being edited
         self.rating_cache: dict = {}
@@ -1941,7 +2047,7 @@ class EditorApp(App):
                                         row = FieldRow(f)
                                         self.rows[f.path] = row
                                         yield row
-                        for kind in ("sheet", "creature"):
+                        for kind in ("sheet", "creature", "object"):
                             with VerticalScroll(id=f"form-{kind}"):
                                 yield Static(id=f"info-{kind}", classes="info")
                                 for title, fs in FORMS[kind]:
@@ -2089,7 +2195,11 @@ class EditorApp(App):
             "common": tree.root.add("Common actions", data={"group": "common"}, expand=True),
             "creature": tree.root.add("Creatures", data={"group": "creature"}, expand=False),
             "sheet": tree.root.add("Fighters", data={"group": "sheet"}, expand=False),
+            "object": tree.root.add("Objects", data={"group": "object"}, expand=False),
         }
+        self.fill_objects()
+        for rel in self.skipped_objects:
+            self.notify(f"objects/{rel} has no 'objects' list: skipped", severity="warning", timeout=8)
         self.maps_node = tree.root.add("Maps", data={"maps": True}, expand=False)
         for doc in self.maps:
             doc.node = self.maps_node.add_leaf(doc.label, data={"map": doc})
@@ -2184,6 +2294,10 @@ class EditorApp(App):
                 self.select_map(d["map"])
             self.new_kind = "map"
             return
+        if d.get("object") is not None:
+            if d["object"] is not self.object or self.mode != "object":
+                self.select_object(d["object"])
+            return
         if d.get("maps"):
             self.new_kind = "map"
             return
@@ -2243,6 +2357,8 @@ class EditorApp(App):
             return self.map.data
         if self.mode == "scenario":
             return self.scenario.data
+        if self.mode == "object":
+            return self.object.obj
         return {k: v for k, v in self.char.items() if k not in ("actions", "current_status", "_path")}
 
     def show_json(self) -> None:
@@ -2358,6 +2474,8 @@ class EditorApp(App):
         self.changed(recompute=True)
 
     def char_field_changed(self, row: FieldRow) -> None:
+        if row.form == "object":
+            return self.object_field_changed(row)
         c = self.char
         if c is None or row.form != self.mode:
             return
@@ -2398,7 +2516,7 @@ class EditorApp(App):
             node = x.nodes.get("owner")
             if node:
                 node.set_label(("* " if x.source.dirty else "") + x.label)
-        for d in [*self.maps, *self.scenarios]:
+        for d in [*self.objects, *self.file_docs()]:
             if d.node is not None:
                 d.node.set_label(("* " if d.source.dirty else "") + d.label)
         n = len(self.unsaved())
@@ -2412,6 +2530,7 @@ class EditorApp(App):
         """Every file of records kept in a list (common actions, creatures, objects), deleted entries' files too
         (deleting the last creature of a file still rewrites it), once each."""
         srcs = [o.source for o in self.owners if o.scope != "sheet"] + [d.source for d in self.objects]
+        srcs += self.object_sources
         srcs += [r.source for r in self.trash if not whole_file(r)]
         return list({id(s): s for s in srcs}.values())
 
@@ -2471,6 +2590,8 @@ class EditorApp(App):
         return out
 
     def changed(self, recompute: bool) -> None:
+        if self.mode == "object":
+            return self.object_changed()
         if self.mode == "map":
             return self.map_changed()
         if self.mode == "scenario":
@@ -3399,7 +3520,7 @@ class EditorApp(App):
                 stubs.append({"name": names[(kind, i)], "side": side,
                               "current_status": {"hp": 1, "max_hp": 1, "conditions": {}, "position": list(cell)}})
         placer.stubs = stubs
-        kinds = {o["name"].lower(): o for o in R.common_objects()}
+        kinds = {o["name"].lower(): o for o in self.object_templates() if isinstance(o.get("name"), str)}
         placer.objects = [{"name": e.get("name"), "tags": (kinds.get(str(e.get("name")).lower()) or {}).get("tags", []),
                            "at": list(cell_of(e))} for e in doc.entries("objects") if cell_of(e) is not None]
         zones = set()
@@ -3579,7 +3700,8 @@ class EditorApp(App):
             e["at"] = list(cell)
             return self.add_entry("slots", e)
         if kind == "objects":
-            opts = [(o["name"], f"object:{o['name']}") for o in R.common_objects()]
+            opts = [(o["name"], f"object:{o['name']}") for o in self.object_templates()
+                    if isinstance(o.get("name"), str)]
 
             def got_object(oid):
                 if oid:
@@ -3750,7 +3872,7 @@ class EditorApp(App):
             return o.source.data
 
         return B.lint_scenario(doc.data, doc.source.path, grid_for=grid_for, sheet_for=sheet_for,
-                               creatures=self.creature_templates(), objects=R.common_objects(),
+                               creatures=self.creature_templates(), objects=self.object_templates(),
                                map_bases=self.scenario_map_bases(), sheet_bases=self.scenario_sheet_bases())
 
     def scenario_changed(self, now: bool = False) -> None:
@@ -4195,6 +4317,220 @@ class EditorApp(App):
         self.confirm_delete(f"Delete the creature {cid!r} ({o.label}) from {o.source.rel}?"
                             + self.used_by(users, "this creature"), lambda: self.drop_owner(o))
 
+    # ------------------------------------------------------------------ objects
+    def object_templates(self) -> list:
+        """The common objects as the editor holds them (unsaved edits too): the holding field, the scenario lint,
+        the placer's object picker and the objectives' `take` choices use these."""
+        return [d.obj for d in self.objects]
+
+    def fill_objects(self) -> None:
+        """(Re)build the Objects group: a node per object in file order, under a node per file when there are
+        several files."""
+        group = self.groups["object"]
+        group.remove_children()
+        many = len(self.object_sources) > 1
+        for s in self.object_sources:
+            parent = group.add(s.rel, data={"group": "object", "file": s}, expand=True) if many else group
+            for d in self.objects:
+                if d.source is s:
+                    d.node = parent.add_leaf(("* " if s.dirty else "") + d.label, data={"object": d})
+
+    def select_object(self, doc: ObjectDoc) -> None:
+        """Edit a common object in the middle panel."""
+        self.owner = self.new_owner = None
+        self.action, self.map, self.object = None, None, doc
+        self.char = doc.obj
+        self.mode, self.new_kind = "object", "object"
+        self.main.query_one("#forms", ContentSwitcher).current = "form-object"
+        self.show_matchup(False)
+        for path, row in self.char_rows["object"].items():
+            row.write(get_path(doc.obj, path))
+        self.show_json()
+        self.sub_title = f"object: {doc.name} ({doc.source.rel})"
+        self.object_changed()
+
+    def object_field_changed(self, row: FieldRow) -> None:
+        doc = self.object if self.mode == "object" else None
+        if doc is None:
+            return
+        try:
+            new = row.read()
+        except ValueError:
+            return
+        path = row.f.path
+        if new == row.canon(get_path(doc.obj, path)):
+            return
+        set_path(doc.obj, path, new)
+        doc.source.dirty = True
+        self.show_dirty()
+        self.show_json()
+        self.object_changed()
+
+    def object_problems(self, doc: ObjectDoc) -> tuple[list, list]:
+        """balance.lint_object() against the other objects' names, and a rename that scenarios still name."""
+        others = [d.obj.get("name") for d in self.objects if d is not doc]
+        errors, warnings = B.lint_object(doc.obj, others)
+        if not doc.new and doc.obj.get("name") != doc.orig_name and (users := self.scenarios_naming_object(
+                doc.orig_name)):
+            warnings.append(f"renamed: {', '.join(users)} still {'names' if len(users) == 1 else 'name'} "
+                            f"{doc.orig_name!r} (their lint shows it)")
+        return errors, warnings
+
+    def scenarios_naming_object(self, name: str) -> list[str]:
+        """The scenarios the editor holds with an object or a `take` objective of that name (any case)."""
+        key = str(name).lower()
+        out = []
+        for doc in self.scenarios:
+            objs = doc.data.get("objectives") if isinstance(doc.data.get("objectives"), list) else []
+            if any(str(e.get("name", "")).lower() == key for e in doc.entries("objects")) or any(
+                    isinstance(o, dict) and str(o.get("object", "")).lower() == key for o in objs):
+                out.append(doc.name)
+        return out
+
+    def object_changed(self) -> None:
+        doc = self.object
+        if self.mode != "object" or doc is None:
+            return
+        errors, warnings = self.object_problems(doc)
+        t = Text()
+        for e in errors:
+            t.append(f"error: {e}\n", "bold red")
+        for w in warnings:
+            t.append(f"warning: {w}\n", "yellow")
+        if not errors and not warnings:
+            t.append("no problems\n", "green")
+        self.main.query_one("#problems", Static).update(t)
+        self.main.query_one("#info-object", Static).update(Text(object_words(doc.obj), "dim"))
+        if (box := self.stats_box()) is not None:
+            box.update(self.object_summary(doc))
+
+    def object_summary(self, doc: ObjectDoc) -> Text:
+        o = doc.obj
+        t = Text()
+        t.append(doc.name, "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
+        t.append("\nIn a fight\n", "bold").append(object_words(o) + "\n")
+        users = self.scenarios_naming_object(doc.name)
+        t.append("\nScenarios ", "bold").append(", ".join(users) or "none", "" if users else "dim")
+        holders = [x.label for x in self.sheet_owners()
+                   if isinstance((x.source.data.get("starting_status") or {}).get("holding"), dict)
+                   and str(x.source.data["starting_status"]["holding"].get("name", "")).lower() == doc.name.lower()]
+        t.append("\nStarting with it ", "bold").append(", ".join(holders) or "nobody", "" if holders else "dim")
+        t.append("\n\nScenarios name objects by name: a rename or a delete shows in their lint. A sheet starting with "
+                 "it keeps its own copy.\n", "dim")
+        return t
+
+    def apply_object_json(self) -> None:
+        try:
+            new = json.loads(self.main.query_one("#json", TextArea).text)
+        except json.JSONDecodeError as e:
+            return self.notify(f"invalid JSON: {e}", severity="error")
+        if not isinstance(new, dict):
+            return self.notify("an object is a JSON object", severity="error")
+        doc = self.object
+        doc.obj.clear()
+        doc.obj.update(new)
+        doc.source.dirty = True
+        self.show_dirty()
+        self.select_object(doc)
+        self.notify("JSON applied")
+
+    def object_name_taken(self, name: str, doc: ObjectDoc | None = None) -> bool:
+        return any(d is not doc and str(d.obj.get("name", "")).lower() == name.lower() for d in self.objects)
+
+    def check_new_object(self, v: dict) -> str | None:
+        if not v["name"]:
+            return "An object needs a name."
+        if self.object_name_taken(v["name"]):
+            return f"Another object is named {v['name']!r}."
+        if v.get("new_file"):
+            nf = v["new_file"]
+            if not re.fullmatch(r"[a-z0-9_]+(\.json)?", nf):
+                return "A new file is a snake_case name (weapons, or weapons.json)."
+            rel = nf if nf.endswith(".json") else f"{nf}.json"
+            if (self.objects_root / rel).exists() or rel in {s.rel for s in self.object_sources}:
+                return f"{rel} already exists: pick it in the list."
+        elif not v.get("file"):
+            return "Pick a file, or name a new one."
+        return None
+
+    def new_object(self) -> None:
+        if not self.objects_root.is_dir():
+            return self.notify("No objects folder (--objects)", severity="error")
+        opts = [(s.rel, s.rel) for s in self.object_sources]
+        here = self.new_file if isinstance(self.new_file, Source) and self.new_file.kind == "objects" else (
+            self.object.source if self.object is not None else None)
+        default = here.rel if here is not None else (opts[0][1] if opts else None)
+
+        def done(v: dict | None) -> None:
+            if not v:
+                return
+            if v.get("new_file"):
+                rel = v["new_file"] if v["new_file"].endswith(".json") else f"{v['new_file']}.json"
+                src = Source("objects", self.objects_root / rel, {"objects": []}, trailing=True, rel=rel)
+                self.object_sources.append(src)
+            else:
+                src = next(s for s in self.object_sources if s.rel == v["file"])
+            self.add_object({"name": v["name"], "tags": []}, src)
+
+        self.push_screen(NewObjectScreen(self.check_new_object, [
+            Ask("name", placeholder="what it is called (glass ashtray)"),
+            Ask("file", "select", "file", default, opts),
+            Ask("new_file", label="or a new file", placeholder="a new file of the folder (weapons.json)"),
+        ]), done)
+
+    def add_object(self, obj: dict, src: Source, after: ObjectDoc | None = None) -> None:
+        """An object added to its file's list (after `after`'s, else at the end), unsaved, and open it."""
+        lst = src.data.setdefault("objects", [])
+        if after is not None and any(o is after.obj for o in lst):
+            lst.insert(next(i for i, o in enumerate(lst) if o is after.obj) + 1, obj)
+        else:
+            lst.append(obj)
+        src.dirty = True
+        doc = ObjectDoc(src, obj, new=True)
+        at = self.objects.index(after) + 1 if after is not None and after in self.objects else len(self.objects)
+        self.objects.insert(at, doc)
+        self.fill_objects()
+        self.groups["object"].expand()
+        self.show_dirty()
+        self.select_object(doc)
+        tree = self.main.query_one(Tree)
+        tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
+
+    def copy_object(self) -> None:
+        """The open object as "<name> copy" (numbered when taken), right after it in its file."""
+        src = self.object if self.mode == "object" else None
+        if src is None:
+            return self.notify("Open an object to copy it", severity="warning")
+        obj = copy.deepcopy(src.obj)
+        obj["name"] = numbered(f"{src.name} copy", self.object_name_taken)
+        self.add_object(obj, src.source, after=src)
+
+    def delete_object(self) -> None:
+        doc = self.object if self.mode == "object" else None
+        if doc is None:
+            return self.notify("Open an object to delete it", severity="warning")
+        users = self.scenarios_naming_object(doc.name)
+        self.confirm_delete(f"Delete the object {doc.name!r} from {doc.source.rel}?" + self.used_by(users, "it"),
+                            lambda: self.drop_object(doc))
+
+    def drop_object(self, doc: ObjectDoc) -> None:
+        if doc not in self.objects:
+            return
+        self.objects.remove(doc)
+        doc.deleted = True
+        self.trash.append(doc)
+        lst = doc.source.data.get("objects")
+        if isinstance(lst, list):
+            lst[:] = [o for o in lst if o is not doc.obj]
+        doc.source.dirty = True
+        if doc.node is not None:
+            doc.node.remove()
+            doc.node = None
+        if self.object is doc:
+            self.object = None
+            self.clear_panel()
+        self.show_dirty()
+
     # ------------------------------------------------------------------ actions
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         bid = ev.button.id
@@ -4303,6 +4639,8 @@ class EditorApp(App):
         self.confirm_delete(f"Delete {a.get('id')!r} from {o.label}?", done)
 
     def apply_json(self) -> None:
+        if self.mode == "object":
+            return self.apply_object_json()
         if self.mode == "map":
             return self.apply_map_json()
         if self.mode == "scenario":
@@ -4354,6 +4692,9 @@ class EditorApp(App):
             for a in o.actions:
                 errors, _ = self.problems(o, a)
                 out += [f"{o.label}.{a.get('id')}: {e}" for e in errors]
+        for d in self.objects:
+            if d.source.dirty:
+                out += [f"{d.label}: {e}" for e in self.object_problems(d)[0]]
         for d in self.maps:
             if d.source.dirty:
                 out += [f"{d.label}: {e}" for e in self.map_problems(d)[0]]
@@ -4392,7 +4733,9 @@ class EditorApp(App):
                 saved.append(d.source.rel)
         if not saved:
             return self.notify("Nothing to save")
-        R._COMMON = R._COMMON_CREATURES = None  # the engine rereads the folders
+        R._COMMON = R._COMMON_CREATURES = R._COMMON_OBJECTS = None  # the engine rereads the folders
+        for d in self.objects:
+            d.new, d.orig_name = False, str(d.obj.get("name", ""))
         self.peer_cache.clear()
         self.show_dirty()
         self.notify("Saved " + ", ".join(saved))
@@ -4405,6 +4748,8 @@ class EditorApp(App):
         write_atomic(src.path, text)
         if src.kind == "common" and self.mirror:
             write_atomic(Path(self.mirror) / src.rel, text)
+        if src.kind == "objects" and self.objects_mirror:
+            write_atomic(Path(self.objects_mirror) / src.rel, text)
         if src.kind == "map":  # the next load_map() reads the new file; nothing that refers to the map is touched
             self.forget_map_file(src.path)
 

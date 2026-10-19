@@ -323,3 +323,144 @@ def test_deleting_keeps_the_matchup_selection(data):
         assert defender.value == "base:5"
 
     drive(make_app(data), test)
+
+
+# --------------------------------------------------------------------------- objects
+
+
+def objects_file(d) -> "Path":
+    return d / "objects" / "objects.json"
+
+
+def objdoc(app, name):
+    return next(d for d in app.objects if d.name == name)
+
+
+async def open_object(app, pilot, name):
+    doc = objdoc(app, name)
+    app.select_object(doc)
+    await settled(pilot)
+    return doc
+
+
+def obj_row(app, path):
+    return app.char_rows["object"][path]
+
+
+def test_objects_in_the_tree(data):
+    async def test(app, pilot):
+        group = app.groups["object"]
+        assert [str(n.label) for n in group.children][:3] == ["small stone", "big stone", "brick"]
+        assert str(app.main.query_one(Tree).root.children[3].label) == "Objects"  # after Fighters
+        await tree_to(app, pilot, objdoc(app, "iron pipe").node)
+        await until(pilot, lambda: app.mode == "object" and app.object.name == "iron pipe")
+        assert app.main.query_one("#forms").current == "form-object"
+        assert obj_row(app, "damage").query_one(Input).value == "1d8"
+        assert "no problems" in problems_text(app)
+        assert "Dogs in the Alley" in str(app.stats_box().render())  # who names it
+
+    drive(make_app(data), test)
+
+
+def test_a_new_throwable(data, monkeypatch):
+    monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
+    monkeypatch.setattr(R, "_COMMON_OBJECTS", None)
+
+    async def test(app, pilot):
+        await tree_to(app, pilot, app.groups["object"])
+        await until(pilot, lambda: app.target_kind() == "object")
+        await press(pilot, "ctrl+n")
+        assert isinstance(app.screen, E.NewObjectScreen)
+        await ask(app, pilot, name="Brick")
+        assert "Another object is named 'Brick'." in ask_error(app)
+        await ask(app, pilot, name="glass ashtray")
+        doc = app.object
+        assert app.mode == "object" and doc.new and doc.obj == {"name": "glass ashtray", "tags": []}
+        obj_row(app, "tags").query_one(Input).value = "light, throwable, breakable"
+        obj_row(app, "damage").query_one(Input).value = "1d4"
+        await until(pilot, lambda: doc.obj.get("damage") == "1d4" and len(doc.obj["tags"]) == 3)
+        # the in-memory object is offered at once: the holding field and the placer's picker
+        holding = app.char_rows["sheet"]["starting_status.holding"]
+        assert ("glass ashtray", "glass ashtray") in E.holding_options(holding.templates())
+        await press(pilot, "ctrl+s")
+        assert not doc.source.dirty
+
+    drive(make_app(data), test)
+    saved = json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]
+    assert saved[-1] == {"name": "glass ashtray", "tags": ["light", "throwable", "breakable"], "damage": "1d4"}
+    assert (data / "refs" / "common_objects" / "objects.json").read_bytes() == objects_file(data).read_bytes()
+    assert any(o["name"] == "glass ashtray" for o in R.common_objects())
+
+
+def test_objects_round_trip(data):
+    """Every object opened in turn without edits: nothing unsaved; saved anyway, the file is byte for byte."""
+    before = objects_file(data).read_bytes()
+
+    async def test(app, pilot):
+        for d in app.objects:
+            app.select_object(d)
+            await settled(pilot)
+        assert not app.unsaved()
+        for d in app.objects:
+            d.source.dirty = True
+        await press(pilot, "ctrl+s")
+
+    drive(make_app(data), test)
+    assert objects_file(data).read_bytes() == before
+
+
+def test_renaming_an_object_a_scenario_uses(data):
+    async def test(app, pilot):
+        doc = await open_object(app, pilot, "iron pipe")
+        obj_row(app, "name").query_one(Input).value = "lead pipe"
+        await until(pilot, lambda: doc.obj["name"] == "lead pipe")
+        await until(pilot, lambda: "renamed: Dogs in the Alley still names 'iron pipe'" in problems_text(app))
+        dogs = next(s for s in app.scenarios if s.name == "Dogs in the Alley")
+        assert "objects: unknown object 'iron pipe'" in app.scenario_problems(dogs)[0]
+        assert str(doc.node.label) == "* lead pipe"
+
+    drive(make_app(data), test)
+
+
+def test_a_taken_object_name_refused(data):
+    before = objects_file(data).read_bytes()
+
+    async def test(app, pilot):
+        seen = notes(app)
+        doc = await open_object(app, pilot, "iron pipe")
+        obj_row(app, "name").query_one(Input).value = "Brick"
+        await until(pilot, lambda: "two objects are named 'Brick'" in problems_text(app))
+        await press(pilot, "ctrl+s")
+        assert any("two objects are named 'Brick'" in m for m in seen) and doc.source.dirty
+
+    drive(make_app(data), test)
+    assert objects_file(data).read_bytes() == before
+
+
+def test_duplicate_and_delete_objects(data):
+    extra = data / "objects" / "extra.json"
+    extra.write_text(json.dumps({"objects": [{"name": "rubber duck", "tags": ["light", "throwable"]}]}),
+                     encoding="utf-8")
+
+    async def test(app, pilot):
+        group = app.groups["object"]
+        assert [str(n.label) for n in group.children] == ["extra.json", "objects.json"]  # by file when several
+        brick = await open_object(app, pilot, "brick")
+        await click(pilot, "#copy")
+        cp = app.object
+        assert cp.name == "brick copy" and cp.obj["tags"] == brick.obj["tags"] and cp.obj["damage"] == "1d6"
+        assert cp.obj is not brick.obj and cp.new and cp.source is brick.source
+        lst = brick.source.data["objects"]
+        assert lst[lst.index(brick.obj) + 1] is cp.obj
+        duck = await open_object(app, pilot, "rubber duck")
+        await click(pilot, "#delete")
+        assert isinstance(app.screen, E.ConfirmScreen) and "rubber duck" in app.screen.question
+        await click(pilot, "#yes")
+        assert duck not in app.objects and app.mode != "object"
+        assert extra.exists() and "extra.json" in app.unsaved()
+        await press(pilot, "ctrl+s")
+
+    drive(make_app(data), test)
+    assert json.loads(extra.read_text(encoding="utf-8")) == {"objects": []}  # the file stays, emptied
+    names = [o["name"] for o in json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]]
+    assert names[names.index("brick") + 1] == "brick copy"

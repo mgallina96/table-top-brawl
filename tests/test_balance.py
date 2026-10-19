@@ -253,3 +253,25 @@ def test_reach_is_how_far_a_turn_goes():
     fast = B.baseline()
     fast["speed"] = 5
     assert B.analyze(by_id["jab"], attacker=fast, n=10)["reach"] == 6
+
+
+# --------------------------------------------------------------------------- object lint
+
+
+def test_shipped_objects_lint_clean():
+    objects = R.common_objects()
+    for o in objects:
+        errors, _ = B.lint_object(o, [x["name"] for x in objects if x is not o])
+        assert errors == [], o["name"]
+
+
+def test_object_lint():
+    assert "two objects are named 'Brick'" in B.lint_object({"name": "Brick", "tags": []}, ["brick"])[0]
+    errors, warnings = B.lint_object({"name": "glass", "tags": ["throwabel"]})
+    assert errors == [] and any("throwabel" in w for w in warnings)
+    assert B.lint_object({"name": "x", "tags": [], "at": [1, 1]})[0] == ["templates can't have 'at'"]
+    assert B.lint_object({"name": "x", "tags": ["light"], "damage": "1d3"})[0]  # the dice ladder
+    _, warnings = B.lint_object({"name": "stick", "tags": ["light"], "damage": "1d4", "range_mod": {"far": -2}})
+    assert any("neither swingable nor throwable" in w for w in warnings)
+    assert any("range_mod on an object that isn't ranged" in w for w in warnings)
+    assert B.lint_object({"name": "bow", "tags": ["ranged"], "damage": "1d8", "range_mod": {"far": -1}}) == ([], [])
