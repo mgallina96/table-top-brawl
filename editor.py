@@ -1464,6 +1464,8 @@ SCENARIO_COMPACT = (*SCENARIO_LISTS, "objectives", "waves")  # lists written an 
 KIND_WORD = {"fighters": "Preset", "slots": "Slot", "objects": "Object", "objectives": "Objective",
              "waves": "Wave", "wave_fighters": "Wave"}
 NO_OBJECTIVES = "No objectives: every side wins by being the last one standing (+ objective adds one)"
+ENTRIES_W = 44  # the entry list's width beside the placer (#entries-box)
+STACK_ENTRIES = 10  # rows the entry list needs under a placer that shows a whole map
 WAVE_BG = "on #4a2e5a"  # the selected wave's fighters on the placer
 SCENARIO_HELP = ("Arrows / hjkl move the cursor, H J K L pan, v overview. f adds a fighter or a creature on the "
                  "cursor (to the selected wave when one is selected), s a slot, o an object, w a wave; Enter or a "
@@ -1960,12 +1962,17 @@ def rule_fields():
 
 
 class ScenarioForm(Vertical):
-    """The scenario form; ctrl+z / ctrl+y work from any of its fields."""
+    """The scenario form; ctrl+z / ctrl+y work from any of its fields. A resize refits its body (the placer beside or
+    above the entry list)."""
 
     BINDINGS = [
         Binding("ctrl+z", "app.scenario_undo", "Undo"),
         Binding("ctrl+y", "app.scenario_redo", "Redo"),
     ]
+
+    def on_resize(self, ev) -> None:
+        if self.app.mode == "scenario" and self.app.scenario is not None:
+            self.app.fit_scenario_body()
 
 
 class NewScenarioScreen(ModalScreen[dict | None]):
@@ -2123,6 +2130,11 @@ class EditorApp(App):
     #placer { width: 1fr; height: 1fr; border: round $primary; }
     #placer:focus { border: round $accent; }
     #entries-box { width: 44; }
+    #entry-side { height: auto; }
+    #scn-body.stacked { layout: vertical; }
+    #scn-body.stacked #entries-box { width: 1fr; height: 1fr; layout: horizontal; }
+    #scn-body.stacked #entry-side { width: 52; height: 1fr; padding-left: 1; }
+    #scn-body.stacked #entry-fields { max-height: 100%; }
     #entries { height: 1fr; border: round $secondary; }
     #entry-fields { height: auto; max-height: 18; }
     #entry-buttons { height: 1; }
@@ -2287,45 +2299,46 @@ class EditorApp(App):
                                 yield ScenarioPlacer(id="placer")
                                 with Vertical(id="entries-box"):
                                     yield OptionList(id="entries")
-                                    with Horizontal(id="entry-buttons"):
-                                        yield Button("+ objective", id="add-objective", compact=True,
-                                                     tooltip="a new objective (the first met wins)")
-                                        yield Button("+ wave", id="add-wave", compact=True,
-                                                     tooltip="a new wave of reinforcements (w on the placer)")
-                                        yield Button("↑", id="ent-up", compact=True,
-                                                     tooltip="the selected objective or wave one up")
-                                        yield Button("↓", id="ent-down", compact=True,
-                                                     tooltip="the selected objective or wave one down")
-                                        yield Button("x", id="ent-remove", compact=True,
-                                                     tooltip="remove the selected entry (Delete on the placer)")
-                                    with VerticalScroll(id="entry-fields"):
-                                        yield Static(id="entry-title")
-                                        with Horizontal(classes="mapline", id="ent-id-line"):
-                                            yield Label("id")
-                                            yield Input(placeholder="none (snake_case)", id="ent-id", compact=True,
-                                                        tooltip="what objectives call this preset by (defeat, "
-                                                        "protect): snake_case, unique in the scenario; empty: "
-                                                        "none. Renaming it renames it in the objectives")
-                                        with Horizontal(classes="mapline", id="ent-side-line"):
-                                            yield Label("side")
-                                            yield Input(placeholder="on their own", id="ent-side", compact=True,
-                                                        suggester=SuggestFromList([], case_sensitive=False),
-                                                        tooltip="the side they start on (any name); empty: the "
-                                                        "sheet's own (a creature: its pack)")
-                                        with Horizontal(classes="mapline", id="ent-label-line"):
-                                            yield Label("label")
-                                            yield Input(placeholder="label", id="ent-label", compact=True,
-                                                        tooltip="what the slot screen asks the player to fill")
-                                        with Horizontal(classes="mapline", id="ent-lethal-line"):
-                                            yield Label("lethality")
-                                            yield Select([(x, x) for x in R.LETHALITY], prompt="the sheet's own",
-                                                         id="ent-lethal", compact=True,
-                                                         tooltip="how far the AI takes an enemy for them (empty: "
-                                                         "the sheet's own)")
-                                        yield Tick("AI plays them", id="ent-auto", compact=True,
-                                                   tooltip="the AI plays this fighter (presets: on by default, "
-                                                   "slots: off)")
-                                        yield from rule_fields()
+                                    with Vertical(id="entry-side"):
+                                        with Horizontal(id="entry-buttons"):
+                                            yield Button("+ objective", id="add-objective", compact=True,
+                                                         tooltip="a new objective (the first met wins)")
+                                            yield Button("+ wave", id="add-wave", compact=True,
+                                                         tooltip="a new wave of reinforcements (w on the placer)")
+                                            yield Button("↑", id="ent-up", compact=True,
+                                                         tooltip="the selected objective or wave one up")
+                                            yield Button("↓", id="ent-down", compact=True,
+                                                         tooltip="the selected objective or wave one down")
+                                            yield Button("x", id="ent-remove", compact=True,
+                                                         tooltip="remove the selected entry (Delete on the placer)")
+                                        with VerticalScroll(id="entry-fields"):
+                                            yield Static(id="entry-title")
+                                            with Horizontal(classes="mapline", id="ent-id-line"):
+                                                yield Label("id")
+                                                yield Input(placeholder="none (snake_case)", id="ent-id", compact=True,
+                                                            tooltip="what objectives call this preset by (defeat, "
+                                                            "protect): snake_case, unique in the scenario; empty: "
+                                                            "none. Renaming it renames it in the objectives")
+                                            with Horizontal(classes="mapline", id="ent-side-line"):
+                                                yield Label("side")
+                                                yield Input(placeholder="on their own", id="ent-side", compact=True,
+                                                            suggester=SuggestFromList([], case_sensitive=False),
+                                                            tooltip="the side they start on (any name); empty: the "
+                                                            "sheet's own (a creature: its pack)")
+                                            with Horizontal(classes="mapline", id="ent-label-line"):
+                                                yield Label("label")
+                                                yield Input(placeholder="label", id="ent-label", compact=True,
+                                                            tooltip="what the slot screen asks the player to fill")
+                                            with Horizontal(classes="mapline", id="ent-lethal-line"):
+                                                yield Label("lethality")
+                                                yield Select([(x, x) for x in R.LETHALITY], prompt="the sheet's own",
+                                                             id="ent-lethal", compact=True,
+                                                             tooltip="how far the AI takes an enemy for them (empty: "
+                                                             "the sheet's own)")
+                                            yield Tick("AI plays them", id="ent-auto", compact=True,
+                                                       tooltip="the AI plays this fighter (presets: on by default, "
+                                                       "slots: off)")
+                                            yield from rule_fields()
                     with TabPane("JSON", id="jsontab"):
                         yield TextArea(id="json", tab_behavior="indent")
                         with Horizontal(id="jsonbar"):
@@ -3850,8 +3863,26 @@ class EditorApp(App):
         placer.selected = (set() if e is None or (sel and sel[0] in ("objectives", "waves"))
                            else {cell_of(e)} if cell_of(e) is not None else cells(zone_of(e)))
         if refit or old is None or (old["w"], old["h"]) != (grid["w"], grid["h"]):
+            self.fit_scenario_body()
             placer.fit()
         placer.draw()
+
+    def fit_scenario_body(self) -> None:
+        """The placer shows the whole map whenever 2 x width by height cells fit the form: beside the entry list
+        when both fit side by side, else above it (the body `stacked`, the placer as tall as the map); a map too big
+        for either stays beside the list, through the window or the overview."""
+        body, placer = self.main.query_one("#scn-body"), self.placer()
+        size, grid = body.content_size, placer.grid
+        if not size.width or not size.height:  # not laid out yet (the form was hidden): once it is
+            return self.call_after_refresh(self.fit_scenario_body) if self.mode == "scenario" else None
+        need_w, need_h = (2 * grid["w"] + 2, grid["h"] + 2) if grid is not None else (0, 0)
+        stacked = (grid is not None and need_w + ENTRIES_W > size.width and need_w <= size.width
+                   and need_h + STACK_ENTRIES <= size.height)
+        if stacked:
+            placer.styles.height = need_h
+        else:
+            placer.styles.height = None
+        body.set_class(stacked, "stacked")
 
     def entry_label(self, doc: ScenarioDoc, names: dict, sel) -> str:
         e = doc.entry(sel)

@@ -384,3 +384,57 @@ def test_the_fireplace_round_trip(data):
         assert str(legend_row(app, "F").more.label) == "effects (1)"
 
     drive(make_app(data), test)
+
+
+# --------------------------------------------------------------------------- the placer shows whole maps
+
+
+def placer_size(app):
+    p = app.placer()
+    return p.content_size.width, p.content_size.height, p.window.cols, p.window.rows
+
+
+def test_night_alley_whole_at_200x50(data):
+    """Dogs in the Alley in an editor sized 200x50: the placer draws all 32x12 cells of Night Alley."""
+
+    async def go():
+        app = make_app(data)
+        async with app.run_test(size=(200, 50)) as pilot:
+            from tui import start
+            await start(app, pilot)
+            await open_scenario(app, pilot, "Dogs in the Alley")
+            p = app.placer()
+            await until(pilot, lambda: p.grid is not None and p.content_size.height > 0)
+            await settled(pilot)
+            assert (p.grid["w"], p.grid["h"]) == (32, 12)
+            assert p.window.is_whole, placer_size(app)
+            lines = [line for line in str(p.render()).split("\n") if line.strip()]
+            assert len(lines) >= 12 and not p.overview
+
+    import asyncio
+    asyncio.run(go())
+
+
+def test_the_warehouse_still_uses_a_window(data):
+    """A map too big for the form stays beside the entry list, through the window (the placer isn't stacked)."""
+
+    async def go():
+        app = make_app(data)
+        async with app.run_test(size=(200, 50)) as pilot:
+            from tui import start
+            await start(app, pilot)
+            doc = scndoc(app, "Dogs in the Alley")
+            doc.data["map"] = "warehouse.json"
+            await open_scenario(app, pilot, "Dogs in the Alley")
+            p = app.placer()
+            await until(pilot, lambda: p.grid is not None and p.grid["w"] == 50 and p.content_size.width > 0)
+            await settled(pilot)
+            assert not p.window.is_whole and not app.main.query_one("#scn-body").has_class("stacked")
+            doc.data["map"] = "arena.json"  # a small map beside the list, as before
+            app.select_scenario(doc)
+            await settled(pilot)
+            await until(pilot, lambda: p.window.is_whole and p.grid["w"] == 10)
+            assert not app.main.query_one("#scn-body").has_class("stacked")
+
+    import asyncio
+    asyncio.run(go())

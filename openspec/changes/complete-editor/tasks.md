@@ -92,7 +92,7 @@
 
 ## 8. The placer shows whole maps
 
-- [ ] 8.1 Reproduce in a test: Dogs in the Alley at 200x50 must draw all 32x12 cells of Night Alley. Fix the fit
+- [x] 8.1 Reproduce in a test: Dogs in the Alley at 200x50 must draw all 32x12 cells of Night Alley. Fix the fit
   (`ScenarioPlacer`'s `Viewport` and the pane's size). The warehouse at 80x24 still uses the window or overview as
   today.
 
