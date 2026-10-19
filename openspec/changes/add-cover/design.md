@@ -72,3 +72,50 @@ Making the tables and the bar see-through changes sight lines in the bar. That i
   cover)", in the legend and the cell's description alike.
 - **"Highest without stacking"** can only ever pick one cell: on a straight flight line only the last cell before the
   defender is next to them. `cover_at()` still takes the highest of the cells it checks.
+
+## Results (the batch's gates: add-act-then-move, add-ai-personalities, add-cover)
+
+Measured once for the batch on the branch `changes/ai-batch-act-then-move-personalities-cover`, Windows, 10 workers,
+against origin/main (37a4c18) on the same machine.
+
+- **Tests:** `uv run pytest -n auto` green (bar the known `test_editor.py::test_strength_panel`, environmental on
+  Windows); `tests/stress.sh 5` over the TUI files.
+- **Strength gates** (`tests/bench_quality.py --what versus`, the new side's share with its 95% interval):
+  - `THEN_PER_ACTION=0,2`, 400 mirror duels on the arena: 48.9% (44.0% .. 53.8%): passes.
+  - `THEN_PER_ACTION=0,2`, 100 mirror fights 3 a side on the bar: 52.0% (42.2% .. 61.8%).
+  - `COVER_SHARE=0,0.2`, 100 mirror fights 3 a side on the bar: 50.0% (40.2% .. 59.8%).
+  - `_NEUTRAL_STYLES=1,0` (styles off against on), 100 mirror fights 3 a side on 20x20: 48.0% (38.2% .. 57.8%).
+    Duels don't measure styles: rating duels play neutral by design.
+  - The bar fights were first started at the bench's default (200 fights, 12 a side) and stopped: at about 1.5 s a
+    deep pick it is a run of many hours. 3 a side is the size the stall gate uses.
+- **Timing** (`tests/bench_grid.py --check`): the only miss is `camps10` 50x50 48 fighters (1485 ms against the
+  250 ms target), which misses on origin/main too (1377 ms). The first run also missed both bar scenes (1309 ms and
+  2383 ms against 1000 / 2000): the then-moves made `choose()` in the rollouts score every compulsion three times.
+  `value(..., memo=)` (kept by `choose()` and `rank_moves()`: a then-move reuses its base move's parts) brought them
+  back to 950 ms and 1712 ms (origin/main: 846 ms and 1566 ms). Moves per suggestion rise by up to 60% in the
+  scenes with room to step after acting (bar 12: 115 to 185).
+- **Deathmatch** (`--what deathmatch --seeds 100`): acts at a fixture 0.2% (origin/main 0.4%), first blows at a trap
+  0% (1%), finished 100/100 (100/100), rounds mean 16.5 (16.7).
+- **`tests/frozen_ai.json`** refrozen in the batch's last commit.
+- **Roster ratings** (`uv run python -m engine.rating data/fighters/*.json --creature wolf --creature cyclops -n 30`):
+
+  | Fighter | before | after |
+  | --- | --- | --- |
+  | aida_grassi | 5.5 (5.3-5.6) | 5.3 (5.2-5.5) |
+  | aria_calder | 5.1 (4.5-5.3) | 5.2 (5.0-5.4) |
+  | britney_rogers | 4.8 (4.6-5.0) | 5.0 (4.5-5.3) |
+  | daisy_murray | 5.5 (5.3-5.7) | 5.5 (5.3-5.7) |
+  | hatsumi_masane | 5.5 (5.4-5.6) | 5.5 (5.3-5.6) |
+  | irina_prikhodko | 3.6 (3.5-3.8) | 3.6 (3.5-3.8) |
+  | julia_hartman | 5.4 (5.3-5.5) | 5.3 (5.2-5.5) |
+  | lola_corredor | 4.8 (4.6-5.5) | 4.8 (4.6-4.9) |
+  | luz_avalos | 5.9 (5.7-6.2) | 5.9 (5.7-6.2) |
+  | marie_claire_girardot | 3.8 (3.6-4.0) | 3.8 (3.6-4.0) |
+  | pete_rammer | 8.3 (7.6-9.5) | 8.3 (7.6-9.5) |
+  | zoie_ross | 5.5 (5.4-5.6) | 5.4 (5.3-5.6) |
+  | zoya_mitchell | 9.6 (9.5-9.7) | 9.9 (9.7-10.1) |
+  | wolf | 6.2 (6.0-6.4) | 6.2 (6.0-6.4) |
+  | cyclops | 11.6 (11.2-12.0) | 11.6 (11.2-12.0) |
+
+  Ratings duel on the arena (no terrain, no cover) and play neutral, so only the move after the action moves them:
+  within 0.3 of a level, the largest for Zoya Mitchell (a shooter who can now shoot and step back).

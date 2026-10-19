@@ -36,4 +36,4 @@
 
 ## 7. Batch gates (run once for the batch, see the batch PR)
 
-- [ ] 7.1 The strength gate, the timing benchmarks, the `frozen_ai.json` refreeze and the roster rating rerun are run once at the end of the batch (`add-act-then-move`, `add-ai-personalities`, `add-cover`), not for this change alone
+- [x] 7.1 The strength gate, the timing benchmarks, the `frozen_ai.json` refreeze and the roster rating rerun are run once at the end of the batch (`add-act-then-move`, `add-ai-personalities`, `add-cover`), not for this change alone

@@ -123,13 +123,13 @@
 
 ## 6. Batch checks (run once for the batch, see the batch PR)
 
-- [ ] 6.1 `uv run pytest -n auto` green on the batch (`add-ai-personalities`, `add-cover`, `add-act-then-move`)
-- [ ] 6.2 Strength gate, run once for the batch (see the batch PR): `uv run python tests/bench_quality.py --what
+- [x] 6.1 `uv run pytest -n auto` green on the batch (`add-ai-personalities`, `add-cover`, `add-act-then-move`)
+- [x] 6.2 Strength gate, run once for the batch (see the batch PR): `uv run python tests/bench_quality.py --what
   versus` (mirror duels, at least 400, the new side's 95% interval reaching 50%; `THEN_PER_ACTION` 0 vs 2 as this
   change's `--param`; also mirror fights on the bar, `--duels 0 --with-fights --map data/maps/bar.json`)
-- [ ] 6.3 Timing benchmarks, run once for the batch (see the batch PR): `uv run python tests/bench_grid.py --check`
-- [ ] 6.4 Refreeze, once for the batch (see the batch PR): `uv run python tests/bench_grid.py --freeze`
+- [x] 6.3 Timing benchmarks, run once for the batch (see the batch PR): `uv run python tests/bench_grid.py --check`
+- [x] 6.4 Refreeze, once for the batch (see the batch PR): `uv run python tests/bench_grid.py --freeze`
   (`tests/frozen_ai.json`), in the commit that changes the AI's behaviour; this change moves it twice over (the
   second move, and on terrain maps the dice drawn during moves and the "may not get there" part)
-- [ ] 6.5 Roster rating rerun, once for the batch (see the batch PR): `uv run python -m engine.rating
+- [x] 6.5 Roster rating rerun, once for the batch (see the batch PR): `uv run python -m engine.rating
   data/fighters/*.json --creature wolf --creature cyclops -n 30`, the new levels recorded in the batch PR
