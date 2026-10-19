@@ -245,7 +245,7 @@ class TestEffects:
         assert ev["result"] in ("hit", "crit") and R.st(b)["hp"] < 20  # the jab happened as planned
         assert R.has(a, "prone")
         assert ev["terrain"] == [{"name": "Aida", "feature": "the chairs", "when": "enter",
-                                  "check": {"roll": 5, "need": 6, "ok": False}, "conditions": ["prone"],
+                                  "check": {"roll": 5, "need": 6, "ok": False, "parts": [["d10", 1], ["AGI", 4]]}, "conditions": ["prone"],
                                   "damage": 0, "text": "trips over a chair", "at": [2, 1]}]
         jab_at = ev["summary"].index("Aida: jab")
         assert ev["summary"].index("Aida trips over a chair.") > jab_at
@@ -255,7 +255,7 @@ class TestEffects:
         a, b = make_char("Aida", speed=4), make_char("B")
         put(g, (a, (1, 1)), (b, (4, 1)))
         ev = R.resolve(a, common("wait"), None, None, ScriptedRNG(1), [a, b], to=(3, 1), grid=g)
-        assert not R.has(a, "prone") and ev["terrain"][0]["check"] == {"roll": 6, "need": 6, "ok": True}
+        assert not R.has(a, "prone") and ev["terrain"][0]["check"] == {"roll": 6, "need": 6, "ok": True, "parts": [["d10", 1], ["AGI", 5]]}
         assert "trips" not in ev["summary"]
 
     def test_the_dice_order(self, make_char, tmp_path):

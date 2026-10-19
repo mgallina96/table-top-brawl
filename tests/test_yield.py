@@ -113,7 +113,8 @@ class TestWantsToYield:
         a, b = pair
         break_nerve(a, b, [a, b])
         ev = R.resolve(b, common("back_off"), a, None, ScriptedRNG(*MISS, 4), [a, b])
-        assert ev["resist_check"] == {"roll": 9, "needed": 9, "passed": True, "yield": True}
+        assert ev["resist_check"] == {"roll": 9, "needed": 9, "passed": True, "yield": True,
+                                     "parts": [["d10", 4], ["NRV", 5]]}
         assert comp(b) is None and "B:steadied" in ev["flags"] and "B:shook_off" not in ev["flags"]
         assert "B steadies themselves and stays in the fight" in ev["beat"]
 
@@ -160,7 +161,7 @@ class TestLogWording:
             app.rng = ScriptedRNG(*MISS, 4)  # 4 + NRV 5 = 9: steadied
             app.action_act()
             await settled(pilot)
-            assert "   steadying check (wants to yield): 9 vs 9 -> steadied" in app.logged
+            assert "   steadying check (wants to yield): 9 (d10 4 + NRV 5) vs 9 -> steadied" in app.logged
             assert not any("shaken off" in line for line in app.logged)
 
         drive([a, b], t, init=(1, 1))

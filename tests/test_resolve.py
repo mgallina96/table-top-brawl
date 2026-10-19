@@ -740,7 +740,7 @@ class TestNerve:
         a, b = pair
         put(b, hp=7)
         ev = self.hit(a, b, 2)
-        assert ev["nerve_check"] == {"roll": 7, "needed": 7, "passed": True}
+        assert ev["nerve_check"] == {"roll": 7, "needed": 7, "passed": True, "parts": [["d10", 2], ["NRV", 5]]}
         assert R.st(b)["low_hp_checked"] is True
         assert "B:wants_to_yield" not in ev["flags"]
 
@@ -755,7 +755,7 @@ class TestNerve:
         a, b = pair
         put(b, hp=6, low_hp_checked=True)
         ev = self.hit(a, b, 3)
-        assert ev["nerve_check"] == {"roll": 8, "needed": 9, "passed": False}
+        assert ev["nerve_check"] == {"roll": 8, "needed": 9, "passed": False, "parts": [["d10", 3], ["NRV", 5]]}
 
     def test_rattled_penalty(self, pair):
         a, b = pair
@@ -999,7 +999,7 @@ class TestGrapple:
         # attack, defense, then the one-time yield check (d10 + NRV 5 vs 8)
         ev = R.resolve(a, common("choke"), b, None, ScriptedRNG(5, 5, 9))
         assert ev["submission_progress"] == 2
-        assert ev["yield_check"] == {"roll": 14, "needed": 8, "passed": True}
+        assert ev["yield_check"] == {"roll": 14, "needed": 8, "passed": True, "parts": [["d10", 9], ["NRV", 5]]}
         assert "B:submission_locked" in ev["flags"]
         assert "B is caught in a hold they can't escape" in ev["beat"]
 

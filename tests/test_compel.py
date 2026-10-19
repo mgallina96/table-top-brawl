@@ -223,7 +223,8 @@ class TestEnding:
         R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
         rng = ScriptedRNG(*MISS, 6)  # 6 + NRV 5 = 11 < 12
         ev = R.resolve(b, common("jab"), c, None, rng, trio)
-        assert rng.exhausted() and ev["resist_check"] == {"roll": 11, "needed": 12, "passed": False}
+        assert rng.exhausted() and ev["resist_check"] == {"roll": 11, "needed": 12, "passed": False,
+                                                          "parts": [["d10", 6], ["NRV", 5]]}
         assert comp(b)
         ev = R.resolve(b, common("jab"), c, None, ScriptedRNG(*MISS, 7), trio)
         assert ev["resist_check"]["passed"] and "B:shook_off" in ev["flags"]
@@ -237,7 +238,7 @@ class TestEnding:
         R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
         assert comp(b)["resist"] == {"stat": "NRV", "dc": 8}
         ev = R.upkeep(b, ScriptedRNG(3))
-        assert ev["resist_check"] == {"roll": 8, "needed": 8, "passed": True}
+        assert ev["resist_check"] == {"roll": 8, "needed": 8, "passed": True, "parts": [["d10", 3], ["NRV", 5]]}
 
     def test_no_resist_roll_on_the_last_turn(self, trio):
         a, b, c = trio
@@ -252,7 +253,7 @@ class TestEnding:
         act = compel_action(turns=3, resist={"stat": "WIT|NRV", "dc": 8})
         R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
         ev = R.upkeep(b, ScriptedRNG(3))
-        assert ev["resist_check"] == {"roll": 8, "needed": 8, "passed": True}
+        assert ev["resist_check"] == {"roll": 8, "needed": 8, "passed": True, "parts": [["d10", 3], ["WIT", 5]]}
         assert comp(b) is None
 
     def test_broken_by_damage(self, trio):

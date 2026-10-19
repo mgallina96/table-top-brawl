@@ -726,6 +726,57 @@ def stat(c: dict, spec: str) -> int:
     return max(c["stats"][s] for s in spec.split("|"))
 
 
+def stat_name(c: dict, spec: str) -> str:
+    """The stat of `spec` that counts in stat(): for `STR|AGI` the higher, on a tie the first listed."""
+    names = spec.split("|")
+    return max(names, key=lambda s: (c["stats"][s], -names.index(s)))
+
+
+class Roll:
+    """A d10 total with its parts, in the order they were added: `[label, value]` pairs (a term of 0 is left
+    out), whose values sum to `total`. The record keeps `parts` beside the total; the log prints them."""
+
+    def __init__(self):
+        self.total = 0
+        self.parts: list[list] = []
+
+    def add(self, label: str, value: int) -> "Roll":
+        if value:
+            self.total += value
+            self.parts.append([label, value])
+        return self
+
+    def die(self, value: int) -> "Roll":
+        """The die always shows, whatever it came up."""
+        self.total += value
+        self.parts.append(["d10", value])
+        return self
+
+    def stat(self, c: dict, spec: str) -> "Roll":
+        """The stat that counted, by name (stat()'s value; a 0 is left out like any other term)."""
+        name = stat_name(c, spec)
+        return self.add(name, c["stats"][name])
+
+    def extend(self, parts) -> "Roll":
+        for label, value in parts:
+            self.add(label, value)
+        return self
+
+
+def mod_parts(c: dict, which: str) -> list[list]:
+    """mods()'s terms by name, for `which` "attack" or "defense": each condition with its own modifier (in the
+    sheet's order; `cornered` left out of defense, as in mods()), `knocked down xN`, `winded` for 0 stamina.
+    Terms of 0 are left out; the values sum to mods()'s."""
+    i = 0 if which == "attack" else 1
+    parts = [[x, CONDITIONS[x][i]] for x in st(c)["conditions"]
+             if CONDITIONS[x][i] and not (i == 1 and x == "cornered")]
+    if k := st(c).get("knockdowns", 0):
+        parts.append([f"knocked down x{k}", -k])
+    if st(c)["stamina"] <= 0:
+        parts.append(["winded", -2])
+    return parts
+
+
 def mods(c: dict) -> tuple[int, int]:
     conds = st(c)["conditions"]
     k = st(c).get(
@@ -2462,9 +2513,10 @@ def resist_compulsion(c: dict, flags: list, rng, ev: dict | None):
     res = (comp or {}).get("resist")
     if not res or dead(c):
         return
-    r = rng.randint(1, 10) + stat(c, res.get("stat", "NRV"))
+    ck = Roll().die(rng.randint(1, 10)).stat(c, res.get("stat", "NRV"))
+    r = ck.total
     needed = res.get("dc", 8)
-    check = {"roll": r, "needed": needed, "passed": r >= needed}
+    check = {"roll": r, "needed": needed, "passed": r >= needed, "parts": ck.parts}
     if comp.get("yield"):
         check["yield"] = True  # steadying their nerve, not resisting someone
     if ev is not None:
@@ -2636,9 +2688,10 @@ def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
         return None
     if s["hp"] <= 0.3 * s["max_hp"]:
         target_n = 9 if s.get("low_hp_checked") else 7
-        r = rng.randint(1, 10) + t["stats"]["NRV"] - (2 if has(t, "rattled") else 0)
+        ck = Roll().die(rng.randint(1, 10)).stat(t, "NRV").add("rattled", -2 if has(t, "rattled") else 0)
+        r = ck.total
         s["low_hp_checked"] = True
-        res = {"roll": r, "needed": target_n, "passed": r >= target_n}
+        res = {"roll": r, "needed": target_n, "passed": r >= target_n, "parts": ck.parts}
         if not res["passed"] and t.get("willing_to_yield", True):
             want_to_yield(t, flags)
         return res
@@ -2681,17 +2734,16 @@ def submit(actor: dict, target: dict, a: dict, rng, flags: list, ev: dict):
         needed = (
             po.get("dc", 10) + n - po["at"]
         )  # each step past the threshold is harder to resist
-        r = rng.randint(1, 10) + stat(target, po.get("check", "END"))
-        ev["pass_out_check"] = {"roll": r, "needed": needed, "passed": r >= needed}
+        ck = Roll().die(rng.randint(1, 10)).stat(target, po.get("check", "END"))
+        r = ck.total
+        ev["pass_out_check"] = {"roll": r, "needed": needed, "passed": r >= needed, "parts": ck.parts}
         if r < needed:
             return pass_out(target, po.get("turns", 3), flags)
     if spec.get("yield_check") and n == spec["lock_at"]:
-        r = (
-            rng.randint(1, 10)
-            + target["stats"]["NRV"]
-            - (2 if has(target, "rattled") else 0)
-        )
-        ev["yield_check"] = {"roll": r, "needed": 8, "passed": r >= 8}
+        ck = (Roll().die(rng.randint(1, 10)).stat(target, "NRV")
+                .add("rattled", -2 if has(target, "rattled") else 0))
+        r = ck.total
+        ev["yield_check"] = {"roll": r, "needed": 8, "passed": r >= 8, "parts": ck.parts}
         if r < 8 and target.get("willing_to_yield", True) and not fixed(target):
             want_to_yield(target, flags)
 
@@ -2713,15 +2765,13 @@ def contest_clinchers(actor: dict, a: dict, others, rng, flags: list, ev: dict) 
     held = []
     ev["contests"] = []
     for o in clinchers(actor, others):
-        atk = (
-            rng.randint(1, 10)
-            + stat(actor, a["attack"])
-            + a.get("to_hit", 0)
-            + mods(actor)[0]
-        )
-        dfn = rng.randint(1, 10) + stat(o, a["defense"]) + mods(o)[1]
+        ar = (Roll().die(rng.randint(1, 10)).stat(actor, a["attack"]).add("to hit", a.get("to_hit", 0))
+              .extend(mod_parts(actor, "attack")))
+        dr = Roll().die(rng.randint(1, 10)).stat(o, a["defense"]).extend(mod_parts(o, "defense"))
+        atk, dfn = ar.total, dr.total
         ev["contests"].append(
-            {"vs": o["name"], "attack_roll": atk, "defense_roll": dfn, "margin": atk - dfn}
+            {"vs": o["name"], "attack_roll": atk, "defense_roll": dfn, "margin": atk - dfn,
+             "attack_parts": ar.parts, "defense_parts": dr.parts}
         )
         if atk <= dfn:
             held.append(o["name"])
@@ -2861,8 +2911,9 @@ def apply_effect(c: dict, eff: dict, feature: str, when: str, rng, flags: list, 
         rec["at"] = list(cell)  # the cell it happened on (the map flashes it; the narrator never reads it)
     spring(grid, cell, i, eff, rec)
     if chk := eff.get("check"):
-        r = rng.randint(1, 10) + stat(c, chk["stat"])
-        rec["check"] = {"roll": r, "need": chk["dc"], "ok": r >= chk["dc"]}
+        ck = Roll().die(rng.randint(1, 10)).stat(c, chk["stat"])
+        r = ck.total
+        rec["check"] = {"roll": r, "need": chk["dc"], "ok": r >= chk["dc"], "parts": ck.parts}
         if rec["check"]["ok"]:
             return rec
     rec["conditions"] = apply_all(c, cond_entries(eff.get("conditions", [])), flags)
@@ -3033,6 +3084,8 @@ def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, 
         "result": "auto",
         "attack_roll": None,
         "defense_roll": None,
+        "attack_parts": None,
+        "defense_parts": None,
         "margin": None,
         "damage": 0,
         "target_conditions": [],
@@ -3080,37 +3133,36 @@ def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, 
     if a.get("auto"):
         hit, crit, margin = True, False, None
     else:
-        atk = (
-            rng.randint(1, 10)
-            + stat(actor, a["attack"])
-            + a.get("to_hit", 0)
-            + mods(actor)[0]
-        )
+        ar = (Roll().die(rng.randint(1, 10)).stat(actor, a["attack"]).add("to hit", a.get("to_hit", 0))
+              .extend(mod_parts(actor, "attack")))
         wep = sa.get("holding")
         if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
             ev["range_mod"] = range_mod(wep, actor, target)  # a bow is poor in a clinch, a sling in the far field
-            atk += ev["range_mod"]
+            ar.add("range", ev["range_mod"])
         if charged:
-            atk += 1
+            ar.add("charge", 1)
         if ally := flank_ally(actor, target, scene, sides):
-            atk += 1  # an ally on the far side: caught between them
+            ar.add(f"flanked by {ally['name']}", 1)  # an ally on the far side: caught between them
             ev["flanked_by"] = ally["name"]
         if escape_penalty(actor, a):
             ev["escape_penalty"] = escape_penalty(actor, a)  # fighting out of a lock
-            atk -= ev["escape_penalty"]
-        dfn = rng.randint(1, 10) + stat(target, a["defense"]) + mods(target)[1]
+            ar.add("escape penalty", -ev["escape_penalty"])
+        dr = Roll().die(rng.randint(1, 10)).stat(target, a["defense"]).extend(mod_parts(target, "defense"))
         if has(target, "cornered") and "AGI" in a["defense"].split("|"):
-            dfn -= 2
+            dr.add("cornered", -2)
         for stance, cats in STANCES.items():
             if has(target, stance) and a["category"] in cats:
-                dfn += 3
+                dr.add(stance, 3)
                 st(target)["conditions"].pop(stance, None)
                 flags.append(f"{target['name']}'s {stance} absorbs part of it")
+        atk, dfn = ar.total, dr.total
         margin = atk - dfn
         hit, crit = margin > 0, margin >= 5
         ev.update(
             attack_roll=atk,
             defense_roll=dfn,
+            attack_parts=ar.parts,
+            defense_parts=dr.parts,
             margin=margin,
             result="crit" if crit else "hit" if hit else "miss",
         )

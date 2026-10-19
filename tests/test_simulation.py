@@ -95,8 +95,33 @@ def narrator_text(ev: dict, chars: list[dict], grid: dict | None = None) -> str:
     return text
 
 
+def check_parts(ev) -> None:
+    """Every roll in the record carries its parts, and they add up: an action's or a contest's attack_parts /
+    defense_parts to attack_roll / defense_roll, a check's parts to its roll. The die comes first, and no term
+    is 0 (the record leaves zeros out)."""
+    def adds_up(parts, total):
+        assert parts and parts[0][0] == "d10" and 1 <= parts[0][1] <= 10, parts
+        assert all(len(p) == 2 and isinstance(p[0], str) and p[1] for p in parts[1:]), parts
+        assert sum(v for _, v in parts) == total, (parts, total)
+
+    if isinstance(ev, list):
+        for x in ev:
+            check_parts(x)
+        return
+    if not isinstance(ev, dict):
+        return
+    for side in ("attack", "defense"):
+        if ev.get(f"{side}_roll") is not None:
+            adds_up(ev[f"{side}_parts"], ev[f"{side}_roll"])
+    if isinstance(ev.get("roll"), int) and ("passed" in ev or "ok" in ev):  # a check
+        adds_up(ev["parts"], ev["roll"])
+    for v in ev.values():
+        check_parts(v)
+
+
 def check_invariants(chars: list[dict], ev: dict, grid: dict | None = None):
     by = {c["name"]: c for c in chars}
+    check_parts(ev)
     check_grid(chars, grid)
     for c in chars:
         s = R.st(c)
