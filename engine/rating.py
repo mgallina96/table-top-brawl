@@ -95,7 +95,7 @@ class PickSuggest:
             self.memory.record(actor["name"], ranked[0]["action"]["id"], fp)
         r = ranked[0]
         return AI.Move(r["action"], r["target"], r["object"], r["compel_target"], r.get("to"), r.get("away"),
-                       r.get("land"))
+                       r.get("land"), then=r.get("then"))
 
 
 def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=None) -> dict:

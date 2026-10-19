@@ -296,7 +296,9 @@ def mismatch(make_char):
 
 
 def rank_of(actor, scene, action_id):
-    return [r["action"]["id"] for r in AI.suggest(actor, scene, {"open"})].index(action_id)
+    """Where the action first ranks, used where it stands (no move after it: a taunt that then steps out of reach
+    isn't the idle taunt)."""
+    return [(r["action"]["id"], r.get("then")) for r in AI.suggest(actor, scene, {"open"})].index((action_id, None))
 
 
 def test_stronger_fighter_closes_in(mismatch, ground):

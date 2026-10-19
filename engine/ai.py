@@ -84,6 +84,7 @@ POSITION_WEIGHT = 1.0  # evaluate(): how much each side's potential at the curre
 HOLD_TURNS = 3  # turns a submission hold is expected to keep hurting someone who doesn't get out of it
 LATER = "later: "  # a part of value() about the turns after this one: lookahead() can't see it, so it is added on
 DEST_PER_ACTION = 3  # destinations kept for each (action, target): the best by place_score()
+THEN_PER_ACTION = 2  # moves after the action kept for each (action, target, object, named): the best by exposure gained
 MAX_CELLS = 10  # candidate cells (near a target or an object) tried per turn, before the legality check
 POTENTIAL_CELLS = 2  # ... and when a potential() looks for the best cell to act from
 FLANK_WORTH = 1.0  # place_score(): an ally on the far side of the target (+1 to hit, through the odds in value())
@@ -147,9 +148,9 @@ _MARCH: tuple | None = None  # inside rank_moves() for a march: (the actor, the 
 # a legal move: the action, who it is aimed at, the object to pick up, who a "choose" compulsion names; `to` is the
 # cell the actor moves to first (for a dash or a disengage, where it takes them; for a drag, where it goes), `away`
 # and `land` the slip-away and landing cells (None: the engine's pick); `extra` the (label, amount) parts the move's
-# place adds to value(), `note` how explain() names the move
-Move = namedtuple("Move", "action target object compel_target to away land extra note",
-                  defaults=(None, None, None, (), None))
+# place adds to value(), `note` how explain() names the move; `then` the cell the actor moves to after the action
+Move = namedtuple("Move", "action target object compel_target to away land extra note then",
+                  defaults=(None, None, None, (), None, None))
 
 
 def harm_of(cond: str) -> float:
@@ -403,12 +404,16 @@ def value(a: dict, actor: dict, target: dict | None, obj, scene=(), sides=None, 
     if _WORK is not None:
         _WORK[0] += 1
     start = R.position(actor)
-    if (to is not None and start is not None and tuple(to) != start and not a.get("move") and not a.get("drag")
-            and a.get("target", "opponent") != "self"):
+    moving = to is not None and start is not None and tuple(to) != start and not a.get("move") and not a.get("drag")
+    if moving and a.get("target", "opponent") != "self":
         with at(actor, to, scene):
             body(a, actor, target, obj, scene, sides, lethal, parts, ct, shallow, start, grid)
     else:
         body(a, actor, target, obj, scene, sides, lethal, parts, ct, shallow, start, grid)
+    if moving and grid is not None and grid.get("hazards"):
+        worth = sum(x for _, x in parts)
+        if worth > 0 and (chance := stop_chance(actor, to, scene, sides, grid)):
+            parts.append((MAY_NOT, -chance * worth))  # a fall on the way ends the turn: the action is never taken
     for label, x in extra:
         if x:
             parts.append((label, x))
@@ -566,6 +571,42 @@ def body(a: dict, actor: dict, target: dict | None, obj, scene, sides, lethal, p
         add("going to help", 2.0)
     if a.get("drag"):
         add(f"{LATER}dragged to a wall", drag_worth(a, actor, target, scene, sides, lethal, grid))
+
+
+MAY_NOT = "terrain: may not get there"  # value()'s part for a way that may trip the actor before the action
+STOPS = ("prone", "pinned", "unconscious")  # conditions that end a move (and the turn, before the action)
+
+
+def stop_chance(actor: dict, to, scene, sides, grid: dict) -> float:
+    """The chance the way to `to` (R.move_path(), the destination included) stops the actor before the action: 1 - the
+    product, over the known `enter` effects on it whose conditions stop a move (STOPS), each once, of (1 - the chance
+    of failing its check), as in hazard(). Cached per suggestion on the actor's cell, the destination and everyone's
+    cells."""
+    key = None
+    if _CACHE is not None:
+        key = (actor["name"], R.position(actor), tuple(to),
+               tuple((c["name"], R.position(c), R.can_act(c)) for c in scene))
+        hit = _CACHE.setdefault("stop", {})
+        if key in hit:
+            return hit[key]
+    chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
+    way = R.move_path(actor, to, chars, grid, sides) or []
+    keep = 1.0
+    seen = set()
+    for cell in way:
+        for _, eff in R.live_effects(grid, cell, known=True):
+            if eff["when"] != "enter" or id(eff) in seen:
+                continue
+            seen.add(id(eff))
+            if not any(c in STOPS for c, _ in R.cond_entries(eff.get("conditions", []))):
+                continue
+            chk = eff.get("check")
+            fail = 1.0 if not chk else min(1.0, max(0.0, (chk["dc"] - R.stat(actor, chk["stat"]) - 1) / 10))
+            keep *= 1 - fail
+    chance = 1 - keep
+    if key is not None:
+        _CACHE["stop"][key] = chance
+    return chance
 
 
 def blow_damage(a: dict, actor: dict, charged: bool = False) -> float:
@@ -1167,6 +1208,9 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
             seen.add(round(score, 6))
             kept.append(Move(a, t, obj, ct, d, extra=exposed(d) + exit_part(d)))
         out += kept[: DEST_PER_ACTION - (base is not None)]
+    if THEN_PER_ACTION:
+        out += then_moves(actor, out, scene, sides, grid, start, reach, foes, threats, engaged, rows, e_here,
+                          exit_part)
 
     if movers:
         for a in acts:
@@ -1272,6 +1316,54 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
     return out
 
 
+def then_moves(actor: dict, base: list, scene, sides, grid: dict, start, reach: dict, foes, threats, engaged, rows,
+               e_here: float, exit_part) -> list:
+    """moves()'s moves after the action: for each opponent action or pick-up of `base` that splits (R.splits()), the
+    cells the actor could move to after it if it changed nothing (R.then_cells() with the actor on the action cell,
+    the speed left, one cell for one caught at the start, who gets none after a first move), each scored by the
+    exposure it takes off the action cell's less its own hazard(); only gains count, and the THEN_PER_ACTION best
+    (move, cell) pairs per (action, target, object, named), by gain then by the move's order, are added. Their extra:
+    the exposure at the final cell (LATER), the terrain of both cells, the exit part to the final cell."""
+    caught = bool(R.enemies_adjacent(actor, scene, sides))
+    speed = R.speed(actor)
+    per_cell: dict = {}  # action cell -> [(gain, final cell)], best first
+
+    def finals(d):
+        if d not in per_cell:
+            if d != start and caught:
+                per_cell[d] = []
+            else:
+                with at(actor, d, scene):
+                    cells = R.then_cells(actor, scene, grid, sides, speed - reach.get(d, 0), one=caught)
+                ed = exposure(d, foes, threats, engaged, rows, grid)
+                got = [(ed - exposure(f, foes, threats, engaged, rows, grid) - hazard(actor, f, grid), f)
+                       for f in cells if f != d]
+                per_cell[d] = sorted(((g, f) for g, f in got if g > 1e-9), key=lambda x: (-x[0], x[1][1], x[1][0]))
+        return per_cell[d]
+
+    groups: dict = {}
+    for i, m in enumerate(base):
+        a = m.action
+        if m.then is not None or a.get("id") == "wait" or not R.splits(a):
+            continue
+        if a.get("target", "opponent") == "self" and not a.get("picks_up"):
+            continue
+        d = tuple(m.to) if m.to is not None else start
+        for g, f in finals(d)[:THEN_PER_ACTION]:
+            groups.setdefault((a["id"], id(m.target), obj_key(m.object), id(m.compel_target)), []).append(
+                (g, i, m, d, f))
+    out = []
+    for cand in groups.values():
+        cand.sort(key=lambda c: (-c[0], c[1]))
+        for _, _, m, d, f in cand[:THEN_PER_ACTION]:
+            delta = e_here - exposure(f, foes, threats, engaged, rows, grid)
+            extra = ((f"{LATER}exposure", delta),) if abs(delta) > 1e-9 else ()
+            if h := hazard(actor, d, grid, entering=d != start) + hazard(actor, f, grid):
+                extra += (("terrain", -h),)
+            out.append(m._replace(extra=extra + exit_part(f), then=f))
+    return out
+
+
 def advance(actor: dict, foes: list, threats: dict, reach: dict, start, grid: dict, scene=(), sides=None):
     """Walking up to the nearest enemy (by path steps), for a fighter who has nothing better to do: (the reachable
     cell with the fewest path steps to them, ties on the straight line then the fewest steps taken; their name; what
@@ -1306,7 +1398,17 @@ def advance(actor: dict, foes: list, threats: dict, reach: dict, start, grid: di
 
 
 def describe(m: Move, actor: dict, scene, sides=None) -> str | None:
-    """Where the move goes, in words: "moves next to Dario, flanking with Lucia" (None: it stays put)."""
+    """Where the move goes, in words: "moves next to Dario, flanking with Lucia" (None: it stays put), and the move
+    after the action: ", then moves to X,Y"."""
+    text = where_to(m, actor, scene, sides)
+    if m.then is None:
+        return text
+    after = f"then moves to {R.fmt_cell(m.then)}"
+    return f"{text}, {after}" if text else after
+
+
+def where_to(m: Move, actor: dict, scene, sides=None) -> str | None:
+    """describe()'s first part: where the move before the action goes."""
     if m.to is None:
         return None
     cell, t = tuple(m.to), m.target
@@ -1472,7 +1574,7 @@ def play_turn(actor: dict, scene: list, rng, sides=None, lethal=None, env=None, 
         R.cleanup(scene)
         return None
     ev = R.resolve(actor, m.action, m.target, m.object, rng, scene, m.compel_target, to=m.to, away=m.away,
-                   sides=sides, grid=grid, land=m.land)
+                   sides=sides, grid=grid, land=m.land, then=getattr(m, "then", None))
     R.cleanup(scene)
     return ev
 
@@ -1564,7 +1666,7 @@ def lookahead(r: dict, actor: dict, scene: list, sides=None, lethal=None, runs: 
                 dice = Dice(seed + i)
                 ev = R.resolve(me, r["action"], pick(copies, r["target"]), r["object"], dice, copies,
                                pick(copies, r["compel_target"]), to=r.get("to"), away=r.get("away"), sides=sides,
-                               grid=grid, land=r.get("land"))
+                               grid=grid, land=r.get("land"), then=r.get("then"))
                 R.cleanup(copies)
                 fled = bool(ev.get("fled"))
                 if not fled and depth:
@@ -1713,7 +1815,8 @@ def _rank_moves(actor, view, acts, env, sides, lethal, grid, march, targets, pre
         score = value(m.action, actor, m.target, m.object, view, sides, lethal, parts, ct=m.compel_target, to=m.to,
                       extra=m.extra, grid=grid)
         ranked.append({"action": m.action, "target": m.target, "object": m.object, "compel_target": m.compel_target,
-                       "to": m.to, "away": m.away, "land": m.land, "note": describe(m, actor, view, sides),
+                       "to": m.to, "away": m.away, "land": m.land, "then": m.then,
+                       "note": describe(m, actor, view, sides),
                        "score": score, "parts": parts, "_i": i})
         if pressure and idle(m, actor, view, sides, lethal, grid):
             ranked[-1]["score"] -= pressure

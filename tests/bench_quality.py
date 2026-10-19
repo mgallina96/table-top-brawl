@@ -705,7 +705,7 @@ class Versus:
                 return RT.pick_choose(actor, foe, acts, scene, grid, rng)
             r = ai.suggest(actor, scene, set(), RT.DUEL_SIDES, acts=acts, grid=grid, budget=getattr(ai, self.budget))[0]
             return ai.Move(r["action"], r["target"], r["object"], r["compel_target"], r.get("to"), r.get("away"),
-                           r.get("land"))
+                           r.get("land"), then=r.get("then"))
 
 
 def versus_duel_task(args: tuple) -> dict:

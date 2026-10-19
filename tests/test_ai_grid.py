@@ -220,17 +220,18 @@ class TestLegality:
     def test_every_move_is_legal_as_given(self, make_char, ground):
         grid = R.default_grid()
         ground[:] = [{"name": "stone", "tags": ["light", "throwable"], "at": [5, 5]}]
-        checked = 0
+        checked = thens = 0
         for chars in self.scenes(make_char):
             for actor in chars:
                 if not R.can_act(actor) or R.move_block(actor) == "not placed":
                     continue
                 for m in AI.moves(actor, chars, R.all_actions(actor), ENV, chars):
                     why = R.why_not(m.action, actor, m.target, ENV, m.object, chars, m.compel_target, to=m.to,
-                                    sides=None, grid=grid)
-                    assert why is None, (m.action["id"], m.to, why)
+                                    then=m.then, sides=None, grid=grid)
+                    assert why is None, (m.action["id"], m.to, m.then, why)
                     checked += 1
-        assert checked > 100
+                    thens += m.then is not None
+        assert checked > 100 and thens > 10
 
     def test_suggestions_are_legal_and_playable(self, make_char, ground):
         grid = R.default_grid()
@@ -238,13 +239,13 @@ class TestLegality:
             actor = chars[0]
             for r in AI.suggest(actor, chars, ENV, deep=False)[:12]:
                 assert R.why_not(r["action"], actor, r["target"], ENV, r["object"], chars, r["compel_target"],
-                                 to=r["to"], grid=grid) is None
+                                 to=r["to"], then=r["then"], grid=grid) is None
             top = AI.suggest(actor, chars, ENV)[0]
             copies = R.fork(chars)
             me = copies[0]
             pick = lambda c: None if c is None else copies[chars.index(c)]  # noqa: E731
             ev = R.resolve(me, top["action"], pick(top["target"]), top["object"], random.Random(1), copies,
-                           pick(top["compel_target"]), to=top["to"], grid=grid)
+                           pick(top["compel_target"]), to=top["to"], then=top["then"], grid=grid)
             assert ev["result"]  # it resolved without raising: the destination was reachable
 
     def test_pure_moves_are_waits(self, make_char, ground):
@@ -254,6 +255,91 @@ class TestLegality:
                           at=[8, 8])]
         pure = [m for m in AI.moves(a, [b], R.all_actions(a), ENV, [a, b]) if m.action["id"] == "wait" and m.to]
         assert all(m.target is None for m in pure)
+
+
+BOTTLE = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
+
+
+class TestThenMoves:
+    def throw_scene(self, make_char):
+        a = make_char("Aida Grassi", current={"holding": dict(BOTTLE)})
+        z = make_char("Zoie Ross", speed=4)
+        return put([a, z], (2, 4), (7, 4))
+
+    def test_throw_then_get_out_of_reach(self, make_char, ground):
+        a, z = self.throw_scene(make_char)
+        throws = [m for m in AI.moves(a, [z], R.all_actions(a), ENV, [a, z])
+                  if m.action["id"] == "throw_object" and m.then is not None]
+        assert throws and all(m.to is None for m in throws)
+        assert any(m.then[0] == 1 for m in throws)  # six from Zoie Ross: out of her next move's reach
+        engaged = set()
+        foes = [z]
+        threats = {id(z): AI.threat(z)}
+        rows = AI.foe_rows(foes, threats, engaged)
+        here = AI.exposure((2, 4), foes, threats, engaged, rows)
+        for m in throws:
+            later = dict(m.extra)[f"{AI.LATER}exposure"]
+            assert later == pytest.approx(here - AI.exposure(m.then, foes, threats, engaged, rows))
+
+    def test_two_at_most(self, make_char, ground):
+        a, z = self.throw_scene(make_char)
+        throws = [m for m in AI.moves(a, [z], R.all_actions(a), ENV, [a, z])
+                  if m.action["id"] == "throw_object" and m.then is not None]
+        assert len(throws) <= AI.THEN_PER_ACTION
+        AI.THEN_PER_ACTION, old = 0, AI.THEN_PER_ACTION
+        try:
+            assert not any(m.then for m in AI.moves(a, [z], R.all_actions(a), ENV, [a, z]))
+        finally:
+            AI.THEN_PER_ACTION = old
+
+    def test_caught_no_second_move_after_moving(self, make_char, ground):
+        a, z = make_char("A"), make_char("Z")
+        put([a, z], (3, 4), (4, 4))
+        ms = AI.moves(a, [z], R.all_actions(a), ENV, [a, z])
+        assert not any(m.then and m.to is not None and tuple(m.to) != (3, 4) for m in ms)
+        assert all(R.cell_dist(m.then, (3, 4)) <= 1 and R.cell_dist(m.then, (4, 4)) <= 1 for m in ms if m.then)
+
+    def test_played_out_with_the_second_move(self, make_char, ground):
+        a, z = self.throw_scene(make_char)
+        m = next(m for m in AI.moves(a, [z], R.all_actions(a), ENV, [a, z])
+                 if m.action["id"] == "throw_object" and m.then is not None)
+        AI.play_turn(a, [a, z], random.Random(1), env=ENV, picker=lambda *args: m)
+        assert R.position(a) == tuple(m.then)
+        a2, z2 = R.fork([a, z])
+        r = {"action": m.action, "target": z2, "object": None, "compel_target": None, "to": None, "then": (2, 5)}
+        assert len(AI.lookahead(r, a2, [a2, z2], runs=3, env=ENV)) == 3
+        assert R.position(a2) == tuple(m.then)  # played on copies
+
+    def test_said_in_the_explanation(self, make_char, ground):
+        a, z = self.throw_scene(make_char)
+        m = AI.Move(next(x for x in R.all_actions(a) if x["id"] == "throw_object"), z, None, None, then=(1, 4))
+        assert AI.describe(m, a, [a, z]) == "then moves to 1,4"
+        assert AI.describe(m._replace(to=(2, 5)), a, [a, z]).endswith(", then moves to 1,4")
+        r = next(r for r in AI.suggest(a, [a, z], ENV, deep=False) if r["then"] is not None)
+        assert f"then moves to {R.fmt_cell(r['then'])}" in AI.explain(r)
+
+    def test_a_chair_may_cost_the_jab(self, make_char, ground):
+        bar = R.load_map(str(R.MAPS_PATH / "bar.json"))
+        p = make_char("Pete Rammer", stats={"AGI": 3}, speed=3)
+        z = make_char("Zoie Ross")
+        R.place(p, (4, 8), [], bar)
+        R.place(z, (6, 8), [p], bar)
+        jab = next(x for x in R.all_actions(p) if x["id"] == "jab")
+        parts9, parts7 = [], []
+        v9 = AI.value(jab, p, z, None, [p, z], why=parts9, to=(5, 9), grid=bar)
+        v7 = AI.value(jab, p, z, None, [p, z], why=parts7, to=(5, 7), grid=bar)
+        may = dict(parts9)[AI.MAY_NOT]
+        own = sum(x for lab, x in parts9 if lab != AI.MAY_NOT)
+        assert may == pytest.approx(-0.2 * own)  # fail chance (6 - 3 - 1) / 10
+        assert AI.MAY_NOT not in dict(parts7) and v7 > v9
+
+    def test_plain_floor_costs_nothing(self, make_char, ground):
+        a, b = make_char("A"), make_char("B")
+        put([a, b], (2, 4), (5, 4))
+        jab = next(x for x in R.all_actions(a) if x["id"] == "jab")
+        parts = []
+        AI.value(jab, a, b, None, [a, b], why=parts, to=(4, 4), grid=R.default_grid())
+        assert AI.MAY_NOT not in dict(parts)
 
 
 class TestDeterminism:

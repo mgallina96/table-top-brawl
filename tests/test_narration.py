@@ -621,4 +621,4 @@ class TestTraps:
                                                                                            60).plain
         assert "a pressure plate" in [i["name"] for i in R.features(g)["instances"]]
         assert F.terrain_risks(wait, chars[0], chars, g, None, PLATE_CELL) == [
-            "on a pressure plate: AGI 7 or prone, 1d6 damage"]
+            "on a pressure plate: AGI 7 or prone, 1d6 damage, ending the turn there"]

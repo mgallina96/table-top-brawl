@@ -30,6 +30,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `x` | Act |
 | `d` | Dry run |
 | `w` | Slip away to |
+| `W` | Then move to |
 | `r` | Range |
 | `h` | Show or hide blocked actions |
 

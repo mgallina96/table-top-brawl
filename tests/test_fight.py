@@ -1998,8 +1998,10 @@ class TestAutoplay:
         self.run(duo, t, auto={"B"})
 
     def test_an_auto_turn_walks_up_and_acts(self, make_char):
-        """The AI's pick includes its destination: the auto turn moves (saved, logged) and then acts."""
-        chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 6, 4))
+        """The AI's pick includes its destination: the auto turn moves (saved, logged) and then acts. B hits harder
+        than A (an even pair may as well taunt from afar and step back)."""
+        chars = on_map((make_char("A", initiative=5), 2, 4),
+                       (make_char("B", stats={"STR": 8, "TEC": 8}, initiative=1), 6, 4))
 
         async def t(app, pilot):
             await choose(app, pilot, "wait")
@@ -2982,6 +2984,105 @@ class TestDestination:
             assert best["to"] is None and app.dest is None
 
         drive(chars, t, init=(5, 5))
+
+
+class TestThenMove:
+    """W: the second destination, the move after the action."""
+
+    def detail(self, app) -> str:
+        return str(app.query_one("#detail", Static).render())
+
+    def test_jab_then_circle(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 3, 2), (make_char("B", initiative=1), 4, 2))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jab", "B")
+            await press(pilot, "W")
+            view = app.query_one("#map", F.MapView)
+            assert app.then_mode and app.focused is view and view.cursor == (3, 2)
+            assert view.shade == R.then_reach(app.selected_action(), a, b, None, app.chars, app.sides, app.grid)
+            view.cursor = (4, 1)
+            await press(pilot, "enter")
+            assert app.then == (4, 1) and not app.then_mode and app.dest is None
+            await until(pilot, lambda: "Then moves to 4,1" in self.detail(app))
+            app.action_act()
+            await settled(pilot)
+            assert on_disk(a)["position"] == [4, 1]
+            assert "   A then moves 3,2 -> 4,1" in app.logged
+            assert app.actor is b and app.then is None and not app.then_mode  # B's turn starts without one
+
+        drive([a, b], t, init=(5, 5), rng=ScriptedRNG(1, 10))
+
+    def test_esc_clears_it(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 3, 2), (make_char("B", initiative=1), 4, 2))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jab", "B")
+            await press(pilot, "W")
+            app.query_one("#map", F.MapView).cursor = (4, 1)
+            await press(pilot, "enter")
+            assert app.then == (4, 1)
+            await press(pilot, "W")
+            await press(pilot, "escape")
+            assert app.then is None and not app.then_mode
+
+        drive([a, b], t, init=(5, 5))
+
+    def test_not_for_a_dash(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 8, 1))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "close_in", "B")
+            await press(pilot, "W")
+            assert ("W: close_in carries the whole move", "warning") in app.notes
+            assert app.then is None and not app.then_mode
+
+        drive([a, b], t, init=(5, 5))
+
+    def test_warned_before_the_roll(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 3, 4), (make_char("B", initiative=1), 4, 4))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "shove", "B")
+            await press(pilot, "W")
+            app.query_one("#map", F.MapView).cursor = (4, 4)
+            await press(pilot, "enter")
+            assert app.then == (4, 4)
+            await until(pilot, lambda: "Then moves to 4,4" in self.detail(app))
+            assert "only if the action clears the way (now: can't reach 4,4 after the action: taken by B)" \
+                in self.detail(app)
+            assert app.check(app.selected_action(), real=True) is None  # legal: it is judged after the shove
+
+        drive([a, b], t, init=(5, 5))
+
+    def test_a_new_destination_drops_it(self, make_char):
+        a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 8, 1))
+
+        async def t(app, pilot):
+            await choose(app, pilot, "guard")
+            await press(pilot, "W")
+            app.query_one("#map", F.MapView).cursor = (2, 7)
+            await press(pilot, "enter")
+            assert app.then == (2, 7)
+            app.map_pick((4, 4))  # two cells of the speed spent before: 2,7 is three more away
+            await settled(pilot)
+            assert app.dest == (4, 4) and app.then is None
+
+        drive([a, b], t, init=(5, 5))
+
+    def test_the_ai_pick_sets_it(self, make_char):
+        a, b = on_map((make_char("A", initiative=5, current={"holding": {"name": "beer bottle", "tags": [
+            "light", "throwable"]}}), 2, 4), (make_char("B", initiative=1, speed=4), 7, 4))
+
+        async def t(app, pilot):
+            pick = next(r for r in F.AI.suggest(a, app.chars, app.env, app.sides, app.lethal, grid=app.grid,
+                                                deep=False) if r.get("then"))
+            app.select_pick(pick)
+            await settled(pilot)
+            assert app.then == tuple(pick["then"])
+            await until(pilot, lambda: f"Then moves to {R.fmt_cell(pick['then'])}" in self.detail(app))
+
+        drive([a, b], t, init=(5, 5))
 
 
 class TestPlacement:
@@ -4987,6 +5088,17 @@ class TestTerrainPane:
         assert F.terrain_risks(wait, a, [a], grid, {}, (2, 1)) == ["on the embers: 1d4 damage"]
         assert F.terrain_risks(wait, a, [a], grid, {}, (3, 1)) == []  # only passing over: no stay
         assert F.terrain_risks(wait, a, [a], R.default_grid(), {}, (3, 1)) == []
+
+    def test_warned_of_the_trip(self, make_char):
+        bar = R.load_map(BAR)
+        p, z = make_char("Pete Rammer", stats={"AGI": 3}, speed=3), make_char("Zoie Ross")
+        R.place(p, (4, 8), [], bar)
+        R.place(z, (6, 8), [p], bar)
+        jab = next(x for x in R.all_actions(p) if x["id"] == "jab")
+        assert F.terrain_risks(jab, p, [p, z], bar, {}, (5, 9)) == [
+            "on the chairs: AGI 6 or prone, ending the turn there"]
+        assert F.terrain_risks(jab, p, [p, z], bar, {}, (5, 9), after=True, budget=3) == [
+            "on the chairs: AGI 6 or prone, ending the move there"]
 
 
 # =========================================================================== traps on the fight screen
