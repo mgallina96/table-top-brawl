@@ -138,7 +138,7 @@ class TestYieldCheck:
         act = lock_action(lock_at=2, yield_check=True)
         R.resolve(a, act, b, None, ScriptedRNG(*HIT))
         ev = R.resolve(a, act, b, None, ScriptedRNG(*HIT, 2))  # 2 + NRV 5 = 7 < 8
-        assert ev["yield_check"] == {"roll": 7, "needed": 8, "passed": False}
+        assert ev["yield_check"] == {"roll": 7, "needed": 8, "passed": False, "parts": [["d10", 2], ["NRV", 5]]}
         assert "B:wants_to_yield" in ev["flags"]
         ev = R.resolve(
             a, act, b, None, ScriptedRNG(*HIT)
@@ -307,7 +307,7 @@ class TestPassOut:
         act = lock_action(lock_at=2, pass_out=PASS_OUT)
         R.resolve(a, act, b, None, ScriptedRNG(*HIT))
         ev = R.resolve(a, act, b, None, ScriptedRNG(*HIT, 4))  # 4 + END 5 = 9 < 10
-        assert ev["pass_out_check"] == {"roll": 9, "needed": 10, "passed": False}
+        assert ev["pass_out_check"] == {"roll": 9, "needed": 10, "passed": False, "parts": [["d10", 4], ["END", 5]]}
         assert "B:unconscious" in ev["flags"] and "B passes out" in ev["beat"]
         assert conds(b)["unconscious"] == 2
         assert R.st(b)["hp"] == 20 and "down" not in conds(b)
@@ -341,7 +341,7 @@ class TestPassOut:
         b["stats"]["WIT"] = 9
         act = lock_action(lock_at=1, pass_out={"at": 1, "check": "WIT", "dc": 14})
         ev = R.resolve(a, act, b, None, ScriptedRNG(*HIT, 5))  # 5 + 9 = 14
-        assert ev["pass_out_check"] == {"roll": 14, "needed": 14, "passed": True}
+        assert ev["pass_out_check"] == {"roll": 14, "needed": 14, "passed": True, "parts": [["d10", 5], ["WIT", 9]]}
 
     def test_default_turns_and_check(self, held):
         a, b = held

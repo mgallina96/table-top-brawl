@@ -8,9 +8,9 @@ The fight log reports a contest as totals only: `attack 9 vs defense 7 (margin 2
   - `attack_parts` and `defense_parts` on an action's record;
   - `attack_parts` and `defense_parts` in each `contests` entry;
   - `parts` in each check record.
-  Each is a list of `[label, value]` pairs, for example `[["d10", 5], ["AGI", 5], ["dazed", -1]]`, summing to the total that is already reported.
+  Each is a list of `[label, value]` pairs, for example `[["d10", 5], ["AGI", 5], ["rattled", -1]]`, summing to the total that is already reported.
 - The fight screen's log shows the breakdown inline:
-  `attack 9 (d10 5 + AGI 5 - 1 dazed) vs defense 7 (d10 2 + AGI 5)` on one line, then `margin 2 -> hit, damage 3` on the next. Scramble contests and checks show it the same way. A zero term is left out.
+  `attack 9 (d10 5 + AGI 5 - 1 rattled) vs defense 7 (d10 2 + AGI 5)` on one line, then `margin 2 -> hit, damage 3` on the next. Scramble contests and checks show it the same way. A zero term is left out.
 - The initiative lines already show the die (`Aida: d10=4 + 6 = 10`); they keep that information, in the same `d10 4 + 6` form.
 - The CLI's outcome JSON carries the new fields. The narrator's `summary` is unchanged: no numbers, no new words.
 - Same rolls, same order, same results: the parts are recorded where the totals are computed, and no die is drawn differently.
@@ -26,7 +26,7 @@ The fight log reports a contest as totals only: `attack 9 vs defense 7 (margin 2
 
 ## Impact
 
-- `engine/resolve.py`: the attack/defense computation in `resolve()`, the scramble contests, `hurt()`'s nerve check, `submit()`'s pass-out and yield checks, `resist_compulsion()`, the terrain cell effect; a helper that turns `mods()` into named parts (conditions by name, knockdowns, winded).
+- `engine/resolve.py`: the attack/defense computation in `resolve()`, the scramble contests, `hurt()`'s nerve check, `submit()`'s pass-out and yield checks, `resist_compulsion()`, the terrain cell effect; a helper that turns `mods()` into named parts (conditions by name, knockdowns, out of stamina).
 - `fight.py`: the `[ACT]` lines, `log_checks()`, the terrain lines, the initiative lines.
 - Tests: `tests/test_narration.py`/`test_resolve.py` (parts sum to totals, labels), `tests/test_fight.py` (log text); `ScriptedRNG` draw order unchanged.
 - Docs: `docs/dev/narration.md`, `docs/manual/playing.md` / `rules.md` / `command-line.md` (the log and the outcome fields), screenshots that show the log (rerun).

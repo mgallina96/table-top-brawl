@@ -29,13 +29,13 @@ Alternative: recompute the parts afterwards from the sheets. Rejected: a stance 
 - `d10`: the die.
 - The stat as the action names it, resolved: `STR`, or for `STR|AGI` the one that counted (`AGI`; on a tie the first listed).
 - `to_hit`: `to hit`.
-- Each condition by its name, with its own modifier (`dazed -1`), in the order of the sheet's conditions; `knockdowns` as `knocked down xN` (one term, the total); `winded` for the −2 at 0 stamina. `mods()` stays as it is for its other callers; a sibling, `mod_parts(c, which)`, returns the named terms and `mods()` is checked against it in a test.
+- Each condition by its name, with its own modifier (`rattled -1`), in the order of the sheet's conditions; `knockdowns` as `knocked down xN` (one term, the total); `out of stamina` for the −2 at 0 stamina (not `winded`, the condition's own name: a fighter with both reads `- 1 winded - 2 out of stamina`). `mods()` stays as it is for its other callers; a sibling, `mod_parts(c, which)`, returns the named terms and `mods()` is checked against it in a test.
 - `range` (the ranged weapon's range mod), `charge`, `flanked by NAME`, `escape penalty`, `cornered`, the stance by name (`guarding`, `bracing`).
 - Checks: `d10`, the stat, `rattled`.
 
 ### The log line
 
-`attack 9 (d10 5 + AGI 5 - 1 dazed) vs defense 7 (d10 2 + AGI 5)` then `margin 2 -> hit, damage 3` (or `-> miss`, `-> crit, damage 6`). A positive term after the first is ` + VALUE LABEL`, a negative one ` - VALUE LABEL`, except the stat, which reads `+ AGI 5` (label first, as on the sheet). The die reads `d10 5`. Contests: `vs NAME: attack 9 (...) vs defense 10 (...) -> keeps them down`. Checks: `nerve check: 6 (d10 3 + NRV 5 - 2 rattled) vs 7 -> FAILED`. Initiative: `Aida: 10 (d10 4 + 6)`, matching. One formatting function in `fight.py`, `fmt_parts(parts)`, used everywhere.
+`attack 9 (d10 5 + AGI 5 - 1 rattled) vs defense 7 (d10 2 + AGI 5)` then `margin 2 -> hit, damage 3` (or `-> miss`, `-> crit, damage 6`). A positive term after the first is ` + VALUE LABEL`, a negative one ` - VALUE LABEL`, except the stat, which reads `+ AGI 5` (label first, as on the sheet). The die reads `d10 5`. Contests: `vs NAME: attack 9 (...) vs defense 10 (...) -> keeps them down`. Checks: `nerve check: 6 (d10 3 + NRV 5 - 2 rattled) vs 7 -> FAILED`. Initiative: `Aida: 10 (d10 4 + 6)`, matching. One formatting function in `fight.py`, `fmt_parts(parts)`, used everywhere.
 
 Two lines for an action instead of one: the parts make the line long, and the result belongs on its own line where the eye looks for it; the expanded map's log strip shows the same lines.
 

@@ -72,7 +72,8 @@ uv run python fight.py data/fighters/aida_grassi.json data/fighters/pete_rammer.
 
 ## Turns
 
-Everyone rolls initiative (d10 plus their initiative) and the log shows the order, highest first. Turns go round
+Everyone rolls initiative (d10 plus their initiative) and the log shows each roll ("Aida Grassi: 10 (d10 4 + 6)")
+and the order, highest first. Turns go round
 that order; one pass is a round.
 
 On your fighter's turn:

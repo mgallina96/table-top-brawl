@@ -42,7 +42,18 @@ END. "STR|AGI" means the better of the two.
 - A margin of 5 or more is a **crit**: +2 damage and the action's crit effects.
 - Some actions are automatic: they always work and never crit (covering up, catching breath, helping someone up).
 
-The log shows it as "attack 12 vs defense 9 (margin 3), damage 4".
+The log shows each total with how it was made, the die first and then every term by name, and the result on the
+next line:
+
+```
+   attack 9 (d10 5 + TEC 5 + 1 to hit - 2 dazed) vs defense 7 (d10 2 + AGI 5)
+   margin 2 -> hit, damage 3
+```
+
+The stat reads name first ("AGI 5"), every other term number first: "+ 1 to hit", "- 2 dazed" (each condition by
+name), "- 1 knocked down x1", "- 2 out of stamina" (beside "- 1 winded" when you are winded too), "+ 1 flanked by NAME", "+ 1 charge", "- 1 range",
+"- 2 cornered", "- 3 escape penalty", "+ 3 guarding". A term of 0 isn't shown. Checks read the same way:
+"nerve check: 6 (d10 3 + NRV 5 - 2 rattled) vs 7 -> FAILED".
 
 **Flanking**: +1 to attack when an ally of yours who can act stands on the far side of the defender (opposite you, or
 one cell either way around them). **Charging**: a tackle or a lunge gets +1 attack and +1 damage after a run of 2 or
