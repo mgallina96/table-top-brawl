@@ -42,8 +42,9 @@ def without_cells(ev: dict) -> dict:
     e = copy.deepcopy(ev)
     for k in NEW_KEYS:
         e.pop(k, None)
-    if "moved" in e:
-        e["moved"].pop("path", None)
+    for k in ("moved", "moved_after"):
+        if k in e:
+            e[k].pop("path", None)
     for r in e.get("terrain", ()):
         r.pop("at", None)
     return e

@@ -314,15 +314,27 @@ def fight(
             dests = sorted(x for x in R.move_cells(a, actor, chars, grid) if x != R.position(actor))
             to = rng.choice(dests) if dests else None
         assert R.why_not(a, actor, t, env, obj, chars, ct, to=to, grid=grid) is None, (a["id"], to)  # the engine agrees
+        then = None
+        if R.splits(a) and rng.random() < 0.3:  # a move after the action, to a cell the engine accepts before the roll
+            after = sorted(R.then_reach(a, actor, t, to, chars, None, grid))
+            then = rng.choice(after) if after else None
+            assert R.why_not(a, actor, t, env, obj, chars, ct, to=to, then=then, grid=grid) is None, (a["id"], then)
         start = R.position(actor)
         traps = R.save_traps()
-        ev = R.resolve(actor, a, t, obj, rng, chars, ct, to=to, grid=grid)
+        ev = R.resolve(actor, a, t, obj, rng, chars, ct, to=to, then=then, grid=grid)
         check_traps(traps, ev, grid)
         if seen is not None and ev.get("moved"):
             seen.update(["moved " + ev["moved"].get("how", "?")])
+        if seen is not None and ev.get("moved_after"):
+            seen.update(["moved after " + ev["moved_after"].get("how", "?")])
+        if ev.get("moved_after"):
+            assert ev["moved_after"]["to"] == list(R.position(actor)) and "then_blocked" not in ev
+            assert ev["moved_after"]["from"] == (ev["moved"]["to"] if ev.get("moved") else list(start))
         if ev.get("moved"):
-            assert ev["moved"]["from"] == list(start) and ev["moved"]["to"] == list(R.position(actor))
-        elif not ev.get("fled"):  # moved there and back (a free move, then a closing step) counts as staying
+            assert ev["moved"]["from"] == list(start)
+            if not ev.get("moved_after"):
+                assert ev["moved"]["to"] == list(R.position(actor))
+        elif not ev.get("fled") and not ev.get("moved_after"):  # there and back (a move, then a closing step): stays
             assert R.position(actor) == start
         R.cleanup(chars)
         if ev.get("fled"):  # gone: out of the scene and the turn order (the caller's list too)

@@ -613,6 +613,196 @@ class TestClosingAndSlipping:
         assert R.get_range(a, b) == "clinch" and R.position(a) == (3, 4) and R.position(b) == (4, 5)
 
 
+# =========================================================================== act, then move
+
+BOTTLE = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
+
+
+@pytest.fixture
+def no_ground(monkeypatch):
+    monkeypatch.setattr(R, "POOL", [])
+    return R.POOL
+
+
+def aida_zoie(make_char, aida, zoie, **kw):
+    a = make_char("Aida Grassi", **kw)
+    z = make_char("Zoie Ross")
+    put(a, *aida)
+    put(z, *zoie, a)
+    return a, z
+
+
+class TestActThenMove:
+    def test_splits(self):
+        assert all(R.splits(common(x)) for x in ("jab", "shove", "grab", "pick_up", "get_up", "wait", "guard",
+                                                 "throw_object", "catch_breath"))
+        assert not any(R.splits(common(x)) for x in ("close_in", "back_off", "tackle", "drag", "flee"))
+        spin = action(id="spin", range=["striking", "clinch"], set_range="apart", category="movement")
+        assert not R.splits(spin)
+
+    def test_throw_then_walk_on(self, make_char, no_ground):
+        a, z = aida_zoie(make_char, (2, 4), (6, 4), current={"holding": dict(BOTTLE)})
+        throw = common("throw_object")
+        assert R.why_not(throw, a, z, set(), None, [a, z], then=(2, 7)) is None
+        ev = R.resolve(a, throw, z, None, ScriptedRNG(1, 10), [a, z], then=(2, 7))
+        assert ev["result"] == "miss" and ev["line"]  # thrown from 2,4
+        assert R.position(a) == (2, 7) and "moved" not in ev
+        assert ev["moved_after"]["from"] == [2, 4] and ev["moved_after"]["path"] == [[2, 5], [2, 6], [2, 7]]
+
+    def test_pick_up_then_move(self, make_char, no_ground):
+        a, z = aida_zoie(make_char, (2, 3), (7, 7))
+        bottle = {**BOTTLE, "at": [2, 2]}
+        no_ground.append(bottle)
+        R.resolve(a, common("pick_up"), None, bottle, ScriptedRNG(), [a, z], then=(4, 3))
+        assert R.st(a)["holding"]["name"] == "beer bottle" and R.position(a) == (4, 3)
+
+    def test_the_two_moves_share_the_speed(self, make_char):
+        a, z = aida_zoie(make_char, (2, 4), (7, 7))
+        before = json.dumps(R.st(a))
+        assert R.why_not(common("guard"), a, None, set(), None, [a, z], to=(3, 4), then=(3, 7)) == \
+            "can't reach 3,7 after the action: too far"
+        assert R.why_not(common("guard"), a, None, set(), None, [a, z], to=(3, 4), then=(3, 6)) is None
+        assert R.why_not(common("guard"), a, None, set(), None, [a, z], then=(0, 4)) == \
+            "can't reach 0,4 after the action: blocked"
+        assert json.dumps(R.st(a)) == before
+
+    def test_shove_then_follow(self, make_char):
+        a, z = aida_zoie(make_char, (3, 4), (4, 4))
+        shove = common("shove")
+        assert R.why_not(shove, a, z, set(), None, [a, z], then=(4, 4)) is None  # free only after the shove
+        ev = R.resolve(a, shove, z, None, ScriptedRNG(9, 2), [a, z], then=(4, 4))
+        assert R.position(z) == (5, 4) and R.position(a) == (4, 4) and R.dist(a, z) == 1
+        assert ev["moved_after"]["path"] == [[4, 4]] and "then_blocked" not in ev
+
+    def test_a_missed_shove_leaves_the_cell_taken(self, make_char):
+        a, z = aida_zoie(make_char, (3, 4), (4, 4))
+        ev = R.resolve(a, common("shove"), z, None, ScriptedRNG(1, 10), [a, z], then=(4, 4))
+        assert R.position(a) == (3, 4) and "moved_after" not in ev
+        assert ev["then_blocked"] == "can't reach 4,4 after the action: taken by Zoie Ross"
+        assert ev["beat"].endswith("(no move after: can't reach 4,4 after the action: taken by Zoie Ross).")
+        assert "Then" not in ev["summary"]
+
+    def test_a_grab_clinches(self, make_char):
+        a, z = aida_zoie(make_char, (3, 4), (4, 4))
+        ev = R.resolve(a, common("grab"), z, None, ScriptedRNG(9, 2), [a, z], then=(3, 5))
+        assert R.get_range(a, z) == "clinch" and R.position(a) == (3, 4)
+        assert ev["then_blocked"] == "can't move: clinched with Zoie Ross"
+
+    def test_get_up_then_step(self, make_char):
+        a, z = aida_zoie(make_char, (3, 4), (7, 7), current={"conditions": {"prone": None}})
+        get_up = common("get_up")
+        assert R.why_not(get_up, a, None, set(), None, [a, z], then=(3, 5)) is None
+        R.resolve(a, get_up, None, None, ScriptedRNG(), [a, z], then=(3, 5))
+        assert not R.has(a, "prone") and R.position(a) == (3, 5)
+
+    @pytest.mark.parametrize("aid", ["close_in", "back_off", "tackle", "drag", "flee"])
+    def test_actions_that_carry_the_move(self, make_char, aid):
+        a, z = aida_zoie(make_char, (3, 4), (5, 4))
+        assert R.why_not(common(aid), a, z, set(), None, [a, z], then=(3, 5)) == \
+            f"{aid} carries the whole move: no move after it"
+
+    def test_a_slipping_action_carries_the_move(self, make_char):
+        a, z = aida_zoie(make_char, (3, 4), (4, 4))
+        spin = action(id="dance_floor_spin", range=["striking", "clinch"], set_range="apart", category="movement")
+        assert R.why_not(spin, a, z, set(), None, [a, z], then=(2, 4)) == \
+            "dance_floor_spin carries the whole move: no move after it"
+
+    def test_then_on_the_action_cell_is_no_move(self, make_char):
+        a, z = aida_zoie(make_char, (3, 4), (4, 4))
+        jab = common("jab")
+        assert R.why_not(jab, a, z, set(), None, [a, z], then=(3, 4)) is None
+        ev = R.resolve(a, jab, z, None, ScriptedRNG(9, 2, 3), [a, z], then=(3, 4))
+        assert "moved_after" not in ev and "then_blocked" not in ev and R.position(a) == (3, 4)
+        assert R.why_not(jab, a, z, set(), None, [a, z], to=(3, 5), then=(3, 5)) is None  # the cell of the first
+
+
+class TestZoneAfterTheAction:
+    def test_circling_after_a_jab(self, make_char):
+        a, z = aida_zoie(make_char, (3, 2), (4, 2))
+        ev = R.resolve(a, common("jab"), z, None, ScriptedRNG(1, 10), [a, z], then=(4, 1))
+        assert R.position(a) == (4, 1) and R.dist(a, z) == 1
+        assert ev["moved_after"]["how"] == "circle"
+        assert "Then Aida Grassi circles around Zoie Ross." in ev["summary"]
+        assert "then Aida Grassi moves 3,2 -> 4,1" in ev["beat"]
+
+    @pytest.mark.parametrize("dice", [(9, 2, 1), (1, 10)])
+    def test_no_stepping_out_of_reach(self, make_char, dice):
+        a, z = aida_zoie(make_char, (3, 4), (4, 4))
+        assert R.why_not(common("jab"), a, z, set(), None, [a, z], then=(2, 4)) is None
+        ev = R.resolve(a, common("jab"), z, None, ScriptedRNG(*dice), [a, z], then=(2, 4))
+        assert R.position(a) == (3, 4)
+        assert ev["then_blocked"] == "can't reach 2,4 after the action: next to Zoie Ross, stay in reach"
+
+    def test_knocked_down_free_to_go(self, make_char):
+        a = make_char("Aida Grassi")
+        z = make_char("Zoie Ross", current={"hp": 1})
+        put(a, 3, 4)
+        put(z, 4, 4, a)
+        R.resolve(a, common("jab"), z, None, ScriptedRNG(9, 2, 3), [a, z], then=(2, 4))
+        assert R.st(z)["hp"] <= 0 and R.position(a) == (2, 4)
+
+    def test_one_cell_in_the_whole_turn(self, make_char):
+        a, z = aida_zoie(make_char, (3, 4), (4, 4))
+        jab = common("jab")
+        assert R.why_not(jab, a, z, set(), None, [a, z], to=(3, 3), then=(3, 2)) == \
+            "can't move after the action: next to Zoie Ross, one step only"
+        assert R.why_not(jab, a, z, set(), None, [a, z], then=(3, 6)) == \
+            "can't reach 3,6 after the action: next to Zoie Ross, one step only"
+        assert R.why_not(jab, a, z, set(), None, [a, z], then=(4, 5)) is None
+        assert R.then_reach(jab, a, z, None, [a, z]) == {(x, y) for x in (2, 3, 4) for y in (3, 4, 5)}
+        assert R.then_reach(jab, a, z, (3, 3), [a, z]) == {(3, 3)}
+
+    def test_a_new_enemys_reach_ends_the_second_move(self, make_char):
+        a = make_char("Aida Grassi", current={"holding": dict(BOTTLE)})
+        z, p = make_char("Zoie Ross"), make_char("Pete Rammer")
+        put(a, 1, 3)
+        put(z, 7, 3, a)
+        put(p, 2, 5, a, z)
+        throw = common("throw_object")
+        assert R.why_not(throw, a, z, set(), None, [a, z, p], then=(1, 6)) is None
+        ev = R.resolve(a, throw, z, None, ScriptedRNG(1, 10), [a, z, p], then=(1, 6))
+        assert R.position(a) == (1, 3)
+        assert ev["then_blocked"] == "can't reach 1,6 after the action: an enemy's reach is in the way"
+
+
+class TestSecondMoveTold:
+    def test_making_for_the_door_after_a_pick_up(self, make_char, no_ground):
+        a, z = aida_zoie(make_char, (4, 6), (8, 1))
+        bottle = {**BOTTLE, "at": [4, 6]}
+        no_ground.append(bottle)
+        ev = R.resolve(a, common("pick_up"), None, bottle, ScriptedRNG(), [a, z], then=(4, 8))
+        assert "moved" not in ev and ev["moved_after"]["how"] == "exit"
+        assert ev["moved_after"]["path"] == [[4, 7], [4, 8]]
+        assert ev["summary"].index("Then Aida Grassi makes for the door.") > ev["summary"].index("grab an object")
+        assert not re.search(r"\d", ev["summary"]) and "turn" not in ev["summary"]
+
+    def test_both_moves_in_order(self, make_char):
+        a, z = aida_zoie(make_char, (2, 4), (4, 4))
+        ev = R.resolve(a, common("jab"), z, None, ScriptedRNG(1, 10), [a, z], to=(3, 4), then=(3, 5))
+        assert ev["moved"]["path"] == [[3, 4]] and ev["moved_after"]["path"] == [[3, 5]]
+        s = ev["summary"]
+        assert s.index("Aida Grassi closes in on Zoie Ross") < s.index("Aida Grassi: jab") < s.index("Then Aida")
+        b = ev["beat"]
+        assert b.index("Aida Grassi moves 2,4 -> 3,4") < b.index("then Aida Grassi moves 3,4 -> 3,5")
+
+    def test_no_dice_and_no_stamina_for_the_second_move(self, make_char):
+        def turn(then):
+            a, z = aida_zoie(make_char, (3, 4), (4, 4), current={"stamina": 5})
+            rng = ScriptedRNG(9, 2, 3)
+            R.resolve(a, common("jab"), z, None, rng, [a, z], then=then)
+            return rng.calls, rng.exhausted(), R.st(a)["stamina"], R.position(a)
+
+        moved, still = turn((4, 5)), turn(None)
+        assert moved[:3] == still[:3] == ([(1, 10), (1, 10), (1, 4)], True, 5)
+        assert moved[3] == (4, 5)
+
+    def test_bleeding_after_the_second_move(self, make_char):
+        a, z = aida_zoie(make_char, (3, 4), (4, 4), current={"conditions": {"bleeding": [2]}})
+        ev = R.resolve(a, common("jab"), z, None, ScriptedRNG(9, 2, 3), [a, z], then=(4, 5))
+        assert R.position(a) == (4, 5)
+        assert ev["flags"][-1] == "Aida Grassi loses 1 HP to bleeding"
+
+
 # =========================================================================== command line
 
 
