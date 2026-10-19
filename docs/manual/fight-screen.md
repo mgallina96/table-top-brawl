@@ -1,0 +1,84 @@
+# The fight screen
+
+![The fight screen in Dogs in the Alley](images/fight.svg)
+
+From the top:
+
+- **The title bar** shows the scenario, the round and the first objective with a count ("Round 4 · 0 of 1 out"),
+  what lies on the ground, and the toggles that are on: the AI's delay while someone is AI-played, an overlay, "with
+  positions", "motion off".
+- **The roster** (left) lists every fighter.
+- **The map pane** (top right) shows the room.
+- **The turn panel** and **the details** (under the map) are where you choose and read about this turn's move.
+- **The log** (bottom) records everything.
+- **The footer** shows the keys of every turn: `x` Act, `d` Dry run, `i` AI suggest, `m` Map, `f` Fighters, `?` Keys,
+  ctrl+q Quit. Every other key works too; `?` lists them all ([Keys](keys.md)).
+
+## The roster
+
+One block per fighter, in initiative order:
+
+- `▶` marks whose turn it is, `◎` the current target; their lines have their own background colour.
+- The map label (the first two letters of the name, `G1`, `G2` when names clash) in the side's colour, the name, and
+  `AI` when the AI plays them.
+- HP and stamina as bars, with "value/max" written on them; the HP bar turns from green to red as they get hurt.
+- The distance to the fighter whose turn it is, in steps ("—" for them, "off" for someone with no cell).
+- Under the name: the creature type (when not a person), the side, "fixed" for a trap, every condition with the turns
+  it has left (`prone (1) · bleeding ×2 (2, 3)`), a hold or a compulsion, and what they hold.
+
+A click on an opponent's lines makes them the target. With more than 12 fighters the roster puts the fighter whose
+turn it is first, then the others ordered by distance (or initiative, or side: `v` changes it), the dead last.
+
+## The map pane
+
+The map, two characters per cell, with the fighters as their labels in their side's colour. The fighter whose turn it
+is is drawn reversed, AI-played ones underlined; the down and the out cold are dimmed, and the dead lie where they
+fell, struck through in grey. A fighter's label greys as they lose HP; a bleeding or held fighter's cell gets a
+coloured background.
+
+- The border title is the map's name; the bottom border names the cell under the cursor and the destination you
+  picked ("go to 5,3").
+- Hovering a cell shows what is there: the feature and what it does ("a table (climb 2)", "the fireplace (blocks) —
+  shoved: 1d6 damage"), who stands there, a body, objects.
+- The line under the map counts the fighters outside the window, by direction and side colour ("← 2 ■").
+
+Big maps scroll; [The map in play](map.md) explains moving around, the overview and the big map. Under 100 columns or
+30 rows the map pane starts hidden: `m` shows it.
+
+## The turn panel
+
+- **The target line**: "Target ◂ Guard dog 2 · 1 ▸ 1/6 (t)": the target, their distance, which of the choices it
+  is. `t` steps, ← and → step while the line is focused, a click on its left or right half steps back or forward, `T`
+  opens a list to type into.
+- **The action list**: usable actions by category (strike, grapple, movement, defense, dirty, improvised, recovery),
+  each with its stamina cost in brackets, a `★` for the fighter's own (personal) actions. Blocked ones fold into
+  "+ N blocked (h)"; `h` lists them too, marked `✗`.
+- **The object line** and **the compel line** appear under the actions only while the highlighted action needs them.
+
+## The details
+
+What the highlighted action is and does: its name, category, cost and whether it is common or the fighter's own; "Usable
+now" or why it is blocked; its range, attack and defense ("Attack: STR 5 +0 to-hit -1 conditions"), damage, what it
+does on a hit and on a crit, what it needs in words ("Needs: defender: prone; defender not: pinned"). With a destination
+set it starts with "Moves to X,Y" and what the way there may do ("through the chairs: AGI 6 or prone"). After `i` it
+lists the AI's four best moves with their reasons.
+
+## The log
+
+Every turn starts with a header (`--- Turn 10: Aida Grassi's turn ---`). Then:
+
+- AI lines (dimmed): what the AI picked for an AI-played fighter and why;
+- the `[ACT]` line: what happened, in short ("Guard dog 3 tries: bark on Zoie Ross; it fails.");
+- the rolls: "attack 7 vs defense 8 (margin -1), damage 0", and any checks;
+- the narrator line, in brackets and its own colour: the turn in plain words, with no numbers, for you to turn into
+  prose. `s` copies it.
+
+Dry runs are tagged `DRY RUN`. Everything in the log is also written to the fight's log file in `logs/`. ctrl+c copies
+what you selected with the mouse.
+
+Big events also pop up as toasts: the end of the fight, someone fleeing or joining, the AI pausing, the fight stalling.
+
+## Small terminals
+
+The layout adapts to the terminal's size. Under 100 columns or 30 rows the map starts hidden (`m` shows it). When
+the details don't fit beside the turn panel they go under it. `M` gives the whole screen to the map.

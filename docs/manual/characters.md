@@ -1,0 +1,172 @@
+# Characters
+
+A character is a JSON sheet in `fighters/`, one file per character: who they are, their stats with a reason for each,
+and the moves that are theirs alone. A sheet is only a definition. Fights never write it: each fight keeps its own
+record of everyone's HP and conditions in its folder, so the same character can be fresh in one fight and down in
+another.
+
+## Three ways to make one
+
+- **The `brawl-character` skill** (in `.claude/skills/brawl-character/`) turns a character profile, any text about
+  who they are, into a sheet: tier, stats with reasons, style, initiative, a few peculiar actions tied to their story.
+  Ask Claude for "a fight sheet for this character" and paste the profile. The skill checks the sheet with its own
+  builder script before handing it over.
+- **The editor** (`uv run python editor.py`): select a fighter under Fighters to edit their sheet in a form, with help
+  on every field, checks as you type and their strength rating. [The editor](editor.md) explains it; you can copy an
+  existing sheet's file and edit the copy.
+- **By hand**, following the fields below. `uv run pytest tests/test_data.py` checks every sheet in `fighters/`.
+
+## What a sheet holds
+
+An excerpt of `fighters/pete_rammer.json`:
+
+```json
+{
+  "name": "Pete Rammer",
+  "tier": "fit",
+  "style": "tank",
+  "stats": {"STR": 9, "AGI": 3, "END": 5, "TEC": 4, "WIT": 5, "NRV": 7},
+  "reasons": {"STR": "203 cm, 110 kg, decades hauling a welding rig and wrestling farm equipment", "...": "..."},
+  "initiative": 2,
+  "initiative_reason": "slow to speak and slow to act: he watches and waits before committing",
+  "tags": ["male", "medium"],
+  "actions": [
+    {"id": "welders_grip", "name": "welder's grip", "category": "grapple", "target": "opponent",
+     "range": ["clinch"], "cost": 2, "attack": "STR", "defense": "STR|TEC", "damage": "1d4", "damage_stat": "STR",
+     "on_hit": ["off_balance"],
+     "description": "clamps a scarred hand around a wrist or forearm and squeezes like he's holding a part steady"}
+  ],
+  "starting_status": {"hp": 28, "max_hp": 28, "stamina": 15, "max_stamina": 15, "conditions": {}, "holding": null,
+                      "range": {}, "pinned_by": null, "submission_progress": 0, "low_hp_checked": false}
+}
+```
+
+### Tiers and stats
+
+The **tier** is the stat budget: the six stats add up to it, because people aren't equal in a fight.
+
+| Tier | Stat sum | Who |
+| --- | --- | --- |
+| frail | 24 | elderly, ill, very small, never active |
+| average | 30 | an ordinary adult with no fighting background |
+| fit | 33 | a physical job or a sport, the odd scuffle |
+| trained | 36 | boxers, wrestlers, bouncers, soldiers, years of martial arts |
+| elite | 40 | a professional fighter at their peak |
+
+Stats are 1 to 10 (5 is average, 8 trained, 10 world class); what each one does is in
+[How the rules work](rules.md#stats). Give each a reason from the character's life: job, sport, age, build, injuries,
+temperament.
+
+The **style** (brawler, grappler, dodger, trickster, tank) is a note for you and the narrator; the rules don't read it.
+
+### Starting status
+
+HP is 18 + 2 × END and stamina 10 + END; `starting_status` records them, and what the character holds when a fight
+starts (`holding`: an object from `common_objects/`, or one of their own, or `null`). Every fight starts each fighter
+from here.
+
+### Their own actions
+
+`actions` lists the moves that are this character's alone, on top of the common pool every fighter shares. Keep them
+few (the builder suggests five at most) and tied to who they are: a welder's grip, a nurse's pressure-point jab. An
+action with the id of a common one replaces it for this character. [Actions](actions.md) explains how to write one.
+
+### Optional fields
+
+- `side`: the team they start every fight on; `lethality`: how far the AI takes them ([The AI](ai.md#lethality)).
+- `tags`: free words actions can ask for (`male`, `medium`, `cop`, `armored`).
+- `speed`: cells per free move, when not 2 + AGI / 3.
+- `creature_type`: `humanoid` (the default), `beast` or `construct`; beasts don't get the hand, object and speech moves.
+- `willing_to_yield`: `false` for someone who never gives up.
+- `fixed`: a fixture that never moves (see [Creatures](creatures.md#traps-and-turrets)).
+- `notes`: anything for the narrator.
+
+The full list, with the editor's help for each field, is at the end of this page.
+
+## How strong are they?
+
+The **strength rating** says how hard a character fights, as a level on the same scale as the stats: a character
+rated 6.5 fights about as well as someone with every stat at 6.5. It is measured by playing duels, with the AI on both
+sides, against reference fighters with every stat at the same value, and finding the level they win half their duels
+at.
+
+The editor shows it on the right of a sheet or creature: the level and its range, how they do against each reference,
+how they win and lose, and what they use most.
+
+![The strength panel](images/editor-strength.svg)
+
+From the command line:
+
+```bash
+uv run python rating.py fighters/pete_rammer.json
+uv run python rating.py fighters/*.json --creature wolf --report    # one line per sheet, with tier and stat sum
+uv run python rating.py --level 5 -n 30                             # a reference fighter, 30 duels a rung
+```
+
+`-n` sets the duels per rung (more is slower and steadier), `-j` the duels played at once. The rating is a relative
+measure between sheets played by the same simple AI, not a prediction of how a person would play them. A character
+whose rating is far from their tier ("plays stronger than that by 14") may need their stats or actions looked at.
+
+## Field reference
+
+Generated from the editor's sheet form by `uv run python docs/manual/generate.py`.
+
+<!-- generated: sheet-fields -->
+
+### Identity
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `name` | text | The fighter's name. Names are identities in a fight (distance, pins, holds, compulsions), so two fighters in the same fight can't share one. |
+| `tier` | one of: frail, average, fit, trained, elite | The builder's stat budget: frail 24, average 30, fit 33, trained 36, elite 40 (the stats should sum to it). Compare with the strength rating on the right. |
+| `style` | one of: brawler, grappler, dodger, trickster, tank | How they fight (brawler, grappler, dodger, trickster, tank): a note for the builder and the narrator; the engine doesn't read it. |
+| `creature_type` | one of: humanoid, beast, construct | humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves. |
+| willing to yield (`willing_to_yield`) | yes / no (default yes) | Unticked: never wants out, whatever the nerve check says (the low-HP check can't make them yield). |
+| `fixed` | yes / no (default no) | Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a fight going and isn't rated. Needs at least one own action. |
+| `tags` | comma-separated words | Free snake_case words actions can ask for (requires.self_tags, target_tags, ..._tags_any): undead, armored, cop, ... Comma separated. |
+| `side` | text | The team they start a fight on (any name: bar, cops, ...). Same side = allies for the AI; empty = on their own. The fight screen can change it for one fight. |
+| `lethality` | one of: unconscious, down, dead | How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight. |
+| `notes` | text | Free notes for the narrator. |
+
+### Stats
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `stats.STR` | number | Strength: attack and damage of most blows and grapples (damage_stat adds (STR - 4) // 2), holding and escaping holds, heavy objects. |
+| `stats.AGI` | number | Agility: the usual defense against strikes and grabs, kicks, getting away; twice in the initiative formula. |
+| `stats.END` | number | Endurance: HP (18 + 2 x END) and stamina (10 + END), defense against body shots, staying conscious in a choke, catching breath. |
+| `stats.TEC` | number | Technique: trained strikes (jab, cross), throws, chokes and locks, disarming, shooting. |
+| `stats.WIT` | number | Wits: in the initiative formula; mind games (compel actions are gated on WIT 7). |
+| `stats.NRV` | number | Nerve: defense against taunts and fear, the nerve check below 30% HP (wanting to yield), shaking off compulsions. |
+
+### Reasons
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `reasons.STR` | text | Why their STR is what it is (the builder asks for one per stat). |
+| `reasons.AGI` | text | Why their AGI is what it is (the builder asks for one per stat). |
+| `reasons.END` | text | Why their END is what it is (the builder asks for one per stat). |
+| `reasons.TEC` | text | Why their TEC is what it is (the builder asks for one per stat). |
+| `reasons.WIT` | text | Why their WIT is what it is (the builder asks for one per stat). |
+| `reasons.NRV` | text | Why their NRV is what it is (the builder asks for one per stat). |
+
+### Initiative
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `initiative` | number | Added to a d10 for the turn order. The builder sets (2 x AGI + WIT) // 3, adjusted by -2..+2 with a reason; empty = the formula. |
+| initiative reason (`initiative_reason`) | text | Why the initiative differs from the formula. |
+
+### Movement
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `speed` | number | Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form. |
+
+### Equipment
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| starting with (`starting_status.holding`) | an object | An object in hand when the fight starts (from common_objects/), or nothing. A personal object written by the builder is kept as is. |
+
+<!-- end generated -->

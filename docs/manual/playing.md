@@ -1,0 +1,175 @@
+# Playing a fight
+
+This page follows a fight from start to end. [The fight screen](fight-screen.md) explains each part of the screen,
+and [Keys](keys.md) lists every key.
+
+## Starting a scenario
+
+`uv run python fight.py` with no sheets opens the **scenario picker**: the scenarios in `scenarios/` on the left, and
+on the right the highlighted one's map, briefing, who is already in it and its slots. A scenario that has a problem is
+dimmed, and Enter on it says why instead of starting.
+
+Enter on a scenario opens the **slot screen**: one row per slot, each with its label, side and where it starts (a
+cell or a zone). Choose a sheet for every slot from the list (the sheets in `fighters/`, or `--fighters DIR`). A
+fighter who is already in the scene can't fill a second slot. Enter or Start begins the fight; Esc goes back to the
+picker.
+
+![The slot screen](images/slot-screen.svg)
+
+With `--scenario NAME` you skip the picker; sheets given on the command line fill the slots in order, and the slot
+screen asks only for the ones left:
+
+```bash
+uv run python fight.py --scenario wolves_in_the_park fighters/aida_grassi.json
+```
+
+A scenario sets the map, the cells and the creatures itself, so `--map`, `--place`, `--zone`, `--creature` and
+`--resume` can't be given with it. `--side`, `--lethality`, `--auto` and `--env` still apply on top of it.
+
+The log opens with the scenario's name and briefing. The bar at the top (the sub-title) shows the round and how far
+the first objective with a count has got, for example "Round 2 · 0 of 1 out".
+
+## Starting a free fight
+
+Give the sheets (and creatures) on the command line:
+
+```bash
+uv run python fight.py fighters/aida_grassi.json fighters/zoie_ross.json fighters/pete_rammer.json
+```
+
+You need at least two fighters, with different names. A new fight always starts everyone fresh: full HP, full
+stamina, no conditions, nothing on the ground, whatever happened to them in other fights.
+
+### The map picker
+
+When `maps/` holds two or more maps and you didn't give `--map`, the map picker comes first. It lists each map with
+its size and file, and previews the highlighted one: the whole map, the cells you can stand on, its exits, scene tags
+and features. Enter starts on the highlighted map; Esc takes the default arena. A broken map file is listed as
+unusable with the reason.
+
+![The map picker](images/map-picker.svg)
+
+### Placement
+
+Fighters without a cell are placed on the **placement screen**, one at a time, in initiative order:
+
+- the arrow keys (or `h j k l`) move the cursor; Enter or a click puts the current fighter there;
+- `a` (or Esc) places everyone left automatically, each side on its own half of the map;
+- `u` undoes the last placement;
+- `z` marks a zone for the current fighter's side: Enter on one corner, Enter on the opposite corner, and every
+  unplaced fighter of that side is placed inside it, from its centre out.
+
+![The placement screen](images/placement.svg)
+
+You can also place from the command line: `--place NAME=X,Y` puts a fighter on a cell, `--zone SIDE=X1,Y1,X2,Y2`
+gives a side a rectangle to start in (two opposite corners, both included), and `--auto-place` skips the screen.
+Cells count from 0,0 at the top-left corner, x to the right and y downward. Without `--map`, cells given with
+`--place` or `--zone` are the default arena's.
+
+```bash
+uv run python fight.py fighters/aida_grassi.json fighters/pete_rammer.json --map maps/bar.json --place "Aida Grassi=3,5" --auto-place
+```
+
+## Turns
+
+Everyone rolls initiative (d10 plus their initiative) and the log shows the order, highest first. Turns go round
+that order; one pass is a round.
+
+On your fighter's turn:
+
+1. **Target.** The line at the top of the turn panel says who you are aiming at, nearest first: `t` steps through
+   them, `T` opens a list you can filter by typing, and a click on someone on the map or in the roster targets them.
+   The last choice is "self / no target", for actions on yourself.
+2. **Move (optional).** Every turn can start with a free move of up to your speed in cells. Press `m` to focus the map,
+   move the cursor over the shaded cells and press Enter; the actions are then judged as if you stood there. Esc goes
+   back to standing still. [The map in play](map.md) has the details.
+3. **Action.** Pick one in the action list. Usable ones come first, by category; the blocked ones fold into one line,
+   "+ N blocked (h)", and `h` shows them with the reason each is blocked. The details pane says what the highlighted
+   action rolls, what it does and what it needs.
+4. **Extra choices.** An action that picks something up shows a line with the objects in reach (`o` steps through
+   them), and a compulsion that names a target shows who to send them after (`c`). An action that slips out of reach
+   or throws someone lets you choose where with `w` and the map.
+5. **Dry run or act.** `d` plays the turn on a copy and logs what would have happened, tagged DRY RUN, changing
+   nothing. `x` plays it for real: the dice are rolled, the result is logged, and the next fighter is up.
+
+Not sure? `i` asks the AI: it selects its pick (move, target and action) and lists its four best moves in the
+details, with reasons. Nothing is played until you press `x`. See [The AI](ai.md).
+
+Each fighter remembers the action and target they used last, so a fighter who jabbed Dario last turn starts this
+turn on jab and Dario.
+
+A fighter who is down, out cold, or compelled with nothing they are allowed to do loses their turn: the log says so,
+and their bleeding and conditions still tick.
+
+### Objects on the ground
+
+Whatever a fighter drops (knocked down, disarmed, thrown) lies on the ground where it fell, and the map shows it. To
+pick something up, move next to it (or onto it) and use **grab an object**: the object line lists what is in reach,
+dimming what this fighter isn't strong or skilled enough to lift. `n` adds a fresh object from `common_objects/` to
+the ground (on a cell you type, or next to the fighter whose turn it is). [Objects](objects.md) explains damage, throws
+and ranged weapons.
+
+### Who is in the fight
+
+`f` opens the roster screen. Enter on a fighter makes them leave (only someone standing, not clinched, and not when it
+would leave fewer than two in the fight). Enter on a sheet brings it in: they roll initiative and are placed by an
+exit. Enter on a creature spawns a new one ("Wolf 2", "Wolf 3"...). `r` toggles whether a joiner comes back fresh or
+as they left.
+
+`g` opens the sides screen: each fighter's side (the same name means allies; empty means on their own), their
+lethality (how far the AI goes with them) and whether the AI plays them. These hold for this fight only. On the command
+line: `--side NAME=SIDE`, `--lethality NAME=LEVEL`, `--auto NAME`.
+
+`e` edits the scene tags, words that some actions need (`blinding` for a flash of light, `wall` for a wall slam in a
+place with no wall on the map). `--env wall,blinding` sets them at the start.
+
+## How a fight ends
+
+A fight is over when one fighter or nobody is left alive, or nobody left can act or will wake up. The log and a
+toast say who is left, and Act and Dry run stop working. Traps and other fixed creatures don't count: a fight with
+one person and a blade trap left is over.
+
+On the way there:
+
+- **Down.** At 0 HP or below a fighter goes down: they can't act and anyone hits them easily, but they are still
+  there and a friend can **help them up**. Far enough below 0 they are dead. See [How the rules work](rules.md#down-and-dead).
+- **Yielding.** Badly hurt fighters may lose their nerve and want out: for a few turns they can only break free, back
+  off or run for it.
+- **Fleeing.** A fighter on or next to an exit, with nobody within reach, can **run for it**; if it works they leave the
+  fight (and can be brought back in with `f`).
+
+A scenario ends on its objectives instead: the first one met, in the order the scenario lists them, gives the outcome
+("Players win: ..."). `K` keeps playing after that, with no more objectives checked. `f` brings someone in after
+the end, and the fight goes on.
+
+## The narrator's lines
+
+Every turn ends with a narrator line in its own colour: the turn in plain words, with no numbers. `s` copies the last
+turn's line (and those of any skipped turns after it) to the clipboard; with `P` on, it copies where everyone is,
+in words, first. ctrl+c copies the text you selected in the log with the mouse; it never quits.
+
+## Saving and resuming
+
+Everything is saved after every turn. Every fight has a folder in `logs/`, named after when it started
+(`logs/<date>_<time>/`), next to its log file `logs/<date>_<time>.txt`. The folder holds everyone's status, the ground,
+the spawned creatures' sheets and the fight's settings (who is in it, sides, lethality, AI players, scene tags, the map,
+the zones, the scenario's progress). Character sheets in `fighters/` are never written by a fight.
+
+To go on with a fight:
+
+```bash
+uv run python fight.py --resume logs/<date>_<time>
+```
+
+Everyone comes back where they stood and as hurt as they were, with the same map and settings; the log goes on in the
+same file and initiative is rolled again. Options given with `--resume` win over the saved ones (`--side`,
+`--lethality`, `--env`, `--delay`, `--map`, `--zone`), `--auto` adds to the AI players, and sheet files given join
+the fight.
+
+To start the same fight over, with everyone fresh and the ground empty:
+
+```bash
+uv run python fight.py --resume logs/<date>_<time> --reset
+```
+
+A fight that is already over (only one left alive) can't be resumed without `--reset`.

@@ -1,0 +1,127 @@
+# Scenarios
+
+A scenario is a fight set up in a file: a map, the opponents already standing on it (**presets**), objects lying
+around, **slots** for the player's fighters, **objectives** that decide how it ends and **waves** of reinforcements.
+Scenarios are JSON files in `scenarios/`; the fight screen's scenario picker lists them, and you play one with
+
+```bash
+uv run python fight.py --scenario wolves_in_the_park
+```
+
+(the name is the file's name without `.json`, or the scenario's `name`).
+
+## A worked example: Wolves in the Park
+
+`scenarios/wolves_in_the_park.json`, in full:
+
+```json
+{
+  "name": "Wolves in the Park",
+  "briefing": "A pack came down from the hills and found the pond. The alpha has seen you at the north gate.",
+  "map": "park.json",
+  "tags": [],
+  "fighters": [
+    {"creature": "wolf_alpha", "at": [15, 18], "side": "pack"},
+    {"creature": "wolf", "at": [14, 19], "side": "pack"},
+    {"creature": "wolf", "at": [16, 19], "side": "pack"},
+    {"creature": "wolf", "at": [15, 20], "side": "pack"}
+  ],
+  "objects": [
+    {"name": "baseball bat", "at": [16, 4]}
+  ],
+  "slots": [
+    {"label": "Lead", "side": "players", "zone": [16, 1, 21, 3]},
+    {"label": "Second", "side": "players", "zone": [16, 1, 21, 3]},
+    {"label": "Third", "side": "players", "zone": [16, 1, 21, 3]}
+  ],
+  "objectives": [
+    {"type": "survive", "side": "players", "rounds": 8, "text": "they held out until the wardens came"},
+    {"type": "last_side", "side": "pack", "text": "the park is theirs"}
+  ],
+  "waves": [
+    {"when": {"entered": [2, 14, 15, 22], "side": "players"},
+     "message": "Two more wolves lope in through the east gate.",
+     "fighters": [{"creature": "wolf", "at": [38, 11], "side": "pack"}, {"creature": "wolf", "at": [38, 12], "side": "pack"}]}
+  ]
+}
+```
+
+Four wolves wait by the pond; the bat lies by a bench near the gate. Three players start in the zone by the north
+gate. They win if one of them can still fight when round 9 begins; the pack wins if it is the last side standing. When a
+player heads down towards the pond (the zone 2,14 to 15,22), two more wolves come in through the east gate.
+
+### Making it in the editor
+
+1. `uv run python editor.py`, highlight the **Scenarios** group and press ctrl+n (or New). Give the name ("Wolves in
+   the Park") and pick the map (City Park). The new scenario is empty and unsaved.
+2. Write the briefing in the form. Scene tags go in the tags field, comma separated.
+3. In the placer (the map under the form), move the cursor with the arrow keys and:
+   - `f` adds a preset on the cursor's cell: pick a creature (`wolf_alpha`, then `wolf` three times) or a sheet from
+     `fighters/`;
+   - `o` adds an object (the baseball bat);
+   - `s` adds a slot (Lead, Second, Third);
+   - select an entry in the list beside the map, and Enter moves it to the cursor; Delete removes it.
+4. Give each entry its fields in the form under the list: the side (`pack`, `players`), the slot's label, the
+   lethality, and whether the AI plays it (on by default for presets, off for slots).
+5. Select a slot and press `z`, then Enter on two opposite corners (16,1 and 21,3): every slot of its side starts in
+   that rectangle. `c` clears a slot's cell and zone.
+6. Objectives and waves are written in the JSON tab (the right panel lists them as written).
+7. ctrl+s saves `scenarios/wolves_in_the_park.json`. The right panel's checks must show no errors first.
+
+![The scenario placer on Dogs in the Alley](images/scenario-placer.svg)
+
+Every edit is one undo step: ctrl+z and ctrl+y.
+
+## The fields
+
+- `name` (required), `briefing` (shown in the picker and logged at the start) and `tags` (scene tags).
+- `map` (required): a map file, found next to the scenario, then in `maps/`, then in the project folder.
+- `fighters`: the presets. Each has a `sheet` (a path such as `fighters/pete_rammer.json`) or a `creature` (an id
+  from `common_creatures/`), an `at` cell, and optionally a `side`, `lethality`, `auto` (whether the AI plays them;
+  default yes) and an `id` that objectives can refer to.
+- `objects`: a common object's `name` and an `at` cell.
+- `slots`: the player's fighters. A `label`, optionally a `side`, `lethality`, `auto` (default no), and either an
+  `at` cell or a `zone` `[x1, y1, x2, y2]` (two opposite corners, both included). A slot with neither goes through
+  the placement screen. All the slots of one side share one zone.
+
+## Objectives
+
+Each objective has a `type`, the `side` it is for, an optional `text` (how the outcome is told: "Players win: they
+held out until the wardens came") and the fields its type needs. They are checked after every turn and at the start of
+every round; the first one met, in the order listed, ends the fight.
+
+| Type | The side... | Fields |
+| --- | --- | --- |
+| `last_side` | wins when everyone still able to fight is on it | |
+| `defeat` | wins when every one of `who` (preset ids), or every enemy, is out of the fight or fled | `who` (optional) |
+| `survive` | wins when round `rounds` + 1 begins with one of them still able to fight | `rounds` |
+| `escape` | wins when `count` of them have run for it (default: all of them) | `count` (optional) |
+| `reach` | wins when one of them ends a turn inside `zone` | `zone` |
+| `take` | wins when one of them ends a turn holding the object named `object` | `object` |
+| `protect` | **loses** when one of `who` is out of the fight | `who` |
+
+A scenario with no objectives ends like a free fight: the last side standing wins. After the outcome, `K` keeps
+playing with no more objectives.
+
+## Waves
+
+A wave brings `fighters` (like presets, with an `at` cell, a `zone`, or neither to come in by an exit) once, when its
+`when` holds:
+
+- `{"round": 4}`: at the start of round 4;
+- `{"entered": [x1, y1, x2, y2], "side": "players"}`: when one of that side ends a turn in the zone;
+- `{"down": "players", "count": 2}`: when that many of the side can no longer fight.
+
+Its `message` is logged as a narrator line when it arrives, so it has no digits ("A fourth dog slips out of the back
+door.").
+
+## Checks
+
+The editor checks a scenario as you build it, and the fight screen refuses to start one with errors (the picker dims
+it). Errors: an unknown creature, object or sheet, a cell off the map or on a wall, two entries on one cell, a zone
+too small for its slots, two zones for one side, two presets with one name, fewer than two fighters who aren't traps,
+an objective or wave that names something that isn't there, a digit in a wave's message. Warnings: no slots, an
+objective for a side with nobody able to fight, and the map's own warnings.
+
+The three shipped scenarios are worth reading: **Dogs in the Alley** (escape or defeat, a fourth dog in round 4),
+**Wolves in the Park** (above) and **Death Match** (two slots at opposite gates, blade traps, lethality dead).
