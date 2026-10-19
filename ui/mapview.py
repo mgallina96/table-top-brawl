@@ -367,6 +367,7 @@ FADE_MAX = 0.7  # ... never more than this (the side stays recognisable)
 BLEED_BG = "#4a1414"  # the marker of a bleeding fighter
 HELD_BG = "#3a1f4a"  # ... of a pinned one or one in a hold (wins over bleeding)
 PATH_MARK = ("∙ ", "bold #d0dce8")  # a cell of the move's path
+THEN_MARK = ("∙ ", "bold #9fd8a8")  # a cell of the move after the action's path
 LINE_MARK = ("∙ ", "bold #e0b050")  # a cell of a throw's or a shot's line
 ARROW_STYLE = "bold #ffd54f"  # a push's arrow
 OVERLAYS = ((), ("threat",), ("sight",), ("threat", "sight"))  # what O cycles through
@@ -492,10 +493,12 @@ def push_cells(actor_cell, target: dict, chars, grid: dict, n: int) -> list:
     return out
 
 
-def preview_marks(path=(), line=(), arrow=None) -> dict:
-    """{cell: (text, style)} for map_text(marks=): the move's `path` (PATH_MARK), a throw's `line` (LINE_MARK) and
-    a push's `arrow` ((cells, (dx, dy)): ARROWS' arrow on each), later ones winning a shared cell."""
+def preview_marks(path=(), line=(), arrow=None, then=()) -> dict:
+    """{cell: (text, style)} for map_text(marks=): the move's `path` (PATH_MARK), the move after the action's `then`
+    path (THEN_MARK), a throw's `line` (LINE_MARK) and a push's `arrow` ((cells, (dx, dy)): ARROWS' arrow on each),
+    later ones winning a shared cell."""
     out = {tuple(c): PATH_MARK for c in path}
+    out.update({tuple(c): THEN_MARK for c in then})
     out.update({tuple(c): LINE_MARK for c in line})
     if arrow:
         cells, d = arrow
@@ -522,11 +525,20 @@ def ruled(text: Text, window: Viewport) -> Text:
     return Text("\n", end="").join(out)
 
 
+COVER_WORDS = {1: "low cover", 2: "high cover"}
+
+
 def terrain_mark(kind: dict) -> str:
-    """What a legend item says of a feature's cost: " (climb 3)" for a crossable one, " (slow 2)" for a slow one."""
+    """What a legend item says of a feature's cost and cover: " (climb 3)" for a crossable one, " (slow 2)" for a
+    slow one, " (low cover)" / " (high cover)" with cover, both in one bracket ("climb 2, low cover")."""
+    bits = []
     if kind.get("cross"):
-        return f" (climb {kind['cost']})"
-    return f" (slow {kind['cost']})" if kind.get("cost", 1) > 1 else ""
+        bits.append(f"climb {kind['cost']}")
+    elif kind.get("cost", 1) > 1:
+        bits.append(f"slow {kind['cost']}")
+    if kind.get("cover") in COVER_WORDS:
+        bits.append(COVER_WORDS[kind["cover"]])
+    return f" ({', '.join(bits)})" if bits else ""
 
 
 def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), rows=None, names=None,
@@ -670,8 +682,9 @@ def build_animation(ev: dict, before, after, grid: dict, tileset=None, objects=(
     the actor stepping along `moved.path` (a dragged defender one cell behind them; MOVE_STEP per cell, faster when
     the path would take more than MOVE_MAX), a throw's or a shot's flight along `line` (FLY_STEP per cell: the
     object's glyph from the tileset's object rules, SHOT_GLYPH for a shot), a flash on the target for a hit or a
-    crit (none for a miss), a pushed or thrown defender sliding to their end cell, then a flash on every cell whose
-    effect applied (`terrain` records' `at`). Only the outcome and the two states are read, never the live scene
+    crit (none for a miss), a pushed or thrown defender sliding to their end cell, the actor stepping along
+    `moved_after.path` (the move after the action), then a flash on every cell whose effect applied (`terrain`
+    records' `at`). A move a cell stopped ends on that cell (the path ends there). Only the outcome and the two states are read, never the live scene
     beyond `after`; an empty Animation when nothing shows."""
     if isinstance(before, dict):
         start = {n: tuple(p) for n, p in before.items() if p is not None}
@@ -715,6 +728,14 @@ def build_animation(ev: dict, before, after, grid: dict, tileset=None, objects=(
             for cell in straight(a, b):
                 cur[target] = cell
                 add(MOVE_STEP)
+    after_path = [tuple(c) for c in ((ev.get("moved_after") or {}).get("path") or ())]
+    if after_path and actor in cur:  # the move after the action, from where the action left them
+        if ev.get("moved_after", {}).get("from"):
+            cur[actor] = tuple(ev["moved_after"]["from"])
+        step = min(MOVE_STEP, MOVE_MAX / len(after_path))
+        for cell in after_path:
+            cur[actor] = cell
+            add(step)
     hits = {tuple(r["at"]) for r in ev.get("terrain", ()) if r.get("at")}
     if hits:
         add(FLASH, flash={c: TRAP_BG for c in hits})
@@ -777,7 +798,7 @@ def callout_specs(ev: dict, actor_cell, target_cell, hit_color: str | None = Non
     out = []
     target = ev.get("target")
     conds = [c for c in ev.get("target_conditions") or () if c not in ("down", "wounded", "unconscious")]
-    if ev.get("action") and not pure_move(ev, action):
+    if ev.get("action") and not pure_move(ev, action) and ev.get("result") != "interrupted":  # not one never taken
         if actor_cell is not None:
             out.append(("actor", tuple(actor_cell), cut(ev.get("action_name") or ev["action"]), CALLOUT_ACTOR))
         if target and target_cell is not None:

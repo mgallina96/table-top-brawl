@@ -15,6 +15,7 @@ import pytest
 from engine import ai as AI
 from engine import paths
 from engine import resolve as R
+from conftest import action
 
 
 def best(actor, scene, sides=None, lethal=None):
@@ -274,7 +275,9 @@ def test_struggles_in_a_hold_while_stamina_lasts(stamina, move):
     bf = next(a for a in R.all_actions(luz) if a["id"] == "break_free")
     assert AI.hit_odds(bf, luz, cy)[0] <= 0.02
     assert AI.hold_cost(luz, [luz, cy]) > AI.hold_cost(luz)  # the holder's bear hug can choke her out
-    assert AI.suggest(luz, [luz, cy], set())[0]["action"]["id"] == move
+    assert AI.suggest(luz, [luz, cy], set(), style=AI.NEUTRAL)[0]["action"]["id"] == move  # the logic, unstyled
+    if stamina == 4:  # Luz is a dodger: getting out of the hold (defense) counts half again, so she struggles on
+        assert AI.suggest(luz, [luz, cy], set())[0]["action"]["id"] == "break_free"
 
 
 def test_playouts_within_the_noise_are_a_tie():
@@ -296,7 +299,9 @@ def mismatch(make_char):
 
 
 def rank_of(actor, scene, action_id):
-    return [r["action"]["id"] for r in AI.suggest(actor, scene, {"open"})].index(action_id)
+    """Where the action first ranks, used where it stands (no move after it: a taunt that then steps out of reach
+    isn't the idle taunt)."""
+    return [(r["action"]["id"], r.get("then")) for r in AI.suggest(actor, scene, {"open"})].index((action_id, None))
 
 
 def test_stronger_fighter_closes_in(mismatch, ground):
@@ -474,3 +479,97 @@ def test_a_duel_races(make_char, monkeypatch):
     played = {i: max(runs for j, _, runs in calls if j == i) for i, *_ in calls}
     assert played[ranked[0]["_i"]] == AI.SIM_RUNS
     assert AI.RACE_RUNS in played.values(), played
+
+
+# =========================================================================== fighting styles (add-ai-personalities)
+
+PUNCH = action(id="punch", name="punch", damage="1d6", range=["clinch", "striking"])
+CHOKE = action(id="choke", name="choke", category="grapple", range=["clinch"], submission=True)
+WILD = action(id="wild", name="wild swing", damage="1d6", to_hit=1, on_miss_self=["off_balance"])
+STYLED = [PUNCH, CHOKE, WILD]
+
+
+def clinched(make_char, style=None, **kw):
+    a = make_char("A", actions=STYLED, **({"style": style} if style else {}), **kw)
+    b = make_char("B")
+    R.place(a, (3, 4), [])
+    R.place(b, (4, 4), [a])
+    R.relate(a, b, "clinch")
+    return a, b
+
+
+def top(actor, scene, deep=False):
+    return AI.suggest(actor, scene, set(), acts=STYLED, deep=deep)
+
+
+def test_grappler_and_brawler_in_the_same_clinch(make_char, ground):
+    g, b = clinched(make_char, "grappler")
+    assert top(g, [g, b])[0]["action"]["category"] == "grapple"
+    s, b2 = clinched(make_char, "brawler")
+    assert top(s, [s, b2])[0]["action"]["category"] == "strike"
+
+
+def test_a_careful_dodger(make_char, ground):
+    def gap(style):
+        a, b = clinched(make_char, style)
+        return AI.value(PUNCH, a, b, None, [a, b]) - AI.value(WILD, a, b, None, [a, b])
+
+    assert gap("dodger") > gap("brawler")
+
+
+def test_neutral_is_exactly_the_unstyled_score(ground):
+    """Every legal move of a few real sheets scores the same as a neutral style and with the style removed."""
+    names = ("aida_grassi", "pete_rammer", "hatsumi_masane", "zoie_ross")
+    sheets = [R.load(str(paths.FIGHTERS / f"{n}.json")) for n in names]
+    for i, c in enumerate(sheets):
+        o = sheets[(i + 1) % len(sheets)]
+        R.place(c, (3, 4), [])
+        R.place(o, (4, 4), [c])
+        plain = copy.deepcopy(c)
+        plain.pop("style", None)
+        plain.pop("ai_style", None)
+        assert AI.style_of(plain) == AI.NEUTRAL
+        checked = 0
+        for m in AI.moves(c, [o], R.all_actions(c), set(), [c, o]):
+            n = AI.value(m.action, c, m.target, m.object, [c, o], ct=m.compel_target, to=m.to, extra=m.extra,
+                         style=AI.NEUTRAL)
+            p = AI.value(m.action, plain, m.target, m.object, [plain, o], ct=m.compel_target, to=m.to,
+                         extra=m.extra)
+            assert n == p, m.action["id"]
+            checked += 1
+        assert checked > 5
+        R.st(c).pop("position", None)
+        R.st(o).pop("position", None)
+        for x in (c, o):
+            R.st(x)["range"] = {}
+
+
+def test_where_the_style_comes_from(make_char):
+    assert AI.style_of({"style": "tank", "ai_style": "trickster"}) == "trickster"
+    assert AI.style_of({"style": "tank"}) == "tank"
+    assert AI.style_of({"style": "ninja"}) == AI.NEUTRAL and AI.style_of({}) == AI.NEUTRAL
+    for s in R.STYLES:
+        assert set(AI.STYLE_WEIGHTS[s]) <= set(AI.KNOBS)
+        assert all(0.7 <= f <= 1.5 for f in AI.STYLE_WEIGHTS[s].values())
+    a = make_char("A", style="ninja")
+    with AI.playing_as(a, "grappler"):
+        assert AI.style_for(a) == "grappler"
+    with AI.neutral_styles():
+        assert AI.style_for(make_char("B", style="tank")) == AI.NEUTRAL
+    assert AI.style_for(a) == AI.NEUTRAL
+
+
+def test_the_explanation_names_the_style(make_char, ground):
+    g, b = clinched(make_char, "grappler")
+    assert " as a grappler" in AI.explain(top(g, [g, b])[0])
+    n, b2 = clinched(make_char)
+    assert " as a " not in AI.explain(top(n, [n, b2])[0])
+
+
+def test_a_grapplers_playout_keeps_the_grapple_first(make_char, ground):
+    """The playouts judge neutrally (the choke and the punch are equal or close there); the style's taste is added
+    on top, so the choke still ranks first."""
+    g, b = clinched(make_char, "grappler")
+    ranked = top(g, [g, b], deep=True)
+    assert ranked[0]["action"]["id"] == "choke" and ranked[0]["simulated"]
+    assert ranked[0]["style_delta"] > 0

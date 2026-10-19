@@ -54,6 +54,32 @@ class TestAct:
         }
         assert snapshot(a, b) == before
 
+    def test_then_is_saved(self, capsys, files):
+        a, b = files
+        assert run(capsys, "place", a, "3,2")[0] == 0
+        assert run(capsys, "place", b, "4,2", "--with", a)[0] == 0
+        code, ev = run(capsys, "act", a, "jab", b, "--then", "4,1", "--seed", 3)
+        assert code == 0 and ev["moved_after"]["from"] == [3, 2] and ev["moved_after"]["to"] == [4, 1]
+        assert saved_status(a)["position"] == [4, 1]
+
+    def test_a_dash_refuses_a_second_move(self, capsys, files):
+        a, b = files
+        before = snapshot(a, b)
+        code, out = run(capsys, "act", a, "close_in", b, "--then", "3,5")
+        assert code == 1 and out == {"error": "action not allowed",
+                                     "reason": "close_in carries the whole move: no move after it",
+                                     "action": "close_in"}
+        assert snapshot(a, b) == before
+
+    def test_then_dropped_after_a_missed_shove(self, capsys, files):
+        a, b = files
+        run(capsys, "place", a, "3,4")
+        run(capsys, "place", b, "4,4", "--with", a)
+        code, ev = run(capsys, "act", a, "shove", b, "--then", "4,4", "--seed", 1)
+        assert code == 0 and ev["result"] == "miss"
+        assert ev["then_blocked"] == "can't reach 4,4 after the action: taken by B"
+        assert saved_status(a)["position"] == [3, 4]
+
     def test_dry_run_changes_nothing(self, capsys, files):
         a, b = files
         before = snapshot(a, b)

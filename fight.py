@@ -505,18 +505,25 @@ def risk_text(eff: dict) -> str:
     return f"{chk['stat']} {chk['dc']} or {what}" if chk else what
 
 
-def terrain_risks(a: dict, actor: dict, chars, grid: dict, sides, to) -> list[str]:
+def terrain_risks(a: dict, actor: dict, chars, grid: dict, sides, to, after: bool = False,
+                  budget: int | None = None) -> list[str]:
     """What the move to `to` may do to the actor: the `enter` effects of the cells on its way ("through the chairs:
     AGI 6 or prone") and the `enter` and `stay` effects of the cell it ends on ("on broken glass: bleeding"), each
-    once, in the order met. The way is the engine's (R.move_path(), a dash's or a disengage's own reach)."""
+    once, in the order met; an `enter` effect that would stop them (prone, pinned, out cold) adds ", ending the turn
+    there" on the move before the action, ", ending the move there" on a dash, a disengage or the move after the
+    action (`after`: `actor` stands where the action is made from, `budget` the speed left). The way is the
+    engine's (R.move_path(), a dash's or a disengage's own reach)."""
     if to is None or not grid.get("hazards") or not R.on_grid(actor):
         return []
-    budget, ignore = None, ()
-    if a.get("move") == "dash":
+    ignore = ()
+    if after:  # the move after the action: `budget` is what is left of the speed
+        ignore = ()
+    elif a.get("move") == "dash":
         budget = 2 * R.speed(actor)
     elif a.get("move") == "disengage":
         ignore = [o["name"] for o in R.enemies_adjacent(actor, chars, sides)]
     way = R.move_path(actor, to, chars, grid, sides, budget, ignore=ignore) or []
+    ending = ", ending the move there" if after or a.get("move") else ", ending the turn there"
     out, seen = [], set()
     for i, cell in enumerate(way):
         e = R.shown_entry(grid, cell)
@@ -524,7 +531,9 @@ def terrain_risks(a: dict, actor: dict, chars, grid: dict, sides, to) -> list[st
         for _, eff in R.live_effects(grid, cell, known=True):  # nothing of an unseen trap, nor of a spent one
             if id(eff) not in seen and (eff["when"] == "enter" or (last and eff["when"] == "stay")):
                 seen.add(id(eff))
-                out.append(f"{'on' if last else 'through'} {e['name']}: {risk_text(eff)}")
+                stops = eff["when"] == "enter" and any(c in AI.STOPS for c, _ in R.cond_entries(
+                    eff.get("conditions", [])))
+                out.append(f"{'on' if last else 'through'} {e['name']}: {risk_text(eff)}{ending if stops else ''}")
     return out
 
 
@@ -1380,6 +1389,7 @@ KEY_GROUPS: list[tuple[str, list[Binding]]] = [
         Binding("x", "act", "Act"),
         Binding("d", "dry_run", "Dry run"),
         Binding("w", "where_away", "Slip away to", show=False),
+        Binding("W", "where_then", "Then move to", show=False),
         Binding("r", "cycle_range", "Range", show=False),
         Binding("h", "toggle_blocked", "Show or hide blocked actions", show=False),
     ]),
@@ -1641,6 +1651,8 @@ class FightApp(App):
         self.dest: tuple | None = None  # this turn's destination (None = stay; a movement action's engine pick)
         self.away: tuple | None = None  # where a slipping-away action ends (None = the engine's pick)
         self.away_mode = False  # the map cursor is picking `away` (w) instead of `dest`
+        self.then: tuple | None = None  # where the actor moves after the action (W; None = no move after it)
+        self.then_mode = False  # the map cursor is picking `then` (W) instead of `dest`
         self.side_colors: dict[str, str] = {}  # side -> map color, given out in order of appearance
         self.map_shown: bool | None = None  # the user's m toggle (None: shown unless the terminal is narrow)
         self.expanded = False  # M: the map takes the whole screen
@@ -2128,8 +2140,8 @@ class FightApp(App):
         ct = self.chosen_compel_target() if real else None
         if real and self.needs_compel_target(a) and ct is None:
             return "needs a compel target: pick who they must go after (c)"
-        return R.why_not(a, self.actor, t, self.env, obj, self.chars, ct, to=self.to_for(a), sides=self.sides,
-                         grid=self.grid)
+        return R.why_not(a, self.actor, t, self.env, obj, self.chars, ct, to=self.to_for(a), then=self.then_for(a),
+                         sides=self.sides, grid=self.grid)
 
     # ------------------------------------------------------------------ the map: destination and away cell
     def to_for(self, a: dict | None) -> tuple | None:
@@ -2139,13 +2151,48 @@ class FightApp(App):
             return None
         return self.dest
 
+    def then_for(self, a: dict | None) -> tuple | None:
+        """The `then` for why_not()/resolve(): the second destination, for an action that splits (one that carries
+        the whole move goes without it)."""
+        if self.then is None or self.over or not self.order or a is None or not R.splits(a):
+            return None
+        return self.then
+
+    def then_cells(self) -> set:
+        """The cells the selected action accepts as its second destination (R.then_reach(): what may be asked before
+        the roll, not what will be open after it)."""
+        a = self.selected_action()
+        if self.over or not a or not R.on_grid(self.actor) or not R.splits(a):
+            return set()
+        t = None if is_self(a) else self.selected_target()
+        return R.then_reach(a, self.actor, t, self.to_for(a), self.chars, self.sides, self.grid)
+
+    def action_cell(self, a: dict | None) -> tuple | None:
+        """Where the action is made from: the destination, else where the actor stands."""
+        return self.to_for(a) or R.position(self.actor)
+
+    def then_now(self, a: dict) -> tuple:
+        """The move after `a` as the scene stands, on copies with the actor on the action cell: (the copies, the
+        actor's copy, the speed left, why the move isn't open now (R.then_block(), None when it is))."""
+        to = self.to_for(a)
+        left, caught, moved = R.then_budget(self.actor, to, self.chars, self.grid, self.sides)
+        copies = R.fork(self.chars)
+        me = next(c for c in copies if c["name"] == self.actor["name"])
+        if to is not None:
+            R.move_to(me, to, copies)
+        why = R.then_block(me, self.then, copies, self.grid, self.sides, left, caught, moved)
+        return copies, me, left, why
+
     def shade_cells(self) -> set:
-        """Where the map cursor may go: the away cells while picking one (w), a movement action's own reach (dash:
-        twice the speed; disengage: free of the starting zone of control), else the free move's reach."""
+        """Where the map cursor may go: the away cells while picking one (w), the second destination's cells while
+        picking it (W), a movement action's own reach (dash: twice the speed; disengage: free of the starting zone
+        of control), else the free move's reach."""
         if self.over or not self.order or not self.turn_no or not R.on_grid(self.actor):
             return set()
         if self.away_mode:
             return set(self.away_cells())
+        if self.then_mode:
+            return self.then_cells()
         a = self.selected_action()
         if a and a.get("move"):
             return set(R.move_cells(a, self.actor, self.chars, self.grid, self.sides))
@@ -2181,14 +2228,19 @@ class FightApp(App):
             self.away = None
         if self.away_mode and not self.away_cells():
             self.away_mode = False
+        if self.then is not None and self.then not in self.then_cells():
+            self.then = None
+        if self.then_mode and not self.then_cells():
+            self.then_mode = False
         return changed
 
     def shade_cells_for_dest(self) -> set:
         mode, self.away_mode = self.away_mode, False
+        then_mode, self.then_mode = self.then_mode, False
         try:
             return self.shade_cells()
         finally:
-            self.away_mode = mode
+            self.away_mode, self.then_mode = mode, then_mode
 
     def map_view(self) -> MapView | None:
         return self.query_one("#map", MapView) if self.panes_up() else None
@@ -2209,6 +2261,8 @@ class FightApp(App):
         view.home = self.away if self.away_mode else self.dest or (R.position(actor) if actor else None)
         if self.away_mode and view.home is None and view.shade:
             view.home = self.away_cells()[0]
+        if self.then_mode and actor is not None:
+            view.home = self.then or self.action_cell(self.selected_action())
         if self.focused is view and view.cursor not in view.shade:
             view.cursor = view.home if view.home in view.shade else None
         win = view.window
@@ -2266,11 +2320,14 @@ class FightApp(App):
         elif note:
             sub = note
         elif self.focused is view and view.cursor is not None:
-            sub = ("slip away to " if self.away_mode else "go to ") + R.fmt_cell(view.cursor)
+            sub = ("slip away to " if self.away_mode else "then to " if self.then_mode else "go to ") \
+                + R.fmt_cell(view.cursor)
             if what := self.describe_cell(view.cursor, short=True):
                 sub += f" · {what}"
         elif self.dest is not None:
-            sub = f"to {R.fmt_cell(self.dest)}"
+            sub = f"to {R.fmt_cell(self.dest)}" + (f", then {R.fmt_cell(self.then)}" if self.then else "")
+        elif self.then is not None:
+            sub = f"then {R.fmt_cell(self.then)}"
         else:
             sub = ""
         if actor is not None and win is not None and R.on_grid(actor) and not win.contains(R.position(actor)):
@@ -2358,7 +2415,11 @@ class FightApp(App):
                 if not cells and not R.fixed(t) and (tp[0] + d[0], tp[1] + d[1]) in self.grid["cells"]:
                     cells = [(tp[0] + d[0], tp[1] + d[1])]
                 arrow = (cells, d) if cells else None
-        return preview_marks(path, line, arrow)
+        then_path: list = []
+        if a and (then := self.then_for(a)) is not None and then != self.action_cell(a):
+            copies, me, left, _ = self.then_now(a)  # the way after the action, from the action cell
+            then_path = R.move_path(me, then, copies, self.grid, self.sides, left) or []
+        return preview_marks(path, line, arrow, then=then_path)
 
     def action_overlay_cycle(self) -> None:
         """`O`: the map's overlays, in turn: none, threat, sight, threat and sight (the sub-title says which)."""
@@ -2393,6 +2454,14 @@ class FightApp(App):
             self.away, self.away_mode = tuple(cell), False
             self.refresh_map()
             return self.update_detail()
+        if self.then_mode:
+            a = self.selected_action()
+            self.then = None if tuple(cell) == self.action_cell(a) else tuple(cell)
+            self.then_mode = False
+            self.rebuild_actions()
+            if self.expanded:
+                self.set_expanded(False)
+            return
         self.dest = None if tuple(cell) == R.position(self.actor) else tuple(cell)
         self.away = None
         self.rebuild_actions()  # every action judged from there
@@ -2406,6 +2475,8 @@ class FightApp(App):
         view = self.map_view()
         if self.away_mode:
             self.away_mode, self.away = False, None
+        elif self.then_mode:
+            self.then_mode, self.then = False, None
         else:
             self.dest, self.away = None, None
         view.cursor = R.position(self.actor)
@@ -2416,6 +2487,7 @@ class FightApp(App):
     def map_blurred(self) -> None:
         if self.away_mode:  # leaving the map ends picking the away cell
             self.away_mode = False
+        self.then_mode = False  # ... and the second destination
 
     def pane_shown(self) -> bool:
         """The map pane is shown in the normal layout: the user's m, else from NARROW columns and MAP_MIN_ROWS
@@ -2611,6 +2683,27 @@ class FightApp(App):
         else:
             view.focus()
 
+    def action_where_then(self) -> None:
+        """W: pick on the map where the actor moves after the selected action (the shade: R.then_reach())."""
+        if self.over or not self.panes_up():
+            return
+        a = self.selected_action()
+        if not a:
+            return
+        if not R.splits(a):
+            return self.notify(f"W: {a['id']} carries the whole move", severity="warning")
+        cells = self.then_cells()
+        if not cells:
+            return self.notify(f"{a['name']}: no move after it from there", severity="warning")
+        view = self.map_view()
+        self.then_mode, self.away_mode = True, False
+        self.show_map(True)
+        view.cursor = self.then if self.then in cells else self.action_cell(a)
+        if self.focused is view:
+            self.refresh_map()
+        else:
+            view.focus()
+
     # ------------------------------------------------------------------ turn flow
     def begin_turn(self) -> None:
         if self.finish_motion():
@@ -2660,6 +2753,7 @@ class FightApp(App):
                 return
         self.turn_no += 1
         self.dest, self.away, self.away_mode = None, None, False  # every turn starts standing still
+        self.then, self.then_mode = None, False
         self.follow_actor()
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         opp = self.target_order()
@@ -3217,6 +3311,13 @@ class FightApp(App):
         if to and not a.get("drag"):
             for line in terrain_risks(a, actor, self.chars, self.grid, self.sides, to):
                 out.append(f"  {line}\n", "yellow")
+        if (then := self.then_for(a)) is not None and then != self.action_cell(a):
+            out.append(f"Then moves to {R.fmt_cell(then)}\n")
+            copies, me, left, why = self.then_now(a)
+            for line in terrain_risks(a, me, copies, self.grid, self.sides, then, after=True, budget=left):
+                out.append(f"  {line}\n", "yellow")
+            if why:
+                out.append(f"  only if the action clears the way (now: {why})\n", "yellow")
         if R.slipping(a) and self.away:
             out.append(f"Slips away to {R.fmt_cell(self.away)}\n")
         elif R.slipping(a) and R.on_grid(actor):
@@ -3458,7 +3559,7 @@ class FightApp(App):
         obj = r.get("object")
         return (r["action"]["id"], name(r.get("target")), name(r.get("compel_target")),
                 obj.get("name") if obj is not None else None,
-                *(tuple(r[k]) if r.get(k) else None for k in ("to", "away", "land")))
+                *(tuple(r[k]) if r.get(k) else None for k in ("to", "away", "land", "then")))
 
     def vary_pick(self, ranked: list[dict]) -> list[dict]:
         """The ranking (after the playouts, the stall pressure and the repeat penalty) with recency
@@ -3493,6 +3594,8 @@ class FightApp(App):
         cell = best.get("away") or best.get("land")
         self.away = tuple(cell) if cell else None
         self.away_mode = False
+        self.then = tuple(best["then"]) if best.get("then") else None
+        self.then_mode = False
         self.last_action[self.actor["name"]] = self.action_id
         if best["compel_target"] is not None:
             self.compel_name = best["compel_target"]["name"]
@@ -3964,7 +4067,7 @@ class FightApp(App):
         if not dry:
             self.stall_before = self.stall_view()
         ev = R.resolve(actor, a, target, obj, self.rng, scene, compel_t, to=to, away=away, sides=self.sides,
-                       grid=self.grid, land=land)
+                       grid=self.grid, land=land, then=self.then_for(a))
         if dry:
             R.cleanup(scene)  # on the copies: someone killed in the dry run is drawn as a body where they fell
             R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
@@ -3979,13 +4082,17 @@ class FightApp(App):
                 f"vs defense {fmt_roll(k['defense_roll'], k.get('defense_parts'))} "
                 f"-> {'beaten' if k['margin'] > 0 else 'keeps them down'}"
             )
-        if ev["result"] != "auto" and "contests" not in ev:
+        if ev["result"] not in ("auto", "interrupted") and "contests" not in ev:
             self.log_line(
                 f"   attack {fmt_roll(ev['attack_roll'], ev.get('attack_parts'))} "
                 f"vs defense {fmt_roll(ev['defense_roll'], ev.get('defense_parts'))}"
             )
             dmg = "" if ev["result"] == "miss" else f", damage {ev['damage']}"
             self.log_line(f"   margin {ev['margin']} -> {ev['result']}{dmg}")
+        if mv := ev.get("moved_after"):
+            self.log_line(f"   {actor['name']} then moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
+        elif ev.get("then_blocked"):
+            self.log_line(f"   no move after: {ev['then_blocked']}")
         self.log_checks(ev)
         for f in ev["flags"]:
             self.log_line(f"   ! {f}", "red")
@@ -4007,6 +4114,7 @@ class FightApp(App):
             return self.after_turn(ev, actor)
         callout_frames(anim, calls)
         self.dest, self.away, self.away_mode = None, None, False  # the turn is over: no destination to show
+        self.then, self.then_mode = None, False
         self.refresh_status()
         view = self.map_view()
 

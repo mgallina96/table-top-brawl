@@ -42,8 +42,9 @@ def without_cells(ev: dict) -> dict:
     e = copy.deepcopy(ev)
     for k in NEW_KEYS:
         e.pop(k, None)
-    if "moved" in e:
-        e["moved"].pop("path", None)
+    for k in ("moved", "moved_after"):
+        if k in e:
+            e[k].pop("path", None)
     for r in e.get("terrain", ()):
         r.pop("at", None)
     return e
@@ -112,6 +113,18 @@ class TestRecord:
         anim = M.build_animation(ev, before, [a, b], R.default_grid())
         assert [f.fighters["A"] for f in anim] == [*path, (5, 4)]
         assert anim[-1].flash == {(6, 4): M.CRIT_BG} and anim[-1].duration == M.FLASH  # bright for a crit
+
+    def test_a_jab_then_a_move(self, make_char, ground):
+        """The hit's flash first, then the step along `moved_after.path`."""
+        a, b = put([make_char("A"), make_char("B")], [(3, 2), (4, 2)])
+        before = R.fork([a, b])
+        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(9, 2, 3), [a, b], then=(4, 1))
+        assert ev["result"] in ("hit", "crit") and ev["moved_after"]["path"] == [[4, 1]] and "moved" not in ev
+        same_summary(ev)
+        anim = M.build_animation(ev, before, [a, b], R.default_grid())
+        flash = next(i for i, f in enumerate(anim) if f.flash)
+        step = next(i for i, f in enumerate(anim) if f.fighters["A"] == (4, 1))
+        assert flash < step and anim[flash].fighters["A"] == (3, 2)
 
     def test_a_closing_step_is_one_cell(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (4, 4)])

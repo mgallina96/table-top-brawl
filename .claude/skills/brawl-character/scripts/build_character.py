@@ -554,6 +554,8 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         errors.append("side must be a non-empty name (the team they start on)")
     if draft.get("lethality") not in (None, "unconscious", "down", "dead"):
         errors.append("lethality must be unconscious, down or dead")
+    if "ai_style" in draft and draft["ai_style"] not in STYLES:
+        errors.append(f"ai_style must be one of {STYLES}")
     kind = draft.get("creature_type", "humanoid")
     if kind not in CREATURE_TYPES:
         errors.append(f"creature_type must be one of {CREATURE_TYPES}")
@@ -583,6 +585,7 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         **({"tags": tags} if tags else {}),
         **({"side": draft["side"]} if draft.get("side") else {}),
         **({"lethality": draft["lethality"]} if draft.get("lethality") else {}),
+        **({"ai_style": draft["ai_style"]} if draft.get("ai_style") else {}),
         "stats": stats,
         "reasons": reasons,
         "initiative": initiative,

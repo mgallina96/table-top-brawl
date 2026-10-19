@@ -458,7 +458,7 @@ class TestTerrainWords:
         assert R.place_of((6, 6), grid)["rel"] == "open"  # 6 from every wall, and boxed in by the crowd
         assert R.place_of((14, 14), grid)["rel"] == "across"
 
-    def test_the_trip_follows_the_jab(self, make_char, ground, tmp_path):
+    def test_the_trip_comes_before_the_jab_that_never_comes(self, make_char, ground, tmp_path):
         path = tmp_path / "chairs.json"
         path.write_text(json.dumps({"name": "R", "rows": ["#######", "#.h...#", "#######"], "legend": {
             "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
@@ -468,11 +468,28 @@ class TestTerrainWords:
         grid = R.load_map(str(path))
         a, b = make_char("Aida", stats={"AGI": 4}, speed=4), make_char("Dario")
         put([a, b], [(1, 1), (5, 1)], grid)
-        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(9, 2, 3, 1), [a, b], to=(4, 1), grid=grid)
-        parts = ev["summary"].split(". ")
-        jab = next(i for i, p in enumerate(parts) if p.startswith("Aida: jab"))
-        assert parts[jab + 1].rstrip(".") == "Aida trips over a chair"
+        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(1), [a, b], to=(4, 1), grid=grid)
+        parts = ev["summary"].rstrip(".").split(". ")
+        assert parts[:3] == ["Aida moves over by the chairs", "Aida trips over a chair", "The jab never comes"]
+        assert not any(p.startswith("Aida: jab") for p in parts)
         assert "is on the ground" not in ev["summary"]  # the text says it, once
+        assert "Aida stopped on 2,1 by the chairs; jab not taken" in ev["beat"]
+        assert not re.search(r"\d", ev["summary"]) and "turn" not in ev["summary"]
+
+    def test_effects_are_told_where_they_happened(self, make_char, ground, tmp_path):
+        """Glass before the jab (on the way), the jab, then the move after it over more glass: one bleeding,
+        told on the way in; the bleeding loss at the end."""
+        grid = write_map(tmp_path, ["#######", "#.g...#", "###...#", "#######"], {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+            "g": {"name": "broken glass", "tags": [], "effects": [
+                {"when": "enter", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "steps on broken glass"}]}},
+            file="glass.json")
+        a, b = make_char("Aida", speed=4), make_char("Dario")
+        put([a, b], [(1, 1), (4, 1)], grid)
+        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(9, 2, 3), [a, b], to=(3, 1), then=(3, 2), grid=grid)
+        s = ev["summary"]
+        assert s.index("Aida steps on broken glass") < s.index("Aida: jab") < s.index("Then Aida")
+        assert s.index("Then Aida") < s.index("Aida keeps bleeding")
 
     def test_conditions_and_damage_without_a_text(self, make_char, ground):
         grid = R.grid_of({"name": "R", "rows": ["#####", "#.e.#", "#####"], "legend": {
@@ -604,4 +621,4 @@ class TestTraps:
                                                                                            60).plain
         assert "a pressure plate" in [i["name"] for i in R.features(g)["instances"]]
         assert F.terrain_risks(wait, chars[0], chars, g, None, PLATE_CELL) == [
-            "on a pressure plate: AGI 7 or prone, 1d6 damage"]
+            "on a pressure plate: AGI 7 or prone, 1d6 damage, ending the turn there"]

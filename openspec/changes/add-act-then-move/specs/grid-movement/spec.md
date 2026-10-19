@@ -119,8 +119,8 @@ then its damage dice (and the nerve d10 damage may call for) at the moment the c
 
 - **WHEN** on the bar map Pete Rammer on 20,2 picks up a beer bottle there with `then` 20,0 (the back door), the way
   crossing the hidden pressure plate on 20,1 (enter: AGI vs 7 or 1d6 and prone), and the check die is 1
-- **THEN** Pete Rammer holds the bottle and lies prone on 20,1, hurt by the plate, `interrupted.during` is "then" and
-  he never reaches the back door
+- **THEN** Pete Rammer lies prone on 20,1, hurt by the plate, the bottle dropped in the fall (a fighter going prone
+  drops what they hold), `interrupted.during` is "then" and he never reaches the back door
 
 #### Scenario: Glass on the way, bleeding but walks on
 

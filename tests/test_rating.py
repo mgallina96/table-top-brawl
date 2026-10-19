@@ -33,6 +33,16 @@ def test_the_ladder_rates_itself():
     assert five["breakdown"]["drawn"] < 0.2  # the AI finishes fights
 
 
+def test_a_style_doesnt_move_the_rating():
+    """Rating duels play every fighter neutral (add-ai-personalities): the style is the AI's taste, not strength."""
+    c = sheet("aida_grassi")
+    plain = {k: v for k, v in c.items() if k not in ("style", "ai_style")}
+    grappler = {**plain, "style": "grappler"}
+    trickster = {**plain, "style": "tank", "ai_style": "trickster"}
+    a, b, t = RT.rate(plain, n=6), RT.rate(grappler, n=6), RT.rate(trickster, n=6)
+    assert a["level"] == b["level"] == t["level"] and a["rungs"] == b["rungs"] == t["rungs"]
+
+
 def test_ratings_are_repeatable():
     c = sheet("aida_grassi")
     a, b = RT.rate(c, n=20), RT.rate(c, n=20)

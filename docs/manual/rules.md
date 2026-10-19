@@ -22,13 +22,23 @@ Stats run from 1 to 10 for people (5 is an average adult, 8 trained, 10 world cl
 
 ## A turn
 
-A turn is one action, with a free move before it if you like:
+A turn is one action, with a free move before it and another after it if you like (the two together within your
+speed):
 
 1. Your stances from last turn end (see [Stances](#stances)) and you get 1 stamina back (not while winded).
-2. You pay the action's stamina cost, hit or miss. With 0 stamina left you are at -2 to attack and defense.
-3. You move, if you picked a destination.
+2. You move, if you picked a destination. A cell does what it does the moment you walk into it (broken glass makes
+   you bleed, a chair may trip you). If it puts you on the ground, pins you or knocks you out, you stop there and your
+   turn ends: the action is not taken, and you don't pay for it.
+3. You pay the action's stamina cost, hit or miss. With 0 stamina left you are at -2 to attack and defense.
 4. The action is resolved.
-5. Bleeding hurts, your conditions tick down by one turn, and the cells you walked into or stand on do what they do.
+5. You move again, if you picked a second destination and the action left the way open (see
+   [Moving](map.md#moving)).
+6. Whoever was shoved onto a cell gets what it does, the cell you end on does what it does, then bleeding hurts and
+   your conditions tick down by one turn.
+
+**Zone of control after acting.** Next to an enemy who can still act after your action (hit or miss), you may only
+step to a cell that is still next to them: leaving their reach takes **back off**. Knock them down and you are free.
+If you started your turn next to an able enemy, you move one cell in the whole turn: before the action or after it.
 
 **Catch breath** gets stamina back (more with a high END), but leaves you off balance if anyone is close.
 
@@ -54,6 +64,10 @@ The stat reads name first ("AGI 5"), every other term number first: "+ 1 to hit"
 name), "- 1 knocked down x1", "- 2 out of stamina" (beside "- 1 winded" when you are winded too), "+ 1 flanked by NAME", "+ 1 charge", "- 1 range",
 "- 2 cornered", "- 3 escape penalty", "+ 3 guarding". A term of 0 isn't shown. Checks read the same way:
 "nerve check: 6 (d10 3 + NRV 5 - 2 rattled) vs 7 -> FAILED".
+
+**Cover**: a defender next to a table, a bench or a bar counter (whatever the map gives `cover`) adds it to their
+defense, +1 for low cover and +2 for high, against an action from 2 or more cells away whose line flies over it ("+ 1
+behind a table"). Not in melee, not against a dash or a tackle, and not when the cover is next to the attacker too.
 
 **Flanking**: +1 to attack when an ally of yours who can act stands on the far side of the defender (opposite you, or
 one cell either way around them). **Charging**: a tackle or a lunge gets +1 attack and +1 damage after a run of 2 or

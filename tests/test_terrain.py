@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -235,20 +236,25 @@ class TestSight:
 class TestEffects:
     def test_tripping_over_a_chair(self, make_char, tmp_path):
         g = room(tmp_path, ["#######", "#.h...#", "#######"], h=CHAIRS)
-        a, b = make_char("Aida", stats={"AGI": 4}, speed=4), make_char("B")
+        a, b = make_char("Aida", stats={"AGI": 4}, speed=4, current={"stamina": 5}), make_char("B")
         put(g, (a, (1, 1)), (b, (5, 1)))
         jab = common("jab")
         assert R.why_not(jab, a, b, set(), None, [a, b], to=(4, 1), grid=g) is None  # judged standing there
-        rng = ScriptedRNG(9, 2, 3, 1)  # jab: attack, defense, damage; then the chair's check d10
+        rng = ScriptedRNG(1)  # the chair's check d10, as she steps on it: no jab dice
         ev = R.resolve(a, jab, b, None, rng, [a, b], to=(4, 1), grid=g)
-        assert rng.exhausted() and rng.calls[-1] == (1, 10)
-        assert ev["result"] in ("hit", "crit") and R.st(b)["hp"] < 20  # the jab happened as planned
-        assert R.has(a, "prone")
+        assert rng.exhausted() and rng.calls == [(1, 10)]
+        assert ev["result"] == "interrupted" and ev["attack_roll"] is None and ev["damage"] == 0
+        assert R.st(b)["hp"] == 20 and R.has(a, "prone") and R.position(a) == (2, 1)
+        assert R.st(a)["stamina"] == 6  # 5 + 1, the jab's cost not paid
+        assert ev["interrupted"] == {"at": [2, 1], "feature": "the chairs", "text": "trips over a chair",
+                                     "during": "move"}
         assert ev["terrain"] == [{"name": "Aida", "feature": "the chairs", "when": "enter",
-                                  "check": {"roll": 5, "need": 6, "ok": False, "parts": [["d10", 1], ["AGI", 4]]}, "conditions": ["prone"],
-                                  "damage": 0, "text": "trips over a chair", "at": [2, 1]}]
-        jab_at = ev["summary"].index("Aida: jab")
-        assert ev["summary"].index("Aida trips over a chair.") > jab_at
+                                  "check": {"roll": 5, "need": 6, "ok": False, "parts": [["d10", 1], ["AGI", 4]]},
+                                  "conditions": ["prone"], "damage": 0, "text": "trips over a chair", "at": [2, 1],
+                                  "during": "move"}]
+        assert "Aida: jab" not in ev["summary"]
+        assert "Aida trips over a chair. The jab never comes." in ev["summary"]
+        assert "Aida stopped on 2,1 by the chairs; jab not taken" in ev["beat"]
 
     def test_the_check_avoids_it(self, make_char, tmp_path):
         g = room(tmp_path, ["######", "#.h..#", "######"], h=CHAIRS)
@@ -263,9 +269,10 @@ class TestEffects:
         g = room(tmp_path, ["#######", "#.h...#", "#######"], h=CHAIRS)
         a, b = make_char("A", speed=4), make_char("B")
         put(g, (a, (1, 1)), (b, (5, 1)))
-        rng = ScriptedRNG(9, 2, 3, 10)
-        R.resolve(a, common("jab"), b, None, rng, [a, b], to=(4, 1), grid=g)
-        assert rng.calls == [(1, 10), (1, 10), (1, 4), (1, 10)]
+        rng = ScriptedRNG(10, 9, 2, 3)  # the chair's check d10 as it is entered, then the jab's dice
+        ev = R.resolve(a, common("jab"), b, None, rng, [a, b], to=(4, 1), grid=g)
+        assert rng.calls == [(1, 10), (1, 10), (1, 10), (1, 4)] and rng.exhausted()
+        assert ev["result"] in ("hit", "crit") and R.position(a) == (4, 1)
 
     def test_glass_without_a_check_and_once_per_turn(self, make_char, tmp_path):
         g = room(tmp_path, ["########", "#.ggg..#", "########"], g=GLASS)
@@ -345,6 +352,101 @@ class TestEffects:
         rng = ScriptedRNG(9, 2, 3)
         ev = R.resolve(a, common("jab"), b, None, rng, [a, b], to=(4, 1), grid=g)
         assert rng.exhausted() and "terrain" not in ev
+
+    def test_glass_on_the_way_bleeds_and_walks_on(self, make_char, tmp_path):
+        g = room(tmp_path, ["#######", "#.g...#", "#######"], g=GLASS)
+        a, b = make_char("A", speed=4), make_char("B")
+        put(g, (a, (1, 1)), (b, (5, 1)))
+        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(9, 2, 3), [a, b], to=(4, 1), grid=g)
+        assert R.position(a) == (4, 1) and R.bleeds(a) and ev["result"] in ("hit", "crit")
+        assert "interrupted" not in ev and ev["terrain"][0]["during"] == "move"
+        s = ev["summary"]
+        assert s.index("A steps on broken glass.") < s.index("A: jab")
+
+    def test_a_check_met_walks_on(self, make_char, tmp_path):
+        g = room(tmp_path, ["#######", "#.h...#", "#######"], h=CHAIRS)
+        a, b = make_char("A", speed=4), make_char("B")
+        put(g, (a, (1, 1)), (b, (5, 1)))
+        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(6, 9, 2, 3), [a, b], to=(4, 1), grid=g)
+        assert R.position(a) == (4, 1) and not R.has(a, "prone") and ev["result"] in ("hit", "crit")
+
+    def test_a_dash_cut_short(self, make_char, tmp_path):
+        g = room(tmp_path, ["#########", "#.h.....#", "#########"], h=CHAIRS)
+        a = make_char("A", stats={"AGI": 4}, current={"stamina": 5})
+        b = make_char("B")
+        put(g, (a, (1, 1)), (b, (7, 1)))
+        ev = R.resolve(a, common("close_in"), b, None, ScriptedRNG(1), [a, b], grid=g)
+        assert R.position(a) == (2, 1) and R.has(a, "prone")
+        assert ev["interrupted"]["during"] == "action" and ev["result"] == "auto"
+        assert R.st(a)["stamina"] == 5  # the dash was taken: paid (5 + 1 - 1)
+
+    def test_glass_on_the_second_move_counts_this_turn(self, make_char):
+        g = R.load_map(BAR)
+        a, z = make_char("Aida Grassi"), make_char("Zoie Ross")
+        put(g, (a, (2, 6)), (z, (20, 12)))
+        bottle = {"name": "beer bottle", "tags": ["throwable"], "at": [2, 6]}
+        R.POOL.append(bottle)
+        ev = R.resolve(a, common("pick_up"), None, bottle, ScriptedRNG(), [a, z], then=(3, 5), grid=g)
+        assert R.position(a) == (3, 5) and ev["terrain"][0]["feature"] == "broken glass"
+        assert ev["terrain"][0]["during"] == "then"
+        assert "Aida Grassi loses 1 HP to bleeding" in ev["flags"]
+        s = ev["summary"]
+        assert s.index("Then Aida Grassi") < s.index("Aida Grassi steps on broken glass")
+
+    def test_a_chair_after_the_jab(self, make_char):
+        g = R.load_map(BAR)
+        a, z = make_char("Aida Grassi"), make_char("Zoie Ross")
+        put(g, (a, (5, 8)), (z, (6, 8)))
+        rng = ScriptedRNG(9, 2, 3, 1)  # the jab's dice, then the chair's check (1 + AGI 5: met)
+        ev = R.resolve(a, common("jab"), z, None, rng, [a, z], then=(5, 9), grid=g)
+        assert rng.calls == [(1, 10), (1, 10), (1, 4), (1, 10)] and rng.exhausted()
+        assert R.position(a) == (5, 9) and ev["terrain"][0]["check"]["ok"]
+
+    def test_stay_on_the_final_cell(self, make_char, tmp_path):
+        g = room(tmp_path, ["#####", "#.e.#", "#...#", "#####"], e=EMBERS)
+        a, b = make_char("A"), make_char("B")
+        put(g, (a, (1, 2)), (b, (2, 2)))
+        rng = ScriptedRNG(9, 2, 3, 2)  # the jab's dice, then the embers' 1d4 at the end of the turn
+        ev = R.resolve(a, common("jab"), b, None, rng, [a, b], then=(2, 1), grid=g)
+        assert rng.exhausted() and rng.calls[-1] == (1, 4)
+        assert R.position(a) == (2, 1) and R.st(a)["hp"] == 18 and ev["terrain"][0]["when"] == "stay"
+
+    def test_once_across_both_moves(self, make_char, tmp_path):
+        g = room(tmp_path, ["########", "#.g.g..#", "########"], g=GLASS)
+        a = make_char("A", speed=5)
+        put(g, (a, (1, 1)))
+        ev = R.resolve(a, common("guard"), None, None, ScriptedRNG(), [a], to=(3, 1), then=(5, 1), grid=g)
+        assert R.position(a) == (5, 1) and len(R.bleeds(a)) == 1 and len(ev["terrain"]) == 1
+
+    def test_the_plate_stops_the_second_move(self, make_char):
+        g = R.load_map(BAR)
+        p = make_char("Pete Rammer", stats={"AGI": 3}, speed=3)
+        z = make_char("Zoie Ross")
+        put(g, (p, (20, 2)), (z, (5, 12)))
+        bottle = {"name": "beer bottle", "tags": ["throwable"], "at": [20, 2]}
+        R.POOL.append(bottle)
+        rng = ScriptedRNG(1, 3)  # the plate's check d10 (failed), then its 1d6
+        ev = R.resolve(p, common("pick_up"), None, bottle, rng, [p, z], then=(20, 0), grid=g)
+        assert rng.exhausted() and "Pete Rammer drops beer bottle" in ev["flags"]  # picked up, dropped in the fall
+        assert R.position(p) == (20, 1) and R.has(p, "prone") and R.st(p)["hp"] == 17
+        assert ev["interrupted"]["during"] == "then" and ev["moved_after"]["to"] == [20, 1]
+        s = ev["summary"]
+        assert s.index("grab an object") < s.index("Then Pete Rammer") < s.index("Pete Rammer sets off")
+        assert not re.search(r"\d", s)
+
+    def test_pete_never_gets_the_jab_off(self, make_char):
+        g = R.load_map(BAR)
+        p = make_char("Pete Rammer", stats={"AGI": 3}, speed=3, current={"stamina": 6})
+        z = make_char("Zoie Ross")
+        put(g, (p, (4, 8)), (z, (6, 8)))
+        ev = R.resolve(p, common("jab"), z, None, ScriptedRNG(1), [p, z], to=(5, 9), grid=g)
+        assert R.has(p, "prone") and R.position(p) == (5, 9) and R.st(z)["hp"] == 20
+        assert ev["result"] == "interrupted" and R.st(p)["stamina"] == 7
+        assert ev["interrupted"] == {"at": [5, 9], "feature": "the chairs", "text": "trips over a chair",
+                                     "during": "move"}
+        assert ev["summary"].startswith(
+            "Pete Rammer closes in on Zoie Ross. Pete Rammer trips over a chair. The jab never comes.")
+        assert "Pete Rammer stopped on 5,9 by the chairs; jab not taken" in ev["beat"]
 
     def test_a_drag_over_glass(self, make_char, tmp_path):
         g = room(tmp_path, ["#######", "#..g..#", "#######"], g=GLASS)
@@ -539,3 +641,80 @@ class TestTrapRules:
         data = json.loads(BAR.read_text(encoding="utf-8"))
         assert data["legend"]["p"]["hidden"] and data["rows"][1][20] == "p"
         assert B.lint_map(data, [], R.common_actions()) == ([], [])
+
+
+# =========================================================================== cover (add-cover)
+
+BOTTLE = {"name": "beer bottle", "tags": ["light", "throwable", "breakable"]}
+
+
+def thrower(make_char, g, at, target_at):
+    a = make_char("Aida", current={"holding": dict(BOTTLE)})
+    b = make_char("Bo")
+    put(g, (a, at), (b, target_at))
+    return a, b
+
+
+class TestCover:
+    def test_a_bottle_across_a_table(self, make_char):
+        g = R.load_map(BAR)
+        a, b = thrower(make_char, g, (14, 11), (14, 14))  # the table on 14,13 is next to Bo
+        throw = common("throw_object")
+        assert R.sees((14, 11), (14, 14), g) and R.why_not(throw, a, b, set(), None, [a, b], grid=g) is None
+        ev = R.resolve(a, throw, b, None, ScriptedRNG(5, 5), [a, b], grid=g)
+        assert ["behind a table", 1] in ev["defense_parts"]
+        assert sum(x for _, x in ev["defense_parts"]) == ev["defense_roll"]
+        assert ev["cover"] == {"cell": [14, 13], "name": "a table", "value": 1}
+        assert "Bo ducks behind a table" in ev["summary"] and not re.search(r"\d", ev["summary"])
+
+    def test_behind_the_bar(self, make_char):
+        g = R.load_map(BAR)
+        a, b = thrower(make_char, g, (5, 7), (5, 3))
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(5, 5), [a, b], grid=g)
+        assert ["behind the bar", 2] in ev["defense_parts"] and ev["cover"]["value"] == 2
+
+    def test_cover_next_to_the_shooter(self, make_char):
+        g = R.load_map(BAR)
+        a, b = thrower(make_char, g, (11, 9), (11, 12))  # the table on 11,10 is next to Aida, not to Bo
+        assert R.cover_at((11, 9), (11, 12), g) == (0, None)
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(5, 5), [a, b], grid=g)
+        assert "cover" not in ev and not any(lab.startswith("behind") for lab, _ in ev["defense_parts"])
+
+    def test_not_in_melee(self, make_char):
+        g = R.load_map(BAR)
+        a, b = make_char("Aida"), make_char("Bo")
+        put(g, (a, (14, 12)), (b, (15, 12)))  # Bo next to the table on 14,13
+        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(1, 10), [a, b], grid=g)
+        assert "cover" not in ev and R.cover_of((14, 12), (15, 12), g) == 0
+
+    def test_open_ground(self, make_char):
+        g = R.default_grid()
+        a, b = thrower(make_char, g, (2, 4), (6, 4))
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(5, 5), [a, b], grid=g)
+        assert "cover" not in ev and [lab for lab, _ in ev["defense_parts"]] == ["d10", "AGI"]
+
+    def test_the_highest_counts(self, tmp_path):
+        g = room(tmp_path, ["#######", "#.....#", "#..lh.#", "#.....#", "#######"],
+                 l={"name": "a bench", "tags": [], "blocks": True, "cost": 2, "opaque": False, "cover": 1},
+                 h={"name": "a dumpster", "tags": [], "blocks": True, "opaque": False, "cover": 2})
+        assert g["cells"][(3, 2)]["cover"] == 1 and g["cells"][(1, 1)]["cover"] == 0
+        assert R.cover_at((1, 2), (5, 2), g) == (2, (4, 2))  # the dumpster next to the defender, not the bench
+        assert R.cover_at((1, 1), (5, 3), g) == (0, None)  # the bench on that line is 2 from the defender
+        assert R.cover_at((5, 3), (5, 1), g) == (0, None)  # nothing between them
+
+    def test_the_shipped_maps_cover(self):
+        bar, park, alley = (R.load_map(str(paths.MAPS / f"{m}.json")) for m in ("bar", "park", "alley"))
+        assert {e["name"]: e["cover"] for e in bar["cells"].values() if e["cover"]} == {"the bar": 2, "a table": 1}
+        assert not any(e["opaque"] for e in bar["cells"].values() if e["cover"])
+        assert {e["name"] for e in park["cells"].values() if e["cover"] == 1} == {
+            "a bench", "the fountain", "the railings"}
+        assert {e["name"]: e["cover"] for e in alley["cells"].values() if e["cover"]} == {"a dumpster": 2}
+
+    def test_cover_fields(self):
+        from engine import schema
+        assert "cover" in schema.map_error({"name": "R", "rows": ["#."], "legend": {
+            "#": {"name": "a crate", "blocks": True, "opaque": False, "cover": 3}}})
+        bad = {"name": "R", "rows": ["p."], "legend": {"p": {"name": "a plate", "tags": [], "hidden": True,
+                                                              "cover": 1, "effects": [{"when": "enter",
+                                                                                       "conditions": ["prone"]}]}}}
+        assert "a hidden entry must look like floor" in schema.map_error(bad)

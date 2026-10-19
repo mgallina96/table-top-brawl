@@ -104,7 +104,9 @@ On your fighter's turn:
 4. **Extra choices.** An action that picks something up shows a line with the objects in reach (`o` steps through
    them), and a compulsion that names a target shows who to send them after (`c`). An action that slips out of reach
    or throws someone lets you choose where with `w` and the map.
-5. **Dry run or act.** `d` plays the turn on a copy and logs what would have happened, tagged DRY RUN, changing
+5. **Move after (optional).** `W` picks a cell to move to after the action, within what is left of your speed. An
+   enemy next to you who can still act keeps you in reach. See [Moving after the action](map.md#moving-after-the-action).
+6. **Dry run or act.** `d` plays the turn on a copy and logs what would have happened, tagged DRY RUN, changing
    nothing. `x` plays it for real: the dice are rolled, the result is logged, and the next fighter is up.
 
 Not sure? `i` asks the AI: it selects its pick (move, target and action) and lists its four best moves in the

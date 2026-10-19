@@ -40,10 +40,14 @@ uv run python -m engine.resolve place data/fighters/a.json 3,4 --with data/fight
 uv run python -m engine.resolve range data/fighters/a.json data/fighters/b.json apart        # or: place them to match a distance
 ```
 
-`act` can move first: `--to X,Y` is the free move before the action, or where a dash or a back-off goes.
+`act` can move first: `--to X,Y` is the free move before the action, or where a dash or a back-off goes. `--then
+X,Y` is the move after the action, within what the first move left of the speed; it is refused for an action that
+carries the whole move (a dash, a back-off, a drag, a tackle), and dropped after the roll when the action left the way
+closed (the outcome says why in `then_blocked`).
 
 ```bash
 uv run python -m engine.resolve act data/fighters/a.json jab data/fighters/b.json --to 4,5
+uv run python -m engine.resolve act data/fighters/a.json jab data/fighters/b.json --then 4,1         # jab, then step round them
 uv run python -m engine.resolve act data/fighters/a.json back_off data/fighters/b.json --away 6,5   # where a slip-away ends
 uv run python -m engine.resolve act data/fighters/a.json throw data/fighters/b.json --land 2,4      # where a thrown defender lands
 ```
@@ -98,7 +102,11 @@ and writes nothing. So does a scene with someone not placed (`"not placed"`).
   "Aida Grassi: jab against Zoie Ross, but it fails." It includes the move, the hit and how bad it was in words, what
   happened to each side, and the flags in words. This is the line to turn into prose.
 - `beat`: one factual sentence for debugging ("Aida Grassi tries: jab on Zoie Ross; it fails.").
-- `result`: `hit`, `miss`, `crit` or `auto`; `attack_roll`, `defense_roll`, `margin`, `damage`.
+- `result`: `hit`, `miss`, `crit`, `auto`, or `interrupted` when a cell stopped the fighter on the way and the action
+  was never taken (no rolls, no damage); `attack_roll`, `defense_roll`, `margin`, `damage`.
+- `moved`, `moved_after`: the move before the action and the one after it (`from`, `to`, `how`, `place`, `path`);
+  `then_blocked`: why a move after the action was dropped; `interrupted`: `{at, feature, text, during}` when a cell's
+  effect stopped a move (`during`: `move`, `action` or `then`).
 - `attack_parts`, `defense_parts`: how each roll was made, as `[label, value]` pairs that add up to the total:
   `[["d10", 5], ["AGI", 5], ["dazed", -2]]`. The die first, then the stat that counted (for `STR|AGI`, the higher),
   then every other term by name (`to hit`, each condition, `knocked down xN`, `out of stamina`, `range`, `charge`,

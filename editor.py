@@ -321,8 +321,8 @@ SHEET_SECTIONS = [
               "compulsions), so two fighters in the same fight can't share one."),
         Field("tier", "enum", "tier", "The builder's stat budget: frail 24, average 30, fit 33, trained 36, elite "
               "40 (the stats should sum to it). Compare with the strength rating on the right.", tuple(B.TIERS)),
-        Field("style", "enum", "style", "How they fight (brawler, grappler, dodger, trickster, tank): a note for "
-              "the builder and the narrator; the engine doesn't read it.", B.STYLES),
+        Field("style", "enum", "style", "How they fight (brawler, grappler, dodger, trickster, tank): the builder's "
+              "budget, a note for the narrator, and how the AI plays them unless AI style says otherwise.", B.STYLES),
         Field("creature_type", "enum", "creature_type", "humanoid (default), beast or construct. Beasts lose the common hand, "
               "object and speech moves.", R.CREATURE_TYPES),
         Field("willing_to_yield", "flag", "willing to yield", "Unticked: never wants out, whatever the nerve check "
@@ -333,6 +333,10 @@ SHEET_SECTIONS = [
         Field("side", "text", "side", "The team they start a fight on (any name: bar, cops, ...). Same side = "
               "allies for the AI; empty = on their own. The fight screen can change it for one fight."),
         Field("lethality", "enum", "lethality", "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight.", R.LETHALITY),
+        Field("ai_style", "enum", "AI style", "How the AI plays them, when it should differ from the style: brawler "
+              "(more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster (conditions, "
+              "compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown style plays "
+              "neutral. Strength ratings ignore it.", R.STYLES),
         Field("notes", "text", "notes", "Free notes for the narrator."),
     ]),
     ("Stats", STAT_FIELDS),
@@ -1149,6 +1153,7 @@ class MapForm(Vertical):
 
 SIGHT_CHOICES = [("opaque", "opaque"), ("see-through", "clear")]  # a legend entry's `opaque` (unset: as blocks)
 SIGHT_OF = {True: "opaque", False: "clear"}
+COVER_CHOICES = [("low cover", 1), ("high cover", 2)]  # a legend entry's `cover` (unset: none)
 
 
 def default_tile(tileset: dict, glyph: str, e: dict) -> str:
@@ -1176,7 +1181,7 @@ def tile_options(tileset: dict, own) -> list:
 
 
 class LegendRow(Horizontal):
-    """One legend entry: glyph, name, tags, cost, sight, blocks, hidden, tile, remove. Bound to a map and a glyph
+    """One legend entry: glyph, name, tags, cost, sight, cover, blocks, hidden, tile, remove. Bound to a map and a glyph
     (the key it edits). Effects are edited in the JSON tab (the summary lists them)."""
 
     def __init__(self, doc: MapDoc, glyph: str, tileset: dict | None = None):
@@ -1201,11 +1206,17 @@ class LegendRow(Horizontal):
                              prompt="sight: as blocks", compact=True, classes="lopaque",
                              tooltip="opaque: blocks line of sight (unset: when it blocks); a window blocks but is "
                                      "see-through, a crowd lets you pass but is opaque")
+        cov = e.get("cover")
+        self.cover = Select(COVER_CHOICES, value=cov if cov in (1, 2) else Select.NULL, prompt="no cover",
+                            compact=True, classes="lcover",
+                            tooltip="cover: a defender next to it adds it to their defense against a throw or a "
+                                    "shot over it from 2 or more cells away (low 1: a table, a bench; high 2: the "
+                                    "bar, a dumpster). It never hides anyone; on an opaque cell it never applies")
         self.blocks = Tick("blocks", bool(e.get("blocks")), compact=True,
                            tooltip="nobody can stand on or pass it (a wall, the bar); with a cost it can be crossed")
         self.hidden = Tick("hidden", bool(e.get("hidden")), compact=True,
                            tooltip="a trap: drawn and named as floor in a fight until one of its effects goes off "
-                                   "on the cell (it must look like floor: no blocks, cost or opaque)")
+                                   "on the cell (it must look like floor: no blocks, cost, opaque or cover)")
         own = e.get("tile")
         self.tile = Select(tile_options(self.tileset, own), value=own if isinstance(own, str) else Select.NULL,
                            prompt=self.default_prompt(), compact=True, classes="ltile",
@@ -1222,6 +1233,7 @@ class LegendRow(Horizontal):
         yield self.tags_in
         yield self.cost_in
         yield self.opaque
+        yield self.cover
         yield self.blocks
         yield self.hidden
         yield self.tile
@@ -1229,6 +1241,7 @@ class LegendRow(Horizontal):
 
 
 HIDDEN_RULE = "a hidden entry must look like floor (no blocks, cost or opaque)"  # schema.LegendEntry's message
+HIDDEN_COVER = "a hidden entry must look like floor (no cover)"  # ... and its cover's
 
 
 def terrain_words(e: dict) -> str:
@@ -1242,6 +1255,8 @@ def terrain_words(e: dict) -> str:
         out.append("blocks sight")
     elif e.get("opaque") is False and e.get("blocks"):
         out.append("see-through")
+    if e.get("cover") in (1, 2):
+        out.append({1: "low cover", 2: "high cover"}[e["cover"]])
     for x in e.get("effects", []) if isinstance(e.get("effects"), list) else []:
         if not isinstance(x, dict):
             continue
@@ -1764,6 +1779,7 @@ class EditorApp(App):
     .legendrow Tick { width: 11; }
     .legendrow Input.lcost { width: 6; margin-left: 1; }
     .legendrow Select.lopaque { width: 18; margin-left: 1; }
+    .legendrow Select.lcover { width: 14; margin-left: 1; }
     .legendrow Select.ltile { width: 26; margin-left: 1; }
     .legendrow Button { min-width: 3; }
     #form-scenario { padding: 0 1; }
@@ -2721,9 +2737,10 @@ class EditorApp(App):
             if w.value == bool(e.get("hidden")):
                 return
             if w.value and (e.get("blocks") or (isinstance(e.get("cost"), int) and e["cost"] > 1)
-                            or e.get("opaque")):
+                            or e.get("opaque") or e.get("cover")):
                 w.value = False
-                return self.notify(f"legend {row.glyph!r}: {HIDDEN_RULE}", severity="error")
+                rule = HIDDEN_COVER if e.get("cover") else HIDDEN_RULE
+                return self.notify(f"legend {row.glyph!r}: {rule}", severity="error")
             doc.snapshot()
             if w.value:
                 e["hidden"] = True
@@ -2763,6 +2780,18 @@ class EditorApp(App):
                 e.pop("opaque", None)  # unset: as blocks
             else:
                 e["opaque"] = new
+        elif w is row.cover:
+            new = None if w.value is Select.NULL else int(w.value)
+            if new == e.get("cover") and (new is not None or "cover" not in e):
+                return
+            if new and e.get("hidden"):
+                w.value = Select.NULL
+                return self.notify(f"legend {row.glyph!r}: {HIDDEN_COVER}", severity="error")
+            doc.snapshot()
+            if new is None:
+                e.pop("cover", None)  # unset: no cover
+            else:
+                e["cover"] = new
         else:
             return
         self.mark_map_dirty()

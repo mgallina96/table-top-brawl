@@ -7,6 +7,7 @@ import copy
 import pytest
 from conftest import action, sheet
 
+from engine import balance as B
 from engine import resolve as R
 from engine import schema as S
 
@@ -142,7 +143,15 @@ def test_explicit_null_is_not_absent_action(key):
     assert any(key in e for e in S.action_errors(action(**{key: None})))
 
 
-@pytest.mark.parametrize("key", ["side", "lethality", "initiative"])
+def test_ai_style():
+    assert S.sheet_errors(sheet("A", ai_style="trickster")) == [] and S.load_error(sheet("A", ai_style="tank")) is None
+    msg = "ai_style must be 'brawler', 'grappler', 'dodger', 'trickster' or 'tank'"
+    assert S.sheet_errors(sheet("A", ai_style="ninja")) == [msg]
+    assert S.load_error(sheet("A", ai_style="ninja")) == msg
+    assert R.STYLES == B.STYLES == ("brawler", "grappler", "dodger", "trickster", "tank")
+
+
+@pytest.mark.parametrize("key", ["side", "lethality", "initiative", "ai_style"])
 def test_explicit_null_is_not_absent_sheet(key):
     assert any(key in e for e in S.sheet_errors(sheet("A", **{key: None})))
 

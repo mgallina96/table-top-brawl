@@ -87,6 +87,22 @@ How far the AI goes against an enemy who is losing, per fighter:
 Set it in the sides screen (`g`), with `--lethality NAME=LEVEL`, or in the sheet's `lethality`. Death Match sets
 `dead` for both of its slots.
 
+## Styles
+
+The AI plays a fighter after their fighting style: the sheet's `style`, or `ai_style` when the AI should play them
+differently from how they were built. The style leans the AI's picks; the situation still decides.
+
+| Style | Leans towards |
+| --- | --- |
+| `brawler` | damage, and cares less about what a miss costs |
+| `grappler` | clinches, pins and holds |
+| `dodger` | defense and getting out of trouble, careful about risks |
+| `trickster` | conditions and compulsions (dazed, rattled, goaded) |
+| `tank` | defense, and spends stamina freely |
+
+A sheet with no style, or one the AI doesn't know, plays neutral. The suggestion says which style it played as
+("grab and clinch on Dario as a grappler: ..."). Strength ratings ignore the style: a rating measures the sheet.
+
 ## Same seed, same fight
 
 `--seed N` fixes the dice and the AI's choices: the same fight played twice with the same seed and every fighter

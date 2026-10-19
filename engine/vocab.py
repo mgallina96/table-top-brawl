@@ -43,6 +43,7 @@ CONDITIONS = {
 }
 CATEGORIES = ("strike", "grapple", "movement", "defense", "dirty", "improvised", "recovery")
 LETHALITY = ("unconscious", "down", "dead")  # how far an AI-played fighter takes an enemy (ai.py)
+STYLES = ("brawler", "grappler", "dodger", "trickster", "tank")  # a sheet's `style` / `ai_style` (ai.STYLE_WEIGHTS)
 COMPEL_TARGETS = ("free", "actor", "choose")
 COMPEL_FALLBACKS = ("free", "skip")
 MOVES = ("dash", "disengage")  # an action's `move`: the action is the turn's movement (grid-movement)

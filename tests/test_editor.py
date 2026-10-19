@@ -463,7 +463,7 @@ def with_leftover(data: Path, **status) -> Path:
 
 def test_form_covers_the_character_fields():
     sheet_paths = {f.path for _, fs in E.SHEET_SECTIONS for f in fs}
-    assert {f"stats.{k}" for k in R.STATS} | {"name", "tier", "style", "initiative"} <= sheet_paths
+    assert {f"stats.{k}" for k in R.STATS} | {"name", "tier", "style", "ai_style", "initiative"} <= sheet_paths
     creature_paths = {f.path for _, fs in E.CREATURE_SECTIONS for f in fs}
     assert R.CREATURE_KEYS - {"stats", "actions"} <= creature_paths
     assert all(f.help for _, fs in E.SHEET_SECTIONS + E.CREATURE_SECTIONS for f in fs)
@@ -1096,6 +1096,33 @@ def test_legend_cost_and_sight(data):
         await until(pilot, lambda: "crossable, cost 3" in str(app.stats_box().render()))
 
     drive(make_app(data), test)
+
+
+def test_giving_a_bench_cover(data):
+    """The legend's cover: unset removes the key, low cover writes `"cover": 1` and nothing else; saved in the
+    file's own layout. The summary and the cell's words say it."""
+    path = data / "maps" / "park.json"
+    before = path.read_bytes()
+
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "City Park")
+        row = legend_row(app, "n")
+        assert row.cover.value == 1
+        row.cover.value = E.Select.NULL
+        await settled(pilot)
+        assert "cover" not in doc.data["legend"]["n"]
+        row.cover.value = 1
+        await settled(pilot)
+        assert doc.data["legend"]["n"] == {"name": "a bench", "tags": [], "blocks": True, "cost": 2,
+                                           "opaque": False, "tile": "bench", "cover": 1}
+        await until(pilot, lambda: "low cover" in str(app.stats_box().render()))
+        await press(pilot, "ctrl+s")
+
+    drive(make_app(data), test)
+    after = json.loads(path.read_text(encoding="utf-8"))
+    assert after["legend"]["n"]["cover"] == 1 and after == json.loads(before)
+    assert MV.terrain_mark(R.load_map(str(path))["cells"][next(
+        (x, y) for y, r in enumerate(after["rows"]) for x, g in enumerate(r) if g == "n")]) == " (climb 2, low cover)"
 
 
 def test_terrain_fields_untouched_are_kept(data):

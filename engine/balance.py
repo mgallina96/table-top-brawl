@@ -425,7 +425,7 @@ def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
     """Terrain that can't work: a crossable cell with no way across (nothing walkable or crossable on two opposite
     sides), a `stay` effect on a blocking cell (nobody ends a turn there), an `enter` effect on a cell nobody can
     enter (blocking and not crossable), a `once` effect on `stay` (it fires once ever on a cell, the first time
-    anyone ends a turn there)."""
+    anyone ends a turn there), cover on an opaque cell (no shot flies over it)."""
     out = []
     cells = grid["cells"]
 
@@ -452,6 +452,8 @@ def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
             out.append(f"{name}: an enter effect on a cell nobody can enter")
         if any(x.get("once") and x["when"] == "stay" for x in k["effects"]):
             out.append(f"{name}: a once effect on stay fires once ever on each cell (the first turn ended there)")
+        if k["cover"] and k["opaque"]:  # a shot never flies over it (flight_line() stops before it)
+            out.append(f"{name}: cover on an opaque cell never applies")
     return out
 
 
@@ -514,7 +516,7 @@ def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "hu
 
 
 TIERS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}  # the builder's stat budgets
-STYLES = ("brawler", "grappler", "dodger", "trickster", "tank")
+STYLES = R.STYLES  # the vocabulary's (engine/vocab.py)
 MAX_OWN_ACTIONS = 5
 
 

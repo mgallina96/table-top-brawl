@@ -74,6 +74,8 @@ action with the id of a common one replaces it for this character. [Actions](act
 ### Optional fields
 
 - `side`: the team they start every fight on; `lethality`: how far the AI takes them ([The AI](ai.md#lethality)).
+- `ai_style`: how the AI plays them when it should differ from `style` (one of the same five;
+  [The AI](ai.md#styles)).
 - `tags`: free words actions can ask for (`male`, `medium`, `cop`, `armored`).
 - `speed`: cells per free move, when not 2 + AGI / 3.
 - `creature_type`: `humanoid` (the default), `beast` or `construct`; beasts don't get the hand, object and speech moves.
@@ -119,13 +121,14 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 | --- | --- | --- |
 | `name` | text | The fighter's name. Names are identities in a fight (distance, pins, holds, compulsions), so two fighters in the same fight can't share one. |
 | `tier` | one of: frail, average, fit, trained, elite | The builder's stat budget: frail 24, average 30, fit 33, trained 36, elite 40 (the stats should sum to it). Compare with the strength rating on the right. |
-| `style` | one of: brawler, grappler, dodger, trickster, tank | How they fight (brawler, grappler, dodger, trickster, tank): a note for the builder and the narrator; the engine doesn't read it. |
+| `style` | one of: brawler, grappler, dodger, trickster, tank | How they fight (brawler, grappler, dodger, trickster, tank): the builder's budget, a note for the narrator, and how the AI plays them unless AI style says otherwise. |
 | `creature_type` | one of: humanoid, beast, construct | humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves. |
 | willing to yield (`willing_to_yield`) | yes / no (default yes) | Unticked: never wants out, whatever the nerve check says (the low-HP check can't make them yield). |
 | `fixed` | yes / no (default no) | Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a fight going and isn't rated. Needs at least one own action. |
 | `tags` | comma-separated words | Free snake_case words actions can ask for (requires.self_tags, target_tags, ..._tags_any): undead, armored, cop, ... Comma separated. |
 | `side` | text | The team they start a fight on (any name: bar, cops, ...). Same side = allies for the AI; empty = on their own. The fight screen can change it for one fight. |
 | `lethality` | one of: unconscious, down, dead | How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight. |
+| AI style (`ai_style`) | one of: brawler, grappler, dodger, trickster, tank | How the AI plays them, when it should differ from the style: brawler (more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster (conditions, compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown style plays neutral. Strength ratings ignore it. |
 | `notes` | text | Free notes for the narrator. |
 
 ### Stats

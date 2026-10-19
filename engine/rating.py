@@ -95,7 +95,7 @@ class PickSuggest:
             self.memory.record(actor["name"], ranked[0]["action"]["id"], fp)
         r = ranked[0]
         return AI.Move(r["action"], r["target"], r["object"], r["compel_target"], r.get("to"), r.get("away"),
-                       r.get("land"))
+                       r.get("land"), then=r.get("then"))
 
 
 def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=None) -> dict:
@@ -122,7 +122,7 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=N
     R.POOL[:] = []
     R.clear_traps()  # the duel's arena is a fresh room
     res = {"winner": None, "how": "draw", "turns": 0, "dealt": 0, "taken": 0, "used": Counter(), "own_turns": 0}
-    with AI.situation():
+    with AI.situation(), AI.neutral_styles():  # a rating measures the sheet, not the AI's taste for its style
         try:
             for turn in range(max_turns):
                 actor = order[turn % 2]

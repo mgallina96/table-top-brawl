@@ -260,6 +260,25 @@ def cursor_east(app):
     view.redraw()
 
 
+def next_to_the_target(app):
+    """The destination on the free cell next to the selected target nearest the actor (none when next to them
+    already)."""
+    t = app.selected_target()
+    tp, here = R.position(t), R.position(app.actor)
+    if R.cell_dist(here, tp) > 1:
+        cells = [d for d in app.shade_cells_for_dest() if R.cell_dist(d, tp) == 1]
+        app.map_pick(min(cells, key=lambda d: (R.cell_dist(d, here), d[1], d[0])))
+
+
+def then_cursor(app):
+    """Put the focused map's cursor on the second-destination cell farthest from the action cell."""
+    view = app.query_one("#map", F.MapView)
+    home = app.action_cell(app.selected_action())
+    view.cursor = max(view.shade, key=lambda c: (R.cell_dist(c, home), -c[1], -c[0]))
+    view.reveal(view.cursor)
+    view.redraw()
+
+
 def select_entry(kind: str, i: int):
     def fn(app):
         ol = app.main.query_one("#entries", OptionList)
@@ -322,6 +341,17 @@ RECIPES = [
                Press("m"),
                Do(cursor_east),
                Press("enter"),
+           ]),
+    Recipe("then-preview", "W after a jab: the second destination's cells shaded, its way marked in green", DOGS,
+           steps=[
+               Turns(1),
+               Do(next_to_the_target),
+               Do(lambda app: setattr(q := app.query_one("#actions", OptionList), "highlighted",
+                                      q.get_option_index("jab"))),
+               Press("W"),
+               Do(then_cursor),
+               Press("enter"),
+               Press("W"),
            ]),
     Recipe("ai-suggestion", "i: the AI's pick selected and its top four moves in the details", DOGS, steps=[
         Turns(2),

@@ -21,8 +21,8 @@
   "legend": {
     "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
     ".": {"name": "the floor", "tags": []},
-    "B": {"name": "the bar", "tags": ["wall"], "blocks": true, "cost": 3, "tile": "bar_counter"},
-    "T": {"name": "a table", "tags": [], "blocks": true, "cost": 2, "tile": "wood_table"},
+    "B": {"name": "the bar", "tags": ["wall"], "blocks": true, "cost": 3, "opaque": false, "cover": 2, "tile": "bar_counter"},
+    "T": {"name": "a table", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 1, "tile": "wood_table"},
     "h": {"name": "the chairs", "tags": [], "cost": 2, "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 6}, "conditions": ["prone"], "text": "trips over a chair"}], "tile": "chairs"},
     "g": {"name": "broken glass", "tags": [], "effects": [{"when": "enter", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "steps on broken glass"}], "tile": "broken_glass"},
     "%": {"name": "a crowd", "tags": [], "cost": 2, "opaque": true, "tile": "crowd"},

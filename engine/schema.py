@@ -45,6 +45,7 @@ from engine.vocab import (
     STAT_MAX,
     STAT_MIN,
     STATS,
+    STYLES,
 )
 
 SNAKE = re.compile(r"[a-z0-9_]+")
@@ -508,6 +509,7 @@ def _side(v: Any):
 
 Side = Annotated[str, PlainValidator(_side)]
 Lethality = Literal[LETHALITY]
+AiStyle = Literal[STYLES]  # how the AI plays a sheet (ai.style_of()); overrides `style`
 
 
 FIXED_NEEDS_ACTIONS = "a fixed creature needs its own actions"
@@ -594,6 +596,7 @@ class LoadSheet(BaseModel):
     tags: Tags = []
     side: Side = None
     lethality: Lethality = None
+    ai_style: AiStyle = None
     speed: Annotated[int, _at_least(1)] = None
     fixed: bool = False
 
@@ -686,12 +689,15 @@ class LegendEntry(Strict):
     tile: Annotated[str, AfterValidator(_snake)] | None = None  # how it is drawn (a tileset's tile; display only)
     light: LightRadius | None = None  # it lights the cells it sees within this many cells (drawn only, no rule)
     light_color: LightColour | None = None  # the light's colour (default mapview.LIGHT_COLOR)
+    cover: Literal[1, 2] | None = None  # low (1) or high (2) cover: + to the defense against a shot or throw over it
 
     @model_validator(mode="after")
     def _hidden_looks_like_floor(self):
         if self.hidden:
             if self.blocks or (self.cost or 1) > 1 or self.opaque:
                 fail("a hidden entry must look like floor (no blocks, cost or opaque)", whole=True)
+            if self.cover:
+                fail("a hidden entry must look like floor (no cover)", whole=True)
             if not self.effects:
                 fail("a hidden entry needs an effect (else it is only floor)", whole=True)
             if self.light:

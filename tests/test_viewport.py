@@ -296,7 +296,7 @@ class TestTiles:
         assert legend.plain.startswith("══ the wall  ▯  the door")
         assert legend.plain == "══ the wall  ▯  the door"
         bar = M.legend_text(R.load_map(str(BAR)), [], None, {}, 200, tileset="dark").plain
-        assert "━━ the bar (climb 3)" in bar and "π  the chairs (slow 2)" in bar  # terrain marks kept
+        assert "━━ the bar (climb 3, high cover)" in bar and "π  the chairs (slow 2)" in bar  # terrain marks kept
         assert "░░ a window" in bar  # not joined: the wall stops round it, as round a door
 
     def test_an_unrevealed_plate_draws_exactly_as_floor(self, tmp_path):
