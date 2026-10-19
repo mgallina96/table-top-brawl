@@ -113,7 +113,7 @@
   colour", "A shipped tileset", the floor tile delete refused, round trips of dark, light and ascii.
 - [x] 9.7 `tests/test_balance.py`: the Object lint and Tileset lint scenarios.
 - [x] 9.8 "Night Alley whole at 200x50".
-- [ ] 9.9 `uv run pytest -n auto` green, and `tests/stress.sh` after the TUI tests.
+- [x] 9.9 `uv run pytest -n auto` green, and `tests/stress.sh` after the TUI tests.
 
 ## 10. Docs and manual
 
