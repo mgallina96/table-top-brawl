@@ -43,21 +43,21 @@
 
 ## 5. Scenario rules
 
-- [ ] 5.1 Preset `id` in the selected preset's fields (snake_case, unique, empty = removed). Renaming it updates the
+- [x] 5.1 Preset `id` in the selected preset's fields (snake_case, unique, empty = removed). Renaming it updates the
   `who` lists in the same undo step.
-- [ ] 5.2 Objectives section:
+- [x] 5.2 Objectives section:
   - one row per objective: type, side (the scenario's sides or free text), text, and the fields
     `schema.OBJECTIVE_TAKES` lists;
   - add, remove, up and down;
   - a type change drops the fields the new type doesn't take;
   - the default shown when the list is empty;
   - one undo step per edit.
-- [ ] 5.3 Waves section:
+- [x] 5.3 Waves section:
   - each wave's trigger kind and fields, its message, add and remove;
   - wave fighters in the entry list and drawn on the placer;
   - `w` adds a wave, `f` with a wave selected adds a fighter to it, `z` marks the zone of the selected slot,
     objective, trigger or wave fighter.
-- [ ] 5.4 Compact layout: new objectives and waves are written one per line (`SCENARIO_COMPACT`); the shipped
+- [x] 5.4 Compact layout: new objectives and waves are written one per line (`SCENARIO_COMPACT`); the shipped
   scenarios round-trip byte for byte.
 
 ## 6. Legend effects and lights

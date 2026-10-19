@@ -41,6 +41,7 @@ from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen
+from textual.suggester import SuggestFromList
 from textual.widgets import (
     Button,
     Checkbox,
@@ -52,6 +53,7 @@ from textual.widgets import (
     Label,
     OptionList,
     Select,
+    SelectionList,
     Static,
     TabbedContent,
     TabPane,
@@ -1497,11 +1499,15 @@ class NewMapScreen(ModalScreen[dict | None]):
 
 SCENARIO_LISTS = ("fighters", "slots", "objects")  # the entry lists, in the entry list's order
 SCENARIO_COMPACT = (*SCENARIO_LISTS, "objectives", "waves")  # lists written an entry per line
-KIND_WORD = {"fighters": "Preset", "slots": "Slot", "objects": "Object"}
+KIND_WORD = {"fighters": "Preset", "slots": "Slot", "objects": "Object", "objectives": "Objective",
+             "waves": "Wave", "wave_fighters": "Wave"}
+NO_OBJECTIVES = "No objectives: every side wins by being the last one standing (+ objective adds one)"
+WAVE_BG = "on #4a2e5a"  # the selected wave's fighters on the placer
 SCENARIO_HELP = ("Arrows / hjkl move the cursor, H J K L pan, v overview. f adds a fighter or a creature on the "
-                 "cursor, s a slot, o an object; Enter or a click moves the selected entry there; z marks the "
-                 "selected slot's zone (Enter on two opposite corners, Esc cancels); c clears the slot's cell and "
-                 "zone; Delete removes the entry; ctrl+z / ctrl+y undo and redo.")
+                 "cursor (to the selected wave when one is selected), s a slot, o an object, w a wave; Enter or a "
+                 "click moves the selected entry there; z marks the zone of the selected slot, reach objective, wave "
+                 "trigger or wave fighter (Enter on two opposite corners, Esc cancels); c clears a slot's or wave "
+                 "fighter's cell and zone; Delete removes the entry; ctrl+z / ctrl+y undo and redo.")
 SELECT_BG = "on #2e6b3a"  # the selected entry's cell or zone on the placer
 
 
@@ -1594,6 +1600,39 @@ def where_text(e: dict) -> str:
     return "no cell"
 
 
+def entry_list_in(data: dict, sel) -> list | None:
+    """The list of a scenario record holding entry `sel` (a wave's fighters for ("wave_fighters", wave, i))."""
+    if sel is None or not isinstance(data, dict):
+        return None
+    if sel[0] == "wave_fighters":
+        w = entry_in(data, ("waves", sel[1]))
+        v = w.get("fighters") if w is not None else None
+    else:
+        v = data.get(sel[0])
+    return v if isinstance(v, list) else None
+
+
+def entry_in(data: dict, sel) -> dict | None:
+    lst = entry_list_in(data, sel)
+    i = sel[-1] if sel is not None else None
+    if lst is not None and 0 <= i < len(lst) and isinstance(lst[i], dict):
+        return lst[i]
+    return None
+
+
+def wave_trigger(w: dict) -> str:
+    """A wave's trigger in a few words: "round 4", "players enter 2,14–15,22", "2 of dogs down"."""
+    when = w.get("when") if isinstance(w.get("when"), dict) else {}
+    if when.get("round") is not None:
+        return f"round {when['round']}"
+    if when.get("entered") is not None:
+        z = zone_of({"zone": when["entered"]})
+        return f"{when.get('side')} enter {where_text({'zone': list(z)})[5:] if z else when['entered']}"
+    if when.get("down") is not None:
+        return f"{when.get('count')} of {when['down']} down"
+    return "?"
+
+
 @dataclass
 class ScenarioDoc:
     """A scenario file being edited: its Source (the record as written) and undo stacks of whole-scenario
@@ -1629,12 +1668,18 @@ class ScenarioDoc:
         return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
 
     def entry(self, sel) -> dict | None:
-        if sel is None:
-            return None
-        v = self.data.get(sel[0])
-        if isinstance(v, list) and 0 <= sel[1] < len(v) and isinstance(v[sel[1]], dict):
-            return v[sel[1]]
-        return None
+        """The entry `sel` names: (list, index) of fighters, slots, objects, objectives or waves, or
+        ("wave_fighters", wave, index)."""
+        return entry_in(self.data, sel)
+
+    entry_of = staticmethod(lambda data, sel: entry_in(data, sel))
+
+    def entry_list(self, sel) -> list | None:
+        """The list holding entry `sel` (a wave's fighters for a wave fighter)."""
+        return entry_list_in(self.data, sel)
+
+    def waves(self) -> list:
+        return self.entries("waves")
 
     def touched(self) -> bool:
         return self.new or self.data != self.saved
@@ -1697,6 +1742,7 @@ class ScenarioPlacer(FittedMap):
         Binding("f", "add('fighters')", "Add fighter"),
         Binding("s", "add('slots')", "Add slot"),
         Binding("o", "add('objects')", "Add object"),
+        Binding("w", "add_wave", "Add wave"),
         Binding("enter", "pick", "Move here"),
         Binding("escape", "clear", "Cancel zone", show=False),
         Binding("z", "zone", "Zone"),
@@ -1712,6 +1758,7 @@ class ScenarioPlacer(FittedMap):
         self.objects: list = []
         self.zones: set = set()
         self.selected: set = set()
+        self.waves: set = set()  # the cells of the selected wave's fighters (WAVE_BG)
         self.anchor: tuple | None = None  # the zone's first corner
         self.zoning = False  # z was pressed: Enter takes the corners
         self.side_colors: dict = {}
@@ -1740,12 +1787,17 @@ class ScenarioPlacer(FittedMap):
             self.update(MV.map_text(self.grid, self.stubs, colors=self.side_colors, shade=set(self.zone_preview()),
                                     cursor=self.cursor, anchor=self.anchor if self.zoning else None,
                                     zone=self.zones - sel, objects=self.objects, window=self.window, rows=self.rows,
-                                    tileset=self.app.tileset, overlay=lambda c: SELECT_BG if c in sel else None))
+                                    tileset=self.app.tileset,
+                                    overlay=lambda c: SELECT_BG if c in sel else WAVE_BG if c in self.waves else None))
         self.moved()
 
     def action_add(self, kind: str) -> None:
         if self.grid is not None and not self.overview:
             self.app.scenario_add(kind)
+
+    def action_add_wave(self) -> None:
+        if self.grid is not None and not self.overview:
+            self.app.add_wave()
 
     def action_zone(self) -> None:
         if self.grid is not None and not self.overview:
@@ -1805,6 +1857,63 @@ class ObjectPickScreen(PickScreen):
     """o on the placer: the common objects (`object:<name>`)."""
 
     TITLE_TEXT = "An object for the cursor's cell (Enter), Esc cancels"
+
+
+WHEN_KINDS = ("round", "entered", "down")  # a wave's trigger
+OBJECTIVE_HELP = {
+    "last_side": "the side wins when it is the only one left standing",
+    "defeat": "the side wins once every preset of `who` (else every enemy) is down or gone",
+    "survive": "the side wins when `rounds` rounds have passed and one of it can still act",
+    "escape": "the side wins once `count` of it (default all) fled",
+    "reach": "the side wins when one of it ends a turn in the zone (z marks it)",
+    "take": "the side wins when one of it ends a turn holding the object",
+    "protect": "the side loses when one of `who` is down",
+}
+
+
+def rule_fields():
+    """The entry fields of an objective (ob-*) and a wave's trigger and message (wv-*), shown for those entries."""
+
+    def line(key, label, widget):
+        with Horizontal(classes="mapline", id=f"{key}-line"):
+            yield Label(label)
+            yield widget
+
+    sides = dict(suggester=SuggestFromList([], case_sensitive=False), compact=True)
+    yield from line("ob-type", "type", Select([(t, t) for t in R.schema.OBJECTIVE_TYPES], allow_blank=False,
+                                              id="ob-type", compact=True,
+                                              tooltip="what the side must do; a change drops the fields the new "
+                                                      "type doesn't take"))
+    yield from line("ob-side", "side", Input(placeholder="side", id="ob-side", tooltip="whose objective it is: a "
+                                             "side of the scenario's presets, slots or waves", **sides))
+    yield from line("ob-text", "text", Input(placeholder="the default words", id="ob-text", compact=True,
+                                             tooltip="how the outcome is said, after '<Side> win: ' (no digits)"))
+    with Vertical(classes="ruleblock", id="ob-who-line"):
+        yield Label("who")
+        yield SelectionList(id="ob-who", compact=True)
+    yield from line("ob-rounds", "rounds", Input(placeholder="rounds", type="integer", id="ob-rounds", compact=True,
+                                                 tooltip="survive: the rounds to hold out (at least 1)"))
+    yield from line("ob-count", "count", Input(placeholder="all of the side", type="integer", id="ob-count",
+                                               compact=True, tooltip="escape: how many must flee (empty: all)"))
+    yield from line("ob-zone", "zone", Static(id="ob-zone"))
+    yield from line("ob-object", "object", Select([], prompt="an object", id="ob-object", compact=True,
+                                                  tooltip="take: the common object to hold"))
+    yield from line("wv-when", "when", Select([(k, k) for k in WHEN_KINDS], allow_blank=False, id="wv-when",
+                                              compact=True, tooltip="round: at the start of that round; entered: "
+                                              "when one of a side ends a turn in the zone (z marks it); down: when "
+                                              "that many of a side can't act"))
+    yield from line("wv-round", "round", Input(placeholder="round", type="integer", id="wv-round", compact=True,
+                                               tooltip="the round it arrives at the start of"))
+    yield from line("wv-side", "side", Input(placeholder="side", id="wv-side", tooltip="entered: whose turn ending "
+                                             "in the zone brings the wave", **sides))
+    yield from line("wv-down", "down", Input(placeholder="side", id="wv-down", tooltip="down: the side counted",
+                                             **sides))
+    yield from line("wv-count", "count", Input(placeholder="count", type="integer", id="wv-count", compact=True,
+                                               tooltip="down: how many of the side can't act"))
+    yield from line("wv-zone", "zone", Static(id="wv-zone"))
+    yield from line("wv-message", "message", Input(placeholder="what the narrator says", id="wv-message",
+                                                   compact=True, tooltip="the narrator's line when it arrives (no "
+                                                   "digits)"))
 
 
 class ScenarioForm(Vertical):
@@ -1953,7 +2062,12 @@ class EditorApp(App):
     #placer:focus { border: round $accent; }
     #entries-box { width: 44; }
     #entries { height: 1fr; border: round $secondary; }
-    #entry-fields { height: auto; }
+    #entry-fields { height: auto; max-height: 18; }
+    #entry-buttons { height: 1; }
+    #entry-buttons Button { margin-right: 1; min-width: 3; }
+    #ob-who { height: auto; max-height: 6; }
+    .ruleblock { height: auto; }
+    .ruleblock Label { color: $text-muted; }
     #entry-title { height: auto; color: $text-muted; }
     #entry-fields .mapline Label { width: 10; }
     """
@@ -2000,7 +2114,8 @@ class EditorApp(App):
         self.scenarios_root = None if scenarios is None else Path(scenarios)
         self.scenarios, self.skipped_scenarios = load_scenarios(self.scenarios_root)
         self.scenario: ScenarioDoc | None = None  # the scenario the middle panel is editing (mode "scenario")
-        self.entry: tuple | None = None  # the selected entry: (list, index), list one of SCENARIO_LISTS
+        self.entry: tuple | None = None  # the selected entry: (list, index) or ("wave_fighters", wave, index)
+        self.who_shown = None  # what the objective's who list shows (show_entry_fields())
         self.scenarios_node = None
         self._scenario_timer = None
         self.common_root, self.creatures_root, self.fighters_root = Path(common), Path(creatures), fighters
@@ -2104,11 +2219,29 @@ class EditorApp(App):
                                 yield ScenarioPlacer(id="placer")
                                 with Vertical(id="entries-box"):
                                     yield OptionList(id="entries")
-                                    with Vertical(id="entry-fields"):
+                                    with Horizontal(id="entry-buttons"):
+                                        yield Button("+ objective", id="add-objective", compact=True,
+                                                     tooltip="a new objective (the first met wins)")
+                                        yield Button("+ wave", id="add-wave", compact=True,
+                                                     tooltip="a new wave of reinforcements (w on the placer)")
+                                        yield Button("↑", id="ent-up", compact=True,
+                                                     tooltip="the selected objective or wave one up")
+                                        yield Button("↓", id="ent-down", compact=True,
+                                                     tooltip="the selected objective or wave one down")
+                                        yield Button("x", id="ent-remove", compact=True,
+                                                     tooltip="remove the selected entry (Delete on the placer)")
+                                    with VerticalScroll(id="entry-fields"):
                                         yield Static(id="entry-title")
+                                        with Horizontal(classes="mapline", id="ent-id-line"):
+                                            yield Label("id")
+                                            yield Input(placeholder="none (snake_case)", id="ent-id", compact=True,
+                                                        tooltip="what objectives call this preset by (defeat, "
+                                                        "protect): snake_case, unique in the scenario; empty: "
+                                                        "none. Renaming it renames it in the objectives")
                                         with Horizontal(classes="mapline", id="ent-side-line"):
                                             yield Label("side")
                                             yield Input(placeholder="on their own", id="ent-side", compact=True,
+                                                        suggester=SuggestFromList([], case_sensitive=False),
                                                         tooltip="the side they start on (any name); empty: the "
                                                         "sheet's own (a creature: its pack)")
                                         with Horizontal(classes="mapline", id="ent-label-line"):
@@ -2124,6 +2257,7 @@ class EditorApp(App):
                                         yield Tick("AI plays them", id="ent-auto", compact=True,
                                                    tooltip="the AI plays this fighter (presets: on by default, "
                                                    "slots: off)")
+                                        yield from rule_fields()
                     with TabPane("JSON", id="jsontab"):
                         yield TextArea(id="json", tab_behavior="indent")
                         with Horizontal(id="jsonbar"):
@@ -2393,8 +2527,10 @@ class EditorApp(App):
             self.map_field_changed(ev.input)
         elif ev.input.id in ("scn-name", "scn-tags"):
             self.scenario_field_changed(ev.input)
-        elif ev.input.id in ("ent-side", "ent-label"):
+        elif ev.input.id in ("ent-side", "ent-label", "ent-id"):
             self.entry_field_changed(ev.input)
+        elif ev.input.id and ev.input.id[:3] in ("ob-", "wv-"):
+            self.rule_field_changed(ev.input)
 
     def on_text_area_changed(self, ev: TextArea.Changed) -> None:
         if ev.text_area.id == "scn-briefing":
@@ -2430,6 +2566,12 @@ class EditorApp(App):
             self.scenario_field_changed(ev.select)
         elif ev.select.id == "ent-lethal" and ev.value == ev.select.value:
             self.entry_field_changed(ev.select)
+        elif ev.select.id in ("ob-type", "ob-object", "wv-when") and ev.value == ev.select.value:
+            self.rule_field_changed(ev.select)
+
+    def on_selection_list_selected_changed(self, ev: SelectionList.SelectedChanged) -> None:
+        if ev.selection_list.id == "ob-who":
+            self.rule_field_changed(ev.selection_list)
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
         if row := self.row_of(ev.checkbox):
@@ -3375,40 +3517,49 @@ class EditorApp(App):
         return [o.creature for o in self.owners if o.scope == "creature"]
 
     def entry_names(self, doc: ScenarioDoc, data: dict | None = None) -> dict:
-        """{(list, index): name}: a preset's name as it will be in the fight (a sheet's name, a creature's with its
-        number), a slot's `S1`, `S2`..."""
+        """{sel: name}: a preset's name as it will be in the fight (a sheet's name, a creature's with its number), a
+        slot's `S1`, `S2`..., a wave fighter's as it will arrive (creatures numbered after the presets and the waves
+        before)."""
         data = doc.data if data is None else data
         by_id = {t.get("id"): t for t in self.creature_templates()}
         out, n = {}, {}
-        for i, e in enumerate(data.get("fighters") or []):
-            if not isinstance(e, dict):
-                continue
+
+        def name_of(e):
             if e.get("sheet"):
                 o = self.preset_owner(doc, e["sheet"])
                 name = o.source.data.get("name") if o is not None else None
-                out[("fighters", i)] = name if isinstance(name, str) and name else Path(str(e["sheet"])).stem
-            else:
-                cid = str(e.get("creature"))
-                k = n[cid] = n.get(cid, 0) + 1
-                base = (by_id.get(cid) or {}).get("name") or cid
-                out[("fighters", i)] = base if k == 1 else f"{base} {k}"
+                return name if isinstance(name, str) and name else Path(str(e["sheet"])).stem
+            cid = str(e.get("creature"))
+            k = n[cid] = n.get(cid, 0) + 1
+            base = (by_id.get(cid) or {}).get("name") or cid
+            return base if k == 1 else f"{base} {k}"
+
+        for i, e in enumerate(data.get("fighters") or []):
+            if isinstance(e, dict):
+                out[("fighters", i)] = name_of(e)
         for i, e in enumerate(data.get("slots") or []):
             out[("slots", i)] = f"S{i + 1}"
+        for wi, w in enumerate(data.get("waves") or [] if isinstance(data.get("waves"), list) else []):
+            for fi, e in enumerate(w.get("fighters") or [] if isinstance(w, dict) else []):
+                if isinstance(e, dict):
+                    out[("wave_fighters", wi, fi)] = name_of(e)
         return out
 
     def lint_label(self, names: dict, data: dict, sel) -> str:
-        """An entry as balance.lint_scenario() names it ("Guard dog", "slot 'First in'", "iron pipe")."""
-        kind, i = sel
-        e = data[kind][i]
-        if kind == "slots":
+        """An entry as balance.lint_scenario() names it ("Guard dog", "slot 'First in'", "iron pipe", "wave 1: Wolf
+        3")."""
+        e = ScenarioDoc.entry_of(data, sel)
+        if sel[0] == "slots":
             return f"slot {e.get('label')!r}"
-        if kind == "objects":
+        if sel[0] == "objects":
             return str(e.get("name"))
+        if sel[0] == "wave_fighters":
+            return f"wave {sel[1] + 1}: {names.get(sel, '?')}"
         return names.get(sel, "?")
 
     def cell_problem(self, doc: ScenarioDoc, data: dict, sel, cell) -> str | None:
         """Why entry `sel` of `data` can't stand on `cell`, in the lint's words (off the map, a blocking cell, a
-        cell another preset or slot holds; objects only the first two); None: fine."""
+        cell another preset or slot holds; objects and wave fighters only the first two); None: fine."""
         grid = self.placer().grid
         if grid is None:
             return "the map can't be drawn: fix it first"
@@ -3418,7 +3569,7 @@ class EditorApp(App):
             return f"{label}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})"
         if grid["cells"][cell]["blocks"]:
             return f"{label}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})"
-        if sel[0] == "objects":
+        if sel[0] in ("objects", "wave_fighters"):
             return None
         for kind in ("fighters", "slots"):
             for i, e in enumerate(data.get(kind) or []):
@@ -3483,16 +3634,34 @@ class EditorApp(App):
             else:
                 sel.clear()
 
+    def entry_zone(self, sel) -> tuple | None:
+        """The zone an entry marks: a slot's or a wave fighter's `zone`, a reach objective's, an `entered` trigger's."""
+        e = self.scenario.entry(sel) if self.scenario is not None else None
+        if e is None:
+            return None
+        if sel[0] == "waves":
+            when = e.get("when") if isinstance(e.get("when"), dict) else {}
+            return zone_of({"zone": when.get("entered")})
+        return zone_of(e)
+
     def entry_cell(self, sel) -> tuple | None:
         e = self.scenario.entry(sel) if self.scenario is not None else None
         if e is None:
             return None
-        z = zone_of(e)
+        z = self.entry_zone(sel)
         return cell_of(e) or (z[:2] if z else None)
+
+    def selected_wave(self) -> int | None:
+        """The wave the selection is in (the wave itself or one of its fighters), else None."""
+        if self.entry and self.entry[0] in ("waves", "wave_fighters") and self.scenario.entry(("waves",
+                                                                                              self.entry[1])):
+            return self.entry[1]
+        return None
 
     def refresh_placer(self, refit: bool = False) -> None:
         """Draw the scenario on its map: the stand-ins (presets by name, slots S1..., fresh sheets on their cells,
-        full HP and no conditions, so no fade and no marker), the objects, the zones and the selection."""
+        full HP and no conditions, so no fade and no marker; the selected wave's fighters on WAVE_BG), the objects,
+        the slot zones (and the selected objective's or trigger's) and the selection."""
         doc, placer = self.scenario, self.placer()
         mdoc = self.scenario_map(doc)
         grid = paint_grid(mdoc.data) if mdoc is not None else None
@@ -3506,71 +3675,113 @@ class EditorApp(App):
         placer.shade = set(grid["cells"]) if grid is not None else set()
         if grid is None:
             placer.stubs, placer.objects, placer.zones, placer.selected = [], [], set(), set()
+            placer.waves = set()
             placer.zoning, placer.anchor = False, None
             return placer.draw()
         if placer.cursor is not None and placer.cursor not in grid["cells"]:
             placer.cursor = (min(placer.cursor[0], grid["w"] - 1), min(placer.cursor[1], grid["h"] - 1))
         names = self.entry_names(doc)
-        stubs = []
-        for kind in ("fighters", "slots"):
-            for i, e in enumerate(doc.data.get(kind) or []):
-                cell = cell_of(e)
-                if cell is None or cell not in grid["cells"]:
-                    continue
-                side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
-                stubs.append({"name": names[(kind, i)], "side": side,
-                              "current_status": {"hp": 1, "max_hp": 1, "conditions": {}, "position": list(cell)}})
-        placer.stubs = stubs
+        wave = self.selected_wave()
+        stubs, wave_cells = [], set()
+        sels = [(k, i) for k in ("fighters", "slots") for i in range(len(doc.data.get(k) or []))]
+        if wave is not None:
+            sels += [("wave_fighters", wave, i) for i in range(len(doc.waves()[wave].get("fighters") or []))]
+        for sel in sels:
+            e = doc.entry(sel)
+            cell = cell_of(e) if e is not None else None
+            if cell is None or cell not in grid["cells"]:
+                continue
+            side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
+            stubs.append({"name": names.get(sel, "?"), "side": side,
+                          "current_status": {"hp": 1, "max_hp": 1, "conditions": {}, "position": list(cell)}})
+            if sel[0] == "wave_fighters":
+                wave_cells.add(cell)
+        placer.stubs, placer.waves = stubs, wave_cells
         kinds = {o["name"].lower(): o for o in self.object_templates() if isinstance(o.get("name"), str)}
         placer.objects = [{"name": e.get("name"), "tags": (kinds.get(str(e.get("name")).lower()) or {}).get("tags", []),
                            "at": list(cell_of(e))} for e in doc.entries("objects") if cell_of(e) is not None]
+
+        def cells(z):
+            return {c for c in rect_cells(z[:2], z[2:]) if c in grid["cells"]} if z else set()
+
         zones = set()
         for e in doc.entries("slots"):
-            if (z := zone_of(e)) is not None:
-                zones |= {c for c in rect_cells(z[:2], z[2:]) if c in grid["cells"]}
+            zones |= cells(zone_of(e))
+        sel = self.entry
+        if sel is not None and sel[0] in ("objectives", "waves"):
+            zones |= cells(self.entry_zone(sel))  # a reach objective's or an entered trigger's, while selected
         placer.zones = zones
-        e = doc.entry(self.entry)
-        z = zone_of(e) if e is not None else None
-        placer.selected = ({cell_of(e)} if e is not None and cell_of(e) is not None
-                           else {c for c in rect_cells(z[:2], z[2:]) if c in grid["cells"]} if z else set())
+        e = doc.entry(sel)
+        placer.selected = (set() if e is None or (sel and sel[0] in ("objectives", "waves"))
+                           else {cell_of(e)} if cell_of(e) is not None else cells(zone_of(e)))
         if refit or old is None or (old["w"], old["h"]) != (grid["w"], grid["h"]):
             placer.fit()
         placer.draw()
 
-    def entry_label(self, doc: ScenarioDoc, names: dict, kind: str, i: int) -> str:
-        e = doc.data[kind][i]
-        if not isinstance(e, dict):
-            return f"{KIND_WORD[kind]}: ?"
+    def entry_label(self, doc: ScenarioDoc, names: dict, sel) -> str:
+        e = doc.entry(sel)
+        kind = sel[0]
+        if e is None:
+            return f"{KIND_WORD.get(kind, kind)}: ?"
         if kind == "objects":
             return f"Object: {e.get('name')} {where_text(e)}"
+        if kind == "objectives":
+            return f"Objective {sel[1] + 1}: {objective_words(e)}"
+        if kind == "waves":
+            return f"Wave {sel[1] + 1}: {wave_trigger(e)}  \"{e.get('message', '')}\""
         bits = [e["side"]] if isinstance(e.get("side"), str) and e.get("side") else []
-        bits += ["AI"] if e.get("auto", kind == "fighters") else []
+        bits += ["AI"] if e.get("auto", kind != "slots") else []
         bits += [e["lethality"]] if e.get("lethality") else []
         paren = f" ({', '.join(bits)})" if bits else ""
         if kind == "slots":
-            return f"Slot {names[(kind, i)]}: {e.get('label')}{paren} {where_text(e)}"
-        return f"Preset: {names[(kind, i)]}{paren} {where_text(e)}"
+            return f"Slot {names[sel]}: {e.get('label')}{paren} {where_text(e)}"
+        if kind == "wave_fighters":
+            where = where_text(e) if cell_of(e) or zone_of(e) else "by an exit"
+            return f"Wave {sel[1] + 1}: {names.get(sel, '?')}{paren} {where}"
+        pid = f" [{e['id']}]" if isinstance(e.get("id"), str) and e.get("id") else ""
+        return f"Preset: {names[sel]}{pid}{paren} {where_text(e)}"
+
+    def entry_sels(self, doc: ScenarioDoc) -> list:
+        """Every entry in the entry list's order: presets, slots, objects, objectives, then each wave followed by
+        its fighters."""
+        out = [(k, i) for k in (*SCENARIO_LISTS, "objectives") for i in range(len(doc.data.get(k) or []))
+               if isinstance(doc.data.get(k), list) and isinstance(doc.data[k][i], dict)]
+        for wi, w in enumerate(doc.data.get("waves") or [] if isinstance(doc.data.get("waves"), list) else []):
+            if not isinstance(w, dict):
+                continue
+            out.append(("waves", wi))
+            fs = w.get("fighters") if isinstance(w.get("fighters"), list) else []
+            out += [("wave_fighters", wi, fi) for fi, f in enumerate(fs) if isinstance(f, dict)]
+        return out
+
+    @staticmethod
+    def sel_id(sel) -> str:
+        return ":".join(map(str, sel))
 
     def rebuild_entries(self) -> None:
-        """The entry list (presets, slots, objects), the selected entry highlighted."""
+        """The entry list (presets, slots, objects, objectives, waves and their fighters), the selected entry
+        highlighted; with no objectives, a line says the default."""
         doc = self.scenario
         names = self.entry_names(doc)
         ol = self.main.query_one("#entries", OptionList)
-        opts = [Option(self.entry_label(doc, names, k, i), id=f"{k}:{i}")
-                for k in SCENARIO_LISTS for i in range(len(doc.data.get(k) or [])) if isinstance(doc.data[k], list)]
+        sels = self.entry_sels(doc)
+        opts = [Option(self.entry_label(doc, names, s), id=self.sel_id(s)) for s in sels]
+        if not doc.entries("objectives"):
+            at = next((i for i, s in enumerate(sels) if s[0] in ("waves",)), len(sels))
+            opts.insert(at, Option(Text(NO_OBJECTIVES, "dim italic"), disabled=True))
         ol.clear_options()
         ol.add_options(opts)
         ids = [o.id for o in opts]
-        key = f"{self.entry[0]}:{self.entry[1]}" if self.entry else None
+        key = self.sel_id(self.entry) if self.entry else None
         if key in ids:
             ol.highlighted = ids.index(key)
 
-    def entry_highlighted(self, oid: str) -> None:
+    def entry_highlighted(self, oid: str | None) -> None:
         """An entry picked in the list: the placer's cursor goes to it and its fields show."""
-        if self.mode != "scenario" or self.scenario is None:
+        if self.mode != "scenario" or self.scenario is None or not oid:
             return
-        kind, _, i = oid.partition(":")
-        sel = (kind, int(i))
+        kind, *rest = oid.split(":")
+        sel = (kind, *map(int, rest))
         if sel == self.entry or self.scenario.entry(sel) is None:
             return
         self.entry = sel
@@ -3582,30 +3793,111 @@ class EditorApp(App):
         self.refresh_placer()
         self.show_entry_fields()
 
+    def scenario_sides(self, data: dict | None = None) -> list:
+        """The sides the scenario's presets, slots and wave fighters are on, in order (the side fields offer them)."""
+        data = self.scenario.data if data is None else data
+        entries = [e for k in ("fighters", "slots") for e in (data.get(k) or []) if isinstance(e, dict)]
+        for w in data.get("waves") or [] if isinstance(data.get("waves"), list) else []:
+            entries += [f for f in (w.get("fighters") or []) if isinstance(f, dict)] if isinstance(w, dict) else []
+        return list(dict.fromkeys(e["side"] for e in entries if isinstance(e.get("side"), str) and e["side"]))
+
     def show_entry_fields(self) -> None:
-        main, e = self.main, self.scenario.entry(self.entry) if self.scenario else None
+        main, doc = self.main, self.scenario
+        e = doc.entry(self.entry) if doc else None
         kind = self.entry[0] if e is not None else None
         title = main.query_one("#entry-title", Static)
-        lines = {k: main.query_one(f"#ent-{k}-line") for k in ("side", "label", "lethal")}
-        auto = main.query_one("#ent-auto", Tick)
-        people = kind in ("fighters", "slots")
-        lines["side"].display = lines["lethal"].display = auto.display = people
-        lines["label"].display = kind == "slots"
+        people = kind in ("fighters", "slots", "wave_fighters")
+        shown = {"ent-side-line": people, "ent-lethal-line": people, "ent-auto": people,
+                 "ent-label-line": kind == "slots", "ent-id-line": kind == "fighters"}
+        otype = e.get("type") if kind == "objectives" else None
+        takes = R.schema.OBJECTIVE_TAKES.get(otype, ())
+        for k in ("type", "side", "text"):
+            shown[f"ob-{k}-line"] = kind == "objectives"
+        for k in ("who", "rounds", "count", "zone", "object"):
+            shown[f"ob-{k}-line"] = kind == "objectives" and k in takes
+        when = e.get("when") if kind == "waves" and isinstance(e.get("when"), dict) else {}
+        wkind = next((k for k in WHEN_KINDS if when.get(k) is not None), "round") if kind == "waves" else None
+        shown.update({"wv-when-line": kind == "waves", "wv-message-line": kind == "waves",
+                      "wv-round-line": wkind == "round", "wv-side-line": wkind == "entered",
+                      "wv-zone-line": wkind == "entered", "wv-down-line": wkind == "down",
+                      "wv-count-line": wkind == "down"})
+        for wid, on in shown.items():
+            main.query_one(f"#{wid}").display = on
+        updown = kind in ("objectives", "waves")
+        main.query_one("#ent-up").display = main.query_one("#ent-down").display = updown
+        sides = self.scenario_sides() if doc else []
+        for wid in ("ent-side", "ob-side", "wv-side", "wv-down"):
+            main.query_one(f"#{wid}", Input).suggester = SuggestFromList(sides, case_sensitive=False)
         if e is None:
-            title.update("No entry: f adds a fighter, s a slot, o an object on the placer's cursor.")
+            title.update("No entry: f adds a fighter, s a slot, o an object, w a wave on the placer's cursor.")
             return
-        names = self.entry_names(self.scenario)
-        title.update(self.entry_label(self.scenario, names, *self.entry))
-        if not people:
-            return
-        main.query_one("#ent-side", Input).value = e.get("side") if isinstance(e.get("side"), str) else ""
-        main.query_one("#ent-label", Input).value = str(e.get("label", "")) if kind == "slots" else ""
-        sel = main.query_one("#ent-lethal", Select)
-        if e.get("lethality") in R.LETHALITY:
-            sel.value = e["lethality"]
-        else:
-            sel.clear()
-        auto.value = bool(e.get("auto", kind == "fighters"))
+        names = self.entry_names(doc)
+        title.update(self.entry_label(doc, names, self.entry))
+
+        def put(wid, v):
+            main.query_one(f"#{wid}", Input).value = "" if v is None else str(v)
+
+        def choose(wid, v):
+            sel = main.query_one(f"#{wid}", Select)
+            with sel.prevent(Select.Changed):
+                if v is None or v is Select.NULL:
+                    sel.clear()
+                else:
+                    sel.value = v
+
+        if people:
+            put("ent-side", e.get("side") if isinstance(e.get("side"), str) else "")
+            put("ent-label", str(e.get("label", "")) if kind == "slots" else "")
+            put("ent-id", e.get("id") if kind == "fighters" and isinstance(e.get("id"), str) else "")
+            sel = main.query_one("#ent-lethal", Select)
+            if e.get("lethality") in R.LETHALITY:
+                sel.value = e["lethality"]
+            else:
+                sel.clear()
+            main.query_one("#ent-auto", Tick).value = bool(e.get("auto", kind != "slots"))
+        elif kind == "objectives":
+            if otype not in R.schema.OBJECTIVE_TYPES:
+                sel = main.query_one("#ob-type", Select)
+                with sel.prevent(Select.Changed):
+                    sel.set_options([(t, t) for t in R.schema.OBJECTIVE_TYPES] + [(f"{otype!r} (unknown)", otype)])
+            choose("ob-type", otype)
+            put("ob-side", e.get("side") if isinstance(e.get("side"), str) else "")
+            put("ob-text", e.get("text") if isinstance(e.get("text"), str) else "")
+            put("ob-rounds", e.get("rounds"))
+            put("ob-count", e.get("count"))
+            z = zone_of(e)
+            main.query_one("#ob-zone", Static).update(where_text({"zone": list(z)})[5:] + "  (z marks it)" if z
+                                                       else "none: z on the placer marks it")
+            objs = main.query_one("#ob-object", Select)
+            names_ = [o["name"] for o in self.object_templates() if isinstance(o.get("name"), str)]
+            own = e.get("object")
+            opts = [(n, n) for n in names_] + ([(f"{own} (not a common object)", own)]
+                                              if isinstance(own, str) and own not in names_ else [])
+            with objs.prevent(Select.Changed):
+                objs.set_options(opts)
+                if isinstance(own, str):
+                    objs.value = own
+            who = main.query_one("#ob-who", SelectionList)
+            ids = [f["id"] for f in doc.entries("fighters") if isinstance(f.get("id"), str) and f["id"]]
+            picked = [i for i in (e.get("who") or []) if isinstance(i, str)]
+            shown = (self.entry, tuple(dict.fromkeys(ids + picked)), tuple(picked))
+            if shown != self.who_shown:  # rebuilt only when it changes (a rebuild loses the highlight)
+                self.who_shown = shown
+                with who.prevent(SelectionList.SelectedChanged):
+                    who.clear_options()
+                    who.add_options([(i, i, i in picked) for i in shown[1]])
+            main.query_one("#ob-who-line Label", Label).update(
+                "who (the presets' ids)" if ids else "who: no preset has an id yet (give one in its fields)")
+        elif kind == "waves":
+            choose("wv-when", wkind)
+            put("wv-round", when.get("round"))
+            put("wv-side", when.get("side") if isinstance(when.get("side"), str) else "")
+            put("wv-down", when.get("down") if isinstance(when.get("down"), str) else "")
+            put("wv-count", when.get("count"))
+            put("wv-message", e.get("message") if isinstance(e.get("message"), str) else "")
+            z = zone_of({"zone": when.get("entered")})
+            main.query_one("#wv-zone", Static).update(where_text({"zone": list(z)})[5:] + "  (z marks it)" if z
+                                                       else "none: z on the placer marks it")
 
     def scenario_edited(self, entries: bool = True) -> None:
         """After a change to the scenario: unsaved unless back to what is on disk, redraw, lint."""
@@ -3658,33 +3950,136 @@ class EditorApp(App):
         self.scenario_edited(entries=w.id == "scn-map")
 
     def entry_field_changed(self, w) -> None:
-        """The selected entry's side, label, lethality and AI; a value set back to its default is removed."""
+        """The selected entry's side, label, lethality, AI and a preset's id; a value set back to its default is
+        removed. A preset's id renamed is renamed in the objectives' `who` too (one undo step)."""
         doc = self.scenario if self.mode == "scenario" else None
         e = doc.entry(self.entry) if doc is not None else None
-        if e is None or self.entry[0] == "objects":
+        kind = self.entry[0] if e is not None else None
+        if kind not in ("fighters", "slots", "wave_fighters"):
             return
-        kind = self.entry[0]
         if w.id == "ent-side":
             key, new, default = "side", w.value.strip() or None, None
         elif w.id == "ent-label":
             if kind != "slots":
                 return
             key, new, default = "label", w.value, object()
+        elif w.id == "ent-id":
+            if kind != "fighters":
+                return
+            key, new, default = "id", w.value.strip() or None, None
         elif w.id == "ent-lethal":
             key, new, default = "lethality", None if w.is_blank() else w.value, None
         else:
-            key, new, default = "auto", w.value, kind == "fighters"
-        if new == e.get(key, default):
+            key, new, default = "auto", w.value, kind != "slots"
+        old = e.get(key, default)
+        if new == old:
             return
         doc.snapshot()
         if new == default or new is None:
             e.pop(key, None)
         else:
             e[key] = new
+        if key == "id" and isinstance(old, str) and old and new:
+            for o in doc.entries("objectives"):
+                if isinstance(o.get("who"), list):
+                    o["who"] = [new if i == old else i for i in o["who"]]
+        self.scenario_edited(entries=key in ("side", "auto", "lethality", "id", "label"))
+
+    def rule_field_changed(self, w) -> None:
+        """An objective's or a wave's field (one undo step per change; a field emptied is removed, a type or
+        trigger change drops what the new kind doesn't take)."""
+        doc = self.scenario if self.mode == "scenario" else None
+        e = doc.entry(self.entry) if doc is not None else None
+        kind = self.entry[0] if e is not None else None
+        wid = w.id
+        if kind == "objectives" and wid.startswith("ob-"):
+            return self.objective_changed(doc, e, wid, w)
+        if kind == "waves" and wid.startswith("wv-"):
+            return self.wave_changed(doc, e, wid, w)
+
+    @staticmethod
+    def int_of(w) -> int | None:
+        text = w.value.strip()
+        return int(text) if text else None  # ValueError on a half-typed "-"
+
+    def objective_changed(self, doc, e, wid, w) -> None:
+        if wid == "ob-type":
+            t = w.value
+            if t == e.get("type") or t is Select.NULL:
+                return
+            doc.snapshot()
+            keep = {k: v for k, v in e.items() if k in ("type", "side", "text") or k in R.schema.OBJECTIVE_TAKES[t]
+                    or k not in R.schema.OBJECTIVE_KEYS}
+            keep["type"] = t
+            e.clear()
+            e.update(keep)
+            return self.scenario_edited()
+        if wid == "ob-who":
+            new = list(w.selected) or None
+            key = "who"
+        elif wid == "ob-object":
+            new, key = (None if w.is_blank() else w.value), "object"
+        elif wid in ("ob-rounds", "ob-count"):
+            try:
+                new = self.int_of(w)
+            except ValueError:
+                return
+            key = wid[3:]
+        else:
+            new, key = (w.value.strip() or None), wid[3:]
+        if new == e.get(key):
+            return
+        doc.snapshot()
+        if new is None:
+            e.pop(key, None)
+        else:
+            e[key] = new
+        self.scenario_edited(entries=True)
+
+    def wave_changed(self, doc, e, wid, w) -> None:
+        when = e.get("when") if isinstance(e.get("when"), dict) else None
+        if wid == "wv-message":
+            new = w.value
+            if new == e.get("message"):
+                return
+            doc.snapshot()
+            e["message"] = new
+            return self.scenario_edited()
+        if wid == "wv-when":
+            k = w.value
+            cur = next((x for x in WHEN_KINDS if (when or {}).get(x) is not None), None)
+            if k == cur or k is Select.NULL:
+                return
+            doc.snapshot()
+            side = next(iter(self.scenario_sides()), "players")
+            cell = self.placer().cursor or (0, 0)
+            e["when"] = ({"round": 1} if k == "round"
+                         else {"entered": [cell[0], cell[1], cell[0], cell[1]], "side": side} if k == "entered"
+                         else {"down": side, "count": 1})
+            return self.scenario_edited()
+        key = {"wv-round": "round", "wv-side": "side", "wv-down": "down", "wv-count": "count"}[wid]
+        if key in ("round", "count"):
+            try:
+                new = self.int_of(w)
+            except ValueError:
+                return
+        else:
+            new = w.value.strip() or None
+        if when is None:
+            when = {}
+        if new == when.get(key):
+            return
+        doc.snapshot()
+        if new is None:
+            when.pop(key, None)
+        else:
+            when[key] = new
+        e["when"] = when
         self.scenario_edited()
 
     def scenario_add(self, kind: str) -> None:
-        """f / s / o on the placer: a preset (picked), a slot or an object (picked) on the cursor's cell."""
+        """f / s / o on the placer: a preset (picked; with a wave selected, a fighter of that wave), a slot or an
+        object (picked) on the cursor's cell."""
         doc, cell = self.scenario, self.placer().cursor
         if self.mode != "scenario" or doc is None or cell is None:
             return
@@ -3709,19 +4104,25 @@ class EditorApp(App):
                     self.add_entry("objects", {"name": oid.partition(":")[2], "at": list(cell)})
 
             return self.push_screen(ObjectPickScreen(opts), got_object)
-        opts = [(f"fighter: {o.label}", f"sheet:{o.source.path}") for o in self.owners if o.scope == "sheet"]
+        opts = [(f"fighter: {o.label}", f"sheet:{o.source.path}") for o in self.sheet_owners()]
         opts += [(f"creature: {o.creature.get('id')} ({o.label})", f"creature:{o.creature.get('id')}")
-                 for o in self.owners if o.scope == "creature"]
+                 for o in self.creature_owners()]
+        wave = self.selected_wave()
 
         def got_preset(oid):
             if not oid:
                 return
             what, _, rest = oid.partition(":")
             if what == "creature":
-                return self.add_entry("fighters", {"creature": rest, "at": list(cell)})
-            o = self.sheet_owner_at(rest)
-            if o is not None:
-                self.add_entry("fighters", {"sheet": self.sheet_ref(folder, o), "at": list(cell)})
+                e = {"creature": rest, "at": list(cell)}
+            else:
+                o = self.sheet_owner_at(rest)
+                if o is None:
+                    return
+                e = {"sheet": self.sheet_ref(folder, o), "at": list(cell)}
+            if wave is not None:
+                return self.add_wave_fighter(wave, e)
+            self.add_entry("fighters", e)
 
         self.push_screen(PresetPickScreen(opts), got_preset)
 
@@ -3734,13 +4135,65 @@ class EditorApp(App):
             trial[kind] = []
         trial[kind].append(e)
         sel = (kind, len(trial[kind]) - 1)
-        if why := self.cell_problem(doc, trial, sel, tuple(e["at"])):
+        if "at" in e and (why := self.cell_problem(doc, trial, sel, tuple(e["at"]))):
             return self.notify(why, severity="error")
         doc.snapshot()
         if not isinstance(doc.data.get(kind), list):
             doc.data[kind] = []
         doc.data[kind].append(e)
         self.entry = sel
+        self.scenario_edited()
+
+    def add_wave_fighter(self, wave: int, e: dict) -> None:
+        """f with a wave selected: a fighter of that wave on the cursor's cell (off the map or a blocking cell is
+        refused; they arrive later, so a taken cell isn't)."""
+        doc = self.scenario
+        trial = copy.deepcopy(doc.data)
+        w = trial["waves"][wave]
+        if not isinstance(w.get("fighters"), list):
+            w["fighters"] = []
+        w["fighters"].append(e)
+        sel = ("wave_fighters", wave, len(w["fighters"]) - 1)
+        if why := self.cell_problem(doc, trial, sel, tuple(e["at"])):
+            return self.notify(why, severity="error")
+        doc.snapshot()
+        live = doc.data["waves"][wave]
+        if not isinstance(live.get("fighters"), list):
+            live["fighters"] = []
+        live["fighters"].append(e)
+        self.entry = sel
+        self.scenario_edited()
+
+    def add_objective(self) -> None:
+        """+ objective: last side standing for the first side the scenario has (players when it has none)."""
+        doc = self.scenario if self.mode == "scenario" else None
+        if doc is None:
+            return
+        side = next(iter(self.scenario_sides()), "players")
+        self.add_entry("objectives", {"type": "last_side", "side": side})
+
+    def add_wave(self) -> None:
+        """w on the placer (or + wave): a wave at round 1 with nobody yet and a message to write (the lint asks for
+        both until they are there)."""
+        doc = self.scenario if self.mode == "scenario" else None
+        if doc is None:
+            return
+        n = len(doc.waves()) + 1
+        self.add_entry("waves", {"when": {"round": 1}, "message": f"Write what the narrator says when wave {n} "
+                                                                 "arrives.", "fighters": []})
+
+    def move_entry(self, step: int) -> None:
+        """↑ / ↓: the selected objective (the first met wins) or wave one place up or down."""
+        doc, sel = self.scenario, self.entry
+        if self.mode != "scenario" or doc is None or not sel or sel[0] not in ("objectives", "waves"):
+            return self.notify("Select an objective or a wave to move it", severity="warning")
+        lst, i = doc.data[sel[0]], sel[1]
+        j = i + step
+        if not 0 <= j < len(lst):
+            return
+        doc.snapshot()
+        lst[i], lst[j] = lst[j], lst[i]
+        self.entry = (sel[0], j)
         self.scenario_edited()
 
     def scenario_pick(self, cell) -> None:
@@ -3754,8 +4207,9 @@ class EditorApp(App):
                 return placer.draw()
             return self.apply_zone(placer.anchor, cell)
         e = doc.entry(self.entry)
-        if e is None:
-            return self.notify("Select an entry first (or add one: f, s, o)", severity="warning")
+        if e is None or self.entry[0] in ("objectives", "waves"):
+            return self.notify("Select a fighter, a slot or an object first (or add one: f, s, o)",
+                               severity="warning")
         if cell_of(e) == cell:
             return
         if why := self.cell_problem(doc, doc.data, self.entry, cell):
@@ -3771,27 +4225,42 @@ class EditorApp(App):
         return self.scenario.entry(self.entry)
 
     def scenario_zone(self) -> None:
-        """z: mark the selected slot's zone (Enter on two opposite corners); its side's slots all take it."""
-        e = self.selected_slot()
-        if e is None:
-            return self.notify("Select a slot to mark its zone", severity="warning")
-        if not (isinstance(e.get("side"), str) and e["side"]):
+        """z: mark the zone of the selected slot (its side's slots all take it), reach objective, wave trigger
+        (`entered`) or wave fighter: Enter on two opposite corners."""
+        doc, sel = self.scenario, self.entry
+        e = doc.entry(sel) if doc is not None else None
+        if e is None or sel[0] == "objects" or sel[0] == "fighters":
+            return self.notify("Select a slot, an objective, a wave or a wave's fighter to mark its zone",
+                               severity="warning")
+        if sel[0] == "slots" and not (isinstance(e.get("side"), str) and e["side"]):
             return self.notify(f"slot {e.get('label')!r}: a zone needs a side", severity="error")
+        if sel[0] == "objectives" and "zone" not in R.schema.OBJECTIVE_TAKES.get(e.get("type"), ()):
+            return self.notify(f"objectives: {e.get('type')} takes no zone (reach does)", severity="warning")
         placer = self.placer()
         placer.zoning, placer.anchor = True, None
         placer.draw()
 
     def apply_zone(self, a, b) -> None:
-        placer, doc, e = self.placer(), self.scenario, self.selected_slot()
+        placer, doc, sel = self.placer(), self.scenario, self.entry
         placer.zoning, placer.anchor = False, None
+        e = doc.entry(sel) if doc is not None else None
         if e is None:
             return placer.draw()
         rect = [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
         doc.snapshot()
-        for s in doc.entries("slots"):
-            if s.get("side") == e["side"]:
-                s.pop("at", None)
-                s["zone"] = list(rect)
+        if sel[0] == "slots":
+            for s in doc.entries("slots"):
+                if s.get("side") == e["side"]:
+                    s.pop("at", None)
+                    s["zone"] = list(rect)
+        elif sel[0] == "waves":
+            when = e.get("when") if isinstance(e.get("when"), dict) else {}
+            side = when.get("side") if isinstance(when.get("side"), str) else next(iter(self.scenario_sides()),
+                                                                                   "players")
+            e["when"] = {"entered": list(rect), "side": side}
+        else:  # a reach objective, a wave fighter
+            e.pop("at", None)
+            e["zone"] = list(rect)
         if doc.data == doc.undo[-1]:
             doc.undo.pop()
         self.scenario_edited()
@@ -3803,10 +4272,12 @@ class EditorApp(App):
             placer.draw()
 
     def scenario_clear_slot(self) -> None:
-        """c: the selected slot loses its cell and zone (the fight places it like anyone without a cell)."""
-        e = self.selected_slot()
-        if e is None:
-            return self.notify("Select a slot to clear its cell and zone", severity="warning")
+        """c: the selected slot or wave fighter loses its cell and zone (the fight places a slot like anyone without
+        a cell; a wave fighter arrives by an exit)."""
+        sel = self.entry
+        e = self.scenario.entry(sel) if self.scenario is not None else None
+        if e is None or sel[0] not in ("slots", "wave_fighters"):
+            return self.notify("Select a slot or a wave's fighter to clear its cell and zone", severity="warning")
         if "at" not in e and "zone" not in e:
             return
         self.scenario.snapshot()
@@ -3815,15 +4286,17 @@ class EditorApp(App):
         self.scenario_edited()
 
     def scenario_remove(self) -> None:
-        """Delete on the placer: the selected entry goes (the next one in its list is selected)."""
+        """Delete on the placer (or x): the selected entry goes (the next one in its list is selected)."""
         doc = self.scenario
         if self.mode != "scenario" or doc is None or doc.entry(self.entry) is None:
             return
-        kind, i = self.entry
+        lst = doc.entry_list(self.entry)
+        i = self.entry[-1]
         doc.snapshot()
-        del doc.data[kind][i]
-        n = len(doc.data[kind])
-        self.entry = (kind, min(i, n - 1)) if n else None
+        del lst[i]
+        n = len(lst)
+        self.entry = (*self.entry[:-1], min(i, n - 1)) if n else (("waves", self.entry[1])
+                                                                   if self.entry[0] == "wave_fighters" else None)
         self.scenario_edited()
 
     def action_scenario_undo(self) -> None:
@@ -3948,10 +4421,10 @@ class EditorApp(App):
                          f"({', '.join(slots)})\n", "red" if isinstance(free, int) and free < len(slots) else "")
         objs = doc.entries("objects")
         t.append("\nObjects ", "bold").append(", ".join(f"{e.get('name')} {where_text(e)}" for e in objs) or "none")
-        t.append("\n\nObjectives", "bold").append("  (edited in the JSON tab)\n", "dim")
+        t.append("\n\nObjectives", "bold").append("  (in the entry list: + objective)\n", "dim")
         for line in objective_lines(doc.data):
             t.append(f"  {line}\n")
-        t.append("\nWaves", "bold").append("  (edited in the JSON tab)\n", "dim")
+        t.append("\nWaves", "bold").append("  (in the entry list: w or + wave)\n", "dim")
         for line in wave_lines(doc.data):
             t.append(f"  {line}\n")
         t.append("\nPresets and sheets are referred to by file and creature id: renaming one keeps the scenario "
@@ -3974,12 +4447,12 @@ class EditorApp(App):
             t.append(f"zone from {R.fmt_cell(p.anchor)}: Enter on the opposite corner" if p.anchor is not None
                      else "zone: Enter on a corner", "cyan").append(", Esc cancels", "cyan")
         else:
-            unplaced = [n for (k, i), n in self.entry_names(self.scenario).items()
-                        if k == "slots" and cell_of(self.scenario.data["slots"][i]) is None
-                        and zone_of(self.scenario.data["slots"][i]) is None]
+            unplaced = [n for sel, n in self.entry_names(self.scenario).items()
+                        if sel[0] == "slots" and cell_of(self.scenario.data["slots"][sel[1]]) is None
+                        and zone_of(self.scenario.data["slots"][sel[1]]) is None]
             if unplaced:
                 t.append(f"no cell: {', '.join(unplaced)}   ", "yellow")
-            t.append("f fighter, s slot, o object, Enter move, z zone, c clear, Del remove", "dim")
+            t.append("f fighter, s slot, o object, w wave, Enter move, z zone, c clear, Del remove", "dim")
         line.update(t)
 
     def scenario_name_taken(self, name: str, doc: ScenarioDoc | None = None) -> bool:
@@ -4594,6 +5067,14 @@ class EditorApp(App):
             self.apply_json()
         elif bid == "legend-add":
             self.add_legend()
+        elif bid == "add-objective":
+            self.add_objective()
+        elif bid == "add-wave":
+            self.add_wave()
+        elif bid in ("ent-up", "ent-down"):
+            self.move_entry(-1 if bid == "ent-up" else 1)
+        elif bid == "ent-remove":
+            self.scenario_remove()
         elif ev.button.has_class("ldel") and (lr := self.legend_row_of(ev.button)) is not None:
             self.remove_legend(lr)
 

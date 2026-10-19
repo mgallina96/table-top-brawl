@@ -1510,10 +1510,12 @@ async def placer_at(app, pilot, cell):
     return p
 
 
-async def select_entry(app, pilot, kind, i):
+async def select_entry(app, pilot, kind, *index):
+    """Highlight an entry of the placer's list: (kind, i), or ("wave_fighters", wave, i)."""
     ol = app.main.query_one("#entries", E.OptionList)
-    ol.highlighted = [ol.get_option_at_index(j).id for j in range(ol.option_count)].index(f"{kind}:{i}")
-    await until(pilot, lambda: app.entry == (kind, i))
+    oid = ":".join(map(str, (kind, *index)))
+    ol.highlighted = [ol.get_option_at_index(j).id for j in range(ol.option_count)].index(oid)
+    await until(pilot, lambda: app.entry == (kind, *index))
     await settled(pilot)
 
 
@@ -1557,7 +1559,12 @@ def test_scenarios_in_the_tree(data):
         assert [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)] == [
             "Preset: Guard dog (dogs, AI) 29,4", "Preset: Guard dog 2 (dogs, AI) 28,5",
             "Preset: Guard dog 3 (dogs, AI) 29,6", "Slot S1: First in (players) zone 1,3–3,5",
-            "Slot S2: Second in (players) zone 1,3–3,5", "Object: iron pipe 6,6", "Object: brick 10,9"]
+            "Slot S2: Second in (players) zone 1,3–3,5", "Object: iron pipe 6,6", "Object: brick 10,9",
+            'Objective 1: players: escape, 1 out  "one of them got away"',
+            'Objective 2: players: defeat every enemy  "the dogs are done"',
+            'Objective 3: dogs: last side standing  "the alley is theirs"',
+            'Wave 1: round 4  "A fourth dog slips out of the back door."',
+            "Wave 1: Guard dog 4 (dogs, AI) 11,10"]
         p = app.placer()
         await until(pilot, lambda: "G1" in str(p.render()) and "G3" in str(p.render()))
         assert sorted(s["name"] for s in p.stubs) == ["Guard dog", "Guard dog 2", "Guard dog 3"]
@@ -1584,9 +1591,8 @@ def test_browsing_every_scenario_changes_nothing(data):
             before = json.dumps(doc.data)
             app.select_scenario(doc)
             await settled(pilot)
-            for k in E.SCENARIO_LISTS:
-                for i in range(len(doc.data.get(k, []))):
-                    await select_entry(app, pilot, k, i)
+            for sel in app.entry_sels(doc):  # presets, slots, objects, objectives, waves and their fighters
+                await select_entry(app, pilot, *sel)
             assert json.dumps(doc.data) == before, doc.name
         assert not any(d.source.dirty for d in app.scenarios)
 

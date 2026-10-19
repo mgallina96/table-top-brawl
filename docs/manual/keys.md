@@ -209,6 +209,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `f` | Add fighter |
 | `s` | Add slot |
 | `o` | Add object |
+| `w` | Add wave |
 | `⏎` | Move here |
 | `esc` | Cancel zone |
 | `z` | Zone |
