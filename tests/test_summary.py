@@ -12,7 +12,7 @@ import pytest
 from textual.widgets import OptionList
 
 import fight as F
-import resolve as R
+from engine import resolve as R
 from conftest import ScriptedRNG, action, common
 from tui import press, settled, start
 

@@ -12,11 +12,12 @@ from pathlib import Path
 
 import pytest
 
-import resolve as R
+from engine import paths
+from engine import resolve as R
 from conftest import ScriptedRNG, common
 
-ROOT = Path(R.__file__).resolve().parent
-BAR = ROOT / "maps" / "bar.json"
+ROOT = paths.ROOT
+BAR = ROOT / "data" / "maps" / "bar.json"
 
 WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
 TABLE = {"name": "a table", "tags": [], "blocks": True, "cost": 2}
@@ -120,7 +121,7 @@ class TestCost:
         assert R.path_steps(g, (3, 1)) == {}  # a table is never a goal
 
     def test_bar_regions_are_one(self):
-        import balance as B
+        from engine import balance as B
         g = R.load_map(str(BAR))
         assert len(B.map_regions(g)) == 1
 
@@ -416,7 +417,7 @@ class TestTraps:
         assert "A sets off the snare. A is caught in a snare." in ev["summary"]  # "the": said already
 
     def test_hidden_cells_are_floor_until_revealed(self, make_char, tmp_path):
-        import mapview as MV
+        from ui import mapview as MV
 
         g = room(tmp_path, ["######", "#.p..#", "######"], p=PLATE)
         assert R.shown_entry(g, (2, 1))["name"] == "the floor" and R.unrevealed(g, (2, 1))
@@ -491,7 +492,7 @@ class TestTraps:
 
 class TestTrapRules:
     def test_a_hidden_wall(self):
-        import schema
+        from engine import schema
 
         bad = {"name": "R", "rows": [".p"], "legend": {"p": dict(PLATE, blocks=True)}}
         assert schema.map_error(bad) == "legend 'p': a hidden entry must look like floor (no blocks, cost or opaque)"
@@ -500,7 +501,7 @@ class TestTrapRules:
         assert schema.map_error(dict(bad, legend={"p": dict(PLATE, cost=1)})) is None
 
     def test_a_hidden_nothing(self):
-        import schema
+        from engine import schema
 
         bad = {"name": "R", "rows": [".p"], "legend": {"p": {"name": "a plate", "hidden": True}}}
         assert schema.map_error(bad) == "legend 'p': a hidden entry needs an effect (else it is only floor)"
@@ -508,7 +509,7 @@ class TestTrapRules:
     def test_a_hidden_entry_has_the_floors_tags(self):
         """near() reads a cell's tags: a hidden cell tagged otherwise than the floor would show through a
         positional requirement (an action open or refused next to it)."""
-        import schema
+        from engine import schema
 
         bad = {"name": "R", "rows": [".p"], "legend": {"p": dict(PLATE, tags=["exit"])}}
         assert schema.map_error(bad) == "legend 'p': a hidden entry must have the floor's tags (others give it away)"
@@ -517,14 +518,14 @@ class TestTrapRules:
         assert schema.map_error(dict(bad, legend={**floor, "p": dict(PLATE, tags=["dusty"])})) is None
 
     def test_avoid_text_has_no_digits(self):
-        import schema
+        from engine import schema
 
         eff = dict(PLATE["effects"][0], avoid_text="jumps 2 cells")
         bad = {"name": "R", "rows": [".p"], "legend": {"p": dict(PLATE, effects=[eff])}}
         assert "no digits" in schema.map_error(bad)
 
     def test_once_on_stay_is_a_warning(self):
-        import balance as B
+        from engine import balance as B
 
         data = {"name": "R", "rows": ["#####", "#.cD#", "#####"], "legend": {
             "#": WALL, "D": {"name": "the door", "tags": ["exit"]},
@@ -533,7 +534,7 @@ class TestTrapRules:
         assert not errors and any("once effect on stay" in w for w in warnings)
 
     def test_the_bar_plate_lints_clean(self):
-        import balance as B
+        from engine import balance as B
 
         data = json.loads(BAR.read_text(encoding="utf-8"))
         assert data["legend"]["p"]["hidden"] and data["rows"][1][20] == "p"

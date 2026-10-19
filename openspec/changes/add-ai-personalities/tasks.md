@@ -1,12 +1,12 @@
 ## 1. Vocabulary and schema
 
-- [ ] 1.1 Move `STYLES` to `vocab.py` (re-export from `resolve.py`; `balance.py` reads it from there)
-- [ ] 1.2 `schema.py`: optional `ai_style` (one of `STYLES`, explicit null rejected) on `LoadSheet` / `Sheet`
+- [ ] 1.1 Move `STYLES` to `engine/vocab.py` (re-export from `engine/resolve.py`; `engine/balance.py` reads it from there)
+- [ ] 1.2 `engine/schema.py`: optional `ai_style` (one of `STYLES`, explicit null rejected) on `LoadSheet` / `Sheet`
 - [ ] 1.3 Builder skill: accept `ai_style` in `build_character.py` and its reference docs
 
 ## 2. Scoring
 
-- [ ] 2.1 `ai.py`: `STYLE_WEIGHTS` (factors 0.7–1.5) and `style_of(c)` (`ai_style`, else `style`, else neutral)
+- [ ] 2.1 `engine/ai.py`: `STYLE_WEIGHTS` (factors 0.7–1.5) and `style_of(c)` (`ai_style`, else `style`, else neutral)
 - [ ] 2.2 Give `value()`'s `add()` a knob per part (damage, grapple, debuff, defense, risk, stamina) and scale by the
   style; untagged parts stay at 1
 - [ ] 2.3 `value()` / `choose()` / `suggest()` take an optional `style` (default: the actor's); `rating.duel()` passes
@@ -28,7 +28,7 @@
 - [ ] 4.4 `tests/test_ai.py`: a grappler's tied playout keeps the grapple first
 - [ ] 4.5 `tests/test_rating.py`: a sheet rates the same with and without a style
 - [ ] 4.6 `tests/test_schema.py`: `ai_style` accepted / rejected messages
-- [ ] 4.7 Rerun `uv run python rating.py fighters/*.json --creature wolf --creature cyclops -n 30` and confirm no rating
+- [ ] 4.7 Rerun `uv run python -m engine.rating data/fighters/*.json --creature wolf --creature cyclops -n 30` and confirm no rating
   moved
 
 ## 5. Docs

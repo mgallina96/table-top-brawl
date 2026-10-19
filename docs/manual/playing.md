@@ -5,12 +5,12 @@ and [Keys](keys.md) lists every key.
 
 ## Starting a scenario
 
-`uv run python fight.py` with no sheets opens the **scenario picker**: the scenarios in `scenarios/` on the left, and
+`uv run python fight.py` with no sheets opens the **scenario picker**: the scenarios in `data/scenarios/` on the left, and
 on the right the highlighted one's map, briefing, who is already in it and its slots. A scenario that has a problem is
 dimmed, and Enter on it says why instead of starting.
 
 Enter on a scenario opens the **slot screen**: one row per slot, each with its label, side and where it starts (a
-cell or a zone). Choose a sheet for every slot from the list (the sheets in `fighters/`, or `--fighters DIR`). A
+cell or a zone). Choose a sheet for every slot from the list (the sheets in `data/fighters/`, or `--fighters DIR`). A
 fighter who is already in the scene can't fill a second slot. Enter or Start begins the fight; Esc goes back to the
 picker.
 
@@ -20,7 +20,7 @@ With `--scenario NAME` you skip the picker; sheets given on the command line fil
 screen asks only for the ones left:
 
 ```bash
-uv run python fight.py --scenario wolves_in_the_park fighters/aida_grassi.json
+uv run python fight.py --scenario wolves_in_the_park data/fighters/aida_grassi.json
 ```
 
 A scenario sets the map, the cells and the creatures itself, so `--map`, `--place`, `--zone`, `--creature` and
@@ -34,7 +34,7 @@ the first objective with a count has got, for example "Round 2 · 0 of 1 out".
 Give the sheets (and creatures) on the command line:
 
 ```bash
-uv run python fight.py fighters/aida_grassi.json fighters/zoie_ross.json fighters/pete_rammer.json
+uv run python fight.py data/fighters/aida_grassi.json data/fighters/zoie_ross.json data/fighters/pete_rammer.json
 ```
 
 You need at least two fighters, with different names. A new fight always starts everyone fresh: full HP, full
@@ -42,7 +42,7 @@ stamina, no conditions, nothing on the ground, whatever happened to them in othe
 
 ### The map picker
 
-When `maps/` holds two or more maps and you didn't give `--map`, the map picker comes first. It lists each map with
+When `data/maps/` holds two or more maps and you didn't give `--map`, the map picker comes first. It lists each map with
 its size and file, and previews the highlighted one: the whole map, the cells you can stand on, its exits, scene tags
 and features. Enter starts on the highlighted map; Esc takes the default arena. A broken map file is listed as
 unusable with the reason.
@@ -67,7 +67,7 @@ Cells count from 0,0 at the top-left corner, x to the right and y downward. With
 `--place` or `--zone` are the default arena's.
 
 ```bash
-uv run python fight.py fighters/aida_grassi.json fighters/pete_rammer.json --map maps/bar.json --place "Aida Grassi=3,5" --auto-place
+uv run python fight.py data/fighters/aida_grassi.json data/fighters/pete_rammer.json --map data/maps/bar.json --place "Aida Grassi=3,5" --auto-place
 ```
 
 ## Turns
@@ -105,7 +105,7 @@ and their bleeding and conditions still tick.
 
 Whatever a fighter drops (knocked down, disarmed, thrown) lies on the ground where it fell, and the map shows it. To
 pick something up, move next to it (or onto it) and use **grab an object**: the object line lists what is in reach,
-dimming what this fighter isn't strong or skilled enough to lift. `n` adds a fresh object from `common_objects/` to
+dimming what this fighter isn't strong or skilled enough to lift. `n` adds a fresh object from `data/common/objects/` to
 the ground (on a cell you type, or next to the fighter whose turn it is). [Objects](objects.md) explains damage, throws
 and ranged weapons.
 
@@ -150,26 +150,27 @@ in words, first. ctrl+c copies the text you selected in the log with the mouse; 
 
 ## Saving and resuming
 
-Everything is saved after every turn. Every fight has a folder in `logs/`, named after when it started
-(`logs/<date>_<time>/`), next to its log file `logs/<date>_<time>.txt`. The folder holds everyone's status, the ground,
+Everything is saved after every turn. Every fight has a folder in `data/logs/`, named after when it started
+(`data/logs/<date>_<time>/`), next to its log file `data/logs/<date>_<time>.txt`. The folder holds everyone's status, the ground,
 the spawned creatures' sheets and the fight's settings (who is in it, sides, lethality, AI players, scene tags, the map,
-the zones, the scenario's progress). Character sheets in `fighters/` are never written by a fight.
+the zones, the scenario's progress). Character sheets in `data/fighters/` are never written by a fight.
 
 To go on with a fight:
 
 ```bash
-uv run python fight.py --resume logs/<date>_<time>
+uv run python fight.py --resume data/logs/<date>_<time>
 ```
 
 Everyone comes back where they stood and as hurt as they were, with the same map and settings; the log goes on in the
 same file and initiative is rolled again. Options given with `--resume` win over the saved ones (`--side`,
 `--lethality`, `--env`, `--delay`, `--map`, `--zone`), `--auto` adds to the AI players, and sheet files given join
-the fight.
+the fight. A sheet that has moved since is looked for in the fight's folder, then by file name in
+`data/fighters/` (or `--fighters DIR`), so fights saved before the sheets moved to `data/fighters/` still resume.
 
 To start the same fight over, with everyone fresh and the ground empty:
 
 ```bash
-uv run python fight.py --resume logs/<date>_<time> --reset
+uv run python fight.py --resume data/logs/<date>_<time> --reset
 ```
 
 A fight that is already over (only one left alive) can't be resumed without `--reset`.

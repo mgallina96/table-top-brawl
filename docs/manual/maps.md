@@ -1,7 +1,7 @@
 # Maps
 
 Every fight happens on a map: a grid of cells, drawn two characters wide, with walls, furniture, doors and hazards.
-Maps are JSON files in `maps/` (subfolders too). Six come with the project:
+Maps are JSON files in `data/maps/` (subfolders too). Six come with the project:
 
 | File | Name | Size | What is in it |
 | --- | --- | --- | --- |
@@ -106,14 +106,14 @@ The editor draws hidden cells dimmed, so you can see where you put them.
 
 ## Tiles and tilesets
 
-How a cell looks comes from the **tileset**, not from the map file. Three ship in `tiles/`:
+How a cell looks comes from the **tileset**, not from the map file. Three ship in `data/tiles/`:
 
 - `dark` and `light`: coloured tiles, joined walls, floor textures; the fight screen and the editor pick the one that
   matches the terminal's theme. [The bar in the light tileset](../screenshots/map-look/bar_light.svg).
 - `ascii`: the map's own characters, doubled, for terminals and fonts without box-drawing or braille characters.
 
 ```bash
-uv run python fight.py fighters/aida_grassi.json fighters/zoie_ross.json --map maps/bar.json --tiles light
+uv run python fight.py data/fighters/aida_grassi.json data/fighters/zoie_ross.json --map data/maps/bar.json --tiles light
 uv run python editor.py --tiles ascii
 ```
 
@@ -124,7 +124,7 @@ editor's legend rows list every tile of the tileset. A tile the tileset doesn't 
 A tileset is a JSON file too: `--tiles PATH` loads your own. It has a `name`, `tiles` (each with a two-character
 `glyph`, `fg` and `bg` colours, and optional `variants`, a `checker` background, `join` for walls that connect, a
 `light`), `defaults` (which tile a legend entry gets from its tags, in order), the `floor` tile, `objects` (how ground
-objects are drawn, by tag), and optional side colours. `tiles/dark.json` is the reference.
+objects are drawn, by tag), and optional side colours. `data/tiles/dark.json` is the reference.
 
 ## Checks
 

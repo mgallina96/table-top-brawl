@@ -11,17 +11,18 @@ from pathlib import Path
 
 import pytest
 
-import ai as AI
-import balance as B
-import rating as RT
-import resolve as R
+from engine import ai as AI
+from engine import balance as B
+from engine import rating as RT
+from engine import paths
+from engine import resolve as R
 
-ROOT = Path(R.__file__).resolve().parent
-SHEETS = sorted(glob.glob(str(ROOT / "fighters" / "*.json")))
+ROOT = paths.ROOT
+SHEETS = sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json")))
 
 
 def sheet(stem: str) -> dict:
-    return json.loads((ROOT / "fighters" / f"{stem}.json").read_text(encoding="utf-8"))
+    return json.loads((ROOT / "data" / "fighters" / f"{stem}.json").read_text(encoding="utf-8"))
 
 
 def test_the_ladder_rates_itself():

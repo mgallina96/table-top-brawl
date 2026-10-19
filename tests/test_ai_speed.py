@@ -11,11 +11,12 @@ from pathlib import Path
 
 import pytest
 
-import ai as AI
-import resolve as R
+from engine import ai as AI
+from engine import paths
+from engine import resolve as R
 
-ROOT = Path(R.__file__).resolve().parent
-SHEETS = sorted(glob.glob(str(ROOT / "fighters" / "*.json")))
+ROOT = paths.ROOT
+SHEETS = sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json")))
 CONDS = [None, "prone", "winded", "dazed", "guarding", "bleeding"]
 
 

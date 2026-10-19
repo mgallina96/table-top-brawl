@@ -26,7 +26,7 @@ narrator.
 | Clinch / pin          | Clinched or pinned fighters don't move. New `drag` moves a clinched pair                       |
 | Flanking              | v1: an ally of the attacker opposite them around the target gives +1 attack                    |
 | Layout                | Per fight: a map file plus placing fighters on it (fight.settings, placement screen, CLI `place`) |
-| No map given          | A default walled arena (`maps/arena.json`), so there is a single code path                     |
+| No map given          | A default walled arena (`data/maps/arena.json`), so there is a single code path                     |
 | Obstacles             | v1: blocking cells only (walls, bar, tables). Slow terrain, vaulting, cover, line of sight later |
 | Narrator              | Movement told relative to people and named map features ("backs off toward the door"), no coordinates |
 | Balance               | Rebuilt: speed formula, dash/disengage costs, roster rerated on the default arena              |

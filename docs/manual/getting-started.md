@@ -27,12 +27,12 @@ uv run python fight.py
 ![The scenario picker](images/scenario-picker.svg)
 
 Pick one with the arrow keys and Enter. The slot screen asks you for a fighter per slot, from the sheets in
-`fighters/`; choose them and press Enter again (or Start). The fight begins.
+`data/fighters/`; choose them and press Enter again (or Start). The fight begins.
 
 To skip the picker, name the scenario and the fighters for its slots:
 
 ```bash
-uv run python fight.py --scenario dogs_in_the_alley fighters/aida_grassi.json fighters/zoie_ross.json
+uv run python fight.py --scenario dogs_in_the_alley data/fighters/aida_grassi.json data/fighters/zoie_ross.json
 ```
 
 In Dogs in the Alley the three guard dogs are played by the AI; Aida and Zoie are yours. On your turn:
@@ -52,35 +52,35 @@ Not sure what to do? Press `i`: the AI picks a move for you and shows why, and y
 You don't need a scenario: give the fight screen two or more sheets and it sets up a fight between them.
 
 ```bash
-uv run python fight.py fighters/aida_grassi.json fighters/pete_rammer.json
+uv run python fight.py data/fighters/aida_grassi.json data/fighters/pete_rammer.json
 ```
 
-First comes the map picker (the maps in `maps/`): pick a room with Enter, or Esc for the plain arena. Then the
+First comes the map picker (the maps in `data/maps/`): pick a room with Enter, or Esc for the plain arena. Then the
 placement screen asks where each fighter stands; press `a` to let it place everyone. With no sides set, everyone
 fights everyone.
 
 Some variations:
 
 ```bash
-uv run python fight.py fighters/luz_avalos.json --creature wolf --creature wolf    # Luz against two wolves
-uv run python fight.py fighters/aida_grassi.json fighters/pete_rammer.json --map maps/bar.json --auto-place
-uv run python fight.py fighters/aida_grassi.json fighters/pete_rammer.json --auto "Pete Rammer"   # the AI plays Pete
+uv run python fight.py data/fighters/luz_avalos.json --creature wolf --creature wolf    # Luz against two wolves
+uv run python fight.py data/fighters/aida_grassi.json data/fighters/pete_rammer.json --map data/maps/bar.json --auto-place
+uv run python fight.py data/fighters/aida_grassi.json data/fighters/pete_rammer.json --auto "Pete Rammer"   # the AI plays Pete
 ```
 
-`--creature ID` brings in a creature from `common_creatures/` (`uv run python resolve.py creatures` lists them),
+`--creature ID` brings in a creature from `data/common/creatures/` (`uv run python -m engine.resolve creatures` lists them),
 `--map` skips the map picker, `--auto-place` skips the placement screen and `--auto NAME` lets the AI play a fighter.
 
 ## Where things are
 
 | Folder | What is in it |
 | --- | --- |
-| `fighters/` | character sheets, one JSON file per character |
-| `scenarios/` | scenarios |
-| `maps/` | maps |
-| `common_actions/` | the moves every fighter shares |
-| `common_objects/` | weapons and other objects |
-| `common_creatures/` | wolves, dogs, traps and other creatures |
-| `tiles/` | how maps are drawn: the `dark`, `light` and `ascii` tilesets |
-| `logs/` | every fight's log and its folder (statuses, settings, spawned creatures) |
+| `data/fighters/` | character sheets, one JSON file per character |
+| `data/scenarios/` | scenarios |
+| `data/maps/` | maps |
+| `data/common/actions/` | the moves every fighter shares |
+| `data/common/objects/` | weapons and other objects |
+| `data/common/creatures/` | wolves, dogs, traps and other creatures |
+| `data/tiles/` | how maps are drawn: the `dark`, `light` and `ascii` tilesets |
+| `data/logs/` | every fight's log and its folder (statuses, settings, spawned creatures) |
 
 Next: [Playing a fight](playing.md), or [Characters](characters.md) to make your own fighters.

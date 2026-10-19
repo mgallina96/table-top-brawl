@@ -6,7 +6,7 @@
     uv run python docs/manual/screenshots.py --out DIR     # somewhere else (the tests use a temporary folder)
 
 A recipe is a name, the app it builds (in a scratch folder: the fight's state, spawned creatures and logs never
-reach fighters/ or logs/), a terminal size and steps: keys to press, a condition to wait for, a call to make. The
+reach data/fighters/ or data/logs/), a terminal size and steps: keys to press, a condition to wait for, a call to make. The
 apps run through Textual's run_test() and export_screenshot(), waiting through the tests' helpers (tests/tui.py:
 start, press, until, settled), never on a timed pause. Every recipe uses a fixed seed, the dark tileset, and motion
 and callouts off, so a rerun on unchanged code (and the same Textual version) gives the same files.
@@ -30,8 +30,9 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
 import editor as E  # noqa: E402
 import fight as F  # noqa: E402
-import objectives as OB  # noqa: E402
-import resolve as R  # noqa: E402
+from engine import objectives as OB  # noqa: E402
+from engine import paths  # noqa: E402
+from engine import resolve as R  # noqa: E402
 from textual.widgets import OptionList, Select, Tree  # noqa: E402
 from tui import settled, start, until  # noqa: E402
 
@@ -39,7 +40,7 @@ IMAGES = Path(__file__).resolve().parent / "images"
 SEED = 7
 FIGHT_SIZE = (160, 45)
 EDITOR_SIZE = (200, 50)
-SHEETS = ROOT / "fighters"
+SHEETS = paths.FIGHTERS
 
 
 # --------------------------------------------------------------------------- steps

@@ -57,7 +57,7 @@ watches for it.
   into at most `DAMAGE_BANDS` (3) quantile bands, each with its mean as representative.
 - **Any other single d10** (nerve, pass-out, resist, yield) expands into pass and fail at its dc, two branches with
   exact weights. The dc is read from the `randint` call's context: the engine passes it through a keyword (`need=`) on
-  those calls, a no-op for ordinary rngs (a small change in `resolve.py`, and the only one).
+  those calls, a no-op for ordinary rngs (a small change in `engine/resolve.py`, and the only one).
 
 ### 3. The cap and the fallback
 

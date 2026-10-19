@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Interactive turn loop (Textual) on top of resolve.py.
+"""Interactive turn loop (Textual) on top of engine/resolve.py.
 
-    uv run python fight.py fighters/a.json fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N]
-    uv run python fight.py --resume logs/<date>_<time> [--reset]
-    uv run python fight.py --scenario dogs_in_the_alley [fighters/a.json ...]   (no sheets at all: a picker)
+    uv run python fight.py data/fighters/a.json data/fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N]
+    uv run python fight.py --resume data/logs/<date>_<time> [--reset]
+    uv run python fight.py --scenario dogs_in_the_alley [data/fighters/a.json ...]   (no sheets at all: a picker)
 
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
 outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+q; ctrl+c copies the log text selected with the mouse.
-The log is also written to logs/<date>_<time>.txt (--logs DIR, --no-log); spawned creatures (--creature, or the
-roster) get their own sheets in logs/<date>_<time>/. That folder also keeps the fight's settings (fight.settings:
+The log is also written to data/logs/<date>_<time>.txt (--logs DIR, --no-log); spawned creatures (--creature, or the
+roster) get their own sheets in data/logs/<date>_<time>/. That folder also keeps the fight's settings (fight.settings:
 who is in it, sides, lethality, scene tags, AI-played fighters) and its state (fight.state: everyone's
-status and the ground; sheet files are never written), so `--resume logs/<date>_<time>` goes on with the
+status and the ground; sheet files are never written), so `--resume data/logs/<date>_<time>` goes on with the
 same fight. Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps;
 --delay SECONDS sets the pause before an AI turn is played (+ faster, - slower).
 The map pane (m) shows the room through a window: with it focused, arrows/hjkl move the cursor over the cells the
@@ -21,12 +21,12 @@ jump between fighters, z shows the whole map (overview); M gives the map the who
 status table. ? lists every key in groups (the footer shows only those of every turn). Unplaced fighters (and
 joiners) are put on the map on a placement screen (--place NAME=X,Y, --auto-place; --zone SIDE=X1,Y1,X2,Y2 or z
 there gives a side a deploy zone). A fresh fight started without --map, --place or --zone first shows a map picker
-(the maps of --maps DIR, default maps/; Enter picks, Esc takes the arena) and everyone is placed fresh on the map
+(the maps of --maps DIR, default data/maps/; Enter picks, Esc takes the arena) and everyone is placed fresh on the map
 picked; cells given with --place / --zone are cells of the default arena unless --map is given. A recorded cell
 that doesn't fit the fight's map (off it, on a wall, taken) is dropped and that fighter placed again.
-A scenario (scenarios/*.json: a map, fighters and creatures on their cells, objects, slots) starts with
+A scenario (data/scenarios/*.json: a map, fighters and creatures on their cells, objects, slots) starts with
 --scenario PATH|NAME, the sheets given filling its slots (a slot screen asks for the rest); fight.py with no sheets
-opens a picker of --scenarios DIR (default scenarios/), the slot sheets coming from --fighters DIR.
+opens a picker of --scenarios DIR (default data/scenarios/), the slot sheets coming from --fighters DIR.
 """
 
 from __future__ import annotations
@@ -72,11 +72,12 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
-import ai as AI
-import balance as B
-import objectives as OB
-import resolve as R
-from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
+from engine import ai as AI
+from engine import balance as B
+from engine import objectives as OB
+from engine import paths
+from engine import resolve as R
+from ui.mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     terrain_mark,
     AWAY_BG,
     CURSOR_BG,
@@ -127,7 +128,7 @@ from mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
 )
 
 SELF = "__self__"
-LOG_DIR = Path(__file__).resolve().parent / "logs"
+LOG_DIR = paths.LOGS
 SUMMARY_STYLE = "bold #ff9e3d"  # the narrator's line: a color no other log line uses
 DELAY = 0.8  # default seconds between an auto fighter's pick showing and it being played, so the log can be followed
 DELAYS = (0, 0.2, 0.4, 0.8, 1.5, 3, 6)  # the ladder + and - step through
@@ -4143,7 +4144,7 @@ class FightApp(App):
 # ---------------------------------------------------------------------------- scenarios
 
 SCENARIO_EXCLUSIVE = "--scenario sets the map, the cells and the creatures"
-FIGHTERS_PATH = R.HERE / "fighters"  # the sheets the slot screen offers (--fighters DIR)
+FIGHTERS_PATH = paths.FIGHTERS  # the sheets the slot screen offers (--fighters DIR)
 
 
 def scenario_raw(path) -> dict:
@@ -4630,7 +4631,7 @@ def parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="ID",
-        help="spawn a common creature (from common_creatures/) into the fight; repeat for more (two wolves: "
+        help="spawn a common creature (from data/common/creatures/) into the fight; repeat for more (two wolves: "
         "--creature wolf --creature wolf)",
     )
     p.add_argument("--common-creatures", help="folder (or one file) of common creatures")
@@ -4657,19 +4658,19 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--logs",
         default=str(LOG_DIR),
-        help="folder for fight logs (default: logs/ next to fight.py)",
+        help="folder for fight logs (default: data/logs/)",
     )
     p.add_argument("--no-log", action="store_true", help="don't write a log file")
     p.add_argument("--resume", metavar="DIR",
-                   help="go on with a fight: its folder (logs/<date>_<time>/). Its sheets, sides, lethality, scene "
+                   help="go on with a fight: its folder (data/logs/<date>_<time>/). Its sheets, sides, lethality, scene "
                         "tags, AI-played fighters, map and deploy zones come back (fight.settings), the log goes on "
                         "in the same file; --side, --lethality, --env, --delay, --map and --zone given too win, "
                         "--auto adds, and sheet files given too join")
-    p.add_argument("--map", help="the map file (default: the map picker, else maps/arena.json; with --resume, the "
+    p.add_argument("--map", help="the map file (default: the map picker, else data/maps/arena.json; with --resume, the "
                                  "fight's own). Cells given with --place / --zone are this map's (without it, the "
                                  "default arena's)")
     p.add_argument("--maps", metavar="DIR", default=str(R.MAPS_PATH),
-                   help="the folder the map picker lists (default: maps/ next to resolve.py). The picker is shown for "
+                   help="the folder the map picker lists (default: data/maps/). The picker is shown for "
                         "a fresh fight without --map, --place or --zone when it holds two or more usable maps; with "
                         "one, that map is used")
     p.add_argument("--place", action="append", default=[], metavar="NAME=X,Y",
@@ -4687,7 +4688,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--auto-place", action="store_true",
                    help="no placement screen: unplaced fighters are auto-placed (joiners too)")
     p.add_argument("--tiles", metavar="NAME|PATH",
-                   help=f"how the map is drawn: a tileset of tiles/ ({', '.join(TILESETS)}) or a tileset file "
+                   help=f"how the map is drawn: a tileset of data/tiles/ ({', '.join(TILESETS)}) or a tileset file "
                         "(default: dark or light, following the theme; ascii for terminals and fonts without "
                         "box-drawing or braille characters)")
     p.add_argument("--scenario", metavar="PATH|NAME",
@@ -4695,10 +4696,10 @@ def parser() -> argparse.ArgumentParser:
                         "given fill its slots in order (the slot screen asks for the rest); not with --resume, "
                         "--map, --place, --zone or --creature")
     p.add_argument("--scenarios", metavar="DIR", default=str(R.SCENARIOS_PATH),
-                   help="the folder of scenarios (default: scenarios/ next to resolve.py); fight.py with no sheets "
+                   help="the folder of scenarios (default: data/scenarios/); fight.py with no sheets "
                         "opens a picker of them")
     p.add_argument("--fighters", metavar="DIR", default=str(FIGHTERS_PATH),
-                   help="the sheets the slot screen offers (default: fighters/ next to resolve.py)")
+                   help="the sheets the slot screen offers (default: data/fighters/)")
     return p
 
 
@@ -4741,10 +4742,13 @@ def main() -> int:
     if args.resume:
         saved = load_settings(args.resume)
         found = []
-        for f in saved["sheets"]:  # the folder may have moved: try the sheet next to the settings too
-            alt = Path(args.resume) / Path(f).name
-            if os.path.exists(f) or alt.exists():
-                found.append(f if os.path.exists(f) else str(alt))
+        for f in saved["sheets"]:
+            # the folder may have moved: try the sheet next to the settings, then by name in the fighters folder
+            # (a fight recorded before the sheets moved to data/fighters/ finds them there)
+            alt = next((str(a) for a in (Path(args.resume) / Path(f).name, Path(args.fighters) / Path(f).name)
+                        if a.is_file()), None)
+            if os.path.exists(f) or alt:
+                found.append(f if os.path.exists(f) else alt)
             else:
                 print(f"--resume: {f} is gone, going on without it", file=sys.stderr)
         known = {os.path.abspath(f) for f in found}

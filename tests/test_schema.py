@@ -7,8 +7,8 @@ import copy
 import pytest
 from conftest import action, sheet
 
-import resolve as R
-import schema as S
+from engine import resolve as R
+from engine import schema as S
 
 
 def test_shipped_records_validate():
@@ -105,7 +105,7 @@ def test_sheet_messages():
 
 
 def test_no_current_status_is_fine():
-    import balance as B
+    from engine import balance as B
 
     data = sheet("A", tier="fit")
     del data["current_status"]
@@ -114,7 +114,7 @@ def test_no_current_status_is_fine():
 
 
 def test_a_leftover_current_status_is_a_warning():
-    import balance as B
+    from engine import balance as B
 
     data = sheet("A", tier="fit")
     data["current_status"].update(knockdowns=1, submission_hold=None)

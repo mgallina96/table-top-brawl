@@ -1,7 +1,7 @@
 ## 1. Roster duels
 
 - [ ] 1.1 Save the current roster ladder ratings as before-numbers
-- [ ] 1.2 Add `ROSTER_DUELS` and `rate_roster(char, roster, pool, n, seed, stop, progress)` in `rating.py`: members
+- [ ] 1.2 Add `ROSTER_DUELS` and `rate_roster(char, roster, pool, n, seed, stop, progress)` in `engine/rating.py`: members
   sorted by name, the character left out, `duel(char, member)` with seeds `seed + 7_000_000 + 1000*j + i`
 - [ ] 1.3 Result: `{"beats": k, "of": m, "share": s, "members": {name: score}}`; `progress` after each member, `stop`
   between duels
@@ -9,7 +9,7 @@
 
 ## 2. CLI and editor
 
-- [ ] 2.1 `rating.py --roster DIR` loads the sheets in DIR and adds the roster line for each rated sheet
+- [ ] 2.1 `python -m engine.rating --roster DIR` loads the sheets in DIR and adds the roster line for each rated sheet
 - [ ] 2.2 `editor.compute_rating()` passes the other in-memory sheets (`rating_input()` of each sheet owner) for a
   fighter sheet; cache key includes them
 - [ ] 2.3 `render_rating()` shows the roster line under the level

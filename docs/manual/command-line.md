@@ -1,21 +1,21 @@
 # The command line
 
-`resolve.py` resolves one action at a time from the command line, for narrators who run a fight themselves (or let
+The command line, `uv run python -m engine.resolve`, resolves one action at a time, for narrators who run a fight themselves (or let
 another program run it) and turn each outcome into prose. It rolls the dice, keeps everyone's state and prints the
 outcome as JSON. It never decides when a fight ends: it raises flags, and you decide.
 
-In the examples, `fighters/a.json`, `fighters/b.json` and `fighters/c.json` stand for any sheets.
+In the examples, `data/fighters/a.json`, `data/fighters/b.json` and `data/fighters/c.json` stand for any sheets.
 
 ## A fight on the command line
 
 ```bash
-uv run python resolve.py range fighters/a.json fighters/b.json striking   # place them next to each other
-uv run python resolve.py initiative fighters/a.json fighters/b.json       # d10 + initiative each, the turn order
-uv run python resolve.py options fighters/a.json fighters/b.json          # what A can do now, and why not the rest
-uv run python resolve.py act fighters/a.json jab fighters/b.json          # A's turn: a jab at B
-uv run python resolve.py act fighters/b.json grab fighters/a.json         # B's turn
-uv run python resolve.py status fighters/a.json fighters/b.json           # where everyone stands
-uv run python resolve.py reset fighters/a.json fighters/b.json            # fresh again, the ground emptied
+uv run python -m engine.resolve range data/fighters/a.json data/fighters/b.json striking   # place them next to each other
+uv run python -m engine.resolve initiative data/fighters/a.json data/fighters/b.json       # d10 + initiative each, the turn order
+uv run python -m engine.resolve options data/fighters/a.json data/fighters/b.json          # what A can do now, and why not the rest
+uv run python -m engine.resolve act data/fighters/a.json jab data/fighters/b.json          # A's turn: a jab at B
+uv run python -m engine.resolve act data/fighters/b.json grab data/fighters/a.json         # B's turn
+uv run python -m engine.resolve status data/fighters/a.json data/fighters/b.json           # where everyone stands
+uv run python -m engine.resolve reset data/fighters/a.json data/fighters/b.json            # fresh again, the ground emptied
 ```
 
 Each `act` is the attacker's whole turn: their stances end and they get a stamina point back at the start, the action
@@ -23,11 +23,11 @@ is resolved, and bleeding and timers tick at the end. You call the turns in what
 (`initiative` gives you one).
 
 The sheets are never written. Everyone's status (HP, stamina, conditions, cell, holds) and the objects on the ground
-live in the fight's state, `logs/cli/fight.state`. `--fight DIR`, before the command, uses another fight's folder:
-a fight the fight screen saved in `logs/<date>_<time>/`, for example, so you can go on with it by hand.
+live in the fight's state, `data/logs/cli/fight.state`. `--fight DIR`, before the command, uses another fight's folder:
+a fight the fight screen saved in `data/logs/<date>_<time>/`, for example, so you can go on with it by hand.
 
 ```bash
-uv run python resolve.py --fight logs/<date>_<time> status fighters/a.json fighters/b.json
+uv run python -m engine.resolve --fight data/logs/<date>_<time> status data/fighters/a.json data/fighters/b.json
 ```
 
 ## The grid
@@ -36,23 +36,23 @@ Fighters stand on the cells of a map (the default arena, or `--map FILE` before 
 fighter has to be placed:
 
 ```bash
-uv run python resolve.py place fighters/a.json 3,4 --with fighters/b.json   # put A on 3,4
-uv run python resolve.py range fighters/a.json fighters/b.json apart        # or: place them to match a distance
+uv run python -m engine.resolve place data/fighters/a.json 3,4 --with data/fighters/b.json   # put A on 3,4
+uv run python -m engine.resolve range data/fighters/a.json data/fighters/b.json apart        # or: place them to match a distance
 ```
 
 `act` can move first: `--to X,Y` is the free move before the action, or where a dash or a back-off goes.
 
 ```bash
-uv run python resolve.py act fighters/a.json jab fighters/b.json --to 4,5
-uv run python resolve.py act fighters/a.json back_off fighters/b.json --away 6,5   # where a slip-away ends
-uv run python resolve.py act fighters/a.json throw fighters/b.json --land 2,4      # where a thrown defender lands
+uv run python -m engine.resolve act data/fighters/a.json jab data/fighters/b.json --to 4,5
+uv run python -m engine.resolve act data/fighters/a.json back_off data/fighters/b.json --away 6,5   # where a slip-away ends
+uv run python -m engine.resolve act data/fighters/a.json throw data/fighters/b.json --land 2,4      # where a thrown defender lands
 ```
 
 `options` lists the cells the actor can reach. `status --prose` says where everyone is, in words; `--actor NAME`
 keeps it to those within 6 cells of that fighter:
 
 ```bash
-uv run python resolve.py status fighters/a.json fighters/b.json --prose
+uv run python -m engine.resolve status data/fighters/a.json data/fighters/b.json --prose
 ```
 
 > Aida Grassi is near the wall, close to Zoie Ross; Zoie Ross is in the middle of the room, close to Aida Grassi.
@@ -122,5 +122,5 @@ Ending the fight, or letting someone yield, is up to you.
 
 ## Using it from Python
 
-`resolve.py` is also a library (`load`, `why_not`, `resolve`, `cleanup`...): the fight screen and the editor are built
+`engine/resolve.py` is also a library (`load`, `why_not`, `resolve`, `cleanup`...): the fight screen and the editor are built
 on it. Its interface is described for developers in [docs/dev/cli.md](../dev/cli.md).

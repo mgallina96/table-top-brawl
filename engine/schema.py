@@ -11,8 +11,8 @@ Two strictness levels for actions:
 
 The other records (`check_*` / `*_errors()` at the end):
 - `GameObject`: common objects, the ground pool, `--object` JSON and held objects (resolve.check_object()).
-- `CreatureTemplate`: an entry of common_creatures/ (resolve.check_creature()); its actions get the loose check.
-- `Map`: a map file (maps/*.json): ASCII rows plus a legend naming each glyph (resolve.load_map()).
+- `CreatureTemplate`: an entry of data/common/creatures/ (resolve.check_creature()); its actions get the loose check.
+- `Map`: a map file (data/maps/*.json): ASCII rows plus a legend naming each glyph (resolve.load_map()).
 - `LoadSheet`: what resolve.load() rejects in a fighter sheet. `Sheet` adds what the editor and the data tests
   require (balance.lint_sheet()): exact stats, the status shape (`Status`), a fresh starting status, unique
   action ids. It doesn't look inside the actions: the editor lints each action on its own.
@@ -32,7 +32,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, PlainValidator, ValidationError, model_validator
 from pydantic_core import PydanticCustomError
 
-from vocab import (
+from engine.vocab import (
     CATEGORIES,
     COMPEL_FALLBACKS,
     COMPEL_TARGETS,
@@ -521,7 +521,7 @@ def _fixed_needs_actions(m):
 
 
 class CreatureTemplate(Strict):
-    """A generic creature (common_creatures/); spawn_creature() turns it into ordinary sheets."""
+    """A generic creature (data/common/creatures/); spawn_creature() turns it into ordinary sheets."""
 
     id: Snake
     name: Text
@@ -817,7 +817,7 @@ class OverviewColours(Strict):
 
 
 class Tileset(Strict):
-    """A tileset (tiles/*.json; `_`-prefixed keys are notes): tiles by name, the default rules from legend tags to a tile, the floor's tile, the
+    """A tileset (data/tiles/*.json; `_`-prefixed keys are notes): tiles by name, the default rules from legend tags to a tile, the floor's tile, the
     rules for ground objects and an optional side palette. `side_sample` is how the legend shows a side (a
     sample label, or the old square); `braille` lets a big map's overview use braille; `overview` overrides its
     colours."""
@@ -994,7 +994,7 @@ class Slot(Strict):
 
 
 class Scenario(Strict):
-    """A scene set up in a file (scenarios/*.json; `_`-prefixed keys are notes): a map, scene tags, the fighters
+    """A scene set up in a file (data/scenarios/*.json; `_`-prefixed keys are notes): a map, scene tags, the fighters
     already there, objects on the ground and slots for the player's fighters."""
 
     name: Text
@@ -1140,7 +1140,7 @@ def first(model: type[BaseModel], data) -> str | None:
 
 
 def check_object(o, template: bool = False) -> str | None:
-    """Why object `o` is malformed (resolve.check_object()), or None. A template (common_objects/) has no cell."""
+    """Why object `o` is malformed (resolve.check_object()), or None. A template (data/common/objects/) has no cell."""
     if template and isinstance(o, dict) and "at" in o:
         return "templates can't have 'at'"
     return first(GameObject, o) if isinstance(o, dict) else "object needs a name"

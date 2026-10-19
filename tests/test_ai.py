@@ -12,8 +12,9 @@ from pathlib import Path
 
 import pytest
 
-import ai as AI
-import resolve as R
+from engine import ai as AI
+from engine import paths
+from engine import resolve as R
 
 
 def best(actor, scene, sides=None, lethal=None):
@@ -253,7 +254,7 @@ def test_lookahead_leaves_the_scene_alone(make_char, ground):
 
 def bear_hugged(stamina: int):
     """Luz Avalos (a real sheet, read-only) in the cyclops's bear hug: break free is about a 1% shot."""
-    luz = json.loads((Path(R.__file__).parent / "fighters" / "luz_avalos.json").read_text(encoding="utf-8"))
+    luz = json.loads((paths.FIGHTERS / "luz_avalos.json").read_text(encoding="utf-8"))
     luz["current_status"] = copy.deepcopy(luz["starting_status"])
     cy = R.creature_sheet(R.creature_template("cyclops"), "Cyclops")
     R.set_range(luz, cy, "clinch")

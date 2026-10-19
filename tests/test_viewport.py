@@ -12,14 +12,15 @@ from pathlib import Path
 
 import pytest
 
-import ai as AI
+from engine import ai as AI
 import fight as F
-import mapview as M
-import resolve as R
+from ui import mapview as M
+from engine import paths
+from engine import resolve as R
 from conftest import sheet
 
-ROOT = Path(R.__file__).resolve().parent
-WAREHOUSE = str(ROOT / "maps" / "warehouse.json")
+ROOT = paths.ROOT
+WAREHOUSE = str(ROOT / "data" / "maps" / "warehouse.json")
 FROZEN = Path(__file__).resolve().parent / "frozen_arena_map.json"
 
 
@@ -165,7 +166,7 @@ def test_the_cost_of_a_redraw_is_bounded_by_the_window():
 
 # --------------------------------------------------------------------------- tiles
 
-BAR = ROOT / "maps" / "bar.json"
+BAR = ROOT / "data" / "maps" / "bar.json"
 PLATE = (20, 1)  # the bar's hidden pressure plate
 
 
@@ -190,7 +191,7 @@ class TestTiles:
         assert cell_of(text, grid, 4, 9)[0] == "▯ "
 
     def test_a_named_tile_wins(self, tmp_path):
-        data = json.loads((ROOT / "maps" / "arena.json").read_text(encoding="utf-8"))
+        data = json.loads((ROOT / "data" / "maps" / "arena.json").read_text(encoding="utf-8"))
         data["legend"]["D"]["tile"] = "crate"
         data["legend"]["#"]["tile"] = "nothing_like_it"  # not in the tileset: its default
         grid = R.grid_of(data, None)
@@ -220,7 +221,7 @@ class TestTiles:
         seen = {M.variant_of(floor, grid, c) for c, e in grid["cells"].items() if not e["blocks"]}
         assert seen == set(floor["variants"])  # every variant is used somewhere
         # the same in another run (another hash seed): the hash is the map's name and the cell, not hash()
-        code = ("import json, mapview as M, resolve as R; g = R.load_map(%r); "
+        code = ("import json; from ui import mapview as M; from engine import resolve as R; g = R.load_map(%r); "
                 "print(json.dumps(M.map_text(g, [], tileset='dark').plain))" % WAREHOUSE)
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
                              env={**os.environ, "PYTHONHASHSEED": "12345"}, check=True).stdout

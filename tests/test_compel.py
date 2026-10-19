@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from textual.widgets import OptionList
 
-import resolve as R
+from engine import resolve as R
 from conftest import ScriptedRNG, action, common, saved_status
 from tui import settled, start
 

@@ -16,12 +16,13 @@ from pathlib import Path
 import pytest
 
 import fight as F
-import mapview as M
-import resolve as R
+from ui import mapview as M
+from engine import paths
+from engine import resolve as R
 from conftest import ScriptedRNG, common
 from tui import press, settled, start, until
 
-BAR = Path(R.__file__).parent / "maps" / "bar.json"
+BAR = paths.MAPS / "bar.json"
 PLATE_CELL = (20, 1)
 
 

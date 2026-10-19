@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import random
 
-import ai as AI
-import resolve as R
+from engine import ai as AI
+from engine import resolve as R
 from test_path import make_map, open_map, walled
 
 ENV = set()

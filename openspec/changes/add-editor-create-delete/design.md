@@ -1,9 +1,9 @@
 ## Context
 
 `load_owners()` builds one `Owner` per common file, creature template and sheet; each has a `Source` (one JSON file:
-indent, newline style, dirty flag). Sheets are `fighters/<slug>.json`, saved through `EditorApp.sheet_to_save()`, which
+indent, newline style, dirty flag). Sheets are `data/fighters/<slug>.json`, saved through `EditorApp.sheet_to_save()`, which
 re-reads `current_status` from disk and uses `Owner.orig_start` / `reset_current` to decide whether it follows the new
-starting status. Creature templates live inside `common_creatures/*.json` (`{"creatures": [...]}`), several per file;
+starting status. Creature templates live inside `data/common/creatures/*.json` (`{"creatures": [...]}`), several per file;
 `R.load_entries()` refuses duplicate ids across files. Nothing is written until ctrl+s, and ctrl+s refuses while
 anything changed has lint errors (`blocking_errors()`).
 
@@ -46,7 +46,7 @@ imports it.
    builds the sheet itself with `balance.derived()` and the tier budget.
 
 4. **New creature.** The dialog asks id (snake_case, unique across every creature file), name, creature type and the
-   target file (an existing `common_creatures/` file or a new file name, created on save as `{"creatures": [...]}`). The
+   target file (an existing `data/common/creatures/` file or a new file name, created on save as `{"creatures": [...]}`). The
    template has every stat at 5, no actions and an empty description (the lint warns about it). Rationale:
    `lint_creature` and `R.check_creature` already cover validity.
 
@@ -67,7 +67,7 @@ imports it.
   duplicating; the existing lint warning stays for edits.
 - [Duplicate creature ids make the whole folder fail to load] → refused in the dialog; `lint_creature` keeps checking.
 - [Deleting a sheet a fight still uses] → second confirmation for mid-fight sheets; the fight's own copies of
-  creatures (in `logs/`) are not affected.
+  creatures (in `data/logs/`) are not affected.
 - [A new file that is never saved] → nothing is written before ctrl+s; quitting asks as for any unsaved change.
 - [Tests touching real data] → every test runs on the `tmp_path` copies of the `data` fixture.
 

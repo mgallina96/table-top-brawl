@@ -1,15 +1,15 @@
 # Creatures
 
 Wolves, guard dogs, rats, a bear, a cyclops, an android, and traps that strike: creatures are templates in
-`common_creatures/`, and each one you bring into a fight becomes a fighter of its own ("Wolf", "Wolf 2"...).
-`uv run python resolve.py creatures` lists them with their stats and actions.
+`data/common/creatures/`, and each one you bring into a fight becomes a fighter of its own ("Wolf", "Wolf 2"...).
+`uv run python -m engine.resolve creatures` lists them with their stats and actions.
 
 ## Bringing them in
 
 - On the command line: `--creature ID`, once per creature.
 
   ```bash
-  uv run python fight.py fighters/luz_avalos.json --creature wolf --creature wolf --creature wolf_alpha
+  uv run python fight.py data/fighters/luz_avalos.json --creature wolf --creature wolf --creature wolf_alpha
   ```
 
 - During a fight: `f`, then Enter on a creature's row: a new one joins by an exit.
@@ -20,7 +20,7 @@ anyone else. Creatures of one kind are on the same side (one pack) unless the te
 
 ## A template
 
-From `common_creatures/creatures.json`, the wolf, shortened:
+From `data/common/creatures/creatures.json`, the wolf, shortened:
 
 ```json
 {
@@ -47,7 +47,7 @@ punches, no picking up, no taunts), so give it actions of its own (bites, lunges
 common moves open to every type. A creature's own action can't reuse the id of a common action it already has, and
 needs a description.
 
-Every `.json` file in `common_creatures/` (subfolders too) is read, each with a `creatures` list; the shipped ones are
+Every `.json` file in `data/common/creatures/` (subfolders too) is read, each with a `creatures` list; the shipped ones are
 split into `creatures.json`, `monsters.json`, `machines.json` and `traps.json`.
 
 ## Traps and turrets

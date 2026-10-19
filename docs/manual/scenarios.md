@@ -2,7 +2,7 @@
 
 A scenario is a fight set up in a file: a map, the opponents already standing on it (**presets**), objects lying
 around, **slots** for the player's fighters, **objectives** that decide how it ends and **waves** of reinforcements.
-Scenarios are JSON files in `scenarios/`; the fight screen's scenario picker lists them, and you play one with
+Scenarios are JSON files in `data/scenarios/`; the fight screen's scenario picker lists them, and you play one with
 
 ```bash
 uv run python fight.py --scenario wolves_in_the_park
@@ -12,7 +12,7 @@ uv run python fight.py --scenario wolves_in_the_park
 
 ## A worked example: Wolves in the Park
 
-`scenarios/wolves_in_the_park.json`, in full:
+`data/scenarios/wolves_in_the_park.json`, in full:
 
 ```json
 {
@@ -57,7 +57,7 @@ player heads down towards the pond (the zone 2,14 to 15,22), two more wolves com
 2. Write the briefing in the form. Scene tags go in the tags field, comma separated.
 3. In the placer (the map under the form), move the cursor with the arrow keys and:
    - `f` adds a preset on the cursor's cell: pick a creature (`wolf_alpha`, then `wolf` three times) or a sheet from
-     `fighters/`;
+     `data/fighters/`;
    - `o` adds an object (the baseball bat);
    - `s` adds a slot (Lead, Second, Third);
    - select an entry in the list beside the map, and Enter moves it to the cursor; Delete removes it.
@@ -66,7 +66,7 @@ player heads down towards the pond (the zone 2,14 to 15,22), two more wolves com
 5. Select a slot and press `z`, then Enter on two opposite corners (16,1 and 21,3): every slot of its side starts in
    that rectangle. `c` clears a slot's cell and zone.
 6. Objectives and waves are written in the JSON tab (the right panel lists them as written).
-7. ctrl+s saves `scenarios/wolves_in_the_park.json`. The right panel's checks must show no errors first.
+7. ctrl+s saves `data/scenarios/wolves_in_the_park.json`. The right panel's checks must show no errors first.
 
 ![The scenario placer on Dogs in the Alley](images/scenario-placer.svg)
 
@@ -75,9 +75,11 @@ Every edit is one undo step: ctrl+z and ctrl+y.
 ## The fields
 
 - `name` (required), `briefing` (shown in the picker and logged at the start) and `tags` (scene tags).
-- `map` (required): a map file, found next to the scenario, then in `maps/`, then in the project folder.
-- `fighters`: the presets. Each has a `sheet` (a path such as `fighters/pete_rammer.json`) or a `creature` (an id
-  from `common_creatures/`), an `at` cell, and optionally a `side`, `lethality`, `auto` (whether the AI plays them;
+- `map` (required): a map file, found next to the scenario, then in `data/maps/`, then in `data/` and the project
+  folder (so `"alley.json"` is `data/maps/alley.json`).
+- `fighters`: the presets. Each has a `sheet` (a path such as `fighters/pete_rammer.json`, found next to the scenario,
+  then in `data/` and the project folder, so that one is `data/fighters/pete_rammer.json`) or a `creature` (an id
+  from `data/common/creatures/`), an `at` cell, and optionally a `side`, `lethality`, `auto` (whether the AI plays them;
   default yes) and an `id` that objectives can refer to.
 - `objects`: a common object's `name` and an `at` cell.
 - `slots`: the player's fighters. A `label`, optionally a `side`, `lethality`, `auto` (default no), and either an

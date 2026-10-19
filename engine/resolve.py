@@ -2,14 +2,14 @@
 """Brawl action resolver.
 
 Resolves ONE action between characters stored as <char_name>.json files (definitions only),
-saves their current status in the fight's state (--fight DIR, default logs/cli/: fight.state)
+saves their current status in the fight's state (--fight DIR, default data/logs/cli/: fight.state)
 and prints the outcome as JSON.
 It never decides when a fight ends: it only reports flags (down, dead, back_up, wants_to_yield, ...).
 
-Commands
+Commands (uv run python -m engine.resolve COMMAND ...)
   act      ATTACKER.json ACTION_ID [DEFENDER.json] [--with OTHER.json ...] [--env wall,blinding] [--object NAME|JSON] [--seed N] [--dry-run] [--force]
   pool                                                     list objects lying on the ground (dropped, not held)
-  objects                                                  list the common objects (common_objects/)
+  objects                                                  list the common objects (data/common/objects/)
   spawn    NAME [-n COUNT]                                 add instance(s) of a common object to the pool
   options  ATTACKER.json [DEFENDER.json] [--with OTHER.json ...] [--env ...]   list actions usable right now
   range    A.json B.json apart|striking|clinch [--with ...]  set distance between two characters (places them to match)
@@ -19,9 +19,9 @@ Commands
   reset    FILE.json [FILE.json ...]                       back to the starting status; empties the ground
   status   FILE.json [FILE.json ...]                       print current status
 
-Actions: every character can use the common pool in common_actions/ (next to this script, or
+Actions: every character can use the common pool in data/common/actions/ (or
 --common PATH) plus the actions in their own sheet. Legality (stats, range, stamina, conditions,
-scene) is checked here. common_actions/, common_objects/ and common_creatures/ are folders: every
+scene) is checked here. data/common/actions/, objects/ and creatures/ are folders: every
 .json file in them or their subfolders is loaded, whatever its name, and holds an "actions",
 "objects" or "creatures" list.
 
@@ -35,7 +35,7 @@ One `act` call = the attacker's whole turn: stances cleared and +1 stamina at th
 move (`--to X,Y`, free, up to the fighter's speed), then the action; condition timers and bleeding
 applied at the end.
 
-Grid: fighters stand on the cells of a map (`--map PATH`, default maps/arena.json; (0, 0) is the
+Grid: fighters stand on the cells of a map (`--map PATH`, default data/maps/arena.json; (0, 0) is the
 top-left cell). Distance is derived from the cells: next to each other = striking (or clinch, a
 relation between adjacent fighters), two cells or more = apart.
 """
@@ -57,8 +57,8 @@ from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
-import schema
-from vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
+from engine import paths, schema
+from engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     CATEGORIES,
     COMPEL_FALLBACKS,
     COMPEL_TARGETS,
@@ -74,13 +74,12 @@ from vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     STATS,
 )
 
-HERE = Path(__file__).resolve().parent
-COMMON_PATH = HERE / "common_actions"  # folders of JSON files (any names, any subfolders), or a single file
-COMMON_OBJECTS_PATH = HERE / "common_objects"
-COMMON_CREATURES_PATH = HERE / "common_creatures"
+COMMON_PATH = paths.COMMON_ACTIONS  # folders of JSON files (any names, any subfolders), or a single file
+COMMON_OBJECTS_PATH = paths.COMMON_OBJECTS
+COMMON_CREATURES_PATH = paths.COMMON_CREATURES
 STATE = "fight.state"  # in a fight's folder: {"status": {name: current_status}, "ground": [...]}; not *.json
 FIGHT: dict | None = None  # the open fight (open_fight()): {"dir", "status", "ground", "legacy"}
-CLI_FIGHT = HERE / "logs" / "cli"  # the CLI's standing scratch fight (--fight)
+CLI_FIGHT = paths.LOGS / "cli"  # the CLI's standing scratch fight (--fight)
 POOL: list[
     dict
 ] = []  # objects on the ground: {"name", "tags", "at": [x, y]}; shared by every character
@@ -321,7 +320,7 @@ _COMMON_OBJECTS: list | None = None
 
 
 def common_objects() -> list:
-    """Templates of the objects a scene can add to the pool (every file under common_objects/)."""
+    """Templates of the objects a scene can add to the pool (every file under data/common/objects/)."""
     global _COMMON_OBJECTS
     if _COMMON_OBJECTS is None:
         entries = load_entries(
@@ -397,12 +396,12 @@ def tags_problem(req: dict, c: dict, who: str, prefix: str) -> str | None:
 
 
 def check_creature(t: dict) -> str | None:
-    """Why a creature template (from common_creatures/) is malformed (schema.CreatureTemplate), or None."""
+    """Why a creature template (from data/common/creatures/) is malformed (schema.CreatureTemplate), or None."""
     return schema.check_creature(t)
 
 
 def common_creatures() -> list:
-    """Templates of the generic creatures a fight can spawn (every file under common_creatures/)."""
+    """Templates of the generic creatures a fight can spawn (every file under data/common/creatures/)."""
     global _COMMON_CREATURES
     if _COMMON_CREATURES is None:
         entries = load_entries(COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))
@@ -603,7 +602,7 @@ _COMMON: list | None = None
 
 
 def common_actions() -> list:
-    """The pool every character can use (every file under common_actions/)."""
+    """The pool every character can use (every file under data/common/actions/)."""
     global _COMMON
     if _COMMON is None:
         entries = load_entries(COMMON_PATH, "actions", lambda a: a.get("id"))
@@ -787,7 +786,7 @@ def set_range(a: dict, b: dict, r: str, others=(), grid: dict | None = None):
 
 # --------------------------------------------------------------------------- the grid
 
-MAPS_PATH = HERE / "maps"
+MAPS_PATH = paths.MAPS
 DEFAULT_MAP = MAPS_PATH / "arena.json"  # used whenever no map is given
 FLOOR = {"name": "the floor", "tags": [], "blocks": False}  # `.` when the legend doesn't define it
 APART_SETUP = 3  # set_range(..., "apart") puts the second fighter this many cells away
@@ -882,7 +881,7 @@ def map_catalog(folder) -> list[dict]:
 
 # --------------------------------------------------------------------------- scenarios
 
-SCENARIOS_PATH = HERE / "scenarios"  # scenario files (schema.Scenario): a map, presets, objects, slots
+SCENARIOS_PATH = paths.SCENARIOS  # scenario files (schema.Scenario): a map, presets, objects, slots
 
 
 def resolve_scenario_path(raw, folder, bases=(), exists=None) -> Path | None:
@@ -896,11 +895,11 @@ def resolve_scenario_path(raw, folder, bases=(), exists=None) -> Path | None:
 
 
 def scenario_map_bases() -> tuple:
-    return (MAPS_PATH, HERE)
+    return (MAPS_PATH, paths.DATA, paths.ROOT)  # a scenario says fighters/x.json, alley.json: under data/
 
 
 def scenario_sheet_bases() -> tuple:
-    return (HERE,)
+    return (paths.DATA, paths.ROOT)
 
 
 def load_scenario(path) -> dict:
@@ -4358,21 +4357,21 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--actor", metavar="NAME", help="with --prose: only those within the actor's horizon")
     s.set_defaults(fn=cmd_status)
     p.add_argument(
-        "--common", help="folder (or one file) of common actions (default: common_actions/ next to this script)"
+        "--common", help="folder (or one file) of common actions (default: data/common/actions/)"
     )
-    p.add_argument("--map", help="the map file (default: maps/arena.json next to this script)")
+    p.add_argument("--map", help="the map file (default: data/maps/arena.json)")
     p.add_argument(
         "--fight", metavar="DIR",
         help="the folder of the fight whose state (statuses and the ground, fight.state) is read and written "
-             "(default: logs/cli/ next to this script)",
+             "(default: data/logs/cli/)",
     )
     p.add_argument(
         "--common-objects",
-        help="folder (or one file) of common objects (default: common_objects/ next to this script)",
+        help="folder (or one file) of common objects (default: data/common/objects/)",
     )
     p.add_argument(
         "--common-creatures",
-        help="folder (or one file) of common creatures (default: common_creatures/ next to this script)",
+        help="folder (or one file) of common creatures (default: data/common/creatures/)",
     )
     return p
 

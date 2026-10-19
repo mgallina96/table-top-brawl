@@ -13,10 +13,11 @@ from pathlib import Path
 
 import pytest
 
-import resolve as R
+from engine import paths
+from engine import resolve as R
 
-ROOT = Path(R.__file__).resolve().parent
-SHEETS = sorted(glob.glob(str(ROOT / "fighters" / "*.json")))
+ROOT = paths.ROOT
+SHEETS = sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json")))
 OBJECTS = [
     {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]},
     {"name": "chair", "tags": ["heavy", "swingable", "throwable"]},
@@ -341,7 +342,7 @@ def test_random_duel_synthetic(make_char, seed):
     fight(chars, seed)
 
 
-WAREHOUSE = R.load_map(str(ROOT / "maps" / "warehouse.json"))
+WAREHOUSE = R.load_map(str(ROOT / "data" / "maps" / "warehouse.json"))
 
 
 @pytest.mark.parametrize("seed", range(12))
@@ -361,7 +362,7 @@ def test_warehouse_brawls_tell_the_moves(make_char):
         assert seen["moved " + how], f"never saw a '{how}' move: {dict(seen)}"
 
 
-BAR = R.load_map(str(ROOT / "maps" / "bar.json"))
+BAR = R.load_map(str(ROOT / "data" / "maps" / "bar.json"))
 
 
 @pytest.mark.parametrize("seed", range(12))
@@ -404,14 +405,14 @@ def test_random_brawl_on_the_content_maps(make_char, name, seed):
     sentences carry no digits once the maps' names are removed."""
     R.clear_traps()
     chars = [make_char(f"{n}{seed}", stats={"STR": 6, "AGI": 4}) for n in "ABCD"]
-    fight(chars, seed, max_turns=100, grid=R.load_map(str(ROOT / "maps" / f"{name}.json")), around=NEW_MAPS[name])
+    fight(chars, seed, max_turns=100, grid=R.load_map(str(ROOT / "data" / "maps" / f"{name}.json")), around=NEW_MAPS[name])
     R.clear_traps()
 
 
 def test_pit_brawls_reach_the_spikes(make_char):
     """In the pit, someone ends up on the spikes: walked into, shoved onto, or caught there at the end of a turn."""
     seen: Counter = Counter()
-    grid = R.load_map(str(ROOT / "maps" / "pit_arena.json"))
+    grid = R.load_map(str(ROOT / "data" / "maps" / "pit_arena.json"))
     for seed in range(12):
         R.clear_traps()
         chars = [make_char(f"{n}{seed}", stats={"STR": 6, "AGI": 4}) for n in "ABCD"]

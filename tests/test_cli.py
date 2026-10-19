@@ -6,10 +6,11 @@ import json
 
 import pytest
 
-import resolve as R
+from engine import paths
+from engine import resolve as R
 from conftest import saved_status
 
-WAREHOUSE = str(R.HERE / "maps" / "warehouse.json")
+WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
 def run(capsys, *argv):
     code = R.main([str(x) for x in argv])

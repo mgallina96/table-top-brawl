@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-import resolve as R
+from engine import resolve as R
 from conftest import ScriptedRNG, action, common, saved_status
 
 HIT = (6, 5)

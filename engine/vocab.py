@@ -1,6 +1,6 @@
 """The data vocabulary shared by the engine (resolve.py) and the data schema (schema.py): stats, ranges,
 creature types, conditions, categories. A leaf module: it imports nothing from the project, so schema.py can use
-it without importing resolve.py (which is __main__ when run as a script).
+it without importing resolve.py (which is __main__ when run with python -m engine.resolve).
 
 If you add a condition, update CONDITIONS here and BEAT_COND in resolve.py (and possibly STANCES) together.
 """

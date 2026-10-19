@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import resolve as R
+from engine import resolve as R
 
 # how an outcome is said when the objective has no `text`
 DEFAULT_TEXT = {

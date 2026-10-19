@@ -13,14 +13,15 @@ from pathlib import Path
 import pytest
 from textual.widgets import Checkbox, Input, Select, Static
 
-import balance as B
+from engine import balance as B
 import editor as E
-import mapview as MV
-import rating as RT
-import resolve as R
+from ui import mapview as MV
+from engine import rating as RT
+from engine import paths
+from engine import resolve as R
 from tui import click, press, settled, start, until
 
-ROOT = Path(R.__file__).resolve().parent
+ROOT = paths.ROOT
 
 
 @pytest.fixture(autouse=True)
@@ -34,13 +35,13 @@ def fewer_sims(monkeypatch):
 @pytest.fixture
 def data(tmp_path):
     """Copies of the real common actions, creatures, maps and scenarios, one real sheet, and an empty mirror folder."""
-    shutil.copytree(ROOT / "common_actions", tmp_path / "common_actions")
-    shutil.copytree(ROOT / "common_creatures", tmp_path / "common_creatures")
+    shutil.copytree(ROOT / "data" / "common" / "actions", tmp_path / "common_actions")
+    shutil.copytree(ROOT / "data" / "common" / "creatures", tmp_path / "common_creatures")
     (tmp_path / "fighters").mkdir()
-    shutil.copy(ROOT / "fighters" / "pete_rammer.json", tmp_path / "fighters" / "pete_rammer.json")
+    shutil.copy(ROOT / "data" / "fighters" / "pete_rammer.json", tmp_path / "fighters" / "pete_rammer.json")
     (tmp_path / "mirror").mkdir()
-    shutil.copytree(ROOT / "maps", tmp_path / "maps")
-    shutil.copytree(ROOT / "scenarios", tmp_path / "scenarios")
+    shutil.copytree(ROOT / "data" / "maps", tmp_path / "maps")
+    shutil.copytree(ROOT / "data" / "scenarios", tmp_path / "scenarios")
     return tmp_path
 
 

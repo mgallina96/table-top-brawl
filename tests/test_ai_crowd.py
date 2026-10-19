@@ -8,8 +8,8 @@ from collections import Counter
 
 import pytest
 
-import ai as AI
-import resolve as R
+from engine import ai as AI
+from engine import resolve as R
 from test_simulation import SHEETS, check_invariants, fresh
 
 ENV: set = set()

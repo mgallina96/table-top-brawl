@@ -1,5 +1,5 @@
 {
-  "_doc": "Common objects: templates a scene can add to the shared pool of objects on the ground (resolve.py spawn NAME, or the n key in fight.py). Same shape as pool objects: name, tags, optional requires {STAT: min} (hard gate to pick up), damage (swung dice; thrown is one step lower), damage_stat ('STR' or 'STR|TEC'), range_mod ({distance: to-hit modifier}, ranged weapons), bleeds (true: a hit makes the target bleed; sharp objects always do).",
+  "_doc": "Common objects: templates a scene can add to the shared pool of objects on the ground (python -m engine.resolve spawn NAME, or the n key in fight.py). Same shape as pool objects: name, tags, optional requires {STAT: min} (hard gate to pick up), damage (swung dice; thrown is one step lower), damage_stat ('STR' or 'STR|TEC'), range_mod ({distance: to-hit modifier}, ranged weapons), bleeds (true: a hit makes the target bleed; sharp objects always do).",
   "objects": [
     {
       "name": "small stone",

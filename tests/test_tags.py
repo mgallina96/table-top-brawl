@@ -13,8 +13,8 @@ import json
 
 import pytest
 
-import balance as B
-import resolve as R
+from engine import balance as B
+from engine import resolve as R
 from conftest import action
 
 

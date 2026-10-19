@@ -1,6 +1,6 @@
 # Characters
 
-A character is a JSON sheet in `fighters/`, one file per character: who they are, their stats with a reason for each,
+A character is a JSON sheet in `data/fighters/`, one file per character: who they are, their stats with a reason for each,
 and the moves that are theirs alone. A sheet is only a definition. Fights never write it: each fight keeps its own
 record of everyone's HP and conditions in its folder, so the same character can be fresh in one fight and down in
 another.
@@ -14,11 +14,11 @@ another.
 - **The editor** (`uv run python editor.py`): select a fighter under Fighters to edit their sheet in a form, with help
   on every field, checks as you type and their strength rating. [The editor](editor.md) explains it; you can copy an
   existing sheet's file and edit the copy.
-- **By hand**, following the fields below. `uv run pytest tests/test_data.py` checks every sheet in `fighters/`.
+- **By hand**, following the fields below. `uv run pytest tests/test_data.py` checks every sheet in `data/fighters/`.
 
 ## What a sheet holds
 
-An excerpt of `fighters/pete_rammer.json`:
+An excerpt of `data/fighters/pete_rammer.json`:
 
 ```json
 {
@@ -62,7 +62,7 @@ The **style** (brawler, grappler, dodger, trickster, tank) is a note for you and
 ### Starting status
 
 HP is 18 + 2 × END and stamina 10 + END; `starting_status` records them, and what the character holds when a fight
-starts (`holding`: an object from `common_objects/`, or one of their own, or `null`). Every fight starts each fighter
+starts (`holding`: an object from `data/common/objects/`, or one of their own, or `null`). Every fight starts each fighter
 from here.
 
 ### Their own actions
@@ -98,9 +98,9 @@ how they win and lose, and what they use most.
 From the command line:
 
 ```bash
-uv run python rating.py fighters/pete_rammer.json
-uv run python rating.py fighters/*.json --creature wolf --report    # one line per sheet, with tier and stat sum
-uv run python rating.py --level 5 -n 30                             # a reference fighter, 30 duels a rung
+uv run python -m engine.rating data/fighters/pete_rammer.json
+uv run python -m engine.rating data/fighters/*.json --creature wolf --report    # one line per sheet, with tier and stat sum
+uv run python -m engine.rating --level 5 -n 30                             # a reference fighter, 30 duels a rung
 ```
 
 `-n` sets the duels per rung (more is slower and steadier), `-j` the duels played at once. The rating is a relative
@@ -167,6 +167,6 @@ Generated from the editor's sheet form by `uv run python docs/manual/generate.py
 
 | Field | Kind | What it does |
 | --- | --- | --- |
-| starting with (`starting_status.holding`) | an object | An object in hand when the fight starts (from common_objects/), or nothing. A personal object written by the builder is kept as is. |
+| starting with (`starting_status.holding`) | an object | An object in hand when the fight starts (from data/common/objects/), or nothing. A personal object written by the builder is kept as is. |
 
 <!-- end generated -->

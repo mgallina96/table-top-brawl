@@ -5,7 +5,7 @@
 submission holds (`"hold (n of m)"`), compulsions, `"into a clinch"`, `"closing in"`, `"backing off"`, the actor's own
 costs (`"stamina"`, `"... on a miss"`, `"self damage"`, `"self: <cond>"`) and gains (`"rid of ..."`, `"getting up"`, a
 pick-up). `suggest()` ranks moves by that heuristic, then plays the top `SIM_TOP` through `resolve()` (`lookahead()`,
-judged by `evaluate()`), adding `LATER` parts the playout can't see. `rating.py` duels use `choose()`, heuristic only.
+judged by `evaluate()`), adding `LATER` parts the playout can't see. `engine/rating.py` duels use `choose()`, heuristic only.
 
 Sheets have `style` (one of `balance.STYLES`: brawler, grappler, dodger, trickster, tank); only the builder's lint reads
 it today.
