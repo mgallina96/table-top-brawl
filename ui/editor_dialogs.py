@@ -13,6 +13,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.content import Content
+from textual.message import Message
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Select, Static
 
@@ -23,6 +24,94 @@ class Tick(Checkbox):
     @property
     def _button(self) -> Content:
         return Content.assemble(("[x]" if self.value else "[ ]", self.get_visual_style("toggle--button")))
+
+
+class CondRow(Horizontal):
+    def __init__(self, entry, choices, rolled: bool = True):
+        super().__init__(classes="condrow")
+        cond = entry if isinstance(entry, str) else (entry or {}).get("cond")
+        margin = "" if isinstance(entry, str) or entry is None else str(entry.get("min_margin", ""))
+        turns = "" if isinstance(entry, str) or entry is None else str(entry.get("turns", ""))
+        opts = [(c, c) for c in choices] + ([(cond, cond)] if cond and cond not in choices else [])
+        self.sel = Select(opts, value=cond if cond else Select.NULL, prompt="condition", compact=True)
+        self.margin = Input(margin, placeholder="any margin", type="integer", compact=True, classes="small",
+                            tooltip="min_margin: hit margin needed for this condition (empty = any hit)")
+        self.turns = Input(turns, placeholder="std turns", type="integer", compact=True, classes="small",
+                           tooltip="turns: how long it lasts (empty = the condition's default)")
+        self.gone = False
+        self.show_margin(rolled)
+
+    def show_margin(self, rolled: bool) -> None:
+        """The margin box only where a roll decides; one already filled in stays, so it can be cleared (lint
+        warns about it)."""
+        self.margin.display = rolled or bool(self.margin.value.strip())
+
+    def compose(self) -> ComposeResult:
+        yield self.sel
+        yield self.margin
+        yield self.turns
+        yield Button("x", classes="del", compact=True, tooltip="remove this condition")
+
+    def entry(self):
+        if self.gone or self.sel.is_blank():
+            return None
+        e = {"cond": self.sel.value}
+        for key, inp in (("min_margin", self.margin), ("turns", self.turns)):
+            if inp.value.strip():
+                e[key] = int(inp.value)
+        return e["cond"] if len(e) == 1 else e
+
+
+class CondList(Vertical):
+    """Condition rows (CondRow) with + add and a remove button per row. A row removed posts CondList.Removed."""
+
+    class Removed(Message):
+        def __init__(self, cond_list):
+            super().__init__()
+            self.cond_list = cond_list
+
+    def __init__(self, choices, rolled: bool = True):
+        super().__init__(classes="condlist")
+        self.choices = choices
+        self.rolled = rolled  # see Field.rolled; self_conditions changes with the action (set_rolled)
+
+    def set_rolled(self, rolled: bool) -> None:
+        self.rolled = rolled
+        for r in self.rows():
+            r.show_margin(rolled)
+
+    def compose(self) -> ComposeResult:
+        yield Button("+ add condition", classes="add", compact=True)
+
+    def rows(self) -> list[CondRow]:
+        return [r for r in self.query(CondRow) if not r.gone]
+
+    def set_value(self, entries):
+        for r in self.query(CondRow):
+            r.gone = True
+            r.remove()
+        add = self.query_one(".add")
+        for e in entries or []:
+            self.mount(CondRow(e, self.choices, self.rolled), before=add)
+
+    def value(self):
+        out = [e for e in (r.entry() for r in self.rows()) if e is not None]
+        return out or None
+
+    def on_button_pressed(self, ev: Button.Pressed) -> None:
+        ev.stop()
+        if ev.button.has_class("add"):
+            row = CondRow(None, self.choices, self.rolled)
+            self.mount(row, before=self.query_one(".add"))
+            row.call_after_refresh(row.sel.focus)
+            return
+        row = next(a for a in ev.button.ancestors if isinstance(a, CondRow))
+        row.gone = True
+        row.remove()
+        self.post_message(self.Removed(self))
+        app_row = getattr(self.app, "row_of", lambda w: None)(self)
+        if app_row is not None:  # a form field of the editor (a dialog listens to Removed instead)
+            self.app.field_changed(app_row)
 
 
 @dataclass

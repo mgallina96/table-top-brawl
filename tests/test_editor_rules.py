@@ -264,3 +264,123 @@ def test_an_entered_trigger(data):
         assert doc.data["waves"][0]["when"] == {"entered": [3, 15, 5, 16], "side": "players"}
 
     drive(make_app(data), test)
+
+
+def test_a_wave_fighter_is_edited_like_a_preset(data):
+    async def test(app, pilot):
+        doc = await open_scenario(app, pilot, "Death Match")
+        await select_entry(app, pilot, "wave_fighters", 0, 0)
+        assert field(app, "ent-side").value == "ghoul" and field(app, "ent-lethal").value == "dead"
+        assert not field(app, "ent-id-line").display and not field(app, "ent-label-line").display
+        field(app, "ent-auto").value = False
+        await until(pilot, lambda: doc.data["waves"][0]["fighters"][0].get("auto") is False)
+        field(app, "ent-auto").value = True  # back to the default: removed
+        await until(pilot, lambda: "auto" not in doc.data["waves"][0]["fighters"][0])
+
+    drive(make_app(data), test)
+
+
+# --------------------------------------------------------------------------- legend effects and lights
+
+
+async def open_map(app, pilot, name):
+    doc = next(m for m in app.maps if m.name == name)
+    app.select_map(doc)
+    await settled(pilot)
+    return doc
+
+
+def legend_row(app, glyph) -> E.LegendRow:
+    return next(r for r in app.main.query(E.LegendRow) if not r.gone and r.glyph == glyph)
+
+
+async def detail(app, pilot, glyph) -> E.LegendDetailScreen:
+    await click(pilot, legend_row(app, glyph).more)
+    assert isinstance(app.screen, E.LegendDetailScreen)
+    return app.screen
+
+
+def dialog_errors(app) -> str:
+    return str(app.screen.query_one("#ld-errors", Static).render())
+
+
+def test_broken_glass(data):
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "Arena")
+        app.add_legend()
+        await settled(pilot)
+        row = legend_row(app, "C")
+        row.name_in.value = "broken glass"
+        await until(pilot, lambda: doc.data["legend"]["C"]["name"] == "broken glass")
+        assert str(row.more.label) == "more…"
+        screen = await detail(app, pilot, "C")
+        await click(pilot, "#ld-add")
+        assert "an effect needs conditions or damage" in dialog_errors(app)
+        await click(pilot, "#ld-apply")
+        assert isinstance(app.screen, E.LegendDetailScreen)  # refused
+        (er,) = screen.rows()
+        er.damage.value = "1d4"
+        er.text.value = "steps on broken glass"
+        await until(pilot, lambda: dialog_errors(app) == "")
+        await click(pilot, "#ld-apply")
+        assert not isinstance(app.screen, E.LegendDetailScreen)
+        assert doc.data["legend"]["C"] == {"name": "broken glass", "tags": [], "effects": [
+            {"when": "enter", "damage": "1d4", "text": "steps on broken glass"}]}
+        assert str(legend_row(app, "C").more.label) == "effects (1)"
+        await until(pilot, lambda: "broken glass: enter: 1d4 damage (steps on broken glass)"
+                    in str(app.stats_box().render()))
+        legend_row(app, "C").name_in.focus()
+        await press(pilot, "ctrl+z")  # one undo step
+        assert "effects" not in doc.data["legend"]["C"]
+
+    drive(make_app(data), test)
+
+
+def test_light_without_a_radius(data):
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "Arena")
+        before = json.dumps(doc.data["legend"]["D"])
+        await detail(app, pilot, "D")
+        app.screen.query_one("#ld-color", Input).value = "#ffcc66"
+        await until(pilot, lambda: "light_color needs a light" in dialog_errors(app))
+        await click(pilot, "#ld-apply")
+        assert isinstance(app.screen, E.LegendDetailScreen)
+        app.screen.query_one("#ld-light", Input).value = "3"
+        await until(pilot, lambda: dialog_errors(app) == "")
+        await click(pilot, "#ld-apply")
+        assert doc.data["legend"]["D"] == {**json.loads(before), "light": 3, "light_color": "#ffcc66"}
+        assert str(legend_row(app, "D").more.label) == "light"
+
+    drive(make_app(data), test)
+
+
+def test_a_hidden_entry_gets_no_light(data):
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "The Bar")
+        await detail(app, pilot, "p")
+        app.screen.query_one("#ld-light", Input).value = "2"
+        await until(pilot, lambda: "a hidden entry can't give light" in dialog_errors(app))
+        await click(pilot, "#ld-apply")
+        await press(pilot, "escape")
+        assert "light" not in doc.data["legend"]["p"] and not doc.source.dirty
+
+    drive(make_app(data), test)
+
+
+def test_the_fireplace_round_trip(data):
+    """Open the bar's fireplace (and the pressure plate, whose effect keys aren't in the dialog's order), Apply
+    with no change: nothing changes, nothing is unsaved."""
+
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "The Bar")
+        for g in ("F", "p", "h", "g"):
+            before = json.dumps(doc.data["legend"][g])
+            screen = await detail(app, pilot, g)
+            assert dialog_errors(app) == ""
+            assert screen.result() == json.loads(before)
+            await click(pilot, "#ld-apply")
+            assert json.dumps(doc.data["legend"][g]) == before, g
+        assert not doc.source.dirty and not doc.undo
+        assert str(legend_row(app, "F").more.label) == "effects (1)"
+
+    drive(make_app(data), test)

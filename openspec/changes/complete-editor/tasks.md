@@ -62,10 +62,10 @@
 
 ## 6. Legend effects and lights
 
-- [ ] 6.1 `LegendDetailScreen` from a "more…" / "effects (N)" button on each `LegendRow`: the effects rows (when;
+- [x] 6.1 `LegendDetailScreen` from a "more…" / "effects (N)" button on each `LegendRow`: the effects rows (when;
   check stat and DC; conditions through the `conds` rows with no margin; damage, text, once, avoid text), plus
   spent_name, light and light_color with a swatch.
-- [ ] 6.2 Apply writes only touched keys as one undo step. The schema's messages show in the dialog and block Apply.
+- [x] 6.2 Apply writes only touched keys as one undo step. The schema's messages show in the dialog and block Apply.
 
 ## 7. Tilesets
 

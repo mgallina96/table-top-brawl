@@ -89,7 +89,8 @@ FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel 
 EDITOR_SCREENS = [("Everywhere", ["EditorApp"]), ("The map painter", ["MapPainter"]),
                   ("The map form", ["MapForm"]), ("The scenario placer", ["ScenarioPlacer"]),
                   ("The scenario form", ["ScenarioForm"]),
-                  ("Dialogs", ["ConfirmScreen", "NewMapScreen", "PickScreen", "NewScenarioScreen", "AskScreen"])]
+                  ("Dialogs", ["ConfirmScreen", "NewMapScreen", "PickScreen", "NewScenarioScreen", "AskScreen",
+                                "LegendDetailScreen"])]
 
 
 def keys_section() -> list[str]:

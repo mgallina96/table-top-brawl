@@ -67,9 +67,12 @@ from engine import paths
 from engine import rating as RT
 from engine import resolve as R
 from ui import mapview as MV
+from ui.editor_legend import LegendDetailScreen  # noqa: F401  (re-exported)
 from ui.editor_dialogs import (  # noqa: F401  (re-exported: editor.Tick, editor.NewFighterScreen, ...)
     Ask,
     AskScreen,
+    CondList,
+    CondRow,
     NewCreatureScreen,
     NewFighterScreen,
     NewObjectScreen,
@@ -469,84 +472,6 @@ def set_path(a: dict, path: str, value):
 
 
 # --------------------------------------------------------------------------- widgets
-
-
-class CondRow(Horizontal):
-    def __init__(self, entry, choices, rolled: bool = True):
-        super().__init__(classes="condrow")
-        cond = entry if isinstance(entry, str) else (entry or {}).get("cond")
-        margin = "" if isinstance(entry, str) or entry is None else str(entry.get("min_margin", ""))
-        turns = "" if isinstance(entry, str) or entry is None else str(entry.get("turns", ""))
-        opts = [(c, c) for c in choices] + ([(cond, cond)] if cond and cond not in choices else [])
-        self.sel = Select(opts, value=cond if cond else Select.NULL, prompt="condition", compact=True)
-        self.margin = Input(margin, placeholder="any margin", type="integer", compact=True, classes="small",
-                            tooltip="min_margin: hit margin needed for this condition (empty = any hit)")
-        self.turns = Input(turns, placeholder="std turns", type="integer", compact=True, classes="small",
-                           tooltip="turns: how long it lasts (empty = the condition's default)")
-        self.gone = False
-        self.show_margin(rolled)
-
-    def show_margin(self, rolled: bool) -> None:
-        """The margin box only where a roll decides; one already filled in stays, so it can be cleared (lint
-        warns about it)."""
-        self.margin.display = rolled or bool(self.margin.value.strip())
-
-    def compose(self) -> ComposeResult:
-        yield self.sel
-        yield self.margin
-        yield self.turns
-        yield Button("x", classes="del", compact=True, tooltip="remove this condition")
-
-    def entry(self):
-        if self.gone or self.sel.is_blank():
-            return None
-        e = {"cond": self.sel.value}
-        for key, inp in (("min_margin", self.margin), ("turns", self.turns)):
-            if inp.value.strip():
-                e[key] = int(inp.value)
-        return e["cond"] if len(e) == 1 else e
-
-
-class CondList(Vertical):
-    def __init__(self, choices, rolled: bool = True):
-        super().__init__(classes="condlist")
-        self.choices = choices
-        self.rolled = rolled  # see Field.rolled; self_conditions changes with the action (set_rolled)
-
-    def set_rolled(self, rolled: bool) -> None:
-        self.rolled = rolled
-        for r in self.rows():
-            r.show_margin(rolled)
-
-    def compose(self) -> ComposeResult:
-        yield Button("+ add condition", classes="add", compact=True)
-
-    def rows(self) -> list[CondRow]:
-        return [r for r in self.query(CondRow) if not r.gone]
-
-    def set_value(self, entries):
-        for r in self.query(CondRow):
-            r.gone = True
-            r.remove()
-        add = self.query_one(".add")
-        for e in entries or []:
-            self.mount(CondRow(e, self.choices, self.rolled), before=add)
-
-    def value(self):
-        out = [e for e in (r.entry() for r in self.rows()) if e is not None]
-        return out or None
-
-    def on_button_pressed(self, ev: Button.Pressed) -> None:
-        ev.stop()
-        if ev.button.has_class("add"):
-            row = CondRow(None, self.choices, self.rolled)
-            self.mount(row, before=self.query_one(".add"))
-            row.call_after_refresh(row.sel.focus)
-            return
-        row = next(a for a in ev.button.ancestors if isinstance(a, CondRow))
-        row.gone = True
-        row.remove()
-        self.app.field_changed(self.app.row_of(self))
 
 
 class FieldRow(Vertical):
@@ -1343,8 +1268,8 @@ def tile_options(tileset: dict, own) -> list:
 
 
 class LegendRow(Horizontal):
-    """One legend entry: glyph, name, tags, cost, sight, cover, blocks, hidden, tile, remove. Bound to a map and a glyph
-    (the key it edits). Effects are edited in the JSON tab (the summary lists them)."""
+    """One legend entry: glyph, more… (effects, spent name, light: LegendDetailScreen), name, tags, cost, sight,
+    cover, blocks, hidden, tile, remove. Bound to a map and a glyph (the key it edits)."""
 
     def __init__(self, doc: MapDoc, glyph: str, tileset: dict | None = None):
         super().__init__(classes="legendrow")
@@ -1385,12 +1310,15 @@ class LegendRow(Horizontal):
                            tooltip="how it is drawn (display only): a tile of the tileset, or the default its tags "
                                    "pick")
 
+        self.more = Button(more_label(e), classes="lmore", compact=True, tooltip=more_tooltip(e))
+
     def default_prompt(self) -> str:
         e = self.doc.data["legend"].get(self.glyph)
         return f"(default: {default_tile(self.tileset, self.glyph, e if isinstance(e, dict) else {})})"
 
     def compose(self) -> ComposeResult:
         yield self.g
+        yield self.more
         yield self.name_in
         yield self.tags_in
         yield self.cost_in
@@ -1400,6 +1328,18 @@ class LegendRow(Horizontal):
         yield self.hidden
         yield self.tile
         yield Button("x", classes="ldel", compact=True, tooltip="remove this entry (its cells become floor)")
+
+
+def more_label(e: dict) -> str:
+    """The legend row's button to its effects and light: "effects (2)", "light", or "more…"."""
+    n = len(e.get("effects")) if isinstance(e.get("effects"), list) else 0
+    return f"effects ({n})" if n else "light" if e.get("light") else "more…"
+
+
+def more_tooltip(e: dict) -> str:
+    words = terrain_words(e)
+    light = f"light {e['light']}" + (f" {e['light_color']}" if e.get("light_color") else "") if e.get("light") else ""
+    return "; ".join(x for x in (words, light) if x) or "effects (a trap, a hazard), the name once spent, a light"
 
 
 HIDDEN_RULE = "a hidden entry must look like floor (no blocks, cost or opaque)"  # schema.LegendEntry's message
@@ -2045,6 +1985,7 @@ class EditorApp(App):
     #legend-add { margin-top: 1; }
     .legendrow { height: 1; }
     .legendrow Input.glyph { width: 3; }
+    .legendrow Button.lmore { width: 12; min-width: 6; margin-right: 1; }
     .legendrow Input.lname { width: 1fr; }
     .legendrow Input.ltags { width: 12; margin-left: 1; }
     .legendrow Tick { width: 11; }
@@ -3187,6 +3128,25 @@ class EditorApp(App):
         self.mark_map_dirty()
         self.show_json()
         self.map_changed()
+
+    def open_legend_detail(self, row: LegendRow) -> None:
+        """more… on a legend row: its effects, spent name and light in LegendDetailScreen; Apply is one undo step."""
+        doc, g = self.map, row.glyph
+        if row.gone or row.doc is not doc or not isinstance(self.legend().get(g), dict):
+            return
+
+        def done(new: dict | None) -> None:
+            if new is None or self.map is not doc or not isinstance(self.legend().get(g), dict):
+                return
+            e = self.legend()[g]
+            if new == e:
+                return
+            doc.snapshot()
+            e.clear()
+            e.update(new)
+            self.after_map_edit(legend=True)
+
+        self.push_screen(LegendDetailScreen(g, self.legend()[g]), done)
 
     def rename_glyph(self, row: LegendRow, new: str) -> None:
         """A legend entry's glyph changed: its cells follow (one undo step). A taken or blank glyph is refused."""
@@ -5077,6 +5037,8 @@ class EditorApp(App):
             self.scenario_remove()
         elif ev.button.has_class("ldel") and (lr := self.legend_row_of(ev.button)) is not None:
             self.remove_legend(lr)
+        elif ev.button.has_class("lmore") and (lr := self.legend_row_of(ev.button)) is not None:
+            self.open_legend_detail(lr)
 
     def unique_id(self, o: Owner, base: str) -> str:
         taken = {a.get("id") for a in (self.common_actions() if o.scope == "common" else o.actions)}
