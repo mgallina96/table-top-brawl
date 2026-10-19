@@ -139,7 +139,7 @@ class TestMount:
             assert app.actor["name"] == "B"
             assert app.target_name == "A"
             assert "Order: B > A" in app.logged
-            assert "  B: d10=10 + 1 = 11" in app.logged
+            assert "  B: 11 (d10 10 + 1)" in app.logged
             assert "--- Turn 1: B's turn ---" in app.logged
             assert list(roster_of(app)) == ["B", "A"]
             assert app.focused is app.query_one("#actions", OptionList)
@@ -358,10 +358,40 @@ class TestAct:
             await choose(app, pilot, "jab", "B")
             app.action_act()
             await settled(pilot)
-            assert "   attack 15 vs defense 10 (margin 5), damage 5" in app.logged
+            assert "   attack 15 (d10 9 + TEC 5 + 1 to hit) vs defense 10 (d10 5 + AGI 5)" in app.logged
+            assert "   margin 5 -> crit, damage 5" in app.logged
             assert on_disk(duo[1])["hp"] == 15
 
         drive(duo, t, init=(5, 5), rng=ScriptedRNG(9, 5, 3))
+
+    def test_a_dazed_jab_logs_its_parts(self, duo):
+        R.set_range(*duo, "striking")
+        R.st(duo[0])["conditions"]["dazed"] = 2
+        for c in duo:
+            R.save(c)
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jab", "B")
+            app.action_act()
+            await settled(pilot)
+            assert "   attack 11 (d10 7 + TEC 5 + 1 to hit - 2 dazed) vs defense 7 (d10 2 + AGI 5)" in app.logged
+            assert any(line.startswith("   margin 4 -> hit, damage ") for line in app.logged)
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG(7, 2, 3))
+
+    def test_a_miss_logs_no_damage(self, duo):
+        R.set_range(*duo, "striking")
+        for c in duo:
+            R.save(c)
+
+        async def t(app, pilot):
+            await choose(app, pilot, "jab", "B")
+            app.action_act()
+            await settled(pilot)
+            assert "   attack 7 (d10 1 + TEC 5 + 1 to hit) vs defense 14 (d10 9 + AGI 5)" in app.logged
+            assert "   margin -7 -> miss" in app.logged
+
+        drive(duo, t, init=(5, 5), rng=ScriptedRNG(1, 9))
 
     def test_dry_run_changes_nothing(self, duo):
         R.set_range(*duo, "striking")
@@ -456,7 +486,7 @@ class TestAct:
             await choose(app, pilot, "jab", "B")
             app.action_act()
             await settled(pilot)
-            assert "   nerve check: 6 vs 7 -> FAILED" in app.logged
+            assert "   nerve check: 6 (d10 1 + NRV 5) vs 7 -> FAILED" in app.logged
             assert "   ! B:wants_to_yield" in app.logged
 
         drive(duo, t, init=(5, 5), rng=ScriptedRNG(6, 5, 1, 1))
@@ -1258,7 +1288,7 @@ class TestRoster:
             assert "D" in [o["name"] for o in app.opponents()]
             assert R.get_range(app.by_name("A"), app.by_name("D")) == "apart"
             assert on_disk(app.by_name("D"))["range"]["A"] == "apart"
-            assert any("D joins the fight: d10=5 + 7 = 12" in line for line in app.logged)
+            assert any("D joins the fight: 12 (d10 5 + 7)" in line for line in app.logged)
 
         drive(duo, t, init=(1, 1), rng=ScriptedRNG(5))
 

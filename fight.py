@@ -77,6 +77,7 @@ from engine import balance as B
 from engine import objectives as OB
 from engine import paths
 from engine import resolve as R
+from engine.vocab import STATS
 from ui.mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     terrain_mark,
     AWAY_BG,
@@ -209,6 +210,28 @@ class SelectableLog(RichLog):
                     line = Strip.join([line.crop(0, start), picked, line.crop(end)])
             line = line.crop_extend(scroll_x, scroll_x + width, self.rich_style)
         return line.apply_offsets(scroll_x, y)  # lets the mouse map screen cells back to log text
+
+
+def fmt_parts(parts) -> str:
+    """A roll's parts for the log: `d10 5 + AGI 5 - 1 dazed`. The die and a stat read label first, any other
+    term value first with its sign (the record already leaves zeros out)."""
+    out = []
+    for i, (label, value) in enumerate(parts):
+        sign = "-" if value < 0 else "+"
+        term = f"{label} {abs(value)}" if label == "d10" or label in STATS else f"{abs(value)} {label}"
+        out.append(term if i == 0 and value >= 0 else f"{sign} {term}")
+    return " ".join(out)
+
+
+def fmt_roll(total: int, parts) -> str:
+    """`9 (d10 5 + AGI 5 - 1 dazed)`, or just the total when the record has no parts."""
+    return f"{total} ({fmt_parts(parts)})" if parts else str(total)
+
+
+def fmt_initiative(die: int, key: tuple) -> str:
+    """An initiative roll for the log: `10 (d10 4 + 6)` (the total, then the die and the bonus)."""
+    bonus = key[1]
+    return f"{key[0]} (d10 {die}{f' + {bonus}' if bonus > 0 else f' - {-bonus}' if bonus < 0 else ''})"
 
 
 def obj_label(o: dict) -> str:
@@ -1764,7 +1787,7 @@ class FightApp(App):
         rows.sort(reverse=True)
         self.order = [r[1] for r in rows]
         for key, name, die in rows:
-            self.log_line(f"  {name}: d10={die} + {key[1]} = {key[0]}")
+            self.log_line(f"  {name}: {fmt_initiative(die, key)}")
         self.log_line("Order: " + " > ".join(self.order))
         view = self.query_one("#map", MapView)
         view.grid = self.grid
@@ -3841,7 +3864,7 @@ class FightApp(App):
         if pos <= self.turn:  # keep the current actor on the move
             self.turn += 1
         self.log_line(
-            f"+ {c['name']} joins the fight: d10={die} + {key[1]} = {key[0]}"
+            f"+ {c['name']} joins the fight: {fmt_initiative(die, key)}"
             f"{' (reset)' if reset else ''}",
             "bold magenta",
         )
@@ -3942,14 +3965,17 @@ class FightApp(App):
             self.log_line(f"   {actor['name']} moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
         for k in ev.get("contests", []):
             self.log_line(
-                f"   vs {k['vs']}: attack {k['attack_roll']} vs defense {k['defense_roll']} "
-                f"(margin {k['margin']}) -> {'beaten' if k['margin'] > 0 else 'keeps them down'}"
+                f"   vs {k['vs']}: attack {fmt_roll(k['attack_roll'], k.get('attack_parts'))} "
+                f"vs defense {fmt_roll(k['defense_roll'], k.get('defense_parts'))} "
+                f"-> {'beaten' if k['margin'] > 0 else 'keeps them down'}"
             )
         if ev["result"] != "auto" and "contests" not in ev:
             self.log_line(
-                f"   attack {ev['attack_roll']} vs defense {ev['defense_roll']} (margin {ev['margin']}), "
-                f"damage {ev['damage']}"
+                f"   attack {fmt_roll(ev['attack_roll'], ev.get('attack_parts'))} "
+                f"vs defense {fmt_roll(ev['defense_roll'], ev.get('defense_parts'))}"
             )
+            dmg = "" if ev["result"] == "miss" else f", damage {ev['damage']}"
+            self.log_line(f"   margin {ev['margin']} -> {ev['result']}{dmg}")
         self.log_checks(ev)
         for f in ev["flags"]:
             self.log_line(f"   ! {f}", "red")
@@ -4108,7 +4134,8 @@ class FightApp(App):
                 if n.get("yield"):
                     label, ok = "steadying check (wants to yield)", "steadied"
                 self.log_line(
-                    f"   {label}: {n['roll']} vs {n['needed']} -> {ok if n['passed'] else 'FAILED'}"
+                    f"   {label}: {fmt_roll(n['roll'], n.get('parts'))} vs {n['needed']} "
+                    f"-> {ok if n['passed'] else 'FAILED'}"
                 )
 
     def action_keys(self) -> None:

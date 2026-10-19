@@ -151,7 +151,7 @@ class TestTUI:
                 app.rng = ScriptedRNG(*HELD)
                 app.action_act()
                 await settled(pilot)
-                assert "   vs A: attack 10 vs defense 10 (margin 0) -> keeps them down" in app.logged
+                assert "   vs A: attack 10 (d10 6 + AGI 5 - 1 prone) vs defense 10 (d10 5 + STR 5) -> keeps them down" in app.logged
                 assert not any(line.startswith("   attack None") for line in app.logged)
 
         asyncio.run(go())
