@@ -4262,7 +4262,8 @@ def cmd_status(args):
     return 0
 
 
-def main(argv=None) -> int:
+def parser() -> argparse.ArgumentParser:
+    """The command line's parser (built here so the manual's tests can read its options)."""
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -4373,6 +4374,11 @@ def main(argv=None) -> int:
         "--common-creatures",
         help="folder (or one file) of common creatures (default: common_creatures/ next to this script)",
     )
+    return p
+
+
+def main(argv=None) -> int:
+    p = parser()
     args = p.parse_args(argv)
     if args.common_objects:
         global COMMON_OBJECTS_PATH

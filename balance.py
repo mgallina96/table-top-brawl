@@ -1062,7 +1062,8 @@ def fmt_pct(x) -> str:
     return "  -" if x is None else f"{x:4.0%}"
 
 
-def main(argv=None) -> int:
+def parser() -> argparse.ArgumentParser:
+    """The command line's parser (built here so the manual's tests can read its options)."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--attacker", default="5", help="every stat at N, or a sheet (default 5)")
     p.add_argument("--defender", default="5", help="every stat at N, or a sheet (default 5)")
@@ -1070,6 +1071,11 @@ def main(argv=None) -> int:
     p.add_argument("--sheet", action="append", default=[], help="also list this sheet's own actions")
     p.add_argument("--common", help="folder (or one file) of common actions")
     p.add_argument("-n", type=int, default=SIMS, help=f"simulations per action (default {SIMS})")
+    return p
+
+
+def main(argv=None) -> int:
+    p = parser()
     args = p.parse_args(argv)
     if args.common:
         R.COMMON_PATH = Path(args.common)

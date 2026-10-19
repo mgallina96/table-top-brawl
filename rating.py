@@ -342,7 +342,8 @@ def report_line(name: str, c: dict, r: dict) -> str:
             f"({r['low']}-{r['high']}){'':<2} {r['stat_sum']:>4}  {r['tier']}")
 
 
-def main(argv=None) -> int:
+def parser() -> argparse.ArgumentParser:
+    """The command line's parser (built here so the manual's tests can read its options)."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("files", nargs="*", help="character sheets")
     p.add_argument("--creature", action="append", default=[], metavar="ID", help="rate a common creature")
@@ -352,6 +353,11 @@ def main(argv=None) -> int:
                    help="duels played at once, in worker processes (default: the CPU count; the same result for any)")
     p.add_argument("--report", action="store_true",
                    help="one line per sheet: its tier and stat sum next to the level, the rated stat sum and tier")
+    return p
+
+
+def main(argv=None) -> int:
+    p = parser()
     args = p.parse_args(argv)
     chars = [(Path(f).stem, json.loads(Path(f).read_text(encoding="utf-8"))) for f in args.files]
     chars += [(cid, R.creature_sheet(R.creature_template(cid), cid)) for cid in args.creature]

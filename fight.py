@@ -4617,7 +4617,8 @@ def unknown_entries(chars: list[dict], folder) -> list[str]:
     return sorted(n for n in R.FIGHT["status"] if n not in names)
 
 
-def main() -> int:
+def parser() -> argparse.ArgumentParser:
+    """The command line's parser (built here so the manual's tests can read its options)."""
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -4698,6 +4699,11 @@ def main() -> int:
                         "opens a picker of them")
     p.add_argument("--fighters", metavar="DIR", default=str(FIGHTERS_PATH),
                    help="the sheets the slot screen offers (default: fighters/ next to resolve.py)")
+    return p
+
+
+def main() -> int:
+    p = parser()
     args = p.parse_args()
     if args.tiles:
         try:
