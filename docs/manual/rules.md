@@ -51,7 +51,7 @@ next line:
 ```
 
 The stat reads name first ("AGI 5"), every other term number first: "+ 1 to hit", "- 2 dazed" (each condition by
-name), "- 1 knocked down x1", "- 2 winded" (no stamina left), "+ 1 flanked by NAME", "+ 1 charge", "- 1 range",
+name), "- 1 knocked down x1", "- 2 out of stamina" (beside "- 1 winded" when you are winded too), "+ 1 flanked by NAME", "+ 1 charge", "- 1 range",
 "- 2 cornered", "- 3 escape penalty", "+ 3 guarding". A term of 0 isn't shown. Checks read the same way:
 "nerve check: 6 (d10 3 + NRV 5 - 2 rattled) vs 7 -> FAILED".
 

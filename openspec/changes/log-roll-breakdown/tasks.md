@@ -1,6 +1,6 @@
 ## 1. Engine: record the parts
 
-- [x] 1.1 `engine/resolve.py`: a `Roll` builder (`add(label, value)` skipping 0, `.total`, `.parts`) and `mod_parts(c, which)` giving `mods()`'s terms by name (each condition, `knocked down xN`, `winded`); `mods()` unchanged
+- [x] 1.1 `engine/resolve.py`: a `Roll` builder (`add(label, value)` skipping 0, `.total`, `.parts`) and `mod_parts(c, which)` giving `mods()`'s terms by name (each condition, `knocked down xN`, `out of stamina`); `mods()` unchanged
 - [x] 1.2 `resolve()`: build attack and defense as `Roll`s with the same draws in the same order (stat resolved by name for `A|B`, `to hit`, conditions, `range`, `charge`, `flanked by NAME`, `escape penalty`, `cornered`, the stance); add `attack_parts` / `defense_parts` to the record
 - [x] 1.3 The `vs_clinchers` contests: `attack_parts` / `defense_parts` per entry
 - [x] 1.4 Checks: `parts` on `nerve_check` (`hurt()`), `pass_out_check` and `yield_check` (submissions), `resist_check` (`resist_compulsion()`), the terrain record's `check`

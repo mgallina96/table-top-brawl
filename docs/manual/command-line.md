@@ -101,7 +101,7 @@ and writes nothing. So does a scene with someone not placed (`"not placed"`).
 - `result`: `hit`, `miss`, `crit` or `auto`; `attack_roll`, `defense_roll`, `margin`, `damage`.
 - `attack_parts`, `defense_parts`: how each roll was made, as `[label, value]` pairs that add up to the total:
   `[["d10", 5], ["AGI", 5], ["dazed", -2]]`. The die first, then the stat that counted (for `STR|AGI`, the higher),
-  then every other term by name (`to hit`, each condition, `knocked down xN`, `winded`, `range`, `charge`,
+  then every other term by name (`to hit`, each condition, `knocked down xN`, `out of stamina`, `range`, `charge`,
   `flanked by NAME`, `escape penalty`, `cornered`, `guarding` / `bracing`). Terms of 0 are left out. Each
   `contests` entry of a scramble carries its own pair, and every check (`nerve_check`, `yield_check`,
   `pass_out_check`, `resist_check`, a terrain record's `check`) has `parts` beside its `roll`.

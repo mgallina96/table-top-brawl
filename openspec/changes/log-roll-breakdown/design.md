@@ -29,7 +29,7 @@ Alternative: recompute the parts afterwards from the sheets. Rejected: a stance 
 - `d10`: the die.
 - The stat as the action names it, resolved: `STR`, or for `STR|AGI` the one that counted (`AGI`; on a tie the first listed).
 - `to_hit`: `to hit`.
-- Each condition by its name, with its own modifier (`rattled -1`), in the order of the sheet's conditions; `knockdowns` as `knocked down xN` (one term, the total); `winded` for the −2 at 0 stamina. `mods()` stays as it is for its other callers; a sibling, `mod_parts(c, which)`, returns the named terms and `mods()` is checked against it in a test.
+- Each condition by its name, with its own modifier (`rattled -1`), in the order of the sheet's conditions; `knockdowns` as `knocked down xN` (one term, the total); `out of stamina` for the −2 at 0 stamina (not `winded`, the condition's own name: a fighter with both reads `- 1 winded - 2 out of stamina`). `mods()` stays as it is for its other callers; a sibling, `mod_parts(c, which)`, returns the named terms and `mods()` is checked against it in a test.
 - `range` (the ranged weapon's range mod), `charge`, `flanked by NAME`, `escape penalty`, `cornered`, the stance by name (`guarding`, `bracing`).
 - Checks: `d10`, the stat, `rattled`.
 

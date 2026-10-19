@@ -765,7 +765,8 @@ class Roll:
 
 def mod_parts(c: dict, which: str) -> list[list]:
     """mods()'s terms by name, for `which` "attack" or "defense": each condition with its own modifier (in the
-    sheet's order; `cornered` left out of defense, as in mods()), `knocked down xN`, `winded` for 0 stamina.
+    sheet's order; `cornered` left out of defense, as in mods()), `knocked down xN`, `out of stamina` for 0 stamina
+    (not `winded`: that is the condition, which can come with it).
     Terms of 0 are left out; the values sum to mods()'s."""
     i = 0 if which == "attack" else 1
     parts = [[x, CONDITIONS[x][i]] for x in st(c)["conditions"]
@@ -773,7 +774,7 @@ def mod_parts(c: dict, which: str) -> list[list]:
     if k := st(c).get("knockdowns", 0):
         parts.append([f"knocked down x{k}", -k])
     if st(c)["stamina"] <= 0:
-        parts.append(["winded", -2])
+        parts.append(["out of stamina", -2])
     return parts
 
 

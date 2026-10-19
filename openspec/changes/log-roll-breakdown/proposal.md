@@ -26,7 +26,7 @@ The fight log reports a contest as totals only: `attack 9 vs defense 7 (margin 2
 
 ## Impact
 
-- `engine/resolve.py`: the attack/defense computation in `resolve()`, the scramble contests, `hurt()`'s nerve check, `submit()`'s pass-out and yield checks, `resist_compulsion()`, the terrain cell effect; a helper that turns `mods()` into named parts (conditions by name, knockdowns, winded).
+- `engine/resolve.py`: the attack/defense computation in `resolve()`, the scramble contests, `hurt()`'s nerve check, `submit()`'s pass-out and yield checks, `resist_compulsion()`, the terrain cell effect; a helper that turns `mods()` into named parts (conditions by name, knockdowns, out of stamina).
 - `fight.py`: the `[ACT]` lines, `log_checks()`, the terrain lines, the initiative lines.
 - Tests: `tests/test_narration.py`/`test_resolve.py` (parts sum to totals, labels), `tests/test_fight.py` (log text); `ScriptedRNG` draw order unchanged.
 - Docs: `docs/dev/narration.md`, `docs/manual/playing.md` / `rules.md` / `command-line.md` (the log and the outcome fields), screenshots that show the log (rerun).

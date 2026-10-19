@@ -56,9 +56,21 @@ class TestModParts:
             conds(a)[x] = None
         R.st(a)["knockdowns"] = 2
         R.st(a)["stamina"] = 0
-        assert R.mod_parts(a, "attack") == [["dazed", CONDITIONS["dazed"][0]], ["knocked down x2", -2], ["winded", -2]]
+        assert R.mod_parts(a, "attack") == [["dazed", CONDITIONS["dazed"][0]], ["knocked down x2", -2], ["out of stamina", -2]]
         # cornered counts only against an AGI defense (resolve() adds it there); guarding is 0: left out
-        assert R.mod_parts(a, "defense") == [["dazed", CONDITIONS["dazed"][1]], ["knocked down x2", -2], ["winded", -2]]
+        assert R.mod_parts(a, "defense") == [["dazed", CONDITIONS["dazed"][1]], ["knocked down x2", -2], ["out of stamina", -2]]
+
+    def test_winded_and_out_of_stamina_are_two_terms(self, pair):
+        """The winded condition (-1) and the -2 at 0 stamina read apart, in the record and in the log."""
+        a, b = pair
+        conds(a)["winded"] = 2
+        R.st(a)["stamina"] = 0
+        assert R.mod_parts(a, "attack") == [["winded", -1], ["out of stamina", -2]]
+        assert R.mod_parts(a, "defense") == [["out of stamina", -2]]  # winded doesn't touch defense
+        ev = R.resolve(a, JAB, b, None, ScriptedRNG(9, 2, 3))
+        assert ev["attack_parts"] == [["d10", 9], ["AGI", 5], ["winded", -1], ["out of stamina", -2]]
+        assert ev["attack_roll"] == 11
+        assert F.fmt_roll(ev["attack_roll"], ev["attack_parts"]) == "11 (d10 9 + AGI 5 - 1 winded - 2 out of stamina)"
 
     def test_a_fresh_fighter_has_none(self, make_char):
         assert R.mod_parts(make_char("A"), "attack") == [] == R.mod_parts(make_char("B"), "defense")
