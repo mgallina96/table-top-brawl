@@ -23,6 +23,12 @@
   fighter standing and the worst two-cell streak (turns in a row moving back and forth between two cells).
   `--stall STEP/ROUNDS[,STEP/ROUNDS ...]` names the pressure settings tried (default 1.0/2).
 
+- deathmatch (ai-traps-as-scenery): the Death Match scenario (data/scenarios/death_match.json: two blade traps by the
+  spikes, Red and Blue at opposite gates, a ghoul at round 5) with two different roster sheets in the slots (picked by
+  the seed), everyone played by the fight screen's AI, for `--seeds` seeds up to `--rounds` (60) rounds: the share of
+  the fighters' acts aimed at a fixture, how many fights end with one side standing (the traps don't count) and the
+  rounds that took. Target: under 10% over at least 100 seeds.
+
 Every fight here (play(), the standoff) keeps an ai.Stall and passes its quiet rounds to suggest(), as the fight
 screen does: `--param STALL_STEP=0,1.0` turns the pressure off for one side.
 
@@ -493,6 +499,161 @@ def standoff(args) -> list[dict]:
     return out
 
 
+# --------------------------------------------------------------------------- deathmatch (ai-traps-as-scenery)
+
+DEATH_MATCH = Path(__file__).resolve().parent.parent / "data" / "scenarios" / "death_match.json"
+
+
+def deathmatch_scene(seed: int) -> tuple[list[dict], dict, dict, dict]:
+    """Death Match as the fight screen sets it up, in memory (nothing spawned or saved): its blade traps on their
+    cells, two different roster sheets (picked by `seed`) in the Red and Blue slots, the objects on the ground.
+    Returns (chars, grid, lethal, scenario)."""
+    sc = R.load_scenario(DEATH_MATCH)
+    grid = R.load_map(sc["map_path"]) if sc["map_path"] else R.default_grid()
+    rng = random.Random(seed)
+    picks = rng.sample(range(len(G.SHEETS)), 2)
+    chars, lethal, count = [], {}, {}
+    for f in sc["fighters"]:
+        tpl = R.creature_template(f["creature"])
+        k = count[f["creature"]] = count.get(f["creature"], 0) + 1
+        c = R.creature_sheet(tpl, tpl["name"] if k == 1 else f"{tpl['name']} {k}")
+        if f.get("side"):
+            c["side"] = f["side"]
+        R.st(c)["position"] = list(f["at"])
+        chars.append(c)
+    for k, s in zip(picks, sc["slots"], strict=True):
+        c = G.sheet(k, s["label"], s["side"])
+        c["_sheet"] = G.SHEETS[k].stem
+        R.st(c)["position"] = list(s["at"])
+        if s.get("lethality"):
+            lethal[c["name"]] = s["lethality"]
+        chars.append(c)
+    R.sync_ranges(chars)
+    R.POOL[:] = []
+    for o in sc["objects"]:
+        R.spawn_object(o["name"], at=o["at"], grid=grid)
+    return chars, grid, lethal, sc
+
+
+def deathmatch_wave(sc: dict, rnd: int, chars: list, order: list, lethal: dict) -> None:
+    """The scenario's round waves (Death Match: a ghoul at round 5), brought in when round `rnd` starts, each
+    fighter on its cell if it is free: they act last in the round order."""
+    for w in sc["waves"]:
+        if w["when"].get("round") != rnd:
+            continue
+        for f in w["fighters"]:
+            if not f.get("creature") or R.occupant(tuple(f["at"]), chars) is not None:
+                continue
+            tpl = R.creature_template(f["creature"])
+            c = R.creature_sheet(tpl, tpl["name"])
+            if f.get("side"):
+                c["side"] = f["side"]
+            if f.get("lethality"):
+                lethal[c["name"]] = f["lethality"]
+            R.st(c)["position"] = list(f["at"])
+            chars.append(c)
+            order.append(c)
+            R.sync_ranges(chars)
+
+
+def deathmatch_task(args: tuple) -> dict:
+    """One Death Match with the fight screen's AI on every side (FIGHT, Repeats, Stall), up to `max_rounds` rounds:
+    the fighters' acts (not the traps'), the ones aimed at a fixture, whether one side was left standing (the traps
+    don't count, as on the fight screen) and the rounds it took."""
+    seed, max_rounds = args
+    saved = list(R.POOL)
+    chars, grid, lethal, sc = deathmatch_scene(seed)
+    sheets = [c["_sheet"] for c in chars if c.get("_sheet")]
+    rng = random.Random(seed)
+    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    stall, memory = ai.Stall(), ai.Repeats()
+    acts = at_trap = 0
+    first: dict = {}  # each slot fighter's first act that was aimed at someone: who
+    rounds, winner = 0, None
+
+    def standing_sides():
+        return {c["side"] for c in chars if not R.fixed(c) and R.can_act(c)}
+
+    t0 = time.perf_counter()
+    try:
+        while rounds < max_rounds and winner is None:
+            if rounds:
+                deathmatch_wave(sc, rounds + 1, chars, order, lethal)
+            for actor in list(order):
+                if actor not in order:
+                    continue
+                if len(left := standing_sides()) <= 1:
+                    winner = next(iter(left), "")
+                    break
+                before = ai.Stall.view(chars, grid, None, lethal)
+                if (not R.can_act(actor) or R.compel_stuck(actor, set(), chars)
+                        or R.fixed_idle(actor, set(), chars, grid)):
+                    if not R.dead(actor):
+                        R.upkeep(actor, rng, grid)
+                        R.cleanup(chars)
+                else:
+                    ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
+                                        order=list(order), stall=stall.quiet)
+                    fp = memory.fingerprint(actor, chars, None, grid)
+                    if any(r.get("simulated") for r in ranked):
+                        ranked = memory.rank(ranked, actor["name"], fp)
+                    best = ranked[0]
+                    if not R.fixed(actor):
+                        acts += 1
+                        t = best["target"]
+                        hit_trap = t is not None and R.fixed(t)
+                        at_trap += hit_trap
+                        if t is not None and actor.get("_sheet") and actor["name"] not in first:
+                            first[actor["name"]] = t["name"]
+                    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars,
+                                   best["compel_target"], to=best.get("to"), away=best.get("away"), grid=grid,
+                                   land=best.get("land"))
+                    R.cleanup(chars)
+                    memory.record(actor["name"], best["action"]["id"], fp)
+                    if ev.get("fled"):
+                        order.remove(actor)
+                        chars.remove(actor)
+                stall.note(before, ai.Stall.view(chars, grid, None, lethal), len(order))
+            else:
+                rounds += 1
+        if winner is None and len(left := standing_sides()) <= 1:
+            winner = next(iter(left), "")
+    finally:
+        R.POOL[:] = saved
+    return {"seed": seed, "sheets": sheets, "acts": acts, "at_trap": at_trap, "finished": winner is not None,
+            "winner": winner or None, "rounds": rounds, "first": first, "s": time.perf_counter() - t0}
+
+
+def report_deathmatch(rows: list[dict], label: str = "") -> dict:
+    acts = sum(r["acts"] for r in rows)
+    share = sum(r["at_trap"] for r in rows) / max(1, acts)
+    done = [r for r in rows if r["finished"]]
+    rounds = sorted(r["rounds"] for r in done) or [0]
+    mean = sum(r["rounds"] for r in done) / max(1, len(done))
+    wins: dict = {}
+    for r in done:
+        wins[r["winner"] or "nobody"] = wins.get(r["winner"] or "nobody", 0) + 1
+    firsts = [n for r in rows for n in r["first"].values()]
+    trap_first = sum(n.startswith("Blade") for n in firsts) / max(1, len(firsts))
+    ok = share < 0.10 and len(rows) >= 100
+    print(f"deathmatch{label}: {len(rows)} seeds, {share:.1%} of {acts} acts aimed at a fixture (first blow at a "
+          f"trap {trap_first:.0%}); finished {len(done)}/{len(rows)} ({len(done) / max(1, len(rows)):.0%}); rounds "
+          f"to the end mean {mean:.1f}, median {rounds[len(rounds) // 2]}, max {rounds[-1]}; won by "
+          f"{', '.join(f'{k} {v}' for k, v in sorted(wins.items()))}; {sum(r['s'] for r in rows):.0f} s of play; "
+          f"target (under 10% over 100+ seeds) {'met' if ok else 'MISSED'}", flush=True)
+    return {"share": share, "acts": acts, "finished": len(done), "seeds": len(rows), "mean_rounds": mean, "ok": ok}
+
+
+def deathmatch(args) -> dict:
+    """Death Match, `--seeds` seeds, both slots AI-played, up to `--rounds` rounds."""
+    tasks = [(2000 + s, args.rounds) for s in range(args.seeds)]
+    with ProcessPoolExecutor(args.workers) as ex:
+        rows = list(ex.map(deathmatch_task, tasks))
+    G.OUT.mkdir(exist_ok=True)
+    (G.OUT / "deathmatch.json").write_text(json.dumps(rows), encoding="utf-8")
+    return report_deathmatch(rows)
+
+
 # --------------------------------------------------------------------------- versus (the strength gate)
 
 
@@ -618,8 +779,8 @@ def versus(args) -> dict:
 def run(argv: list[str] | None = None) -> int:
     import argparse
     p = argparse.ArgumentParser()
-    p.add_argument("--what", default="all", choices=["decisions", "selfplay", "whole", "versus", "standoff", "all"])
-    p.add_argument("--seeds", type=int, default=20, help="standoff: seeds per setting")
+    p.add_argument("--what", default="all", choices=["decisions", "selfplay", "whole", "versus", "standoff", "deathmatch", "all"])
+    p.add_argument("--seeds", type=int, default=20, help="standoff: seeds per setting; deathmatch: seeds")
     p.add_argument("--stall", default="1.0/2", help="standoff: STALL_STEP/QUIET_ROUNDS settings tried, comma separated")
     p.add_argument("--no-off", action="store_true", help="standoff: skip the run with the pressure off")
     p.add_argument("--param", help="versus: NAME=OLD,NEW (an ai.py attribute or PROFILE.field)")
@@ -649,6 +810,9 @@ def run(argv: list[str] | None = None) -> int:
         if args.rounds == 60:  # the default of the other fights: the standoff's cap is 200
             args.rounds = 200
         standoff(args)
+        return 0
+    if args.what == "deathmatch":
+        deathmatch(args)
         return 0
     if args.what == "versus":
         if not args.param:
