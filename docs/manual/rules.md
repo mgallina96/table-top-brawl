@@ -22,13 +22,23 @@ Stats run from 1 to 10 for people (5 is an average adult, 8 trained, 10 world cl
 
 ## A turn
 
-A turn is one action, with a free move before it if you like:
+A turn is one action, with a free move before it and another after it if you like (the two together within your
+speed):
 
 1. Your stances from last turn end (see [Stances](#stances)) and you get 1 stamina back (not while winded).
-2. You pay the action's stamina cost, hit or miss. With 0 stamina left you are at -2 to attack and defense.
-3. You move, if you picked a destination.
+2. You move, if you picked a destination. A cell does what it does the moment you walk into it (broken glass makes
+   you bleed, a chair may trip you). If it puts you on the ground, pins you or knocks you out, you stop there and your
+   turn ends: the action is not taken, and you don't pay for it.
+3. You pay the action's stamina cost, hit or miss. With 0 stamina left you are at -2 to attack and defense.
 4. The action is resolved.
-5. Bleeding hurts, your conditions tick down by one turn, and the cells you walked into or stand on do what they do.
+5. You move again, if you picked a second destination and the action left the way open (see
+   [Moving](map.md#moving)).
+6. Whoever was shoved onto a cell gets what it does, the cell you end on does what it does, then bleeding hurts and
+   your conditions tick down by one turn.
+
+**Zone of control after acting.** Next to an enemy who can still act after your action (hit or miss), you may only
+step to a cell that is still next to them: leaving their reach takes **back off**. Knock them down and you are free.
+If you started your turn next to an able enemy, you move one cell in the whole turn: before the action or after it.
 
 **Catch breath** gets stamina back (more with a high END), but leaves you off balance if anyone is close.
 

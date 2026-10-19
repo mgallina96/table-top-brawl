@@ -24,7 +24,27 @@ What limits a move:
 - **Being held.** Someone clinched, pinned, prone or down can't move at all. Get up or break free first.
 
 Some cells do something when you walk in or stand on them (broken glass, a puddle, the chairs); the details say what
-the way to your destination may do: "through the chairs: AGI 6 or prone".
+the way to your destination may do: "through the chairs: AGI 6 or prone". A cell's effect happens as you step on it:
+one that would put you down ends the move there, and before the action the whole turn ("on the chairs: AGI 6 or
+prone, ending the turn there"), so a trip on the way in costs you the action.
+
+### Moving after the action
+
+Most actions leave room for a second move after them: throw the bottle, then make for the door; pick something up,
+then walk on; shove, then follow. With the action highlighted, press `W`: the map shades the cells you may ask for
+(what your first move left of your speed), the cursor starts where you make the action from, Enter or a click sets
+it, Esc clears it. The details say "Then moves to X,Y", and the map marks the way with a green `∙`.
+
+- **Stay in reach.** If an enemy next to you can still act after your action, you may only step to a cell that is
+  still next to them (circling them, say). Getting away takes back off. Knock them down and you're free to go.
+- **Caught at the start.** Starting next to an able enemy you move one cell in the whole turn, before or after.
+- **The action decides.** Whether the way is open is judged after the roll: a missed shove leaves the target on the
+  cell you wanted, a grab that lands holds you in a clinch. The details warn in yellow ("only if the action clears the
+  way (now: ...)"), and when the move is dropped the log says why ("no move after: ...").
+- **Not every action.** A dash, a back-off, a drag, a tackle or another action that steps in, and an action that slips
+  out of reach carry the whole move themselves: `W` says so.
+
+![A second destination after a jab](images/then-preview.svg)
 
 ### Movement actions
 
