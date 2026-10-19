@@ -397,29 +397,45 @@ def compel_worth(a: dict, actor: dict, target: dict, ct: dict | None, scene, sid
 
 def value(a: dict, actor: dict, target: dict | None, obj, scene=(), sides=None, lethal=None, why=None,
           ct: dict | None = None, shallow: bool = False, to=None, extra=(), grid: dict | None = None,
-          style=None) -> float:
+          style=None, memo: dict | None = None) -> float:
     """What using `a` (on `target`; `ct` = who a "choose" compulsion names) is worth to `actor` right now,
     roughly in HP of damage dealt. `why`, if a list, gets (label, amount) parts that add up to the result.
     `shallow` values a compulsion at a flat rate instead of looking at the defender's options (used for the
     defender's own moves inside compel_worth()). `to` is the cell the actor moves to first: the move is judged
     from there (the range, a flank, a charge's run-up); `extra` are the parts that cell adds (Move.extra).
     `style` is the fighting style the parts are scaled by (STYLE_WEIGHTS; None: the actor's, style_of(), or
-    NEUTRAL inside neutral_styles(); NEUTRAL: unscaled)."""
+    NEUTRAL inside neutral_styles(); NEUTRAL: unscaled). `memo` (a dict one caller keeps for one scene: choose(),
+    rank_moves()) reuses the parts of a move that differs from one scored before only by its `extra` (a move after
+    the action is its base move plus the place parts)."""
     parts = why if why is not None else []
     if _WORK is not None:
         _WORK[0] += 1
-    weights = STYLE_WEIGHTS.get(style_for(actor, style))
+    style = style_for(actor, style)
+    key = None
+    if memo is not None:
+        key = (id(a), id(target), id(obj), id(ct), tuple(to) if to is not None else None, shallow, style)
+        if key in memo:
+            parts.extend(memo[key])
+            for label, x in extra:
+                if x:
+                    parts.append((label, x))
+            return sum(x for _, x in parts)
+    own: list = []
+    weights = STYLE_WEIGHTS.get(style)
     start = R.position(actor)
     moving = to is not None and start is not None and tuple(to) != start and not a.get("move") and not a.get("drag")
     if moving and a.get("target", "opponent") != "self":
         with at(actor, to, scene):
-            body(a, actor, target, obj, scene, sides, lethal, parts, ct, shallow, start, grid, weights)
+            body(a, actor, target, obj, scene, sides, lethal, own, ct, shallow, start, grid, weights)
     else:
-        body(a, actor, target, obj, scene, sides, lethal, parts, ct, shallow, start, grid, weights)
+        body(a, actor, target, obj, scene, sides, lethal, own, ct, shallow, start, grid, weights)
     if moving and grid is not None and grid.get("hazards"):
-        worth = sum(x for _, x in parts)
+        worth = sum(x for _, x in own)
         if worth > 0 and (chance := stop_chance(actor, to, scene, sides, grid)):
-            parts.append((MAY_NOT, -chance * worth))  # a fall on the way ends the turn: the action is never taken
+            own.append((MAY_NOT, -chance * worth))  # a fall on the way ends the turn: the action is never taken
+    if key is not None:
+        memo[key] = list(own)
+    parts.extend(own)
     for label, x in extra:
         if x:
             parts.append((label, x))
@@ -1530,9 +1546,10 @@ def choose(opts: list, actor: dict, rng: random.Random, scene=(), sides=None, le
     """The duel AI: the best-valued move, ties by the order of `opts` (moves() or options() results); the pick is
     a Move. `rng` is not used (kept for the callers): the pick never depends on it."""
     opts = [o if isinstance(o, Move) else Move(*o) for o in opts]
+    memo: dict = {}
     scored = sorted(
         ((value(m.action, actor, m.target, m.object, scene, sides, lethal, ct=m.compel_target, to=m.to,
-                extra=m.extra, grid=grid, style=style), i, m) for i, m in enumerate(opts)),
+                extra=m.extra, grid=grid, style=style, memo=memo), i, m) for i, m in enumerate(opts)),
         key=lambda x: (-x[0], x[1]),
     )
     return scored[0][2]
@@ -1904,11 +1921,12 @@ def rank_moves(actor: dict, view: list, acts: list, env: set, sides, lethal, gri
 def _rank_moves(actor, view, acts, env, sides, lethal, grid, march, targets, pressure) -> list:
     ranked = []
     style = style_for(actor)
+    memo: dict = {}
     for i, m in enumerate(moves(actor, view if targets is None else targets, acts, env, view, sides=sides, grid=grid,
                                 march=march, lethal=lethal)):
         parts: list = []
         score = value(m.action, actor, m.target, m.object, view, sides, lethal, parts, ct=m.compel_target, to=m.to,
-                      extra=m.extra, grid=grid)
+                      extra=m.extra, grid=grid, memo=memo)
         ranked.append({"action": m.action, "target": m.target, "object": m.object, "compel_target": m.compel_target,
                        "to": m.to, "away": m.away, "land": m.land, "then": m.then,
                        "note": describe(m, actor, view, sides),
