@@ -69,6 +69,7 @@ from ui import mapview as MV
 
 MIRROR_PATH = paths.SKILL / "references" / "common_actions"
 FIGHTERS_PATH = paths.FIGHTERS
+TILESETS_PATH = paths.TILES
 RATING_JOBS = max(1, (os.cpu_count() or 2) - 1)  # processes the strength rating plays its duels in (one core left for the screen)
 OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")
 STAT_SPECS = list(R.STATS) + [f"{a}|{b}" for i, a in enumerate(R.STATS) for b in R.STATS[i + 1 :]]
@@ -90,6 +91,11 @@ TOGGLE_DEFAULTS = {  # what switching a section on writes
     "compel": {"category": "strike", "target": "actor", "turns": 1, "resist": {"stat": "NRV", "dc": 8}},
 }
 PRUNE = ("requires", "submission.hold", "submission.pass_out", "compel.resist")  # dropped when emptied
+GROUP_KIND = {"common": "action", "creature": "creature", "sheet": "fighter", "object": "object",
+              "tileset": "tileset"}  # a tree group node -> what New / Copy / Delete act on
+KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
+MODE_KIND = {"action": "action", "sheet": "fighter", "creature": "creature", "object": "object", "map": "map",
+             "scenario": "scenario", "tileset": "tileset"}  # the open form -> what New / Copy / Delete act on
 
 
 # --------------------------------------------------------------------------- field specs
@@ -756,6 +762,15 @@ class Owner:
     creature: dict | None = None
     nodes: dict = field(default_factory=dict)
     orig_name: str = ""
+    new: bool = False  # not on disk yet (New / Copy): a sheet's file is written on ctrl+s
+    deleted: bool = False  # Delete: out of the tree and every list; its file or entry goes on ctrl+s
+
+    @property
+    def key(self) -> str:
+        """A stable key for the matchup lists: `sheet:<path>`, `creature:<file>#<id>`, `common:<path>`."""
+        if self.scope == "creature":
+            return f"creature:{self.source.path}#{self.creature.get('id')}"
+        return f"{self.scope}:{self.source.path}"
 
     def record(self) -> dict | None:
         """What the character form edits: the creature template, or the whole sheet."""
@@ -777,6 +792,11 @@ def common_object(name: str) -> dict | None:
 def sorted_actions(actions: list) -> list:
     """Display order in the tree (the files keep theirs): by category, then id."""
     return sorted(actions, key=lambda a: (str(a.get("category") or "?"), str(a.get("id") or "")))
+
+
+def whole_file(r) -> bool:
+    """A record that is a file of its own (a sheet, a map, a scenario, a tileset), not an entry of a list."""
+    return not (isinstance(r, Owner) and r.scope != "sheet") and not getattr(r, "in_file", False)
 
 
 def write_atomic(path: Path, text: str):
@@ -937,6 +957,7 @@ class MapDoc:
     redo: list = field(default_factory=list)
     new: bool = False  # not written yet (New / Copy): saved on ctrl+s
     node: object = None
+    deleted: bool = False  # Delete: out of the tree and every list; the file is removed on ctrl+s
 
     @property
     def data(self) -> dict:
@@ -1445,6 +1466,7 @@ class ScenarioDoc:
     new: bool = False  # not written yet (New / Copy): saved on ctrl+s
     node: object = None
     saved: object = None
+    deleted: bool = False  # Delete: out of the tree and every list; the file is removed on ctrl+s
 
     def __post_init__(self):
         if self.saved is None and not self.new:
@@ -1797,15 +1819,26 @@ class EditorApp(App):
     """
     BINDINGS = [
         Binding("ctrl+s", "save", "Save", priority=True),
-        Binding("ctrl+n", "new", "New action", priority=True),
+        Binding("ctrl+n", "new", "New", priority=True),
         Binding("ctrl+q", "quit_safely", "Quit", priority=True),
     ]
 
     def __init__(self, common: Path = R.COMMON_PATH, creatures: Path = R.COMMON_CREATURES_PATH,
                  fighters: Path | None = FIGHTERS_PATH, mirror: Path | None = MIRROR_PATH,
                  maps: Path | None = R.MAPS_PATH, tiles: str | None = None,
-                 scenarios: Path | None = R.SCENARIOS_PATH):
+                 scenarios: Path | None = R.SCENARIOS_PATH, objects: Path | None = None,
+                 tilesets: Path | None = None, logs: Path | None = paths.LOGS):
         super().__init__()
+        self.objects_root = Path(objects) if objects is not None else Path(R.COMMON_OBJECTS_PATH)
+        self.tilesets_root = Path(tilesets) if tilesets is not None else Path(TILESETS_PATH)
+        self.logs_root = None if logs is None else Path(logs)  # saved fights, read only (a deleted map's users)
+        self.trash: list = []  # deleted records, still on disk until ctrl+s (Owner, ObjectDoc, MapDoc, ...)
+        self.matchup_keys: dict = {}  # matchup key -> Owner (matchup_options())
+        self.groups: dict = {}  # the tree's group nodes by kind
+        self.creature_files: dict = {}  # a creatures file's path -> its tree node
+        self.new_file = None  # the creatures (or objects) file node last highlighted: where New puts the record
+        self.objects: list = []  # ObjectDoc per common object
+        self.tilesets: list = []  # TilesetDoc per tileset file
         self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
         self.tileset = MV.load_tileset(tiles or "dark")
         # The rating's worker processes need multiprocessing's resource tracker on POSIX, and it can't start once
@@ -1830,6 +1863,8 @@ class EditorApp(App):
         self._scenario_timer = None
         self.common_root, self.creatures_root, self.fighters_root = Path(common), Path(creatures), fighters
         self.mirror = mirror if mirror and Path(mirror).is_dir() else None
+        objects_mirror = Path(mirror).parent / "common_objects" if mirror else None  # the actions mirror's sibling
+        self.objects_mirror = objects_mirror if objects_mirror is not None and objects_mirror.is_dir() else None
         self.owners = load_owners(self.common_root, self.creatures_root, fighters)
         self.owner: Owner | None = None  # whose action or character the middle panel is editing
         self.new_owner: Owner | None = None  # where New puts an action: the file/creature/fighter last highlighted
@@ -1855,10 +1890,11 @@ class EditorApp(App):
             with Vertical(id="left"):
                 yield Tree("actions", id="tree")
                 with Horizontal(id="tools"):
-                    yield Button("New", id="new", compact=True, tooltip="new action in this file (ctrl+n)")
-                    yield Button("Copy", id="copy", compact=True, tooltip="duplicate the highlighted action")
+                    yield Button("New", id="new", compact=True, tooltip="a new record of the highlighted kind: an "
+                                 "action, fighter, creature, object, map, scenario, tileset or tile (ctrl+n)")
+                    yield Button("Copy", id="copy", compact=True, tooltip="duplicate the highlighted record")
                     yield Button("Delete", id="delete", compact=True, variant="error",
-                                 tooltip="delete the highlighted action")
+                                 tooltip="delete the highlighted record (after a confirmation; on ctrl+s)")
             with Vertical(id="center"):
                 with TabbedContent(id="tabs"):
                     with TabPane("Form", id="formtab"), ContentSwitcher(initial="form", id="forms"):
@@ -1965,21 +2001,31 @@ class EditorApp(App):
         yield Footer()
 
     def matchup_options(self, attacker: bool) -> list:
+        """The attacker / defender lists: the owner, the every-stat-N baselines, then the creatures and fighters by
+        a stable key (`creature:<file>#<id>`, `sheet:<path>`, Owner.key), remembered in `matchup_keys`."""
         opts = [("its owner (common: every stat 5)", "owner")] if attacker else []
         opts += [(f"every stat {n}", f"base:{n}") for n in range(2, 10)]
-        opts += [(f"creature: {o.label}", f"creature:{i}") for i, o in enumerate(self.owners) if o.scope == "creature"]
-        opts += [(f"fighter: {o.label}", f"sheet:{i}") for i, o in enumerate(self.owners) if o.scope == "sheet"]
+        chars = [o for o in self.owners if o.scope == "creature"] + [o for o in self.owners if o.scope == "sheet"]
+        self.matchup_keys.update({o.key: o for o in chars})
+        opts += [(f"{'creature' if o.scope == 'creature' else 'fighter'}: {o.label}", o.key) for o in chars]
         return opts
 
     def rebuild_matchups(self) -> None:
-        """The attacker / defender lists name fighters and creatures: rebuild them after a rename, keeping the
-        selection."""
+        """The attacker / defender lists name fighters and creatures: rebuild them after an add, a rename or a
+        delete. A selection keeps pointing to the same character (its key may change with a creature's id); a
+        deleted one falls back to every stat 5."""
+        old = dict(self.matchup_keys)
+        self.matchup_keys = {}
         for wid, attacker in (("#attacker", True), ("#defender", False)):
             sel = self.main.query_one(wid, Select)
             keep = sel.value
+            opts = self.matchup_options(attacker)
+            o = old.get(keep)
+            if o is not None:
+                keep = o.key if o in self.owners else "base:5"
             with sel.prevent(Select.Changed):
-                sel.set_options(self.matchup_options(attacker))
-                sel.value = keep
+                sel.set_options(opts)
+                sel.value = keep if keep in {v for _, v in opts} else "base:5"
 
     def pick_tiles(self, *changed) -> None:
         """The painter's tileset: --tiles, else `light` on a light theme and `dark` otherwise (again on a theme
@@ -2004,10 +2050,10 @@ class EditorApp(App):
             self.theme_changed_signal.subscribe(self, self.pick_tiles)
         tree = self.main.query_one(Tree)
         tree.show_root = False
-        groups = {
-            "common": tree.root.add("Common actions", expand=True),
-            "creature": tree.root.add("Creatures", expand=False),
-            "sheet": tree.root.add("Fighters", expand=False),
+        groups = self.groups = {
+            "common": tree.root.add("Common actions", data={"group": "common"}, expand=True),
+            "creature": tree.root.add("Creatures", data={"group": "creature"}, expand=False),
+            "sheet": tree.root.add("Fighters", data={"group": "sheet"}, expand=False),
         }
         self.maps_node = tree.root.add("Maps", data={"maps": True}, expand=False)
         for doc in self.maps:
@@ -2022,17 +2068,8 @@ class EditorApp(App):
         self.placer().moved = self.show_scenario_status
         painter = self.main.query_one("#painter", MapPainter)
         painter.stroke, painter.picked, painter.moved = self.map_stroke, self.map_picked, self.show_map_status
-        files = {}
         for o in self.owners:
-            parent = groups[o.scope]
-            if o.scope == "creature":
-                key = o.source.path
-                if key not in files:
-                    files[key] = parent.add(o.source.rel, expand=True)
-                parent = files[key]
-            node = parent.add(o.label, data={"owner": o}, expand=o.scope == "common")
-            o.nodes["owner"] = node
-            self.fill_owner(o)
+            self.add_owner_node(o)
         self.main.query_one("#help", Static).can_focus = False
         first = next((o for o in self.owners if o.actions), None)
         if first:
@@ -2042,6 +2079,24 @@ class EditorApp(App):
             self.cursor_to(first, a)
         tree.call_after_refresh(setattr, self, "ready", True)  # after the cursor's move(), queued before it
         tree.focus()
+
+    def add_owner_node(self, o: Owner, after=None) -> None:
+        """An owner's node in its group (a creature under its file's node, made on first use), and its actions.
+        `after`: an owner whose node the new one goes right after (a copy next to its original)."""
+        parent = self.groups[o.scope]
+        if o.scope == "creature":
+            key = o.source.path
+            if key not in self.creature_files:
+                self.creature_files[key] = parent.add(o.source.rel, data={"group": "creature", "file": o.source},
+                                                      expand=True)
+            parent = self.creature_files[key]
+        ref = after.nodes.get("owner") if after is not None else None
+        if ref is not None and ref.parent is parent:
+            node = parent.add(o.label, data={"owner": o}, after=ref, expand=False)
+        else:
+            node = parent.add(o.label, data={"owner": o}, expand=o.scope == "common")
+        o.nodes["owner"] = node
+        self.fill_owner(o)
 
     def fill_owner(self, o: Owner, show: dict | None = None) -> None:
         """(Re)build an owner's subtree: a node per category, alphabetical, its actions sorted by id. Categories
@@ -2053,6 +2108,8 @@ class EditorApp(App):
         groups: dict[str, list] = {}
         for a in sorted_actions(o.actions):
             groups.setdefault(str(a.get("category") or "?"), []).append(a)
+        if not groups and o.scope != "common":  # somewhere to stand for New: an action for this character
+            owner_node.add_leaf("[dim](no own actions: New adds one)[/dim]", data={"owner": o, "category": None})
         for cat in sorted(groups):
             show_here = show is not None and any(a is show for a in groups[cat])
             cnode = owner_node.add(f"{cat} [dim]({len(groups[cat])})[/dim]", data={"owner": o, "category": cat},
@@ -2082,6 +2139,7 @@ class EditorApp(App):
         if d.get("scenario") is not None:
             if d["scenario"] is not self.scenario or self.mode != "scenario":
                 self.select_scenario(d["scenario"])
+            self.new_kind = "scenario"
             return
         if d.get("scenarios"):
             self.new_kind = "scenario"
@@ -2089,24 +2147,31 @@ class EditorApp(App):
         if d.get("map") is not None:
             if d["map"] is not self.map or self.mode != "map":
                 self.select_map(d["map"])
+            self.new_kind = "map"
             return
         if d.get("maps"):
             self.new_kind = "map"
             return
-        self.new_kind = None
-        if d.get("action") is not None and d["action"] is not self.action:
-            self.select(d["owner"], d["action"])
+        if (g := d.get("group")) is not None:  # Common actions, Creatures (or a creatures file), Fighters, ...
+            self.new_kind = GROUP_KIND[g]
+            self.new_file = d.get("file")
+            return
+        if d.get("action") is not None:
+            if d["action"] is not self.action:
+                self.select(d["owner"], d["action"])
         elif d.get("owner") and "category" not in d and d["owner"].scope != "common":
             if d["owner"].record() is not self.char:
                 self.select_char(d["owner"])
+            self.new_kind = KIND_OF_SCOPE[d["owner"].scope]
         elif d.get("owner"):  # a category or a common file: only where New goes, the form stays as it is
+            self.new_kind = "action"
             self.new_owner = d["owner"]
             self.new_category = d.get("category") if d.get("category") in R.CATEGORIES else None
 
     def select(self, o: Owner, a: dict) -> None:
         self.owner, self.new_owner, self.action = o, o, a
         self.new_category = a.get("category") if a.get("category") in R.CATEGORIES else None
-        self.mode, self.char, self.map, self.new_kind = "action", None, None, None
+        self.mode, self.char, self.map, self.new_kind = "action", None, None, "action"
         self.main.query_one("#forms", ContentSwitcher).current = "form"
         self.show_matchup(True)
         self.stash = {}
@@ -2121,7 +2186,7 @@ class EditorApp(App):
         """Edit a fighter sheet or a creature template in the middle panel (its actions stay in the tree)."""
         self.owner, self.new_owner, self.action = o, o, None
         self.new_category = None
-        self.mode, self.char, self.map, self.new_kind = o.scope, o.record(), None, None
+        self.mode, self.char, self.map, self.new_kind = o.scope, o.record(), None, KIND_OF_SCOPE[o.scope]
         self.main.query_one("#forms", ContentSwitcher).current = f"form-{o.scope}"
         self.show_matchup(False)
         for path, row in self.char_rows[o.scope].items():
@@ -2281,6 +2346,7 @@ class EditorApp(App):
             set_path(c, path, new)
         if path == "name":
             self.owner.label = str(new or "?")
+        if path in ("name", "id"):  # the matchup lists name them (by label) and key creatures by id
             self.rebuild_matchups()
         self.mark_dirty()
         self.show_json()
@@ -2300,9 +2366,30 @@ class EditorApp(App):
         for d in [*self.maps, *self.scenarios]:
             if d.node is not None:
                 d.node.set_label(("* " if d.source.dirty else "") + d.label)
-        n = len({x.source.path for x in self.owners if x.source.dirty}
-                | {d.source.path for d in [*self.maps, *self.scenarios] if d.source.dirty})
+        n = len(self.unsaved())
         self.title = f"Brawl editor ({n} unsaved file{'s' if n != 1 else ''})" if n else "Brawl editor"
+
+    def file_docs(self) -> list:
+        """Every live record that is a whole file of its own and has an undo history: maps, scenarios, tilesets."""
+        return [*self.maps, *self.scenarios, *self.tilesets]
+
+    def entry_sources(self) -> list:
+        """Every file of records kept in a list (common actions, creatures, objects), deleted entries' files too
+        (deleting the last creature of a file still rewrites it), once each."""
+        srcs = [o.source for o in self.owners if o.scope != "sheet"] + [d.source for d in self.objects]
+        srcs += [r.source for r in self.trash if not whole_file(r)]
+        return list({id(s): s for s in srcs}.values())
+
+    def pending_deletes(self) -> list:
+        """The deleted records whose own file ctrl+s removes (never written ones aside)."""
+        return [r for r in self.trash if whole_file(r) and not r.new]
+
+    def unsaved(self) -> set:
+        """The relative paths of every file ctrl+s would write or remove."""
+        out = {s.rel for s in self.entry_sources() if s.dirty}
+        out |= {o.source.rel for o in self.owners if o.scope == "sheet" and o.source.dirty}
+        out |= {d.source.rel for d in self.file_docs() if d.source.dirty}
+        return out | {r.source.rel for r in self.pending_deletes()}
 
     def on_descendant_focus(self, ev) -> None:
         if row := self.row_of(ev.control):
@@ -2524,7 +2611,9 @@ class EditorApp(App):
             return B.baseline(5)
         if kind == "base":
             return B.baseline(int(rest))
-        o = self.owners[int(rest)]
+        o = self.matchup_keys.get(key)
+        if o is None or o not in self.owners:
+            return B.baseline(5)
         return B.fighter(o.source.data) if kind == "sheet" else R.creature_sheet(o.creature, o.label)
 
     @property
@@ -3843,11 +3932,52 @@ class EditorApp(App):
         self.mark_dirty(o)
         self.select(o, a)
 
+    def target_kind(self) -> str:
+        """What New, Copy and Delete act on: the kind of the node last highlighted in the tree (a group node too),
+        else of the open form (design decision 3): action, fighter, creature, object, map, scenario, tileset or
+        tile (a tile, while the tileset form's tile list has the focus)."""
+        if self.mode == "tileset" and self.tile_focus():
+            return "tile"
+        return self.new_kind or MODE_KIND.get(self.mode, "action")
+
+    def tile_focus(self) -> bool:
+        return False
+
+    def dispatch(self, verb: str) -> bool:
+        """New / Copy / Delete on what target_kind() names; False for actions (the caller's own branch)."""
+        kind = self.target_kind()
+        if kind == "action":
+            return False
+        fn = getattr(self, f"{verb}_{kind}", None)
+        if fn is None:
+            self.notify(f"{verb.capitalize()} doesn't work on a {kind}", severity="warning")
+        else:
+            fn()
+        return True
+
     def action_new(self) -> None:
-        if self.new_kind == "scenario" or self.mode == "scenario":
-            return self.new_scenario()
-        if self.new_kind == "map" or self.mode == "map":
-            return self.new_map()
+        if not self.dispatch("new"):
+            self.new_action()
+
+    def action_copy(self) -> None:
+        if self.dispatch("copy"):
+            return
+        if self.action is None:
+            return
+        a = copy.deepcopy(self.action)
+        a["id"] = self.unique_id(self.owner, f"{a.get('id', 'action')}_copy")
+        self.insert(self.owner, a)
+
+    def action_delete(self) -> None:
+        if not self.dispatch("delete"):
+            self.delete_action()
+
+    def confirm_delete(self, question: str, go) -> None:
+        """Every delete asks first, and says it happens on save."""
+        self.push_screen(ConfirmScreen(f"{question} (Nothing is deleted until ctrl+s.)", "Delete"),
+                         lambda yes: go() if yes else None)
+
+    def new_action(self) -> None:
         o = self.new_owner or self.owner
         if o is None:
             return self.notify("Highlight a file, creature or fighter first", severity="warning")
@@ -3859,29 +3989,12 @@ class EditorApp(App):
             a.update(attack="AGI", damage_stat="STR", name="new move")
         self.insert(o, a)
 
-    def action_copy(self) -> None:
-        if self.mode == "scenario":
-            return self.copy_scenario()
-        if self.mode == "map":
-            return self.copy_map()
-        if self.action is None:
-            return
-        a = copy.deepcopy(self.action)
-        a["id"] = self.unique_id(self.owner, f"{a.get('id', 'action')}_copy")
-        self.insert(self.owner, a)
-
-    def action_delete(self) -> None:
-        if self.mode == "map":
-            return self.notify("Map files aren't deleted from the editor", severity="warning")
-        if self.mode == "scenario":
-            return self.notify("Scenario files aren't deleted from the editor", severity="warning")
+    def delete_action(self) -> None:
         if self.action is None:
             return
         o, a = self.owner, self.action
 
-        def done(yes: bool | None) -> None:
-            if not yes:
-                return
+        def done() -> None:
             o.actions[:] = [x for x in o.actions if x is not a]
             self.mark_dirty(o)
             self.action = None
@@ -3893,8 +4006,7 @@ class EditorApp(App):
                 self.main.query_one("#stats", Static).update("")
                 self.main.query_one("#problems", Static).update("")
 
-        self.push_screen(ConfirmScreen(f"Delete {a.get('id')!r} from {o.label}? (Not saved until ctrl+s)", "Delete"),
-                         done)
+        self.confirm_delete(f"Delete {a.get('id')!r} from {o.label}?", done)
 
     def apply_json(self) -> None:
         if self.mode == "map":
@@ -3961,10 +4073,19 @@ class EditorApp(App):
             more = f" (+{len(errs) - 3} more)" if len(errs) > 3 else ""
             return self.notify("Not saved, fix first:\n" + "\n".join(errs[:3]) + more, severity="error", timeout=8)
         saved = []
-        for src in {id(o.source): o.source for o in self.owners if o.source.dirty}.values():
+        for r in self.pending_deletes():
+            self.remove_file(r)
+            saved.append(f"{r.source.rel} (deleted)")
+        self.trash.clear()
+        sheets = [o.source for o in self.owners if o.scope == "sheet"]
+        for src in [*self.entry_sources(), *sheets]:
+            if not src.dirty:
+                continue
             self.save_source(src)
             src.dirty = False
             saved.append(src.rel)
+        for o in self.owners:
+            o.new = False
         for d in self.maps:
             if d.source.dirty:
                 self.save_source(d.source)
@@ -3991,11 +4112,7 @@ class EditorApp(App):
         if src.kind == "common" and self.mirror:
             write_atomic(Path(self.mirror) / src.rel, text)
         if src.kind == "map":  # the next load_map() reads the new file; nothing that refers to the map is touched
-            R.forget_map(src.path)
-            key = str(src.path.resolve())
-            for k in [k for k in MV._LAYOUTS if str(Path(k).resolve()) == key]:
-                del MV._LAYOUTS[k]
-            B._FEATURE_TAGS = None
+            self.forget_map_file(src.path)
 
     def sheet_to_save(self, src: Source) -> dict:
         """Everything the editor holds, as it holds it: a sheet is only a definition (a fight's state lives in its
@@ -4005,9 +4122,23 @@ class EditorApp(App):
         o.orig_name = data.get("name", o.orig_name)
         return data
 
+    def remove_file(self, r) -> None:
+        """ctrl+s on a deleted sheet, map, scenario or tileset: its file goes, and so do the caches that know it."""
+        src = r.source
+        src.path.unlink(missing_ok=True)
+        if isinstance(r, MapDoc):
+            self.forget_map_file(src.path)
+
+    def forget_map_file(self, path: Path) -> None:
+        """A map file changed or went: the next load_map() reads it again; mapview and the action lint too."""
+        R.forget_map(path)
+        key = str(path.resolve())
+        for k in [k for k in MV._LAYOUTS if str(Path(k).resolve()) == key]:
+            del MV._LAYOUTS[k]
+        B._FEATURE_TAGS = None
+
     def action_quit_safely(self) -> None:
-        dirty = sorted({o.source.rel for o in self.owners if o.source.dirty}
-                       | {d.source.rel for d in [*self.maps, *self.scenarios] if d.source.dirty})
+        dirty = sorted(self.unsaved())
         if not dirty:
             return self.exit()
         self.push_screen(ConfirmScreen(f"Unsaved changes in {', '.join(dirty)}. Quit anyway?", "Discard and quit"),
@@ -4137,10 +4268,13 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--common", default=str(R.COMMON_PATH), help="common actions folder (or one file)")
     p.add_argument("--creatures", default=str(R.COMMON_CREATURES_PATH), help="common creatures folder (or one file)")
     p.add_argument("--fighters", default=str(FIGHTERS_PATH), help="folder of fighter sheets")
-    p.add_argument("--mirror", default=str(MIRROR_PATH), help="where common action files are also copied on save")
-    p.add_argument("--no-mirror", action="store_true", help="don't copy common action files anywhere")
+    p.add_argument("--objects", default=str(R.COMMON_OBJECTS_PATH), help="common objects folder (or one file)")
+    p.add_argument("--mirror", default=str(MIRROR_PATH), help="where common action files are also copied on save "
+                   "(common object files go to its sibling common_objects/)")
+    p.add_argument("--no-mirror", action="store_true", help="don't copy common action or object files anywhere")
     p.add_argument("--maps", default=str(R.MAPS_PATH), help="folder of map files (subfolders included)")
     p.add_argument("--scenarios", default=str(R.SCENARIOS_PATH), help="folder of scenario files (subfolders included)")
+    p.add_argument("--tilesets", default=str(TILESETS_PATH), help="folder of tileset files the editor edits")
     p.add_argument("--tiles", metavar="NAME|PATH",
                    help=f"how the painter draws maps: a tileset of data/tiles/ ({', '.join(MV.TILESETS)}) or a file "
                         "(default: dark or light, following the theme)")
@@ -4157,8 +4291,10 @@ def main(argv=None) -> int:
             p.error(f"--tiles: {e}")
     R.COMMON_PATH = Path(args.common)
     R.COMMON_CREATURES_PATH = Path(args.creatures)
+    R.COMMON_OBJECTS_PATH = Path(args.objects)
     EditorApp(Path(args.common), Path(args.creatures), Path(args.fighters),
-              None if args.no_mirror else Path(args.mirror), Path(args.maps), args.tiles, Path(args.scenarios)).run()
+              None if args.no_mirror else Path(args.mirror), Path(args.maps), args.tiles, Path(args.scenarios),
+              Path(args.objects), Path(args.tilesets)).run()
     return 0
 
 

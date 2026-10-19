@@ -1,13 +1,13 @@
 ## 1. Groundwork
 
-- [ ] 1.1 `new` and `deleted` flags on `Owner` (and `MapDoc` / `ScenarioDoc` gain `deleted`). Hide deleted records from
+- [x] 1.1 `new` and `deleted` flags on `Owner` (and `MapDoc` / `ScenarioDoc` gain `deleted`). Hide deleted records from
   the tree, the matchup lists and every picker. `action_save` writes new files, unlinks deleted whole-file records and
   rewrites the file of a deleted entry.
-- [ ] 1.2 Stable matchup keys (`sheet:<path>`, `creature:<file>#<id>`) in `matchup_options()` / `fighter_for()`;
+- [x] 1.2 Stable matchup keys (`sheet:<path>`, `creature:<file>#<id>`) in `matchup_options()` / `fighter_for()`;
   `rebuild_matchups()` after add, delete and rename; a deleted selection falls back to `base:5`.
-- [ ] 1.3 One dispatch for New / Copy / Delete and ctrl+n, by the highlighted node, else the open form (design
+- [x] 1.3 One dispatch for New / Copy / Delete and ctrl+n, by the highlighted node, else the open form (design
   decision 3). Delete always confirms and says it happens on save.
-- [ ] 1.4 The `data` fixture of `tests/test_editor.py` also copies `data/common/objects/` and `data/tiles/`.
+- [x] 1.4 The `data` fixture of `tests/test_editor.py` also copies `data/common/objects/` and `data/tiles/`.
   `make_app()` passes them and a mirror folder inside `tmp_path`.
 
 ## 2. Characters
