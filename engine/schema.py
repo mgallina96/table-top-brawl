@@ -45,6 +45,7 @@ from engine.vocab import (
     STAT_MAX,
     STAT_MIN,
     STATS,
+    STYLES,
 )
 
 SNAKE = re.compile(r"[a-z0-9_]+")
@@ -508,6 +509,7 @@ def _side(v: Any):
 
 Side = Annotated[str, PlainValidator(_side)]
 Lethality = Literal[LETHALITY]
+AiStyle = Literal[STYLES]  # how the AI plays a sheet (ai.style_of()); overrides `style`
 
 
 FIXED_NEEDS_ACTIONS = "a fixed creature needs its own actions"
@@ -594,6 +596,7 @@ class LoadSheet(BaseModel):
     tags: Tags = []
     side: Side = None
     lethality: Lethality = None
+    ai_style: AiStyle = None
     speed: Annotated[int, _at_least(1)] = None
     fixed: bool = False
 

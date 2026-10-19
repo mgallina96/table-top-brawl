@@ -463,7 +463,7 @@ def with_leftover(data: Path, **status) -> Path:
 
 def test_form_covers_the_character_fields():
     sheet_paths = {f.path for _, fs in E.SHEET_SECTIONS for f in fs}
-    assert {f"stats.{k}" for k in R.STATS} | {"name", "tier", "style", "initiative"} <= sheet_paths
+    assert {f"stats.{k}" for k in R.STATS} | {"name", "tier", "style", "ai_style", "initiative"} <= sheet_paths
     creature_paths = {f.path for _, fs in E.CREATURE_SECTIONS for f in fs}
     assert R.CREATURE_KEYS - {"stats", "actions"} <= creature_paths
     assert all(f.help for _, fs in E.SHEET_SECTIONS + E.CREATURE_SECTIONS for f in fs)

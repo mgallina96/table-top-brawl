@@ -64,3 +64,17 @@ it today.
 ## Open Questions
 
 - Should the rating panel offer a second, styled rating later ("plays like 5.4 as a grappler")? Not in this change.
+
+## What changed in practice
+
+- **A liked knob divides a cost.** Decision 1 scales every part by its knob's factor. For the liked knobs (damage,
+  grapple, debuff, defense) that made a cost worse for the style that likes it: a dodger's "backing off" (−2, a
+  `defense` part) would have been −3. `styled()` multiplies a gain and divides a cost for those knobs; `risk` and
+  `stamina` (costs by nature) multiply, so a factor above 1 is more careful, below 1 more reckless, as designed.
+- **Getting up when not prone** (−5) stays untagged: it is a wasted turn, not defense.
+- **`potential()` and `compel_worth()` score neutrally** (`style=NEUTRAL`): they feed `evaluate()`'s position term and
+  a compulsion's worth, judgements the design keeps free of taste.
+- **The tie test of the playouts** (`apart()`) compares the runs with each move's `style_delta` added, so a styled
+  favourite isn't marked tied with a move it clearly beats once the taste is counted.
+- **`suggest(..., style=)`** works through `playing_as()`, and `rating.duel()` through `neutral_styles()`, which also
+  holds in the rating's worker processes (the duel sets it itself).

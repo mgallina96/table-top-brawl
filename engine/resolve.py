@@ -72,6 +72,7 @@ from engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     STAT_MAX,
     STAT_MIN,
     STATS,
+    STYLES,
 )
 
 COMMON_PATH = paths.COMMON_ACTIONS  # folders of JSON files (any names, any subfolders), or a single file

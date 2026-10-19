@@ -514,7 +514,7 @@ def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "hu
 
 
 TIERS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}  # the builder's stat budgets
-STYLES = ("brawler", "grappler", "dodger", "trickster", "tank")
+STYLES = R.STYLES  # the vocabulary's (engine/vocab.py)
 MAX_OWN_ACTIONS = 5
 
 

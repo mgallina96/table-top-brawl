@@ -321,8 +321,8 @@ SHEET_SECTIONS = [
               "compulsions), so two fighters in the same fight can't share one."),
         Field("tier", "enum", "tier", "The builder's stat budget: frail 24, average 30, fit 33, trained 36, elite "
               "40 (the stats should sum to it). Compare with the strength rating on the right.", tuple(B.TIERS)),
-        Field("style", "enum", "style", "How they fight (brawler, grappler, dodger, trickster, tank): a note for "
-              "the builder and the narrator; the engine doesn't read it.", B.STYLES),
+        Field("style", "enum", "style", "How they fight (brawler, grappler, dodger, trickster, tank): the builder's "
+              "budget, a note for the narrator, and how the AI plays them unless AI style says otherwise.", B.STYLES),
         Field("creature_type", "enum", "creature_type", "humanoid (default), beast or construct. Beasts lose the common hand, "
               "object and speech moves.", R.CREATURE_TYPES),
         Field("willing_to_yield", "flag", "willing to yield", "Unticked: never wants out, whatever the nerve check "
@@ -333,6 +333,10 @@ SHEET_SECTIONS = [
         Field("side", "text", "side", "The team they start a fight on (any name: bar, cops, ...). Same side = "
               "allies for the AI; empty = on their own. The fight screen can change it for one fight."),
         Field("lethality", "enum", "lethality", "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight.", R.LETHALITY),
+        Field("ai_style", "enum", "AI style", "How the AI plays them, when it should differ from the style: brawler "
+              "(more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster (conditions, "
+              "compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown style plays "
+              "neutral. Strength ratings ignore it.", R.STYLES),
         Field("notes", "text", "notes", "Free notes for the narrator."),
     ]),
     ("Stats", STAT_FIELDS),
