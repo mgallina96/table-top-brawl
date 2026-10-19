@@ -89,6 +89,7 @@ FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel 
 EDITOR_SCREENS = [("Everywhere", ["EditorApp"]), ("The map painter", ["MapPainter"]),
                   ("The map form", ["MapForm"]), ("The scenario placer", ["ScenarioPlacer"]),
                   ("The scenario form", ["ScenarioForm"]),
+                  ("The tileset form", ["TilesetForm"]),
                   ("Dialogs", ["ConfirmScreen", "NewMapScreen", "PickScreen", "NewScenarioScreen", "AskScreen",
                                 "LegendDetailScreen"])]
 

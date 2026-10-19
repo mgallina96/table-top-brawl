@@ -69,24 +69,24 @@
 
 ## 7. Tilesets
 
-- [ ] 7.1 `TILESETS_PATH` from `paths.TILES` and `--tilesets DIR`. Load each tileset raw into a `TilesetDoc`, under
+- [x] 7.1 `TILESETS_PATH` from `paths.TILES` and `--tilesets DIR`. Load each tileset raw into a `TilesetDoc`, under
   a "Tilesets" group after Scenarios.
-- [ ] 7.2 Tileset form:
+- [x] 7.2 Tileset form:
   - the tile list drawn in each tile's look, and the tile fields (glyph checked with wcwidth, colours, variants,
     checker, join, lines, light, light_color);
   - floor, default rules and object rules (rows, up, down, add, remove; the last stays catch-all);
   - side colours, `side_sample`, `braille`, overview colours;
   - a preview strip;
   - one undo step per edit.
-- [ ] 7.3 Tiles:
+- [x] 7.3 Tiles:
   - New tile (snake_case, untaken, "add to every tileset" ticked by default) and Copy;
   - Rename across tilesets, their floor and default rules, and the maps the editor holds, after one confirmation;
   - Delete, refused for the floor tile and for a tile a default rule names, else the confirmation lists the maps that
     name it.
-- [ ] 7.4 New tileset as a copy of the highlighted one. Delete, refused for `tilesets.TILESETS`.
-- [ ] 7.5 `balance.lint_tileset(data, others=())` per the balance-analysis delta. The right panel and
+- [x] 7.4 New tileset as a copy of the highlighted one. Delete, refused for `tilesets.TILESETS`.
+- [x] 7.5 `balance.lint_tileset(data, others=())` per the balance-analysis delta. The right panel and
   `blocking_errors()` use it, with the other tilesets as `others` (ascii aside).
-- [ ] 7.6 Live drawing: when the editor holds the `--tiles` tileset, the painter, the placer and the tile pickers draw
+- [x] 7.6 Live drawing: when the editor holds the `--tiles` tileset, the painter, the placer and the tile pickers draw
   with the in-memory record (debounced 0.2 s). On save, a new `tilesets.forget(path)` clears the tileset caches and
   mapview's layout caches. Round trip: untouched tilesets are byte for byte.
 

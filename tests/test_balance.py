@@ -275,3 +275,27 @@ def test_object_lint():
     assert any("neither swingable nor throwable" in w for w in warnings)
     assert any("range_mod on an object that isn't ranged" in w for w in warnings)
     assert B.lint_object({"name": "bow", "tags": ["ranged"], "damage": "1d8", "range_mod": {"far": -1}}) == ([], [])
+
+
+# --------------------------------------------------------------------------- tileset lint
+
+
+def tileset(stem):
+    return json.loads((ROOT / "data" / "tiles" / f"{stem}.json").read_text(encoding="utf-8"))
+
+
+def test_shipped_tilesets_lint_clean():
+    dark, light = tileset("dark"), tileset("light")
+    assert B.lint_tileset(dark, [light]) == ([], []) and B.lint_tileset(light, [dark]) == ([], [])
+    assert B.lint_tileset(tileset("ascii")) == ([], [])
+
+
+def test_tileset_lint():
+    dark, light = tileset("dark"), tileset("light")
+    dark["tiles"]["pool_table"] = {"glyph": "▦▦", "fg": "#226622"}
+    assert "tile 'pool_table' isn't in light: drawn as its default there" in B.lint_tileset(light, [dark])[1]
+    dark["tiles"]["pool_table"]["glyph"] = "😀x"
+    assert "glyph '😀' is not single-width" in B.lint_tileset(dark)[0]
+    light["defaults"].insert(0, {"tags": ["bar"], "tile": "bar_counter"})  # rule 5 (bar) can't be reached now
+    assert any("default rule 5 (bar -> bar_counter) can never match: rule 1" in w for w in B.lint_tileset(light)[1])
+    assert B.lint_tileset([]) == (["a tileset must be a JSON object"], [])

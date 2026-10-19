@@ -629,6 +629,35 @@ def lint_object(o, other_names=()) -> tuple[list[str], list[str]]:
     return e, w
 
 
+def lint_tileset(data, others=()) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for a tileset record (data/tiles/*.json; notes, `_`-prefixed keys, aside). Errors: every
+    message schema.Tileset gives (what tilesets.load_tileset() refuses). Warnings (only without errors): a tile one
+    of `others` (the other tilesets) has and this one lacks, and a default rule an earlier rule always catches
+    first (its tags a subset, its blocks unset or the same)."""
+    if not isinstance(data, dict):
+        return ["a tileset must be a JSON object"], []
+    errors = S.errors(S.Tileset, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})
+    if errors:
+        return errors, []
+    warnings = []
+    name = data["name"]
+    seen = set()
+    for other in others:
+        tiles = other.get("tiles") if isinstance(other, dict) else None
+        for t in tiles if isinstance(tiles, dict) else ():
+            if t not in data["tiles"] and t not in seen:
+                seen.add(t)
+                warnings.append(f"tile {t!r} isn't in {name}: drawn as its default there")
+    rules = data["defaults"]
+    for j, b in enumerate(rules):
+        for i, a in enumerate(rules[:j]):
+            if set(a.get("tags") or ()) <= set(b.get("tags") or ()) and a.get("blocks") in (None, b.get("blocks")):
+                warnings.append(f"default rule {j + 1} ({', '.join(b.get('tags') or ()) or 'any'} -> {b['tile']}) "
+                                f"can never match: rule {i + 1} catches every entry it would")
+                break
+    return errors, warnings
+
+
 def builder_score(a: dict) -> float | None:
     """The builder's heuristic: (average damage + 1.5 x on_hit conditions + to_hit) / cost. Common strikes are
     1.3-3.5, the builder warns above 4.5."""

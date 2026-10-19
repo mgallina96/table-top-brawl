@@ -230,6 +230,13 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `^z` | Undo |
 | `^y` | Redo |
 
+### The tileset form
+
+| Keys | What they do |
+| --- | --- |
+| `^z` | Undo |
+| `^y` | Redo |
+
 ### Dialogs
 
 | Keys | What they do |
