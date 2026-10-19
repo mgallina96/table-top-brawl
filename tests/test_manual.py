@@ -1,0 +1,290 @@
+"""The user manual (docs/manual/) and the README stay in step with the apps: generated sections up to date, links
+and images that resolve, every page reachable, command-line flags the programs accept, shipped files that exist,
+no internal names on the players' pages, and the screenshot script still runs (into tmp_path only)."""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import re
+import shlex
+import sys
+from pathlib import Path
+
+import pytest
+
+import resolve as R
+
+ROOT = Path(R.__file__).resolve().parent
+MANUAL = ROOT / "docs" / "manual"
+IMAGES = MANUAL / "images"
+README = ROOT / "README.md"
+PAGES = sorted(MANUAL.glob("*.md"))
+PLAYERS = ["getting-started.md", "playing.md", "fight-screen.md", "map.md", "ai.md", "rules.md", "keys.md"]
+CREATORS = ["characters.md", "actions.md", "objects.md", "creatures.md", "maps.md", "scenarios.md", "editor.md",
+            "command-line.md"]
+INTERNAL = ("why_not", "R.", "FightApp", "MapView")
+
+
+def load(name: str):
+    """A script of docs/manual/ as a module (they aren't a package)."""
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, MANUAL / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def text(path: Path) -> str:
+    return path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+
+
+FENCE = re.compile(r"^```.*?^```", re.S | re.M)
+INLINE = re.compile(r"`[^`\n]*`")
+LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)\)")
+
+
+def prose(md: str) -> str:
+    """The page without its code blocks and inline code (links inside code aren't links)."""
+    return INLINE.sub("", FENCE.sub("", md))
+
+
+def code_blocks(md: str) -> list[str]:
+    return [m.group(0) for m in FENCE.finditer(md)]
+
+
+def links(path: Path) -> list[str]:
+    return LINK.findall(prose(text(path)))
+
+
+def slug(heading: str) -> str:
+    """GitHub's anchor for a heading: lower case, punctuation dropped (letters, digits, spaces, - and _ kept),
+    spaces to hyphens."""
+    heading = re.sub(r"[`*]", "", heading).strip().lower()
+    heading = "".join(ch for ch in heading if ch.isalnum() or ch in " -_")
+    return heading.replace(" ", "-")
+
+
+def anchors(path: Path) -> set[str]:
+    seen: dict[str, int] = {}
+    out = set()
+    for line in FENCE.sub("", text(path)).splitlines():
+        if m := re.match(r"#{1,6}\s+(.*)", line):
+            s = slug(m.group(1))
+            n = seen.get(s, 0)
+            out.add(s if n == 0 else f"{s}-{n}")
+            seen[s] = n + 1
+    return out
+
+
+# --------------------------------------------------------------------------- generated sections
+
+
+@pytest.mark.parametrize("page", sorted(set(load("generate").PAGES.values())))
+def test_generated_sections_are_up_to_date(page):
+    G = load("generate")
+    path = MANUAL / page
+    assert G.expected(path) == path.read_bytes().decode("utf-8"), \
+        f"docs/manual/{page} is out of date: run uv run python docs/manual/generate.py"
+
+
+def test_every_generated_section_has_its_page():
+    G = load("generate")
+    for name, page in G.PAGES.items():
+        assert f"<!-- generated: {name} -->" in text(MANUAL / page), f"{page} has no {name} section"
+
+
+def test_generate_rewrites_only_between_the_markers(tmp_path):
+    G = load("generate")
+    page = tmp_path / "keys.md"
+    page.write_bytes(b"# Keys\r\n\r\nBefore.\r\n<!-- generated: keys -->\r\nstale\r\n<!-- end generated -->\r\nAfter.\r\n")
+    out = G.expected(page)
+    assert out.startswith("# Keys\r\n\r\nBefore.\r\n<!-- generated: keys -->\r\n")
+    assert out.endswith("<!-- end generated -->\r\nAfter.\r\n")
+    assert "stale" not in out and "\n" not in out.replace("\r\n", "")  # the page's own newlines kept
+    assert "| `x` | Act |" in out
+
+
+def test_the_key_reference_follows_the_bindings(monkeypatch):
+    """A binding added to a group of KEY_GROUPS shows up under that group."""
+    import fight as F
+    from textual.binding import Binding
+
+    G = load("generate")
+    groups = [(name, list(bs)) for name, bs in F.KEY_GROUPS]
+    groups[[n for n, _ in groups].index("Fight")][1].append(Binding("Y", "noop", "A brand new key", show=False))
+    monkeypatch.setattr(F, "KEY_GROUPS", groups)
+    section = G.render("keys")
+    fight = section.split("### Fight", 1)[1].split("##", 1)[0]
+    assert "| `Y` | A brand new key |" in fight
+
+
+def test_field_help_as_the_editor_shows_it():
+    G = load("generate")
+    basics = G.render("action-fields").split("### Basics", 1)[1].split("###", 1)[0]
+    row = next(line for line in basics.splitlines() if line.startswith("| `category` |"))
+    assert "strike, grapple, movement, defense, dirty, improvised or recovery. " in row
+
+
+# --------------------------------------------------------------------------- links, pages, images
+
+
+def all_docs() -> list[Path]:
+    return [README, *PAGES]
+
+
+@pytest.mark.parametrize("path", all_docs(), ids=lambda p: p.name if p.parent == MANUAL else "README.md")
+def test_links_and_images_resolve(path):
+    broken = []
+    for target in links(path):
+        if re.match(r"[a-z]+:", target):  # https:, mailto:
+            continue
+        file, _, anchor = target.partition("#")
+        dest = path if not file else (path.parent / file).resolve()
+        if not dest.exists():
+            broken.append(f"{target} (no such file)")
+        elif anchor and dest.suffix == ".md" and anchor not in anchors(dest):
+            broken.append(f"{target} (no heading #{anchor} in {dest.name})")
+    assert not broken, f"{path.name}: broken links: {broken}"
+
+
+def test_every_page_is_in_the_contents():
+    linked = {t.partition("#")[0] for t in links(MANUAL / "README.md")}
+    missing = [p.name for p in PAGES if p.name != "README.md" and p.name not in linked]
+    assert not missing, f"docs/manual/README.md doesn't link {missing}"
+    assert set(PLAYERS) | set(CREATORS) == {p.name for p in PAGES} - {"README.md"}
+
+
+def test_the_contents_has_both_paths():
+    contents = text(MANUAL / "README.md")
+    play, make = contents.split("## I want to play", 1)[1].split("## I want to make things", 1)
+    assert all(f"({p})" in play for p in PLAYERS)
+    assert all(f"({p})" in make for p in CREATORS)
+
+
+def test_every_image_is_used_and_has_a_recipe():
+    S = load("screenshots")
+    used = {(p.parent / t).resolve() for p in all_docs() for t in links(p) if t.endswith(".svg")}
+    images = sorted(IMAGES.glob("*.svg"))
+    assert images, "no screenshots in docs/manual/images"
+    assert not [i.name for i in images if i.resolve() not in used], "unused screenshots"
+    assert not [i.stem for i in images if i.stem not in S.BY_NAME], "screenshots without a recipe"
+    assert not [n for n in S.BY_NAME if not (IMAGES / f"{n}.svg").exists()], "recipes without a screenshot"
+
+
+# --------------------------------------------------------------------------- commands in code blocks
+
+PROGRAMS = ("fight.py", "editor.py", "resolve.py", "rating.py", "balance.py")
+
+
+def parsers() -> dict:
+    import balance
+    import editor
+    import fight
+    import rating
+
+    return {"fight.py": fight.parser(), "editor.py": editor.parser(), "resolve.py": R.parser(),
+            "rating.py": rating.parser(), "balance.py": balance.parser()}
+
+
+def options(p: argparse.ArgumentParser) -> set[str]:
+    return {s for a in p._actions for s in a.option_strings}
+
+
+def subcommands(p: argparse.ArgumentParser) -> dict:
+    return next((a.choices for a in p._actions if isinstance(a, argparse._SubParsersAction)), {})
+
+
+def commands():
+    """(page, program, arguments) for every command written in a code block of the manual or the README."""
+    out = []
+    for path in all_docs():
+        for block in code_blocks(text(path)):
+            for line in block.splitlines()[1:-1]:
+                try:
+                    words = shlex.split(line, comments=True)
+                except ValueError:
+                    continue
+                for i, w in enumerate(words):
+                    if Path(w).name in PROGRAMS and i and words[i - 1] == "python":
+                        out.append((path.name, Path(w).name, words[i + 1:]))
+    return out
+
+
+def test_the_manual_has_commands():
+    found = {prog for _, prog, _ in commands()}
+    assert found == set(PROGRAMS)
+
+
+def test_every_flag_is_accepted():
+    known = parsers()
+    bad = []
+    for page, prog, args in commands():
+        p = known[prog]
+        allowed = options(p)
+        subs = subcommands(p)
+        sub = next((a for a in args if a in subs), None)
+        if sub:
+            allowed |= options(subs[sub])
+        for a in args:
+            if re.match(r"--?[A-Za-z]", a) and a.split("=", 1)[0] not in allowed:
+                bad.append(f"{page}: {a} ({prog}{' ' + sub if sub else ''})")
+    assert not bad, f"options the programs don't accept: {bad}"
+
+
+def test_an_unknown_flag_is_caught():
+    p = parsers()["fight.py"]
+    assert "--fast" not in options(p)
+    assert {"--scenario", "--auto", "--delay", "--tiles", "--resume"} <= options(p)
+
+
+def test_named_files_exist():
+    import fight as F
+
+    creatures = {c["id"] for c in R.common_creatures()}
+    bad = []
+    for page, prog, args in commands():
+        for i, a in enumerate(args):
+            if re.fullmatch(r"(fighters|maps|scenarios)/[^*<>]+\.json", a) and len(Path(a).stem) > 1:
+                if not (ROOT / a).exists():  # a one-letter stem (fighters/a.json) is a placeholder
+                    bad.append(f"{page}: {a}")
+            prev = args[i - 1] if i else ""
+            if prev == "--scenario" and F.find_scenario(a, R.SCENARIOS_PATH) is None:
+                bad.append(f"{page}: scenario {a}")
+            if prev == "--creature" and a not in creatures:
+                bad.append(f"{page}: creature {a}")
+    assert not bad, f"commands name files that don't exist: {bad}"
+
+
+# --------------------------------------------------------------------------- words
+
+
+@pytest.mark.parametrize("page", PLAYERS)
+def test_players_pages_have_no_internal_names(page):
+    found = [n for n in INTERNAL if n in text(MANUAL / page)]
+    assert not found, f"{page} mentions {found}"
+
+
+def test_the_readme_is_current():
+    readme = text(README)
+    assert "no distance tracking" not in readme
+    assert all(w in readme.lower() for w in ("grid", "map", "scenario", "uv sync"))
+    assert "uv run python fight.py --scenario dogs_in_the_alley" in readme
+    for target in ("docs/manual/README.md", "docs/dev/", "openspec/", "CLAUDE.md"):
+        assert f"]({target})" in readme, target
+
+
+# --------------------------------------------------------------------------- screenshots
+
+
+def test_a_screenshot_recipe_runs(tmp_path):
+    """The cheapest recipe, into tmp_path: the script hasn't rotted, and docs/manual/images is left alone."""
+    S = load("screenshots")
+    before = {p.name: p.stat().st_mtime_ns for p in IMAGES.glob("*")}
+    written = S.run(["scenario-picker"], tmp_path)
+    assert written == [tmp_path / "scenario-picker.svg"]
+    svg = written[0].read_text(encoding="utf-8")
+    assert svg.startswith("<svg") and "Wolves" in svg
+    assert {p.name: p.stat().st_mtime_ns for p in IMAGES.glob("*")} == before
