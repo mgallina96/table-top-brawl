@@ -307,17 +307,19 @@ TWO_SIDES = {"Aida Grassi": "red", "Zoie Ross": "red", "Pete Rammer": "blue", "L
 
 RECIPES = [
     Recipe("scenario-picker", "fight.py with no sheets: the scenario picker, Wolves in the Park highlighted",
-           scenario_picker, (150, 40), ready=F.ScenarioPickScreen, steps=[
+           scenario_picker, ready=F.ScenarioPickScreen, steps=[
                Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
-               Wait(lambda app: app.screen.shown is not None and "Wolves in the Park" in app.screen.shown.plain,
-                    "the preview of Wolves in the Park"),
+               Wait(lambda app: app.screen.query_one("#scnmap").border_title.startswith("City Park"),
+                    "the map and briefing of Wolves in the Park"),
            ]),
     Recipe("slot-screen", "the slot screen of Wolves in the Park, two of its three slots filled",
-           scenario_picker, (150, 40), ready=F.ScenarioPickScreen, steps=[
+           scenario_picker, ready=F.ScenarioPickScreen, steps=[
                Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
                Press("enter"),
                Wait(lambda app: isinstance(app.screen, F.SlotScreen), "the slot screen"),
                Do(fill_slots("aida_grassi", "zoie_ross")),
+               Wait(lambda app: str(app.screen.query_one("#slotcard").content).startswith("Aida Grassi"),
+                    "the Fighter pane on the first slot"),
            ]),
     Recipe("map-picker", "the map picker of a free fight, the warehouse highlighted",
            free_fight(None, "aida_grassi", "zoie_ross", pick_map=True), ready=F.MapPickScreen, steps=[

@@ -26,8 +26,10 @@ uv run python fight.py
 
 ![The scenario picker](images/scenario-picker.svg)
 
-Pick one with the arrow keys and Enter. The slot screen asks you for a fighter per slot, from the sheets in
-`data/fighters/`; choose them and press Enter again (or Start). The fight begins.
+The list is on the left; on the right are the highlighted scenario's map (the slots lit in their side's colour) and
+its briefing: the story, each side's goals, the waves of reinforcements, who is already there and the slots. Pick one
+with the arrow keys and Enter. The slot screen asks you for a fighter per slot, from the sheets in `data/fighters/`
+(Space opens a slot's list), and shows the one you chose; press Enter again and the fight begins.
 
 To skip the picker, name the scenario and the fighters for its slots:
 

@@ -4551,6 +4551,24 @@ class TestKeys:
 
         drive(chars, t, init=(1, 1))
 
+    def test_keys_screen_underlines_only_the_headings(self, duo):
+        async def t(app, pilot):
+            await press(pilot, "question_mark")
+            assert isinstance(app.screen, F.KeysScreen)
+            groups = list(app.screen.query(".keygroup"))
+            assert [str(s.content).split("\n")[0] for s in groups][:2] == ["General", "Turn"]
+            for s in groups:
+                text = s.content
+                assert "underline" not in str(text.style)  # not the base style: the rows would inherit it
+                heading = text.plain.split("\n")[0]
+                under = [sp for sp in text.spans if "underline" in str(sp.style)]
+                assert [(sp.start, sp.end) for sp in under] == [(0, len(heading))], heading
+            turn = next(s.content for s in groups if s.content.plain.startswith("Turn"))
+            row = turn.plain.index("x ")
+            assert not any("underline" in str(sp.style) for sp in turn.spans if sp.start <= row < sp.end)
+
+        drive(duo, t, init=(1, 1))
+
     def test_keys_over_the_roster(self, duo):
         async def t(app, pilot):
             await press(pilot, "f")
@@ -5986,12 +6004,13 @@ class TestScenarioApp:
             assert isinstance(screen, F.ScenarioPickScreen)
             ol = screen.query_one("#scnlist", OptionList)
             assert ol.highlighted == 0
-            await until(pilot, lambda: screen.shown is not None and "Night Alley  32x12" in screen.shown.plain)
+            await until(pilot, lambda: screen.query_one("#scnmap").border_title == "Night Alley  32×12")
             assert "Guard dog 3" in screen.shown.plain and "First in" in screen.shown.plain
-            assert "unusable" in str(ol.get_option_at_index(1).prompt)
+            assert str(ol.get_option_at_index(1).prompt) == "b_broken.json\nunusable"
             ol.highlighted = 1
             await settled(pilot)
             assert "can't use this scenario" in screen.shown.plain
+            assert screen.query_one("#scnmap").border_title == ""
             await press(pilot, "enter")
             assert screen.message == "can't use b_broken.json: objects: unknown object 'laser'"
             assert app.screen is screen
@@ -6000,8 +6019,9 @@ class TestScenarioApp:
             slots = app.screen
             assert isinstance(slots, F.SlotScreen)
             first, second = slots.query_one("#slot0", Select), slots.query_one("#slot1", Select)
-            slots.action_start()
+            await press(pilot, "enter")
             assert slots.message == "fill every slot first: First in, Second in"
+            assert isinstance(app.screen, F.SlotScreen)
             first.value = str((roster / "ann.json").resolve())
             await settled(pilot)
             second.value = str((roster / "ann.json").resolve())  # Ann is in the first slot already
@@ -6009,7 +6029,7 @@ class TestScenarioApp:
             await until(pilot, lambda: second.value is Select.NULL)
             second.value = str((roster / "bob.json").resolve())
             await settled(pilot)
-            await click(pilot, "#slotstart")
+            await press(pilot, "enter")
 
         result = self.run(app, t)
         assert result == (str((tmp_path / "sc" / "a_dogs.json").resolve()),
@@ -6057,6 +6077,149 @@ class TestScenarioApp:
         assert self.run(app, t) is None
         assert sorted(p.name for p in tmp_path.rglob("*")) == before
         assert not (_fight / R.STATE).exists()
+
+    def shipped(self, **kw):
+        """The picker on the shipped scenarios, the shipped sheets in its slots' lists."""
+        return F.ScenarioApp(F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(F.FIGHTERS_PATH),
+                             folder=R.SCENARIOS_PATH, **kw)
+
+    def run_at(self, app, size, test):
+        async def go():
+            async with app.run_test(size=size) as pilot:
+                await start(app, pilot)
+                await test(app, pilot)
+
+        asyncio.run(go())
+        return app.return_value
+
+    async def wolves(self, app, pilot):
+        """Highlight Wolves in the Park in the picker; its panes drawn."""
+        screen = app.screen
+        ol = screen.query_one("#scnlist", OptionList)
+        ol.highlighted = next(i for i in range(ol.option_count)
+                              if str(ol.get_option_at_index(i).prompt).startswith("Wolves in the Park"))
+        await until(pilot, lambda: screen.query_one("#scnmap").border_title == "City Park  40×24")
+        await settled(pilot)
+        return screen
+
+    def test_the_frame(self, tmp_path, roster):
+        async def t(app, pilot):
+            screen = app.screen
+            assert app.title == "Brawl" and screen.sub_title == "pick a scenario"
+            assert screen.query(F.Header) and screen.query(F.Footer)
+            assert footer_keys(app) == {"enter", "escape", "ctrl+q", "question_mark"}
+            assert screen.query_one("#scnlist").border_title == "Scenarios"
+            assert screen.query_one("#scnbrief").border_title == "Briefing"
+            await press(pilot, "enter")
+            slots = app.screen
+            assert slots.sub_title == "Dogs in the Alley: fill the slots"
+            assert footer_keys(app) == {"enter", "escape", "ctrl+q", "question_mark"}
+            assert slots.query_one("#slotlist").border_title == "Slots"
+            assert slots.query_one("#slotcard").border_title == "Fighter"
+            assert not slots.query(F.Button)
+            await press(pilot, "question_mark")
+            assert isinstance(app.screen, F.KeysScreen)
+            assert [g for g, _ in app.screen.groups] == ["Slots", "General"]
+            assert ("⏎", "Start the fight") in app.screen.groups[0][1]
+            assert ("?", "Keys") in app.screen.groups[1][1]
+            await press(pilot, "escape")
+            assert app.screen is slots
+
+        self.run(scenario_entries_app(tmp_path), t)
+
+    def test_the_list_fills_its_pane(self):
+        async def t(app, pilot):
+            screen = app.screen
+            ol = screen.query_one("#scnlist", OptionList)
+            assert ol.option_count == 3
+            region = ol.region
+            assert region.y == 1 and region.bottom == 44  # under the header, down to the footer
+            assert str(ol.get_option_at_index(2).prompt) == "Wolves in the Park\npack · 3 slots"
+
+        self.run_at(self.shipped(), (160, 45), t)
+
+    def test_what_the_picker_shows(self):
+        async def t(app, pilot):
+            screen = await self.wolves(app, pilot)
+            view = screen.query_one("#scnmap", F.MapView)
+            assert view.full and not view.can_focus  # full size at 160x45, and the list keeps the keys
+            assert app.focused is screen.query_one("#scnlist")
+            text = screen.shown.plain
+            for words in ("A pack came down from the hills", "Goals", "players  survive 8 rounds",
+                          "pack     be the last side standing", "when players enter 2,14 to 15,22: Wolf ×2 (pack)",
+                          "pack  Wolf Alpha, Wolf, Wolf 2, Wolf 3  AI", "Lead", "Second", "Third"):
+                assert words in text
+            brief = screen.query_one("#scnbrieftext", F.Static)
+            assert brief.content is screen.shown
+            # the slots' zone lit in the players' colour: the map's zone cells differ from the plain drawing
+            sc = screen.current["scenario"]
+            lit, _ = F.scenario_map(sc, screen.grid, 80, 24, lit=sc["slots"], tileset=app.tileset)
+            plain, _ = F.scenario_map(sc, screen.grid, 80, 24, tileset=app.tileset)
+            assert lit.plain == plain.plain and lit.spans != plain.spans
+
+        self.run_at(self.shipped(), (160, 45), t)
+
+    def test_a_small_terminal(self):
+        async def t(app, pilot):
+            screen = await self.wolves(app, pilot)
+            for wid in ("#scnlist", "#scnmap", "#scnbrief"):
+                r = screen.query_one(wid).region
+                assert r.width > 0 and r.height >= 3 and r.right <= 80 and r.bottom <= 23, wid
+            assert not screen.query_one("#scnmap", F.MapView).full  # the overview
+            brief = screen.query_one("#scnbrief")
+            assert brief.max_scroll_y > 0  # longer than its space: it scrolls
+
+        self.run_at(self.shipped(), (80, 24), t)
+
+    def test_who_was_picked(self):
+        async def t(app, pilot):
+            await self.wolves(app, pilot)
+            await press(pilot, "enter")
+            slots = app.screen
+            assert isinstance(slots, F.SlotScreen)
+            card = slots.query_one("#slotcard", F.Static)
+            assert str(card.content) == "(choose a sheet)"
+            slots.query_one("#slot0", Select).value = str((F.FIGHTERS_PATH / "aida_grassi.json").resolve())
+            await until(pilot, lambda: str(card.content).startswith("Aida Grassi"))
+            shown = str(card.content).replace(F.NBSP, " ")
+            assert "average · dodger" in shown and "STR 4  AGI 5  END 6  TEC 3  WIT 7  NRV 5" in shown
+            assert slots.slot == 0
+            slots.query_one("#slot1", Select).focus()
+            await until(pilot, lambda: slots.slot == 1)
+            assert str(card.content) == "(choose a sheet)"
+            assert slots.map_args()["lit"] == [slots.sc["slots"][1]]
+            await press(pilot, "enter")  # Enter starts, not opens the list
+            assert slots.message == "fill every slot first: Second, Third"
+            assert isinstance(app.screen, F.SlotScreen)
+
+        self.run_at(self.shipped(), (160, 45), t)
+
+    def test_enter_picks_in_an_open_list(self, tmp_path, roster):
+        async def t(app, pilot):
+            await press(pilot, "enter")
+            slots = app.screen
+            first = slots.query_one("#slot0", Select)
+            first.focus()
+            await press(pilot, "space")
+            assert first.expanded
+            await press(pilot, "down", "enter")  # the list's first sheet
+            await until(pilot, lambda: first.value is not Select.NULL)
+            assert not first.expanded and slots.message == ""
+
+        self.run(scenario_entries_app(tmp_path), t)
+
+    def test_chosen_sheets_on_the_map(self, tmp_path, roster):
+        sc = R.load_scenario(scenario_file(tmp_path / "sc", slots=[
+            {"label": "First in", "side": "players", "at": [2, 4]}, {"label": "Second in", "side": "players",
+                                                                      "at": [2, 5]}]))
+        app = F.ScenarioApp(fighters=F.sheet_options(roster), scenario=sc, given=[str(roster / "bob.json")])
+
+        async def t(app, pilot):
+            slots = app.screen
+            names = [s["name"] for s in slots.map_args()["stubs"]]
+            assert names[-2:] == ["Bob", "Second in"]
+
+        assert self.run(app, t) is None
 
     def test_screens_have_help_groups(self):
         assert F.ScenarioPickScreen.HELP_GROUP == "Scenario pick" and F.SlotScreen.HELP_GROUP == "Slots"

@@ -471,11 +471,101 @@ class TestHelpers:
         assert [n for n, _ in F.sheet_options(tmp_path / "f")] == ["Amy", "Zed"]
         assert F.sheet_options(tmp_path / "none") == []
 
-    def test_preview(self, tmp_path):
+    def test_briefing(self, tmp_path):
         sc = R.load_scenario(write(tmp_path / "s.json", dogs()))
-        text = F.scenario_preview({"path": sc["path"], "scenario": sc, "error": None}, 70, 40).plain
-        for words in ("Dogs", "Night Alley  32x12", "Dogs off the chain.", "Guard dog  side dogs  AI  at 29,4",
-                      "Guard dog 2", "First in  side players  zone 1,3 to 3,5"):
-            assert words in text
-        broken = F.scenario_preview({"path": str(tmp_path / "x.json"), "scenario": None, "error": "bad"}, 70, 20)
-        assert broken.plain == "x.json: can't use this scenario\nbad"
+        text = F.scenario_briefing(sc).plain
+        lines = text.split("\n")
+        assert lines[0] == "Dogs off the chain."
+        # no objectives in the file: last_side for each side (OB.defaults()), in the order they appear
+        assert lines[lines.index("Goals") + 1:lines.index("Goals") + 3] == [
+            "  dogs     be the last side standing", "  players  be the last side standing"]
+        assert "Waves" not in lines  # none
+        assert "  dogs  Guard dog, Guard dog 2  AI" in lines
+        assert lines[-3:] == ["Slots", "  First in   players  zone 1,3 to 3,5", "  Second in  players  zone 1,3 to 3,5"]
+
+    def test_briefing_of_wolves_in_the_park(self):
+        sc = R.load_scenario(R.SCENARIOS_PATH / "wolves_in_the_park.json")
+        colors = F.scenario_colors(sc)
+        text = F.scenario_briefing(sc, colors)
+        lines = text.plain.split("\n")
+        assert lines[0].startswith("A pack came down from the hills")
+        assert "  players  survive 8 rounds · they held out until the wardens came" in lines
+        assert "  pack     be the last side standing · the park is theirs" in lines
+        assert "  when players enter 2,14 to 15,22: Wolf ×2 (pack)" in lines
+        assert "  pack  Wolf Alpha, Wolf, Wolf 2, Wolf 3  AI" in lines
+        assert [ln.split()[0] for ln in lines[lines.index("Slots") + 1:]] == ["Lead", "Second", "Third"]
+        # each side in its colour, the same the map gives it
+        players = text.plain.index("players  survive")
+        assert any(s.start == players and colors["players"] in str(s.style) for s in text.spans)
+        palette = F.palette_of(None)
+        assert colors == {"pack": palette[0], "players": palette[1]}
+
+    def test_briefing_of_a_bare_scenario(self, tmp_path):
+        sc = R.load_scenario(write(tmp_path / "s.json", {"name": "Bare", "map": "alley.json"}))
+        assert F.scenario_briefing(sc).plain == "Slots\n  none"
+
+    @pytest.mark.parametrize("when, words", [
+        ({"round": 5}, "round 5"),
+        ({"entered": [2, 14, 15, 22], "side": "players"}, "when players enter 2,14 to 15,22"),
+        ({"down": "dogs", "count": 2}, "when 2 of dogs are down"),
+        ({"down": "dogs", "count": 1}, "when 1 of dogs is down"),
+    ], ids=["round", "entered", "down", "down-one"])
+    def test_wave_when(self, when, words):
+        assert F.wave_when(when) == words
+
+    def test_wave_arrivals(self, tmp_path):
+        ann = sheet_file(tmp_path / "f", "Ann")
+        fighters = [{"creature": "wolf", "side": "pack"}, {"sheet": str(ann), "side": "pack"},
+                    {"creature": "wolf", "side": "pack"}, {"creature": "guard_dog", "side": "dogs"}]
+        assert F.wave_arrivals(fighters) == "Wolf ×2, Ann, Guard dog (pack, dogs)"
+        assert F.wave_arrivals([{"creature": "ghoul"}]) == "Ghoul"
+
+    @pytest.mark.parametrize("goal, words", [
+        ({"type": "last_side"}, "be the last side standing"),
+        ({"type": "defeat"}, "defeat every foe"),
+        ({"type": "defeat", "who": ["boss"]}, "defeat Big Boss"),
+        ({"type": "survive", "rounds": 1}, "survive 1 round"),
+        ({"type": "escape", "count": 2}, "get 2 out"),
+        ({"type": "escape"}, "get everyone out"),
+        ({"type": "reach", "zone": [1, 2, 3, 4]}, "reach 1,2 to 3,4"),
+        ({"type": "take", "object": "brick"}, "take the brick"),
+        ({"type": "protect", "who": ["boss"]}, "protect Big Boss"),
+    ])
+    def test_goal_text(self, goal, words):
+        assert F.goal_text({"side": "s", **goal}, {"boss": "Big Boss"}) == words
+
+    def test_scenario_map(self, tmp_path):
+        sc = R.load_scenario(write(tmp_path / "s.json", dogs(slots=[
+            {"label": "First in", "side": "players", "zone": [1, 3, 3, 5]}, {"label": "Lone", "at": [5, 5]}])))
+        grid = R.load_map(sc["map_path"])
+        assert F.place_cells(sc["slots"][0], grid) == {(x, y) for x in range(1, 4) for y in range(3, 6)}
+        assert F.place_cells(sc["slots"][1], grid) == {(5, 5)}
+        assert F.place_cells({"label": "x"}, grid) == set()
+        text, full = F.scenario_map(sc, grid, 2 * grid["w"], grid["h"], lit=sc["slots"])
+        assert full and len(text.plain.split("\n")) == grid["h"]
+        rows = text.plain.split("\n")
+        assert rows[4][58:60] == "G1" and rows[5][56:58] == "G2"  # the dogs, the fight's markers
+        assert rows[5][10:12] == "Lo"  # a slot with a cell: its label
+        plain, _ = F.scenario_map(sc, grid, 2 * grid["w"], grid["h"])
+        assert text.plain == plain.plain and text.spans != plain.spans  # the slots' cells only tinted
+        small, full = F.scenario_map(sc, grid, 40, 6)
+        assert not full and len(small.plain.split("\n")) <= 6 and max(map(len, small.plain.split("\n"))) <= 40
+
+    def test_bottom_rows(self):
+        grid = {"w": 40, "h": 24}
+        assert F.bottom_rows(43, 124, 15, grid) == 15  # the map fits full size above it
+        assert F.bottom_rows(43, 124, 30, grid) == 17  # what the full-size map leaves
+        assert F.bottom_rows(30, 124, 30, grid) == 15  # too little left: half, the map in its overview
+        assert F.bottom_rows(43, 60, 30, grid) == 21  # too narrow for full size
+        assert F.bottom_rows(43, 124, 30, None) == 21
+
+    def test_sheet_card(self):
+        card = F.sheet_card(F.FIGHTERS_PATH / "aida_grassi.json").plain.replace(F.NBSP, " ")
+        assert card.split("\n") == ["Aida Grassi", "average · dodger",
+                                    "STR 4  AGI 5  END 6  TEC 3  WIT 7  NRV 5", "HP 30 · stamina 16",
+                                    "initiative 4 · speed 3", "holding hardback library book", "4 own actions"]
+        assert F.sheet_card(None).plain == "(choose a sheet)"
+
+    def test_sheet_card_of_a_bad_file(self, tmp_path):
+        assert F.sheet_card(write(tmp_path / "x.json", "{")).plain.startswith("can't read x.json")
+        assert F.sheet_card(write(tmp_path / "y.json", {"name": "Y"})).plain.startswith("y.json: ")
