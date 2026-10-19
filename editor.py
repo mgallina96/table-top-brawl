@@ -2775,7 +2775,8 @@ class EditorApp(App):
         return {k: copy.deepcopy(v) for k, v in c.items() if k not in ("current_status", "_path", "reasons", "notes")}
 
     def compute_rating(self) -> None:
-        if self.mode == "action" or self.char is None or not self.is_running or not self.screen_stack:
+        if (self.mode not in ("sheet", "creature") or self.char is None or self.owner is None or not self.is_running
+                or not self.screen_stack):
             return
         gen = self.gen
         box = self.main.query_one("#stats", Static)
@@ -2832,7 +2833,7 @@ class EditorApp(App):
         box.update(Text(f"Strength: fighting the ladder... {done}", "dim"))
 
     def show_rating(self, gen, r) -> None:
-        if gen != self.gen or (box := self.stats_box()) is None:
+        if gen != self.gen or self.owner is None or (box := self.stats_box()) is None:
             return
         self.last_rating = r
         box.update(render_rating(r, self.char, self.owner.scope))
@@ -4528,6 +4529,7 @@ class EditorApp(App):
         """The open record was deleted: nothing in the middle panel edits it any more."""
         self.owner = self.char = self.action = None
         self.map = None
+        self.gen += 1  # a rating or stats worker still running for it drops its result
         if self.new_owner is not None and self.new_owner not in self.owners:
             self.new_owner = None
         self.mode = "action"
