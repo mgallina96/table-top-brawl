@@ -32,8 +32,9 @@ actor and the defender (any of them).
 
 The common pool SHALL be filtered by the actor's type: common actions whose `self_type` excludes it are not in that
 character's pool. The common pool SHALL tag hand, object and speech moves as humanoid only. Movement, `break_free`,
-`guard`, `brace`, `catch_breath`, `get_up`, `wait`, `tackle`, `pin`, `press` and `fear` SHALL be open to both types. A
-character's own action with a common id SHALL still replace the common one, whatever the type.
+`guard`, `brace`, `catch_breath`, `get_up`, `wait`, `tackle`, `pin`, `press` and `fear` SHALL have no `self_type`, so
+they are open to every type, construct included (a fixed creature still gets only its own actions). A character's own
+action with a common id SHALL still replace the common one, whatever the type.
 
 #### Scenario: A wolf's pool
 
@@ -41,11 +42,16 @@ character's own action with a common id SHALL still replace the common one, what
 - **THEN** they include `close_in`, `back_off`, `flee`, `break_free`, `pin` and its own `bite`, and not `jab`, `choke`,
   `pick_up`, `shoot`, `help` or `taunt`
 
+#### Scenario: A construct that isn't fixed
+
+- **WHEN** the actions of a sheet with `creature_type: "construct"` and no `fixed` are listed
+- **THEN** they include `close_in`, `guard` and `wait`, and not `jab`
+
 ### Requirement: Creature templates
 
 Every `.json` file under `common_creatures/` (or the path given) SHALL hold a `creatures` list. Each template SHALL be
-`{id, name, creature_type, stats, actions}` plus the optional `description`, `initiative`, `willing_to_yield`, `hp`,
-`stamina`, `notes`, `tags`, `side` and `lethality`. Templates SHALL be validated on load: a snake_case id unique across
+`{id, name, stats}` plus the optional `creature_type` (default humanoid), `actions` (default none), `description`,
+`initiative`, `willing_to_yield`, `hp`, `stamina`, `speed`, `notes`, `tags`, `side`, `lethality` and `fixed`. Templates SHALL be validated on load: a snake_case id unique across
 files, exactly the six stats, positive hp/stamina, and initiative ≥ 0. A template's own action SHALL not reuse the id of
 a common action its type already has, and SHALL have a description.
 

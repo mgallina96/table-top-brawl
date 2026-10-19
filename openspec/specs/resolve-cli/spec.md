@@ -124,7 +124,8 @@ record), position and `died_at` (where a dead character fell, `null` otherwise) 
 
 The `upkeep FILE` command SHALL play the turn of a character who can't act (down, unconscious, or compelled with
 nothing they can comply with): no action, but bleeding, condition timers, a hold's effects and a compulsion's
-resist check still run; it saves the sheet and prints the outcome.
+resist check still run; it saves their status in the fight's state (`fight.state`, no sheet written) and prints the
+outcome.
 
 #### Scenario: Bleeding while down
 

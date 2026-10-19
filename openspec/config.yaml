@@ -1,7 +1,9 @@
 schema: spec-driven
 
 context: |
-  A dice-based brawl resolver for fiction (Python 3.14, uv). Read CLAUDE.md first: it maps every module.
+  A dice-based brawl resolver for fiction (Python 3.14, uv). Read CLAUDE.md first: it maps every module and points
+  to the developer reference in docs/dev/ (one file per area: engine, grid, narration, fight screen, map drawing,
+  scenarios, ai, rating, balance, editor, cli, testing).
   - resolve.py: the engine. Legality is why_not(), one action is resolve(), then cleanup(). R.fork() copies a
     scene for simulations (only current_status is copied deeply).
   - schema.py (pydantic) + vocab.py: the shape of every record; validation only, the engine keeps plain dicts.
@@ -27,11 +29,13 @@ context: |
     `uv run python rating.py fighters/*.json --creature wolf --creature cyclops -n 30` and record the new levels
     in the change. Agreement with the old AI and unchanged ratings are not requirements.
   - Some files are CRLF in the working tree: keep each file's own newline when patching.
-  - When a change lands, update CLAUDE.md and archive the change so its delta merges into openspec/specs/.
+  - When a change lands, put its implementation details in the matching docs/dev/ file (CLAUDE.md gets at most a
+    pointer or a rule that bites), and archive the change so its delta merges into openspec/specs/. Older tasks
+    that say "CLAUDE.md: <section>" mean the docs/dev/ file holding that section.
 
 rules:
   specs:
     - Use SHALL/MUST in the first sentence of each requirement (the validator looks there).
     - Ground every requirement in the code; use real values in scenarios.
   tasks:
-    - Include the tests to write, the CLAUDE.md update and, for AI or rating work, the roster rating rerun.
+    - Include the tests to write, the docs/dev/ update and, for AI or rating work, the roster rating rerun.

@@ -324,7 +324,8 @@ it as before any blocking cell.
 
 The system SHALL decide line of sight between two cells (`sees(a, b, grid)`) as clear when the Bresenham line from a
 to b, or the one from b to a, crosses no opaque cell strictly between them, a diagonal step between two opaque cells
-counting as crossing; it SHALL be symmetric and SHALL ignore fighters and objects. A cell SHALL be opaque when its
+counting as crossing; two cells at distance 1 SHALL always see each other; it SHALL be symmetric and SHALL ignore
+fighters and objects. A cell SHALL be opaque when its
 legend entry says `opaque: true`, or when it blocks and its entry doesn't say `opaque: false`. An opponent action used
 at distance 2 or more, other than a movement action (`move`) or a closing action, SHALL be refused with "can't see
 <name>" when the actor's cell (after the turn's move) can't see the target's.
@@ -343,6 +344,11 @@ at distance 2 or more, other than a movement action (`move`) or a closing action
 
 - **WHEN** a crowd cell (`opaque: true`, not blocking) is between them
 - **THEN** shoot is refused, and A can still walk through the crowd
+
+#### Scenario: Neighbours see each other
+
+- **WHEN** A at 3,3 and B at 4,4 are diagonal neighbours with opaque cells on 4,3 and 3,4
+- **THEN** `sees((3, 3), (4, 4), grid)` is true
 
 #### Scenario: Symmetric
 

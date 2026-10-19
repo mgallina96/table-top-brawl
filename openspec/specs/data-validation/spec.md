@@ -181,7 +181,7 @@ reject any other key.
 
 The system SHALL accept a creature template with a snake_case `id`, a non-empty `name`, a known `creature_type`
 (default humanoid), stats with exactly STR, AGI, END, TEC, WIT, NRV as integers 0-20, own actions with unique
-string ids that pass the load-time check, `hp`/`stamina` of at least 1, `initiative` of at least 0, a boolean
+string ids that pass the load-time check, `hp`/`stamina`/`speed` of at least 1, `initiative` of at least 0, a boolean
 `willing_to_yield`, snake_case `tags`, a non-empty `side`, a known `lethality`, a boolean `fixed`, optional prose
 `description` and `notes`, and nothing else. A fixed template SHALL have at least one own action; `speed` on a fixed
 template SHALL be a lint warning (it is ignored).
@@ -301,8 +301,10 @@ grouped per object.
 ### Requirement: Map records
 
 A map SHALL have a non-empty `name`, non-empty `rows` of equal length, and a `legend` mapping single-character glyphs
-to `{name, tags, blocks?, cost?, opaque?, effects?}` (name non-empty, tags snake_case, blocks a boolean, default false,
-cost an integer of 1 or more, opaque a boolean). Each effect SHALL have `when` in `enter`, `stay`, `shoved`, an
+to `{name, tags, blocks?, cost?, opaque?, effects?, tile?, light?, light_color?}` (name non-empty, tags snake_case,
+blocks a boolean, default false, cost an integer of 1 or more, opaque a boolean, tile a snake_case tile name, light an
+integer from 1 to 8 (`schema.LIGHT_MAX`), light_color `#rrggbb`); `light_color` without `light` and a hidden entry with
+a `light` SHALL be rejected. Each effect SHALL have `when` in `enter`, `stay`, `shoved`, an
 optional `check` `{stat, dc}` (a stat or `A|B`, an integer dc), at least one of `conditions` (entries as in `on_hit`)
 and `damage` (dice), and an optional non-empty `text` without digits. Every glyph used in a row SHALL be in the legend,
 except `.` (floor). At least one cell SHALL not block. Unknown keys SHALL be rejected. The shipped `maps/*.json` SHALL
@@ -332,6 +334,21 @@ validate (`tests/test_data.py`).
 
 - **WHEN** an effect's `text` is "takes 3 cuts"
 - **THEN** it is rejected because the narrator's words carry no digits
+
+#### Scenario: A light too far
+
+- **WHEN** a legend entry `f` has `light: 9`
+- **THEN** it is rejected with "legend 'f': light must be an integer from 1 to 8"
+
+#### Scenario: A colour with no light
+
+- **WHEN** a legend entry `f` has `light_color: "#ff0000"` and no `light`
+- **THEN** it is rejected with "legend 'f': light_color needs a light"
+
+#### Scenario: A glowing trap
+
+- **WHEN** a hidden entry `f` has `light: 2`
+- **THEN** it is rejected with "legend 'f': a hidden entry can't give light (it would give itself away)"
 
 ### Requirement: Movement fields
 
@@ -391,10 +408,13 @@ must look like floor (no blocks, cost or opaque)", and unless its tags are the f
 
 ### Requirement: Tileset records
 
-A tileset SHALL have a non-empty `name`, `tiles` (name → `{glyph, fg?, bg?, variants?, checker?, join?}`, `glyph` and
-each variant exactly two single-width characters, colours `#rrggbb` or `default`), `defaults` (ordered rules `{tags?,
-blocks?, tile}`, the last without conditions), a `floor` tile name, `objects` (ordered rules `{tags?, glyph, fg?}`,
-the last without tags) and an optional `sides` palette; every tile a rule names SHALL exist. A legend entry MAY name a
+A tileset SHALL have a non-empty `name`, `tiles` (name → `{glyph?, fg?, bg?, variants?, checker?, join?, lines?,
+light?, light_color?}`, `glyph` (absent: the map's glyph doubled) and each variant exactly two single-width characters,
+colours `#rrggbb` or `default`, `lines` `double`, `single` or `heavy`, `light` and `light_color` as on a legend entry,
+`light_color` without `light` rejected), `defaults` (ordered rules `{tags?, blocks?, tile}`, the last without
+conditions), a `floor` tile name, `objects` (ordered rules `{tags?, glyph, fg?}`, the last without tags) and the
+optional `sides` palette, `side_sample` (`label` or `square`), `braille` (a boolean) and `overview` colours (`floor`,
+`block`, `feature`); every tile a rule names SHALL exist. A legend entry MAY name a
 `tile`; a name the active tileset lacks SHALL be a map lint warning, not an error. The shipped tilesets SHALL validate
 and every shipped map's features SHALL resolve to a tile (`tests/test_data.py`).
 
@@ -407,3 +427,8 @@ and every shipped map's features SHALL resolve to a tile (`tests/test_data.py`).
 
 - **WHEN** a tileset's last default rule has tags
 - **THEN** it is rejected because some feature might get no tile
+
+#### Scenario: A tile without a glyph
+
+- **WHEN** a tile is `{"fg": "#888888"}`
+- **THEN** the tileset is accepted and the tile draws the map's glyph doubled

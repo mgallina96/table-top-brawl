@@ -41,7 +41,7 @@ suggest() ranks every legal (action, target) with the parts of each score, for e
 plays the best SIM_TOP of them up to SIM_RUNS times each through resolve() on copies of the scene (lookahead()),
 scoring the outcome with evaluate(): that catches what the heuristic can't see (a pin now for a choke next turn,
 a wild swing that leaves the actor exposed). Every profile races: after RACE_RUNS runs the moves clearly behind the
-best stop. choose() is the duel version: heuristic only, always the best-valued move (measured in stronger-ai: the
+best stop (so only with more than RACE_RUNS runs; at SEARCH_RUNS every move plays all its runs). choose() is the duel version: heuristic only, always the best-valued move (measured in stronger-ai: the
 lookahead bought no strength in duels at 8x the cost).
 """
 
