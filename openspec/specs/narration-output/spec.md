@@ -160,8 +160,8 @@ sentence (the slot for the move before the action), chosen by the first row that
 the end cell; the exit is found by its tag, never by its name); `charge` "<actor> charges at <target>." (the action
 charged); `flank` "<actor> comes at <target> from the other side, opposite <ally>." (ends next to the target with an
 ally able to act on the far side, and wasn't flanking at the start); `cut_off` "<actor> cuts <target> off from
-<exit>." (ends next to the target, the target within `R.THROW_RANGE` of an exit, the end cell closer to that exit than
-the target); `close` "<actor> closes in on <target>." (ends next to the target, started farther); `circle` "<actor>
+<exit>." (ends next to the target, who can act, the target within `R.THROW_RANGE` of an exit, the end cell closer to
+that exit than the target, unless the actor started next to the target already closer to it); `close` "<actor> closes in on <target>." (ends next to the target, started farther); `circle` "<actor>
 circles around <target>." (next to the target before and after, the direction from the target turned by two or more
 of the eight steps); `object` "<actor> goes for the <object>." (ends on or next to a ground object it didn't start
 next to, or the one the action picks up); `back_off` "<actor> backs off toward <feature>." (ends farther from the

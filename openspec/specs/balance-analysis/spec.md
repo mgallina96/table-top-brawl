@@ -223,12 +223,15 @@ closing and movement fields.
 
 ### Requirement: Map lint
 
-`balance.lint_map(data, others=(), asked=None)` SHALL return `(errors, warnings)` for a map record without any UI
-code. Errors SHALL be every message `schema.Map` gives (what `R.load_map()` refuses). Warnings SHALL be: no cell tagged
-`exit`; standable cells that can't be reached by walking (`R.path_steps()`) from the largest group of standable cells,
-with their count and the first such cell; a legend glyph no row uses (`.` excepted); a legend entry for `.` that blocks;
-a feature tag that no `requires.self_near` / `target_near` in `asked` names and a scene tag that no `requires.env_tag`
-names (only when `asked` is given); a `name` one of `others` also has. Untouched shipped maps SHALL have no errors.
+`balance.lint_map(data, others=(), asked=None, tileset=None)` SHALL return `(errors, warnings)` for a map record
+without any UI code. Errors SHALL be every message `schema.Map` gives (what `R.load_map()` refuses). Warnings SHALL be:
+no cell tagged `exit`; standable cells that can't be reached by walking (`R.path_steps()`) from the largest group of
+standable cells, with their count and the first such cell; a legend glyph no row uses (`.` excepted); a legend entry
+for `.` that blocks; terrain that can't work (a crossable cell with no way across, a `stay` effect on a blocking cell,
+an `enter` effect on a cell nobody can enter, a `once` effect on `stay`); a legend `tile` the given `tileset` lacks
+("legend 'D': tile 'x' isn't in the dark tileset: drawn as its default", only when `tileset` is given); a feature tag
+that no `requires.self_near` / `target_near` in `asked` names and a scene tag that no `requires.env_tag` names (only
+when `asked` is given); a `name` one of `others` also has. Untouched shipped maps SHALL have no errors.
 
 #### Scenario: Sealed room
 
@@ -239,6 +242,11 @@ names (only when `asked` is given); a `name` one of `others` also has. Untouched
 
 - **WHEN** the arena's `D` is painted `#`
 - **THEN** a warning says the map has no exit and the errors are empty
+
+#### Scenario: A tile the tileset lacks
+
+- **WHEN** the arena's `D` entry names `tile: "x"` and it is linted with `tileset="dark"`
+- **THEN** a warning says "legend 'D': tile 'x' isn't in the dark tileset: drawn as its default"
 
 #### Scenario: Shipped maps
 

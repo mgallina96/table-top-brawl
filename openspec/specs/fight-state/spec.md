@@ -39,8 +39,9 @@ give the starting status.
 ### Requirement: The fight state file
 
 The system SHALL keep a fight's state in `fight.state` in the fight's folder: a JSON object `{"status": {name:
-current_status}, "ground": [objects on the ground]}`. `R.open_fight(folder)` SHALL read it when it exists and load
-its ground into `POOL`; a missing file or folder SHALL be an empty fight, created on the first save. `R.save(c)` SHALL
+current_status}, "ground": [objects on the ground], "terrain": {"spent": [[x, y, i]], "revealed": [[x, y]]}}`
+(`terrain`: the traps' state, `R.TRAPS`; absent in an older file = nothing spent or revealed).
+`R.open_fight(folder)` SHALL read it when it exists, load its ground into `POOL` and its terrain into `R.TRAPS`; a missing file or folder SHALL be an empty fight, created on the first save. `R.save(c)` SHALL
 store `c`'s status under its name and write the file, `R.save_all(chars)` SHALL store them all and write it once,
 and `R.save_pool()` SHALL store the ground and write it. Every write SHALL be atomic (temporary file in the folder,
 then replace). Entries for characters not in the scene SHALL be kept. An invalid file SHALL stop with a message
@@ -49,7 +50,7 @@ naming it.
 #### Scenario: Two fighters, one file
 
 - **WHEN** Marco and Dario are saved with `save_all()` in a fight opened on `logs/x/`
-- **THEN** `logs/x/fight.state` has both under `status` and the ground under `ground`
+- **THEN** `logs/x/fight.state` has both under `status`, the ground under `ground` and the traps' state under `terrain`
 
 #### Scenario: A fighter who left
 

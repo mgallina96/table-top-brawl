@@ -200,18 +200,20 @@ free mode SHALL ignore any compulsion the actor is under.
 
 ### Requirement: Suggestions play the best moves out
 
-The system SHALL rank every legal move by the heuristic, then play the best five up to 100 times each through the
+The system SHALL rank every legal move by the heuristic, then play the profile's `top` best moves `runs` times each (both profiles: the
+3 best, 10 runs; `SIM_TOP` 5 and `SIM_RUNS` 100 when the profile leaves them unset) through the
 engine on copies of the scene (only the fight state copied), run i using the same seed for every move, restoring the
 ground pool, and score each by the average change of an evaluation of the scene. In every profile a move SHALL stop
-being played once, after at least 20 runs, it is apart from the best by more than the noise the ranking already uses.
+being played once, after at least `RACE_RUNS` (20) runs, it is apart from the best by more than the noise the ranking
+already uses; with both profiles at 10 runs no move reaches that point today, so every played-out move gets all its runs.
 The evaluation SHALL count the potentials of the fighters within the actor's neighbourhood, cached by the
 neighbourhood's state. The played-out moves SHALL come first, ordered by that score plus their later-turn parts,
 followed by the rest by heuristic. The original scene and pool SHALL be unchanged.
 
 #### Scenario: Played out first
 
-- **WHEN** suggestions are listed
-- **THEN** the first five are marked `simulated` and keep their heuristic score aside; the rest keep heuristic order
+- **WHEN** suggestions are listed with the `DUEL` profile
+- **THEN** the first three are marked `simulated` and keep their heuristic score aside; the rest keep heuristic order
 
 #### Scenario: Lookahead leaves the scene alone
 
@@ -225,8 +227,14 @@ followed by the rest by heuristic. The original scene and pool SHALL be unchange
 
 #### Scenario: A clearly worse move stops early
 
-- **WHEN** a move trails the best by far more than the noise after 20 runs, in a two-fighter scene or a crowd
+- **WHEN** a profile plays more than 20 runs and a move trails the best by far more than the noise after 20, in a
+  two-fighter scene or a crowd
 - **THEN** it is not played further, and the best moves keep all their runs
+
+#### Scenario: No early stop at 10 runs
+
+- **WHEN** suggestions are listed with the `DUEL` or `FIGHT` profile (10 runs)
+- **THEN** every played-out move is played all 10 runs
 
 ### Requirement: The evaluation counts trouble on both sides
 
@@ -237,8 +245,9 @@ counted when held) and a held weapon's worth. An enemy the actor is done with SH
 more they took, and a kill beyond the actor's lethality SHALL cost the large penalty. A move after which the actor
 fled SHALL score -20. The evaluation SHALL also add the position term: `POSITION_WEIGHT` times the potential of the
 actor's side minus the potential of their enemies, where a fighter's potential is zero if they can't act, else the
-best value (a shallow value, as for compulsions) of any of their moves at their current range that targets an
-opponent and doesn't set the range, or zero if they have none. The evaluation SHALL be computed with the scene's
+best value (a shallow value, as for compulsions) of their moves with one free move (from up to `POTENTIAL_CELLS`, 2,
+candidate cells; no dash and no pure moves) that target an opponent and don't set the range, or zero if they have
+none. The evaluation SHALL be computed with the scene's
 tags, since the legal moves depend on them.
 
 #### Scenario: Choke beats a jab when played out
@@ -284,7 +293,8 @@ the biggest parts; played-out ones say "played out" (and "too close to call" whe
 ### Requirement: Position is part of a move's worth
 
 A move's value SHALL subtract the exposure of its destination (enemies who can act and could reach a cell next to it
-on their next move, weighted by their potential), SHALL count the flanking bonus through the exact odds, and SHALL
+on their next move, weighted by their threat: their hardest opening blow's mean damage times 0.6; one who must move
+to get there counts half, unless already next to the actor), SHALL count the flanking bonus through the exact odds, and SHALL
 compute potentials from the destination with one free move. Movement toward an object or an exit SHALL be worth its
 use next turn, marked `LATER`.
 
@@ -337,10 +347,12 @@ behind an obstacle is approached through the gap. Reach, range, adjacency and zo
 ### Requirement: Budget profiles
 
 The system SHALL take a budget profile for suggestions. The `DUEL` profile (ratings, duels, and scenes with at most 6
-fighters within the actor's horizon) SHALL use no pruning. The `FIGHT` profile, in a scene with more than 6 fighters within the horizon (twice the actor's
-speed plus 1, plus the reach of their longest-range action), SHALL consider as targets only the actor's neighbourhood:
-the 5 nearest enemies (by path steps, ties by threat), the 2 nearest allies, whoever holds or is held by any of them,
-the lowest-HP enemy within the horizon and the holder of an ally; and SHALL score, play out and evaluate that
+fighters within the actor's horizon) SHALL use no pruning. The `FIGHT` profile, in a scene with more than 6 fighters within the horizon (`2 × (speed + 1)`
+cells of the actor, plus a throw's reach, `R.THROW_RANGE`), SHALL consider as targets only the actor's neighbourhood:
+the 5 nearest enemies (by path steps, ties by threat), the 2 nearest allies, the 3 nearest allies who need help (down,
+held down or compelled), the 2 most hurt allies, the 2 enemies with the lowest share of their HP, whoever holds an
+ally down, whoever holds, is held by or is clinched with any of those, and whoever the actor is compelled to go
+after; and SHALL score, play out and evaluate that
 neighbourhood only. An actor with no enemy within the horizon SHALL take the advance move without moves
 enumeration or lookahead.
 
@@ -559,8 +571,8 @@ idle.
 ### Requirement: Stall pressure
 
 The fight screen SHALL keep a stall clock. Only harm makes a turn active: a living fighter lost HP, went down or out
-cold, or became pinned or held, or the smallest path distance between two live enemies reached a new low for the
-fight. Words SHALL NOT (a taunt's `rattled`, a compulsion); `quiet` SHALL count the full rounds of quiet turns in a row. From two quiet rounds on, every idle move's
+cold, or became pinned or held, or the gap reached a new low for the fight: the smallest path distance between a
+fighter on the map who can act and one of their 3 nearest live foes (by straight distance). Words SHALL NOT (a taunt's `rattled`, a compulsion); `quiet` SHALL count the full rounds of quiet turns in a row. From two quiet rounds on, every idle move's
 score SHALL lose one point per quiet round beyond the first (`STALL_STEP × (quiet − QUIET_ROUNDS + 1)`), shown as a
 "stalling" part, until an active turn resets the clock; duels and ratings SHALL NOT use it.
 

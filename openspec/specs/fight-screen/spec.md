@@ -222,7 +222,8 @@ DIR` SHALL bring back the listed sheets (one moved is looked for next to the set
 message), their statuses and the ground from the folder's `fight.state`, the settings, the map (a missing map file
 falls back to the default arena with a message), the zones and the same log file, with `--side`, `--lethality`,
 `--env`, `--map` and `--zone` given too winning and extra sheet files joining; initiative is rolled again. A state
-entry that matches no loaded sheet SHALL be kept and reported on stderr ("fight.state: no sheet named Marco"). A
+entry that matches no sheet, neither a loaded one nor one in the loaded sheets' folders or the fight's folder, SHALL be
+kept and reported on stderr ("fight.state: no sheet named Marco (renamed?), its entry is kept"). A
 resumed fight SHALL never show the map picker. A settings file without zones SHALL load with none. Positions SHALL
 come from the fight's state, except recorded cells that don't fit the map, which are dropped and placed again.
 
@@ -556,7 +557,8 @@ pane, where each unplaced fighter is put on a free cell by cursor, `a` auto-plac
 and `u` undoes the last one. `z` SHALL start a zone: Enter on one corner and Enter on the opposite one place every
 unplaced fighter of the current fighter's side inside that rectangle, nearest its centre first, `u` undoing the whole
 group and Esc cancelling the zone. `--zone SIDE=X1,Y1,X2,Y2` (repeatable) SHALL give a side a zone before the screen
-opens and SHALL be refused when it lies outside the map or holds fewer free cells than the side has fighters.
+opens and SHALL be refused when a corner lies outside the map or it holds fewer cells to stand on than the side has
+living fighters.
 Auto-placement SHALL put a side's fighters inside its zone while it has free cells, and otherwise as before.
 `--place NAME=X,Y` SHALL place before it; anyone still unplaced after it SHALL be auto-placed.
 `--auto-place` SHALL skip the screen and auto-place everyone unplaced, joiners included.
@@ -670,7 +672,7 @@ size.
 #### Scenario: Back to the fixed size
 
 - **WHEN** the user presses `M` at 200×55 on the warehouse and then `M` again
-- **THEN** the map pane is 52×21 with a 24×16 window and the details pane is under it
+- **THEN** the map pane is 144×24 with a 50×21 window and the work row (turn panel and details) is under it
 
 ### Requirement: The overview
 
@@ -685,8 +687,8 @@ only.
 
 #### Scenario: The whole map in the pane
 
-- **WHEN** the overview is shown for a 50×50 map in the 24×16 map pane
-- **THEN** one character stands for 2×4 cells, it takes 25 columns and 13 rows, and the pane is still 52×21
+- **WHEN** the overview is shown for a 50×50 map in the map pane at 200×55 (a 50×21 window)
+- **THEN** one character stands for 2×4 cells, it takes 25 columns and 13 rows, and the pane is still 144×24
 
 #### Scenario: The whole map in the expanded map
 
@@ -713,7 +715,8 @@ everyone is inside it.
 
 The roster SHALL scroll when its fighters don't fit. With more than 12 fighters it SHALL list the actor first, then the
 others in the order chosen with `v` (by distance to the actor, nearest first; by initiative; by side and then
-distance), the dead and the fled last and dimmed, and SHALL name the order in its title. With 12 or fewer it SHALL stay
+distance), the dead last (dimmed and struck through; the fled have left the roster), and SHALL name the order in its
+title. With 12 or fewer it SHALL stay
 in initiative order.
 
 #### Scenario: Nearest first
@@ -752,10 +755,10 @@ SHALL NOT get a footer of their own.
 ### Requirement: The keys screen
 
 The fight screen SHALL open, on `?`, a keys screen listing every key of the fight screen in groups, in this order:
-General (`?`, `ctrl+c`, `ctrl+q`, and `ctrl+p` for the command palette), Turn (`x`, `d`, `w`, `r`), Panes (`t`, `a`,
-`e`, `o`, `c`), AI (`i`, `A`, `p`, `.`, `+` and `=`, `-`), Map (`m`, `M`, `v`, then the keys of the focused map:
-arrows and `h j k l`, `H J K L` and shift+arrows, PgUp and PgDn, Enter, Esc, `c`, `[` and `]`, `z`) and Fight (`f`,
-`g`, `n`, `s`), one row per description with every key bound to it. Opened over a modal screen, it SHALL list that
+General (`?`, `ctrl+c`, `ctrl+q`, and `ctrl+p` for the command palette), Turn (`x`, `d`, `w`, `r`, `h`), Panes (`t`,
+`T`, `a`, `o`, `c`), AI (`i`, `A`, `p`, `.`, `+` and `=`, `-`), Map (`m`, `M`, `v`, `O`, `R`, `b`, `B`, `Z`, then the
+keys of the focused map: arrows and `h j k l`, `H J K L` and shift+arrows, PgUp and PgDn, Enter, Esc, `c`, `[` and
+`]`, `z`) and Fight (`f`, `g`, `e`, `n`, `s`, `P`, `K`), one row per description with every key bound to it. Opened over a modal screen, it SHALL list that
 screen's keys first. Esc, `?` or `q` SHALL close it, and opening or closing it SHALL change nothing in the fight
 (selection, destination, turn, auto-play timers).
 
@@ -1131,9 +1134,10 @@ The map pane SHALL show the map's name in its border title.
 ### Requirement: Move, throw and push previews
 
 The map SHALL mark, while a destination is set, the cells of the cheapest path from the actor to it (`∙`, on cells
-with no content); while a throw or a ranged action at distance 2 or more is highlighted, the line from the actor's
-cell after the move to the target (stopping at the first opaque cell); while a push is highlighted, an arrow in the
-push's direction on the cell beyond the defender. A drag SHALL mark its path the same way. Paths SHALL come from the
+with no content); while an opponent action other than a move, a drag or a closing action is highlighted and the target
+is 2 or more cells from the actor's cell after the move, the line from that cell to the target (stopping at the first
+opaque cell); while a push is highlighted, an arrow in the push's direction on each cell the push would drive the
+defender over, or on the cell beyond the defender when it can't move them. A drag SHALL mark its path the same way. Paths SHALL come from the
 engine's cheapest-first search without changing which cells are reachable.
 
 #### Scenario: A path round the crowd
@@ -1177,7 +1181,8 @@ distance, the brightest light winning; light SHALL be drawn only and SHALL chang
 ### Requirement: Fighters' state on the map
 
 A fighter's label colour SHALL fade toward grey as their HP share falls (never more than 70% grey), and a cell with a
-bleeding or pinned fighter SHALL carry a background marker (pinned winning) when no selection background is on it.
+bleeding fighter, or one pinned or in a submission hold, SHALL carry a background marker (held winning over bleeding)
+when no selection background is on it.
 
 #### Scenario: Badly hurt
 
