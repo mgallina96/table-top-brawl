@@ -69,3 +69,17 @@ A fixture's `trouble()` and its done-with score are left out. Its own `potential
 | | acts at a fixture | first blow at a trap | finished | mean rounds | won by |
 |---|---|---|---|---|---|
 | before (main, 949696d) | 26.5% of 5360 | 84% | 100/100 | 22.4 | ghoul 78, blue 11, red 10, nobody 1 |
+| after (`TRAP_TURNS` 3, the in-the-way turns below) | 0.4% of 3937 | 1% | 100/100 | 16.6 | ghoul 75, blue 10, red 10, nobody 5 |
+
+The ghoul still wins most fights: Red and Blue now wear each other down instead of the blades, and the ghoul of round 5 finishes the one left. Fights end sooner (16.6 rounds against 22.4).
+
+Strength gate, for the record: `--what versus --param SCENERY=false,true`, 400 mirror duels: NEW wins 50.0% (95% 45.1% .. 54.9%), draws 3.5% (no fixtures in duels: the same moves). `tests/test_frozen_ai.py` passes unchanged (no frozen position holds a fixture: no refreeze). Ratings: nothing to rerun (fixtures aren't rated, rating duels have none). Timing, `tests/bench_grid.py --check` run on this branch and then on main on the same machine: the same single target missed on both (`camps10` 50x50, 48 fighters: 1353 ms here, 1482 ms on main, target 250 ms), every other target met.
+
+### What changed from the design, and why
+
+- **The "in the way" detection.** `R.path_steps()` ignores fighters, so a fixture never makes a foe unreachable by path steps and "`seen` empty" never happens: the fighter walked to the cell before the trap and stopped there (no progress). `in_the_way()` instead asks `R.reachable()` (no step limit, zones of control aside), which does stop at a standing enemy: no real foe can be got next to with the fixtures there, one can without them, and the first fixture on that way is the goal. It is cached per suggestion on everyone's cells.
+- **What a blow on a trap in the way is worth.** With `TRAP_TURNS` (3) alone a blow on a 30 HP blade is worth about 0.5, against 1.6 of exposure for standing next to it: the fighter never went to it (it taunted from afar). A trap in the way threatens the fighter for as long as breaking it takes, so its blows count over `max(TRAP_TURNS, max_hp / (p * per_hit))` turns (about its threat per blow), and `moves()` leaves it out of the exposure (standing next to it is why they go, as with the march's own target). Traps not in the way keep the design's formula.
+- **The threat part is a `LATER` part** (`"later: breaks the trap's threat"`): the playouts can't see a threat that only ends when the trap breaks, so it is added on to their runs.
+- **`menace` counts the actor on the cell they start from**, not where the blow is struck: otherwise walking up to a far trap would make it a danger and worth hitting.
+- **The march** (nobody within the horizon) takes a trap in the way to the far enemies as its one target (`rank_moves()` passes those enemies to `trap_worth()` through `_MARCH`), and `gap()` (the stall clock) skips fixed actors: a fighter walking up to a trap is no progress.
+- **`SCENERY`** (True) keeps the old AI behind a parameter for the strength gate.

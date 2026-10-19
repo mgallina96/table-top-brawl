@@ -66,6 +66,14 @@ zone-of-control and flanking rules follow sides too. A fighter's side comes from
 
 The roster shows each fighter's side and the map colours them by it.
 
+## Traps
+
+A trap or a turret (a fixed creature, see [Creatures](creatures.md#traps-and-turrets)) is a hazard to the AI, not
+an enemy: it never walks up to one, and a trap left standing doesn't keep it fighting. It still keeps out of the
+cells a trap hits. It attacks a trap only for the danger that takes away: one that keeps hitting it or its allies
+where they stand, or one that blocks the only way to the enemy (then it walks up to it and breaks it, and goes on).
+The reasons call that "later: breaks the trap's threat".
+
 ## Lethality
 
 How far the AI goes against an enemy who is losing, per fighter:

@@ -60,6 +60,10 @@ Two come with the project in `traps.json`: the **blade trap** (a pendulum that s
 **crossbow turret** (a bolt at any distance it can see). Death Match puts two blade traps by its central pit. A fixed
 creature with nobody in reach skips its turn.
 
+The AI treats a fixture as part of the ground, not as an enemy to beat: its fighters walk around traps and keep out
+of the cells they hit, and go after each other. They hit a trap only when it is worth it: when it keeps hitting
+them or their allies and they can't simply step away, or when it blocks the only way to the enemy.
+
 For hazards that are part of the room rather than fighters (spikes, a pressure plate), use the map's cell effects
 instead ([Maps](maps.md#cells-that-do-things)).
 
