@@ -1,5 +1,5 @@
 {
-  "_doc": "Generic creatures a fight can spawn (resolve.py spawn-creature, fight.py --creature / the roster). Each spawn is a separate character sheet with a unique name (Wolf, Wolf 2, ...) written into the fight's folder. A template has id, name, creature_type (humanoid|beast), stats, actions (its own; it also gets every common action its type is allowed), and optionally description, initiative, willing_to_yield, hp, stamina (default 18 + 2*END and 10 + END), notes.",
+  "_doc": "Generic creatures a fight can spawn (python -m engine.resolve spawn-creature, fight.py --creature / the roster). Each spawn is a separate character sheet with a unique name (Wolf, Wolf 2, ...) written into the fight's folder. A template has id, name, creature_type (humanoid|beast), stats, actions (its own; it also gets every common action its type is allowed), and optionally description, initiative, willing_to_yield, hp, stamina (default 18 + 2*END and 10 + END), notes.",
   "creatures": [
     {
       "id": "wolf",

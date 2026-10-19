@@ -4,21 +4,27 @@ context: |
   A dice-based brawl resolver for fiction (Python 3.14, uv). Read CLAUDE.md first: it maps every module and points
   to the developer reference in docs/dev/ (one file per area: engine, grid, narration, fight screen, map drawing,
   scenarios, ai, rating, balance, editor, cli, testing).
-  - resolve.py: the engine. Legality is why_not(), one action is resolve(), then cleanup(). R.fork() copies a
+  - Layout: the apps fight.py and editor.py at the root; the engine package engine/ (imports are package-qualified:
+    `from engine import resolve as R`); the UI package ui/ (mapview.py, the fight screen's map); every data folder
+    under data/ (common/{actions,objects,creatures}, fighters, maps, scenarios, tiles, logs). The engine's command
+    lines run as modules: `uv run python -m engine.resolve|rating|balance`.
+  - engine/paths.py: every default location (ROOT, DATA, the common folders, FIGHTERS, MAPS, SCENARIOS, TILES, LOGS,
+    SKILL); the modules set their own constants from it (R.COMMON_PATH, R.CLI_FIGHT, fight.LOG_DIR, ...).
+  - engine/resolve.py: the engine. Legality is why_not(), one action is resolve(), then cleanup(). R.fork() copies a
     scene for simulations (only current_status is copied deeply).
-  - schema.py (pydantic) + vocab.py: the shape of every record; validation only, the engine keeps plain dicts.
-  - ai.py: sides, lethality, value(), suggest() (with lookahead), choose() (the rating's duel pick), Repeats
-    (the fight screen's anti-loop). Used by rating.py and fight.py.
-  - rating.py: strength rating through duels against a ladder of every-stat-N baselines.
-  - balance.py: lint (errors block editor saves; warnings are builder guidelines) and per-action figures.
+  - engine/schema.py (pydantic) + engine/vocab.py: the shape of every record; validation only, the engine keeps plain dicts.
+  - engine/ai.py: sides, lethality, value(), suggest() (with lookahead), choose() (the rating's duel pick), Repeats
+    (the fight screen's anti-loop). Used by engine/rating.py and fight.py.
+  - engine/rating.py: strength rating through duels against a ladder of every-stat-N baselines.
+  - engine/balance.py: lint (errors block editor saves; warnings are builder guidelines) and per-action figures.
   - fight.py: the Textual fight screen (FightApp). editor.py: the Textual editor (EditorApp).
   - .claude/skills/brawl-character/: the character builder skill; its references/common_actions/ and
-    common_objects/ mirror the engine's folders (tests check).
+    references/common_objects/ mirror data/common/actions/ and data/common/objects/ (tests check).
 
   House rules every change keeps:
-  - Packages are fine when they help (uv add). The engine modules (resolve, ai, rating, balance, schema, vocab)
-    stay free of Textual and UI code.
-  - Tests never write to fighters/*.json, common_* or a real fight folder (logs/): conftest.py opens a fight in
+  - Packages are fine when they help (uv add). The engine package engine/ stays free of Textual and UI code
+    (tests/test_layout.py checks); shared Textual code goes in ui/. A new default location goes in engine/paths.py.
+  - Tests never write to data/fighters/*.json, data/common/* or a real fight folder (data/logs/): conftest.py opens a fight in
     tmp_path for every test, and sheets are tmp_path copies or make_char. Sheets are definitions: a fight's state
     (statuses, the ground) lives in its folder's fight.state, never in a sheet.
   - The narrator summary has no digits and no "turn" (the simulation test checks it).
@@ -26,7 +32,7 @@ context: |
   - Run `uv run pytest -n auto` (about 35 s). If the AI's decisions change, run the strength gate (mirror duels:
     `uv run python tests/bench_quality.py --what versus --param NAME=OLD,NEW`, at least 400, the new side's 95%
     interval reaching 50%) and the timing benchmarks (`tests/bench_grid.py --check`); ratings may move: rerun
-    `uv run python rating.py fighters/*.json --creature wolf --creature cyclops -n 30` and record the new levels
+    `uv run python -m engine.rating data/fighters/*.json --creature wolf --creature cyclops -n 30` and record the new levels
     in the change. Agreement with the old AI and unchanged ratings are not requirements.
   - Some files are CRLF in the working tree: keep each file's own newline when patching.
   - A change that alters what a player or creator sees (a key, a screen, a flag, a data field, a rule) updates the

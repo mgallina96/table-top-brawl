@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 
 import editor as E  # noqa: E402
 import fight as F  # noqa: E402
-import mapview as MV  # noqa: E402
+from ui import mapview as MV  # noqa: E402
 from textual.app import App  # noqa: E402
 
 MANUAL = Path(__file__).resolve().parent

@@ -1,7 +1,7 @@
 # Objects
 
 Bottles, chairs, pipes, knives, a katana, a pistol: anything a fighter can pick up, swing, throw or shoot. The
-ready-made ones live in `common_objects/`; `uv run python resolve.py objects` lists them.
+ready-made ones live in `data/common/objects/`; `uv run python -m engine.resolve objects` lists them.
 
 ## An object
 
@@ -9,7 +9,7 @@ ready-made ones live in `common_objects/`; `uv run python resolve.py objects` li
 {"name": "katana", "tags": ["sharp", "swingable"], "requires": {"TEC": 6}, "damage": "3d8", "damage_stat": "TEC"}
 ```
 
-- `name` (unique across `common_objects/`, any case) and `tags`, which say what can be done with it:
+- `name` (unique across `data/common/objects/`, any case) and `tags`, which say what can be done with it:
   - `swingable`: **swing held object**; `throwable`: **throw held object** (up to 6 cells); `ranged`: **shoot**;
   - `sharp`: **stab with held object**, and it makes the target bleed;
   - `breakable`: smashed by a hit that breaks things (a bottle over a head);
@@ -25,7 +25,7 @@ ready-made ones live in `common_objects/`; `uv run python resolve.py objects` li
 A heavy object (tagged `heavy`, or needing STR 5 or more) dazes on a hit with a margin of 3 or more, unless it is
 ranged. A ranged weapon is fired with **shoot**: TEC against AGI, cost 1, any distance in sight, ammunition unlimited.
 
-To add or change objects for every scene, edit or add files in `common_objects/` (any file name, each with an
+To add or change objects for every scene, edit or add files in `data/common/objects/` (any file name, each with an
 `objects` list), then copy the folder into the `brawl-character` skill's `references/common_objects/` so the
 skill knows them (the tests check the two match).
 
@@ -45,10 +45,10 @@ A scenario can lay objects on its map (`objects` with a name and a cell), and a 
 On the command line ([The command line](command-line.md)):
 
 ```bash
-uv run python resolve.py spawn "baseball bat" -n 2 --at 4,4      # two bats on the ground of the CLI fight
-uv run python resolve.py pool                                     # what lies on the ground
-uv run python resolve.py act fighters/a.json pick_up --object "baseball bat"
-uv run python resolve.py act fighters/a.json pick_up --object '{"name": "beer bottle", "tags": ["light", "throwable", "swingable", "breakable"]}'
+uv run python -m engine.resolve spawn "baseball bat" -n 2 --at 4,4      # two bats on the ground of the CLI fight
+uv run python -m engine.resolve pool                                     # what lies on the ground
+uv run python -m engine.resolve act data/fighters/a.json pick_up --object "baseball bat"
+uv run python -m engine.resolve act data/fighters/a.json pick_up --object '{"name": "beer bottle", "tags": ["light", "throwable", "swingable", "breakable"]}'
 ```
 
-(`fighters/a.json` stands for any sheet.) `--object` takes a name from the ground, or a new object as JSON.
+(`data/fighters/a.json` stands for any sheet.) `--object` takes a name from the ground, or a new object as JSON.

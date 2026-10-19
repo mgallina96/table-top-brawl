@@ -29,11 +29,11 @@ None.
 
 ## Impact
 
-- `ai.py`: `STYLE_WEIGHTS`, `style_of()`, a knob per part in `value()`, `suggest()` / `explain()`.
-- `rating.py`: duels call the AI with the neutral style (explicit, so ratings stay put).
-- `schema.py`: optional `ai_style` on `LoadSheet` / `Sheet` (one of the styles); `vocab.py`: `STYLES` moves here from
-  `balance.py`.
-- `editor.py`: an `ai_style` field in the sheet form; `balance.py` reads `STYLES` from the vocabulary.
+- `engine/ai.py`: `STYLE_WEIGHTS`, `style_of()`, a knob per part in `value()`, `suggest()` / `explain()`.
+- `engine/rating.py`: duels call the AI with the neutral style (explicit, so ratings stay put).
+- `engine/schema.py`: optional `ai_style` on `LoadSheet` / `Sheet` (one of the styles); `engine/vocab.py`: `STYLES` moves here from
+  `engine/balance.py`.
+- `editor.py`: an `ai_style` field in the sheet form; `engine/balance.py` reads `STYLES` from the vocabulary.
 - Skill builder (`.claude/skills/brawl-character/scripts/build_character.py`): accept `ai_style`.
 - Tests: `tests/test_ai.py` (styles change the pick, neutral equals today), `tests/test_schema.py`,
   `tests/test_rating.py` (unchanged ratings).

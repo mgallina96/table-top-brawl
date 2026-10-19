@@ -1,7 +1,7 @@
 # Actions
 
 An action is one move: a jab, a tackle, a taunt, picking up a bottle. Every fighter can use the **common pool** in
-`common_actions/` plus the actions in their own sheet; creatures carry theirs in their template. This page explains
+`data/common/actions/` plus the actions in their own sheet; creatures carry theirs in their template. This page explains
 how an action is put together; the [field reference](#field-reference) at the end lists every field.
 
 The easiest way to write one is the editor (`uv run python editor.py`): every field has its help, mistakes are flagged
@@ -95,7 +95,7 @@ Three sections switch on bigger mechanics:
 
 ## Common actions and a character's own
 
-`common_actions/` holds the pool everyone shares. Organise it as you like: every `.json` file in it or its subfolders
+`data/common/actions/` holds the pool everyone shares. Organise it as you like: every `.json` file in it or its subfolders
 is read, each with an `actions` list (keys starting with `_` are notes). An id may appear only once across the
 folder. When you change the pool, the editor also copies the files into the `brawl-character` skill's
 `references/common_actions/`, so new sheets don't duplicate the common moves (if you edit by hand, copy them yourself;
@@ -114,9 +114,9 @@ category for comparison. Pick the attacker and defender at its top (every stat a
 The same figures for the whole common pool, from the command line:
 
 ```bash
-uv run python balance.py                                            # every common action, every stat at 5
-uv run python balance.py --category grapple --attacker 7 --defender fighters/pete_rammer.json
-uv run python balance.py --sheet fighters/zoya_mitchell.json        # her own actions too
+uv run python -m engine.balance                                            # every common action, every stat at 5
+uv run python -m engine.balance --category grapple --attacker 7 --defender data/fighters/pete_rammer.json
+uv run python -m engine.balance --sheet data/fighters/zoya_mitchell.json        # her own actions too
 ```
 
 The editor also lints actions: **errors** (an unknown field, a bad dice string, a duplicate id) block saving;

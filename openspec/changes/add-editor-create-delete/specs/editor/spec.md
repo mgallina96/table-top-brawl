@@ -10,7 +10,7 @@ file SHALL be written only on save.
 #### Scenario: New fighter saved
 
 - **WHEN** the user creates "Dock Worker" (tier fit, style brawler) and saves
-- **THEN** `fighters/dock_worker.json` exists, the engine loads it, and the sheet lint reports no errors
+- **THEN** `data/fighters/dock_worker.json` exists, the engine loads it, and the sheet lint reports no errors
 
 #### Scenario: Not saved, not written
 

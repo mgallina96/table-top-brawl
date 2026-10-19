@@ -33,8 +33,8 @@ None
 
 ## Impact
 
-- `resolve.py` (`resolve()` second segment, after `end_turn`'s effects? to decide: before bleeding/timers is simpler),
-  `ai.py`, `fight.py`, `rating.py` (rerate), tests.
+- `engine/resolve.py` (`resolve()` second segment, after `end_turn`'s effects? to decide: before bleeding/timers is simpler),
+  `engine/ai.py`, `fight.py`, `engine/rating.py` (rerate), tests.
 - Rebalance: hit-and-run strengthens high-speed, high-AGI fighters; the roster gets rerated.
 
 ## Open Questions

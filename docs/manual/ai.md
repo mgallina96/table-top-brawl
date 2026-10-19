@@ -85,5 +85,5 @@ Set it in the sides screen (`g`), with `--lethality NAME=LEVEL`, or in the sheet
 AI-played gives the same log. The AI has its own random numbers, separate from the dice.
 
 ```bash
-uv run python fight.py --scenario dogs_in_the_alley fighters/aida_grassi.json fighters/zoie_ross.json --seed 7 --auto "Aida Grassi" --auto "Zoie Ross" --delay 0.4
+uv run python fight.py --scenario dogs_in_the_alley data/fighters/aida_grassi.json data/fighters/zoie_ross.json --seed 7 --auto "Aida Grassi" --auto "Zoie Ross" --delay 0.4
 ```

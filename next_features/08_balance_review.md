@@ -22,7 +22,7 @@ author, not bugs. Collected here so they don't get lost.
 1. Open `uv run python editor.py`, select the action. The right panel shows hit/crit, damage per stamina, peers
    in the same category, and "Look closer" flags.
 2. Select a fighter or creature for its strength rating and "What it uses most".
-3. CLI: `uv run python balance.py --category dirty` (action table), `uv run python rating.py fighters/*.json` (all ratings).
+3. CLI: `uv run python -m engine.balance --category dirty` (action table), `uv run python -m engine.rating data/fighters/*.json` (all ratings).
 4. After changing common actions: the editor's save mirrors them into the skill; run `uv run pytest`.
    `tests/test_rating.py::test_roster_follows_the_tiers` reads the real sheets and may need its thresholds
    revisited after a deliberate rebalance.

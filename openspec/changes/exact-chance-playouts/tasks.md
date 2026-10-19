@@ -5,7 +5,7 @@
 
 ## 1. Branching dice (ends at the checkpoint)
 
-- [ ] 1.1 `resolve.py`: `need=` keyword on the single-check `randint()` calls (nerve, pass-out, resist, yield), a no-op
+- [ ] 1.1 `engine/resolve.py`: `need=` keyword on the single-check `randint()` calls (nerve, pass-out, resist, yield), a no-op
   for ordinary rngs and `ScriptedRNG`
 - [ ] 1.2 `ai.BranchDice` (prefix, records past it, incomplete flag); `state_key()` for merging
 - [ ] 1.3 Expansion: the attack/defense pair by margin classes (`balance.margins()` with `roll_bonuses()`), damage and

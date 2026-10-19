@@ -177,17 +177,18 @@ def test_every_image_is_used_and_has_a_recipe():
 
 # --------------------------------------------------------------------------- commands in code blocks
 
-PROGRAMS = ("fight.py", "editor.py", "resolve.py", "rating.py", "balance.py")
+APPS = ("fight.py", "editor.py")  # run as scripts: uv run python fight.py
+MODULES = ("engine.resolve", "engine.rating", "engine.balance")  # run as modules: uv run python -m engine.resolve
+PROGRAMS = APPS + MODULES
 
 
 def parsers() -> dict:
-    from engine import balance
     import editor
     import fight
-    from engine import rating
+    from engine import balance, rating
 
-    return {"fight.py": fight.parser(), "editor.py": editor.parser(), "resolve.py": R.parser(),
-            "rating.py": rating.parser(), "balance.py": balance.parser()}
+    return {"fight.py": fight.parser(), "editor.py": editor.parser(), "engine.resolve": R.parser(),
+            "engine.rating": rating.parser(), "engine.balance": balance.parser()}
 
 
 def options(p: argparse.ArgumentParser) -> set[str]:
@@ -209,14 +210,24 @@ def commands():
                 except ValueError:
                     continue
                 for i, w in enumerate(words):
-                    if Path(w).name in PROGRAMS and i and words[i - 1] == "python":
+                    if Path(w).name in APPS and i and words[i - 1] == "python":
                         out.append((path.name, Path(w).name, words[i + 1:]))
+                    elif w in MODULES and i > 1 and words[i - 2:i] == ["python", "-m"]:
+                        out.append((path.name, w, words[i + 1:]))
+                    elif Path(w).stem in ("resolve", "rating", "balance") and w.endswith(".py") and i                             and words[i - 1] == "python":
+                        out.append((path.name, w, words[i + 1:]))  # the old way: test_no_old_commands says so
     return out
 
 
 def test_the_manual_has_commands():
     found = {prog for _, prog, _ in commands()}
     assert found == set(PROGRAMS)
+
+
+def test_no_old_commands():
+    """The engine's command lines run as modules (python -m engine.resolve), not as scripts at the root."""
+    bad = [f"{page}: {prog}" for page, prog, _ in commands() if prog not in PROGRAMS]
+    assert not bad, f"commands the old way: {bad}"
 
 
 def test_every_flag_is_accepted():
@@ -248,8 +259,10 @@ def test_named_files_exist():
     bad = []
     for page, prog, args in commands():
         for i, a in enumerate(args):
-            if re.fullmatch(r"(fighters|maps|scenarios)/[^*<>]+\.json", a) and len(Path(a).stem) > 1:
-                if not (ROOT / a).exists():  # a one-letter stem (fighters/a.json) is a placeholder
+            if re.match(r"(common_\w+|fighters|maps|scenarios|tiles|logs)/", a):
+                bad.append(f"{page}: {a} (the data is under data/ now)")
+            if re.fullmatch(r"data/(fighters|maps|scenarios)/[^*<>]+\.json", a) and len(Path(a).stem) > 1:
+                if not (ROOT / a).exists():  # a one-letter stem (data/fighters/a.json) is a placeholder
                     bad.append(f"{page}: {a}")
             prev = args[i - 1] if i else ""
             if prev == "--scenario" and F.find_scenario(a, R.SCENARIOS_PATH) is None:
