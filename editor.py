@@ -1808,8 +1808,10 @@ class EditorApp(App):
         super().__init__()
         self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
         self.tileset = MV.load_tileset(tiles or "dark")
-        if RATING_JOBS > 1:  # the rating's worker processes need multiprocessing's resource tracker, which can't
-            from multiprocessing import resource_tracker  # start once the app has taken over stderr
+        # The rating's worker processes need multiprocessing's resource tracker on POSIX, and it can't start once
+        # the app has taken over stderr. Windows has none (ensure_running() fails there on _posixsubprocess).
+        if RATING_JOBS > 1 and os.name == "posix":
+            from multiprocessing import resource_tracker
 
             resource_tracker.ensure_running()
         self.maps_root = None if maps is None else Path(maps)
