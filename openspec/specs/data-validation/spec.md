@@ -301,10 +301,10 @@ grouped per object.
 ### Requirement: Map records
 
 A map SHALL have a non-empty `name`, non-empty `rows` of equal length, and a `legend` mapping single-character glyphs
-to `{name, tags, blocks?, cost?, opaque?, effects?, tile?, light?, light_color?}` (name non-empty, tags snake_case,
+to `{name, tags, blocks?, cost?, opaque?, cover?, effects?, tile?, light?, light_color?}` (name non-empty, tags snake_case,
 blocks a boolean, default false, cost an integer of 1 or more, opaque a boolean, tile a snake_case tile name, light an
-integer from 1 to 8 (`schema.LIGHT_MAX`), light_color `#rrggbb`); `light_color` without `light` and a hidden entry with
-a `light` SHALL be rejected. Each effect SHALL have `when` in `enter`, `stay`, `shoved`, an
+integer from 1 to 8 (`schema.LIGHT_MAX`), light_color `#rrggbb`, cover 1 or 2); `light_color` without `light`, and a hidden entry with
+a `light` or a `cover`, SHALL be rejected. Each effect SHALL have `when` in `enter`, `stay`, `shoved`, an
 optional `check` `{stat, dc}` (a stat or `A|B`, an integer dc), at least one of `conditions` (entries as in `on_hit`)
 and `damage` (dice), and an optional non-empty `text` without digits. Every glyph used in a row SHALL be in the legend,
 except `.` (floor). At least one cell SHALL not block. Unknown keys SHALL be rejected. The shipped `data/maps/*.json` SHALL
@@ -349,6 +349,16 @@ validate (`tests/test_data.py`).
 
 - **WHEN** a hidden entry `f` has `light: 2`
 - **THEN** it is rejected with "legend 'f': a hidden entry can't give light (it would give itself away)"
+
+#### Scenario: Cover out of range
+
+- **WHEN** a legend entry has `"cover": 3`
+- **THEN** the map is rejected, naming the entry's `cover`
+
+#### Scenario: Hidden cover
+
+- **WHEN** a hidden entry has `"cover": 1`
+- **THEN** it is rejected with "a hidden entry must look like floor"
 
 ### Requirement: Movement fields
 
