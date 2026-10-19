@@ -1,0 +1,59 @@
+## Context
+
+Map legend entries (`schema.LegendEntry`: `name, tags, blocks, cost?, opaque?, effects?`) are turned into cells by `R.cell_kind()`. Sight is `R.sees(a, b, grid)`: the Bresenham line in either direction crosses no opaque cell. `sight_problem()` refuses an opponent action used from 2 or more cells away (not a `move` action, not a closing one) without sight. `R.flight_line(a, b, grid)` gives the cells a shot or throw flies over, strictly between, in order from the attacker: the line that `sees()` found clear. The map pane draws it, and the outcome records it as `line`. The defense roll in `resolve()` is d10 + the stat + `mods()[1]`, −2 when cornered on an AGI defense, +3 for an absorbing stance. With `log-roll-breakdown` it is built as a `Roll` with named parts. The AI computes hit odds with `hit_table()`, which mirrors the roll's terms, and the danger of a cell with `exposure()`, where out of a shooter's sight within `THROW_RANGE` counts as cover (`- REACH_SHARE * shot`).
+
+## Goals / Non-Goals
+
+**Goals:**
+- Low furniture makes a target harder to hit from afar without hiding them.
+- One rule, the same everywhere the engine already decides "from afar" (the sight rule's set of actions).
+- Visible in the log and the outcome record.
+
+**Non-Goals:**
+- No cover in melee, and no partial sight or cover from fighters standing in the way.
+- No change to `sees()`: cover is never a sight problem.
+- No cover for terrain traps or hidden cells.
+
+## Decisions
+
+### Which actions, which cells
+
+`cover_of(attacker_cell, defender_cell, grid)` applies when `cell_dist >= 2`. It is used for exactly the actions `sight_problem()` checks: an opponent action, not `move`, not closing. It looks at `flight_line()`'s cells and keeps those that are next to the defender (Chebyshev distance 1) and not next to the attacker. The result is the highest `cover` among them, or 0.
+
+Using `flight_line()` rather than a fresh line means cover follows the same path the map pane draws, and the same one `sees()` judged clear.
+
+Why "next to the defender": cover is what you crouch behind. A bench halfway across the park doesn't shield someone standing in the open beyond it. Why "not next to the attacker": two people on either side of a table both "behind" it would cancel out in a confusing way, and the shooter leans over their own furniture.
+
+### The defense part
+
+In `resolve()`, after the cornered term and before the stance, the defense `Roll` adds `("behind <cell name>", cover)`. The name is the feature's name without its article, as `R.cell_kind()` gives it ("a table" gives "behind a table"; "the bar" gives "behind the bar"). The record also gets `cover: {"cell": [x, y], "name": ..., "value": n}` for tools. The narrator's summary may say "ducks behind the table", in words only: `summary()` gets a phrase for a hit or miss with cover (a miss: "the shot smacks into the table"). That adds no digits and no "turn".
+
+### Values
+
+`1` low and `2` high, chosen by the user. On a d10-against-d10 contest, +2 is roughly 20 points of hit chance near the middle. The schema refuses any other number.
+
+### Data
+
+- `data/maps/bar.json`: `T` (a table) becomes `opaque: false, cover: 1`; `B` (the bar) becomes `opaque: false, cover: 2`.
+- `data/maps/park.json`: `n` (a bench), `O` (the fountain) and `R` (the railings) get `cover: 1`.
+- `data/maps/alley.json`: `U` (a dumpster) becomes `opaque: false, cover: 2`.
+
+Making the tables and the bar see-through changes sight lines in the bar. That is wanted (you can throw across a table), but the bar's AI behaviour changes, and the batch's gates measure it.
+
+### The AI
+
+- `hit_table()` adds the defender's `cover_of()` when the move is used from 2 or more cells away. This needs the cells: the attacker's after the move (`to`) and the defender's. `hit_table` gets an optional `cover` argument that `body()` computes from the engage cell, so the same Move scores with the cover it will meet.
+- `exposure()`: for a shooter who sees the cell, within `THROW_RANGE`, the cell's protection is `cover_of(shooter_cell, cell)`. The shot's threat there is reduced by `COVER_SHARE * cover` (start: `COVER_SHARE = 0.25` per point, so high cover takes half the shot's threat off). Out of sight keeps its `REACH_SHARE` bonus, which is larger.
+- Both are cached per map like `sees()` (the cells and the grid decide everything).
+
+### Validation, lint, editor
+
+- `LegendEntry.cover: Literal[1, 2] | None`. A hidden entry with `cover` is refused ("a hidden entry must look like floor").
+- `balance.lint_map()` warns about "cover on an opaque cell never applies" for a legend entry that is opaque (explicitly, or by blocking without `opaque: false`) and has cover.
+- The editor's legend form gets the field with help text. The map pane's cell description adds "low cover" or "high cover".
+
+## Risks / Trade-offs
+
+- [The bar's tables stop hiding people] → intended, and measured by the batch gates and the bar simulations.
+- [`exposure()` gets slower] → `cover_of()` costs a short line walk per shooter and cell, cached per map; the timing benchmarks run for the batch.
+- [Cover next to the attacker is ignored, which can surprise] → the manual explains it with a picture of a table between two shooters.

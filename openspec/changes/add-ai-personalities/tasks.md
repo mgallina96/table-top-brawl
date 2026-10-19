@@ -28,10 +28,15 @@
 - [ ] 4.4 `tests/test_ai.py`: a grappler's tied playout keeps the grapple first
 - [ ] 4.5 `tests/test_rating.py`: a sheet rates the same with and without a style
 - [ ] 4.6 `tests/test_schema.py`: `ai_style` accepted / rejected messages
-- [ ] 4.7 Rerun `uv run python -m engine.rating data/fighters/*.json --creature wolf --creature cyclops -n 30` and confirm no rating
-  moved
+- [ ] 4.7 Confirm no rating moves because of styles (rating duels play neutral); the roster rerun itself is a batch gate (group 6)
 
 ## 5. Docs
 
-- [ ] 5.1 `CLAUDE.md`: the AI section (styles, knobs, neutral lookahead judgement, neutral ratings) and the character
-  sheet fields (`ai_style`)
+- [ ] 5.1 `docs/dev/ai.md` (styles, knobs, neutral lookahead judgement, neutral ratings) and `docs/dev/engine.md`
+  (the sheet field `ai_style`)
+- [ ] 5.2 Manual: `docs/manual/ai.md` (styles), `characters.md` (`ai_style`); `uv run python docs/manual/generate.py`
+
+## 6. Batch gates (run once for the batch, see the batch PR)
+
+- [ ] 6.1 The strength gate, the timing benchmarks, the `frozen_ai.json` refreeze and the roster rating rerun are run once
+  at the end of the batch (`add-act-then-move`, `add-ai-personalities`, `add-cover`), not for this change alone

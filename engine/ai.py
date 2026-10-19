@@ -115,6 +115,10 @@ ADVANCE_FLOOR = 1.0  # ... and at least this while no blow is possible this turn
 QUIET_ROUNDS = 2  # the fight screen's stall clock: from this many quiet rounds in a row, idle moves cost more
 STALL_STEP = 1.0  # ... STALL_STEP per quiet round from QUIET_ROUNDS on (1, 2, 3 ...): suggest(..., stall=)
 STALLING = "stalling"  # the part an idle move loses while the fight stalls (added to its playout runs too)
+SCENERY = True  # fixtures (R.fixed(): a blade trap, a turret) are hazards, not goals (False: the AI before
+# ai-traps-as-scenery, kept for the strength gate: `--param SCENERY=false,true`)
+TRAP_TURNS = 3  # breaking a fixture: the turns its threat would otherwise go on, what its HP taken away is worth
+TRAP_PART = LATER + "breaks the trap's threat"  # value()'s one part for harm on a fixture (the playouts can't see it)
 
 
 # A budget profile says how much of the scene one suggestion looks at and how hard it plays. DUEL is the whole scene,
@@ -138,6 +142,7 @@ DUEL = Budget("duel", None, None, 0, 0, False, None, top=SEARCH_TOP, runs=SEARCH
 FIGHT = Budget("fight", K_ENEMIES, K_ALLIES, SMALL, R.THROW_RANGE, True, MAX_UNITS, top=SEARCH_TOP, runs=SEARCH_RUNS,
                race_small=True, depth=SEARCH_DEPTH)
 _WORK: list | None = None  # inside suggest(): [units], what value() and the playouts count
+_MARCH: tuple | None = None  # inside rank_moves() for a march: (the actor, the far enemies they walk to)
 
 # a legal move: the action, who it is aimed at, the object to pick up, who a "choose" compulsion names; `to` is the
 # cell the actor moves to first (for a dash or a disengage, where it takes them; for a drag, where it goes), `away`
@@ -192,11 +197,19 @@ def goal_hp(target: dict, level: str) -> float:
     return -R.st(target)["max_hp"] / 2 - 1 if level == "dead" else 0
 
 
+def real_foe(actor: dict, o: dict, sides=None) -> bool:
+    """`o` is an enemy to fight: not allied, and not a fixture (R.fixed(): a trap is part of the ground, worth
+    avoiding, worth breaking only for the threat it takes away, see trap_worth()). allied() is still what says who
+    threatens whom and who can be attacked: a trap is an enemy for exposure, threat and legality."""
+    return not allied(actor, o, sides) and not (SCENERY and R.fixed(o))
+
+
 def live_foes(actor: dict, scene, sides=None, lethal=None) -> list:
-    """The enemies on the grid the actor isn't done with (done_with() at the actor's lethality): the ones worth
-    walking towards. A body nearby is no goal, and doesn't count as an enemy within the horizon."""
+    """The real enemies (real_foe(): no fixtures) on the grid the actor isn't done with (done_with() at the actor's
+    lethality): the ones worth walking towards. A body nearby is no goal, and doesn't count as an enemy within the
+    horizon; nor does a trap."""
     level = lethality_of(actor, lethal)
-    return [o for o in scene if o is not actor and R.on_grid(o) and not allied(actor, o, sides)
+    return [o for o in scene if o is not actor and R.on_grid(o) and real_foe(actor, o, sides)
             and not done_with(o, level)]
 
 
@@ -516,13 +529,15 @@ def body(a: dict, actor: dict, target: dict | None, obj, scene, sides, lethal, p
             if i in conds and x < 0 and ready != 1.0:
                 x, label = x * ready, f"{label} ({'in the fight' if ready > 1 else 'can not use it'})"
             add(label, -x)
+    elif SCENERY and R.fixed(target):  # a trap: not the harm, only the threat a blow takes away
+        add(TRAP_PART, trap_worth(a, actor, target, p, charged, scene, sides, lethal, run_from, grid))
     else:
         for label, x in harm:
             add(label, x)
         if total > 0 and done_with(target, level):
             add(f"already {'dead' if R.dead(target) else 'down' if ts['hp'] <= 0 else 'out cold'} "
                 f"(lethality {level})", -DONE_PENALTY)
-        foes = [o for o in scene if o is not actor and not allied(actor, o, sides) and not R.dead(o)]
+        foes = [o for o in scene if o is not actor and real_foe(actor, o, sides) and not R.dead(o)]
         if total > 0 and len(foes) > 1:
             add("hurt already", FOCUS * (1 - max(0, ts["hp"]) / ts["max_hp"]))
         if a.get("interrupt") is not None and any(allied(actor, v, sides) for v in R.held_by(target, scene)):
@@ -551,6 +566,118 @@ def body(a: dict, actor: dict, target: dict | None, obj, scene, sides, lethal, p
         add("going to help", 2.0)
     if a.get("drag"):
         add(f"{LATER}dragged to a wall", drag_worth(a, actor, target, scene, sides, lethal, grid))
+
+
+def blow_damage(a: dict, actor: dict, charged: bool = False) -> float:
+    """The mean damage of one hit of `a` (body()'s per_hit: the held object's dice for a weapon action), 0 for an
+    action that does none."""
+    s = R.st(actor)
+    dice = a.get("damage")
+    stat_spec = a.get("damage_stat")
+    if a.get("held_damage") and s.get("holding"):
+        dice = R.held_dice(s["holding"], thrown=a.get("held_after") == "drop")
+        stat_spec = s["holding"].get("damage_stat") or stat_spec
+    if not dice:
+        return 0.0
+    return max(1.0, mean_dice(dice) + ((R.stat(actor, stat_spec) - 4) // 2 if stat_spec else 0)) + charged
+
+
+def menace(fx: dict, actor: dict, scene, sides=None, grid: dict | None = None, cell=None) -> float:
+    """A fixture's threat to the actor's side now: for each of the side on the grid (the actor on `cell`, default
+    where they stand) within its reach, what it deals in a turn: threat() next to it, its shot (shot_threat())
+    farther off within THROW_RANGE and in its sight; 0 when it can't act."""
+    if not R.can_act(fx) or not R.on_grid(fx):
+        return 0.0
+    here = R.position(fx)
+    shot = shot_threat(fx)
+    total = 0.0
+    for c in scene:
+        if not allied(actor, c, sides) or R.dead(c) or not R.on_grid(c):
+            continue
+        pos = tuple(cell) if c is actor and cell is not None else R.position(c)
+        d = R.cell_dist(here, pos)
+        if d <= 1:
+            total += max(threat(fx), shot)
+        elif shot and d <= R.THROW_RANGE and R.sees(here, pos, grid):
+            total += shot
+    return total
+
+
+def trap_worth(a: dict, actor: dict, fx: dict, p: float, charged: bool, scene, sides, lethal, run_from,
+               grid) -> float:
+    """What a blow on the fixture `fx` is worth: the expected share of its HP it takes away times its threat to the
+    actor's side (menace(), the actor on the cell they started from: walking up to a trap doesn't make it a danger),
+    over TRAP_TURNS turns, plus that threat over those turns again when the blow would break it. A fixture in the
+    way to the enemy (in_the_way()) threatens the actor at least. 0 for a trap that reaches nobody of the side."""
+    per_hit = blow_damage(a, actor, charged)
+    ts = R.st(fx)
+    if per_hit <= 0 or ts["hp"] <= 0:
+        return 0.0
+    m = menace(fx, actor, scene, sides, grid, run_from)
+    turns = TRAP_TURNS
+    foes = live_foes(actor, scene, sides, lethal)
+    if not foes and _MARCH is not None and _MARCH[0] is actor:
+        foes = _MARCH[1]
+    if in_the_way(actor, foes, scene, grid, sides) is fx:  # it stands between them and the fight: it threatens
+        m = max(m, threat(fx), shot_threat(fx))  # them for as many turns as breaking it takes
+        turns = max(turns, ts["max_hp"] / max(p * per_hit, 0.1))
+    if not m:
+        return 0.0
+    removed = p * min(per_hit, ts["hp"]) / ts["max_hp"]
+    worth = removed * m * turns
+    if ts["hp"] - per_hit <= 0:
+        worth += p * m * TRAP_TURNS
+    return worth
+
+
+def in_the_way(actor: dict, foes: list, scene, grid: dict | None, sides=None):
+    """The fixture that blocks the actor's way to the real enemies `foes`: when none of them can be got next to on
+    foot (R.reachable() with no limit, zones of control aside) but one can once the fixtures standing in `scene` are
+    out of the way, the first fixture on that cheapest way; None otherwise (also for one who can't move, and when
+    `scene` holds no fixture that can act). Cached per suggestion on everyone's cells."""
+    start = R.position(actor)
+    if not SCENERY or start is None or R.move_block(actor) or not foes:
+        return None
+    fixtures = [o for o in scene if R.fixed(o) and not allied(actor, o, sides) and R.can_act(o) and R.on_grid(o)]
+    if not fixtures:
+        return None
+    key = None
+    if _CACHE is not None:
+        key = (actor["name"], start, tuple((c["name"], R.position(c), R.can_act(c)) for c in scene),
+               tuple(o["name"] for o in foes))
+        hit = _CACHE.setdefault("way", {})
+        if key in hit:
+            return hit[key]
+    found = _in_the_way(actor, foes, scene, grid or R.default_grid(), sides, fixtures, start)
+    if key is not None:
+        _CACHE["way"][key] = found
+    return found
+
+
+def _in_the_way(actor, foes, scene, grid, sides, fixtures, start):
+    chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
+    big = 10 ** 6
+
+    def next_to(spent):
+        return [(spent[d], d) for o in foes if R.position(o) is not None
+                for d in spent if R.cell_dist(d, R.position(o)) <= 1]
+
+    if any(R.cell_dist(start, R.position(o)) <= 1 for o in foes if R.position(o) is not None):
+        return None
+    if next_to(R.reachable(actor, chars, grid, sides, budget=big, zoc=False)):
+        return None
+    ids = {id(o) for o in fixtures}
+    spent, prev = R.reachable(actor, [c for c in chars if id(c) not in ids], grid, sides, budget=big, zoc=False,
+                              paths=True)
+    ends = next_to(spent)
+    if not ends:
+        return None  # walls, or other fighters: not a trap's doing
+    _, end = min(ends, key=lambda e: (e[0], e[1][1], e[1][0]))
+    at_cell = {tuple(R.position(o)): o for o in fixtures}
+    for cell in R.path_to(prev, end):
+        if cell in at_cell:
+            return at_cell[cell]
+    return None
 
 
 def held(c: dict) -> bool:
@@ -950,7 +1077,11 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
         return out
     foes = [o for o in scene if o is not actor and R.on_grid(o) and not allied(actor, o, sides)]
     level = lethality_of(actor, lethal)
-    alive = [o for o in foes if not done_with(o, level)]  # live_foes(): the ones worth walking to
+    alive = [o for o in foes if real_foe(actor, o, sides) and not done_with(o, level)]  # live_foes(): the goals
+    way = in_the_way(actor, alive if march is None else [o for o in march if not done_with(o, level)], scene, grid,
+                     sides)
+    if way is not None:  # a trap in the way is the goal: standing next to it is why they go, not a danger of it
+        foes = [o for o in foes if o is not way]
     threats = {id(o): threat(o) for o in foes}
     engaged = {id(o) for o in foes if R.cell_dist(R.position(o), start) <= 1}
     rows = foe_rows(foes, threats, engaged)
@@ -1072,7 +1203,7 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
                         break
                 for d in kept:
                     gain = ()
-                    if a["move"] == "dash" and not allied(actor, t, sides) and not done_with(t, level):
+                    if a["move"] == "dash" and real_foe(actor, t, sides) and not done_with(t, level):
                         before, after, in_reach = far, field.get(d, R.UNREACHABLE), R.speed(actor) + 1
                         share = 1.0 if after <= in_reach else (before - after) / max(1, before - in_reach)
                         mine, theirs = threat(actor), threats.get(id(t), 0.0)
@@ -1098,7 +1229,7 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
             d = nearest_by_path(grid, reach, e, reach)
             goal(d, exposed(d) + exit_part(d))
         walker = advance(actor, alive if march is None else [o for o in march if not done_with(o, level)], threats,
-                         reach, start, grid)
+                         reach, start, grid, scene, sides)
         if walker is not None:
             d, name, worth, marching, e = walker
             risk = exposed(d)
@@ -1141,13 +1272,17 @@ def moves(actor: dict, targets, acts: list, env: set, scene: list, free: bool = 
     return out
 
 
-def advance(actor: dict, foes: list, threats: dict, reach: dict, start, grid: dict):
+def advance(actor: dict, foes: list, threats: dict, reach: dict, start, grid: dict, scene=(), sides=None):
     """Walking up to the nearest enemy (by path steps), for a fighter who has nothing better to do: (the reachable
     cell with the fewest path steps to them, ties on the straight line then the fewest steps taken; their name; what
     it is worth; whether no blow is possible this turn, the march; the enemy), None when no enemy can be walked to
     or nothing is gained. Worth what a dash's closing in is
     (their threat against the actor's, a share of what is left to cover beyond one move), and at least ADVANCE_FLOOR
-    while no blow is possible this turn (nobody within a move and a step): a free move beats waiting."""
+    while no blow is possible this turn (nobody within a move and a step): a free move beats waiting.
+    `foes` are real foes (no fixtures); when a fixture of `scene` blocks every way to them (in_the_way()), the march
+    is to that fixture instead (a trap in the way is a goal until it is broken)."""
+    if (fx := in_the_way(actor, foes, scene, grid, sides)) is not None:
+        foes = [fx]
     mine = R.path_steps(grid, start)
     seen = [(mine[R.position(o)], R.cell_dist(R.position(o), start), o["name"], o) for o in foes
             if R.position(o) in mine]
@@ -1236,7 +1371,7 @@ def potential(c: dict, scene, env, sides=None, lethal=None, grid: dict | None = 
     on the map act from where they are."""
     if not R.can_act(c):
         return 0.0
-    foes = [o for o in scene if o is not c and not allied(c, o, sides)]
+    foes = [o for o in scene if o is not c and real_foe(c, o, sides)]
     best = 0.0
     # only moves aimed at someone that leave the range alone count, so the others are not even looked at
     acts = [a for a in R.all_actions(c) if a.get("target", "opponent") != "self" and not range_after(a)]
@@ -1288,6 +1423,8 @@ def evaluate(actor: dict, scene, sides=None, lethal=None, env=None, cache: dict 
         if allied(actor, c, sides):
             total -= trouble(c)
             continue
+        if SCENERY and R.fixed(c):
+            continue  # a trap's lost HP is no one's trouble: its threat counts through its potential
         if R.dead(c) and level != "dead":
             total -= DONE_PENALTY
         total += R.st(c)["max_hp"] - goal_hp(c, level) + HARM["down"] if done_with(c, level) else trouble(c)
@@ -1361,8 +1498,8 @@ def decided(me: dict, scene: list, sides, gone: set) -> bool:
     to act (`gone`: ids of those who fled)."""
     mine = theirs = False
     for c in scene:
-        if id(c) in gone or not R.can_act(c):
-            continue
+        if id(c) in gone or not R.can_act(c) or (SCENERY and R.fixed(c) and c is not me):
+            continue  # a trap still standing doesn't keep the fight going
         if allied(me, c, sides):
             mine = True
         else:
@@ -1560,6 +1697,15 @@ def rank_moves(actor: dict, view: list, acts: list, env: set, sides, lethal, gri
     part, before the sort: the moves played out are the best ones with the pressure counted (a way out of a
     stalled clinch gets looked at instead of a third cover up), and play_out() adds the part on to each of their
     runs."""
+    global _MARCH
+    outer, _MARCH = _MARCH, ((actor, march) if march is not None else _MARCH)
+    try:
+        return _rank_moves(actor, view, acts, env, sides, lethal, grid, march, targets, pressure)
+    finally:
+        _MARCH = outer
+
+
+def _rank_moves(actor, view, acts, env, sides, lethal, grid, march, targets, pressure) -> list:
     ranked = []
     for i, m in enumerate(moves(actor, view if targets is None else targets, acts, env, view, sides=sides, grid=grid,
                                 march=march, lethal=lethal)):
@@ -1714,11 +1860,13 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
         view, local, pruned, beyond, wide = neighbourhood(actor, scene, sides, grid, budget, ke, ka)
         level = lethality_of(actor, lethal)
         enemies_near = bool(live_foes(actor, view, sides, lethal))  # a body nearby doesn't count
-        beyond = [c for c in beyond if not done_with(c, level)]
+        beyond = [c for c in beyond if real_foe(actor, c, sides) and not done_with(c, level)]
         if not enemies_near and beyond and R.position(actor) is not None and not R.move_block(actor):
-            # nobody near: march, don't think (one who can't walk, clinched with a body, thinks: breaking free)
-            return rank_moves(actor, local, acts, env, sides, lethal, grid, march=beyond, targets=[],
-                              pressure=pressure)
+            # nobody near: march, don't think (one who can't walk, clinched with a body, thinks: breaking free);
+            # a trap in the way is the one target
+            fx = in_the_way(actor, beyond, local, grid, sides)
+            return rank_moves(actor, local, acts, env, sides, lethal, grid, march=beyond,
+                              targets=[fx] if fx is not None else [], pressure=pressure)
         ranked = rank_moves(actor, local, acts, env, sides, lethal, grid, targets=view, pressure=pressure)
         if not deep or not ranked:
             break
@@ -1927,8 +2075,8 @@ def gap(chars, grid: dict | None = None, sides=None, lethal=None, nearest: int =
     grid = grid or R.default_grid()
     best = None
     for a in chars:
-        if not R.can_act(a) or not R.on_grid(a):
-            continue
+        if not R.can_act(a) or not R.on_grid(a) or (SCENERY and R.fixed(a)):
+            continue  # walking up to a trap is no progress
         pa = R.position(a)
         foes = sorted(live_foes(a, chars, sides, lethal), key=lambda o: (R.cell_dist(pa, R.position(o)), o["name"]))
         for o in foes[:nearest]:
