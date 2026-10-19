@@ -36,10 +36,10 @@
 
 ## 4. Deleting maps and scenarios
 
-- [ ] 4.1 Delete a map. The confirmation lists the scenarios the editor holds that name it, and the saved fights in
+- [x] 4.1 Delete a map. The confirmation lists the scenarios the editor holds that name it, and the saved fights in
   `paths.LOGS` whose `fight.settings` `map` is its absolute path (read only). On save: unlink the file and run
   `R.forget_map()`.
-- [ ] 4.2 Delete a scenario; on save, unlink it.
+- [x] 4.2 Delete a scenario; on save, unlink it.
 
 ## 5. Scenario rules
 

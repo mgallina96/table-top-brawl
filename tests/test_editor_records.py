@@ -464,3 +464,77 @@ def test_duplicate_and_delete_objects(data):
     assert json.loads(extra.read_text(encoding="utf-8")) == {"objects": []}  # the file stays, emptied
     names = [o["name"] for o in json.loads(objects_file(data).read_text(encoding="utf-8"))["objects"]]
     assert names[names.index("brick") + 1] == "brick copy"
+
+
+# --------------------------------------------------------------------------- deleting maps and scenarios
+
+
+def test_a_map_a_scenario_uses(data):
+    alley = data / "maps" / "alley.json"
+    fight = data / "logs" / "2026-10-19_2300"
+    fight.mkdir()
+    (fight / "fight.settings").write_text(json.dumps({"map": str(alley.resolve()), "sheets": []}), encoding="utf-8")
+    other = data / "logs" / "2026-10-18_2100"
+    other.mkdir()
+    (other / "fight.settings").write_text(json.dumps({"map": None}), encoding="utf-8")
+    settings = (fight / "fight.settings").read_bytes()
+
+    async def test(app, pilot):
+        doc = next(m for m in app.maps if m.name == "Night Alley")
+        app.select_map(doc)
+        await settled(pilot)
+        await click(pilot, "#delete")
+        q = app.screen.question
+        assert "Dogs in the Alley names it" in q and "2026-10-19_2300" in q and "2026-10-18_2100" not in q
+        await click(pilot, "#yes")
+        assert doc not in app.maps and app.mode != "map" and alley.exists()
+        dogs = next(s for s in app.scenarios if s.name == "Dogs in the Alley")
+        assert "map 'alley.json' not found" in app.scenario_problems(dogs)[0]
+        app.select_scenario(dogs)
+        await settled(pilot)
+        labels = [str(label) for label, _ in app.main.query_one("#scn-map", Select)._options]
+        assert "Arena" in labels and "Night Alley" not in labels and "alley.json (not one of the editor's maps)" in labels
+        await press(pilot, "ctrl+s")
+        assert not alley.exists()
+
+    drive(make_app(data), test)
+    assert (fight / "fight.settings").read_bytes() == settings  # saved fights are never written
+
+
+def test_deleting_a_scenario(data):
+    death = data / "scenarios" / "death_match.json"
+
+    async def test(app, pilot):
+        doc = next(s for s in app.scenarios if s.name == "Death Match")
+        app.select_scenario(doc)
+        await settled(pilot)
+        app.action_delete()
+        await settled(pilot)
+        assert "Delete the scenario 'Death Match'" in app.screen.question
+        await click(pilot, "#yes")
+        assert doc not in app.scenarios and str(doc.source.rel) in app.unsaved()
+        assert "Death Match" not in [str(n.label) for n in app.scenarios_node.children]
+        await press(pilot, "ctrl+s")
+
+    drive(make_app(data), test)
+    assert not death.exists()
+
+
+def test_quitting_without_saving_keeps_deleted_files(data):
+    async def test(app, pilot):
+        app.select_map(next(m for m in app.maps if m.name == "Arena"))
+        await settled(pilot)
+        app.action_delete()
+        await settled(pilot)
+        await click(pilot, "#yes")
+        app.select_scenario(next(s for s in app.scenarios if s.name == "Death Match"))
+        await settled(pilot)
+        app.action_delete()
+        await settled(pilot)
+        await click(pilot, "#yes")
+        await press(pilot, "ctrl+q")
+        assert "arena.json" in app.screen.question and "death_match.json" in app.screen.question
+        await click(pilot, "#yes")
+
+    drive(make_app(data), test)
+    assert (data / "maps" / "arena.json").exists() and (data / "scenarios" / "death_match.json").exists()

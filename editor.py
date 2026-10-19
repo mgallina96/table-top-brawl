@@ -80,6 +80,7 @@ from ui.editor_dialogs import (  # noqa: F401  (re-exported: editor.Tick, editor
 MIRROR_PATH = paths.SKILL / "references" / "common_actions"
 FIGHTERS_PATH = paths.FIGHTERS
 TILESETS_PATH = paths.TILES
+FIGHT_SETTINGS = "fight.settings"  # a saved fight's settings in its folder (fight.SETTINGS; the editor reads it only)
 RATING_JOBS = max(1, (os.cpu_count() or 2) - 1)  # processes the strength rating plays its duels in (one core left for the screen)
 OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sharp, ranged
 RANGE_KEYS = (*R.RANGES, "far")  # an object's range_mod: a to-hit change per distance
@@ -4316,6 +4317,55 @@ class EditorApp(App):
         users = self.scenarios_naming(lambda doc, e: e.get("creature") == cid)
         self.confirm_delete(f"Delete the creature {cid!r} ({o.label}) from {o.source.rel}?"
                             + self.used_by(users, "this creature"), lambda: self.drop_owner(o))
+
+    # ------------------------------------------------------------------ deleting maps and scenarios
+    def fights_on(self, path: Path) -> list[str]:
+        """The saved fights (folders of the logs folder) whose fight.settings put them on this map file: read only,
+        for the delete's confirmation (a resume of one would fail)."""
+        if self.logs_root is None or not self.logs_root.is_dir():
+            return []
+        key, out = path.resolve(), []
+        for f in sorted(self.logs_root.glob(f"*/{FIGHT_SETTINGS}")):
+            try:
+                m = json.loads(f.read_text(encoding="utf-8")).get("map")
+            except (OSError, ValueError, AttributeError):
+                continue
+            if isinstance(m, str) and m and Path(m).resolve() == key:
+                out.append(f.parent.name)
+        return out
+
+    def delete_map(self) -> None:
+        doc = self.map if self.mode == "map" else None
+        if doc is None:
+            return self.notify("Open a map to delete it", severity="warning")
+        users = [s.name for s in self.scenarios if self.scenario_map(s) is doc]
+        fights = self.fights_on(doc.source.path)
+        more = (f" Saved fights on it (they won't resume): {', '.join(fights)}." if fights else "")
+        self.confirm_delete(f"Delete the map {doc.name!r} ({doc.source.rel})?" + self.used_by(users, "it") + more,
+                            lambda: self.drop_doc(doc, self.maps))
+
+    def delete_scenario(self) -> None:
+        doc = self.scenario if self.mode == "scenario" else None
+        if doc is None:
+            return self.notify("Open a scenario to delete it", severity="warning")
+        self.confirm_delete(f"Delete the scenario {doc.name!r} ({doc.source.rel})? Saved fights keep their own "
+                            "objectives and waves.", lambda: self.drop_doc(doc, self.scenarios))
+
+    def drop_doc(self, doc, docs: list) -> None:
+        """Delete a map, scenario or tileset: out of the tree and every list; its file goes on ctrl+s."""
+        if doc not in docs:
+            return
+        docs.remove(doc)
+        doc.deleted = True
+        self.trash.append(doc)
+        if doc.node is not None:
+            doc.node.remove()
+            doc.node = None
+        if doc in (self.map, self.scenario, getattr(self, "tileset_doc", None)):
+            if doc is self.scenario:
+                self.scenario = None
+            self.clear_panel()
+        self.show_dirty()
 
     # ------------------------------------------------------------------ objects
     def object_templates(self) -> list:
