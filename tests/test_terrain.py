@@ -641,3 +641,80 @@ class TestTrapRules:
         data = json.loads(BAR.read_text(encoding="utf-8"))
         assert data["legend"]["p"]["hidden"] and data["rows"][1][20] == "p"
         assert B.lint_map(data, [], R.common_actions()) == ([], [])
+
+
+# =========================================================================== cover (add-cover)
+
+BOTTLE = {"name": "beer bottle", "tags": ["light", "throwable", "breakable"]}
+
+
+def thrower(make_char, g, at, target_at):
+    a = make_char("Aida", current={"holding": dict(BOTTLE)})
+    b = make_char("Bo")
+    put(g, (a, at), (b, target_at))
+    return a, b
+
+
+class TestCover:
+    def test_a_bottle_across_a_table(self, make_char):
+        g = R.load_map(BAR)
+        a, b = thrower(make_char, g, (14, 11), (14, 14))  # the table on 14,13 is next to Bo
+        throw = common("throw_object")
+        assert R.sees((14, 11), (14, 14), g) and R.why_not(throw, a, b, set(), None, [a, b], grid=g) is None
+        ev = R.resolve(a, throw, b, None, ScriptedRNG(5, 5), [a, b], grid=g)
+        assert ["behind a table", 1] in ev["defense_parts"]
+        assert sum(x for _, x in ev["defense_parts"]) == ev["defense_roll"]
+        assert ev["cover"] == {"cell": [14, 13], "name": "a table", "value": 1}
+        assert "Bo ducks behind a table" in ev["summary"] and not re.search(r"\d", ev["summary"])
+
+    def test_behind_the_bar(self, make_char):
+        g = R.load_map(BAR)
+        a, b = thrower(make_char, g, (5, 7), (5, 3))
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(5, 5), [a, b], grid=g)
+        assert ["behind the bar", 2] in ev["defense_parts"] and ev["cover"]["value"] == 2
+
+    def test_cover_next_to_the_shooter(self, make_char):
+        g = R.load_map(BAR)
+        a, b = thrower(make_char, g, (11, 9), (11, 12))  # the table on 11,10 is next to Aida, not to Bo
+        assert R.cover_at((11, 9), (11, 12), g) == (0, None)
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(5, 5), [a, b], grid=g)
+        assert "cover" not in ev and not any(lab.startswith("behind") for lab, _ in ev["defense_parts"])
+
+    def test_not_in_melee(self, make_char):
+        g = R.load_map(BAR)
+        a, b = make_char("Aida"), make_char("Bo")
+        put(g, (a, (14, 12)), (b, (15, 12)))  # Bo next to the table on 14,13
+        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(1, 10), [a, b], grid=g)
+        assert "cover" not in ev and R.cover_of((14, 12), (15, 12), g) == 0
+
+    def test_open_ground(self, make_char):
+        g = R.default_grid()
+        a, b = thrower(make_char, g, (2, 4), (6, 4))
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(5, 5), [a, b], grid=g)
+        assert "cover" not in ev and [lab for lab, _ in ev["defense_parts"]] == ["d10", "AGI"]
+
+    def test_the_highest_counts(self, tmp_path):
+        g = room(tmp_path, ["#######", "#.....#", "#..lh.#", "#.....#", "#######"],
+                 l={"name": "a bench", "tags": [], "blocks": True, "cost": 2, "opaque": False, "cover": 1},
+                 h={"name": "a dumpster", "tags": [], "blocks": True, "opaque": False, "cover": 2})
+        assert g["cells"][(3, 2)]["cover"] == 1 and g["cells"][(1, 1)]["cover"] == 0
+        assert R.cover_at((1, 2), (5, 2), g) == (2, (4, 2))  # the dumpster next to the defender, not the bench
+        assert R.cover_at((1, 1), (5, 3), g) == (0, None)  # the bench on that line is 2 from the defender
+        assert R.cover_at((5, 3), (5, 1), g) == (0, None)  # nothing between them
+
+    def test_the_shipped_maps_cover(self):
+        bar, park, alley = (R.load_map(str(paths.MAPS / f"{m}.json")) for m in ("bar", "park", "alley"))
+        assert {e["name"]: e["cover"] for e in bar["cells"].values() if e["cover"]} == {"the bar": 2, "a table": 1}
+        assert not any(e["opaque"] for e in bar["cells"].values() if e["cover"])
+        assert {e["name"] for e in park["cells"].values() if e["cover"] == 1} == {
+            "a bench", "the fountain", "the railings"}
+        assert {e["name"]: e["cover"] for e in alley["cells"].values() if e["cover"]} == {"a dumpster": 2}
+
+    def test_cover_fields(self):
+        from engine import schema
+        assert "cover" in schema.map_error({"name": "R", "rows": ["#."], "legend": {
+            "#": {"name": "a crate", "blocks": True, "opaque": False, "cover": 3}}})
+        bad = {"name": "R", "rows": ["p."], "legend": {"p": {"name": "a plate", "tags": [], "hidden": True,
+                                                              "cover": 1, "effects": [{"when": "enter",
+                                                                                       "conditions": ["prone"]}]}}}
+        assert "a hidden entry must look like floor" in schema.map_error(bad)

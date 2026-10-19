@@ -5062,7 +5062,8 @@ class TestTerrainPane:
     def test_the_bar_legend_marks_slow_and_crossable_features(self):
         grid = R.load_map(str(paths.MAPS / "bar.json"))
         plain = F.legend_text(grid, [], {}, {}, 300).plain
-        assert "a crowd (slow 2)" in plain and "the bar (climb 3)" in plain and "the chairs (slow 2)" in plain
+        assert "a crowd (slow 2)" in plain and "the bar (climb 3, high cover)" in plain and "the chairs (slow 2)" in plain
+        assert "a table (climb 2, low cover)" in plain
         assert "broken glass" in plain and "broken glass (" not in plain
 
     def test_a_risky_path_in_the_details(self, make_char, tmp_path):

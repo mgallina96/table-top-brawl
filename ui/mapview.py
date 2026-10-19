@@ -525,11 +525,20 @@ def ruled(text: Text, window: Viewport) -> Text:
     return Text("\n", end="").join(out)
 
 
+COVER_WORDS = {1: "low cover", 2: "high cover"}
+
+
 def terrain_mark(kind: dict) -> str:
-    """What a legend item says of a feature's cost: " (climb 3)" for a crossable one, " (slow 2)" for a slow one."""
+    """What a legend item says of a feature's cost and cover: " (climb 3)" for a crossable one, " (slow 2)" for a
+    slow one, " (low cover)" / " (high cover)" with cover, both in one bracket ("climb 2, low cover")."""
+    bits = []
     if kind.get("cross"):
-        return f" (climb {kind['cost']})"
-    return f" (slow {kind['cost']})" if kind.get("cost", 1) > 1 else ""
+        bits.append(f"climb {kind['cost']}")
+    elif kind.get("cost", 1) > 1:
+        bits.append(f"slow {kind['cost']}")
+    if kind.get("cover") in COVER_WORDS:
+        bits.append(COVER_WORDS[kind["cover"]])
+    return f" ({', '.join(bits)})" if bits else ""
 
 
 def legend_text(grid: dict, chars, sides, colors: dict, width: int, objects=(), rows=None, names=None,

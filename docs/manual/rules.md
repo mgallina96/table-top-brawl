@@ -65,6 +65,10 @@ name), "- 1 knocked down x1", "- 2 out of stamina" (beside "- 1 winded" when you
 "- 2 cornered", "- 3 escape penalty", "+ 3 guarding". A term of 0 isn't shown. Checks read the same way:
 "nerve check: 6 (d10 3 + NRV 5 - 2 rattled) vs 7 -> FAILED".
 
+**Cover**: a defender next to a table, a bench or a bar counter (whatever the map gives `cover`) adds it to their
+defense, +1 for low cover and +2 for high, against an action from 2 or more cells away whose line flies over it ("+ 1
+behind a table"). Not in melee, not against a dash or a tackle, and not when the cover is next to the attacker too.
+
 **Flanking**: +1 to attack when an ally of yours who can act stands on the far side of the defender (opposite you, or
 one cell either way around them). **Charging**: a tackle or a lunge gets +1 attack and +1 damage after a run of 2 or
 more cells in a straight line that ends next to the defender.

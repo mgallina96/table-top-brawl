@@ -750,3 +750,39 @@ class TestLiveFoes:
         assert any(label.endswith("advancing on Far") for label, _ in best["parts"])
         assert R.steps_to(grid, tuple(best["to"]), (40, 25)) < R.steps_to(grid, (2, 25), (40, 25))
         assert not best.get("simulated")  # the march: no lookahead
+
+
+class TestCover:
+    def test_shooting_into_cover(self, make_char, ground, tmp_path):
+        """B behind a dumpster, C in the open, the same distance: the throw at B is a smaller chance and worth less."""
+        path = tmp_path / "yard.json"
+        path.write_text(__import__("json").dumps({"name": "Yard", "rows": [
+            "#########", "#.......#", "#.......#", "#....U..#", "#.......#", "#########"], "legend": {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+            "U": {"name": "a dumpster", "tags": [], "blocks": True, "opaque": False, "cover": 2}}}))
+        g = R.load_map(str(path))
+        a = make_char("A", current={"holding": {"name": "stone", "tags": ["light", "throwable"]}})
+        b, c = make_char("B"), make_char("C")
+        R.place(a, (2, 3), [], g)
+        R.place(b, (6, 3), [a], g)  # behind the dumpster on 5,3
+        R.place(c, (6, 1), [a, b], g)
+        throw = next(x for x in R.all_actions(a) if x["id"] == "throw_object")
+        assert R.shot_cover(throw, a, b, g)[0] == 2 and R.shot_cover(throw, a, c, g)[0] == 0
+        assert AI.hit_odds(throw, a, b, cover=2)[0] < AI.hit_odds(throw, a, c)[0]
+        assert AI.value(throw, a, b, None, [a, b, c], grid=g) < AI.value(throw, a, c, None, [a, b, c], grid=g)
+
+    def test_ducking_behind_the_bench(self, make_char, ground, tmp_path):
+        path = tmp_path / "green.json"
+        path.write_text(__import__("json").dumps({"name": "Green", "rows": [
+            "##########", "#........#", "#........#", "#....n...#", "#........#", "##########"], "legend": {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+            "n": {"name": "a bench", "tags": [], "blocks": True, "cost": 2, "opaque": False, "cover": 1}}}))
+        g = R.load_map(str(path))
+        shooter = make_char("S", speed=1, current={"holding": {"name": "crossbow", "tags": ["ranged"],
+                                                               "damage": "1d8"}})
+        R.place(shooter, (1, 3), [], g)
+        foes, threats = [shooter], {id(shooter): AI.threat(shooter)}
+        behind, open_ = (6, 3), (6, 1)  # both 5 from the shooter, beyond their move; the bench on the line to 6,3
+        assert R.cover_of((1, 3), behind, g) == 1 and R.cover_of((1, 3), open_, g) == 0
+        assert AI.exposure(behind, foes, threats, grid=g) < AI.exposure(open_, foes, threats, grid=g)
+        assert AI.COVER_SHARE * 2 < AI.REACH_SHARE  # out of sight stays safer than high cover

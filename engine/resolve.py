@@ -854,13 +854,15 @@ def cell_kind(e: dict) -> dict:
     crossed but not stood on; `opaque` blocks sight (default: blocks); `effects` what it does to a fighter
     (schema.CellEffect); `hidden`: floor to the eye until set off (shown_entry()); `spent_name` its name once every
     `once` effect is spent there; `tile` (only when the entry names one) how it is drawn, and `light` /
-    `light_color` (only when given) what it lights (display only: mapview.tile_of(), mapview.light_map())."""
+    `light_color` (only when given) what it lights (display only: mapview.tile_of(), mapview.light_map()); `cover`
+    (0 when absent) the defense it gives against a shot or a throw over it (cover_at())."""
     blocks = bool(e.get("blocks", False))
     opaque = e.get("opaque")
     return {"name": e["name"], "tags": list(e.get("tags", [])), "blocks": blocks, "cost": e.get("cost") or 1,
             "cross": blocks and e.get("cost") is not None, "opaque": blocks if opaque is None else bool(opaque),
             "effects": list(e.get("effects", [])), "hidden": bool(e.get("hidden", False)),
-            "spent_name": e.get("spent_name"), **({"tile": e["tile"]} if e.get("tile") else {}),
+            "spent_name": e.get("spent_name"), "cover": e.get("cover") or 0,
+            **({"tile": e["tile"]} if e.get("tile") else {}),
             **{k: e[k] for k in ("light", "light_color") if e.get(k)}}
 
 
@@ -888,6 +890,7 @@ def grid_of(data: dict, path=None) -> dict:
             "hazards": any(e["effects"] for e in cells.values()),
             "enter_cells": frozenset(c for c, e in cells.items() if any(x["when"] == "enter" for x in e["effects"])),
             "opaque": frozenset(c for c, e in cells.items() if e["opaque"]),
+            "cover_cells": {c: e["cover"] for c, e in cells.items() if e["cover"]},  # cover_at()
             "solid": frozenset(c for c, e in cells.items() if e["blocks"])}  # blocking cells (crossable ones too)
 
 
@@ -1124,6 +1127,52 @@ def flight_line(a, b, grid: dict) -> list:
             break
         out.append(c)
     return out
+
+
+COVER_PAIRS = 200_000  # (attacker, defender) cells kept per map in the cover cache (emptied when full)
+_COVER: dict = {}  # id(grid) -> (grid, {(a, b): (value, cell)})
+
+
+def cover_at(a, b, grid: dict | None = None) -> tuple:
+    """The cover a defender on `b` has against a shot or a throw from `a`: (value, the cell giving it) for the
+    highest `cover` among the cells of flight_line() that are next to `b` and not next to `a`, (0, None) when there
+    is none or the two are neighbours. Cached per map."""
+    grid = grid or default_grid()
+    cc = grid.get("cover_cells")
+    a, b = tuple(a), tuple(b)
+    if not cc or cell_dist(a, b) < 2:
+        return 0, None
+    hit = _COVER.get(id(grid))
+    if hit is None or hit[0] is not grid:
+        hit = _COVER[id(grid)] = (grid, {})
+    memo = hit[1]
+    key = (a, b)
+    if key not in memo:
+        best = (0, None)
+        for c in flight_line(a, b, grid):
+            v = cc.get(c, 0)
+            if v > best[0] and cell_dist(c, b) == 1 and cell_dist(c, a) > 1:
+                best = (v, c)
+        if len(memo) >= COVER_PAIRS:
+            memo.clear()
+        memo[key] = best
+    return memo[key]
+
+
+def cover_of(a, b, grid: dict | None = None) -> int:
+    """cover_at()'s value."""
+    return cover_at(a, b, grid)[0]
+
+
+def shot_cover(a: dict, actor: dict, target: dict, grid: dict | None = None) -> tuple:
+    """The cover `target` has against `a` used by `actor` as they stand: for the actions sight_problem() applies to
+    (an opponent action from 2 or more cells away, not a movement action, not a closing one), cover_at(); else
+    (0, None)."""
+    pa, pt = position(actor), position(target)
+    if (pa is None or pt is None or a.get("target", "opponent") == "self" or a.get("move") or closing(a)
+            or cell_dist(pa, pt) < 2):
+        return 0, None
+    return cover_at(pa, pt, grid)
 
 
 def sees(a, b, grid: dict | None = None) -> bool:
@@ -3397,6 +3446,11 @@ def _resolve(actor, a, target, obj, rng, others, compel_target, spec, to, away, 
         dr = Roll().die(rng.randint(1, 10)).stat(target, a["defense"]).extend(mod_parts(target, "defense"))
         if has(target, "cornered") and "AGI" in a["defense"].split("|"):
             dr.add("cornered", -2)
+        value, cell = shot_cover(a, actor, target, grid)
+        if value:  # behind a table, the bar: harder to hit from afar
+            name = shown_entry(grid, cell)["name"]
+            dr.add(f"behind {name}", value)
+            ev["cover"] = {"cell": list(cell), "name": name, "value": value}
         for stance, cats in STANCES.items():
             if has(target, stance) and a["category"] in cats:
                 dr.add(stance, 3)
@@ -4103,6 +4157,9 @@ def summary(e: dict) -> str:
                     effects.append(REMOVED_TEXT.get(c, "{n} is no longer " + c.replace("_", " ")).format(n=who))
         if t and t_band != "dead" and (e.get("pushed") or e.get("against")):
             effects.append(f"{a} drives {t} back" + (f" against {say(e['against'])}" if e.get("against") else ""))
+        if t and (cv := e.get("cover")) and res in ("miss", "hit", "crit"):  # the cover it met, in words
+            effects.append(f"{t} ducks behind {say(cv['name'], cv.get('cell'))}"
+                           + (", and it takes the blow" if res == "miss" else ", not quite far enough"))
         if t and t_band != "dead" and e.get("landed_place"):
             effects.append(f"{t} lands {where(e['landed_place'], say)}")
         if e.get("healed"):

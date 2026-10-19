@@ -92,6 +92,8 @@ WALL_WORTH = 0.5  # place_score(): a shove from here ends against a wall
 CHARGE_WORTH = 1.0  # place_score(): a charge with a straight run-up (+1 to hit, +1 damage)
 EXPOSURE_WEIGHT = 0.5  # what each enemy who can reach the end cell costs, times their threat()
 REACH_SHARE = 0.5  # ... for one who has to move to get next to it (one already adjacent counts in full)
+COVER_SHARE = 0.2  # exposure(): a shot's threat taken off per point of the cell's cover against that shooter (below
+#                    REACH_SHARE / 2: out of sight stays safer than high cover)
 THREAT_HIT = 0.6  # the chance threat() assumes for an enemy's best blow
 STEP_TIE = 0.01  # place_score(): fewer steps win a tie
 HAZARD_WEIGHT = 1.0  # place_score(): times the expected cost of the destination's cell effects (0 = ignore terrain)
@@ -275,14 +277,14 @@ def odds_for(diff: int) -> Odds:
     return Odds(ms, sum(m > 0 for m in ms) / 100, sum(m >= 5 for m in ms) / 100)
 
 
-def hit_odds(a: dict, actor: dict, target: dict, bonus: int = 0) -> tuple[float, tuple[int, ...]]:
+def hit_odds(a: dict, actor: dict, target: dict, bonus: int = 0, cover: int = 0) -> tuple[float, tuple[int, ...]]:
     """Exact chance to land `a` now, and the 100 possible margins (as resolve() would roll them). `bonus` is the
-    attack bonus of the position (a flank, a charge)."""
-    o = hit_table(a, actor, target, bonus)
+    attack bonus of the position (a flank, a charge), `cover` the defender's cover against it (R.shot_cover())."""
+    o = hit_table(a, actor, target, bonus, cover)
     return o.hit, o.margins
 
 
-def hit_table(a: dict, actor: dict, target: dict, bonus: int = 0) -> Odds:
+def hit_table(a: dict, actor: dict, target: dict, bonus: int = 0, cover: int = 0) -> Odds:
     s = R.st(actor)
     atk = R.stat(actor, a["attack"]) + a.get("to_hit", 0) + R.mods(actor)[0] - R.escape_penalty(actor, a) + bonus
     if s["stamina"] - a.get("cost", 0) + (0 if "winded" in s["conditions"] else 1) <= 0:
@@ -290,7 +292,7 @@ def hit_table(a: dict, actor: dict, target: dict, bonus: int = 0) -> Odds:
     wep = s.get("holding")
     if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
         atk += wep.get("range_mod", {}).get(R.get_range(actor, target), 0)
-    dfn = R.stat(target, a["defense"]) + R.mods(target)[1]
+    dfn = R.stat(target, a["defense"]) + R.mods(target)[1] + cover
     if R.has(target, "cornered") and "AGI" in a["defense"].split("|"):
         dfn -= 2
     for stance, cats in R.STANCES.items():
@@ -466,19 +468,20 @@ def body(a: dict, actor: dict, target: dict | None, obj, scene, sides, lethal, p
         else:
             add("fleeing", -20)  # only when a compulsion leaves nothing else
         return
-    bonus, charged = 0, False
+    bonus, charged, cover = 0, False, 0
     if not a.get("auto") and R.position(actor) is not None and R.position(target) is not None:
         end = engage_cell(a, actor, target, scene, grid)
         if end is not None:
             with placed(actor, end):
                 if R.flank_ally(actor, target, scene, sides):
                     bonus += 1
+                cover = R.shot_cover(a, actor, target, grid)[0]  # behind a table: harder to hit from afar
             charged = bool(a.get("charge") and R.charge_run(run_from, end, grid or R.default_grid()))
             bonus += charged
     if a.get("auto"):
         p, ms, crit = 1.0, [0] * 100, 0.0
     else:
-        tab = hit_table(a, actor, target, bonus)
+        tab = hit_table(a, actor, target, bonus, cover)
         p, ms, crit = tab.hit, tab.margins, tab.crit
     ts = R.st(target)
     level = lethality_of(actor, lethal)
@@ -1066,7 +1069,8 @@ def exposure(cell, foes: list, threats: dict, engaged=(), rows: list | None = No
     REACH_SHARE, unless they are `engaged` (next to the actor already: stepping back doesn't shake them off).
     Beyond that, an enemy with a ranged weapon threatens every cell they can see (R.sees() on `grid`): on an open
     map that is every cell alike, so it is left out, and a cell within THROW_RANGE of them but out of their sight
-    (behind a crowd, round a wall) counts REACH_SHARE of a shot less: cover (farther off, a shot is a long one). On a map where nothing blocks sight (the arena) nothing changes.
+    (behind a crowd, round a wall) counts REACH_SHARE of a shot less: cover (farther off, a shot is a long one); one in
+    their sight with cover against them (R.cover_of(): a table, the bar) counts COVER_SHARE of a shot less a point. On a map where nothing blocks sight (the arena) nothing changes.
     A fixed enemy (a trap) never moves, so it threatens only the cells next to it, and one whose own action reaches
     from afar (a turret) is a shooter: out of its sight is cover.
     `rows` (foe_rows()) saves looking at the enemies again for every cell."""
@@ -1080,8 +1084,11 @@ def exposure(cell, foes: list, threats: dict, engaged=(), rows: list | None = No
             total += t
         elif d <= reach:
             total += REACH_SHARE * t
-        elif shot and d <= R.THROW_RANGE and not R.sees((x, y), cell, grid):
-            total -= REACH_SHARE * shot  # out of the shooter's sight
+        elif shot and d <= R.THROW_RANGE:
+            if not R.sees((x, y), cell, grid):
+                total -= REACH_SHARE * shot  # out of the shooter's sight
+            elif cover := R.cover_of((x, y), cell, grid):
+                total -= COVER_SHARE * cover * shot  # in sight, but behind a table: a share of the shot
     return EXPOSURE_WEIGHT * total
 
 

@@ -62,6 +62,23 @@ Each character's entry describes a feature:
   2)").
 - `opaque`: whether it blocks sight. By default what blocks movement blocks sight too: say `false` for a window or a
   fence, `true` for a crowd or a bush you can push through but not see through.
+- `cover`: `1` (low: a table, a bench, a fountain's rim) or `2` (high: a bar counter, a dumpster). Someone standing
+  next to it gets it on their defense against a throw or a shot that flies over it from 2 or more cells away
+  ("+ 1 behind a table" in the log). It never hides anyone, so give it to a cell that doesn't block sight
+  (`opaque: false`); on an opaque cell it never applies, and the editor's checks say so. The editor's legend row
+  has it as "low cover" / "high cover".
+
+  Cover counts only for the one crouching behind it. With a table between two fighters, each standing next to it,
+  neither gets it from the other: the table is next to the thrower too, and you don't hide behind the furniture you
+  lean over to throw.
+
+  ```
+  A T . B     B gets the table's cover against A (it is next to B, two cells from A)
+  A T B       nobody does: the table is next to both
+  ```
+
+  The bar's tables (1) and its counter (2), the park's benches, fountain and railings (1) and the alley's dumpsters
+  (2) give cover; walls, pillars, crates, hedges, bushes and crowds stay opaque.
 
 ### Cells that do things
 

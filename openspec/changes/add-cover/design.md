@@ -57,3 +57,18 @@ Making the tables and the bar see-through changes sight lines in the bar. That i
 - [The bar's tables stop hiding people] → intended, and measured by the batch gates and the bar simulations.
 - [`exposure()` gets slower] → `cover_of()` costs a short line walk per shooter and cell, cached per map; the timing benchmarks run for the batch.
 - [Cover next to the attacker is ignored, which can surprise] → the manual explains it with a picture of a table between two shooters.
+
+## What changed in practice
+
+- **`COVER_SHARE` is 0.2, not 0.25.** At 0.25 high cover (2 points) takes half the shot's threat off, exactly
+  `REACH_SHARE` (0.5), so a cell in sight behind a counter would have been as safe as one out of sight; the spec says
+  out of sight stays safer than any cover. 0.2 per point keeps high cover at 0.4.
+- **The hidden-entry message.** "a hidden entry must look like floor (no cover)" is a message of its own, so the
+  existing "(no blocks, cost or opaque)" one (and its spec scenario) stays as it was.
+- **Where the summary says it.** "<target> ducks behind <feature>, and it takes the blow" on a miss, "..., not quite
+  far enough" on a hit (the design's "the shot smacks into the table" names the thrown thing, which a thrown chair
+  and a shot both have to fit).
+- **The cell's words.** `mapview.terrain_mark()` says the cover with the cost in one bracket: "a table (climb 2, low
+  cover)", in the legend and the cell's description alike.
+- **"Highest without stacking"** can only ever pick one cell: on a straight flight line only the last cell before the
+  defender is next to them. `cover_at()` still takes the highest of the cells it checks.

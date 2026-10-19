@@ -220,3 +220,13 @@ def test_map_text_from_rows_in_memory_with_tiles():
     data["legend"]["#"]["tile"] = "crate"  # what the painter shows once the picker names a tile
     grid = R.grid_of(data)
     assert MV.map_text(grid, [], rows=data["rows"], tileset="dark").plain.split("\n")[2][4:6] == "▣ "
+
+
+def test_cover_on_an_opaque_cell_never_applies():
+    data = {"name": "R", "rows": ["#####", "#.P.#", "#.D.#"], "legend": {
+        "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+        "P": {"name": "a pillar", "tags": [], "blocks": True, "cover": 2},
+        "D": {"name": "the door", "tags": ["exit"]}}}
+    assert "legend 'P' (a pillar): cover on an opaque cell never applies" in B.lint_map(data)[1]
+    data["legend"]["P"]["opaque"] = False
+    assert not any("cover" in w for w in B.lint_map(data)[1])
