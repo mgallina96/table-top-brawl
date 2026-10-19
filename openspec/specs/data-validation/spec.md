@@ -267,7 +267,7 @@ the file or files. Validation errors SHALL name the file the entry came from.
 
 #### Scenario: Duplicate across files
 
-- **WHEN** two files under `common_actions/` both define the id `jab`
+- **WHEN** two files under `data/common/actions/` both define the id `jab`
 - **THEN** loading fails with `duplicate 'jab' in <first file> and <second file>`
 
 #### Scenario: Notes are allowed
@@ -278,7 +278,7 @@ the file or files. Validation errors SHALL name the file the entry came from.
 ### Requirement: Skill mirror stays equal
 
 The system SHALL keep the brawl-character skill's `references/common_actions/` and `references/common_objects/`
-identical, file for file, to the engine's `common_actions/` and `common_objects/`, and the data tests SHALL fail
+identical, file for file, to the engine's `data/common/actions/` and `data/common/objects/`, and the data tests SHALL fail
 when they differ.
 
 #### Scenario: Editor save mirrors
@@ -307,7 +307,7 @@ integer from 1 to 8 (`schema.LIGHT_MAX`), light_color `#rrggbb`); `light_color` 
 a `light` SHALL be rejected. Each effect SHALL have `when` in `enter`, `stay`, `shoved`, an
 optional `check` `{stat, dc}` (a stat or `A|B`, an integer dc), at least one of `conditions` (entries as in `on_hit`)
 and `damage` (dice), and an optional non-empty `text` without digits. Every glyph used in a row SHALL be in the legend,
-except `.` (floor). At least one cell SHALL not block. Unknown keys SHALL be rejected. The shipped `maps/*.json` SHALL
+except `.` (floor). At least one cell SHALL not block. Unknown keys SHALL be rejected. The shipped `data/maps/*.json` SHALL
 validate (`tests/test_data.py`).
 
 #### Scenario: Ragged rows
@@ -432,3 +432,4 @@ and every shipped map's features SHALL resolve to a tile (`tests/test_data.py`).
 
 - **WHEN** a tile is `{"fg": "#888888"}`
 - **THEN** the tileset is accepted and the tile draws the map's glyph doubled
+

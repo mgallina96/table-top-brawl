@@ -5,9 +5,7 @@
 The strength rating (`rating.py`) says how strong a character is as the stat level of a reference opponent they beat
 half the time. It plays fixed-seed duels against a ladder of baseline humanoids (every stat at N, only the common
 pool), both sides played by the fight AI's heuristic. It runs from the command line and in the editor.
-
 ## Requirements
-
 ### Requirement: A ladder of baseline opponents
 
 The system SHALL rate against baselines with every stat at N, for N from 1 to 20 (the engine's stat range above
@@ -138,7 +136,7 @@ when a stop callback returns true.
 
 The system SHALL rate a baseline with every stat at N at about N (within 0.6 for 5 and 6), and a stronger baseline
 higher, with duels played on the arena. The roster's levels SHALL NOT be required to follow their builder tiers:
-`rating.py --report` SHALL print each sheet's level, tier and stat sum, so a sheet whose level differs from its tier
+`python -m engine.rating --report` SHALL print each sheet's level, tier and stat sum, so a sheet whose level differs from its tier
 can be looked at.
 
 #### Scenario: The ladder rates itself
@@ -159,7 +157,7 @@ breakdown (won/lost/drawn, damage per turn, top five actions).
 
 #### Scenario: Rating a baseline from the CLI
 
-- **WHEN** `rating.py --level 5 -n 6` runs
+- **WHEN** `python -m engine.rating --level 5 -n 6` runs
 - **THEN** it prints a line for "baseline 5" and exits 0
 
 ### Requirement: Duels play the best move
@@ -180,7 +178,7 @@ roll dice and initiative.
 
 ### Requirement: Duels in parallel give the same rating
 
-The system SHALL be able to play a rung's duels in parallel processes (`rate(..., jobs=N)`, `rating.py -j N`, default
+The system SHALL be able to play a rung's duels in parallel processes (`rate(..., jobs=N)`, `python -m engine.rating -j N`, default
 the CPU count) and SHALL give the same level, rung scores and breakdown for any number of jobs. A stop SHALL cancel the
 duels not yet started and return nothing.
 
@@ -202,5 +200,6 @@ strength panel SHALL show it.
 
 #### Scenario: Rating the turret
 
-- **WHEN** `rating.py --creature crossbow_turret --creature wolf` runs
+- **WHEN** `python -m engine.rating --creature crossbow_turret --creature wolf` runs
 - **THEN** it prints the reason for the turret and a level for the wolf, and exits 0
+

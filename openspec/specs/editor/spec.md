@@ -186,7 +186,7 @@ holds, saved or not, has a feature with the tag), `drag` (int) and `charge` (boo
 
 ### Requirement: Maps in the tree
 
-The editor SHALL load every `.json` file under the maps folder (`--maps DIR`, default `maps/`), subfolders included,
+The editor SHALL load every `.json` file under the maps folder (`--maps DIR`, default `data/maps/`), subfolders included,
 in the order and with the skipping of hidden files and folders of `R.map_catalog()`, as raw JSON, and SHALL show them
 under a "Maps" group in the tree, one node per file labelled with the map's `name` (plus its relative path when it is
 in a subfolder). A map SHALL be identified by its path. Highlighting a map node SHALL switch the middle panel to the
@@ -296,7 +296,7 @@ floor. It SHALL refuse an empty name, a name another map has and a file that exi
 #### Scenario: New walled map
 
 - **WHEN** "Back Alley" 12x8 with walls is created and saved
-- **THEN** `maps/back_alley.json` exists, `R.load_map()` loads it, its border is wall, 6,7 is the door and the lint has no
+- **THEN** `data/maps/back_alley.json` exists, `R.load_map()` loads it, its border is wall, 6,7 is the door and the lint has no
   errors
 
 #### Scenario: Not saved, not written
@@ -393,7 +393,7 @@ the default SHALL remove it, and the map summary SHALL say which tile each entry
 
 ### Requirement: Scenarios in the editor
 
-The editor SHALL list every scenario file of `--scenarios DIR` (default `scenarios/`) in a "Scenarios" group after
+The editor SHALL list every scenario file of `--scenarios DIR` (default `data/scenarios/`) in a "Scenarios" group after
 Maps, open a file the schema rejects when it is a JSON object (its lint says why), skip anything else with a
 notification, and show a scenario form when a scenario is highlighted.
 
@@ -463,4 +463,5 @@ unsaved scenarios SHALL ask first.
 
 - **WHEN** New is given "Rooftop" and the bar
 - **THEN** an unsaved scenario "Rooftop" on the bar with no entries appears in the tree, and ctrl+s writes
-  `scenarios/rooftop.json`
+  `data/scenarios/rooftop.json`
+

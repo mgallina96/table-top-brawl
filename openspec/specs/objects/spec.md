@@ -4,9 +4,7 @@
 
 Things characters pick up, swing, throw, shoot and drop: the object record, the shared pool of objects on the ground,
 how much damage a held object does, and the common object templates a scene can spawn.
-
 ## Requirements
-
 ### Requirement: Object record
 
 An object SHALL be `{name, tags}` plus the optional `requires` (stats needed to pick it up, 1–10 each), `damage` (dice
@@ -34,8 +32,8 @@ centre. Resetting the fight SHALL empty the pool. Objects SHALL never block move
 
 #### Scenario: Each fight its own ground
 
-- **WHEN** a bottle is dropped in a fight in `logs/a/` and a fight in `logs/b/` is opened
-- **THEN** the ground of `logs/b/` has no bottle
+- **WHEN** a bottle is dropped in a fight in `data/logs/a/` and a fight in `data/logs/b/` is opened
+- **THEN** the ground of `data/logs/b/` has no bottle
 
 ### Requirement: Picking up
 
@@ -130,7 +128,7 @@ outcome, the key `far` applying from 6 cells and taking precedence over `apart`.
 
 ### Requirement: Common object templates
 
-Every `.json` file under `common_objects/` (or the path given) SHALL hold an `objects` list of templates, validated on
+Every `.json` file under `data/common/objects/` (or the path given) SHALL hold an `objects` list of templates, validated on
 load. Names SHALL be unique, ignoring case, across all files. Spawning a template SHALL add independent copies to the
 pool.
 
@@ -138,3 +136,4 @@ pool.
 
 - **WHEN** "baseball bat" is spawned twice
 - **THEN** the pool has two separate bat records
+

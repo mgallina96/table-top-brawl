@@ -5,9 +5,7 @@
 Where a fight's state lives (`resolve.py`): each fight folder's `fight.state` holds every fighter's
 `current_status` by name and the objects on the ground, so sheet files stay definitions. Covers how a loaded sheet
 gets its status, saving, the CLI's and the fight screen's fights, and folders from before fight states.
-
 ## Requirements
-
 ### Requirement: Sheets hold no fight state
 
 The system SHALL never write a character's `current_status` to a sheet file. `R.load(path)` SHALL give the character
@@ -49,8 +47,8 @@ naming it.
 
 #### Scenario: Two fighters, one file
 
-- **WHEN** Marco and Dario are saved with `save_all()` in a fight opened on `logs/x/`
-- **THEN** `logs/x/fight.state` has both under `status`, the ground under `ground` and the traps' state under `terrain`
+- **WHEN** Marco and Dario are saved with `save_all()` in a fight opened on `data/logs/x/`
+- **THEN** `data/logs/x/fight.state` has both under `status`, the ground under `ground` and the traps' state under `terrain`
 
 #### Scenario: A fighter who left
 
@@ -82,3 +80,4 @@ its starting status). Its first save SHALL write `fight.state`, after which it i
 
 - **WHEN** a folder with only `fight.settings` is resumed and Marco's sheet still records hp 6
 - **THEN** Marco starts with hp 6, and after the first turn the folder has a `fight.state`
+

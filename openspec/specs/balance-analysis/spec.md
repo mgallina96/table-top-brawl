@@ -165,7 +165,7 @@ humanoid by default, used as the default matchup (level 5) and by the strength r
 
 ### Requirement: Command line table
 
-`balance.py` SHALL print a table of every common action (plus `--sheet` files' own actions) with category, id,
+`python -m engine.balance` SHALL print a table of every common action (plus `--sheet` files' own actions) with category, id,
 source, cost, hit, crit, average damage, damage per stamina, chance to down, and the conditions and flags it
 causes, sorted by category and then damage per stamina, for `--attacker` / `--defender` given as a level or a
 sheet (default 5), filtered by `--category`, with `-n` simulations per action and `--common` for another pool.
@@ -173,7 +173,7 @@ Blocked actions SHALL show their reason.
 
 #### Scenario: One category
 
-- **WHEN** `balance.py --category grapple` is run
+- **WHEN** `python -m engine.balance --category grapple` is run
 - **THEN** only grapple actions are listed
 
 ### Requirement: Scenarios are placed on the arena
@@ -250,7 +250,7 @@ when `asked` is given); a `name` one of `others` also has. Untouched shipped map
 
 #### Scenario: Shipped maps
 
-- **WHEN** `maps/arena.json` and `maps/warehouse.json` are linted
+- **WHEN** `data/maps/arena.json` and `data/maps/warehouse.json` are linted
 - **THEN** neither has errors
 
 ### Requirement: Feature names carry no digits
@@ -267,5 +267,6 @@ editor refuses to save such a map. The shipped maps SHALL have none (`tests/test
 
 #### Scenario: Shipped maps
 
-- **WHEN** `maps/arena.json` and `maps/warehouse.json` are checked
+- **WHEN** `data/maps/arena.json` and `data/maps/warehouse.json` are checked
 - **THEN** `map_name_errors()` returns nothing for either
+

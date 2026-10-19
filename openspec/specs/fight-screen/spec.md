@@ -6,14 +6,12 @@ The fight screen (`fight.py`, Textual) runs a fight turn by turn on top of the e
 user pick a target, action, object and compel target for whoever's turn it is, resolves or dry-runs it, saves the
 sheets and logs everything. It manages who is in the fight (leaving, joining, spawning creatures, fleeing), per-fight
 sides and lethality, the AI's suggestion, and saves its settings so a fight can be resumed.
-
 ## Requirements
-
 ### Requirement: Starting a fight
 
 The system SHALL start from sheet files and common creatures (`--creature ID`, repeatable, spawned into the fight's
 folder), with optional scene tags (`--env`), seed, and alternative common actions and creatures paths, and SHALL open
-the fight's folder (`logs/<date>_<time>/`, or the `--resume` folder) as the fight whose state is read and saved, with
+the fight's folder (`data/logs/<date>_<time>/`, or the `--resume` folder) as the fight whose state is read and saved, with
 `--no-log` too. A new fight SHALL start every fighter on their starting status with an empty ground. It SHALL refuse
 to start with fewer than two characters, with two characters of the same name, or when fewer than two are alive or
 nobody is standing. `--reset` with `--resume` SHALL first put every fighter back on their starting status and empty
@@ -106,7 +104,7 @@ damage, conditions, submission, compulsion, and its requirements in words.
 
 ### Requirement: Log, narrator lines and copying
 
-The system SHALL append every log line to `logs/<date>_<time>.txt` unless `--no-log`, show the narrator line of
+The system SHALL append every log line to `data/logs/<date>_<time>.txt` unless `--no-log`, show the narrator line of
 every played or skipped turn in a colour nothing else uses, copy the mouse selection with ctrl+c (which never
 quits; ctrl+q quits), and copy with `s` the last played turn's narrator line plus those of the turns skipped after it.
 While the "with positions" toggle is on, `s` SHALL copy the positions line (`R.positions_prose()` of the fighters in
@@ -218,8 +216,8 @@ each naming its move, without resolving anything.
 The system SHALL keep `fight.settings` in the fight's folder (sheets in the fight as absolute paths, sides,
 lethality, scene tags, the map as an absolute path, the deploy zones by side), written atomically and only when
 something changed: at every turn start, at the end, after the sides screen and when the scene tags change. `--resume
-DIR` SHALL bring back the listed sheets (one moved is looked for next to the settings, one gone is skipped with a
-message), their statuses and the ground from the folder's `fight.state`, the settings, the map (a missing map file
+DIR` SHALL bring back the listed sheets (one moved is looked for next to the settings, then by its file name in the fighters folder (`--fighters`, default
+`data/fighters/`), one gone is skipped with a message), their statuses and the ground from the folder's `fight.state`, the settings, the map (a missing map file
 falls back to the default arena with a message), the zones and the same log file, with `--side`, `--lethality`,
 `--env`, `--map` and `--zone` given too winning and extra sheet files joining; initiative is rolled again. A state
 entry that matches no sheet, neither a loaded one nor one in the loaded sheets' folders or the fight's folder, SHALL be
@@ -250,13 +248,18 @@ come from the fight's state, except recorded cells that don't fit the map, which
 
 #### Scenario: Resume with another map
 
-- **WHEN** a fight saved on Warehouse with A at 30,40 is resumed with `--map maps/arena.json`
+- **WHEN** a fight saved on Warehouse with A at 30,40 is resumed with `--map data/maps/arena.json`
 - **THEN** no picker is shown, the fight is on the arena, and A is placed again
 
 #### Scenario: Two fights, one fighter
 
-- **WHEN** Marco is down in the fight in `logs/a/` and a new fight with Marco is started
-- **THEN** Marco is fresh in the new fight, and resuming `logs/a/` still finds him down
+- **WHEN** Marco is down in the fight in `data/logs/a/` and a new fight with Marco is started
+- **THEN** Marco is fresh in the new fight, and resuming `data/logs/a/` still finds him down
+
+#### Scenario: A fight recorded before the move
+
+- **WHEN** a fight whose settings list `.../Fights/fighters/zoie_ross.json` (no longer there) is resumed
+- **THEN** it goes on with `data/fighters/zoie_ross.json`, with no "is gone" message
 
 ### Requirement: Objects on the ground
 
@@ -791,14 +794,14 @@ not from a separate list. A binding without a group or a description SHALL be re
 
 #### Scenario: A new widget with keys
 
-- **WHEN** a widget or screen class in `fight.py` or `mapview.py` declares bindings but no group
+- **WHEN** a widget or screen class in `fight.py` or `ui/mapview.py` declares bindings but no group
 - **THEN** the grouping test fails naming that class
 
 ### Requirement: Choosing the map at the start
 
 The fight screen SHALL show a map picker before initiative and placement when `FightApp` is given a map catalog
 (`maps`); without one (the default, library use and tests) it SHALL start on its `map_path` as before. `main()` SHALL
-pass the catalog of `--maps DIR` (default `maps/` next to `resolve.py`) only for a fight started without `--map`,
+pass the catalog of `--maps DIR` (default `data/maps/`) only for a fight started without `--map`,
 `--resume`, `--place` and `--zone` and only when the folder has two or more usable maps; with exactly one usable map it
 SHALL use that map without the picker, and with none it SHALL exit with an error listing each file's reason. The
 picker SHALL list every map file of the folder (subfolders included, hidden files skipped) with its name, size and
@@ -811,7 +814,7 @@ the default arena as `null`.
 
 #### Scenario: Picking the warehouse
 
-- **WHEN** `fight.py a.json b.json` starts with `maps/` holding `arena.json` and `warehouse.json`
+- **WHEN** `fight.py a.json b.json` starts with `data/maps/` holding `arena.json` and `warehouse.json`
 - **THEN** the picker lists Arena (10x10) and Warehouse (50x50) with Arena highlighted, and moving down and pressing
   Enter starts the fight on Warehouse, placement following on its cells
 
@@ -833,12 +836,12 @@ the default arena as `null`.
 
 #### Scenario: --map skips the picker
 
-- **WHEN** `fight.py a.json b.json --map maps/warehouse.json` starts
+- **WHEN** `fight.py a.json b.json --map data/maps/warehouse.json` starts
 - **THEN** no picker is shown and the fight is on Warehouse
 
 #### Scenario: Resume keeps its map
 
-- **WHEN** `fight.py --resume logs/2026-10-16_201500` starts a fight saved on Warehouse
+- **WHEN** `fight.py --resume data/logs/2026-10-16_201500` starts a fight saved on Warehouse
 - **THEN** no picker is shown and the fight goes on on Warehouse
 
 #### Scenario: Cells on the command line mean the arena
@@ -864,7 +867,7 @@ picker open. A broken file SHALL never stop the fight screen from starting while
 
 #### Scenario: Invalid JSON
 
-- **WHEN** `maps/` holds `arena.json`, `warehouse.json` and `broken.json` containing `{"name": "Bar"`
+- **WHEN** `data/maps/` holds `arena.json`, `warehouse.json` and `broken.json` containing `{"name": "Bar"`
 - **THEN** the picker lists `broken.json` as unusable, its preview says it can't read the map, and Enter on it leaves
   the picker open
 
@@ -884,7 +887,7 @@ recorded cell instead.)
 
 #### Scenario: A cell off a smaller map
 
-- **WHEN** Marco's sheet records 30,40 from a fight on Warehouse and the fight starts with `--map maps/arena.json`
+- **WHEN** Marco's sheet records 30,40 from a fight on Warehouse and the fight starts with `--map data/maps/arena.json`
 - **THEN** the log says Marco's cell 30,40 doesn't fit Arena (off the map), and Marco is placed again on a free arena
   cell before the first turn
 
@@ -900,7 +903,7 @@ recorded cell instead.)
 
 #### Scenario: Cells that fit stay
 
-- **WHEN** both fighters record free arena cells and the fight starts with `--map maps/arena.json`
+- **WHEN** both fighters record free arena cells and the fight starts with `--map data/maps/arena.json`
 - **THEN** nobody is placed again and no misfit is logged
 
 ### Requirement: The dead on the map
@@ -1002,7 +1005,7 @@ counted.
 
 #### Scenario: The costs
 
-- **WHEN** the fight is on `maps/bar.json` and the pointer rests on a table
+- **WHEN** the fight is on `data/maps/bar.json` and the pointer rests on a table
 - **THEN** the tooltip says "a table (climb 2)"
 
 #### Scenario: A risky path
@@ -1094,7 +1097,7 @@ and every run, and a tile with `checker` SHALL use that background on cells wher
 ### Requirement: Tilesets and the ASCII fallback
 
 The fight screen and the editor SHALL take the tileset from `--tiles NAME|PATH` (`dark`, `light`, `ascii` shipped in
-`tiles/`), defaulting to `light` on a light Textual theme and `dark` otherwise; the `ascii` tileset SHALL reproduce
+`data/tiles/`), defaulting to `light` on a light Textual theme and `dark` otherwise; the `ascii` tileset SHALL reproduce
 the drawing before tiles exactly (floor `· `, glyphs doubled, objects `∘`).
 
 #### Scenario: The frozen drawing
@@ -1477,3 +1480,4 @@ Every vertical scrollbar of the fight screen SHALL be 1 column wide.
 
 - **WHEN** forty fighters are in the fight
 - **THEN** the roster scrolls with a 1-column scrollbar
+

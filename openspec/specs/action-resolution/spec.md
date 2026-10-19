@@ -55,7 +55,7 @@ crit. An `auto` action SHALL always hit and never crit.
 ### Requirement: Condition modifiers
 
 Each condition SHALL carry an attack modifier, a defense modifier and a default duration in the owner's turns (
-`CONDITIONS` in `vocab.py`; for example dazed −2/−2 for 2 turns, pinned 0/−3 until removed, down 0/−10 until removed,
+`CONDITIONS` in `engine/vocab.py`; for example dazed −2/−2 for 2 turns, pinned 0/−3 until removed, down 0/−10 until removed,
 bolstered +2/+1 for 2 turns). The modifiers of every condition on a character SHALL add up. `cornered` SHALL lower
 defense by 2 only against a defense that uses AGI. Each knockdown SHALL be a permanent −1 to attack and defense, and 0
 stamina SHALL be −2 to both.
@@ -316,3 +316,4 @@ shared, because resolving actions SHALL never change anything on a sheet besides
 
 - **WHEN** an action is resolved on forked copies
 - **THEN** the original characters' status is unchanged
+

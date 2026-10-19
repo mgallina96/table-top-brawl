@@ -4,9 +4,7 @@
 
 Non-human fighters and generic opponents: creature types that gate which actions a character may use or be targeted by,
 the common creature templates, and spawning numbered instances of a template as ordinary character sheets.
-
 ## Requirements
-
 ### Requirement: Creature types
 
 Every character SHALL have a creature type, `humanoid`, `beast` or `construct`, and a sheet without `creature_type`
@@ -49,7 +47,7 @@ action with a common id SHALL still replace the common one, whatever the type.
 
 ### Requirement: Creature templates
 
-Every `.json` file under `common_creatures/` (or the path given) SHALL hold a `creatures` list. Each template SHALL be
+Every `.json` file under `data/common/creatures/` (or the path given) SHALL hold a `creatures` list. Each template SHALL be
 `{id, name, stats}` plus the optional `creature_type` (default humanoid), `actions` (default none), `description`,
 `initiative`, `willing_to_yield`, `hp`, `stamina`, `speed`, `notes`, `tags`, `side`, `lethality` and `fixed`. Templates SHALL be validated on load: a snake_case id unique across
 files, exactly the six stats, positive hp/stamina, and initiative ≥ 0. A template's own action SHALL not reuse the id of
@@ -137,3 +135,4 @@ flank; it SHALL make no low-HP nerve check (no die drawn) and SHALL never want t
 
 - **WHEN** the blade trap falls below 30% HP with a scripted RNG
 - **THEN** no nerve die is drawn and it doesn't want to yield
+

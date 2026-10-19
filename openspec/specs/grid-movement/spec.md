@@ -5,16 +5,14 @@
 Where fighters stand and how they move (`resolve.py`): maps, positions on cells, the distance derived from them, speed,
 the free move before an action, zone of control, and the movement actions (dash, disengage, push, closing in, slipping
 away). Distance words (`apart`, `striking`, `clinch`) used by every other spec come from here.
-
 ## Requirements
-
 ### Requirement: Maps
 
 A fight SHALL take place on a map: rows of equal length whose glyphs are all named in a legend, each legend entry
 giving a `name`, its `tags`, whether it `blocks` movement, and optionally its `cost` to enter (an integer of 1 or more,
 default 1), whether it is `opaque` (default: whether it blocks) and its `effects`. `.` SHALL be floor when the legend
 doesn't define it. Cell `(0, 0)` SHALL be the top-left one, x growing to the right and y downward. When no map is
-given the default arena (`maps/arena.json`, 10×10, walls around, one door) SHALL be used.
+given the default arena (`data/maps/arena.json`, 10×10, walls around, one door) SHALL be used.
 
 #### Scenario: Unknown glyph
 
@@ -465,3 +463,4 @@ recorded path SHALL be that path.
 
 - **WHEN** the frozen AI cases and the roster rating are run
 - **THEN** their results are identical to before
+

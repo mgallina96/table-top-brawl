@@ -252,7 +252,7 @@ from X" and "in the open".
 
 #### Scenario: The arena
 
-- **WHEN** places on `maps/arena.json` are asked for 1,1, 2,2, 4,8 and 4,4
+- **WHEN** places on `data/maps/arena.json` are asked for 1,1, 2,2, 4,8 and 4,4
 - **THEN** they are "by the wall", "near the wall", "by the door" and "in the middle of the room"
 
 #### Scenario: Not through the wall
@@ -385,3 +385,4 @@ action's line (`line`); the narrator's summary SHALL NOT read them and SHALL be 
 
 - **WHEN** a turn's outcome with and without those keys is summarised
 - **THEN** both summaries are identical
+
