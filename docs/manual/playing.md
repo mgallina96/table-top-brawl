@@ -5,14 +5,28 @@ and [Keys](keys.md) lists every key.
 
 ## Starting a scenario
 
-`uv run python fight.py` with no sheets opens the **scenario picker**: the scenarios in `data/scenarios/` on the left, and
-on the right the highlighted one's map, briefing, who is already in it and its slots. A scenario that has a problem is
-dimmed, and Enter on it says why instead of starting.
+`uv run python fight.py` with no sheets opens the **scenario picker**. It has the fight screen's frame: the header,
+rounded panes with a title, and the footer with the keys (`?` lists them all).
 
-Enter on a scenario opens the **slot screen**: one row per slot, each with its label, side and where it starts (a
-cell or a zone). Choose a sheet for every slot from the list (the sheets in `data/fighters/`, or `--fighters DIR`). A
-fighter who is already in the scene can't fill a second slot. Enter or Start begins the fight; Esc goes back to the
-picker.
+- The **Scenarios** pane on the left lists the scenarios in `data/scenarios/`, two lines each: the name, then the
+  sides already there and the number of slots (`pack · 3 slots`). A scenario that has a problem is dimmed and marked
+  "unusable"; Enter on it says why instead of starting.
+- The **map** pane, titled with the map's name and size, draws the highlighted scenario's map with the fight's tiles
+  and markers: the fighters already there on their cells, and the slots' cells and zones lit in their side's colour.
+  When the whole map doesn't fit at full size it shows the overview instead.
+- The **Briefing** pane under it gives the briefing, the goals of each side, the waves (when they come and what they
+  bring), who is in the scene (by side, AI or player) and the slots. It scrolls when it is longer than its space.
+
+Enter on a scenario opens the **slot screen**, in the same frame:
+
+- the **Slots** pane: per slot, its label, side and where it starts (a cell or a zone), with a list of sheets under
+  it (the sheets in `data/fighters/`, or `--fighters DIR`; Space or a click opens the list);
+- the map, with the focused slot's cell or zone lit and the fighters already chosen for slots with a cell;
+- the **Fighter** pane: the sheet chosen in the focused slot (name, tier and style, the six stats, HP and stamina,
+  initiative and speed, what they hold, how many actions of their own).
+
+A fighter who is already in the scene can't fill a second slot. Enter begins the fight once every slot is filled
+(else it says "fill every slot first"); Esc goes back to the picker.
 
 ![The slot screen](images/slot-screen.svg)
 
