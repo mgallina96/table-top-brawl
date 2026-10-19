@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import os
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -427,19 +426,13 @@ async def shoot(recipe: Recipe, out: Path, work: Path) -> Path:
 def run(names: list[str], out: Path) -> list[Path]:
     """Shoot the named recipes (in RECIPES order) into `out`, each in its own scratch folder."""
     out.mkdir(parents=True, exist_ok=True)
-    jobs = E.RATING_JOBS
-    if os.name == "nt":  # the rating's worker processes can't start under a headless app on Windows
-        E.RATING_JOBS = 1  # (the same rating for any number of jobs)
     written = []
-    try:
-        for recipe in [r for r in RECIPES if r.name in names]:
-            with tempfile.TemporaryDirectory(prefix="fights_shot_") as tmp:
-                try:
-                    written.append(asyncio.run(shoot(recipe, out, Path(tmp))))
-                finally:
-                    R.close_fight()
-    finally:
-        E.RATING_JOBS = jobs
+    for recipe in [r for r in RECIPES if r.name in names]:
+        with tempfile.TemporaryDirectory(prefix="fights_shot_") as tmp:
+            try:
+                written.append(asyncio.run(shoot(recipe, out, Path(tmp))))
+            finally:
+                R.close_fight()
     return written
 
 

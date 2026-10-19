@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -594,6 +595,21 @@ def test_strength_panel(data, monkeypatch):
         assert app.main.query_one(".matchup").display
 
     drive(make_app(data), test)
+
+
+@pytest.mark.parametrize("platform, calls", [("posix", 1), ("nt", 0)])
+def test_resource_tracker_only_on_posix(data, monkeypatch, platform, calls):
+    """With worker processes the editor builds on every platform; the tracker is started on POSIX only (Windows has
+    none: ensure_running() fails there on _posixsubprocess)."""
+    from multiprocessing import resource_tracker
+
+    started = []
+    monkeypatch.setattr(resource_tracker, "ensure_running", lambda: started.append(1))
+    monkeypatch.setattr(E, "RATING_JOBS", 2)
+    os_proxy = type("OS", (), {"name": platform, "__getattr__": lambda self, attr: getattr(os, attr)})()
+    monkeypatch.setattr(E, "os", os_proxy)  # os.name for the editor only (pathlib reads the real one)
+    app = make_app(data)
+    assert isinstance(app, E.EditorApp) and len(started) == calls
 
 
 def test_strength_panel_for_a_fixed_creature(data):
