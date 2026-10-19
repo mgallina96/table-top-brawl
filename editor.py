@@ -40,7 +40,6 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
-from textual.content import Content
 from textual.screen import ModalScreen
 from textual.widgets import (
     Button,
@@ -66,6 +65,17 @@ from engine import paths
 from engine import rating as RT
 from engine import resolve as R
 from ui import mapview as MV
+from ui.editor_dialogs import (  # noqa: F401  (re-exported: editor.Tick, editor.NewFighterScreen, ...)
+    Ask,
+    AskScreen,
+    NewCreatureScreen,
+    NewFighterScreen,
+    NewObjectScreen,
+    NewTileScreen,
+    NewTilesetScreen,
+    RenameScreen,
+    Tick,
+)
 
 MIRROR_PATH = paths.SKILL / "references" / "common_actions"
 FIGHTERS_PATH = paths.FIGHTERS
@@ -438,14 +448,6 @@ def set_path(a: dict, path: str, value):
 # --------------------------------------------------------------------------- widgets
 
 
-class Tick(Checkbox):
-    """A checkbox drawn as [x] / [ ], so off never looks ticked."""
-
-    @property
-    def _button(self) -> Content:
-        return Content.assemble(("[x]" if self.value else "[ ]", self.get_visual_style("toggle--button")))
-
-
 class CondRow(Horizontal):
     def __init__(self, entry, choices, rolled: bool = True):
         super().__init__(classes="condrow")
@@ -792,6 +794,38 @@ def common_object(name: str) -> dict | None:
 def sorted_actions(actions: list) -> list:
     """Display order in the tree (the files keep theirs): by category, then id."""
     return sorted(actions, key=lambda a: (str(a.get("category") or "?"), str(a.get("id") or "")))
+
+
+def numbered(base: str, taken, sep: str = " ") -> str:
+    """`base`, or `base<sep>2`, `base<sep>3`... the first that `taken()` refuses."""
+    if not taken(base):
+        return base
+    n = 2
+    while taken(f"{base}{sep}{n}"):
+        n += 1
+    return f"{base}{sep}{n}"
+
+
+def new_sheet_data(name: str, tier: str, style: str) -> dict:
+    """A fresh fighter sheet: every stat at the tier's average (the budget spread evenly, the remainder on the first
+    stats), initiative, HP and stamina as the character builder derives them, no own actions, no reasons yet.
+    Built by the skill's builder when it is there, else the same way here."""
+    budget = B.TIERS.get(tier, B.TIERS["fit"])
+    stats = {s: budget // len(R.STATS) for s in R.STATS}
+    for s in R.STATS[: budget - sum(stats.values())]:
+        stats[s] += 1
+    bc = B.builder()
+    if bc is not None:
+        char, _, _ = bc.build({"name": name, "tier": tier, "style": style, "stats": stats})
+        if char is not None:
+            return char
+    d = B.derived(stats)
+    status = {"hp": d["hp"], "max_hp": d["hp"], "stamina": d["stamina"], "max_stamina": d["stamina"],
+              "conditions": {}, "holding": None, "range": {}, "pinned_by": None, "submission_progress": 0,
+              "low_hp_checked": False}
+    return {"schema_version": 1, "name": name, "tier": tier, "style": style, "willing_to_yield": True,
+            "stats": stats, "reasons": {}, "initiative": d["initiative"], "initiative_reason": "", "notes": "",
+            "actions": [], "starting_status": status}
 
 
 def whole_file(r) -> bool:
@@ -1837,6 +1871,7 @@ class EditorApp(App):
         self.groups: dict = {}  # the tree's group nodes by kind
         self.creature_files: dict = {}  # a creatures file's path -> its tree node
         self.new_file = None  # the creatures (or objects) file node last highlighted: where New puts the record
+        self.extra_creature_sources: list = []  # creatures files no template the editor holds is in (New uses them)
         self.objects: list = []  # ObjectDoc per common object
         self.tilesets: list = []  # TilesetDoc per tileset file
         self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
@@ -3696,12 +3731,18 @@ class EditorApp(App):
         """balance.lint_scenario() on what the editor holds: its maps, sheets and creatures (unsaved edits too) and
         the common objects; files the editor doesn't hold are read from disk."""
 
+        gone = self.trashed_paths()  # deleted, still on disk until ctrl+s: as if gone
+
         def grid_for(p):
             d = self.map_doc_at(p)
+            if d is None and Path(p).resolve() in gone:
+                return None
             return d.data if d is not None else B._read_map(Path(p))
 
         def sheet_for(p):
             o = self.sheet_owner_at(p)
+            if o is None and Path(p).resolve() in gone:
+                return None
             if o is None:
                 return B._read_sheet(Path(p))
             if err := R.schema.load_error(o.source.data):
@@ -3901,6 +3942,259 @@ class EditorApp(App):
         self.select_scenario(doc)
         self.notify("JSON applied")
 
+    # ------------------------------------------------------------------ characters: new, copy, delete
+    def sheet_owners(self) -> list[Owner]:
+        return [o for o in self.owners if o.scope == "sheet"]
+
+    def creature_owners(self) -> list[Owner]:
+        return [o for o in self.owners if o.scope == "creature"]
+
+    def trashed_paths(self) -> set:
+        """The resolved paths of the deleted whole-file records: the scenario lint takes them as gone."""
+        return {r.source.path.resolve() for r in self.trash if whole_file(r)}
+
+    def scenarios_naming(self, test) -> list[str]:
+        """The names of the scenarios the editor holds with a preset or a wave fighter for which `test(doc, entry)`."""
+        out = []
+        for doc in self.scenarios:
+            waves = doc.data.get("waves") if isinstance(doc.data.get("waves"), list) else []
+            entries = doc.entries("fighters") + [f for w in waves if isinstance(w, dict)
+                                                 for f in (w.get("fighters") or []) if isinstance(f, dict)]
+            if any(test(doc, e) for e in entries):
+                out.append(doc.name)
+        return out
+
+    def used_by(self, names: list[str], what: str) -> str:
+        return (f" {', '.join(names)} {'names' if len(names) == 1 else 'name'} {what}: "
+                f"{'its' if len(names) == 1 else 'their'} lint will show the error." if names else "")
+
+    def clear_panel(self) -> None:
+        """The open record was deleted: nothing in the middle panel edits it any more."""
+        self.owner = self.char = self.action = None
+        self.map = None
+        if self.new_owner is not None and self.new_owner not in self.owners:
+            self.new_owner = None
+        self.mode = "action"
+        self.main.query_one("#forms", ContentSwitcher).current = "form"
+        self.main.query_one("#problems", Static).update("")
+        self.main.query_one("#stats", Static).update("")
+        self.sub_title = ""
+
+    def open_owner(self, o: Owner) -> None:
+        """A new character: open it and put the tree's cursor on it."""
+        self.rebuild_matchups()
+        self.show_dirty()
+        self.select_char(o)
+        tree = self.main.query_one(Tree)
+        tree.call_after_refresh(lambda: tree.move_cursor(o.nodes.get("owner")))
+
+    def check_new_fighter(self, v: dict) -> str | None:
+        name = v["name"]
+        if not name:
+            return "A fighter needs a name."
+        if taken := next((o for o in self.sheet_owners()
+                          if str(o.source.data.get("name", "")).lower() == name.lower()), None):
+            return f"{taken.label} already has that name."
+        if self.fighters_root is None:
+            return "No fighters folder (--fighters)."
+        path = Path(self.fighters_root) / f"{R.file_slug(name)}.json"
+        if self.sheet_file_taken(path):
+            return f"{path.name} already exists."
+        return None
+
+    def sheet_file_taken(self, path: Path) -> bool:
+        key = path.resolve()
+        return path.exists() or any(o.source.path.resolve() == key for o in self.sheet_owners())
+
+    def new_fighter(self) -> None:
+        def done(v: dict | None) -> None:
+            if v:
+                path = Path(self.fighters_root) / f"{R.file_slug(v['name'])}.json"
+                self.add_sheet(new_sheet_data(v["name"], v["tier"], v["style"]), path)
+
+        self.push_screen(NewFighterScreen(self.check_new_fighter, [
+            Ask("name", placeholder="their name (Dock Worker)"),
+            Ask("tier", "select", "tier", "fit", [(f"{t} ({n})", t) for t, n in B.TIERS.items()]),
+            Ask("style", "select", "style", "brawler", [(s, s) for s in B.STYLES]),
+        ]), done)
+
+    def add_sheet(self, data: dict, path: Path, like: Source | None = None) -> None:
+        """A new fighter in the tree, unsaved (its file is written on ctrl+s), and open it."""
+        src = Source("sheet", path, data, dirty=True, trailing=True, rel=path.name)
+        if like is not None:
+            src.indent, src.newline, src.trailing = like.indent, like.newline, like.trailing
+        o = Owner(src, data.setdefault("actions", []), "sheet", str(data.get("name") or path.stem), new=True)
+        o.orig_name = o.label
+        self.owners.append(o)
+        self.add_owner_node(o)
+        self.groups["sheet"].expand()
+        self.open_owner(o)
+
+    def copy_fighter(self) -> None:
+        """The open fighter as "<name> copy" (numbered when taken) in its own file: the same stats and actions, a
+        fresh status (no current_status)."""
+        src = self.owner if self.mode == "sheet" else None
+        if src is None:
+            return self.notify("Open a fighter to copy it", severity="warning")
+        names = {str(o.source.data.get("name", "")).lower() for o in self.sheet_owners()}
+        base = f"{src.source.data.get('name') or src.label} copy"
+        name = numbered(base, lambda n: n.lower() in names, " ")
+        stem = R.file_slug(name)
+        path = numbered(stem, lambda s: self.sheet_file_taken(Path(self.fighters_root) / f"{s}.json"), "_")
+        data = {k: copy.deepcopy(v) for k, v in src.source.data.items() if k not in ("current_status", "_path")}
+        data["name"] = name
+        self.add_sheet(data, Path(self.fighters_root) / f"{path}.json", like=src.source)
+
+    def delete_fighter(self) -> None:
+        o = self.owner if self.mode == "sheet" else None
+        if o is None:
+            return self.notify("Open a fighter to delete it", severity="warning")
+        key = o.source.path.resolve()
+        users = self.scenarios_naming(lambda doc, e: (p := self.preset_owner(doc, e.get("sheet"))) is not None
+                                      and p.source.path.resolve() == key)
+        self.confirm_delete(f"Delete {o.label} ({o.source.rel})?" + self.used_by(users, "this sheet"),
+                            lambda: self.drop_owner(o))
+
+    def drop_owner(self, o: Owner) -> None:
+        """Delete a fighter or a creature: out of the tree and every list; a creature's entry leaves its file's list
+        (the file is rewritten on ctrl+s, kept when it is emptied), a sheet's file is removed on ctrl+s."""
+        if o not in self.owners:
+            return
+        self.owners.remove(o)
+        o.deleted = True
+        self.trash.append(o)
+        if o.scope == "creature":
+            lst = o.source.data.get("creatures")
+            if isinstance(lst, list):
+                lst[:] = [t for t in lst if t is not o.creature]
+            o.source.dirty = True
+        if (node := o.nodes.get("owner")) is not None:
+            node.remove()
+        if self.owner is o:
+            self.clear_panel()
+        self.rebuild_matchups()
+        self.show_dirty()
+        if self.mode == "scenario":
+            self.scenario_changed(now=True)
+
+    def creature_file_options(self) -> list:
+        """The creatures folder's files (relative), the ones the editor holds first."""
+        rels = {s.rel: s for s in self.creature_sources()}
+        return [(rel, rel) for rel in rels]
+
+    def creature_sources(self) -> list[Source]:
+        """Every creatures file: the ones holding a template the editor knows, deleted ones and new ones, then the
+        folder's other files (read when New first needs them)."""
+        out = {o.source.path.resolve(): o.source for o in self.owners if o.scope == "creature"}
+        for r in self.trash:
+            if isinstance(r, Owner) and r.scope == "creature":
+                out.setdefault(r.source.path.resolve(), r.source)
+        for s in self.extra_creature_sources:
+            out.setdefault(s.path.resolve(), s)
+        root = self.creatures_root
+        if root.exists():
+            for f in R.data_files(root):
+                if f.resolve() not in out:
+                    try:
+                        s = Source.read("creatures", f, f.relative_to(root).as_posix() if root.is_dir() else f.name)
+                    except (OSError, ValueError):
+                        continue
+                    if isinstance(s.data, dict) and isinstance(s.data.get("creatures"), list):
+                        self.extra_creature_sources.append(s)
+                        out[f.resolve()] = s
+        return sorted(out.values(), key=lambda s: s.rel)
+
+    def creature_ids(self) -> set:
+        return {str(o.creature.get("id")) for o in self.creature_owners()}
+
+    def check_new_creature(self, v: dict) -> str | None:
+        cid = v["id"]
+        if not cid or not re.fullmatch(r"[a-z0-9_]+", cid):
+            return "The id must be snake_case: lower-case letters, digits and _ (rat_king)."
+        if cid in self.creature_ids():
+            return f"Another creature has the id {cid!r}."
+        if not v["name"]:
+            return "A creature needs a name (what each spawned one is called)."
+        if v.get("new_file"):
+            nf = v["new_file"]
+            if not re.fullmatch(r"[a-z0-9_]+(\.json)?", nf):
+                return "A new file is a snake_case name (vermin, or vermin.json)."
+            rel = nf if nf.endswith(".json") else f"{nf}.json"
+            if (self.creatures_root / rel).exists() or rel in {s.rel for s in self.creature_sources()}:
+                return f"{rel} already exists: pick it in the list."
+        elif not v.get("file"):
+            return "Pick a file, or name a new one."
+        return None
+
+    def new_creature(self) -> None:
+        if not self.creatures_root.is_dir():
+            return self.notify("No creatures folder (--creatures)", severity="error")
+        opts = self.creature_file_options()
+        here = self.new_file if isinstance(self.new_file, Source) and self.new_file.kind == "creatures" else (
+            self.owner.source if self.owner is not None and self.owner.scope == "creature" else None)
+        default = here.rel if here is not None else (opts[0][1] if opts else None)
+
+        def done(v: dict | None) -> None:
+            if not v:
+                return
+            tpl = {"id": v["id"], "name": v["name"], "creature_type": v["creature_type"],
+                   "stats": {s: 5 for s in R.STATS}, "actions": []}
+            if v.get("new_file"):
+                rel = v["new_file"] if v["new_file"].endswith(".json") else f"{v['new_file']}.json"
+                src = Source("creatures", self.creatures_root / rel, {"creatures": []}, trailing=True, rel=rel)
+                self.extra_creature_sources.append(src)
+            else:
+                src = next(s for s in self.creature_sources() if s.rel == v["file"])
+            self.add_creature(tpl, src)
+
+        self.push_screen(NewCreatureScreen(self.check_new_creature, [
+            Ask("id", placeholder="snake_case id (rat_king)"),
+            Ask("name", placeholder="what each spawned one is called (Rat king)"),
+            Ask("creature_type", "select", "creature type", "humanoid", [(t, t) for t in R.CREATURE_TYPES]),
+            Ask("file", "select", "file", default, opts),
+            Ask("new_file", label="or a new file", placeholder="a new file of the folder (vermin.json)"),
+        ]), done)
+
+    def add_creature(self, tpl: dict, src: Source, after: Owner | None = None) -> None:
+        """A creature template added to its file's list (after `after`'s, else at the end), unsaved, and open it."""
+        lst = src.data.setdefault("creatures", [])
+        if after is not None and after.creature in lst:
+            lst.insert(next(i for i, t in enumerate(lst) if t is after.creature) + 1, tpl)
+        else:
+            lst.append(tpl)
+        src.dirty = True
+        o = Owner(src, tpl.setdefault("actions", []), "creature", str(tpl.get("name") or tpl.get("id")), tpl,
+                  new=True)
+        o.orig_name = o.label
+        same = [x for x in self.owners if x.scope == "creature" and x.source is src]
+        ref = after if after is not None else (same[-1] if same else None)
+        if ref is None:
+            ref = next((x for x in reversed(self.owners) if x.scope in ("common", "creature")), None)
+        self.owners.insert(self.owners.index(ref) + 1 if ref is not None else 0, o)
+        self.add_owner_node(o, after=after if after is not None else (same[-1] if same else None))
+        self.groups["creature"].expand()
+        self.open_owner(o)
+
+    def copy_creature(self) -> None:
+        """The open creature as `<id>_copy` (numbered when taken), right after it in the same file."""
+        src = self.owner if self.mode == "creature" else None
+        if src is None:
+            return self.notify("Open a creature to copy it", severity="warning")
+        ids = self.creature_ids()
+        tpl = copy.deepcopy(src.creature)
+        tpl["id"] = numbered(f"{src.creature.get('id')}_copy", lambda i: i in ids, "_")
+        tpl["name"] = f"{src.creature.get('name') or tpl['id']} copy"
+        self.add_creature(tpl, src.source, after=src)
+
+    def delete_creature(self) -> None:
+        o = self.owner if self.mode == "creature" else None
+        if o is None:
+            return self.notify("Open a creature to delete it", severity="warning")
+        cid = o.creature.get("id")
+        users = self.scenarios_naming(lambda doc, e: e.get("creature") == cid)
+        self.confirm_delete(f"Delete the creature {cid!r} ({o.label}) from {o.source.rel}?"
+                            + self.used_by(users, "this creature"), lambda: self.drop_owner(o))
+
     # ------------------------------------------------------------------ actions
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         bid = ev.button.id
@@ -4076,9 +4370,9 @@ class EditorApp(App):
         for r in self.pending_deletes():
             self.remove_file(r)
             saved.append(f"{r.source.rel} (deleted)")
+        sources = [*self.entry_sources(), *(o.source for o in self.owners if o.scope == "sheet")]
         self.trash.clear()
-        sheets = [o.source for o in self.owners if o.scope == "sheet"]
-        for src in [*self.entry_sources(), *sheets]:
+        for src in sources:
             if not src.dirty:
                 continue
             self.save_source(src)

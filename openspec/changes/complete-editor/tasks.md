@@ -12,13 +12,13 @@
 
 ## 2. Characters
 
-- [ ] 2.1 `NewFighterScreen` (name, tier, style): build the sheet with `balance.builder().build()`, or with
+- [x] 2.1 `NewFighterScreen` (name, tier, style): build the sheet with `balance.builder().build()`, or with
   `balance.derived()` and the tier budget when the skill isn't there. Refuse an empty name, a taken name (any case)
   and an existing `<fighters>/<slug>.json`. The new sheet is selected, dirty, and written on save.
-- [ ] 2.2 `NewCreatureScreen` (id, name, creature type, existing or new file): refuse non-snake_case and taken ids.
+- [x] 2.2 `NewCreatureScreen` (id, name, creature type, existing or new file): refuse non-snake_case and taken ids.
   The template has stats 5 and no actions. A new file is written as `{"creatures": [...]}`.
-- [ ] 2.3 Copy a fighter (new name and file, fresh status) and a creature (`<id>_copy`).
-- [ ] 2.4 Delete a fighter or a creature. The confirmation lists the scenarios that name it. A file emptied of its
+- [x] 2.3 Copy a fighter (new name and file, fresh status) and a creature (`<id>_copy`).
+- [x] 2.4 Delete a fighter or a creature. The confirmation lists the scenarios that name it. A file emptied of its
   creatures stays.
 
 ## 3. Objects
