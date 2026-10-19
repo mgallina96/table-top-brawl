@@ -61,3 +61,11 @@ A fixture's `trouble()` and its done-with score are left out. Its own `potential
 - [`TRAP_TURNS` is a guess] → the benchmark reports the fixture share; tune it there.
 - [The "in the way" path search costs time] → only when `advance()` finds no real foe to walk to, which is rare; the timing benchmarks (`tests/bench_grid.py --check`) are run.
 - [A scenario where breaking traps is the goal] → none exists; an objective for it would be its own change.
+
+## Results
+
+`uv run python tests/bench_quality.py --what deathmatch --seeds 100` (seeds 2000-2099, two different roster sheets per seed in Red and Blue, the ghoul wave at round 5, everyone on the fight screen's AI, 60-round cap).
+
+| | acts at a fixture | first blow at a trap | finished | mean rounds | won by |
+|---|---|---|---|---|---|
+| before (main, 949696d) | 26.5% of 5360 | 84% | 100/100 | 22.4 | ghoul 78, blue 11, red 10, nobody 1 |

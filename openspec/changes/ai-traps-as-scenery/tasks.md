@@ -1,7 +1,7 @@
 ## 1. Baseline
 
-- [ ] 1.1 `tests/bench_quality.py --what deathmatch [-n N]`: Death Match with two roster sheets in Red and Blue, both AI-played, fixed seeds, a round cap; reports the share of acts aimed at a fixture, the finish rate and mean rounds
-- [ ] 1.2 Run it on the current AI (at least 100 seeds) and record the figures in this change's design (a "Results" section)
+- [x] 1.1 `tests/bench_quality.py --what deathmatch [-n N]`: Death Match with two roster sheets in Red and Blue, both AI-played, fixed seeds, a round cap; reports the share of acts aimed at a fixture, the finish rate and mean rounds
+- [x] 1.2 Run it on the current AI (at least 100 seeds) and record the figures in this change's design (a "Results" section)
 
 ## 2. AI
 
