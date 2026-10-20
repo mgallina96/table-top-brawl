@@ -365,6 +365,29 @@ def load_entries(root: str | Path, key: str, ident: Callable[[dict], object]) ->
     return out
 
 
+def _checked_entries(
+    root: str | Path,
+    key: str,
+    ident: Callable[[dict], object],
+    check: Callable[[dict], str | None],
+    label: Callable[[dict], str],
+    *,
+    source: str | None = None,
+) -> list[dict]:
+    """The `key` entries under `root` (load_entries()), each checked in turn; a SystemExit names the first bad one.
+
+    With `source`, each entry that passed its check gets it as its "source".
+    """
+    entries = load_entries(root, key, ident)
+    for f, e in entries:
+        if err := check(e):
+            msg = f"{f}: {label(e)}: {err}"
+            raise SystemExit(msg)
+        if source is not None:
+            e["source"] = source
+    return [e for _, e in entries]
+
+
 _COMMON_OBJECTS: list | None = None
 
 
@@ -372,12 +395,13 @@ def common_objects() -> list:
     """Templates of the objects a scene can add to the pool (every file under data/common/objects/)."""
     global _COMMON_OBJECTS  # noqa: PLW0603  lazy cache of the common objects
     if _COMMON_OBJECTS is None:
-        entries = load_entries(COMMON_OBJECTS_PATH, "objects", lambda o: o.get("name"))
-        for f, o in entries:
-            if err := check_object(o, template=True):
-                msg = f"{f}: {o.get('name')}: {err}"
-                raise SystemExit(msg)
-        _COMMON_OBJECTS = [o for _, o in entries]
+        _COMMON_OBJECTS = _checked_entries(
+            COMMON_OBJECTS_PATH,
+            "objects",
+            lambda o: o.get("name"),
+            lambda o: check_object(o, template=True),
+            lambda o: f"{o.get('name')}",
+        )
     return _COMMON_OBJECTS
 
 
@@ -460,12 +484,9 @@ def common_creatures() -> list:
     """Templates of the generic creatures a fight can spawn (every file under data/common/creatures/)."""
     global _COMMON_CREATURES  # noqa: PLW0603  lazy cache of the common creatures
     if _COMMON_CREATURES is None:
-        entries = load_entries(COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))
-        for f, t in entries:
-            if err := check_creature(t):
-                msg = f"{f}: {t.get('id')}: {err}"
-                raise SystemExit(msg)
-        _COMMON_CREATURES = [t for _, t in entries]
+        _COMMON_CREATURES = _checked_entries(
+            COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"), check_creature, lambda t: f"{t.get('id')}"
+        )
     return _COMMON_CREATURES
 
 
@@ -680,13 +701,14 @@ def common_actions() -> list:
     """The pool every character can use (every file under data/common/actions/)."""
     global _COMMON  # noqa: PLW0603  lazy cache of the common actions
     if _COMMON is None:
-        entries = load_entries(COMMON_PATH, "actions", lambda a: a.get("id"))
-        for f, a in entries:
-            if err := check_action_conditions(a):
-                msg = f"{f}: action {a.get('id')!r}: {err}"
-                raise SystemExit(msg)
-            a["source"] = "common"
-        _COMMON = [a for _, a in entries]
+        _COMMON = _checked_entries(
+            COMMON_PATH,
+            "actions",
+            lambda a: a.get("id"),
+            check_action_conditions,
+            lambda a: f"action {a.get('id')!r}",
+            source="common",
+        )
     return _COMMON
 
 
@@ -1071,12 +1093,17 @@ def map_catalog(folder: str | Path) -> list[dict]:
     `error` None, or, for a file load_map() refuses, `grid` None and `error` its message. Never raises for a bad
     file, and caches nothing for one.
     """
+    return _catalog(folder, "grid", lambda f: load_map(str(f)))
+
+
+def _catalog(folder: str | Path, key: str, load: Callable[[Path], dict]) -> list[dict]:
+    """{path, <key>, error} for every data file under `folder`: load(file), or None and its message if it refuses."""
     out = []
     for f in data_files(folder):
         try:
-            out.append({"path": str(f), "grid": load_map(str(f)), "error": None})
+            out.append({"path": str(f), key: load(f), "error": None})
         except SystemExit as e:
-            out.append({"path": str(f), "grid": None, "error": str(e)})
+            out.append({"path": str(f), key: None, "error": str(e)})
     return out
 
 
@@ -1113,6 +1140,20 @@ def scenario_sheet_bases() -> tuple:
     return (paths.DATA, paths.ROOT)
 
 
+def read_json(path: Path, failures: Sequence[tuple[type | tuple, Callable[[Exception], str]]]) -> object:
+    """The JSON value of the file at `path`; a SystemExit with the message of the first failure that matches.
+
+    `failures` are (exception types, message of the exception) pairs, matched in order like `except` clauses; an
+    exception none of them names propagates.
+    """
+    caught = tuple(t for types, _ in failures for t in (types if isinstance(types, tuple) else (types,)))
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except caught as e:
+        msg = next(message(e) for types, message in failures if isinstance(e, types))
+        raise SystemExit(msg) from e
+
+
 def load_scenario(path: str | Path) -> dict:
     """A scenario file (schema.Scenario), with its paths made absolute.
 
@@ -1122,14 +1163,13 @@ def load_scenario(path: str | Path) -> dict:
     SystemExit naming the file. It loads no sheet and spawns nothing.
     """
     path = Path(path).resolve()
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError) as e:
-        msg = f"{path}: can't read the scenario ({e})"
-        raise SystemExit(msg) from e
-    except json.JSONDecodeError as e:
-        msg = f"{path}: invalid JSON ({e})"
-        raise SystemExit(msg) from e
+    data = read_json(
+        path,
+        [
+            ((OSError, UnicodeDecodeError), lambda e: f"{path}: can't read the scenario ({e})"),
+            (json.JSONDecodeError, lambda e: f"{path}: invalid JSON ({e})"),
+        ],
+    )
     if err := schema.scenario_error(data):
         msg = f"{path}: {err}"
         raise SystemExit(msg)
@@ -1158,13 +1198,7 @@ def scenario_catalog(folder: str | Path) -> list[dict]:
     {path, scenario, error}: `scenario` is load_scenario(path) and `error` None, or, for a file it refuses,
     `scenario` None and `error` its message. Never raises for a bad file.
     """
-    out = []
-    for f in data_files(folder):
-        try:
-            out.append({"path": str(f), "scenario": load_scenario(f), "error": None})
-        except SystemExit as e:
-            out.append({"path": str(f), "scenario": None, "error": str(e)})
-    return out
+    return _catalog(folder, "scenario", load_scenario)
 
 
 def default_grid() -> dict:
@@ -5698,30 +5732,37 @@ def _beat_terrain(r: dict) -> str:
     return bit
 
 
+# _beat_flag()'s plain flags: (suffix, what follows the name), checked in this order
+_HP_FLAGS = (
+    (":down", "goes down"),
+    (":dead", "is dead"),
+    (":back_up", "is back in the fight, weakened"),
+    (":wants_to_yield", "wants to give up"),
+)
+_HOLD_FLAGS = (
+    (":unconscious", "passes out"),
+    (":woke_up", "comes to, groggy"),
+    (":released", "is pulled free of the hold"),
+    (":submission_locked", "is caught in a hold they can't escape"),
+)
+
+
+def _suffix_flag(f: str, table: tuple[tuple[str, str], ...]) -> str | None:
+    """The beat of flag `f` from the first suffix of `table` it ends with (the name, then the words), or None."""
+    for suffix, words in table:
+        if f.endswith(suffix):
+            return f"{f.split(':', maxsplit=1)[0]} {words}"
+    return None
+
+
 def _beat_flag_hp(f: str) -> str | None:
     """_beat_flag(): down, dead, back up, wanting to yield."""
-    if f.endswith(":down"):
-        return f"{f.split(':', maxsplit=1)[0]} goes down"
-    if f.endswith(":dead"):
-        return f"{f.split(':', maxsplit=1)[0]} is dead"
-    if f.endswith(":back_up"):
-        return f"{f.split(':', maxsplit=1)[0]} is back in the fight, weakened"
-    if f.endswith(":wants_to_yield"):
-        return f"{f.split(':', maxsplit=1)[0]} wants to give up"
-    return None
+    return _suffix_flag(f, _HP_FLAGS)
 
 
 def _beat_flag_hold(f: str) -> str | None:
     """_beat_flag(): out cold, awake again, free of a hold, locked in one."""
-    if f.endswith(":unconscious"):
-        return f"{f.split(':', maxsplit=1)[0]} passes out"
-    if f.endswith(":woke_up"):
-        return f"{f.split(':', maxsplit=1)[0]} comes to, groggy"
-    if f.endswith(":released"):
-        return f"{f.split(':', maxsplit=1)[0]} is pulled free of the hold"
-    if f.endswith(":submission_locked"):
-        return f"{f.split(':', maxsplit=1)[0]} is caught in a hold they can't escape"
-    return None
+    return _suffix_flag(f, _HOLD_FLAGS)
 
 
 def _beat_flag_will(f: str, e: dict) -> str | None:
@@ -5902,13 +5943,8 @@ def _warn_unseen_holds(scene: list[dict], ev: dict) -> None:
                 )
 
 
-def cmd_act(args: argparse.Namespace) -> int:
-    """The `act` command: resolve one action and print the outcome."""
-    actor, target, scene = _act_scene(args)
-    a = find_action(actor, args.action)
-    env = set(filter(None, (args.env or "").split(",")))
-    obj = parse_object_arg(args.object)
-    grid = load_map(args.map)
+def _report_unplaced(scene: Sequence[dict]) -> bool:
+    """Print the "not placed" error when a sheet of the scene has no cell yet; whether it did."""
     if unplaced := [c["name"] for c in scene if needs_cell(c)]:
         out(
             {
@@ -5917,6 +5953,18 @@ def cmd_act(args: argparse.Namespace) -> int:
                 "reason": "every sheet in the scene needs a cell: use `place FILE X,Y` (or `range`)",
             }
         )
+        return True
+    return False
+
+
+def cmd_act(args: argparse.Namespace) -> int:
+    """The `act` command: resolve one action and print the outcome."""
+    actor, target, scene = _act_scene(args)
+    a = find_action(actor, args.action)
+    env = set(filter(None, (args.env or "").split(",")))
+    obj = parse_object_arg(args.object)
+    grid = load_map(args.map)
+    if _report_unplaced(scene):
         return 1
     to = parse_cell(args.to) if args.to else None
     then = parse_cell(args.then) if args.then else None
@@ -6012,14 +6060,7 @@ def cmd_options(args: argparse.Namespace) -> int:
         return 1
     env = set(filter(None, (args.env or "").split(",")))
     grid = load_map(args.map)
-    if unplaced := [c["name"] for c in scene if needs_cell(c)]:
-        out(
-            {
-                "error": "not placed",
-                "names": unplaced,
-                "reason": "every sheet in the scene needs a cell: use `place FILE X,Y` (or `range`)",
-            }
-        )
+    if _report_unplaced(scene):
         return 1
     dummy_obj = {"name": "object", "tags": []}
     usable, blocked = [], {}

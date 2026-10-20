@@ -343,14 +343,16 @@ def load_settings(folder: str | Path) -> dict:
     `scenario_state` (None: the fight ends as one without a scenario).
     """
     path = Path(folder) / SETTINGS
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError as err:
-        msg = f"{folder}: no {SETTINGS} (not a fight folder, or a fight from before settings were saved)"
-        raise SystemExit(msg) from err
-    except ValueError as e:
-        msg = f"{path}: invalid JSON ({e})"
-        raise SystemExit(msg) from e
+    data = R.read_json(
+        path,
+        [
+            (
+                FileNotFoundError,
+                lambda _e: f"{folder}: no {SETTINGS} (not a fight folder, or a fight from before settings were saved)",
+            ),
+            (ValueError, lambda e: f"{path}: invalid JSON ({e})"),
+        ],
+    )
     return {
         "sheets": list(data.get("sheets", [])),
         "sides": dict(data.get("sides", {})),
