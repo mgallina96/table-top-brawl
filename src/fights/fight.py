@@ -1589,6 +1589,172 @@ class KeysScreen(ModalScreen):
                 yield Static(text, classes="keygroup")
 
 
+def _detail_head(out: Text, a: dict) -> None:
+    """FightApp.update_detail(): the action's name, category, cost, source, description and narration."""
+    out.append(f"{a['name']}  ({a['id']})\n", "bold")
+    out.append(
+        f"{a['category']} · cost {a.get('cost', 0)} · {'personal' if a['source'] == 'character' else 'common'}\n"
+    )
+    if a.get("description"):
+        out.append(a["description"] + "\n", "italic")
+    if a.get("narration"):  # what the summary says instead of the description
+        out.append(f"narrated as: {a['narration']}\n", "dim italic")
+    out.append("\n")
+
+
+def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
+    """FightApp.update_detail(): the target or range, and the roll: attack against defense."""
+    if is_self(a):
+        out.append("Target: self\n")
+    else:
+        out.append("Range: " + " / ".join(a.get("range", R.RANGES)) + "\n")
+    if a.get("vs_clinchers"):
+        out.append(
+            f"Contest against every clinching opponent: {a['attack']} {R.stat(actor, a['attack'])} "
+            f"{R.mods(actor)[0]:+d} conditions vs their {a['defense']}; one win of theirs keeps you down\n"
+        )
+    elif a.get("auto"):
+        out.append("Always succeeds\n")
+    elif a.get("attack"):
+        am = R.mods(actor)[0]
+        ep = R.escape_penalty(actor, a)
+        out.append(
+            f"Attack: {a['attack']} {R.stat(actor, a['attack'])}"
+            f" {a.get('to_hit', 0):+d} to-hit {am:+d} conditions"
+            + (f" {-ep:+d} escaping the lock" if ep else "")
+            + "\n"
+        )
+        if t:
+            out.append(f"Defense: {a['defense']} {R.stat(t, a['defense'])} {R.mods(t)[1]:+d} conditions\n")
+        else:
+            out.append(f"Defense: {a['defense']}\n")
+        out.append("Hit if attack d10 beats defense d10; crit by 5+\n")
+
+
+def _detail_damage(out: Text, a: dict, actor: dict, t: dict | None) -> None:
+    """FightApp.update_detail(): the damage, the action's own or the held object's."""
+    if a.get("damage"):
+        ds = (
+            f" + (({a['damage_stat']}-4)//2 = {(actor['stats'][a['damage_stat']] - 4) // 2:+d})"
+            if a.get("damage_stat")
+            else ""
+        )
+        out.append(f"Damage: {a['damage']}{ds} (+2 on crit)\n")
+    if a.get("held_damage"):
+        held = R.st(actor).get("holding")
+        if held:
+            thrown = a.get("held_after") == "drop"
+            ds = held.get("damage_stat") or a.get("damage_stat")
+            bonus = f" + (({ds}-4)//2 = {(R.stat(actor, ds) - 4) // 2:+d})" if ds else ""
+            if "ranged" in held.get("tags", []) and t:
+                rm = held.get("range_mod", {}).get(R.get_range(actor, t), 0)
+                out.append(f"Weapon at this distance ({R.get_range(actor, t)}): {rm:+d} to hit\n")
+            if held.get("bleeds") or "sharp" in held.get("tags", []):
+                out.append("A hit makes the target bleed\n")
+            out.append(
+                f"Damage from held {held['name']}: {R.held_dice(held, thrown=thrown)}{bonus}{' (thrown)' if thrown else ''}\n"
+            )
+        else:
+            out.append("Damage from held object: (nothing held)\n")
+
+
+def _detail_conds(items) -> str:
+    """FightApp.update_detail(): conditions in words (names, or {cond, turns, min_margin} entries)."""
+
+    def one(i):
+        if isinstance(i, str):
+            return i
+        bits = ([f"margin>={i['min_margin']}"] if i.get("min_margin") else []) + (
+            [f"{i['turns']} turns"] if i.get("turns") else []
+        )
+        return i["cond"] + (f" ({', '.join(bits)})" if bits else "")
+
+    return ", ".join(one(i) for i in items)
+
+
+def _detail_effects(out: Text, a: dict) -> None:
+    """FightApp.update_detail(): the conditions the action gives and takes, and its other effects."""
+    for key, label in (
+        ("on_hit", "On hit"),
+        ("on_crit", "On crit"),
+        ("on_miss_self", "On miss, self"),
+        ("self_conditions", "Self gains"),
+        ("remove_self_conditions", "Self loses"),
+    ):
+        if a.get(key):
+            out.append(f"{label}: {_detail_conds(a[key])}\n")
+    if a.get("disarm"):
+        out.append("Makes the defender drop what they hold\n")
+    if a.get("set_range"):
+        out.append(f"Sets range: {a['set_range']}\n")
+    if a.get("stamina_gain"):
+        out.append(f"Recovers {a['stamina_gain']} + END//4 stamina\n")
+    if a.get("self_damage"):
+        out.append(f"Costs you {a['self_damage']} HP\n")
+
+
+def _detail_submission(out: Text, a: dict) -> None:
+    """FightApp.update_detail(): a submission hold's lock, hold, pass-out and yield; an interrupt's break."""
+    if a.get("submission"):
+        sub = R.submission_spec(a)
+        out.append(f"Submission hold: {sub['lock_at']} hits lock it\n")
+        if sub.get("escape_penalty"):
+            out.append(f"  escaping a lock: -{sub['escape_penalty']} to hit\n")
+        if h := sub.get("hold"):
+            bits = (
+                ([f"-{h['stamina']} stamina"] if h.get("stamina") else [])
+                + ([f"{h['damage']} damage"] if h.get("damage") else [])
+                # names or {cond, turns} entries; a hold doesn't roll, so min_margin means nothing there
+                + (
+                    [
+                        _detail_conds(
+                            [
+                                c if isinstance(c, str) else {k: v for k, v in c.items() if k != "min_margin"}
+                                for c in h["conditions"]
+                            ]
+                        )
+                    ]
+                    if h.get("conditions")
+                    else []
+                )
+            )
+            out.append(f"  each turn locked: {', '.join(bits)}\n")
+        if po := sub.get("pass_out"):
+            out.append(
+                f"  from hit {po['at']}: {po.get('check', 'END')} check (DC {po.get('dc', 10)}, rising) "
+                f"or out cold for {po.get('turns', 3)} turns\n"
+            )
+        if sub.get("yield_check"):
+            out.append("  one nerve check to yield when the lock closes\n")
+    if a.get("interrupt") is not None:
+        end = a["interrupt"].get("range", "striking")
+        out.append(f"Breaks the defender's hold on whoever they pin: those two end up {end}\n")
+
+
+def _detail_compel(out: Text, a: dict) -> None:
+    """FightApp.update_detail(): a compulsion's target, length, fallback and how it breaks."""
+    if spec := R.compel_spec(a):
+        who = {"free": "a target of their choice", "actor": "you", "choose": "whoever you pick (c)"}[spec["target"]]
+        out.append(
+            f"Compels the defender to use {R.compel_what(spec)} against {who}"
+            f" for {spec['turns']} of their turns"
+            + (f" (margin>={spec['min_margin']})" if spec["min_margin"] else "")
+            + "\n"
+        )
+        out.append(
+            "  if they can't comply: "
+            + ("they lose the turn" if spec["fallback"] == "skip" else "they act freely")
+            + "\n"
+        )
+        if res := spec.get("resist"):
+            out.append(
+                f"  shaken off on d10 + {res.get('stat', 'NRV')} vs {res.get('dc', 8)} "
+                "at the end of each of their turns\n"
+            )
+        if spec.get("broken_by_damage"):
+            out.append(f"  broken by a hit of {spec['broken_by_damage']}+ damage\n")
+
+
 class FightApp(App):
     CSS = """
     #main { height: 1fr; }
@@ -3523,15 +3689,20 @@ class FightApp(App):
             return d.update("")
         actor, t = self.actor, self.selected_target()
         out = Text()
-        out.append(f"{a['name']}  ({a['id']})\n", "bold")
-        out.append(
-            f"{a['category']} · cost {a.get('cost', 0)} · {'personal' if a['source'] == 'character' else 'common'}\n"
-        )
-        if a.get("description"):
-            out.append(a["description"] + "\n", "italic")
-        if a.get("narration"):  # what the summary says instead of the description
-            out.append(f"narrated as: {a['narration']}\n", "dim italic")
+        _detail_head(out, a)
+        self._detail_moves(out, a, actor)
         out.append("\n")
+        _detail_contest(out, a, actor, t)
+        _detail_damage(out, a, actor, t)
+        _detail_effects(out, a)
+        _detail_submission(out, a)
+        _detail_compel(out, a)
+        self._detail_tail(out, a, actor)
+        d.update(out)
+        return None
+
+    def _detail_moves(self, out: Text, a: dict, actor: dict) -> None:
+        """update_detail(): whether the action is usable, and the cells it moves to (before, after, slips, lands)."""
         reason = self.check(a, real=False)
         out.append("Usable now\n" if not reason else f"Blocked: {reason}\n", "green" if not reason else "red")
         to = self.to_for(a)
@@ -3544,13 +3715,7 @@ class FightApp(App):
         if to and not a.get("drag"):
             for line in terrain_risks(a, actor, self.chars, self.grid, self.sides, to):
                 out.append(f"  {line}\n", "yellow")
-        if (then := self.then_for(a)) is not None and then != self.action_cell(a):
-            out.append(f"Then moves to {R.fmt_cell(then)}\n")
-            copies, me, left, why = self.then_now(a)
-            for line in terrain_risks(a, me, copies, self.grid, self.sides, then, after=True, budget=left):
-                out.append(f"  {line}\n", "yellow")
-            if why:
-                out.append(f"  only if the action clears the way (now: {why})\n", "yellow")
+        self._detail_then(out, a)
         if R.slipping(a) and self.away:
             out.append(f"Slips away to {R.fmt_cell(self.away)}\n")
         elif R.slipping(a) and R.on_grid(actor):
@@ -3565,141 +3730,21 @@ class FightApp(App):
                 if to
                 else "Drags them to the cell the engine picks (set one on the map, m)\n"
             )
-        out.append("\n")
-        if is_self(a):
-            out.append("Target: self\n")
-        else:
-            out.append("Range: " + " / ".join(a.get("range", R.RANGES)) + "\n")
-        if a.get("vs_clinchers"):
-            out.append(
-                f"Contest against every clinching opponent: {a['attack']} {R.stat(actor, a['attack'])} "
-                f"{R.mods(actor)[0]:+d} conditions vs their {a['defense']}; one win of theirs keeps you down\n"
-            )
-        elif a.get("auto"):
-            out.append("Always succeeds\n")
-        elif a.get("attack"):
-            am = R.mods(actor)[0]
-            ep = R.escape_penalty(actor, a)
-            out.append(
-                f"Attack: {a['attack']} {R.stat(actor, a['attack'])}"
-                f" {a.get('to_hit', 0):+d} to-hit {am:+d} conditions"
-                + (f" {-ep:+d} escaping the lock" if ep else "")
-                + "\n"
-            )
-            if t:
-                out.append(f"Defense: {a['defense']} {R.stat(t, a['defense'])} {R.mods(t)[1]:+d} conditions\n")
-            else:
-                out.append(f"Defense: {a['defense']}\n")
-            out.append("Hit if attack d10 beats defense d10; crit by 5+\n")
-        if a.get("damage"):
-            ds = (
-                f" + (({a['damage_stat']}-4)//2 = {(actor['stats'][a['damage_stat']] - 4) // 2:+d})"
-                if a.get("damage_stat")
-                else ""
-            )
-            out.append(f"Damage: {a['damage']}{ds} (+2 on crit)\n")
-        if a.get("held_damage"):
-            held = R.st(actor).get("holding")
-            if held:
-                thrown = a.get("held_after") == "drop"
-                ds = held.get("damage_stat") or a.get("damage_stat")
-                bonus = f" + (({ds}-4)//2 = {(R.stat(actor, ds) - 4) // 2:+d})" if ds else ""
-                if "ranged" in held.get("tags", []) and t:
-                    rm = held.get("range_mod", {}).get(R.get_range(actor, t), 0)
-                    out.append(f"Weapon at this distance ({R.get_range(actor, t)}): {rm:+d} to hit\n")
-                if held.get("bleeds") or "sharp" in held.get("tags", []):
-                    out.append("A hit makes the target bleed\n")
-                out.append(
-                    f"Damage from held {held['name']}: {R.held_dice(held, thrown=thrown)}{bonus}"
-                    f"{' (thrown)' if thrown else ''}\n"
-                )
-            else:
-                out.append("Damage from held object: (nothing held)\n")
 
-        def conds(items):
-            def one(i):
-                if isinstance(i, str):
-                    return i
-                bits = ([f"margin>={i['min_margin']}"] if i.get("min_margin") else []) + (
-                    [f"{i['turns']} turns"] if i.get("turns") else []
-                )
-                return i["cond"] + (f" ({', '.join(bits)})" if bits else "")
+    def _detail_then(self, out: Text, a: dict) -> None:
+        """update_detail(): the cell the actor moves to after the action, and its risks."""
+        if (then := self.then_for(a)) is not None and then != self.action_cell(a):
+            out.append(f"Then moves to {R.fmt_cell(then)}\n")
+            copies, me, left, why = self.then_now(a)
+            for line in terrain_risks(a, me, copies, self.grid, self.sides, then, after=True, budget=left):
+                out.append(f"  {line}\n", "yellow")
+            if why:
+                out.append(f"  only if the action clears the way (now: {why})\n", "yellow")
 
-            return ", ".join(one(i) for i in items)
-
-        for key, label in (
-            ("on_hit", "On hit"),
-            ("on_crit", "On crit"),
-            ("on_miss_self", "On miss, self"),
-            ("self_conditions", "Self gains"),
-            ("remove_self_conditions", "Self loses"),
-        ):
-            if a.get(key):
-                out.append(f"{label}: {conds(a[key])}\n")
-        if a.get("disarm"):
-            out.append("Makes the defender drop what they hold\n")
-        if a.get("set_range"):
-            out.append(f"Sets range: {a['set_range']}\n")
-        if a.get("stamina_gain"):
-            out.append(f"Recovers {a['stamina_gain']} + END//4 stamina\n")
-        if a.get("self_damage"):
-            out.append(f"Costs you {a['self_damage']} HP\n")
-        if a.get("submission"):
-            sub = R.submission_spec(a)
-            out.append(f"Submission hold: {sub['lock_at']} hits lock it\n")
-            if sub.get("escape_penalty"):
-                out.append(f"  escaping a lock: -{sub['escape_penalty']} to hit\n")
-            if h := sub.get("hold"):
-                bits = (
-                    ([f"-{h['stamina']} stamina"] if h.get("stamina") else [])
-                    + ([f"{h['damage']} damage"] if h.get("damage") else [])
-                    # names or {cond, turns} entries; a hold doesn't roll, so min_margin means nothing there
-                    + (
-                        [
-                            conds(
-                                [
-                                    c if isinstance(c, str) else {k: v for k, v in c.items() if k != "min_margin"}
-                                    for c in h["conditions"]
-                                ]
-                            )
-                        ]
-                        if h.get("conditions")
-                        else []
-                    )
-                )
-                out.append(f"  each turn locked: {', '.join(bits)}\n")
-            if po := sub.get("pass_out"):
-                out.append(
-                    f"  from hit {po['at']}: {po.get('check', 'END')} check (DC {po.get('dc', 10)}, rising) "
-                    f"or out cold for {po.get('turns', 3)} turns\n"
-                )
-            if sub.get("yield_check"):
-                out.append("  one nerve check to yield when the lock closes\n")
-        if a.get("interrupt") is not None:
-            end = a["interrupt"].get("range", "striking")
-            out.append(f"Breaks the defender's hold on whoever they pin: those two end up {end}\n")
-        if spec := R.compel_spec(a):
-            who = {"free": "a target of their choice", "actor": "you", "choose": "whoever you pick (c)"}[spec["target"]]
-            out.append(
-                f"Compels the defender to use {R.compel_what(spec)} against {who}"
-                f" for {spec['turns']} of their turns"
-                + (f" (margin>={spec['min_margin']})" if spec["min_margin"] else "")
-                + "\n"
-            )
-            out.append(
-                "  if they can't comply: "
-                + ("they lose the turn" if spec["fallback"] == "skip" else "they act freely")
-                + "\n"
-            )
-            if res := spec.get("resist"):
-                out.append(
-                    f"  shaken off on d10 + {res.get('stat', 'NRV')} vs {res.get('dc', 8)} "
-                    "at the end of each of their turns\n"
-                )
-            if spec.get("broken_by_damage"):
-                out.append(f"  broken by a hit of {spec['broken_by_damage']}+ damage\n")
+    def _detail_tail(self, out: Text, a: dict, actor: dict) -> None:
+        """update_detail(): what the defender loses, what the action needs, and the AI's suggestion."""
         if a.get("remove_target_conditions"):
-            out.append(f"Defender loses: {conds(a['remove_target_conditions'])}\n")
+            out.append(f"Defender loses: {_detail_conds(a['remove_target_conditions'])}\n")
         if a.get("picks_up"):
             out.append("Needs an object from the ground (o); add one with n\n")
         req = a.get("requires")
@@ -3710,8 +3755,6 @@ class FightApp(App):
             out.append("\nAI suggestion\n", "bold cyan")
             for i, line in enumerate(note["lines"]):
                 out.append(("> " if i == 0 else "  ") + line + "\n", "cyan" if i == 0 else "dim")
-        d.update(out)
-        return None
 
     # ------------------------------------------------------------------ AI
     def action_ai_suggest(self, *, quiet: bool = False) -> dict | None:
