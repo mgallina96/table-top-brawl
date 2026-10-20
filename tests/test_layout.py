@@ -178,3 +178,26 @@ def test_no_function_above_the_complexity_bound():
     over = sorted(f"{f['file_path']}:{f['start_line']} {f['name']} ({f['metrics']['complexity']})"
                   for f in functions if f["metrics"]["complexity"] > COMPLEXITY_BOUND)
     assert not over, f"functions above complexity {COMPLEXITY_BOUND}: {over}"
+
+
+CBO_BOUND = 20  # no class of src/ uses more other classes than this (split-app-classes)
+APP_CBO_BOUND = 15  # ... and the two apps at most this many
+APPS = ("EditorApp", "FightApp")
+
+
+def test_class_coupling_bound():
+    """pyscn's coupling (CBO) of every class in src/ is at most 20, and EditorApp's and FightApp's at most 15."""
+    exe = shutil.which("pyscn", path=str(BIN))
+    if exe is None:
+        pytest.skip("pyscn isn't installed")
+    out = subprocess.run([exe, "analyze", "--json", "--no-open", "--select", "cbo", "--output", "-", "src"],
+                         capture_output=True, cwd=paths.ROOT, timeout=300)
+    assert out.returncode == 0, out.stderr.decode("utf-8", "replace")
+    text = out.stdout.decode("utf-8")
+    classes = [(c["file_path"], c["name"], c["metrics"]["coupling_count"])
+               for c in json.loads(text[text.index("{"):])["cbo"]["classes"]]
+    assert {n for _, n, _ in classes} >= set(APPS), "pyscn found no app classes in src/"
+    over = sorted(f"{f}: {n} ({k})" for f, n, k in classes if k > CBO_BOUND)
+    assert not over, f"classes above CBO {CBO_BOUND}: {over}"
+    apps = {n: k for _, n, k in classes if n in APPS and k > APP_CBO_BOUND}
+    assert not apps, f"apps above CBO {APP_CBO_BOUND}: {apps}"
