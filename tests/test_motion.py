@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from fights import fight as F
+from fights.ui import fight_map as FM
 from fights.ui import mapview as M
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -417,7 +418,7 @@ async def dash(app, pilot, to=(6, 4)):
     ol = app.query_one("#actions")
     ol.highlighted = ol.get_option_index("close_in")
     await settled(pilot)
-    app.map_pick(to)
+    app.board.map_pick(to)
     await settled(pilot)
     assert app.action_id == "close_in" and app.dest == to
 
@@ -441,7 +442,7 @@ class TestScreen:
             seen.append(kw.get("frame"))
             return real(*a, **kw)
 
-        monkeypatch.setattr(F, "map_text", spy)
+        monkeypatch.setattr(FM, "map_text", spy)  # the map pane draws through it
 
         async def t(app, pilot):
             await dash(app, pilot)
@@ -493,9 +494,9 @@ class TestScreen:
     def test_not_with_the_map_hidden(self, scene, quick):
         async def t(app, pilot):
             await dash(app, pilot)
-            app.show_map(on=False)
+            app.board.show_map(on=False)
             await settled(pilot)
-            assert not app.animates()
+            assert not app.board.animates()
             app.action_act()
             await settled(pilot)
             assert acts(app) and app.played == [] and app.actor["name"] == "B"
