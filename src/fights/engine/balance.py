@@ -168,6 +168,19 @@ def lint_map(data, others=(), asked=None, tileset=None) -> tuple[list[str], list
     if errors:
         return errors, warnings
     grid = R.grid_of(data)
+    used = _map_layout_warnings(data, grid, warnings)
+    warnings += terrain_warnings(data, grid, used)
+    if tileset is not None:
+        warnings += _tileset_warnings(data, tileset)
+    if asked is not None:
+        warnings += _asked_warnings(data, used, asked)
+    return errors, warnings
+
+
+def _map_layout_warnings(data, grid, warnings):
+    """lint_map()'s layout warnings (no exit, cut-off cells, unused legend glyphs, a blocking floor), added to
+    `warnings`; returns the glyphs the rows use.
+    """
     if not any("exit" in e["tags"] for e in grid["cells"].values()):
         warnings.append("no exit: flee can't be used here")
     regions = map_regions(grid)
@@ -183,27 +196,34 @@ def lint_map(data, others=(), asked=None, tileset=None) -> tuple[list[str], list
             warnings.append(f"legend {g!r} ({e['name']}) is used by no cell")
     if data["legend"].get(".", {}).get("blocks"):
         warnings.append("floor '.' blocks: most of the map is wall")
-    warnings += terrain_warnings(data, grid, used)
-    if tileset is not None:
-        ts = load_tileset(tileset)
-        for g, e in data["legend"].items():
-            if e.get("tile") and e["tile"] not in ts["tiles"]:
-                warnings.append(
-                    f"legend {g!r}: tile {e['tile']!r} isn't in the {ts['name']} tileset: drawn as its default"
-                )
-    if asked is not None:
-        feats, scene = asked_tags(asked)
-        have = {t for g, e in data["legend"].items() if g in used or g == "." for t in e.get("tags", [])}
-        if unasked := sorted(have - feats):
-            warnings.append(
-                f"no action asks for the feature tag{'s' if len(unasked) > 1 else ''} "
-                f"{', '.join(unasked)} (self_near / target_near)"
-            )
-        if unasked := sorted(set(data.get("tags", [])) - scene):
-            warnings.append(
-                f"no action asks for the scene tag{'s' if len(unasked) > 1 else ''} {', '.join(unasked)} (env_tag)"
-            )
-    return errors, warnings
+    return used
+
+
+def _tileset_warnings(data, tileset):
+    """lint_map()'s warnings for legend tiles the tileset lacks."""
+    ts = load_tileset(tileset)
+    return [
+        f"legend {g!r}: tile {e['tile']!r} isn't in the {ts['name']} tileset: drawn as its default"
+        for g, e in data["legend"].items()
+        if e.get("tile") and e["tile"] not in ts["tiles"]
+    ]
+
+
+def _asked_warnings(data, used, asked):
+    """lint_map()'s warnings for feature and scene tags no action in `asked` asks for."""
+    warnings = []
+    feats, scene = asked_tags(asked)
+    have = {t for g, e in data["legend"].items() if g in used or g == "." for t in e.get("tags", [])}
+    if unasked := sorted(have - feats):
+        warnings.append(
+            f"no action asks for the feature tag{'s' if len(unasked) > 1 else ''} "
+            f"{', '.join(unasked)} (self_near / target_near)"
+        )
+    if unasked := sorted(set(data.get("tags", [])) - scene):
+        warnings.append(
+            f"no action asks for the scene tag{'s' if len(unasked) > 1 else ''} {', '.join(unasked)} (env_tag)"
+        )
+    return warnings
 
 
 NO_SLOTS = "nothing for the player to fill"
