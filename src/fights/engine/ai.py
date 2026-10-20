@@ -545,26 +545,7 @@ def body(
     s = R.st(actor)
     add("stamina", -stamina_cost(actor, a.get("cost", 0)), "stamina")
     if a.get("target", "opponent") == "self":
-        if a.get("vs_clinchers") or "prone" in a.get("remove_self_conditions", []):
-            if R.has(actor, "prone"):
-                add("getting up", 8.0, "defense")
-            else:
-                add("not on the ground", -5)
-        elif a.get("stamina_gain"):
-            low = s["stamina"] <= LOW_STAMINA or (s["stamina"] < s["max_stamina"] / 3)
-            add("catching breath" if low else "not winded", 5.0 if low else 0.3)
-            add("off balance in reach", -1.0 if R.clinched(actor) else 0)
-        elif a.get("picks_up"):
-            if obj is None or s.get("holding"):
-                add("nothing to pick up", -5)
-            else:
-                add(f"picks up {obj['name']}", weapon_worth(actor, obj))
-        else:
-            for c, _ in R.cond_entries(a.get("self_conditions", [])):
-                add(c, -harm_of(c), "defense")  # a stance (cover up): a gain; a cost of the move otherwise
-            for c in a.get("remove_self_conditions", []):
-                if R.has(actor, c):
-                    add(f"rid of {c}", harm_of(c), "defense")
+        _body_self(a, actor, obj, s, add)
         return
 
     # aimed at someone: what it does to them (harm), signed by who they are
@@ -575,16 +556,7 @@ def body(
         else:
             add("fleeing", -20)  # only when a compulsion leaves nothing else
         return
-    bonus, charged, cover = 0, False, 0
-    if not a.get("auto") and R.position(actor) is not None and R.position(target) is not None:
-        end = engage_cell(a, actor, target, scene, grid)
-        if end is not None:
-            with placed(actor, end):
-                if R.flank_ally(actor, target, scene, sides):
-                    bonus += 1
-                cover = R.shot_cover(a, actor, target, grid)[0]  # behind a table: harder to hit from afar
-            charged = bool(a.get("charge") and R.charge_run(run_from, end, grid or R.default_grid()))
-            bonus += charged
+    bonus, charged, cover = _engage(a, actor, target, scene, sides, grid=grid, run_from=run_from)
     if a.get("auto"):
         p, ms, crit = 1.0, [0] * 100, 0.0
     else:
@@ -595,6 +567,91 @@ def body(
     harm = []  # (label, amount): bad for the target when positive
     conds = []  # the entries of `harm` that are conditions (a buff on an ally is worth more when they can use it)
     knobs = {}  # index in `harm` -> its knob (an enemy's harm only: support is never styled)
+    _harm_damage(a, actor, target, harm, knobs, s=s, ts=ts, p=p, crit=crit, charged=charged, friend=friend, level=level)
+    _harm_conditions(a, target, harm, conds, knobs, ts=ts, p=p, ms=ms, crit=crit)
+    _harm_hold_compel(
+        a,
+        actor,
+        target,
+        harm,
+        knobs,
+        ts=ts,
+        p=p,
+        shallow=shallow,
+        ct=ct,
+        scene=scene,
+        sides=sides,
+        lethal=lethal,
+        add=add,
+    )
+    total = sum(x for _, x in harm)
+    if friend:
+        _add_support(target, harm, conds, scene, sides, add=add)
+    elif SCENERY and R.fixed(target):  # a trap: not the harm, only the threat a blow takes away
+        add(
+            TRAP_PART,
+            trap_worth(
+                a,
+                actor,
+                target,
+                p,
+                charged=charged,
+                scene=scene,
+                sides=sides,
+                lethal=lethal,
+                run_from=run_from,
+                grid=grid,
+            ),
+        )
+    else:
+        _add_harm(
+            a, actor, target, harm, knobs, total=total, ts=ts, level=level, p=p, scene=scene, sides=sides, add=add
+        )
+    # what it costs or gives the actor, whoever the target is
+    _add_self_costs(a, actor, scene, p, add)
+    _add_range(a, actor, target, friend, p, add=add)
+    if a.get("drag"):
+        add(f"{LATER}dragged to a wall", drag_worth(a, actor, target, scene, sides, lethal, grid))
+
+
+def _body_self(a, actor, obj, s, add):
+    if a.get("vs_clinchers") or "prone" in a.get("remove_self_conditions", []):
+        if R.has(actor, "prone"):
+            add("getting up", 8.0, "defense")
+        else:
+            add("not on the ground", -5)
+    elif a.get("stamina_gain"):
+        low = s["stamina"] <= LOW_STAMINA or (s["stamina"] < s["max_stamina"] / 3)
+        add("catching breath" if low else "not winded", 5.0 if low else 0.3)
+        add("off balance in reach", -1.0 if R.clinched(actor) else 0)
+    elif a.get("picks_up"):
+        if obj is None or s.get("holding"):
+            add("nothing to pick up", -5)
+        else:
+            add(f"picks up {obj['name']}", weapon_worth(actor, obj))
+    else:
+        for c, _ in R.cond_entries(a.get("self_conditions", [])):
+            add(c, -harm_of(c), "defense")  # a stance (cover up): a gain; a cost of the move otherwise
+        for c in a.get("remove_self_conditions", []):
+            if R.has(actor, c):
+                add(f"rid of {c}", harm_of(c), "defense")
+
+
+def _engage(a, actor, target, scene, sides, *, grid, run_from):
+    bonus, charged, cover = 0, False, 0
+    if not a.get("auto") and R.position(actor) is not None and R.position(target) is not None:
+        end = engage_cell(a, actor, target, scene, grid)
+        if end is not None:
+            with placed(actor, end):
+                if R.flank_ally(actor, target, scene, sides):
+                    bonus += 1
+                cover = R.shot_cover(a, actor, target, grid)[0]  # behind a table: harder to hit from afar
+            charged = bool(a.get("charge") and R.charge_run(run_from, end, grid or R.default_grid()))
+            bonus += charged
+    return bonus, charged, cover
+
+
+def _harm_damage(a, actor, target, harm, knobs, *, s, ts, p, crit, charged, friend, level):
     dice = a.get("damage")
     if a.get("held_damage") and s.get("holding"):
         dice = R.held_dice(s["holding"], thrown=a.get("held_after") == "drop")
@@ -613,6 +670,9 @@ def body(
         harm.append(("healing", -p * min(mean_dice(a["heal"]), missing)))
         if ts["hp"] <= 0 and ts["hp"] + mean_dice(a["heal"]) > 0:
             harm.append(("back on their feet", -p * 6))
+
+
+def _harm_conditions(a, target, harm, conds, knobs, *, ts, p, ms, crit):
     for e in a.get("on_hit", []):
         c = e if isinstance(e, str) else e["cond"]
         mm = 0 if isinstance(e, str) else e.get("min_margin", 0)
@@ -634,6 +694,9 @@ def body(
     if a.get("disarm"):
         knobs[len(harm)] = "debuff"
         harm.append(("disarm", p * (3.0 if ts.get("holding") else -2)))
+
+
+def _harm_hold_compel(a, actor, target, harm, knobs, *, ts, p, shallow, ct, scene, sides, lethal, add):
     if spec := R.submission_spec(a):
         # each hit is worth its share of the payoff (the lock, and passing out if it can), over the hits still needed
         progress = ts.get("submission_progress", 0) if ts.get("submission_by") in (None, actor["name"]) else 0
@@ -653,44 +716,33 @@ def body(
             if ct is not None and turns:
                 who = "actor" if ct is actor else "ally" if allied(actor, ct, sides) else "enemy"
                 add(f"sends them after {ct['name']}", p * turns * TURNED[who], "debuff")
-    total = sum(x for _, x in harm)
-    if friend:
-        ready = ally_readiness(target, scene, sides)
-        for i, (label, x) in enumerate(harm):
-            part, text = x, label
-            if i in conds and x < 0 and ready != 1.0:
-                part, text = x * ready, f"{label} ({'in the fight' if ready > 1 else 'can not use it'})"
-            add(text, -part)
-    elif SCENERY and R.fixed(target):  # a trap: not the harm, only the threat a blow takes away
+
+
+def _add_support(target, harm, conds, scene, sides, *, add):
+    ready = ally_readiness(target, scene, sides)
+    for i, (label, x) in enumerate(harm):
+        part, text = x, label
+        if i in conds and x < 0 and ready != 1.0:
+            part, text = x * ready, f"{label} ({'in the fight' if ready > 1 else 'can not use it'})"
+        add(text, -part)
+
+
+def _add_harm(a, actor, target, harm, knobs, *, total, ts, level, p, scene, sides, add):
+    for i, (label, x) in enumerate(harm):
+        add(label, x, knobs.get(i))
+    if total > 0 and done_with(target, level):
         add(
-            TRAP_PART,
-            trap_worth(
-                a,
-                actor,
-                target,
-                p,
-                charged=charged,
-                scene=scene,
-                sides=sides,
-                lethal=lethal,
-                run_from=run_from,
-                grid=grid,
-            ),
+            f"already {'dead' if R.dead(target) else 'down' if ts['hp'] <= 0 else 'out cold'} (lethality {level})",
+            -DONE_PENALTY,
         )
-    else:
-        for i, (label, x) in enumerate(harm):
-            add(label, x, knobs.get(i))
-        if total > 0 and done_with(target, level):
-            add(
-                f"already {'dead' if R.dead(target) else 'down' if ts['hp'] <= 0 else 'out cold'} (lethality {level})",
-                -DONE_PENALTY,
-            )
-        foes = [o for o in scene if o is not actor and real_foe(actor, o, sides) and not R.dead(o)]
-        if total > 0 and len(foes) > 1:
-            add("hurt already", FOCUS * (1 - max(0, ts["hp"]) / ts["max_hp"]))
-        if a.get("interrupt") is not None and any(allied(actor, v, sides) for v in R.held_by(target, scene)):
-            add("pulls them off an ally", p * RESCUE)
-    # what it costs or gives the actor, whoever the target is
+    foes = [o for o in scene if o is not actor and real_foe(actor, o, sides) and not R.dead(o)]
+    if total > 0 and len(foes) > 1:
+        add("hurt already", FOCUS * (1 - max(0, ts["hp"]) / ts["max_hp"]))
+    if a.get("interrupt") is not None and any(allied(actor, v, sides) for v in R.held_by(target, scene)):
+        add("pulls them off an ally", p * RESCUE)
+
+
+def _add_self_costs(a, actor, scene, p, add):
     for e in a.get("on_miss_self", []):
         c = e if isinstance(e, str) else e["cond"]
         add(f"{c} on a miss", -(1 - p) * harm_of(c), "risk")
@@ -703,6 +755,9 @@ def body(
         add(f"{LATER}out of the hold", p * cost, "defense")  # even a long shot beats letting it run
     if a.get("self_damage"):
         add("self damage", -0.5 * a["self_damage"], "risk")
+
+
+def _add_range(a, actor, target, friend, p, *, add):
     r = R.get_range(actor, target)
     after = range_after(a)
     if not friend:
@@ -712,8 +767,6 @@ def body(
             add("backing off", -2.0, "defense")  # a waste unless a compulsion forces it
     elif after == "striking" and r == "apart" and needs_help(target):
         add("going to help", 2.0)
-    if a.get("drag"):
-        add(f"{LATER}dragged to a wall", drag_worth(a, actor, target, scene, sides, lethal, grid))
 
 
 NEUTRAL = "neutral"  # no style: every part as it is
