@@ -465,7 +465,7 @@ def text_lines(text: str, width: int) -> int:
     return sum(max(1, math.ceil(len(line) / max(1, width))) for line in text.split("\n"))
 
 
-def map_preview(entry: dict, chars, cols: int, rows: int, folder=None, tileset=None) -> Text:
+def map_preview(entry: dict, chars, cols: int, rows: int, folder=None, *, tileset=None) -> Text:
     """The picker's preview of one catalog entry ({path, grid, error}) in `cols` x `rows` characters: name, file,
     size, the cells one can stand on, exits, scene tags, who will be placed fresh (fighters with a recorded cell),
     then the whole map (overview_text(), no fighters) and its features legend; a broken file: only its reason.
@@ -552,7 +552,7 @@ def risk_text(eff: dict) -> str:
 
 
 def terrain_risks(
-    a: dict, actor: dict, chars, grid: dict, sides, to, *, after: bool = False, budget: int | None = None
+    a: dict, actor: dict, chars, grid: dict, sides, *, to, after: bool = False, budget: int | None = None
 ) -> list[str]:
     """What the move to `to` may do to the actor: the `enter` effects of the cells on its way ("through the chairs:
     AGI 6 or prone") and the `enter` and `stay` effects of the cell it ends on ("on broken glass: bleeding"), each
@@ -1411,7 +1411,7 @@ class MapPickScreen(ModalScreen):
             pane.update("")
             return
         cols, rows = self.preview_size()
-        self.shown = map_preview(m, self.app.chars, cols, rows, self.folder, self.app.tileset)
+        self.shown = map_preview(m, self.app.chars, cols, rows, self.folder, tileset=self.app.tileset)
         pane.update(self.shown)
 
     def say(self, text: str) -> None:
@@ -1661,7 +1661,8 @@ def _detail_damage(out: Text, a: dict, actor: dict, t: dict | None) -> None:
             if held.get("bleeds") or "sharp" in held.get("tags", []):
                 out.append("A hit makes the target bleed\n")
             out.append(
-                f"Damage from held {held['name']}: {R.held_dice(held, thrown=thrown)}{bonus}{' (thrown)' if thrown else ''}\n"
+                f"Damage from held {held['name']}: {R.held_dice(held, thrown=thrown)}{bonus}"
+                f"{' (thrown)' if thrown else ''}\n"
             )
         else:
             out.append("Damage from held object: (nothing held)\n")
@@ -1798,12 +1799,12 @@ class FightApp(App):
         seed: int | None,
         log_path: Path | None = None,
         creature_dir: Path | None = None,
+        *,
         sides: dict | None = None,
         lethal: dict | None = None,
         auto=None,
         delay: float | None = None,
         map_path: str | None = None,
-        *,
         placement: bool = False,
         zones: dict | None = None,
         maps: list | None = None,
@@ -3798,7 +3799,7 @@ class FightApp(App):
         elif to:
             out.append(f"From {R.fmt_cell(to)} (moving there first)\n")
         if to and not a.get("drag"):
-            for line in terrain_risks(a, actor, self.chars, self.grid, self.sides, to):
+            for line in terrain_risks(a, actor, self.chars, self.grid, self.sides, to=to):
                 out.append(f"  {line}\n", "yellow")
         self._detail_then(out, a)
         if R.slipping(a) and self.away:
@@ -3821,7 +3822,7 @@ class FightApp(App):
         if (then := self.then_for(a)) is not None and then != self.action_cell(a):
             out.append(f"Then moves to {R.fmt_cell(then)}\n")
             copies, me, left, why = self.then_now(a)
-            for line in terrain_risks(a, me, copies, self.grid, self.sides, then, after=True, budget=left):
+            for line in terrain_risks(a, me, copies, self.grid, self.sides, to=then, after=True, budget=left):
                 out.append(f"  {line}\n", "yellow")
             if why:
                 out.append(f"  only if the action clears the way (now: {why})\n", "yellow")
@@ -4817,7 +4818,7 @@ def preset_names(sc: dict) -> list[str]:
     return [n for f in sc["fighters"] if f.get("sheet") and (n := sheet_name(f["sheet"]))]
 
 
-def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, lethal=None, auto=(), env=""):
+def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, *, lethal=None, auto=(), env=""):
     """Everything a scenario (R.load_scenario()) puts in place, in the open fight (R.open_fight(creature_dir), a new
     folder, so everyone is fresh): the preset sheets and the slot sheets loaded, each preset creature spawned into
     `creature_dir` in file order, presets and slots with `at` on their cells, slots with a zone in it (nearest its
@@ -5504,7 +5505,14 @@ class ScenarioApp(App):
     """
 
     def __init__(
-        self, entries=None, fighters=(), scenario: dict | None = None, given=(), folder=None, tiles: str | None = None
+        self,
+        entries=None,
+        fighters=(),
+        scenario: dict | None = None,
+        given=(),
+        folder=None,
+        *,
+        tiles: str | None = None,
     ):
         super().__init__()
         self.entries = list(entries or [])
@@ -5587,7 +5595,7 @@ def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list
     grid = R.load_map(sc["map_path"])
     try:
         chars, sides, lethal, auto, zones, env, map_path, intro, refs = scenario_setup(
-            sc, files, creature_dir, grid, pairs["sides"], pairs["lethal"], args.auto, args.env
+            sc, files, creature_dir, grid, pairs["sides"], lethal=pairs["lethal"], auto=args.auto, env=args.env
         )
     except ValueError as e:
         p.error(f"--scenario: {e}")
@@ -5602,10 +5610,10 @@ def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list
         args.seed,
         log_path,
         creature_dir,
-        sides,
-        lethal,
-        auto,
-        DELAY if args.delay is None else args.delay,
+        sides=sides,
+        lethal=lethal,
+        auto=auto,
+        delay=DELAY if args.delay is None else args.delay,
         map_path=map_path,
         placement=not args.auto_place,
         zones=zones,
@@ -6010,10 +6018,10 @@ def main() -> int:
         args.seed,
         log_path,
         creature_dir,
-        sides,
-        lethal,
-        auto,
-        saved["delay"] if args.delay is None else args.delay,
+        sides=sides,
+        lethal=lethal,
+        auto=auto,
+        delay=saved["delay"] if args.delay is None else args.delay,
         map_path=map_path,
         placement=not args.auto_place,
         zones=zones,

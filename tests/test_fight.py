@@ -5104,9 +5104,9 @@ class TestTerrainPane:
         a = make_char("A")
         R.place(a, (1, 1), [], grid)
         wait = next(x for x in R.all_actions(a) if x["id"] == "wait")
-        assert F.terrain_risks(wait, a, [a], grid, {}, (2, 1)) == ["on the embers: 1d4 damage"]
-        assert F.terrain_risks(wait, a, [a], grid, {}, (3, 1)) == []  # only passing over: no stay
-        assert F.terrain_risks(wait, a, [a], R.default_grid(), {}, (3, 1)) == []
+        assert F.terrain_risks(wait, a, [a], grid, {}, to=(2, 1)) == ["on the embers: 1d4 damage"]
+        assert F.terrain_risks(wait, a, [a], grid, {}, to=(3, 1)) == []  # only passing over: no stay
+        assert F.terrain_risks(wait, a, [a], R.default_grid(), {}, to=(3, 1)) == []
 
     def test_warned_of_the_trip(self, make_char):
         bar = R.load_map(BAR)
@@ -5114,9 +5114,9 @@ class TestTerrainPane:
         R.place(p, (4, 8), [], bar)
         R.place(z, (6, 8), [p], bar)
         jab = next(x for x in R.all_actions(p) if x["id"] == "jab")
-        assert F.terrain_risks(jab, p, [p, z], bar, {}, (5, 9)) == [
+        assert F.terrain_risks(jab, p, [p, z], bar, {}, to=(5, 9)) == [
             "on the chairs: AGI 6 or prone, ending the turn there"]
-        assert F.terrain_risks(jab, p, [p, z], bar, {}, (5, 9), after=True, budget=3) == [
+        assert F.terrain_risks(jab, p, [p, z], bar, {}, to=(5, 9), after=True, budget=3) == [
             "on the chairs: AGI 6 or prone, ending the move there"]
 
 
