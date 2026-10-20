@@ -37,10 +37,11 @@ import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import ClassVar
 
 from rich.text import Text
 from textual.app import App, ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen
@@ -1146,7 +1147,7 @@ class FieldRow(Vertical):
                 s.value = v["name"]
             else:  # a personal object: keep it as an option of its own
                 self.custom = copy.deepcopy(v)
-                s.set_options(holding_options(self.templates()) + [(f"{v.get('name', '?')} (own object)", CUSTOM)])
+                s.set_options([*holding_options(self.templates()), (f"{v.get('name', '?')} (own object)", CUSTOM)])
                 s.value = CUSTOM
         elif k == "multi":
             vals = [v] if isinstance(v, str) else list(v or [])
@@ -1190,9 +1191,7 @@ class FieldRow(Vertical):
         if k == "conds":
             out = []
             for e in v:
-                if isinstance(e, dict) and set(e) == {"cond"}:
-                    e = e["cond"]
-                out.append(e)
+                out.append(e["cond"] if isinstance(e, dict) and set(e) == {"cond"} else e)
             return out or None
         if k == "anygroups":
             return [g[0] if isinstance(g, list) and len(g) == 1 else g for g in v] or None
@@ -1208,7 +1207,7 @@ class ConfirmScreen(ModalScreen[bool]):
     #box Horizontal { height: 3; margin-top: 1; }
     #box Button { margin-right: 2; }
     """
-    BINDINGS = [Binding("escape", "no", "Cancel")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "no", "Cancel")]
 
     def __init__(self, question: str, yes: str = "Yes"):
         super().__init__()
@@ -1669,7 +1668,7 @@ class MapDoc:
         return copy.deepcopy(self.data.get("rows")), copy.deepcopy(self.data.get("legend"))
 
     def restore(self, st: tuple) -> None:
-        for key, v in zip(("rows", "legend"), st):
+        for key, v in zip(("rows", "legend"), st, strict=False):
             if v is None:
                 self.data.pop(key, None)
             else:
@@ -1756,7 +1755,7 @@ class FittedMap(MV.MapView):
             self.fit()
             self.draw()
 
-    def on_resize(self, ev) -> None:
+    def on_resize(self, _ev) -> None:
         self.fit()
         self.draw()
 
@@ -1773,7 +1772,7 @@ class MapPainter(FittedMap):
     paint), `picked(glyph)` (eyedropper) and `moved()` (the cursor or the tool changed).
     """
 
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("space", "paint", "Paint"),
         Binding("enter", "pick", "Paint", show=False),
         Binding("escape", "clear", "Drop anchor", show=False),
@@ -1789,8 +1788,8 @@ class MapPainter(FittedMap):
         self.glyph = "."
         self.anchor: tuple | None = None
         self.tool: str | None = None
-        self.stroke = lambda cells: None
-        self.picked = lambda glyph: None
+        self.stroke = lambda _cells: None
+        self.picked = lambda _glyph: None
         self.moved = lambda: None
         self.pick = lambda cell: self.stroke([cell])
         self.clear = self.cancel
@@ -1878,7 +1877,10 @@ class MapPainter(FittedMap):
 class MapForm(Vertical):
     """The map form; ctrl+z / ctrl+y work from any of its fields."""
 
-    BINDINGS = [Binding("ctrl+z", "app.map_undo", "Undo"), Binding("ctrl+y", "app.map_redo", "Redo")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("ctrl+z", "app.map_undo", "Undo"),
+        Binding("ctrl+y", "app.map_redo", "Redo"),
+    ]
 
 
 SIGHT_CHOICES = [("opaque", "opaque"), ("see-through", "clear")]  # a legend entry's `opaque` (unset: as blocks)
@@ -2082,7 +2084,7 @@ class NewMapScreen(ModalScreen[dict | None]):
     #newmap Button { margin-right: 2; }
     #newmap-error { color: $error; height: auto; }
     """
-    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
 
     def __init__(self, check):
         super().__init__()
@@ -2325,7 +2327,7 @@ class ScenarioDoc:
         """
         return entry_in(self.data, sel)
 
-    entry_of = staticmethod(lambda data, sel: entry_in(data, sel))
+    entry_of = staticmethod(entry_in)
 
     def entry_list(self, sel) -> list | None:
         """The list holding entry `sel` (a wave's fighters for a wave fighter)."""
@@ -2476,7 +2478,7 @@ class ScenarioPlacer(FittedMap):
     """
 
     HELP_GROUP = "Scenario"
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("f", "add('fighters')", "Add fighter"),
         Binding("s", "add('slots')", "Add slot"),
         Binding("o", "add('objects')", "Add object"),
@@ -2502,8 +2504,8 @@ class ScenarioPlacer(FittedMap):
         self.side_colors: dict = {}
         self.empty = "No map to draw."
         self.moved = lambda: None
-        self.pick = lambda cell: self.app.scenario_pick(cell)
-        self.clear = lambda: self.app.scenario_escape()
+        self.pick = lambda cell: self.app.scenario_pick(cell)  # noqa: PLW0108  late binding: self.app at call time
+        self.clear = lambda: self.app.scenario_escape()  # noqa: PLW0108  late binding: self.app at call time
 
     def zone_preview(self) -> list:
         if not self.zoning or self.anchor is None or self.cursor is None:
@@ -2577,7 +2579,7 @@ class PickScreen(ModalScreen[str | None]):
     #pickbox { width: 64; height: 24; border: thick $primary; background: $surface; padding: 1 2; }
     #picklist { height: 1fr; }
     """
-    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
     TITLE_TEXT = "Pick one (Enter), Esc cancels"
 
     def __init__(self, options: list[tuple[str, str]]):
@@ -2761,9 +2763,12 @@ class ScenarioForm(Vertical):
     above the entry list).
     """
 
-    BINDINGS = [Binding("ctrl+z", "app.scenario_undo", "Undo"), Binding("ctrl+y", "app.scenario_redo", "Redo")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("ctrl+z", "app.scenario_undo", "Undo"),
+        Binding("ctrl+y", "app.scenario_redo", "Redo"),
+    ]
 
-    def on_resize(self, ev) -> None:
+    def on_resize(self, _ev) -> None:
         if self.app.mode == "scenario" and self.app.scenario is not None:
             self.app.fit_scenario_body()
 
@@ -2778,7 +2783,7 @@ class NewScenarioScreen(ModalScreen[dict | None]):
     #newscn Button { margin-right: 2; }
     #newscn-error { color: $error; height: auto; }
     """
-    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
 
     def __init__(self, check, maps: list[tuple[str, str]]):
         super().__init__()
@@ -2937,7 +2942,7 @@ class EditorApp(App):
     #entry-title { height: auto; color: $text-muted; }
     #entry-fields .mapline Label { width: 10; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("ctrl+s", "save", "Save", priority=True),
         Binding("ctrl+n", "new", "New", priority=True),
         Binding("ctrl+q", "quit_safely", "Quit", priority=True),
@@ -3916,7 +3921,7 @@ class EditorApp(App):
                 return
             try:
                 r = RT.rate(char, pool, stop=lambda: gen != self.gen, progress=progress, jobs=RATING_JOBS)
-            except Exception as ex:  # an own action the engine can't run
+            except Exception as ex:  # noqa: BLE001  safety net: an own action the engine can't run
                 r = {"error": f"{type(ex).__name__}: {ex}"}
         if r is None:  # superseded by a newer edit
             return
@@ -4655,7 +4660,7 @@ class EditorApp(App):
         for i, e in enumerate(data.get("fighters") or []):
             if isinstance(e, dict):
                 out[("fighters", i)] = name_of(e)
-        for i, e in enumerate(data.get("slots") or []):
+        for i, _e in enumerate(data.get("slots") or []):
             out[("slots", i)] = f"S{i + 1}"
         for wi, w in enumerate(data.get("waves") or [] if isinstance(data.get("waves"), list) else []):
             for fi, e in enumerate(w.get("fighters") or [] if isinstance(w, dict) else []):
@@ -6065,7 +6070,7 @@ class EditorApp(App):
         if o is None:
             return self.notify("Open a creature to delete it", severity="warning")
         cid = o.creature.get("id")
-        users = self.scenarios_naming(lambda doc, e: e.get("creature") == cid)
+        users = self.scenarios_naming(lambda _doc, e: e.get("creature") == cid)
         self.confirm_delete(
             f"Delete the creature {cid!r} ({o.label}) from {o.source.rel}?" + self.used_by(users, "this creature"),
             lambda: self.drop_owner(o),
@@ -7318,7 +7323,7 @@ def render_stats(a: dict, rep: dict, grid, peer_list) -> Text:
     if grid:
         t.append("\nHit chance, every stat at (attacker rows / defender columns)\n", "bold")
         t.append("        def 3  def 5  def 7\n", "dim")
-        for lv, row in zip((3, 5, 7), grid):
+        for lv, row in zip((3, 5, 7), grid, strict=False):
             t.append(f"  att {lv}" + "".join(f"{pct(x):>7}" for x in row) + "\n")
     peers = [(p, r) for p, r in peer_list if not r.get("blocked")]
     if peers:

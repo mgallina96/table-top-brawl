@@ -148,7 +148,7 @@ def open_fight(folder, grid: dict | None = None) -> dict:
     becomes POOL. A missing file or folder is an empty fight, written on the first save. A folder with a
     `fight.settings` but no state is a fight from before fight states (`legacy`: the sheets' leftovers count).
     """
-    global FIGHT
+    global FIGHT  # noqa: PLW0603  the open fight
     folder = Path(folder)
     path = folder / STATE
     status, ground, terrain = {}, [], {}
@@ -156,7 +156,7 @@ def open_fight(folder, grid: dict | None = None) -> dict:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except ValueError as e:
-            raise SystemExit(f"{path}: invalid JSON ({e})")
+            raise SystemExit(f"{path}: invalid JSON ({e})") from e
         if not (
             isinstance(data, dict) and isinstance(data.get("status"), dict) and isinstance(data.get("ground"), list)
         ):
@@ -176,7 +176,7 @@ def open_fight(folder, grid: dict | None = None) -> dict:
 
 def close_fight():
     """No fight open any more (saves refuse), nothing on the ground and no trap spent or revealed."""
-    global FIGHT
+    global FIGHT  # noqa: PLW0603  the open fight
     FIGHT = None
     POOL.clear()
     clear_traps()
@@ -316,7 +316,7 @@ def load_entries(root, key: str, ident) -> list[tuple[Path, dict]]:
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
         except json.JSONDecodeError as e:
-            raise SystemExit(f"{f}: invalid JSON ({e})")
+            raise SystemExit(f"{f}: invalid JSON ({e})") from e
         if not isinstance(data, dict) or not isinstance(data.get(key), list):
             raise SystemExit(f"{f}: needs a {key!r} list")
         if extra := sorted(k for k in data if k != key and not k.startswith("_")):
@@ -339,7 +339,7 @@ _COMMON_OBJECTS: list | None = None
 
 def common_objects() -> list:
     """Templates of the objects a scene can add to the pool (every file under data/common/objects/)."""
-    global _COMMON_OBJECTS
+    global _COMMON_OBJECTS  # noqa: PLW0603  lazy cache of the common objects
     if _COMMON_OBJECTS is None:
         entries = load_entries(COMMON_OBJECTS_PATH, "objects", lambda o: o.get("name"))
         for f, o in entries:
@@ -418,7 +418,7 @@ def check_creature(t: dict) -> str | None:
 
 def common_creatures() -> list:
     """Templates of the generic creatures a fight can spawn (every file under data/common/creatures/)."""
-    global _COMMON_CREATURES
+    global _COMMON_CREATURES  # noqa: PLW0603  lazy cache of the common creatures
     if _COMMON_CREATURES is None:
         entries = load_entries(COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))
         for f, t in entries:
@@ -619,7 +619,7 @@ _COMMON: list | None = None
 
 def common_actions() -> list:
     """The pool every character can use (every file under data/common/actions/)."""
-    global _COMMON
+    global _COMMON  # noqa: PLW0603  lazy cache of the common actions
     if _COMMON is None:
         entries = load_entries(COMMON_PATH, "actions", lambda a: a.get("id"))
         for f, a in entries:
@@ -638,7 +638,7 @@ def memo_actions():
     """While it is open all_actions() remembers each sheet's pool: for a stretch of play in which no sheet's `actions`
     and no common action changes (one AI suggestion, one duel). Reentrant.
     """
-    global _ACTIONS_MEMO
+    global _ACTIONS_MEMO  # noqa: PLW0603  the memo_actions() memo while open
     outer = _ACTIONS_MEMO
     if outer is None:
         _ACTIONS_MEMO = {}
@@ -940,7 +940,7 @@ def load_map(path=None) -> dict:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
-            raise SystemExit(f"{path}: can't read the map ({e})")
+            raise SystemExit(f"{path}: can't read the map ({e})") from e
         if err := schema.map_error(data):
             raise SystemExit(f"{path}: {err}")
         _GRIDS[key] = grid_of(data, path)
@@ -1005,9 +1005,9 @@ def load_scenario(path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError) as e:
-        raise SystemExit(f"{path}: can't read the scenario ({e})")
+        raise SystemExit(f"{path}: can't read the scenario ({e})") from e
     except json.JSONDecodeError as e:
-        raise SystemExit(f"{path}: invalid JSON ({e})")
+        raise SystemExit(f"{path}: invalid JSON ({e})") from e
     if err := schema.scenario_error(data):
         raise SystemExit(f"{path}: {err}")
     data = copy.deepcopy(data)
@@ -1070,8 +1070,8 @@ def fmt_cell(cell) -> str:
 def parse_cell(text: str) -> tuple:
     try:
         x, y = (int(v) for v in text.split(","))
-    except ValueError:
-        raise SystemExit(f"{text!r}: a cell is X,Y (two integers)")
+    except ValueError as err:
+        raise SystemExit(f"{text!r}: a cell is X,Y (two integers)") from err
     return x, y
 
 
@@ -1691,7 +1691,7 @@ def path_steps(grid: dict, goal) -> dict:
     steps): {cell: cost}, the goal itself 0, cells with no way there absent. Fighters don't block it (they move).
     Computed once per map and goal, then reused.
     """
-    global path_searches
+    global path_searches  # noqa: PLW0603  search counter the tests read
     goal = tuple(goal)
     key = (id(grid), goal)
     hit = _PATHS.get(key)
@@ -2324,7 +2324,7 @@ def apply(c: dict, cond: str, flags: list, turns: int | None = None):
             pass_out(c, timer, flags)
         return
     if cond == "bleeding":  # instances stack, each keeps its own timer
-        s["conditions"]["bleeding"] = bleeds(c) + [timer]
+        s["conditions"]["bleeding"] = [*bleeds(c), timer]
         return
     if cond == "prone" and s.get("holding"):
         flags.append(f"{c['name']} drops {s['holding']['name']}")
@@ -3247,8 +3247,8 @@ def cell_effects(grid: dict, cells, when: str) -> list:
     """
     out, seen = [], set()
     hide = HIDE_UNREVEALED.get()
-    for cell in cells:
-        cell = tuple(cell)
+    for raw in cells:
+        cell = tuple(raw)
         e = grid["cells"].get(cell)
         for i, eff in live_effects(grid, cell, known=hide) if e else ():
             if eff["when"] == when and id(eff) not in seen:
@@ -3964,11 +3964,12 @@ def features(grid: dict, revealed=None) -> dict:
         hidden = grid.get("hidden_cells", ())
         cells = {}
         for c, e in grid["cells"].items():
+            shown = e
             if c in hidden and c not in shown_cells:
-                e = floor_kind
+                shown = floor_kind
             elif c in renamed:
-                e = {**e, "name": e["spent_name"]}
-            cells[c] = e
+                shown = {**e, "name": e["spent_name"]}
+            cells[c] = shown
     elif grid.get("hidden_cells"):
         floor_kind = grid.get("floor_kind") or cell_kind(FLOOR)
         hidden = grid["hidden_cells"]
@@ -4768,7 +4769,7 @@ def parse_object_arg(raw: str | None) -> dict | None:
     return found
 
 
-def cmd_objects(args):
+def cmd_objects(_args):
     out({"objects": common_objects(), "ground": POOL})
     return 0
 
@@ -4780,7 +4781,7 @@ def cmd_spawn(args):
     return 0
 
 
-def cmd_pool(args):
+def cmd_pool(_args):
     out({"objects": POOL})
     return 0
 
@@ -4841,7 +4842,7 @@ def cmd_options(args):
     return 0
 
 
-def cmd_creatures(args):
+def cmd_creatures(_args):
     out(
         {
             "creatures": [
@@ -5095,14 +5096,14 @@ def main(argv=None) -> int:
     p = parser()
     args = p.parse_args(argv)
     if args.common_objects:
-        global COMMON_OBJECTS_PATH
+        global COMMON_OBJECTS_PATH  # noqa: PLW0603  default path the command line overrides
         COMMON_OBJECTS_PATH = Path(args.common_objects)
     if args.common_creatures:
-        global COMMON_CREATURES_PATH
+        global COMMON_CREATURES_PATH  # noqa: PLW0603  default path the command line overrides
         COMMON_CREATURES_PATH = Path(args.common_creatures)
     open_fight(Path(args.fight) if args.fight else CLI_FIGHT, load_map(args.map) if args.map else None)
     if args.common:
-        global COMMON_PATH
+        global COMMON_PATH  # noqa: PLW0603  default path the command line overrides
         COMMON_PATH = Path(args.common)
     return args.fn(args)
 

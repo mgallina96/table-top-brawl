@@ -9,9 +9,10 @@ editor.py re-exports them (editor.Tick, editor.NewFighterScreen, ...). No engine
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import ClassVar
 
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.content import Content
 from textual.message import Message
@@ -123,7 +124,7 @@ class CondList(Vertical):
         row.gone = True
         row.remove()
         self.post_message(self.Removed(self))
-        app_row = getattr(self.app, "row_of", lambda w: None)(self)
+        app_row = getattr(self.app, "row_of", lambda _w: None)(self)
         if app_row is not None:  # a form field of the editor (a dialog listens to Removed instead)
             self.app.field_changed(app_row)
 
@@ -158,7 +159,7 @@ class AskScreen(ModalScreen[dict | None]):
     AskScreen #askbuttons Button { margin-right: 2; }
     AskScreen #ask-error { color: $error; height: auto; }
     """
-    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
     HEADING = "New"
 
     def __init__(self, check, asks: list[Ask], heading: str | None = None, create: str = "Create"):

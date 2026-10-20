@@ -55,7 +55,7 @@ class Press:
     def __init__(self, *keys: str, settle: bool = True):
         self.keys, self.settle = keys, settle
 
-    async def run(self, app, pilot):
+    async def run(self, _app, pilot):
         await pilot.press(*self.keys)
         if self.settle:
             await settled(pilot, timeout=30)
@@ -103,7 +103,10 @@ class Turns:
             await settled(pilot, timeout=30)
             await pilot.press("x")
             await until(
-                pilot, lambda: users_turn(app) and app.turn_no > before, timeout=60, what="the user's next turn"
+                pilot,
+                lambda before=before: users_turn(app) and app.turn_no > before,
+                timeout=60,
+                what="the user's next turn",
             )
         await settled(pilot, timeout=30)
 
@@ -199,13 +202,13 @@ def free_fight(
     return build
 
 
-def scenario_picker(work: Path) -> F.ScenarioApp:
+def scenario_picker(_work: Path) -> F.ScenarioApp:
     return F.ScenarioApp(
         F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(SHEETS), folder=R.SCENARIOS_PATH, tiles="dark"
     )
 
 
-def editor(work: Path) -> E.EditorApp:
+def editor(_work: Path) -> E.EditorApp:
     """The editor on the project's own folders, mirror off. Nothing is saved: no recipe presses ctrl+s."""
     app = E.EditorApp(R.COMMON_PATH, R.COMMON_CREATURES_PATH, SHEETS, None, R.MAPS_PATH, "dark", R.SCENARIOS_PATH)
     show = app.show_stats

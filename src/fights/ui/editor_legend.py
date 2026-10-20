@@ -6,10 +6,11 @@ messages for the entry show in the dialog and block Apply.
 from __future__ import annotations
 
 import copy
+from typing import ClassVar
 
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Label, Select, Static
@@ -189,7 +190,7 @@ class LegendDetailScreen(ModalScreen[dict | None]):
     LegendDetailScreen #ld-buttons { height: auto; margin-top: 1; }
     LegendDetailScreen #ld-buttons Button { margin-right: 2; }
     """
-    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
 
     def __init__(self, glyph: str, entry: dict):
         super().__init__()

@@ -71,7 +71,7 @@ def builder():
     """The brawl-character skill's build_character module (its check_action holds the guidelines for new
     actions), or None when the skill isn't there.
     """
-    global _BUILDER
+    global _BUILDER  # noqa: PLW0603  the lazily loaded builder module
     if _BUILDER is None:
         if not BUILDER_PATH.exists():
             _BUILDER = False
@@ -87,7 +87,7 @@ _FEATURE_TAGS: set | None = None
 
 def feature_tags() -> set:
     """Every tag a shipped map (data/maps/*.json) gives to a legend feature: what `self_near` / `target_near` can ask for."""
-    global _FEATURE_TAGS
+    global _FEATURE_TAGS  # noqa: PLW0603  the lazy cache of the maps' feature tags
     if _FEATURE_TAGS is None:
         _FEATURE_TAGS = set()
         for f in sorted(R.MAPS_PATH.glob("*.json")):
@@ -211,7 +211,7 @@ def _read_map(path: Path):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise SystemExit(f"can't read the map ({e})")
+        raise SystemExit(f"can't read the map ({e})") from e
 
 
 def _read_sheet(path: Path):
@@ -547,7 +547,7 @@ def lint(
         errs, warns = [], []
         try:
             b.check_action({k: v for k, v in a.items() if k != "source"}, errs, warns)
-        except Exception as ex:  # malformed shapes the engine check already reported
+        except Exception as ex:  # noqa: BLE001  malformed shapes the engine check already reported
             errs.append(f"(builder check crashed: {ex})")
         prefix = re.compile(r"^action '[^']*': ")
         warnings += [prefix.sub("", m) for m in errs + warns if prefix.sub("", m) not in " ".join(errors)]
@@ -1032,7 +1032,7 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
             if obj is not None:
                 R.POOL.append(obj)
             ev = R.resolve(
-                actor, a, target, obj, rng, [actor, defender] + others, ct, to=sc.get("to"), grid=sc.get("grid")
+                actor, a, target, obj, rng, [actor, defender, *others], ct, to=sc.get("to"), grid=sc.get("grid")
             )
             t["hits"] += ev["result"] in ("hit", "crit", "auto")
             t["crits"] += ev["result"] == "crit"
@@ -1121,7 +1121,7 @@ def analyze(
         out["hit"], out["crit"] = odds(atk, dfn)
     try:
         t = simulate(a, sc, n, seed)
-    except Exception as ex:  # an action shape the engine can't run
+    except Exception as ex:  # noqa: BLE001  an action shape the engine can't run
         out["blocked"] = f"the engine failed: {type(ex).__name__}: {ex}"
         return out
     if not out["rolled"]:

@@ -137,7 +137,7 @@ def fled_of(side: str, state: ScenarioState) -> list[str]:
     return [n for n in state.fled if state.seen.get(n) == side]
 
 
-def met(o: dict, chars, grid, sides, state: ScenarioState, ended_turn=None) -> dict | None:
+def met(o: dict, chars, sides, state: ScenarioState, ended_turn=None) -> dict | None:
     """Objective `o`'s outcome when it holds now, else None."""
     side, kind = o["side"], o["type"]
     by_name = {c["name"]: c for c in chars}
@@ -180,13 +180,13 @@ def met(o: dict, chars, grid, sides, state: ScenarioState, ended_turn=None) -> d
     return None
 
 
-def check_outcome(objectives, chars, grid, sides, state: ScenarioState, *, ended_turn=None) -> dict | None:
+def check_outcome(objectives, chars, _grid, sides, state: ScenarioState, *, ended_turn=None) -> dict | None:
     """The first objective met, in list order, as an outcome ({side, result, type, text}), or None. `ended_turn`:
     the fighter whose turn just ended (reach, take).
     """
     state.note(chars, sides)
     for o in objectives:
-        if out := met(o, chars, grid, sides, state, ended_turn):
+        if out := met(o, chars, sides, state, ended_turn):
             return out
     return None
 
@@ -221,7 +221,7 @@ def due_waves(waves, chars, sides, state: ScenarioState, *, ended_turn=None, rou
     return out
 
 
-def hint(objectives, chars, sides, state: ScenarioState) -> str:
+def hint(objectives, _chars, _sides, state: ScenarioState) -> str:
     """The sub-title's word on the first objective with a count or a round ("survive to round 8", "1 of 2 out"),
     or "".
     """

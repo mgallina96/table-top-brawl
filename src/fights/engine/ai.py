@@ -346,7 +346,7 @@ def situation():
     """One suggestion's scope: sheets' actions and stats don't change during it, so what only depends on them
     (all_actions(), threat(), weapon_worth()) is computed once per sheet. Reentrant.
     """
-    global _CACHE
+    global _CACHE  # noqa: PLW0603  the per-suggestion cache
     outer = _CACHE
     if outer is None:
         _CACHE = {}
@@ -636,9 +636,10 @@ def body(
     if friend:
         ready = ally_readiness(target, scene, sides)
         for i, (label, x) in enumerate(harm):
+            part, text = x, label
             if i in conds and x < 0 and ready != 1.0:
-                x, label = x * ready, f"{label} ({'in the fight' if ready > 1 else 'can not use it'})"
-            add(label, -x)
+                part, text = x * ready, f"{label} ({'in the fight' if ready > 1 else 'can not use it'})"
+            add(text, -part)
     elif SCENERY and R.fixed(target):  # a trap: not the harm, only the threat a blow takes away
         add(TRAP_PART, trap_worth(a, actor, target, p, charged, scene, sides, lethal, run_from, grid))
     else:
@@ -733,7 +734,7 @@ def neutral_styles():
     """Every fighter scored without a style while inside (rating duels: a rating measures the sheet, not the AI's
     taste). Reentrant.
     """
-    global _NEUTRAL_STYLES
+    global _NEUTRAL_STYLES  # noqa: PLW0603  the neutral-styles nesting depth
     _NEUTRAL_STYLES += 1
     try:
         yield
@@ -1604,7 +1605,7 @@ def moves(
                 )
                 risk = ((f"{LATER}exposure", delta),) if abs(delta) > 1e-9 else ()
                 risk += tuple(p for p in exposed(d) if p[0] == "terrain")
-            goal(d, risk + ((f"{LATER}advancing on {name}", worth),))
+            goal(d, (*risk, (f"{LATER}advancing on {name}", worth)))
         if loose:
             best = None
             for o in R.POOL:
@@ -1618,7 +1619,7 @@ def moves(
                 gain = progress(grid, start, d, o["at"])
                 if gain > 0:
                     share = min(1.0, gain / max(1, R.steps_to(grid, start, o["at"]) - 1))
-                    goal(d, exposed(d) + ((f"{LATER}towards {o['name']}", OBJECT_DISCOUNT * w * share),))
+                    goal(d, (*exposed(d), (f"{LATER}towards {o['name']}", OBJECT_DISCOUNT * w * share)))
         if any(a.get("interrupt") is not None for a in acts):
             holders = [
                 h
@@ -1636,8 +1637,10 @@ def moves(
                     share = min(1.0, gain / max(1, R.steps_to(grid, start, hp) - 1))
                     goal(
                         d,
-                        exposed(d)
-                        + ((f"{LATER}towards {h['name']}, to free an ally", RESCUE_DISCOUNT * RESCUE * share),),
+                        (
+                            *exposed(d),
+                            (f"{LATER}towards {h['name']}, to free an ally", RESCUE_DISCOUNT * RESCUE * share),
+                        ),
                     )
         for d, extra in goals.items():
             if legal(wait, actor, None, env, None, scene, None, free, sides, grid, to=d):
@@ -1788,9 +1791,9 @@ def where_to(m: Move, actor: dict, scene, sides=None) -> str | None:
     return text
 
 
-def choose(opts: list, actor: dict, rng: random.Random, scene=(), sides=None, lethal=None, grid=None, style=None):
+def choose(opts: list, actor: dict, _rng: random.Random, scene=(), sides=None, lethal=None, grid=None, style=None):
     """The duel AI: the best-valued move, ties by the order of `opts` (moves() or options() results); the pick is
-    a Move. `rng` is not used (kept for the callers): the pick never depends on it.
+    a Move. `_rng` is not used (kept for the callers): the pick never depends on it.
     """
     opts = [o if isinstance(o, Move) else Move(*o) for o in opts]
     memo: dict = {}
@@ -2287,7 +2290,7 @@ def rank_moves(
     stalled clinch gets looked at instead of a third cover up), and play_out() adds the part on to each of their
     runs.
     """
-    global _MARCH
+    global _MARCH  # noqa: PLW0603  the marching actor's goal
     outer, _MARCH = _MARCH, ((actor, march) if march is not None else _MARCH)
     try:
         return _rank_moves(actor, view, acts, env, sides, lethal, grid, march, targets, pressure)
@@ -2539,7 +2542,7 @@ def suggest(
     order is: the heuristic with the pressure, the playouts (pressure added on), then the repeat penalty (a later
     re-ranking hook goes after the playouts and before Repeats).
     """
-    global _WORK
+    global _WORK  # noqa: PLW0603  the work counter of a suggestion
     pressure = stall_pressure(stall)
     with situation(), R.ai_view(), playing_as(actor, style):
         acts = R.all_actions(actor) if acts is None else acts
@@ -2619,16 +2622,16 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
 
         race = (budget.race and pruned) or budget.race_small  # below SMALL FIGHT plays everything, as DUEL does
 
-        def cost():
+        def cost(top_n, runs_n, depth, race=race, per0=per0, full=full, per_run=per_run, spent=spent):
             stage = min(RACE_RUNS, runs_n) if race else runs_n
             each = per0 + (full - per0) * depth / budget.depth if budget.depth else per_run
             return spent + each * (top_n * stage + (2 * (runs_n - stage) if race else 0))
 
-        if budget.max_units is not None and cost() > budget.max_units:
+        if budget.max_units is not None and cost(top_n, runs_n, depth) > budget.max_units:
             cut = True
             if not last:
                 continue  # look at fewer fighters
-            while cost() > budget.max_units:  # then roll out fewer turns, then play fewer runs
+            while cost(top_n, runs_n, depth) > budget.max_units:  # then roll out fewer turns, then play fewer runs
                 if depth:
                     depth //= 2
                 elif runs_n > RACE_RUNS * 2:

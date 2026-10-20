@@ -88,7 +88,7 @@ class PickSuggest:
     def new_duel(self) -> None:
         self.memory = AI.Repeats()
 
-    def __call__(self, actor, foe, acts, scene, grid, rng) -> AI.Move:
+    def __call__(self, actor, _foe, acts, scene, grid, _rng) -> AI.Move:
         ranked = AI.suggest(actor, scene, set(), DUEL_SIDES, acts=acts, grid=grid, budget=self.budget)
         if self.repeats:
             fp = self.memory.fingerprint(actor, scene, DUEL_SIDES, grid)
@@ -212,7 +212,7 @@ def rung(
             futs = [ex.submit(duel_task, (char, opp, s, pool, picker)) for s in seeds]
             pending = set(futs)
             while pending:
-                done, pending = wait(pending, timeout=0.2, return_when=FIRST_COMPLETED)
+                _done, pending = wait(pending, timeout=0.2, return_when=FIRST_COMPLETED)
                 if stop and stop():
                     for f in futs:
                         f.cancel()

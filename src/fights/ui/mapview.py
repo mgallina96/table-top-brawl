@@ -9,11 +9,11 @@ import json
 import math
 import zlib
 from pathlib import Path
-from typing import NamedTuple
+from typing import ClassVar, NamedTuple
 
 from rich.style import Style
 from rich.text import Text
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.widgets import Static
 
 from fights.engine import ai as AI
@@ -164,7 +164,7 @@ JOIN_MASKS = (
     (0, 0, 0, 1),
 )
 LINES = {"double": "■═║╔╗╚╝╠╣╦╩╬║║══", "single": "▪─│┌┐└┘├┤┬┴┼││──", "heavy": "■━┃┏┓┗┛┣┫┳┻╋┃┃━━"}
-JOIN_CHARS = {style: dict(zip(JOIN_MASKS, chars)) for style, chars in LINES.items()}
+JOIN_CHARS = {style: dict(zip(JOIN_MASKS, chars, strict=False)) for style, chars in LINES.items()}
 
 
 def join_glyph(mask: tuple, lines: str = "double") -> str:
@@ -631,7 +631,7 @@ def ruled(text: Text, window: Viewport) -> Text:
         top.append(f"{x % 10} ", style="bold" if x % 5 == 0 else "dim")
     lines = list(text.split("\n", allow_blank=True)) if text.plain else []
     out = [top]
-    for y, line in zip(ys, lines):
+    for y, line in zip(ys, lines, strict=False):
         row = Text(end="")
         row.append(f"{y % 100:>2}", style="bold" if y % 5 == 0 else "dim")
         row.append_text(line)
@@ -683,7 +683,7 @@ def legend_text(
     palette = palette_of(ts)
     fight = rows is None
     if rows is None or names is None:
-        file_rows, file_names = map_layout(grid)
+        _file_rows, file_names = map_layout(grid)
         rows = shown_rows(grid) if rows is None else rows
         names = file_names if names is None else names
     legend = names
@@ -709,17 +709,18 @@ def legend_text(
         if g != "." and g in seen:
             cell = next((x, y) for y, row in enumerate(rows) for x, h in enumerate(row) if h == g)
             kind = grid["cells"][cell]
+            shown = name
             if fight and grid.get("traps"):
-                name = R.shown_entry(grid, cell)["name"]
+                shown = R.shown_entry(grid, cell)["name"]
             tile = tile_of(grid, cell, ts, g, shown=fight)[1]
-            items.append(Text.assemble(tile_sample(tile, g), " " + name + terrain_mark(kind)))
+            items.append(Text.assemble(tile_sample(tile, g), " " + shown + terrain_mark(kind)))
     used = []
     for o in objects:
         if o.get("at"):
             r = object_rule(ts, o)
             if r not in used:
                 used.append(r)
-    for r in sorted(used, key=lambda r: ts["objects"].index(r)):
+    for r in sorted(used, key=ts["objects"].index):
         label = r["tags"][0].replace("_", " ") if r.get("tags") else "object"
         items.append(Text.assemble((r["glyph"], _colour(r.get("fg")) or ""), label))
     groups: dict = {}
@@ -791,9 +792,9 @@ class Frame(NamedTuple):
     """
 
     duration: float
-    fighters: dict = {}
-    glyphs: dict = {}
-    flash: dict = {}
+    fighters: dict = {}  # noqa: RUF012  a NamedTuple field (ClassVar would drop it from the fields)
+    glyphs: dict = {}  # noqa: RUF012  a NamedTuple field (ClassVar would drop it from the fields)
+    flash: dict = {}  # noqa: RUF012  a NamedTuple field (ClassVar would drop it from the fields)
     calls: tuple = ()  # the callouts shown in this frame (callout_specs() entries, callout_frames())
 
 
@@ -810,7 +811,7 @@ def straight(a, b) -> list:
     return [*R.line_cells(a, b), tuple(b)] if tuple(a) != tuple(b) else []
 
 
-def build_animation(ev: dict, before, after, grid: dict, tileset=None, objects=()) -> Animation:
+def build_animation(ev: dict, before, after, grid: dict, tileset=None, objects=()) -> Animation:  # noqa: ARG001  public signature (fight.py, tests pass after, grid)
     """The frames of a resolved turn (`ev`, resolve()'s outcome) from `before` (the scene's sheets, or {name:
     cell}, just before resolve(): a fork() is enough) to `after` (the real sheets, as the map draws them), in order:
     the actor stepping along `moved.path` (a dragged defender one cell behind them; MOVE_STEP per cell, faster when
@@ -1055,6 +1056,8 @@ class Viewport:
     def __eq__(self, other) -> bool:
         return isinstance(other, Viewport) and self.key() == other.key()
 
+    __hash__ = None
+
     def key(self) -> tuple:
         return (self.x0, self.y0, self.cols, self.rows, self.w, self.h)
 
@@ -1236,7 +1239,7 @@ def braille_scale(grid: dict, cols: int, rows: int) -> int:
 def _mix(col: str, other: str, share: float) -> str:
     a = [int(col[i : i + 2], 16) for i in (1, 3, 5)]
     b = [int(other[i : i + 2], 16) for i in (1, 3, 5)]
-    return "#" + "".join(f"{round(x + (y - x) * share):02x}" for x, y in zip(a, b))
+    return "#" + "".join(f"{round(x + (y - x) * share):02x}" for x, y in zip(a, b, strict=True))
 
 
 def overview_colours(tileset) -> dict:
@@ -1395,7 +1398,7 @@ class MapView(Static, can_focus=True):
     """
 
     HELP_GROUP = "Map"  # the fight screen's keys screen lists these under Map, "on the focused map"
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         # the arrows first, then the letters (the keys screen shows one row in this order)
         *(
             Binding(keys[i], f"step({dx},{dy})", "Move the cursor (overview: move the window)", show=False)
@@ -1445,7 +1448,7 @@ class MapView(Static, can_focus=True):
         self.ov_scale = 1
         self.jumped: int | None = None  # the fighter `[` / `]` last went to (index in fighter_cells())
         self.redraw = lambda: None
-        self.pick = lambda cell: None
+        self.pick = lambda _cell: None
         self.clear = lambda: None
         self.blurred = lambda: None
         self.actor_cell = lambda: None
@@ -1675,7 +1678,7 @@ class MapView(Static, can_focus=True):
             self.hover = cell
             self.tooltip = self.describe(cell) if cell is not None else None
 
-    def on_leave(self, ev) -> None:
+    def on_leave(self, _ev) -> None:
         self.hover = None
         self.tooltip = None
 

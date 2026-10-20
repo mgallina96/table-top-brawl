@@ -32,6 +32,7 @@ opens a picker of --scenarios DIR (default data/scenarios/), the slot sheets com
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import datetime
 import glob
@@ -43,6 +44,7 @@ import sys
 import tempfile
 from collections import deque
 from pathlib import Path
+from typing import ClassVar
 
 from rich.segment import Segment
 from rich.style import Style
@@ -50,7 +52,7 @@ from rich.text import Text
 from textual import events
 from textual.actions import SkipAction
 from textual.app import App, ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.content import Content
 from textual.css.query import NoMatches
@@ -191,7 +193,7 @@ class SelectableLog(RichLog):
     def get_selection(self, selection: Selection) -> tuple[str, str] | None:
         return selection.extract("\n".join(line.text for line in self.lines)), "\n"
 
-    def selection_updated(self, selection: Selection | None) -> None:
+    def selection_updated(self, _selection: Selection | None) -> None:
         self._line_cache.clear()
         self.refresh()
 
@@ -281,11 +283,12 @@ def pack(items: list[str], width: int, sep: str = " · ") -> list[str]:
     lines, cur = [], ""
     split = []
     for it in items:  # an item longer than a line is broken at its spaces
-        while len(it) > width and " " in it[:width]:
-            cut = it.rfind(" ", 0, width + 1)
-            split.append(it[:cut])
-            it = it[cut + 1 :]
-        split.append(it)
+        rest = it
+        while len(rest) > width and " " in rest[:width]:
+            cut = rest.rfind(" ", 0, width + 1)
+            split.append(rest[:cut])
+            rest = rest[cut + 1 :]
+        split.append(rest)
     for it in split:
         if cur and len(cur) + len(sep) + len(it) > width:
             lines.append(cur)
@@ -319,10 +322,12 @@ def load_settings(folder) -> dict:
     path = Path(folder) / SETTINGS
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        raise SystemExit(f"{folder}: no {SETTINGS} (not a fight folder, or a fight from before settings were saved)")
+    except FileNotFoundError as err:
+        raise SystemExit(
+            f"{folder}: no {SETTINGS} (not a fight folder, or a fight from before settings were saved)"
+        ) from err
     except ValueError as e:
-        raise SystemExit(f"{path}: invalid JSON ({e})")
+        raise SystemExit(f"{path}: invalid JSON ({e})") from e
     return {
         "sheets": list(data.get("sheets", [])),
         "sides": dict(data.get("sides", {})),
@@ -628,7 +633,7 @@ class PlacementScreen(ModalScreen):
     """
 
     HELP_GROUP = "Placing"
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("a", "auto", "Auto-place the rest"),
         Binding("u", "undo", "Undo"),
         Binding("z", "zone", "Zone for the side"),
@@ -685,7 +690,7 @@ class PlacementScreen(ModalScreen):
         if w and h:
             view.window.fit(self.app.grid, max(MIN_CELLS, (w * 9 // 10 - 8) // 2), max(MIN_CELLS, h - 14))
 
-    def on_resize(self, ev) -> None:
+    def on_resize(self, _ev) -> None:
         self.fit_window()
         self.redraw()
 
@@ -864,7 +869,7 @@ class SpawnScreen(ModalScreen):
     """Pick a common object and drop an instance of it on the ground (the shared pool)."""
 
     HELP_GROUP = "Add object"
-    BINDINGS = [Binding("escape", "dismiss", "Close")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "dismiss", "Close")]
     CSS = """
     SpawnScreen { align: center middle; }
     #spawnbox { width: 90%; height: 80%; max-width: 110; border: round $primary; background: $surface; padding: 0 1; }
@@ -918,7 +923,7 @@ class Selector(Static, can_focus=True):
     """
 
     HELP_GROUP = "Turn"
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("left", "step(-1)", "Previous choice", show=False),
         Binding("right", "step(1)", "Next choice", show=False),
     ]
@@ -928,7 +933,7 @@ class Selector(Static, can_focus=True):
         self.title, self.key = title, key
         self.items: list[tuple[str, Text]] = []
         self.index: int | None = None
-        self.changed = lambda value: None
+        self.changed = lambda _value: None
 
     @property
     def value(self) -> str | None:
@@ -981,7 +986,7 @@ class TargetScreen(ModalScreen[str | None]):
     """T: the target from a list (nearest first), filtered by what is typed; Enter picks, Esc cancels."""
 
     HELP_GROUP = "Choose target"
-    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
     CSS = """
     TargetScreen { align: center middle; }
     #tgtbox { width: 60; height: 80%; border: round $primary; background: $surface; padding: 0 1; }
@@ -1013,7 +1018,7 @@ class TargetScreen(ModalScreen[str | None]):
     def on_input_changed(self, ev: Input.Changed) -> None:
         self.fill(ev.value)
 
-    def on_input_submitted(self, ev: Input.Submitted) -> None:
+    def on_input_submitted(self, _ev: Input.Submitted) -> None:
         ol = self.query_one("#tgtlist", OptionList)
         if ol.highlighted is not None:
             self.dismiss(ol.get_option_at_index(ol.highlighted).id)
@@ -1035,7 +1040,7 @@ class EnvScreen(ModalScreen[str | None]):
     """e: the fight's scene tags (comma-separated; the map's own come on top). Enter applies, Esc cancels."""
 
     HELP_GROUP = "Scene tags"
-    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
     CSS = """
     EnvScreen { align: center middle; }
     #envbox { width: 70; height: auto; border: round $primary; background: $surface; padding: 0 1; }
@@ -1068,7 +1073,7 @@ class RosterScreen(ModalScreen):
     """
 
     HELP_GROUP = "Roster"
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "dismiss", "Close"),
         Binding("r", "toggle_reset", "Toggle reset"),
         Binding("ctrl+r", "toggle_reset", "Toggle reset", show=False),
@@ -1265,7 +1270,7 @@ class SidesScreen(ModalScreen):
     """
 
     HELP_GROUP = "Sides"
-    BINDINGS = [Binding("escape", "dismiss", "Close")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "dismiss", "Close")]
     CSS = """
     SidesScreen { align: center middle; }
     #sides { width: 90; height: auto; max-height: 90%; border: thick $primary; background: $surface; padding: 0 1; }
@@ -1320,7 +1325,7 @@ class MapPickScreen(ModalScreen):
     """
 
     HELP_GROUP = "Map pick"
-    BINDINGS = [Binding("escape", "default", "Take the default map")]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "default", "Take the default map")]
     CSS = """
     MapPickScreen { align: center middle; }
     #pickbox { width: 95%; height: 90%; border: round $primary; background: $surface; padding: 0 1; }
@@ -1390,11 +1395,11 @@ class MapPickScreen(ModalScreen):
         self.message = text
         self.query_one("#pickmsg", Static).update(text)
 
-    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+    def on_option_list_option_highlighted(self, _ev: OptionList.OptionHighlighted) -> None:
         self.say("")
         self.redraw()
 
-    def on_resize(self, ev) -> None:
+    def on_resize(self, _ev) -> None:
         self.call_after_refresh(self.redraw)
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
@@ -1524,7 +1529,7 @@ def key_rows(app: App, screen=None) -> list[tuple[str, list[tuple[str, str]]]]:
             palette = Binding(app.COMMAND_PALETTE_BINDING, "command_palette", "Command palette")
             group.append((app.get_key_display(palette), "Command palette"))
         if name == "Map":
-            group += [("", MAP_SUBLINE)] + rows(MapView.BINDINGS)
+            group += [("", MAP_SUBLINE), *rows(MapView.BINDINGS)]
         out.append((name, group))
     if screen is not None and getattr(screen, "HELP_GROUP", None):
         out.insert(0, (screen.HELP_GROUP, rows(type(screen).BINDINGS)))
@@ -1535,7 +1540,7 @@ class KeysScreen(ModalScreen):
     """Every key of the fight screen, in groups (key_rows()); opened with ?, closed with Esc, ? or q."""
 
     HELP_GROUP = None  # its own keys are not listed
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "dismiss", "Close"),
         Binding("question_mark", "dismiss", "Close"),
         Binding("q", "dismiss", "Close"),
@@ -1594,7 +1599,8 @@ class FightApp(App):
     #strip:focus { background: $boost; }
     #stripnote { display: none; height: 1; color: $warning; padding: 0 1; }
     """
-    BINDINGS = [b for _, group in KEY_GROUPS for b in group]  # declare a new key in KEY_GROUPS
+    # declare a new key in KEY_GROUPS
+    BINDINGS: ClassVar[list[BindingType]] = [b for _, group in KEY_GROUPS for b in group]
 
     def __init__(
         self,
@@ -2218,7 +2224,7 @@ class FightApp(App):
     def compel_candidates(self) -> list[dict]:
         """Who the defender can be compelled to go after: anyone alive but the defender (the actor last)."""
         t = self.selected_target()
-        return [c for c in self.opponents() + [self.actor] if c is not t and not R.dead(c)]
+        return [c for c in [*self.opponents(), self.actor] if c is not t and not R.dead(c)]
 
     def chosen_compel_target(self) -> dict | None:
         if not self.needs_compel_target(self.selected_action()):
@@ -2267,7 +2273,7 @@ class FightApp(App):
         )
 
     # ------------------------------------------------------------------ the map: destination and away cell
-    def to_for(self, a: dict | None) -> tuple | None:
+    def to_for(self, a: dict | None) -> tuple | None:  # noqa: ARG002  then_for()'s signature; tests pass the action
         """The `to` for why_not()/resolve(): the destination, unless it is where the actor stands (stay; for a
         movement action, the engine's default destination).
         """
@@ -2795,7 +2801,7 @@ class FightApp(App):
         """The cells [ and ] go through: everyone on the map, in initiative order."""
         return [R.position(self.by_name(n)) for n in self.order if R.on_grid(self.by_name(n))]
 
-    def on_resize(self, ev) -> None:
+    def on_resize(self, _ev) -> None:
         # this handler runs before App's own, which records the new size: lay out once it has
         self.call_later(self.fit_resized)
 
@@ -3426,7 +3432,7 @@ class FightApp(App):
         cwidth = max((len(c) for c in cats), default=0) + 2
         opts = []
         group = None
-        for (a, blocked), cat in zip(checked, cats):
+        for (a, blocked), cat in zip(checked, cats, strict=True):
             key = (blocked is not None, cat)
             label = Text(no_wrap=True, overflow="ellipsis")
             if key != group:
@@ -3869,12 +3875,10 @@ class FightApp(App):
         def job() -> None:
             try:
                 got = AI.suggest(actor, scene, env, sides, lethal, grid=grid, budget=AI.FIGHT, order=order, stall=stall)
-            except Exception as e:  # reported on the main thread
+            except Exception as e:  # noqa: BLE001  a worker's safety net: reported on the main thread
                 got = e
-            try:
+            with contextlib.suppress(Exception):  # the app is closing: nobody is waiting for it
                 self.call_from_thread(self.thought, actor["name"], turn, got)
-            except Exception:  # the app is closing: nobody is waiting for it
-                pass
 
         self.run_worker(job, thread=True, group="ai", exit_on_error=False)
 
@@ -4124,7 +4128,7 @@ class FightApp(App):
     def refresh_roster(self) -> None:
         """Redraw everything that lists fighters after the roster changed (without starting a new turn)."""
         names = [c["name"] for c in self.opponents()]
-        if self.target_name not in names + [SELF]:
+        if self.target_name not in [*names, SELF]:
             self.target_name = names[0] if names else None
         self.rebuild_targets()
         self.rebuild_actions()
@@ -4275,7 +4279,7 @@ class FightApp(App):
         self.rebuild_actions()
         self.refresh_status()
 
-    def prepare(self, real: bool):
+    def prepare(self):
         a = self.selected_action()
         if self.over or not a:
             return None
@@ -4288,7 +4292,7 @@ class FightApp(App):
     def do_action(self, dry: bool) -> None:
         if self.thinking:
             return self.notify("The AI is still thinking", severity="warning")
-        a = self.prepare(not dry)
+        a = self.prepare()
         if not a:
             return None
         actor, target = self.actor, None if is_self(a) else self.selected_target()
@@ -4517,11 +4521,10 @@ class FightApp(App):
         ):
             if ev.get(key):
                 n = ev[key]
-                if n.get("yield"):
-                    label, ok = "steadying check (wants to yield)", "steadied"
+                what, good = ("steadying check (wants to yield)", "steadied") if n.get("yield") else (label, ok)
                 self.log_line(
-                    f"   {label}: {fmt_roll(n['roll'], n.get('parts'))} vs {n['needed']} "
-                    f"-> {ok if n['passed'] else 'FAILED'}"
+                    f"   {what}: {fmt_roll(n['roll'], n.get('parts'))} vs {n['needed']} "
+                    f"-> {good if n['passed'] else 'FAILED'}"
                 )
 
     def action_keys(self) -> None:
@@ -4581,11 +4584,12 @@ def scenario_entries(folder) -> list[dict]:
     """
     out = []
     for e in R.scenario_catalog(folder):
+        entry = e
         if e["scenario"] is not None:
             errors, _ = lint_scenario_file(e["path"])
             if errors:
-                e = {**e, "error": errors[0]}
-        out.append(e)
+                entry = {**e, "error": errors[0]}
+        out.append(entry)
     return out
 
 
@@ -4658,7 +4662,7 @@ def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, l
         chars.append(c)
         placed.append((c, f))
     refs = {f["id"]: c["name"] for c, f in placed if f.get("id")}
-    for c, s in zip(slot_chars, sc["slots"]):
+    for c, s in zip(slot_chars, sc["slots"], strict=False):
         chars.append(c)
         placed.append((c, s))
     names = [c["name"] for c in chars]
@@ -4786,7 +4790,7 @@ def scenario_map(
         col = colors.get(s["side"], NO_SIDE_COLOR) if s.get("side") else NO_SIDE_COLOR
         for cell in place_cells(s, grid):
             tint[cell] = Look(tint=col, share=SLOT_TINT)
-    auto = {stub["name"] for stub, f in zip(stubs, sc["fighters"]) if f.get("auto", True)}
+    auto = {stub["name"] for stub, f in zip(stubs, sc["fighters"], strict=False) if f.get("auto", True)}
     text = map_text(
         grid, stubs, colors=colors, auto=auto, objects=scenario_objects(sc), tileset=tileset, overlay=tint.get
     )
@@ -4845,7 +4849,7 @@ def scenario_briefing(sc: dict, colors=None, creatures=None) -> Text:
     """
     colors = scenario_colors(sc) if colors is None else colors
     stubs = scenario_stubs(sc, creatures)
-    names = {f["id"]: s["name"] for s, f in zip(stubs, sc["fighters"]) if f.get("id")}
+    names = {f["id"]: s["name"] for s, f in zip(stubs, sc["fighters"], strict=False) if f.get("id")}
     out = Text(end="")
 
     def side(s, width: int = 0) -> Text:
@@ -4877,7 +4881,7 @@ def scenario_briefing(sc: dict, colors=None, creatures=None) -> Text:
     if sc["fighters"]:
         head("In the scene")
         groups: dict = {}
-        for stub, f in zip(stubs, sc["fighters"]):
+        for stub, f in zip(stubs, sc["fighters"], strict=False):
             groups.setdefault((f.get("side"), f.get("auto", True)), []).append(stub["name"])
         width = max(len(s or "no side") for s, _ in groups)
         for (s, auto), who in groups.items():
@@ -5003,7 +5007,7 @@ class ScenarioPanes:
         view.update(text)
         view.border_title = f"{self.grid['name']}  {self.grid['w']}×{self.grid['h']}"
 
-    def on_resize(self, ev) -> None:
+    def on_resize(self, _ev) -> None:
         self.call_after_refresh(self.fit)
 
 
@@ -5016,7 +5020,7 @@ class ScenarioPickScreen(ScenarioPanes, Screen):
     """
 
     HELP_GROUP = "Scenario pick"
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "play", "Play", tooltip="Fill the highlighted scenario's slots", priority=True),
         Binding("escape", "app.quit", "Quit"),
     ]
@@ -5109,7 +5113,7 @@ class ScenarioPickScreen(ScenarioPanes, Screen):
             msg.display = bool(text)
             self.call_after_refresh(self.fit)
 
-    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+    def on_option_list_option_highlighted(self, _ev: OptionList.OptionHighlighted) -> None:
         self.say("")
         self.show()
 
@@ -5138,7 +5142,7 @@ class SlotScreen(ScenarioPanes, Screen):
     """
 
     HELP_GROUP = "Slots"
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "start", "Start", tooltip="Start the fight", priority=True),
         Binding("escape", "back", "Back", tooltip="Back to the scenarios (or quit)"),
     ]
@@ -5261,7 +5265,7 @@ class SlotScreen(ScenarioPanes, Screen):
         if any(s.expanded for s in self.query(Select)):
             raise SkipAction()  # Enter picks in the open list
         picks = self.picks()
-        empty = [s["label"] for s, v in zip(self.sc["slots"], picks) if v is Select.NULL]
+        empty = [s["label"] for s, v in zip(self.sc["slots"], picks, strict=False) if v is Select.NULL]
         if empty:
             self.say("fill every slot first: " + ", ".join(empty))
             return
@@ -5283,7 +5287,10 @@ class ScenarioApp(App):
     """
 
     HELP_GROUP = "Scenario screens"
-    BINDINGS = [Binding("ctrl+q", "quit", "Quit", priority=True), Binding("question_mark", "keys", "Keys")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("ctrl+q", "quit", "Quit", priority=True),
+        Binding("question_mark", "keys", "Keys"),
+    ]
     CSS = """
     .pane { border: round $secondary; padding: 0 1; }
     .pane:focus, .pane:focus-within { border: round $warning; }
@@ -5341,7 +5348,7 @@ def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list
         p.error(f"the scenario has {len(sc['slots'])} slots")
     presets = set(preset_names(sc))
     names = [sheet_name(f) for f in files]
-    for f, n in zip(files, names):
+    for f, n in zip(files, names, strict=True):
         if n is None:
             R.load(f)  # says why
         if n in presets or names.count(n) > 1:
@@ -5409,8 +5416,8 @@ def delay_arg(text: str) -> float:
     """--delay: a finite number of seconds >= 0."""
     try:
         value = float(text)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"{text!r} is not a number")
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from err
     if not math.isfinite(value) or value < 0:
         raise argparse.ArgumentTypeError("must be a finite number >= 0")
     return value

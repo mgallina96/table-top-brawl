@@ -60,7 +60,7 @@ CONDITIONS = (
 # down / wounded / compelled are states the engine applies (from HP, a `compel`); actions may require or forbid
 # them (target_has, target_not, self_has, self_not) but never inflict them. `unconscious` and `compelled` may
 # also be removed from the target (remove_target_conditions).
-REQ_CONDITIONS = CONDITIONS + ("down", "wounded", "compelled")
+REQ_CONDITIONS = (*CONDITIONS, "down", "wounded", "compelled")
 REMOVABLE_STATES = ("unconscious", "compelled")
 SUBMISSION_KEYS = {"lock_at", "escape_penalty", "hold", "pass_out", "yield_check"}
 HOLD_KEYS = {"stamina", "damage", "conditions"}
@@ -378,7 +378,7 @@ def normalize_stats(stats: dict, tier: str, warnings: list) -> dict:
     out = {}
     for s in STATS:
         try:
-            out[s] = max(1, min(10, int(round(float(stats.get(s, 5))))))
+            out[s] = max(1, min(10, round(float(stats.get(s, 5)))))
         except TypeError, ValueError:
             warnings.append(f"stat {s} invalid, set to 5")
             out[s] = 5

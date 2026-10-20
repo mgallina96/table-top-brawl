@@ -9,10 +9,11 @@ module only builds the widgets and draws.
 from __future__ import annotations
 
 import json
+from typing import ClassVar
 
 from rich.text import Text
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Collapsible, Input, Label, OptionList, Select, Static
 
@@ -183,7 +184,10 @@ class RuleRow(Horizontal):
 class TilesetForm(Vertical):
     """The tileset form; ctrl+z / ctrl+y work from any of its fields."""
 
-    BINDINGS = [Binding("ctrl+z", "app.tileset_undo", "Undo"), Binding("ctrl+y", "app.tileset_redo", "Redo")]
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("ctrl+z", "app.tileset_undo", "Undo"),
+        Binding("ctrl+y", "app.tileset_redo", "Redo"),
+    ]
 
     def compose(self) -> ComposeResult:
         with Horizontal(classes="mapline"):
