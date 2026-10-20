@@ -64,7 +64,7 @@ def test_an_owner_without_actions_has_a_place_for_new(data):
     async def test(app, pilot):
         wolf = owner(app, "creature", "Wolf")
         wolf.actions.clear()
-        app.fill_owner(wolf)
+        app.tree_pane.fill_owner(wolf)
         await settled(pilot)
         (leaf,) = wolf.nodes["owner"].children
         assert "no own actions" in str(leaf.label)

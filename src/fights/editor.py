@@ -76,6 +76,7 @@ from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from fights.engine import tilesets as T
 from fights.ui.editor_legend import LegendDetailScreen  # re-exported
+from fights.ui.editor_tree import GROUP_KIND, KIND_OF_SCOPE, TreePane  # re-exported
 from fights.ui.editor_tiles import (  # re-exported: editor.TilesetForm, ...
     TILE_KEYS,
     RuleRow,
@@ -192,14 +193,6 @@ TOGGLE_DEFAULTS = {  # what switching a section on writes
     "interrupt": {},
     "compel": {"category": "strike", "target": "actor", "turns": 1, "resist": {"stat": "NRV", "dc": 8}},
 }
-GROUP_KIND = {
-    "common": "action",
-    "creature": "creature",
-    "sheet": "fighter",
-    "object": "object",
-    "tileset": "tileset",
-}  # a tree group node -> what New / Copy / Delete act on
-KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
 MODE_KIND = {
     "action": "action",
     "sheet": "fighter",
@@ -1839,9 +1832,7 @@ class EditorApp(App):
         """The tree and its buttons, the forms and JSON tabs, the help line, the problems and the figures."""
         yield Header()
         with Horizontal(id="main"):
-            with Vertical(id="left"):
-                yield Tree("actions", id="tree")
-                yield from self._compose_tools()
+            yield TreePane(id="left")
             with Vertical(id="center"):
                 with TabbedContent(id="tabs"):
                     with TabPane("Form", id="formtab"), ContentSwitcher(initial="form", id="forms"):
@@ -1859,25 +1850,6 @@ class EditorApp(App):
                 yield Static(id="problems")
                 yield Static(id="stats")
         yield Footer()
-
-    def _compose_tools(self) -> ComposeResult:
-        """The New, Copy and Delete buttons under the tree."""
-        with Horizontal(id="tools"):
-            yield Button(
-                "New",
-                id="new",
-                compact=True,
-                tooltip="a new record of the highlighted kind: an "
-                "action, fighter, creature, object, map, scenario, tileset or tile (ctrl+n)",
-            )
-            yield Button("Copy", id="copy", compact=True, tooltip="duplicate the highlighted record")
-            yield Button(
-                "Delete",
-                id="delete",
-                compact=True,
-                variant="error",
-                tooltip="delete the highlighted record (after a confirmation; on ctrl+s)",
-            )
 
     def _compose_forms(self) -> ComposeResult:
         """The action form, then the sheet's, the creature's and the object's."""
@@ -2179,7 +2151,7 @@ class EditorApp(App):
             "sheet": tree.root.add("Fighters", data={"group": "sheet"}, expand=False),
             "object": tree.root.add("Objects", data={"group": "object"}, expand=False),
         }
-        self.fill_objects()
+        self.tree_pane.fill_objects()
         for rel in self.skipped_objects:
             self.notify(f"objects/{rel} has no 'objects' list: skipped", severity="warning", timeout=8)
         self.maps_node = tree.root.add("Maps", data={"maps": True}, expand=False)
@@ -2201,134 +2173,19 @@ class EditorApp(App):
         painter = self.main.query_one("#painter", MapPainter)
         painter.stroke, painter.picked, painter.moved = self.map_stroke, self.map_picked, self.show_map_status
         for o in self.owners:
-            self.add_owner_node(o)
+            self.tree_pane.add_owner_node(o)
         self.main.query_one("#help", Static).can_focus = False
         first = next((o for o in self.owners if o.actions), None)
         if first:
             a = sorted_actions(first.actions)[0]
             self.select(first, a)
             first.nodes[id(a)].parent.expand()
-            self.cursor_to(first, a)
+            self.tree_pane.cursor_to(first, a)
         # after the cursor's move(), queued before it
         tree.call_after_refresh(setattr, self, "ready", True)  # noqa: FBT003  setattr is positional-only
         tree.focus()
 
-    def add_owner_node(self, o: Owner, after: Owner | None = None) -> None:
-        """An owner's node in its group (a creature under its file's node, made on first use), and its actions.
-
-        `after`: an owner whose node the new one goes right after (a copy next to its original).
-        """
-        parent = self.groups[o.scope]
-        if o.scope == "creature":
-            key = o.source.path
-            if key not in self.creature_files:
-                self.creature_files[key] = parent.add(
-                    o.source.rel, data={"group": "creature", "file": o.source}, expand=True
-                )
-            parent = self.creature_files[key]
-        ref = after.nodes.get("owner") if after is not None else None
-        if ref is not None and ref.parent is parent:
-            node = parent.add(o.label, data={"owner": o}, after=ref, expand=False)
-        else:
-            node = parent.add(o.label, data={"owner": o}, expand=o.scope == "common")
-        o.nodes["owner"] = node
-        self.fill_owner(o)
-
-    def fill_owner(self, o: Owner, show: dict | None = None) -> None:
-        """(Re)build an owner's subtree: a node per category, its actions sorted by id.
-
-        (Re)build an owner's subtree: a node per category, alphabetical, its actions sorted by id. Categories
-        the user opened stay open; the one holding `show` is opened and the cursor put on it.
-        """
-        owner_node = o.nodes["owner"]
-        opened = {n.data["category"] for n in owner_node.children if n.is_expanded}
-        owner_node.remove_children()
-        o.nodes = {"owner": owner_node}
-        groups: dict[str, list] = {}
-        for a in sorted_actions(o.actions):
-            groups.setdefault(str(a.get("category") or "?"), []).append(a)
-        if not groups and o.scope != "common":  # somewhere to stand for New: an action for this character
-            owner_node.add_leaf("[dim](no own actions: New adds one)[/dim]", data={"owner": o, "category": None})
-        for cat in sorted(groups):
-            show_here = show is not None and any(a is show for a in groups[cat])
-            cnode = owner_node.add(
-                f"{cat} [dim]({len(groups[cat])})[/dim]",
-                data={"owner": o, "category": cat},
-                expand=cat in opened or show_here,
-            )
-            for a in groups[cat]:
-                o.nodes[id(a)] = cnode.add_leaf(str(a.get("id") or "?"), data={"owner": o, "action": a})
-        if show is not None:
-            owner_node.expand()
-            self.cursor_to(o, show)
-
-    def cursor_to(self, o: Owner, a: dict) -> None:
-        """Put the tree cursor on `a` once the tree has laid out its new lines.
-
-        Put the tree cursor on `a` once the tree has laid out its new lines (a node's line isn't known
-        before; by then the subtree may have been rebuilt again, so look the node up then).
-        """
-        tree = self.main.query_one(Tree)
-
-        def move() -> None:
-            if (node := o.nodes.get(id(a))) is not None:
-                tree.move_cursor(node)
-
-        tree.call_after_refresh(move)
-
     # ------------------------------------------------------------------ selection
-    def on_tree_node_highlighted(self, ev: Tree.NodeHighlighted) -> None:
-        """The tree cursor moved (by the user): New acts on that kind, and a record opens in the form."""
-        if not ev.control.has_focus:  # the cursor moved because the tree was rebuilt, not by the user
-            return
-        d = ev.node.data or {}
-        if self._highlight_doc(d):
-            return
-        if (g := d.get("group")) is not None:  # Common actions, Creatures (or a creatures file), Fighters, ...
-            self.new_kind = GROUP_KIND[g]
-            self.new_file = d.get("file")
-            return
-        self._highlight_record(d)
-
-    def _highlight_doc(self, d: dict) -> bool:
-        """A scenario, map, object or tileset node (or the Scenarios or Maps group) highlighted: True once handled."""
-        if d.get("scenario") is not None:
-            if d["scenario"] is not self.scenario or self.mode != "scenario":
-                self.select_scenario(d["scenario"])
-            self.new_kind = "scenario"
-        elif d.get("scenarios"):
-            self.new_kind = "scenario"
-        elif d.get("map") is not None:
-            if d["map"] is not self.map or self.mode != "map":
-                self.select_map(d["map"])
-            self.new_kind = "map"
-        elif d.get("object") is not None:
-            if d["object"] is not self.object or self.mode != "object":
-                self.select_object(d["object"])
-        elif d.get("tileset") is not None:
-            if d["tileset"] is not self.tileset_doc or self.mode != "tileset":
-                self.select_tileset(d["tileset"])
-            self.new_kind = "tileset"
-        elif d.get("maps"):
-            self.new_kind = "map"
-        else:
-            return False
-        return True
-
-    def _highlight_record(self, d: dict) -> None:
-        """An action, a sheet or creature, a category or a common file highlighted."""
-        if d.get("action") is not None:
-            if d["action"] is not self.action:
-                self.select(d["owner"], d["action"])
-        elif d.get("owner") and "category" not in d and d["owner"].scope != "common":
-            if d["owner"].record() is not self.char:
-                self.select_char(d["owner"])
-            self.new_kind = KIND_OF_SCOPE[d["owner"].scope]
-        elif d.get("owner"):  # a category or a common file: only where New goes, the form stays as it is
-            self.new_kind = "action"
-            self.new_owner = d["owner"]
-            self.new_category = d.get("category") if d.get("category") in R.CATEGORIES else None
-
     def select(self, o: Owner, a: dict) -> None:
         """Open action `a` of `o` in the form, with its matchup and figures."""
         self.owner, self.new_owner, self.action = o, o, a
@@ -2511,7 +2368,7 @@ class EditorApp(App):
             set_path(a, path, new)
         self.mark_dirty()
         if path in ("id", "category") and self.owner:
-            self.fill_owner(self.owner, a)  # re-sort, or move it to its new category
+            self.tree_pane.fill_owner(self.owner, a)  # re-sort, or move it to its new category
         if path in ("target", "vs_clinchers"):
             self.refresh_visibility()
         self.show_json()
@@ -2875,6 +2732,11 @@ class EditorApp(App):
     def main(self) -> Screen:
         """The editor's own screen (queries must not land on a confirm dialog that's open)."""
         return self.screen_stack[0]
+
+    @property
+    def tree_pane(self) -> TreePane:
+        """The tree and the New, Copy and Delete buttons (editor_tree.py)."""
+        return self.main.query_one(TreePane)
 
     def compute_stats(self) -> None:
         """Simulate the open action in the matchup in a worker."""
@@ -4817,7 +4679,7 @@ class EditorApp(App):
         o = Owner(src, data.setdefault("actions", []), "sheet", str(data.get("name") or path.stem), new=True)
         o.orig_name = o.label
         self.owners.append(o)
-        self.add_owner_node(o)
+        self.tree_pane.add_owner_node(o)
         self.groups["sheet"].expand()
         self.open_owner(o)
 
@@ -4984,7 +4846,7 @@ class EditorApp(App):
         if ref is None:
             ref = next((x for x in reversed(self.owners) if x.scope in ("common", "creature")), None)
         self.owners.insert(self.owners.index(ref) + 1 if ref is not None else 0, o)
-        self.add_owner_node(o, after=after if after is not None else (same[-1] if same else None))
+        self.tree_pane.add_owner_node(o, after=after if after is not None else (same[-1] if same else None))
         self.groups["creature"].expand()
         self.open_owner(o)
 
@@ -5712,21 +5574,6 @@ class EditorApp(App):
         """
         return [d.obj for d in self.objects]
 
-    def fill_objects(self) -> None:
-        """(Re)build the Objects group: a node per object in file order.
-
-        (Re)build the Objects group: a node per object in file order, under a node per file when there are
-        several files.
-        """
-        group = self.groups["object"]
-        group.remove_children()
-        many = len(self.object_sources) > 1
-        for s in self.object_sources:
-            parent = group.add(s.rel, data={"group": "object", "file": s}, expand=True) if many else group
-            for d in self.objects:
-                if d.source is s:
-                    d.node = parent.add_leaf(("* " if s.dirty else "") + d.label, data={"object": d})
-
     def select_object(self, doc: ObjectDoc) -> None:
         """Edit a common object in the middle panel."""
         self.owner = self.new_owner = None
@@ -5897,7 +5744,7 @@ class EditorApp(App):
         doc = ObjectDoc(src, obj, new=True)
         at = self.objects.index(after) + 1 if after is not None and after in self.objects else len(self.objects)
         self.objects.insert(at, doc)
-        self.fill_objects()
+        self.tree_pane.fill_objects()
         self.groups["object"].expand()
         self.show_dirty()
         self.select_object(doc)
@@ -5950,9 +5797,6 @@ class EditorApp(App):
         """A button of the editor: New, Copy, Delete, Apply, and the map, scenario and tileset forms' buttons."""
         bid = ev.button.id
         press = {
-            "new": self.action_new,
-            "copy": self.action_copy,
-            "delete": self.action_delete,
             "apply": self.apply_json,
             "legend-add": self.add_legend,
             "add-objective": self.add_objective,
@@ -5989,7 +5833,7 @@ class EditorApp(App):
     def insert(self, o: Owner, a: dict) -> None:
         """Add action `a` to `o`, in the tree, unsaved, and open it."""
         o.actions.append(a)
-        self.fill_owner(o, a)
+        self.tree_pane.fill_owner(o, a)
         self.mark_dirty(o)
         self.select(o, a)
 
@@ -6067,7 +5911,7 @@ class EditorApp(App):
             self.mark_dirty(o)
             self.action = None
             nxt = sorted_actions(o.actions)[0] if o.actions else None
-            self.fill_owner(o, nxt)
+            self.tree_pane.fill_owner(o, nxt)
             if nxt is not None:
                 self.select(o, nxt)
             else:
@@ -6096,7 +5940,7 @@ class EditorApp(App):
         a.clear()
         a.update(new)
         self.mark_dirty()
-        self.fill_owner(self.owner, a)
+        self.tree_pane.fill_owner(self.owner, a)
         self.select(self.owner, a)
         self.notify("JSON applied")
         return None
