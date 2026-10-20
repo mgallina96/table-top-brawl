@@ -19,6 +19,8 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Select, Static
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from textual.app import ComposeResult
 
 
@@ -31,7 +33,7 @@ class Tick(Checkbox):
 
 
 class CondRow(Horizontal):
-    def __init__(self, entry, choices, *, rolled: bool = True):
+    def __init__(self, entry: dict | str | None, choices: list[str], *, rolled: bool = True) -> None:
         super().__init__(classes="condrow")
         cond = entry if isinstance(entry, str) else (entry or {}).get("cond")
         margin = "" if isinstance(entry, str) or entry is None else str(entry.get("min_margin", ""))
@@ -69,7 +71,7 @@ class CondRow(Horizontal):
         yield self.turns
         yield Button("x", classes="del", compact=True, tooltip="remove this condition")
 
-    def entry(self):
+    def entry(self) -> dict | str | None:
         if self.gone or self.sel.is_blank():
             return None
         e = {"cond": self.sel.value}
@@ -83,11 +85,11 @@ class CondList(Vertical):
     """Condition rows (CondRow) with + add and a remove button per row. A row removed posts CondList.Removed."""
 
     class Removed(Message):
-        def __init__(self, cond_list):
+        def __init__(self, cond_list: CondList) -> None:
             super().__init__()
             self.cond_list = cond_list
 
-    def __init__(self, choices, *, rolled: bool = True):
+    def __init__(self, choices: list[str], *, rolled: bool = True) -> None:
         super().__init__(classes="condlist")
         self.choices = choices
         self.rolled = rolled  # see Field.rolled; self_conditions changes with the action (set_rolled)
@@ -103,7 +105,7 @@ class CondList(Vertical):
     def rows(self) -> list[CondRow]:
         return [r for r in self.query(CondRow) if not r.gone]
 
-    def set_value(self, entries):
+    def set_value(self, entries: list | None) -> None:
         for r in self.query(CondRow):
             r.gone = True
             r.remove()
@@ -111,7 +113,7 @@ class CondList(Vertical):
         for e in entries or []:
             self.mount(CondRow(e, self.choices, rolled=self.rolled), before=add)
 
-    def value(self):
+    def value(self) -> list | None:
         out = [e for e in (r.entry() for r in self.rows()) if e is not None]
         return out or None
 
@@ -164,7 +166,9 @@ class AskScreen(ModalScreen[dict | None]):
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
     HEADING = "New"
 
-    def __init__(self, check, asks: list[Ask], heading: str | None = None, create: str = "Create"):
+    def __init__(
+        self, check: Callable[[dict], str | None], asks: list[Ask], heading: str | None = None, create: str = "Create"
+    ) -> None:
         super().__init__()
         self.check, self.asks, self.create_label = check, asks, create
         self.heading = heading or self.HEADING

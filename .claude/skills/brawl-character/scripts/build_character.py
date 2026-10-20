@@ -161,7 +161,7 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_") or "character"
 
 
-def stat_ok(spec) -> bool:
+def stat_ok(spec: object) -> bool:
     return isinstance(spec, str) and all(p in STATS for p in spec.split("|"))
 
 
@@ -170,7 +170,7 @@ def avg(dice: str) -> float:
     return int(n or 1) * (int(s) + 1) / 2
 
 
-def check_action(a: dict, errors: list, warnings: list):
+def check_action(a: dict, errors: list, warnings: list) -> None:
     aid = a.get("id", "?")
     p = f"action '{aid}'"
     _check_fields(a, p, errors)
@@ -195,7 +195,7 @@ def check_action(a: dict, errors: list, warnings: list):
     _check_strength(a, p, tgt, warnings)
 
 
-def _check_fields(a: dict, p: str, errors: list):
+def _check_fields(a: dict, p: str, errors: list) -> None:
     """check_action(): unknown and missing fields, the narration, the id's and the category's form."""
     for k in set(a) - ACTION_KEYS:
         errors.append(f"{p}: unknown field '{k}'")
@@ -210,7 +210,7 @@ def _check_fields(a: dict, p: str, errors: list):
         errors.append(f"{p}: category must be one of {CATEGORIES}")
 
 
-def _check_attack(a: dict, p: str, tgt: str, errors: list):
+def _check_attack(a: dict, p: str, tgt: str, errors: list) -> None:
     """check_action(): an opponent action's range and stats, to_hit, damage and damage_stat."""
     if tgt == "opponent":
         rng = a.get("range")
@@ -226,7 +226,7 @@ def _check_attack(a: dict, p: str, tgt: str, errors: list):
         errors.append(f"{p}: damage_stat must be a stat")
 
 
-def _check_disarm_heal(a: dict, p: str, tgt: str, errors: list, warnings: list):
+def _check_disarm_heal(a: dict, p: str, tgt: str, errors: list, warnings: list) -> None:
     """check_action(): disarm and heal."""
     if a.get("disarm") and tgt != "opponent":
         errors.append(f"{p}: disarm needs target 'opponent'")
@@ -247,7 +247,7 @@ def _check_disarm_heal(a: dict, p: str, tgt: str, errors: list, warnings: list):
             warnings.append(f"{p}: heal together with damage is unusual")
 
 
-def _check_conditions(a: dict, p: str, errors: list):
+def _check_conditions(a: dict, p: str, errors: list) -> None:
     """check_action(): the condition lists' entries and the conditions they (and a submission's hold) name."""
     conds = []
     for key in (
@@ -279,7 +279,7 @@ def _check_conditions(a: dict, p: str, errors: list):
             errors.append(f"{p}: unknown condition '{c}' (allowed: {', '.join(CONDITIONS)})")
 
 
-def _check_req_conditions(p: str, req: dict, errors: list):
+def _check_req_conditions(p: str, req: dict, errors: list) -> None:
     """check_action(): unknown requires keys and the conditions requires names."""
     for k in set(req) - REQ_KEYS:
         errors.append(f"{p}: unknown requires key '{k}'")
@@ -293,7 +293,7 @@ def _check_req_conditions(p: str, req: dict, errors: list):
                 errors.append(f"{p}: requires.target_has_any unknown condition '{c}'")
 
 
-def _check_req_values(p: str, req: dict, errors: list, warnings: list):
+def _check_req_values(p: str, req: dict, errors: list, warnings: list) -> None:
     """check_action(): requires' min_stat, env_tag, types, tags and holding_tag."""
     for k, v in req.get("min_stat", {}).items():
         if k not in STATS or not isinstance(v, int) or not 1 <= v <= MAX_STAT:
@@ -313,7 +313,7 @@ def _check_req_values(p: str, req: dict, errors: list, warnings: list):
         errors.append(f"{p}: holding_tag must be one of {OBJECT_TAGS}")
 
 
-def _check_held(a: dict, p: str, req: dict, errors: list, warnings: list):
+def _check_held(a: dict, p: str, req: dict, errors: list, warnings: list) -> None:
     """check_action(): held_after, held_damage, and a submission without a pin."""
     if a.get("held_after") not in (None, "break_if_breakable", "drop"):
         errors.append(f"{p}: held_after must be 'break_if_breakable' or 'drop'")
@@ -323,7 +323,7 @@ def _check_held(a: dict, p: str, req: dict, errors: list, warnings: list):
         warnings.append(f"{p}: submission without requiring a pin is very strong")
 
 
-def _check_movers(a: dict, p: str, tgt: str, req: dict, errors: list):
+def _check_movers(a: dict, p: str, tgt: str, req: dict, errors: list) -> None:
     """check_action(): vs_clinchers and flee."""
     if a.get("vs_clinchers") and (
         tgt != "self" or not a.get("attack") or not a.get("defense") or not req.get("clinched")
@@ -333,7 +333,7 @@ def _check_movers(a: dict, p: str, tgt: str, req: dict, errors: list):
         errors.append(f"{p}: flee is an opponent action with range [apart] and requires.not_in_reach")
 
 
-def _check_interrupt(a: dict, p: str, tgt: str, errors: list):
+def _check_interrupt(a: dict, p: str, tgt: str, errors: list) -> None:
     """check_action(): interrupt."""
     if a.get("interrupt") is not None:
         ir = a["interrupt"]
@@ -348,7 +348,7 @@ def _check_interrupt(a: dict, p: str, tgt: str, errors: list):
                 errors.append(f"{p}: interrupt.min_margin must be an int")
 
 
-def _check_strength(a: dict, p: str, tgt: str, warnings: list):
+def _check_strength(a: dict, p: str, tgt: str, warnings: list) -> None:
     """check_action()'s balance heuristic: expected damage per stamina point."""
     if a.get("damage") and tgt == "opponent" and not a.get("heal"):
         eff = (avg(a["damage"]) + 1.5 * len(a.get("on_hit", [])) + a.get("to_hit", 0)) / max(1, a.get("cost", 0))
@@ -356,7 +356,7 @@ def _check_strength(a: dict, p: str, tgt: str, warnings: list):
             warnings.append(f"{p}: looks strong for its cost (score {eff:.1f}; common strikes are 1.3-3.5)")
 
 
-def check_compel(a: dict, p: str, tgt: str, errors: list, warnings: list):
+def check_compel(a: dict, p: str, tgt: str, errors: list, warnings: list) -> None:
     """`compel` makes the defender use a category (or listed action ids) on their next turns, see
     references/action_schema.md.
     """
@@ -391,7 +391,7 @@ def check_compel(a: dict, p: str, tgt: str, errors: list, warnings: list):
     return None
 
 
-def _check_compel_resist(cp: dict, p: str, errors: list):
+def _check_compel_resist(cp: dict, p: str, errors: list) -> None:
     """check_compel(): resist and broken_by_damage."""
     res = cp.get("resist")
     if res is None:
@@ -408,7 +408,7 @@ def _check_compel_resist(cp: dict, p: str, errors: list):
         errors.append(f"{p}: compel.broken_by_damage must be an int >= 1")
 
 
-def check_submission(a: dict, p: str, tgt: str, errors: list):
+def check_submission(a: dict, p: str, tgt: str, errors: list) -> None:
     """`submission` is true (a plain lock after 2 hits) or an object, see references/action_schema.md."""
     sub = a.get("submission")
     if sub is None or sub is True:
@@ -435,7 +435,7 @@ def check_submission(a: dict, p: str, tgt: str, errors: list):
     return None
 
 
-def _check_pass_out(po, lock, p: str, errors: list):
+def _check_pass_out(po: object, lock: int, p: str, errors: list) -> None:
     """check_submission(): pass_out."""
     if not isinstance(po, dict) or not isinstance(po.get("at"), int):
         return errors.append(f"{p}: submission.pass_out needs an int 'at'")
@@ -552,7 +552,7 @@ def _initiative(draft: dict, stats: dict, errors: list, warnings: list) -> int:
     return (2 * stats["AGI"] + stats["WIT"]) // 3 + adj
 
 
-def _starting_holding(draft: dict, errors: list, warnings: list):
+def _starting_holding(draft: dict, errors: list, warnings: list) -> dict | None:
     """build()'s starting_holding: a common object by name, or the draft's object, checked."""
     holding = draft.get("starting_holding")
     if isinstance(holding, str):  # a common object by name
@@ -570,7 +570,7 @@ def _starting_holding(draft: dict, errors: list, warnings: list):
     return holding
 
 
-def _check_holding(holding: dict, errors: list, warnings: list):
+def _check_holding(holding: dict, errors: list, warnings: list) -> None:
     """_starting_holding(): the object's tags, damage, bleeds, range_mod, fields and requires."""
     bad = set(holding.get("tags", [])) - set(OBJECT_TAGS)
     if bad or not holding.get("name"):
@@ -611,7 +611,7 @@ def _check_extras(draft: dict, errors: list) -> tuple:
     return tags, kind
 
 
-def _starting_status(stats: dict, holding) -> dict:
+def _starting_status(stats: dict, holding: dict | None) -> dict:
     """build()'s starting_status: full HP and stamina from END, holding `holding`."""
     max_hp = 18 + 2 * stats["END"]
     max_st = 10 + stats["END"]
@@ -629,7 +629,7 @@ def _starting_status(stats: dict, holding) -> dict:
     }
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("draft")
     p.add_argument("--out-dir", default=".")

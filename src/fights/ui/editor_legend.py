@@ -26,7 +26,7 @@ DETAIL_KEYS = ("effects", "spent_name", "light", "light_color")  # what the dial
 EFFECT_ORDER = ("when", "check", "conditions", "damage", "text", "once", "avoid_text")
 
 
-def effect_canon(x) -> dict | object:
+def effect_canon(x: object) -> dict | object:
     """An effect as the dialog reads it back (keys in EFFECT_ORDER, defaults left out): equal means untouched."""
     if not isinstance(x, dict):
         return x
@@ -48,7 +48,7 @@ class EffectRow(Vertical):
     text, once and avoid text, and a remove button.
     """
 
-    def __init__(self, effect: dict | None = None):
+    def __init__(self, effect: dict | None = None) -> None:
         super().__init__(classes="effectrow")
         e = effect if isinstance(effect, dict) else {}
         self.effect = e
@@ -194,7 +194,7 @@ class LegendDetailScreen(ModalScreen[dict | None]):
     """
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
 
-    def __init__(self, glyph: str, entry: dict):
+    def __init__(self, glyph: str, entry: dict) -> None:
         super().__init__()
         self.glyph, self.entry = glyph, copy.deepcopy(entry)
 

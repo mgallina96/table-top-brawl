@@ -36,7 +36,11 @@ from textual.widgets import OptionList, Select, Tree  # noqa: E402
 from tui import settled, start, until  # noqa: E402
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable
+
+    from textual.app import App
+    from textual.pilot import Pilot
+    from textual.widgets.tree import TreeNode
 
 IMAGES = Path(__file__).resolve().parent / "images"
 SEED = 7
@@ -55,10 +59,10 @@ class Press:
     keys: tuple
     settle: bool = True
 
-    def __init__(self, *keys: str, settle: bool = True):
+    def __init__(self, *keys: str, settle: bool = True) -> None:
         self.keys, self.settle = keys, settle
 
-    async def run(self, _app, pilot):
+    async def run(self, _app: App, pilot: Pilot) -> None:
         await pilot.press(*self.keys)
         if self.settle:
             await settled(pilot, timeout=30)
@@ -72,7 +76,7 @@ class Wait:
     what: str
     timeout: float = 30
 
-    async def run(self, app, pilot):
+    async def run(self, app: App, pilot: Pilot) -> None:
         await until(pilot, lambda: self.cond(app), timeout=self.timeout, what=self.what)
 
 
@@ -82,7 +86,7 @@ class Do:
 
     fn: Callable
 
-    async def run(self, app, pilot):
+    async def run(self, app: App, pilot: Pilot) -> None:
         result = self.fn(app)
         if asyncio.iscoroutine(result):
             await result
@@ -97,7 +101,7 @@ class Turns:
 
     n: int
 
-    async def run(self, app, pilot):
+    async def run(self, app: F.FightApp, pilot: Pilot) -> None:
         for _ in range(self.n):
             await until(pilot, lambda: users_turn(app), timeout=60, what="the user's turn")
             await settled(pilot, timeout=30)
@@ -114,7 +118,7 @@ class Turns:
         await settled(pilot, timeout=30)
 
 
-def users_turn(app) -> bool:
+def users_turn(app: F.FightApp) -> bool:
     """A turn the user plays, with no AI pick or auto turn pending."""
     return (
         bool(app.order)
@@ -133,7 +137,7 @@ def sheet(stem: str) -> str:
     return str(SHEETS / f"{stem}.json")
 
 
-def scenario_fight(name: str, *stems: str):
+def scenario_fight(name: str, *stems: str) -> Callable[[Path], F.FightApp]:
     """The fight screen on a shipped scenario, its slots filled with these sheets (as run_scenario() does)."""
 
     def build(work: Path) -> F.FightApp:
@@ -174,7 +178,7 @@ def scenario_fight(name: str, *stems: str):
 
 def free_fight(
     map_file: str | None, *stems: str, placement: bool = False, pick_map: bool = False, sides: dict | None = None
-):
+) -> Callable[[Path], F.FightApp]:
     """The fight screen on sheets from fighters/ (a free fight, nobody AI-played). `pick_map`: the map picker first;
     `sides`: name -> side for this fight.
     """
@@ -216,14 +220,16 @@ def editor(_work: Path) -> E.EditorApp:
     app = E.EditorApp(R.COMMON_PATH, R.COMMON_CREATURES_PATH, SHEETS, None, R.MAPS_PATH, "dark", R.SCENARIOS_PATH)
     show = app.show_stats
 
-    def shown(gen, *args):  # which edit the figures on screen are for (as tests/test_editor.py does)
+    def shown(
+        gen: int, *args: object
+    ) -> None:  # which edit the figures on screen are for (as tests/test_editor.py does)
         show(gen, *args)
         if gen == app.gen:
             app.stats_gen = gen
 
     rate = app.show_rating
 
-    def rated(gen, *args):  # the same for the strength panel
+    def rated(gen: int, *args: object) -> None:  # the same for the strength panel
         rate(gen, *args)
         if gen == app.gen:
             app.rating_gen = gen
@@ -236,25 +242,25 @@ def editor(_work: Path) -> E.EditorApp:
 # --------------------------------------------------------------------------- step helpers
 
 
-def highlight(selector: str, match: Callable):
+def highlight(selector: str, match: Callable[[str], bool]) -> Callable[[App], None]:
     """Highlight the first option of the OptionList `selector` on the current screen for which `match(text)`."""
 
-    def fn(app):
+    def fn(app: App) -> None:
         ol = app.screen.query_one(selector, OptionList)
         ol.highlighted = next(i for i in range(ol.option_count) if match(str(ol.get_option_at_index(i).prompt)))
 
     return fn
 
 
-def fill_slots(*stems: str):
-    def fn(app):
+def fill_slots(*stems: str) -> Callable[[App], None]:
+    def fn(app: App) -> None:
         for i, s in enumerate(stems):
             app.screen.query_one(f"#slot{i}", Select).value = str(Path(sheet(s)).resolve())
 
     return fn
 
 
-def tree_node(app, test):
+def tree_node(app: E.EditorApp, test: Callable[[dict], bool]) -> tuple[Tree, TreeNode]:
     """The editor tree's first node whose data passes `test`, its parents expanded."""
     tree = app.query_one(Tree)
     stack = [tree.root]
@@ -271,10 +277,10 @@ def tree_node(app, test):
     raise LookupError(msg)
 
 
-def open_node(test):
+def open_node(test: Callable[[dict], bool]) -> Callable[[E.EditorApp], Awaitable[None]]:
     """Move the editor tree's cursor to a node (what the user does with the arrows), which opens it."""
 
-    async def fn(app):
+    async def fn(app: E.EditorApp) -> None:
         tree, node = tree_node(app, test)
         tree.focus()
         await asyncio.sleep(0)
@@ -284,11 +290,11 @@ def open_node(test):
     return fn
 
 
-def action_node(aid: str, scope: str = "common"):
+def action_node(aid: str, scope: str = "common") -> Callable[[dict], bool]:
     return lambda d: d.get("action") is not None and d["action"].get("id") == aid and d["owner"].scope == scope
 
 
-def owner_node(label: str):
+def owner_node(label: str) -> Callable[[dict], bool]:
     return lambda d: (
         d.get("owner") is not None
         and "category" not in d
@@ -298,43 +304,43 @@ def owner_node(label: str):
     )
 
 
-def map_node(name: str):
+def map_node(name: str) -> Callable[[dict], bool]:
     return lambda d: d.get("map") is not None and d["map"].data.get("name") == name
 
 
-def scenario_node(name: str):
+def scenario_node(name: str) -> Callable[[dict], bool]:
     return lambda d: d.get("scenario") is not None and d["scenario"].data.get("name") == name
 
 
-def object_node(name: str):
+def object_node(name: str) -> Callable[[dict], bool]:
     return lambda d: d.get("object") is not None and d["object"].name == name
 
 
-def tileset_node(name: str):
+def tileset_node(name: str) -> Callable[[dict], bool]:
     return lambda d: d.get("tileset") is not None and d["tileset"].name == name
 
 
-def legend_more(glyph: str):
+def legend_more(glyph: str) -> Callable[[E.EditorApp], None]:
     """Press the open map's legend row button for `glyph` (its effects and light)."""
 
-    def fn(app):
+    def fn(app: E.EditorApp) -> None:
         row = next(r for r in app.main.query(E.LegendRow) if not r.gone and r.glyph == glyph)
         row.more.press()
 
     return fn
 
 
-def tile(name: str):
+def tile(name: str) -> Callable[[E.EditorApp], None]:
     """Highlight a tile in the open tileset's tile list."""
 
-    def fn(app):
+    def fn(app: E.EditorApp) -> None:
         ol = app.main.query_one("#ts-tiles", OptionList)
         ol.highlighted = [ol.get_option_at_index(i).id for i in range(ol.option_count)].index(name)
 
     return fn
 
 
-def cursor_east(app):
+def cursor_east(app: F.FightApp) -> None:
     """Put the focused map's cursor on the reachable cell farthest east (the actor's row first)."""
     view = app.query_one("#map", F.MapView)
     y0 = app.actor["current_status"]["position"][1]
@@ -343,7 +349,7 @@ def cursor_east(app):
     view.redraw()
 
 
-def next_to_the_target(app):
+def next_to_the_target(app: F.FightApp) -> None:
     """The destination on the free cell next to the selected target nearest the actor (none when next to them
     already).
     """
@@ -354,7 +360,7 @@ def next_to_the_target(app):
         app.map_pick(min(cells, key=lambda d: (R.cell_dist(d, here), d[1], d[0])))
 
 
-def then_cursor(app):
+def then_cursor(app: F.FightApp) -> None:
     """Put the focused map's cursor on the second-destination cell farthest from the action cell."""
     view = app.query_one("#map", F.MapView)
     home = app.action_cell(app.selected_action())
@@ -363,8 +369,8 @@ def then_cursor(app):
     view.redraw()
 
 
-def select_entry(kind: str, i: int):
-    def fn(app):
+def select_entry(kind: str, i: int) -> Callable[[E.EditorApp], None]:
+    def fn(app: E.EditorApp) -> None:
         ol = app.main.query_one("#entries", OptionList)
         ol.highlighted = [ol.get_option_at_index(j).id for j in range(ol.option_count)].index(f"{kind}:{i}")
 
@@ -644,7 +650,7 @@ def run(names: list[str], out: Path) -> list[Path]:
     return written
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument(
         "--only",

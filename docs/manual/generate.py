@@ -23,12 +23,19 @@ import inspect
 import re
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from textual.app import App
 
 from fights import editor as E
 from fights import fight as F
 from fights.ui import mapview as MV
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+    from types import ModuleType
+
+    from textual.binding import Binding
 
 ROOT = Path(__file__).resolve().parents[2]
 MANUAL = Path(__file__).resolve().parent
@@ -53,7 +60,7 @@ def keys_cell(keys: str) -> str:
     return " ".join(f"`{k}`" for k in keys.split())
 
 
-def key_table(rows) -> list[str]:
+def key_table(rows: Iterable[tuple[str, str]]) -> list[str]:
     out = ["| Keys | What they do |", "| --- | --- |"]
     for keys, desc in rows:
         if keys:
@@ -63,7 +70,7 @@ def key_table(rows) -> list[str]:
     return out
 
 
-def merged(app: App, bindings) -> list[tuple[str, str]]:
+def merged(app: App, bindings: Iterable[Binding]) -> list[tuple[str, str]]:
     """Bindings with the same description on one row, as the fight screen's keys screen shows them."""
     rows: dict[str, list[str]] = {}
     for b in bindings:
@@ -73,7 +80,7 @@ def merged(app: App, bindings) -> list[tuple[str, str]]:
     return [(" ".join(k), d) for d, k in rows.items()]
 
 
-def bindings_of(cls) -> list:
+def bindings_of(cls: type) -> list:
     """A class's bindings as Textual binds them: its own, then those of its bases for keys it doesn't rebind."""
     out, keys = [], set()
     for klass in cls.__mro__:
@@ -84,7 +91,7 @@ def bindings_of(cls) -> list:
     return out
 
 
-def defined(module, test) -> list:
+def defined(module: ModuleType, test: Callable[[type], object]) -> list:
     """The classes of `module` passing `test`, in source order."""
     found = [c for _, c in inspect.getmembers(module, inspect.isclass) if c.__module__ == module.__name__ and test(c)]
     return sorted(found, key=lambda c: inspect.getsourcelines(c)[1])
@@ -155,7 +162,7 @@ KINDS = {
 MANY_CHOICES = 8  # more choices than this: named ("the conditions"), not listed
 
 
-def kind_of(f) -> str:
+def kind_of(f: E.Field) -> str:
     choices = [c for c in f.choices if c]
     if f.kind == "flag":
         return f"yes / no (default {'yes' if f.default else 'no'})"
@@ -169,7 +176,7 @@ def kind_of(f) -> str:
     return KINDS.get(f.kind, f.kind)
 
 
-def fields_section(sections) -> list[str]:
+def fields_section(sections: Iterable[tuple[str, list[E.Field]]]) -> list[str]:
     out = []
     for title, fields in sections:
         out += [f"### {title}", "", "| Field | Kind | What it does |", "| --- | --- | --- |"]
@@ -202,7 +209,7 @@ def expected(page: Path) -> str:
     crlf = "\r\n" in raw
     text = raw.replace("\r\n", "\n")
 
-    def sub(m):
+    def sub(m: re.Match) -> str:
         if m["name"] not in SECTIONS:
             msg = f"{page.name}: unknown generated section {m['name']!r}"
             raise SystemExit(msg)
@@ -216,7 +223,7 @@ def pages() -> list[Path]:
     return [MANUAL / p for p in dict.fromkeys(PAGES.values())]
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a page is out of date")
     args = p.parse_args(argv)

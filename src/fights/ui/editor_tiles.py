@@ -47,7 +47,7 @@ def tileset_json_compact(data: dict, indent: int = 2) -> str:
     """
     pad = " " * indent
 
-    def dump(v) -> str:
+    def dump(v: object) -> str:
         return json.dumps(v, ensure_ascii=False)
 
     parts = []
@@ -72,7 +72,7 @@ def live(data: dict) -> dict | None:
     return ts
 
 
-def colour_ok(v) -> bool:
+def colour_ok(v: object) -> bool:
     return isinstance(v, str) and (v == "default" or bool(S.COLOUR.fullmatch(v)))
 
 
@@ -123,7 +123,7 @@ class RuleRow(Horizontal):
     down and remove. `index` is its place in the list.
     """
 
-    def __init__(self, kind: str, index: int, rule: dict, tiles: list):
+    def __init__(self, kind: str, index: int, rule: dict, tiles: list[str]) -> None:
         super().__init__(classes="rulerow")
         self.kind, self.index = kind, index
         tags = rule.get("tags") if isinstance(rule.get("tags"), list) else []

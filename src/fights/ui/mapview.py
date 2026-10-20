@@ -9,7 +9,7 @@ import json
 import math
 import zlib
 from pathlib import Path
-from typing import ClassVar, NamedTuple
+from typing import TYPE_CHECKING, ClassVar, NamedTuple
 
 from rich.style import Style
 from rich.text import Text
@@ -19,6 +19,11 @@ from textual.widgets import Static
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from fights.engine.tilesets import TILES_PATH, TILESETS, load_tileset, tile_name  # re-exported
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Collection, Iterable, Sequence
+
+    from textual import events
 
 
 def standing(c: dict) -> bool:
@@ -56,12 +61,12 @@ LABEL_DIGITS = 10  # a label's number: 1-9 as a digit, then a-z ...
 LABEL_MAX = 36  # ... up to 35, then "+"
 
 
-def label_of(name: str, names) -> str:
+def label_of(name: str, names: Iterable[str]) -> str:
     """A fighter's 2-character label on the map: the first two letters of the name ("Ma"), or, when another
     fighter's would be the same, the initial and their number among those (Wolf, Wolf 2 -> "W1", "W2").
     """
 
-    def two(n):
+    def two(n: str) -> str:
         return n[:2].ljust(2)
 
     same = [n for n in names if two(n).lower() == two(name).lower()]
@@ -99,7 +104,7 @@ def shown_rows(grid: dict) -> list:
 HIDDEN_STYLE = "dim italic #d7b46a"  # a hidden cell in the map editor (the author sees it; the fight doesn't)
 
 
-def side_color(c: dict, sides: dict | None, colors: dict, palette=None) -> str:
+def side_color(c: dict, sides: dict | None, colors: dict, palette: Sequence[str] | None = None) -> str:
     """The color of c's side (colors: side -> color, given out in order of appearance from `palette`, default
     SIDE_COLORS; a tileset's `sides` through palette_of()), grey on their own.
     """
@@ -120,12 +125,14 @@ DEAD_STYLE = "dim strike #9e9e9e"  # a body where it fell (grey whatever the sid
 # ---------------------------------------------------------------------------- tiles
 
 
-def palette_of(tileset) -> tuple:
+def palette_of(tileset: str | dict | None) -> tuple:
     """The side colours a tileset gives out (its `sides`, else SIDE_COLORS)."""
     return tuple(load_tileset(tileset).get("sides") or SIDE_COLORS)
 
 
-def tile_of(grid: dict, cell, tileset=None, glyph: str | None = None, *, shown: bool = True) -> tuple[str, dict]:
+def tile_of(
+    grid: dict, cell: Sequence[int], tileset: str | dict | None = None, glyph: str | None = None, *, shown: bool = True
+) -> tuple[str, dict]:
     """(name, tile) for a cell: what it looks like (R.shown_entry(): an unrevealed hidden cell is the floor, so it
     draws exactly as one) through tile_name(). `glyph` is the cell's glyph as drawn (default: shown_rows()); `.` is
     the floor. `shown=False` (the map editor) takes the cell's own entry.
@@ -140,7 +147,7 @@ def tile_of(grid: dict, cell, tileset=None, glyph: str | None = None, *, shown: 
     return name, ts["tiles"][name]
 
 
-def _colour(v):
+def _colour(v: str | None) -> str | None:
     return None if v in (None, "default") else v
 
 
@@ -177,7 +184,7 @@ def join_glyph(mask: tuple, lines: str = "double") -> str:
     return chars[mask] + (chars[(0, 1, 0, 1)] if mask[1] else " ")
 
 
-def variant_of(tile: dict, grid: dict, cell) -> str | None:
+def variant_of(tile: dict, grid: dict, cell: tuple[int, int]) -> str | None:
     """A tile's variant for the cell: stable across draws and runs (a hash of the map's name and the cell, not
     Python's hash(), which changes per run).
     """
@@ -189,7 +196,9 @@ def variant_of(tile: dict, grid: dict, cell) -> str | None:
     return v[(h ^ (h >> 16)) % len(v)]
 
 
-def tile_look(grid: dict, cell, tile: dict, glyph: str, tile_at) -> tuple[str, str | None, str | None]:
+def tile_look(
+    grid: dict, cell: tuple[int, int], tile: dict, glyph: str, tile_at: Callable[[tuple[int, int]], dict | None]
+) -> tuple[str, str | None, str | None]:
     """(text, fg, bg) of a tile on a cell, texture included: the joined lines (`tile_at(cell)`: the neighbour's
     tile, None off the map), else a variant, else the tile's glyph, else the map's glyph doubled; the checker
     background on odd cells.
@@ -209,7 +218,7 @@ def tile_look(grid: dict, cell, tile: dict, glyph: str, tile_at) -> tuple[str, s
     return text, _colour(tile.get("fg")), bg
 
 
-def object_rule(tileset, obj: dict) -> dict:
+def object_rule(tileset: str | dict | None, obj: dict) -> dict:
     """The first of the tileset's object rules whose tags the object all has."""
     tags = set(obj.get("tags") or ())
     return next(r for r in load_tileset(tileset)["objects"] if set(r.get("tags") or ()) <= tags)
@@ -225,7 +234,7 @@ def tile_sample(tile: dict, glyph: str) -> Text:
     return Text(text, style=" ".join(x for x in (fg, f"on {bg}" if bg else None) if x))
 
 
-def bodies(grid: dict, chars) -> dict:
+def bodies(grid: dict, chars: Iterable[dict]) -> dict:
     """{cell: c} for the dead with a `died_at` on a cell of the map that doesn't block (a reshaped map or a
     hand-edited sheet may put it elsewhere: not drawn); when two died on one cell the later one in `chars` wins.
     """
@@ -243,27 +252,27 @@ def bodies(grid: dict, chars) -> dict:
 
 def map_text(
     grid: dict,
-    chars,
+    chars: Sequence[dict],
     *,
-    sides=None,
-    colors=None,
-    actor=None,
-    auto=(),
-    shade=(),
-    cursor=None,
-    dest=None,
-    away=None,
-    ghost=None,
-    objects=(),
-    window=None,
-    zone=(),
-    rows=None,
-    anchor=None,
-    tileset=None,
-    overlay=None,
-    marks=None,
-    frame=None,
-    callouts=None,
+    sides: dict | None = None,
+    colors: dict | None = None,
+    actor: dict | None = None,
+    auto: Collection[str] = (),
+    shade: Collection[tuple[int, int]] = (),
+    cursor: tuple[int, int] | None = None,
+    dest: tuple[int, int] | None = None,
+    away: tuple[int, int] | None = None,
+    ghost: str | None = None,
+    objects: Iterable[dict] = (),
+    window: Viewport | None = None,
+    zone: Collection[tuple[int, int]] = (),
+    rows: list[str] | None = None,
+    anchor: tuple[int, int] | None = None,
+    tileset: str | dict | None = None,
+    overlay: Callable[[tuple[int, int]], Look | Style | str | None] | None = None,
+    marks: dict | None = None,
+    frame: Frame | None = None,
+    callouts: list[Callout] | None = None,
 ) -> Text:
     """The map, 2 characters per cell, each composed by draw_cell(): the cell's tile (tile_of(); `tileset`, None =
     ascii: floor `· `, features their glyph doubled), its texture, `overlay` (a function cell -> style or None: a
@@ -303,7 +312,7 @@ def map_text(
     over = callout_cells(callouts) if callouts else {}
     tiles: dict = {}
 
-    def tile_at(cell):
+    def tile_at(cell: tuple[int, int]) -> dict | None:
         if cell not in tiles:
             tiles[cell] = (
                 tile_of(grid, cell, ts, rows[cell[1]][cell[0]], shown=not author)[1] if cell in grid["cells"] else None
@@ -352,7 +361,7 @@ def map_text(
     return out
 
 
-def _frame_moves(chars, frame, at: dict) -> set:
+def _frame_moves(chars: Iterable[dict], frame: Frame | None, at: dict) -> set:
     """map_text()'s fighters a `frame` names: moved from their own cell in `at` to the frame's; returns their names."""
     moved: set = set()
     if frame is not None and frame.fighters:
@@ -367,7 +376,7 @@ def _frame_moves(chars, frame, at: dict) -> set:
     return moved
 
 
-def _lying(objects) -> dict:
+def _lying(objects: Iterable[dict]) -> dict:
     """{cell: the first object lying there}."""
     lying: dict = {}
     for o in objects:
@@ -376,7 +385,7 @@ def _lying(objects) -> dict:
     return lying
 
 
-def _selection(cell, picks: tuple) -> str:
+def _selection(cell: tuple[int, int], picks: tuple) -> str:
     """map_text()'s selection background of `cell`; `picks` = (cursor, dest, anchor, away, zone, shade)."""
     cursor, dest, anchor, away, zone, shade = picks
     return (
@@ -412,7 +421,7 @@ def _fighter_content(c: dict, look: tuple) -> tuple:
     return (label_of(c["name"], names), style)
 
 
-def _ground_content(cell, spots: tuple):
+def _ground_content(cell: tuple[int, int], spots: tuple) -> tuple | None:
     """map_text()'s content of a cell with no fighter (None: none); `spots` = (cursor, ghost, dest, away, dead_at,
     lying, marks, ts, names).
     """
@@ -447,15 +456,15 @@ class Look(NamedTuple):
 
 def draw_cell(
     grid: dict,
-    cell,
+    cell: tuple[int, int],
     glyph: str,
-    tile_at,
+    tile_at: Callable[[tuple[int, int]], dict | None],
     *,
     sel: str = "",
-    content=None,
-    overlay=None,
+    content: tuple[str, str] | None = None,
+    overlay: Callable[[tuple[int, int]], Look | Style | str | None] | None = None,
     hidden: bool = False,
-    light=None,
+    light: tuple[str, float] | None = None,
     mark_bg: str | None = None,
 ) -> tuple[str, str]:
     """(text, style) of one cell, composed in order: the tile (tile_at(cell)) and its texture (tile_look()), the
@@ -543,7 +552,7 @@ def marker(c: dict) -> str | None:
     return None
 
 
-def light_map(grid: dict, tileset=None) -> dict:
+def light_map(grid: dict, tileset: str | dict | None = None) -> dict:
     """{cell: (colour, share)}: what the map's lights do to each cell. A cell gives light when its entry as the
     fight sees it (R.shown_entry(): an unrevealed hidden cell never does) or else its tile has `light: N`; it
     brightens the cells it sees (R.sees()) within N by (1 - d / (N + 1)) x LIGHT_SHARE in its `light_color`
@@ -580,14 +589,14 @@ def light_map(grid: dict, tileset=None) -> dict:
     return out
 
 
-def seen_cells(cell, grid: dict, cache: dict | None = None):
+def seen_cells(cell: Sequence[int], grid: dict, cache: dict | None = None) -> Callable[[tuple[int, int]], bool]:
     """A function cell -> the actor on `cell` sees it (R.sees(); the cell and its neighbours always), memoised in
     `cache` (keep one per actor cell: the fight screen does).
     """
     cache = {} if cache is None else cache
     here = tuple(cell)
 
-    def seen(c) -> bool:
+    def seen(c: tuple[int, int]) -> bool:
         got = cache.get(c)
         if got is None:
             got = cache[c] = R.sees(here, c, grid)
@@ -596,7 +605,9 @@ def seen_cells(cell, grid: dict, cache: dict | None = None):
     return seen
 
 
-def overlay_for(kinds, threat: dict | None = None, seen=None):
+def overlay_for(
+    kinds: Collection[str], threat: dict | None = None, seen: Callable[[tuple[int, int]], bool] | None = None
+) -> Callable[[tuple[int, int]], Look | None] | None:
     """The overlay hook for the active overlays (`kinds`, a subset of ("threat", "sight")): the threat tint from
     `threat` ({cell: enemies}) and the sight dimming from `seen` (cell -> bool; seen_cells()). None when none is
     on.
@@ -606,7 +617,7 @@ def overlay_for(kinds, threat: dict | None = None, seen=None):
     if not sight and not tint:
         return None
 
-    def look(cell):
+    def look(cell: tuple[int, int]) -> Look | None:
         dim = 0.0 if not sight or seen(cell) else DIM_SHARE
         n = threat.get(cell, 0) if tint else 0
         if not n and not dim:
@@ -618,7 +629,7 @@ def overlay_for(kinds, threat: dict | None = None, seen=None):
     return look
 
 
-def sight_line(a, b, grid: dict) -> list:
+def sight_line(a: tuple[int, int], b: tuple[int, int], grid: dict) -> list:
     """The cells a throw's or a shot's line is drawn on, between `a` and `b`: a clear line of the two R.sees()
     tries (a to b first), else the one from a, stopping before its first opaque cell (R.flight_line(), the line
     the outcome records).
@@ -626,7 +637,7 @@ def sight_line(a, b, grid: dict) -> list:
     return R.flight_line(a, b, grid)
 
 
-def push_cells(actor_cell, target: dict, chars, grid: dict, n: int) -> list:
+def push_cells(actor_cell: tuple[int, int] | None, target: dict, chars: list[dict], grid: dict, n: int) -> list:
     """Where a push of `n` cells from `actor_cell` moves `target` (R.push()'s rule: straight away from the actor,
     stopping before a blocking cell or anyone), without moving them; [] for a fixed target or none to cover.
     """
@@ -648,7 +659,12 @@ def push_cells(actor_cell, target: dict, chars, grid: dict, n: int) -> list:
     return out
 
 
-def preview_marks(path=(), line=(), arrow=None, then=()) -> dict:
+def preview_marks(
+    path: Iterable[Sequence[int]] = (),
+    line: Iterable[Sequence[int]] = (),
+    arrow: tuple | None = None,
+    then: Iterable[Sequence[int]] = (),
+) -> dict:
     """{cell: (text, style)} for map_text(marks=): the move's `path` (PATH_MARK), the move after the action's `then`
     path (THEN_MARK), a throw's `line` (LINE_MARK) and a push's `arrow` ((cells, (dx, dy)): ARROWS' arrow on each),
     later ones winning a shared cell.
@@ -701,16 +717,16 @@ def terrain_mark(kind: dict) -> str:
 
 def legend_text(
     grid: dict,
-    chars,
-    sides,
+    chars: Sequence[dict],
+    sides: dict | None,
     colors: dict,
     width: int,
-    objects=(),
-    rows=None,
-    names=None,
+    objects: Iterable[dict] = (),
+    rows: list[str] | None = None,
+    names: dict | None = None,
     max_lines: int | None = None,
-    tileset=None,
-    overlays=(),
+    tileset: str | dict | None = None,
+    overlays: Collection[str] = (),
 ) -> Text:
     """Under the map: the features it has (their tile's sample, tile_sample(), and name; a slow or crossable one
     with its cost: terrain_mark()), the objects on the ground (one item per object rule in use), the sides (a
@@ -742,7 +758,7 @@ def legend_text(
     return _join_lines(lines, max_lines)
 
 
-def _overlay_items(ts: dict, overlays) -> list:
+def _overlay_items(ts: dict, overlays: Collection[str]) -> list:
     """legend_text()'s first items: the samples of the active overlays."""
     items = []
     floor = ts["tiles"][ts["floor"]]
@@ -764,7 +780,7 @@ def _overlay_items(ts: dict, overlays) -> list:
     return items
 
 
-def _feature_items(items: list, grid: dict, legend: dict, seen: set, rows, *, fight: bool, ts: dict) -> None:
+def _feature_items(items: list, grid: dict, legend: dict, seen: set, rows: list[str], *, fight: bool, ts: dict) -> None:
     """legend_text()'s items of the features the map shows, appended to `items`."""
     for g, name in legend.items():
         if g != "." and g in seen:
@@ -777,7 +793,7 @@ def _feature_items(items: list, grid: dict, legend: dict, seen: set, rows, *, fi
             items.append(Text.assemble(tile_sample(tile, g), " " + shown + terrain_mark(kind)))
 
 
-def _object_items(items: list, objects, ts: dict) -> None:
+def _object_items(items: list, objects: Iterable[dict], ts: dict) -> None:
     """legend_text()'s items of the object rules in use on the ground, appended to `items`."""
     used = []
     for o in objects:
@@ -790,7 +806,9 @@ def _object_items(items: list, objects, ts: dict) -> None:
         items.append(Text.assemble((r["glyph"], _colour(r.get("fg")) or ""), label))
 
 
-def _side_items(items: list, chars, sides, colors: dict, *, palette, ts: dict) -> None:
+def _side_items(
+    items: list, chars: Sequence[dict], sides: dict | None, colors: dict, *, palette: Sequence[str], ts: dict
+) -> None:
     """legend_text()'s items of the living fighters' sides, appended to `items`."""
     groups: dict = {}
     for c in chars:
@@ -889,18 +907,18 @@ class Animation(list):
         return sum(f.duration for f in self)
 
 
-def straight(a, b) -> list:
+def straight(a: Sequence[int], b: Sequence[int]) -> list:
     """The cells from `a` (left out) to `b` (included) in a straight line: a push's or a landing's slide."""
     return [*R.line_cells(a, b), tuple(b)] if tuple(a) != tuple(b) else []
 
 
 def build_animation(
     ev: dict,
-    before,
-    after,  # noqa: ARG001  public signature: fight.py and the tests pass it
+    before: dict | Iterable[dict],
+    after: list[dict],  # noqa: ARG001  public signature: fight.py and the tests pass it
     grid: dict,  # noqa: ARG001  public signature: fight.py and the tests pass it
-    tileset=None,
-    objects=(),
+    tileset: str | dict | None = None,
+    objects: Iterable[dict] = (),
 ) -> Animation:
     """The frames of a resolved turn (`ev`, resolve()'s outcome) from `before` (the scene's sheets, or {name:
     cell}, just before resolve(): a fork() is enough) to `after` (the real sheets, as the map draws them), in order:
@@ -917,7 +935,7 @@ def build_animation(
     cur = {n: start[n] for n in (actor, target) if n in start}
     frames = Animation()
 
-    def add(duration, **kw):
+    def add(duration: float, **kw: dict) -> None:
         frames.append(Frame(duration, dict(cur), **kw))
 
     _walk(ev, cur, actor, add)
@@ -940,7 +958,7 @@ def build_animation(
     return frames
 
 
-def _start_cells(before) -> dict:
+def _start_cells(before: dict | Iterable[dict]) -> dict:
     """build_animation()'s {name: cell} before the turn, from sheets or from {name: cell}."""
     if isinstance(before, dict):
         start = {n: tuple(p) for n, p in before.items() if p is not None}
@@ -949,7 +967,7 @@ def _start_cells(before) -> dict:
     return start
 
 
-def _walk(ev: dict, cur: dict, actor, add) -> None:
+def _walk(ev: dict, cur: dict, actor: str | None, add: Callable[[float], None]) -> None:
     """build_animation()'s frames of the actor's move (a dragged defender one cell behind)."""
     mv = ev.get("moved") or {}
     path = [tuple(c) for c in (mv.get("path") or ev.get("fled_path") or ())]
@@ -963,7 +981,7 @@ def _walk(ev: dict, cur: dict, actor, add) -> None:
             add(step)
 
 
-def _flight_glyph(ev: dict, tileset, objects) -> tuple:
+def _flight_glyph(ev: dict, tileset: str | dict | None, objects: Iterable[dict]) -> tuple:
     """build_animation()'s glyph flying along a throw's or a shot's line."""
     if "range_mod" in ev:  # a ranged weapon's shot
         glyph = SHOT_GLYPH
@@ -984,7 +1002,7 @@ def _slides(ev: dict) -> list:
     return slides
 
 
-def _walk_after(ev: dict, cur: dict, actor, add) -> None:
+def _walk_after(ev: dict, cur: dict, actor: str | None, add: Callable[[float], None]) -> None:
     """build_animation()'s frames of the actor's move after the action."""
     after_path = [tuple(c) for c in ((ev.get("moved_after") or {}).get("path") or ())]
     if after_path and actor in cur:  # the move after the action, from where the action left them
@@ -1045,7 +1063,13 @@ def pure_move(ev: dict, action: dict | None = None) -> bool:
     return ev.get("category") == "movement" and ev.get("result") == "auto" and not ev.get("damage")
 
 
-def callout_specs(ev: dict, actor_cell, target_cell, hit_color: str | None = None, action: dict | None = None) -> list:
+def callout_specs(
+    ev: dict,
+    actor_cell: Sequence[int] | None,
+    target_cell: Sequence[int] | None,
+    hit_color: str | None = None,
+    action: dict | None = None,
+) -> list:
     """What a resolved turn (`ev`, resolve()'s outcome) calls out, not yet placed: [(kind, anchor cell, text,
     style)]. The actor's: the action's name (cut to CALLOUT_MAX), none for a wait or a pure move (pure_move(), with
     the `action` when given). The target's: the first of "dead", "down!", "out cold" (their flags), the one
@@ -1080,7 +1104,7 @@ def callout_specs(ev: dict, actor_cell, target_cell, hit_color: str | None = Non
     return out
 
 
-def place_callouts(specs, grid: dict, window=None) -> list:
+def place_callouts(specs: Sequence[tuple], grid: dict, window: Viewport | None = None) -> list[Callout]:
     """The callouts of `specs` (callout_specs()) placed in `window` (None: the whole map): each starts at its
     anchor's x (moved left as far as needed to fit the window) on the row above it; if that row is off the window or
     would overlap a callout already placed, on the row below, else to the right of the anchor on its row, else to
@@ -1118,19 +1142,19 @@ def place_callouts(specs, grid: dict, window=None) -> list:
 
 def callouts(
     ev: dict,
-    actor_cell,
-    target_cell,
+    actor_cell: Sequence[int] | None,
+    target_cell: Sequence[int] | None,
     grid: dict,
     *,
-    window=None,
+    window: Viewport | None = None,
     hit_color: str | None = None,
     action: dict | None = None,
-) -> list:
+) -> list[Callout]:
     """The turn's callouts, placed (callout_specs() then place_callouts())."""
     return place_callouts(callout_specs(ev, actor_cell, target_cell, hit_color, action), grid, window)
 
 
-def callout_cells(calls) -> dict:
+def callout_cells(calls: Iterable[Callout]) -> dict:
     """{cell: (2 characters, style)}: what each placed callout draws over the cells it covers."""
     out = {}
     for c in calls:
@@ -1141,7 +1165,7 @@ def callout_cells(calls) -> dict:
     return out
 
 
-def callout_frames(anim, specs) -> None:
+def callout_frames(anim: list[Frame], specs: Sequence[tuple]) -> None:
     """Time the callouts (callout_specs()) with an Animation, in place: the actor's from the first frame, the
     target's from the hit's flash (a miss: the last frame), the traps' from their flash (the last frame); each frame
     gets the specs it shows as `calls`.
@@ -1167,7 +1191,7 @@ class Viewport:
 
     def __init__(
         self, x0: int = 0, y0: int = 0, cols: int = 1, rows: int = 1, *, w: int | None = None, h: int | None = None
-    ):
+    ) -> None:
         self.x0, self.y0, self.cols, self.rows = x0, y0, cols, rows
         self.w = cols if w is None else w
         self.h = rows if h is None else h
@@ -1176,7 +1200,7 @@ class Viewport:
     def __repr__(self) -> str:
         return f"Viewport({self.x0}, {self.y0}, {self.cols}, {self.rows}, w={self.w}, h={self.h})"
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         return isinstance(other, Viewport) and self.key() == other.key()
 
     __hash__ = None
@@ -1208,11 +1232,11 @@ class Viewport:
     def centre(self) -> tuple:
         return (self.x0 + self.cols // 2, self.y0 + self.rows // 2)
 
-    def centre_on(self, cell) -> Viewport:
+    def centre_on(self, cell: Sequence[int]) -> Viewport:
         self.x0, self.y0 = cell[0] - self.cols // 2, cell[1] - self.rows // 2
         return self.clamp()
 
-    def reveal(self, cell, margin: int = MARGIN) -> bool:
+    def reveal(self, cell: Sequence[int], margin: int = MARGIN) -> bool:
         """The smallest scroll that leaves at least `margin` cells between `cell` and every edge (less when the window
         is too small for it; the map's edges stop it). True when the window moved.
         """
@@ -1239,7 +1263,7 @@ class Viewport:
         self.clamp()
         return (self.x0, self.y0) != before
 
-    def contains(self, cell) -> bool:
+    def contains(self, cell: Sequence[int] | None) -> bool:
         return (
             cell is not None and self.x0 <= cell[0] < self.x0 + self.cols and self.y0 <= cell[1] < self.y0 + self.rows
         )
@@ -1247,7 +1271,7 @@ class Viewport:
     def spans(self) -> tuple[range, range]:
         return range(self.x0, self.x0 + self.cols), range(self.y0, self.y0 + self.rows)
 
-    def cells(self):
+    def cells(self) -> list[tuple[int, int]]:
         xs, ys = self.spans()
         return [(x, y) for y in ys for x in xs]
 
@@ -1255,7 +1279,7 @@ class Viewport:
         """The map cell at the window's `col`-th cell column and `row`-th row."""
         return (self.x0 + col, self.y0 + row)
 
-    def from_cell(self, cell) -> tuple:
+    def from_cell(self, cell: Sequence[int]) -> tuple:
         return (cell[0] - self.x0, cell[1] - self.y0)
 
 
@@ -1264,7 +1288,9 @@ class Viewport:
 ARROWS = {(-1, 0): "←", (-1, -1): "↖", (0, -1): "↑", (1, -1): "↗", (1, 0): "→", (1, 1): "↘", (0, 1): "↓", (-1, 1): "↙"}
 
 
-def offscreen(window: Viewport | None, chars, sides=None, actor=None) -> dict:
+def offscreen(
+    window: Viewport | None, chars: Iterable[dict], sides: dict | None = None, actor: dict | None = None
+) -> dict:
     """The living fighters outside the window (the actor left out: the pane's subtitle names them), by direction:
     {arrow: {side: count}}, the arrows in compass order from west, the sides in order of appearance. Empty when
     everyone is inside.
@@ -1333,7 +1359,7 @@ class OvScale(int):
     "braille": 2 x 4 dots, each s x s cells) and `cw` x `ch`, the cells one character stands for.
     """
 
-    def __new__(cls, s: int, mode: str = "half"):
+    def __new__(cls, s: int, mode: str = "half") -> OvScale:
         o = int.__new__(cls, s)
         o.mode = mode
         o.cw, o.ch = (2 * s, 4 * s) if mode == "braille" else (s, 2 * s)
@@ -1366,7 +1392,7 @@ def _mix(col: str, other: str, share: float) -> str:
     return "#" + "".join(f"{round(x + (y - x) * share):02x}" for x, y in zip(a, b, strict=True))
 
 
-def overview_colours(tileset) -> dict:
+def overview_colours(tileset: str | dict | None) -> dict:
     """The overview's floor colour and the tileset's `overview` overrides (ascii: the old OV_* colours)."""
     ts = load_tileset(tileset)
     over = ts.get("overview") or {}
@@ -1380,17 +1406,17 @@ def overview_colours(tileset) -> dict:
 
 def overview_text(
     grid: dict,
-    chars,
+    chars: Iterable[dict],
     *,
-    sides=None,
-    colors=None,
-    actor=None,
+    sides: dict | None = None,
+    colors: dict | None = None,
+    actor: dict | None = None,
     window: Viewport | None = None,
-    cursor=None,
+    cursor: Sequence[int] | None = None,
     cols: int | None = None,
     rows: int | None = None,
-    glyph_rows=None,
-    tileset=None,
+    glyph_rows: list[str] | None = None,
+    tileset: str | dict | None = None,
     mode: str | None = None,
 ) -> tuple[Text, int]:
     """The whole map in half blocks: each character is two map rows (`▀`, its color the upper cell's, its background
@@ -1420,7 +1446,7 @@ def overview_text(
     _paint_fighters(paint, chars, actor, sides, colors=colors, palette=palette, floor_col=floor_col)
     border = _border_cells(window)
 
-    def block(bx: int, by: int, n: int = s):
+    def block(bx: int, by: int, n: int = s) -> tuple[int, str, bool] | None:
         """(priority, color, edge) of the n x n block whose top-left cell is (bx, by); None when it is off the map."""
         if bx >= w or by >= h:
             return None
@@ -1454,7 +1480,7 @@ def _ov_scale(grid: dict, ts: dict, cols: int, rows: int, mode: str | None) -> t
     return s, mode
 
 
-def _paint_features(paint: dict, grid: dict, ts: dict, glyphs, *, shown: bool, mode: str, ov: dict) -> None:
+def _paint_features(paint: dict, grid: dict, ts: dict, glyphs: list[str], *, shown: bool, mode: str, ov: dict) -> None:
     """overview_text()'s features into `paint` ({cell: (priority, colour)})."""
     for cell, feat in grid["cells"].items():  # a hidden cell never blocks: its glyph (shown_rows()) decides
         g = glyphs[cell[1]][cell[0]]
@@ -1468,7 +1494,16 @@ def _paint_features(paint: dict, grid: dict, ts: dict, glyphs, *, shown: bool, m
             paint[cell] = (1, ov["feature"] or fg or bg or OV_FEATURE)
 
 
-def _paint_fighters(paint: dict, chars, actor, sides, *, colors: dict, palette, floor_col: str) -> None:
+def _paint_fighters(
+    paint: dict,
+    chars: Iterable[dict],
+    actor: dict | None,
+    sides: dict | None,
+    *,
+    colors: dict,
+    palette: Sequence[str],
+    floor_col: str,
+) -> None:
     """overview_text()'s living fighters on the map into `paint`: the actor white, the others their side's colour
     (dimmed when down).
     """
@@ -1482,7 +1517,7 @@ def _paint_fighters(paint: dict, chars, actor, sides, *, colors: dict, palette, 
             paint[R.position(c)] = (OV_FIGHTER, col if standing(c) else _mix(col, floor_col, 0.55))
 
 
-def _border_cells(window) -> set:
+def _border_cells(window: Viewport | None) -> set:
     """overview_text()'s cells of the window's border (none for no window or the whole map)."""
     border: set = set()
     if window is not None and not window.is_whole:
@@ -1493,7 +1528,16 @@ def _border_cells(window) -> set:
     return border
 
 
-def _braille_rows(out: Text, block, size: tuple, *, s: int, scale, cur, floor_col: str) -> None:
+def _braille_rows(
+    out: Text,
+    block: Callable[[int, int], tuple | None],
+    size: tuple,
+    *,
+    s: int,
+    scale: OvScale,
+    cur: tuple[int, int] | None,
+    floor_col: str,
+) -> None:
     """overview_text()'s map in braille, appended to `out`: 2 x 4 dots per character (`size` = (w, h))."""
     w, h = size
     for r in range(math.ceil(h / scale.ch)):
@@ -1518,14 +1562,16 @@ def _braille_rows(out: Text, block, size: tuple, *, s: int, scale, cur, floor_co
                 out.append(chr(BRAILLE + bits), style=f"{col} on {floor_col}")
 
 
-def _ov_colour(b):
+def _ov_colour(b: tuple | None) -> str | None:
     """_half_rows()'s colour of a block (lighter on the window's border); None off the map."""
     if b is None:
         return None
     return _mix(b[1], "#ffffff", 0.4) if b[2] else b[1]
 
 
-def _half_rows(out: Text, block, size: tuple, *, s: int, cur) -> None:
+def _half_rows(
+    out: Text, block: Callable[[int, int], tuple | None], size: tuple, *, s: int, cur: tuple[int, int] | None
+) -> None:
     """overview_text()'s map in half blocks, appended to `out`: two blocks of s x s cells per character."""
     w, h = size
     for r in range(math.ceil(h / (2 * s))):
@@ -1594,7 +1640,7 @@ class MapView(Static, can_focus=True):
         Binding("z", "z", "Overview"),
     ]
 
-    def __init__(self, *args, **kw):
+    def __init__(self, *args: object, **kw: object) -> None:
         super().__init__(*args, **kw)
         self.grid: dict | None = None
         self.window: Viewport | None = None
@@ -1636,7 +1682,7 @@ class MapView(Static, can_focus=True):
             return self.frame_now.calls
         return self.held
 
-    def hold_callouts(self, specs, seconds: float | None = None) -> None:
+    def hold_callouts(self, specs: Iterable[tuple], seconds: float | None = None) -> None:
         """Show `specs` over the real state for `seconds` (CALLOUT_HOLD), then clear them (a newer hold replaces
         them, clear_callouts() ends them at once).
         """
@@ -1661,7 +1707,7 @@ class MapView(Static, can_focus=True):
         self.redraw()
         return True
 
-    def play(self, anim, done=None) -> None:
+    def play(self, anim: list[Frame], done: Callable[[], None] | None = None) -> None:
         """Run `anim`'s frames on a timer, redrawing (redraw(), which draws `frame_now`) at each, then the real state
         and `done()`. One already running is finished first (its `done()` called); held callouts are dropped.
         """
@@ -1701,7 +1747,7 @@ class MapView(Static, can_focus=True):
             done()
         return True
 
-    def reveal(self, cell) -> None:
+    def reveal(self, cell: Sequence[int] | None) -> None:
         if self.window is not None and cell is not None:
             self.window.reveal(cell)
 
@@ -1799,7 +1845,7 @@ class MapView(Static, can_focus=True):
             self.window.clamp()
         self.redraw()
 
-    def jump_to(self, cell) -> None:
+    def jump_to(self, cell: Sequence[int]) -> None:
         """Leave the overview with the detail view centred on `cell` (following off)."""
         if self.window is not None:
             self.window.centre_on(cell)
@@ -1819,7 +1865,7 @@ class MapView(Static, can_focus=True):
         self.clear()
         return None
 
-    def cell_at(self, ev) -> tuple | None:
+    def cell_at(self, ev: events.MouseEvent) -> tuple | None:
         """The map cell under a mouse event (from the content region, borders, padding and rulers left out), through
         the window's offset; in the overview, the cell in the middle of the character's block.
         """
@@ -1837,7 +1883,7 @@ class MapView(Static, can_focus=True):
             cell = (off.x // 2, off.y)
         return cell if cell in self.grid["cells"] else None
 
-    def on_mouse_move(self, ev) -> None:
+    def on_mouse_move(self, ev: events.MouseMove) -> None:
         """Hovering a cell: its tooltip says what it is (`describe(cell)`, the owner's; None: no tooltip)."""
         if self.describe is None:
             return
@@ -1846,11 +1892,11 @@ class MapView(Static, can_focus=True):
             self.hover = cell
             self.tooltip = self.describe(cell) if cell is not None else None
 
-    def on_leave(self, _ev) -> None:
+    def on_leave(self, _ev: events.Leave) -> None:
         self.hover = None
         self.tooltip = None
 
-    def on_click(self, ev) -> None:
+    def on_click(self, ev: events.Click) -> None:
         cell = self.cell_at(ev)
         if cell is None:
             return None
@@ -1863,7 +1909,7 @@ class MapView(Static, can_focus=True):
             self.pick_fighter(cell)
         return None
 
-    def scroll_by(self, ev, step: int) -> None:
+    def scroll_by(self, ev: events.MouseEvent, step: int) -> None:
         ev.stop()
         if self.window is None:
             return
@@ -1871,8 +1917,8 @@ class MapView(Static, can_focus=True):
         self.follow = False
         self.redraw()
 
-    def on_mouse_scroll_down(self, ev) -> None:
+    def on_mouse_scroll_down(self, ev: events.MouseScrollDown) -> None:
         self.scroll_by(ev, WHEEL)
 
-    def on_mouse_scroll_up(self, ev) -> None:
+    def on_mouse_scroll_up(self, ev: events.MouseScrollUp) -> None:
         self.scroll_by(ev, -WHEEL)
