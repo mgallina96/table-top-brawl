@@ -3125,16 +3125,10 @@ class FightApp(App):
         return None
 
     # ------------------------------------------------------------------ turn flow
-    def begin_turn(self) -> None:
-        if self.finish_motion():
-            return None  # the animated turn's own continuation (after_turn()) has begun this one
-        self.save_settings()  # who is in the fight may have changed (joins, leaves, fleeing)
-        if self.objectives is not None and self.sc.outcome and not self.sc.done and not self.over:
-            return self.finish_scenario(self.sc.outcome, again=True)  # a resumed fight that had ended
-        if self.round_due and self.start_round():
-            return None
-        if len(self.alive_chars()) <= 1 or self.nobody_left_to_act():
-            return self.finish()
+    def _skip_turns(self) -> tuple[bool, object]:
+        """begin_turn(): the turns of those who can't act played as skips. (True, what begin_turn() returns) when the
+        fight or the scenario ended, or a new round took over; (False, None) when the actor can act.
+        """
         while (
             not standing(self.actor)
             or R.compel_stuck(self.actor, self.env, self.chars)
@@ -3144,37 +3138,45 @@ class FightApp(App):
             if not R.dead(
                 c
             ):  # down, out cold, compelled with no way to comply, or a fixture with nothing in reach: skips the turn
-                if standing(c) and R.fixed(c) and not R.compulsion(c):
-                    why = "fixed with nothing in reach,"
-                elif standing(c):
-                    comp = R.compulsion(c)
-                    src = f"compelled by {comp['by']}" if comp.get("by") else comp["name"]
-                    why = f"{src} ({R.compel_what(comp)}) but can't comply,"
-                else:
-                    why = "unconscious" if R.st(c)["hp"] > 0 else "down"
-                before = self.stall_view()
-                ev = R.upkeep(c, self.rng, self.grid)
-                R.save(c)
-                self.cleanup()
-                self.turn_no += 1
-                self.log_line(f"--- Turn {self.turn_no}: {c['name']} is {why} and skips the turn ---", "dim")
-                self.log_checks(ev)
-                for f in ev["flags"]:
-                    self.log_line(f"   ! {f}", "red")
-                self.log_summary(ev)
-                self.note_stall(before)
-                if self.scenario_tick(ended_turn=c):
-                    return None
-                if len(self.alive_chars()) <= 1:
-                    return self.finish()
+                done, value = self._skip_turn(c)
+                if done:
+                    return True, value
             self.advance_turn()
             if self.round_due and self.start_round():
-                return None
+                return True, None
+        return False, None
+
+    def _skip_turn(self, c: dict) -> tuple[bool, object]:
+        """_skip_turns(): one skipped turn (upkeep, log, stall clock, scenario). (True, what begin_turn() returns) when
+        the fight or the scenario ended.
+        """
+        if standing(c) and R.fixed(c) and not R.compulsion(c):
+            why = "fixed with nothing in reach,"
+        elif standing(c):
+            comp = R.compulsion(c)
+            src = f"compelled by {comp['by']}" if comp.get("by") else comp["name"]
+            why = f"{src} ({R.compel_what(comp)}) but can't comply,"
+        else:
+            why = "unconscious" if R.st(c)["hp"] > 0 else "down"
+        before = self.stall_view()
+        ev = R.upkeep(c, self.rng, self.grid)
+        R.save(c)
+        self.cleanup()
         self.turn_no += 1
-        self.dest, self.away, self.away_mode = None, None, False  # every turn starts standing still
-        self.then, self.then_mode = None, False
-        self.follow_actor()
-        self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
+        self.log_line(f"--- Turn {self.turn_no}: {c['name']} is {why} and skips the turn ---", "dim")
+        self.log_checks(ev)
+        for f in ev["flags"]:
+            self.log_line(f"   ! {f}", "red")
+        self.log_summary(ev)
+        self.note_stall(before)
+        if self.scenario_tick(ended_turn=c):
+            return True, None
+        if len(self.alive_chars()) <= 1:
+            return True, self.finish()
+        return False, None
+
+    def _turn_target(self) -> None:
+        """begin_turn(): the target the turn starts on (the compelled one, the last one, else the first standing)."""
         opp = self.target_order()
         names = [c["name"] for c in opp]
         forced = (R.compulsion(self.actor) or {}).get("target")
@@ -3188,13 +3190,37 @@ class FightApp(App):
         elif self.target_name not in names or self.target_name == remembered:  # (remembered, but dead)
             pick = [c for c in opp if standing(c)] or [c for c in opp if not R.dead(c)] or opp
             self.target_name = pick[0]["name"] if pick else None
-        self.rebuild_targets()
+
+    def _turn_action(self) -> None:
+        """begin_turn(): this fighter's own last pick, restored when it is usable (else rebuild_actions() picks)."""
         # restore this fighter's own last pick; if it's gone or blocked now, rebuild_actions falls back to the top
         self.action_id = None
         last = self.last_action.get(self.actor["name"])
         a = next((a for a in R.all_actions(self.actor) if a["id"] == last), None)
         if a and self.check(a, real=False) is None:
             self.action_id = last
+
+    def begin_turn(self) -> None:
+        if self.finish_motion():
+            return None  # the animated turn's own continuation (after_turn()) has begun this one
+        self.save_settings()  # who is in the fight may have changed (joins, leaves, fleeing)
+        if self.objectives is not None and self.sc.outcome and not self.sc.done and not self.over:
+            return self.finish_scenario(self.sc.outcome, again=True)  # a resumed fight that had ended
+        if self.round_due and self.start_round():
+            return None
+        if len(self.alive_chars()) <= 1 or self.nobody_left_to_act():
+            return self.finish()
+        done, value = self._skip_turns()
+        if done:
+            return value
+        self.turn_no += 1
+        self.dest, self.away, self.away_mode = None, None, False  # every turn starts standing still
+        self.then, self.then_mode = None, False
+        self.follow_actor()
+        self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
+        self._turn_target()
+        self.rebuild_targets()
+        self._turn_action()
         self.rebuild_actions()
         self.refresh_status()
         if not self.expanded:  # on the big map the map keeps the focus
