@@ -972,6 +972,41 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     third = fighter(defender, "Bystander")
     notes = []
     req = a.get("requires", {})
+    _meet_requirements(req, actor, target, notes)
+    s = R.st(actor)
+    s["stamina"] = s["max_stamina"] = max(s["max_stamina"], a.get("cost", 0))
+    self_target = a.get("target", "opponent") == "self"
+    r = _place_at_range(a, req, actor, target, notes, self_target=self_target)
+    grid = _place_near_features(a, req, r, actor, target, notes, self_target=self_target)
+    to = _charge_run_up(a, actor, target, grid, notes) if a.get("charge") and not self_target else None
+    _give_conditions(req, actor, target, third, notes)
+    env = set()
+    if req.get("env_tag"):
+        env.add(req["env_tag"])
+        notes.append(f"scene has {req['env_tag']}")
+    _set_holdings(req, s, target, notes)
+    if req.get("target_pins_someone") or a.get("interrupt") is not None:
+        give(third, "pinned", target)
+        notes.append("defender is pinning a bystander")
+    obj = _object_to_pick_up(actor, grid, notes) if a.get("picks_up") else None
+    spec = R.compel_spec(a)
+    compel_target = third if spec and spec["target"] == "choose" else None
+    return {
+        "actor": actor,
+        "target": None if self_target else target,
+        "defender": target,
+        "others": [third],
+        "env": env,
+        "obj": obj,
+        "compel_target": compel_target,
+        "notes": notes,
+        "grid": grid,
+        "to": to,
+    }
+
+
+def _meet_requirements(req, actor, target, notes):
+    """scenario()'s stats, creature types and tags the action requires, given to the attacker and the defender."""
     for k, v in req.get("min_stat", {}).items():
         if k in actor["stats"] and actor["stats"][k] < v:
             actor["stats"][k] = v
@@ -990,9 +1025,12 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     if (target_type := req.get("target_type")) and R.creature_type(target) not in target_type:
         target["creature_type"] = target_type[0]
         notes.append(f"defender treated as {target_type[0]}")
-    s = R.st(actor)
-    s["stamina"] = s["max_stamina"] = max(s["max_stamina"], a.get("cost", 0))
-    self_target = a.get("target", "opponent") == "self"
+
+
+def _place_at_range(a, req, actor, target, notes, *, self_target):
+    """scenario()'s range: the attacker and the defender placed at the action's first range (apart, clinch when
+    it requires one); returns that range.
+    """
     ranges = a.get("range") or list(R.RANGES)
     r = "apart" if req.get("not_in_reach") else ranges[0]
     if req.get("clinched") or a.get("vs_clinchers") or req.get("target_pinned_by_self"):
@@ -1005,7 +1043,14 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
             notes.append("2 cells apart (closes in first)")
     if r != "apart":
         notes.append(f"at {r} range")
-    grid, to = R.default_grid(), None
+    return r
+
+
+def _place_near_features(a, req, r, actor, target, notes, *, self_target):
+    """scenario()'s grid: the default arena, with the features the action wants next to the attacker or the
+    defender (placing them by those features); returns the grid.
+    """
+    grid = R.default_grid()
     if R.position(actor) is None:  # a self action: stands somewhere so features and objects can be next to them
         R.st(actor)["position"] = list(R.start_cell(grid))
     sc = {"actor": actor, "defender": target, "grid": grid}
@@ -1018,24 +1063,35 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
             else grid
         )
         notes.append(f"attacker next to {feature_name(sc['grid'], req['self_near'][0])}")
-    grid = sc["grid"]
-    if a.get("charge") and not self_target:  # a straight run-up of 2 cells to reach the defender
-        ax, ay = R.position(actor)
-        step = next(
-            (
-                d
-                for d in ((1, 0), (-1, 0), (0, 1), (0, -1))
-                if all(not R.blocking(grid, (ax + k * d[0], ay + k * d[1])) for k in range(1, 4))
-            ),
-            None,
-        )
-        if step:
-            R.st(target)["position"] = [ax + 3 * step[0], ay + 3 * step[1]]
-            R.st(target)["range"] = {}
-            R.st(actor)["range"] = {}
-            R.sync_ranges([actor, target])
-            to = (ax + (1 if R.closing(a) else 2) * step[0], ay + (1 if R.closing(a) else 2) * step[1])
-            notes.append("a straight run-up of 2 cells")
+    return sc["grid"]
+
+
+def _charge_run_up(a, actor, target, grid, notes):
+    """scenario()'s charge: the defender 3 cells away in a straight line with room to run (2 cells); returns the
+    cell the attacker moves to first, None when there is no room.
+    """
+    to = None
+    ax, ay = R.position(actor)
+    step = next(
+        (
+            d
+            for d in ((1, 0), (-1, 0), (0, 1), (0, -1))
+            if all(not R.blocking(grid, (ax + k * d[0], ay + k * d[1])) for k in range(1, 4))
+        ),
+        None,
+    )
+    if step:
+        R.st(target)["position"] = [ax + 3 * step[0], ay + 3 * step[1]]
+        R.st(target)["range"] = {}
+        R.st(actor)["range"] = {}
+        R.sync_ranges([actor, target])
+        to = (ax + (1 if R.closing(a) else 2) * step[0], ay + (1 if R.closing(a) else 2) * step[1])
+        notes.append("a straight run-up of 2 cells")
+    return to
+
+
+def _give_conditions(req, actor, target, third, notes):
+    """scenario()'s conditions the action requires on the attacker and the defender."""
     for c in req.get("self_has", []):
         give(actor, c, target)
         notes.append(f"attacker is {c}")
@@ -1046,10 +1102,10 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     if req.get("target_pinned_by_self"):
         give(target, "pinned", actor)
         notes.append("defender is pinned by the attacker")
-    env = set()
-    if req.get("env_tag"):
-        env.add(req["env_tag"])
-        notes.append(f"scene has {req['env_tag']}")
+
+
+def _set_holdings(req, s, target, notes):
+    """scenario()'s held objects: what the attacker (status `s`) and the defender hold, as the action requires."""
     if req.get("holding_tag"):
         s["holding"] = object_with(req["holding_tag"])
         notes.append(f"attacker holds {s['holding']['name']}")
@@ -1058,38 +1114,24 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     if req.get("target_holding"):
         R.st(target)["holding"] = object_with("light")
         notes.append(f"defender holds {R.st(target)['holding']['name']}")
-    if req.get("target_pins_someone") or a.get("interrupt") is not None:
-        give(third, "pinned", target)
-        notes.append("defender is pinning a bystander")
-    obj = None
-    if a.get("picks_up"):
-        obj = object_with("light")
-        ap = R.position(actor)
-        at = next(
-            (
-                c
-                for c in sorted(grid["cells"], key=lambda c: (c[1], c[0]))
-                if R.cell_dist(c, ap) == 1 and not R.blocking(grid, c)
-            ),
-            None,
-        )
-        if at:
-            obj["at"] = list(at)
-        notes.append(f"picks up {obj['name']} next to the attacker")
-    spec = R.compel_spec(a)
-    compel_target = third if spec and spec["target"] == "choose" else None
-    return {
-        "actor": actor,
-        "target": None if self_target else target,
-        "defender": target,
-        "others": [third],
-        "env": env,
-        "obj": obj,
-        "compel_target": compel_target,
-        "notes": notes,
-        "grid": grid,
-        "to": to,
-    }
+
+
+def _object_to_pick_up(actor, grid, notes):
+    """scenario()'s object for a pick-up action: a light object on the first free cell next to the attacker."""
+    obj = object_with("light")
+    ap = R.position(actor)
+    at = next(
+        (
+            c
+            for c in sorted(grid["cells"], key=lambda c: (c[1], c[0]))
+            if R.cell_dist(c, ap) == 1 and not R.blocking(grid, c)
+        ),
+        None,
+    )
+    if at:
+        obj["at"] = list(at)
+    notes.append(f"picks up {obj['name']} next to the attacker")
+    return obj
 
 
 def margins(atk: int, dfn: int) -> list[int]:
