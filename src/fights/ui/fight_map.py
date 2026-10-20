@@ -552,7 +552,7 @@ class Board:
         self.fight.fit_window()
         if on:
             view.focus()
-            self.fight.call_after_refresh(self.fight.redraw_strip)  # the strip comes in at the bottom of the newest lines
+            self.fight.call_after_refresh(self.fight.log_strip.redraw_strip)  # the strip comes in at the bottom of the newest lines
             cell = view.cursor or self.fight.dest or self.actor_cell()
             if cell is not None:
                 view.window.centre_on(cell)

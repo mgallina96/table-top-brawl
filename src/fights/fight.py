@@ -157,6 +157,15 @@ from fights.ui.fight_map import (  # re-exported: F.LEGEND_LINES, ...
     Board,
 )
 
+from fights.ui.fight_log import (  # re-exported: F.StripLog, F.STRIP_ROWS, ...
+    STRIP_KEEP,
+    STRIP_ROWS,
+    STRIP_SIZES,
+    LogStrip,
+    SelectableLog,
+    StripLog,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
 
@@ -181,80 +190,13 @@ DETAIL_STACKED = 0.4  # the details' share of the work row's height when they ar
 MAP_MIN = (8, 6)  # the smallest map window (cells) the pane shows
 BIG_FIGHT = 12  # more fighters than this: the status table sorts (actor first, v picks the order)
 STATUS_ORDERS = ("distance", "initiative", "side")  # v cycles through these
-STRIP_ROWS = 4  # the expanded map's log strip: its rows at first (b cycles STRIP_SIZES; 0 = hidden)
-STRIP_SIZES = (STRIP_ROWS, 8, 0)
-STRIP_KEEP = 200  # lines of each kind (summary, detail) the strip can show again when it switches (B)
 AUTO_ROUNDS = (
     30  # rounds (a pass through the turn order) of auto turns with no user turn in between before auto-play pauses
 )
 
 
-class StripLog(RichLog):
-    """The expanded map's log strip.
-
-    The expanded map's log strip (FightApp.strip_*): tells the app when it is scrolled (it follows the newest line
-    only while at the bottom) and gives the focus back to the map on Esc.
-    """
-
-    def watch_scroll_y(self, old_value: float, new_value: float) -> None:
-        """The strip was scrolled: the app is told (it follows the newest line only at the bottom)."""
-        super().watch_scroll_y(old_value, new_value)
-        if self.is_mounted and hasattr(self.app, "strip_scrolled"):
-            self.app.strip_scrolled()
-
-    def at_bottom(self) -> bool:
-        """The strip is scrolled to its last line."""
-        return self.scroll_y >= self.max_scroll_y
-
-    def on_key(self, event: events.Key) -> None:
-        """`escape` in the strip: the focus goes back to the map."""
-        if event.key != "escape":
-            return
-        event.stop()
-        event.prevent_default()
-        if hasattr(self.app, "board") and (view := self.app.board.map_view()) is not None and view.display:
-            self.call_after_refresh(view.focus)  # after this key: the map's own Esc would leave the big map
 
 
-class SelectableLog(RichLog):
-    """A RichLog whose text can be selected with the mouse and copied (ctrl+c).
-
-    A RichLog whose text can be selected with the mouse and copied (ctrl+c), like Textual's plain Log, which
-    can't color lines. A message wrapped over several rows copies as several lines.
-    """
-
-    ALLOW_SELECT = True
-
-    def get_selection(self, selection: Selection) -> tuple[str, str] | None:
-        """The selected text of the log, and the line separator for the copy."""
-        return selection.extract("\n".join(line.text for line in self.lines)), "\n"
-
-    def selection_updated(self, _selection: Selection | None) -> None:
-        """The selection changed: the lines are drawn again with the new highlight."""
-        self._line_cache.clear()
-        self.refresh()
-
-    def _render_line(self, y: int, scroll_x: int, width: int) -> Strip:
-        if y >= len(self.lines):
-            return Strip.blank(width, self.rich_style)
-        line = self.lines[y]
-        selection = self.text_selection
-        if selection is None:
-            line = super()._render_line(y, scroll_x, width)
-        else:
-            if (span := selection.get_span(y)) is not None:
-                start, end = span
-                end = line.cell_length if end == -1 else min(end, line.cell_length)
-                start = min(start, end)  # a selection may start past the end of a short line
-                if start < end:
-                    # only the highlight: the theme's selection color for text is "transparent", which comes out
-                    # as the background color and hides the text, so the text keeps its own color
-                    style = Style(bgcolor=self.screen.get_component_rich_style("screen--selection").bgcolor)
-                    picked = line.crop(start, end)
-                    picked = Strip(Segment.apply_style(picked, post_style=style), picked.cell_length)
-                    line = Strip.join([line.crop(0, start), picked, line.crop(end)])
-            line = line.crop_extend(scroll_x, scroll_x + width, self.rich_style)
-        return line.apply_offsets(scroll_x, y)  # lets the mouse map screen cells back to log text
 
 
 
@@ -1879,6 +1821,7 @@ class FightApp(App):
         self._init_turn_state(placement=placement)
         # deploy zones: side -> (x1, y1, x2, y2), cells inclusive; auto-placement puts the side's fighters in it
         self.zones: dict[str, tuple] = {s: tuple(r) for s, r in (zones or {}).items()}
+        self.log_strip = LogStrip(self)  # the log file and the big map's log strip (fight_log.py)
         self.board = Board(self)  # the map pane's logic (fight_map.py)
 
     def _init_ai_state(self) -> None:
@@ -1947,7 +1890,6 @@ class FightApp(App):
         # the log strip under the expanded map: the narrator's lines ("summary") or every line ("all", B), b's height
         self.strip_mode = "summary"
         self.strip_size = 0  # index in STRIP_SIZES
-        self.strip_buf = {"summary": deque(maxlen=STRIP_KEEP), "detail": deque(maxlen=STRIP_KEEP)}
         self.strip_seq = 0
         self.strip_texts: list[str] = []  # what the strip holds now, as plain text (for tests; the app never reads it)
         self.strip_following = True  # at the bottom: new lines keep it there; scrolled up: it holds its place
@@ -2100,17 +2042,7 @@ class FightApp(App):
         The fight's start, once the map is known: the log opened, initiative, the map pane, misfit cells
         dropped, then the placement screen (or auto-placement) and the first turn.
         """
-        if self.log_path:
-            self.log_path.parent.mkdir(parents=True, exist_ok=True)
-            self.log_file = self.log_path.open(  # the log stays open for the whole fight
-                "a", encoding="utf-8", buffering=1
-            )
-            self.log_file.write(
-                f"# Fight started {dt.datetime.now().astimezone():%Y-%m-%d %H:%M:%S}: "
-                + ", ".join(c["name"] for c in self.chars)
-                + (f" (scene: {self.env_text})" if self.env_text else "")
-                + "\n"
-            )
+        self.log_strip.open_log()
         for i, line in enumerate(self.intro):
             self.log_line(line, "" if i == 0 else "dim")
         for line in self.pending_log:
@@ -2288,112 +2220,25 @@ class FightApp(App):
         self.query_one("#log", RichLog).write(Text(text, style=style))
         if self.log_file:
             self.log_file.write(text + "\n")
-        self.strip_add("summary" if style == SUMMARY_STYLE else "detail", Text(text, style=style))
+        self.log_strip.strip_add("summary" if style == SUMMARY_STYLE else "detail", Text(text, style=style))
 
     # ------------------------------------------------------------------ the log strip (expanded map)
-    def strip_shows(self, kind: str) -> bool:
-        """The strip shows lines of `kind` (summary or detail) in its mode."""
-        return self.strip_mode == "all" or kind == "summary"
-
-    def strip_add(self, kind: str, line: Text) -> None:
-        """A log line into the strip's buffers and, when it shows its kind, into the strip.
-
-        A log line into the strip's buffers (the last STRIP_KEEP of each kind) and, when the strip is shown and
-        shows its kind, into the strip: kept at the bottom while following, else counted for the "↓ N new" note.
-        """
-        self.strip_seq += 1
-        self.strip_buf[kind].append((self.strip_seq, line))
-        if not self.strip_shows(kind):
-            return
-        strip = self.strip_widget()
-        if strip is None or not strip.display:  # hidden: redraw_strip() fills it from the buffers when it shows
-            return
-        strip.write(line, scroll_end=self.strip_following)
-        self.strip_texts.append(line.plain)
-        del self.strip_texts[: -2 * STRIP_KEEP]
-        if not self.strip_following:
-            self.strip_new += 1
-            self.strip_note()
-
-    def strip_widget(self) -> StripLog | None:
-        """The log strip of the fight screen, or None before it is composed."""
-        found = self.screen_stack[0].query("#strip") if self.screen_stack else None
-        return found.first() if found else None
-
-    def strip_lines(self) -> list:
-        """The lines the strip shows in its mode, oldest first (from the buffers)."""
-        kinds = ("summary", "detail") if self.strip_mode == "all" else ("summary",)
-        return [t for _, t in sorted((e for k in kinds for e in self.strip_buf[k]), key=lambda e: e[0])]
-
-    def redraw_strip(self) -> None:
-        """The strip written again from the buffers (a switch of mode or size), at the bottom, following."""
-        strip = self.strip_widget()
-        if strip is None:
-            return
-        strip.clear()
-        lines = self.strip_lines()
-        for line in lines:
-            strip.write(line, scroll_end=False)
-        self.strip_texts = [t.plain for t in lines]
-        self.strip_following, self.strip_new = True, 0
-        strip.scroll_end(animate=False, immediate=False)
-        self.strip_note()
-
-    def strip_scrolled(self) -> None:
-        """The strip moved: at the bottom it follows again (the note goes), above it holds."""
-        strip = self.strip_widget()
-        if strip is None:
-            return
-        following = strip.at_bottom()
-        if following != self.strip_following:
-            self.strip_following = following
-            if following:
-                self.strip_new = 0
-            self.strip_note()
-
-    def strip_rows(self) -> int:
-        """Rows the strip takes under the expanded map (0: not shown)."""
-        return STRIP_SIZES[self.strip_size] if self.expanded else 0
-
-    def strip_note(self) -> None:
-        """The "↓ N new" line under the strip while it holds with new lines below.
-
-        The "↓ N new" line under the strip while it holds with new lines below; its row comes out of the
-        strip's own, so the map keeps its size.
-        """
-        if not self.panes_up():
-            return
-        note = self.query_one("#stripnote", Static)
-        rows = self.strip_rows()
-        on = bool(rows and self.strip_new and not self.strip_following)
-        note.update(f"↓ {self.strip_new} new" if on else "")
-        note.display = on
-        strip = self.strip_widget()
-        strip.display = bool(rows)
-        if rows:
-            strip.styles.height = max(1, rows - on)
-
-    def fit_strip(self) -> None:
-        """The strip shown under the expanded map at its size (b), hidden otherwise."""
-        if self.panes_up():
-            self.strip_note()
-
     def action_strip_size(self) -> None:
         """b: the expanded map's log strip, 4 lines -> 8 lines -> hidden."""
         self.strip_size = (self.strip_size + 1) % len(STRIP_SIZES)
         rows = STRIP_SIZES[self.strip_size]
         self.notify(f"Log strip: {rows} lines" if rows else "Log strip hidden")
-        self.fit_strip()
+        self.log_strip.fit_strip()
         if self.expanded:
             if self.fit_window():
                 self.board.refresh_map()
-            self.call_after_refresh(self.redraw_strip)
+            self.call_after_refresh(self.log_strip.redraw_strip)
 
     def action_strip_mode(self) -> None:
         """B: the strip shows the narrator's lines, or the whole log."""
         self.strip_mode = "all" if self.strip_mode == "summary" else "summary"
         self.notify("Log strip: " + ("the whole log" if self.strip_mode == "all" else "the narrator's lines"))
-        self.redraw_strip()
+        self.log_strip.redraw_strip()
 
     def on_unmount(self) -> None:
         """The app closes: the log file is closed."""
@@ -2615,7 +2460,7 @@ class FightApp(App):
             box.first().styles.height = f"{int(100 * DETAIL_STACKED)}%" if stacked else "1fr"
         view.styles.height = "1fr" if self.expanded else sizes["map"]
         self.fit_log()
-        self.fit_strip()
+        self.log_strip.fit_strip()
         if self.fit_window() or (view.display and not was):
             self.board.refresh_map()
         self.refresh_roster_text()
@@ -2641,7 +2486,7 @@ class FightApp(App):
         rw = int(self.rulers and self.board.ruler_room())  # the rulers take a cell column (2 characters) and a line
         view.ruler = (2 * rw, rw)
         if self.expanded:
-            cols, rows = max(1, (w - 4) // 2), max(1, h - 4 - self.strip_rows())  # header, footer, border, strip
+            cols, rows = max(1, (w - 4) // 2), max(1, h - 4 - self.log_strip.strip_rows())  # header, footer, border, strip
             width = max(2 * min(cols, self.grid["w"]), 24)
             lines = legend_text(
                 self.grid,
@@ -2790,10 +2635,10 @@ class FightApp(App):
         self.cleanup()
         self.turn_no += 1
         self.log_line(f"--- Turn {self.turn_no}: {c['name']} is {why} and skips the turn ---", "dim")
-        self.log_checks(ev)
+        self.log_strip.log_checks(ev)
         for f in ev["flags"]:
             self.log_line(f"   ! {f}", "red")
-        self.log_summary(ev)
+        self.log_strip.log_summary(ev)
         self.note_stall(before)
         if self.scenario_tick(ended_turn=c):
             return True, None
@@ -4211,7 +4056,7 @@ class FightApp(App):
             self.log_line(f"   {actor['name']} then moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
         elif ev.get("then_blocked"):
             self.log_line(f"   no move after: {ev['then_blocked']}")
-        self.log_checks(ev)
+        self.log_strip.log_checks(ev)
         for f in ev["flags"]:
             self.log_line(f"   ! {f}", "red")
 
@@ -4221,7 +4066,7 @@ class FightApp(App):
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
         self.summaries = []  # a played turn starts the group `s` copies
         self.summary_actor = actor["name"]
-        self.log_summary(ev)
+        self.log_strip.log_summary(ev)
         self.last_target[actor["name"]] = self.target_name  # the selection they acted with
         R.save_all(self.chars, pool=True)
         self.cleanup()
@@ -4302,11 +4147,6 @@ class FightApp(App):
         self.notify(f"Motion {state}")
         self.update_subtitle()
 
-    def log_summary(self, ev: dict) -> None:
-        """The turn in plain words, without rolls or numbers: the line meant for the narrator."""
-        self.summaries.append(f"[{ev['summary']}]")
-        self.log_line(self.summaries[-1], SUMMARY_STYLE)
-
     def action_copy_summary(self) -> None:
         """Copy the narrator lines of the last played turn and of the skipped turns after it.
 
@@ -4346,22 +4186,6 @@ class FightApp(App):
         )
         self.notify(f"With positions {state}")
         self.update_subtitle()
-
-    def log_checks(self, ev: dict) -> None:
-        """Log the checks of an outcome (pass-out, yield, nerve, compulsion resist): roll, needed, result."""
-        for key, label, ok in (
-            ("pass_out_check", "pass-out check (END)", "resisted"),
-            ("yield_check", "yield check (NRV)", "resisted"),
-            ("nerve_check", "nerve check", "passed"),
-            ("resist_check", "compulsion resist check", "shaken off"),
-        ):
-            if ev.get(key):
-                n = ev[key]
-                what, good = ("steadying check (wants to yield)", "steadied") if n.get("yield") else (label, ok)
-                self.log_line(
-                    f"   {what}: {fmt_roll(n['roll'], n.get('parts'))} vs {n['needed']} "
-                    f"-> {good if n['passed'] else 'FAILED'}"
-                )
 
     def action_keys(self) -> None:
         """`?`: the keys screen (KeysScreen), over a modal screen with that screen's keys first.

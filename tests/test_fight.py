@@ -22,6 +22,7 @@ from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
 from fights.engine import ai as AI
 from fights import fight as F
+from fights.ui import fight_log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, saved_status, sheet, state_of
@@ -5479,10 +5480,10 @@ class TestStrip:
         drive(duo, t, init=(1, 1))
 
     def test_the_buffers_are_bounded(self, duo, monkeypatch):
-        monkeypatch.setattr(F, "STRIP_KEEP", 3)
+        monkeypatch.setattr(FL, "STRIP_KEEP", 3)
 
         async def t(app, pilot):
-            app.strip_buf = {k: F.deque(maxlen=3) for k in app.strip_buf}
+            app.log_strip.strip_buf = {k: FL.deque(maxlen=3) for k in app.log_strip.strip_buf}
             said = await played(app, pilot, 5)
             await press(pilot, "M")
             await until(pilot, lambda: app.strip_texts == said[-3:], what="the last three narrator lines")
