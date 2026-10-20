@@ -493,34 +493,47 @@ def objective_errors(data: dict, grid, who_is, known_objects) -> list[str]:
     errors += [f"two presets have the id {i!r}" for i, n in ids.items() if n > 1]
     sides = known_sides(data)
     for o in data.get("objectives", []):
-        label = f"objectives: {o['type']} for {o['side']}"
-        if o["side"] not in sides:
-            errors.append(f"{label}: no preset, slot or wave is on side {o['side']!r}")
-        errors += [f"{label}: unknown id {i!r}" for i in o.get("who") or [] if i not in ids]
-        if o.get("object") is not None and o["object"].lower() not in known_objects:
-            errors.append(f"{label}: unknown object {o['object']!r}")
-        if o.get("zone") is not None:
-            errors += zone_errors(label, o["zone"], grid)
+        errors += _objective_errors(o, sides, ids, known_objects, grid)
     for n, w in enumerate(data.get("waves", []), 1):
-        label = f"wave {n}"
-        when = w["when"]
-        for side in (when.get("side"), when.get("down")):
-            if side is not None and side not in sides:
-                errors.append(f"{label}: no preset, slot or wave is on side {side!r}")
-        if when.get("entered") is not None:
-            errors += zone_errors(label, when["entered"], grid)
-        if any(ch.isdigit() for ch in w["message"]):
-            errors.append(f"{label}: the message has a digit (the narrator's words have no numbers)")
-        for f in w["fighters"]:
-            name, _, _ = who_is(f, label)
-            if f.get("zone") is not None:
-                errors += zone_errors(f"{label}: {name}", f["zone"], grid)
-            if f.get("at") is not None and grid is not None:
-                cell = tuple(f["at"])
-                if cell not in grid["cells"]:
-                    errors.append(f"{label}: {name}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})")
-                elif grid["cells"][cell]["blocks"]:
-                    errors.append(f"{label}: {name}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})")
+        errors += _wave_errors(f"wave {n}", w, sides, grid, who_is)
+    return errors
+
+
+def _objective_errors(o, sides, ids, known_objects, grid):
+    """objective_errors() for one objective: a side nobody is on, an unknown id or object, its zone's errors."""
+    errors = []
+    label = f"objectives: {o['type']} for {o['side']}"
+    if o["side"] not in sides:
+        errors.append(f"{label}: no preset, slot or wave is on side {o['side']!r}")
+    errors += [f"{label}: unknown id {i!r}" for i in o.get("who") or [] if i not in ids]
+    if o.get("object") is not None and o["object"].lower() not in known_objects:
+        errors.append(f"{label}: unknown object {o['object']!r}")
+    if o.get("zone") is not None:
+        errors += zone_errors(label, o["zone"], grid)
+    return errors
+
+
+def _wave_errors(label, w, sides, grid, who_is):
+    """objective_errors() for one wave: its trigger's sides and zone, a digit in its message, its fighters."""
+    errors = []
+    when = w["when"]
+    for side in (when.get("side"), when.get("down")):
+        if side is not None and side not in sides:
+            errors.append(f"{label}: no preset, slot or wave is on side {side!r}")
+    if when.get("entered") is not None:
+        errors += zone_errors(label, when["entered"], grid)
+    if any(ch.isdigit() for ch in w["message"]):
+        errors.append(f"{label}: the message has a digit (the narrator's words have no numbers)")
+    for f in w["fighters"]:
+        name, _, _ = who_is(f, label)
+        if f.get("zone") is not None:
+            errors += zone_errors(f"{label}: {name}", f["zone"], grid)
+        if f.get("at") is not None and grid is not None:
+            cell = tuple(f["at"])
+            if cell not in grid["cells"]:
+                errors.append(f"{label}: {name}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})")
+            elif grid["cells"][cell]["blocks"]:
+                errors.append(f"{label}: {name}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})")
     return errors
 
 
