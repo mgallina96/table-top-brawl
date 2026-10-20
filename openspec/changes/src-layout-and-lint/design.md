@@ -186,6 +186,111 @@
 - **The user's habits:** old commands stop working. The README, CLAUDE.md and the manual say the new ones, and the PR
   body lists them.
 
+## What changed in practice
+
+- **Steps 1 and 2 are one commit.** The move and the packaging went in together
+  (`refactor: move the code to src/fights and install it as a package`). Without the build backend, nothing can
+  import `fights` (pytest no longer has `pythonpath`), so the move alone would not have been green.
+- **More ignores than the two expected.** Each has a comment in `ruff.toml`:
+  - `N812`: house convention, the short upper-case module aliases.
+  - `S311`: house convention, `random` rolls the game's seeded dice and nothing is cryptographic.
+  - `PLR0913` (too many arguments): house convention, the engine's and the apps' functions take their options as
+    keyword arguments (`resolve()`, `lint_scenario()`, `FightApp(...)`). Clearing it would mean parameter objects,
+    an API redesign rather than a refactor. `PLR0917` (positional arguments) is enforced instead: the parameters
+    past the fifth became keyword-only.
+  - `T201` per file: the command lines `resolve.py`, `rating.py`, `balance.py` and `fight.py`'s `main()`, the docs
+    scripts, and the skill's `build_character.py`.
+  - `INP001` for `docs/manual/*.py`: scripts run by path, not a package.
+  - `allowed-confusables = ["×", "–"]`: the screens' typography (`10×10`, `1–3`). This is a setting, not an ignore.
+- **`noqa` with reasons, on the line** (counted at the end):
+  - PLW0603 ×18: the module state the engine keeps and the tests reassign (the open fight, lazy caches, the default
+    paths the command lines override).
+  - PTH100 ×12 and PTH120 ×3: `os.path.abspath()` has no exact pathlib equivalent. `resolve()` follows symlinks and
+    may change the spelling on Windows; `absolute()` keeps `..`. The fight settings store these strings.
+  - BLE001 ×4: deliberate safety nets that report the crash (AI worker, rating worker, two balance analyses).
+  - RUF012 ×3: `NamedTuple` fields of `mapview.Frame`.
+  - E501 ×3: the closing quotes of module docstrings that are `--help` texts printed as written.
+  - FBT001/FBT002 ×2 and FBT003 ×1: Textual passes screen results positionally; `setattr` is positional-only.
+  - PLW0108 ×2: lambdas kept for late binding (`self.app` at call time).
+  - ARG001 ×2 and ARG002 ×1: signatures that callers and tests use.
+  - PLC0415 ×1: the POSIX-only `resource_tracker` import.
+  - PLR0917 ×3: `resolve.why_not()` and `resolve.resolve()` are the engine's API, called positionally by the apps,
+    the docs' library use and about 430 test calls; `rating.pick_choose()` follows the picker protocol
+    (`picker(actor, foe, acts, scene, grid, rng)`).
+- **Size rules beyond the 34 functions.** Ruff's PLR0911/PLR0912/PLR0915 bounds are tighter than pyscn's 19, so
+  about 60 more functions were split the same way: helpers, the same statements in the same order.
+- **SLF001.** The editor reached into private caches of other modules. These now have public accessors:
+  `resolve.forget_common()`, `balance.forget_feature_tags()`, `mapview.forget_layouts(path)`, and
+  `balance.read_map_file()` / `read_sheet_file()` (renamed from `_read_map` / `_read_sheet`).
+- **Clones.** After the first round, pyscn found new easy clone groups, mostly helpers that the refactors left
+  side by side. They were shared as well:
+  - `editor.py`: the `_SourceDoc` / `_WholeDocUndo` mixins, `_json_object()`, `_load_docs()` and others;
+  - `resolve.py`: `_suffix_flag()`, `_catalog()`, `_report_unplaced()`, `_checked_entries()`, `read_json()`, the last
+    one also used by `fight.load_settings()`.
+- **Tests changed only at call sites.** Where a parameter became keyword-only, the tests that passed it positionally
+  now pass it by keyword: `settle()`, `play_out()`, `drag_worth()`, `value()`, `then_reach()`, `legend_text()`,
+  `build_animation()`, `show_map()`, `set_expanded()`, `matchup_options()`, `new_map_data()`, `terrain_risks()`, and
+  `EditorApp(...)` in `make_app()`. One spy in `tests/test_search.py` now reads `play_out`'s runs from its keyword
+  arguments.
+- **A latent oddity, kept.** `FightApp.prepare(real)` never used its argument (it always checked with `real=True`).
+  The argument is gone and the behaviour is the same. Whether `real` was meant to be used is a question for a later
+  change.
+- **Checks skipped or limited at the user's request:**
+  - `bench_grid.py --check` (task 7.3's timing part) and the separate frozen-AI run and diff of task 7.2: skipped at
+    the user's request. `tests/test_frozen_ai.py` still runs in the suite, it passes, and `frozen_ai.json` is
+    untouched.
+  - `tests/stress.sh 5`: not run. It hardcodes `-n 16`, above the user's parallelism limit, and the TUI tests only
+    changed at keyword call sites.
+- **How the work was split.** Parallel workers in their own worktrees did it, one per file or module. Each rule
+  family was merged as one commit across files, and the complexity refactors as one commit per function. TUI tests
+  timed out under that load. Each timeout passed when rerun alone, and the final suite ran alone.
+
+## Results
+
+| Figure | Before (main, 8608ae6) | After |
+| --- | --- | --- |
+| `ruff check .` findings (with `line-length = 120`) | 3900 (8005 at 88 columns) | 0 |
+| `ruff format --check .` | 18 files to reformat (19 at 88 columns) | 0 |
+| pyscn functions above 19 | 34 (max 101, `ai.moves`) | 0 (max 18, of 1772 functions) |
+| pyscn easy clone groups | 10 | 0 |
+| pyscn dead code | 0 | 0 |
+| Roster ratings, `fights-rating data/fighters/*.json --creature wolf --creature cyclops -n 30` | baseline | identical, line for line |
+| Full suite (`pytest -n 4`) | 2459 passed, 1 xfailed | 2474 passed, 1 xfailed (15 new layout tests) |
+| `bench_grid.py --check` | 6 targets missed on this machine (camps10 50x50 n=48; melee 50x50 n=12/24/48; bar n=6/12) | skipped at the user's request |
+
+The function largest before and after:
+
+| Function | Before | After (function / largest helper) |
+| --- | --- | --- |
+| `ai.moves` | 101 | 13 / 10 |
+| `resolve._resolve` | 82 | 12 / 7 |
+| `fight.main` | 70 | 12 / 14 |
+| `ai.body` | 58 | 9 / 9 |
+| `FightApp.update_detail` | 50 | 7 / 10 |
+| `ai.neighbourhood` | 48 | 18 / 11 |
+| `balance.lint_scenario` | 44 | 18 / 9 |
+| `balance.scenario` | 36 | 3 / 10 |
+| `resolve.why_not_free` | 38 | 4 / 10 |
+| `mapview.legend_text` | 37 | 5 / 7 |
+| `build_character.check_action` (the skill's script) | 62 | 4 / 12 |
+
+Class coupling (CBO) of the Textual classes, accepted as designed (a later change could split them):
+
+| Class | Before | After |
+| --- | --- | --- |
+| `EditorApp` | 37 | 37 |
+| `FightApp` | 23 | 22 |
+| `TilesetForm` | 12 | 12 |
+| `SlotScreen` | 12 | 11 |
+| `RosterScreen` | 10 | 11 |
+| `LegendDetailScreen` | 11 | 11 |
+| `ScenarioPickScreen` | 10 | 10 |
+| `MapPickScreen` | 9 | 9 |
+| `FieldRow`, `NewMapScreen`, `NewScenarioScreen`, `SpawnScreen`, `SidesScreen`, `AskScreen`, `EffectRow` | 8 | 8 |
+
+pyscn's cohesion (LCOM) warnings on `PickScreen`, `EnvScreen` and `FightApp`, and its architecture notes on the app
+modules, are moderate or hard findings and stay as they are.
+
 ## Open Questions
 
 None.
