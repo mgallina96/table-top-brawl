@@ -27,11 +27,13 @@ uv sync
 ## 2. Tests from the specs
 
 Before writing the implementation, write or update the tests in `tests/` from the change's delta specs:
+
 - every `#### Scenario:` of an ADDED or MODIFIED requirement gets a test (or an updated one) asserting its THEN;
 - REMOVED requirements lose their tests;
 - the change's tasks may name more tests: write those too.
 
 Follow the conventions in CLAUDE.md and `docs/dev/testing.md`:
+
 - synthetic sheets from `conftest.py` and `ScriptedRNG`;
 - every test gets a fight in `tmp_path`, so nothing reaches `data/`;
 - TUI tests wait through `tests/tui.py`, never a bare pause.
@@ -42,6 +44,7 @@ Commit them, or fold them into the first implementation commit.
 ## 3. Implement
 
 Work through `tasks.md` (the `openspec-apply-change` skill's flow), ticking each checkbox as it's done.
+
 - If a task is unclear or the design is wrong in practice, fix it in the way the design intends and record it in the
   change's `design.md` (a "What changed in practice" section).
 - If you can't tell what was intended, stop and report instead of guessing.
@@ -77,11 +80,13 @@ uv run pyscn analyze --json --no-open --output .pyscn/reports/<change-name>.json
 `.pyscn/` is gitignored; never commit a report. Read the report's `suggestions` (each has `severity` critical, warning
 or info, `effort` easy, moderate or hard, `category`, `title`, `file_path`, `function`, `start_line`). Read the JSON
 file as UTF-8: on Windows, piping it through a cp1252 console breaks. A suggestion is in scope when:
+
 - its function or class was added by the change; or
 - the change modified lines inside it; or
 - it is a dead-code or clone finding on lines the change added.
 
 Then:
+
 - **critical, in scope:** fix every one, whatever the effort. For complexity, extract well-named helpers and keep the
   behaviour (the tests from step 2 guard it). For dead code, remove it. For clones, share the code.
 - **warning or info with effort easy, in scope:** fix them.
@@ -98,7 +103,7 @@ uv run ruff check <the changed .py files>
 ```
 
 - **Format:** a file that wasn't format-clean on origin/main (`git show origin/main:<file> | uv run ruff format
-  --check --stdin-filename <file> -`) is left unformatted, so the diff stays reviewable. Name it in the PR body.
+--check --stdin-filename <file> -`) is left unformatted, so the diff stays reviewable. Name it in the PR body.
 - **Lint:** fix every finding on lines the change added or modified. `uv run ruff check --fix` is fine when its edits
   stay inside those lines; check with `git diff`. Don't fix the older findings elsewhere in the file. A finding that
   can't be fixed without breaking a project rule (a name the tests or the data use, an API) gets a `# noqa: CODE`
@@ -109,6 +114,7 @@ uv run ruff check <the changed .py files>
 ## 5. Full suite, and loop
 
 Run the whole suite again: `uv run pytest -n auto`, plus `tests/stress.sh 5` when TUI tests were added or changed.
+
 - If anything fails, fix it (the code, or the test if the test is wrong about the spec), then **go back to step 4**:
   rerun pyscn and ruff on the scope, then the full suite.
 - Repeat until the suite passes with pyscn and ruff clean on the scope.
@@ -116,6 +122,7 @@ Run the whole suite again: `uv run pytest -n auto`, plus `tests/stress.sh 5` whe
 ## 6. Commit, push, PR
 
 Commit in logical steps on `changes/<change-name>`:
+
 - the tests;
 - the implementation, per area;
 - the quality pass;
@@ -124,7 +131,7 @@ Commit in logical steps on `changes/<change-name>`:
 End each message with:
 
 ```
-Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude <model-name> <noreply@anthropic.com>
 ```
 
 Then:
@@ -135,6 +142,7 @@ gh pr create --base main --head changes/<change-name> --title "<change-name>" --
 ```
 
 The title is exactly the change name. The body:
+
 - a short summary of what the change does and why (a few lines, from the proposal);
 - `Tests:` what was added and the local result;
 - `pyscn:` what was fixed, and the in-scope findings not fixed;
@@ -155,6 +163,7 @@ gh pr checks <pr-number> --watch
 ```
 
 When every check is green, you are done. If one fails:
+
 1. Read the log (`gh run list --branch changes/<change-name>`, then `gh run view <run-id> --log-failed`).
 2. Reproduce it locally. The runner is Linux, so a failure that passes on Windows is often environmental (LF vs CRLF
    checkouts, path separators, ordering, timing in TUI tests). Fix the test or the code so it holds on both, never by
@@ -169,6 +178,7 @@ excerpt.
 ## 8. Report
 
 Reply with:
+
 - the PR URL and the CI result;
 - the tasks completed (N/M);
 - the tests added or changed;
