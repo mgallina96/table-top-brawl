@@ -4786,7 +4786,30 @@ def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, l
     """
     slot_chars = [R.load(f) for f in slot_files]
     taken = [c["name"] for c in slot_chars] + preset_names(sc)
-    out_sides, out_lethal, out_auto, zones = {}, {}, set(), {}
+    zones = {}
+    chars, placed, refs = _setup_chars(sc, slot_chars, creature_dir, taken)
+    names = [c["name"] for c in chars]
+    if len(set(names)) != len(names):
+        dup = next(n for n in names if names.count(n) > 1)
+        msg = f"{dup} is already in the scene"
+        raise ValueError(msg)
+    out_sides, out_lethal, out_auto = _setup_entries(placed, chars, grid)
+    _setup_zones(placed, chars, grid, zones)
+    for o in sc["objects"]:
+        R.spawn_object(o["name"], at=o["at"], grid=grid)
+    R.save_all(chars, pool=True)
+    out_sides.update(sides or {})
+    out_lethal.update(lethal or {})
+    out_auto |= set(auto)
+    tags = list(dict.fromkeys([*sc["tags"], *(t.strip() for t in env.split(",") if t.strip())]))
+    intro = [f"Scenario: {sc['name']}"] + ([sc["briefing"]] if sc.get("briefing") else [])
+    return chars, out_sides, out_lethal, out_auto, zones, ",".join(tags), sc["map_path"], intro, refs
+
+
+def _setup_chars(sc: dict, slot_chars: list[dict], creature_dir, taken: list) -> tuple[list, list, dict]:
+    """scenario_setup(): the presets (sheets loaded, creatures spawned) then the slots; (chars, placed, refs),
+    `placed` each fighter with its scenario entry.
+    """
     chars, placed = [], []
     for f in sc["fighters"]:
         c = R.load(f["sheet"]) if f.get("sheet") else R.spawn_creature(f["creature"], creature_dir, taken)[0]
@@ -4797,11 +4820,12 @@ def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, l
     for c, s in zip(slot_chars, sc["slots"], strict=False):
         chars.append(c)
         placed.append((c, s))
-    names = [c["name"] for c in chars]
-    if len(set(names)) != len(names):
-        dup = next(n for n in names if names.count(n) > 1)
-        msg = f"{dup} is already in the scene"
-        raise ValueError(msg)
+    return chars, placed, refs
+
+
+def _setup_entries(placed: list, chars: list[dict], grid: dict) -> tuple[dict, dict, set]:
+    """scenario_setup(): the entries' sides, lethality and AI; those with `at` put on their cells."""
+    out_sides, out_lethal, out_auto = {}, {}, set()
     for c, e in placed:
         if e.get("side"):
             out_sides[c["name"]] = e["side"]
@@ -4811,6 +4835,13 @@ def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, l
             out_auto.add(c["name"])
         if e.get("at") is not None:
             R.place(c, e["at"], chars, grid)
+    return out_sides, out_lethal, out_auto
+
+
+def _setup_zones(placed: list, chars: list[dict], grid: dict, zones: dict) -> None:
+    """scenario_setup(): the entries with a zone placed in it, nearest its centre first (the zone kept as their
+    side's in `zones`).
+    """
     for c, e in placed:  # the zones once every cell given is taken
         if e.get("zone") is None:
             continue
@@ -4822,15 +4853,6 @@ def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, l
             msg = f"the {e['side']} zone is full"
             raise ValueError(msg)
         R.place(c, cell, chars, grid)
-    for o in sc["objects"]:
-        R.spawn_object(o["name"], at=o["at"], grid=grid)
-    R.save_all(chars, pool=True)
-    out_sides.update(sides or {})
-    out_lethal.update(lethal or {})
-    out_auto |= set(auto)
-    tags = list(dict.fromkeys([*sc["tags"], *(t.strip() for t in env.split(",") if t.strip())]))
-    intro = [f"Scenario: {sc['name']}"] + ([sc["briefing"]] if sc.get("briefing") else [])
-    return chars, out_sides, out_lethal, out_auto, zones, ",".join(tags), sc["map_path"], intro, refs
 
 
 def scenario_stubs(sc: dict, creatures=None) -> list[dict]:
