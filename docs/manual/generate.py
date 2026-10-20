@@ -29,6 +29,7 @@ from textual.app import App
 
 from fights import editor as E
 from fights import fight as F
+from fights.ui import editor_dialogs, editor_docs, editor_legend, editor_maps, editor_scenarios, editor_tiles
 from fights.ui import fight_actions as FA
 from fights.ui import mapview as MV
 
@@ -116,6 +117,7 @@ FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manua
     "SlotScreen",
     "ScenarioApp",
 ]
+EDITOR_MODULES = (E, editor_docs, editor_maps, editor_scenarios, editor_tiles, editor_dialogs, editor_legend)
 EDITOR_SCREENS = [
     ("Everywhere", ["EditorApp"]),
     ("The map painter", ["MapPainter"]),
@@ -151,7 +153,12 @@ def keys_section() -> list[str]:
         out += [f"### {title}", "", *key_table(merged(app, cls.__dict__["BINDINGS"])), ""]
     out += ["## The editor", ""]
     named = {n for _, cs in EDITOR_SCREENS for n in cs}
-    missing = [c.__name__ for c in defined(E, lambda c: "BINDINGS" in c.__dict__) if c.__name__ not in named]
+    missing = [
+        c.__name__
+        for m in EDITOR_MODULES
+        for c in defined(m, lambda c: "BINDINGS" in c.__dict__)
+        if c.__name__ not in named
+    ]
     if missing:
         msg = f"generate.py: editor classes with keys and no place in EDITOR_SCREENS: {missing}"
         raise SystemExit(msg)

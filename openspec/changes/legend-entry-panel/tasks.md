@@ -1,5 +1,8 @@
 ## 1. The panel
 
+The map area's code is `MapForm` in `src/fights/ui/editor_maps.py` (split-app-classes): the methods below are its own,
+and the tests reach them as `app.map_form.<method>`.
+
 - [ ] 1.1 `LegendRow` becomes `LegendPanel(Vertical)` (id `legend-entry`), with the same widgets, attributes and CSS
   classes, laid out as the design's seven labelled lines. Add CSS for `#legend-entry` and its lines; `#palette`
   becomes `height: 1fr; min-height: 5`.
