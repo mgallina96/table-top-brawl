@@ -250,6 +250,34 @@ def scenario_node(name: str):
     return lambda d: d.get("scenario") is not None and d["scenario"].data.get("name") == name
 
 
+def object_node(name: str):
+    return lambda d: d.get("object") is not None and d["object"].name == name
+
+
+def tileset_node(name: str):
+    return lambda d: d.get("tileset") is not None and d["tileset"].name == name
+
+
+def legend_more(glyph: str):
+    """Press the open map's legend row button for `glyph` (its effects and light)."""
+
+    def fn(app):
+        row = next(r for r in app.main.query(E.LegendRow) if not r.gone and r.glyph == glyph)
+        row.more.press()
+
+    return fn
+
+
+def tile(name: str):
+    """Highlight a tile in the open tileset's tile list."""
+
+    def fn(app):
+        ol = app.main.query_one("#ts-tiles", OptionList)
+        ol.highlighted = [ol.get_option_at_index(i).id for i in range(ol.option_count)].index(name)
+
+    return fn
+
+
 def cursor_east(app):
     """Put the focused map's cursor on the reachable cell farthest east (the actor's row first)."""
     view = app.query_one("#map", F.MapView)
@@ -400,6 +428,34 @@ RECIPES = [
                     "the scenario"),
                Do(select_entry("slots", 0)),
                Wait(lambda app: app.entry == ("slots", 0), "the first slot"),
+           ]),
+]
+RECIPES += [
+    Recipe("editor-object", "the editor's object form on the katana", editor, EDITOR_SIZE, title="editor.py", steps=[
+        Do(open_node(object_node("katana"))),
+        Wait(lambda app: app.mode == "object" and app.object.name == "katana", "the katana"),
+    ]),
+    Recipe("legend-effects", "the legend dialog of the bar's pressure plate: its trap effect and spent name", editor,
+           EDITOR_SIZE, title="editor.py", steps=[
+               Do(open_node(map_node("The Bar"))),
+               Wait(lambda app: app.mode == "map" and app.map.data.get("name") == "The Bar", "the bar's map"),
+               Do(legend_more("p")),
+               Wait(lambda app: isinstance(app.screen, E.LegendDetailScreen), "the legend dialog"),
+           ]),
+    Recipe("scenario-objectives", "Wolves in the Park in the scenario form, its survive objective selected", editor,
+           EDITOR_SIZE, title="editor.py", steps=[
+               Do(open_node(scenario_node("Wolves in the Park"))),
+               Wait(lambda app: app.mode == "scenario" and app.scenario.data.get("name") == "Wolves in the Park",
+                    "the scenario"),
+               Do(select_entry("objectives", 0)),
+               Wait(lambda app: app.entry == ("objectives", 0), "the first objective"),
+           ]),
+    Recipe("tileset-editor", "the editor's tileset form on dark, the wooden table selected", editor, EDITOR_SIZE,
+           title="editor.py", steps=[
+               Do(open_node(tileset_node("dark"))),
+               Wait(lambda app: app.mode == "tileset" and app.tileset_doc.name == "dark", "the dark tileset"),
+               Do(tile("wood_table")),
+               Wait(lambda app: app.tile_sel == "wood_table", "the wooden table"),
            ]),
 ]
 BY_NAME = {r.name: r for r in RECIPES}

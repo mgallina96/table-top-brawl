@@ -50,6 +50,12 @@ needs a description.
 Every `.json` file in `data/common/creatures/` (subfolders too) is read, each with a `creatures` list; the shipped ones are
 split into `creatures.json`, `monsters.json`, `machines.json` and `traps.json`.
 
+In the editor, highlight Creatures (or one of its files) and press New: give an id (snake_case, what `--creature`
+uses, not taken), a name, a creature type and a file of the folder, or a new file name (created on save). The template
+starts with every stat at 5 and no actions; edit it in the form and add its moves under it in the tree. Copy makes
+`<id>_copy` next to it, Delete removes it from its file on the next save (and names the scenarios that bring it in).
+[The editor](editor.md#new-copy-and-delete) has the details.
+
 ## Traps and turrets
 
 A creature with `fixed: true` is a fixture: it takes turns and attacks, but never moves and can't be moved, grabbed,

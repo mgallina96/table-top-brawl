@@ -4,16 +4,16 @@
 uv run python editor.py
 ```
 
-One app for everything a fight is made of: the common actions, creatures, fighter sheets, maps and scenarios. It
-edits the files in place, checks them as you type, and shows balance figures for actions and a strength rating for
-characters. It never touches a running fight's state.
+One app for everything a fight is made of: the common actions, creatures, fighter sheets, common objects, maps,
+scenarios and tilesets. It makes, edits and deletes the files, checks them as you type, and shows balance figures for
+actions and a strength rating for characters. It never touches a running fight's state.
 
 ![The editor on an action](images/editor-action.svg)
 
 ## The layout
 
 - **The tree** (left): Common actions (each file, its actions by category), Creatures, Fighters (each with their own
-  actions under them), Maps, Scenarios. Highlighting a node opens it in the middle.
+  actions under them), Objects, Maps, Scenarios, Tilesets. Highlighting a node opens it in the middle.
 - **The form** (middle): a row per field, grouped in sections. Hover or focus a field and the help line under the form
   says what it does. The **JSON** tab shows the same record as JSON; edit it there and apply to change several things
   at once (or the fields the form doesn't have).
@@ -22,6 +22,28 @@ characters. It never touches a running fight's state.
 - **New**, **Copy** and **Delete** under the tree; ctrl+s saves, ctrl+q quits (asking first when something isn't
   saved).
 
+## New, Copy and Delete
+
+The three buttons (and ctrl+n for New) act on what is highlighted in the tree, else on what the form shows:
+
+| Highlighted | New | Copy | Delete |
+| --- | --- | --- | --- |
+| an action, or a category | an action in that file or character (that category) | the action, with a new id | the action |
+| a fighter, or Fighters | a fighter: a name, a tier and a style | "<name> copy", its own file | the sheet's file |
+| a creature, or Creatures (or one of its files) | a creature: an id, a name, a type and a file | `<id>_copy`, next to it | the template |
+| an object, or Objects | an object: a name and a file | "<name> copy", next to it | the object |
+| a map, or Maps | a map: a name, a size, walls or not | "<name> copy" | the map's file |
+| a scenario, or Scenarios | a scenario: a name and a map | "<name> copy" | the scenario's file |
+| a tileset, or Tilesets | a tileset: a copy of the open one, renamed | "<name> copy" | the tileset's file |
+| a tile, in the tileset form's list | a tile | `<name>_copy` | the tile |
+
+Nothing is written before ctrl+s: a new record is marked unsaved (`*`) and its file appears on the first save; a
+deleted one leaves the tree and every list at once, and its file (or its entry in a file) goes on ctrl+s. Quit without
+saving and the disk is as it was. Delete always asks first, and says what still uses the record: the scenarios that
+name a sheet, a creature, an object or a map, the saved fights on a map, the maps that name a tile. Those scenarios
+then show the error in their checks. The shipped tilesets (dark, light, ascii), a tileset's floor tile and a tile a
+default rule names can't be deleted. A creatures or objects file whose last entry is deleted stays, empty.
+
 ## Saving
 
 ctrl+s writes every changed file, each in its own format (indentation, line endings, layout), so an untouched file is
@@ -29,7 +51,9 @@ written back byte for byte. It refuses while any changed file has an error, and 
 changed is written: browsing writes nothing.
 
 Saving a common actions file also copies it into the `brawl-character` skill's `references/common_actions/` (the
-mirror), so the skill knows the new moves. `--mirror DIR` sends the copies elsewhere, `--no-mirror` turns it off.
+mirror), and a common objects file into `references/common_objects/`, so the skill knows the new moves and objects.
+`--mirror DIR` sends the action copies elsewhere (the object copies go to its sibling `common_objects/`),
+`--no-mirror` turns both off.
 
 ## Actions
 
@@ -60,6 +84,26 @@ says "fighting the ladder...". A character with errors isn't rated; a fixed crea
 
 Renaming a fighter warns you: a saved fight knows them by their old name.
 
+**A new fighter** (New with Fighters highlighted) asks for a name, a tier and a style: every stat starts at the
+tier's average, initiative, HP and stamina as the character builder computes them, no own actions yet. Its file is
+`data/fighters/<name>.json`; a name another sheet has (in any case) is refused. Write the reasons and the stats, then
+add their moves: highlight the "(no own actions)" line under them and press New. **A new creature** asks for an id
+(snake_case, not taken), a name, a creature type and a file of the creatures folder, or a new file name; it starts
+with every stat at 5 and no actions.
+
+## Objects
+
+Select an object under Objects. The form has its name, tags (comma separated), `requires` (the stats needed to pick
+it up), `damage`, `damage_stat`, `bleeds` and `range_mod` (the to-hit change at each distance); [Objects](objects.md)
+explains each one. The right panel shows its checks (a name another object has, in any case, is an error; an unknown
+tag, damage on something you can neither swing, throw nor shoot, or a `range_mod` on something that isn't ranged are
+warnings), what it does in a fight, and the scenarios that use it.
+
+![The object form](images/editor-object.svg)
+
+Scenarios name objects by name: a rename or a delete shows in their checks at once (the rename's warning lists them).
+A sheet starting with an object keeps its own copy.
+
 ## Maps
 
 Select a map under Maps. The form has its name, scene tags and size, the **painter**, the **palette** and the
@@ -81,9 +125,18 @@ The painter draws the map with the app's tileset, hidden cells dimmed. Click it 
 | ctrl+z, ctrl+y | undo, redo |
 
 Pick the glyph to paint in the palette. Each legend row edits a feature: its glyph (changing it rewrites its cells),
-name, tags, cost, sight (as blocks, opaque, see-through), blocks, hidden, and its tile. `+ add feature` adds one;
-removing a feature that is in use asks first and turns its cells into floor. Effects and lights are edited in the JSON
-tab. Width and height are 1 to 120; shrinking asks before cropping anything that isn't floor.
+name, tags, cost, sight (as blocks, opaque, see-through), cover, blocks, hidden, and its tile. `+ add feature` adds
+one; removing a feature that is in use asks first and turns its cells into floor. Width and height are 1 to 120;
+shrinking asks before cropping anything that isn't floor.
+
+The button after the glyph (`more…`, or `effects (2)`, or `light`) opens the feature's **effects and light**: each
+effect as a row (when, an optional check stat and DC, conditions, damage, the narrator's text, once, the text when
+the check is met), `+ add effect`, the name once spent, and the light's radius and colour (with a swatch). The
+dialog shows the checks for that feature as you type (an effect with no conditions and no damage, a digit in a text,
+a light colour with no light, a hidden feature with a light) and Apply waits until there are none. Apply is one undo
+step.
+
+![The effects dialog](images/legend-effects.svg)
 
 New (with a map or the Maps group highlighted) asks for a name, a size and whether to put walls around: the new map
 has a wall border and a door in the middle of the bottom row. Copy duplicates the open map. A new map's file is written
@@ -92,15 +145,53 @@ on the first save. [Maps](maps.md) explains every field and the checks.
 ## Scenarios
 
 Select a scenario under Scenarios: its name, scene tags, map and briefing, then the **placer** (the map with the
-presets, slots `S1`, `S2`... and objects drawn on it, slot zones shaded) and the list of its entries. The keys of the
-placer: `f` adds a fighter (a creature or a sheet), `s` a slot, `o` an object on the cursor's cell; Enter or a click
-moves the selected entry there; `z` marks the selected slot's zone (Enter on two corners); `c` clears a slot's cell
-and zone; Delete removes the selected entry; `v` shows the overview. A wall or a taken cell is refused with the reason.
-[Scenarios](scenarios.md) walks through making one.
+presets, slots `S1`, `S2`... and objects drawn on it, slot zones shaded) and the list of its entries: presets, slots,
+objects, objectives, waves and each wave's fighters. The placer shows the whole map whenever it fits: beside the list,
+or above it when the map is too wide for both. The keys of the placer:
+
+| Key | Does |
+| --- | --- |
+| `f` | add a fighter (a creature or a sheet) on the cursor's cell; with a wave selected, a fighter of that wave |
+| `s`, `o` | add a slot, an object on the cursor's cell |
+| `w` | add a wave (round 1; write its message and add its fighters) |
+| Enter, a click | move the selected fighter, slot or object there |
+| `z` | mark the zone of the selected slot (every slot of its side), reach objective, wave trigger or wave fighter: Enter on two corners |
+| `c` | clear a slot's or a wave fighter's cell and zone |
+| Delete | remove the selected entry |
+| `v` | the overview |
+
+A wall or a taken cell is refused with the reason. Select an entry and its fields show under the list: a preset's
+side, lethality, AI and `id` (what objectives call it; renaming it renames it in the objectives); an objective's type,
+side, text and the fields its type takes; a wave's trigger, message and fighters. `+ objective` and `+ wave` add
+them, the arrows move the selected objective or wave, `x` removes the selected entry. [Scenarios](scenarios.md) walks
+through making one.
+
+![The objectives in the entry list](images/scenario-objectives.svg)
 
 The right panel shows the checks and a summary: who is in it by side, each zone's free cells against its slots, the
 objects, the objectives and waves. Unsaved changes to a map count: paint a wall under a preset and the scenario's
 check says so at once.
+
+## Tilesets
+
+Select a tileset under Tilesets (dark, light, ascii, and any you make). The form has its name, the floor tile, how
+the legend shows a side, whether a big map's overview may use braille, a preview strip (the floor, every tile and the
+object rules, each in its own look), the **tile list** and the selected tile's fields: glyph (two single-width
+characters), fg, bg, variants, checker, join, lines, light and light colour, with swatches. Below, folded: the
+default rules (legend tags to a tile, the first that matches wins, the last one catches everything), the object rules
+(object tags to a glyph) and the side and overview colours. Every edit is one undo step.
+
+![The tileset form](images/tileset-editor.svg)
+
+Under the tile list: `+ tile` asks for a snake_case name and, ticked by default, adds it to every tileset (each copy
+starts from that tileset's floor colours and the glyph `??`); copy; rename (in every tileset that has it, their floor
+and default rules, and the legends of the maps that name it, after one confirmation, all marked unsaved); delete. With
+the list in use, New, Copy and Delete act on tiles too.
+
+The checks: the schema's (a glyph that isn't two single-width characters, a colour that isn't `#rrggbb`, a rule naming
+a tile that isn't there) block the save; a tile another tileset has and this one lacks, and a default rule an earlier
+one always catches first, are warnings. When the editor draws with the tileset you edit (`--tiles`, or dark or light
+by the theme), the map painter, the placer and the tile pickers show your unsaved changes.
 
 ## Options
 
@@ -108,5 +199,6 @@ check says so at once.
 uv run python editor.py --fighters my_fighters --maps my_maps --scenarios my_scenarios --tiles light
 ```
 
-`--common`, `--creatures`, `--fighters`, `--maps` and `--scenarios` choose the folders (or, for the first two, a single
-file); `--tiles` the tileset the painter draws with ([Maps](maps.md#tiles-and-tilesets)).
+`--common`, `--creatures`, `--objects`, `--fighters`, `--maps`, `--scenarios` and `--tilesets` choose the folders
+(or, for the first three, a single file); `--tiles` the tileset the painter draws with
+([Maps](maps.md#tiles-and-tilesets)).

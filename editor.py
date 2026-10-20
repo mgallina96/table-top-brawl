@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-"""Brawl editor (Textual): the actions of the common pool, the creature templates and the fighter sheets, and
-the creatures and fighters themselves.
+"""Brawl editor (Textual): the actions of the common pool, the creature templates and the fighter sheets, the
+creatures and fighters themselves, the common objects, the maps, the scenarios and the tilesets: each made, edited,
+copied and deleted here.
 
-    uv run python editor.py [--common DIR] [--creatures DIR] [--fighters DIR] [--maps DIR] [--scenarios DIR]
-                            [--mirror DIR | --no-mirror]
+    uv run python editor.py [--common DIR] [--creatures DIR] [--objects DIR] [--fighters DIR] [--maps DIR]
+                            [--scenarios DIR] [--tilesets DIR] [--mirror DIR | --no-mirror] [--tiles NAME|PATH]
 
-Left: every action, by file (data/common/actions/, data/common/creatures/, data/fighters/), grouped by category, the maps
-(data/maps/, subfolders included) and the scenarios (data/scenarios/). A map opens a painter (glyph palette, legend, name,
-tags and size); a scenario opens a placer (its map with the presets, slots, objects and zones, keys to add, move
-and remove them) and its entry list. Middle: a form
+Left: every action, by file (data/common/actions/, data/common/creatures/, data/fighters/), grouped by category, the
+common objects (data/common/objects/), the maps (data/maps/, subfolders included), the scenarios (data/scenarios/) and
+the tilesets (data/tiles/). A map opens a painter (glyph palette, legend with its effects and lights, name, tags and
+size); a scenario opens a placer (its map with the presets, slots, objects, zones and the selected wave, keys to add,
+move and remove them) and its entry list (objectives and waves included); a tileset opens its tiles, rules and
+colours. New, Copy and Delete act on the highlighted kind of record; nothing is written before ctrl+s. Middle: a form
 for what is highlighted: an action, or a creature or fighter (its name in the tree); every field with its help
 (hover for the tooltip; the focused field's help is shown under the form), and the raw JSON for anything the
 form can't express. Right: engine errors (they block a save), the character builder's guidelines (warnings),
@@ -40,8 +43,8 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Grid, Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
-from textual.content import Content
 from textual.screen import ModalScreen
+from textual.suggester import SuggestFromList
 from textual.widgets import (
     Button,
     Checkbox,
@@ -53,6 +56,7 @@ from textual.widgets import (
     Label,
     OptionList,
     Select,
+    SelectionList,
     Static,
     TabbedContent,
     TabPane,
@@ -66,11 +70,38 @@ from engine import paths
 from engine import rating as RT
 from engine import resolve as R
 from ui import mapview as MV
+from engine import tilesets as T
+from ui.editor_legend import LegendDetailScreen  # noqa: F401  (re-exported)
+from ui.editor_tiles import (  # noqa: F401  (re-exported: editor.TilesetForm, ...)
+    TILE_KEYS,
+    RuleRow,
+    TilesetForm,
+    live,
+    preview_text,
+    tile_prompt,
+    tileset_json_compact,
+)
+from ui.editor_dialogs import (  # noqa: F401  (re-exported: editor.Tick, editor.NewFighterScreen, ...)
+    Ask,
+    AskScreen,
+    CondList,
+    CondRow,
+    NewCreatureScreen,
+    NewFighterScreen,
+    NewObjectScreen,
+    NewTileScreen,
+    NewTilesetScreen,
+    RenameScreen,
+    Tick,
+)
 
 MIRROR_PATH = paths.SKILL / "references" / "common_actions"
 FIGHTERS_PATH = paths.FIGHTERS
+TILESETS_PATH = paths.TILES
+FIGHT_SETTINGS = "fight.settings"  # a saved fight's settings in its folder (fight.SETTINGS; the editor reads it only)
 RATING_JOBS = max(1, (os.cpu_count() or 2) - 1)  # processes the strength rating plays its duels in (one core left for the screen)
-OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")
+OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sharp, ranged
+RANGE_KEYS = (*R.RANGES, "far")  # an object's range_mod: a to-hit change per distance
 STAT_SPECS = list(R.STATS) + [f"{a}|{b}" for i, a in enumerate(R.STATS) for b in R.STATS[i + 1 :]]
 NEW_ACTION = {
     "id": "new_action",
@@ -90,6 +121,11 @@ TOGGLE_DEFAULTS = {  # what switching a section on writes
     "compel": {"category": "strike", "target": "actor", "turns": 1, "resist": {"stat": "NRV", "dc": 8}},
 }
 PRUNE = ("requires", "submission.hold", "submission.pass_out", "compel.resist")  # dropped when emptied
+GROUP_KIND = {"common": "action", "creature": "creature", "sheet": "fighter", "object": "object",
+              "tileset": "tileset"}  # a tree group node -> what New / Copy / Delete act on
+KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
+MODE_KIND = {"action": "action", "sheet": "fighter", "creature": "creature", "object": "object", "map": "map",
+             "scenario": "scenario", "tileset": "tileset"}  # the open form -> what New / Copy / Delete act on
 
 
 # --------------------------------------------------------------------------- field specs
@@ -380,7 +416,27 @@ CREATURE_SECTIONS = [
         Field("speed", "int", "speed", "Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form."),
     ]),
 ]
-FORMS = {"action": SECTIONS, "sheet": SHEET_SECTIONS, "creature": CREATURE_SECTIONS}
+OBJECT_SECTIONS = [
+    ("Object", [
+        Field("name", "text", "name", "What it is called: in the narrator's words, the fight's ground list and a "
+              "scenario's objects (by name, any case). Two objects can't share a name."),
+        Field("tags", "csv", "tags", "What it is, comma separated: light (one hand, quick), heavy (two hands, slow, "
+              "dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them "
+              "bleed), ranged (shot, not swung). Actions ask for them (requires.holding_tag)."),
+        Field("requires", "minstat", "requires", "Stats needed to pick it up at all (empty = anyone): a hard gate, "
+              "an engine block for a heavy thing."),
+        Field("damage", "dice", "damage", "Its own dice when swung (d4 to d12); thrown it is one die step lower. "
+              "Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags "
+              "(heavy 1d10, else 1d6)."),
+        Field("damage_stat", "stat", "damage_stat", "The stat whose bonus, (stat - 4) // 2, it adds instead of the "
+              "action's; 'A|B' for the better of two.", tuple(STAT_SPECS)),
+        Field("bleeds", "bool", "bleeds", "Ticked: a hit makes the target bleed (sharp objects always do)."),
+        Field("range_mod", "rangemod", "range_mod", "A ranged object's to-hit change by distance, -10..3: apart, "
+              "striking, clinch, and far for 6 cells or more; empty = none."),
+    ]),
+]
+OBJECT_FIELDS = [f for _, fs in OBJECT_SECTIONS for f in fs]
+FORMS = {"action": SECTIONS, "sheet": SHEET_SECTIONS, "creature": CREATURE_SECTIONS, "object": OBJECT_SECTIONS}
 for _sections in FORMS.values():
     for _title, _fs in _sections:
         for _f in _fs:
@@ -432,92 +488,6 @@ def set_path(a: dict, path: str, value):
 # --------------------------------------------------------------------------- widgets
 
 
-class Tick(Checkbox):
-    """A checkbox drawn as [x] / [ ], so off never looks ticked."""
-
-    @property
-    def _button(self) -> Content:
-        return Content.assemble(("[x]" if self.value else "[ ]", self.get_visual_style("toggle--button")))
-
-
-class CondRow(Horizontal):
-    def __init__(self, entry, choices, rolled: bool = True):
-        super().__init__(classes="condrow")
-        cond = entry if isinstance(entry, str) else (entry or {}).get("cond")
-        margin = "" if isinstance(entry, str) or entry is None else str(entry.get("min_margin", ""))
-        turns = "" if isinstance(entry, str) or entry is None else str(entry.get("turns", ""))
-        opts = [(c, c) for c in choices] + ([(cond, cond)] if cond and cond not in choices else [])
-        self.sel = Select(opts, value=cond if cond else Select.NULL, prompt="condition", compact=True)
-        self.margin = Input(margin, placeholder="any margin", type="integer", compact=True, classes="small",
-                            tooltip="min_margin: hit margin needed for this condition (empty = any hit)")
-        self.turns = Input(turns, placeholder="std turns", type="integer", compact=True, classes="small",
-                           tooltip="turns: how long it lasts (empty = the condition's default)")
-        self.gone = False
-        self.show_margin(rolled)
-
-    def show_margin(self, rolled: bool) -> None:
-        """The margin box only where a roll decides; one already filled in stays, so it can be cleared (lint
-        warns about it)."""
-        self.margin.display = rolled or bool(self.margin.value.strip())
-
-    def compose(self) -> ComposeResult:
-        yield self.sel
-        yield self.margin
-        yield self.turns
-        yield Button("x", classes="del", compact=True, tooltip="remove this condition")
-
-    def entry(self):
-        if self.gone or self.sel.is_blank():
-            return None
-        e = {"cond": self.sel.value}
-        for key, inp in (("min_margin", self.margin), ("turns", self.turns)):
-            if inp.value.strip():
-                e[key] = int(inp.value)
-        return e["cond"] if len(e) == 1 else e
-
-
-class CondList(Vertical):
-    def __init__(self, choices, rolled: bool = True):
-        super().__init__(classes="condlist")
-        self.choices = choices
-        self.rolled = rolled  # see Field.rolled; self_conditions changes with the action (set_rolled)
-
-    def set_rolled(self, rolled: bool) -> None:
-        self.rolled = rolled
-        for r in self.rows():
-            r.show_margin(rolled)
-
-    def compose(self) -> ComposeResult:
-        yield Button("+ add condition", classes="add", compact=True)
-
-    def rows(self) -> list[CondRow]:
-        return [r for r in self.query(CondRow) if not r.gone]
-
-    def set_value(self, entries):
-        for r in self.query(CondRow):
-            r.gone = True
-            r.remove()
-        add = self.query_one(".add")
-        for e in entries or []:
-            self.mount(CondRow(e, self.choices, self.rolled), before=add)
-
-    def value(self):
-        out = [e for e in (r.entry() for r in self.rows()) if e is not None]
-        return out or None
-
-    def on_button_pressed(self, ev: Button.Pressed) -> None:
-        ev.stop()
-        if ev.button.has_class("add"):
-            row = CondRow(None, self.choices, self.rolled)
-            self.mount(row, before=self.query_one(".add"))
-            row.call_after_refresh(row.sel.focus)
-            return
-        row = next(a for a in ev.button.ancestors if isinstance(a, CondRow))
-        row.gone = True
-        row.remove()
-        self.app.field_changed(self.app.row_of(self))
-
-
 class FieldRow(Vertical):
     """One field of the form: a label and the widget(s) for its kind, with read/write in action terms."""
 
@@ -535,7 +505,7 @@ class FieldRow(Vertical):
             if f.kind in ("bool", "toggle", "flag"):
                 yield Tick("", compact=True, tooltip=f.help)
             elif f.kind == "holding":
-                yield Select(holding_options(), compact=True, tooltip=f.help, prompt="nothing")
+                yield Select(holding_options(self.templates()), compact=True, tooltip=f.help, prompt="nothing")
             elif f.kind in ("text", "id", "dice", "csv", "anygroups"):
                 ph = {"dice": "none (e.g. 1d6)", "csv": "none (e.g. back_off, flee)",
                       "anygroups": "none (e.g. prone+dazed, unconscious)"}.get(f.kind, "none")
@@ -549,12 +519,21 @@ class FieldRow(Vertical):
                 for s in R.STATS:
                     yield Input(placeholder=s, type="integer", compact=True, classes="small stat", name=s,
                                 tooltip=f"{s} needed (empty = any)")
+            elif f.kind == "rangemod":
+                for r in RANGE_KEYS:
+                    yield Input(placeholder=r, type="integer", compact=True, classes="small range", name=r,
+                                tooltip=f"to-hit {r} (empty = no change)")
             elif f.kind == "multi":
                 with Grid(classes="ticks"):
                     for c in f.choices:
                         yield Tick(c, compact=True, name=c, tooltip=f.help)
             elif f.kind == "conds":
                 yield CondList(f.choices, f.rolled)
+
+    def templates(self) -> list:
+        """The common objects a holding field offers: the editor's in memory (unsaved edits too)."""
+        objects = getattr(self.app, "object_templates", None)
+        return objects() if objects is not None else R.common_objects()
 
     # -- the value, in the action's terms (None = field absent)
     def read(self):
@@ -567,7 +546,7 @@ class FieldRow(Vertical):
             s = self.query_one(Select)
             if s.is_blank():
                 return None
-            return copy.deepcopy(self.custom) if s.value == CUSTOM else common_object(s.value)
+            return copy.deepcopy(self.custom) if s.value == CUSTOM else common_object(s.value, self.templates())
         if k == "multi":
             on = {t.name for t in self.query(Tick) if t.value}
             return [c for c in f.choices if c in on] or None
@@ -576,7 +555,7 @@ class FieldRow(Vertical):
         if k in ("enum", "stat"):
             s = self.query_one(Select)
             return None if s.is_blank() else s.value
-        if k == "minstat":
+        if k in ("minstat", "rangemod"):
             out = {i.name: int(i.value) for i in self.query(Input) if i.value.strip()}
             return out or None
         raw = self.query_one(Input).value
@@ -603,14 +582,14 @@ class FieldRow(Vertical):
             s = self.query_one(Select)
             self.custom = None
             if v is None:
-                s.set_options(holding_options())
+                s.set_options(holding_options(self.templates()))
                 s.clear()
-            elif v == common_object(v.get("name", "")):
-                s.set_options(holding_options())
+            elif v == common_object(v.get("name", ""), self.templates()):
+                s.set_options(holding_options(self.templates()))
                 s.value = v["name"]
             else:  # a personal object: keep it as an option of its own
                 self.custom = copy.deepcopy(v)
-                s.set_options(holding_options() + [(f"{v.get('name', '?')} (own object)", CUSTOM)])
+                s.set_options(holding_options(self.templates()) + [(f"{v.get('name', '?')} (own object)", CUSTOM)])
                 s.value = CUSTOM
         elif k == "multi":
             vals = [v] if isinstance(v, str) else list(v or [])
@@ -627,7 +606,7 @@ class FieldRow(Vertical):
             if v not in f.choices:  # keep an unusual value (a three-way stat spec) instead of losing it
                 s.set_options([(c, c) for c in f.choices] + [(str(v), v)])
             s.value = v
-        elif k == "minstat":
+        elif k in ("minstat", "rangemod"):
             for i in self.query(Input):
                 i.value = str((v or {}).get(i.name, ""))
         elif k == "csv":
@@ -644,6 +623,8 @@ class FieldRow(Vertical):
             return bool(self.f.default if v is None else v)
         if v is None:
             return None
+        if k in ("minstat", "rangemod"):
+            return dict(v) or None if isinstance(v, dict) else v
         if k in ("bool", "toggle"):
             return True if v else None
         if k == "multi":
@@ -733,9 +714,21 @@ class Source:
             src.layout = "compact"
         return src
 
+    @classmethod
+    def read_tileset(cls, path: Path, rel: str = "") -> Source:
+        """A tileset file, with the layout it was written in (compact when tileset_json_compact() gives back its
+        text)."""
+        src = cls.read("tileset", path, rel)
+        raw = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        if isinstance(src.data, dict) and raw.removesuffix("\n") == tileset_json_compact(src.data, src.indent):
+            src.layout = "compact"
+        return src
+
     def text(self, data: dict | None = None) -> str:
         data = self.data if data is None else data
-        if self.kind == "map" and self.layout == "compact":
+        if self.kind == "tileset" and self.layout == "compact":
+            t = tileset_json_compact(data, self.indent)
+        elif self.kind == "map" and self.layout == "compact":
             t = map_json_compact(data, self.indent)
         elif self.kind == "scenario" and self.layout == "compact":
             t = scenario_json_compact(data, self.indent)
@@ -756,6 +749,15 @@ class Owner:
     creature: dict | None = None
     nodes: dict = field(default_factory=dict)
     orig_name: str = ""
+    new: bool = False  # not on disk yet (New / Copy): a sheet's file is written on ctrl+s
+    deleted: bool = False  # Delete: out of the tree and every list; its file or entry goes on ctrl+s
+
+    @property
+    def key(self) -> str:
+        """A stable key for the matchup lists: `sheet:<path>`, `creature:<file>#<id>`, `common:<path>`."""
+        if self.scope == "creature":
+            return f"creature:{self.source.path}#{self.creature.get('id')}"
+        return f"{self.scope}:{self.source.path}"
 
     def record(self) -> dict | None:
         """What the character form edits: the creature template, or the whole sheet."""
@@ -765,18 +767,128 @@ class Owner:
 CUSTOM = "__own_object__"
 
 
-def holding_options() -> list:
-    return [(o["name"], o["name"]) for o in R.common_objects()]
+def holding_options(objects=None) -> list:
+    return [(o["name"], o["name"]) for o in (R.common_objects() if objects is None else objects)]
 
 
-def common_object(name: str) -> dict | None:
-    o = next((o for o in R.common_objects() if o["name"] == name), None)
+def common_object(name: str, objects=None) -> dict | None:
+    o = next((o for o in (R.common_objects() if objects is None else objects) if o.get("name") == name), None)
     return copy.deepcopy(o) if o else None
+
+
+@dataclass
+class ObjectDoc:
+    """A common object being edited: the very dict inside its Source's `objects` list, and the Source (the file)."""
+
+    source: Source
+    obj: dict
+    new: bool = False  # added by New / Copy: its file is rewritten on ctrl+s
+    deleted: bool = False
+    node: object = None
+    orig_name: str = ""
+    in_file = True  # an entry of a file's list, not a file of its own (whole_file())
+
+    def __post_init__(self):
+        self.orig_name = self.orig_name or str(self.obj.get("name", ""))
+
+    @property
+    def name(self) -> str:
+        n = self.obj.get("name")
+        return n if isinstance(n, str) and n.strip() else "?"
+
+    @property
+    def label(self) -> str:
+        return self.name
+
+
+def load_objects(root: Path | None) -> tuple[list[ObjectDoc], list[Source], list[str]]:
+    """Every common object under `root` (R.data_files()), read raw: a Source per file and an ObjectDoc per entry.
+    A file that isn't an object with an `objects` list is skipped (its relative path in the third list)."""
+    if root is None or not Path(root).exists():
+        return [], [], []
+    root = Path(root)
+    docs, sources, skipped = [], [], []
+    for f in R.data_files(root):
+        rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
+        try:
+            src = Source.read("objects", f, rel)
+        except (OSError, ValueError):
+            skipped.append(rel)
+            continue
+        if not isinstance(src.data, dict) or not isinstance(src.data.get("objects"), list):
+            skipped.append(rel)
+            continue
+        sources.append(src)
+        docs += [ObjectDoc(src, o) for o in src.data["objects"] if isinstance(o, dict)]
+    return docs, sources, skipped
 
 
 def sorted_actions(actions: list) -> list:
     """Display order in the tree (the files keep theirs): by category, then id."""
     return sorted(actions, key=lambda a: (str(a.get("category") or "?"), str(a.get("id") or "")))
+
+
+def numbered(base: str, taken, sep: str = " ") -> str:
+    """`base`, or `base<sep>2`, `base<sep>3`... the first that `taken()` refuses."""
+    if not taken(base):
+        return base
+    n = 2
+    while taken(f"{base}{sep}{n}"):
+        n += 1
+    return f"{base}{sep}{n}"
+
+
+def new_sheet_data(name: str, tier: str, style: str) -> dict:
+    """A fresh fighter sheet: every stat at the tier's average (the budget spread evenly, the remainder on the first
+    stats), initiative, HP and stamina as the character builder derives them, no own actions, no reasons yet.
+    Built by the skill's builder when it is there, else the same way here."""
+    budget = B.TIERS.get(tier, B.TIERS["fit"])
+    stats = {s: budget // len(R.STATS) for s in R.STATS}
+    for s in R.STATS[: budget - sum(stats.values())]:
+        stats[s] += 1
+    bc = B.builder()
+    if bc is not None:
+        char, _, _ = bc.build({"name": name, "tier": tier, "style": style, "stats": stats})
+        if char is not None:
+            return char
+    d = B.derived(stats)
+    status = {"hp": d["hp"], "max_hp": d["hp"], "stamina": d["stamina"], "max_stamina": d["stamina"],
+              "conditions": {}, "holding": None, "range": {}, "pinned_by": None, "submission_progress": 0,
+              "low_hp_checked": False}
+    return {"schema_version": 1, "name": name, "tier": tier, "style": style, "willing_to_yield": True,
+            "stats": stats, "reasons": {}, "initiative": d["initiative"], "initiative_reason": "", "notes": "",
+            "actions": [], "starting_status": status}
+
+
+def object_words(o: dict) -> str:
+    """An object in a fight, in a line: how it hits swung and thrown, what it needs, what else it does."""
+    tags = [t for t in (o.get("tags") or []) if isinstance(t, str)]
+    swung = o.get("damage") or "its weight's dice"
+    out = [", ".join(tags) or "no tags"]
+    if "ranged" in tags:
+        out.append(f"shot {swung}")
+    else:
+        if "swingable" in tags:
+            out.append(f"swung {swung}")
+        if "throwable" in tags:
+            out.append("thrown one die step lower")
+    if o.get("damage_stat"):
+        out.append(f"+ {o['damage_stat']}")
+    if isinstance(o.get("requires"), dict) and o["requires"]:
+        out.append("needs " + ", ".join(f"{k} {v}" for k, v in o["requires"].items()))
+    if o.get("bleeds") or "sharp" in tags:
+        out.append("makes them bleed")
+    if "breakable" in tags:
+        out.append("breaks on a hit")
+    if isinstance(o.get("range_mod"), dict) and o["range_mod"]:
+        out.append("to-hit " + ", ".join(f"{k} {v:+d}" if isinstance(v, int) else f"{k} {v}"
+                                          for k, v in o["range_mod"].items()))
+    return "; ".join(out)
+
+
+def whole_file(r) -> bool:
+    """A record that is a file of its own (a sheet, a map, a scenario, a tileset), not an entry of a list."""
+    return not (isinstance(r, Owner) and r.scope != "sheet") and not getattr(r, "in_file", False)
 
 
 def write_atomic(path: Path, text: str):
@@ -937,6 +1049,7 @@ class MapDoc:
     redo: list = field(default_factory=list)
     new: bool = False  # not written yet (New / Copy): saved on ctrl+s
     node: object = None
+    deleted: bool = False  # Delete: out of the tree and every list; the file is removed on ctrl+s
 
     @property
     def data(self) -> dict:
@@ -1181,8 +1294,8 @@ def tile_options(tileset: dict, own) -> list:
 
 
 class LegendRow(Horizontal):
-    """One legend entry: glyph, name, tags, cost, sight, cover, blocks, hidden, tile, remove. Bound to a map and a glyph
-    (the key it edits). Effects are edited in the JSON tab (the summary lists them)."""
+    """One legend entry: glyph, more… (effects, spent name, light: LegendDetailScreen), name, tags, cost, sight,
+    cover, blocks, hidden, tile, remove. Bound to a map and a glyph (the key it edits)."""
 
     def __init__(self, doc: MapDoc, glyph: str, tileset: dict | None = None):
         super().__init__(classes="legendrow")
@@ -1223,12 +1336,15 @@ class LegendRow(Horizontal):
                            tooltip="how it is drawn (display only): a tile of the tileset, or the default its tags "
                                    "pick")
 
+        self.more = Button(more_label(e), classes="lmore", compact=True, tooltip=more_tooltip(e))
+
     def default_prompt(self) -> str:
         e = self.doc.data["legend"].get(self.glyph)
         return f"(default: {default_tile(self.tileset, self.glyph, e if isinstance(e, dict) else {})})"
 
     def compose(self) -> ComposeResult:
         yield self.g
+        yield self.more
         yield self.name_in
         yield self.tags_in
         yield self.cost_in
@@ -1238,6 +1354,18 @@ class LegendRow(Horizontal):
         yield self.hidden
         yield self.tile
         yield Button("x", classes="ldel", compact=True, tooltip="remove this entry (its cells become floor)")
+
+
+def more_label(e: dict) -> str:
+    """The legend row's button to its effects and light: "effects (2)", "light", or "more…"."""
+    n = len(e.get("effects")) if isinstance(e.get("effects"), list) else 0
+    return f"effects ({n})" if n else "light" if e.get("light") else "more…"
+
+
+def more_tooltip(e: dict) -> str:
+    words = terrain_words(e)
+    light = f"light {e['light']}" + (f" {e['light_color']}" if e.get("light_color") else "") if e.get("light") else ""
+    return "; ".join(x for x in (words, light) if x) or "effects (a trap, a hazard), the name once spent, a light"
 
 
 HIDDEN_RULE = "a hidden entry must look like floor (no blocks, cost or opaque)"  # schema.LegendEntry's message
@@ -1337,11 +1465,17 @@ class NewMapScreen(ModalScreen[dict | None]):
 
 SCENARIO_LISTS = ("fighters", "slots", "objects")  # the entry lists, in the entry list's order
 SCENARIO_COMPACT = (*SCENARIO_LISTS, "objectives", "waves")  # lists written an entry per line
-KIND_WORD = {"fighters": "Preset", "slots": "Slot", "objects": "Object"}
+KIND_WORD = {"fighters": "Preset", "slots": "Slot", "objects": "Object", "objectives": "Objective",
+             "waves": "Wave", "wave_fighters": "Wave"}
+NO_OBJECTIVES = "No objectives: every side wins by being the last one standing (+ objective adds one)"
+ENTRIES_W = 44  # the entry list's width beside the placer (#entries-box)
+STACK_ENTRIES = 10  # rows the entry list needs under a placer that shows a whole map
+WAVE_BG = "on #4a2e5a"  # the selected wave's fighters on the placer
 SCENARIO_HELP = ("Arrows / hjkl move the cursor, H J K L pan, v overview. f adds a fighter or a creature on the "
-                 "cursor, s a slot, o an object; Enter or a click moves the selected entry there; z marks the "
-                 "selected slot's zone (Enter on two opposite corners, Esc cancels); c clears the slot's cell and "
-                 "zone; Delete removes the entry; ctrl+z / ctrl+y undo and redo.")
+                 "cursor (to the selected wave when one is selected), s a slot, o an object, w a wave; Enter or a "
+                 "click moves the selected entry there; z marks the zone of the selected slot, reach objective, wave "
+                 "trigger or wave fighter (Enter on two opposite corners, Esc cancels); c clears a slot's or wave "
+                 "fighter's cell and zone; Delete removes the entry; ctrl+z / ctrl+y undo and redo.")
 SELECT_BG = "on #2e6b3a"  # the selected entry's cell or zone on the placer
 
 
@@ -1434,6 +1568,39 @@ def where_text(e: dict) -> str:
     return "no cell"
 
 
+def entry_list_in(data: dict, sel) -> list | None:
+    """The list of a scenario record holding entry `sel` (a wave's fighters for ("wave_fighters", wave, i))."""
+    if sel is None or not isinstance(data, dict):
+        return None
+    if sel[0] == "wave_fighters":
+        w = entry_in(data, ("waves", sel[1]))
+        v = w.get("fighters") if w is not None else None
+    else:
+        v = data.get(sel[0])
+    return v if isinstance(v, list) else None
+
+
+def entry_in(data: dict, sel) -> dict | None:
+    lst = entry_list_in(data, sel)
+    i = sel[-1] if sel is not None else None
+    if lst is not None and 0 <= i < len(lst) and isinstance(lst[i], dict):
+        return lst[i]
+    return None
+
+
+def wave_trigger(w: dict) -> str:
+    """A wave's trigger in a few words: "round 4", "players enter 2,14–15,22", "2 of dogs down"."""
+    when = w.get("when") if isinstance(w.get("when"), dict) else {}
+    if when.get("round") is not None:
+        return f"round {when['round']}"
+    if when.get("entered") is not None:
+        z = zone_of({"zone": when["entered"]})
+        return f"{when.get('side')} enter {where_text({'zone': list(z)})[5:] if z else when['entered']}"
+    if when.get("down") is not None:
+        return f"{when.get('count')} of {when['down']} down"
+    return "?"
+
+
 @dataclass
 class ScenarioDoc:
     """A scenario file being edited: its Source (the record as written) and undo stacks of whole-scenario
@@ -1445,6 +1612,7 @@ class ScenarioDoc:
     new: bool = False  # not written yet (New / Copy): saved on ctrl+s
     node: object = None
     saved: object = None
+    deleted: bool = False  # Delete: out of the tree and every list; the file is removed on ctrl+s
 
     def __post_init__(self):
         if self.saved is None and not self.new:
@@ -1468,12 +1636,18 @@ class ScenarioDoc:
         return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
 
     def entry(self, sel) -> dict | None:
-        if sel is None:
-            return None
-        v = self.data.get(sel[0])
-        if isinstance(v, list) and 0 <= sel[1] < len(v) and isinstance(v[sel[1]], dict):
-            return v[sel[1]]
-        return None
+        """The entry `sel` names: (list, index) of fighters, slots, objects, objectives or waves, or
+        ("wave_fighters", wave, index)."""
+        return entry_in(self.data, sel)
+
+    entry_of = staticmethod(lambda data, sel: entry_in(data, sel))
+
+    def entry_list(self, sel) -> list | None:
+        """The list holding entry `sel` (a wave's fighters for a wave fighter)."""
+        return entry_list_in(self.data, sel)
+
+    def waves(self) -> list:
+        return self.entries("waves")
 
     def touched(self) -> bool:
         return self.new or self.data != self.saved
@@ -1523,6 +1697,87 @@ def load_scenarios(root: Path | None) -> tuple[list[ScenarioDoc], list[str]]:
     return docs, skipped
 
 
+@dataclass
+class TilesetDoc:
+    """A tileset file being edited: its Source (the record as written) and undo stacks of whole-tileset snapshots;
+    `saved` is the record as on disk (an edit undone back to it isn't unsaved)."""
+
+    source: Source
+    undo: list = field(default_factory=list)
+    redo: list = field(default_factory=list)
+    new: bool = False
+    node: object = None
+    saved: object = None
+    deleted: bool = False
+
+    def __post_init__(self):
+        if self.saved is None and not self.new:
+            self.saved = copy.deepcopy(self.data)
+
+    @property
+    def data(self) -> dict:
+        return self.source.data
+
+    @property
+    def name(self) -> str:
+        n = self.data.get("name")
+        return n if isinstance(n, str) and n.strip() else self.source.path.stem
+
+    @property
+    def label(self) -> str:
+        return self.name + ("" if self.source.path.stem == self.name else f" ({self.source.rel})")
+
+    @property
+    def tiles(self) -> dict:
+        t = self.data.get("tiles")
+        return t if isinstance(t, dict) else {}
+
+    def touched(self) -> bool:
+        return self.new or self.data != self.saved
+
+    def snapshot(self) -> None:
+        self.undo.append(copy.deepcopy(self.data))
+        del self.undo[:-UNDO_MAX]
+        self.redo.clear()
+
+    def restore(self, st: dict) -> None:
+        self.data.clear()
+        self.data.update(copy.deepcopy(st))
+
+    def step_back(self) -> bool:
+        if not self.undo:
+            return False
+        self.redo.append(copy.deepcopy(self.data))
+        self.restore(self.undo.pop())
+        return True
+
+    def step_forward(self) -> bool:
+        if not self.redo:
+            return False
+        self.undo.append(copy.deepcopy(self.data))
+        self.restore(self.redo.pop())
+        return True
+
+
+def load_tilesets(root: Path | None) -> tuple[list[TilesetDoc], list[str]]:
+    """Every tileset file of `root` (*.json), read raw: a file the schema refuses still opens when it is a JSON object
+    (its lint says why); the others are skipped."""
+    if root is None or not Path(root).is_dir():
+        return [], []
+    docs, skipped = [], []
+    for f in sorted(Path(root).glob("*.json")):
+        try:
+            src = Source.read_tileset(f, f.name)
+        except (OSError, ValueError):
+            skipped.append(f.name)
+            continue
+        if not isinstance(src.data, dict):
+            skipped.append(f.name)
+            continue
+        docs.append(TilesetDoc(src))
+    return docs, skipped
+
+
 class ScenarioPlacer(FittedMap):
     """The scenario's map (the editor's record of it, unsaved edits included) with its presets as fighter labels in
     side colours, its slots as S1, S2..., its objects by the tileset's object rules and its slot zones shaded; the
@@ -1536,6 +1791,7 @@ class ScenarioPlacer(FittedMap):
         Binding("f", "add('fighters')", "Add fighter"),
         Binding("s", "add('slots')", "Add slot"),
         Binding("o", "add('objects')", "Add object"),
+        Binding("w", "add_wave", "Add wave"),
         Binding("enter", "pick", "Move here"),
         Binding("escape", "clear", "Cancel zone", show=False),
         Binding("z", "zone", "Zone"),
@@ -1551,6 +1807,7 @@ class ScenarioPlacer(FittedMap):
         self.objects: list = []
         self.zones: set = set()
         self.selected: set = set()
+        self.waves: set = set()  # the cells of the selected wave's fighters (WAVE_BG)
         self.anchor: tuple | None = None  # the zone's first corner
         self.zoning = False  # z was pressed: Enter takes the corners
         self.side_colors: dict = {}
@@ -1579,12 +1836,17 @@ class ScenarioPlacer(FittedMap):
             self.update(MV.map_text(self.grid, self.stubs, colors=self.side_colors, shade=set(self.zone_preview()),
                                     cursor=self.cursor, anchor=self.anchor if self.zoning else None,
                                     zone=self.zones - sel, objects=self.objects, window=self.window, rows=self.rows,
-                                    tileset=self.app.tileset, overlay=lambda c: SELECT_BG if c in sel else None))
+                                    tileset=self.app.tileset,
+                                    overlay=lambda c: SELECT_BG if c in sel else WAVE_BG if c in self.waves else None))
         self.moved()
 
     def action_add(self, kind: str) -> None:
         if self.grid is not None and not self.overview:
             self.app.scenario_add(kind)
+
+    def action_add_wave(self) -> None:
+        if self.grid is not None and not self.overview:
+            self.app.add_wave()
 
     def action_zone(self) -> None:
         if self.grid is not None and not self.overview:
@@ -1646,13 +1908,75 @@ class ObjectPickScreen(PickScreen):
     TITLE_TEXT = "An object for the cursor's cell (Enter), Esc cancels"
 
 
+WHEN_KINDS = ("round", "entered", "down")  # a wave's trigger
+OBJECTIVE_HELP = {
+    "last_side": "the side wins when it is the only one left standing",
+    "defeat": "the side wins once every preset of `who` (else every enemy) is down or gone",
+    "survive": "the side wins when `rounds` rounds have passed and one of it can still act",
+    "escape": "the side wins once `count` of it (default all) fled",
+    "reach": "the side wins when one of it ends a turn in the zone (z marks it)",
+    "take": "the side wins when one of it ends a turn holding the object",
+    "protect": "the side loses when one of `who` is down",
+}
+
+
+def rule_fields():
+    """The entry fields of an objective (ob-*) and a wave's trigger and message (wv-*), shown for those entries."""
+
+    def line(key, label, widget):
+        with Horizontal(classes="mapline", id=f"{key}-line"):
+            yield Label(label)
+            yield widget
+
+    sides = dict(suggester=SuggestFromList([], case_sensitive=False), compact=True)
+    yield from line("ob-type", "type", Select([(t, t) for t in R.schema.OBJECTIVE_TYPES], allow_blank=False,
+                                              id="ob-type", compact=True,
+                                              tooltip="what the side must do; a change drops the fields the new "
+                                                      "type doesn't take"))
+    yield from line("ob-side", "side", Input(placeholder="side", id="ob-side", tooltip="whose objective it is: a "
+                                             "side of the scenario's presets, slots or waves", **sides))
+    yield from line("ob-text", "text", Input(placeholder="the default words", id="ob-text", compact=True,
+                                             tooltip="how the outcome is said, after '<Side> win: ' (no digits)"))
+    with Vertical(classes="ruleblock", id="ob-who-line"):
+        yield Label("who")
+        yield SelectionList(id="ob-who", compact=True)
+    yield from line("ob-rounds", "rounds", Input(placeholder="rounds", type="integer", id="ob-rounds", compact=True,
+                                                 tooltip="survive: the rounds to hold out (at least 1)"))
+    yield from line("ob-count", "count", Input(placeholder="all of the side", type="integer", id="ob-count",
+                                               compact=True, tooltip="escape: how many must flee (empty: all)"))
+    yield from line("ob-zone", "zone", Static(id="ob-zone"))
+    yield from line("ob-object", "object", Select([], prompt="an object", id="ob-object", compact=True,
+                                                  tooltip="take: the common object to hold"))
+    yield from line("wv-when", "when", Select([(k, k) for k in WHEN_KINDS], allow_blank=False, id="wv-when",
+                                              compact=True, tooltip="round: at the start of that round; entered: "
+                                              "when one of a side ends a turn in the zone (z marks it); down: when "
+                                              "that many of a side can't act"))
+    yield from line("wv-round", "round", Input(placeholder="round", type="integer", id="wv-round", compact=True,
+                                               tooltip="the round it arrives at the start of"))
+    yield from line("wv-side", "side", Input(placeholder="side", id="wv-side", tooltip="entered: whose turn ending "
+                                             "in the zone brings the wave", **sides))
+    yield from line("wv-down", "down", Input(placeholder="side", id="wv-down", tooltip="down: the side counted",
+                                             **sides))
+    yield from line("wv-count", "count", Input(placeholder="count", type="integer", id="wv-count", compact=True,
+                                               tooltip="down: how many of the side can't act"))
+    yield from line("wv-zone", "zone", Static(id="wv-zone"))
+    yield from line("wv-message", "message", Input(placeholder="what the narrator says", id="wv-message",
+                                                   compact=True, tooltip="the narrator's line when it arrives (no "
+                                                   "digits)"))
+
+
 class ScenarioForm(Vertical):
-    """The scenario form; ctrl+z / ctrl+y work from any of its fields."""
+    """The scenario form; ctrl+z / ctrl+y work from any of its fields. A resize refits its body (the placer beside or
+    above the entry list)."""
 
     BINDINGS = [
         Binding("ctrl+z", "app.scenario_undo", "Undo"),
         Binding("ctrl+y", "app.scenario_redo", "Redo"),
     ]
+
+    def on_resize(self, ev) -> None:
+        if self.app.mode == "scenario" and self.app.scenario is not None:
+            self.app.fit_scenario_body()
 
 
 class NewScenarioScreen(ModalScreen[dict | None]):
@@ -1737,6 +2061,7 @@ class EditorApp(App):
     .line Select { width: 1fr; }
     Input.small { width: 12; }
     .line Input.stat { width: 7; margin-right: 1; }
+    .line Input.range { width: 10; margin-right: 1; }
     /* empty fields: dim italic placeholder, clearly not a value */
     Input > .input--placeholder { color: $text-disabled; text-style: italic; }
     SelectCurrent Static#label { color: $text-disabled; text-style: italic; }
@@ -1774,6 +2099,7 @@ class EditorApp(App):
     #legend-add { margin-top: 1; }
     .legendrow { height: 1; }
     .legendrow Input.glyph { width: 3; }
+    .legendrow Button.lmore { width: 13; min-width: 6; margin-right: 1; }
     .legendrow Input.lname { width: 1fr; }
     .legendrow Input.ltags { width: 12; margin-left: 1; }
     .legendrow Tick { width: 11; }
@@ -1783,6 +2109,24 @@ class EditorApp(App):
     .legendrow Select.ltile { width: 26; margin-left: 1; }
     .legendrow Button { min-width: 3; }
     #form-scenario { padding: 0 1; }
+    #form-tileset { padding: 0 1; }
+    .tspreview { height: auto; max-height: 8; border: round $secondary; padding: 0 1; }
+    #ts-body { height: 1fr; }
+    #ts-tiles-box { width: 36; }
+    #ts-tiles { height: 1fr; border: round $secondary; }
+    #ts-tile-buttons { height: 1; }
+    #ts-tile-buttons Button { margin-right: 1; min-width: 3; }
+    #ts-right { width: 1fr; padding-left: 1; }
+    #ts-right .mapline Label { width: 18; }
+    .swatch { width: 4; margin-left: 1; }
+    .rulerow { height: 1; }
+    .rulerow Input.rtags { width: 1fr; }
+    .rulerow Select.rblocks { width: 18; margin-left: 1; }
+    .rulerow Select.rtile { width: 24; margin-left: 1; }
+    .rulerow Input.rglyph { width: 5; margin-left: 1; }
+    .rulerow Input.rfg { width: 10; margin-left: 1; }
+    .rulerow Button { min-width: 3; margin-left: 1; }
+    #ts-defaults, #ts-objects { height: auto; }
     .mapline Select { width: 1fr; }
     #scn-briefing { height: 4; }
     #scn-status { height: 1; color: $text-muted; }
@@ -1790,22 +2134,50 @@ class EditorApp(App):
     #placer { width: 1fr; height: 1fr; border: round $primary; }
     #placer:focus { border: round $accent; }
     #entries-box { width: 44; }
+    #entry-side { height: auto; }
+    #scn-body.stacked { layout: vertical; }
+    #scn-body.stacked #entries-box { width: 1fr; height: 1fr; layout: horizontal; }
+    #scn-body.stacked #entry-side { width: 52; height: 1fr; padding-left: 1; }
+    #scn-body.stacked #entry-fields { max-height: 100%; }
     #entries { height: 1fr; border: round $secondary; }
-    #entry-fields { height: auto; }
+    #entry-fields { height: auto; max-height: 18; }
+    #entry-buttons { height: 1; }
+    #entry-buttons Button { margin-right: 1; min-width: 3; }
+    #ob-who { height: auto; max-height: 6; }
+    .ruleblock { height: auto; }
+    .ruleblock Label { color: $text-muted; }
     #entry-title { height: auto; color: $text-muted; }
     #entry-fields .mapline Label { width: 10; }
     """
     BINDINGS = [
         Binding("ctrl+s", "save", "Save", priority=True),
-        Binding("ctrl+n", "new", "New action", priority=True),
+        Binding("ctrl+n", "new", "New", priority=True),
         Binding("ctrl+q", "quit_safely", "Quit", priority=True),
     ]
 
     def __init__(self, common: Path = R.COMMON_PATH, creatures: Path = R.COMMON_CREATURES_PATH,
                  fighters: Path | None = FIGHTERS_PATH, mirror: Path | None = MIRROR_PATH,
                  maps: Path | None = R.MAPS_PATH, tiles: str | None = None,
-                 scenarios: Path | None = R.SCENARIOS_PATH):
+                 scenarios: Path | None = R.SCENARIOS_PATH, objects: Path | None = None,
+                 tilesets: Path | None = None, logs: Path | None = paths.LOGS):
         super().__init__()
+        self.objects_root = Path(objects) if objects is not None else Path(R.COMMON_OBJECTS_PATH)
+        self.tilesets_root = Path(tilesets) if tilesets is not None else Path(TILESETS_PATH)
+        self.logs_root = None if logs is None else Path(logs)  # saved fights, read only (a deleted map's users)
+        self.trash: list = []  # deleted records, still on disk until ctrl+s (Owner, ObjectDoc, MapDoc, ...)
+        self.matchup_keys: dict = {}  # matchup key -> Owner (matchup_options())
+        self.groups: dict = {}  # the tree's group nodes by kind
+        self.creature_files: dict = {}  # a creatures file's path -> its tree node
+        self.new_file = None  # the creatures (or objects) file node last highlighted: where New puts the record
+        self.extra_creature_sources: list = []  # creatures files no template the editor holds is in (New uses them)
+        self.objects, self.object_sources, self.skipped_objects = load_objects(self.objects_root)
+        self.object: ObjectDoc | None = None  # the object the middle panel is editing (mode "object")
+        self.tilesets, self.skipped_tilesets = load_tilesets(self.tilesets_root)
+        self.tileset_doc: TilesetDoc | None = None  # the tileset the middle panel is editing (mode "tileset")
+        self.tile_sel: str | None = None  # the tile its form shows
+        self.theme_tiles = "dark"  # what --tiles defaults to: dark or light by the theme (pick_tiles())
+        self._ts_timer = None
+        self._live_timer = None
         self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
         self.tileset = MV.load_tileset(tiles or "dark")
         # The rating's worker processes need multiprocessing's resource tracker on POSIX, and it can't start once
@@ -1825,18 +2197,21 @@ class EditorApp(App):
         self.scenarios_root = None if scenarios is None else Path(scenarios)
         self.scenarios, self.skipped_scenarios = load_scenarios(self.scenarios_root)
         self.scenario: ScenarioDoc | None = None  # the scenario the middle panel is editing (mode "scenario")
-        self.entry: tuple | None = None  # the selected entry: (list, index), list one of SCENARIO_LISTS
+        self.entry: tuple | None = None  # the selected entry: (list, index) or ("wave_fighters", wave, index)
+        self.who_shown = None  # what the objective's who list shows (show_entry_fields())
         self.scenarios_node = None
         self._scenario_timer = None
         self.common_root, self.creatures_root, self.fighters_root = Path(common), Path(creatures), fighters
         self.mirror = mirror if mirror and Path(mirror).is_dir() else None
+        objects_mirror = Path(mirror).parent / "common_objects" if mirror else None  # the actions mirror's sibling
+        self.objects_mirror = objects_mirror if objects_mirror is not None and objects_mirror.is_dir() else None
         self.owners = load_owners(self.common_root, self.creatures_root, fighters)
         self.owner: Owner | None = None  # whose action or character the middle panel is editing
         self.new_owner: Owner | None = None  # where New puts an action: the file/creature/fighter last highlighted
         self.new_category: str | None = None  # ... and its category, when a category node was highlighted
         self.action: dict | None = None
         self.rows: dict[str, FieldRow] = {}  # the action form
-        self.char_rows: dict[str, dict[str, FieldRow]] = {"sheet": {}, "creature": {}}
+        self.char_rows: dict[str, dict[str, FieldRow]] = {"sheet": {}, "creature": {}, "object": {}}
         self.mode = "action"  # what the middle panel edits: action | sheet | creature
         self.char: dict | None = None  # the sheet or creature template being edited
         self.rating_cache: dict = {}
@@ -1855,10 +2230,11 @@ class EditorApp(App):
             with Vertical(id="left"):
                 yield Tree("actions", id="tree")
                 with Horizontal(id="tools"):
-                    yield Button("New", id="new", compact=True, tooltip="new action in this file (ctrl+n)")
-                    yield Button("Copy", id="copy", compact=True, tooltip="duplicate the highlighted action")
+                    yield Button("New", id="new", compact=True, tooltip="a new record of the highlighted kind: an "
+                                 "action, fighter, creature, object, map, scenario, tileset or tile (ctrl+n)")
+                    yield Button("Copy", id="copy", compact=True, tooltip="duplicate the highlighted record")
                     yield Button("Delete", id="delete", compact=True, variant="error",
-                                 tooltip="delete the highlighted action")
+                                 tooltip="delete the highlighted record (after a confirmation; on ctrl+s)")
             with Vertical(id="center"):
                 with TabbedContent(id="tabs"):
                     with TabPane("Form", id="formtab"), ContentSwitcher(initial="form", id="forms"):
@@ -1870,7 +2246,7 @@ class EditorApp(App):
                                         row = FieldRow(f)
                                         self.rows[f.path] = row
                                         yield row
-                        for kind in ("sheet", "creature"):
+                        for kind in ("sheet", "creature", "object"):
                             with VerticalScroll(id=f"form-{kind}"):
                                 yield Static(id=f"info-{kind}", classes="info")
                                 for title, fs in FORMS[kind]:
@@ -1905,6 +2281,7 @@ class EditorApp(App):
                                     yield VerticalScroll(id="legend-rows")
                                     yield Button("+ add feature", id="legend-add", compact=True,
                                                  tooltip="a new legend entry with an unused glyph")
+                        yield TilesetForm(id="form-tileset")
                         with ScenarioForm(id="form-scenario"):
                             with Horizontal(classes="mapline"):
                                 yield Label("name")
@@ -1926,26 +2303,46 @@ class EditorApp(App):
                                 yield ScenarioPlacer(id="placer")
                                 with Vertical(id="entries-box"):
                                     yield OptionList(id="entries")
-                                    with Vertical(id="entry-fields"):
-                                        yield Static(id="entry-title")
-                                        with Horizontal(classes="mapline", id="ent-side-line"):
-                                            yield Label("side")
-                                            yield Input(placeholder="on their own", id="ent-side", compact=True,
-                                                        tooltip="the side they start on (any name); empty: the "
-                                                        "sheet's own (a creature: its pack)")
-                                        with Horizontal(classes="mapline", id="ent-label-line"):
-                                            yield Label("label")
-                                            yield Input(placeholder="label", id="ent-label", compact=True,
-                                                        tooltip="what the slot screen asks the player to fill")
-                                        with Horizontal(classes="mapline", id="ent-lethal-line"):
-                                            yield Label("lethality")
-                                            yield Select([(x, x) for x in R.LETHALITY], prompt="the sheet's own",
-                                                         id="ent-lethal", compact=True,
-                                                         tooltip="how far the AI takes an enemy for them (empty: "
-                                                         "the sheet's own)")
-                                        yield Tick("AI plays them", id="ent-auto", compact=True,
-                                                   tooltip="the AI plays this fighter (presets: on by default, "
-                                                   "slots: off)")
+                                    with Vertical(id="entry-side"):
+                                        with Horizontal(id="entry-buttons"):
+                                            yield Button("+ objective", id="add-objective", compact=True,
+                                                         tooltip="a new objective (the first met wins)")
+                                            yield Button("+ wave", id="add-wave", compact=True,
+                                                         tooltip="a new wave of reinforcements (w on the placer)")
+                                            yield Button("↑", id="ent-up", compact=True,
+                                                         tooltip="the selected objective or wave one up")
+                                            yield Button("↓", id="ent-down", compact=True,
+                                                         tooltip="the selected objective or wave one down")
+                                            yield Button("x", id="ent-remove", compact=True,
+                                                         tooltip="remove the selected entry (Delete on the placer)")
+                                        with VerticalScroll(id="entry-fields"):
+                                            yield Static(id="entry-title")
+                                            with Horizontal(classes="mapline", id="ent-id-line"):
+                                                yield Label("id")
+                                                yield Input(placeholder="none (snake_case)", id="ent-id", compact=True,
+                                                            tooltip="what objectives call this preset by (defeat, "
+                                                            "protect): snake_case, unique in the scenario; empty: "
+                                                            "none. Renaming it renames it in the objectives")
+                                            with Horizontal(classes="mapline", id="ent-side-line"):
+                                                yield Label("side")
+                                                yield Input(placeholder="on their own", id="ent-side", compact=True,
+                                                            suggester=SuggestFromList([], case_sensitive=False),
+                                                            tooltip="the side they start on (any name); empty: the "
+                                                            "sheet's own (a creature: its pack)")
+                                            with Horizontal(classes="mapline", id="ent-label-line"):
+                                                yield Label("label")
+                                                yield Input(placeholder="label", id="ent-label", compact=True,
+                                                            tooltip="what the slot screen asks the player to fill")
+                                            with Horizontal(classes="mapline", id="ent-lethal-line"):
+                                                yield Label("lethality")
+                                                yield Select([(x, x) for x in R.LETHALITY], prompt="the sheet's own",
+                                                             id="ent-lethal", compact=True,
+                                                             tooltip="how far the AI takes an enemy for them (empty: "
+                                                             "the sheet's own)")
+                                            yield Tick("AI plays them", id="ent-auto", compact=True,
+                                                       tooltip="the AI plays this fighter (presets: on by default, "
+                                                       "slots: off)")
+                                            yield from rule_fields()
                     with TabPane("JSON", id="jsontab"):
                         yield TextArea(id="json", tab_behavior="indent")
                         with Horizontal(id="jsonbar"):
@@ -1965,36 +2362,67 @@ class EditorApp(App):
         yield Footer()
 
     def matchup_options(self, attacker: bool) -> list:
+        """The attacker / defender lists: the owner, the every-stat-N baselines, then the creatures and fighters by
+        a stable key (`creature:<file>#<id>`, `sheet:<path>`, Owner.key), remembered in `matchup_keys`."""
         opts = [("its owner (common: every stat 5)", "owner")] if attacker else []
         opts += [(f"every stat {n}", f"base:{n}") for n in range(2, 10)]
-        opts += [(f"creature: {o.label}", f"creature:{i}") for i, o in enumerate(self.owners) if o.scope == "creature"]
-        opts += [(f"fighter: {o.label}", f"sheet:{i}") for i, o in enumerate(self.owners) if o.scope == "sheet"]
+        chars = [o for o in self.owners if o.scope == "creature"] + [o for o in self.owners if o.scope == "sheet"]
+        self.matchup_keys.update({o.key: o for o in chars})
+        opts += [(f"{'creature' if o.scope == 'creature' else 'fighter'}: {o.label}", o.key) for o in chars]
         return opts
 
     def rebuild_matchups(self) -> None:
-        """The attacker / defender lists name fighters and creatures: rebuild them after a rename, keeping the
-        selection."""
+        """The attacker / defender lists name fighters and creatures: rebuild them after an add, a rename or a
+        delete. A selection keeps pointing to the same character (its key may change with a creature's id); a
+        deleted one falls back to every stat 5."""
+        old = dict(self.matchup_keys)
+        self.matchup_keys = {}
         for wid, attacker in (("#attacker", True), ("#defender", False)):
             sel = self.main.query_one(wid, Select)
             keep = sel.value
+            opts = self.matchup_options(attacker)
+            o = old.get(keep)
+            if o is not None:
+                keep = o.key if o in self.owners else "base:5"
             with sel.prevent(Select.Changed):
-                sel.set_options(self.matchup_options(attacker))
-                sel.value = keep
+                sel.set_options(opts)
+                sel.value = keep if keep in {v for _, v in opts} else "base:5"
 
     def pick_tiles(self, *changed) -> None:
         """The painter's tileset: --tiles, else `light` on a light theme and `dark` otherwise (again on a theme
         change: the painter, the legend rows and the summary follow)."""
-        if self.tiles:
-            return
-        ts = MV.load_tileset("dark" if self.current_theme.dark else "light")
-        if ts is self.tileset:
+        if not self.tiles:
+            self.theme_tiles = "dark" if self.current_theme.dark else "light"
+        self.refresh_drawing_tileset(redraw=bool(changed))
+
+    def drawing_doc(self) -> TilesetDoc | None:
+        """The editor's record of the tileset it draws with (--tiles, else dark or light by the theme), if it holds
+        it: by file name for a name (`dark`), by path for a file."""
+        name = self.tiles or self.theme_tiles
+        p = Path(name)
+        if p.suffix == ".json" or p.exists():
+            key = p.resolve()
+            return next((d for d in self.tilesets if d.source.path.resolve() == key), None)
+        return next((d for d in self.tilesets if d.source.path.stem == name), None)
+
+    def refresh_drawing_tileset(self, redraw: bool = True) -> None:
+        """self.tileset: the editor's in-memory record of the drawing tileset when it holds a valid one (unsaved
+        edits show at once), else the file. On a change the open map or scenario redraws."""
+        doc = self.drawing_doc()
+        ts = live(doc.data) if doc is not None else None
+        if ts is None:
+            ts = MV.load_tileset(self.tiles or self.theme_tiles)
+        strip = lambda t: {k: v for k, v in t.items() if k != "_memo"}  # noqa: E731
+        if strip(ts) == strip(self.tileset):
             return
         self.tileset = ts
-        if changed and self.mode == "map" and self.map is not None:
+        if not redraw:
+            return
+        if self.mode == "map" and self.map is not None:
             self.rebuild_legend_rows()
             self.painter().show(self.map.data)
             self.map_changed(now=True)
-        if changed and self.mode == "scenario" and self.scenario is not None:
+        if self.mode == "scenario" and self.scenario is not None:
             self.placer().side_colors.clear()
             self.refresh_placer()
 
@@ -2004,11 +2432,15 @@ class EditorApp(App):
             self.theme_changed_signal.subscribe(self, self.pick_tiles)
         tree = self.main.query_one(Tree)
         tree.show_root = False
-        groups = {
-            "common": tree.root.add("Common actions", expand=True),
-            "creature": tree.root.add("Creatures", expand=False),
-            "sheet": tree.root.add("Fighters", expand=False),
+        groups = self.groups = {
+            "common": tree.root.add("Common actions", data={"group": "common"}, expand=True),
+            "creature": tree.root.add("Creatures", data={"group": "creature"}, expand=False),
+            "sheet": tree.root.add("Fighters", data={"group": "sheet"}, expand=False),
+            "object": tree.root.add("Objects", data={"group": "object"}, expand=False),
         }
+        self.fill_objects()
+        for rel in self.skipped_objects:
+            self.notify(f"objects/{rel} has no 'objects' list: skipped", severity="warning", timeout=8)
         self.maps_node = tree.root.add("Maps", data={"maps": True}, expand=False)
         for doc in self.maps:
             doc.node = self.maps_node.add_leaf(doc.label, data={"map": doc})
@@ -2019,20 +2451,16 @@ class EditorApp(App):
             doc.node = self.scenarios_node.add_leaf(doc.label, data={"scenario": doc})
         for rel in self.skipped_scenarios:
             self.notify(f"scenarios/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
+        self.groups["tileset"] = tree.root.add("Tilesets", data={"group": "tileset"}, expand=False)
+        for doc in self.tilesets:
+            doc.node = self.groups["tileset"].add_leaf(doc.label, data={"tileset": doc})
+        for rel in self.skipped_tilesets:
+            self.notify(f"tiles/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
         self.placer().moved = self.show_scenario_status
         painter = self.main.query_one("#painter", MapPainter)
         painter.stroke, painter.picked, painter.moved = self.map_stroke, self.map_picked, self.show_map_status
-        files = {}
         for o in self.owners:
-            parent = groups[o.scope]
-            if o.scope == "creature":
-                key = o.source.path
-                if key not in files:
-                    files[key] = parent.add(o.source.rel, expand=True)
-                parent = files[key]
-            node = parent.add(o.label, data={"owner": o}, expand=o.scope == "common")
-            o.nodes["owner"] = node
-            self.fill_owner(o)
+            self.add_owner_node(o)
         self.main.query_one("#help", Static).can_focus = False
         first = next((o for o in self.owners if o.actions), None)
         if first:
@@ -2042,6 +2470,24 @@ class EditorApp(App):
             self.cursor_to(first, a)
         tree.call_after_refresh(setattr, self, "ready", True)  # after the cursor's move(), queued before it
         tree.focus()
+
+    def add_owner_node(self, o: Owner, after=None) -> None:
+        """An owner's node in its group (a creature under its file's node, made on first use), and its actions.
+        `after`: an owner whose node the new one goes right after (a copy next to its original)."""
+        parent = self.groups[o.scope]
+        if o.scope == "creature":
+            key = o.source.path
+            if key not in self.creature_files:
+                self.creature_files[key] = parent.add(o.source.rel, data={"group": "creature", "file": o.source},
+                                                      expand=True)
+            parent = self.creature_files[key]
+        ref = after.nodes.get("owner") if after is not None else None
+        if ref is not None and ref.parent is parent:
+            node = parent.add(o.label, data={"owner": o}, after=ref, expand=False)
+        else:
+            node = parent.add(o.label, data={"owner": o}, expand=o.scope == "common")
+        o.nodes["owner"] = node
+        self.fill_owner(o)
 
     def fill_owner(self, o: Owner, show: dict | None = None) -> None:
         """(Re)build an owner's subtree: a node per category, alphabetical, its actions sorted by id. Categories
@@ -2053,6 +2499,8 @@ class EditorApp(App):
         groups: dict[str, list] = {}
         for a in sorted_actions(o.actions):
             groups.setdefault(str(a.get("category") or "?"), []).append(a)
+        if not groups and o.scope != "common":  # somewhere to stand for New: an action for this character
+            owner_node.add_leaf("[dim](no own actions: New adds one)[/dim]", data={"owner": o, "category": None})
         for cat in sorted(groups):
             show_here = show is not None and any(a is show for a in groups[cat])
             cnode = owner_node.add(f"{cat} [dim]({len(groups[cat])})[/dim]", data={"owner": o, "category": cat},
@@ -2082,6 +2530,7 @@ class EditorApp(App):
         if d.get("scenario") is not None:
             if d["scenario"] is not self.scenario or self.mode != "scenario":
                 self.select_scenario(d["scenario"])
+            self.new_kind = "scenario"
             return
         if d.get("scenarios"):
             self.new_kind = "scenario"
@@ -2089,24 +2538,40 @@ class EditorApp(App):
         if d.get("map") is not None:
             if d["map"] is not self.map or self.mode != "map":
                 self.select_map(d["map"])
+            self.new_kind = "map"
+            return
+        if d.get("object") is not None:
+            if d["object"] is not self.object or self.mode != "object":
+                self.select_object(d["object"])
+            return
+        if d.get("tileset") is not None:
+            if d["tileset"] is not self.tileset_doc or self.mode != "tileset":
+                self.select_tileset(d["tileset"])
+            self.new_kind = "tileset"
             return
         if d.get("maps"):
             self.new_kind = "map"
             return
-        self.new_kind = None
-        if d.get("action") is not None and d["action"] is not self.action:
-            self.select(d["owner"], d["action"])
+        if (g := d.get("group")) is not None:  # Common actions, Creatures (or a creatures file), Fighters, ...
+            self.new_kind = GROUP_KIND[g]
+            self.new_file = d.get("file")
+            return
+        if d.get("action") is not None:
+            if d["action"] is not self.action:
+                self.select(d["owner"], d["action"])
         elif d.get("owner") and "category" not in d and d["owner"].scope != "common":
             if d["owner"].record() is not self.char:
                 self.select_char(d["owner"])
+            self.new_kind = KIND_OF_SCOPE[d["owner"].scope]
         elif d.get("owner"):  # a category or a common file: only where New goes, the form stays as it is
+            self.new_kind = "action"
             self.new_owner = d["owner"]
             self.new_category = d.get("category") if d.get("category") in R.CATEGORIES else None
 
     def select(self, o: Owner, a: dict) -> None:
         self.owner, self.new_owner, self.action = o, o, a
         self.new_category = a.get("category") if a.get("category") in R.CATEGORIES else None
-        self.mode, self.char, self.map, self.new_kind = "action", None, None, None
+        self.mode, self.char, self.map, self.new_kind = "action", None, None, "action"
         self.main.query_one("#forms", ContentSwitcher).current = "form"
         self.show_matchup(True)
         self.stash = {}
@@ -2121,7 +2586,7 @@ class EditorApp(App):
         """Edit a fighter sheet or a creature template in the middle panel (its actions stay in the tree)."""
         self.owner, self.new_owner, self.action = o, o, None
         self.new_category = None
-        self.mode, self.char, self.map, self.new_kind = o.scope, o.record(), None, None
+        self.mode, self.char, self.map, self.new_kind = o.scope, o.record(), None, KIND_OF_SCOPE[o.scope]
         self.main.query_one("#forms", ContentSwitcher).current = f"form-{o.scope}"
         self.show_matchup(False)
         for path, row in self.char_rows[o.scope].items():
@@ -2143,6 +2608,10 @@ class EditorApp(App):
             return self.map.data
         if self.mode == "scenario":
             return self.scenario.data
+        if self.mode == "object":
+            return self.object.obj
+        if self.mode == "tileset":
+            return self.tileset_doc.data
         return {k: v for k, v in self.char.items() if k not in ("actions", "current_status", "_path")}
 
     def show_json(self) -> None:
@@ -2176,8 +2645,14 @@ class EditorApp(App):
             self.map_field_changed(ev.input)
         elif ev.input.id in ("scn-name", "scn-tags"):
             self.scenario_field_changed(ev.input)
-        elif ev.input.id in ("ent-side", "ent-label"):
+        elif ev.input.id in ("ent-side", "ent-label", "ent-id"):
             self.entry_field_changed(ev.input)
+        elif ev.input.id and ev.input.id[:3] in ("ob-", "wv-"):
+            self.rule_field_changed(ev.input)
+        elif ev.input.id and ev.input.id[:3] == "ts-" or (ev.input.id or "").startswith("tile-"):
+            self.tileset_field_changed(ev.input)
+        elif (rr := self.rule_row_of(ev.input)) is not None:
+            self.tile_rule_changed(rr, ev.input)
 
     def on_text_area_changed(self, ev: TextArea.Changed) -> None:
         if ev.text_area.id == "scn-briefing":
@@ -2194,6 +2669,8 @@ class EditorApp(App):
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
         if ev.option_list.id == "entries" and ev.option_list.highlighted == ev.option_index:
             return self.entry_highlighted(ev.option.id)
+        if ev.option_list.id == "ts-tiles" and ev.option_list.highlighted == ev.option_index:
+            return self.tile_highlighted(ev.option.id, ev.option_list.has_focus)
         if ev.option_list.id != "palette" or ev.option_list.highlighted != ev.option_index:
             return  # an event from before the palette was rebuilt
         painter = self.main.query_one("#painter", MapPainter)
@@ -2213,6 +2690,16 @@ class EditorApp(App):
             self.scenario_field_changed(ev.select)
         elif ev.select.id == "ent-lethal" and ev.value == ev.select.value:
             self.entry_field_changed(ev.select)
+        elif ev.select.id in ("ob-type", "ob-object", "wv-when") and ev.value == ev.select.value:
+            self.rule_field_changed(ev.select)
+        elif ev.select.id in ("ts-floor", "ts-sample", "tile-lines") and ev.value == ev.select.value:
+            self.tileset_field_changed(ev.select)
+        elif (rr := self.rule_row_of(ev.select)) is not None and ev.value == ev.select.value:
+            self.tile_rule_changed(rr, ev.select)
+
+    def on_selection_list_selected_changed(self, ev: SelectionList.SelectedChanged) -> None:
+        if ev.selection_list.id == "ob-who":
+            self.rule_field_changed(ev.selection_list)
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
         if row := self.row_of(ev.checkbox):
@@ -2221,6 +2708,8 @@ class EditorApp(App):
             self.legend_changed(lr, ev.checkbox)
         elif ev.checkbox.id == "ent-auto":
             self.entry_field_changed(ev.checkbox)
+        elif ev.checkbox.id == "ts-braille":
+            self.tileset_field_changed(ev.checkbox)
 
     def field_changed(self, row: FieldRow) -> None:
         if row.form != "action":
@@ -2258,6 +2747,8 @@ class EditorApp(App):
         self.changed(recompute=True)
 
     def char_field_changed(self, row: FieldRow) -> None:
+        if row.form == "object":
+            return self.object_field_changed(row)
         c = self.char
         if c is None or row.form != self.mode:
             return
@@ -2281,6 +2772,7 @@ class EditorApp(App):
             set_path(c, path, new)
         if path == "name":
             self.owner.label = str(new or "?")
+        if path in ("name", "id"):  # the matchup lists name them (by label) and key creatures by id
             self.rebuild_matchups()
         self.mark_dirty()
         self.show_json()
@@ -2297,12 +2789,34 @@ class EditorApp(App):
             node = x.nodes.get("owner")
             if node:
                 node.set_label(("* " if x.source.dirty else "") + x.label)
-        for d in [*self.maps, *self.scenarios]:
+        for d in [*self.objects, *self.file_docs()]:
             if d.node is not None:
                 d.node.set_label(("* " if d.source.dirty else "") + d.label)
-        n = len({x.source.path for x in self.owners if x.source.dirty}
-                | {d.source.path for d in [*self.maps, *self.scenarios] if d.source.dirty})
+        n = len(self.unsaved())
         self.title = f"Brawl editor ({n} unsaved file{'s' if n != 1 else ''})" if n else "Brawl editor"
+
+    def file_docs(self) -> list:
+        """Every live record that is a whole file of its own and has an undo history: maps, scenarios, tilesets."""
+        return [*self.maps, *self.scenarios, *self.tilesets]
+
+    def entry_sources(self) -> list:
+        """Every file of records kept in a list (common actions, creatures, objects), deleted entries' files too
+        (deleting the last creature of a file still rewrites it), once each."""
+        srcs = [o.source for o in self.owners if o.scope != "sheet"] + [d.source for d in self.objects]
+        srcs += self.object_sources
+        srcs += [r.source for r in self.trash if not whole_file(r)]
+        return list({id(s): s for s in srcs}.values())
+
+    def pending_deletes(self) -> list:
+        """The deleted records whose own file ctrl+s removes (never written ones aside)."""
+        return [r for r in self.trash if whole_file(r) and not r.new]
+
+    def unsaved(self) -> set:
+        """The relative paths of every file ctrl+s would write or remove."""
+        out = {s.rel for s in self.entry_sources() if s.dirty}
+        out |= {o.source.rel for o in self.owners if o.scope == "sheet" and o.source.dirty}
+        out |= {d.source.rel for d in self.file_docs() if d.source.dirty}
+        return out | {r.source.rel for r in self.pending_deletes()}
 
     def on_descendant_focus(self, ev) -> None:
         if row := self.row_of(ev.control):
@@ -2349,6 +2863,10 @@ class EditorApp(App):
         return out
 
     def changed(self, recompute: bool) -> None:
+        if self.mode == "object":
+            return self.object_changed()
+        if self.mode == "tileset":
+            return self.tileset_changed()
         if self.mode == "map":
             return self.map_changed()
         if self.mode == "scenario":
@@ -2448,7 +2966,8 @@ class EditorApp(App):
         return {k: copy.deepcopy(v) for k, v in c.items() if k not in ("current_status", "_path", "reasons", "notes")}
 
     def compute_rating(self) -> None:
-        if self.mode == "action" or self.char is None or not self.is_running or not self.screen_stack:
+        if (self.mode not in ("sheet", "creature") or self.char is None or self.owner is None or not self.is_running
+                or not self.screen_stack):
             return
         gen = self.gen
         box = self.main.query_one("#stats", Static)
@@ -2505,7 +3024,7 @@ class EditorApp(App):
         box.update(Text(f"Strength: fighting the ladder... {done}", "dim"))
 
     def show_rating(self, gen, r) -> None:
-        if gen != self.gen or (box := self.stats_box()) is None:
+        if gen != self.gen or self.owner is None or (box := self.stats_box()) is None:
             return
         self.last_rating = r
         box.update(render_rating(r, self.char, self.owner.scope))
@@ -2524,7 +3043,9 @@ class EditorApp(App):
             return B.baseline(5)
         if kind == "base":
             return B.baseline(int(rest))
-        o = self.owners[int(rest)]
+        o = self.matchup_keys.get(key)
+        if o is None or o not in self.owners:
+            return B.baseline(5)
         return B.fighter(o.source.data) if kind == "sheet" else R.creature_sheet(o.creature, o.label)
 
     @property
@@ -2799,6 +3320,25 @@ class EditorApp(App):
         self.mark_map_dirty()
         self.show_json()
         self.map_changed()
+
+    def open_legend_detail(self, row: LegendRow) -> None:
+        """more… on a legend row: its effects, spent name and light in LegendDetailScreen; Apply is one undo step."""
+        doc, g = self.map, row.glyph
+        if row.gone or row.doc is not doc or not isinstance(self.legend().get(g), dict):
+            return
+
+        def done(new: dict | None) -> None:
+            if new is None or self.map is not doc or not isinstance(self.legend().get(g), dict):
+                return
+            e = self.legend()[g]
+            if new == e:
+                return
+            doc.snapshot()
+            e.clear()
+            e.update(new)
+            self.after_map_edit(legend=True)
+
+        self.push_screen(LegendDetailScreen(g, self.legend()[g]), done)
 
     def rename_glyph(self, row: LegendRow, new: str) -> None:
         """A legend entry's glyph changed: its cells follow (one undo step). A taken or blank glyph is refused."""
@@ -3129,40 +3669,49 @@ class EditorApp(App):
         return [o.creature for o in self.owners if o.scope == "creature"]
 
     def entry_names(self, doc: ScenarioDoc, data: dict | None = None) -> dict:
-        """{(list, index): name}: a preset's name as it will be in the fight (a sheet's name, a creature's with its
-        number), a slot's `S1`, `S2`..."""
+        """{sel: name}: a preset's name as it will be in the fight (a sheet's name, a creature's with its number), a
+        slot's `S1`, `S2`..., a wave fighter's as it will arrive (creatures numbered after the presets and the waves
+        before)."""
         data = doc.data if data is None else data
         by_id = {t.get("id"): t for t in self.creature_templates()}
         out, n = {}, {}
-        for i, e in enumerate(data.get("fighters") or []):
-            if not isinstance(e, dict):
-                continue
+
+        def name_of(e):
             if e.get("sheet"):
                 o = self.preset_owner(doc, e["sheet"])
                 name = o.source.data.get("name") if o is not None else None
-                out[("fighters", i)] = name if isinstance(name, str) and name else Path(str(e["sheet"])).stem
-            else:
-                cid = str(e.get("creature"))
-                k = n[cid] = n.get(cid, 0) + 1
-                base = (by_id.get(cid) or {}).get("name") or cid
-                out[("fighters", i)] = base if k == 1 else f"{base} {k}"
+                return name if isinstance(name, str) and name else Path(str(e["sheet"])).stem
+            cid = str(e.get("creature"))
+            k = n[cid] = n.get(cid, 0) + 1
+            base = (by_id.get(cid) or {}).get("name") or cid
+            return base if k == 1 else f"{base} {k}"
+
+        for i, e in enumerate(data.get("fighters") or []):
+            if isinstance(e, dict):
+                out[("fighters", i)] = name_of(e)
         for i, e in enumerate(data.get("slots") or []):
             out[("slots", i)] = f"S{i + 1}"
+        for wi, w in enumerate(data.get("waves") or [] if isinstance(data.get("waves"), list) else []):
+            for fi, e in enumerate(w.get("fighters") or [] if isinstance(w, dict) else []):
+                if isinstance(e, dict):
+                    out[("wave_fighters", wi, fi)] = name_of(e)
         return out
 
     def lint_label(self, names: dict, data: dict, sel) -> str:
-        """An entry as balance.lint_scenario() names it ("Guard dog", "slot 'First in'", "iron pipe")."""
-        kind, i = sel
-        e = data[kind][i]
-        if kind == "slots":
+        """An entry as balance.lint_scenario() names it ("Guard dog", "slot 'First in'", "iron pipe", "wave 1: Wolf
+        3")."""
+        e = ScenarioDoc.entry_of(data, sel)
+        if sel[0] == "slots":
             return f"slot {e.get('label')!r}"
-        if kind == "objects":
+        if sel[0] == "objects":
             return str(e.get("name"))
+        if sel[0] == "wave_fighters":
+            return f"wave {sel[1] + 1}: {names.get(sel, '?')}"
         return names.get(sel, "?")
 
     def cell_problem(self, doc: ScenarioDoc, data: dict, sel, cell) -> str | None:
         """Why entry `sel` of `data` can't stand on `cell`, in the lint's words (off the map, a blocking cell, a
-        cell another preset or slot holds; objects only the first two); None: fine."""
+        cell another preset or slot holds; objects and wave fighters only the first two); None: fine."""
         grid = self.placer().grid
         if grid is None:
             return "the map can't be drawn: fix it first"
@@ -3172,7 +3721,7 @@ class EditorApp(App):
             return f"{label}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})"
         if grid["cells"][cell]["blocks"]:
             return f"{label}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})"
-        if sel[0] == "objects":
+        if sel[0] in ("objects", "wave_fighters"):
             return None
         for kind in ("fighters", "slots"):
             for i, e in enumerate(data.get(kind) or []):
@@ -3237,16 +3786,34 @@ class EditorApp(App):
             else:
                 sel.clear()
 
+    def entry_zone(self, sel) -> tuple | None:
+        """The zone an entry marks: a slot's or a wave fighter's `zone`, a reach objective's, an `entered` trigger's."""
+        e = self.scenario.entry(sel) if self.scenario is not None else None
+        if e is None:
+            return None
+        if sel[0] == "waves":
+            when = e.get("when") if isinstance(e.get("when"), dict) else {}
+            return zone_of({"zone": when.get("entered")})
+        return zone_of(e)
+
     def entry_cell(self, sel) -> tuple | None:
         e = self.scenario.entry(sel) if self.scenario is not None else None
         if e is None:
             return None
-        z = zone_of(e)
+        z = self.entry_zone(sel)
         return cell_of(e) or (z[:2] if z else None)
+
+    def selected_wave(self) -> int | None:
+        """The wave the selection is in (the wave itself or one of its fighters), else None."""
+        if self.entry and self.entry[0] in ("waves", "wave_fighters") and self.scenario.entry(("waves",
+                                                                                              self.entry[1])):
+            return self.entry[1]
+        return None
 
     def refresh_placer(self, refit: bool = False) -> None:
         """Draw the scenario on its map: the stand-ins (presets by name, slots S1..., fresh sheets on their cells,
-        full HP and no conditions, so no fade and no marker), the objects, the zones and the selection."""
+        full HP and no conditions, so no fade and no marker; the selected wave's fighters on WAVE_BG), the objects,
+        the slot zones (and the selected objective's or trigger's) and the selection."""
         doc, placer = self.scenario, self.placer()
         mdoc = self.scenario_map(doc)
         grid = paint_grid(mdoc.data) if mdoc is not None else None
@@ -3260,71 +3827,131 @@ class EditorApp(App):
         placer.shade = set(grid["cells"]) if grid is not None else set()
         if grid is None:
             placer.stubs, placer.objects, placer.zones, placer.selected = [], [], set(), set()
+            placer.waves = set()
             placer.zoning, placer.anchor = False, None
             return placer.draw()
         if placer.cursor is not None and placer.cursor not in grid["cells"]:
             placer.cursor = (min(placer.cursor[0], grid["w"] - 1), min(placer.cursor[1], grid["h"] - 1))
         names = self.entry_names(doc)
-        stubs = []
-        for kind in ("fighters", "slots"):
-            for i, e in enumerate(doc.data.get(kind) or []):
-                cell = cell_of(e)
-                if cell is None or cell not in grid["cells"]:
-                    continue
-                side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
-                stubs.append({"name": names[(kind, i)], "side": side,
-                              "current_status": {"hp": 1, "max_hp": 1, "conditions": {}, "position": list(cell)}})
-        placer.stubs = stubs
-        kinds = {o["name"].lower(): o for o in R.common_objects()}
+        wave = self.selected_wave()
+        stubs, wave_cells = [], set()
+        sels = [(k, i) for k in ("fighters", "slots") for i in range(len(doc.data.get(k) or []))]
+        if wave is not None:
+            sels += [("wave_fighters", wave, i) for i in range(len(doc.waves()[wave].get("fighters") or []))]
+        for sel in sels:
+            e = doc.entry(sel)
+            cell = cell_of(e) if e is not None else None
+            if cell is None or cell not in grid["cells"]:
+                continue
+            side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
+            stubs.append({"name": names.get(sel, "?"), "side": side,
+                          "current_status": {"hp": 1, "max_hp": 1, "conditions": {}, "position": list(cell)}})
+            if sel[0] == "wave_fighters":
+                wave_cells.add(cell)
+        placer.stubs, placer.waves = stubs, wave_cells
+        kinds = {o["name"].lower(): o for o in self.object_templates() if isinstance(o.get("name"), str)}
         placer.objects = [{"name": e.get("name"), "tags": (kinds.get(str(e.get("name")).lower()) or {}).get("tags", []),
                            "at": list(cell_of(e))} for e in doc.entries("objects") if cell_of(e) is not None]
+
+        def cells(z):
+            return {c for c in rect_cells(z[:2], z[2:]) if c in grid["cells"]} if z else set()
+
         zones = set()
         for e in doc.entries("slots"):
-            if (z := zone_of(e)) is not None:
-                zones |= {c for c in rect_cells(z[:2], z[2:]) if c in grid["cells"]}
+            zones |= cells(zone_of(e))
+        sel = self.entry
+        if sel is not None and sel[0] in ("objectives", "waves"):
+            zones |= cells(self.entry_zone(sel))  # a reach objective's or an entered trigger's, while selected
         placer.zones = zones
-        e = doc.entry(self.entry)
-        z = zone_of(e) if e is not None else None
-        placer.selected = ({cell_of(e)} if e is not None and cell_of(e) is not None
-                           else {c for c in rect_cells(z[:2], z[2:]) if c in grid["cells"]} if z else set())
+        e = doc.entry(sel)
+        placer.selected = (set() if e is None or (sel and sel[0] in ("objectives", "waves"))
+                           else {cell_of(e)} if cell_of(e) is not None else cells(zone_of(e)))
         if refit or old is None or (old["w"], old["h"]) != (grid["w"], grid["h"]):
+            self.fit_scenario_body()
             placer.fit()
         placer.draw()
 
-    def entry_label(self, doc: ScenarioDoc, names: dict, kind: str, i: int) -> str:
-        e = doc.data[kind][i]
-        if not isinstance(e, dict):
-            return f"{KIND_WORD[kind]}: ?"
+    def fit_scenario_body(self) -> None:
+        """The placer shows the whole map whenever 2 x width by height cells fit the form: beside the entry list
+        when both fit side by side, else above it (the body `stacked`, the placer as tall as the map); a map too big
+        for either stays beside the list, through the window or the overview."""
+        body, placer = self.main.query_one("#scn-body"), self.placer()
+        size, grid = body.content_size, placer.grid
+        if not size.width or not size.height:  # not laid out yet (the form was hidden): once it is
+            return self.call_after_refresh(self.fit_scenario_body) if self.mode == "scenario" else None
+        need_w, need_h = (2 * grid["w"] + 2, grid["h"] + 2) if grid is not None else (0, 0)
+        stacked = (grid is not None and need_w + ENTRIES_W > size.width and need_w <= size.width
+                   and need_h + STACK_ENTRIES <= size.height)
+        if stacked:
+            placer.styles.height = need_h
+        else:
+            placer.styles.height = None
+        body.set_class(stacked, "stacked")
+
+    def entry_label(self, doc: ScenarioDoc, names: dict, sel) -> str:
+        e = doc.entry(sel)
+        kind = sel[0]
+        if e is None:
+            return f"{KIND_WORD.get(kind, kind)}: ?"
         if kind == "objects":
             return f"Object: {e.get('name')} {where_text(e)}"
+        if kind == "objectives":
+            return f"Objective {sel[1] + 1}: {objective_words(e)}"
+        if kind == "waves":
+            return f"Wave {sel[1] + 1}: {wave_trigger(e)}  \"{e.get('message', '')}\""
         bits = [e["side"]] if isinstance(e.get("side"), str) and e.get("side") else []
-        bits += ["AI"] if e.get("auto", kind == "fighters") else []
+        bits += ["AI"] if e.get("auto", kind != "slots") else []
         bits += [e["lethality"]] if e.get("lethality") else []
         paren = f" ({', '.join(bits)})" if bits else ""
         if kind == "slots":
-            return f"Slot {names[(kind, i)]}: {e.get('label')}{paren} {where_text(e)}"
-        return f"Preset: {names[(kind, i)]}{paren} {where_text(e)}"
+            return f"Slot {names[sel]}: {e.get('label')}{paren} {where_text(e)}"
+        if kind == "wave_fighters":
+            where = where_text(e) if cell_of(e) or zone_of(e) else "by an exit"
+            return f"Wave {sel[1] + 1}: {names.get(sel, '?')}{paren} {where}"
+        pid = f" [{e['id']}]" if isinstance(e.get("id"), str) and e.get("id") else ""
+        return f"Preset: {names[sel]}{pid}{paren} {where_text(e)}"
+
+    def entry_sels(self, doc: ScenarioDoc) -> list:
+        """Every entry in the entry list's order: presets, slots, objects, objectives, then each wave followed by
+        its fighters."""
+        out = [(k, i) for k in (*SCENARIO_LISTS, "objectives") for i in range(len(doc.data.get(k) or []))
+               if isinstance(doc.data.get(k), list) and isinstance(doc.data[k][i], dict)]
+        for wi, w in enumerate(doc.data.get("waves") or [] if isinstance(doc.data.get("waves"), list) else []):
+            if not isinstance(w, dict):
+                continue
+            out.append(("waves", wi))
+            fs = w.get("fighters") if isinstance(w.get("fighters"), list) else []
+            out += [("wave_fighters", wi, fi) for fi, f in enumerate(fs) if isinstance(f, dict)]
+        return out
+
+    @staticmethod
+    def sel_id(sel) -> str:
+        return ":".join(map(str, sel))
 
     def rebuild_entries(self) -> None:
-        """The entry list (presets, slots, objects), the selected entry highlighted."""
+        """The entry list (presets, slots, objects, objectives, waves and their fighters), the selected entry
+        highlighted; with no objectives, a line says the default."""
         doc = self.scenario
         names = self.entry_names(doc)
         ol = self.main.query_one("#entries", OptionList)
-        opts = [Option(self.entry_label(doc, names, k, i), id=f"{k}:{i}")
-                for k in SCENARIO_LISTS for i in range(len(doc.data.get(k) or [])) if isinstance(doc.data[k], list)]
+        sels = self.entry_sels(doc)
+        opts = [Option(self.entry_label(doc, names, s), id=self.sel_id(s)) for s in sels]
+        if not doc.entries("objectives"):
+            at = next((i for i, s in enumerate(sels) if s[0] in ("waves",)), len(sels))
+            opts.insert(at, Option(Text(NO_OBJECTIVES, "dim italic"), disabled=True))
         ol.clear_options()
         ol.add_options(opts)
         ids = [o.id for o in opts]
-        key = f"{self.entry[0]}:{self.entry[1]}" if self.entry else None
+        key = self.sel_id(self.entry) if self.entry else None
         if key in ids:
             ol.highlighted = ids.index(key)
 
-    def entry_highlighted(self, oid: str) -> None:
+    def entry_highlighted(self, oid: str | None) -> None:
         """An entry picked in the list: the placer's cursor goes to it and its fields show."""
-        if self.mode != "scenario" or self.scenario is None:
+        if self.mode != "scenario" or self.scenario is None or not oid:
             return
-        kind, _, i = oid.partition(":")
-        sel = (kind, int(i))
+        kind, *rest = oid.split(":")
+        sel = (kind, *map(int, rest))
         if sel == self.entry or self.scenario.entry(sel) is None:
             return
         self.entry = sel
@@ -3336,30 +3963,111 @@ class EditorApp(App):
         self.refresh_placer()
         self.show_entry_fields()
 
+    def scenario_sides(self, data: dict | None = None) -> list:
+        """The sides the scenario's presets, slots and wave fighters are on, in order (the side fields offer them)."""
+        data = self.scenario.data if data is None else data
+        entries = [e for k in ("fighters", "slots") for e in (data.get(k) or []) if isinstance(e, dict)]
+        for w in data.get("waves") or [] if isinstance(data.get("waves"), list) else []:
+            entries += [f for f in (w.get("fighters") or []) if isinstance(f, dict)] if isinstance(w, dict) else []
+        return list(dict.fromkeys(e["side"] for e in entries if isinstance(e.get("side"), str) and e["side"]))
+
     def show_entry_fields(self) -> None:
-        main, e = self.main, self.scenario.entry(self.entry) if self.scenario else None
+        main, doc = self.main, self.scenario
+        e = doc.entry(self.entry) if doc else None
         kind = self.entry[0] if e is not None else None
         title = main.query_one("#entry-title", Static)
-        lines = {k: main.query_one(f"#ent-{k}-line") for k in ("side", "label", "lethal")}
-        auto = main.query_one("#ent-auto", Tick)
-        people = kind in ("fighters", "slots")
-        lines["side"].display = lines["lethal"].display = auto.display = people
-        lines["label"].display = kind == "slots"
+        people = kind in ("fighters", "slots", "wave_fighters")
+        shown = {"ent-side-line": people, "ent-lethal-line": people, "ent-auto": people,
+                 "ent-label-line": kind == "slots", "ent-id-line": kind == "fighters"}
+        otype = e.get("type") if kind == "objectives" else None
+        takes = R.schema.OBJECTIVE_TAKES.get(otype, ())
+        for k in ("type", "side", "text"):
+            shown[f"ob-{k}-line"] = kind == "objectives"
+        for k in ("who", "rounds", "count", "zone", "object"):
+            shown[f"ob-{k}-line"] = kind == "objectives" and k in takes
+        when = e.get("when") if kind == "waves" and isinstance(e.get("when"), dict) else {}
+        wkind = next((k for k in WHEN_KINDS if when.get(k) is not None), "round") if kind == "waves" else None
+        shown.update({"wv-when-line": kind == "waves", "wv-message-line": kind == "waves",
+                      "wv-round-line": wkind == "round", "wv-side-line": wkind == "entered",
+                      "wv-zone-line": wkind == "entered", "wv-down-line": wkind == "down",
+                      "wv-count-line": wkind == "down"})
+        for wid, on in shown.items():
+            main.query_one(f"#{wid}").display = on
+        updown = kind in ("objectives", "waves")
+        main.query_one("#ent-up").display = main.query_one("#ent-down").display = updown
+        sides = self.scenario_sides() if doc else []
+        for wid in ("ent-side", "ob-side", "wv-side", "wv-down"):
+            main.query_one(f"#{wid}", Input).suggester = SuggestFromList(sides, case_sensitive=False)
         if e is None:
-            title.update("No entry: f adds a fighter, s a slot, o an object on the placer's cursor.")
+            title.update("No entry: f adds a fighter, s a slot, o an object, w a wave on the placer's cursor.")
             return
-        names = self.entry_names(self.scenario)
-        title.update(self.entry_label(self.scenario, names, *self.entry))
-        if not people:
-            return
-        main.query_one("#ent-side", Input).value = e.get("side") if isinstance(e.get("side"), str) else ""
-        main.query_one("#ent-label", Input).value = str(e.get("label", "")) if kind == "slots" else ""
-        sel = main.query_one("#ent-lethal", Select)
-        if e.get("lethality") in R.LETHALITY:
-            sel.value = e["lethality"]
-        else:
-            sel.clear()
-        auto.value = bool(e.get("auto", kind == "fighters"))
+        names = self.entry_names(doc)
+        title.update(self.entry_label(doc, names, self.entry))
+
+        def put(wid, v):
+            main.query_one(f"#{wid}", Input).value = "" if v is None else str(v)
+
+        def choose(wid, v):
+            sel = main.query_one(f"#{wid}", Select)
+            with sel.prevent(Select.Changed):
+                if v is None or v is Select.NULL:
+                    sel.clear()
+                else:
+                    sel.value = v
+
+        if people:
+            put("ent-side", e.get("side") if isinstance(e.get("side"), str) else "")
+            put("ent-label", str(e.get("label", "")) if kind == "slots" else "")
+            put("ent-id", e.get("id") if kind == "fighters" and isinstance(e.get("id"), str) else "")
+            sel = main.query_one("#ent-lethal", Select)
+            if e.get("lethality") in R.LETHALITY:
+                sel.value = e["lethality"]
+            else:
+                sel.clear()
+            main.query_one("#ent-auto", Tick).value = bool(e.get("auto", kind != "slots"))
+        elif kind == "objectives":
+            if otype not in R.schema.OBJECTIVE_TYPES:
+                sel = main.query_one("#ob-type", Select)
+                with sel.prevent(Select.Changed):
+                    sel.set_options([(t, t) for t in R.schema.OBJECTIVE_TYPES] + [(f"{otype!r} (unknown)", otype)])
+            choose("ob-type", otype)
+            put("ob-side", e.get("side") if isinstance(e.get("side"), str) else "")
+            put("ob-text", e.get("text") if isinstance(e.get("text"), str) else "")
+            put("ob-rounds", e.get("rounds"))
+            put("ob-count", e.get("count"))
+            z = zone_of(e)
+            main.query_one("#ob-zone", Static).update(where_text({"zone": list(z)})[5:] + "  (z marks it)" if z
+                                                       else "none: z on the placer marks it")
+            objs = main.query_one("#ob-object", Select)
+            names_ = [o["name"] for o in self.object_templates() if isinstance(o.get("name"), str)]
+            own = e.get("object")
+            opts = [(n, n) for n in names_] + ([(f"{own} (not a common object)", own)]
+                                              if isinstance(own, str) and own not in names_ else [])
+            with objs.prevent(Select.Changed):
+                objs.set_options(opts)
+                if isinstance(own, str):
+                    objs.value = own
+            who = main.query_one("#ob-who", SelectionList)
+            ids = [f["id"] for f in doc.entries("fighters") if isinstance(f.get("id"), str) and f["id"]]
+            picked = [i for i in (e.get("who") or []) if isinstance(i, str)]
+            shown = (self.entry, tuple(dict.fromkeys(ids + picked)), tuple(picked))
+            if shown != self.who_shown:  # rebuilt only when it changes (a rebuild loses the highlight)
+                self.who_shown = shown
+                with who.prevent(SelectionList.SelectedChanged):
+                    who.clear_options()
+                    who.add_options([(i, i, i in picked) for i in shown[1]])
+            main.query_one("#ob-who-line Label", Label).update(
+                "who (the presets' ids)" if ids else "who: no preset has an id yet (give one in its fields)")
+        elif kind == "waves":
+            choose("wv-when", wkind)
+            put("wv-round", when.get("round"))
+            put("wv-side", when.get("side") if isinstance(when.get("side"), str) else "")
+            put("wv-down", when.get("down") if isinstance(when.get("down"), str) else "")
+            put("wv-count", when.get("count"))
+            put("wv-message", e.get("message") if isinstance(e.get("message"), str) else "")
+            z = zone_of({"zone": when.get("entered")})
+            main.query_one("#wv-zone", Static).update(where_text({"zone": list(z)})[5:] + "  (z marks it)" if z
+                                                       else "none: z on the placer marks it")
 
     def scenario_edited(self, entries: bool = True) -> None:
         """After a change to the scenario: unsaved unless back to what is on disk, redraw, lint."""
@@ -3412,33 +4120,136 @@ class EditorApp(App):
         self.scenario_edited(entries=w.id == "scn-map")
 
     def entry_field_changed(self, w) -> None:
-        """The selected entry's side, label, lethality and AI; a value set back to its default is removed."""
+        """The selected entry's side, label, lethality, AI and a preset's id; a value set back to its default is
+        removed. A preset's id renamed is renamed in the objectives' `who` too (one undo step)."""
         doc = self.scenario if self.mode == "scenario" else None
         e = doc.entry(self.entry) if doc is not None else None
-        if e is None or self.entry[0] == "objects":
+        kind = self.entry[0] if e is not None else None
+        if kind not in ("fighters", "slots", "wave_fighters"):
             return
-        kind = self.entry[0]
         if w.id == "ent-side":
             key, new, default = "side", w.value.strip() or None, None
         elif w.id == "ent-label":
             if kind != "slots":
                 return
             key, new, default = "label", w.value, object()
+        elif w.id == "ent-id":
+            if kind != "fighters":
+                return
+            key, new, default = "id", w.value.strip() or None, None
         elif w.id == "ent-lethal":
             key, new, default = "lethality", None if w.is_blank() else w.value, None
         else:
-            key, new, default = "auto", w.value, kind == "fighters"
-        if new == e.get(key, default):
+            key, new, default = "auto", w.value, kind != "slots"
+        old = e.get(key, default)
+        if new == old:
             return
         doc.snapshot()
         if new == default or new is None:
             e.pop(key, None)
         else:
             e[key] = new
+        if key == "id" and isinstance(old, str) and old and new:
+            for o in doc.entries("objectives"):
+                if isinstance(o.get("who"), list):
+                    o["who"] = [new if i == old else i for i in o["who"]]
+        self.scenario_edited(entries=key in ("side", "auto", "lethality", "id", "label"))
+
+    def rule_field_changed(self, w) -> None:
+        """An objective's or a wave's field (one undo step per change; a field emptied is removed, a type or
+        trigger change drops what the new kind doesn't take)."""
+        doc = self.scenario if self.mode == "scenario" else None
+        e = doc.entry(self.entry) if doc is not None else None
+        kind = self.entry[0] if e is not None else None
+        wid = w.id
+        if kind == "objectives" and wid.startswith("ob-"):
+            return self.objective_changed(doc, e, wid, w)
+        if kind == "waves" and wid.startswith("wv-"):
+            return self.wave_changed(doc, e, wid, w)
+
+    @staticmethod
+    def int_of(w) -> int | None:
+        text = w.value.strip()
+        return int(text) if text else None  # ValueError on a half-typed "-"
+
+    def objective_changed(self, doc, e, wid, w) -> None:
+        if wid == "ob-type":
+            t = w.value
+            if t == e.get("type") or t is Select.NULL:
+                return
+            doc.snapshot()
+            keep = {k: v for k, v in e.items() if k in ("type", "side", "text") or k in R.schema.OBJECTIVE_TAKES[t]
+                    or k not in R.schema.OBJECTIVE_KEYS}
+            keep["type"] = t
+            e.clear()
+            e.update(keep)
+            return self.scenario_edited()
+        if wid == "ob-who":
+            new = list(w.selected) or None
+            key = "who"
+        elif wid == "ob-object":
+            new, key = (None if w.is_blank() else w.value), "object"
+        elif wid in ("ob-rounds", "ob-count"):
+            try:
+                new = self.int_of(w)
+            except ValueError:
+                return
+            key = wid[3:]
+        else:
+            new, key = (w.value.strip() or None), wid[3:]
+        if new == e.get(key):
+            return
+        doc.snapshot()
+        if new is None:
+            e.pop(key, None)
+        else:
+            e[key] = new
+        self.scenario_edited(entries=True)
+
+    def wave_changed(self, doc, e, wid, w) -> None:
+        when = e.get("when") if isinstance(e.get("when"), dict) else None
+        if wid == "wv-message":
+            new = w.value
+            if new == e.get("message"):
+                return
+            doc.snapshot()
+            e["message"] = new
+            return self.scenario_edited()
+        if wid == "wv-when":
+            k = w.value
+            cur = next((x for x in WHEN_KINDS if (when or {}).get(x) is not None), None)
+            if k == cur or k is Select.NULL:
+                return
+            doc.snapshot()
+            side = next(iter(self.scenario_sides()), "players")
+            cell = self.placer().cursor or (0, 0)
+            e["when"] = ({"round": 1} if k == "round"
+                         else {"entered": [cell[0], cell[1], cell[0], cell[1]], "side": side} if k == "entered"
+                         else {"down": side, "count": 1})
+            return self.scenario_edited()
+        key = {"wv-round": "round", "wv-side": "side", "wv-down": "down", "wv-count": "count"}[wid]
+        if key in ("round", "count"):
+            try:
+                new = self.int_of(w)
+            except ValueError:
+                return
+        else:
+            new = w.value.strip() or None
+        if when is None:
+            when = {}
+        if new == when.get(key):
+            return
+        doc.snapshot()
+        if new is None:
+            when.pop(key, None)
+        else:
+            when[key] = new
+        e["when"] = when
         self.scenario_edited()
 
     def scenario_add(self, kind: str) -> None:
-        """f / s / o on the placer: a preset (picked), a slot or an object (picked) on the cursor's cell."""
+        """f / s / o on the placer: a preset (picked; with a wave selected, a fighter of that wave), a slot or an
+        object (picked) on the cursor's cell."""
         doc, cell = self.scenario, self.placer().cursor
         if self.mode != "scenario" or doc is None or cell is None:
             return
@@ -3455,26 +4266,33 @@ class EditorApp(App):
             e["at"] = list(cell)
             return self.add_entry("slots", e)
         if kind == "objects":
-            opts = [(o["name"], f"object:{o['name']}") for o in R.common_objects()]
+            opts = [(o["name"], f"object:{o['name']}") for o in self.object_templates()
+                    if isinstance(o.get("name"), str)]
 
             def got_object(oid):
                 if oid:
                     self.add_entry("objects", {"name": oid.partition(":")[2], "at": list(cell)})
 
             return self.push_screen(ObjectPickScreen(opts), got_object)
-        opts = [(f"fighter: {o.label}", f"sheet:{o.source.path}") for o in self.owners if o.scope == "sheet"]
+        opts = [(f"fighter: {o.label}", f"sheet:{o.source.path}") for o in self.sheet_owners()]
         opts += [(f"creature: {o.creature.get('id')} ({o.label})", f"creature:{o.creature.get('id')}")
-                 for o in self.owners if o.scope == "creature"]
+                 for o in self.creature_owners()]
+        wave = self.selected_wave()
 
         def got_preset(oid):
             if not oid:
                 return
             what, _, rest = oid.partition(":")
             if what == "creature":
-                return self.add_entry("fighters", {"creature": rest, "at": list(cell)})
-            o = self.sheet_owner_at(rest)
-            if o is not None:
-                self.add_entry("fighters", {"sheet": self.sheet_ref(folder, o), "at": list(cell)})
+                e = {"creature": rest, "at": list(cell)}
+            else:
+                o = self.sheet_owner_at(rest)
+                if o is None:
+                    return
+                e = {"sheet": self.sheet_ref(folder, o), "at": list(cell)}
+            if wave is not None:
+                return self.add_wave_fighter(wave, e)
+            self.add_entry("fighters", e)
 
         self.push_screen(PresetPickScreen(opts), got_preset)
 
@@ -3487,13 +4305,65 @@ class EditorApp(App):
             trial[kind] = []
         trial[kind].append(e)
         sel = (kind, len(trial[kind]) - 1)
-        if why := self.cell_problem(doc, trial, sel, tuple(e["at"])):
+        if "at" in e and (why := self.cell_problem(doc, trial, sel, tuple(e["at"]))):
             return self.notify(why, severity="error")
         doc.snapshot()
         if not isinstance(doc.data.get(kind), list):
             doc.data[kind] = []
         doc.data[kind].append(e)
         self.entry = sel
+        self.scenario_edited()
+
+    def add_wave_fighter(self, wave: int, e: dict) -> None:
+        """f with a wave selected: a fighter of that wave on the cursor's cell (off the map or a blocking cell is
+        refused; they arrive later, so a taken cell isn't)."""
+        doc = self.scenario
+        trial = copy.deepcopy(doc.data)
+        w = trial["waves"][wave]
+        if not isinstance(w.get("fighters"), list):
+            w["fighters"] = []
+        w["fighters"].append(e)
+        sel = ("wave_fighters", wave, len(w["fighters"]) - 1)
+        if why := self.cell_problem(doc, trial, sel, tuple(e["at"])):
+            return self.notify(why, severity="error")
+        doc.snapshot()
+        live = doc.data["waves"][wave]
+        if not isinstance(live.get("fighters"), list):
+            live["fighters"] = []
+        live["fighters"].append(e)
+        self.entry = sel
+        self.scenario_edited()
+
+    def add_objective(self) -> None:
+        """+ objective: last side standing for the first side the scenario has (players when it has none)."""
+        doc = self.scenario if self.mode == "scenario" else None
+        if doc is None:
+            return
+        side = next(iter(self.scenario_sides()), "players")
+        self.add_entry("objectives", {"type": "last_side", "side": side})
+
+    def add_wave(self) -> None:
+        """w on the placer (or + wave): a wave at round 1 with nobody yet and a message to write (the lint asks for
+        both until they are there)."""
+        doc = self.scenario if self.mode == "scenario" else None
+        if doc is None:
+            return
+        n = len(doc.waves()) + 1
+        self.add_entry("waves", {"when": {"round": 1}, "message": f"Write what the narrator says when wave {n} "
+                                                                 "arrives.", "fighters": []})
+
+    def move_entry(self, step: int) -> None:
+        """↑ / ↓: the selected objective (the first met wins) or wave one place up or down."""
+        doc, sel = self.scenario, self.entry
+        if self.mode != "scenario" or doc is None or not sel or sel[0] not in ("objectives", "waves"):
+            return self.notify("Select an objective or a wave to move it", severity="warning")
+        lst, i = doc.data[sel[0]], sel[1]
+        j = i + step
+        if not 0 <= j < len(lst):
+            return
+        doc.snapshot()
+        lst[i], lst[j] = lst[j], lst[i]
+        self.entry = (sel[0], j)
         self.scenario_edited()
 
     def scenario_pick(self, cell) -> None:
@@ -3507,8 +4377,9 @@ class EditorApp(App):
                 return placer.draw()
             return self.apply_zone(placer.anchor, cell)
         e = doc.entry(self.entry)
-        if e is None:
-            return self.notify("Select an entry first (or add one: f, s, o)", severity="warning")
+        if e is None or self.entry[0] in ("objectives", "waves"):
+            return self.notify("Select a fighter, a slot or an object first (or add one: f, s, o)",
+                               severity="warning")
         if cell_of(e) == cell:
             return
         if why := self.cell_problem(doc, doc.data, self.entry, cell):
@@ -3524,27 +4395,42 @@ class EditorApp(App):
         return self.scenario.entry(self.entry)
 
     def scenario_zone(self) -> None:
-        """z: mark the selected slot's zone (Enter on two opposite corners); its side's slots all take it."""
-        e = self.selected_slot()
-        if e is None:
-            return self.notify("Select a slot to mark its zone", severity="warning")
-        if not (isinstance(e.get("side"), str) and e["side"]):
+        """z: mark the zone of the selected slot (its side's slots all take it), reach objective, wave trigger
+        (`entered`) or wave fighter: Enter on two opposite corners."""
+        doc, sel = self.scenario, self.entry
+        e = doc.entry(sel) if doc is not None else None
+        if e is None or sel[0] == "objects" or sel[0] == "fighters":
+            return self.notify("Select a slot, an objective, a wave or a wave's fighter to mark its zone",
+                               severity="warning")
+        if sel[0] == "slots" and not (isinstance(e.get("side"), str) and e["side"]):
             return self.notify(f"slot {e.get('label')!r}: a zone needs a side", severity="error")
+        if sel[0] == "objectives" and "zone" not in R.schema.OBJECTIVE_TAKES.get(e.get("type"), ()):
+            return self.notify(f"objectives: {e.get('type')} takes no zone (reach does)", severity="warning")
         placer = self.placer()
         placer.zoning, placer.anchor = True, None
         placer.draw()
 
     def apply_zone(self, a, b) -> None:
-        placer, doc, e = self.placer(), self.scenario, self.selected_slot()
+        placer, doc, sel = self.placer(), self.scenario, self.entry
         placer.zoning, placer.anchor = False, None
+        e = doc.entry(sel) if doc is not None else None
         if e is None:
             return placer.draw()
         rect = [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
         doc.snapshot()
-        for s in doc.entries("slots"):
-            if s.get("side") == e["side"]:
-                s.pop("at", None)
-                s["zone"] = list(rect)
+        if sel[0] == "slots":
+            for s in doc.entries("slots"):
+                if s.get("side") == e["side"]:
+                    s.pop("at", None)
+                    s["zone"] = list(rect)
+        elif sel[0] == "waves":
+            when = e.get("when") if isinstance(e.get("when"), dict) else {}
+            side = when.get("side") if isinstance(when.get("side"), str) else next(iter(self.scenario_sides()),
+                                                                                   "players")
+            e["when"] = {"entered": list(rect), "side": side}
+        else:  # a reach objective, a wave fighter
+            e.pop("at", None)
+            e["zone"] = list(rect)
         if doc.data == doc.undo[-1]:
             doc.undo.pop()
         self.scenario_edited()
@@ -3556,10 +4442,12 @@ class EditorApp(App):
             placer.draw()
 
     def scenario_clear_slot(self) -> None:
-        """c: the selected slot loses its cell and zone (the fight places it like anyone without a cell)."""
-        e = self.selected_slot()
-        if e is None:
-            return self.notify("Select a slot to clear its cell and zone", severity="warning")
+        """c: the selected slot or wave fighter loses its cell and zone (the fight places a slot like anyone without
+        a cell; a wave fighter arrives by an exit)."""
+        sel = self.entry
+        e = self.scenario.entry(sel) if self.scenario is not None else None
+        if e is None or sel[0] not in ("slots", "wave_fighters"):
+            return self.notify("Select a slot or a wave's fighter to clear its cell and zone", severity="warning")
         if "at" not in e and "zone" not in e:
             return
         self.scenario.snapshot()
@@ -3568,15 +4456,17 @@ class EditorApp(App):
         self.scenario_edited()
 
     def scenario_remove(self) -> None:
-        """Delete on the placer: the selected entry goes (the next one in its list is selected)."""
+        """Delete on the placer (or x): the selected entry goes (the next one in its list is selected)."""
         doc = self.scenario
         if self.mode != "scenario" or doc is None or doc.entry(self.entry) is None:
             return
-        kind, i = self.entry
+        lst = doc.entry_list(self.entry)
+        i = self.entry[-1]
         doc.snapshot()
-        del doc.data[kind][i]
-        n = len(doc.data[kind])
-        self.entry = (kind, min(i, n - 1)) if n else None
+        del lst[i]
+        n = len(lst)
+        self.entry = (*self.entry[:-1], min(i, n - 1)) if n else (("waves", self.entry[1])
+                                                                   if self.entry[0] == "wave_fighters" else None)
         self.scenario_edited()
 
     def action_scenario_undo(self) -> None:
@@ -3607,12 +4497,18 @@ class EditorApp(App):
         """balance.lint_scenario() on what the editor holds: its maps, sheets and creatures (unsaved edits too) and
         the common objects; files the editor doesn't hold are read from disk."""
 
+        gone = self.trashed_paths()  # deleted, still on disk until ctrl+s: as if gone
+
         def grid_for(p):
             d = self.map_doc_at(p)
+            if d is None and Path(p).resolve() in gone:
+                return None
             return d.data if d is not None else B._read_map(Path(p))
 
         def sheet_for(p):
             o = self.sheet_owner_at(p)
+            if o is None and Path(p).resolve() in gone:
+                return None
             if o is None:
                 return B._read_sheet(Path(p))
             if err := R.schema.load_error(o.source.data):
@@ -3620,7 +4516,7 @@ class EditorApp(App):
             return o.source.data
 
         return B.lint_scenario(doc.data, doc.source.path, grid_for=grid_for, sheet_for=sheet_for,
-                               creatures=self.creature_templates(), objects=R.common_objects(),
+                               creatures=self.creature_templates(), objects=self.object_templates(),
                                map_bases=self.scenario_map_bases(), sheet_bases=self.scenario_sheet_bases())
 
     def scenario_changed(self, now: bool = False) -> None:
@@ -3695,10 +4591,10 @@ class EditorApp(App):
                          f"({', '.join(slots)})\n", "red" if isinstance(free, int) and free < len(slots) else "")
         objs = doc.entries("objects")
         t.append("\nObjects ", "bold").append(", ".join(f"{e.get('name')} {where_text(e)}" for e in objs) or "none")
-        t.append("\n\nObjectives", "bold").append("  (edited in the JSON tab)\n", "dim")
+        t.append("\n\nObjectives", "bold").append("  (in the entry list: + objective)\n", "dim")
         for line in objective_lines(doc.data):
             t.append(f"  {line}\n")
-        t.append("\nWaves", "bold").append("  (edited in the JSON tab)\n", "dim")
+        t.append("\nWaves", "bold").append("  (in the entry list: w or + wave)\n", "dim")
         for line in wave_lines(doc.data):
             t.append(f"  {line}\n")
         t.append("\nPresets and sheets are referred to by file and creature id: renaming one keeps the scenario "
@@ -3721,12 +4617,12 @@ class EditorApp(App):
             t.append(f"zone from {R.fmt_cell(p.anchor)}: Enter on the opposite corner" if p.anchor is not None
                      else "zone: Enter on a corner", "cyan").append(", Esc cancels", "cyan")
         else:
-            unplaced = [n for (k, i), n in self.entry_names(self.scenario).items()
-                        if k == "slots" and cell_of(self.scenario.data["slots"][i]) is None
-                        and zone_of(self.scenario.data["slots"][i]) is None]
+            unplaced = [n for sel, n in self.entry_names(self.scenario).items()
+                        if sel[0] == "slots" and cell_of(self.scenario.data["slots"][sel[1]]) is None
+                        and zone_of(self.scenario.data["slots"][sel[1]]) is None]
             if unplaced:
                 t.append(f"no cell: {', '.join(unplaced)}   ", "yellow")
-            t.append("f fighter, s slot, o object, Enter move, z zone, c clear, Del remove", "dim")
+            t.append("f fighter, s slot, o object, w wave, Enter move, z zone, c clear, Del remove", "dim")
         line.update(t)
 
     def scenario_name_taken(self, name: str, doc: ScenarioDoc | None = None) -> bool:
@@ -3812,6 +4708,1057 @@ class EditorApp(App):
         self.select_scenario(doc)
         self.notify("JSON applied")
 
+    # ------------------------------------------------------------------ characters: new, copy, delete
+    def sheet_owners(self) -> list[Owner]:
+        return [o for o in self.owners if o.scope == "sheet"]
+
+    def creature_owners(self) -> list[Owner]:
+        return [o for o in self.owners if o.scope == "creature"]
+
+    def trashed_paths(self) -> set:
+        """The resolved paths of the deleted whole-file records: the scenario lint takes them as gone."""
+        return {r.source.path.resolve() for r in self.trash if whole_file(r)}
+
+    def scenarios_naming(self, test) -> list[str]:
+        """The names of the scenarios the editor holds with a preset or a wave fighter for which `test(doc, entry)`."""
+        out = []
+        for doc in self.scenarios:
+            waves = doc.data.get("waves") if isinstance(doc.data.get("waves"), list) else []
+            entries = doc.entries("fighters") + [f for w in waves if isinstance(w, dict)
+                                                 for f in (w.get("fighters") or []) if isinstance(f, dict)]
+            if any(test(doc, e) for e in entries):
+                out.append(doc.name)
+        return out
+
+    def used_by(self, names: list[str], what: str) -> str:
+        return (f" {', '.join(names)} {'names' if len(names) == 1 else 'name'} {what}: "
+                f"{'its' if len(names) == 1 else 'their'} lint will show the error." if names else "")
+
+    def clear_panel(self) -> None:
+        """The open record was deleted: nothing in the middle panel edits it any more."""
+        self.owner = self.char = self.action = None
+        self.map = None
+        self.gen += 1  # a rating or stats worker still running for it drops its result
+        if self.new_owner is not None and self.new_owner not in self.owners:
+            self.new_owner = None
+        self.mode = "action"
+        self.main.query_one("#forms", ContentSwitcher).current = "form"
+        self.main.query_one("#problems", Static).update("")
+        self.main.query_one("#stats", Static).update("")
+        self.sub_title = ""
+
+    def open_owner(self, o: Owner) -> None:
+        """A new character: open it and put the tree's cursor on it."""
+        self.rebuild_matchups()
+        self.show_dirty()
+        self.select_char(o)
+        tree = self.main.query_one(Tree)
+        tree.call_after_refresh(lambda: tree.move_cursor(o.nodes.get("owner")))
+
+    def check_new_fighter(self, v: dict) -> str | None:
+        name = v["name"]
+        if not name:
+            return "A fighter needs a name."
+        if taken := next((o for o in self.sheet_owners()
+                          if str(o.source.data.get("name", "")).lower() == name.lower()), None):
+            return f"{taken.label} already has that name."
+        if self.fighters_root is None:
+            return "No fighters folder (--fighters)."
+        path = Path(self.fighters_root) / f"{R.file_slug(name)}.json"
+        if self.sheet_file_taken(path):
+            return f"{path.name} already exists."
+        return None
+
+    def sheet_file_taken(self, path: Path) -> bool:
+        key = path.resolve()
+        return path.exists() or any(o.source.path.resolve() == key for o in self.sheet_owners())
+
+    def new_fighter(self) -> None:
+        def done(v: dict | None) -> None:
+            if v:
+                path = Path(self.fighters_root) / f"{R.file_slug(v['name'])}.json"
+                self.add_sheet(new_sheet_data(v["name"], v["tier"], v["style"]), path)
+
+        self.push_screen(NewFighterScreen(self.check_new_fighter, [
+            Ask("name", placeholder="their name (Dock Worker)"),
+            Ask("tier", "select", "tier", "fit", [(f"{t} ({n})", t) for t, n in B.TIERS.items()]),
+            Ask("style", "select", "style", "brawler", [(s, s) for s in B.STYLES]),
+        ]), done)
+
+    def add_sheet(self, data: dict, path: Path, like: Source | None = None) -> None:
+        """A new fighter in the tree, unsaved (its file is written on ctrl+s), and open it."""
+        src = Source("sheet", path, data, dirty=True, trailing=True, rel=path.name)
+        if like is not None:
+            src.indent, src.newline, src.trailing = like.indent, like.newline, like.trailing
+        o = Owner(src, data.setdefault("actions", []), "sheet", str(data.get("name") or path.stem), new=True)
+        o.orig_name = o.label
+        self.owners.append(o)
+        self.add_owner_node(o)
+        self.groups["sheet"].expand()
+        self.open_owner(o)
+
+    def copy_fighter(self) -> None:
+        """The open fighter as "<name> copy" (numbered when taken) in its own file: the same stats and actions, a
+        fresh status (no current_status)."""
+        src = self.owner if self.mode == "sheet" else None
+        if src is None:
+            return self.notify("Open a fighter to copy it", severity="warning")
+        names = {str(o.source.data.get("name", "")).lower() for o in self.sheet_owners()}
+        base = f"{src.source.data.get('name') or src.label} copy"
+        name = numbered(base, lambda n: n.lower() in names, " ")
+        stem = R.file_slug(name)
+        path = numbered(stem, lambda s: self.sheet_file_taken(Path(self.fighters_root) / f"{s}.json"), "_")
+        data = {k: copy.deepcopy(v) for k, v in src.source.data.items() if k not in ("current_status", "_path")}
+        data["name"] = name
+        self.add_sheet(data, Path(self.fighters_root) / f"{path}.json", like=src.source)
+
+    def delete_fighter(self) -> None:
+        o = self.owner if self.mode == "sheet" else None
+        if o is None:
+            return self.notify("Open a fighter to delete it", severity="warning")
+        key = o.source.path.resolve()
+        users = self.scenarios_naming(lambda doc, e: (p := self.preset_owner(doc, e.get("sheet"))) is not None
+                                      and p.source.path.resolve() == key)
+        self.confirm_delete(f"Delete {o.label} ({o.source.rel})?" + self.used_by(users, "this sheet"),
+                            lambda: self.drop_owner(o))
+
+    def drop_owner(self, o: Owner) -> None:
+        """Delete a fighter or a creature: out of the tree and every list; a creature's entry leaves its file's list
+        (the file is rewritten on ctrl+s, kept when it is emptied), a sheet's file is removed on ctrl+s."""
+        if o not in self.owners:
+            return
+        self.owners.remove(o)
+        o.deleted = True
+        self.trash.append(o)
+        if o.scope == "creature":
+            lst = o.source.data.get("creatures")
+            if isinstance(lst, list):
+                lst[:] = [t for t in lst if t is not o.creature]
+            o.source.dirty = True
+        if (node := o.nodes.get("owner")) is not None:
+            node.remove()
+        if self.owner is o:
+            self.clear_panel()
+        self.rebuild_matchups()
+        self.show_dirty()
+        if self.mode == "scenario":
+            self.scenario_changed(now=True)
+
+    def creature_file_options(self) -> list:
+        """The creatures folder's files (relative), the ones the editor holds first."""
+        rels = {s.rel: s for s in self.creature_sources()}
+        return [(rel, rel) for rel in rels]
+
+    def creature_sources(self) -> list[Source]:
+        """Every creatures file: the ones holding a template the editor knows, deleted ones and new ones, then the
+        folder's other files (read when New first needs them)."""
+        out = {o.source.path.resolve(): o.source for o in self.owners if o.scope == "creature"}
+        for r in self.trash:
+            if isinstance(r, Owner) and r.scope == "creature":
+                out.setdefault(r.source.path.resolve(), r.source)
+        for s in self.extra_creature_sources:
+            out.setdefault(s.path.resolve(), s)
+        root = self.creatures_root
+        if root.exists():
+            for f in R.data_files(root):
+                if f.resolve() not in out:
+                    try:
+                        s = Source.read("creatures", f, f.relative_to(root).as_posix() if root.is_dir() else f.name)
+                    except (OSError, ValueError):
+                        continue
+                    if isinstance(s.data, dict) and isinstance(s.data.get("creatures"), list):
+                        self.extra_creature_sources.append(s)
+                        out[f.resolve()] = s
+        return sorted(out.values(), key=lambda s: s.rel)
+
+    def creature_ids(self) -> set:
+        return {str(o.creature.get("id")) for o in self.creature_owners()}
+
+    def check_new_creature(self, v: dict) -> str | None:
+        cid = v["id"]
+        if not cid or not re.fullmatch(r"[a-z0-9_]+", cid):
+            return "The id must be snake_case: lower-case letters, digits and _ (rat_king)."
+        if cid in self.creature_ids():
+            return f"Another creature has the id {cid!r}."
+        if not v["name"]:
+            return "A creature needs a name (what each spawned one is called)."
+        if v.get("new_file"):
+            nf = v["new_file"]
+            if not re.fullmatch(r"[a-z0-9_]+(\.json)?", nf):
+                return "A new file is a snake_case name (vermin, or vermin.json)."
+            rel = nf if nf.endswith(".json") else f"{nf}.json"
+            if (self.creatures_root / rel).exists() or rel in {s.rel for s in self.creature_sources()}:
+                return f"{rel} already exists: pick it in the list."
+        elif not v.get("file"):
+            return "Pick a file, or name a new one."
+        return None
+
+    def new_creature(self) -> None:
+        if not self.creatures_root.is_dir():
+            return self.notify("No creatures folder (--creatures)", severity="error")
+        opts = self.creature_file_options()
+        here = self.new_file if isinstance(self.new_file, Source) and self.new_file.kind == "creatures" else (
+            self.owner.source if self.owner is not None and self.owner.scope == "creature" else None)
+        default = here.rel if here is not None else (opts[0][1] if opts else None)
+
+        def done(v: dict | None) -> None:
+            if not v:
+                return
+            tpl = {"id": v["id"], "name": v["name"], "creature_type": v["creature_type"],
+                   "stats": {s: 5 for s in R.STATS}, "actions": []}
+            if v.get("new_file"):
+                rel = v["new_file"] if v["new_file"].endswith(".json") else f"{v['new_file']}.json"
+                src = Source("creatures", self.creatures_root / rel, {"creatures": []}, trailing=True, rel=rel)
+                self.extra_creature_sources.append(src)
+            else:
+                src = next(s for s in self.creature_sources() if s.rel == v["file"])
+            self.add_creature(tpl, src)
+
+        self.push_screen(NewCreatureScreen(self.check_new_creature, [
+            Ask("id", placeholder="snake_case id (rat_king)"),
+            Ask("name", placeholder="what each spawned one is called (Rat king)"),
+            Ask("creature_type", "select", "creature type", "humanoid", [(t, t) for t in R.CREATURE_TYPES]),
+            Ask("file", "select", "file", default, opts),
+            Ask("new_file", label="or a new file", placeholder="a new file of the folder (vermin.json)"),
+        ]), done)
+
+    def add_creature(self, tpl: dict, src: Source, after: Owner | None = None) -> None:
+        """A creature template added to its file's list (after `after`'s, else at the end), unsaved, and open it."""
+        lst = src.data.setdefault("creatures", [])
+        if after is not None and after.creature in lst:
+            lst.insert(next(i for i, t in enumerate(lst) if t is after.creature) + 1, tpl)
+        else:
+            lst.append(tpl)
+        src.dirty = True
+        o = Owner(src, tpl.setdefault("actions", []), "creature", str(tpl.get("name") or tpl.get("id")), tpl,
+                  new=True)
+        o.orig_name = o.label
+        same = [x for x in self.owners if x.scope == "creature" and x.source is src]
+        ref = after if after is not None else (same[-1] if same else None)
+        if ref is None:
+            ref = next((x for x in reversed(self.owners) if x.scope in ("common", "creature")), None)
+        self.owners.insert(self.owners.index(ref) + 1 if ref is not None else 0, o)
+        self.add_owner_node(o, after=after if after is not None else (same[-1] if same else None))
+        self.groups["creature"].expand()
+        self.open_owner(o)
+
+    def copy_creature(self) -> None:
+        """The open creature as `<id>_copy` (numbered when taken), right after it in the same file."""
+        src = self.owner if self.mode == "creature" else None
+        if src is None:
+            return self.notify("Open a creature to copy it", severity="warning")
+        ids = self.creature_ids()
+        tpl = copy.deepcopy(src.creature)
+        tpl["id"] = numbered(f"{src.creature.get('id')}_copy", lambda i: i in ids, "_")
+        tpl["name"] = f"{src.creature.get('name') or tpl['id']} copy"
+        self.add_creature(tpl, src.source, after=src)
+
+    def delete_creature(self) -> None:
+        o = self.owner if self.mode == "creature" else None
+        if o is None:
+            return self.notify("Open a creature to delete it", severity="warning")
+        cid = o.creature.get("id")
+        users = self.scenarios_naming(lambda doc, e: e.get("creature") == cid)
+        self.confirm_delete(f"Delete the creature {cid!r} ({o.label}) from {o.source.rel}?"
+                            + self.used_by(users, "this creature"), lambda: self.drop_owner(o))
+
+    # ------------------------------------------------------------------ tilesets
+    def select_tileset(self, doc: TilesetDoc) -> None:
+        """Edit a tileset in the middle panel: its tiles, rules, colours and a preview."""
+        self.owner = self.new_owner = None
+        self.action, self.char, self.map = None, None, None
+        if doc is not self.tileset_doc or self.tile_sel not in doc.tiles:
+            self.tile_sel = next(iter(doc.tiles), None)
+        self.tileset_doc = doc
+        self.mode, self.new_kind = "tileset", "tileset"
+        self.main.query_one("#forms", ContentSwitcher).current = "form-tileset"
+        self.show_matchup(False)
+        self.refresh_tileset_form()
+        self.show_json()
+        self.sub_title = f"tileset: {doc.source.rel}"
+        self.tileset_changed(now=True)
+
+    def ts(self, wid: str):
+        return self.main.query_one(f"#{wid}")
+
+    def refresh_tileset_form(self) -> None:
+        """Every widget of the tileset form from its data (after a load, an undo, a JSON apply...)."""
+        doc, data = self.tileset_doc, self.tileset_doc.data
+        self.ts("ts-name").value = data.get("name") if isinstance(data.get("name"), str) else ""
+        floor = self.ts("ts-floor")
+        with floor.prevent(Select.Changed):
+            floor.set_options([(t, t) for t in doc.tiles])
+            if data.get("floor") in doc.tiles:
+                floor.value = data["floor"]
+        sample = self.ts("ts-sample")
+        with sample.prevent(Select.Changed):
+            sample.value = data.get("side_sample") if data.get("side_sample") in ("label", "square") else "label"
+        braille = self.ts("ts-braille")
+        with braille.prevent(Checkbox.Changed):
+            braille.value = data.get("braille", True) is not False
+        sides = data.get("sides")
+        self.ts("ts-sides").value = ", ".join(map(str, sides)) if isinstance(sides, list) else ""
+        ov = data.get("overview") if isinstance(data.get("overview"), dict) else {}
+        for key in ("floor", "block", "feature"):
+            self.ts(f"ts-ov-{key}").value = str(ov.get(key) or "")
+        self.rebuild_tile_list()
+        self.show_tile_fields()
+        self.rebuild_tile_rules()
+        self.ts("ts-preview").update(preview_text(data))
+
+    def rebuild_tile_list(self) -> None:
+        doc = self.tileset_doc
+        ol = self.ts("ts-tiles")
+        ol.clear_options()
+        ol.add_options([Option(tile_prompt(doc.tiles, n), id=n) for n in doc.tiles])
+        if self.tile_sel in doc.tiles:
+            ol.highlighted = list(doc.tiles).index(self.tile_sel)
+
+    def show_tile_fields(self) -> None:
+        doc, name = self.tileset_doc, self.tile_sel
+        t = doc.tiles.get(name) if isinstance(doc.tiles.get(name), dict) else {}
+        title = self.ts("ts-tile-title")
+        if name is None:
+            title.update("No tile: + tile adds one.")
+        else:
+            uses = ["floor"] if doc.data.get("floor") == name else []
+            uses += [f"default rule {i + 1}" for i, r in enumerate(doc.data.get("defaults") or [])
+                     if isinstance(r, dict) and r.get("tile") == name]
+            title.update(Text.assemble(tile_prompt(doc.tiles, name), (f"   {', '.join(uses)}" if uses else "", "dim")))
+        for key in TILE_KEYS:
+            v = t.get(key)
+            if key == "lines":
+                sel = self.ts("tile-lines")
+                with sel.prevent(Select.Changed):
+                    if v in ("double", "single", "heavy"):
+                        sel.value = v
+                    else:
+                        sel.clear()
+                continue
+            if key == "variants":  # quoted: a variant's spaces count
+                text = ", ".join(json.dumps(x, ensure_ascii=False) for x in v) if isinstance(v, list) else ""
+            else:
+                text = "" if v is None else str(v)
+            self.ts(f"tile-{key}").value = text
+            if key in ("fg", "bg", "checker", "light_color"):
+                ok = isinstance(v, str) and R.schema.COLOUR.fullmatch(v)
+                self.ts(f"tile-{key}-swatch").update(Text("    ", style=f"on {v}") if ok else Text(""))
+
+    def rebuild_tile_rules(self) -> None:
+        doc = self.tileset_doc
+        tiles = list(doc.tiles)
+        for key, box in (("defaults", "ts-defaults"), ("objects", "ts-objects")):
+            holder = self.ts(box)
+            holder.remove_children()
+            rules = doc.data.get(key) if isinstance(doc.data.get(key), list) else []
+            holder.mount_all([RuleRow("default" if key == "defaults" else "object", i, r, tiles)
+                              for i, r in enumerate(rules) if isinstance(r, dict)])
+
+    def rule_row_of(self, w) -> RuleRow | None:
+        return next((x for x in [w, *w.ancestors] if isinstance(x, RuleRow)), None)
+
+    def tile_highlighted(self, name: str, user: bool) -> None:
+        if self.mode != "tileset" or self.tileset_doc is None or name not in self.tileset_doc.tiles:
+            return
+        if user:
+            self.new_kind = "tile"  # New / Copy / Delete act on tiles while the list is in use
+        if name == self.tile_sel:
+            return
+        self.tile_sel = name
+        self.show_tile_fields()
+
+    def tile_focus(self) -> bool:
+        f = self.focused
+        return f is not None and any(getattr(x, "id", None) == "ts-tiles-box" for x in [f, *f.ancestors])
+
+    def tileset_edited(self, rules: bool = False, tiles: bool = True) -> None:
+        """After a change to the open tileset: unsaved unless back to what is on disk, the preview and the tile
+        list redrawn, lint (debounced), and the drawing follows when it is the tileset the editor draws with."""
+        doc = self.tileset_doc
+        doc.source.dirty = doc.touched()
+        self.show_dirty()
+        if tiles:
+            self.rebuild_tile_list()
+            self.show_tile_fields()
+        if rules:
+            self.rebuild_tile_rules()
+        self.ts("ts-preview").update(preview_text(doc.data))
+        self.show_json()
+        self.tileset_changed()
+        self.tileset_live()
+
+    def tileset_live(self, doc: TilesetDoc | None = None) -> None:
+        """The drawing tileset changed in memory: the painter, the placer and the tile pickers follow (0.2 s)."""
+        if (doc or self.tileset_doc) is not self.drawing_doc():
+            return
+        if self._live_timer is not None:
+            self._live_timer.stop()
+        self._live_timer = self.set_timer(0.2, self.refresh_drawing_tileset)
+
+    def set_key(self, d: dict, key: str, new) -> bool:
+        """Set `key` of `d` to `new` (None removes it); False when nothing changes."""
+        if new is None:
+            if key not in d:
+                return False
+            d.pop(key)
+            return True
+        if d.get(key) == new and key in d:
+            return False
+        d[key] = new
+        return True
+
+    def tileset_field_changed(self, w) -> None:
+        """The tileset's own fields and the selected tile's (one undo step per change; a field emptied is
+        removed)."""
+        doc = self.tileset_doc if self.mode == "tileset" else None
+        if doc is None:
+            return
+        data, wid = doc.data, w.id
+        trial = copy.deepcopy(data)
+        if wid == "ts-name":
+            changed = self.set_key(trial, "name", w.value)
+        elif wid == "ts-floor":
+            changed = not w.is_blank() and self.set_key(trial, "floor", w.value)
+        elif wid == "ts-sample":
+            changed = self.set_key(trial, "side_sample", None if w.value == "label" and "side_sample" not in data
+                                   else w.value)
+        elif wid == "ts-braille":
+            changed = self.set_key(trial, "braille", None if w.value and "braille" not in data else w.value)
+        elif wid == "ts-sides":
+            cs = [c.strip() for c in w.value.split(",") if c.strip()]
+            changed = self.set_key(trial, "sides", cs or None)
+        elif wid.startswith("ts-ov-"):
+            ov = dict(trial.get("overview") or {}) if isinstance(trial.get("overview"), dict) else {}
+            self.set_key(ov, wid[6:], w.value.strip() or None)
+            changed = self.set_key(trial, "overview", ov or None)
+        elif wid.startswith("tile-") and self.tile_sel in doc.tiles:
+            key = wid[5:]
+            t = trial["tiles"][self.tile_sel]
+            if key == "lines":
+                new = None if w.is_blank() else w.value
+            elif key == "light":
+                try:
+                    new = int(w.value) if w.value.strip() else None
+                except ValueError:
+                    return
+            elif key == "variants":  # "· ", "  ", " .": JSON strings, comma separated
+                try:
+                    new = json.loads(f"[{w.value}]") or None
+                except ValueError:
+                    return  # half typed
+                if new is not None and not all(isinstance(x, str) for x in new):
+                    return
+            elif key == "glyph":
+                new = w.value or None  # a glyph may end in a space ("· ")
+            else:
+                new = w.value.strip() or None
+            changed = self.set_key(t, key, new)
+        else:
+            return
+        if not changed or trial == data:
+            return
+        doc.snapshot()
+        doc.restore(trial)
+        if wid == "ts-name" and doc.node is not None:
+            doc.node.set_label(doc.label)
+        self.tileset_edited(tiles=wid.startswith("tile-") or wid == "ts-floor")
+
+    def tile_rule_changed(self, row: RuleRow, w) -> None:
+        """A default or object rule's tags, blocks, tile, glyph or fg (key by key, so untouched keys keep their
+        place)."""
+        doc = self.tileset_doc if self.mode == "tileset" else None
+        key = "defaults" if row.kind == "default" else "objects"
+        rules = doc.data.get(key) if doc is not None else None
+        if not isinstance(rules, list) or not 0 <= row.index < len(rules):
+            return
+        trial = copy.deepcopy(doc.data)
+        r = trial[key][row.index]
+        if w is row.tags:
+            tags = [t.strip() for t in w.value.split(",") if t.strip()]
+            changed = self.set_key(r, "tags", tags or None)
+        elif row.kind == "default" and w is row.blocks:
+            changed = self.set_key(r, "blocks", None if w.is_blank() else w.value == "true")
+        elif row.kind == "default" and w is row.tile:
+            changed = not w.is_blank() and self.set_key(r, "tile", w.value)
+        elif row.kind == "object" and w is row.glyph:
+            changed = self.set_key(r, "glyph", w.value or None)
+        elif row.kind == "object" and w is row.fg:
+            changed = self.set_key(r, "fg", w.value.strip() or None)
+        else:
+            return
+        if not changed:
+            return
+        doc.snapshot()
+        doc.restore(trial)
+        self.tileset_edited(tiles=False)
+
+    def tile_rule_button(self, row: RuleRow, b) -> None:
+        """↑ ↓ x on a rule; the last rule stays the catch-all the schema asks for."""
+        doc = self.tileset_doc
+        key = "defaults" if row.kind == "default" else "objects"
+        rules = doc.data.get(key)
+        i, last = row.index, len(rules) - 1
+        if b.has_class("rdel"):
+            if i == last:
+                return self.notify("The last rule is the catch-all: every entry needs one", severity="warning")
+            doc.snapshot()
+            del rules[i]
+        else:
+            j = i + (-1 if b.has_class("rup") else 1)
+            if not 0 <= j <= last:
+                return
+            if last in (i, j):
+                return self.notify("The last rule stays the catch-all (no tags)", severity="warning")
+            doc.snapshot()
+            rules[i], rules[j] = rules[j], rules[i]
+        self.tileset_edited(rules=True, tiles=False)
+
+    def add_tile_rule(self, key: str) -> None:
+        """+ rule: before the catch-all, asking for a tag to write, drawn like the catch-all until it is changed."""
+        doc = self.tileset_doc if self.mode == "tileset" else None
+        rules = doc.data.get(key) if doc is not None else None
+        if not isinstance(rules, list) or not rules:
+            return
+        doc.snapshot()
+        new = {k: v for k, v in copy.deepcopy(rules[-1]).items() if k != "blocks"}
+        rules.insert(len(rules) - 1, {"tags": ["new_tag"], **{k: v for k, v in new.items() if k != "tags"}})
+        self.tileset_edited(rules=True, tiles=False)
+
+    def tileset_problems(self, doc: TilesetDoc) -> tuple[list, list]:
+        """balance.lint_tileset() against the other tilesets the editor holds, ascii aside (it has its own few)."""
+        if doc.source.path.stem == "ascii":
+            others = []
+        else:
+            others = [d.data for d in self.tilesets if d is not doc and d.source.path.stem != "ascii"]
+        return B.lint_tileset(doc.data, others)
+
+    def tileset_changed(self, now: bool = False) -> None:
+        if self._ts_timer is not None:
+            self._ts_timer.stop()
+            self._ts_timer = None
+        if now:
+            return self.show_tileset_problems()
+        self._ts_timer = self.set_timer(0.2, self.show_tileset_problems)
+
+    def show_tileset_problems(self) -> None:
+        if self.mode != "tileset" or self.tileset_doc is None or not self.screen_stack:
+            return
+        try:
+            box = self.main.query_one("#problems", Static)
+        except NoMatches:
+            return
+        doc = self.tileset_doc
+        errors, warnings = self.tileset_problems(doc)
+        t = Text()
+        for e in errors:
+            t.append(f"error: {e}\n", "bold red")
+        for w in warnings:
+            t.append(f"warning: {w}\n", "yellow")
+        if not errors and not warnings:
+            t.append("no problems\n", "green")
+        box.update(t)
+        if (sbox := self.stats_box()) is not None:
+            sbox.update(self.tileset_summary(doc))
+
+    def tileset_summary(self, doc: TilesetDoc) -> Text:
+        t = Text()
+        t.append(doc.name, "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
+        t.append("Tiles ", "bold").append(f"{len(doc.tiles)}\n")
+        named = sorted({e.get("tile") for m in self.maps for e in (m.data.get("legend") or {}).values()
+                        if isinstance(e, dict) and isinstance(e.get("tile"), str)} - set(doc.tiles))
+        t.append("Named by the maps, missing here ", "bold").append(", ".join(named) or "none", "" if named else "dim")
+        if doc is self.drawing_doc():
+            t.append("\n\nThe editor draws with this tileset: the painter and the placer show unsaved edits.", "dim")
+        t.append("\n\nDisplay only: no rule reads a tileset. The shipped dark, light and ascii can't be deleted.\n",
+                 "dim")
+        return t
+
+    def apply_tileset_json(self) -> None:
+        try:
+            new = json.loads(self.main.query_one("#json", TextArea).text)
+        except json.JSONDecodeError as e:
+            return self.notify(f"invalid JSON: {e}", severity="error")
+        if not isinstance(new, dict):
+            return self.notify("a tileset is a JSON object", severity="error")
+        doc = self.tileset_doc
+        if new == doc.data:
+            return self.notify("JSON applied (no change)")
+        doc.snapshot()
+        doc.restore(new)
+        self.select_tileset(doc)
+        self.tileset_edited(rules=True)
+        self.notify("JSON applied")
+
+    def action_tileset_undo(self) -> None:
+        if self.mode != "tileset":
+            return
+        if not self.tileset_doc.step_back():
+            return self.notify("Nothing to undo")
+        self.after_tileset_step()
+
+    def action_tileset_redo(self) -> None:
+        if self.mode != "tileset":
+            return
+        if not self.tileset_doc.step_forward():
+            return self.notify("Nothing to redo")
+        self.after_tileset_step()
+
+    def after_tileset_step(self) -> None:
+        doc = self.tileset_doc
+        if self.tile_sel not in doc.tiles:
+            self.tile_sel = next(iter(doc.tiles), None)
+        doc.source.dirty = doc.touched()
+        self.show_dirty()
+        self.refresh_tileset_form()
+        self.show_json()
+        self.tileset_changed()
+        self.tileset_live()
+
+    # -- tiles: new, copy, rename, delete
+    def maps_naming_tile(self, name: str) -> list[MapDoc]:
+        return [m for m in self.maps if any(isinstance(e, dict) and e.get("tile") == name
+                                            for e in (m.data.get("legend") or {}).values())]
+
+    def check_tile_name(self, name: str, docs) -> str | None:
+        if not name or not re.fullmatch(r"[a-z0-9_]+", name):
+            return "A tile's name is snake_case: lower-case letters, digits and _ (pool_table)."
+        if taken := [d.name for d in docs if name in d.tiles]:
+            return f"{', '.join(taken)} already {'has' if len(taken) == 1 else 'have'} a tile {name!r}."
+        return None
+
+    def new_tile(self) -> None:
+        doc = self.tileset_doc if self.mode == "tileset" else None
+        if doc is None:
+            return self.notify("Open a tileset to add a tile", severity="warning")
+
+        def check(v):
+            return self.check_tile_name(v["name"], [doc])
+
+        def done(v: dict | None) -> None:
+            if not v:
+                return
+            name = v["name"]
+            for d in (self.tilesets if v["all"] else [doc]):
+                if name in d.tiles or not isinstance(d.data.get("tiles"), dict):
+                    continue
+                floor = d.tiles.get(d.data.get("floor")) if isinstance(d.tiles.get(d.data.get("floor")), dict) else {}
+                d.snapshot()
+                d.data["tiles"][name] = {"glyph": "??", **{k: floor[k] for k in ("fg", "bg") if k in floor}}
+                d.source.dirty = d.touched()
+                self.tileset_live(d)
+            self.tile_sel = name
+            self.tileset_edited(rules=True)
+
+        self.push_screen(NewTileScreen(check, [
+            Ask("name", placeholder="snake_case (pool_table)"),
+            Ask("all", "tick", "add to every tileset (each copy starts from its floor's colours, glyph ??)", True),
+        ]), done)
+
+    def copy_tile(self) -> None:
+        doc, name = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
+        if doc is None or name not in doc.tiles:
+            return self.notify("Pick a tile to copy it", severity="warning")
+        new = numbered(f"{name}_copy", lambda n: n in doc.tiles, "_")
+        doc.snapshot()
+        items = list(doc.data["tiles"].items())
+        at = [n for n, _ in items].index(name) + 1
+        items.insert(at, (new, copy.deepcopy(doc.tiles[name])))
+        doc.data["tiles"] = dict(items)
+        self.tile_sel = new
+        self.tileset_edited(rules=True)
+
+    def rename_tile(self) -> None:
+        doc, old = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
+        if doc is None or old not in doc.tiles:
+            return self.notify("Pick a tile to rename it", severity="warning")
+        holders = [d for d in self.tilesets if old in d.tiles]
+
+        def check(v):
+            return self.check_tile_name(v["name"], holders) if v["name"] != old else "That is its name already."
+
+        def go(new: str) -> None:
+            for d in holders:
+                d.snapshot()
+                d.data["tiles"] = {(new if n == old else n): t for n, t in d.tiles.items()}
+                if d.data.get("floor") == old:
+                    d.data["floor"] = new
+                for r in d.data.get("defaults") or []:
+                    if isinstance(r, dict) and r.get("tile") == old:
+                        r["tile"] = new
+                d.source.dirty = d.touched()
+                self.tileset_live(d)
+            for m in self.maps_naming_tile(old):
+                m.snapshot()
+                for e in m.data["legend"].values():
+                    if isinstance(e, dict) and e.get("tile") == old:
+                        e["tile"] = new
+                m.source.dirty = True
+            self.tile_sel = new
+            self.tileset_edited(rules=True)
+
+        def done(v: dict | None) -> None:
+            if not v:
+                return
+            maps = [m.name for m in self.maps_naming_tile(old)]
+            what = (f"Rename the tile {old!r} to {v['name']!r} in {', '.join(d.name for d in holders)} (their floor "
+                    "and default rules too)" + (f" and in the legends of {', '.join(maps)}" if maps else "")
+                    + "? Every file it changes is marked unsaved.")
+            self.push_screen(ConfirmScreen(what, "Rename"), lambda yes: go(v["name"]) if yes else None)
+
+        self.push_screen(RenameScreen(check, [Ask("name", label="new name", default=old)],
+                                      heading=f"Rename the tile {old!r}", create="Rename"), done)
+
+    def delete_tile(self) -> None:
+        doc, name = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
+        if doc is None or name not in doc.tiles:
+            return self.notify("Pick a tile to delete it", severity="warning")
+        if doc.data.get("floor") == name:
+            return self.notify(f"{name!r} is {doc.name}'s floor tile: pick another floor first", severity="error")
+        if rules := [i + 1 for i, r in enumerate(doc.data.get("defaults") or [])
+                     if isinstance(r, dict) and r.get("tile") == name]:
+            return self.notify(f"default rule {', '.join(map(str, rules))} of {doc.name} names {name!r}: change it "
+                               "first", severity="error")
+        maps = [m.name for m in self.maps_naming_tile(name)]
+
+        def go() -> None:
+            doc.snapshot()
+            del doc.data["tiles"][name]
+            self.tile_sel = next(iter(doc.tiles), None)
+            self.tileset_edited(rules=True)
+
+        self.confirm_delete(f"Delete the tile {name!r} from {doc.name}?" + (
+            f" {', '.join(maps)} {'names' if len(maps) == 1 else 'name'} it: drawn as its default there (the map lint "
+            "warns)." if maps else ""), go)
+
+    # -- tilesets: new, copy, delete
+    def tileset_name_taken(self, name: str) -> bool:
+        return any(d.name.lower() == name.lower() for d in self.tilesets)
+
+    def tileset_file_taken(self, path: Path) -> bool:
+        key = path.resolve()
+        return path.exists() or any(d.source.path.resolve() == key for d in self.tilesets)
+
+    def new_tileset(self) -> None:
+        """New tileset: a copy of the open one (else the first) under a new name, in `<slug>.json`."""
+        base = self.tileset_doc if self.mode == "tileset" and self.tileset_doc is not None else (
+            self.tilesets[0] if self.tilesets else None)
+        if base is None:
+            return self.notify("No tileset to start from (--tilesets)", severity="error")
+
+        def check(v):
+            if not v["name"]:
+                return "A tileset needs a name."
+            if self.tileset_name_taken(v["name"]):
+                return f"Another tileset is named {v['name']!r}."
+            if self.tileset_file_taken(self.tilesets_root / f"{slug(v['name'])}.json"):
+                return f"{slug(v['name'])}.json already exists."
+            return None
+
+        def done(v: dict | None) -> None:
+            if v:
+                self.add_tileset(base, v["name"], self.tilesets_root / f"{slug(v['name'])}.json")
+
+        self.push_screen(NewTilesetScreen(check, [Ask("name", placeholder="its name (dusk)")],
+                                          heading=f"New tileset: a copy of {base.name} (written on ctrl+s)"), done)
+
+    def copy_tileset(self) -> None:
+        src = self.tileset_doc if self.mode == "tileset" else None
+        if src is None:
+            return self.notify("Open a tileset to copy it", severity="warning")
+        name = numbered(f"{src.name} copy", self.tileset_name_taken)
+        stem = numbered(f"{slug(src.name)}_copy", lambda s: self.tileset_file_taken(self.tilesets_root / f"{s}.json"),
+                        "_")
+        self.add_tileset(src, name, self.tilesets_root / f"{stem}.json")
+
+    def add_tileset(self, like: TilesetDoc, name: str, path: Path) -> None:
+        data = copy.deepcopy(like.data)
+        data["name"] = name
+        src = Source("tileset", path, data, like.source.indent, like.source.newline, like.source.trailing,
+                     dirty=True, rel=path.name, layout=like.source.layout)
+        doc = TilesetDoc(src, new=True)
+        self.tilesets.append(doc)
+        doc.node = self.groups["tileset"].add_leaf(doc.label, data={"tileset": doc})
+        self.groups["tileset"].expand()
+        self.show_dirty()
+        self.select_tileset(doc)
+        tree = self.main.query_one(Tree)
+        tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
+
+    def delete_tileset(self) -> None:
+        doc = self.tileset_doc if self.mode == "tileset" else None
+        if doc is None:
+            return self.notify("Open a tileset to delete it", severity="warning")
+        if doc.source.path.stem in T.TILESETS:
+            return self.notify(f"The shipped tilesets ({', '.join(T.TILESETS)}) can't be deleted: the fight screen "
+                               "and the editor pick them by theme", severity="error")
+        self.confirm_delete(f"Delete the tileset {doc.name!r} ({doc.source.rel})?",
+                            lambda: self.drop_doc(doc, self.tilesets))
+
+    # ------------------------------------------------------------------ deleting maps and scenarios
+    def fights_on(self, path: Path) -> list[str]:
+        """The saved fights (folders of the logs folder) whose fight.settings put them on this map file: read only,
+        for the delete's confirmation (a resume of one would fail)."""
+        if self.logs_root is None or not self.logs_root.is_dir():
+            return []
+        key, out = path.resolve(), []
+        for f in sorted(self.logs_root.glob(f"*/{FIGHT_SETTINGS}")):
+            try:
+                m = json.loads(f.read_text(encoding="utf-8")).get("map")
+            except (OSError, ValueError, AttributeError):
+                continue
+            if isinstance(m, str) and m and Path(m).resolve() == key:
+                out.append(f.parent.name)
+        return out
+
+    def delete_map(self) -> None:
+        doc = self.map if self.mode == "map" else None
+        if doc is None:
+            return self.notify("Open a map to delete it", severity="warning")
+        users = [s.name for s in self.scenarios if self.scenario_map(s) is doc]
+        fights = self.fights_on(doc.source.path)
+        more = (f" Saved fights on it (they won't resume): {', '.join(fights)}." if fights else "")
+        self.confirm_delete(f"Delete the map {doc.name!r} ({doc.source.rel})?" + self.used_by(users, "it") + more,
+                            lambda: self.drop_doc(doc, self.maps))
+
+    def delete_scenario(self) -> None:
+        doc = self.scenario if self.mode == "scenario" else None
+        if doc is None:
+            return self.notify("Open a scenario to delete it", severity="warning")
+        self.confirm_delete(f"Delete the scenario {doc.name!r} ({doc.source.rel})? Saved fights keep their own "
+                            "objectives and waves.", lambda: self.drop_doc(doc, self.scenarios))
+
+    def drop_doc(self, doc, docs: list) -> None:
+        """Delete a map, scenario or tileset: out of the tree and every list; its file goes on ctrl+s."""
+        if doc not in docs:
+            return
+        docs.remove(doc)
+        doc.deleted = True
+        self.trash.append(doc)
+        if doc.node is not None:
+            doc.node.remove()
+            doc.node = None
+        if doc in (self.map, self.scenario, self.tileset_doc):
+            if doc is self.scenario:
+                self.scenario = None
+            if doc is self.tileset_doc:
+                self.tileset_doc = None
+            self.clear_panel()
+        self.show_dirty()
+
+    # ------------------------------------------------------------------ objects
+    def object_templates(self) -> list:
+        """The common objects as the editor holds them (unsaved edits too): the holding field, the scenario lint,
+        the placer's object picker and the objectives' `take` choices use these."""
+        return [d.obj for d in self.objects]
+
+    def fill_objects(self) -> None:
+        """(Re)build the Objects group: a node per object in file order, under a node per file when there are
+        several files."""
+        group = self.groups["object"]
+        group.remove_children()
+        many = len(self.object_sources) > 1
+        for s in self.object_sources:
+            parent = group.add(s.rel, data={"group": "object", "file": s}, expand=True) if many else group
+            for d in self.objects:
+                if d.source is s:
+                    d.node = parent.add_leaf(("* " if s.dirty else "") + d.label, data={"object": d})
+
+    def select_object(self, doc: ObjectDoc) -> None:
+        """Edit a common object in the middle panel."""
+        self.owner = self.new_owner = None
+        self.action, self.map, self.object = None, None, doc
+        self.char = doc.obj
+        self.mode, self.new_kind = "object", "object"
+        self.main.query_one("#forms", ContentSwitcher).current = "form-object"
+        self.show_matchup(False)
+        for path, row in self.char_rows["object"].items():
+            row.write(get_path(doc.obj, path))
+        self.show_json()
+        self.sub_title = f"object: {doc.name} ({doc.source.rel})"
+        self.object_changed()
+
+    def object_field_changed(self, row: FieldRow) -> None:
+        doc = self.object if self.mode == "object" else None
+        if doc is None:
+            return
+        try:
+            new = row.read()
+        except ValueError:
+            return
+        path = row.f.path
+        if new == row.canon(get_path(doc.obj, path)):
+            return
+        set_path(doc.obj, path, new)
+        doc.source.dirty = True
+        self.show_dirty()
+        self.show_json()
+        self.object_changed()
+
+    def object_problems(self, doc: ObjectDoc) -> tuple[list, list]:
+        """balance.lint_object() against the other objects' names, and a rename that scenarios still name."""
+        others = [d.obj.get("name") for d in self.objects if d is not doc]
+        errors, warnings = B.lint_object(doc.obj, others)
+        if not doc.new and doc.obj.get("name") != doc.orig_name and (users := self.scenarios_naming_object(
+                doc.orig_name)):
+            warnings.append(f"renamed: {', '.join(users)} still {'names' if len(users) == 1 else 'name'} "
+                            f"{doc.orig_name!r} (their lint shows it)")
+        return errors, warnings
+
+    def scenarios_naming_object(self, name: str) -> list[str]:
+        """The scenarios the editor holds with an object or a `take` objective of that name (any case)."""
+        key = str(name).lower()
+        out = []
+        for doc in self.scenarios:
+            objs = doc.data.get("objectives") if isinstance(doc.data.get("objectives"), list) else []
+            if any(str(e.get("name", "")).lower() == key for e in doc.entries("objects")) or any(
+                    isinstance(o, dict) and str(o.get("object", "")).lower() == key for o in objs):
+                out.append(doc.name)
+        return out
+
+    def object_changed(self) -> None:
+        doc = self.object
+        if self.mode != "object" or doc is None:
+            return
+        errors, warnings = self.object_problems(doc)
+        t = Text()
+        for e in errors:
+            t.append(f"error: {e}\n", "bold red")
+        for w in warnings:
+            t.append(f"warning: {w}\n", "yellow")
+        if not errors and not warnings:
+            t.append("no problems\n", "green")
+        self.main.query_one("#problems", Static).update(t)
+        self.main.query_one("#info-object", Static).update(Text(object_words(doc.obj), "dim"))
+        if (box := self.stats_box()) is not None:
+            box.update(self.object_summary(doc))
+
+    def object_summary(self, doc: ObjectDoc) -> Text:
+        o = doc.obj
+        t = Text()
+        t.append(doc.name, "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
+        t.append("\nIn a fight\n", "bold").append(object_words(o) + "\n")
+        users = self.scenarios_naming_object(doc.name)
+        t.append("\nScenarios ", "bold").append(", ".join(users) or "none", "" if users else "dim")
+        holders = [x.label for x in self.sheet_owners()
+                   if isinstance((x.source.data.get("starting_status") or {}).get("holding"), dict)
+                   and str(x.source.data["starting_status"]["holding"].get("name", "")).lower() == doc.name.lower()]
+        t.append("\nStarting with it ", "bold").append(", ".join(holders) or "nobody", "" if holders else "dim")
+        t.append("\n\nScenarios name objects by name: a rename or a delete shows in their lint. A sheet starting with "
+                 "it keeps its own copy.\n", "dim")
+        return t
+
+    def apply_object_json(self) -> None:
+        try:
+            new = json.loads(self.main.query_one("#json", TextArea).text)
+        except json.JSONDecodeError as e:
+            return self.notify(f"invalid JSON: {e}", severity="error")
+        if not isinstance(new, dict):
+            return self.notify("an object is a JSON object", severity="error")
+        doc = self.object
+        doc.obj.clear()
+        doc.obj.update(new)
+        doc.source.dirty = True
+        self.show_dirty()
+        self.select_object(doc)
+        self.notify("JSON applied")
+
+    def object_name_taken(self, name: str, doc: ObjectDoc | None = None) -> bool:
+        return any(d is not doc and str(d.obj.get("name", "")).lower() == name.lower() for d in self.objects)
+
+    def check_new_object(self, v: dict) -> str | None:
+        if not v["name"]:
+            return "An object needs a name."
+        if self.object_name_taken(v["name"]):
+            return f"Another object is named {v['name']!r}."
+        if v.get("new_file"):
+            nf = v["new_file"]
+            if not re.fullmatch(r"[a-z0-9_]+(\.json)?", nf):
+                return "A new file is a snake_case name (weapons, or weapons.json)."
+            rel = nf if nf.endswith(".json") else f"{nf}.json"
+            if (self.objects_root / rel).exists() or rel in {s.rel for s in self.object_sources}:
+                return f"{rel} already exists: pick it in the list."
+        elif not v.get("file"):
+            return "Pick a file, or name a new one."
+        return None
+
+    def new_object(self) -> None:
+        if not self.objects_root.is_dir():
+            return self.notify("No objects folder (--objects)", severity="error")
+        opts = [(s.rel, s.rel) for s in self.object_sources]
+        here = self.new_file if isinstance(self.new_file, Source) and self.new_file.kind == "objects" else (
+            self.object.source if self.object is not None else None)
+        default = here.rel if here is not None else (opts[0][1] if opts else None)
+
+        def done(v: dict | None) -> None:
+            if not v:
+                return
+            if v.get("new_file"):
+                rel = v["new_file"] if v["new_file"].endswith(".json") else f"{v['new_file']}.json"
+                src = Source("objects", self.objects_root / rel, {"objects": []}, trailing=True, rel=rel)
+                self.object_sources.append(src)
+            else:
+                src = next(s for s in self.object_sources if s.rel == v["file"])
+            self.add_object({"name": v["name"], "tags": []}, src)
+
+        self.push_screen(NewObjectScreen(self.check_new_object, [
+            Ask("name", placeholder="what it is called (glass ashtray)"),
+            Ask("file", "select", "file", default, opts),
+            Ask("new_file", label="or a new file", placeholder="a new file of the folder (weapons.json)"),
+        ]), done)
+
+    def add_object(self, obj: dict, src: Source, after: ObjectDoc | None = None) -> None:
+        """An object added to its file's list (after `after`'s, else at the end), unsaved, and open it."""
+        lst = src.data.setdefault("objects", [])
+        if after is not None and any(o is after.obj for o in lst):
+            lst.insert(next(i for i, o in enumerate(lst) if o is after.obj) + 1, obj)
+        else:
+            lst.append(obj)
+        src.dirty = True
+        doc = ObjectDoc(src, obj, new=True)
+        at = self.objects.index(after) + 1 if after is not None and after in self.objects else len(self.objects)
+        self.objects.insert(at, doc)
+        self.fill_objects()
+        self.groups["object"].expand()
+        self.show_dirty()
+        self.select_object(doc)
+        tree = self.main.query_one(Tree)
+        tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
+
+    def copy_object(self) -> None:
+        """The open object as "<name> copy" (numbered when taken), right after it in its file."""
+        src = self.object if self.mode == "object" else None
+        if src is None:
+            return self.notify("Open an object to copy it", severity="warning")
+        obj = copy.deepcopy(src.obj)
+        obj["name"] = numbered(f"{src.name} copy", self.object_name_taken)
+        self.add_object(obj, src.source, after=src)
+
+    def delete_object(self) -> None:
+        doc = self.object if self.mode == "object" else None
+        if doc is None:
+            return self.notify("Open an object to delete it", severity="warning")
+        users = self.scenarios_naming_object(doc.name)
+        self.confirm_delete(f"Delete the object {doc.name!r} from {doc.source.rel}?" + self.used_by(users, "it"),
+                            lambda: self.drop_object(doc))
+
+    def drop_object(self, doc: ObjectDoc) -> None:
+        if doc not in self.objects:
+            return
+        self.objects.remove(doc)
+        doc.deleted = True
+        self.trash.append(doc)
+        lst = doc.source.data.get("objects")
+        if isinstance(lst, list):
+            lst[:] = [o for o in lst if o is not doc.obj]
+        doc.source.dirty = True
+        if doc.node is not None:
+            doc.node.remove()
+            doc.node = None
+        if self.object is doc:
+            self.object = None
+            self.clear_panel()
+        self.show_dirty()
+
     # ------------------------------------------------------------------ actions
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         bid = ev.button.id
@@ -3825,8 +5772,25 @@ class EditorApp(App):
             self.apply_json()
         elif bid == "legend-add":
             self.add_legend()
+        elif bid == "add-objective":
+            self.add_objective()
+        elif bid == "add-wave":
+            self.add_wave()
+        elif bid in ("ent-up", "ent-down"):
+            self.move_entry(-1 if bid == "ent-up" else 1)
+        elif bid == "ent-remove":
+            self.scenario_remove()
+        elif bid in ("ts-newtile", "ts-copytile", "ts-renametile", "ts-deltile"):
+            {"ts-newtile": self.new_tile, "ts-copytile": self.copy_tile, "ts-renametile": self.rename_tile,
+             "ts-deltile": self.delete_tile}[bid]()
+        elif bid in ("ts-adddefault", "ts-addobject"):
+            self.add_tile_rule("defaults" if bid == "ts-adddefault" else "objects")
+        elif (rr := self.rule_row_of(ev.button)) is not None:
+            self.tile_rule_button(rr, ev.button)
         elif ev.button.has_class("ldel") and (lr := self.legend_row_of(ev.button)) is not None:
             self.remove_legend(lr)
+        elif ev.button.has_class("lmore") and (lr := self.legend_row_of(ev.button)) is not None:
+            self.open_legend_detail(lr)
 
     def unique_id(self, o: Owner, base: str) -> str:
         taken = {a.get("id") for a in (self.common_actions() if o.scope == "common" else o.actions)}
@@ -3843,11 +5807,49 @@ class EditorApp(App):
         self.mark_dirty(o)
         self.select(o, a)
 
+    def target_kind(self) -> str:
+        """What New, Copy and Delete act on: the kind of the node last highlighted in the tree (a group node too),
+        else of the open form (design decision 3): action, fighter, creature, object, map, scenario, tileset or
+        tile (a tile, while the tileset form's tile list has the focus)."""
+        if self.mode == "tileset" and self.tile_focus():
+            return "tile"
+        return self.new_kind or MODE_KIND.get(self.mode, "action")
+
+    def dispatch(self, verb: str) -> bool:
+        """New / Copy / Delete on what target_kind() names; False for actions (the caller's own branch)."""
+        kind = self.target_kind()
+        if kind == "action":
+            return False
+        fn = getattr(self, f"{verb}_{kind}", None)
+        if fn is None:
+            self.notify(f"{verb.capitalize()} doesn't work on a {kind}", severity="warning")
+        else:
+            fn()
+        return True
+
     def action_new(self) -> None:
-        if self.new_kind == "scenario" or self.mode == "scenario":
-            return self.new_scenario()
-        if self.new_kind == "map" or self.mode == "map":
-            return self.new_map()
+        if not self.dispatch("new"):
+            self.new_action()
+
+    def action_copy(self) -> None:
+        if self.dispatch("copy"):
+            return
+        if self.action is None:
+            return
+        a = copy.deepcopy(self.action)
+        a["id"] = self.unique_id(self.owner, f"{a.get('id', 'action')}_copy")
+        self.insert(self.owner, a)
+
+    def action_delete(self) -> None:
+        if not self.dispatch("delete"):
+            self.delete_action()
+
+    def confirm_delete(self, question: str, go) -> None:
+        """Every delete asks first, and says it happens on save."""
+        self.push_screen(ConfirmScreen(f"{question} (Nothing is deleted until ctrl+s.)", "Delete"),
+                         lambda yes: go() if yes else None)
+
+    def new_action(self) -> None:
         o = self.new_owner or self.owner
         if o is None:
             return self.notify("Highlight a file, creature or fighter first", severity="warning")
@@ -3859,29 +5861,12 @@ class EditorApp(App):
             a.update(attack="AGI", damage_stat="STR", name="new move")
         self.insert(o, a)
 
-    def action_copy(self) -> None:
-        if self.mode == "scenario":
-            return self.copy_scenario()
-        if self.mode == "map":
-            return self.copy_map()
-        if self.action is None:
-            return
-        a = copy.deepcopy(self.action)
-        a["id"] = self.unique_id(self.owner, f"{a.get('id', 'action')}_copy")
-        self.insert(self.owner, a)
-
-    def action_delete(self) -> None:
-        if self.mode == "map":
-            return self.notify("Map files aren't deleted from the editor", severity="warning")
-        if self.mode == "scenario":
-            return self.notify("Scenario files aren't deleted from the editor", severity="warning")
+    def delete_action(self) -> None:
         if self.action is None:
             return
         o, a = self.owner, self.action
 
-        def done(yes: bool | None) -> None:
-            if not yes:
-                return
+        def done() -> None:
             o.actions[:] = [x for x in o.actions if x is not a]
             self.mark_dirty(o)
             self.action = None
@@ -3893,10 +5878,13 @@ class EditorApp(App):
                 self.main.query_one("#stats", Static).update("")
                 self.main.query_one("#problems", Static).update("")
 
-        self.push_screen(ConfirmScreen(f"Delete {a.get('id')!r} from {o.label}? (Not saved until ctrl+s)", "Delete"),
-                         done)
+        self.confirm_delete(f"Delete {a.get('id')!r} from {o.label}?", done)
 
     def apply_json(self) -> None:
+        if self.mode == "object":
+            return self.apply_object_json()
+        if self.mode == "tileset":
+            return self.apply_tileset_json()
         if self.mode == "map":
             return self.apply_map_json()
         if self.mode == "scenario":
@@ -3948,6 +5936,12 @@ class EditorApp(App):
             for a in o.actions:
                 errors, _ = self.problems(o, a)
                 out += [f"{o.label}.{a.get('id')}: {e}" for e in errors]
+        for d in self.objects:
+            if d.source.dirty:
+                out += [f"{d.label}: {e}" for e in self.object_problems(d)[0]]
+        for d in self.tilesets:
+            if d.source.dirty:
+                out += [f"{d.label}: {e}" for e in self.tileset_problems(d)[0]]
         for d in self.maps:
             if d.source.dirty:
                 out += [f"{d.label}: {e}" for e in self.map_problems(d)[0]]
@@ -3961,10 +5955,19 @@ class EditorApp(App):
             more = f" (+{len(errs) - 3} more)" if len(errs) > 3 else ""
             return self.notify("Not saved, fix first:\n" + "\n".join(errs[:3]) + more, severity="error", timeout=8)
         saved = []
-        for src in {id(o.source): o.source for o in self.owners if o.source.dirty}.values():
+        for r in self.pending_deletes():
+            self.remove_file(r)
+            saved.append(f"{r.source.rel} (deleted)")
+        sources = [*self.entry_sources(), *(o.source for o in self.owners if o.scope == "sheet")]
+        self.trash.clear()
+        for src in sources:
+            if not src.dirty:
+                continue
             self.save_source(src)
             src.dirty = False
             saved.append(src.rel)
+        for o in self.owners:
+            o.new = False
         for d in self.maps:
             if d.source.dirty:
                 self.save_source(d.source)
@@ -3975,9 +5978,16 @@ class EditorApp(App):
                 self.save_source(d.source)
                 d.source.dirty, d.new, d.saved = False, False, copy.deepcopy(d.data)
                 saved.append(d.source.rel)
+        for d in self.tilesets:
+            if d.source.dirty:
+                self.save_source(d.source)
+                d.source.dirty, d.new, d.saved = False, False, copy.deepcopy(d.data)
+                saved.append(d.source.rel)
         if not saved:
             return self.notify("Nothing to save")
-        R._COMMON = R._COMMON_CREATURES = None  # the engine rereads the folders
+        R._COMMON = R._COMMON_CREATURES = R._COMMON_OBJECTS = None  # the engine rereads the folders
+        for d in self.objects:
+            d.new, d.orig_name = False, str(d.obj.get("name", ""))
         self.peer_cache.clear()
         self.show_dirty()
         self.notify("Saved " + ", ".join(saved))
@@ -3990,12 +6000,12 @@ class EditorApp(App):
         write_atomic(src.path, text)
         if src.kind == "common" and self.mirror:
             write_atomic(Path(self.mirror) / src.rel, text)
+        if src.kind == "objects" and self.objects_mirror:
+            write_atomic(Path(self.objects_mirror) / src.rel, text)
         if src.kind == "map":  # the next load_map() reads the new file; nothing that refers to the map is touched
-            R.forget_map(src.path)
-            key = str(src.path.resolve())
-            for k in [k for k in MV._LAYOUTS if str(Path(k).resolve()) == key]:
-                del MV._LAYOUTS[k]
-            B._FEATURE_TAGS = None
+            self.forget_map_file(src.path)
+        if src.kind == "tileset":  # the engine and the map drawing load the saved file from now on
+            T.forget(src.path)
 
     def sheet_to_save(self, src: Source) -> dict:
         """Everything the editor holds, as it holds it: a sheet is only a definition (a fight's state lives in its
@@ -4005,9 +6015,25 @@ class EditorApp(App):
         o.orig_name = data.get("name", o.orig_name)
         return data
 
+    def remove_file(self, r) -> None:
+        """ctrl+s on a deleted sheet, map, scenario or tileset: its file goes, and so do the caches that know it."""
+        src = r.source
+        src.path.unlink(missing_ok=True)
+        if isinstance(r, MapDoc):
+            self.forget_map_file(src.path)
+        if isinstance(r, TilesetDoc):
+            T.forget(src.path)
+
+    def forget_map_file(self, path: Path) -> None:
+        """A map file changed or went: the next load_map() reads it again; mapview and the action lint too."""
+        R.forget_map(path)
+        key = str(path.resolve())
+        for k in [k for k in MV._LAYOUTS if str(Path(k).resolve()) == key]:
+            del MV._LAYOUTS[k]
+        B._FEATURE_TAGS = None
+
     def action_quit_safely(self) -> None:
-        dirty = sorted({o.source.rel for o in self.owners if o.source.dirty}
-                       | {d.source.rel for d in [*self.maps, *self.scenarios] if d.source.dirty})
+        dirty = sorted(self.unsaved())
         if not dirty:
             return self.exit()
         self.push_screen(ConfirmScreen(f"Unsaved changes in {', '.join(dirty)}. Quit anyway?", "Discard and quit"),
@@ -4137,10 +6163,13 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--common", default=str(R.COMMON_PATH), help="common actions folder (or one file)")
     p.add_argument("--creatures", default=str(R.COMMON_CREATURES_PATH), help="common creatures folder (or one file)")
     p.add_argument("--fighters", default=str(FIGHTERS_PATH), help="folder of fighter sheets")
-    p.add_argument("--mirror", default=str(MIRROR_PATH), help="where common action files are also copied on save")
-    p.add_argument("--no-mirror", action="store_true", help="don't copy common action files anywhere")
+    p.add_argument("--objects", default=str(R.COMMON_OBJECTS_PATH), help="common objects folder (or one file)")
+    p.add_argument("--mirror", default=str(MIRROR_PATH), help="where common action files are also copied on save "
+                   "(common object files go to its sibling common_objects/)")
+    p.add_argument("--no-mirror", action="store_true", help="don't copy common action or object files anywhere")
     p.add_argument("--maps", default=str(R.MAPS_PATH), help="folder of map files (subfolders included)")
     p.add_argument("--scenarios", default=str(R.SCENARIOS_PATH), help="folder of scenario files (subfolders included)")
+    p.add_argument("--tilesets", default=str(TILESETS_PATH), help="folder of tileset files the editor edits")
     p.add_argument("--tiles", metavar="NAME|PATH",
                    help=f"how the painter draws maps: a tileset of data/tiles/ ({', '.join(MV.TILESETS)}) or a file "
                         "(default: dark or light, following the theme)")
@@ -4157,8 +6186,10 @@ def main(argv=None) -> int:
             p.error(f"--tiles: {e}")
     R.COMMON_PATH = Path(args.common)
     R.COMMON_CREATURES_PATH = Path(args.creatures)
+    R.COMMON_OBJECTS_PATH = Path(args.objects)
     EditorApp(Path(args.common), Path(args.creatures), Path(args.fighters),
-              None if args.no_mirror else Path(args.mirror), Path(args.maps), args.tiles, Path(args.scenarios)).run()
+              None if args.no_mirror else Path(args.mirror), Path(args.maps), args.tiles, Path(args.scenarios),
+              Path(args.objects), Path(args.tilesets)).run()
     return 0
 
 

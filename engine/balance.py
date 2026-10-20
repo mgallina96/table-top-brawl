@@ -602,6 +602,62 @@ def lint_creature(t: dict, other_ids=()) -> tuple[list[str], list[str]]:
     return e, w
 
 
+OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")  # what the engine reads
+
+
+def lint_object(o, other_names=()) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for a common object template (data/common/objects/). Errors: what loading the folder
+    rejects (schema.check_object(template=True)) and a name another object has, in any case. Warnings (only without
+    errors): a tag the engine doesn't know, damage on an object that is neither swung nor thrown, a range_mod on one
+    that isn't ranged."""
+    e, w = [], []
+    if err := S.check_object(o, template=True):
+        e.append(err)
+    name = o.get("name") if isinstance(o, dict) else None
+    if isinstance(name, str) and name.lower() in {str(n).lower() for n in other_names}:
+        e.append(f"two objects are named {name!r}")
+    if e:
+        return e, w
+    tags = o.get("tags") or []
+    if bad := [t for t in tags if t not in OBJECT_TAGS]:
+        w.append(f"unknown tag{'s' if len(bad) > 1 else ''} {', '.join(bad)}: the engine reads "
+                 f"{', '.join(OBJECT_TAGS)}")
+    if o.get("damage") and not {"swingable", "throwable", "ranged"} & set(tags):
+        w.append("damage on an object that is neither swingable nor throwable (nor ranged): nothing uses it")
+    if o.get("range_mod") and "ranged" not in tags:
+        w.append("range_mod on an object that isn't ranged: only ranged objects use it")
+    return e, w
+
+
+def lint_tileset(data, others=()) -> tuple[list[str], list[str]]:
+    """(errors, warnings) for a tileset record (data/tiles/*.json; notes, `_`-prefixed keys, aside). Errors: every
+    message schema.Tileset gives (what tilesets.load_tileset() refuses). Warnings (only without errors): a tile one
+    of `others` (the other tilesets) has and this one lacks, and a default rule an earlier rule always catches
+    first (its tags a subset, its blocks unset or the same)."""
+    if not isinstance(data, dict):
+        return ["a tileset must be a JSON object"], []
+    errors = S.errors(S.Tileset, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})
+    if errors:
+        return errors, []
+    warnings = []
+    name = data["name"]
+    seen = set()
+    for other in others:
+        tiles = other.get("tiles") if isinstance(other, dict) else None
+        for t in tiles if isinstance(tiles, dict) else ():
+            if t not in data["tiles"] and t not in seen:
+                seen.add(t)
+                warnings.append(f"tile {t!r} isn't in {name}: drawn as its default there")
+    rules = data["defaults"]
+    for j, b in enumerate(rules):
+        for i, a in enumerate(rules[:j]):
+            if set(a.get("tags") or ()) <= set(b.get("tags") or ()) and a.get("blocks") in (None, b.get("blocks")):
+                warnings.append(f"default rule {j + 1} ({', '.join(b.get('tags') or ()) or 'any'} -> {b['tile']}) "
+                                f"can never match: rule {i + 1} catches every entry it would")
+                break
+    return errors, warnings
+
+
 def builder_score(a: dict) -> float | None:
     """The builder's heuristic: (average damage + 1.5 x on_hit conditions + to_hit) / cost. Common strikes are
     1.3-3.5, the builder warns above 4.5."""

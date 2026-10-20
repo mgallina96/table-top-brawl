@@ -9,8 +9,9 @@ is rewritten. NAME is one of:
 - `keys` (keys.md): the fight screen's key table (fight.KEY_GROUPS through fight.key_rows(), by group, the map's
   own keys under Map), the fight's other screens (every class of fight.py with a HELP_GROUP), then the editor's app
   and screens (their BINDINGS);
-- `action-fields` (actions.md), `sheet-fields` (characters.md), `creature-fields` (creatures.md): the editor's form
-  sections (editor.SECTIONS, SHEET_SECTIONS, CREATURE_SECTIONS), each field's label, kind and help text.
+- `action-fields` (actions.md), `sheet-fields` (characters.md), `creature-fields` (creatures.md), `object-fields`
+  (objects.md): the editor's form sections (editor.SECTIONS, SHEET_SECTIONS, CREATURE_SECTIONS, OBJECT_SECTIONS),
+  each field's label, kind and help text.
 
 tests/test_manual.py calls expected() and fails when a page differs from it.
 """
@@ -33,7 +34,7 @@ from textual.app import App  # noqa: E402
 
 MANUAL = Path(__file__).resolve().parent
 PAGES = {"keys": "keys.md", "action-fields": "actions.md", "sheet-fields": "characters.md",
-         "creature-fields": "creatures.md"}
+         "creature-fields": "creatures.md", "object-fields": "objects.md"}
 BLOCK = re.compile(r"(<!-- generated: (?P<name>[a-z-]+) -->\n)(?P<body>.*?)(<!-- end generated -->)", re.S)
 
 
@@ -89,7 +90,9 @@ FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel 
 EDITOR_SCREENS = [("Everywhere", ["EditorApp"]), ("The map painter", ["MapPainter"]),
                   ("The map form", ["MapForm"]), ("The scenario placer", ["ScenarioPlacer"]),
                   ("The scenario form", ["ScenarioForm"]),
-                  ("Dialogs", ["ConfirmScreen", "NewMapScreen", "PickScreen", "NewScenarioScreen"])]
+                  ("The tileset form", ["TilesetForm"]),
+                  ("Dialogs", ["ConfirmScreen", "NewMapScreen", "PickScreen", "NewScenarioScreen", "AskScreen",
+                                "LegendDetailScreen"])]
 
 
 def keys_section() -> list[str]:
@@ -116,7 +119,8 @@ def keys_section() -> list[str]:
 
 KINDS = {"text": "text", "id": "snake_case id", "bool": "yes / no", "int": "number", "dice": "dice (NdS)",
          "conds": "condition rows", "minstat": "stat minimums", "csv": "comma-separated words",
-         "anygroups": "tag groups", "toggle": "section on / off", "holding": "an object"}
+         "anygroups": "tag groups", "toggle": "section on / off", "holding": "an object",
+         "rangemod": "to-hit per distance"}
 
 
 def kind_of(f) -> str:
@@ -146,7 +150,8 @@ def fields_section(sections) -> list[str]:
 
 SECTIONS = {"keys": keys_section, "action-fields": lambda: fields_section(E.SECTIONS),
             "sheet-fields": lambda: fields_section(E.SHEET_SECTIONS),
-            "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS)}
+            "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS),
+            "object-fields": lambda: fields_section(E.OBJECT_SECTIONS)}
 
 
 # --------------------------------------------------------------------------- pages

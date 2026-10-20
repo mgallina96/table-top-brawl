@@ -25,9 +25,12 @@ ready-made ones live in `data/common/objects/`; `uv run python -m engine.resolve
 A heavy object (tagged `heavy`, or needing STR 5 or more) dazes on a hit with a margin of 3 or more, unless it is
 ranged. A ranged weapon is fired with **shoot**: TEC against AGI, cost 1, any distance in sight, ammunition unlimited.
 
-To add or change objects for every scene, edit or add files in `data/common/objects/` (any file name, each with an
-`objects` list), then copy the folder into the `brawl-character` skill's `references/common_objects/` so the
-skill knows them (the tests check the two match).
+To add or change objects for every scene, use the editor: the **Objects** group lists them, highlighting one opens
+its form (every field below, with help), New asks for a name and a file, Copy makes "<name> copy", Delete removes it
+on the next save. Saving writes the file and copies it into the `brawl-character` skill's
+`references/common_objects/` so the skill knows them. Scenarios name objects by name, so a rename or a delete shows
+in their checks. ([The editor](editor.md#objects); by hand: edit or add files in `data/common/objects/`, any file name,
+each with an `objects` list, and copy the folder into the skill's references, the tests check the two match.)
 
 ## The ground
 
@@ -52,3 +55,23 @@ uv run python -m engine.resolve act data/fighters/a.json pick_up --object '{"nam
 ```
 
 (`data/fighters/a.json` stands for any sheet.) `--object` takes a name from the ground, or a new object as JSON.
+
+## Field reference
+
+Generated from the editor's object form by `uv run python docs/manual/generate.py`.
+
+<!-- generated: object-fields -->
+
+### Object
+
+| Field | Kind | What it does |
+| --- | --- | --- |
+| `name` | text | What it is called: in the narrator's words, the fight's ground list and a scenario's objects (by name, any case). Two objects can't share a name. |
+| `tags` | comma-separated words | What it is, comma separated: light (one hand, quick), heavy (two hands, slow, dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them bleed), ranged (shot, not swung). Actions ask for them (requires.holding_tag). |
+| `requires` | stat minimums | Stats needed to pick it up at all (empty = anyone): a hard gate, an engine block for a heavy thing. |
+| `damage` | dice (NdS) | Its own dice when swung (d4 to d12); thrown it is one die step lower. Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags (heavy 1d10, else 1d6). |
+| `damage_stat` | a stat, or `A\\|B` for the better of two | The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A\|B' for the better of two. |
+| `bleeds` | yes / no | Ticked: a hit makes the target bleed (sharp objects always do). |
+| `range_mod` | to-hit per distance | A ranged object's to-hit change by distance, -10..3: apart, striking, clinch, and far for 6 cells or more; empty = none. |
+
+<!-- end generated -->

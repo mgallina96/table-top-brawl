@@ -35,21 +35,31 @@ def fewer_sims(monkeypatch):
 
 @pytest.fixture
 def data(tmp_path):
-    """Copies of the real common actions, creatures, maps and scenarios, one real sheet, and an empty mirror folder."""
+    """Copies of the real common actions, creatures, objects, maps, scenarios and tilesets, one real sheet, empty
+    mirror folders (refs/common_actions and its sibling refs/common_objects, as the skill's references/) and an
+    empty logs folder."""
     shutil.copytree(ROOT / "data" / "common" / "actions", tmp_path / "common_actions")
     shutil.copytree(ROOT / "data" / "common" / "creatures", tmp_path / "common_creatures")
+    shutil.copytree(ROOT / "data" / "common" / "objects", tmp_path / "objects")
     (tmp_path / "fighters").mkdir()
     shutil.copy(ROOT / "data" / "fighters" / "pete_rammer.json", tmp_path / "fighters" / "pete_rammer.json")
-    (tmp_path / "mirror").mkdir()
+    (tmp_path / "refs" / "common_actions").mkdir(parents=True)
+    (tmp_path / "refs" / "common_objects").mkdir()
     shutil.copytree(ROOT / "data" / "maps", tmp_path / "maps")
     shutil.copytree(ROOT / "data" / "scenarios", tmp_path / "scenarios")
+    shutil.copytree(ROOT / "data" / "tiles", tmp_path / "tiles")
+    (tmp_path / "logs").mkdir()
     return tmp_path
+
+
+def mirror(d: Path) -> Path:
+    return d / "refs" / "common_actions"
 
 
 def make_app(d: Path, tiles: str | None = None) -> E.EditorApp:
     """The editor on the copies in `d`; `tiles`: the painter's tileset (None: by the theme, dark in tests)."""
-    app = E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", d / "mirror", d / "maps", tiles,
-                      d / "scenarios")
+    app = E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", mirror(d), d / "maps", tiles,
+                      d / "scenarios", d / "objects", d / "tiles", d / "logs")
     show = app.show_stats
 
     def shown(gen, *args):  # which edit (`gen`) the figures on screen are for: stats() waits for the latest
@@ -197,7 +207,7 @@ def test_edit_fields_and_save(data):
     others = lambda d: [a for a in d["actions"] if a["id"] != "cross"]
     assert others(after) == others(before)
     # mirrored for the character builder, same bytes; CRLF kept
-    assert (data / "mirror" / "actions.json").read_bytes() == common_file(data).read_bytes()
+    assert (mirror(data) / "actions.json").read_bytes() == common_file(data).read_bytes()
     assert b"\r\n" in common_file(data).read_bytes()
 
 
@@ -371,7 +381,7 @@ def test_sheet_save_writes_what_it_holds(data):
     drive(make_app(data), test)
     d = json.loads(sheet.read_text(encoding="utf-8"))
     assert "current_status" not in d and d["actions"][0]["cost"] == 5
-    assert not list((data / "mirror").iterdir())  # sheets aren't mirrored
+    assert not list(mirror(data).iterdir())  # sheets aren't mirrored
     assert not (data / "fight").exists()  # the editor never opens a fight
 
 
@@ -427,13 +437,21 @@ def test_stats_panel(data):
 
 def test_main_parses_paths(monkeypatch, data):
     seen = {}
-    monkeypatch.setattr(E.EditorApp, "run", lambda self: seen.update(common=self.common_root, mirror=self.mirror,
-                                                                     maps=self.maps_root))
+    monkeypatch.setattr(E.EditorApp, "run", lambda self: seen.update(
+        common=self.common_root, mirror=self.mirror, maps=self.maps_root, objects=self.objects_root,
+        tilesets=self.tilesets_root, objects_mirror=self.objects_mirror))
     monkeypatch.setattr(R, "COMMON_PATH", R.COMMON_PATH)
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", R.COMMON_CREATURES_PATH)
+    monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", R.COMMON_OBJECTS_PATH)
     assert E.main(["--common", str(data / "common_actions"), "--creatures", str(data / "common_creatures"),
-                   "--fighters", str(data / "fighters"), "--no-mirror", "--maps", str(data / "maps")]) == 0
-    assert seen == {"common": data / "common_actions", "mirror": None, "maps": data / "maps"}
+                   "--fighters", str(data / "fighters"), "--no-mirror", "--maps", str(data / "maps"),
+                   "--objects", str(data / "objects"), "--tilesets", str(data / "tiles")]) == 0
+    assert seen == {"common": data / "common_actions", "mirror": None, "maps": data / "maps",
+                    "objects": data / "objects", "tilesets": data / "tiles", "objects_mirror": None}
+    assert R.COMMON_OBJECTS_PATH == data / "objects"  # the engine reads the editor's objects
+    seen.clear()
+    E.main(["--mirror", str(mirror(data))])
+    assert seen["mirror"] == mirror(data) and seen["objects_mirror"] == data / "refs" / "common_objects"
 
 
 # --------------------------------------------------------------------------- fighters and creatures
@@ -468,6 +486,12 @@ def test_form_covers_the_character_fields():
     creature_paths = {f.path for _, fs in E.CREATURE_SECTIONS for f in fs}
     assert R.CREATURE_KEYS - {"stats", "actions"} <= creature_paths
     assert all(f.help for _, fs in E.SHEET_SECTIONS + E.CREATURE_SECTIONS for f in fs)
+
+
+def test_form_covers_every_object_field():
+    """Every schema.GameObject field but `at` (a template has no cell) has a row with help."""
+    assert {f.path for f in E.OBJECT_FIELDS} == set(R.schema.GameObject.model_fields) - {"at"}
+    assert all(f.help for f in E.OBJECT_FIELDS)
 
 
 def test_browsing_every_character_changes_nothing(data):
@@ -1339,9 +1363,9 @@ def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
     assert R.blocking(grid, (4, 4)) and R.blocking(grid, (4, 9))
     # nothing that refers to the map is touched: sheets, no fight.state, no fight.settings
     assert sheet.read_bytes() == sheet_before
-    assert sorted(p.name for p in data.iterdir()) == ["common_actions", "common_creatures", "fighters", "maps",
-                                                     "mirror", "scenarios"]
-    assert not list((data / "mirror").iterdir())
+    assert sorted(p.name for p in data.iterdir()) == ["common_actions", "common_creatures", "fighters", "logs",
+                                                     "maps", "objects", "refs", "scenarios", "tiles"]
+    assert not list(mirror(data).iterdir()) and not list((data / "logs").iterdir())
 
 
 def test_an_unsaved_map_tag_silences_the_action_lint(data):
@@ -1486,10 +1510,12 @@ async def placer_at(app, pilot, cell):
     return p
 
 
-async def select_entry(app, pilot, kind, i):
+async def select_entry(app, pilot, kind, *index):
+    """Highlight an entry of the placer's list: (kind, i), or ("wave_fighters", wave, i)."""
     ol = app.main.query_one("#entries", E.OptionList)
-    ol.highlighted = [ol.get_option_at_index(j).id for j in range(ol.option_count)].index(f"{kind}:{i}")
-    await until(pilot, lambda: app.entry == (kind, i))
+    oid = ":".join(map(str, (kind, *index)))
+    ol.highlighted = [ol.get_option_at_index(j).id for j in range(ol.option_count)].index(oid)
+    await until(pilot, lambda: app.entry == (kind, *index))
     await settled(pilot)
 
 
@@ -1533,7 +1559,12 @@ def test_scenarios_in_the_tree(data):
         assert [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)] == [
             "Preset: Guard dog (dogs, AI) 29,4", "Preset: Guard dog 2 (dogs, AI) 28,5",
             "Preset: Guard dog 3 (dogs, AI) 29,6", "Slot S1: First in (players) zone 1,3–3,5",
-            "Slot S2: Second in (players) zone 1,3–3,5", "Object: iron pipe 6,6", "Object: brick 10,9"]
+            "Slot S2: Second in (players) zone 1,3–3,5", "Object: iron pipe 6,6", "Object: brick 10,9",
+            'Objective 1: players: escape, 1 out  "one of them got away"',
+            'Objective 2: players: defeat every enemy  "the dogs are done"',
+            'Objective 3: dogs: last side standing  "the alley is theirs"',
+            'Wave 1: round 4  "A fourth dog slips out of the back door."',
+            "Wave 1: Guard dog 4 (dogs, AI) 11,10"]
         p = app.placer()
         await until(pilot, lambda: "G1" in str(p.render()) and "G3" in str(p.render()))
         assert sorted(s["name"] for s in p.stubs) == ["Guard dog", "Guard dog 2", "Guard dog 3"]
@@ -1560,9 +1591,8 @@ def test_browsing_every_scenario_changes_nothing(data):
             before = json.dumps(doc.data)
             app.select_scenario(doc)
             await settled(pilot)
-            for k in E.SCENARIO_LISTS:
-                for i in range(len(doc.data.get(k, []))):
-                    await select_entry(app, pilot, k, i)
+            for sel in app.entry_sels(doc):  # presets, slots, objects, objectives, waves and their fighters
+                await select_entry(app, pilot, *sel)
             assert json.dumps(doc.data) == before, doc.name
         assert not any(d.source.dirty for d in app.scenarios)
 
@@ -1838,8 +1868,6 @@ def test_new_and_copied_scenarios(data):
         await settled(pilot)
         assert app.scenario.name == "Dogs in the Alley copy 2"
         assert app.scenario.source.path.name == "dogs_in_the_alley_copy_2.json"
-        await click(pilot, "#delete")
-        assert any("aren't deleted" in m for m in seen)
 
     drive(make_app(data), test)
     saved = json.loads(target.read_text(encoding="utf-8"))

@@ -53,3 +53,15 @@ def tile_name(tileset: dict, entry: dict, floor: bool = False) -> str:
             memo[key] = next(r["tile"] for r in tileset["defaults"]
                              if set(r.get("tags") or ()) <= tags and r.get("blocks") in (None, key[3]))
     return memo[key]
+
+
+def forget(path) -> None:
+    """Drop a tileset file from the cache (it was saved or deleted): the next load_tileset() of it, by path or by
+    name, reads the file again."""
+    p = Path(path)
+    key = p.resolve()
+    names = {p.stem} if key.parent == TILES_PATH.resolve() else set()
+    for k in list(_TILESETS):
+        kp = Path(k)
+        if k in names or (kp.suffix == ".json" and kp.resolve() == key):
+            del _TILESETS[k]

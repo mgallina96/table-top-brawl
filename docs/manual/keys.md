@@ -173,7 +173,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | Keys | What they do |
 | --- | --- |
 | `^s` | Save |
-| `^n` | New action |
+| `^n` | New |
 | `^q` | Quit |
 
 ### The map painter
@@ -209,6 +209,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `f` | Add fighter |
 | `s` | Add slot |
 | `o` | Add object |
+| `w` | Add wave |
 | `⏎` | Move here |
 | `esc` | Cancel zone |
 | `z` | Zone |
@@ -223,6 +224,13 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `]` | Next fighter |
 
 ### The scenario form
+
+| Keys | What they do |
+| --- | --- |
+| `^z` | Undo |
+| `^y` | Redo |
+
+### The tileset form
 
 | Keys | What they do |
 | --- | --- |

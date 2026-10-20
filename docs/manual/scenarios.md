@@ -62,15 +62,25 @@ player heads down towards the pond (the zone 2,14 to 15,22), two more wolves com
    - `s` adds a slot (Lead, Second, Third);
    - select an entry in the list beside the map, and Enter moves it to the cursor; Delete removes it.
 4. Give each entry its fields in the form under the list: the side (`pack`, `players`), the slot's label, the
-   lethality, and whether the AI plays it (on by default for presets, off for slots).
+   lethality, and whether the AI plays it (on by default for presets, off for slots). A preset's `id` is what
+   objectives call it by (`alpha`, to make "defeat the alpha" an objective).
 5. Select a slot and press `z`, then Enter on two opposite corners (16,1 and 21,3): every slot of its side starts in
    that rectangle. `c` clears a slot's cell and zone.
-6. Objectives and waves are written in the JSON tab (the right panel lists them as written).
-7. ctrl+s saves `data/scenarios/wolves_in_the_park.json`. The right panel's checks must show no errors first.
+6. Press `+ objective` under the list: a new objective shows in the list ("Objective 1: ..."). Set its type
+   (`survive`), its side (`players`, or pick a side the scenario has) and its fields (8 rounds), and the text the
+   outcome is told with. Add the pack's `last_side` the same way. The arrows move the selected objective up or down
+   (the first one met wins); `x` removes it. With none, the list says every side wins by being the last one standing.
+7. Press `w` on the placer (or `+ wave`): a wave at round 1 appears. Set its trigger (`entered`, then `z` and two
+   corners for the zone 2,14 to 15,22, and the side `players`), write its message, and with the wave selected press `f`
+   on 38,11 and 38,12 to add its two wolves. Its fighters show in the list ("Wave 1: Wolf 4 (pack, AI) 38,11") and on
+   the placer while the wave is selected; select one to give it a side or a zone (`z`), or `c` to bring it in by an
+   exit.
+8. ctrl+s saves `data/scenarios/wolves_in_the_park.json`. The right panel's checks must show no errors first.
 
 ![The scenario placer on Dogs in the Alley](images/scenario-placer.svg)
 
-Every edit is one undo step: ctrl+z and ctrl+y.
+Every edit is one undo step: ctrl+z and ctrl+y. Changing an objective's type drops the fields the new type doesn't
+take (ctrl+z brings them back).
 
 ## The fields
 
