@@ -131,6 +131,8 @@ from fights.ui.mapview import (  # re-exported: F.map_text, F.MapView ...
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Sequence
+
     from textual.selection import Selection
 
 SELF = "__self__"
@@ -225,7 +227,7 @@ class SelectableLog(RichLog):
         return line.apply_offsets(scroll_x, y)  # lets the mouse map screen cells back to log text
 
 
-def fmt_parts(parts) -> str:
+def fmt_parts(parts: list) -> str:
     """A roll's parts for the log: `d10 5 + AGI 5 - 1 dazed`. The die and a stat read label first, any other
     term value first with its sign (the record already leaves zeros out).
     """
@@ -237,7 +239,7 @@ def fmt_parts(parts) -> str:
     return " ".join(out)
 
 
-def fmt_roll(total: int, parts) -> str:
+def fmt_roll(total: int, parts: list | None) -> str:
     """`9 (d10 5 + AGI 5 - 1 dazed)`, or just the total when the record has no parts."""
     return f"{total} ({fmt_parts(parts)})" if parts else str(total)
 
@@ -269,7 +271,7 @@ ROSTER_BG = {True: ("#1d2128", "#1f3a5c", "#4a3a14"), False: ("#eef0f3", "#d4e3f
 ROSTER_NAME_MIN = 14  # under this many characters for the name the roster puts the bars on their own line
 
 
-def meter(value: int, top: int, colors) -> Text:
+def meter(value: int, top: int, colors: Sequence[str]) -> Text:
     """A bar of METER_W cells with "value/top" written over it: the filled share on its colour (thirds of `colors`,
     low to high), the rest on a dark ground.
     """
@@ -316,7 +318,7 @@ def out_label(c: dict) -> str:
 SETTINGS = "fight.settings"  # in the fight's folder; not *.json, so nothing takes it for a sheet
 
 
-def load_settings(folder) -> dict:
+def load_settings(folder: str | Path) -> dict:
     """A fight folder's saved settings: {sheets (absolute paths), sides, lethal, env, auto, delay, map, zones,
     scenario, scenario_name}. A file
     from before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay, one
@@ -357,16 +359,16 @@ def load_settings(folder) -> dict:
 # ---------------------------------------------------------------------------- deploy zones and the status order
 
 
-def zone_rect(a, b) -> tuple:
+def zone_rect(a: Sequence[int], b: Sequence[int]) -> tuple:
     """The rectangle (x1, y1, x2, y2) with corners `a` and `b`, any order, x1 <= x2 and y1 <= y2."""
     return (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
 
 
-def in_zone(cell, rect) -> bool:
+def in_zone(cell: tuple[int, int], rect: tuple) -> bool:
     return rect[0] <= cell[0] <= rect[2] and rect[1] <= cell[1] <= rect[3]
 
 
-def zone_cells(rect, grid: dict) -> list:
+def zone_cells(rect: tuple, grid: dict) -> list:
     """The cells of the zone a fighter can stand on (not blocking), row by row."""
     return [
         (x, y)
@@ -376,7 +378,7 @@ def zone_cells(rect, grid: dict) -> list:
     ]
 
 
-def nearest_zone_cell(rect, free) -> tuple | None:
+def nearest_zone_cell(rect: tuple, free: Iterable[tuple[int, int]]) -> tuple | None:
     """The cell of `free` inside the zone nearest its centre (a side fills its zone outward from the middle,
     compactly), or None.
     """
@@ -406,7 +408,7 @@ def parse_zone(text: str) -> tuple[str, tuple]:
     return side, zone_rect(nums[:2], nums[2:])
 
 
-def zone_problem(side: str, rect, grid: dict, chars, sides=None) -> str | None:
+def zone_problem(side: str, rect: tuple, grid: dict, chars: list[dict], sides: dict | None = None) -> str | None:
     """Why the zone can't take its side: a corner off the map, or fewer cells to stand on than the side has living
     fighters.
     """
@@ -419,7 +421,7 @@ def zone_problem(side: str, rect, grid: dict, chars, sides=None) -> str | None:
     return None
 
 
-def misfits(chars, grid: dict) -> list[tuple[dict, tuple, str]]:
+def misfits(chars: list[dict], grid: dict) -> list[tuple[dict, tuple, str]]:
     """The fighters whose recorded cell doesn't fit `grid`, in sheet order, as (c, cell, reason): off the map, on a
     blocking cell (the feature's name), or on a cell a fighter earlier in the list already holds ("taken by A");
     R.place_problem() against the fighters accepted so far.
@@ -440,7 +442,7 @@ def misfits(chars, grid: dict) -> list[tuple[dict, tuple, str]]:
     return out
 
 
-def unplace(c: dict, chars) -> None:
+def unplace(c: dict, chars: list[dict]) -> None:
     """Take `c` off the map at the start (a recorded cell that means nothing here): no position, apart from
     everyone (a clinch or pin recorded with them ends), like a joiner.
     """
@@ -452,7 +454,7 @@ def unplace(c: dict, chars) -> None:
             R.relate(c, o, "apart")
 
 
-def map_file(path: str, folder=None) -> str:
+def map_file(path: str, folder: str | Path | None = None) -> str:
     """A map's file as the picker shows it: relative to the maps folder when it is under it, else its name."""
     try:
         return Path(path).relative_to(Path(folder)).as_posix() if folder is not None else Path(path).name
@@ -465,7 +467,15 @@ def text_lines(text: str, width: int) -> int:
     return sum(max(1, math.ceil(len(line) / max(1, width))) for line in text.split("\n"))
 
 
-def map_preview(entry: dict, chars, cols: int, rows: int, folder=None, *, tileset=None) -> Text:
+def map_preview(
+    entry: dict,
+    chars: list[dict],
+    cols: int,
+    rows: int,
+    folder: str | Path | None = None,
+    *,
+    tileset: dict | str | None = None,
+) -> Text:
     """The picker's preview of one catalog entry ({path, grid, error}) in `cols` x `rows` characters: name, file,
     size, the cells one can stand on, exits, scene tags, who will be placed fresh (fighters with a recorded cell),
     then the whole map (overview_text(), no fighters) and its features legend; a broken file: only its reason.
@@ -497,7 +507,7 @@ def map_preview(entry: dict, chars, cols: int, rows: int, folder=None, *, tilese
     return out
 
 
-def status_order(chars, actor, mode: str = "distance", sides=None) -> list:
+def status_order(chars: list[dict], actor: dict | None, mode: str = "distance", sides: dict | None = None) -> list:
     """A big fight's status rows: `chars` (in initiative order) with the actor first, then the living by `mode` —
     distance to the actor (nearest first, ties by initiative), initiative, or side (by name, those on their own
     last) then distance — and the dead last, in initiative order.
@@ -505,7 +515,7 @@ def status_order(chars, actor, mode: str = "distance", sides=None) -> list:
     rank = {id(c): i for i, c in enumerate(chars)}
     here = R.position(actor) if actor is not None else None
 
-    def dist(c):
+    def dist(c: dict) -> float:
         cell = R.position(c)
         return R.cell_dist(here, cell) if here is not None and cell is not None else math.inf
 
@@ -524,7 +534,7 @@ def is_self(a: dict) -> bool:
     return a.get("target", "opponent") == "self"
 
 
-def groups_text(entries) -> str:
+def groups_text(entries: list) -> str:
     """A `*_any` list: 'prone+dazed or unconscious'."""
     return " or ".join("+".join(g) for g in R.tag_groups(entries))
 
@@ -552,7 +562,15 @@ def risk_text(eff: dict) -> str:
 
 
 def terrain_risks(
-    a: dict, actor: dict, chars, grid: dict, sides, *, to, after: bool = False, budget: int | None = None
+    a: dict,
+    actor: dict,
+    chars: list[dict],
+    grid: dict,
+    sides: dict | None,
+    *,
+    to: tuple[int, int] | None,
+    after: bool = False,
+    budget: int | None = None,
 ) -> list[str]:
     """What the move to `to` may do to the actor: the `enter` effects of the cells on its way ("through the chairs:
     AGI 6 or prone") and the `enter` and `stay` effects of the cell it ends on ("on broken glass: bleeding"), each
@@ -594,7 +612,7 @@ def requires_text(req: dict) -> str:
     return "; ".join(bits)
 
 
-def _require_bits(key: str, v) -> list[str]:
+def _require_bits(key: str, v: object) -> list[str]:
     """requires_text(): one `requires` key in words (none for a flag that is off)."""
     who = "you" if key.startswith("self") else "defender"
     if key == "min_stat":
@@ -610,7 +628,7 @@ def _require_bits(key: str, v) -> list[str]:
     return [_require_tag_bit(key, v, who)]
 
 
-def _require_tag_bit(key: str, v, who: str) -> str:
+def _require_tag_bit(key: str, v: object, who: str) -> str:
     """_require_bits(): a tag, scene or held-object `requires` key in words (or a key added later, as it is)."""
     if key.endswith("_tags"):
         return f"{who} tagged {', '.join(v)}"
@@ -664,7 +682,7 @@ class PlacementScreen(ModalScreen):
     #placemap:focus { border: round $warning; }
     """
 
-    def __init__(self, names: list[str], *, entry: bool = False):
+    def __init__(self, names: list[str], *, entry: bool = False) -> None:
         super().__init__()
         self.names = list(names)
         self.entry = entry
@@ -706,7 +724,7 @@ class PlacementScreen(ModalScreen):
         if w and h:
             view.window.fit(self.app.grid, max(MIN_CELLS, (w * 9 // 10 - 8) // 2), max(MIN_CELLS, h - 14))
 
-    def on_resize(self, _ev) -> None:
+    def on_resize(self, _ev: events.Resize) -> None:
         self.fit_window()
         self.redraw()
 
@@ -791,7 +809,7 @@ class PlacementScreen(ModalScreen):
     def say(self, text: str = "", style: str = "red") -> None:
         self.query_one("#placemsg", Static).update(Text(text, style=style) if text else "")
 
-    def place(self, cell) -> None:
+    def place(self, cell: tuple[int, int]) -> None:
         c = self.current
         if c is None:
             return None
@@ -825,7 +843,7 @@ class PlacementScreen(ModalScreen):
         self.redraw()
         return None
 
-    def mark_corner(self, cell) -> None:
+    def mark_corner(self, cell: tuple[int, int]) -> None:
         if self.corner is None:
             self.corner = cell
             return self.redraw()
@@ -951,7 +969,7 @@ class Selector(Static, can_focus=True):
         Binding("right", "step(1)", "Next choice", show=False),
     ]
 
-    def __init__(self, title: str, key: str, **kw) -> None:
+    def __init__(self, title: str, key: str, **kw: object) -> None:
         super().__init__(**kw)
         self.title, self.key = title, key
         self.items: list[tuple[str, Text]] = []
@@ -962,7 +980,7 @@ class Selector(Static, can_focus=True):
     def value(self) -> str | None:
         return self.items[self.index][0] if self.index is not None else None
 
-    def set_items(self, items: list, current=None) -> None:
+    def set_items(self, items: list, current: str | None = None) -> None:
         """The choices, keeping `current` when it is one of them (else the first)."""
         self.items = items
         ids = [i for i, _ in items]
@@ -988,7 +1006,7 @@ class Selector(Static, can_focus=True):
         self.show()
         self.changed(self.value)
 
-    def on_click(self, ev) -> None:
+    def on_click(self, ev: events.Click) -> None:
         off = ev.get_content_offset(self)
         if off is not None:
             self.action_step(-1 if off.x < self.size.width // 2 else 1)
@@ -999,7 +1017,7 @@ class Roster(Static):
     target.
     """
 
-    def on_click(self, ev) -> None:
+    def on_click(self, ev: events.Click) -> None:
         off = ev.get_content_offset(self)
         if off is not None:
             self.app.roster_click(off.y)
@@ -1016,7 +1034,7 @@ class TargetScreen(ModalScreen[str | None]):
     #tgtlist { height: 1fr; }
     """
 
-    def __init__(self, items: list, current) -> None:
+    def __init__(self, items: list, current: str | None) -> None:
         super().__init__()
         self.items, self.current = items, current
 
@@ -1046,7 +1064,7 @@ class TargetScreen(ModalScreen[str | None]):
         if ol.highlighted is not None:
             self.dismiss(ol.get_option_at_index(ol.highlighted).id)
 
-    def on_key(self, ev) -> None:
+    def on_key(self, ev: events.Key) -> None:
         if ev.key in ("up", "down"):  # the arrows move the list while the filter has the focus
             ol = self.query_one("#tgtlist", OptionList)
             ol.action_cursor_up() if ev.key == "up" else ol.action_cursor_down()
@@ -1070,7 +1088,7 @@ class EnvScreen(ModalScreen[str | None]):
     #envmap { color: $text-muted; }
     """
 
-    def __init__(self, value: str, map_tags) -> None:
+    def __init__(self, value: str, map_tags: Iterable[str]) -> None:
         super().__init__()
         self.value, self.map_tags = value, list(map_tags)
 
@@ -1144,7 +1162,7 @@ class RosterScreen(ModalScreen):
         self.show_reset()
         self.rebuild()  # who can join depends on it
 
-    def on_click(self, ev) -> None:
+    def on_click(self, ev: events.Click) -> None:
         if getattr(ev.widget, "id", None) == "reset":
             self.action_toggle_reset()
 
@@ -1360,7 +1378,7 @@ class MapPickScreen(ModalScreen):
     #pickmsg { height: auto; color: $warning; }
     """
 
-    def __init__(self, maps: list[dict], folder=None):
+    def __init__(self, maps: list[dict], folder: str | Path | None = None) -> None:
         super().__init__()
         self.maps = list(maps)
         self.folder = folder
@@ -1422,7 +1440,7 @@ class MapPickScreen(ModalScreen):
         self.say("")
         self.redraw()
 
-    def on_resize(self, _ev) -> None:
+    def on_resize(self, _ev: events.Resize) -> None:
         self.call_after_refresh(self.redraw)
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
@@ -1524,7 +1542,7 @@ KEY_GROUPS: list[tuple[str, list[Binding]]] = [
 MAP_SUBLINE = "on the focused map"  # the Map group's rows after it are MapView's own keys
 
 
-def binding_rows(app: App, bindings) -> list[tuple[str, str]]:
+def binding_rows(app: App, bindings: Iterable[Binding]) -> list[tuple[str, str]]:
     """Bindings as the keys screen's rows: those with the same description (a tooltip, when there is one) share a
     row, keys in declaration order as app.get_key_display() shows them.
     """
@@ -1534,7 +1552,7 @@ def binding_rows(app: App, bindings) -> list[tuple[str, str]]:
     return [(" ".join(keys), desc) for desc, keys in merged.items()]
 
 
-def key_rows(app: App, screen=None) -> list[tuple[str, list[tuple[str, str]]]]:
+def key_rows(app: App, screen: Screen | None = None) -> list[tuple[str, list[tuple[str, str]]]]:
     """The keys screen's content: [(group, [(keys, description)])], built from the bindings themselves.
     KEY_GROUPS in order, the Map group followed by MapView's keys (after a row ("", MAP_SUBLINE)), ctrl+p for the
     command palette in General; bindings of a group with the same description share a row (keys in declaration
@@ -1542,7 +1560,7 @@ def key_rows(app: App, screen=None) -> list[tuple[str, list[tuple[str, str]]]]:
     `screen`: a modal screen with a HELP_GROUP, whose keys come first.
     """
 
-    def rows(bindings) -> list[tuple[str, str]]:
+    def rows(bindings: Iterable[Binding]) -> list[tuple[str, str]]:
         return binding_rows(app, bindings)
 
     out = []
@@ -1576,7 +1594,7 @@ class KeysScreen(ModalScreen):
     .keygroup { width: auto; margin-bottom: 1; }
     """
 
-    def __init__(self, groups: list[tuple[str, list[tuple[str, str]]]]):
+    def __init__(self, groups: list[tuple[str, list[tuple[str, str]]]]) -> None:
         super().__init__()
         self.groups = groups
 
@@ -1668,10 +1686,10 @@ def _detail_damage(out: Text, a: dict, actor: dict, t: dict | None) -> None:
             out.append("Damage from held object: (nothing held)\n")
 
 
-def _detail_conds(items) -> str:
+def _detail_conds(items: list) -> str:
     """FightApp.update_detail(): conditions in words (names, or {cond, turns, min_margin} entries)."""
 
-    def one(i):
+    def one(i: str | dict) -> str:
         if isinstance(i, str):
             return i
         bits = ([f"margin>={i['min_margin']}"] if i.get("min_margin") else []) + (
@@ -1802,13 +1820,13 @@ class FightApp(App):
         *,
         sides: dict | None = None,
         lethal: dict | None = None,
-        auto=None,
+        auto: Iterable[str] | None = None,
         delay: float | None = None,
         map_path: str | None = None,
         placement: bool = False,
         zones: dict | None = None,
         maps: list | None = None,
-        maps_folder=None,
+        maps_folder: str | None = None,
         tiles: str | None = None,
         motion: bool = False,
         variety: bool = True,
@@ -1820,7 +1838,7 @@ class FightApp(App):
         objectives: list | None = None,
         waves: list | None = None,
         scenario_state: dict | None = None,
-    ):
+    ) -> None:
         super().__init__()
         self.chars = chars
         # the map's tileset (mapview.load_tileset()): `tiles` (--tiles NAME|PATH), else by the theme (pick_tiles())
@@ -2010,7 +2028,7 @@ class FightApp(App):
         """The details pane, beside the turn panel under the map."""
         return VerticalScroll(Static(id="detail"), id="detailbox")
 
-    def pick_tiles(self, *_) -> None:
+    def pick_tiles(self, *_: object) -> None:
         """The tileset: --tiles, else `light` on a light theme and `dark` otherwise (again when the theme changes;
         the sides' colors are given out again from its palette).
         """
@@ -2034,12 +2052,12 @@ class FightApp(App):
         else:
             self.start()
 
-    def picked(self, path) -> None:
+    def picked(self, path: str | None) -> None:
         """The map picker closed with `path` (None: the default arena): the fight starts on it."""
         self.use_map(path)
         self.start()
 
-    def use_map(self, path) -> None:
+    def use_map(self, path: str | None) -> None:
         """The fight is on the map `path` (picked): map_path (None for the default arena, saved as null), the grid,
         the ground objects fitted to it, every fighter's recorded cell and `died_at` cleared (they are all placed
         fresh; logged once start() opens the log) and the deploy zones that don't fit it dropped.
@@ -2152,7 +2170,7 @@ class FightApp(App):
         self.place_fighter(c)
         return tuple(R.st(c).pop("position"))
 
-    def entry_cell(self, c: dict, free) -> tuple | None:
+    def entry_cell(self, c: dict, free: Iterable[tuple[int, int]] | None) -> tuple | None:
         """Where a joiner's placement cursor starts: the free cell nearest an `exit` feature (else the edge of the
         map), out of everyone's reach when there's such a cell.
         """
@@ -2162,7 +2180,7 @@ class FightApp(App):
         others = [R.position(o) for o in self.chars if o is not c and R.on_grid(o)]
         w, h = self.grid["w"], self.grid["h"]
 
-        def key(x):
+        def key(x: tuple[int, int]) -> tuple:
             near = min((R.cell_dist(x, e) for e in exits), default=None)
             edge = min(x[0], x[1], w - 1 - x[0], h - 1 - x[1])
             return (any(R.cell_dist(x, o) < APART_CELLS for o in others), edge if near is None else near, x[1], x[0])
@@ -2182,7 +2200,7 @@ class FightApp(App):
             R.st(c)["position"] = list(cell)
             return c["name"]
 
-        def miss(x):  # recorded distances the cell would contradict
+        def miss(x: tuple[int, int]) -> int:  # recorded distances the cell would contradict
             return sum((R.get_range(c, o) == "apart") != (R.cell_dist(x, R.position(o)) >= APART_CELLS) for o in others)
 
         near = [o for o in others if R.get_range(c, o) != "apart"]
@@ -2214,7 +2232,7 @@ class FightApp(App):
         R.st(c)["position"] = list(cell)
         return c["name"]
 
-    def zone_cell(self, c: dict, free) -> tuple | None:
+    def zone_cell(self, c: dict, free: Iterable[tuple[int, int]]) -> tuple | None:
         """The free cell of c's side's deploy zone nearest its centre (so the side fills it outward from the
         middle, compactly); None without a zone or with the zone full.
         """
@@ -2626,7 +2644,7 @@ class FightApp(App):
         view.border_title = self.grid["name"]  # the frame's title: the map's name (m shows and hides it)
         view.border_subtitle = self._map_subtitle(view, actor, win, note)
 
-    def _map_home(self, view, actor: dict | None, scene: list | None) -> None:
+    def _map_home(self, view: MapView, actor: dict | None, scene: list | None) -> None:
         """refresh_map(): the shaded cells, the cell the map's cursor comes home to, and the cursor."""
         view.shade = set() if scene is not None else self.shade_cells()
         view.home = self.away if self.away_mode else self.dest or (R.position(actor) if actor else None)
@@ -2637,7 +2655,7 @@ class FightApp(App):
         if self.focused is view and view.cursor not in view.shade:
             view.cursor = view.home if view.home in view.shade else None
 
-    def _map_overview(self, view, chars: list, actor: dict | None, win) -> Text:
+    def _map_overview(self, view: MapView, chars: list, actor: dict | None, win: Viewport | None) -> Text:
         """refresh_map(): the overview of the whole map (its scale kept on the view)."""
         cols, rows = view.budget or (2 * self.grid["w"], self.grid["h"])
         text, view.ov_scale = overview_text(
@@ -2654,7 +2672,16 @@ class FightApp(App):
         )
         return text
 
-    def _map_grid(self, view, chars: list, actor: dict | None, win, *, scene: list | None, shown) -> Text:
+    def _map_grid(
+        self,
+        view: MapView,
+        chars: list,
+        actor: dict | None,
+        win: Viewport | None,
+        *,
+        scene: list | None,
+        shown: Frame | None,
+    ) -> Text:
         """refresh_map(): the map's window, cell by cell, with its ruler."""
         text = map_text(
             self.grid,
@@ -2681,7 +2708,7 @@ class FightApp(App):
             text = ruled(text, win)
         return text
 
-    def _map_legend(self, text: Text, chars: list, actor: dict | None, width: int, frame) -> None:
+    def _map_legend(self, text: Text, chars: list, actor: dict | None, width: int, frame: tuple | None) -> None:
         """refresh_map(): the legend after the map."""
         if frame is None or LEGEND_LINES:  # the legend after the map: the map gives the sides' colors out first
             text.append("\n")
@@ -2701,7 +2728,17 @@ class FightApp(App):
             text.append_text(legend)
 
     def _map_offscreen(
-        self, text: Text, view, chars: list, actor: dict | None, *, win, frame, overview: bool, hint: Text, width: int
+        self,
+        text: Text,
+        view: MapView,
+        chars: list,
+        actor: dict | None,
+        *,
+        win: Viewport | None,
+        frame: tuple | None,
+        overview: bool,
+        hint: Text,
+        width: int,
     ) -> None:
         """refresh_map(): the off-screen line (or the overview's hint) under the legend."""
         counts = None if view.overview else offscreen(win, chars, self.sides, actor)
@@ -2716,7 +2753,7 @@ class FightApp(App):
             text.append("\n")
             text.append_text(offscreen_text(counts, self.side_colors))
 
-    def _map_subtitle(self, view, actor: dict | None, win, note: str) -> str:
+    def _map_subtitle(self, view: MapView, actor: dict | None, win: Viewport | None, note: str) -> str:
         """refresh_map(): the line under the map: the overview's scale, the note, the cursor's cell, the move."""
         if view.overview and self.focused is view:
             s = view.ov_scale
@@ -2741,7 +2778,7 @@ class FightApp(App):
             sub = f"{actor['name']} off screen (c)" + (f" · {sub}" if sub else "")
         return sub
 
-    def describe_cell(self, cell, *, short: bool = False) -> str | None:
+    def describe_cell(self, cell: tuple[int, int], *, short: bool = False) -> str | None:
         """What a cell of the map is, for the hover tooltip (and, `short`, the cursor's line under the map): the
         feature as the fight sees it (an unrevealed trap is floor) with its cost and what it does, who stands or lies
         there, and the objects on it.
@@ -2767,7 +2804,7 @@ class FightApp(App):
             bits.append("on the ground: " + ", ".join(objs))
         return (" · " if short else "\n").join(bits) or None
 
-    def map_overlay(self, actor: dict | None, chars: list):
+    def map_overlay(self, actor: dict | None, chars: list) -> Callable[[tuple[int, int]], Look | None] | None:
         """The map's overlay hook for the active overlays (O): the threat tint of the actor's enemies
         (ai.threat_cells(), kept while the situation doesn't change: everyone's cell, whether they can act and move,
         the sides) and the dimming of what the actor can't see (mapview.seen_cells(), kept per actor cell). None
@@ -2864,7 +2901,7 @@ class FightApp(App):
         cols, rows = self.window_size()
         return self.expanded or (cols >= RULER_MIN[0] and rows >= RULER_MIN[1])
 
-    def map_pick(self, cell) -> None:
+    def map_pick(self, cell: tuple[int, int]) -> None:
         """Enter or a click on the map: the cell becomes the destination (or the away cell with w)."""
         if self.over or not self.panes_up():
             return None
@@ -3035,7 +3072,7 @@ class FightApp(App):
         """The cells [ and ] go through: everyone on the map, in initiative order."""
         return [R.position(self.by_name(n)) for n in self.order if R.on_grid(self.by_name(n))]
 
-    def on_resize(self, _ev) -> None:
+    def on_resize(self, _ev: events.Resize) -> None:
         # this handler runs before App's own, which records the new size: lay out once it has
         self.call_later(self.fit_resized)
 
@@ -3375,8 +3412,8 @@ class FightApp(App):
         w = self.waves[i]
         self.sc.waves_done.append(i)
 
-        def placer(entry):
-            def place(c):
+        def placer(entry: dict) -> Callable[[dict], tuple | None]:
+            def place(c: dict) -> tuple | None:
                 if entry.get("side"):
                     self.sides[c["name"]] = entry["side"]
                 if entry.get("lethality"):
@@ -3509,7 +3546,16 @@ class FightApp(App):
         self.query_one("#status", Static).update(out)
 
     def _roster_row(
-        self, c: dict, *, actor: dict | None, names: list, palette, nw: int, stacked: bool, here, inner: int
+        self,
+        c: dict,
+        *,
+        actor: dict | None,
+        names: list,
+        palette: tuple,
+        nw: int,
+        stacked: bool,
+        here: tuple | None,
+        inner: int,
     ) -> Text:
         """refresh_roster_text(): one fighter's lines: the mark, the label, the name, the bars, the distance to the
         actor, then their kind, side and conditions.
@@ -3613,7 +3659,7 @@ class FightApp(App):
         """
         here = R.position(self.actor) if self.order else None
 
-        def key(c):
+        def key(c: dict) -> tuple:
             if R.dead(c):
                 return (2, 0)
             p = R.position(c)
@@ -3670,7 +3716,7 @@ class FightApp(App):
             TargetScreen(self.target_items(), self.target_name), lambda name: name is not None and self.set_target(name)
         )
 
-    def map_target(self, cell) -> None:
+    def map_target(self, cell: tuple[int, int]) -> None:
         """A click on an opponent on the map: they become the target."""
         c = next((o for o in self.opponents() if R.position(o) == tuple(cell)), None)
         if c is not None and not self.over:
@@ -3933,7 +3979,7 @@ class FightApp(App):
     def move_key(r: dict) -> tuple:
         """What identifies a suggested move across two suggest() calls of the same turn."""
 
-        def name(c):
+        def name(c: dict | None) -> str | None:
             return c["name"] if c is not None else None
 
         obj = r.get("object")
@@ -4046,7 +4092,7 @@ class FightApp(App):
         except NoMatches:
             pass
 
-    def thought(self, name: str, turn: int, got) -> None:
+    def thought(self, name: str, turn: int, got: list[dict] | Exception) -> None:
         """The worker's result, on the main thread: applied if it is still this turn's auto fighter's and auto-play
         isn't paused, dropped otherwise.
         """
@@ -4069,7 +4115,7 @@ class FightApp(App):
             return None
         return self._apply_thought(name, turn, got, then)
 
-    def _apply_thought(self, name: str, turn: int, got, then: str) -> None:
+    def _apply_thought(self, name: str, turn: int, got: list[dict] | Exception, then: str) -> None:
         """thought(): this turn's pick taken, checked, and played now (`then` "play") or after the delay."""
         if isinstance(got, Exception):
             return self.pause_auto(f"the AI failed for {name}: {got}")
@@ -4246,7 +4292,7 @@ class FightApp(App):
         )
         return cells[0] if cells else R.spots(self.grid)[0]
 
-    def spawn(self, tpl: dict, at=None) -> int:
+    def spawn(self, tpl: dict, at: tuple[int, int] | None = None) -> int:
         """Add one instance of a common object to the pool, on `at` (default: spawn_cell()); returns how many
         objects are on the ground.
         """
@@ -4353,7 +4399,9 @@ class FightApp(App):
             return True
         return False
 
-    def spawn_creature(self, cid: str, place=None) -> tuple[str | None, str | None]:
+    def spawn_creature(
+        self, cid: str, place: Callable[[dict], tuple | None] | None = None
+    ) -> tuple[str | None, str | None]:
         """Spawn a new instance of a common creature into the fight's folder and bring it in (`place`: join()'s).
         Returns (reason it was refused or None, the new creature's name).
         """
@@ -4363,7 +4411,7 @@ class FightApp(App):
         self.log_line(f"+ spawned {c['name']} ({R.creature_type(c)})", "bold magenta")
         return self.join(c["_path"], reset=False, place=place), c["name"]
 
-    def join(self, path: str, *, reset: bool, place=None) -> str | None:
+    def join(self, path: str, *, reset: bool, place: Callable[[dict], tuple | None] | None = None) -> str | None:
         """Bring a character into the fight (reinforcements): rolls initiative and slots them into the order.
         Returns the reason it was refused, or None. Joining a finished fight restarts it. `place(c)` (a wave):
         called once they are in the order, returns their cell (None: auto-placed), never the placement screen.
@@ -4445,7 +4493,7 @@ class FightApp(App):
         self.refresh_status()
         return None
 
-    def prepare(self):
+    def prepare(self) -> dict | None:
         a = self.selected_action()
         if self.over or not a:
             return None
@@ -4533,7 +4581,7 @@ class FightApp(App):
         for f in ev["flags"]:
             self.log_line(f"   ! {f}", "red")
 
-    def _finish_action(self, ev: dict, actor: dict, a: dict, fp, before) -> None:
+    def _finish_action(self, ev: dict, actor: dict, a: dict, fp: tuple | None, before: list[dict] | None) -> None:
         """do_action(), a real act: the turn recorded and saved, then animated (when it is) before after_turn()."""
         self.memory.record(actor["name"], a["id"], fp)
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
@@ -4572,7 +4620,7 @@ class FightApp(App):
         if not self.callouts or view is None or not view.display or not (self.expanded or self.pane_shown()):
             return []
 
-        def cell(name):
+        def cell(name: str | None) -> tuple | None:
             c = next((x for x in self.chars if x["name"] == name), None)
             if c is None:
                 return None
@@ -4740,12 +4788,12 @@ SCENARIO_EXCLUSIVE = "--scenario sets the map, the cells and the creatures"
 FIGHTERS_PATH = paths.FIGHTERS  # the sheets the slot screen offers (--fighters DIR)
 
 
-def scenario_raw(path) -> dict:
+def scenario_raw(path: str | Path) -> dict:
     """A scenario file's record as written (balance.lint_scenario() lints this, not load_scenario()'s)."""
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def lint_scenario_file(path) -> tuple[list[str], list[str]]:
+def lint_scenario_file(path: str | Path) -> tuple[list[str], list[str]]:
     """balance.lint_scenario() of a file on disk (its own errors when it can't be read)."""
     try:
         data = scenario_raw(path)
@@ -4754,7 +4802,7 @@ def lint_scenario_file(path) -> tuple[list[str], list[str]]:
     return B.lint_scenario(data, path)
 
 
-def scenario_entries(folder) -> list[dict]:
+def scenario_entries(folder: str | Path) -> list[dict]:
     """R.scenario_catalog(folder) with each loaded scenario linted: one with lint errors gets `error` (its first
     message) and stays listed, unusable. A missing folder raises SystemExit.
     """
@@ -4769,7 +4817,7 @@ def scenario_entries(folder) -> list[dict]:
     return out
 
 
-def find_scenario(arg: str, folder) -> str | None:
+def find_scenario(arg: str, folder: str | Path) -> str | None:
     """--scenario PATH|NAME: a file, else a scenario of `folder` whose file stem or `name` matches (any case)."""
     if Path(arg).is_file():
         return str(Path(arg).resolve())
@@ -4785,7 +4833,7 @@ def find_scenario(arg: str, folder) -> str | None:
     return None
 
 
-def sheet_options(folder) -> list[tuple[str, str]]:
+def sheet_options(folder: str | Path) -> list[tuple[str, str]]:
     """The sheets the slot screen offers: (name, absolute path) of every sheet under `folder` (R.data_files() order)
     that loads; none for a missing folder.
     """
@@ -4804,7 +4852,7 @@ def sheet_options(folder) -> list[tuple[str, str]]:
     return out
 
 
-def sheet_name(path) -> str | None:
+def sheet_name(path: str | Path) -> str | None:
     """The `name` of the sheet in `path`, or None when it can't be read."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -4818,7 +4866,17 @@ def preset_names(sc: dict) -> list[str]:
     return [n for f in sc["fighters"] if f.get("sheet") and (n := sheet_name(f["sheet"]))]
 
 
-def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, *, lethal=None, auto=(), env=""):
+def scenario_setup(
+    sc: dict,
+    slot_files: Iterable[str],
+    creature_dir: str | Path,
+    grid: dict,
+    sides: dict | None = None,
+    *,
+    lethal: dict | None = None,
+    auto: Iterable[str] = (),
+    env: str = "",
+) -> tuple[list[dict], dict, dict, set, dict, str, str | None, list[str], dict]:
     """Everything a scenario (R.load_scenario()) puts in place, in the open fight (R.open_fight(creature_dir), a new
     folder, so everyone is fresh): the preset sheets and the slot sheets loaded, each preset creature spawned into
     `creature_dir` in file order, presets and slots with `at` on their cells, slots with a zone in it (nearest its
@@ -4850,7 +4908,7 @@ def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, *
     return chars, out_sides, out_lethal, out_auto, zones, ",".join(tags), sc["map_path"], intro, refs
 
 
-def _setup_chars(sc: dict, slot_chars: list[dict], creature_dir, taken: list) -> tuple[list, list, dict]:
+def _setup_chars(sc: dict, slot_chars: list[dict], creature_dir: str | Path, taken: list) -> tuple[list, list, dict]:
     """scenario_setup(): the presets (sheets loaded, creatures spawned) then the slots; (chars, placed, refs),
     `placed` each fighter with its scenario entry.
     """
@@ -4899,7 +4957,7 @@ def _setup_zones(placed: list, chars: list[dict], grid: dict, zones: dict) -> No
         R.place(c, cell, chars, grid)
 
 
-def scenario_stubs(sc: dict, creatures=None) -> list[dict]:
+def scenario_stubs(sc: dict, creatures: list[dict] | None = None) -> list[dict]:
     """Stand-ins for the preview's map: a preset (named as it will be) and a slot with a cell, each a minimal
     sheet on its cell with its side.
     """
@@ -4932,7 +4990,7 @@ def place_text(e: dict) -> str:
     return "placed at the start"
 
 
-def zone_words(zone) -> str:
+def zone_words(zone: Sequence[int]) -> str:
     """[x1, y1, x2, y2] in words: "16,1 to 21,3"."""
     return " to ".join(R.fmt_cell(zone[i : i + 2]) for i in (0, 2))
 
@@ -4942,7 +5000,7 @@ SLOT_TINT = 0.5  # the scenario screens' map: a slot's cell or zone gets its sid
 BRIEF_MIN = 8  # under a full-size map, the scenario screens' bottom pane (Briefing, Fighter) keeps this many rows
 
 
-def scenario_colors(sc: dict, tileset=None) -> dict:
+def scenario_colors(sc: dict, tileset: dict | str | None = None) -> dict:
     """side -> colour on the scenario screens, given out (side_color()) in the order the sides appear: the presets,
     the slots, then the waves' fighters.
     """
@@ -4973,7 +5031,15 @@ def scenario_objects(sc: dict) -> list[dict]:
 
 
 def scenario_map(
-    sc: dict, grid: dict, cols: int, rows: int, *, stubs=None, lit=(), colors=None, tileset=None
+    sc: dict,
+    grid: dict,
+    cols: int,
+    rows: int,
+    *,
+    stubs: list[dict] | None = None,
+    lit: Iterable[dict] = (),
+    colors: dict | None = None,
+    tileset: dict | str | None = None,
 ) -> tuple[Text, bool]:
     """The scenario screens' map in `cols` x `rows` characters. When the whole map fits at full size (2 characters a
     cell): map_text() with the scenario's objects, `stubs` (default scenario_stubs()) drawn as the fight's markers
@@ -5032,7 +5098,7 @@ def wave_when(when: dict) -> str:
     return f"when {when['count']} of {when['down']} {'is' if when['count'] == 1 else 'are'} down"
 
 
-def wave_arrivals(fighters, creatures=None) -> str:
+def wave_arrivals(fighters: list[dict], creatures: list[dict] | None = None) -> str:
     """What a wave brings, counted by name in order of appearance ("Wolf ×2"), with the side(s) they join."""
     by_id = {t["id"]: t for t in (R.common_creatures() if creatures is None else creatures)}
     counts: dict = {}
@@ -5047,7 +5113,7 @@ def wave_arrivals(fighters, creatures=None) -> str:
     return out + (f" ({', '.join(sides)})" if sides else "")
 
 
-def scenario_briefing(sc: dict, colors=None, creatures=None) -> Text:
+def scenario_briefing(sc: dict, colors: dict | None = None, creatures: list[dict] | None = None) -> Text:
     """The picker's Briefing pane: the briefing, then Goals (each objective (OB.defaults()): its side, in the side's
     colour, what it asks (goal_text()) and its `text`), Waves (when (wave_when()) and what arrives
     (wave_arrivals())), In the scene (the presets by side: names, AI or player) and Slots (label, side, place).
@@ -5057,7 +5123,7 @@ def scenario_briefing(sc: dict, colors=None, creatures=None) -> Text:
     names = {f["id"]: s["name"] for s, f in zip(stubs, sc["fighters"], strict=False) if f.get("id")}
     out = Text(end="")
 
-    def side(s, width: int = 0) -> Text:
+    def side(s: str | None, width: int = 0) -> Text:
         word = s or "no side"
         return Text(word.ljust(width), style=f"bold {colors.get(s, NO_SIDE_COLOR)}" if s else "dim")
 
@@ -5106,7 +5172,7 @@ def scenario_briefing(sc: dict, colors=None, creatures=None) -> Text:
     return out
 
 
-def sheet_card(path) -> Text:
+def sheet_card(path: str | Path | None) -> Text:
     """The slot screen's Fighter pane for the sheet in `path` (None: "(choose a sheet)"): the name, tier and style,
     the six stats, HP and stamina as a fight starts them (R.fresh_status()), initiative and speed, what they hold,
     and how many actions of their own. It only reads the file.
@@ -5213,7 +5279,7 @@ class ScenarioPanes:
         view.update(text)
         view.border_title = f"{self.grid['name']}  {self.grid['w']}×{self.grid['h']}"
 
-    def on_resize(self, _ev) -> None:
+    def on_resize(self, _ev: events.Resize) -> None:
         self.call_after_refresh(self.fit)
 
 
@@ -5239,7 +5305,7 @@ class ScenarioPickScreen(ScenarioPanes, Screen):
     #scnmsg { height: auto; color: $warning; padding: 0 1; }
     """
 
-    def __init__(self, entries: list[dict], folder=None):
+    def __init__(self, entries: list[dict], folder: str | Path | None = None) -> None:
         super().__init__()
         self.entries = list(entries)
         self.folder = folder
@@ -5364,7 +5430,9 @@ class SlotScreen(ScenarioPanes, Screen):
     #slotmsg { height: auto; color: $warning; padding: 0 1; }
     """
 
-    def __init__(self, sc: dict, options, given=(), *, back: bool = False):
+    def __init__(
+        self, sc: dict, options: Iterable[tuple[str, str]], given: Iterable[str] = (), *, back: bool = False
+    ) -> None:
         super().__init__()
         self.sc = sc
         self.back_to = back
@@ -5443,7 +5511,7 @@ class SlotScreen(ScenarioPanes, Screen):
         lit = [self.sc["slots"][self.slot]] if self.sc["slots"] else []
         return {"sc": self.sc, "stubs": stubs, "lit": lit, "colors": scenario_colors(self.sc, self.app.tileset)}
 
-    def on_descendant_focus(self, ev) -> None:
+    def on_descendant_focus(self, ev: events.DescendantFocus) -> None:
         for node in ev.widget.ancestors_with_self:
             if isinstance(node, Select) and (node.id or "").startswith("slot"):
                 i = int(node.id[4:])
@@ -5506,14 +5574,14 @@ class ScenarioApp(App):
 
     def __init__(
         self,
-        entries=None,
-        fighters=(),
+        entries: list[dict] | None = None,
+        fighters: Iterable[tuple[str, str]] = (),
         scenario: dict | None = None,
-        given=(),
-        folder=None,
+        given: Iterable[str] = (),
+        folder: str | Path | None = None,
         *,
         tiles: str | None = None,
-    ):
+    ) -> None:
         super().__init__()
         self.entries = list(entries or [])
         self.fighters = list(fighters)
@@ -5547,7 +5615,7 @@ class ScenarioApp(App):
         self.push_screen(KeysScreen(self.key_groups()))
 
 
-def _scenario_pairs(p: argparse.ArgumentParser, args) -> dict:
+def _scenario_pairs(p: argparse.ArgumentParser, args: argparse.Namespace) -> dict:
     """run_scenario(): --side and --lethality as {"sides": {name: side}, "lethal": {name: level}}."""
     pairs = {}
     for raw, out_, check in (
@@ -5564,7 +5632,7 @@ def _scenario_pairs(p: argparse.ArgumentParser, args) -> dict:
     return pairs
 
 
-def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list[str]) -> int:
+def run_scenario(p: argparse.ArgumentParser, args: argparse.Namespace, path: str | None, files: list[str]) -> int:
     """main() for a scenario: `path` (a scenario file; None: the picker), `files` the slot sheets given. Missing
     slots are asked for (ScenarioApp); then the fight's folder is opened, scenario_setup() and FightApp.
     """
@@ -5644,7 +5712,7 @@ def delay_arg(text: str) -> float:
     return value
 
 
-def unknown_entries(chars: list[dict], folder) -> list[str]:
+def unknown_entries(chars: list[dict], folder: str | Path) -> list[str]:
     """Names the open fight's state records that match no sheet: neither one loaded nor one in a folder the roster
     offers (the loaded sheets' folders and the fight's own, where a fighter who fled still has theirs).
     """
@@ -5793,7 +5861,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def _apply_paths(p: argparse.ArgumentParser, args) -> None:
+def _apply_paths(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     """main(): --tiles checked, --common and --common-creatures set."""
     if args.tiles:
         try:
@@ -5806,7 +5874,7 @@ def _apply_paths(p: argparse.ArgumentParser, args) -> None:
         R.COMMON_CREATURES_PATH = R.Path(args.common_creatures)
 
 
-def _main_scenario(p: argparse.ArgumentParser, args) -> int:
+def _main_scenario(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     """main() with --scenario: the file found, loaded and linted, then run_scenario()."""
     if args.resume or args.map or args.place or args.zone or args.creature:
         p.error(SCENARIO_EXCLUSIVE)
@@ -5823,7 +5891,7 @@ def _main_scenario(p: argparse.ArgumentParser, args) -> int:
     return run_scenario(p, args, path, list(args.files))
 
 
-def _main_picker(p: argparse.ArgumentParser, args) -> int | None:
+def _main_picker(p: argparse.ArgumentParser, args: argparse.Namespace) -> int | None:
     """main() with no sheets, creatures or --resume: the scenario picker's result (None: no picker, go on)."""
     try:
         args.entries = scenario_entries(args.scenarios)
@@ -5853,7 +5921,7 @@ def _default_settings() -> dict:
     }
 
 
-def _resume_settings(args) -> dict:
+def _resume_settings(args: argparse.Namespace) -> dict:
     """main() with --resume: the fight's settings; args.files becomes its sheets still there, then the given ones."""
     saved = load_settings(args.resume)
     found = []
@@ -5873,7 +5941,7 @@ def _resume_settings(args) -> dict:
     return saved
 
 
-def _open_main_fight(args) -> tuple[Path, str]:
+def _open_main_fight(args: argparse.Namespace) -> tuple[Path, str]:
     """main(): the fight's folder (a new one, or --resume's) opened, --reset applied; its folder and log stamp."""
     stamp = f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}"
     creature_dir = Path(args.logs) / stamp  # the fight's folder, next to its log, and where its state is kept
@@ -5892,7 +5960,7 @@ def _open_main_fight(args) -> tuple[Path, str]:
     return creature_dir, stamp
 
 
-def _main_chars(p: argparse.ArgumentParser, args, creature_dir: Path) -> list[dict]:
+def _main_chars(p: argparse.ArgumentParser, args: argparse.Namespace, creature_dir: Path) -> list[dict]:
     """main(): the sheets loaded and the creatures spawned, checked for a fight that can go on."""
     chars = [R.load(f) for f in args.files]
     if len({c["name"] for c in chars}) != len(chars):
@@ -5912,7 +5980,9 @@ def _main_chars(p: argparse.ArgumentParser, args, creature_dir: Path) -> list[di
     return chars
 
 
-def _main_pairs(p: argparse.ArgumentParser, args, saved: dict, chars: list[dict]) -> tuple[dict, dict]:
+def _main_pairs(
+    p: argparse.ArgumentParser, args: argparse.Namespace, saved: dict, chars: list[dict]
+) -> tuple[dict, dict]:
     """main(): the sides and the lethality, saved ones overridden by --side and --lethality."""
     sides, lethal = dict(saved["sides"]), dict(saved["lethal"])
     for raw, out_, check in ((args.side, sides, None), (args.lethality, lethal, AI.LETHALITY)):
@@ -5926,7 +5996,7 @@ def _main_pairs(p: argparse.ArgumentParser, args, saved: dict, chars: list[dict]
     return sides, lethal
 
 
-def _main_map(p: argparse.ArgumentParser, args, saved: dict) -> tuple[str | None, list | None]:
+def _main_map(p: argparse.ArgumentParser, args: argparse.Namespace, saved: dict) -> tuple[str | None, list | None]:
     """main(): the map's path (None: the default arena) and the map picker's catalog (None: no picker)."""
     map_path = os.path.abspath(args.map) if args.map else saved["map"]  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
     if map_path and not args.map and not Path(map_path).exists():
@@ -5949,7 +6019,9 @@ def _main_map(p: argparse.ArgumentParser, args, saved: dict) -> tuple[str | None
     return map_path, catalog
 
 
-def _main_zones(p: argparse.ArgumentParser, args, saved: dict, grid: dict, *, chars: list[dict], sides: dict) -> dict:
+def _main_zones(
+    p: argparse.ArgumentParser, args: argparse.Namespace, saved: dict, grid: dict, *, chars: list[dict], sides: dict
+) -> dict:
     """main(): the deploy zones, the resumed fight's that still fit, then --zone's."""
     zones = {}
     for side, rect in saved["zones"].items():  # a resumed fight's zones, unless the map changed under them
@@ -5968,7 +6040,9 @@ def _main_zones(p: argparse.ArgumentParser, args, saved: dict, grid: dict, *, ch
     return zones
 
 
-def _main_place(p: argparse.ArgumentParser, args, chars: list[dict], names: set, grid: dict) -> None:
+def _main_place(
+    p: argparse.ArgumentParser, args: argparse.Namespace, chars: list[dict], names: set, grid: dict
+) -> None:
     """main(): --place's fighters put on their cells (and saved)."""
     for item in args.place:
         name, _, cell = item.partition("=")
