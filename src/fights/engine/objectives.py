@@ -39,7 +39,9 @@ DEFAULT_TEXT = {
 
 @dataclass
 class ScenarioState:
-    """Where a scenario fight stands: the round (from 1), preset ids -> names (`refs`), who fled, who each side
+    """Where a scenario fight stands.
+
+    Where a scenario fight stands: the round (from 1), preset ids -> names (`refs`), who fled, who each side
     had at the start (`started`), everyone who was ever in the fight (`seen`: name -> side, fixtures left out),
     the waves already in (indexes), the outcome ({side, result: win|lose, text}) and whether play went on after
     it (`done`: no objective is checked again).
@@ -55,6 +57,7 @@ class ScenarioState:
     done: bool = False
 
     def to_json(self) -> dict:
+        """The state as plain JSON values (from_json() reads it back)."""
         return {
             "round": self.round,
             "refs": dict(self.refs),
@@ -120,15 +123,18 @@ def able(c: dict) -> bool:
 
 
 def side_name(side: str) -> str:
+    """The side's name with a capital first letter, for an outcome's text."""
     return side[:1].upper() + side[1:]
 
 
 def in_rect(cell: Sequence[int] | None, zone: Sequence[int]) -> bool:
+    """Whether `cell` lies in `zone` (x1, y1, x2, y2, corners in any order)."""
     x1, y1, x2, y2 = min(zone[0], zone[2]), min(zone[1], zone[3]), max(zone[0], zone[2]), max(zone[1], zone[3])
     return cell is not None and x1 <= cell[0] <= x2 and y1 <= cell[1] <= y2
 
 
 def outcome_of(o: dict, result: str = "win", name: str | None = None) -> dict:
+    """Objective `o`'s outcome: {side, result, type, text}."""
     side = o["side"]
     if result == "lose":
         text = o.get("text") or f"{name} is down"
@@ -138,6 +144,7 @@ def outcome_of(o: dict, result: str = "win", name: str | None = None) -> dict:
 
 
 def fled_of(side: str, state: ScenarioState) -> list[str]:
+    """The fighters of `side` who fled."""
     return [n for n in state.fled if state.seen.get(n) == side]
 
 
@@ -215,7 +222,9 @@ def check_outcome(
     *,
     ended_turn: dict | None = None,
 ) -> dict | None:
-    """The first objective met, in list order, as an outcome ({side, result, type, text}), or None. `ended_turn`:
+    """The first objective met, in list order, as an outcome, or None.
+
+    The first objective met, in list order, as an outcome ({side, result, type, text}), or None. `ended_turn`:
     the fighter whose turn just ended (reach, take).
     """
     state.note(chars, sides)
@@ -234,7 +243,9 @@ def due_waves(
     ended_turn: dict | None = None,
     round_started: bool = False,
 ) -> list[int]:
-    """The indexes of the waves to bring in now (none already in): `round` when that round has just started (or a
+    """The indexes of the waves to bring in now (none already in).
+
+    The indexes of the waves to bring in now (none already in): `round` when that round has just started (or a
     later one: a resumed fight), `entered` when `ended_turn` is of the side and ends in the zone, `down` when at
     least `count` of the side are not able.
     """
@@ -264,7 +275,9 @@ def due_waves(
 
 
 def hint(objectives: list[dict], _chars: Sequence[dict], _sides: dict | None, state: ScenarioState) -> str:
-    """The sub-title's word on the first objective with a count or a round ("survive to round 8", "1 of 2 out"),
+    """The sub-title's word on the first objective with a count or a round, or "".
+
+    The sub-title's word on the first objective with a count or a round ("survive to round 8", "1 of 2 out"),
     or "".
     """
     for o in objectives:

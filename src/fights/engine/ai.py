@@ -211,6 +211,7 @@ Move = namedtuple(
 
 
 def harm_of(cond: str) -> float:
+    """What condition `cond` is worth to whoever gets it, in HP (HARM, else judged by its modifiers)."""
     if cond in HARM:
         return HARM[cond]
     atk, dfn, _ = R.CONDITIONS.get(cond, (0, 0, None))  # a new condition: judge it by its modifiers
@@ -225,7 +226,9 @@ allied = R.allied
 
 
 def range_after(a: dict) -> str | None:
-    """The distance a hit leaves actor and target at, as far as value() is concerned: `set_range`, or what a
+    """The distance a hit leaves actor and target at, as value() sees it.
+
+    The distance a hit leaves actor and target at, as far as value() is concerned: `set_range`, or what a
     movement action does on the grid (a dash closes in, a disengage or a push puts them apart).
     """
     if a.get("set_range"):
@@ -238,6 +241,7 @@ def range_after(a: dict) -> str | None:
 
 
 def lethality_of(c: dict, lethal: dict | None = None) -> str:
+    """How far `c` takes an enemy: the fight's override, else the sheet's `lethality`, else down."""
     v = (lethal or {}).get(c["name"]) or c.get("lethality") or DEFAULT_LETHALITY
     return v if v in LETHALITY else DEFAULT_LETHALITY
 
@@ -257,7 +261,9 @@ def goal_hp(target: dict, level: str) -> float:
 
 
 def real_foe(actor: dict, o: dict, sides: dict | None = None) -> bool:
-    """`o` is an enemy to fight: not allied, and not a fixture (R.fixed(): a trap is part of the ground, worth
+    """Whether `o` is an enemy to fight: not allied, and not a fixture.
+
+    `o` is an enemy to fight: not allied, and not a fixture (R.fixed(): a trap is part of the ground, worth
     avoiding, worth breaking only for the threat it takes away, see trap_worth()). allied() is still what says who
     threatens whom and who can be attacked: a trap is an enemy for exposure, threat and legality.
     """
@@ -265,7 +271,9 @@ def real_foe(actor: dict, o: dict, sides: dict | None = None) -> bool:
 
 
 def live_foes(actor: dict, scene: Sequence[dict], sides: dict | None = None, lethal: dict | None = None) -> list:
-    """The real enemies (real_foe(): no fixtures) on the grid the actor isn't done with (done_with() at the actor's
+    """The real enemies on the grid the actor isn't done with: the ones worth walking towards.
+
+    The real enemies (real_foe(): no fixtures) on the grid the actor isn't done with (done_with() at the actor's
     lethality): the ones worth walking towards. A body nearby is no goal, and doesn't count as an enemy within the
     horizon; nor does a trap.
     """
@@ -284,7 +292,9 @@ def idle(
     *,
     grid: dict | None = None,
 ) -> bool:
-    """The move brings the fight no further: a self action (no move, flee, pick-up, heal, nor getting rid of a
+    """Whether the move brings the fight no further (a self action that gets them no closer).
+
+    The move brings the fight no further: a self action (no move, flee, pick-up, heal, nor getting rid of a
     harmful condition; resting only while the actor has half their stamina or more) that doesn't take them closer,
     by path steps, to the nearest live foe (live_foes()). Opponent actions are never idle. `m` is a Move or a
     suggest() entry. Structural, so a sheet's own cover up counts without being listed.
@@ -329,6 +339,7 @@ def actions_for(c: dict, pool: list[dict]) -> list:
 
 
 def mean_dice(spec: str | None) -> float:
+    """The mean roll of a dice spec like "2d6" (0 for none)."""
     if not spec:
         return 0.0
     n, s = spec.lower().split("d")
@@ -346,7 +357,9 @@ def odds_for(diff: int) -> Odds:
 
 
 def hit_odds(a: dict, actor: dict, target: dict, bonus: int = 0, cover: int = 0) -> tuple[float, tuple[int, ...]]:
-    """Exact chance to land `a` now, and the 100 possible margins (as resolve() would roll them). `bonus` is the
+    """Exact chance to land `a` now, and the 100 possible margins.
+
+    Exact chance to land `a` now, and the 100 possible margins (as resolve() would roll them). `bonus` is the
     attack bonus of the position (a flank, a charge), `cover` the defender's cover against it (R.shot_cover()).
     """
     o = hit_table(a, actor, target, bonus, cover)
@@ -354,6 +367,7 @@ def hit_odds(a: dict, actor: dict, target: dict, bonus: int = 0, cover: int = 0)
 
 
 def hit_table(a: dict, actor: dict, target: dict, bonus: int = 0, cover: int = 0) -> Odds:
+    """The Odds of `a` landing on `target` now (hit_odds() without the unpacking)."""
     s = R.st(actor)
     atk = R.stat(actor, a["attack"]) + a.get("to_hit", 0) + R.mods(actor)[0] - R.escape_penalty(actor, a) + bonus
     if s["stamina"] - a.get("cost", 0) + (0 if "winded" in s["conditions"] else 1) <= 0:
@@ -375,7 +389,9 @@ _CACHE: dict | None = None  # inside situation(): per-suggestion memory of threa
 
 @contextmanager
 def situation() -> Iterator[None]:
-    """One suggestion's scope: sheets' actions and stats don't change during it, so what only depends on them
+    """One suggestion's scope: what only depends on the sheets is computed once per sheet.
+
+    One suggestion's scope: sheets' actions and stats don't change during it, so what only depends on them
     (all_actions(), threat(), weapon_worth()) is computed once per sheet. Reentrant.
     """
     global _CACHE  # noqa: PLW0603  the per-suggestion cache
@@ -395,7 +411,9 @@ def sheet_key(c: dict) -> tuple:
 
 
 def weapon_worth(actor: dict, obj: dict, acts: list[dict] | None = None) -> float:
-    """What holding `obj` is worth to `actor`: what a hit with it adds to bare hands (thrown, if the actor's only
+    """What holding `obj` is worth to `actor`: what a hit with it adds to bare hands.
+
+    What holding `obj` is worth to `actor`: what a hit with it adds to bare hands (thrown, if the actor's only
     way to use it is throwing it), more for a ranged weapon they can shoot (it works at any range). Nothing if
     none of their actions can use it.
     """
@@ -409,6 +427,7 @@ def weapon_worth(actor: dict, obj: dict, acts: list[dict] | None = None) -> floa
 
 
 def worth_of(actor: dict, obj: dict, acts: list[dict] | None = None) -> float:
+    """weapon_worth() without the cache."""
     acts = R.all_actions(actor) if acts is None else acts
     tags = set(obj.get("tags", []))
     uses = [a for a in acts if a.get("held_damage") and a.get("requires", {}).get("holding_tag") in (None, *tags)]
@@ -430,7 +449,9 @@ def resist_chance(c: dict, res: dict) -> float:
 
 
 def obeyed_turns(turns: int, q: float) -> float:
-    """Expected turns a compulsion of `turns` turns is obeyed: the first always, then a resist check (chance q)
+    """Expected turns a compulsion of `turns` turns is obeyed.
+
+    Expected turns a compulsion of `turns` turns is obeyed: the first always, then a resist check (chance q)
     after each turn but the last.
     """
     return sum((1 - q) ** k for k in range(max(0, turns)))
@@ -453,7 +474,9 @@ def compel_worth(
     sides: dict | None,
     lethal: dict | None,
 ) -> tuple[float, float]:
-    """(value of compelling `target` with `a`, the obeyed turns gained) when it lands. The value is those turns
+    """The value of compelling `target` with `a` when it lands, and the obeyed turns gained.
+
+    (value of compelling `target` with `a`, the obeyed turns gained) when it lands. The value is those turns
     times what obeying costs the defender: their best move now against their best obedient one (the whole turn
     if nothing obeys and the fallback is skip). A compulsion already on them is replaced, so only the turns
     beyond what is left of it count.
@@ -495,7 +518,9 @@ def value(
     style: str | None = None,
     memo: dict | None = None,
 ) -> float:
-    """What using `a` (on `target`; `ct` = who a "choose" compulsion names) is worth to `actor` right now,
+    """What using `a` on `target` is worth to `actor` right now, roughly in HP of damage dealt.
+
+    What using `a` (on `target`; `ct` = who a "choose" compulsion names) is worth to `actor` right now,
     roughly in HP of damage dealt. `why`, if a list, gets (label, amount) parts that add up to the result.
     `shallow` values a compulsion at a flat rate instead of looking at the defender's options (used for the
     defender's own moves inside compel_worth()). `to` is the cell the actor moves to first: the move is judged
@@ -584,7 +609,9 @@ def body(
     grid: dict | None,
     weights: dict | None = None,
 ) -> None:
-    """value()'s parts for `a` with the actor where they will use it (`run_from`: the cell they started on). Each
+    """value()'s parts for `a` with the actor where they will use it.
+
+    value()'s parts for `a` with the actor where they will use it (`run_from`: the cell they started on). Each
     part may name its knob (KNOBS): `weights` (the style's) scale it (styled()).
     """
 
@@ -940,7 +967,9 @@ def playing_as(c: dict, style: str | None) -> Iterator[None]:
 
 @contextmanager
 def neutral_styles() -> Iterator[None]:
-    """Every fighter scored without a style while inside (rating duels: a rating measures the sheet, not the AI's
+    """Every fighter scored without a style while inside. Reentrant.
+
+    Every fighter scored without a style while inside (rating duels: a rating measures the sheet, not the AI's
     taste). Reentrant.
     """
     global _NEUTRAL_STYLES  # noqa: PLW0603  the neutral-styles nesting depth
@@ -952,7 +981,9 @@ def neutral_styles() -> Iterator[None]:
 
 
 def styled(x: float, knob: str | None, weights: dict | None) -> float:
-    """A part of value() scaled by the style's `weights` for its `knob`: a liked knob multiplies a gain and divides
+    """A part of value() scaled by the style's `weights` for its `knob`.
+
+    A part of value() scaled by the style's `weights` for its `knob`: a liked knob multiplies a gain and divides
     a cost, risk and stamina multiply; untagged parts and neutral styles are unchanged.
     """
     f = (weights or {}).get(knob) if knob else None
@@ -968,7 +999,9 @@ STOPS = ("prone", "pinned", "unconscious")  # conditions that end a move (and th
 
 
 def stop_chance(actor: dict, to: Sequence[int], scene: Sequence[dict], sides: dict | None, grid: dict) -> float:
-    """The chance the way to `to` (R.move_path(), the destination included) stops the actor before the action: 1 - the
+    """The chance the way to `to` stops the actor before the action.
+
+    The chance the way to `to` (R.move_path(), the destination included) stops the actor before the action: 1 - the
     product, over the known `enter` effects on it whose conditions stop a move (STOPS), each once, of (1 - the chance
     of failing its check), as in hazard(). Cached per suggestion on the actor's cell, the destination and everyone's
     cells.
@@ -1005,7 +1038,9 @@ def stop_chance(actor: dict, to: Sequence[int], scene: Sequence[dict], sides: di
 
 
 def blow_damage(a: dict, actor: dict, *, charged: bool = False) -> float:
-    """The mean damage of one hit of `a` (body()'s per_hit: the held object's dice for a weapon action), 0 for an
+    """The mean damage of one hit of `a`, 0 for an action that does none.
+
+    The mean damage of one hit of `a` (body()'s per_hit: the held object's dice for a weapon action), 0 for an
     action that does none.
     """
     s = R.st(actor)
@@ -1028,7 +1063,9 @@ def menace(
     *,
     cell: Sequence[int] | None = None,
 ) -> float:
-    """A fixture's threat to the actor's side now: for each of the side on the grid (the actor on `cell`, default
+    """A fixture's threat to the actor's side now: what it deals in a turn to those within its reach.
+
+    A fixture's threat to the actor's side now: for each of the side on the grid (the actor on `cell`, default
     where they stand) within its reach, what it deals in a turn: threat() next to it, its shot (shot_threat())
     farther off within THROW_RANGE and in its sight; 0 when it can't act.
     """
@@ -1062,7 +1099,9 @@ def trap_worth(
     run_from: tuple[int, int] | None,
     grid: dict | None,
 ) -> float:
-    """What a blow on the fixture `fx` is worth: the expected share of its HP it takes away times its threat to the
+    """What a blow on the fixture `fx` is worth: the threat to the actor's side it takes away.
+
+    What a blow on the fixture `fx` is worth: the expected share of its HP it takes away times its threat to the
     actor's side (menace(), the actor on the cell they started from: walking up to a trap doesn't make it a danger),
     over TRAP_TURNS turns, plus that threat over those turns again when the blow would break it. A fixture in the
     way to the enemy (in_the_way()) threatens the actor at least. 0 for a trap that reaches nobody of the side.
@@ -1091,7 +1130,9 @@ def trap_worth(
 def in_the_way(
     actor: dict, foes: list, scene: Sequence[dict], grid: dict | None, sides: dict | None = None
 ) -> dict | None:
-    """The fixture that blocks the actor's way to the real enemies `foes`: when none of them can be got next to on
+    """The fixture that blocks the actor's way to the real enemies `foes`, or None.
+
+    The fixture that blocks the actor's way to the real enemies `foes`: when none of them can be got next to on
     foot (R.reachable() with no limit, zones of control aside) but one can once the fixtures standing in `scene` are
     out of the way, the first fixture on that cheapest way; None otherwise (also for one who can't move, and when
     `scene` holds no fixture that can act). Cached per suggestion on everyone's cells.
@@ -1177,7 +1218,9 @@ def stamina_cost(c: dict, cost: int) -> float:
 
 
 def hold_cost(c: dict, scene: Sequence[dict] = ()) -> float:
-    """What staying in the submission hold on `c` costs them from now on: HOLD_TURNS of what it does at the end
+    """What staying in the submission hold on `c` costs them from now on.
+
+    What staying in the submission hold on `c` costs them from now on: HOLD_TURNS of what it does at the end
     of each of their turns (damage, stamina, conditions), plus PASS_OUT_WORTH if it can choke them out (the
     holder's action, found in `scene`). 0 when they aren't in a hold.
     """
@@ -1194,6 +1237,7 @@ def hold_cost(c: dict, scene: Sequence[dict] = ()) -> float:
 
 
 def needs_help(c: dict) -> bool:
+    """Whether ally `c` needs help: can't act, pinned or compelled."""
     return not R.can_act(c) or R.has(c, "pinned") or bool(R.compulsion(c))
 
 
@@ -1217,7 +1261,9 @@ def options(
     grid: dict | None = None,
     skip_base: bool = False,
 ) -> list:
-    """Every legal (action, target, object, compel_target) for the actor; `targets` is whoever they may aim at
+    """Every legal (action, target, object, compel_target) for the actor.
+
+    Every legal (action, target, object, compel_target) for the actor; `targets` is whoever they may aim at
     (one opponent in a duel, everyone else in a fight). A pick-up is offered once per kind of object on the
     ground, a "choose" compulsion once per character it may name (the actor first). `free` ignores a compulsion
     the actor is under (what they would do without it). `sides` (the fight's) decide zones of control, `grid` is
@@ -1282,6 +1328,7 @@ def legal(
     to: Sequence[int] | None = None,
     skip_base: bool = False,
 ) -> bool:
+    """Whether the actor may use `a` on `t` (the engine's checks; `free` ignores a compulsion)."""
     if not free:
         return R.why_not(a, actor, t, env, obj, scene, ct, to=to, sides=sides, grid=grid, skip_base=skip_base) is None
     return (
@@ -1298,7 +1345,9 @@ _ABSENT = object()
 
 @contextmanager
 def at(actor: dict, cell: Sequence[int], scene: Sequence[dict]) -> Iterator[None]:
-    """The actor standing on `cell` for a while, the scene's distances updated to match (what the actor would see
+    """The actor standing on `cell` for a while, the scene's distances updated to match.
+
+    The actor standing on `cell` for a while, the scene's distances updated to match (what the actor would see
     after moving there); positions and distances are put back as they were. Only the actor's own range entries and
     everyone's entry for the actor change (move_to() touches nothing else), so that is all that is saved.
     """
@@ -1338,7 +1387,9 @@ def placed(actor: dict, cell: Sequence[int]) -> Iterator[None]:
 
 
 def engage_cell(a: dict, actor: dict, target: dict, scene: Sequence[dict], grid: dict | None) -> tuple[int, int] | None:
-    """The cell the actor makes the roll from: where they stand, or for a closing action from 2 cells away the
+    """The cell the actor makes the roll from (None when there is no room).
+
+    The cell the actor makes the roll from: where they stand, or for a closing action from 2 cells away the
     cell it steps into (None when there is no room).
     """
     d = R.dist(actor, target)
@@ -1354,7 +1405,9 @@ def wants_out(c: dict) -> bool:
 
 
 def threat(o: dict) -> float:
-    """How much `o` can hurt someone in one blow, roughly: their hardest hitting action, discounted by a typical
+    """How much `o` can hurt someone in one blow, roughly.
+
+    How much `o` can hurt someone in one blow, roughly: their hardest hitting action, discounted by a typical
     chance to land it.
     """
     if _CACHE is None:
@@ -1367,6 +1420,7 @@ def threat(o: dict) -> float:
 
 
 def threat_of(o: dict) -> float:
+    """threat() without the cache."""
     best = 0.0
     for a in R.all_actions(o):
         req = a.get("requires", {})
@@ -1385,7 +1439,9 @@ def threat_of(o: dict) -> float:
 
 
 def enemy_reach(o: dict) -> int:
-    """How far from their cell an enemy can strike next turn on foot (exposure() and threat_cells() both use it):
+    """How far from their cell an enemy can strike next turn on foot.
+
+    How far from their cell an enemy can strike next turn on foot (exposure() and threat_cells() both use it):
     their speed and one (move, then hit), 0 for one who can't move at all (R.move_block(): fixed, clinched, pinned,
     down or prone), who reaches only the cells next to them.
     """
@@ -1393,7 +1449,9 @@ def enemy_reach(o: dict) -> int:
 
 
 def threat_cells(actor: dict, chars: Sequence[dict], grid: dict | None = None, sides: dict | None = None) -> dict:
-    """{cell: how many enemies} of `actor` who can act could attack that cell next turn (the fight screen's threat
+    """{cell: how many enemies} of `actor` who can act could attack that cell next turn.
+
+    {cell: how many enemies} of `actor` who can act could attack that cell next turn (the fight screen's threat
     tint), with the reach exposure() weighs (enemy_reach()): an enemy who can move, every cell they can reach
     (R.reachable(), walls, crowds and zones of control included) and the ring round each; one who can't (fixed,
     clinched, down), the ring round their own cell; and one who shoots (shot_threat(): a ranged weapon in hand, a
@@ -1430,7 +1488,9 @@ def threat_cells(actor: dict, chars: Sequence[dict], grid: dict | None = None, s
 
 
 def foe_rows(foes: list, threats: dict, engaged: Collection[int] = ()) -> list:
-    """exposure()'s picture of the enemies, made once for many cells: (x, y, how far they reach in a move, threat,
+    """exposure()'s picture of the enemies, made once for many cells.
+
+    exposure()'s picture of the enemies, made once for many cells: (x, y, how far they reach in a move, threat,
     already next to the actor, what a shot of theirs is worth) for each who can act. One who can't move reaches
     only the cells next to them (a fixed one never moves: R.move_block()); one who holds a ranged weapon, or a fixed
     one with an action that reaches from afar (shoots()), threatens what they can see.
@@ -1444,7 +1504,9 @@ def foe_rows(foes: list, threats: dict, engaged: Collection[int] = ()) -> list:
 
 
 def shot_threat(o: dict) -> float:
-    """What a shot from `o` is worth, roughly (their ranged weapon's dice, the typical chance to land); 0 without
+    """What a shot from `o` is worth, roughly; 0 without one.
+
+    What a shot from `o` is worth, roughly (their ranged weapon's dice, the typical chance to land); 0 without
     one.
     """
     if R.fixed(o):  # a turret: its own hardest shot from afar
@@ -1476,7 +1538,9 @@ def exposure(
     *,
     grid: dict | None = None,
 ) -> float:
-    """What standing on `cell` costs: each enemy who can act and who is next to it, or who could step next to it on
+    """What standing on `cell` costs: the enemies who can reach it, by how hard they hit.
+
+    What standing on `cell` costs: each enemy who can act and who is next to it, or who could step next to it on
     their move (speed + 1 cells away: walls aside), by how hard they hit. One who has to move to get there counts
     REACH_SHARE, unless they are `engaged` (next to the actor already: stepping back doesn't shake them off).
     Beyond that, an enemy with a ranged weapon threatens every cell they can see (R.sees() on `grid`): on an open
@@ -1520,7 +1584,9 @@ def place_score(
     engaged: Collection[int] = (),
     rows: list | None = None,
 ) -> float:
-    """How good it is to use `a` on `t` from where `me` stands (cell lookups only, no dice): a flank, a charge's
+    """How good it is to use `a` on `t` from where `me` stands (cell lookups only, no dice).
+
+    How good it is to use `a` on `t` from where `me` stands (cell lookups only, no dice): a flank, a charge's
     run-up, a wall behind the target of a shove, less exposure.
     """
     cell = R.position(me)
@@ -1542,7 +1608,9 @@ def place_score(
 
 
 def hazard(c: dict, cell: tuple[int, int], grid: dict | None, *, entering: bool = True) -> float:
-    """The expected cost of `cell`'s effects for `c` ending a move there (its `enter` effects when `entering`, and
+    """The expected cost of `cell`'s effects for `c` ending a move there.
+
+    The expected cost of `cell`'s effects for `c` ending a move there (its `enter` effects when `entering`, and
     its `stay` effects): for each, the chance of failing its check times the HARM of its conditions plus its mean
     damage, times HAZARD_WEIGHT. 0 on a map without effects. (The cells passed on the way are left to the
     playouts.) Only what the fighter can know counts: no unrevealed hidden trap, no spent effect
@@ -1570,7 +1638,9 @@ def drag_worth(
     lethal: dict | None,
     grid: dict | None,
 ) -> float:
-    """What dragging `target` to where the drag goes by default is worth for the turns after it: a wall next to
+    """What dragging `target` to where the drag goes by default is worth for the turns after it.
+
+    What dragging `target` to where the drag goes by default is worth for the turns after it: a wall next to
     them that wasn't there, and a slam (or any action that needs the wall) to use it.
     """
     grid = grid or R.default_grid()
@@ -1601,7 +1671,9 @@ def progress(grid: dict, start: Sequence[int], cell: Sequence[int], goal: Sequen
 def nearest_by_path(
     grid: dict, cells: Collection[tuple[int, int]], goal: Sequence[int], steps: dict
 ) -> tuple[int, int]:
-    """The cell of `cells` with the fewest path steps to `goal`: ties on the straight line to it, then the fewest
+    """The cell of `cells` with the fewest path steps to `goal`.
+
+    The cell of `cells` with the fewest path steps to `goal`: ties on the straight line to it, then the fewest
     steps taken to get there (`steps`, cell -> steps), then row and column.
     """
     field = R.path_steps(grid, goal)
@@ -1618,10 +1690,12 @@ def nearest_by_path(
 
 
 def copies_index(copies: list, c: dict) -> int:
+    """The index of `c` in `copies` (by identity)."""
     return next(i for i, x in enumerate(copies) if x is c)
 
 
 def obj_key(obj: dict | None) -> str | None:
+    """How an object is told apart from another kind: its name, lower case (None for no object)."""
     return None if obj is None else obj["name"].lower()
 
 
@@ -1631,7 +1705,9 @@ CELL_BOUND = ("needs a defender", "not next to", "actor is within reach", "needs
 
 
 def usable(a: dict, actor: dict, env: set, scene: Sequence[dict], grid: dict | None) -> bool:
-    """False for an action the actor can't use from any cell (no stamina, wrong type or tags, a stance that bars
+    """False for an action the actor can't use from any cell.
+
+    False for an action the actor can't use from any cell (no stamina, wrong type or tags, a stance that bars
     it ...): why_not_free() with no target, minus the reasons that depend on where they stand.
     """
     why = R.why_not_free(a, actor, None, env, None, scene, grid=grid)
@@ -1654,7 +1730,9 @@ def moves(
     march: list | None = None,
     lethal: dict | None = None,
 ) -> list[Move]:
-    """Every legal Move for the actor: options() judged from where they stand, plus the same actions from the
+    """Every legal Move for the actor: options() from where they stand and from the cells they can reach.
+
+    Every legal Move for the actor: options() judged from where they stand, plus the same actions from the
     cells they can reach first (free movement, up to their speed, zone of control and all). For each action and
     target only the DEST_PER_ACTION best cells are kept (place_score(): a flank, a run-up, fewer enemies able to
     reach them), and only ones that beat standing still when that is legal. A dash or a disengage is offered
@@ -2285,7 +2363,9 @@ def then_moves(
     e_here: float,
     exit_part: Callable[[tuple[int, int]], tuple],
 ) -> list:
-    """moves()'s moves after the action: for each opponent action or pick-up of `base` that splits (R.splits()), the
+    """moves()'s moves after the action: where the actor could move to after it.
+
+    moves()'s moves after the action: for each opponent action or pick-up of `base` that splits (R.splits()), the
     cells the actor could move to after it if it changed nothing (R.then_cells() with the actor on the action cell,
     the speed left, one cell for one caught at the start, who gets none after a first move), each scored by the
     exposure it takes off the action cell's less its own hazard(); only gains count, and the THEN_PER_ACTION best
@@ -2347,7 +2427,9 @@ def advance(
     scene: Sequence[dict] = (),
     sides: dict | None = None,
 ) -> tuple[tuple[int, int], str, float, bool, dict] | None:
-    """Walking up to the nearest enemy (by path steps), for a fighter who has nothing better to do: (the reachable
+    """Walking up to the nearest enemy (by path steps), for a fighter who has nothing better to do.
+
+    Walking up to the nearest enemy (by path steps), for a fighter who has nothing better to do: (the reachable
     cell with the fewest path steps to them, ties on the straight line then the fewest steps taken; their name; what
     it is worth; whether no blow is possible this turn, the march; the enemy), None when no enemy can be walked to
     or nothing is gained. Worth what a dash's closing in is
@@ -2382,7 +2464,9 @@ def advance(
 
 
 def describe(m: Move, actor: dict, scene: Sequence[dict], sides: dict | None = None) -> str | None:
-    """Where the move goes, in words: "moves next to Dario, flanking with Lucia" (None: it stays put), and the move
+    """Where the move goes, in words (None: it stays put), and the move after the action.
+
+    Where the move goes, in words: "moves next to Dario, flanking with Lucia" (None: it stays put), and the move
     after the action: ", then moves to X,Y".
     """
     text = where_to(m, actor, scene, sides)
@@ -2434,7 +2518,9 @@ def choose(
     grid: dict | None = None,
     style: str | None = None,
 ) -> Move:
-    """The duel AI: the best-valued move, ties by the order of `opts` (moves() or options() results); the pick is
+    """The duel AI: the best-valued move, ties by the order of `opts`.
+
+    The duel AI: the best-valued move, ties by the order of `opts` (moves() or options() results); the pick is
     a Move. `_rng` is not used (kept for the callers): the pick never depends on it.
     """
     opts = [o if isinstance(o, Move) else Move(*o) for o in opts]
@@ -2471,7 +2557,9 @@ def choose(
 
 
 def trouble(c: dict) -> float:
-    """How badly off `c` is, in HP terms: HP lost, the conditions on them (HARM), a pin or a submission on them;
+    """How badly off `c` is, in HP terms.
+
+    How badly off `c` is, in HP terms: HP lost, the conditions on them (HARM), a pin or a submission on them;
     stamina and a held weapon count for them.
     """
     s = R.st(c)
@@ -2499,7 +2587,9 @@ def potential(
     *,
     grid: dict | None = None,
 ) -> float:
-    """What `c` could do to an opponent this turn from where they stand, with one free move: the best shallow
+    """What `c` could do to an opponent this turn from where they stand, with one free move.
+
+    What `c` could do to an opponent this turn from where they stand, with one free move: the best shallow
     value() of their moves (moves(), with POTENTIAL_CELLS candidate cells) that target someone not allied and
     don't change the range (a dash would inflate it); 0 if they can't act or have none. Fighters who aren't
     on the map act from where they are.
@@ -2564,7 +2654,9 @@ def evaluate(
     weight: float | None = None,
     score: str = "trouble",
 ) -> float:
-    """The scene from `actor`'s side: how badly off the enemies are, minus how badly off the actor and their
+    """The scene from `actor`'s side: how badly off the enemies are, minus the actor's side.
+
+    The scene from `actor`'s side: how badly off the enemies are, minus how badly off the actor and their
     allies are. An enemy the actor is done with (lethality) counts as just done, however much more they took;
     one killed when the actor's lethality stops short of that costs DONE_PENALTY. Plus the position term:
     `weight` (None: POSITION_WEIGHT) times the potential() of the actor's side minus the enemies' (with `env`;
@@ -2604,19 +2696,24 @@ def evaluate(
 
 
 class Dice:
-    """A seeded random generator that counts its draws (resolve() only calls randint() and random()): a playout
+    """A seeded random generator that counts its draws.
+
+    A seeded random generator that counts its draws (resolve() only calls randint() and random()): a playout
     that draws nothing is the same on every seed. A wrapper, not a subclass: overriding random() in a Random subclass
     changes what its randint() returns.
     """
 
     def __init__(self, seed: int) -> None:
+        """Set up the generator on `seed`, no draws yet."""
         self.rng, self.draws = random.Random(seed), 0
 
     def randint(self, a: int, b: int) -> int:
+        """A random integer from `a` to `b`, counted as a draw."""
         self.draws += 1
         return self.rng.randint(a, b)
 
     def random(self) -> float:
+        """A random float in [0, 1), counted as a draw."""
         self.draws += 1
         return self.rng.random()
 
@@ -2634,7 +2731,9 @@ def play_turn(
     picker: Callable[..., Move] | None = None,
     targets: dict | Sequence[dict] | None = None,
 ) -> dict | None:
-    """One fighter's turn by the AI, the step rating duels and rollouts share: a fighter who can't act or is stuck
+    """One fighter's turn by the AI, the step rating duels and rollouts share.
+
+    One fighter's turn by the AI, the step rating duels and rollouts share: a fighter who can't act or is stuck
     by a compulsion (or has no legal move) gets upkeep(), anyone else the move `picker(actor, targets, acts, scene,
     grid, rng)` picks (default: choose() over moves(), aimed at `targets`, default everyone in the scene), resolved;
     then cleanup(). Returns resolve()'s outcome, or None for a skipped turn. `acts`: the actor's actions (default
@@ -2676,7 +2775,9 @@ def play_turn(
 
 
 def turn_order(actor: dict, scene: list, order: Sequence[dict | str] | None = None) -> list[int]:
-    """The rollout's turns after `actor`'s, as indices into `scene`, cyclic from the next fighter and ending with
+    """The rollout's turns after `actor`'s, as indices into `scene`.
+
+    The rollout's turns after `actor`'s, as indices into `scene`, cyclic from the next fighter and ending with
     the actor: `order` (sheets or names, the fight's turn order; fighters of the scene it doesn't name follow in
     scene order), else initiative order (the scene's order breaks ties).
     """
@@ -2693,7 +2794,9 @@ def turn_order(actor: dict, scene: list, order: Sequence[dict | str] | None = No
 
 
 def decided(me: dict, scene: list, sides: dict | None, gone: set) -> bool:
-    """A rollout's fight is over: one side (the actor's, or everyone not allied with them) has nobody left able
+    """Whether a rollout's fight is over: one side has nobody left able to act.
+
+    A rollout's fight is over: one side (the actor's, or everyone not allied with them) has nobody left able
     to act (`gone`: ids of those who fled).
     """
     mine = theirs = False
@@ -2720,7 +2823,9 @@ def roll_on(
     grid: dict | None,
     acts: dict,
 ) -> bool:
-    """Play `depth` turns of the rollout after the actor's move (rot: turn_order()), each through play_turn() with
+    """Play `depth` turns of the rollout after the actor's move; whether the actor fled.
+
+    Play `depth` turns of the rollout after the actor's move (rot: turn_order()), each through play_turn() with
     choose(); stops early once the fight is decided (decided()). The dead and the fled take no turns. Returns
     whether the actor fled.
     """
@@ -2762,7 +2867,9 @@ def lookahead(
     weight: float | None = None,
     score: str = "trouble",
 ) -> list[float]:
-    """Play suggestion `r` through resolve() on copies of the scene (R.fork()), the move to its destination
+    """Play suggestion `r` through resolve() on copies of the scene: the change of evaluate() per run.
+
+    Play suggestion `r` through resolve() on copies of the scene (R.fork()), the move to its destination
     first, once for each run in range(first, runs), and return the change of evaluate() in each. Run i uses seed + i
     for every move, so moves are compared on the same dice (movement draws none, so two moves that differ only by
     where they stand see the same rolls). With `depth` the run goes on for that many turns (roll_on(): the fighters
@@ -2829,7 +2936,9 @@ def lookahead(
 
 
 def apart(a: list[float], b: list[float]) -> bool:
-    """Whether two moves' playouts (run by run, on the same seeds) differ by more than their noise: the mean
+    """Whether two moves' playouts differ by more than their noise.
+
+    Whether two moves' playouts (run by run, on the same seeds) differ by more than their noise: the mean
     difference beyond NOISE standard errors of it. Moves that draw a different number of dice don't see the same
     rolls (an escape attempt rolls before the hold's damage), so close results can be luck. Runs are compared as far
     as both have them.
@@ -2850,6 +2959,7 @@ def horizon(actor: dict, budget: Budget) -> int:
 
 
 def hp_share(c: dict) -> float:
+    """`c`'s HP as a share of the maximum."""
     s = R.st(c)
     return s["hp"] / s["max_hp"]
 
@@ -2870,7 +2980,9 @@ def neighbourhood(
     ke: int | None = None,
     ka: int | None = None,
 ) -> tuple[list, list, bool, list, list]:
-    """Who one suggestion looks at: (members, local, pruned, enemies beyond, wide). DUEL: everyone. FIGHT: the fighters
+    """Who one suggestion looks at: (members, local, pruned, enemies beyond, wide).
+
+    Who one suggestion looks at: (members, local, pruned, enemies beyond, wide). DUEL: everyone. FIGHT: the fighters
     within the horizon, and when more than `small` of them are there (the actor included) the `ke` nearest enemies
     (path steps, then straight distance, then who hits harder), the `ka` nearest allies, whoever holds or is held
     by any of them or is clinched with them, the nearest allies who need help, the most hurt allies, the weakest
@@ -3000,7 +3112,9 @@ def rank_moves(
     targets: Sequence[dict] | None = None,
     pressure: float = 0.0,
 ) -> list:
-    """Every legal move of `actor` in `view` (aimed at `targets`, default everyone in it), scored by value() (the
+    """Every legal move of `actor` in `view`, scored by value(), best first.
+
+    Every legal move of `actor` in `view` (aimed at `targets`, default everyone in it), scored by value() (the
     parts kept), best first. `pressure` (stall_pressure()) is taken off every idle() move's score, as a STALLING
     part, before the sort: the moves played out are the best ones with the pressure counted (a way out of a
     stalled clinch gets looked at instead of a third cover up), and play_out() adds the part on to each of their
@@ -3088,7 +3202,9 @@ def _rank_moves(
 
 
 def shoots(c: dict) -> bool:
-    """`c` holds a ranged weapon: they can hurt someone from anywhere, so what happens to their targets changes
+    """Whether `c` holds a ranged weapon (or is a fixed creature that shoots).
+
+    `c` holds a ranged weapon: they can hurt someone from anywhere, so what happens to their targets changes
     what they could do, near or far (words from afar are worth little, a gun is not). A fixed creature (a turret)
     with an own action that reaches from afar shoots too.
     """
@@ -3098,7 +3214,9 @@ def shoots(c: dict) -> bool:
 
 
 def play_view(actor: dict, r: dict, view: list, wide: list | None) -> list:
-    """The scene move `r` is played out in: the members, and whoever of the others within the horizon could reach
+    """The scene move `r` is played out in: the members and whoever could reach where it ends.
+
+    The scene move `r` is played out in: the members, and whoever of the others within the horizon could reach
     the cell it ends on (within their speed and two), holds a ranged weapon (shoots()) or is named by it: standing
     next to a fighter the playout left out would look safe, and a blow that weakens a target takes away what a
     far-off shooter could do.
@@ -3142,7 +3260,9 @@ def play_out(
     order: Sequence[dict | str] | None = None,
     acts: list | None = None,
 ) -> None:
-    """Play the best `top_n` of `ranked` out (lookahead()) and put them first, in place: see suggest(). With `race`
+    """Play the best `top_n` of `ranked` out (lookahead()) and put them first, in place.
+
+    Play the best `top_n` of `ranked` out (lookahead()) and put them first, in place: see suggest(). With `race`
     every move gets RACE_RUNS runs and only the ones not yet apart() from the best get the rest. `wide` (everyone
     within the horizon) lets a move be played out among the fighters near where it ends (play_view()). `budget`
     gives the evaluation switches and the rollout depth (`depth` overrides it: a cut one), `order` the turn order
@@ -3267,7 +3387,9 @@ def suggest(
     stall: int = 0,
     style: str | None = None,
 ) -> list[dict]:
-    """Every legal move for `actor`, best first: {action, target, object, compel_target, to, away, land, note,
+    """Every legal move for `actor`, best first, the best ones played out.
+
+    Every legal move for `actor`, best first: {action, target, object, compel_target, to, away, land, note,
     score, parts} (`to` is where the actor moves first, None to stay; moves(): a few destinations per action
     and target, and the pure moves). `parts`
     are the (label, amount) pieces of the heuristic score, to explain the pick. With `deep`, the SIM_TOP best
@@ -3487,17 +3609,22 @@ REPEAT_STEP = 0.5  # score lost by a move already played n times in this situati
 
 
 class Repeats:
-    """The anti-loop memory of one fight (the fight screen; rating duels use none: it cost them strength): how often
+    """The anti-loop memory of one fight: how often each (fighter, action id, situation) was played.
+
+    The anti-loop memory of one fight (the fight screen; rating duels use none: it cost them strength): how often
     each (fighter, action id, situation) was played. `rank()` takes a suggest() ranking and lowers the moves played
     before in the same situation, so a fighter stuck in a loop tries the next best thing.
     """
 
     def __init__(self) -> None:
+        """Set up an empty memory."""
         self.history: dict[tuple, int] = {}
 
     @staticmethod
     def fingerprint(actor: dict | None, scene: list, sides: dict | None = None, grid: dict | None = None) -> tuple:
-        """The situation: the actor's neighbourhood (everyone, unless more than a few fighters are within their
+        """The situation: the actor's neighbourhood, without timers or stances.
+
+        The situation: the actor's neighbourhood (everyone, unless more than a few fighters are within their
         horizon): name, HP, cell, range map and condition names (no timers, no stances: cover up makes and clears
         one every turn, which is not progress). A distant fight doesn't change it.
         """
@@ -3518,14 +3645,18 @@ class Repeats:
         )
 
     def count(self, name: str, action_id: str, fp: tuple) -> int:
+        """How often fighter `name` played `action_id` in situation `fp`."""
         return self.history.get((name, action_id, fp), 0)
 
     def record(self, name: str, action_id: str, fp: tuple) -> None:
+        """Count one more play of `action_id` by fighter `name` in situation `fp`."""
         key = (name, action_id, fp)
         self.history[key] = self.history.get(key, 0) + 1
 
     def rank(self, ranked: list[dict], name: str, fp: tuple) -> list[dict]:
-        """suggest()'s ranking with the anti-loop penalty: each played-out move that fighter `name` already played
+        """suggest()'s ranking with the anti-loop penalty.
+
+        suggest()'s ranking with the anti-loop penalty: each played-out move that fighter `name` already played
         n times in situation `fp` loses REPEAT_STEP * n(n+1)/2, and the played-out block is re-ranked on that
         (moves tied with the best count as its score; equal scores keep suggest()'s order). The moves that weren't
         played out stay behind. A penalized entry gets `repeat` (the penalty) and `played` (n).
@@ -3556,17 +3687,22 @@ RECENT_LABELS = (RECENT_LAST, RECENT_BEFORE)
 
 
 class Recent(dict):
-    """Each fighter's last two action ids, {name: (last, before_that)}: noted after every real turn of theirs
+    """Each fighter's last two action ids, {name: (last, before_that)}.
+
+    Each fighter's last two action ids, {name: (last, before_that)}: noted after every real turn of theirs
     (the fight screen; not saved, skipped turns don't count). pick_varied() makes those actions weigh a little
     less, in any situation.
     """
 
     def note(self, name: str, action_id: str) -> None:
+        """Note that fighter `name` used `action_id` this turn."""
         self[name] = (action_id, self.get(name, (None, None))[0])
 
 
 def rank_recent(ranked: list[dict], recent: dict | None, name: str) -> list[dict]:
-    """The ranking (after Repeats.rank()) with recency: a played-out move whose action `name` used last turn
+    """The ranking (after Repeats.rank()) with recency.
+
+    The ranking (after Repeats.rank()) with recency: a played-out move whose action `name` used last turn
     loses RECENT_STEP, the turn before RECENT_STEP / 2, as a RECENT_LAST / RECENT_BEFORE part (`recent` on the
     entry: the amount). Each played-out entry gets `varied`, its adjusted score: its own score (the best's for
     one tied with it) minus its repeat penalty and recency; the played-out block is re-ranked on that (stable).
@@ -3594,7 +3730,9 @@ def rank_recent(ranked: list[dict], recent: dict | None, name: str) -> list[dict
 def pick_varied(
     ranked: list[dict], rng: random.Random, recent: dict | None, name: str, *, forced: bool = False
 ) -> tuple[dict | None, int]:
-    """The fight screen's pick from a ranking (after the playouts, the stall pressure and Repeats.rank()):
+    """The fight screen's pick from a ranking: a draw among the close calls.
+
+    The fight screen's pick from a ranking (after the playouts, the stall pressure and Repeats.rank()):
     rank_recent(), then a draw among the close calls, the played-out moves tied with the best or whose adjusted
     score is within CLOSE_MARGIN of the best's, each weighted by exp((score - best) / CLOSE_TEMP), with `rng`.
     Returns (entry, candidates); a single candidate, a `forced` pick (a compulsion's forced target) or a ranking
@@ -3624,7 +3762,9 @@ def pick_varied(
 
 
 def stall_pressure(quiet: int) -> float:
-    """What an idle move loses after `quiet` quiet rounds in a row: nothing before QUIET_ROUNDS, then STALL_STEP
+    """What an idle move loses after `quiet` quiet rounds in a row.
+
+    What an idle move loses after `quiet` quiet rounds in a row: nothing before QUIET_ROUNDS, then STALL_STEP
     per round from there (1, 2, 3 ... at the defaults).
     """
     return STALL_STEP * (quiet - QUIET_ROUNDS + 1) if quiet >= QUIET_ROUNDS else 0.0
@@ -3637,7 +3777,9 @@ def gap(
     lethal: dict | None = None,
     nearest: int = 3,
 ) -> int | None:
-    """The smallest path distance between a fighter who can act and a live foe of theirs (live_foes()), over every
+    """The smallest path distance between a fighter who can act and a live foe of theirs.
+
+    The smallest path distance between a fighter who can act and a live foe of theirs (live_foes()), over every
     such pair; each fighter looks at their `nearest` live foes by straight distance only (the path fields are
     cached per map). None: no such pair.
     """
@@ -3656,7 +3798,9 @@ def gap(
 
 
 class Stall:
-    """The stall clock of one fight (the fight screen, the quality benches; duels and ratings use none): how many
+    """The stall clock of one fight: how many full rounds in a row nothing happened.
+
+    The stall clock of one fight (the fight screen, the quality benches; duels and ratings use none): how many
     full rounds in a row nothing happened. note() is called after every turn (played or skipped) with a view() of
     the scene before and after it. Only harm counts: a turn is active when a living fighter lost HP, went down or
     out cold, or became pinned or held, or when gap() reached a new low for the fight (a ratchet: walking back and
@@ -3666,6 +3810,7 @@ class Stall:
     """
 
     def __init__(self) -> None:
+        """Set up the clock at zero, no gap seen yet."""
         self.quiet = 0  # quiet rounds in a row
         self.turns = 0  # quiet turns since the last round was counted
         self.run = 0  # quiet turns in a row
@@ -3675,7 +3820,9 @@ class Stall:
     def view(
         chars: Sequence[dict], grid: dict | None = None, sides: dict | None = None, lethal: dict | None = None
     ) -> dict:
-        """What note() compares: each living fighter's HP, whether they can act, pinned / held, and the scene's
+        """What note() compares: each living fighter's state, and the scene's gap().
+
+        What note() compares: each living fighter's HP, whether they can act, pinned / held, and the scene's
         gap().
         """
         fighters = {}

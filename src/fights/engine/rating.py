@@ -61,12 +61,14 @@ actions_for, choose, options, moves, value = AI.actions_for, AI.choose, AI.optio
 
 
 def fresh(c: dict, name: str) -> dict:
+    """A fresh copy of sheet `c` named `name`, for a duel (its own actions included)."""
     out = B.fighter(c, name)
     out["actions"] = copy.deepcopy(c.get("actions", []))
     return out
 
 
 def out_of_it(c: dict) -> str | None:
+    """Why `c` is out of the duel (dead, down, out cold), or None."""
     s = R.st(c)
     if R.dead(c):
         return "dead"
@@ -84,21 +86,26 @@ def pick_choose(actor: dict, foe: dict, acts: list, scene: list, grid: dict, rng
 
 
 class PickSuggest:
-    """A duel picker that plays suggest()'s first move with `budget` (tests/bench_rating.py's lookahead candidates),
+    """A duel picker that plays suggest()'s first move with `budget`.
+
+    A duel picker that plays suggest()'s first move with `budget` (tests/bench_rating.py's lookahead candidates),
     with the repeat penalty of its own ai.Repeats when `repeats` (new_duel() starts it afresh). A plain object, so
     it pickles into the rating's worker processes. Ratings don't use it: measured, it buys no strength.
     """
 
     def __init__(self, budget: AI.Budget, *, repeats: bool = True) -> None:
+        """Set up the picker with `budget`, and its repeat memory when `repeats`."""
         self.budget, self.repeats = budget, repeats
         self.memory = AI.Repeats()
 
     def new_duel(self) -> None:
+        """A duel starts: the repeat memory starts afresh."""
         self.memory = AI.Repeats()
 
     def __call__(
         self, actor: dict, _foe: dict, acts: list[dict], scene: list[dict], grid: dict, _rng: random.Random
     ) -> AI.Move:
+        """The Move for `actor` this turn: suggest()'s first, after the repeat penalty."""
         ranked = AI.suggest(actor, scene, set(), DUEL_SIDES, acts=acts, grid=grid, budget=self.budget)
         if self.repeats:
             fp = self.memory.fingerprint(actor, scene, DUEL_SIDES, grid)
@@ -126,7 +133,9 @@ def duel(
     *,
     picker: Callable[..., AI.Move] | tuple | None = None,
 ) -> dict:
-    """One fight between fresh copies of `a` and `b`. Returns {winner: 0|1|None, how, turns, dealt, taken,
+    """One fight between fresh copies of `a` and `b`, and how it went.
+
+    One fight between fresh copies of `a` and `b`. Returns {winner: 0|1|None, how, turns, dealt, taken,
     used (Counter of a's actions)}. `picker(actor, foe, acts, scene, grid, rng)` chooses each turn's Move
     (default pick_choose(), the rating's AI: the best move, no repeat penalty); a pair (for a, for b) gives each
     side its own; a picker with a new_duel() method is told when a duel starts.
@@ -216,7 +225,9 @@ def rung(
     jobs: int = 1,
     executor: Executor | None = None,
 ) -> dict | None:
-    """n duels against baseline(level): {level, score (wins + draws/2, as a share), results}. None if stopped.
+    """The duels against baseline(level), and the share of them won. None if stopped.
+
+    n duels against baseline(level): {level, score (wins + draws/2, as a share), results}. None if stopped.
     With `jobs` > 1 (or an `executor` to reuse) the duels run in worker processes; the results are kept in duel
     order, so the rung is the same for any number of jobs.
     """
@@ -249,6 +260,7 @@ def rung(
 
 
 def breakdown(results: list) -> dict:
+    """What a rung's duels say: won, lost and drawn shares, turns, damage per turn, actions used."""
     n = len(results)
     own = sum(r["own_turns"] for r in results) or 1
     used = Counter()
@@ -284,7 +296,9 @@ def rate(
     picker: Callable[..., AI.Move] | tuple | None = None,
     jobs: int = 1,
 ) -> dict | None:
-    """The character's rating: {level (equivalent stat level, interpolated), low/high (the uncertainty),
+    """The character's rating: the stat level they fight like, with its range and breakdown.
+
+    The character's rating: {level (equivalent stat level, interpolated), low/high (the uncertainty),
     stat_sum (6 x level), tier (the closest builder tier), rungs {level: score}, breakdown (vs level 5)}.
     `stop()` aborts (returns None); `progress(partial)` is called after every rung. `picker`: see duel(). `jobs`
     > 1 plays each rung's duels in that many processes (one pool for the whole ladder): the same result.
@@ -313,6 +327,7 @@ def ladder(
     picker: Callable[..., AI.Move] | tuple | None,
     ex: Executor | None,
 ) -> dict | None:
+    """rate()'s walk up or down the ladder from REFERENCE until the score crosses 50%."""
     rungs: dict[int, dict] = {}
 
     def run(level: int) -> dict | None:
@@ -361,7 +376,9 @@ def tier_of(stat_sum: float) -> str:
 
 
 def estimate(scores: dict, n: int) -> dict:
-    """The level where the score crosses 50% (linear between the two rungs around it), with a rough range from
+    """The level where the score crosses 50%, with a rough range.
+
+    The level where the score crosses 50% (linear between the two rungs around it), with a rough range from
     the binomial error of those rungs.
     """
 
@@ -390,6 +407,7 @@ def estimate(scores: dict, n: int) -> dict:
 
 
 def describe(name: str, r: dict) -> str:
+    """The command line's two lines for a rating."""
     bd = r["breakdown"]
     top = ", ".join(f"{k} {v:.0%}" for k, v in bd["used"][:5])
     edge = {"above": " (beats every rung)", "below": " (loses to every rung)"}.get(r["beyond"], "")
@@ -401,11 +419,14 @@ def describe(name: str, r: dict) -> str:
 
 
 def stat_sum(c: dict) -> int:
+    """The sum of the sheet's stats."""
     return sum(c.get("stats", {}).values())
 
 
 def report_line(name: str, c: dict, r: dict) -> str:
-    """One row of --report: the level next to the sheet's own tier and stat sum, so a sheet whose level differs
+    """One row of --report: the level next to the sheet's own tier and stat sum.
+
+    One row of --report: the level next to the sheet's own tier and stat sum, so a sheet whose level differs
     from its tier stands out.
     """
     edge = {"above": "+", "below": "-"}.get(r["beyond"], "")
@@ -438,6 +459,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line: rate every sheet, creature and baseline given, and print each."""
     p = parser()
     args = p.parse_args(argv)
     chars = [(Path(f).stem, json.loads(Path(f).read_text(encoding="utf-8"))) for f in args.files]
