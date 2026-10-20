@@ -5446,7 +5446,7 @@ class TestStrip:
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
                 await until(pilot, lambda: app.ready, what="FightApp.ready")
-                app.set_expanded(True)
+                app.set_expanded(on=True)
                 await until(pilot, lambda: len(app.strip_texts) >= 3, timeout=20, what="three AI turns")
                 app.pause_auto("test over")
                 await until(pilot, lambda: not app.thinking, what="the AI done")

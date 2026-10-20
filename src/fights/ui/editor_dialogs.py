@@ -29,7 +29,7 @@ class Tick(Checkbox):
 
 
 class CondRow(Horizontal):
-    def __init__(self, entry, choices, rolled: bool = True):
+    def __init__(self, entry, choices, *, rolled: bool = True):
         super().__init__(classes="condrow")
         cond = entry if isinstance(entry, str) else (entry or {}).get("cond")
         margin = "" if isinstance(entry, str) or entry is None else str(entry.get("min_margin", ""))
@@ -53,9 +53,9 @@ class CondRow(Horizontal):
             tooltip="turns: how long it lasts (empty = the condition's default)",
         )
         self.gone = False
-        self.show_margin(rolled)
+        self.show_margin(rolled=rolled)
 
-    def show_margin(self, rolled: bool) -> None:
+    def show_margin(self, *, rolled: bool) -> None:
         """The margin box only where a roll decides; one already filled in stays, so it can be cleared (lint
         warns about it).
         """
@@ -85,15 +85,15 @@ class CondList(Vertical):
             super().__init__()
             self.cond_list = cond_list
 
-    def __init__(self, choices, rolled: bool = True):
+    def __init__(self, choices, *, rolled: bool = True):
         super().__init__(classes="condlist")
         self.choices = choices
         self.rolled = rolled  # see Field.rolled; self_conditions changes with the action (set_rolled)
 
-    def set_rolled(self, rolled: bool) -> None:
+    def set_rolled(self, *, rolled: bool) -> None:
         self.rolled = rolled
         for r in self.rows():
-            r.show_margin(rolled)
+            r.show_margin(rolled=rolled)
 
     def compose(self) -> ComposeResult:
         yield Button("+ add condition", classes="add", compact=True)
@@ -107,7 +107,7 @@ class CondList(Vertical):
             r.remove()
         add = self.query_one(".add")
         for e in entries or []:
-            self.mount(CondRow(e, self.choices, self.rolled), before=add)
+            self.mount(CondRow(e, self.choices, rolled=self.rolled), before=add)
 
     def value(self):
         out = [e for e in (r.entry() for r in self.rows()) if e is not None]
@@ -116,7 +116,7 @@ class CondList(Vertical):
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         ev.stop()
         if ev.button.has_class("add"):
-            row = CondRow(None, self.choices, self.rolled)
+            row = CondRow(None, self.choices, rolled=self.rolled)
             self.mount(row, before=self.query_one(".add"))
             row.call_after_refresh(row.sel.focus)
             return

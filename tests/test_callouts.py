@@ -426,7 +426,7 @@ class TestScreen:
         hold(30)
 
         async def t(app, pilot):
-            app.show_map(False)
+            app.show_map(on=False)
             await settled(pilot)
             await jab(app, pilot, 6, 4, 1)
             app.action_act()

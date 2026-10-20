@@ -157,7 +157,17 @@ Budget = namedtuple(
 # today's evaluation (measured: as strong as any deeper or longer setting, 57.5% against choose() in mirror duels)
 SEARCH_DEPTH, SEARCH_RUNS, SEARCH_TOP = 1, 10, 3
 DUEL = Budget(
-    "duel", None, None, 0, 0, False, None, top=SEARCH_TOP, runs=SEARCH_RUNS, race_small=True, depth=SEARCH_DEPTH
+    "duel",
+    None,
+    None,
+    0,
+    0,
+    race=False,
+    max_units=None,
+    top=SEARCH_TOP,
+    runs=SEARCH_RUNS,
+    race_small=True,
+    depth=SEARCH_DEPTH,
 )
 FIGHT = Budget(
     "fight",
@@ -165,8 +175,8 @@ FIGHT = Budget(
     K_ALLIES,
     SMALL,
     R.THROW_RANGE,
-    True,
-    MAX_UNITS,
+    race=True,
+    max_units=MAX_UNITS,
     top=SEARCH_TOP,
     runs=SEARCH_RUNS,
     race_small=True,
@@ -446,6 +456,7 @@ def value(
     lethal=None,
     why=None,
     ct: dict | None = None,
+    *,
     shallow: bool = False,
     to=None,
     extra=(),
@@ -641,7 +652,21 @@ def body(
                 part, text = x * ready, f"{label} ({'in the fight' if ready > 1 else 'can not use it'})"
             add(text, -part)
     elif SCENERY and R.fixed(target):  # a trap: not the harm, only the threat a blow takes away
-        add(TRAP_PART, trap_worth(a, actor, target, p, charged, scene, sides, lethal, run_from, grid))
+        add(
+            TRAP_PART,
+            trap_worth(
+                a,
+                actor,
+                target,
+                p,
+                charged=charged,
+                scene=scene,
+                sides=sides,
+                lethal=lethal,
+                run_from=run_from,
+                grid=grid,
+            ),
+        )
     else:
         for i, (label, x) in enumerate(harm):
             add(label, x, knobs.get(i))
@@ -795,7 +820,7 @@ def stop_chance(actor: dict, to, scene, sides, grid: dict) -> float:
     return chance
 
 
-def blow_damage(a: dict, actor: dict, charged: bool = False) -> float:
+def blow_damage(a: dict, actor: dict, *, charged: bool = False) -> float:
     """The mean damage of one hit of `a` (body()'s per_hit: the held object's dice for a weapon action), 0 for an
     action that does none.
     """
@@ -832,13 +857,15 @@ def menace(fx: dict, actor: dict, scene, sides=None, grid: dict | None = None, c
     return total
 
 
-def trap_worth(a: dict, actor: dict, fx: dict, p: float, charged: bool, scene, sides, lethal, run_from, grid) -> float:
+def trap_worth(
+    a: dict, actor: dict, fx: dict, p: float, *, charged: bool, scene, sides, lethal, run_from, grid
+) -> float:
     """What a blow on the fixture `fx` is worth: the expected share of its HP it takes away times its threat to the
     actor's side (menace(), the actor on the cell they started from: walking up to a trap doesn't make it a danger),
     over TRAP_TURNS turns, plus that threat over those turns again when the blow would break it. A fixture in the
     way to the enemy (in_the_way()) threatens the actor at least. 0 for a trap that reaches nobody of the side.
     """
-    per_hit = blow_damage(a, actor, charged)
+    per_hit = blow_damage(a, actor, charged=charged)
     ts = R.st(fx)
     if per_hit <= 0 or ts["hp"] <= 0:
         return 0.0
@@ -971,6 +998,7 @@ def options(
     acts: list,
     env: set,
     scene: list,
+    *,
     free: bool = False,
     sides=None,
     grid: dict | None = None,
@@ -992,11 +1020,11 @@ def options(
                 for obj in R.POOL:
                     key = obj["name"].lower()
                     if key not in seen and legal(
-                        a, actor, None, env, obj, scene, None, free, sides, grid, skip_base=skip_base
+                        a, actor, None, env, obj, scene, None, free=free, sides=sides, grid=grid, skip_base=skip_base
                     ):
                         out.append((a, None, obj, None))
                     seen.add(key)
-            elif legal(a, actor, None, env, None, scene, None, free, sides, grid, skip_base=skip_base):
+            elif legal(a, actor, None, env, None, scene, None, free=free, sides=sides, grid=grid, skip_base=skip_base):
                 out.append((a, None, None, None))
             continue
         spec = R.compel_spec(a)
@@ -1007,12 +1035,12 @@ def options(
             if t is actor or R.dead(t):
                 continue
             for ct in named:
-                if legal(a, actor, t, env, None, scene, ct, free, sides, grid, skip_base=skip_base):
+                if legal(a, actor, t, env, None, scene, ct, free=free, sides=sides, grid=grid, skip_base=skip_base):
                     out.append((a, t, None, ct))
     return out
 
 
-def legal(a, actor, t, env, obj, scene, ct, free: bool, sides=None, grid=None, to=None, skip_base=False) -> bool:
+def legal(a, actor, t, env, obj, scene, ct, *, free: bool, sides=None, grid=None, to=None, skip_base=False) -> bool:
     if not free:
         return R.why_not(a, actor, t, env, obj, scene, ct, to=to, sides=sides, grid=grid, skip_base=skip_base) is None
     return (
@@ -1262,7 +1290,7 @@ def place_score(
     return score
 
 
-def hazard(c: dict, cell, grid: dict | None, entering: bool = True) -> float:
+def hazard(c: dict, cell, grid: dict | None, *, entering: bool = True) -> float:
     """The expected cost of `cell`'s effects for `c` ending a move there (its `enter` effects when `entering`, and
     its `stay` effects): for each, the chance of failing its check times the HARM of its conditions plus its mean
     damage, times HAZARD_WEIGHT. 0 on a map without effects. (The cells passed on the way are left to the
@@ -1354,6 +1382,7 @@ def moves(
     acts: list,
     env: set,
     scene: list,
+    *,
     free: bool = False,
     sides=None,
     grid: dict | None = None,
@@ -1377,7 +1406,9 @@ def moves(
     """
     targets = [targets] if isinstance(targets, dict) else list(targets)
     everything, acts = acts, [a for a in acts if usable(a, actor, env, scene, grid)]
-    out = [Move(*o) for o in options(actor, targets, acts, env, scene, free, sides, grid, skip_base=True)]
+    out = [
+        Move(*o) for o in options(actor, targets, acts, env, scene, free=free, sides=sides, grid=grid, skip_base=True)
+    ]
     start = R.position(actor)
     if free or start is None or R.move_block(actor):
         return out
@@ -1488,7 +1519,9 @@ def moves(
                     R.get_range(actor, t2) in a.get("range", R.RANGES) or R.closing(a) for t2 in tgt if t2 is not actor
                 )
             ]
-            for a, t, obj, ct in options(actor, tgt, fits, env, scene, free, sides, grid, skip_base=True):
+            for a, t, obj, ct in options(
+                actor, tgt, fits, env, scene, free=free, sides=sides, grid=grid, skip_base=True
+            ):
                 key = (a["id"], id(t), obj_key(obj), id(ct))
                 score = place_score(a, actor, t, scene, sides, grid, start, foes, threats, engaged, rows)
                 found.setdefault(key, []).append((score, reach[d], d, a, t, obj, ct))
@@ -1643,7 +1676,7 @@ def moves(
                         ),
                     )
         for d, extra in goals.items():
-            if legal(wait, actor, None, env, None, scene, None, free, sides, grid, to=d):
+            if legal(wait, actor, None, env, None, scene, None, free=free, sides=sides, grid=grid, to=d):
                 out.append(Move(wait, None, None, None, d, extra=extra))
     return out
 
@@ -2404,6 +2437,7 @@ def play_out(
     grid,
     top_n: int,
     runs_n: int,
+    *,
     race: bool,
     wide: list | None = None,
     budget: Budget = DUEL,
@@ -2515,6 +2549,7 @@ def suggest(
     sides=None,
     lethal=None,
     acts=None,
+    *,
     deep: bool = True,
     grid: dict | None = None,
     budget: Budget = DUEL,
@@ -2559,7 +2594,7 @@ def suggest(
                     lethal,
                     grid,
                     *playouts(budget),
-                    budget.race_small,
+                    race=budget.race_small,
                     budget=budget,
                     order=order,
                     acts=acts,
@@ -2652,8 +2687,8 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
             grid,
             top_n,
             runs_n,
-            race,
-            wide,
+            race=race,
+            wide=wide,
             budget=budget,
             depth=depth,
             order=order,
@@ -2802,7 +2837,7 @@ def rank_recent(ranked: list[dict], recent, name: str) -> list[dict]:
     return sims + [r for r in ranked if not r.get("simulated")]
 
 
-def pick_varied(ranked: list[dict], rng: random.Random, recent, name: str, forced: bool = False):
+def pick_varied(ranked: list[dict], rng: random.Random, recent, name: str, *, forced: bool = False):
     """The fight screen's pick from a ranking (after the playouts, the stall pressure and Repeats.rank()):
     rank_recent(), then a draw among the close calls, the played-out moves tied with the best or whose adjusted
     score is within CLOSE_MARGIN of the best's, each weighted by exp((score - best) / CLOSE_TEMP), with `rng`.

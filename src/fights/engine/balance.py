@@ -808,7 +808,7 @@ def add_feature(grid: dict, tag: str, beside, taken=()) -> dict:
     return {**grid, "cells": cells}
 
 
-def place_by_features(sc: dict, req: dict, r: str, closing: bool, notes: list):
+def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list):
     """Move the pair so the action's `self_near` / `target_near` features are next to the right fighter, adding a
     feature cell to a copy of the map when the arena has none of that tag.
     """
@@ -890,7 +890,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         R.st(actor)["position"] = list(R.start_cell(grid))
     sc = {"actor": actor, "defender": target, "grid": grid}
     if not self_target and (req.get("self_near") or req.get("target_near")):
-        place_by_features(sc, req, r, R.closing(a) and r == "apart", notes)
+        place_by_features(sc, req, r, closing=R.closing(a) and r == "apart", notes=notes)
     elif self_target and req.get("self_near"):
         sc["grid"] = (
             add_feature(grid, req["self_near"][0], R.position(actor))
@@ -977,7 +977,7 @@ def margins(atk: int, dfn: int) -> list[int]:
     return [x + atk - (y + dfn) for x in range(1, 11) for y in range(1, 11)]
 
 
-def roll_bonuses(a: dict, sc: dict, vs: dict | None = None, flanked: bool = False) -> tuple[int, int]:
+def roll_bonuses(a: dict, sc: dict, vs: dict | None = None, *, flanked: bool = False) -> tuple[int, int]:
     """The fixed parts of attack and defense for `a` in scenario `sc`, as resolve() adds them (after the start
     of the turn and the cost). `flanked`: an ally stands on the far side of the defender (+1 attack); a charge
     action's run-up in the scenario counts too.

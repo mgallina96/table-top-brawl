@@ -81,7 +81,7 @@ class PickSuggest:
     it pickles into the rating's worker processes. Ratings don't use it: measured, it buys no strength.
     """
 
-    def __init__(self, budget: AI.Budget, repeats: bool = True):
+    def __init__(self, budget: AI.Budget, *, repeats: bool = True):
         self.budget, self.repeats = budget, repeats
         self.memory = AI.Repeats()
 

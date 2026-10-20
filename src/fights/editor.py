@@ -1087,7 +1087,7 @@ class FieldRow(Vertical):
                     for c in f.choices:
                         yield Tick(c, compact=True, name=c, tooltip=f.help)
             elif f.kind == "conds":
-                yield CondList(f.choices, f.rolled)
+                yield CondList(f.choices, rolled=f.rolled)
 
     def templates(self) -> list:
         """The common objects a holding field offers: the editor's in memory (unsaved edits too)."""
@@ -1225,7 +1225,7 @@ class ConfirmScreen(ModalScreen[bool]):
         self.dismiss(ev.button.id == "yes")
 
     def action_no(self) -> None:
-        self.dismiss(False)
+        self.dismiss(result=False)
 
 
 # --------------------------------------------------------------------------- files
@@ -1554,7 +1554,7 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "map"
 
 
-def new_map_data(name: str, w: int, h: int, walls: bool) -> dict:
+def new_map_data(name: str, w: int, h: int, *, walls: bool) -> dict:
     """A fresh map: walled (a `#` border, a `D` door in the middle of the bottom row, `.` inside) or all floor."""
     if not walls:
         return {"name": name, "rows": ["." * w for _ in range(h)], "legend": {".": dict(FLOOR)}}
@@ -2100,7 +2100,7 @@ class NewMapScreen(ModalScreen[dict | None]):
             with Horizontal():
                 yield Input("20", placeholder="width", type="integer", id="newmap-w", classes="small")
                 yield Input("15", placeholder="height", type="integer", id="newmap-h", classes="small")
-                yield Tick("walls around", True, id="newmap-walls")
+                yield Tick("walls around", value=True, id="newmap-walls")
             yield Static("", id="newmap-error")
             with Horizontal():
                 yield Button("Create", id="newmap-create", variant="primary")
@@ -2113,7 +2113,7 @@ class NewMapScreen(ModalScreen[dict | None]):
         except ValueError:
             w = h = 0
         walls = self.query_one("#newmap-walls", Tick).value
-        if why := self.check(name, w, h, walls):
+        if why := self.check(name, w, h, walls=walls):
             self.query_one("#newmap-error", Static).update(why)
             return
         self.dismiss({"name": name, "w": w, "h": h, "walls": walls})
@@ -3245,7 +3245,7 @@ class EditorApp(App):
                 with Horizontal(classes="matchup"):
                     yield Label("attacker", classes="mlabel")
                     yield Select(
-                        self.matchup_options(True),
+                        self.matchup_options(attacker=True),
                         value="owner",
                         allow_blank=False,
                         id="attacker",
@@ -3255,7 +3255,7 @@ class EditorApp(App):
                 with Horizontal(classes="matchup"):
                     yield Label("defender", classes="mlabel")
                     yield Select(
-                        self.matchup_options(False),
+                        self.matchup_options(attacker=False),
                         value="base:5",
                         allow_blank=False,
                         id="defender",
@@ -3266,7 +3266,7 @@ class EditorApp(App):
                 yield Static(id="stats")
         yield Footer()
 
-    def matchup_options(self, attacker: bool) -> list:
+    def matchup_options(self, *, attacker: bool) -> list:
         """The attacker / defender lists: the owner, the every-stat-N baselines, then the creatures and fighters by
         a stable key (`creature:<file>#<id>`, `sheet:<path>`, Owner.key), remembered in `matchup_keys`.
         """
@@ -3287,7 +3287,7 @@ class EditorApp(App):
         for wid, attacker in (("#attacker", True), ("#defender", False)):
             sel = self.main.query_one(wid, Select)
             keep = sel.value
-            opts = self.matchup_options(attacker)
+            opts = self.matchup_options(attacker=attacker)
             o = old.get(keep)
             if o is not None:
                 keep = o.key if o in self.owners else "base:5"
@@ -3314,7 +3314,7 @@ class EditorApp(App):
             return next((d for d in self.tilesets if d.source.path.resolve() == key), None)
         return next((d for d in self.tilesets if d.source.path.stem == name), None)
 
-    def refresh_drawing_tileset(self, redraw: bool = True) -> None:
+    def refresh_drawing_tileset(self, *, redraw: bool = True) -> None:
         """self.tileset: the editor's in-memory record of the drawing tileset when it holds a valid one (unsaved
         edits show at once), else the file. On a change the open map or scenario redraws.
         """
@@ -3378,7 +3378,8 @@ class EditorApp(App):
             self.select(first, a)
             first.nodes[id(a)].parent.expand()
             self.cursor_to(first, a)
-        tree.call_after_refresh(setattr, self, "ready", True)  # after the cursor's move(), queued before it
+        # after the cursor's move(), queued before it
+        tree.call_after_refresh(setattr, self, "ready", True)  # noqa: FBT003  setattr is positional-only
         tree.focus()
 
     def add_owner_node(self, o: Owner, after=None) -> None:
@@ -3490,7 +3491,7 @@ class EditorApp(App):
         self.new_category = a.get("category") if a.get("category") in R.CATEGORIES else None
         self.mode, self.char, self.map, self.new_kind = "action", None, None, "action"
         self.main.query_one("#forms", ContentSwitcher).current = "form"
-        self.show_matchup(True)
+        self.show_matchup(on=True)
         self.stash = {}
         for path, row in self.rows.items():
             row.write(get_path(a, path))
@@ -3505,14 +3506,14 @@ class EditorApp(App):
         self.new_category = None
         self.mode, self.char, self.map, self.new_kind = o.scope, o.record(), None, KIND_OF_SCOPE[o.scope]
         self.main.query_one("#forms", ContentSwitcher).current = f"form-{o.scope}"
-        self.show_matchup(False)
+        self.show_matchup(on=False)
         for path, row in self.char_rows[o.scope].items():
             row.write(get_path(self.char, path))
         self.show_json()
         self.sub_title = f"{o.scope}: {o.label}"
         self.changed(recompute=True)
 
-    def show_matchup(self, on: bool) -> None:
+    def show_matchup(self, *, on: bool) -> None:
         for m in self.main.query(".matchup"):
             m.display = on
 
@@ -3543,7 +3544,7 @@ class EditorApp(App):
                 row.display = root in a
         # self_conditions of a self action land without a roll (unless it rolls against clinchers)
         rolled = a.get("target", "opponent") != "self" or bool(a.get("vs_clinchers"))
-        self.rows["self_conditions"].query_one(CondList).set_rolled(rolled)
+        self.rows["self_conditions"].query_one(CondList).set_rolled(rolled=rolled)
 
     # ------------------------------------------------------------------ editing
     def row_of(self, w) -> FieldRow | None:
@@ -3588,7 +3589,7 @@ class EditorApp(App):
         if ev.option_list.id == "entries" and ev.option_list.highlighted == ev.option_index:
             return self.entry_highlighted(ev.option.id)
         if ev.option_list.id == "ts-tiles" and ev.option_list.highlighted == ev.option_index:
-            return self.tile_highlighted(ev.option.id, ev.option_list.has_focus)
+            return self.tile_highlighted(ev.option.id, user=ev.option_list.has_focus)
         if ev.option_list.id != "palette" or ev.option_list.highlighted != ev.option_index:
             return None  # an event from before the palette was rebuilt
         painter = self.main.query_one("#painter", MapPainter)
@@ -3786,7 +3787,7 @@ class EditorApp(App):
                 out |= {t for t in rec["tags"] if isinstance(t, str)}
         return out
 
-    def changed(self, recompute: bool) -> None:
+    def changed(self, *, recompute: bool) -> None:
         if self.mode == "object":
             return self.object_changed()
         if self.mode == "tileset":
@@ -3796,7 +3797,7 @@ class EditorApp(App):
         if self.mode == "scenario":
             return self.scenario_changed()
         if self.mode != "action":
-            return self.char_changed(recompute)
+            return self.char_changed(recompute=recompute)
         if self.action is None:
             return None
         errors, warnings = self.problems(self.owner, self.action)
@@ -3835,7 +3836,7 @@ class EditorApp(App):
             errors.append(f"actions with errors: {', '.join(map(str, bad))}")
         return errors, warnings
 
-    def char_changed(self, recompute: bool) -> None:
+    def char_changed(self, *, recompute: bool) -> None:
         o = self.owner
         errors, warnings = self.char_problems(o)
         t = Text()
@@ -4040,14 +4041,14 @@ class EditorApp(App):
         self.action, self.char, self.map = None, None, doc
         self.mode, self.new_kind = "map", "map"
         self.main.query_one("#forms", ContentSwitcher).current = "form-map"
-        self.show_matchup(False)
+        self.show_matchup(on=False)
         self.painter().anchor = self.painter().tool = None
         self.refresh_map_form()
         self.show_json()
         self.sub_title = f"map: {doc.source.rel}"
         self.map_changed(now=True)
 
-    def refresh_map_form(self, legend: bool = True) -> None:
+    def refresh_map_form(self, *, legend: bool = True) -> None:
         """Every widget of the map form from the map's data (after a load, an undo, a JSON apply...)."""
         doc, main = self.map, self.main
         data = doc.data
@@ -4099,7 +4100,7 @@ class EditorApp(App):
         (doc or self.map).source.dirty = True
         self.show_dirty()
 
-    def after_map_edit(self, rows: bool = True, legend: bool = False) -> None:
+    def after_map_edit(self, *, rows: bool = True, legend: bool = False) -> None:
         """A change to the map's rows or legend: redraw, mark unsaved, lint."""
         self.mark_map_dirty()
         if legend:
@@ -4321,7 +4322,7 @@ class EditorApp(App):
         if row.gone or row.doc is not doc or g not in self.legend():
             return None
 
-        def go(yes: bool | None = True) -> None:
+        def go(yes: bool | None = True) -> None:  # noqa: FBT001, FBT002  Textual passes a screen result positionally
             if not yes or g not in self.legend():
                 return
             doc.snapshot()
@@ -4365,7 +4366,7 @@ class EditorApp(App):
             return self.show_size()
         doc = self.map
 
-        def go(yes: bool | None = True) -> None:
+        def go(yes: bool | None = True) -> None:  # noqa: FBT001, FBT002  Textual passes a screen result positionally
             self.size_pending = False
             if not yes or self.map is not doc:
                 return self.show_size() if self.map is doc else None
@@ -4394,7 +4395,7 @@ class EditorApp(App):
         others = [d.data.get("name") for d in self.maps if d is not doc]
         return B.lint_map(doc.data, others, [a for o in self.owners for a in o.actions], tileset=self.tileset)
 
-    def map_changed(self, now: bool = False) -> None:
+    def map_changed(self, *, now: bool = False) -> None:
         """Lint the open map into #problems (debounced 0.2 s after an edit) and show its summary."""
         if self._map_timer is not None:
             self._map_timer.stop()
@@ -4503,7 +4504,7 @@ class EditorApp(App):
         key = path.resolve()
         return path.exists() or any(d.source.path.resolve() == key for d in self.maps)
 
-    def check_new_map(self, name: str, w: int, h: int, walls: bool) -> str | None:
+    def check_new_map(self, name: str, w: int, h: int, *, walls: bool) -> str | None:
         if not name:
             return "A map needs a name."
         if self.map_name_taken(name):
@@ -4522,7 +4523,7 @@ class EditorApp(App):
     def new_map(self) -> None:
         def done(r: dict | None) -> None:
             if r:
-                data = new_map_data(r["name"], r["w"], r["h"], r["walls"])
+                data = new_map_data(r["name"], r["w"], r["h"], walls=r["walls"])
                 self.add_map(data, self.maps_root / f"{slug(r['name'])}.json")
 
         self.push_screen(NewMapScreen(self.check_new_map), done)
@@ -4724,7 +4725,7 @@ class EditorApp(App):
         self.scenario = doc
         self.mode, self.new_kind = "scenario", "scenario"
         self.main.query_one("#forms", ContentSwitcher).current = "form-scenario"
-        self.show_matchup(False)
+        self.show_matchup(on=False)
         self.placer().zoning, self.placer().anchor = False, None
         self.refresh_scenario_form()
         self.show_json()
@@ -4794,7 +4795,7 @@ class EditorApp(App):
             return self.entry[1]
         return None
 
-    def refresh_placer(self, refit: bool = False) -> None:
+    def refresh_placer(self, *, refit: bool = False) -> None:
         """Draw the scenario on its map: the stand-ins (presets by name, slots S1..., fresh sheets on their cells,
         full HP and no conditions, so no fade and no marker; the selected wave's fighters on WAVE_BG), the objects,
         the slot zones (and the selected objective's or trigger's) and the selection.
@@ -5104,7 +5105,7 @@ class EditorApp(App):
                 where_text({"zone": list(z)})[5:] + "  (z marks it)" if z else "none: z on the placer marks it"
             )
 
-    def scenario_edited(self, entries: bool = True) -> None:
+    def scenario_edited(self, *, entries: bool = True) -> None:
         """After a change to the scenario: unsaved unless back to what is on disk, redraw, lint."""
         doc = self.scenario
         doc.source.dirty = doc.touched()
@@ -5598,7 +5599,7 @@ class EditorApp(App):
             sheet_bases=self.scenario_sheet_bases(),
         )
 
-    def scenario_changed(self, now: bool = False) -> None:
+    def scenario_changed(self, *, now: bool = False) -> None:
         """Lint the open scenario into #problems (debounced 0.2 s after an edit) and show its summary."""
         if self._scenario_timer is not None:
             self._scenario_timer.stop()
@@ -6122,7 +6123,7 @@ class EditorApp(App):
         self.tileset_doc = doc
         self.mode, self.new_kind = "tileset", "tileset"
         self.main.query_one("#forms", ContentSwitcher).current = "form-tileset"
-        self.show_matchup(False)
+        self.show_matchup(on=False)
         self.refresh_tileset_form()
         self.show_json()
         self.sub_title = f"tileset: {doc.source.rel}"
@@ -6215,7 +6216,7 @@ class EditorApp(App):
     def rule_row_of(self, w) -> RuleRow | None:
         return next((x for x in [w, *w.ancestors] if isinstance(x, RuleRow)), None)
 
-    def tile_highlighted(self, name: str, user: bool) -> None:
+    def tile_highlighted(self, name: str, *, user: bool) -> None:
         if self.mode != "tileset" or self.tileset_doc is None or name not in self.tileset_doc.tiles:
             return
         if user:
@@ -6229,7 +6230,7 @@ class EditorApp(App):
         f = self.focused
         return f is not None and any(getattr(x, "id", None) == "ts-tiles-box" for x in [f, *f.ancestors])
 
-    def tileset_edited(self, rules: bool = False, tiles: bool = True) -> None:
+    def tileset_edited(self, *, rules: bool = False, tiles: bool = True) -> None:
         """After a change to the open tileset: unsaved unless back to what is on disk, the preview and the tile
         list redrawn, lint (debounced), and the drawing follows when it is the tileset the editor draws with.
         """
@@ -6395,7 +6396,7 @@ class EditorApp(App):
             others = [d.data for d in self.tilesets if d is not doc and d.source.path.stem != "ascii"]
         return B.lint_tileset(doc.data, others)
 
-    def tileset_changed(self, now: bool = False) -> None:
+    def tileset_changed(self, *, now: bool = False) -> None:
         if self._ts_timer is not None:
             self._ts_timer.stop()
             self._ts_timer = None
@@ -6536,7 +6537,7 @@ class EditorApp(App):
                         "all",
                         "tick",
                         "add to every tileset (each copy starts from its floor's colours, glyph ??)",
-                        True,
+                        default=True,
                     ),
                 ],
             ),
@@ -6815,7 +6816,7 @@ class EditorApp(App):
         self.char = doc.obj
         self.mode, self.new_kind = "object", "object"
         self.main.query_one("#forms", ContentSwitcher).current = "form-object"
-        self.show_matchup(False)
+        self.show_matchup(on=False)
         for path, row in self.char_rows["object"].items():
             row.write(get_path(doc.obj, path))
         self.show_json()

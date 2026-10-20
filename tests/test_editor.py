@@ -798,7 +798,7 @@ def test_rename_updates_the_matchup_lists(data):
         o = owner(app, "sheet", "Pete Rammer")
         await pick(app, pilot, "cross")
         defender = app.main.query_one("#defender", Select)
-        key = next(v for label, v in app.matchup_options(False) if label == "fighter: Pete Rammer")
+        key = next(v for label, v in app.matchup_options(attacker=False) if label == "fighter: Pete Rammer")
         defender.value = key
         app.select_char(o)
         await settled(pilot)
@@ -1262,7 +1262,7 @@ def test_new_map_saved(data):
 def test_new_map_not_saved_is_not_written(data):
     async def test(app, pilot):
         await open_map(app, pilot)
-        app.add_map(E.new_map_data("Yard", 6, 6, False), data / "maps" / "yard.json")
+        app.add_map(E.new_map_data("Yard", 6, 6, walls=False), data / "maps" / "yard.json")
         await settled(pilot)
         assert app.map.data["rows"] == ["......"] * 6 and list(app.map.data["legend"]) == ["."]
         await press(pilot, "ctrl+q")
@@ -1295,7 +1295,7 @@ def test_copy_map(data):
 def test_map_saves_refused_on_errors(data):
     async def test(app, pilot):
         seen = notes(app)
-        app.add_map(E.new_map_data("Box", 5, 5, True), data / "maps" / "box.json")
+        app.add_map(E.new_map_data("Box", 5, 5, walls=True), data / "maps" / "box.json")
         await settled(pilot)
         p = app.painter()
         p.glyph = "#"

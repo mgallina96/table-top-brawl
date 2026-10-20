@@ -493,7 +493,7 @@ class TestScreen:
     def test_not_with_the_map_hidden(self, scene, quick):
         async def t(app, pilot):
             await dash(app, pilot)
-            app.show_map(False)
+            app.show_map(on=False)
             await settled(pilot)
             assert not app.animates()
             app.action_act()

@@ -270,7 +270,7 @@ def save(char: dict):
     save_all([char])
 
 
-def save_all(chars, pool: bool = False):
+def save_all(chars, *, pool: bool = False):
     """Store every character's status in the open fight's state (and the ground too with `pool`), in one write. The
     traps (TRAPS) are written with every write: a skipped turn's `stay` effects may spend one too.
     """
@@ -546,7 +546,7 @@ def spots(grid: dict, count: int = 1) -> list:
     return out
 
 
-def place_pool(grid: dict | None = None, missing: bool = True):
+def place_pool(grid: dict | None = None, *, missing: bool = True):
     """Objects lying around without a cell (files from before the grid; `missing`), or on one this map blocks, go
     to the free cells nearest the centre.
     """
@@ -601,16 +601,16 @@ def obj_unmet(actor: dict, o: dict) -> list:
     return [f"{k} {v} (has {actor['stats'][k]})" for k, v in o.get("requires", {}).items() if actor["stats"][k] < v]
 
 
-def check_object(o: dict, template: bool = False) -> str | None:
+def check_object(o: dict, *, template: bool = False) -> str | None:
     """Validation error for an object definition (schema.GameObject; None = ok). Templates have no cell."""
-    return schema.check_object(o, template)
+    return schema.check_object(o, template=template)
 
 
 def is_heavy(o: dict) -> bool:
     return "heavy" in o.get("tags", []) or o.get("requires", {}).get("STR", 0) >= 5
 
 
-def held_dice(o: dict, thrown: bool = False) -> str:
+def held_dice(o: dict, *, thrown: bool = False) -> str:
     """Damage dice of a held object: its own `damage`, else from its highest requirement, else the tags."""
     if o.get("damage"):
         n, sides = str(o["damage"]).lower().split("d")
@@ -736,7 +736,7 @@ def knock_down(c: dict, flags: list):
     flags.append(f"{c['name']}:down")
 
 
-def settle(c: dict, flags: list, was_down: bool, was_dead: bool):
+def settle(c: dict, flags: list, *, was_down: bool, was_dead: bool):
     """Call after HP dropped: knock down on crossing 0, mark dead on crossing -(max_hp/2)."""
     if dead(c):
         st(c)["conditions"]["down"] = None
@@ -1496,6 +1496,7 @@ def reachable(
     grid: dict | None = None,
     sides: dict | None = None,
     budget: int | None = None,
+    *,
     zoc: bool = True,
     ignore=(),
     paths: bool = False,
@@ -1535,6 +1536,7 @@ def move_path(
     grid: dict | None = None,
     sides: dict | None = None,
     budget: int | None = None,
+    *,
     zoc: bool = True,
     ignore=(),
 ) -> list | None:
@@ -1636,7 +1638,7 @@ def _bfs(grid, start, budget, walls, zone, one, taken, paths):
 _STEPS = tuple(DIRECTIONS.values())
 
 
-def _search(c, chars, grid, sides, budget, zoc, ignore, paths: bool = False):
+def _search(c, chars, grid, sides, budget, zoc, ignore, *, paths: bool = False):
     """reachable()'s search, cheapest first: buckets of cells by steps spent (costs are small integers), each
     bucket in the order its cells were found, so a map with no costs gives the breadth-first order. Ties of cost
     go to the way through fewer cells with `enter` effects. Returns ({end cell: spent}, {cell: parent} when
@@ -1770,6 +1772,7 @@ def reach_problem(
     grid: dict | None = None,
     sides: dict | None = None,
     budget: int | None = None,
+    *,
     zoc: bool = True,
     ignore=(),
     after: bool = False,
@@ -1781,7 +1784,7 @@ def reach_problem(
     cell = tuple(cell)
     if why := move_block(c):
         return why if why == "not placed" else f"can't move: {why}"
-    if cell in reachable(c, chars, grid, sides, budget, zoc, ignore):
+    if cell in reachable(c, chars, grid, sides, budget, zoc=zoc, ignore=ignore):
         return None
     pre = f"can't reach {fmt_cell(cell)}" + (" after the action" if after else "")
     if blocking(grid, cell):
@@ -1799,7 +1802,7 @@ def reach_problem(
     return f"{pre}: an enemy's reach is in the way"
 
 
-def move_cells(a: dict, c: dict, chars, grid: dict | None = None, sides: dict | None = None, paths: bool = False):
+def move_cells(a: dict, c: dict, chars, grid: dict | None = None, sides: dict | None = None, *, paths: bool = False):
     """Where a movement action (`move`) can take `c`: a dash up to twice their speed (zone of control applies), a
     disengage up to their speed, free of the enemies next to them at the start. `paths`: with the parents too
     (reachable(..., paths=True)).
@@ -1970,6 +1973,7 @@ def then_cells(
     grid: dict | None = None,
     sides: dict | None = None,
     budget: int | None = None,
+    *,
     one: bool = False,
 ) -> dict:
     """Where the actor can move after the action, from the scene as it stands: reachable() with the speed left,
@@ -1986,7 +1990,9 @@ def then_cells(
     }
 
 
-def then_block(actor: dict, cell, scene, grid: dict, sides, budget: int, caught: str | None, moved: bool) -> str | None:
+def then_block(
+    actor: dict, cell, scene, grid: dict, sides, budget: int, caught: str | None, *, moved: bool
+) -> str | None:
     """Why the move after the action to `cell` can't be played from the scene the action left (then_cells()), in
     reach_problem()'s words "after the action", or None.
     """
@@ -2583,6 +2589,7 @@ def why_not_free(
     obj: dict | None,
     others=(),
     grid: dict | None = None,
+    *,
     skip_base: bool = False,
 ) -> str | None:
     """Legality ignoring any compulsion the actor is under (from where the actor stands). `skip_base` leaves out
@@ -2932,7 +2939,7 @@ def end_turn(c: dict, flags: list, fresh=(), rng=None, ev=None):
         was_down = s["hp"] <= 0
         s["hp"] -= n
         flags.append(f"{c['name']} loses {n} HP to bleeding")
-        settle(c, flags, was_down, False)
+        settle(c, flags, was_down=was_down, was_dead=False)
     if "bleeding" in s["conditions"] and "bleeding" not in fresh:
         left = [t - 1 for t in bleeds(c) if t > 1]
         if left:
@@ -3062,7 +3069,7 @@ def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
     s = st(t)
     was_down, was_dead = s["hp"] <= 0, dead(t)
     s["hp"] -= dmg
-    settle(t, flags, was_down, was_dead)
+    settle(t, flags, was_down=was_down, was_dead=was_dead)
     comp = compulsion(t)
     if comp and comp.get("broken_by_damage") and dmg >= comp["broken_by_damage"]:
         end_compulsion(t)  # the pain snaps them out of it
@@ -3212,7 +3219,7 @@ def unrevealed(grid: dict, cell, state: dict | None = None) -> bool:
     return cell in grid.get("hidden_cells", ()) and cell not in (state or trap_state())["revealed"]
 
 
-def live_effects(grid: dict, cell, known: bool = False, state: dict | None = None) -> list:
+def live_effects(grid: dict, cell, *, known: bool = False, state: dict | None = None) -> list:
     """(index, effect) for the effects of `cell` that can still trigger: not spent there (`once`) and, with `known`
     (what a fighter can know of the room: the AI, the details), not on an unrevealed hidden cell.
     """
@@ -3603,7 +3610,7 @@ def close_turn(actor: dict, trail: dict, grid: dict, rng, flags: list, ev: dict,
                 "ground": [(o["name"], tuple(o["at"]) if o.get("at") else None) for o in POOL],
                 "traps": traps,
             }
-            if why := then_block(actor, cell, scene, grid, sides, left, caught, moved):
+            if why := then_block(actor, cell, scene, grid, sides, left, caught, moved=moved):
                 ev["then_blocked"] = why
             else:
                 if stop := walk(actor, cell, scene, grid, sides, trail, left, rng=rng, flags=flags, during="then"):
@@ -4110,7 +4117,7 @@ class Namer:
     becomes "the <rest>"; with `instances`, the same name of another instance becomes "another <rest>".
     """
 
-    def __init__(self, instances: bool = False):
+    def __init__(self, *, instances: bool = False):
         self.said: dict = {}  # name -> anchors said
         self.instances = instances
 
@@ -4329,7 +4336,7 @@ def positions_prose(chars, grid: dict | None = None, actor=None) -> str:
     names = {c["name"] for c in listed}
     say = Namer(instances=True)
 
-    def rels(c, close: bool) -> list:
+    def rels(c, *, close: bool) -> list:
         s = st(c)
         out = []
         if s["hp"] <= 0:
@@ -4354,7 +4361,7 @@ def positions_prose(chars, grid: dict | None = None, actor=None) -> str:
 
     if len(listed) <= PROSE_SMALL:
         text = "; ".join(
-            f"{c['name']} is {where(place_of(position(c), grid), say)}" + "".join(f", {r}" for r in rels(c, True))
+            f"{c['name']} is {where(place_of(position(c), grid), say)}" + "".join(f", {r}" for r in rels(c, close=True))
             for c in listed
         )
     else:
@@ -4364,7 +4371,7 @@ def positions_prose(chars, grid: dict | None = None, actor=None) -> str:
             groups.setdefault((p["rel"], p["name"], tuple(p["at"] or ())), (p, []))[1].append(c)
         parts = []
         for p, members in groups.values():
-            who = [c["name"] + (f" ({', '.join(r)})" if (r := rels(c, False)) else "") for c in members]
+            who = [c["name"] + (f" ({', '.join(r)})" if (r := rels(c, close=False)) else "") for c in members]
             parts.append(f"{where(p, say)}: {names_list(who)}")
         text = "; ".join(parts)
     return text[0].upper() + text[1:] + "."

@@ -123,7 +123,7 @@ def palette_of(tileset) -> tuple:
     return tuple(load_tileset(tileset).get("sides") or SIDE_COLORS)
 
 
-def tile_of(grid: dict, cell, tileset=None, glyph: str | None = None, shown: bool = True) -> tuple[str, dict]:
+def tile_of(grid: dict, cell, tileset=None, glyph: str | None = None, *, shown: bool = True) -> tuple[str, dict]:
     """(name, tile) for a cell: what it looks like (R.shown_entry(): an unrevealed hidden cell is the floor, so it
     draws exactly as one) through tile_name(). `glyph` is the cell's glyph as drawn (default: shown_rows()); `.` is
     the floor. `shown=False` (the map editor) takes the cell's own entry.
@@ -134,7 +134,7 @@ def tile_of(grid: dict, cell, tileset=None, glyph: str | None = None, shown: boo
     if glyph is None:
         glyph = (shown_rows(grid) if shown else map_layout(grid)[0])[cell[1]][cell[0]]
     floor = glyph == "." or (shown and R.unrevealed(grid, cell))
-    name = tile_name(ts, e, floor)
+    name = tile_name(ts, e, floor=floor)
     return name, ts["tiles"][name]
 
 
@@ -413,6 +413,7 @@ def draw_cell(
     sel: str = "",
     content=None,
     overlay=None,
+    *,
     hidden: bool = False,
     light=None,
     mark_bg: str | None = None,

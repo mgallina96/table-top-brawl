@@ -40,7 +40,7 @@ def load_tileset(name_or_path=None) -> dict:
     return ts
 
 
-def tile_name(tileset: dict, entry: dict, floor: bool = False) -> str:
+def tile_name(tileset: dict, entry: dict, *, floor: bool = False) -> str:
     """The tile a legend entry (a grid cell kind) is drawn with: its own `tile` when the tileset has it, else the
     floor's tile for the floor, else the first default rule whose tags the entry all has (and whose `blocks`, if
     given, matches).

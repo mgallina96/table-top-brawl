@@ -303,7 +303,7 @@ class TestEvaluation:
         got = {}
         for later, depth in ((True, 2), (False, 1), (False, 2)):
             rk = [dict(x, parts=list(x["parts"])) for x in ranked]
-            AI.play_out(rk, a, scene, ENV, None, None, None, 1, 4, False,
+            AI.play_out(rk, a, scene, ENV, None, None, None, 1, 4, race=False,
                         budget=AI.DUEL._replace(later=later), depth=depth)
             got[(later, depth)] = rk[0]["score"]
         assert got[(True, 2)] > 50 and got[(False, 1)] > 50 and got[(False, 2)] < 50

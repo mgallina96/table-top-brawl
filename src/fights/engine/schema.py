@@ -62,7 +62,7 @@ OBJ_DICE = re.compile(r"^\d*d(4|6|8|10|12)$")  # an object's own damage: the lad
 COND_ENTRY_KEYS = {"cond", "min_margin", "turns"}
 
 
-def fail(text: str, whole: bool = False):
+def fail(text: str, *, whole: bool = False):
     """A validation error with the project's own wording: `text` follows the field name ("must be ..."), or is
     the whole message when `whole`.
     """
@@ -473,7 +473,7 @@ class GameObject(Strict):
 # --------------------------------------------------------------------------- creatures and sheets
 
 
-def _stats(exact: bool):
+def _stats(*, exact: bool):
     """The six stats, integers STAT_MIN-STAT_MAX. `exact` (creatures, the editor): no other keys."""
 
     def check(v: Any):
@@ -493,7 +493,7 @@ def _stats(exact: bool):
     return check
 
 
-def _own_actions(unique: bool, loose: bool = True):
+def _own_actions(*, unique: bool, loose: bool = True):
     """A character's own actions: a list of objects. `unique`: string ids, no two alike. `loose`: each passes
     the load check (LooseAction), reported as "action 'id': ...".
     """
@@ -1181,7 +1181,7 @@ def first(model: type[BaseModel], data) -> str | None:
     return found[0] if found else None
 
 
-def check_object(o, template: bool = False) -> str | None:
+def check_object(o, *, template: bool = False) -> str | None:
     """Why object `o` is malformed (resolve.check_object()), or None. A template (data/common/objects/) has no cell."""
     if template and isinstance(o, dict) and "at" in o:
         return "templates can't have 'at'"

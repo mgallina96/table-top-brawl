@@ -401,7 +401,7 @@ class TestUnconscious:
         a, b = held
         conds(b)["unconscious"] = 3
         put(b, hp=-30)
-        R.settle(b, [], True, False)
+        R.settle(b, [], was_down=True, was_dead=False)
         assert "unconscious" not in conds(b)
 
     def test_still_a_valid_target(self, held):
