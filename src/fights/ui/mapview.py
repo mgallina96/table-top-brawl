@@ -339,9 +339,9 @@ def map_text(
                 cell,
                 rows[y][x],
                 tile_at,
-                sel,
-                content,
-                overlay,
+                sel=sel,
+                content=content,
+                overlay=overlay,
                 hidden=author and grid["cells"][cell].get("hidden"),
                 light=lights.get(cell),
                 mark_bg=mark_bg,
@@ -450,10 +450,10 @@ def draw_cell(
     cell,
     glyph: str,
     tile_at,
+    *,
     sel: str = "",
     content=None,
     overlay=None,
-    *,
     hidden: bool = False,
     light=None,
     mark_bg: str | None = None,
@@ -1117,7 +1117,14 @@ def place_callouts(specs, grid: dict, window=None) -> list:
 
 
 def callouts(
-    ev: dict, actor_cell, target_cell, grid: dict, window=None, hit_color: str | None = None, action: dict | None = None
+    ev: dict,
+    actor_cell,
+    target_cell,
+    grid: dict,
+    *,
+    window=None,
+    hit_color: str | None = None,
+    action: dict | None = None,
 ) -> list:
     """The turn's callouts, placed (callout_specs() then place_callouts())."""
     return place_callouts(callout_specs(ev, actor_cell, target_cell, hit_color, action), grid, window)
@@ -1159,7 +1166,7 @@ class Viewport:
     """
 
     def __init__(
-        self, x0: int = 0, y0: int = 0, cols: int = 1, rows: int = 1, w: int | None = None, h: int | None = None
+        self, x0: int = 0, y0: int = 0, cols: int = 1, rows: int = 1, *, w: int | None = None, h: int | None = None
     ):
         self.x0, self.y0, self.cols, self.rows = x0, y0, cols, rows
         self.w = cols if w is None else w
@@ -1179,7 +1186,7 @@ class Viewport:
 
     @classmethod
     def whole(cls, grid: dict) -> Viewport:
-        return cls(0, 0, grid["w"], grid["h"], grid["w"], grid["h"])
+        return cls(0, 0, grid["w"], grid["h"], w=grid["w"], h=grid["h"])
 
     def fit(self, grid: dict, cols: int, rows: int) -> Viewport:
         """At most `cols` x `rows` cells of the map (a map that fits is shown whole, from 0,0), keeping the top-left
