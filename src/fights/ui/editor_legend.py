@@ -253,6 +253,24 @@ class LegendDetailScreen(ModalScreen[dict | None]):
     def result(self) -> dict:
         """The entry with the dialog's values: a key whose value reads back as loaded keeps its own form."""
         e = copy.deepcopy(self.entry)
+        self._apply_effects(e)
+        spent = self.query_one("#ld-spent", Input).value.strip() or None
+        if spent != (e.get("spent_name") or None):
+            if spent:
+                e["spent_name"] = spent
+            else:
+                e.pop("spent_name", None)
+        self._apply_light(e)
+        color = self.query_one("#ld-color", Input).value.strip() or None
+        if color != e.get("light_color"):
+            if color is None:
+                e.pop("light_color", None)
+            else:
+                e["light_color"] = color
+        return e
+
+    def _apply_effects(self, e: dict) -> None:
+        """result()'s effects: the rows' into `e` when they differ from the loaded ones."""
         old = e.get("effects") if isinstance(e.get("effects"), list) else []
         new = []
         for r in self.rows():  # an untouched effect keeps its own key order
@@ -263,12 +281,9 @@ class LegendDetailScreen(ModalScreen[dict | None]):
                 e["effects"] = new
             else:
                 e.pop("effects", None)
-        spent = self.query_one("#ld-spent", Input).value.strip() or None
-        if spent != (e.get("spent_name") or None):
-            if spent:
-                e["spent_name"] = spent
-            else:
-                e.pop("spent_name", None)
+
+    def _apply_light(self, e: dict) -> None:
+        """result()'s light: the field's into `e` when it differs (a bad number keeps the loaded one)."""
         try:
             light = (
                 int(self.query_one("#ld-light", Input).value)
@@ -282,13 +297,6 @@ class LegendDetailScreen(ModalScreen[dict | None]):
                 e.pop("light", None)
             else:
                 e["light"] = light
-        color = self.query_one("#ld-color", Input).value.strip() or None
-        if color != e.get("light_color"):
-            if color is None:
-                e.pop("light_color", None)
-            else:
-                e["light_color"] = color
-        return e
 
     def problems(self) -> list[str]:
         return S.errors(S.LegendEntry, self.result())
