@@ -620,7 +620,7 @@ def terrain_risks(
         budget = 2 * R.speed(actor)
     elif a.get("move") == "disengage":
         ignore = [o["name"] for o in R.enemies_adjacent(actor, chars, sides)]
-    way = R.move_path(actor, to, chars, grid, sides, budget, ignore=ignore) or []
+    way = R.move_path(actor, to, chars, grid, sides, budget=budget, ignore=ignore) or []
     ending = ", ending the move there" if after or a.get("move") else ", ending the turn there"
     out, seen = [], set()
     for i, cell in enumerate(way):
@@ -842,7 +842,13 @@ class PlacementScreen(ModalScreen):
         text.append("\n")
         text.append_text(
             legend_text(
-                app.grid, app.chars, app.sides, app.side_colors, max(2 * win.cols, 24), R.POOL, tileset=app.tileset
+                app.grid,
+                app.chars,
+                app.sides,
+                app.side_colors,
+                max(2 * win.cols, 24),
+                objects=R.POOL,
+                tileset=app.tileset,
             )
         )
         if counts := offscreen(win, app.chars, app.sides):
@@ -2681,7 +2687,7 @@ class FightApp(App):
         if self.over or not a or not R.on_grid(self.actor) or not R.splits(a):
             return set()
         t = None if is_self(a) else self.selected_target()
-        return R.then_reach(a, self.actor, t, self.to_for(a), self.chars, self.sides, self.grid)
+        return R.then_reach(a, self.actor, t, self.to_for(a), self.chars, sides=self.sides, grid=self.grid)
 
     def action_cell(self, a: dict | None) -> tuple | None:
         """Where the action is made from: the destination, else where the actor stands."""
@@ -2699,7 +2705,7 @@ class FightApp(App):
         me = next(c for c in copies if c["name"] == self.actor["name"])
         if to is not None:
             R.move_to(me, to, copies)
-        why = R.then_block(me, self.then, copies, self.grid, self.sides, left, caught, moved=moved)
+        why = R.then_block(me, self.then, copies, self.grid, self.sides, budget=left, caught=caught, moved=moved)
         return copies, me, left, why
 
     def shade_cells(self) -> set:
@@ -2888,7 +2894,7 @@ class FightApp(App):
                 self.sides,
                 self.side_colors,
                 width,
-                R.POOL,
+                objects=R.POOL,
                 max_lines=LEGEND_LINES if frame else None,
                 tileset=self.tileset,
                 overlays=self.overlays if actor is not None else (),
@@ -3028,7 +3034,7 @@ class FightApp(App):
                 if t_ok:
                     path = R.path_to(R.drag_paths(actor, t, self.chars, self.grid, a["drag"]), self.dest)
             else:  # the way the move will take (R.move_way(): the straightest of the cheapest)
-                path = R.move_way(a, actor, self.dest, self.chars, self.grid, self.sides)
+                path = R.move_way(a, actor, self.dest, self.chars, self.grid, sides=self.sides)
         line: list = []
         arrow = None
         if a and t_ok and not is_self(a) and not a.get("move") and not a.get("drag"):
@@ -3046,7 +3052,7 @@ class FightApp(App):
         then_path: list = []
         if a and (then := self.then_for(a)) is not None and then != self.action_cell(a):
             copies, me, left, _ = self.then_now(a)  # the way after the action, from the action cell
-            then_path = R.move_path(me, then, copies, self.grid, self.sides, left) or []
+            then_path = R.move_path(me, then, copies, self.grid, self.sides, budget=left) or []
         return preview_marks(path, line, arrow, then=then_path)
 
     def action_overlay_cycle(self) -> None:
@@ -3227,7 +3233,7 @@ class FightApp(App):
                 self.sides,
                 dict(self.side_colors),
                 width,
-                R.POOL,
+                objects=R.POOL,
                 tileset=self.tileset,
                 overlays=self.overlays,
             ).plain
@@ -4857,7 +4863,11 @@ class FightApp(App):
         self.last_target[actor["name"]] = self.target_name  # the selection they acted with
         R.save_all(self.chars, pool=True)
         self.cleanup()
-        anim = build_animation(ev, before, self.chars, self.grid, self.tileset, R.POOL) if before is not None else []
+        anim = (
+            build_animation(ev, before, self.chars, self.grid, tileset=self.tileset, objects=R.POOL)
+            if before is not None
+            else []
+        )
         calls = self.turn_callouts(ev, actor, a)
         if not anim:
             if calls:

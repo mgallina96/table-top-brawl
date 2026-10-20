@@ -3000,7 +3000,7 @@ class TestThenMove:
             await press(pilot, "W")
             view = app.query_one("#map", F.MapView)
             assert app.then_mode and app.focused is view and view.cursor == (3, 2)
-            assert view.shade == R.then_reach(app.selected_action(), a, b, None, app.chars, app.sides, app.grid)
+            assert view.shade == R.then_reach(app.selected_action(), a, b, None, app.chars, sides=app.sides, grid=app.grid)
             view.cursor = (4, 1)
             await press(pilot, "enter")
             assert app.then == (4, 1) and not app.then_mode and app.dest is None
@@ -3462,7 +3462,7 @@ class TestFeaturesInTheApp:
             assert cell_text(text, app.grid, 4, 4) == F.OBJECT_GLYPH == "∘ "
             assert cell_text(text, app.grid, 2, 4) == "A "
             assert cell_text(text, app.grid, 5, 4) == "· "
-            assert "object" in F.legend_text(app.grid, app.chars, None, {}, 30, R.POOL).plain
+            assert "object" in F.legend_text(app.grid, app.chars, None, {}, 30, objects=R.POOL).plain
             assert "object" not in F.legend_text(app.grid, app.chars, None, {}, 30).plain
             assert "∘" in str(app.query_one("#map", F.MapView).render())
 

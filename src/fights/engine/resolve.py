@@ -1676,8 +1676,8 @@ def move_path(
     chars: Sequence[dict],
     grid: dict | None = None,
     sides: dict | None = None,
-    budget: int | None = None,
     *,
+    budget: int | None = None,
     zoc: bool = True,
     ignore: Collection[str] = (),
 ) -> list | None:
@@ -2041,6 +2041,7 @@ def move_way(
     dest: tuple[int, int],
     chars: Sequence[dict],
     grid: dict | None = None,
+    *,
     sides: dict | None = None,
 ) -> list:
     """The cells `c` enters going to `dest` the way resolve() walks it (move_path()).
@@ -2054,7 +2055,7 @@ def move_way(
         budget = 2 * speed(c)
     elif a and a.get("move") == "disengage":
         ignore = [o["name"] for o in enemies_adjacent(c, chars, sides)]
-    return move_path(c, dest, chars, grid, sides, budget, ignore=ignore) or []
+    return move_path(c, dest, chars, grid, sides, budget=budget, ignore=ignore) or []
 
 
 def default_destination(
@@ -2156,6 +2157,7 @@ def then_reach(
     target: dict | None,
     to: tuple[int, int] | None,
     others: Sequence[dict] = (),
+    *,
     sides: dict | None = None,
     grid: dict | None = None,
 ) -> set:
@@ -2273,9 +2275,9 @@ def then_block(
     scene: Sequence[dict],
     grid: dict,
     sides: dict | None,
+    *,
     budget: int,
     caught: str | None,
-    *,
     moved: bool,
 ) -> str | None:
     """Why the move after the action to `cell` can't be played from the scene the action left, or None.
@@ -2803,7 +2805,7 @@ def band(c: dict) -> dict:
 # --------------------------------------------------------------------------- legality
 
 
-def why_not(
+def why_not(  # noqa: PLR0917  the engine's API: the apps, the docs' library use and the tests pass its arguments positionally
     a: dict,
     actor: dict,
     target: dict | None,
@@ -3999,7 +4001,7 @@ def stay_effects(c: dict, grid: dict | None, rng: random.Random, flags: list, fr
     ]
 
 
-def resolve(
+def resolve(  # noqa: PLR0917  the engine's API: the apps, the docs' library use and the tests pass its arguments positionally
     actor: dict,
     a: dict,
     target: dict | None,
@@ -4171,7 +4173,7 @@ def walk(
     on (they stay on that cell, or the last free one before it), else None.
     """
     start = position(c)
-    way = move_path(c, dest, scene, grid, sides, budget, ignore=ignore)
+    way = move_path(c, dest, scene, grid, sides, budget=budget, ignore=ignore)
     way = way if way is not None else [tuple(dest)]
     if not grid.get("hazards"):  # nothing happens on the way: straight there
         entered(trail, way)
@@ -4223,7 +4225,7 @@ def close_turn(
                 "ground": [(o["name"], tuple(o["at"]) if o.get("at") else None) for o in POOL],
                 "traps": traps,
             }
-            if why := then_block(actor, cell, scene, grid, sides, left, caught, moved=moved):
+            if why := then_block(actor, cell, scene, grid, sides, budget=left, caught=caught, moved=moved):
                 ev["then_blocked"] = why
             else:
                 if stop := walk(

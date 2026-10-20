@@ -111,7 +111,7 @@ def draw_arena(window=None, tileset=None):
                    shade={(3, 3), (3, 4), (2, 4)}, cursor=(3, 4), dest=(3, 3), away=(4, 4), objects=objs,
                    window=window, tileset=tileset)
     t.append("\n")
-    t.append_text(M.legend_text(grid, chars, None, colors, max(2 * grid["w"], 24), objs, tileset=tileset))
+    t.append_text(M.legend_text(grid, chars, None, colors, max(2 * grid["w"], 24), objects=objs, tileset=tileset))
     return {"plain": t.plain, "spans": [[s.start, s.end, str(s.style)] for s in t.spans]}
 
 
@@ -270,11 +270,11 @@ class TestTiles:
                 {"name": "chair leg", "tags": ["swingable"], "at": [5, 2]}]
         text = M.map_text(grid, [], objects=objs, tileset="dark")
         assert [cell_of(text, grid, x, 2)[0] for x in (2, 3, 4, 5)] == ["/ ", "¡ ", "} ", "∘ "]
-        legend = M.legend_text(grid, [], None, {}, 80, objs, tileset="dark").plain
+        legend = M.legend_text(grid, [], None, {}, 80, objects=objs, tileset="dark").plain
         assert "/ sharp" in legend and "∘ object" in legend and "} ranged" in legend
         ascii_ = M.map_text(grid, [], objects=objs)
         assert {cell_of(ascii_, grid, x, 2)[0] for x in (2, 3, 4, 5)} == {M.OBJECT_GLYPH}
-        assert M.legend_text(grid, [], None, {}, 80, objs).plain.count("object") == 1
+        assert M.legend_text(grid, [], None, {}, 80, objects=objs).plain.count("object") == 1
 
     def test_two_sides(self):
         grid = R.default_grid()
@@ -463,7 +463,7 @@ class TestBodies:
         grid = R.default_grid()
         colors: dict = {}
         text = M.map_text(grid, chars, colors=colors, **kw)
-        legend = M.legend_text(grid, chars, None, colors, 48, kw.get("objects", ()))
+        legend = M.legend_text(grid, chars, None, colors, 48, objects=kw.get("objects", ()))
         return text, legend, colors
 
     @staticmethod

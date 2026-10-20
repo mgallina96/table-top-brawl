@@ -768,6 +768,7 @@ def legend_text(
     sides: dict | None,
     colors: dict,
     width: int,
+    *,
     objects: Iterable[dict] = (),
     rows: list[str] | None = None,
     names: dict | None = None,
@@ -971,6 +972,7 @@ def build_animation(
     before: dict | Iterable[dict],
     after: list[dict],  # noqa: ARG001  public signature: fight.py and the tests pass it
     grid: dict,  # noqa: ARG001  public signature: fight.py and the tests pass it
+    *,
     tileset: str | dict | None = None,
     objects: Iterable[dict] = (),
 ) -> Animation:

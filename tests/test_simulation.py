@@ -316,7 +316,7 @@ def fight(
         assert R.why_not(a, actor, t, env, obj, chars, ct, to=to, grid=grid) is None, (a["id"], to)  # the engine agrees
         then = None
         if R.splits(a) and rng.random() < 0.3:  # a move after the action, to a cell the engine accepts before the roll
-            after = sorted(R.then_reach(a, actor, t, to, chars, None, grid))
+            after = sorted(R.then_reach(a, actor, t, to, chars, sides=None, grid=grid))
             then = rng.choice(after) if after else None
             assert R.why_not(a, actor, t, env, obj, chars, ct, to=to, then=then, grid=grid) is None, (a["id"], then)
         start = R.position(actor)
