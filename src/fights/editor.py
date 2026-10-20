@@ -28,6 +28,7 @@ back to its default is removed, everything else keeps its form.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import json
 import os
@@ -1749,6 +1750,7 @@ class FittedMap(MV.MapView):
             return self.call_after_refresh(self.refit)
         self.window.fit(self.grid, max(1, size.width // 2), max(1, size.height))
         self.reveal(self.cursor)
+        return None
 
     def refit(self) -> None:
         if self.grid is not None and self.content_size.width and self.content_size.height:
@@ -1860,6 +1862,7 @@ class MapPainter(FittedMap):
         self.anchor = self.tool = None
         self.stroke(cells)
         self.draw()
+        return None
 
     def cancel(self) -> None:
         self.anchor = self.tool = None
@@ -2637,7 +2640,7 @@ def rule_fields():
             yield Label(label)
             yield widget
 
-    sides = dict(suggester=SuggestFromList([], case_sensitive=False), compact=True)
+    sides = {"suggester": SuggestFromList([], case_sensitive=False), "compact": True}
     yield from line(
         "ob-type",
         "type",
@@ -3593,6 +3596,7 @@ class EditorApp(App):
         self.show_map_status()
         if self.map is not None:
             self.show_map_summary()
+        return None
 
     def on_select_changed(self, ev: Select.Changed) -> None:
         if ev.select.id in ("attacker", "defender"):
@@ -3660,6 +3664,7 @@ class EditorApp(App):
             self.refresh_visibility()
         self.show_json()
         self.changed(recompute=True)
+        return None
 
     def char_field_changed(self, row: FieldRow) -> None:
         if row.form == "object":
@@ -3692,6 +3697,7 @@ class EditorApp(App):
         self.mark_dirty()
         self.show_json()
         self.changed(recompute=True)
+        return None
 
     def mark_dirty(self, owner: Owner | None = None) -> None:
         o = owner or self.owner
@@ -3807,6 +3813,7 @@ class EditorApp(App):
             if self._timer is not None:
                 self._timer.stop()
             self._timer = self.set_timer(0.3, self.compute_stats)
+        return None
 
     # ------------------------------------------------------------------ characters
     def char_problems(self, o: Owner) -> tuple[list, list]:
@@ -3908,13 +3915,12 @@ class EditorApp(App):
             return self.show_rating(gen, self.rating_cache[key])
         box.update(Text("Strength: fighting the ladder...", "dim"))
         self.run_worker(lambda: self.rating_worker(gen, char, pool, key), thread=True, group="rating")
+        return None
 
     def rating_worker(self, gen, char, pool, key) -> None:
         def progress(partial):
-            try:
+            with contextlib.suppress(RuntimeError):
                 self.call_from_thread(self.show_rating_progress, gen, partial)
-            except RuntimeError:
-                pass
 
         with self.lock:
             if gen != self.gen:
@@ -3927,10 +3933,8 @@ class EditorApp(App):
             return
         if "error" not in r:
             self.rating_cache[key] = r
-        try:
+        with contextlib.suppress(RuntimeError):
             self.call_from_thread(self.show_rating, gen, r)
-        except RuntimeError:
-            pass
 
     def stats_box(self) -> Static | None:
         """The right panel, or None while the app shuts down (a worker's result can arrive after the screen
@@ -4014,10 +4018,8 @@ class EditorApp(App):
                 if key not in self.peer_cache:
                     self.peer_cache[key] = B.analyze(p, att, dfn, B.PEER_SIMS)
                 peer_list.append((p, self.peer_cache[key]))
-        try:
+        with contextlib.suppress(RuntimeError):  # the app closed while simulating
             self.call_from_thread(self.show_stats, gen, a, rep, grid, peer_list)
-        except RuntimeError:  # the app closed while simulating
-            pass
 
     def show_stats(self, gen, a, rep, grid, peer_list) -> None:
         if gen != self.gen or (box := self.stats_box()) is None:
@@ -4256,6 +4258,7 @@ class EditorApp(App):
         self.mark_map_dirty()
         self.show_json()
         self.map_changed()
+        return None
 
     def open_legend_detail(self, row: LegendRow) -> None:
         """more… on a legend row: its effects, spent name and light in LegendDetailScreen; Apply is one undo step."""
@@ -4298,6 +4301,7 @@ class EditorApp(App):
             self.painter().glyph = new
         self.after_map_edit()
         self.rebuild_palette()
+        return None
 
     def add_legend(self) -> None:
         if self.mode != "map" or not isinstance(self.map.data.get("legend"), dict):
@@ -4309,6 +4313,7 @@ class EditorApp(App):
         self.map.snapshot()
         lg[g] = {"name": "new feature", "tags": []}
         self.after_map_edit(rows=False, legend=True)
+        return None
 
     def remove_legend(self, row: LegendRow) -> None:
         """Remove an entry; one whose glyph is on the map asks first and turns those cells into floor."""
@@ -4336,6 +4341,7 @@ class EditorApp(App):
                 go,
             )
         go()
+        return None
 
     def apply_size(self) -> None:
         """Width / height (on Enter or leaving the field): grow with floor on the right and at the bottom, crop
@@ -4366,6 +4372,7 @@ class EditorApp(App):
             doc.snapshot()
             doc.data["rows"] = resize_rows(doc.data["rows"], w, h)
             self.after_map_edit()
+            return None
 
         rows = data["rows"]
         lost = sum(g != "." for y, r in enumerate(rows) for x, g in enumerate(r) if x >= w or y >= h)
@@ -4380,6 +4387,7 @@ class EditorApp(App):
                 go,
             )
         go()
+        return None
 
     def map_problems(self, doc: MapDoc) -> tuple[list, list]:
         """balance.lint_map() with the other maps' names and every action the editor holds (unsaved ones too)."""
@@ -4394,6 +4402,7 @@ class EditorApp(App):
         if now:
             return self.show_map_problems()
         self._map_timer = self.set_timer(0.2, self.show_map_problems)
+        return None
 
     def show_map_problems(self) -> None:
         if self.mode != "map" or self.map is None or not self.screen_stack:
@@ -4534,6 +4543,7 @@ class EditorApp(App):
         data = copy.deepcopy(src.data)
         data["name"] = name
         self.add_map(data, path, like=src.source)
+        return None
 
     def add_map(self, data: dict, path: Path, like: Source | None = None) -> None:
         """A new map in the tree, unsaved (its file is written on ctrl+s), and open it."""
@@ -4572,6 +4582,7 @@ class EditorApp(App):
         doc.node.set_label(("* " if doc.source.dirty else "") + doc.label)
         self.select_map(doc)
         self.notify("JSON applied")
+        return None
 
     # ------------------------------------------------------------------ scenarios
     def placer(self) -> ScenarioPlacer:
@@ -4865,6 +4876,7 @@ class EditorApp(App):
             self.fit_scenario_body()
             placer.fit()
         placer.draw()
+        return None
 
     def fit_scenario_body(self) -> None:
         """The placer shows the whole map whenever 2 x width by height cells fit the form: beside the entry list
@@ -4887,6 +4899,7 @@ class EditorApp(App):
         else:
             placer.styles.height = None
         body.set_class(stacked, "stacked")
+        return None
 
     def entry_label(self, doc: ScenarioDoc, names: dict, sel) -> str:
         e = doc.entry(sel)
@@ -5190,6 +5203,7 @@ class EditorApp(App):
             return self.objective_changed(doc, e, wid, w)
         if kind == "waves" and wid.startswith("wv-"):
             return self.wave_changed(doc, e, wid, w)
+        return None
 
     @staticmethod
     def int_of(w) -> int | None:
@@ -5232,6 +5246,7 @@ class EditorApp(App):
         else:
             e[key] = new
         self.scenario_edited(entries=True)
+        return None
 
     def wave_changed(self, doc, e, wid, w) -> None:
         when = e.get("when") if isinstance(e.get("when"), dict) else None
@@ -5277,6 +5292,7 @@ class EditorApp(App):
             when[key] = new
         e["when"] = when
         self.scenario_edited()
+        return None
 
     def scenario_add(self, kind: str) -> None:
         """f / s / o on the placer: a preset (picked; with a wave selected, a fighter of that wave), a slot or an
@@ -5328,8 +5344,10 @@ class EditorApp(App):
             if wave is not None:
                 return self.add_wave_fighter(wave, e)
             self.add_entry("fighters", e)
+            return None
 
         self.push_screen(PresetPickScreen(opts), got_preset)
+        return None
 
     def add_entry(self, kind: str, e: dict) -> None:
         doc = self.scenario
@@ -5348,6 +5366,7 @@ class EditorApp(App):
         doc.data[kind].append(e)
         self.entry = sel
         self.scenario_edited()
+        return None
 
     def add_wave_fighter(self, wave: int, e: dict) -> None:
         """f with a wave selected: a fighter of that wave on the cursor's cell (off the map or a blocking cell is
@@ -5369,6 +5388,7 @@ class EditorApp(App):
         live["fighters"].append(e)
         self.entry = sel
         self.scenario_edited()
+        return None
 
     def add_objective(self) -> None:
         """+ objective: last side standing for the first side the scenario has (players when it has none)."""
@@ -5404,6 +5424,7 @@ class EditorApp(App):
         lst[i], lst[j] = lst[j], lst[i]
         self.entry = (sel[0], j)
         self.scenario_edited()
+        return None
 
     def scenario_pick(self, cell) -> None:
         """Enter or a click on the placer: a zone's corner while marking one, else the selected entry moves there."""
@@ -5426,6 +5447,7 @@ class EditorApp(App):
         e.pop("zone", None)
         e["at"] = list(cell)
         self.scenario_edited()
+        return None
 
     def selected_slot(self) -> dict | None:
         if self.scenario is None or not self.entry or self.entry[0] != "slots":
@@ -5449,6 +5471,7 @@ class EditorApp(App):
         placer = self.placer()
         placer.zoning, placer.anchor = True, None
         placer.draw()
+        return None
 
     def apply_zone(self, a, b) -> None:
         placer, doc, sel = self.placer(), self.scenario, self.entry
@@ -5475,6 +5498,7 @@ class EditorApp(App):
         if doc.data == doc.undo[-1]:
             doc.undo.pop()
         self.scenario_edited()
+        return None
 
     def scenario_escape(self) -> None:
         placer = self.placer()
@@ -5496,6 +5520,7 @@ class EditorApp(App):
         e.pop("at", None)
         e.pop("zone", None)
         self.scenario_edited()
+        return None
 
     def scenario_remove(self) -> None:
         """Delete on the placer (or x): the selected entry goes (the next one in its list is selected)."""
@@ -5520,6 +5545,7 @@ class EditorApp(App):
         if not self.scenario.step_back():
             return self.notify("Nothing to undo")
         self.after_scenario_step()
+        return None
 
     def action_scenario_redo(self) -> None:
         if self.mode != "scenario":
@@ -5527,6 +5553,7 @@ class EditorApp(App):
         if not self.scenario.step_forward():
             return self.notify("Nothing to redo")
         self.after_scenario_step()
+        return None
 
     def after_scenario_step(self) -> None:
         doc = self.scenario
@@ -5579,6 +5606,7 @@ class EditorApp(App):
         if now:
             return self.show_scenario_problems()
         self._scenario_timer = self.set_timer(0.2, self.show_scenario_problems)
+        return None
 
     def show_scenario_problems(self) -> None:
         if self.mode != "scenario" or self.scenario is None or not self.screen_stack:
@@ -5732,6 +5760,7 @@ class EditorApp(App):
                 self.add_scenario(data, path)
 
         self.push_screen(NewScenarioScreen(self.check_new_scenario, opts), done)
+        return None
 
     def copy_scenario(self) -> None:
         """The open scenario as "<name> copy", in a free file of the top-level scenarios folder; written on save."""
@@ -5749,6 +5778,7 @@ class EditorApp(App):
         data = copy.deepcopy(src.data)
         data["name"] = name
         self.add_scenario(data, path, like=src.source)
+        return None
 
     def add_scenario(self, data: dict, path: Path, like: Source | None = None) -> None:
         """A new scenario in the tree, unsaved (its file is written on ctrl+s), and open it."""
@@ -5789,6 +5819,7 @@ class EditorApp(App):
         self.show_dirty()
         self.select_scenario(doc)
         self.notify("JSON applied")
+        return None
 
     # ------------------------------------------------------------------ characters: new, copy, delete
     def sheet_owners(self) -> list[Owner]:
@@ -5906,6 +5937,7 @@ class EditorApp(App):
         data = {k: copy.deepcopy(v) for k, v in src.source.data.items() if k not in ("current_status", "_path")}
         data["name"] = name
         self.add_sheet(data, Path(self.fighters_root) / f"{path}.json", like=src.source)
+        return None
 
     def delete_fighter(self) -> None:
         o = self.owner if self.mode == "sheet" else None
@@ -5918,6 +5950,7 @@ class EditorApp(App):
         self.confirm_delete(
             f"Delete {o.label} ({o.source.rel})?" + self.used_by(users, "this sheet"), lambda: self.drop_owner(o)
         )
+        return None
 
     def drop_owner(self, o: Owner) -> None:
         """Delete a fighter or a creature: out of the tree and every list; a creature's entry leaves its file's list
@@ -6034,6 +6067,7 @@ class EditorApp(App):
             ),
             done,
         )
+        return None
 
     def add_creature(self, tpl: dict, src: Source, after: Owner | None = None) -> None:
         """A creature template added to its file's list (after `after`'s, else at the end), unsaved, and open it."""
@@ -6064,6 +6098,7 @@ class EditorApp(App):
         tpl["id"] = numbered(f"{src.creature.get('id')}_copy", lambda i: i in ids, "_")
         tpl["name"] = f"{src.creature.get('name') or tpl['id']} copy"
         self.add_creature(tpl, src.source, after=src)
+        return None
 
     def delete_creature(self) -> None:
         o = self.owner if self.mode == "creature" else None
@@ -6075,6 +6110,7 @@ class EditorApp(App):
             f"Delete the creature {cid!r} ({o.label}) from {o.source.rel}?" + self.used_by(users, "this creature"),
             lambda: self.drop_owner(o),
         )
+        return None
 
     # ------------------------------------------------------------------ tilesets
     def select_tileset(self, doc: TilesetDoc) -> None:
@@ -6338,6 +6374,7 @@ class EditorApp(App):
             doc.snapshot()
             rules[i], rules[j] = rules[j], rules[i]
         self.tileset_edited(rules=True, tiles=False)
+        return None
 
     def add_tile_rule(self, key: str) -> None:
         """+ rule: before the catch-all, asking for a tag to write, drawn like the catch-all until it is changed."""
@@ -6365,6 +6402,7 @@ class EditorApp(App):
         if now:
             return self.show_tileset_problems()
         self._ts_timer = self.set_timer(0.2, self.show_tileset_problems)
+        return None
 
     def show_tileset_problems(self) -> None:
         if self.mode != "tileset" or self.tileset_doc is None or not self.screen_stack:
@@ -6422,6 +6460,7 @@ class EditorApp(App):
         self.select_tileset(doc)
         self.tileset_edited(rules=True)
         self.notify("JSON applied")
+        return None
 
     def action_tileset_undo(self) -> None:
         if self.mode != "tileset":
@@ -6429,6 +6468,7 @@ class EditorApp(App):
         if not self.tileset_doc.step_back():
             return self.notify("Nothing to undo")
         self.after_tileset_step()
+        return None
 
     def action_tileset_redo(self) -> None:
         if self.mode != "tileset":
@@ -6436,6 +6476,7 @@ class EditorApp(App):
         if not self.tileset_doc.step_forward():
             return self.notify("Nothing to redo")
         self.after_tileset_step()
+        return None
 
     def after_tileset_step(self) -> None:
         doc = self.tileset_doc
@@ -6501,6 +6542,7 @@ class EditorApp(App):
             ),
             done,
         )
+        return None
 
     def copy_tile(self) -> None:
         doc, name = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
@@ -6514,6 +6556,7 @@ class EditorApp(App):
         doc.data["tiles"] = dict(items)
         self.tile_sel = new
         self.tileset_edited(rules=True)
+        return None
 
     def rename_tile(self) -> None:
         doc, old = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
@@ -6562,6 +6605,7 @@ class EditorApp(App):
             ),
             done,
         )
+        return None
 
     def delete_tile(self) -> None:
         doc, name = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
@@ -6594,6 +6638,7 @@ class EditorApp(App):
             ),
             go,
         )
+        return None
 
     # -- tilesets: new, copy, delete
     def tileset_name_taken(self, name: str) -> bool:
@@ -6634,6 +6679,7 @@ class EditorApp(App):
             ),
             done,
         )
+        return None
 
     def copy_tileset(self) -> None:
         src = self.tileset_doc if self.mode == "tileset" else None
@@ -6644,6 +6690,7 @@ class EditorApp(App):
             f"{slug(src.name)}_copy", lambda s: self.tileset_file_taken(self.tilesets_root / f"{s}.json"), "_"
         )
         self.add_tileset(src, name, self.tilesets_root / f"{stem}.json")
+        return None
 
     def add_tileset(self, like: TilesetDoc, name: str, path: Path) -> None:
         data = copy.deepcopy(like.data)
@@ -6681,6 +6728,7 @@ class EditorApp(App):
         self.confirm_delete(
             f"Delete the tileset {doc.name!r} ({doc.source.rel})?", lambda: self.drop_doc(doc, self.tilesets)
         )
+        return None
 
     # ------------------------------------------------------------------ deleting maps and scenarios
     def fights_on(self, path: Path) -> list[str]:
@@ -6710,6 +6758,7 @@ class EditorApp(App):
             f"Delete the map {doc.name!r} ({doc.source.rel})?" + self.used_by(users, "it") + more,
             lambda: self.drop_doc(doc, self.maps),
         )
+        return None
 
     def delete_scenario(self) -> None:
         doc = self.scenario if self.mode == "scenario" else None
@@ -6719,6 +6768,7 @@ class EditorApp(App):
             f"Delete the scenario {doc.name!r} ({doc.source.rel})? Saved fights keep their own objectives and waves.",
             lambda: self.drop_doc(doc, self.scenarios),
         )
+        return None
 
     def drop_doc(self, doc, docs: list) -> None:
         """Delete a map, scenario or tileset: out of the tree and every list; its file goes on ctrl+s."""
@@ -6868,6 +6918,7 @@ class EditorApp(App):
         self.show_dirty()
         self.select_object(doc)
         self.notify("JSON applied")
+        return None
 
     def object_name_taken(self, name: str, doc: ObjectDoc | None = None) -> bool:
         return any(d is not doc and str(d.obj.get("name", "")).lower() == name.lower() for d in self.objects)
@@ -6921,6 +6972,7 @@ class EditorApp(App):
             ),
             done,
         )
+        return None
 
     def add_object(self, obj: dict, src: Source, after: ObjectDoc | None = None) -> None:
         """An object added to its file's list (after `after`'s, else at the end), unsaved, and open it."""
@@ -6948,6 +7000,7 @@ class EditorApp(App):
         obj = copy.deepcopy(src.obj)
         obj["name"] = numbered(f"{src.name} copy", self.object_name_taken)
         self.add_object(obj, src.source, after=src)
+        return None
 
     def delete_object(self) -> None:
         doc = self.object if self.mode == "object" else None
@@ -6958,6 +7011,7 @@ class EditorApp(App):
             f"Delete the object {doc.name!r} from {doc.source.rel}?" + self.used_by(users, "it"),
             lambda: self.drop_object(doc),
         )
+        return None
 
     def drop_object(self, doc: ObjectDoc) -> None:
         if doc not in self.objects:
@@ -7084,6 +7138,7 @@ class EditorApp(App):
         if o.scope == "creature" and R.creature_type(o.creature) == "beast":
             a.update(attack="AGI", damage_stat="STR", name="new move")
         self.insert(o, a)
+        return None
 
     def delete_action(self) -> None:
         if self.action is None:
@@ -7130,6 +7185,7 @@ class EditorApp(App):
         self.fill_owner(self.owner, a)
         self.select(self.owner, a)
         self.notify("JSON applied")
+        return None
 
     def apply_char_json(self) -> None:
         try:
@@ -7148,6 +7204,7 @@ class EditorApp(App):
         self.mark_dirty()
         self.select_char(self.owner)
         self.notify("JSON applied")
+        return None
 
     def blocking_errors(self) -> list[str]:
         out = []
@@ -7215,6 +7272,7 @@ class EditorApp(App):
         self.peer_cache.clear()
         self.show_dirty()
         self.notify("Saved " + ", ".join(saved))
+        return None
 
     def save_source(self, src: Source) -> None:
         data = src.data
@@ -7265,6 +7323,7 @@ class EditorApp(App):
             ConfirmScreen(f"Unsaved changes in {', '.join(dirty)}. Quit anyway?", "Discard and quit"),
             lambda yes: self.exit() if yes else None,
         )
+        return None
 
 
 # --------------------------------------------------------------------------- stats rendering

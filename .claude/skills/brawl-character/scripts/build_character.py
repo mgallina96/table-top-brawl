@@ -181,9 +181,8 @@ def check_action(a: dict, errors: list, warnings: list):
         rng = a.get("range")
         if not rng or any(r not in RANGES for r in rng):
             errors.append(f"{p}: range must be a non-empty list of {RANGES}")
-        if not a.get("auto"):
-            if not stat_ok(a.get("attack")) or not stat_ok(a.get("defense")):
-                errors.append(f"{p}: needs attack and defense stats (e.g. 'STR' or 'STR|TEC')")
+        if not a.get("auto") and (not stat_ok(a.get("attack")) or not stat_ok(a.get("defense"))):
+            errors.append(f"{p}: needs attack and defense stats (e.g. 'STR' or 'STR|TEC')")
     if "to_hit" in a and not (isinstance(a["to_hit"], int) and -3 <= a["to_hit"] <= 3):
         errors.append(f"{p}: to_hit must be an int -3..3")
     if a.get("damage") and not DICE.match(str(a["damage"])):
@@ -336,6 +335,7 @@ def check_compel(a: dict, p: str, tgt: str, errors: list, warnings: list):
         errors.append(f"{p}: compel.broken_by_damage must be an int >= 1")
     if not a.get("requires", {}).get("min_stat", {}).get("WIT"):
         warnings.append(f"{p}: compel usually needs requires.min_stat WIT (7+)")
+    return None
 
 
 def check_submission(a: dict, p: str, tgt: str, errors: list):
@@ -371,6 +371,7 @@ def check_submission(a: dict, p: str, tgt: str, errors: list):
             errors.append(f"{p}: submission.pass_out.check must be a stat")
         if not isinstance(po.get("turns", 3), int) or po.get("turns", 3) < 1:
             errors.append(f"{p}: submission.pass_out.turns must be an int >= 1")
+    return None
 
 
 def normalize_stats(stats: dict, tier: str, warnings: list) -> dict:

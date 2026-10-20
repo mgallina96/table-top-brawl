@@ -52,7 +52,7 @@ import random
 import re
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from functools import lru_cache, cache
 from pathlib import Path
@@ -494,10 +494,8 @@ def spawn_creature(cid: str, out_dir, taken=(), count: int = 1) -> list[dict]:
     out.mkdir(parents=True, exist_ok=True)
     names = set(taken)
     for p in out.glob("*.json"):
-        try:
+        with suppress(OSError, ValueError, AttributeError):
             names.add(json.loads(p.read_text(encoding="utf-8")).get("name"))
-        except OSError, ValueError, AttributeError:
-            pass
     made = []
     n = 1
     for _ in range(count):
@@ -3105,6 +3103,7 @@ def submit(actor: dict, target: dict, a: dict, rng, flags: list, ev: dict):
         ev["yield_check"] = {"roll": r, "needed": 8, "passed": r >= 8, "parts": ck.parts}
         if r < 8 and target.get("willing_to_yield", True) and not fixed(target):
             want_to_yield(target, flags)
+    return None
 
 
 def clinchers(c: dict, others) -> list:

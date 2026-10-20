@@ -854,10 +854,9 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         if k in actor["stats"] and actor["stats"][k] < v:
             actor["stats"][k] = v
             notes.append(f"attacker {k} raised to {v} (min_stat)")
-    if self_type := req.get("self_type"):
-        if R.creature_type(actor) not in self_type:
-            actor["creature_type"] = self_type[0]
-            notes.append(f"attacker treated as {self_type[0]}")
+    if (self_type := req.get("self_type")) and R.creature_type(actor) not in self_type:
+        actor["creature_type"] = self_type[0]
+        notes.append(f"attacker treated as {self_type[0]}")
     for who, c in (("self", actor), ("target", target)):
         wanted = list(req.get(f"{who}_tags", [])) + (R.tag_groups(req.get(f"{who}_tags_any", [])) or [[]])[0]
         if new := [t for t in wanted if t not in R.tags(c)]:
@@ -866,10 +865,9 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         if barred := sorted(R.tags(c) & set(req.get(f"{who}_tags_not", []))):  # a real sheet given as the matchup
             c["tags"] = sorted(R.tags(c) - set(barred))
             notes.append(f"{'attacker' if who == 'self' else 'defender'} untagged {', '.join(barred)}")
-    if target_type := req.get("target_type"):
-        if R.creature_type(target) not in target_type:
-            target["creature_type"] = target_type[0]
-            notes.append(f"defender treated as {target_type[0]}")
+    if (target_type := req.get("target_type")) and R.creature_type(target) not in target_type:
+        target["creature_type"] = target_type[0]
+        notes.append(f"defender treated as {target_type[0]}")
     s = R.st(actor)
     s["stamina"] = s["max_stamina"] = max(s["max_stamina"], a.get("cost", 0))
     self_target = a.get("target", "opponent") == "self"
@@ -1167,10 +1165,10 @@ def hit_grid(a: dict, levels=(3, 5, 7)) -> list[list[float]] | None:
         row = []
         for ld in levels:
             sc = scenario(a, baseline(la), baseline(ld))
-            if a.get("requires", {}).get("min_stat"):  # the gate applies to the row's stats, not a raised copy
-                if any(la < v for v in a["requires"]["min_stat"].values()):
-                    row.append(None)
-                    continue
+            # the gate applies to the row's stats, not a raised copy
+            if a.get("requires", {}).get("min_stat") and any(la < v for v in a["requires"]["min_stat"].values()):
+                row.append(None)
+                continue
             row.append(odds(*roll_bonuses(a, sc))[0])
         grid.append(row)
     return grid

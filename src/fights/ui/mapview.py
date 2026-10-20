@@ -331,7 +331,7 @@ def map_text(
                 CURSOR_BG
                 if cell == cursor
                 else DEST_BG
-                if cell == dest or cell == anchor
+                if cell in (dest, anchor)
                 else AWAY_BG
                 if cell == away
                 else ZONE_BG
@@ -1582,6 +1582,7 @@ class MapView(Static, can_focus=True):
                 break
         self.reveal(self.cursor)
         self.redraw()
+        return None
 
     def action_pan(self, dx: int, dy: int) -> None:
         if self.window is None:
@@ -1624,6 +1625,7 @@ class MapView(Static, can_focus=True):
         self.ov_saved = None if self.window is None else (self.window.x0, self.window.y0)
         self.ov_cursor = self.window.centre() if self.window is not None else (0, 0)
         self.redraw()
+        return None
 
     def leave_overview(self) -> None:
         """z or Esc in the overview: back to the detail view, the window where it was before."""
@@ -1645,11 +1647,13 @@ class MapView(Static, can_focus=True):
             return self.jump_to(self.ov_cursor or (0, 0))
         if self.cursor in self.shade:
             self.pick(self.cursor)
+        return None
 
     def action_clear(self) -> None:
         if self.overview:
             return self.leave_overview()
         self.clear()
+        return None
 
     def cell_at(self, ev) -> tuple | None:
         """The map cell under a mouse event (from the content region, borders, padding and rulers left out), through
@@ -1693,6 +1697,7 @@ class MapView(Static, can_focus=True):
             self.pick(cell)
         elif self.pick_fighter is not None:
             self.pick_fighter(cell)
+        return None
 
     def scroll_by(self, ev, step: int) -> None:
         ev.stop()

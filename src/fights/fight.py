@@ -708,6 +708,7 @@ class PlacementScreen(ModalScreen):
         view.cursor = view.home = self.app.entry_cell(c, view.shade) if self.entry else self.app.suggest_cell(c)
         view.reveal(view.cursor)
         self.redraw()
+        return None
 
     def zone_shown(self, c: dict) -> set:
         """The cells drawn as a zone: the rectangle being marked, else the current fighter's side's zone."""
@@ -790,6 +791,7 @@ class PlacementScreen(ModalScreen):
         self.app.refresh_status()  # the fight screen behind shows them on the map
         self.say()
         self.start()
+        return None
 
     def action_zone(self) -> None:
         """z: mark a deploy zone for the current fighter's side (z again, or Esc, cancels)."""
@@ -805,6 +807,7 @@ class PlacementScreen(ModalScreen):
         view.shade = {x for x, cell in self.app.grid["cells"].items() if not cell["blocks"]}
         self.say("")
         self.redraw()
+        return None
 
     def mark_corner(self, cell) -> None:
         if self.corner is None:
@@ -833,6 +836,7 @@ class PlacementScreen(ModalScreen):
         app.refresh_status()
         self.say()
         self.start()
+        return None
 
     def action_undo(self) -> None:
         if self.zone_mode:
@@ -849,6 +853,7 @@ class PlacementScreen(ModalScreen):
         self.app.log_line(f"{', '.join(names)} taken off the map again")
         self.app.refresh_status()
         self.start()
+        return None
 
     def action_escape(self) -> None:
         """Esc: cancel the zone being marked, else auto-place the rest."""
@@ -860,6 +865,7 @@ class PlacementScreen(ModalScreen):
             self.say("zone cancelled", style="")
             return self.redraw()
         self.action_auto()
+        return None
 
     def action_auto(self) -> None:
         self.dismiss(sorted(self.placed(), key=self.names.index))  # the app auto-places whoever is left
@@ -915,6 +921,7 @@ class SpawnScreen(ModalScreen):
         self.query_one("#spawnmsg", Static).update(
             f"Added {tpl['name']} at {R.fmt_cell(R.POOL[-1]['at'])} ({n} on the ground)"
         )
+        return None
 
 
 class Selector(Static, can_focus=True):
@@ -1133,10 +1140,8 @@ class RosterScreen(ModalScreen):
             for p in sorted(glob.glob(os.path.join(folder, "*.json"))):
                 if p in here:
                     continue
-                try:
+                with contextlib.suppress(SystemExit, OSError, ValueError):  # not a character sheet: skipped
                     out.append((R.load(p), p))
-                except SystemExit, OSError, ValueError:
-                    pass  # not a character sheet
         return out
 
     def rebuild(self) -> None:
@@ -1211,6 +1216,7 @@ class RosterScreen(ModalScreen):
         if note and not why:
             out.append("\n" + note, "dim")
         d.update(out)
+        return None
 
     def creature_summary(self, tpl: dict) -> Text:
         c = R.creature_sheet(tpl, tpl["name"])
@@ -1877,7 +1883,9 @@ class FightApp(App):
         """
         if self.log_path:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
-            self.log_file = open(self.log_path, "a", encoding="utf-8", buffering=1)
+            self.log_file = open(  # noqa: SIM115  the log stays open for the whole fight
+                self.log_path, "a", encoding="utf-8", buffering=1
+            )
             self.log_file.write(
                 f"# Fight started {datetime.datetime.now():%Y-%m-%d %H:%M:%S}: "
                 + ", ".join(c["name"] for c in self.chars)
@@ -2652,6 +2660,7 @@ class FightApp(App):
         self.rebuild_actions()  # every action judged from there
         if self.expanded:  # picked on the big map: back to the panes, the window showing the destination
             self.set_expanded(False)
+        return None
 
     def map_clear(self) -> None:
         """Esc on the map: stay (or let the engine pick where to slip away to)."""
@@ -2888,6 +2897,7 @@ class FightApp(App):
             self.refresh_map()
         else:
             view.focus()
+        return None
 
     def action_where_then(self) -> None:
         """W: pick on the map where the actor moves after the selected action (the shade: R.then_reach())."""
@@ -2909,6 +2919,7 @@ class FightApp(App):
             self.refresh_map()
         else:
             view.focus()
+        return None
 
     # ------------------------------------------------------------------ turn flow
     def begin_turn(self) -> None:
@@ -2986,6 +2997,7 @@ class FightApp(App):
         if not self.expanded:  # on the big map the map keeps the focus
             self.query_one("#actions", OptionList).focus()
         self.start_auto()
+        return None
 
     def follow_actor(self) -> None:
         """At the start of a turn the window centres on the actor: always for a fighter the user plays (they must see
@@ -3096,9 +3108,10 @@ class FightApp(App):
             at = tuple(entry["at"])
             cx, cy = (self.grid["w"] - 1) / 2, (self.grid["h"] - 1) / 2  # R.spots()' order on a tie
             return min(free, key=lambda x: (R.cell_dist(x, at), (x[0] - cx) ** 2 + (x[1] - cy) ** 2, x[1], x[0]))
-        if entry.get("zone") is not None:
-            if cell := nearest_zone_cell(zone_rect(entry["zone"][:2], entry["zone"][2:]), free):
-                return cell
+        if entry.get("zone") is not None and (
+            cell := nearest_zone_cell(zone_rect(entry["zone"][:2], entry["zone"][2:]), free)
+        ):
+            return cell
         return self.entry_cell(c, free)
 
     def bring_wave(self, i: int) -> None:
@@ -3167,6 +3180,7 @@ class FightApp(App):
             self.advance_turn()
         self.save_settings()
         self.begin_turn()
+        return None
 
     def submission_note(self, c: dict) -> str:
         """`bear hug by Pete: 2/1, out at 3` — progress/lock_at, plus the pass-out threshold if the move has
@@ -3477,6 +3491,7 @@ class FightApp(App):
             self.rebuild_pool()
             self.rebuild_compel()
             self.refresh_map()
+        return None
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
         # Enter on an action: on to the object or compel choice when it needs one
@@ -3685,6 +3700,7 @@ class FightApp(App):
             for i, line in enumerate(note["lines"]):
                 out.append(("> " if i == 0 else "  ") + line + "\n", "cyan" if i == 0 else "dim")
         d.update(out)
+        return None
 
     # ------------------------------------------------------------------ AI
     def action_ai_suggest(self, quiet: bool = False) -> dict | None:
@@ -3924,6 +3940,7 @@ class FightApp(App):
             self.cancel_auto()
             return self.play_auto(auto=False)
         self.auto_timer = (self.set_timer(max(self.delay, MIN_DELAY), lambda: self.auto_fire(turn)), turn)
+        return None
 
     def start_auto(self) -> None:
         """At the start of a turn: if the actor is AI-played and auto-play runs, pick their move now and play it
@@ -3936,6 +3953,7 @@ class FightApp(App):
         if why := self.auto_stop_reason():
             return self.pause_auto(why)
         self.think()
+        return None
 
     def auto_fire(self, turn: int) -> None:
         """The delayed half of an auto turn; does nothing if things moved on in the meantime."""
@@ -4009,6 +4027,7 @@ class FightApp(App):
         self.notify(f"AI delay {new:g} s")
         self.update_subtitle()
         self.save_settings()
+        return None
 
     def action_faster(self) -> None:
         self.step_delay(True)
@@ -4036,6 +4055,7 @@ class FightApp(App):
             return self.think(then="play")
         self.cancel_auto()
         self.play_auto(auto=False)
+        return None
 
     def action_sides(self) -> None:
         self.push_screen(SidesScreen(), lambda _: self.after_sides())
@@ -4068,6 +4088,7 @@ class FightApp(App):
         if self.thinking:
             return self.notify("The AI is still thinking", severity="warning")
         self.push_screen(SpawnScreen())
+        return None
 
     def spawn_cell(self) -> tuple:
         """Where a new object goes by default: the free cell nearest the actor (no fighter, no object on it)."""
@@ -4095,6 +4116,7 @@ class FightApp(App):
         if self.thinking:
             return self.notify("The AI is still thinking", severity="warning")
         self.push_screen(RosterScreen())
+        return None
 
     def leave_blocker(self, c: dict) -> str | None:
         """Why `c` can't leave the fight now (None = free to go). Only fighters who are up and not in a clinch can
@@ -4166,9 +4188,8 @@ class FightApp(App):
         name = c["name"]
         R.leave_grid(c, self.chars)  # apart from everyone, off the map; both sheets stay symmetric
         for o in self.chars:
-            if o is not c:
-                if R.forget_target(o, name):
-                    self.log_line(f"{o['name']} is no longer compelled to go after {name}", "dim")
+            if o is not c and R.forget_target(o, name):
+                self.log_line(f"{o['name']} is no longer compelled to go after {name}", "dim")
         R.save_all(self.chars)
         if self.objectives is not None:
             self.sc.flee(c, self.sides)  # fled, or left through the roster: both count as getting away
@@ -4278,6 +4299,7 @@ class FightApp(App):
         self.log_line(f"Range {self.actor['name']} / {t['name']} set to {nxt}")
         self.rebuild_actions()
         self.refresh_status()
+        return None
 
     def prepare(self):
         a = self.selected_action()
@@ -4387,6 +4409,7 @@ class FightApp(App):
             self.after_turn(ev, actor)
 
         view.play(anim, done)
+        return None
 
     def turn_callouts(self, ev: dict, actor: dict, a: dict | None = None) -> list:
         """The callouts of a played turn (mapview.callout_specs(), not yet placed): with callouts on and the map
@@ -4430,6 +4453,7 @@ class FightApp(App):
             return self.finish()
         self.advance_turn()
         self.begin_turn()
+        return None
 
     # ------------------------------------------------------------------ motion
     def animates(self) -> bool:
@@ -4989,6 +5013,7 @@ class ScenarioPanes:
         need = text_lines(self.bottom_text.plain, max(1, size.width - 4)) + 2
         bottom.styles.height = bottom_rows(size.height, size.width, need, self.grid)
         self.call_after_refresh(self.draw_map)
+        return None
 
     def draw_map(self) -> None:
         try:
@@ -5431,10 +5456,8 @@ def unknown_entries(chars: list[dict], folder) -> list[str]:
     dirs = {Path(c["_path"]).resolve().parent for c in chars} | {Path(folder).resolve()}
     for d in dirs:
         for f in d.glob("*.json"):
-            try:
+            with contextlib.suppress(OSError, ValueError, AttributeError):
                 names.add(json.loads(f.read_text(encoding="utf-8")).get("name"))
-            except OSError, ValueError, AttributeError:
-                pass
     return sorted(n for n in R.FIGHT["status"] if n not in names)
 
 
