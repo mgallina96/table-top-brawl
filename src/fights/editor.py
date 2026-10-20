@@ -7257,6 +7257,20 @@ class EditorApp(App):
         self.notify("JSON applied")
 
     def blocking_errors(self) -> list[str]:
+        out = self._owner_errors()
+        for docs, lint in (
+            (self.objects, self.object_problems),
+            (self.tilesets, self.tileset_problems),
+            (self.maps, self.map_problems),
+            (self.scenarios, self.scenario_problems),
+        ):
+            for d in docs:
+                if d.source.dirty:
+                    out += [f"{d.label}: {e}" for e in lint(d)[0]]
+        return out
+
+    def _owner_errors(self) -> list[str]:
+        """blocking_errors() of the unsaved sheets, creature files and common files, and their actions."""
         out = []
         for o in self.owners:
             if not o.source.dirty:
@@ -7267,18 +7281,6 @@ class EditorApp(App):
             for a in o.actions:
                 errors, _ = self.problems(o, a)
                 out += [f"{o.label}.{a.get('id')}: {e}" for e in errors]
-        for d in self.objects:
-            if d.source.dirty:
-                out += [f"{d.label}: {e}" for e in self.object_problems(d)[0]]
-        for d in self.tilesets:
-            if d.source.dirty:
-                out += [f"{d.label}: {e}" for e in self.tileset_problems(d)[0]]
-        for d in self.maps:
-            if d.source.dirty:
-                out += [f"{d.label}: {e}" for e in self.map_problems(d)[0]]
-        for d in self.scenarios:
-            if d.source.dirty:
-                out += [f"{d.label}: {e}" for e in self.scenario_problems(d)[0]]
         return out
 
     def action_save(self) -> None:
