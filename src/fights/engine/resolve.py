@@ -130,7 +130,8 @@ def load(path: str) -> dict:
     """
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if err := schema.load_error(data):
-        raise SystemExit(f"{path}: {err}")
+        msg = f"{path}: {err}"
+        raise SystemExit(msg)
     leftover = data.pop("current_status", None)
     entry = FIGHT["status"].get(data["name"]) if FIGHT else None
     if entry is not None:
@@ -156,11 +157,13 @@ def open_fight(folder, grid: dict | None = None) -> dict:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except ValueError as e:
-            raise SystemExit(f"{path}: invalid JSON ({e})") from e
+            msg = f"{path}: invalid JSON ({e})"
+            raise SystemExit(msg) from e
         if not (
             isinstance(data, dict) and isinstance(data.get("status"), dict) and isinstance(data.get("ground"), list)
         ):
-            raise SystemExit(f'{path}: expected an object with "status" (an object) and "ground" (a list)')
+            msg = f'{path}: expected an object with "status" (an object) and "ground" (a list)'
+            raise SystemExit(msg)
         status, ground, terrain = data["status"], data["ground"], data.get("terrain") or {}
     FIGHT = {
         "dir": folder,
@@ -238,7 +241,8 @@ def ai_view():
 
 def _fight() -> dict:
     if FIGHT is None:
-        raise RuntimeError("no fight open")
+        msg = "no fight open"
+        raise RuntimeError(msg)
     return FIGHT
 
 
@@ -294,7 +298,8 @@ def data_files(root) -> list[Path]:
     if root.is_file():
         return [root]
     if not root.is_dir():
-        raise SystemExit(f"{root}: no such folder")
+        msg = f"{root}: no such folder"
+        raise SystemExit(msg)
     return sorted(
         (
             f
@@ -316,19 +321,24 @@ def load_entries(root, key: str, ident) -> list[tuple[Path, dict]]:
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
         except json.JSONDecodeError as e:
-            raise SystemExit(f"{f}: invalid JSON ({e})") from e
+            msg = f"{f}: invalid JSON ({e})"
+            raise SystemExit(msg) from e
         if not isinstance(data, dict) or not isinstance(data.get(key), list):
-            raise SystemExit(f"{f}: needs a {key!r} list")
+            msg = f"{f}: needs a {key!r} list"
+            raise SystemExit(msg)
         if extra := sorted(k for k in data if k != key and not k.startswith("_")):
-            raise SystemExit(f"{f}: unknown top-level keys {extra} (only {key!r} and notes starting with '_')")
+            msg = f"{f}: unknown top-level keys {extra} (only {key!r} and notes starting with '_')"
+            raise SystemExit(msg)
         for entry in data[key]:
             if not isinstance(entry, dict):
-                raise SystemExit(f"{f}: every entry in {key!r} must be an object")
+                msg = f"{f}: every entry in {key!r} must be an object"
+                raise SystemExit(msg)
             k = ident(entry)
             k = k.lower() if isinstance(k, str) else None  # a malformed id is the validator's to report
             if k is not None and k in seen:
                 where = f if seen[k] == f else f"{seen[k]} and {f}"
-                raise SystemExit(f"duplicate {k!r} in {where}")
+                msg = f"duplicate {k!r} in {where}"
+                raise SystemExit(msg)
             seen[k] = f
             out.append((f, entry))
     return out
@@ -344,7 +354,8 @@ def common_objects() -> list:
         entries = load_entries(COMMON_OBJECTS_PATH, "objects", lambda o: o.get("name"))
         for f, o in entries:
             if err := check_object(o, template=True):
-                raise SystemExit(f"{f}: {o.get('name')}: {err}")
+                msg = f"{f}: {o.get('name')}: {err}"
+                raise SystemExit(msg)
         _COMMON_OBJECTS = [o for _, o in entries]
     return _COMMON_OBJECTS
 
@@ -355,12 +366,14 @@ def spawn_object(name: str, count: int = 1, at=None, grid: dict | None = None) -
     """
     tpl = next((o for o in common_objects() if o["name"].lower() == name.lower()), None)
     if not tpl:
-        raise SystemExit(f"no common object '{name}' (known: {', '.join(o['name'] for o in common_objects())})")
+        msg = f"no common object '{name}' (known: {', '.join(o['name'] for o in common_objects())})"
+        raise SystemExit(msg)
     grid = grid or default_grid()
     if at is not None:
         at = tuple(at)
         if at not in grid["cells"] or grid["cells"][at]["blocks"]:
-            raise SystemExit(f"can't put {name} on {fmt_cell(at)}: not a floor cell of the map")
+            msg = f"can't put {name} on {fmt_cell(at)}: not a floor cell of the map"
+            raise SystemExit(msg)
         cells = [at] * count
     else:
         cells = spots(grid, count)
@@ -423,7 +436,8 @@ def common_creatures() -> list:
         entries = load_entries(COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))
         for f, t in entries:
             if err := check_creature(t):
-                raise SystemExit(f"{f}: {t.get('id')}: {err}")
+                msg = f"{f}: {t.get('id')}: {err}"
+                raise SystemExit(msg)
         _COMMON_CREATURES = [t for _, t in entries]
     return _COMMON_CREATURES
 
@@ -431,7 +445,8 @@ def common_creatures() -> list:
 def creature_template(cid: str) -> dict:
     tpl = next((t for t in common_creatures() if t["id"] == cid.lower()), None)
     if not tpl:
-        raise SystemExit(f"no common creature '{cid}' (known: {', '.join(t['id'] for t in common_creatures())})")
+        msg = f"no common creature '{cid}' (known: {', '.join(t['id'] for t in common_creatures())})"
+        raise SystemExit(msg)
     return tpl
 
 
@@ -622,7 +637,8 @@ def common_actions() -> list:
         entries = load_entries(COMMON_PATH, "actions", lambda a: a.get("id"))
         for f, a in entries:
             if err := check_action_conditions(a):
-                raise SystemExit(f"{f}: action {a.get('id')!r}: {err}")
+                msg = f"{f}: action {a.get('id')!r}: {err}"
+                raise SystemExit(msg)
             a["source"] = "common"
         _COMMON = [a for _, a in entries]
     return _COMMON
@@ -834,7 +850,8 @@ def set_range(a: dict, b: dict, r: str, others=(), grid: dict | None = None):
     """
     for x in (a, b):
         if dead(x):
-            raise ValueError(f"{x['name']} is dead")
+            msg = f"{x['name']} is dead"
+            raise ValueError(msg)
     grid = grid or default_grid()
     anchor, mover = (b, a) if position(a) is None and position(b) is not None else (a, b)
     known = known_cells(anchor, mover, others)
@@ -938,9 +955,11 @@ def load_map(path=None) -> dict:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
-            raise SystemExit(f"{path}: can't read the map ({e})") from e
+            msg = f"{path}: can't read the map ({e})"
+            raise SystemExit(msg) from e
         if err := schema.map_error(data):
-            raise SystemExit(f"{path}: {err}")
+            msg = f"{path}: {err}"
+            raise SystemExit(msg)
         _GRIDS[key] = grid_of(data, path)
     _GRIDS_BY_ARG[raw] = _GRIDS[key]
     return _GRIDS[key]
@@ -1003,17 +1022,21 @@ def load_scenario(path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError) as e:
-        raise SystemExit(f"{path}: can't read the scenario ({e})") from e
+        msg = f"{path}: can't read the scenario ({e})"
+        raise SystemExit(msg) from e
     except json.JSONDecodeError as e:
-        raise SystemExit(f"{path}: invalid JSON ({e})") from e
+        msg = f"{path}: invalid JSON ({e})"
+        raise SystemExit(msg) from e
     if err := schema.scenario_error(data):
-        raise SystemExit(f"{path}: {err}")
+        msg = f"{path}: {err}"
+        raise SystemExit(msg)
     data = copy.deepcopy(data)
     for key in ("tags", "fighters", "objects", "slots", "objectives", "waves"):
         data.setdefault(key, [])
     found = resolve_scenario_path(data["map"], path.parent, scenario_map_bases())
     if found is None:
-        raise SystemExit(f"{path}: map {data['map']!r} not found")
+        msg = f"{path}: map {data['map']!r} not found"
+        raise SystemExit(msg)
     data["path"] = str(path)
     data["map_path"] = None if found == DEFAULT_MAP.resolve() else str(found)
     for f in [*data["fighters"], *(f for w in data["waves"] for f in w["fighters"])]:
@@ -1069,7 +1092,8 @@ def parse_cell(text: str) -> tuple:
     try:
         x, y = (int(v) for v in text.split(","))
     except ValueError as err:
-        raise SystemExit(f"{text!r}: a cell is X,Y (two integers)") from err
+        msg = f"{text!r}: a cell is X,Y (two integers)"
+        raise SystemExit(msg) from err
     return x, y
 
 
@@ -1407,7 +1431,8 @@ def setup_cell(mover: dict, anchor_cell, r: str, current, grid: dict, known: dic
             )
 
         return min(cells, key=lambda c: (miss(c), (c[0] - ideal[0]) ** 2 + (c[1] - ideal[1]) ** 2, c[1], c[0]))
-    raise ValueError(f"no room for {mover['name']} at {r} distance")
+    msg = f"no room for {mover['name']} at {r} distance"
+    raise ValueError(msg)
 
 
 # --------------------------------------------------------------------------- sides
@@ -3428,7 +3453,8 @@ def resolve(
     """
     spec = compel_spec(a)
     if spec and spec["target"] == "choose" and compel_target is None:
-        raise ValueError(f"{a['id']} needs a compel_target")
+        msg = f"{a['id']} needs a compel_target"
+        raise ValueError(msg)
     start, t_start = position(actor), position(target)
     ground = [(o["name"], tuple(o["at"]) if o.get("at") else None) for o in POOL]  # before anything is picked up
     grid = grid or default_grid()
@@ -4630,18 +4656,21 @@ def find_action(c: dict, aid: str) -> dict:
     for a in all_actions(c):
         if a["id"] == aid:
             return a
-    raise SystemExit(f"no action '{aid}' for {c['name']}. Known: {', '.join(x['id'] for x in all_actions(c))}")
+    msg = f"no action '{aid}' for {c['name']}. Known: {', '.join(x['id'] for x in all_actions(c))}"
+    raise SystemExit(msg)
 
 
 def cmd_act(args):
     actor = load(args.attacker)
     target = load(args.defender) if args.defender else None
     if target and target["name"] == actor["name"]:
-        raise SystemExit("attacker and defender are the same character")
+        msg = "attacker and defender are the same character"
+        raise SystemExit(msg)
     extra = [load(p) for p in args.extra or []]
     scene = [c for c in (actor, target, *extra) if c]
     if len({c["name"] for c in scene}) != len(scene):
-        raise SystemExit("the same character was given twice")
+        msg = "the same character was given twice"
+        raise SystemExit(msg)
     a = find_action(actor, args.action)
     env = set(filter(None, (args.env or "").split(",")))
     obj = parse_object_arg(args.object)
@@ -4760,11 +4789,13 @@ def parse_object_arg(raw: str | None) -> dict | None:
     if raw.lstrip().startswith("{"):
         obj = json.loads(raw)
         if err := check_object(obj):
-            raise SystemExit(f"--object: {err}")
+            msg = f"--object: {err}"
+            raise SystemExit(msg)
         return obj
     found = pool_object(raw)
     if not found:
-        raise SystemExit(f"no '{raw}' in the pool (on the ground: {[o['name'] for o in POOL] or 'nothing'})")
+        msg = f"no '{raw}' in the pool (on the ground: {[o['name'] for o in POOL] or 'nothing'})"
+        raise SystemExit(msg)
     return found
 
 
@@ -4903,7 +4934,8 @@ def cmd_place(args):
     c = load(args.file)
     extra = [load(p) for p in args.extra or []]
     if any(o["name"] == c["name"] for o in extra):
-        raise SystemExit("the same character was given twice")
+        msg = "the same character was given twice"
+        raise SystemExit(msg)
     try:
         place(c, parse_cell(args.cell), extra, load_map(args.map))
     except ValueError as e:

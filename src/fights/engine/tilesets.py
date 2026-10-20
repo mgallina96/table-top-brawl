@@ -29,9 +29,11 @@ def load_tileset(name_or_path=None) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
-        raise SystemExit(f"{path}: can't read the tileset ({e})") from e
+        msg = f"{path}: can't read the tileset ({e})"
+        raise SystemExit(msg) from e
     if err := schema.tileset_error(data):
-        raise SystemExit(f"{path}: {err}")
+        msg = f"{path}: {err}"
+        raise SystemExit(msg)
     ts = {k: v for k, v in data.items() if not k.startswith("_")}
     ts["_memo"] = {}  # (floor, tile, tags, blocks) -> tile name (tile_name())
     _TILESETS[key] = ts

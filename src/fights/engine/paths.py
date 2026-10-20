@@ -5,9 +5,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]  # the project folder: src/fights/engine/paths.py -> pyproject.toml, data/
 DATA = ROOT / "data"
 if not DATA.is_dir():
-    raise SystemExit(
-        f"fights: no data folder at {DATA}. The package runs from its checkout: run `uv sync` in the project folder."
-    )
+    msg = f"fights: no data folder at {DATA}. The package runs from its checkout: run `uv sync` in the project folder."
+    raise SystemExit(msg)
 COMMON = DATA / "common"  # the shared library every sheet builds on
 COMMON_ACTIONS = COMMON / "actions"
 COMMON_OBJECTS = COMMON / "objects"

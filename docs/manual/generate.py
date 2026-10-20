@@ -120,7 +120,8 @@ def keys_section() -> list[str]:
     named = {n for _, cs in EDITOR_SCREENS for n in cs}
     missing = [c.__name__ for c in defined(E, lambda c: "BINDINGS" in c.__dict__) if c.__name__ not in named]
     if missing:
-        raise SystemExit(f"generate.py: editor classes with keys and no place in EDITOR_SCREENS: {missing}")
+        msg = f"generate.py: editor classes with keys and no place in EDITOR_SCREENS: {missing}"
+        raise SystemExit(msg)
     for title, names in EDITOR_SCREENS:
         bindings = [
             b
@@ -200,7 +201,8 @@ def expected(page: Path) -> str:
 
     def sub(m):
         if m["name"] not in SECTIONS:
-            raise SystemExit(f"{page.name}: unknown generated section {m['name']!r}")
+            msg = f"{page.name}: unknown generated section {m['name']!r}"
+            raise SystemExit(msg)
         return m.group(1) + render(m["name"]) + m.group(4)
 
     out = BLOCK.sub(sub, text)

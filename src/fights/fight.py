@@ -322,11 +322,11 @@ def load_settings(folder) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as err:
-        raise SystemExit(
-            f"{folder}: no {SETTINGS} (not a fight folder, or a fight from before settings were saved)"
-        ) from err
+        msg = f"{folder}: no {SETTINGS} (not a fight folder, or a fight from before settings were saved)"
+        raise SystemExit(msg) from err
     except ValueError as e:
-        raise SystemExit(f"{path}: invalid JSON ({e})") from e
+        msg = f"{path}: invalid JSON ({e})"
+        raise SystemExit(msg) from e
     return {
         "sheets": list(data.get("sheets", [])),
         "sides": dict(data.get("sides", {})),
@@ -388,13 +388,15 @@ def parse_zone(text: str) -> tuple[str, tuple]:
     side, eq, rest = text.partition("=")
     side = side.strip()
     if not eq or not side:
-        raise ValueError("expected SIDE=X1,Y1,X2,Y2 with the side's name")
+        msg = "expected SIDE=X1,Y1,X2,Y2 with the side's name"
+        raise ValueError(msg)
     try:
         nums = [int(v) for v in rest.split(",")]
     except ValueError:
         nums = []
     if len(nums) != 4:
-        raise ValueError("expected SIDE=X1,Y1,X2,Y2 (four whole numbers, two opposite corners)")
+        msg = "expected SIDE=X1,Y1,X2,Y2 (four whole numbers, two opposite corners)"
+        raise ValueError(msg)
     return side, zone_rect(nums[:2], nums[2:])
 
 
@@ -4692,7 +4694,8 @@ def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, l
     names = [c["name"] for c in chars]
     if len(set(names)) != len(names):
         dup = next(n for n in names if names.count(n) > 1)
-        raise ValueError(f"{dup} is already in the scene")
+        msg = f"{dup} is already in the scene"
+        raise ValueError(msg)
     for c, e in placed:
         if e.get("side"):
             out_sides[c["name"]] = e["side"]
@@ -4710,7 +4713,8 @@ def scenario_setup(sc: dict, slot_files, creature_dir, grid: dict, sides=None, l
         free = [x for x in zone_cells(rect, grid) if R.occupant(x, chars) is None]
         cell = nearest_zone_cell(rect, free)
         if cell is None:
-            raise ValueError(f"the {e['side']} zone is full")
+            msg = f"the {e['side']} zone is full"
+            raise ValueError(msg)
         R.place(c, cell, chars, grid)
     for o in sc["objects"]:
         R.spawn_object(o["name"], at=o["at"], grid=grid)
@@ -5442,9 +5446,11 @@ def delay_arg(text: str) -> float:
     try:
         value = float(text)
     except ValueError as err:
-        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from err
+        msg = f"{text!r} is not a number"
+        raise argparse.ArgumentTypeError(msg) from err
     if not math.isfinite(value) or value < 0:
-        raise argparse.ArgumentTypeError("must be a finite number >= 0")
+        msg = "must be a finite number >= 0"
+        raise argparse.ArgumentTypeError(msg)
     return value
 
 

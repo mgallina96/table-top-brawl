@@ -88,7 +88,8 @@ def _snake(v: str) -> str:
 
 def _text(v: str) -> str:
     if not v.strip():
-        raise PydanticCustomError("missing", "missing")
+        kind = "missing"  # the error type, and its message
+        raise PydanticCustomError(kind, kind)
     return v
 
 

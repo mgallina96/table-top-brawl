@@ -264,7 +264,8 @@ def tree_node(app, test):
                 parent = parent.parent
             return tree, node
         stack.extend(node.children)
-    raise LookupError("no such node in the editor's tree")
+    msg = "no such node in the editor's tree"
+    raise LookupError(msg)
 
 
 def open_node(test):

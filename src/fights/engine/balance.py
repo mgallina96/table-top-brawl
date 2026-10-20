@@ -211,7 +211,8 @@ def _read_map(path: Path):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise SystemExit(f"can't read the map ({e})") from e
+        msg = f"can't read the map ({e})"
+        raise SystemExit(msg) from e
 
 
 def _read_sheet(path: Path):
@@ -801,7 +802,8 @@ def add_feature(grid: dict, tag: str, beside, taken=()) -> dict:
         None,
     )
     if cell is None:
-        raise ValueError(f"no room for a {tag} next to {beside}")
+        msg = f"no room for a {tag} next to {beside}"
+        raise ValueError(msg)
     cells[cell] = R.cell_kind({"name": f"the {tag.replace('_', ' ')}", "tags": [tag]})
     return {**grid, "cells": cells}
 
