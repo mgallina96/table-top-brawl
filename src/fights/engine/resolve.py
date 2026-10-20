@@ -5064,7 +5064,8 @@ def find_action(c: dict, aid: str) -> dict:
     raise SystemExit(msg)
 
 
-def cmd_act(args):
+def _act_scene(args):
+    """The act command's sheets: (attacker, defender or None, everyone in the scene); the same one twice is an error."""
     actor = load(args.attacker)
     target = load(args.defender) if args.defender else None
     if target and target["name"] == actor["name"]:
@@ -5075,6 +5076,86 @@ def cmd_act(args):
     if len({c["name"] for c in scene}) != len(scene):
         msg = "the same character was given twice"
         raise SystemExit(msg)
+    return actor, target, scene
+
+
+def _held_sheets_error(a, actor, target, scene) -> dict | None:
+    """The act command's error when the clinch the actor fights out of, or the hold the action breaks, involves a
+    sheet not given.
+    """
+    if a.get("vs_clinchers"):
+        loaded = {c["name"] for c in scene}
+        missing = sorted(n for n, r in st(actor)["range"].items() if r == "clinch" and n not in loaded)
+        if missing:
+            return {
+                "error": "more sheets needed",
+                "reason": (f"{actor['name']} is in a clinch with {', '.join(missing)}: pass the sheet(s) with --with"),
+                "action": a["id"],
+            }
+    if target and (a.get("interrupt") is not None or a.get("requires", {}).get("target_pins_someone")):
+        loaded = {c["name"] for c in scene}
+        missing = sorted(n for n, r in st(target)["range"].items() if r != "apart" and n not in loaded)
+        if missing:
+            return {
+                "error": "more sheets needed",
+                "reason": f"{target['name']} is in reach of {', '.join(missing)}: pass the sheet(s) with --with",
+                "action": a["id"],
+            }
+    return None
+
+
+def _compel_args(a, actor, args, by_name):
+    """The act command's compulsion sheets: (error or None, the --compel-target sheet or None)."""
+    comp = compulsion(actor)
+    if comp and comp.get("target") and comp["target"] not in by_name:
+        return (
+            {
+                "error": "more sheets needed",
+                "reason": f"{actor['name']} is compelled to go after {comp['target']}: pass their sheet with --with",
+                "action": a["id"],
+            },
+            None,
+        )
+    spec = compel_spec(a)
+    compel_t = None
+    if spec and spec["target"] == "choose":
+        if not args.compel_target:
+            return (
+                {
+                    "error": "action not allowed",
+                    "reason": "needs --compel-target NAME: who the defender is compelled to go after",
+                    "action": a["id"],
+                },
+                None,
+            )
+        compel_t = by_name.get(args.compel_target)
+        if compel_t is None:
+            return (
+                {
+                    "error": "more sheets needed",
+                    "reason": f"--compel-target {args.compel_target}: pass their sheet with --with",
+                    "action": a["id"],
+                },
+                None,
+            )
+    return None, compel_t
+
+
+def _warn_unseen_holds(scene, ev):
+    """A holder who can't act lets go, but only of the sheets we have: a warning for the others."""
+    loaded = {c["name"] for c in scene}
+    for c in scene:  # a holder who can't act lets go, but only of the sheets we have
+        if not can_act(c):
+            unseen = sorted(n for n, r in st(c)["range"].items() if r != "apart" and n not in loaded)
+            if unseen:
+                ev["flags"].append(
+                    f"warning: {c['name']} can't act but is still in reach of {', '.join(unseen)}; "
+                    "pass their sheet with --with so any hold on them is released"
+                )
+
+
+def cmd_act(args):
+    actor, target, scene = _act_scene(args)
     a = find_action(actor, args.action)
     env = set(filter(None, (args.env or "").split(",")))
     obj = parse_object_arg(args.object)
@@ -5091,65 +5172,14 @@ def cmd_act(args):
     to = parse_cell(args.to) if args.to else None
     then = parse_cell(args.then) if args.then else None
     away = parse_cell(args.away) if args.away else None
-    if a.get("vs_clinchers"):
-        loaded = {c["name"] for c in scene}
-        missing = sorted(n for n, r in st(actor)["range"].items() if r == "clinch" and n not in loaded)
-        if missing:
-            out(
-                {
-                    "error": "more sheets needed",
-                    "reason": (
-                        f"{actor['name']} is in a clinch with {', '.join(missing)}: pass the sheet(s) with --with"
-                    ),
-                    "action": a["id"],
-                }
-            )
-            return 1
-    if target and (a.get("interrupt") is not None or a.get("requires", {}).get("target_pins_someone")):
-        loaded = {c["name"] for c in scene}
-        missing = sorted(n for n, r in st(target)["range"].items() if r != "apart" and n not in loaded)
-        if missing:
-            out(
-                {
-                    "error": "more sheets needed",
-                    "reason": f"{target['name']} is in reach of {', '.join(missing)}: pass the sheet(s) with --with",
-                    "action": a["id"],
-                }
-            )
-            return 1
-    by_name = {c["name"]: c for c in scene}
-    comp = compulsion(actor)
-    if comp and comp.get("target") and comp["target"] not in by_name:
-        out(
-            {
-                "error": "more sheets needed",
-                "reason": f"{actor['name']} is compelled to go after {comp['target']}: pass their sheet with --with",
-                "action": a["id"],
-            }
-        )
+    if err := _held_sheets_error(a, actor, target, scene):
+        out(err)
         return 1
-    spec = compel_spec(a)
-    compel_t = None
-    if spec and spec["target"] == "choose":
-        if not args.compel_target:
-            out(
-                {
-                    "error": "action not allowed",
-                    "reason": "needs --compel-target NAME: who the defender is compelled to go after",
-                    "action": a["id"],
-                }
-            )
-            return 1
-        compel_t = by_name.get(args.compel_target)
-        if compel_t is None:
-            out(
-                {
-                    "error": "more sheets needed",
-                    "reason": f"--compel-target {args.compel_target}: pass their sheet with --with",
-                    "action": a["id"],
-                }
-            )
-            return 1
+    by_name = {c["name"]: c for c in scene}
+    err, compel_t = _compel_args(a, actor, args, by_name)
+    if err:
+        out(err)
+        return 1
     land = parse_cell(args.land) if args.land else None
     reason = why_not(a, actor, target, env, obj, scene, compel_t, to=to, then=then, grid=grid)
     if reason and not args.force:
@@ -5171,15 +5201,7 @@ def cmd_act(args):
         land=land,
     )
     cleanup(scene)
-    loaded = {c["name"] for c in scene}
-    for c in scene:  # a holder who can't act lets go, but only of the sheets we have
-        if not can_act(c):
-            unseen = sorted(n for n, r in st(c)["range"].items() if r != "apart" and n not in loaded)
-            if unseen:
-                ev["flags"].append(
-                    f"warning: {c['name']} can't act but is still in reach of {', '.join(unseen)}; "
-                    "pass their sheet with --with so any hold on them is released"
-                )
+    _warn_unseen_holds(scene, ev)
     if reason:
         ev["flags"].append(f"forced: {reason}")
     if not args.dry_run:
