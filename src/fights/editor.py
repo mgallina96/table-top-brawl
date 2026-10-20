@@ -1111,6 +1111,19 @@ class FieldRow(Vertical):
     # -- the value, in the action's terms (None = field absent)
     def read(self):
         f, k = self.f, self.f.kind
+        if k in ("bool", "toggle", "flag", "holding", "multi", "conds"):
+            return self._read_choice(f, k)
+        if k in ("enum", "stat"):
+            s = self.query_one(Select)
+            return None if s.is_blank() else s.value
+        if k in ("minstat", "rangemod"):
+            out = {i.name: int(i.value) for i in self.query(Input) if i.value.strip()}
+            return out or None
+        raw = self.query_one(Input).value
+        return self._read_text(k, raw)
+
+    def _read_choice(self, f, k: str):
+        """read() of a ticked or picked kind: bool, toggle, flag, holding, multi, conds."""
         if k in ("bool", "toggle"):
             return True if self.query_one(Checkbox).value else None
         if k == "flag":
@@ -1123,15 +1136,11 @@ class FieldRow(Vertical):
         if k == "multi":
             on = {t.name for t in self.query(Tick) if t.value}
             return [c for c in f.choices if c in on] or None
-        if k == "conds":
-            return self.query_one(CondList).value()
-        if k in ("enum", "stat"):
-            s = self.query_one(Select)
-            return None if s.is_blank() else s.value
-        if k in ("minstat", "rangemod"):
-            out = {i.name: int(i.value) for i in self.query(Input) if i.value.strip()}
-            return out or None
-        raw = self.query_one(Input).value
+        return self.query_one(CondList).value()
+
+    @staticmethod
+    def _read_text(k: str, raw: str):
+        """read() of a typed kind: the Input's text `raw` as an int, a list, groups, or the text itself."""
         if k == "int":
             return int(raw) if raw.strip() else None  # ValueError on "-": not a value yet
         if k == "csv":
@@ -1152,18 +1161,7 @@ class FieldRow(Vertical):
         elif k == "flag":
             self.query_one(Checkbox).value = bool(f.default if v is None else v)
         elif k == "holding":
-            s = self.query_one(Select)
-            self.custom = None
-            if v is None:
-                s.set_options(holding_options(self.templates()))
-                s.clear()
-            elif v == common_object(v.get("name", ""), self.templates()):
-                s.set_options(holding_options(self.templates()))
-                s.value = v["name"]
-            else:  # a personal object: keep it as an option of its own
-                self.custom = copy.deepcopy(v)
-                s.set_options([*holding_options(self.templates()), (f"{v.get('name', '?')} (own object)", CUSTOM)])
-                s.value = CUSTOM
+            self._write_holding(v)
         elif k == "multi":
             vals = [v] if isinstance(v, str) else list(v or [])
             for t in self.query(Tick):
@@ -1171,14 +1169,7 @@ class FieldRow(Vertical):
         elif k == "conds":
             self.query_one(CondList).set_value(v)
         elif k in ("enum", "stat"):
-            s = self.query_one(Select)
-            if v is None:
-                if f.blank:
-                    s.clear()
-                return
-            if v not in f.choices:  # keep an unusual value (a three-way stat spec) instead of losing it
-                s.set_options([(c, c) for c in f.choices] + [(str(v), v)])
-            s.value = v
+            self._write_choice(f, v)
         elif k in ("minstat", "rangemod"):
             for i in self.query(Input):
                 i.value = str((v or {}).get(i.name, ""))
@@ -1188,6 +1179,32 @@ class FieldRow(Vertical):
             self.query_one(Input).value = ", ".join(g if isinstance(g, str) else "+".join(g) for g in v or [])
         else:
             self.query_one(Input).value = "" if v is None else str(v)
+
+    def _write_holding(self, v) -> None:
+        """write() of a holding field: a common object, a personal one, or none."""
+        s = self.query_one(Select)
+        self.custom = None
+        if v is None:
+            s.set_options(holding_options(self.templates()))
+            s.clear()
+        elif v == common_object(v.get("name", ""), self.templates()):
+            s.set_options(holding_options(self.templates()))
+            s.value = v["name"]
+        else:  # a personal object: keep it as an option of its own
+            self.custom = copy.deepcopy(v)
+            s.set_options([*holding_options(self.templates()), (f"{v.get('name', '?')} (own object)", CUSTOM)])
+            s.value = CUSTOM
+
+    def _write_choice(self, f, v) -> None:
+        """write() of an enum or stat field."""
+        s = self.query_one(Select)
+        if v is None:
+            if f.blank:
+                s.clear()
+            return
+        if v not in f.choices:  # keep an unusual value (a three-way stat spec) instead of losing it
+            s.set_options([(c, c) for c in f.choices] + [(str(v), v)])
+        s.value = v
 
     def canon(self, v):
         """What the widget reads back after write(v): equal to read() means nothing changed."""
@@ -1200,6 +1217,10 @@ class FieldRow(Vertical):
             return dict(v) or None if isinstance(v, dict) else v
         if k in ("bool", "toggle"):
             return True if v else None
+        return self._canon_list(k, v)
+
+    def _canon_list(self, k: str, v):
+        """canon() of a value that isn't None, for the kinds after bool and toggle."""
         if k == "multi":
             vals = [v] if isinstance(v, str) else list(v)
             return [c for c in self.f.choices if c in vals] or None
