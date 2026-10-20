@@ -912,10 +912,7 @@ def build_animation(
     records' `at`). A move a cell stopped ends on that cell (the path ends there). Only the outcome and the two
     states are read, never the live scene beyond `after`; an empty Animation when nothing shows.
     """
-    if isinstance(before, dict):
-        start = {n: tuple(p) for n, p in before.items() if p is not None}
-    else:
-        start = {c["name"]: R.position(c) for c in before if R.position(c) is not None}
+    start = _start_cells(before)
     actor, target = ev.get("actor"), ev.get("target")
     cur = {n: start[n] for n in (actor, target) if n in start}
     frames = Animation()
@@ -923,6 +920,37 @@ def build_animation(
     def add(duration, **kw):
         frames.append(Frame(duration, dict(cur), **kw))
 
+    _walk(ev, cur, actor, add)
+    if line := ev.get("line"):
+        glyph = _flight_glyph(ev, tileset, objects)
+        for cell in line:
+            add(FLY_STEP, glyphs={tuple(cell): glyph})
+    if target in cur and ev.get("result") in ("hit", "crit"):
+        add(FLASH, flash={cur[target]: CRIT_BG if ev["result"] == "crit" else HIT_BG})
+    slides = _slides(ev)
+    if target in cur:
+        for a, b in slides:
+            for cell in straight(a, b):
+                cur[target] = cell
+                add(MOVE_STEP)
+    _walk_after(ev, cur, actor, add)
+    hits = {tuple(r["at"]) for r in ev.get("terrain", ()) if r.get("at")}
+    if hits:
+        add(FLASH, flash=dict.fromkeys(hits, TRAP_BG))
+    return frames
+
+
+def _start_cells(before) -> dict:
+    """build_animation()'s {name: cell} before the turn, from sheets or from {name: cell}."""
+    if isinstance(before, dict):
+        start = {n: tuple(p) for n, p in before.items() if p is not None}
+    else:
+        start = {c["name"]: R.position(c) for c in before if R.position(c) is not None}
+    return start
+
+
+def _walk(ev: dict, cur: dict, actor, add) -> None:
+    """build_animation()'s frames of the actor's move (a dragged defender one cell behind)."""
     mv = ev.get("moved") or {}
     path = [tuple(c) for c in (mv.get("path") or ev.get("fled_path") or ())]
     if path and actor in cur:
@@ -933,29 +961,31 @@ def build_animation(
                 cur[dragging] = cur[actor]  # the defender follows into the cell the actor left
             cur[actor] = cell
             add(step)
-    if line := ev.get("line"):
-        if "range_mod" in ev:  # a ranged weapon's shot
-            glyph = SHOT_GLYPH
-        else:
-            obj = next(
-                (o for o in objects if o.get("name") == ev.get("object")), {"name": ev.get("object"), "tags": []}
-            )
-            r = object_rule(tileset, obj)
-            glyph = (r["glyph"], f"bold {_colour(r.get('fg')) or OBJECT_COLOR}")
-        for cell in line:
-            add(FLY_STEP, glyphs={tuple(cell): glyph})
-    if target in cur and ev.get("result") in ("hit", "crit"):
-        add(FLASH, flash={cur[target]: CRIT_BG if ev["result"] == "crit" else HIT_BG})
+
+
+def _flight_glyph(ev: dict, tileset, objects) -> tuple:
+    """build_animation()'s glyph flying along a throw's or a shot's line."""
+    if "range_mod" in ev:  # a ranged weapon's shot
+        glyph = SHOT_GLYPH
+    else:
+        obj = next((o for o in objects if o.get("name") == ev.get("object")), {"name": ev.get("object"), "tags": []})
+        r = object_rule(tileset, obj)
+        glyph = (r["glyph"], f"bold {_colour(r.get('fg')) or OBJECT_COLOR}")
+    return glyph
+
+
+def _slides(ev: dict) -> list:
+    """build_animation()'s slides of the target: a push's, then a landing's ((from, to) each)."""
     slides = []
     if ev.get("pushed_from") and ev.get("pushed_to"):
         slides.append((ev["pushed_from"], ev["pushed_to"]))
     if ev.get("landed_from") and ev.get("landed"):
         slides.append((ev["landed_from"], ev["landed"]))
-    if target in cur:
-        for a, b in slides:
-            for cell in straight(a, b):
-                cur[target] = cell
-                add(MOVE_STEP)
+    return slides
+
+
+def _walk_after(ev: dict, cur: dict, actor, add) -> None:
+    """build_animation()'s frames of the actor's move after the action."""
     after_path = [tuple(c) for c in ((ev.get("moved_after") or {}).get("path") or ())]
     if after_path and actor in cur:  # the move after the action, from where the action left them
         if ev.get("moved_after", {}).get("from"):
@@ -964,10 +994,6 @@ def build_animation(
         for cell in after_path:
             cur[actor] = cell
             add(step)
-    hits = {tuple(r["at"]) for r in ev.get("terrain", ()) if r.get("at")}
-    if hits:
-        add(FLASH, flash=dict.fromkeys(hits, TRAP_BG))
-    return frames
 
 
 # ---------------------------------------------------------------------------- callouts
