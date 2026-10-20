@@ -142,6 +142,18 @@ TAG = re.compile(r"[a-z0-9_]+")
 CREATURE_TYPES = ("humanoid", "beast")
 DICE = re.compile(r"^\d*d(4|6|8|10|12)$")
 MAX_OWN_ACTIONS = 5
+# the bounds the checks enforce (inclusive)
+MAX_COST = 6  # an action's stamina cost
+MAX_TO_HIT = 3  # an action's to_hit, -3..3
+MAX_HEAL_AVG = 5  # an average heal above this is more than a small amount
+MAX_TURNS = 10  # a condition's turns
+MAX_STAT = 10  # a stat requirement, 1-10
+STRONG_SCORE = 4.5  # the damage-per-stamina score above which an action looks strong
+MAX_COMPEL_TURNS = 5
+MAX_LOCK_AT = 5  # a submission's lock_at
+MAX_ESCAPE_PENALTY = 6  # a submission's escape_penalty
+MAX_INITIATIVE_ADJUST = 2  # initiative_adjust, -2..2
+MIN_RANGE_MOD, MAX_RANGE_MOD = -10, 3  # a held object's range_mod
 
 
 def slug(name: str) -> str:
@@ -175,7 +187,7 @@ def check_action(a: dict, errors: list, warnings: list):
     tgt = a.get("target", "opponent")
     if tgt not in ("opponent", "self"):
         errors.append(f"{p}: target must be 'opponent' or 'self'")
-    if not isinstance(a.get("cost", 0), int) or not 0 <= a.get("cost", 0) <= 6:
+    if not isinstance(a.get("cost", 0), int) or not 0 <= a.get("cost", 0) <= MAX_COST:
         errors.append(f"{p}: cost must be an int 0-6")
     if tgt == "opponent":
         rng = a.get("range")
@@ -183,7 +195,7 @@ def check_action(a: dict, errors: list, warnings: list):
             errors.append(f"{p}: range must be a non-empty list of {RANGES}")
         if not a.get("auto") and (not stat_ok(a.get("attack")) or not stat_ok(a.get("defense"))):
             errors.append(f"{p}: needs attack and defense stats (e.g. 'STR' or 'STR|TEC')")
-    if "to_hit" in a and not (isinstance(a["to_hit"], int) and -3 <= a["to_hit"] <= 3):
+    if "to_hit" in a and not (isinstance(a["to_hit"], int) and -MAX_TO_HIT <= a["to_hit"] <= MAX_TO_HIT):
         errors.append(f"{p}: to_hit must be an int -3..3")
     if a.get("damage") and not DICE.match(str(a["damage"])):
         errors.append(f"{p}: damage must look like 1d6")
@@ -196,7 +208,7 @@ def check_action(a: dict, errors: list, warnings: list):
     if a.get("heal"):
         if not DICE.match(str(a["heal"])):
             errors.append(f"{p}: heal must look like 1d4")
-        elif avg(a["heal"]) > 5:
+        elif avg(a["heal"]) > MAX_HEAL_AVG:
             warnings.append(f"{p}: heal {a['heal']} is more than a small amount (common 'help' is 1d4)")
         if tgt != "opponent":
             errors.append(
@@ -224,7 +236,11 @@ def check_action(a: dict, errors: list, warnings: list):
                     f"{p}: {key} entries are 'cond' or {{'cond','min_margin','turns'}}"
                     + (" (remove lists take names only)" if key.startswith("remove_") else "")
                 )
-            if isinstance(c, dict) and "turns" in c and (type(c["turns"]) is not int or not 1 <= c["turns"] <= 10):
+            if (
+                isinstance(c, dict)
+                and "turns" in c
+                and (type(c["turns"]) is not int or not 1 <= c["turns"] <= MAX_TURNS)
+            ):
                 errors.append(f"{p}: {key}: turns must be an int 1-10")
             conds.append(name)
     if isinstance(a.get("submission"), dict):
@@ -244,7 +260,7 @@ def check_action(a: dict, errors: list, warnings: list):
             if c not in REQ_CONDITIONS:
                 errors.append(f"{p}: requires.target_has_any unknown condition '{c}'")
     for k, v in req.get("min_stat", {}).items():
-        if k not in STATS or not isinstance(v, int) or not 1 <= v <= 10:
+        if k not in STATS or not isinstance(v, int) or not 1 <= v <= MAX_STAT:
             errors.append(f"{p}: requires.min_stat must map stats to 1-10")
     if req.get("env_tag") and req["env_tag"] not in ENV_TAGS:
         warnings.append(f"{p}: env_tag '{req['env_tag']}' is custom; remember to pass it with --env")
@@ -287,7 +303,7 @@ def check_action(a: dict, errors: list, warnings: list):
     # balance heuristic: expected damage per stamina point
     if a.get("damage") and tgt == "opponent" and not a.get("heal"):
         eff = (avg(a["damage"]) + 1.5 * len(a.get("on_hit", [])) + a.get("to_hit", 0)) / max(1, a.get("cost", 0))
-        if eff > 4.5:
+        if eff > STRONG_SCORE:
             warnings.append(f"{p}: looks strong for its cost (score {eff:.1f}; common strikes are 1.3-3.5)")
 
 
@@ -314,7 +330,7 @@ def check_compel(a: dict, p: str, tgt: str, errors: list, warnings: list):
     if cp.get("target", "free") not in ("free", "actor", "choose"):
         errors.append(f"{p}: compel.target must be free, actor or choose")
     turns = cp.get("turns", 1)
-    if not isinstance(turns, int) or not 1 <= turns <= 5:
+    if not isinstance(turns, int) or not 1 <= turns <= MAX_COMPEL_TURNS:
         errors.append(f"{p}: compel.turns must be an int 1-5")
     if not isinstance(cp.get("min_margin", 0), int):
         errors.append(f"{p}: compel.min_margin must be an int")
@@ -348,9 +364,9 @@ def check_submission(a: dict, p: str, tgt: str, errors: list):
     for k in set(sub) - SUBMISSION_KEYS:
         errors.append(f"{p}: unknown submission key '{k}'")
     lock = sub.get("lock_at", 2)
-    if not isinstance(lock, int) or not 1 <= lock <= 5:
+    if not isinstance(lock, int) or not 1 <= lock <= MAX_LOCK_AT:
         errors.append(f"{p}: submission.lock_at must be an int 1-5")
-    if not isinstance(sub.get("escape_penalty", 0), int) or not 0 <= sub.get("escape_penalty", 0) <= 6:
+    if not isinstance(sub.get("escape_penalty", 0), int) or not 0 <= sub.get("escape_penalty", 0) <= MAX_ESCAPE_PENALTY:
         errors.append(f"{p}: submission.escape_penalty must be an int 0-6")
     hold = sub.get("hold") or {}
     for k in set(hold) - HOLD_KEYS:
@@ -433,7 +449,7 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         warnings.append(f"{len(actions)} peculiar actions; keep it to {MAX_OWN_ACTIONS} or fewer")
 
     adj = draft.get("initiative_adjust", 0)
-    if not isinstance(adj, int) or not -2 <= adj <= 2:
+    if not isinstance(adj, int) or not -MAX_INITIATIVE_ADJUST <= adj <= MAX_INITIATIVE_ADJUST:
         errors.append("initiative_adjust must be an int -2..2")
         adj = 0
     if adj and not draft.get("initiative_reason"):
@@ -460,12 +476,12 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         if "bleeds" in holding and not isinstance(holding["bleeds"], bool):
             errors.append("starting_holding.bleeds must be true or false")
         for k, v in holding.get("range_mod", {}).items():
-            if k not in RANGES or not isinstance(v, int) or not -10 <= v <= 3:
+            if k not in RANGES or not isinstance(v, int) or not MIN_RANGE_MOD <= v <= MAX_RANGE_MOD:
                 errors.append("starting_holding.range_mod must map apart/striking/clinch to -10..3")
         for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat", "range_mod", "bleeds"}:
             errors.append(f"starting_holding: unknown field '{k}'")
         for k, v in holding.get("requires", {}).items():
-            if k not in STATS or not isinstance(v, int) or not 1 <= v <= 10:
+            if k not in STATS or not isinstance(v, int) or not 1 <= v <= MAX_STAT:
                 errors.append("starting_holding.requires must map stats to 1-10")
         if holding.get("damage") and not DICE.match(str(holding["damage"])):
             errors.append("starting_holding.damage must look like 1d8")

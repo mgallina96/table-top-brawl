@@ -139,6 +139,10 @@ DELAYS = (0, 0.2, 0.4, 0.8, 1.5, 3, 6)  # the ladder + and - step through
 MIN_DELAY = 0.01  # Textual timers divide by the interval, so a delay of 0 is scheduled with this
 REPEAT_STEP = AI.REPEAT_STEP  # AI suggestion: score lost by a move already played n times in this situation
 MIN_CELLS = 10  # the placement screen's map window is never smaller than this many cells either way
+MIN_FIGHTERS = 2  # a fight needs at least this many fighters who can fight (a trap doesn't count)
+APART_CELLS = 2  # cells: fighters this far from each other (or farther) are apart, out of each other's reach
+SIGHT_MEMO = 64  # sight overlays the map pane remembers (emptied when it holds more)
+ZONE_NUMS = 4  # a deploy zone's numbers: X1,Y1,X2,Y2 (two opposite corners)
 LEGEND_LINES = 0  # the legend's lines in the map pane (0: none, hovering a cell says what it is; M shows it all)
 MAP_MIN_ROWS = 30  # under this many rows (or NARROW columns) the map starts hidden (m shows it)
 # the layout's shares (of the space between header and footer) and their bounds
@@ -343,7 +347,7 @@ def load_settings(folder) -> dict:
         "zones": {
             str(s): zone_rect(r[:2], r[2:])
             for s, r in dict(data.get("zones") or {}).items()
-            if isinstance(r, list) and len(r) == 4 and all(isinstance(v, int) for v in r)
+            if isinstance(r, list) and len(r) == ZONE_NUMS and all(isinstance(v, int) for v in r)
         },
     }
 
@@ -394,7 +398,7 @@ def parse_zone(text: str) -> tuple[str, tuple]:
         nums = [int(v) for v in rest.split(",")]
     except ValueError:
         nums = []
-    if len(nums) != 4:
+    if len(nums) != ZONE_NUMS:
         msg = "expected SIDE=X1,Y1,X2,Y2 (four whole numbers, two opposite corners)"
         raise ValueError(msg)
     return side, zone_rect(nums[:2], nums[2:])
@@ -1971,7 +1975,7 @@ class FightApp(App):
         def key(x):
             near = min((R.cell_dist(x, e) for e in exits), default=None)
             edge = min(x[0], x[1], w - 1 - x[0], h - 1 - x[1])
-            return (any(R.cell_dist(x, o) < 2 for o in others), edge if near is None else near, x[1], x[0])
+            return (any(R.cell_dist(x, o) < APART_CELLS for o in others), edge if near is None else near, x[1], x[0])
 
         return min(free, key=key) if free else None
 
@@ -1989,7 +1993,7 @@ class FightApp(App):
             return c["name"]
 
         def miss(x):  # recorded distances the cell would contradict
-            return sum((R.get_range(c, o) == "apart") != (R.cell_dist(x, R.position(o)) >= 2) for o in others)
+            return sum((R.get_range(c, o) == "apart") != (R.cell_dist(x, R.position(o)) >= APART_CELLS) for o in others)
 
         near = [o for o in others if R.get_range(c, o) != "apart"]
         if near:
@@ -2569,7 +2573,7 @@ class FightApp(App):
         if "sight" in self.overlays:
             k = (id(self.grid), R.position(actor))
             if k not in self.sight_memo:
-                if len(self.sight_memo) > 64:
+                if len(self.sight_memo) > SIGHT_MEMO:
                     self.sight_memo.clear()
                 self.sight_memo[k] = {}
             seen = seen_cells(R.position(actor), self.grid, self.sight_memo[k])
@@ -2599,7 +2603,7 @@ class FightApp(App):
         if a and t_ok and not is_self(a) and not a.get("move") and not a.get("drag"):
             end = self.to_for(a) or start
             tp = R.position(t)
-            if not R.closing(a) and R.cell_dist(end, tp) >= 2:
+            if not R.closing(a) and R.cell_dist(end, tp) >= APART_CELLS:
                 line = sight_line(end, tp, self.grid)
             if a.get("push") and end != tp:
                 others = [c for c in self.chars if c is not actor] if end != start else self.chars
@@ -4136,7 +4140,7 @@ class FightApp(App):
         for o in self.chars:
             if o is not c and not R.dead(o) and R.get_range(c, o) == "clinch":
                 return f"can't leave: clinched with {o['name']}"
-        if sum(not R.dead(o) and not R.fixed(o) for o in self.chars if o is not c) < 2:
+        if sum(not R.dead(o) and not R.fixed(o) for o in self.chars if o is not c) < MIN_FIGHTERS:
             return "can't leave: that would end the fight (add reinforcements first)"
         return None
 
@@ -5670,7 +5674,7 @@ def main() -> int:
                 print(f"--resume: {f} is gone, going on without it", file=sys.stderr)
         known = {os.path.abspath(f) for f in found}  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         args.files = found + [f for f in args.files if os.path.abspath(f) not in known]  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
-    if len(args.files) + len(args.creature) < 2:
+    if len(args.files) + len(args.creature) < MIN_FIGHTERS:
         p.error("need at least two characters")
     stamp = f"{datetime.datetime.now():%Y-%m-%d_%H%M%S}"
     creature_dir = Path(args.logs) / stamp  # the fight's folder, next to its log, and where its state is kept
@@ -5693,11 +5697,11 @@ def main() -> int:
         for name in unknown_entries(chars, creature_dir):
             print(f"{R.STATE}: no sheet named {name} (renamed?), its entry is kept", file=sys.stderr)
     templates = [R.creature_template(cid) for cid in args.creature]  # unknown id: exits with the known ones
-    if sum(not R.fixed(c) for c in chars + templates) < 2:  # a trap doesn't make a fight
+    if sum(not R.fixed(c) for c in chars + templates) < MIN_FIGHTERS:  # a trap doesn't make a fight
         p.error("need at least two characters")
     for cid in args.creature:
         chars += R.spawn_creature(cid, creature_dir, [c["name"] for c in chars])
-    if sum(not R.dead(c) and not R.fixed(c) for c in chars) < 2 or not any(
+    if sum(not R.dead(c) and not R.fixed(c) for c in chars) < MIN_FIGHTERS or not any(
         standing(c) and not R.fixed(c) for c in chars
     ):
         p.error("the fight is already over: fewer than two characters alive, or nobody standing (use --reset)")

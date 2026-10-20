@@ -60,6 +60,11 @@ SNAKE = re.compile(r"[a-z0-9_]+")
 DICE = re.compile(r"^\d*d\d+$")
 OBJ_DICE = re.compile(r"^\d*d(4|6|8|10|12)$")  # an object's own damage: the ladder thrown objects step down
 COND_ENTRY_KEYS = {"cond", "min_margin", "turns"}
+XY = 2  # a cell: [x, y]
+RECT = 4  # a zone: [x1, y1, x2, y2]
+CELL_WIDTH = 2  # a cell glyph's characters: a cell is two columns
+OBJ_STAT_MIN, OBJ_STAT_MAX = 1, 10  # an object's stat requirement
+RANGE_MOD_MIN, RANGE_MOD_MAX = -10, 3  # a ranged object's to-hit modifier at a range
 
 
 def fail(text: str, *, whole: bool = False):
@@ -186,7 +191,7 @@ def _move(v: Any) -> str:
 
 
 def _position(v: Any):
-    if not (isinstance(v, list) and len(v) == 2 and all(type(n) is int and n >= 0 for n in v)):
+    if not (isinstance(v, list) and len(v) == XY and all(type(n) is int and n >= 0 for n in v)):
         fail("must be [x, y], two integers >= 0")
     return v
 
@@ -436,7 +441,9 @@ class LooseAction(Loose):
 
 
 def _obj_requires(v: Any):
-    if not isinstance(v, dict) or any(k not in STATS or type(n) is not int or not 1 <= n <= 10 for k, n in v.items()):
+    if not isinstance(v, dict) or any(
+        k not in STATS or type(n) is not int or not OBJ_STAT_MIN <= n <= OBJ_STAT_MAX for k, n in v.items()
+    ):
         fail(f"must map stats ({', '.join(STATS)}) to 1-10")
     return v
 
@@ -449,7 +456,7 @@ def _obj_dice(v: Any):
 
 def _range_mod(v: Any):
     if not isinstance(v, dict) or any(
-        k not in (*RANGES, "far") or type(n) is not int or not -10 <= n <= 3 for k, n in v.items()
+        k not in (*RANGES, "far") or type(n) is not int or not RANGE_MOD_MIN <= n <= RANGE_MOD_MAX for k, n in v.items()
     ):
         fail(f"must map {'/'.join(RANGES)} or far to a to-hit modifier -10..3")
     return v
@@ -779,7 +786,7 @@ def _cell_glyph(v: Any) -> str:
     """Exactly two characters, each single-width in a terminal (wcwidth): a cell is two columns."""
     from wcwidth import wcwidth
 
-    if not isinstance(v, str) or len(v) != 2:
+    if not isinstance(v, str) or len(v) != CELL_WIDTH:
         fail("must be exactly 2 characters")
     for ch in v:
         if wcwidth(ch) != 1:
@@ -880,7 +887,7 @@ def tileset_error(data) -> str | None:
 
 
 def _zone(v: Any):
-    if not (isinstance(v, list) and len(v) == 4 and all(type(n) is int and n >= 0 for n in v)):
+    if not (isinstance(v, list) and len(v) == RECT and all(type(n) is int and n >= 0 for n in v)):
         fail("must be [x1, y1, x2, y2], four integers >= 0")
     return v
 

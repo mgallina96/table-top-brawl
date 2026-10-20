@@ -88,6 +88,9 @@ TRAPS: dict = {"spent": set(), "revealed": set()}
 HIDE_UNREVEALED: ContextVar = ContextVar("HIDE_UNREVEALED", default=False)  # the AI's view: unseen traps don't fire
 _TRAPS_VIEW: ContextVar = ContextVar("_TRAPS_VIEW", default=None)  # a private copy of TRAPS while the AI plays out
 THROW_RANGE = 6  # cells a thrown object reaches; a range_mod's "far" key starts at this distance
+CRIT_MARGIN = 5  # an attack beating the defence by this much (or more) is a critical hit
+DAZE_MARGIN = 3  # a heavy held object (not a ranged one) hitting by this much (or more) dazes
+NERVE_DC = 8  # the default DC of a nerve check: the yield check, a compulsion's resist
 
 # damage in one hit that wakes a character from the condition (an early wake-up leaves them dazed)
 WAKE_DAMAGE = {"unconscious": 4}
@@ -585,6 +588,11 @@ def pool_object(name: str) -> dict | None:
 # Objects are {"name", "tags", and optionally "requires": {STAT: min, ...} (all must be met to pick it up),
 # "damage": "NdS" (swung; thrown is one die step lower), "damage_stat": "STR" or "STR|TEC" (the better one)}.
 DICE_LADDER = (4, 6, 8, 10, 12)
+# held_dice() of an object with no `damage`, by its highest requirement: 1d4 up to REQ_LIGHT, 1d6 up to REQ_MEDIUM,
+# 1d8 up to HEAVY_STR, then 1d10 (thrown: 1d4 up to REQ_LIGHT, 1d6 up to HEAVY_STR, then 1d8)
+REQ_LIGHT = 1
+REQ_MEDIUM = 3
+HEAVY_STR = 5  # an object requiring this much STR (or more) is heavy
 
 
 def out_of_reach(actor: dict, o: dict) -> str | None:
@@ -607,7 +615,7 @@ def check_object(o: dict, *, template: bool = False) -> str | None:
 
 
 def is_heavy(o: dict) -> bool:
-    return "heavy" in o.get("tags", []) or o.get("requires", {}).get("STR", 0) >= 5
+    return "heavy" in o.get("tags", []) or o.get("requires", {}).get("STR", 0) >= HEAVY_STR
 
 
 def held_dice(o: dict, *, thrown: bool = False) -> str:
@@ -621,8 +629,8 @@ def held_dice(o: dict, *, thrown: bool = False) -> str:
     if req:
         w = max(req.values())
         if thrown:
-            return "1d4" if w <= 1 else "1d6" if w <= 5 else "1d8"
-        return "1d4" if w <= 1 else "1d6" if w <= 3 else "1d8" if w <= 5 else "1d10"
+            return "1d4" if w <= REQ_LIGHT else "1d6" if w <= HEAVY_STR else "1d8"
+        return "1d4" if w <= REQ_LIGHT else "1d6" if w <= REQ_MEDIUM else "1d8" if w <= HEAVY_STR else "1d10"
     heavy = "heavy" in o.get("tags", [])
     return ("1d8" if heavy else "1d6") if thrown else ("1d10" if heavy else "1d6")
 
@@ -858,7 +866,7 @@ def set_range(a: dict, b: dict, r: str, others=(), grid: dict | None = None):
     if position(anchor) is None:
         st(anchor)["position"] = list(start_cell(grid, set(known.values())))
     pa, pm = position(anchor), position(mover)
-    ok = pm is not None and pm != pa and (cell_dist(pa, pm) >= 2 if r == "apart" else cell_dist(pa, pm) == 1)
+    ok = pm is not None and pm != pa and (cell_dist(pa, pm) >= APART if r == "apart" else cell_dist(pa, pm) == 1)
     if not ok:
         st(mover)["position"] = list(setup_cell(mover, pa, r, pm, grid, known))
     _PLACED[a["name"]], _PLACED[b["name"]] = st(a), st(b)
@@ -1074,6 +1082,10 @@ def position(c: dict | None) -> tuple | None:
     return (p[0], p[1]) if p else None
 
 
+APART = 2  # cells: two fighters this far from each other (or farther) are out of reach (1: next to each other)
+CLOSE_IN = 2  # cells: a closing action steps in from this far, then acts next to the target
+
+
 def cell_dist(p, q) -> int:
     """Chebyshev distance: the 8 neighbours are 1 away."""
     return max(abs(p[0] - q[0]), abs(p[1] - q[1]))
@@ -1205,7 +1217,7 @@ def cover_at(a, b, grid: dict | None = None) -> tuple:
     grid = grid or default_grid()
     cc = grid.get("cover_cells")
     a, b = tuple(a), tuple(b)
-    if not cc or cell_dist(a, b) < 2:
+    if not cc or cell_dist(a, b) < APART:
         return 0, None
     hit = _COVER.get(id(grid))
     if hit is None or hit[0] is not grid:
@@ -1241,7 +1253,7 @@ def shot_cover(a: dict, actor: dict, target: dict, grid: dict | None = None) -> 
         or a.get("target", "opponent") == "self"
         or a.get("move")
         or closing(a)
-        or cell_dist(pa, pt) < 2
+        or cell_dist(pa, pt) < APART
     ):
         return 0, None
     return cover_at(pa, pt, grid)
@@ -1426,7 +1438,7 @@ def setup_cell(mover: dict, anchor_cell, r: str, current, grid: dict, known: dic
 
         def miss(cell):
             return sum(
-                (st(mover)["range"].get(name, "apart") == "apart") != (cell_dist(cell, at) >= 2)
+                (st(mover)["range"].get(name, "apart") == "apart") != (cell_dist(cell, at) >= APART)
                 for name, at in known.items()
             )
 
@@ -2048,7 +2060,7 @@ def slip_cells(c: dict, target: dict, chars, grid: dict | None = None, sides: di
     cells = [
         (a[0] + dx, a[1] + dy)
         for dx, dy in DIRECTIONS.values()
-        if cell_dist((a[0] + dx, a[1] + dy), t) == 2
+        if cell_dist((a[0] + dx, a[1] + dy), t) == APART
         and not blocking(grid, (a[0] + dx, a[1] + dy))
         and not occupant((a[0] + dx, a[1] + dy), chars, c)
     ]
@@ -2104,6 +2116,7 @@ def push(
 
 
 _RING = list(DIRECTIONS.values())  # the 8 neighbours, clockwise from north
+CIRCLE_STEPS = 2  # steps round the target's ring (of 8) a move next to them must go to count as circling
 
 
 @cache
@@ -2136,6 +2149,9 @@ def flank_ally(actor: dict, target: dict, chars, sides: dict | None = None) -> d
     )
 
 
+CHARGE_RUN = 2  # cells in one straight line a move needs to count as a run
+
+
 def charge_run(start, end, grid: dict) -> bool:
     """The move from `start` to `end` could have been a run: 2 or more cells in one of the 8 directions, none of
     them a blocking cell.
@@ -2144,7 +2160,7 @@ def charge_run(start, end, grid: dict) -> bool:
         return False
     dx, dy = end[0] - start[0], end[1] - start[1]
     k = max(abs(dx), abs(dy))
-    if k < 2 or (dx and dy and abs(dx) != abs(dy)):
+    if k < CHARGE_RUN or (dx and dy and abs(dx) != abs(dy)):
         return False
     sx, sy = (dx > 0) - (dx < 0), (dy > 0) - (dy < 0)
     return all(not blocking(grid, (start[0] + i * sx, start[1] + i * sy)) for i in range(1, k + 1))
@@ -2413,6 +2429,12 @@ def roll(spec: str, rng: random.Random) -> int:
     return sum(rng.randint(1, int(sides)) for _ in range(int(n or 1)))
 
 
+# band(): the hp share above which a fighter is fresh, hurt, badly hurt (else barely standing), and the stamina
+# share above which they are fresh, tiring (else exhausted)
+HP_FRESH, HP_HURT, HP_BADLY = 0.75, 0.45, 0.2
+SP_FRESH, SP_TIRING = 0.6, 0.25
+
+
 def band(c: dict) -> dict:
     s = st(c)
     hp = s["hp"] / s["max_hp"]
@@ -2427,15 +2449,15 @@ def band(c: dict) -> dict:
         else "down"
         if s["hp"] <= 0
         else "fresh"
-        if hp > 0.75
+        if hp > HP_FRESH
         else "hurt"
-        if hp > 0.45
+        if hp > HP_HURT
         else "badly hurt"
-        if hp > 0.2
+        if hp > HP_BADLY
         else "barely standing",
         "stamina": s["stamina"],
         "max_stamina": s["max_stamina"],
-        "stamina_band": "fresh" if sp > 0.6 else "tiring" if sp > 0.25 else "exhausted",
+        "stamina_band": "fresh" if sp > SP_FRESH else "tiring" if sp > SP_TIRING else "exhausted",
         "conditions": sorted(s["conditions"]),
         "bleeding_stacks": len(bleeds(c)),
         "holding": (s["holding"] or {}).get("name"),
@@ -2629,11 +2651,11 @@ def why_not_free(
     if r not in a.get("range", RANGES):
         return f"wrong range ({r}; needs {'/'.join(a.get('range', RANGES))})"
     if r == "apart" and closing(a) and (d := dist(actor, target)) is not None:
-        if d > 2:
+        if d > CLOSE_IN:
             return f"too far to close in ({d} cells; needs 2)"
-        if (why := move_block(actor)) and d == 2:
+        if (why := move_block(actor)) and d == CLOSE_IN:
             return f"can't move: {why}"
-        if d == 2 and step_in_cell(actor, target, full_scene(actor, target, others), grid) is None:
+        if d == CLOSE_IN and step_in_cell(actor, target, full_scene(actor, target, others), grid) is None:
             return "no room to close in"
     if r == "apart" and (why := sight_problem(a, actor, target, grid)):  # nobody is out of sight within reach
         return why
@@ -2687,7 +2709,7 @@ def sight_problem(a: dict, actor: dict, target: dict, grid: dict) -> str | None:
     is a movement action (it goes there) or a closing one (it steps in first).
     """
     pa, pt = position(actor), position(target)
-    if pa is None or pt is None or cell_dist(pa, pt) < 2 or a.get("move") or closing(a):
+    if pa is None or pt is None or cell_dist(pa, pt) < APART or a.get("move") or closing(a):
         return None
     return None if sees(pa, pt, grid) else f"can't see {target['name']}"
 
@@ -2720,7 +2742,7 @@ def compel_spec(a: dict) -> dict | None:
         "turns": c.get("turns", 1),
         "min_margin": c.get("min_margin", 0),
         "fallback": c.get("fallback", "free"),
-        "resist": {"stat": "NRV", "dc": 8, **(c.get("resist") or {})},
+        "resist": {"stat": "NRV", "dc": NERVE_DC, **(c.get("resist") or {})},
         "broken_by_damage": c.get("broken_by_damage"),
     }
 
@@ -2906,7 +2928,7 @@ def resist_compulsion(c: dict, flags: list, rng, ev: dict | None):
         return
     ck = Roll().die(rng.randint(1, 10)).stat(c, res.get("stat", "NRV"))
     r = ck.total
-    needed = res.get("dc", 8)
+    needed = res.get("dc", NERVE_DC)
     check = {"roll": r, "needed": needed, "passed": r >= needed, "parts": ck.parts}
     if comp.get("yield"):
         check["yield"] = True  # steadying their nerve, not resisting someone
@@ -3132,8 +3154,8 @@ def submit(actor: dict, target: dict, a: dict, rng, flags: list, ev: dict):
     if spec.get("yield_check") and n == spec["lock_at"]:
         ck = Roll().die(rng.randint(1, 10)).stat(target, "NRV").add("rattled", -2 if has(target, "rattled") else 0)
         r = ck.total
-        ev["yield_check"] = {"roll": r, "needed": 8, "passed": r >= 8, "parts": ck.parts}
-        if r < 8 and target.get("willing_to_yield", True) and not fixed(target):
+        ev["yield_check"] = {"roll": r, "needed": NERVE_DC, "passed": r >= NERVE_DC, "parts": ck.parts}
+        if r < NERVE_DC and target.get("willing_to_yield", True) and not fixed(target):
             want_to_yield(target, flags)
     return None
 
@@ -3651,7 +3673,7 @@ def _resolve(
         and target is not None
         and closing(a)
         and get_range(actor, target) == "apart"
-        and dist(actor, target) == 2
+        and dist(actor, target) == CLOSE_IN
         and (cell := step_in_cell(actor, target, scene, grid))
     ):
         stop = enter_cell(actor, cell, scene, grid, trail, rng, flags, "move")  # closes in before the roll
@@ -3766,7 +3788,7 @@ def _resolve(
                 flags.append(f"{target['name']}'s {stance} absorbs part of it")
         atk, dfn = ar.total, dr.total
         margin = atk - dfn
-        hit, crit = margin > 0, margin >= 5
+        hit, crit = margin > 0, margin >= CRIT_MARGIN
         ev.update(
             attack_roll=atk,
             defense_roll=dfn,
@@ -3783,7 +3805,7 @@ def _resolve(
         and position(actor) is not None
         and position(target) is not None
         and (a.get("held_after") == "drop" or (a.get("held_damage") and "ranged" in held.get("tags", [])))
-        and cell_dist(position(actor), position(target)) >= 2
+        and cell_dist(position(actor), position(target)) >= APART
     ):
         ev["line"] = [list(x) for x in flight_line(position(actor), position(target), grid)]  # what flies, where
     if a.get("held_after") == "drop" and held:  # thrown: leaves the hand hit or miss
@@ -3803,7 +3825,7 @@ def _resolve(
     if a.get("held_damage") and held:
         dice = held_dice(held, thrown=a.get("held_after") == "drop")
         dmg_stat = held.get("damage_stat") or a.get("damage_stat")
-        if is_heavy(held) and "ranged" not in held.get("tags", []) and margin is not None and margin >= 3:
+        if is_heavy(held) and "ranged" not in held.get("tags", []) and margin is not None and margin >= DAZE_MARGIN:
             extra.append("dazed")
         if "sharp" in held.get("tags", []) or held.get("bleeds"):
             extra.append("bleeding")
@@ -4247,7 +4269,7 @@ def describe_move(
         if d0 == d1 == 1:
             k0 = ring_index(start[0] - t[0], start[1] - t[1])
             k1 = ring_index(end[0] - t[0], end[1] - t[1])
-            if min((k0 - k1) % 8, (k1 - k0) % 8) >= 2:
+            if min((k0 - k1) % 8, (k1 - k0) % 8) >= CIRCLE_STEPS:
                 return row("circle")
     if obj:
         return row("object", object=obj["name"])

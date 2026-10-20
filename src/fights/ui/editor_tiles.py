@@ -22,6 +22,7 @@ from fights.ui import mapview as MV
 from fights.ui.editor_dialogs import Tick
 
 TILESET_COMPACT = ("tiles", "defaults", "objects")  # written an entry per line, as the shipped ones
+GLYPH_LEN = 2  # a tile's glyph: the two characters of one cell
 TILE_KEYS = ("glyph", "fg", "bg", "variants", "checker", "join", "lines", "light", "light_color")  # the tile fields
 LINES_CHOICES = [("double", "double"), ("single", "single"), ("heavy", "heavy")]  # a joined tile's lines
 TILE_HELP = {
@@ -79,7 +80,7 @@ def tile_prompt(tiles: dict, name: str) -> Text:
     """
     t = tiles.get(name) if isinstance(tiles.get(name), dict) else {}
     t = {k: v for k, v in t.items() if k not in ("fg", "bg", "checker") or colour_ok(v)}
-    if not (isinstance(t.get("glyph"), str) and len(t["glyph"]) == 2):
+    if not (isinstance(t.get("glyph"), str) and len(t["glyph"]) == GLYPH_LEN):
         t.pop("glyph", None)
     try:
         sample = MV.tile_sample(t, "·")  # a tile with no glyph: the map's glyph doubled

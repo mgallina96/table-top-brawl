@@ -152,15 +152,18 @@ KINDS = {
 }
 
 
+MANY_CHOICES = 8  # more choices than this: named ("the conditions"), not listed
+
+
 def kind_of(f) -> str:
     choices = [c for c in f.choices if c]
     if f.kind == "flag":
         return f"yes / no (default {'yes' if f.default else 'no'})"
     if f.kind in ("enum", "multi", "stat"):
         lead = {"enum": "one of", "multi": "any of", "stat": "a stat"}[f.kind]
-        if f.kind == "stat" and len(choices) > 8:
+        if f.kind == "stat" and len(choices) > MANY_CHOICES:
             return "a stat, or `A|B` for the better of two".replace("|", "\\|")
-        if len(choices) > 8:
+        if len(choices) > MANY_CHOICES:
             return f"{lead} the conditions"
         return f"{lead}: " + ", ".join(choices) if choices else lead
     return KINDS.get(f.kind, f.kind)

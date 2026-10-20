@@ -48,6 +48,10 @@ INTERRUPT_FIELDS = S.INTERRUPT_FIELDS
 COMPEL_FIELDS = S.COMPEL_FIELDS
 CATEGORIES = R.CATEGORIES
 OP_FACTOR = 1.25  # damage per stamina this far above the best common peer gets flagged
+BUILDER_SCORE_MAX = 4.5  # verdicts(): a builder score above this gets flagged
+SURE_HIT = 0.85  # ... and a hit chance at even stats from this one
+DOWN_SHARE = 0.2  # ... and downing a fresh defender in one use this often
+CRIT_MARGIN = 5  # a margin this big is a crit (resolve())
 
 
 # --------------------------------------------------------------------------- lint
@@ -202,6 +206,7 @@ def lint_map(data, others=(), asked=None, tileset=None) -> tuple[list[str], list
 
 NO_SLOTS = "nothing for the player to fill"
 TOO_FEW = "a scenario needs at least two fighters who aren't fixed"
+MIN_FIGHTERS = 2  # ... the fighters a scenario needs who aren't fixed
 
 
 def _read_map(path: Path):
@@ -367,7 +372,7 @@ def lint_scenario(
         ]
         if len(free) < len(rects):
             errors.append(f"the {side} zone holds {len(free)} free cells for {len(rects)} slots")
-    if movable < 2:
+    if movable < MIN_FIGHTERS:
         errors.append(TOO_FEW)
     if not slots:
         warnings.append(NO_SLOTS)
@@ -558,6 +563,8 @@ def lint(
 TIERS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}  # the builder's stat budgets
 STYLES = R.STYLES  # the vocabulary's (fights.engine.vocab)
 MAX_OWN_ACTIONS = 5
+BUILDER_STAT_MIN, BUILDER_STAT_MAX = 1, 10  # the builder's stat range (the engine allows more)
+INITIATIVE_SLACK = 2  # the builder allows an initiative this far from the formula, either way
 
 
 def derived(stats: dict) -> dict:
@@ -596,7 +603,7 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
         w.append(f"stats sum {sum(stats.values())}, the {c['tier']} budget is {TIERS[c['tier']]}")
     if c.get("style") not in STYLES:
         w.append(f"style should be one of {', '.join(STYLES)}")
-    if any(not 1 <= v <= 10 for v in stats.values()):
+    if any(not BUILDER_STAT_MIN <= v <= BUILDER_STAT_MAX for v in stats.values()):
         w.append("the builder keeps stats within 1-10")
     reasons = c.get("reasons") if isinstance(c.get("reasons"), dict) else {}
     if missing := [k for k in R.STATS if not reasons.get(k)]:
@@ -607,7 +614,7 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
             f"HP/stamina {start['max_hp']}/{start['max_stamina']}, the builder gives {d['hp']}/{d['stamina']} from END"
         )
     adj = R.initiative_of(c) - d["initiative"]
-    if not -2 <= adj <= 2:
+    if not -INITIATIVE_SLACK <= adj <= INITIATIVE_SLACK:
         w.append(
             f"initiative {R.initiative_of(c)} is {adj:+d} from the formula ({d['initiative']}); the builder "
             "allows -2..+2"
@@ -642,7 +649,7 @@ def lint_creature(t: dict, other_ids=()) -> tuple[list[str], list[str]]:
         w += fixed_warnings(t)
         if not t.get("description"):
             w.append("no description")
-        if any(not 1 <= v <= 10 for v in t["stats"].values()):
+        if any(not BUILDER_STAT_MIN <= v <= BUILDER_STAT_MAX for v in t["stats"].values()):
             w.append("stats outside 1-10")
     return e, w
 
@@ -999,7 +1006,7 @@ def roll_bonuses(a: dict, sc: dict, vs: dict | None = None, *, flanked: bool = F
 
 def odds(atk: int, dfn: int) -> tuple[float, float]:
     ms = margins(atk, dfn)
-    return sum(m > 0 for m in ms) / 100, sum(m >= 5 for m in ms) / 100
+    return sum(m > 0 for m in ms) / 100, sum(m >= CRIT_MARGIN for m in ms) / 100
 
 
 def rolls(a: dict) -> bool:
@@ -1215,9 +1222,9 @@ def verdicts(a: dict, rep: dict, peer_list) -> list[str]:
     if rep.get("blocked"):
         return out
     score = rep.get("builder_score")
-    if score is not None and score > 4.5:
+    if score is not None and score > BUILDER_SCORE_MAX:
         out.append(f"builder score {score:.1f} is above 4.5 (common strikes 1.3-3.5)")
-    if rep.get("rolled") and rep.get("hit", 0) >= 0.85 and rep.get("avg_damage", 0) > 0:
+    if rep.get("rolled") and rep.get("hit", 0) >= SURE_HIT and rep.get("avg_damage", 0) > 0:
         out.append(f"hits {rep['hit']:.0%} of the time at even stats")
     if a.get("cost", 0) == 0 and rep.get("avg_damage", 0) > 0:
         out.append("free damage: cost 0")
@@ -1225,7 +1232,7 @@ def verdicts(a: dict, rep: dict, peer_list) -> list[str]:
     best = max((p[1].get("per_stamina") or 0 for p in peer_list if not p[1].get("blocked")), default=0)
     if ps and best and ps > best * OP_FACTOR:
         out.append(f"damage per stamina {ps:.2f} beats every common {a.get('category')} action (best {best:.2f})")
-    if rep.get("down", 0) >= 0.2:
+    if rep.get("down", 0) >= DOWN_SHARE:
         out.append(f"downs a fresh defender in one use {rep['down']:.0%} of the time")
     return out
 

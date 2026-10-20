@@ -42,6 +42,8 @@ BIG_STEP = 3  # rungs skipped while the score is one-sided (>= 90% or <= 10%)
 REFERENCE = 5  # the rung the breakdown comes from
 TIER_SUMS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}
 
+EVEN = 0.5  # the score of a fighter as strong as the rung: the estimate is where the score crosses it
+LOPSIDED_LOW, LOPSIDED_HIGH = 0.1, 0.9  # a score outside these is one-sided (BIG_STEP)
 DUEL_GAP = 4  # cells between the two duellists at the start
 DUEL_SIDES = {"Fighter": "fighter", "Opponent": "opponent"}  # whatever side their sheets name, they're enemies here
 
@@ -286,17 +288,17 @@ def ladder(char, pool, n, seed, stop, progress, picker, ex) -> dict | None:
 
     if run(REFERENCE) is None:
         return None
-    way = 1 if rungs[REFERENCE]["score"] >= 0.5 else -1
+    way = 1 if rungs[REFERENCE]["score"] >= EVEN else -1
     level = REFERENCE
     while True:  # walk until the score crosses 50%: big steps while it's one-sided, then rung by rung
-        lopsided = not 0.1 < rungs[level]["score"] < 0.9
+        lopsided = not LOPSIDED_LOW < rungs[level]["score"] < LOPSIDED_HIGH
         nxt = min(LEVELS[-1], max(LEVELS[0], level + way * (BIG_STEP if lopsided else 1)))
         if nxt == level:
             break
         r = run(nxt)
         if r is None:
             return None
-        if (r["score"] < 0.5) == (way > 0):  # crossed: fill in the rungs jumped over, for a close estimate
+        if (r["score"] < EVEN) == (way > 0):  # crossed: fill in the rungs jumped over, for a close estimate
             for lv in range(level + way, nxt, way):
                 if run(lv) is None:
                     return None
@@ -327,11 +329,11 @@ def estimate(scores: dict, n: int) -> dict:
     def cross(sc: dict) -> float:
         ks = sorted(sc)
         for lo, hi in itertools.pairwise(ks):
-            if (sc[lo] - 0.5) * (sc[hi] - 0.5) <= 0 and sc[lo] != sc[hi]:
-                return lo + (sc[lo] - 0.5) / (sc[lo] - sc[hi]) * (hi - lo)
-        if all(v >= 0.5 for v in sc.values()):
-            return float(ks[-1]) + (0.5 if sc[ks[-1]] > 0.5 else 0)
-        return float(ks[0]) - (0.5 if sc[ks[0]] < 0.5 else 0)
+            if (sc[lo] - EVEN) * (sc[hi] - EVEN) <= 0 and sc[lo] != sc[hi]:
+                return lo + (sc[lo] - EVEN) / (sc[lo] - sc[hi]) * (hi - lo)
+        if all(v >= EVEN for v in sc.values()):  # off the ladder: half a level beyond its end
+            return float(ks[-1]) + (0.5 if sc[ks[-1]] > EVEN else 0)
+        return float(ks[0]) - (0.5 if sc[ks[0]] < EVEN else 0)
 
     err = (0.25 / n) ** 0.5
     level = cross(scores)
@@ -339,8 +341,8 @@ def estimate(scores: dict, n: int) -> dict:
     b = cross({k: max(0, v - err) for k, v in scores.items()})
     beyond = (
         "above"
-        if all(v > 0.5 for v in scores.values()) and max(scores) == LEVELS[-1]
-        else ("below" if all(v < 0.5 for v in scores.values()) and min(scores) == LEVELS[0] else None)
+        if all(v > EVEN for v in scores.values()) and max(scores) == LEVELS[-1]
+        else ("below" if all(v < EVEN for v in scores.values()) and min(scores) == LEVELS[0] else None)
     )
     return {"level": round(level, 1), "low": round(min(a, b), 1), "high": round(max(a, b), 1), "beyond": beyond}
 

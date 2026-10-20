@@ -1517,6 +1517,12 @@ def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Ow
 # --------------------------------------------------------------------------- maps
 
 MAX_SIDE = 120  # widest / tallest map the form makes
+MIN_WALLED = 3  # narrowest / shortest map with walls around
+EXITS_SHOWN = 8  # exits the map summary lists by cell
+XY = 2  # a cell: [x, y]
+ZONE = 4  # a zone: [x1, y1, x2, y2]
+ERRORS_SHOWN = 3  # blocking errors a refused save lists
+TIER_SLACK = 2  # a rated stat sum this close to the tier's budget is about right
 PAINTER_HELP = (
     "Arrows / hjkl move the cursor, H J K L pan, z overview, c recentre. Space, Enter or a click paint "
     "the selected glyph; r fill, o outline, - line: press at one corner, move, press again (Esc drops "
@@ -2235,7 +2241,7 @@ def wave_lines(data: dict) -> list[str]:
 def zone_of(e: dict) -> tuple | None:
     """A slot's zone as (x1, y1, x2, y2), corners sorted; None without a well-formed one."""
     z = e.get("zone") if isinstance(e, dict) else None
-    if not (isinstance(z, list) and len(z) == 4 and all(isinstance(v, int) and not isinstance(v, bool) for v in z)):
+    if not (isinstance(z, list) and len(z) == ZONE and all(isinstance(v, int) and not isinstance(v, bool) for v in z)):
         return None
     return min(z[0], z[2]), min(z[1], z[3]), max(z[0], z[2]), max(z[1], z[3])
 
@@ -2243,7 +2249,7 @@ def zone_of(e: dict) -> tuple | None:
 def cell_of(e: dict) -> tuple | None:
     """An entry's `at` as a cell; None without a well-formed one."""
     at = e.get("at") if isinstance(e, dict) else None
-    if isinstance(at, list) and len(at) == 2 and all(isinstance(v, int) and not isinstance(v, bool) for v in at):
+    if isinstance(at, list) and len(at) == XY and all(isinstance(v, int) and not isinstance(v, bool) for v in at):
         return tuple(at)
     return None
 
@@ -4447,7 +4453,9 @@ class EditorApp(App):
             t.append(f", {hidden} hidden (traps the fight sees as floor)")
         t.append("\n")
         t.append("Exits ", "bold").append(
-            (f"{len(exits)}: " + ", ".join(exits[:8]) + (" ..." if len(exits) > 8 else "")) if exits else "none"
+            (f"{len(exits)}: " + ", ".join(exits[:EXITS_SHOWN]) + (" ..." if len(exits) > EXITS_SHOWN else ""))
+            if exits
+            else "none"
         )
         t.append("\n")
         t.append("Regions ", "bold").append(", ".join(str(len(r)) for r in regions[:8]) or "none")
@@ -4511,7 +4519,7 @@ class EditorApp(App):
             return f"Another map is named {name!r}."
         if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
             return f"Width and height go from 1 to {MAX_SIDE}."
-        if walls and (w < 3 or h < 3):
+        if walls and (w < MIN_WALLED or h < MIN_WALLED):
             return "Walls around need at least 3x3."
         if self.maps_root is None:
             return "No maps folder (--maps)."
@@ -7234,8 +7242,10 @@ class EditorApp(App):
 
     def action_save(self) -> None:
         if errs := self.blocking_errors():
-            more = f" (+{len(errs) - 3} more)" if len(errs) > 3 else ""
-            return self.notify("Not saved, fix first:\n" + "\n".join(errs[:3]) + more, severity="error", timeout=8)
+            more = f" (+{len(errs) - ERRORS_SHOWN} more)" if len(errs) > ERRORS_SHOWN else ""
+            return self.notify(
+                "Not saved, fix first:\n" + "\n".join(errs[:ERRORS_SHOWN]) + more, severity="error", timeout=8
+            )
         saved = []
         for r in self.pending_deletes():
             self.remove_file(r)
@@ -7424,10 +7434,10 @@ def render_rating(r: dict, c: dict, scope: str) -> Text:
     if scope == "sheet" and c.get("tier") in B.TIERS:
         own = B.TIERS[c["tier"]]
         diff = r["stat_sum"] - own
-        style = "green" if abs(diff) <= 2 else "yellow"
+        style = "green" if abs(diff) <= TIER_SLACK else "yellow"
         t.append(f"its tier says {c['tier']} ({own}): ", "dim").append(
             "about right"
-            if abs(diff) <= 2
+            if abs(diff) <= TIER_SLACK
             else f"plays {'stronger' if diff > 0 else 'weaker'} than that by {abs(diff)}",
             style,
         ).append("\n")

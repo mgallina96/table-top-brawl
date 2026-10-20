@@ -135,6 +135,12 @@ SCENERY = True  # fixtures (R.fixed(): a blade trap, a turret) are hazards, not 
 # ai-traps-as-scenery, kept for the strength gate: `--param SCENERY=false,true`)
 TRAP_TURNS = 3  # breaking a fixture: the turns its threat would otherwise go on, what its HP taken away is worth
 TRAP_PART = LATER + "breaks the trap's threat"  # value()'s one part for harm on a fixture (the playouts can't see it)
+EPS = 1e-9  # a score part smaller than this is rounding noise
+LOW_STAMINA = 3  # catching breath: stamina at or below this is low (or below a third of the maximum)
+STEP_IN_DIST = 2  # a closing action from this far (cells) steps in before the roll (engage_cell())
+NEAR_TARGET = 2  # moves(): cells this close to a target are candidates (cells)
+LATER_DEPTH = 2  # play_out(): a rollout shallower than this keeps the LATER parts (it doesn't see those turns)
+CUT_TOP = 3  # suggest_near(): the moves a suggestion over its work limit still plays out, at the fewest
 
 
 # A budget profile says how much of the scene one suggestion looks at and how hard it plays. DUEL is the whole scene,
@@ -320,7 +326,7 @@ Odds = namedtuple("Odds", "margins hit crit")  # the 100 margins of d10 + atk vs
 def odds_for(diff: int) -> Odds:
     """The margins for an attack bonus `diff` over the defense (they only depend on the difference)."""
     ms = tuple(B.margins(diff, 0))
-    return Odds(ms, sum(m > 0 for m in ms) / 100, sum(m >= 5 for m in ms) / 100)
+    return Odds(ms, sum(m > 0 for m in ms) / 100, sum(m >= B.CRIT_MARGIN for m in ms) / 100)
 
 
 def hit_odds(a: dict, actor: dict, target: dict, bonus: int = 0, cover: int = 0) -> tuple[float, tuple[int, ...]]:
@@ -541,7 +547,7 @@ def body(
             else:
                 add("not on the ground", -5)
         elif a.get("stamina_gain"):
-            low = s["stamina"] <= 3 or (s["stamina"] < s["max_stamina"] / 3)
+            low = s["stamina"] <= LOW_STAMINA or (s["stamina"] < s["max_stamina"] / 3)
             add("catching breath" if low else "not winded", 5.0 if low else 0.3)
             add("off balance in reach", -1.0 if R.clinched(actor) else 0)
         elif a.get("picks_up"):
@@ -1101,7 +1107,7 @@ def engage_cell(a: dict, actor: dict, target: dict, scene, grid: dict | None):
     cell it steps into (None when there is no room).
     """
     d = R.dist(actor, target)
-    if d == 2 and R.closing(a) and R.get_range(actor, target) == "apart":
+    if d == STEP_IN_DIST and R.closing(a) and R.get_range(actor, target) == "apart":
         return R.step_in_cell(actor, target, scene, grid)
     return R.position(actor)
 
@@ -1458,7 +1464,7 @@ def moves(
         for d in reach
         if d != start
         and (
-            any(R.cell_dist(d, tp) <= 2 for tp in tcells)
+            any(R.cell_dist(d, tp) <= NEAR_TARGET for tp in tcells)
             or any(R.cell_dist(d, o) <= 1 for o in loose)
             or (exits and R.near_cell(d, "exit", grid))
         )
@@ -1494,7 +1500,7 @@ def moves(
 
     def exposed(d):
         delta = e_here - exposure(d, foes, threats, engaged, rows, grid)
-        parts = ((f"{LATER}exposure", delta),) if abs(delta) > 1e-9 else ()
+        parts = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
         if h := hazard(actor, d, grid):  # this turn's: the playouts see it happen (no LATER)
             parts += (("terrain", -h),)
         return parts
@@ -1636,7 +1642,7 @@ def moves(
                 delta = exposure(start, foes, threats, engaged, rest, grid) - exposure(
                     d, foes, threats, engaged, rest, grid
                 )
-                risk = ((f"{LATER}exposure", delta),) if abs(delta) > 1e-9 else ()
+                risk = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
                 risk += tuple(p for p in exposed(d) if p[0] == "terrain")
             goal(d, (*risk, (f"{LATER}advancing on {name}", worth)))
         if loose:
@@ -1720,7 +1726,7 @@ def then_moves(
                     for f in cells
                     if f != d
                 ]
-                per_cell[d] = sorted(((g, f) for g, f in got if g > 1e-9), key=lambda x: (-x[0], x[1][1], x[1][0]))
+                per_cell[d] = sorted(((g, f) for g, f in got if g > EPS), key=lambda x: (-x[0], x[1][1], x[1][0]))
         return per_cell[d]
 
     groups: dict = {}
@@ -1740,7 +1746,7 @@ def then_moves(
         cand.sort(key=lambda c: (-c[0], c[1]))
         for _, _, m, d, f in cand[:THEN_PER_ACTION]:
             delta = e_here - exposure(f, foes, threats, engaged, rows, grid)
-            extra = ((f"{LATER}exposure", delta),) if abs(delta) > 1e-9 else ()
+            extra = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
             if h := hazard(actor, d, grid, entering=d != start) + hazard(actor, f, grid):
                 extra += (("terrain", -h),)
             out.append(m._replace(extra=extra + exit_part(f), then=f))
@@ -2453,7 +2459,7 @@ def play_out(
     """
     depth = budget.depth if depth is None else depth
     kw = {"depth": depth, "order": order, "acts": acts, "weight": budget.weight, "score": budget.score}
-    keep_later = budget.score != "hp" and (budget.later or depth < 2)
+    keep_later = budget.score != "hp" and (budget.later or depth < LATER_DEPTH)
     top = ranked[:top_n]
     runs: dict = {}
     cache: dict = {}
@@ -2671,8 +2677,8 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
                     depth //= 2
                 elif runs_n > RACE_RUNS * 2:
                     runs_n //= 2
-                elif top_n > 3:
-                    top_n = 3
+                elif top_n > CUT_TOP:
+                    top_n = CUT_TOP
                 elif runs_n > RACE_RUNS:
                     runs_n = RACE_RUNS
                 else:

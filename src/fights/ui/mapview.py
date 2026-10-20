@@ -52,6 +52,8 @@ AWAY_BG = "on #6b2e6b"  # where a slipping-away action ends
 ZONE_BG = "on #4a4a2a"  # a deploy zone, while placing
 NARROW = 100  # under this many columns the map starts hidden (m shows it)
 _LAYOUTS: dict = {}  # map path -> (rows, {glyph: name})
+LABEL_DIGITS = 10  # a label's number: 1-9 as a digit, then a-z ...
+LABEL_MAX = 36  # ... up to 35, then "+"
 
 
 def label_of(name: str, names) -> str:
@@ -66,7 +68,7 @@ def label_of(name: str, names) -> str:
     if len(same) <= 1 or name not in same:
         return two(name)
     i = same.index(name) + 1
-    return name[0] + (str(i) if i < 10 else chr(ord("a") + i - 10) if i < 36 else "+")
+    return name[0] + (str(i) if i < LABEL_DIGITS else chr(ord("a") + i - LABEL_DIGITS) if i < LABEL_MAX else "+")
 
 
 def map_layout(grid: dict) -> tuple[list, dict]:
@@ -460,6 +462,7 @@ BASE_BG = "#141414"  # what a tint or a light mixes with on a tile with no backg
 DARK = "#000000"
 THREAT_BG = "#e03a3a"  # the threat tint: mixed into the cell's background by THREAT_SHARES[0], or [1] for 2+ enemies
 THREAT_SHARES = (0.25, 0.45)
+THREAT_MANY = 2  # this many enemies threaten a cell: THREAT_SHARES[1]
 DIM_SHARE = 0.6  # a cell the actor can't see: its colours this much darker
 LIGHT_COLOR = "#ffcc66"  # a light's colour when its entry or tile names none
 LIGHT_SHARE = 0.35  # the most a light brightens a background (on its own cell), fading to nothing past its reach
@@ -473,6 +476,7 @@ LINE_MARK = ("∙ ", "bold #e0b050")  # a cell of a throw's or a shot's line
 ARROW_STYLE = "bold #ffd54f"  # a push's arrow
 OVERLAYS = ((), ("threat",), ("sight",), ("threat", "sight"))  # what O cycles through
 _LIGHTS: dict = {}  # (id(grid), tileset name, trap_key()) -> (grid, {cell: (colour, share)})
+LIGHTS_MAX = 32  # _LIGHTS is emptied when it holds more than this many
 
 
 def hp_share(c: dict) -> float:
@@ -532,7 +536,7 @@ def light_map(grid: dict, tileset=None) -> dict:
                 share = (1 - d / (n + 1)) * LIGHT_SHARE
                 if share > out.get((x, y), (None, 0.0))[1] and R.sees(cell, (x, y), grid):
                     out[(x, y)] = (col, share)
-    if len(_LIGHTS) > 32:
+    if len(_LIGHTS) > LIGHTS_MAX:
         _LIGHTS.clear()
     _LIGHTS[key] = (grid, out)
     return out
@@ -571,7 +575,7 @@ def overlay_for(kinds, threat: dict | None = None, seen=None):
             return None
         if not n:
             return Look(None, 0.0, dim)
-        return Look(THREAT_BG, THREAT_SHARES[1] if n >= 2 else THREAT_SHARES[0], dim)
+        return Look(THREAT_BG, THREAT_SHARES[1] if n >= THREAT_MANY else THREAT_SHARES[0], dim)
 
     return look
 
@@ -1200,6 +1204,7 @@ OV_BLOCK = "#7a7a7a"  # walls and other blocking features (a tileset without ove
 OV_FEATURE = "#c08a2e"  # exits and other features you can stand on
 OV_ACTOR = "#ffffff"
 OV_CURSOR = "#ffd54f"
+OV_FIGHTER = 2  # a block's paint priority: 1 terrain, 2 a fighter, 3 the actor
 OV_TOP = "▀"
 BRAILLE = 0x2800  # the blank braille character; a dot at (col, row) of its 2 x 4 adds BRAILLE_DOTS[row][col]
 BRAILLE_DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
@@ -1313,7 +1318,7 @@ def overview_text(
         if c is actor:
             paint[R.position(c)] = (3, OV_ACTOR)
         else:
-            paint[R.position(c)] = (2, col if standing(c) else _mix(col, floor_col, 0.55))
+            paint[R.position(c)] = (OV_FIGHTER, col if standing(c) else _mix(col, floor_col, 0.55))
     border: set = set()
     if window is not None and not window.is_whole:
         xs, ys = window.spans()
@@ -1352,7 +1357,7 @@ def overview_text(
                         if b[0] > best[0]:
                             best = b[:2]
                         edge = edge or b[2]
-                col = _mix(best[1], "#ffffff", 0.4) if edge and best[0] < 2 else best[1]
+                col = _mix(best[1], "#ffffff", 0.4) if edge and best[0] < OV_FIGHTER else best[1]
                 if (i, r) == cur:
                     out.append("◆", style=f"bold {OV_CURSOR} on {floor_col}")
                 else:
