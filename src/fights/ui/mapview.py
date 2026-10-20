@@ -731,6 +731,19 @@ def legend_text(
         names = file_names if names is None else names
     legend = names
     seen = {g for row in rows for g in row}
+    items = _overlay_items(ts, overlays)
+    _feature_items(items, grid, legend, seen, rows, fight=fight, ts=ts)
+    _object_items(items, objects, ts)
+    _side_items(items, chars, sides, colors, palette=palette, ts=ts)
+    if bodies(grid, chars):
+        items.append(Text.assemble(("Xx", DEAD_STYLE), " dead"))
+    lines = _wrap_items(items, width)
+    lines, max_lines = _cut_lines(lines, max_lines, width)
+    return _join_lines(lines, max_lines)
+
+
+def _overlay_items(ts: dict, overlays) -> list:
+    """legend_text()'s first items: the samples of the active overlays."""
     items = []
     floor = ts["tiles"][ts["floor"]]
     floor_bg = _colour(floor.get("bg"))
@@ -748,6 +761,11 @@ def legend_text(
             if x
         )
         items.append(Text.assemble((glyph, style), " unseen"))
+    return items
+
+
+def _feature_items(items: list, grid: dict, legend: dict, seen: set, rows, *, fight: bool, ts: dict) -> None:
+    """legend_text()'s items of the features the map shows, appended to `items`."""
     for g, name in legend.items():
         if g != "." and g in seen:
             cell = next((x, y) for y, row in enumerate(rows) for x, h in enumerate(row) if h == g)
@@ -757,6 +775,10 @@ def legend_text(
                 shown = R.shown_entry(grid, cell)["name"]
             tile = tile_of(grid, cell, ts, g, shown=fight)[1]
             items.append(Text.assemble(tile_sample(tile, g), " " + shown + terrain_mark(kind)))
+
+
+def _object_items(items: list, objects, ts: dict) -> None:
+    """legend_text()'s items of the object rules in use on the ground, appended to `items`."""
     used = []
     for o in objects:
         if o.get("at"):
@@ -766,6 +788,10 @@ def legend_text(
     for r in sorted(used, key=ts["objects"].index):
         label = r["tags"][0].replace("_", " ") if r.get("tags") else "object"
         items.append(Text.assemble((r["glyph"], _colour(r.get("fg")) or ""), label))
+
+
+def _side_items(items: list, chars, sides, colors: dict, *, palette, ts: dict) -> None:
+    """legend_text()'s items of the living fighters' sides, appended to `items`."""
     groups: dict = {}
     for c in chars:
         if not R.dead(c):
@@ -779,8 +805,10 @@ def legend_text(
             items.append(Text.assemble(("■ ", col), label))
         else:
             items.append(Text.assemble((label_of(first, every), f"bold {col}"), " " + label))
-    if bodies(grid, chars):
-        items.append(Text.assemble(("Xx", DEAD_STYLE), " dead"))
+
+
+def _wrap_items(items: list, width: int) -> list[list[Text]]:
+    """legend_text()'s items wrapped into lines of `width` (two spaces between items)."""
     lines: list[list[Text]] = []
     line = 0
     for it in items:
@@ -792,6 +820,13 @@ def legend_text(
             line += 2
         lines[-1].append(it)
         line += n
+    return lines
+
+
+def _cut_lines(lines: list, max_lines: int | None, width: int) -> tuple:
+    """legend_text()'s lines cut to `max_lines`, room left for the "…": (lines, max_lines), max_lines None when
+    nothing was left out.
+    """
     if max_lines is not None and len(lines) > max_lines:
         lines = lines[: max(0, max_lines)]
         if lines:
@@ -800,6 +835,11 @@ def legend_text(
                 last.pop()  # room for the "…" (after a two-space gap)
     else:
         max_lines = None  # nothing left out
+    return lines, max_lines
+
+
+def _join_lines(lines: list, max_lines: int | None) -> Text:
+    """legend_text()'s lines as one Text, the last one ending with "…" when items were left out."""
     out = Text(end="")
     for i, items_ in enumerate(lines):
         if i:
