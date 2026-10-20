@@ -290,7 +290,7 @@ def lint_scenario(
     objects = R.common_objects() if objects is None else objects
     folder = Path(path).resolve().parent if path is not None else None
     warnings = []
-    grid = _scenario_map(data, folder, map_bases, grid_for, errors, warnings)
+    grid = _scenario_map(data, folder, map_bases, grid_for, errors=errors, warnings=warnings)
     by_id = {t.get("id"): t for t in creatures if isinstance(t, dict)}
     known_objects = {o.get("name", "").lower() for o in objects if isinstance(o, dict)}
     fighters = data.get("fighters", [])
@@ -302,7 +302,9 @@ def lint_scenario(
 
     def who_is(f, where):
         """(label, fixed, sheet name or None) of a preset or a wave fighter; errors for one that doesn't resolve."""
-        return _who_is(f, where, folder, s_bases, sheet_for, by_id, spawned, errors)
+        return _who_is(
+            f, where, folder=folder, s_bases=s_bases, sheet_for=sheet_for, by_id=by_id, spawned=spawned, errors=errors
+        )
 
     movable, acting_sides = _stand_presets(fighters, who_is, standing, errors)
     for s in slots:
@@ -328,7 +330,7 @@ def lint_scenario(
     return errors, warnings
 
 
-def _scenario_map(data, folder, map_bases, grid_for, errors, warnings):
+def _scenario_map(data, folder, map_bases, grid_for, *, errors, warnings):
     """lint_scenario()'s map: its errors and warnings (prefixed "map: ") added to the lists; the grid, None when
     the map is missing or has errors.
     """
@@ -347,7 +349,7 @@ def _scenario_map(data, folder, map_bases, grid_for, errors, warnings):
     return grid
 
 
-def _who_is(f, where, folder, s_bases, sheet_for, by_id, spawned, errors):
+def _who_is(f, where, *, folder, s_bases, sheet_for, by_id, spawned, errors):
     """lint_scenario()'s who_is(): (label, fixed, sheet name or None), errors added to `errors`, `spawned` counting
     each creature's copies.
     """
@@ -721,6 +723,18 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
     reasons = c.get("reasons") if isinstance(c.get("reasons"), dict) else {}
     if missing := [k for k in R.STATS if not reasons.get(k)]:
         w.append(f"no reason given for {', '.join(missing)}")
+    w += _derived_warnings(c, stats, start)
+    n = len(c.get("actions", []))
+    if n > MAX_OWN_ACTIONS:
+        w.append(f"{n} own actions; the builder keeps it to {MAX_OWN_ACTIONS} or fewer")
+    if not n and not R.fixed(c):
+        w.append("no own actions: only the common pool")
+    return e, w
+
+
+def _derived_warnings(c, stats, start):
+    """lint_sheet()'s warnings for HP, stamina and initiative away from what the builder derives from the stats."""
+    w = []
     d = derived(stats)
     if start["max_hp"] != d["hp"] or start["max_stamina"] != d["stamina"]:
         w.append(
@@ -734,12 +748,7 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
         )
     elif adj and not c.get("initiative_reason"):
         w.append("initiative differs from the formula without an initiative_reason")
-    n = len(c.get("actions", []))
-    if n > MAX_OWN_ACTIONS:
-        w.append(f"{n} own actions; the builder keeps it to {MAX_OWN_ACTIONS} or fewer")
-    if not n and not R.fixed(c):
-        w.append("no own actions: only the common pool")
-    return e, w
+    return w
 
 
 def fixed_warnings(c: dict) -> list[str]:
@@ -977,9 +986,9 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     s["stamina"] = s["max_stamina"] = max(s["max_stamina"], a.get("cost", 0))
     self_target = a.get("target", "opponent") == "self"
     r = _place_at_range(a, req, actor, target, notes, self_target=self_target)
-    grid = _place_near_features(a, req, r, actor, target, notes, self_target=self_target)
+    grid = _place_near_features(a, req, r, actor, target, notes=notes, self_target=self_target)
     to = _charge_run_up(a, actor, target, grid, notes) if a.get("charge") and not self_target else None
-    _give_conditions(req, actor, target, third, notes)
+    _give_conditions(req, actor, target, notes)
     env = set()
     if req.get("env_tag"):
         env.add(req["env_tag"])
@@ -1046,7 +1055,7 @@ def _place_at_range(a, req, actor, target, notes, *, self_target):
     return r
 
 
-def _place_near_features(a, req, r, actor, target, notes, *, self_target):
+def _place_near_features(a, req, r, actor, target, *, notes, self_target):
     """scenario()'s grid: the default arena, with the features the action wants next to the attacker or the
     defender (placing them by those features); returns the grid.
     """
@@ -1090,7 +1099,7 @@ def _charge_run_up(a, actor, target, grid, notes):
     return to
 
 
-def _give_conditions(req, actor, target, third, notes):
+def _give_conditions(req, actor, target, notes):
     """scenario()'s conditions the action requires on the attacker and the defender."""
     for c in req.get("self_has", []):
         give(actor, c, target)
@@ -1230,6 +1239,11 @@ def reach(a: dict, speed: int) -> int | None:
         return None
     if a.get("move") == "dash":
         return 2 * speed + 1
+    return _range_reach(a, speed)
+
+
+def _range_reach(a, speed):
+    """reach() for an action aimed at someone that isn't a dash: by its movement, its closing and its range."""
     ranges = a.get("range", R.RANGES)
     if a.get("move") == "disengage":
         return 1
