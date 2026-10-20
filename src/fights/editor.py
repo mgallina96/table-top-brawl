@@ -3206,6 +3206,7 @@ class EditorApp(App):
         fighters: Path | None = FIGHTERS_PATH,
         mirror: Path | None = MIRROR_PATH,
         maps: Path | None = R.MAPS_PATH,
+        *,
         tiles: str | None = None,
         scenarios: Path | None = R.SCENARIOS_PATH,
         objects: Path | None = None,
@@ -4282,9 +4283,9 @@ class EditorApp(App):
             return
         pool = copy.deepcopy(self.common_actions())
         mkey = (akey, dkey, self.owner.label if akey == "owner" else "")
-        self.run_worker(lambda: self.stats_worker(gen, a, att, dfn, pool, mkey), thread=True, group="stats")
+        self.run_worker(lambda: self.stats_worker(gen, a, att, dfn, pool, mkey=mkey), thread=True, group="stats")
 
-    def stats_worker(self, gen, a, att, dfn, pool, mkey) -> None:
+    def stats_worker(self, gen, a, att, dfn, pool, *, mkey) -> None:
         with self.lock:
             if gen != self.gen:
                 return
@@ -7646,10 +7647,10 @@ def main(argv=None) -> int:
         Path(args.fighters),
         None if args.no_mirror else Path(args.mirror),
         Path(args.maps),
-        args.tiles,
-        Path(args.scenarios),
-        Path(args.objects),
-        Path(args.tilesets),
+        tiles=args.tiles,
+        scenarios=Path(args.scenarios),
+        objects=Path(args.objects),
+        tilesets=Path(args.tilesets),
     ).run()
     return 0
 
