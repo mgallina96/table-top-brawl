@@ -11,8 +11,8 @@ import asyncio
 import pytest
 from textual.widgets import OptionList
 
-import fight as F
-from engine import resolve as R
+from fights import fight as F
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, common
 from tui import press, settled, start
 

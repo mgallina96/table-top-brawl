@@ -19,8 +19,12 @@ as plain dicts.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-from engine import resolve as R
+from fights.engine import resolve as R
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
 
 # how an outcome is said when the objective has no `text`
 DEFAULT_TEXT = {
@@ -35,10 +39,13 @@ DEFAULT_TEXT = {
 
 @dataclass
 class ScenarioState:
-    """Where a scenario fight stands: the round (from 1), preset ids -> names (`refs`), who fled, who each side
+    """Where a scenario fight stands.
+
+    Where a scenario fight stands: the round (from 1), preset ids -> names (`refs`), who fled, who each side
     had at the start (`started`), everyone who was ever in the fight (`seen`: name -> side, fixtures left out),
     the waves already in (indexes), the outcome ({side, result: win|lose, text}) and whether play went on after
-    it (`done`: no objective is checked again)."""
+    it (`done`: no objective is checked again).
+    """
 
     round: int = 1
     refs: dict = field(default_factory=dict)
@@ -50,13 +57,20 @@ class ScenarioState:
     done: bool = False
 
     def to_json(self) -> dict:
-        return {"round": self.round, "refs": dict(self.refs), "fled": list(self.fled),
-                "started": {s: list(n) for s, n in self.started.items()}, "seen": dict(self.seen),
-                "waves_done": list(self.waves_done), "outcome": dict(self.outcome) if self.outcome else None,
-                "done": self.done}
+        """The state as plain JSON values (from_json() reads it back)."""
+        return {
+            "round": self.round,
+            "refs": dict(self.refs),
+            "fled": list(self.fled),
+            "started": {s: list(n) for s, n in self.started.items()},
+            "seen": dict(self.seen),
+            "waves_done": list(self.waves_done),
+            "outcome": dict(self.outcome) if self.outcome else None,
+            "done": self.done,
+        }
 
     @classmethod
-    def from_json(cls, data) -> ScenarioState:
+    def from_json(cls, data: object) -> ScenarioState:
         """A saved state (to_json()); None or something else is a fresh one, missing keys their defaults."""
         if not isinstance(data, dict):
             return cls()
@@ -72,13 +86,13 @@ class ScenarioState:
         out.done = bool(data.get("done"))
         return out
 
-    def note(self, chars, sides=None) -> None:
+    def note(self, chars: Sequence[dict], sides: dict | None = None) -> None:
         """Remember everyone in the fight now (name -> side; fixtures aren't), for `defeat` and `escape`."""
         for c in chars:
             if not R.fixed(c):
                 self.seen[c["name"]] = R.side_of(c, sides)
 
-    def start(self, chars, sides=None) -> None:
+    def start(self, chars: Sequence[dict], sides: dict | None = None) -> None:
         """The sides as the fight starts (once: a resumed state keeps its own)."""
         self.note(chars, sides)
         if self.started:
@@ -88,7 +102,7 @@ class ScenarioState:
             if side is not None and not R.fixed(c):
                 self.started.setdefault(side, []).append(c["name"])
 
-    def flee(self, c: dict, sides=None) -> None:
+    def flee(self, c: dict, sides: dict | None = None) -> None:
         """`c` left the fight (fled, or left through the roster): counts for `escape` and `defeat`."""
         self.note([c], sides)
         if c["name"] not in self.fled:
@@ -109,15 +123,18 @@ def able(c: dict) -> bool:
 
 
 def side_name(side: str) -> str:
+    """The side's name with a capital first letter, for an outcome's text."""
     return side[:1].upper() + side[1:]
 
 
-def in_rect(cell, zone) -> bool:
+def in_rect(cell: Sequence[int] | None, zone: Sequence[int]) -> bool:
+    """Whether `cell` lies in `zone` (x1, y1, x2, y2, corners in any order)."""
     x1, y1, x2, y2 = min(zone[0], zone[2]), min(zone[1], zone[3]), max(zone[0], zone[2]), max(zone[1], zone[3])
     return cell is not None and x1 <= cell[0] <= x2 and y1 <= cell[1] <= y2
 
 
 def outcome_of(o: dict, result: str = "win", name: str | None = None) -> dict:
+    """Objective `o`'s outcome: {side, result, type, text}."""
     side = o["side"]
     if result == "lose":
         text = o.get("text") or f"{name} is down"
@@ -127,66 +144,111 @@ def outcome_of(o: dict, result: str = "win", name: str | None = None) -> dict:
 
 
 def fled_of(side: str, state: ScenarioState) -> list[str]:
+    """The fighters of `side` who fled."""
     return [n for n in state.fled if state.seen.get(n) == side]
 
 
-def met(o: dict, chars, grid, sides, state: ScenarioState, ended_turn=None) -> dict | None:
+def _met_able(
+    o: dict, kind: str, chars: Sequence[dict], mine: Callable[[dict], bool], state: ScenarioState
+) -> dict | None:
+    if kind == "last_side":
+        up = [c for c in chars if able(c)]
+        return outcome_of(o) if up and all(mine(c) for c in up) else None
+    return outcome_of(o) if state.round > o["rounds"] and any(able(c) and mine(c) for c in chars) else None
+
+
+def _met_defeat(o: dict, side: str, by_name: dict[str, dict], state: ScenarioState) -> dict | None:
+    if o.get("who"):
+        names = [state.refs.get(i) for i in o["who"]]
+        if None in names:
+            return None  # not in the fight (yet)
+    else:
+        names = [n for n, s in state.seen.items() if s != side]
+    if not names:
+        return None
+    beaten = all(n in state.fled or n not in by_name or not able(by_name[n]) for n in names)
+    return outcome_of(o) if beaten else None
+
+
+def _met_reach_take(
+    o: dict, kind: str, by_name: dict[str, dict], mine: Callable[[dict], bool], ended_turn: dict | None
+) -> dict | None:
+    c = ended_turn
+    if c is None or c["name"] not in by_name or not mine(c):
+        return None
+    if kind == "reach":
+        return outcome_of(o) if able(c) and in_rect(R.position(c), o["zone"]) else None
+    held = R.st(c).get("holding")
+    ok = isinstance(held, dict) and str(held.get("name", "")).lower() == o["object"].lower()
+    return outcome_of(o) if ok else None
+
+
+def _met_protect(o: dict, by_name: dict[str, dict], state: ScenarioState) -> dict | None:
+    for i in o["who"]:
+        name = state.refs.get(i)
+        c = by_name.get(name) if name else None
+        if c is not None and not able(c):
+            return outcome_of(o, "lose", name)
+    return None
+
+
+def met(
+    o: dict, chars: Sequence[dict], sides: dict | None, state: ScenarioState, ended_turn: dict | None = None
+) -> dict | None:
     """Objective `o`'s outcome when it holds now, else None."""
     side, kind = o["side"], o["type"]
     by_name = {c["name"]: c for c in chars}
     mine = lambda c: R.side_of(c, sides) == side  # noqa: E731
-    if kind == "last_side":
-        up = [c for c in chars if able(c)]
-        return outcome_of(o) if up and all(mine(c) for c in up) else None
+    if kind in ("last_side", "survive"):
+        return _met_able(o, kind, chars, mine, state)
     if kind == "defeat":
-        if o.get("who"):
-            names = [state.refs.get(i) for i in o["who"]]
-            if None in names:
-                return None  # not in the fight (yet)
-        else:
-            names = [n for n, s in state.seen.items() if s != side]
-        if not names:
-            return None
-        beaten = all(n in state.fled or n not in by_name or not able(by_name[n]) for n in names)
-        return outcome_of(o) if beaten else None
-    if kind == "survive":
-        return outcome_of(o) if state.round > o["rounds"] and any(able(c) and mine(c) for c in chars) else None
+        return _met_defeat(o, side, by_name, state)
     if kind == "escape":
         need = o.get("count") or len(state.started.get(side, ()))
         return outcome_of(o) if need and len(fled_of(side, state)) >= need else None
     if kind in ("reach", "take"):
-        c = ended_turn
-        if c is None or c["name"] not in by_name or not mine(c):
-            return None
-        if kind == "reach":
-            return outcome_of(o) if able(c) and in_rect(R.position(c), o["zone"]) else None
-        held = R.st(c).get("holding")
-        ok = isinstance(held, dict) and str(held.get("name", "")).lower() == o["object"].lower()
-        return outcome_of(o) if ok else None
+        return _met_reach_take(o, kind, by_name, mine, ended_turn)
     if kind == "protect":
-        for i in o["who"]:
-            name = state.refs.get(i)
-            c = by_name.get(name) if name else None
-            if c is not None and not able(c):
-                return outcome_of(o, "lose", name)
-        return None
+        return _met_protect(o, by_name, state)
     return None
 
 
-def check_outcome(objectives, chars, grid, sides, state: ScenarioState, *, ended_turn=None) -> dict | None:
-    """The first objective met, in list order, as an outcome ({side, result, type, text}), or None. `ended_turn`:
-    the fighter whose turn just ended (reach, take)."""
+def check_outcome(
+    objectives: list[dict],
+    chars: Sequence[dict],
+    _grid: dict | None,
+    sides: dict | None,
+    state: ScenarioState,
+    *,
+    ended_turn: dict | None = None,
+) -> dict | None:
+    """The first objective met, in list order, as an outcome, or None.
+
+    The first objective met, in list order, as an outcome ({side, result, type, text}), or None. `ended_turn`:
+    the fighter whose turn just ended (reach, take).
+    """
     state.note(chars, sides)
     for o in objectives:
-        if out := met(o, chars, grid, sides, state, ended_turn):
+        if out := met(o, chars, sides, state, ended_turn):
             return out
     return None
 
 
-def due_waves(waves, chars, sides, state: ScenarioState, *, ended_turn=None, round_started=False) -> list[int]:
-    """The indexes of the waves to bring in now (none already in): `round` when that round has just started (or a
+def due_waves(
+    waves: list[dict],
+    chars: Sequence[dict],
+    sides: dict | None,
+    state: ScenarioState,
+    *,
+    ended_turn: dict | None = None,
+    round_started: bool = False,
+) -> list[int]:
+    """The indexes of the waves to bring in now (none already in).
+
+    The indexes of the waves to bring in now (none already in): `round` when that round has just started (or a
     later one: a resumed fight), `entered` when `ended_turn` is of the side and ends in the zone, `down` when at
-    least `count` of the side are not able."""
+    least `count` of the side are not able.
+    """
     out = []
     for i, w in enumerate(waves):
         if i in state.waves_done:
@@ -197,8 +259,13 @@ def due_waves(waves, chars, sides, state: ScenarioState, *, ended_turn=None, rou
                 out.append(i)
         elif when.get("entered") is not None:
             c = ended_turn
-            if (c is not None and any(o is c for o in chars) and R.side_of(c, sides) == when["side"]
-                    and not R.dead(c) and in_rect(R.position(c), when["entered"])):
+            if (
+                c is not None
+                and any(o is c for o in chars)
+                and R.side_of(c, sides) == when["side"]
+                and not R.dead(c)
+                and in_rect(R.position(c), when["entered"])
+            ):
                 out.append(i)
         elif when.get("down") is not None:
             side = [c for c in chars if R.side_of(c, sides) == when["down"] and not R.fixed(c)]
@@ -207,9 +274,12 @@ def due_waves(waves, chars, sides, state: ScenarioState, *, ended_turn=None, rou
     return out
 
 
-def hint(objectives, chars, sides, state: ScenarioState) -> str:
-    """The sub-title's word on the first objective with a count or a round ("survive to round 8", "1 of 2 out"),
-    or ""."""
+def hint(objectives: list[dict], _chars: Sequence[dict], _sides: dict | None, state: ScenarioState) -> str:
+    """The sub-title's word on the first objective with a count or a round, or "".
+
+    The sub-title's word on the first objective with a count or a round ("survive to round 8", "1 of 2 out"),
+    or "".
+    """
     for o in objectives:
         if o["type"] == "survive":
             return f"survive to round {o['rounds']}"

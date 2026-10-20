@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from engine import ai as AI
-from engine import paths
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights.engine import paths
+from fights.engine import resolve as R
 from conftest import action
 
 

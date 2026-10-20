@@ -8,6 +8,21 @@ dependencies = [
     "wcwidth>=0.9.2",
 ]
 
+[project.scripts]
+fight = "fights.fight:main"
+editor = "fights.editor:main"
+fights-resolve = "fights.engine.resolve:main"
+fights-rating = "fights.engine.rating:main"
+fights-balance = "fights.engine.balance:main"
+
+[build-system]
+requires = ["uv_build>=0.8.22,<2"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "fights"
+module-root = "src"
+
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
@@ -17,5 +32,4 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
 testpaths = ["tests"]

@@ -23,11 +23,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
 
-from engine import ai  # noqa: E402
-from engine import rating  # noqa: E402
-from engine import resolve as R  # noqa: E402
+from fights.engine import ai  # noqa: E402
+from fights.engine import rating  # noqa: E402
+from fights.engine import resolve as R  # noqa: E402
 
 FROZEN = ROOT / "tests" / "frozen_ai.json"
 OUT = Path(tempfile.gettempdir()) / "fights_bench_grid"

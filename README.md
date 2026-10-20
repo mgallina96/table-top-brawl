@@ -4,11 +4,11 @@ A dice-based brawl resolver for fiction. Characters are JSON sheets with six sta
 played one action at a time on a grid map, with opposed d10 rolls, conditions, grappling, terrain and traps. Every turn
 ends with a narrator's line in plain words, ready to turn into prose.
 
-- **The fight screen** (`fight.py`): play a scenario or a free fight in the terminal, on maps from a 10×10 arena to a
+- **The fight screen** (`uv run fight`): play a scenario or a free fight in the terminal, on maps from a 10×10 arena to a
   50×50 warehouse, with the AI suggesting moves or playing any side.
-- **The editor** (`editor.py`): make, edit and delete actions, characters, creatures, objects, maps, scenarios and
+- **The editor** (`uv run editor`): make, edit and delete actions, characters, creatures, objects, maps, scenarios and
   tilesets, with checks as you type, balance figures and a strength rating.
-- **The command line** (`uv run python -m engine.resolve`): resolve one action at a time and get the outcome as JSON, for narrators who run
+- **The command line** (`uv run fights-resolve`): resolve one action at a time and get the outcome as JSON, for narrators who run
   the fight themselves.
 
 ![The fight screen](docs/manual/images/fight.svg)
@@ -21,16 +21,19 @@ You need Python 3.14+ and [uv](https://docs.astral.sh/uv/):
 uv sync
 ```
 
+`uv sync` installs the project and its commands (`fight`, `editor`, `fights-resolve`, `fights-rating`,
+`fights-balance`); run it again after updating the checkout.
+
 ## Play
 
 ```bash
-uv run python fight.py
+uv run fight
 ```
 
 opens the scenario picker: pick **Dogs in the Alley**, choose two fighters for its slots, and fight. Or go straight in:
 
 ```bash
-uv run python fight.py --scenario dogs_in_the_alley data/fighters/aida_grassi.json data/fighters/zoie_ross.json
+uv run fight --scenario dogs_in_the_alley data/fighters/aida_grassi.json data/fighters/zoie_ross.json
 ```
 
 On your turn pick a target (`t`), an action (arrow keys), and press `x` to act. `i` asks the AI for a move, `?` lists
@@ -47,9 +50,11 @@ every key, ctrl+q quits; the fight is saved every turn and `--resume` goes on wi
 
 ## For developers
 
-- Layout: the two apps (`fight.py`, `editor.py`) at the root, the engine in `engine/` (no UI code; `engine/paths.py`
-  holds every default location), shared Textual code in `ui/`, and all the data (common actions, objects and
-  creatures, fighters, maps, scenarios, tilesets, fight logs) under `data/`.
-- Tests: `uv run pytest -n auto` ([docs/dev/testing.md](docs/dev/testing.md)).
+- Layout: the package `fights` under `src/` (the apps `src/fights/fight.py` and `src/fights/editor.py`, the engine in
+  `src/fights/engine/` with no UI code, `src/fights/engine/paths.py` holding every default location, shared Textual
+  code in `src/fights/ui/`), installed by `uv sync`; all the data (common actions, objects and creatures, fighters,
+  maps, scenarios, tilesets, fight logs) under `data/`.
+- Tests: `uv run pytest -n auto` ([docs/dev/testing.md](docs/dev/testing.md)); lint: `uv run ruff format --check .`
+  and `uv run ruff check .`.
 - The developer reference is in [docs/dev/](docs/dev/), the specs and planned changes in [openspec/](openspec/).
 - Start with [CLAUDE.md](CLAUDE.md): how the modules fit together and the rules that bite.

@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A dice-based brawl resolver for fiction. It lives inside an Obsidian vault (`../People`, `../Scenes`, `../Clubs` are sibling note folders). `engine/resolve.py` (run as `uv run python -m engine.resolve`) is a single-file CLI that resolves **one action at a time** between characters stored as JSON sheets in `data/fighters/`. Sheets are only definitions: each fight keeps everyone's `current_status` and the ground in its own folder (`fight.state`, see **Fight state**); `engine/resolve.py` updates that state and prints outcome JSON for a narrator to turn into prose. It never decides when a fight ends; it only raises flags.
+A dice-based brawl resolver for fiction. It lives inside an Obsidian vault (`../People`, `../Scenes`, `../Clubs` are sibling note folders). `src/fights/engine/resolve.py` (run as `uv run fights-resolve`) is a single-file CLI that resolves **one action at a time** between characters stored as JSON sheets in `data/fighters/`. Sheets are only definitions: each fight keeps everyone's `current_status` and the ground in its own folder (`fight.state`, see **Fight state**); `src/fights/engine/resolve.py` updates that state and prints outcome JSON for a narrator to turn into prose. It never decides when a fight ends; it only raises flags.
 
-The layout: the two apps `fight.py` and `editor.py` at the root; the engine package `engine/` (`resolve`, `ai`, `rating`, `balance`, `schema`, `vocab`, `tilesets`, `objectives`, and `paths.py`, the single source of every default location: the modules set their own constants such as `R.COMMON_PATH`, `R.MAPS_PATH`, `R.CLI_FIGHT`, `fight.LOG_DIR` from it); the UI package `ui/` (`mapview.py`); and every data folder under `data/`: `data/common/{actions,objects,creatures}/`, `data/fighters/`, `data/maps/`, `data/scenarios/`, `data/tiles/`, and `data/logs/` (fight logs and folders, gitignored). Modules import each other package-qualified with short aliases (`from engine import resolve as R`, `from engine import ai as AI`, `from ui import mapview as MV`); the engine's command lines run as modules from the root (`python -m engine.resolve|rating|balance`). Scenario files name sheets as `fighters/<name>.json` and maps by file name; those resolve against `data/`.
+The layout: all the program's Python is the package `fights` under `src/` (`src/fights/`), installed in editable mode by `uv sync` (build backend `uv_build`), with the tests in `tests/`. The two apps are `src/fights/fight.py` and `src/fights/editor.py`; the engine package `src/fights/engine/` (`resolve`, `ai`, `rating`, `balance`, `schema`, `vocab`, `tilesets`, `objectives`, and `paths.py`, the single source of every default location: the modules set their own constants such as `R.COMMON_PATH`, `R.MAPS_PATH`, `R.CLI_FIGHT`, `fight.LOG_DIR` from it; its `ROOT` is the project folder, three levels above it); the UI package `src/fights/ui/` (`mapview.py`, the editor's form modules); and every data folder under `data/` at the project folder's root: `data/common/{actions,objects,creatures}/`, `data/fighters/`, `data/maps/`, `data/scenarios/`, `data/tiles/`, and `data/logs/` (fight logs and folders, gitignored). No `.py` file stays at the root. Modules import each other package-qualified with short aliases (`from fights.engine import resolve as R`, `from fights.engine import ai as AI`, `from fights.ui import mapview as MV`, `from fights import fight as F`). The programs are the entry points `fight`, `editor`, `fights-resolve`, `fights-rating` and `fights-balance` (`uv run fight ...`), and run as modules too (`uv run python -m fights.engine.resolve`, `python -m fights.fight`). The scripts `docs/manual/generate.py`, `docs/manual/screenshots.py`, `tests/bench_*.py` and the skill's `build_character.py` stay scripts (`uv run python <path>`) and import `fights`. After pulling a change to `pyproject.toml`, run `uv sync`. Scenario files name sheets as `fighters/<name>.json` and maps by file name; those resolve against `data/`.
 
-Dependencies are managed with `uv`; add a package when it makes things better (the project started as a claude.ai skill, hence the old stdlib-only habit, but it no longer is one). Keep the engine modules (`engine/resolve.py`, `engine/ai.py`, `engine/rating.py`, `engine/balance.py`, `engine/schema.py`, `engine/vocab.py`, `engine/tilesets.py`, `engine/objectives.py`) free of Textual and UI code. `fight.py` and `editor.py` are Textual TUIs on top of them (`ui/mapview.py` is the fight screen's map: the widget, the drawing, the window, the overview; `fight.py` re-exports it). Runtime dependencies: Textual, pydantic (`engine/schema.py`) and wcwidth (a tileset's glyphs must be single-width). Tests are pytest (dev dependency) in `tests/`: `uv run pytest`, or `uv run pytest -n auto` (pytest-xdist: every test file in parallel, about 35 s instead of 3 minutes; the tests keep their state per process, so they run the same either way). Some files are CRLF in the working tree (git autocrlf): scripts that patch files must keep each file's own newline (read bytes, detect `\r\n`). There is no build step; `ruff` is a dev dependency but not configured or enforced yet (the `add-ruff-lint` change in `openspec/changes/`).
+Dependencies are managed with `uv`; add a package when it makes things better (the project started as a claude.ai skill, hence the old stdlib-only habit, but it no longer is one). Keep the engine modules (`src/fights/engine/resolve.py`, `src/fights/engine/ai.py`, `src/fights/engine/rating.py`, `src/fights/engine/balance.py`, `src/fights/engine/schema.py`, `src/fights/engine/vocab.py`, `src/fights/engine/tilesets.py`, `src/fights/engine/objectives.py`) free of Textual and UI code. `fights.fight` and `fights.editor` are Textual TUIs on top of them (`src/fights/ui/mapview.py` is the fight screen's map: the widget, the drawing, the window, the overview; `fight.py` re-exports it). Runtime dependencies: Textual, pydantic (`src/fights/engine/schema.py`) and wcwidth (a tileset's glyphs must be single-width). Tests are pytest (dev dependency) in `tests/`: `uv run pytest`, or `uv run pytest -n auto` (pytest-xdist: every test file in parallel, about 35 s instead of 3 minutes; the tests keep their state per process, so they run the same either way). Some files are CRLF in the working tree (git autocrlf): scripts that patch files must keep each file's own newline (read bytes, detect `\r\n`). There is no build step beyond `uv sync` (editable install). The code is lint-clean: `uv run ruff format --check .` and `uv run ruff check .` report nothing (`ruff.toml`: line length 120, py314, Google docstrings, annotations everywhere; `tests/` excluded), and CI's `lint` job checks both on every PR. The whole-tree `ruff format` commit is listed in `.git-blame-ignore-revs` (`git config blame.ignoreRevsFile .git-blame-ignore-revs`). No function in `src/` is above pyscn complexity 19 (`tests/test_layout.py` checks it with `pyscn analyze --select complexity src`).
 
 Tests never write `data/fighters/*.json`, `data/common/*` or a real fight folder, by construction: `conftest.py`'s autouse `_fight` opens a fight in `tmp_path / "fight"` for every test (`R.CLI_FIGHT` and `fight.LOG_DIR` point into `tmp_path` too), `make_char` builds synthetic sheets there, and the RNG is a `ScriptedRNG` whose queued `randint` values are consumed in the order `resolve()` draws them (the full draw order is in `docs/dev/testing.md`). TUI tests never assert right after a bare `pilot.pause()` or a timed pause: they wait through `tests/tui.py` (`until()`, `settled()`, `press()`, `click()`, `start()`); a fight whose AI plays itself is never settled, so wait for its effect with `until()`. Run `tests/stress.sh [N]` after touching the TUI tests; no retry plugins. What each test file covers, and the offline benchmarks (`tests/bench_*.py`, `frozen_ai.json`), are in `docs/dev/testing.md`.
 
@@ -17,36 +17,36 @@ Specs and planned work live in `openspec/` (OpenSpec, `spec-driven` schema). `op
 ## Commands
 
 ```bash
-uv run python -m engine.resolve range data/fighters/a.json data/fighters/b.json striking   # apart|striking|clinch: places them to match
-uv run python -m engine.resolve place data/fighters/a.json 3,4 [--with data/fighters/b.json]   # put a fighter on a cell (0,0 = top-left)
-uv run python -m engine.resolve initiative data/fighters/a.json data/fighters/b.json       # d10 + initiative, prints turn order
-uv run python -m engine.resolve options data/fighters/a.json data/fighters/b.json [--with c.json] --env wall   # usable actions + reason each other one is blocked
-uv run python -m engine.resolve act data/fighters/a.json ACTION_ID data/fighters/b.json [--with data/fighters/c.json ...] [--env wall,blinding] [--seed N] [--dry-run] [--force]
-uv run python -m engine.resolve act data/fighters/a.json jab data/fighters/b.json --to 4,5     # move first (free, up to speed), then act; --away X,Y: where a slip-away ends
-uv run python -m engine.resolve act data/fighters/a.json goad data/fighters/b.json --with data/fighters/c.json --compel-target "C Name"   # compel target "choose"
-uv run python -m engine.resolve act data/fighters/a.json pick_up --object '{"name":"beer bottle","tags":["light","swingable","throwable","breakable"]}'
-uv run python -m engine.resolve status data/fighters/a.json data/fighters/b.json
-uv run python -m engine.resolve status data/fighters/*.json --prose [--actor NAME]   # where everyone is, in words (writes nothing)
-uv run python -m engine.resolve reset data/fighters/a.json data/fighters/b.json            # fresh again in the CLI fight; empties its ground
-uv run python -m engine.resolve --fight data/logs/bar act data/fighters/a.json jab data/fighters/b.json   # another fight's state (default data/logs/cli/)
+uv run fights-resolve range data/fighters/a.json data/fighters/b.json striking   # apart|striking|clinch: places them to match
+uv run fights-resolve place data/fighters/a.json 3,4 [--with data/fighters/b.json]   # put a fighter on a cell (0,0 = top-left)
+uv run fights-resolve initiative data/fighters/a.json data/fighters/b.json       # d10 + initiative, prints turn order
+uv run fights-resolve options data/fighters/a.json data/fighters/b.json [--with c.json] --env wall   # usable actions + reason each other one is blocked
+uv run fights-resolve act data/fighters/a.json ACTION_ID data/fighters/b.json [--with data/fighters/c.json ...] [--env wall,blinding] [--seed N] [--dry-run] [--force]
+uv run fights-resolve act data/fighters/a.json jab data/fighters/b.json --to 4,5     # move first (free, up to speed), then act; --away X,Y: where a slip-away ends
+uv run fights-resolve act data/fighters/a.json goad data/fighters/b.json --with data/fighters/c.json --compel-target "C Name"   # compel target "choose"
+uv run fights-resolve act data/fighters/a.json pick_up --object '{"name":"beer bottle","tags":["light","swingable","throwable","breakable"]}'
+uv run fights-resolve status data/fighters/a.json data/fighters/b.json
+uv run fights-resolve status data/fighters/*.json --prose [--actor NAME]   # where everyone is, in words (writes nothing)
+uv run fights-resolve reset data/fighters/a.json data/fighters/b.json            # fresh again in the CLI fight; empties its ground
+uv run fights-resolve --fight data/logs/bar act data/fighters/a.json jab data/fighters/b.json   # another fight's state (default data/logs/cli/)
 ```
 
 Interactive fight screen (details in `docs/dev/fight-screen.md`):
 
 ```bash
-uv run python fight.py data/fighters/*.json [--creature wolf --creature wolf] [--env wall,blinding] [--seed N] [--map data/maps/arena.json | --maps DIR] [--place NAME=X,Y ...] [--zone SIDE=X1,Y1,X2,Y2 ...] [--auto-place] [--tiles dark|light|ascii|PATH]
-uv run python fight.py --resume data/logs/<date>_<time> [more.json ...] [--side NAME=SIDE] [--env ...] [--reset]   # go on with a fight (--reset: start it over)
-uv run python fight.py data/fighters/a.json data/fighters/b.json --auto B --delay 0.4   # the AI plays B (repeatable), 0.4 s before each AI turn
-uv run python fight.py --scenario dogs_in_the_alley [data/fighters/a.json data/fighters/b.json] [--scenarios DIR] [--fighters DIR]   # a scenario; the sheets fill its slots
-uv run python fight.py                                                        # no sheets: the scenario picker (data/scenarios/)
+uv run fight data/fighters/*.json [--creature wolf --creature wolf] [--env wall,blinding] [--seed N] [--map data/maps/arena.json | --maps DIR] [--place NAME=X,Y ...] [--zone SIDE=X1,Y1,X2,Y2 ...] [--auto-place] [--tiles dark|light|ascii|PATH]
+uv run fight --resume data/logs/<date>_<time> [more.json ...] [--side NAME=SIDE] [--env ...] [--reset]   # go on with a fight (--reset: start it over)
+uv run fight data/fighters/a.json data/fighters/b.json --auto B --delay 0.4   # the AI plays B (repeatable), 0.4 s before each AI turn
+uv run fight --scenario dogs_in_the_alley [data/fighters/a.json data/fighters/b.json] [--scenarios DIR] [--fighters DIR]   # a scenario; the sheets fill its slots
+uv run fight                                                        # no sheets: the scenario picker (data/scenarios/)
 ```
 
 Action editor and balance figures:
 
 ```bash
-uv run python editor.py [--common DIR] [--creatures DIR] [--objects DIR] [--fighters DIR] [--maps DIR] [--scenarios DIR] [--tilesets DIR] [--mirror DIR | --no-mirror] [--tiles dark|light|ascii|PATH]
-uv run python -m engine.balance [--attacker 5|SHEET] [--defender 5|SHEET] [--category strike] [--sheet SHEET ...] [-n N]
-uv run python -m engine.rating data/fighters/x.json --creature wolf --level 5 [-n N] [-j JOBS] [--report]
+uv run editor [--common DIR] [--creatures DIR] [--objects DIR] [--fighters DIR] [--maps DIR] [--scenarios DIR] [--tilesets DIR] [--mirror DIR | --no-mirror] [--tiles dark|light|ascii|PATH]
+uv run fights-balance [--attacker 5|SHEET] [--defender 5|SHEET] [--category strike] [--sheet SHEET ...] [-n N]
+uv run fights-rating data/fighters/x.json --creature wolf --level 5 [-n N] [-j JOBS] [--report]
 ```
 
 ## Reference
@@ -54,17 +54,17 @@ uv run python -m engine.rating data/fighters/x.json --creature wolf --level 5 [-
 The detailed developer reference lives in `docs/dev/`. Read the file for the area you're touching before changing it (they aren't loaded automatically). Behaviour is specified in `openspec/specs/<capability>/spec.md`; these files hold the implementation details (function names, caches, constants, test hooks).
 
 - `docs/dev/testing.md`: the `ScriptedRNG` draw order, what each test file covers, the benchmarks and the TUI test helpers
-- `docs/dev/cli.md`: `engine/resolve.py` options and errors, `--with`, library use
+- `docs/dev/cli.md`: `src/fights/engine/resolve.py` options and errors, `--with`, library use
 - `docs/dev/engine.md`: schema, common data folders, sheets, fight state, the action DSL, submissions, interrupts, compulsion, the turn model, conditions, down/dead, objects, creatures, fixed creatures
 - `docs/dev/grid.md`: maps, movement, terrain, traps, movement actions, flanking, drag, charge, landing
 - `docs/dev/narration.md`: the output contract (`summary`, `beat`, flags) and the map in words
 - `docs/dev/fight-screen.md`: `fight.py`: logs and fight folders, resume, placement, map picker, keys, layout, roster, the log strip, toasts, the mid-fight roster
 - `docs/dev/map-drawing.md`: tiles, overlays, motion, callouts
 - `docs/dev/scenarios.md`: scenarios, objectives and waves
-- `docs/dev/ai.md`: `engine/ai.py`: scoring, moves, budgets, stall pressure, lookahead, auto-play
-- `docs/dev/rating.md`: `engine/rating.py`, the strength rating
-- `docs/dev/balance.md`: `engine/balance.py`: lint and action analysis
-- `docs/dev/editor.md`: `editor.py`: actions, sheets, creatures, objects, maps, scenarios, tilesets; New / Copy / Delete (forms in `ui/editor_*.py`)
+- `docs/dev/ai.md`: `src/fights/engine/ai.py`: scoring, moves, budgets, stall pressure, lookahead, auto-play
+- `docs/dev/rating.md`: `src/fights/engine/rating.py`, the strength rating
+- `docs/dev/balance.md`: `src/fights/engine/balance.py`: lint and action analysis
+- `docs/dev/editor.md`: `editor.py`: actions, sheets, creatures, objects, maps, scenarios, tilesets; New / Copy / Delete (forms in `src/fights/ui/editor_*.py`)
 
 The user manual (players and creators) is `docs/manual/` (start at `docs/manual/README.md`); its key and field references are generated by `docs/manual/generate.py` and its screenshots by `docs/manual/screenshots.py` (offline, headless). A change that alters what a player or creator sees updates the manual page and reruns both scripts as needed (house rule in `openspec/config.yaml`; `tests/test_manual.py` checks it).
 
@@ -72,14 +72,15 @@ When a change adds or alters behaviour, put the details in the matching `docs/de
 
 ## Rules that bite
 
-- A new action field does nothing until `engine/resolve.py` handles it, and it is rejected until it is in `schema.Action` (or the nested model). A new `requires` key or a mechanic that needs setup must be taught to `balance.scenario()` (`test_scenarios_make_every_shipped_action_legal`).
-- A new condition: update `CONDITIONS` (`engine/vocab.py`), `BEAT_COND` and possibly `STANCES` together.
+- A new action field does nothing until `src/fights/engine/resolve.py` handles it, and it is rejected until it is in `schema.Action` (or the nested model). A new `requires` key or a mechanic that needs setup must be taught to `balance.scenario()` (`test_scenarios_make_every_shipped_action_legal`).
+- A new condition: update `CONDITIONS` (`src/fights/engine/vocab.py`), `BEAT_COND` and possibly `STANCES` together.
 - A new status key must be read with `.get()` (real sheets don't have it).
 - The narrator's `summary` has no numbers and never says "turn": a new flag or field that carries a number must be reworded in `summary()`.
 - Editing `data/common/actions/` or `data/common/objects/`: mirror the folder into the `brawl-character` skill's `references/common_actions/` / `references/common_objects/` (`test_data.py` checks it).
-- A new default location goes in `engine/paths.py` and the module's constant is set from it; never build a path from a module's own `__file__` (it would point into `engine/` or `ui/`: `tests/test_layout.py` checks). `engine/` never imports Textual (`test_layout.py` checks that too).
+- A new default location goes in `src/fights/engine/paths.py` and the module's constant is set from it; never build a path from a module's own `__file__` (it would point into `src/fights/engine/` or `src/fights/ui/`: `tests/test_layout.py` checks). `src/fights/engine/` never imports Textual (`test_layout.py` checks that too).
 - A change to the AI's decisions goes through the strength gate (`tests/bench_quality.py --what versus`) and the timing benchmarks, and `frozen_ai.json` is refrozen (`bench_grid.py --freeze`) in the commit that changes behaviour on purpose.
 - If you change behaviour outside an OpenSpec change, update the matching spec too.
+- New code passes `ruff format` and `ruff check` with the repository's `ruff.toml` (annotations, Google docstrings, no magic values, keyword-only flags); a `# noqa: CODE` carries its reason on the line, and an ignore in `ruff.toml` is only for a house convention, with a comment. Keep every function at pyscn complexity 19 or less: split it into well-named helpers.
 
 ## Development workflow
 

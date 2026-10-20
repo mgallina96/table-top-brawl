@@ -13,7 +13,7 @@ import json
 import pytest
 from textual.widgets import OptionList
 
-from engine import resolve as R
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, common, sheet
 from tui import settled, start
 
@@ -269,7 +269,7 @@ class TestTUI:
             assert app.logged[-1] == (
                 "Fight over: B is the last one in the fight. Press f to bring in a fighter and go on."
             )
-            app.push_screen(__import__("fight").RosterScreen())
+            app.push_screen(__import__("fights.fight", fromlist=["RosterScreen"]).RosterScreen())
             await settled(pilot)
             roster = app.screen
             assert any(c["name"] == "A" for c, _ in roster.candidates())
@@ -283,7 +283,7 @@ class TestTUI:
     def test_after_fleeing_a_creature_the_roster_still_offers_the_sheets_folder(self, tmp_path):
         """The reported bug: the one who fled was the last fighter from fighters/, the creature left behind has
         its sheet in the fight's folder, and the roster only looked in the folders of who was still fighting."""
-        import fight as F
+        from fights import fight as F
 
         sheets, fight_dir = tmp_path / "fighters", tmp_path / "fight"
         sheets.mkdir()

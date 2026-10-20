@@ -55,9 +55,9 @@ None
 
 ## Impact
 
-- `engine/ai.py`: `BranchDice`, branch enumeration and merging in `lookahead()`, `Budget.exact`, the margin classes per action
+- `src/fights/engine/ai.py`: `BranchDice`, branch enumeration and merging in `lookahead()`, `Budget.exact`, the margin classes per action
   (reusing `balance.margins()` / `roll_bonuses()`).
-- `engine/resolve.py`: no rule changes; maybe a helper exposing an action's margin thresholds.
+- `src/fights/engine/resolve.py`: no rule changes; maybe a helper exposing an action's margin thresholds.
 - New bench mode in `tests/bench_search.py`.
 - Tests: weights sum to 1, exact equals the analytic odds for a single jab, merged states, the cap's fallback,
   determinism, scene and pool untouched.

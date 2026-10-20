@@ -1,21 +1,27 @@
-"""Tilesets (data/tiles/*.json, schema.Tileset): how the map's cells are drawn. Display only, and no Textual here, so
-balance.lint_map() can check a map's named tiles; mapview draws with them (mapview.load_tileset() is this one)."""
+"""Tilesets (data/tiles/*.json, schema.Tileset): how the map's cells are drawn.
+
+Display only, and no Textual here, so balance.lint_map() can check a map's named tiles; mapview draws with them
+(mapview.load_tileset() is this one).
+"""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from engine import paths, schema
+from fights.engine import paths, schema
 
 TILES_PATH = paths.TILES
 TILESETS = ("dark", "light", "ascii")  # shipped in data/tiles/
 _TILESETS: dict = {}  # name or path as given -> loaded tileset
 
 
-def load_tileset(name_or_path=None) -> dict:
-    """A tileset (schema.Tileset) by name (`dark`, `light`, `ascii`: data/tiles/<name>.json) or path; None = `ascii`, the
-    drawing before tiles. A loaded tileset (a dict) is returned as is. Cached; a broken file is a SystemExit."""
+def load_tileset(name_or_path: str | Path | dict | None = None) -> dict:
+    """A tileset (schema.Tileset) by name (`dark`, `light`, `ascii`: data/tiles/<name>.json) or path.
+
+    None = `ascii`, the drawing before tiles. A loaded tileset (a dict) is returned as is. Cached; a broken file is a
+    SystemExit.
+    """
     if isinstance(name_or_path, dict):
         return name_or_path
     key = "ascii" if name_or_path is None else str(name_or_path)
@@ -27,19 +33,23 @@ def load_tileset(name_or_path=None) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
-        raise SystemExit(f"{path}: can't read the tileset ({e})")
+        msg = f"{path}: can't read the tileset ({e})"
+        raise SystemExit(msg) from e
     if err := schema.tileset_error(data):
-        raise SystemExit(f"{path}: {err}")
+        msg = f"{path}: {err}"
+        raise SystemExit(msg)
     ts = {k: v for k, v in data.items() if not k.startswith("_")}
     ts["_memo"] = {}  # (floor, tile, tags, blocks) -> tile name (tile_name())
     _TILESETS[key] = ts
     return ts
 
 
-def tile_name(tileset: dict, entry: dict, floor: bool = False) -> str:
-    """The tile a legend entry (a grid cell kind) is drawn with: its own `tile` when the tileset has it, else the
-    floor's tile for the floor, else the first default rule whose tags the entry all has (and whose `blocks`, if
-    given, matches)."""
+def tile_name(tileset: dict, entry: dict, *, floor: bool = False) -> str:
+    """The tile a legend entry (a grid cell kind) is drawn with.
+
+    Its own `tile` when the tileset has it, else the floor's tile for the floor, else the first default rule whose tags
+    the entry all has (and whose `blocks`, if given, matches).
+    """
     key = (floor, entry.get("tile"), tuple(entry.get("tags") or ()), bool(entry.get("blocks")))
     memo = tileset.setdefault("_memo", {})
     if key not in memo:
@@ -50,14 +60,19 @@ def tile_name(tileset: dict, entry: dict, floor: bool = False) -> str:
             memo[key] = tileset["floor"]
         else:
             tags = set(key[2])
-            memo[key] = next(r["tile"] for r in tileset["defaults"]
-                             if set(r.get("tags") or ()) <= tags and r.get("blocks") in (None, key[3]))
+            memo[key] = next(
+                r["tile"]
+                for r in tileset["defaults"]
+                if set(r.get("tags") or ()) <= tags and r.get("blocks") in (None, key[3])
+            )
     return memo[key]
 
 
-def forget(path) -> None:
-    """Drop a tileset file from the cache (it was saved or deleted): the next load_tileset() of it, by path or by
-    name, reads the file again."""
+def forget(path: str | Path) -> None:
+    """Drop a tileset file from the cache (it was saved or deleted).
+
+    The next load_tileset() of it, by path or by name, reads the file again.
+    """
     p = Path(path)
     key = p.resolve()
     names = {p.stem} if key.parent == TILES_PATH.resolve() else set()

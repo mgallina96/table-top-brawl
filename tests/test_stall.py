@@ -10,8 +10,8 @@ import random
 
 import pytest
 
-from engine import ai as AI
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights.engine import resolve as R
 from conftest import common
 
 ENV = set()
@@ -140,7 +140,7 @@ class TestClock:
             self.turn(clock, trio)
         assert not self.turn(clock, trio, lambda: R.st(a)["conditions"].update(guarding=None))
         assert not self.turn(clock, trio, lambda: R.st(a)["conditions"].update(rattled=1))  # a taunt that lands
-        assert not self.turn(clock, trio, lambda: R.compel(a, b, common("compel_duel"), None, [], {}))  # call out
+        assert not self.turn(clock, trio, lambda: R.compel(a, b, common("compel_duel"), None, [], ev={}))  # call out
         assert R.compulsion(b)
         assert clock.quiet == 2
 

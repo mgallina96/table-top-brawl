@@ -1,7 +1,7 @@
 # Objects
 
 Bottles, chairs, pipes, knives, a katana, a pistol: anything a fighter can pick up, swing, throw or shoot. The
-ready-made ones live in `data/common/objects/`; `uv run python -m engine.resolve objects` lists them.
+ready-made ones live in `data/common/objects/`; `uv run fights-resolve objects` lists them.
 
 ## An object
 
@@ -48,10 +48,10 @@ A scenario can lay objects on its map (`objects` with a name and a cell), and a 
 On the command line ([The command line](command-line.md)):
 
 ```bash
-uv run python -m engine.resolve spawn "baseball bat" -n 2 --at 4,4      # two bats on the ground of the CLI fight
-uv run python -m engine.resolve pool                                     # what lies on the ground
-uv run python -m engine.resolve act data/fighters/a.json pick_up --object "baseball bat"
-uv run python -m engine.resolve act data/fighters/a.json pick_up --object '{"name": "beer bottle", "tags": ["light", "throwable", "swingable", "breakable"]}'
+uv run fights-resolve spawn "baseball bat" -n 2 --at 4,4      # two bats on the ground of the CLI fight
+uv run fights-resolve pool                                     # what lies on the ground
+uv run fights-resolve act data/fighters/a.json pick_up --object "baseball bat"
+uv run fights-resolve act data/fighters/a.json pick_up --object '{"name": "beer bottle", "tags": ["light", "throwable", "swingable", "breakable"]}'
 ```
 
 (`data/fighters/a.json` stands for any sheet.) `--object` takes a name from the ground, or a new object as JSON.

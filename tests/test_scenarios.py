@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from engine import balance as B
-import fight as F
-from engine import resolve as R
-from engine import schema as S
+from fights.engine import balance as B
+from fights import fight as F
+from fights.engine import resolve as R
+from fights.engine import schema as S
 from conftest import sheet, state_of
 
 ALLEY = R.MAPS_PATH / "alley.json"

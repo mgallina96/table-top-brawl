@@ -3,8 +3,8 @@ waves only once, ScenarioState's round trip. Pure: synthetic sheets in memory (c
 
 from __future__ import annotations
 
-from engine import objectives as OB
-from engine import resolve as R
+from fights.engine import objectives as OB
+from fights.engine import resolve as R
 from conftest import sheet
 
 SIDES = {"A": "players", "B": "players", "X": "dogs", "Y": "dogs"}

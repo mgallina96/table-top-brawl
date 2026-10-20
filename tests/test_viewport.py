@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from engine import ai as AI
-import fight as F
-from ui import mapview as M
-from engine import paths
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights import fight as F
+from fights.ui import mapview as M
+from fights.engine import paths
+from fights.engine import resolve as R
 from conftest import sheet
 
 ROOT = paths.ROOT
@@ -111,7 +111,7 @@ def draw_arena(window=None, tileset=None):
                    shade={(3, 3), (3, 4), (2, 4)}, cursor=(3, 4), dest=(3, 3), away=(4, 4), objects=objs,
                    window=window, tileset=tileset)
     t.append("\n")
-    t.append_text(M.legend_text(grid, chars, None, colors, max(2 * grid["w"], 24), objs, tileset=tileset))
+    t.append_text(M.legend_text(grid, chars, None, colors, max(2 * grid["w"], 24), objects=objs, tileset=tileset))
     return {"plain": t.plain, "spans": [[s.start, s.end, str(s.style)] for s in t.spans]}
 
 
@@ -221,7 +221,7 @@ class TestTiles:
         seen = {M.variant_of(floor, grid, c) for c, e in grid["cells"].items() if not e["blocks"]}
         assert seen == set(floor["variants"])  # every variant is used somewhere
         # the same in another run (another hash seed): the hash is the map's name and the cell, not hash()
-        code = ("import json; from ui import mapview as M; from engine import resolve as R; g = R.load_map(%r); "
+        code = ("import json; from fights.ui import mapview as M; from fights.engine import resolve as R; g = R.load_map(%r); "
                 "print(json.dumps(M.map_text(g, [], tileset='dark').plain))" % WAREHOUSE)
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
                              env={**os.environ, "PYTHONHASHSEED": "12345"}, check=True).stdout
@@ -270,11 +270,11 @@ class TestTiles:
                 {"name": "chair leg", "tags": ["swingable"], "at": [5, 2]}]
         text = M.map_text(grid, [], objects=objs, tileset="dark")
         assert [cell_of(text, grid, x, 2)[0] for x in (2, 3, 4, 5)] == ["/ ", "¡ ", "} ", "∘ "]
-        legend = M.legend_text(grid, [], None, {}, 80, objs, tileset="dark").plain
+        legend = M.legend_text(grid, [], None, {}, 80, objects=objs, tileset="dark").plain
         assert "/ sharp" in legend and "∘ object" in legend and "} ranged" in legend
         ascii_ = M.map_text(grid, [], objects=objs)
         assert {cell_of(ascii_, grid, x, 2)[0] for x in (2, 3, 4, 5)} == {M.OBJECT_GLYPH}
-        assert M.legend_text(grid, [], None, {}, 80, objs).plain.count("object") == 1
+        assert M.legend_text(grid, [], None, {}, 80, objects=objs).plain.count("object") == 1
 
     def test_two_sides(self):
         grid = R.default_grid()
@@ -463,7 +463,7 @@ class TestBodies:
         grid = R.default_grid()
         colors: dict = {}
         text = M.map_text(grid, chars, colors=colors, **kw)
-        legend = M.legend_text(grid, chars, None, colors, 48, kw.get("objects", ()))
+        legend = M.legend_text(grid, chars, None, colors, 48, objects=kw.get("objects", ()))
         return text, legend, colors
 
     @staticmethod

@@ -5,7 +5,7 @@ around, **slots** for the player's fighters, **objectives** that decide how it e
 Scenarios are JSON files in `data/scenarios/`; the fight screen's scenario picker lists them, and you play one with
 
 ```bash
-uv run python fight.py --scenario wolves_in_the_park
+uv run fight --scenario wolves_in_the_park
 ```
 
 (the name is the file's name without `.json`, or the scenario's `name`).
@@ -52,7 +52,7 @@ player heads down towards the pond (the zone 2,14 to 15,22), two more wolves com
 
 ### Making it in the editor
 
-1. `uv run python editor.py`, highlight the **Scenarios** group and press ctrl+n (or New). Give the name ("Wolves in
+1. `uv run editor`, highlight the **Scenarios** group and press ctrl+n (or New). Give the name ("Wolves in
    the Park") and pick the map (City Park). The new scenario is empty and unsaved.
 2. Write the briefing in the form. Scene tags go in the tags field, comma separated.
 3. In the placer (the map under the form), move the cursor with the arrow keys and:

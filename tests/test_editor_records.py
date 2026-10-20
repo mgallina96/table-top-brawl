@@ -11,9 +11,9 @@ import json
 
 from textual.widgets import Input, Select, Static, Tree
 
-from engine import balance as B
-from engine import resolve as R
-import editor as E
+from fights.engine import balance as B
+from fights.engine import resolve as R
+from fights import editor as E
 from test_editor import data, drive, fewer_sims, make_app, mirror, notes, owner  # noqa: F401  (fixtures)
 from tui import click, press, settled, until
 
@@ -83,7 +83,7 @@ def test_matchup_keys_are_stable(data):
     async def test(app, pilot):
         wolf = owner(app, "creature", "Wolf")
         pete = owner(app, "sheet", "Pete Rammer")
-        keys = [v for _, v in app.matchup_options(False)]
+        keys = [v for _, v in app.matchup_options(attacker=False)]
         assert f"sheet:{pete.source.path}" in keys and f"creature:{wolf.source.path}#wolf" in keys
         defender = app.main.query_one("#defender", Select)
         defender.value = wolf.key
@@ -128,7 +128,7 @@ def test_new_fighter_saved(data):
         o = app.owner
         assert app.mode == "sheet" and o.label == "Dock Worker" and o.new and o.source.dirty
         assert not target.exists() and str(o.nodes["owner"].label) == "* Dock Worker"
-        assert "fighter: Dock Worker" in [str(label) for label, _ in app.matchup_options(False)]
+        assert "fighter: Dock Worker" in [str(label) for label, _ in app.matchup_options(attacker=False)]
         assert not app.char_problems(o)[0]
         await press(pilot, "ctrl+s")
         assert not o.source.dirty and not o.new
@@ -249,7 +249,7 @@ def test_a_sheet_deleted_on_save(data):
         assert "Nothing is deleted until ctrl+s" in app.screen.question
         await click(pilot, "#yes")
         assert pete not in app.owners and pete.deleted and app.owner is None
-        assert "fighter: Pete Rammer" not in [str(label) for label, _ in app.matchup_options(False)]
+        assert "fighter: Pete Rammer" not in [str(label) for label, _ in app.matchup_options(attacker=False)]
         assert pete_file.exists()  # until the save
         doc = next(s for s in app.scenarios if s.name == "Pete's Night")
         assert "fighters: sheet 'fighters/pete_rammer.json' not found" in app.scenario_problems(doc)[0]

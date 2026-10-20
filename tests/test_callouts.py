@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-import fight as F
-from ui import mapview as M
-from engine import paths
-from engine import resolve as R
+from fights import fight as F
+from fights.ui import mapview as M
+from fights.engine import paths
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, common
 from tui import press, settled, start, until
 
@@ -426,7 +426,7 @@ class TestScreen:
         hold(30)
 
         async def t(app, pilot):
-            app.show_map(False)
+            app.show_map(on=False)
             await settled(pilot)
             await jab(app, pilot, 6, 4, 1)
             app.action_act()

@@ -1,6 +1,7 @@
-"""The data vocabulary shared by the engine (resolve.py) and the data schema (schema.py): stats, ranges,
-creature types, conditions, categories. A leaf module: it imports nothing from the project, so schema.py can use
-it without importing resolve.py (which is __main__ when run with python -m engine.resolve).
+"""The data vocabulary shared by the engine (resolve.py) and the data schema (schema.py).
+
+stats, ranges, creature types, conditions, categories. A leaf module: it imports nothing from the project, so schema.py
+can use it without importing resolve.py (which is __main__ when run with python -m fights.engine.resolve).
 
 If you add a condition, update CONDITIONS here and BEAT_COND in resolve.py (and possibly STANCES) together.
 """
@@ -27,11 +28,7 @@ CONDITIONS = {
         -10,
         3,
     ),  # choked out: like down but HP stays above 0; wears off by itself (the action sets the turns)
-    "wounded": (
-        0,
-        0,
-        None,
-    ),  # permanent scar of a knockdown; the penalty scales with s["knockdowns"]
+    "wounded": (0, 0, None),  # permanent scar of a knockdown; the penalty scales with s["knockdowns"]
     "compelled": (
         0,
         0,

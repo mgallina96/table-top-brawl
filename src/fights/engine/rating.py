@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How strong is a character: simulated duels against a ladder of reference opponents (stdlib only).
 
-    uv run python -m engine.rating data/fighters/x.json [more.json ...] [--creature wolf ...] [-n DUELS] [-j JOBS] [--report]
+    uv run fights-rating data/fighters/x.json [more.json ...] [--creature wolf ...] [-n DUELS] [-j JOBS] [--report]
 
 The ladder: humanoids with every stat at N (1-20, the engine's range) and only the common pool. A character's rating is the
 level L at which it wins half its duels (interpolated between rungs), so it reads like a stat average: 5 is
@@ -17,7 +17,7 @@ its real effect. The duels at level 5 also give the breakdown: damage dealt and 
 won and lost, and which actions the AI picked most (the most useful part for design).
 
 Library: rate(char, pool) -> dict, duel(a, b, seed, pool) -> dict.
-"""
+"""  # noqa: E501  the --help text, printed as is (RawDescriptionHelpFormatter)
 
 from __future__ import annotations
 
@@ -29,11 +29,17 @@ import os
 import random
 import sys
 from collections import Counter
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from engine import ai as AI
-from engine import balance as B
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights.engine import balance as B
+from fights.engine import resolve as R
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from concurrent.futures import Executor
 
 DUELS = 60  # per rung
 MAX_TURNS = 120  # both fighters' turns together
@@ -42,6 +48,8 @@ BIG_STEP = 3  # rungs skipped while the score is one-sided (>= 90% or <= 10%)
 REFERENCE = 5  # the rung the breakdown comes from
 TIER_SUMS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}
 
+EVEN = 0.5  # the score of a fighter as strong as the rung: the estimate is where the score crosses it
+LOPSIDED_LOW, LOPSIDED_HIGH = 0.1, 0.9  # a score outside these is one-sided (BIG_STEP)
 DUEL_GAP = 4  # cells between the two duellists at the start
 DUEL_SIDES = {"Fighter": "fighter", "Opponent": "opponent"}  # whatever side their sheets name, they're enemies here
 
@@ -53,12 +61,14 @@ actions_for, choose, options, moves, value = AI.actions_for, AI.choose, AI.optio
 
 
 def fresh(c: dict, name: str) -> dict:
+    """A fresh copy of sheet `c` named `name`, for a duel (its own actions included)."""
     out = B.fighter(c, name)
     out["actions"] = copy.deepcopy(c.get("actions", []))
     return out
 
 
 def out_of_it(c: dict) -> str | None:
+    """Why `c` is out of the duel (dead, down, out cold), or None."""
     s = R.st(c)
     if R.dead(c):
         return "dead"
@@ -69,40 +79,67 @@ def out_of_it(c: dict) -> str | None:
     return None
 
 
-def pick_choose(actor: dict, foe: dict, acts: list, scene: list, grid: dict, rng: random.Random) -> AI.Move:
+def pick_choose(actor: dict, foe: dict, acts: list, scene: list, grid: dict, rng: random.Random) -> AI.Move:  # noqa: PLR0917  the picker protocol: play_turn() calls picker(actor, foe, acts, scene, grid, rng)
     """The duel AI: moves(), then choose() (the heuristic's best move, ties by option order; the rng is not used)."""
     opts = AI.moves(actor, foe, acts, set(), scene, sides=DUEL_SIDES, grid=grid)
     return AI.choose(opts, actor, rng, scene, DUEL_SIDES, grid=grid)
 
 
 class PickSuggest:
-    """A duel picker that plays suggest()'s first move with `budget` (tests/bench_rating.py's lookahead candidates),
-    with the repeat penalty of its own ai.Repeats when `repeats` (new_duel() starts it afresh). A plain object, so
-    it pickles into the rating's worker processes. Ratings don't use it: measured, it buys no strength."""
+    """A duel picker that plays suggest()'s first move with `budget`.
 
-    def __init__(self, budget: AI.Budget, repeats: bool = True):
+    A duel picker that plays suggest()'s first move with `budget` (tests/bench_rating.py's lookahead candidates),
+    with the repeat penalty of its own ai.Repeats when `repeats` (new_duel() starts it afresh). A plain object, so
+    it pickles into the rating's worker processes. Ratings don't use it: measured, it buys no strength.
+    """
+
+    def __init__(self, budget: AI.Budget, *, repeats: bool = True) -> None:
+        """Set up the picker with `budget`, and its repeat memory when `repeats`."""
         self.budget, self.repeats = budget, repeats
         self.memory = AI.Repeats()
 
     def new_duel(self) -> None:
+        """A duel starts: the repeat memory starts afresh."""
         self.memory = AI.Repeats()
 
-    def __call__(self, actor, foe, acts, scene, grid, rng) -> AI.Move:
+    def __call__(
+        self, actor: dict, _foe: dict, acts: list[dict], scene: list[dict], grid: dict, _rng: random.Random
+    ) -> AI.Move:
+        """The Move for `actor` this turn: suggest()'s first, after the repeat penalty."""
         ranked = AI.suggest(actor, scene, set(), DUEL_SIDES, acts=acts, grid=grid, budget=self.budget)
         if self.repeats:
             fp = self.memory.fingerprint(actor, scene, DUEL_SIDES, grid)
             ranked = self.memory.rank(ranked, actor["name"], fp)
             self.memory.record(actor["name"], ranked[0]["action"]["id"], fp)
         r = ranked[0]
-        return AI.Move(r["action"], r["target"], r["object"], r["compel_target"], r.get("to"), r.get("away"),
-                       r.get("land"), then=r.get("then"))
+        return AI.Move(
+            r["action"],
+            r["target"],
+            r["object"],
+            r["compel_target"],
+            r.get("to"),
+            r.get("away"),
+            r.get("land"),
+            then=r.get("then"),
+        )
 
 
-def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=None) -> dict:
-    """One fight between fresh copies of `a` and `b`. Returns {winner: 0|1|None, how, turns, dealt, taken,
+def duel(
+    a: dict,
+    b: dict,
+    seed: int,
+    pool: list[dict],
+    max_turns: int = MAX_TURNS,
+    *,
+    picker: Callable[..., AI.Move] | tuple | None = None,
+) -> dict:
+    """One fight between fresh copies of `a` and `b`, and how it went.
+
+    One fight between fresh copies of `a` and `b`. Returns {winner: 0|1|None, how, turns, dealt, taken,
     used (Counter of a's actions)}. `picker(actor, foe, acts, scene, grid, rng)` chooses each turn's Move
     (default pick_choose(), the rating's AI: the best move, no repeat penalty); a pair (for a, for b) gives each
-    side its own; a picker with a new_duel() method is told when a duel starts."""
+    side its own; a picker with a new_duel() method is told when a duel starts.
+    """
     pa, pb = picker if isinstance(picker, tuple) else (picker, picker)
     pickers = {"Fighter": pa or pick_choose, "Opponent": pb or pick_choose}
     for p in {id(p): p for p in pickers.values()}.values():
@@ -129,8 +166,17 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=N
                 foe = y if actor is x else x
                 res["turns"] = turn + 1
                 hp = R.st(foe)["hp"]
-                ev = AI.play_turn(actor, scene, rng, DUEL_SIDES, env=set(), grid=grid, acts=acts[actor["name"]],
-                                  picker=pickers[actor["name"]], targets=foe)
+                ev = AI.play_turn(
+                    actor,
+                    scene,
+                    rng,
+                    DUEL_SIDES,
+                    env=set(),
+                    grid=grid,
+                    acts=acts[actor["name"]],
+                    picker=pickers[actor["name"]],
+                    targets=foe,
+                )
                 if ev is not None:
                     if actor is x:
                         res["used"][ev["action"]] += 1
@@ -160,19 +206,31 @@ def duel_task(args: tuple) -> dict:
     return duel(char, opp, seed, pool, picker=picker)
 
 
-def pool_for(jobs: int):
+def pool_for(jobs: int) -> ProcessPoolExecutor | None:
     """A process pool for `jobs` > 1 (None: play in this process)."""
     if jobs <= 1:
         return None
-    from concurrent.futures import ProcessPoolExecutor
     return ProcessPoolExecutor(jobs)
 
 
-def rung(char: dict, level: int, pool, n: int, seed: int = 0, stop=None, picker=None, jobs: int = 1,
-         executor=None) -> dict | None:
-    """n duels against baseline(level): {level, score (wins + draws/2, as a share), results}. None if stopped.
+def rung(
+    char: dict,
+    level: int,
+    pool: list[dict],
+    n: int,
+    seed: int = 0,
+    *,
+    stop: Callable[[], bool] | None = None,
+    picker: Callable[..., AI.Move] | tuple | None = None,
+    jobs: int = 1,
+    executor: Executor | None = None,
+) -> dict | None:
+    """The duels against baseline(level), and the share of them won. None if stopped.
+
+    n duels against baseline(level): {level, score (wins + draws/2, as a share), results}. None if stopped.
     With `jobs` > 1 (or an `executor` to reuse) the duels run in worker processes; the results are kept in duel
-    order, so the rung is the same for any number of jobs."""
+    order, so the rung is the same for any number of jobs.
+    """
     opp = B.baseline(level)
     seeds = [seed + 1000 * level + i for i in range(n)]
     own = executor is None and jobs > 1
@@ -184,12 +242,11 @@ def rung(char: dict, level: int, pool, n: int, seed: int = 0, stop=None, picker=
                 return None
             results.append(duel(char, opp, s, pool, picker=picker))
     else:
-        from concurrent.futures import FIRST_COMPLETED, wait
         try:
             futs = [ex.submit(duel_task, (char, opp, s, pool, picker)) for s in seeds]
             pending = set(futs)
             while pending:
-                done, pending = wait(pending, timeout=0.2, return_when=FIRST_COMPLETED)
+                _done, pending = wait(pending, timeout=0.2, return_when=FIRST_COMPLETED)
                 if stop and stop():
                     for f in futs:
                         f.cancel()
@@ -203,6 +260,7 @@ def rung(char: dict, level: int, pool, n: int, seed: int = 0, stop=None, picker=
 
 
 def breakdown(results: list) -> dict:
+    """What a rung's duels say: won, lost and drawn shares, turns, damage per turn, actions used."""
     n = len(results)
     own = sum(r["own_turns"] for r in results) or 1
     used = Counter()
@@ -227,31 +285,54 @@ def breakdown(results: list) -> dict:
 FIXED_UNRATED = "fixed creatures aren't rated: they don't duel"
 
 
-def rate(char: dict, pool=None, n: int | None = None, seed: int = 0, stop=None, progress=None, picker=None,
-         jobs: int = 1) -> dict | None:
-    """The character's rating: {level (equivalent stat level, interpolated), low/high (the uncertainty),
+def rate(
+    char: dict,
+    pool: list[dict] | None = None,
+    n: int | None = None,
+    seed: int = 0,
+    stop: Callable[[], bool] | None = None,
+    *,
+    progress: Callable[[dict], None] | None = None,
+    picker: Callable[..., AI.Move] | tuple | None = None,
+    jobs: int = 1,
+) -> dict | None:
+    """The character's rating: the stat level they fight like, with its range and breakdown.
+
+    The character's rating: {level (equivalent stat level, interpolated), low/high (the uncertainty),
     stat_sum (6 x level), tier (the closest builder tier), rungs {level: score}, breakdown (vs level 5)}.
     `stop()` aborts (returns None); `progress(partial)` is called after every rung. `picker`: see duel(). `jobs`
     > 1 plays each rung's duels in that many processes (one pool for the whole ladder): the same result.
-    A fixed creature (a trap) isn't rated: {"error": FIXED_UNRATED}."""
+    A fixed creature (a trap) isn't rated: {"error": FIXED_UNRATED}.
+    """
     if R.fixed(char):
         return {"error": FIXED_UNRATED}
     pool = R.common_actions() if pool is None else pool
     n = n or DUELS
     ex = pool_for(jobs)
     try:
-        return ladder(char, pool, n, seed, stop, progress, picker, ex)
+        return ladder(char, pool, n, seed, stop, progress=progress, picker=picker, ex=ex)
     finally:
         if ex is not None:
             ex.shutdown(wait=True, cancel_futures=True)
 
 
-def ladder(char, pool, n, seed, stop, progress, picker, ex) -> dict | None:
+def ladder(
+    char: dict,
+    pool: list[dict],
+    n: int,
+    seed: int,
+    stop: Callable[[], bool] | None,
+    *,
+    progress: Callable[[dict], None] | None,
+    picker: Callable[..., AI.Move] | tuple | None,
+    ex: Executor | None,
+) -> dict | None:
+    """rate()'s walk up or down the ladder from REFERENCE until the score crosses 50%."""
     rungs: dict[int, dict] = {}
 
-    def run(level):
+    def run(level: int) -> dict | None:
         if level not in rungs:
-            r = rung(char, level, pool, n, seed, stop, picker, executor=ex)
+            r = rung(char, level, pool, n, seed, stop=stop, picker=picker, executor=ex)
             if r is None:
                 return None
             rungs[level] = r
@@ -261,17 +342,17 @@ def ladder(char, pool, n, seed, stop, progress, picker, ex) -> dict | None:
 
     if run(REFERENCE) is None:
         return None
-    way = 1 if rungs[REFERENCE]["score"] >= 0.5 else -1
+    way = 1 if rungs[REFERENCE]["score"] >= EVEN else -1
     level = REFERENCE
     while True:  # walk until the score crosses 50%: big steps while it's one-sided, then rung by rung
-        lopsided = not 0.1 < rungs[level]["score"] < 0.9
+        lopsided = not LOPSIDED_LOW < rungs[level]["score"] < LOPSIDED_HIGH
         nxt = min(LEVELS[-1], max(LEVELS[0], level + way * (BIG_STEP if lopsided else 1)))
         if nxt == level:
             break
         r = run(nxt)
         if r is None:
             return None
-        if (r["score"] < 0.5) == (way > 0):  # crossed: fill in the rungs jumped over, for a close estimate
+        if (r["score"] < EVEN) == (way > 0):  # crossed: fill in the rungs jumped over, for a close estimate
             for lv in range(level + way, nxt, way):
                 if run(lv) is None:
                     return None
@@ -295,24 +376,30 @@ def tier_of(stat_sum: float) -> str:
 
 
 def estimate(scores: dict, n: int) -> dict:
-    """The level where the score crosses 50% (linear between the two rungs around it), with a rough range from
-    the binomial error of those rungs."""
+    """The level where the score crosses 50%, with a rough range.
+
+    The level where the score crosses 50% (linear between the two rungs around it), with a rough range from
+    the binomial error of those rungs.
+    """
 
     def cross(sc: dict) -> float:
         ks = sorted(sc)
         for lo, hi in itertools.pairwise(ks):
-            if (sc[lo] - 0.5) * (sc[hi] - 0.5) <= 0 and sc[lo] != sc[hi]:
-                return lo + (sc[lo] - 0.5) / (sc[lo] - sc[hi]) * (hi - lo)
-        if all(v >= 0.5 for v in sc.values()):
-            return float(ks[-1]) + (0.5 if sc[ks[-1]] > 0.5 else 0)
-        return float(ks[0]) - (0.5 if sc[ks[0]] < 0.5 else 0)
+            if (sc[lo] - EVEN) * (sc[hi] - EVEN) <= 0 and sc[lo] != sc[hi]:
+                return lo + (sc[lo] - EVEN) / (sc[lo] - sc[hi]) * (hi - lo)
+        if all(v >= EVEN for v in sc.values()):  # off the ladder: half a level beyond its end
+            return float(ks[-1]) + (0.5 if sc[ks[-1]] > EVEN else 0)
+        return float(ks[0]) - (0.5 if sc[ks[0]] < EVEN else 0)
 
     err = (0.25 / n) ** 0.5
     level = cross(scores)
     a = cross({k: min(1, v + err) for k, v in scores.items()})
     b = cross({k: max(0, v - err) for k, v in scores.items()})
-    beyond = "above" if all(v > 0.5 for v in scores.values()) and max(scores) == LEVELS[-1] else (
-        "below" if all(v < 0.5 for v in scores.values()) and min(scores) == LEVELS[0] else None)
+    beyond = (
+        "above"
+        if all(v > EVEN for v in scores.values()) and max(scores) == LEVELS[-1]
+        else ("below" if all(v < EVEN for v in scores.values()) and min(scores) == LEVELS[0] else None)
+    )
     return {"level": round(level, 1), "low": round(min(a, b), 1), "high": round(max(a, b), 1), "beyond": beyond}
 
 
@@ -320,6 +407,7 @@ def estimate(scores: dict, n: int) -> dict:
 
 
 def describe(name: str, r: dict) -> str:
+    """The command line's two lines for a rating."""
     bd = r["breakdown"]
     top = ", ".join(f"{k} {v:.0%}" for k, v in bd["used"][:5])
     edge = {"above": " (beats every rung)", "below": " (loses to every rung)"}.get(r["beyond"], "")
@@ -331,15 +419,21 @@ def describe(name: str, r: dict) -> str:
 
 
 def stat_sum(c: dict) -> int:
+    """The sum of the sheet's stats."""
     return sum(c.get("stats", {}).values())
 
 
 def report_line(name: str, c: dict, r: dict) -> str:
-    """One row of --report: the level next to the sheet's own tier and stat sum, so a sheet whose level differs
-    from its tier stands out."""
+    """One row of --report: the level next to the sheet's own tier and stat sum.
+
+    One row of --report: the level next to the sheet's own tier and stat sum, so a sheet whose level differs
+    from its tier stands out.
+    """
     edge = {"above": "+", "below": "-"}.get(r["beyond"], "")
-    return (f"{name:<24} {c.get('tier') or '-':<9} {stat_sum(c):>5}  {r['level']:>5}{edge:<1} "
-            f"({r['low']}-{r['high']}){'':<2} {r['stat_sum']:>4}  {r['tier']}")
+    return (
+        f"{name:<24} {c.get('tier') or '-':<9} {stat_sum(c):>5}  {r['level']:>5}{edge:<1} "
+        f"({r['low']}-{r['high']}){'':<2} {r['stat_sum']:>4}  {r['tier']}"
+    )
 
 
 def parser() -> argparse.ArgumentParser:
@@ -349,14 +443,23 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--creature", action="append", default=[], metavar="ID", help="rate a common creature")
     p.add_argument("--level", type=int, action="append", default=[], help="rate a baseline with every stat at N")
     p.add_argument("-n", type=int, default=DUELS, help=f"duels per rung (default {DUELS})")
-    p.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 1,
-                   help="duels played at once, in worker processes (default: the CPU count; the same result for any)")
-    p.add_argument("--report", action="store_true",
-                   help="one line per sheet: its tier and stat sum next to the level, the rated stat sum and tier")
+    p.add_argument(
+        "-j",
+        "--jobs",
+        type=int,
+        default=os.cpu_count() or 1,
+        help="duels played at once, in worker processes (default: the CPU count; the same result for any)",
+    )
+    p.add_argument(
+        "--report",
+        action="store_true",
+        help="one line per sheet: its tier and stat sum next to the level, the rated stat sum and tier",
+    )
     return p
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
+    """The command line: rate every sheet, creature and baseline given, and print each."""
     p = parser()
     args = p.parse_args(argv)
     chars = [(Path(f).stem, json.loads(Path(f).read_text(encoding="utf-8"))) for f in args.files]

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from engine import resolve as R
+from fights.engine import resolve as R
 
 REAL_COMMON = R.COMMON_PATH
 REAL_OBJECTS = R.COMMON_OBJECTS_PATH
@@ -105,7 +105,7 @@ def _fight(tmp_path, monkeypatch):
     data/logs/<date>_<time>/, which goes under tmp_path/logs)."""
     folder = tmp_path / "fight"
     monkeypatch.setattr(R, "CLI_FIGHT", folder)
-    if (F := sys.modules.get("fight")) is not None:  # fight.main()'s new fights go under --logs (default LOG_DIR)
+    if (F := sys.modules.get("fights.fight")) is not None:  # fight.main()'s new fights go under --logs (default LOG_DIR)
         monkeypatch.setattr(F, "LOG_DIR", tmp_path / "logs")
     R.open_fight(folder)
     yield folder

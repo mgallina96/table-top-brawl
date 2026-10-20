@@ -1,32 +1,43 @@
-"""The repository's layout (reorganize-repo-layout): data under data/, the engine in engine/ (no Textual), the map
-widget in ui/, every default location from engine/paths.py, and the engine's command lines run as modules."""
+"""The project's layout (src-layout-and-lint): all the program's Python in the package `fights` under src/, installed
+by `uv sync` with its entry points; the engine in fights.engine (no Textual), the shared Textual code in fights.ui;
+every default location from fights/engine/paths.py, under data/ and never under src/."""
 
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
-import editor as E
-import fight as F
-from engine import balance as B
-from engine import paths
-from engine import resolve as R
-from engine import tilesets as T
+from fights import editor as E
+from fights import fight as F
+from fights.engine import balance as B
+from fights.engine import paths
+from fights.engine import resolve as R
+from fights.engine import tilesets as T
 
 ENGINE = ("resolve", "ai", "rating", "balance", "schema", "vocab", "tilesets", "objectives", "paths")
+PACKAGE = paths.ROOT / "src" / "fights"
+BIN = Path(sys.executable).parent  # the venv's scripts folder: where uv sync installs the entry points
 
 
 def run(*args, **kw) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, *args], capture_output=True, text=True, cwd=paths.ROOT, timeout=120, **kw)
 
 
+def entry(name: str, *args) -> subprocess.CompletedProcess:
+    exe = shutil.which(name, path=str(BIN))
+    assert exe, f"entry point {name} isn't installed in {BIN}: run uv sync"
+    return subprocess.run([exe, *args], capture_output=True, text=True, cwd=paths.ROOT, timeout=300)
+
+
 def test_engine_imports_no_textual():
-    """Importing every engine module (in a fresh interpreter) loads no Textual module: the UI lives in ui/ and the
-    two apps."""
-    code = ("import sys; " + "; ".join(f"import engine.{m}" for m in ENGINE)
+    """Importing every engine module (in a fresh interpreter) loads no Textual module: the UI lives in fights.ui and
+    the two apps."""
+    code = ("import sys; " + "; ".join(f"import fights.engine.{m}" for m in ENGINE)
             + "; print(sorted(m for m in sys.modules if m == 'textual' or m.startswith('textual.')))")
     out = run("-c", code)
     assert out.returncode == 0, out.stderr
@@ -41,17 +52,36 @@ FOLDERS = ("DATA", "COMMON", "COMMON_ACTIONS", "COMMON_OBJECTS", "COMMON_CREATUR
 def test_paths_folders_exist(name):
     folder = getattr(paths, name)
     assert folder.is_dir() and folder.is_relative_to(paths.ROOT), folder
+    assert not folder.is_relative_to(paths.ROOT / "src"), folder
 
 
-def test_paths_root_is_the_repository():
-    assert (paths.ROOT / "fight.py").is_file() and (paths.ROOT / "editor.py").is_file()
+def test_paths_root_is_the_project_folder():
+    assert (paths.ROOT / "pyproject.toml").is_file() and (paths.ROOT / "data").is_dir()
     assert paths.LOGS == paths.DATA / "logs" and paths.DATA == paths.ROOT / "data"
 
 
+def test_nothing_left_at_the_root():
+    """No Python module of the program at the project folder's root; src/fights/ holds the apps, engine/ and ui/."""
+    assert not sorted(p.name for p in paths.ROOT.glob("*.py"))
+    assert (PACKAGE / "__init__.py").is_file()
+    assert (PACKAGE / "fight.py").is_file() and (PACKAGE / "editor.py").is_file()
+    assert (PACKAGE / "engine" / "__init__.py").is_file() and (PACKAGE / "ui" / "__init__.py").is_file()
+    assert {f"{m}.py" for m in ENGINE} <= {p.name for p in (PACKAGE / "engine").glob("*.py")}
+    assert not (paths.ROOT / "engine").exists() and not (paths.ROOT / "ui").exists()
+
+
+def test_the_package_is_installed_from_src():
+    """pytest imports the editable install (no pythonpath), from src/fights/."""
+    import fights
+
+    assert Path(fights.__file__).resolve().parent == PACKAGE.resolve()
+    assert Path(R.__file__).resolve().parent == (PACKAGE / "engine").resolve()
+
+
 def test_defaults_come_from_paths():
-    """Every default location is under the repository root and none under engine/ or ui/ (a path still built from
-    a module's own folder would land there). conftest points R.CLI_FIGHT and fight.LOG_DIR into tmp_path, so
-    those two are checked against paths directly."""
+    """Every default location is under the project folder and none under src/ (a path still built from a module's
+    own folder would land there). conftest points R.CLI_FIGHT and fight.LOG_DIR into tmp_path, so those two are
+    checked against paths in a fresh interpreter."""
     defaults = {"R.COMMON_PATH": R.COMMON_PATH, "R.COMMON_OBJECTS_PATH": R.COMMON_OBJECTS_PATH,
                 "R.COMMON_CREATURES_PATH": R.COMMON_CREATURES_PATH, "R.MAPS_PATH": R.MAPS_PATH,
                 "R.SCENARIOS_PATH": R.SCENARIOS_PATH, "TILES_PATH": T.TILES_PATH, "B.BUILDER_PATH": B.BUILDER_PATH,
@@ -60,9 +90,11 @@ def test_defaults_come_from_paths():
     for name, p in defaults.items():
         assert p.exists(), name
         assert p.is_relative_to(paths.ROOT), name
-        assert not p.is_relative_to(paths.ROOT / "engine") and not p.is_relative_to(paths.ROOT / "ui"), name
+        assert not Path(p).is_relative_to(paths.ROOT / "src"), name
+    assert Path(R.COMMON_PATH) == paths.DATA / "common" / "actions"
+    assert Path(R.MAPS_PATH) == paths.DATA / "maps" and Path(R.SCENARIOS_PATH) == paths.DATA / "scenarios"
     assert not hasattr(R, "HERE")
-    out = run("-c", "import fight, engine.resolve as R; print(fight.LOG_DIR); print(R.CLI_FIGHT)")
+    out = run("-c", "import fights.fight as fight, fights.engine.resolve as R; print(fight.LOG_DIR); print(R.CLI_FIGHT)")
     assert out.returncode == 0, out.stderr
     assert out.stdout.split("\n")[:2] == [str(paths.LOGS), str(paths.LOGS / "cli")]
 
@@ -84,8 +116,65 @@ def test_scenario_paths_resolve_under_data(tmp_path):
         == (paths.FIGHTERS / "aida_grassi.json").resolve()  # a path from the root still works
 
 
-@pytest.mark.parametrize("module", ["engine.resolve", "engine.rating", "engine.balance"])
+@pytest.mark.parametrize("module", ["fights.engine.resolve", "fights.engine.rating", "fights.engine.balance",
+                                    "fights.fight", "fights.editor"])
 def test_command_lines_run_as_modules(module):
     out = run("-m", module, "--help")
     assert out.returncode == 0, out.stderr
     assert "usage:" in out.stdout
+
+
+@pytest.mark.parametrize("name", ["fights-resolve", "fights-rating", "fights-balance", "fight", "editor"])
+def test_entry_points_run(name):
+    out = entry(name, "--help")
+    assert out.returncode == 0, out.stderr
+    assert "usage:" in out.stdout
+
+
+def test_rating_entry_point_rates_a_baseline():
+    out = entry("fights-rating", "--level", "5", "-n", "2")
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.startswith("baseline 5")
+
+
+def test_rating_workers_find_the_package():
+    """The spawned rating workers import fights.engine.rating from the install: -j 2 rates as -j 1 does."""
+    one = entry("fights-rating", "--level", "5", "-n", "4", "-j", "1")
+    two = entry("fights-rating", "--level", "5", "-n", "4", "-j", "2")
+    assert one.returncode == 0 and two.returncode == 0, one.stderr + two.stderr
+    assert one.stdout == two.stdout
+
+
+def test_module_and_entry_point_print_the_same(tmp_path):
+    sheets = [str(paths.FIGHTERS / "aida_grassi.json"), str(paths.FIGHTERS / "zoie_ross.json")]
+    by_entry = entry("fights-resolve", "--fight", str(tmp_path / "f"), "status", *sheets)
+    by_module = run("-m", "fights.engine.resolve", "--fight", str(tmp_path / "f"), "status", *sheets)
+    assert by_entry.returncode == 0, by_entry.stderr
+    assert by_module.returncode == 0, by_module.stderr
+    assert by_entry.stdout == by_module.stdout and "Aida" in by_entry.stdout
+
+
+@pytest.mark.parametrize("args", [("-m", "engine.resolve", "--help"), ("fight.py", "--help")])
+def test_the_old_commands_are_gone(args):
+    """There is no engine package and no fight.py at the project folder's root any more."""
+    out = run(*args)
+    assert out.returncode != 0
+
+
+COMPLEXITY_BOUND = 19  # pyscn's high-risk threshold: no function of src/ above it (src-layout-and-lint)
+
+
+def test_no_function_above_the_complexity_bound():
+    """pyscn's cyclomatic complexity of every function and method in src/ is at most 19."""
+    exe = shutil.which("pyscn", path=str(BIN))
+    if exe is None:
+        pytest.skip("pyscn isn't installed")
+    out = subprocess.run([exe, "analyze", "--json", "--no-open", "--select", "complexity", "--output", "-", "src"],
+                         capture_output=True, cwd=paths.ROOT, timeout=300)
+    assert out.returncode == 0, out.stderr.decode("utf-8", "replace")
+    text = out.stdout.decode("utf-8")
+    functions = json.loads(text[text.index("{"):])["complexity"]["functions"]
+    assert functions, "pyscn found no functions in src/"
+    over = sorted(f"{f['file_path']}:{f['start_line']} {f['name']} ({f['metrics']['complexity']})"
+                  for f in functions if f["metrics"]["complexity"] > COMPLEXITY_BOUND)
+    assert not over, f"functions above complexity {COMPLEXITY_BOUND}: {over}"

@@ -6,7 +6,7 @@ from __future__ import annotations
 import random
 from collections import Counter
 
-from engine import ai
+from fights.engine import ai
 
 
 def entry(action_id, score, tied=False, simulated=True, repeat=None):

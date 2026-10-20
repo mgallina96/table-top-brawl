@@ -16,10 +16,10 @@ from pathlib import Path
 
 import pytest
 
-import fight as F
-from ui import mapview as M
-from engine import paths
-from engine import resolve as R
+from fights import fight as F
+from fights.ui import mapview as M
+from fights.engine import paths
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, common
 from tui import press, settled, start, until
 
@@ -140,7 +140,7 @@ class TestRecord:
         assert ev["result"] == "hit" and ev["line"] == [[3, 4], [4, 4], [5, 4]]
         assert "moved" not in ev
         same_summary(ev)
-        anim = M.build_animation(ev, before, [a, b], R.default_grid(), None, R.POOL)
+        anim = M.build_animation(ev, before, [a, b], R.default_grid(), tileset=None, objects=R.POOL)
         flight, hit = anim[:3], anim[3]
         glyph = M.object_rule(None, bottle())["glyph"]
         assert [list(f.glyphs) for f in flight] == [[(3, 4)], [(4, 4)], [(5, 4)]]
@@ -154,7 +154,7 @@ class TestRecord:
         before = R.fork([a, b])
         ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(1, 10), [a, b])
         assert ev["result"] == "miss" and len(ev["line"]) == 3
-        anim = M.build_animation(ev, before, [a, b], R.default_grid(), None, R.POOL)
+        anim = M.build_animation(ev, before, [a, b], R.default_grid(), tileset=None, objects=R.POOL)
         assert len(anim) == 3 and not any(f.flash for f in anim)
 
     def test_a_shot(self, make_char, ground):
@@ -307,7 +307,7 @@ class TestHiddenTraps:
             before = R.fork([aida, bo])
             ev = R.resolve(aida, common("jab"), bo, None, ScriptedRNG(6, 4, 2), [aida, bo], to=(19, 2), grid=g)
             assert "terrain" not in ev and list(PLATE_CELL) not in ev["moved"]["path"]
-            anim = M.build_animation(ev, before, [aida, bo], g, "dark")
+            anim = M.build_animation(ev, before, [aida, bo], g, tileset="dark")
             assert not any(M.TRAP_BG in f.flash.values() for f in anim)
             for ts in ("dark", "ascii"):
                 drawn.append([M.map_text(g, [aida, bo], actor=aida, tileset=ts, frame=f) for f in anim])
@@ -493,7 +493,7 @@ class TestScreen:
     def test_not_with_the_map_hidden(self, scene, quick):
         async def t(app, pilot):
             await dash(app, pilot)
-            app.show_map(False)
+            app.show_map(on=False)
             await settled(pilot)
             assert not app.animates()
             app.action_act()

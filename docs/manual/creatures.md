@@ -2,14 +2,14 @@
 
 Wolves, guard dogs, rats, a bear, a cyclops, an android, and traps that strike: creatures are templates in
 `data/common/creatures/`, and each one you bring into a fight becomes a fighter of its own ("Wolf", "Wolf 2"...).
-`uv run python -m engine.resolve creatures` lists them with their stats and actions.
+`uv run fights-resolve creatures` lists them with their stats and actions.
 
 ## Bringing them in
 
 - On the command line: `--creature ID`, once per creature.
 
   ```bash
-  uv run python fight.py data/fighters/luz_avalos.json --creature wolf --creature wolf --creature wolf_alpha
+  uv run fight data/fighters/luz_avalos.json --creature wolf --creature wolf --creature wolf_alpha
   ```
 
 - During a fight: `f`, then Enter on a creature's row: a new one joins by an exit.

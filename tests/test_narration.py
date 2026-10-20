@@ -14,9 +14,9 @@ import re
 
 import pytest
 
-from engine import ai as AI
-from engine import paths
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights.engine import paths
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, common
 
 WAREHOUSE = str(paths.MAPS / "warehouse.json")
@@ -567,8 +567,8 @@ class TestTraps:
         assert "sets off" not in a2["summary"] and "terrain" in a2  # revealed: not sprung again (not once)
 
     def test_no_trace_before_it_is_revealed(self, make_char, ground, bars, capsys, tmp_path):
-        import fight as F
-        from ui import mapview as MV
+        from fights import fight as F
+        from fights.ui import mapview as MV
 
         g, plain = bars
         chars = [make_char("Aida"), make_char("Bo"), make_char("Cy")]
@@ -604,7 +604,7 @@ class TestTraps:
         assert "a pressure plate" not in [i["name"] for i in R.features(g)["instances"]]
         # the details of a move onto it
         wait = common("wait")
-        assert F.terrain_risks(wait, chars[0], chars, g, None, PLATE_CELL) == []
+        assert F.terrain_risks(wait, chars[0], chars, g, None, to=PLATE_CELL) == []
         # the CLI
         paths = [str(tmp_path / f"{n}.json") for n in ("aida", "bo", "cy")]
         assert R.main(["--map", str(BAR), "options", paths[0], paths[1], "--with", paths[2]]) == 0
@@ -620,5 +620,5 @@ class TestTraps:
         assert "pp" in MV.map_text(g, chars).plain and "a pressure plate" in MV.legend_text(g, chars, None, {},
                                                                                            60).plain
         assert "a pressure plate" in [i["name"] for i in R.features(g)["instances"]]
-        assert F.terrain_risks(wait, chars[0], chars, g, None, PLATE_CELL) == [
+        assert F.terrain_risks(wait, chars[0], chars, g, None, to=PLATE_CELL) == [
             "on a pressure plate: AGI 7 or prone, 1d6 damage, ending the turn there"]

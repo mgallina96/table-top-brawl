@@ -23,18 +23,29 @@ import inspect
 import re
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+from textual.app import App
+
+from fights import editor as E
+from fights import fight as F
+from fights.ui import mapview as MV
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+    from types import ModuleType
+
+    from textual.binding import Binding
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-import editor as E  # noqa: E402
-import fight as F  # noqa: E402
-from ui import mapview as MV  # noqa: E402
-from textual.app import App  # noqa: E402
-
 MANUAL = Path(__file__).resolve().parent
-PAGES = {"keys": "keys.md", "action-fields": "actions.md", "sheet-fields": "characters.md",
-         "creature-fields": "creatures.md", "object-fields": "objects.md"}
+PAGES = {
+    "keys": "keys.md",
+    "action-fields": "actions.md",
+    "sheet-fields": "characters.md",
+    "creature-fields": "creatures.md",
+    "object-fields": "objects.md",
+}
 BLOCK = re.compile(r"(<!-- generated: (?P<name>[a-z-]+) -->\n)(?P<body>.*?)(<!-- end generated -->)", re.S)
 
 
@@ -42,14 +53,17 @@ BLOCK = re.compile(r"(<!-- generated: (?P<name>[a-z-]+) -->\n)(?P<body>.*?)(<!--
 
 
 def cell(text: str) -> str:
+    """A table cell's text: pipes escaped, newlines as spaces."""
     return text.replace("|", "\\|").replace("\n", " ")
 
 
 def keys_cell(keys: str) -> str:
+    """Keys as the table shows them, each in backticks."""
     return " ".join(f"`{k}`" for k in keys.split())
 
 
-def key_table(rows) -> list[str]:
+def key_table(rows: Iterable[tuple[str, str]]) -> list[str]:
+    """A Markdown table of (keys, what they do) rows; a row with no keys is a sub-heading."""
     out = ["| Keys | What they do |", "| --- | --- |"]
     for keys, desc in rows:
         if keys:
@@ -59,7 +73,7 @@ def key_table(rows) -> list[str]:
     return out
 
 
-def merged(app: App, bindings) -> list[tuple[str, str]]:
+def merged(app: App, bindings: Iterable[Binding]) -> list[tuple[str, str]]:
     """Bindings with the same description on one row, as the fight screen's keys screen shows them."""
     rows: dict[str, list[str]] = {}
     for b in bindings:
@@ -69,7 +83,7 @@ def merged(app: App, bindings) -> list[tuple[str, str]]:
     return [(" ".join(k), d) for d, k in rows.items()]
 
 
-def bindings_of(cls) -> list:
+def bindings_of(cls: type) -> list:
     """A class's bindings as Textual binds them: its own, then those of its bases for keys it doesn't rebind."""
     out, keys = [], set()
     for klass in cls.__mro__:
@@ -80,64 +94,95 @@ def bindings_of(cls) -> list:
     return out
 
 
-def defined(module, test) -> list:
+def defined(module: ModuleType, test: Callable[[type], object]) -> list:
     """The classes of `module` passing `test`, in source order."""
     found = [c for _, c in inspect.getmembers(module, inspect.isclass) if c.__module__ == module.__name__ and test(c)]
     return sorted(found, key=lambda c: inspect.getsourcelines(c)[1])
 
 
 FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel target)"}
-EDITOR_SCREENS = [("Everywhere", ["EditorApp"]), ("The map painter", ["MapPainter"]),
-                  ("The map form", ["MapForm"]), ("The scenario placer", ["ScenarioPlacer"]),
-                  ("The scenario form", ["ScenarioForm"]),
-                  ("The tileset form", ["TilesetForm"]),
-                  ("Dialogs", ["ConfirmScreen", "NewMapScreen", "PickScreen", "NewScenarioScreen", "AskScreen",
-                                "LegendDetailScreen"])]
+EDITOR_SCREENS = [
+    ("Everywhere", ["EditorApp"]),
+    ("The map painter", ["MapPainter"]),
+    ("The map form", ["MapForm"]),
+    ("The scenario placer", ["ScenarioPlacer"]),
+    ("The scenario form", ["ScenarioForm"]),
+    ("The tileset form", ["TilesetForm"]),
+    (
+        "Dialogs",
+        ["ConfirmScreen", "NewMapScreen", "PickScreen", "NewScenarioScreen", "AskScreen", "LegendDetailScreen"],
+    ),
+]
 
 
 def keys_section() -> list[str]:
+    """The `keys` section: the fight screen's keys, the fight's other screens, then the editor's."""
     app = App()
     out = ["## The fight screen", ""]
     for group, rows in F.key_rows(app):
         out += [f"### {group}", "", *key_table(rows), ""]
     out += ["## The fight's other screens", ""]
-    for cls in defined(F, lambda c: getattr(c, "HELP_GROUP", None) and "BINDINGS" in c.__dict__
-                       and c is not MV.MapView):
+    for cls in defined(
+        F, lambda c: getattr(c, "HELP_GROUP", None) and "BINDINGS" in c.__dict__ and c is not MV.MapView
+    ):
         title = FIGHT_SCREENS.get(cls.__name__, cls.HELP_GROUP)
         out += [f"### {title}", "", *key_table(merged(app, cls.__dict__["BINDINGS"])), ""]
     out += ["## The editor", ""]
     named = {n for _, cs in EDITOR_SCREENS for n in cs}
     missing = [c.__name__ for c in defined(E, lambda c: "BINDINGS" in c.__dict__) if c.__name__ not in named]
     if missing:
-        raise SystemExit(f"generate.py: editor classes with keys and no place in EDITOR_SCREENS: {missing}")
+        msg = f"generate.py: editor classes with keys and no place in EDITOR_SCREENS: {missing}"
+        raise SystemExit(msg)
     for title, names in EDITOR_SCREENS:
-        bindings = [b for n in names for b in (bindings_of(getattr(E, n)) if n in ("MapPainter", "ScenarioPlacer")
-                                               else getattr(E, n).__dict__["BINDINGS"])]
+        bindings = [
+            b
+            for n in names
+            for b in (
+                bindings_of(getattr(E, n))
+                if n in ("MapPainter", "ScenarioPlacer")
+                else getattr(E, n).__dict__["BINDINGS"]
+            )
+        ]
         out += [f"### {title}", "", *key_table(merged(app, bindings)), ""]
     return out[:-1]
 
 
-KINDS = {"text": "text", "id": "snake_case id", "bool": "yes / no", "int": "number", "dice": "dice (NdS)",
-         "conds": "condition rows", "minstat": "stat minimums", "csv": "comma-separated words",
-         "anygroups": "tag groups", "toggle": "section on / off", "holding": "an object",
-         "rangemod": "to-hit per distance"}
+KINDS = {
+    "text": "text",
+    "id": "snake_case id",
+    "bool": "yes / no",
+    "int": "number",
+    "dice": "dice (NdS)",
+    "conds": "condition rows",
+    "minstat": "stat minimums",
+    "csv": "comma-separated words",
+    "anygroups": "tag groups",
+    "toggle": "section on / off",
+    "holding": "an object",
+    "rangemod": "to-hit per distance",
+}
 
 
-def kind_of(f) -> str:
+MANY_CHOICES = 8  # more choices than this: named ("the conditions"), not listed
+
+
+def kind_of(f: E.Field) -> str:
+    """What kind of value a form field takes, in words (its choices listed when few)."""
     choices = [c for c in f.choices if c]
     if f.kind == "flag":
         return f"yes / no (default {'yes' if f.default else 'no'})"
     if f.kind in ("enum", "multi", "stat"):
         lead = {"enum": "one of", "multi": "any of", "stat": "a stat"}[f.kind]
-        if f.kind == "stat" and len(choices) > 8:
+        if f.kind == "stat" and len(choices) > MANY_CHOICES:
             return "a stat, or `A|B` for the better of two".replace("|", "\\|")
-        if len(choices) > 8:
+        if len(choices) > MANY_CHOICES:
             return f"{lead} the conditions"
         return f"{lead}: " + ", ".join(choices) if choices else lead
     return KINDS.get(f.kind, f.kind)
 
 
-def fields_section(sections) -> list[str]:
+def fields_section(sections: Iterable[tuple[str, list[E.Field]]]) -> list[str]:
+    """A field reference: a table per form section, each field's name, kind and help."""
     out = []
     for title, fields in sections:
         out += [f"### {title}", "", "| Field | Kind | What it does |", "| --- | --- | --- |"]
@@ -148,16 +193,20 @@ def fields_section(sections) -> list[str]:
     return out[:-1]
 
 
-SECTIONS = {"keys": keys_section, "action-fields": lambda: fields_section(E.SECTIONS),
-            "sheet-fields": lambda: fields_section(E.SHEET_SECTIONS),
-            "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS),
-            "object-fields": lambda: fields_section(E.OBJECT_SECTIONS)}
+SECTIONS = {
+    "keys": keys_section,
+    "action-fields": lambda: fields_section(E.SECTIONS),
+    "sheet-fields": lambda: fields_section(E.SHEET_SECTIONS),
+    "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS),
+    "object-fields": lambda: fields_section(E.OBJECT_SECTIONS),
+}
 
 
 # --------------------------------------------------------------------------- pages
 
 
 def render(name: str) -> str:
+    """The generated section `name` as it goes between its markers."""
     return "\n" + "\n".join(SECTIONS[name]()) + "\n\n"
 
 
@@ -167,9 +216,10 @@ def expected(page: Path) -> str:
     crlf = "\r\n" in raw
     text = raw.replace("\r\n", "\n")
 
-    def sub(m):
+    def sub(m: re.Match) -> str:
         if m["name"] not in SECTIONS:
-            raise SystemExit(f"{page.name}: unknown generated section {m['name']!r}")
+            msg = f"{page.name}: unknown generated section {m['name']!r}"
+            raise SystemExit(msg)
         return m.group(1) + render(m["name"]) + m.group(4)
 
     out = BLOCK.sub(sub, text)
@@ -177,10 +227,12 @@ def expected(page: Path) -> str:
 
 
 def pages() -> list[Path]:
+    """The manual pages that hold a generated section."""
     return [MANUAL / p for p in dict.fromkeys(PAGES.values())]
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
+    """Rewrite the generated sections (--check: name the pages out of date); returns the exit code."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a page is out of date")
     args = p.parse_args(argv)

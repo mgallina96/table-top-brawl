@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from engine import balance as B
-from engine import paths
-from engine import resolve as R
+from fights.engine import balance as B
+from fights.engine import paths
+from fights.engine import resolve as R
 
 ROOT = paths.ROOT
 

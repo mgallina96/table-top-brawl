@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from engine import paths
-from engine import resolve as R
+from fights.engine import paths
+from fights.engine import resolve as R
 
 ROOT = paths.ROOT
 MANUAL = ROOT / "docs" / "manual"
@@ -110,7 +110,7 @@ def test_generate_rewrites_only_between_the_markers(tmp_path):
 
 def test_the_key_reference_follows_the_bindings(monkeypatch):
     """A binding added to a group of KEY_GROUPS shows up under that group."""
-    import fight as F
+    from fights import fight as F
     from textual.binding import Binding
 
     G = load("generate")
@@ -177,18 +177,19 @@ def test_every_image_is_used_and_has_a_recipe():
 
 # --------------------------------------------------------------------------- commands in code blocks
 
-APPS = ("fight.py", "editor.py")  # run as scripts: uv run python fight.py
-MODULES = ("engine.resolve", "engine.rating", "engine.balance")  # run as modules: uv run python -m engine.resolve
-PROGRAMS = APPS + MODULES
+PROGRAMS = ("fight", "editor", "fights-resolve", "fights-rating", "fights-balance")  # the entry points: uv run fight
+MODULES = {"fights.fight": "fight", "fights.editor": "editor", "fights.engine.resolve": "fights-resolve",
+           "fights.engine.rating": "fights-rating", "fights.engine.balance": "fights-balance"}  # python -m fights.fight
+OLD = ("fight.py", "editor.py", "resolve.py", "rating.py", "balance.py")  # the old scripts: python fight.py
 
 
 def parsers() -> dict:
-    import editor
-    import fight
-    from engine import balance, rating
+    from fights import editor
+    from fights import fight
+    from fights.engine import balance, rating
 
-    return {"fight.py": fight.parser(), "editor.py": editor.parser(), "engine.resolve": R.parser(),
-            "engine.rating": rating.parser(), "engine.balance": balance.parser()}
+    return {"fight": fight.parser(), "editor": editor.parser(), "fights-resolve": R.parser(),
+            "fights-rating": rating.parser(), "fights-balance": balance.parser()}
 
 
 def options(p: argparse.ArgumentParser) -> set[str]:
@@ -210,11 +211,13 @@ def commands():
                 except ValueError:
                     continue
                 for i, w in enumerate(words):
-                    if Path(w).name in APPS and i and words[i - 1] == "python":
-                        out.append((path.name, Path(w).name, words[i + 1:]))
-                    elif w in MODULES and i > 1 and words[i - 2:i] == ["python", "-m"]:
+                    if w in PROGRAMS and i > 1 and words[i - 2:i] == ["uv", "run"]:
                         out.append((path.name, w, words[i + 1:]))
-                    elif Path(w).stem in ("resolve", "rating", "balance") and w.endswith(".py") and i                             and words[i - 1] == "python":
+                    elif w in MODULES and i > 1 and words[i - 2:i] == ["python", "-m"]:
+                        out.append((path.name, MODULES[w], words[i + 1:]))
+                    elif w.startswith("engine.") and i > 1 and words[i - 2:i] == ["python", "-m"]:
+                        out.append((path.name, w, words[i + 1:]))  # the old module: test_no_old_commands says so
+                    elif Path(w).name in OLD and i and words[i - 1] == "python":
                         out.append((path.name, w, words[i + 1:]))  # the old way: test_no_old_commands says so
     return out
 
@@ -225,7 +228,8 @@ def test_the_manual_has_commands():
 
 
 def test_no_old_commands():
-    """The engine's command lines run as modules (python -m engine.resolve), not as scripts at the root."""
+    """The programs run as entry points (uv run fight) or modules of fights (python -m fights.engine.resolve), not as
+    scripts at the root (python fight.py) or modules of the old engine package (python -m engine.resolve)."""
     bad = [f"{page}: {prog}" for page, prog, _ in commands() if prog not in PROGRAMS]
     assert not bad, f"commands the old way: {bad}"
 
@@ -247,13 +251,13 @@ def test_every_flag_is_accepted():
 
 
 def test_an_unknown_flag_is_caught():
-    p = parsers()["fight.py"]
+    p = parsers()["fight"]
     assert "--fast" not in options(p)
     assert {"--scenario", "--auto", "--delay", "--tiles", "--resume"} <= options(p)
 
 
 def test_named_files_exist():
-    import fight as F
+    from fights import fight as F
 
     creatures = {c["id"] for c in R.common_creatures()}
     bad = []
@@ -285,7 +289,7 @@ def test_the_readme_is_current():
     readme = text(README)
     assert "no distance tracking" not in readme
     assert all(w in readme.lower() for w in ("grid", "map", "scenario", "uv sync"))
-    assert "uv run python fight.py --scenario dogs_in_the_alley" in readme
+    assert "uv run fight --scenario dogs_in_the_alley" in readme
     for target in ("docs/manual/README.md", "docs/dev/", "openspec/", "CLAUDE.md"):
         assert f"]({target})" in readme, target
 

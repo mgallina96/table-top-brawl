@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from engine import ai as AI
-from engine import balance as B
-from engine import rating as RT
-from engine import paths
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights.engine import balance as B
+from fights.engine import rating as RT
+from fights.engine import paths
+from fights.engine import resolve as R
 
 ROOT = paths.ROOT
 SHEETS = sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json")))
@@ -182,7 +182,7 @@ def test_duels_play_the_best_move(monkeypatch):
     def watch(actor, a, target, obj, rng, others=(), compel_target=None, **kw):
         opts = RT.AI.moves(actor, next(c for c in others if c is not actor), RT.actions_for(actor, R.common_actions()),
                            set(), others, sides=RT.DUEL_SIDES, grid=kw.get("grid"))
-        vals = [RT.AI.value(m.action, actor, m.target, m.object, others, RT.DUEL_SIDES, ct=m.compel_target, to=m.to,
+        vals = [RT.AI.value(m.action, actor, m.target, m.object, others, sides=RT.DUEL_SIDES, ct=m.compel_target, to=m.to,
                             extra=m.extra, grid=kw.get("grid")) for m in opts]
         top = max(vals)
         first = opts[vals.index(top)]

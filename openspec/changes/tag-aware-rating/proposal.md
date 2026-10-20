@@ -26,8 +26,8 @@ None
 
 ## Impact
 
-- `engine/rating.py`: `tag_gated(char, pool)`, `wanted_tags(char, pool)`, a `tags` option for `rung()` / `rate()` that tags
+- `src/fights/engine/rating.py`: `tag_gated(char, pool)`, `wanted_tags(char, pool)`, a `tags` option for `rung()` / `rate()` that tags
   the baseline; `describe()`.
-- `engine/balance.py`: the tag-picking logic of `scenario()` is reused (moved into a helper both call).
+- `src/fights/engine/balance.py`: the tag-picking logic of `scenario()` is reused (moved into a helper both call).
 - `editor.py`: `render_rating()` replaces the ad-hoc "Not used here" list with the rating's own report.
 - `tests/test_rating.py`, `tests/test_balance.py`, `CLAUDE.md`.

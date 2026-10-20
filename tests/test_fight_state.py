@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from engine import resolve as R
+from fights.engine import resolve as R
 from conftest import sheet, state_of
 
 BOTTLE = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
@@ -69,7 +69,7 @@ class TestLoad:
         data["current_status"] = []
         path.write_text(json.dumps(data))
         assert R.load(str(path))["current_status"]["hp"] == 20  # load stays lenient: ignored
-        from engine.schema import sheet_errors
+        from fights.engine.schema import sheet_errors
 
         assert sheet_errors(data)  # the editor's check reports it
 

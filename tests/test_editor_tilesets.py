@@ -9,8 +9,8 @@ import json
 import pytest
 from textual.widgets import Input, Static
 
-import editor as E
-from engine import tilesets as T
+from fights import editor as E
+from fights.engine import tilesets as T
 from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
 from tui import click, press, settled, until
 

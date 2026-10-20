@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from engine import resolve as R
+from fights.engine import resolve as R
 
 N = 50
 

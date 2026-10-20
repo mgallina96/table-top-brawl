@@ -9,7 +9,7 @@ import json
 import pytest
 from conftest import action
 
-from engine import resolve as R
+from fights.engine import resolve as R
 
 WOLF = R.load_entries(R.COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"))[0][1]
 

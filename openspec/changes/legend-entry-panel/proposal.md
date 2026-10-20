@@ -61,7 +61,7 @@ None.
   - the palette's highlight handler and `map_picked()` drive it;
   - `legend_row_of()` / `legend_changed()` / `remove_legend()` / `open_legend_detail()` take the panel;
   - the `#palette` and `#legend-entry` CSS.
-- `ui/editor_legend.py`: unchanged apart from how it is opened.
+- `src/fights/ui/editor_legend.py`: unchanged apart from how it is opened.
 - Tests: `tests/test_editor.py`, `tests/test_editor_rules.py` and `tests/test_editor_tilesets.py` reach legend
   widgets through the panel.
 - Docs:

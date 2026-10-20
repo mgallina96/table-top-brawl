@@ -49,11 +49,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from engine import ai  # noqa: E402
+from fights.engine import ai  # noqa: E402
 import bench_grid as G  # noqa: E402
-from engine import resolve as R  # noqa: E402
+from fights.engine import resolve as R  # noqa: E402
 
 CREATURES = ("wolf", "cyclops")
 
@@ -422,7 +421,7 @@ def standoff_task(args: tuple) -> dict:
                         ranked = memory.rank(ranked, actor["name"], fp)
                     best = ranked[0]
                     acts += 1
-                    if ai.idle(best, actor, chars, None, lethal, grid):
+                    if ai.idle(best, actor, chars, None, lethal, grid=grid):
                         idles += 1
                         used[best["action"]["id"]] = used.get(best["action"]["id"], 0) + 1
                     start = R.position(actor)
@@ -699,7 +698,7 @@ class Versus:
         self.name, self.value, self.how, self.budget = name, value, how, budget
 
     def __call__(self, actor, foe, acts, scene, grid, rng):
-        from engine import rating as RT
+        from fights.engine import rating as RT
         with param(self.name, self.value):
             if self.how == "choose":
                 return RT.pick_choose(actor, foe, acts, scene, grid, rng)
@@ -710,7 +709,7 @@ class Versus:
 
 def versus_duel_task(args: tuple) -> dict:
     """One mirror pair on one seed: OLD as the Fighter and NEW as the Opponent, then the other way round."""
-    from engine import rating as RT
+    from fights.engine import rating as RT
     name, sheet, seed, old, new, pool = args
     one = RT.duel(sheet, sheet, seed, pool, picker=(old, new))
     two = RT.duel(sheet, sheet, seed, pool, picker=(new, old))

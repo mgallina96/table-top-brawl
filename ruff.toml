@@ -1,3 +1,6 @@
+line-length = 120  # the house style: lines up to 120 columns
+target-version = "py314"
+src = ["src", "tests"]
 extend-exclude = [
     "tests"
 ]
@@ -6,6 +9,7 @@ extend-exclude = [
 skip-magic-trailing-comma = true
 
 [lint]
+allowed-confusables = ["×", "–"]  # the screens' typography: map sizes (10×10) and ranges (1–3)
 select = [
     "A",
     "ANN",
@@ -51,7 +55,24 @@ select = [
 ignore = [
     "ERA001",
     "S608",
+    "N812",  # house convention: modules are imported under short upper-case aliases (R, AI, MV, B, T, OB, F, E, ...)
+    "S311",  # house convention: `random` rolls the game's dice (seeded, reproducible); nothing here is cryptographic
+    # house convention: the engine's and the apps' functions take their options as keyword arguments (resolve(),
+    # lint_scenario(), FightApp(...)); PLR0917 still bounds the positional ones
+    "PLR0913",
 ]
+
+[lint.per-file-ignores]
+# house convention: the command lines and the docs scripts talk to the user with print()
+"src/fights/engine/resolve.py" = ["T201"]
+"src/fights/engine/rating.py" = ["T201"]
+"src/fights/engine/balance.py" = ["T201"]
+"src/fights/fight.py" = ["T201"]  # main() reports bad arguments and the log's path before and after the app
+"docs/manual/*.py" = ["T201", "INP001"]  # ... and these are scripts run by path, not a package
+".claude/skills/brawl-character/scripts/*.py" = ["T201"]
 
 [lint.pydocstyle]
 convention = "google"
+
+[lint.isort]
+known-first-party = ["fights"]

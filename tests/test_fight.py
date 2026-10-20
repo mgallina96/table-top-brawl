@@ -20,10 +20,10 @@ import pytest
 from rich.text import Text
 from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
-from engine import ai as AI
-import fight as F
-from engine import paths
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights import fight as F
+from fights.engine import paths
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, saved_status, sheet, state_of
 from tui import click, press, settled, start, until
 
@@ -3000,7 +3000,7 @@ class TestThenMove:
             await press(pilot, "W")
             view = app.query_one("#map", F.MapView)
             assert app.then_mode and app.focused is view and view.cursor == (3, 2)
-            assert view.shade == R.then_reach(app.selected_action(), a, b, None, app.chars, app.sides, app.grid)
+            assert view.shade == R.then_reach(app.selected_action(), a, b, None, app.chars, sides=app.sides, grid=app.grid)
             view.cursor = (4, 1)
             await press(pilot, "enter")
             assert app.then == (4, 1) and not app.then_mode and app.dest is None
@@ -3462,7 +3462,7 @@ class TestFeaturesInTheApp:
             assert cell_text(text, app.grid, 4, 4) == F.OBJECT_GLYPH == "∘ "
             assert cell_text(text, app.grid, 2, 4) == "A "
             assert cell_text(text, app.grid, 5, 4) == "· "
-            assert "object" in F.legend_text(app.grid, app.chars, None, {}, 30, R.POOL).plain
+            assert "object" in F.legend_text(app.grid, app.chars, None, {}, 30, objects=R.POOL).plain
             assert "object" not in F.legend_text(app.grid, app.chars, None, {}, 30).plain
             assert "∘" in str(app.query_one("#map", F.MapView).render())
 
@@ -4416,7 +4416,7 @@ def ZONE_CELLS_SHOWN(screen) -> int:  # noqa: N802
 
 import inspect  # noqa: E402
 
-from ui import mapview  # noqa: E402
+from fights.ui import mapview  # noqa: E402
 
 FOOTER_KEYS = {"x", "d", "i", "m", "f", "question_mark", "ctrl+q"}
 MODAL_SCREENS = (F.PlacementScreen, F.RosterScreen, F.SidesScreen, F.SpawnScreen, F.MapPickScreen)
@@ -5104,9 +5104,9 @@ class TestTerrainPane:
         a = make_char("A")
         R.place(a, (1, 1), [], grid)
         wait = next(x for x in R.all_actions(a) if x["id"] == "wait")
-        assert F.terrain_risks(wait, a, [a], grid, {}, (2, 1)) == ["on the embers: 1d4 damage"]
-        assert F.terrain_risks(wait, a, [a], grid, {}, (3, 1)) == []  # only passing over: no stay
-        assert F.terrain_risks(wait, a, [a], R.default_grid(), {}, (3, 1)) == []
+        assert F.terrain_risks(wait, a, [a], grid, {}, to=(2, 1)) == ["on the embers: 1d4 damage"]
+        assert F.terrain_risks(wait, a, [a], grid, {}, to=(3, 1)) == []  # only passing over: no stay
+        assert F.terrain_risks(wait, a, [a], R.default_grid(), {}, to=(3, 1)) == []
 
     def test_warned_of_the_trip(self, make_char):
         bar = R.load_map(BAR)
@@ -5114,9 +5114,9 @@ class TestTerrainPane:
         R.place(p, (4, 8), [], bar)
         R.place(z, (6, 8), [p], bar)
         jab = next(x for x in R.all_actions(p) if x["id"] == "jab")
-        assert F.terrain_risks(jab, p, [p, z], bar, {}, (5, 9)) == [
+        assert F.terrain_risks(jab, p, [p, z], bar, {}, to=(5, 9)) == [
             "on the chairs: AGI 6 or prone, ending the turn there"]
-        assert F.terrain_risks(jab, p, [p, z], bar, {}, (5, 9), after=True, budget=3) == [
+        assert F.terrain_risks(jab, p, [p, z], bar, {}, to=(5, 9), after=True, budget=3) == [
             "on the chairs: AGI 6 or prone, ending the move there"]
 
 
@@ -5446,7 +5446,7 @@ class TestStrip:
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
                 await until(pilot, lambda: app.ready, what="FightApp.ready")
-                app.set_expanded(True)
+                app.set_expanded(on=True)
                 await until(pilot, lambda: len(app.strip_texts) >= 3, timeout=20, what="three AI turns")
                 app.pause_auto("test over")
                 await until(pilot, lambda: not app.thinking, what="the AI done")

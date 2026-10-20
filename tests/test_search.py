@@ -11,10 +11,10 @@ from collections import Counter
 
 import pytest
 
-from engine import ai as AI
-from engine import balance as B
-from engine import rating as RT
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights.engine import balance as B
+from fights.engine import rating as RT
+from fights.engine import resolve as R
 from conftest import sheet
 from test_ai_crowd import melee
 
@@ -268,7 +268,7 @@ class TestCrowds:
         grid, chars = melee(tmp_path, n=24)
         seen = []
         real = AI.play_out
-        monkeypatch.setattr(AI, "play_out", lambda *x, **k: seen.append((x[8], k.get("depth"))) or real(*x, **k))
+        monkeypatch.setattr(AI, "play_out", lambda *x, **k: seen.append((k["runs_n"], k.get("depth"))) or real(*x, **k))
         budget = AI.FIGHT._replace(depth=8, runs=AI.RACE_RUNS, top=2)
         free = AI.suggest(chars[0], chars, set(), grid=grid, budget=budget._replace(max_units=None))
         assert seen[-1] == (AI.RACE_RUNS, 8) and not any(r.get("cut") for r in free)
@@ -303,7 +303,7 @@ class TestEvaluation:
         got = {}
         for later, depth in ((True, 2), (False, 1), (False, 2)):
             rk = [dict(x, parts=list(x["parts"])) for x in ranked]
-            AI.play_out(rk, a, scene, ENV, None, None, None, 1, 4, False,
+            AI.play_out(rk, a, scene, ENV, None, lethal=None, grid=None, top_n=1, runs_n=4, race=False,
                         budget=AI.DUEL._replace(later=later), depth=depth)
             got[(later, depth)] = rk[0]["score"]
         assert got[(True, 2)] > 50 and got[(False, 1)] > 50 and got[(False, 2)] < 50

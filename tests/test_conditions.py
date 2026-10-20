@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from engine import resolve as R
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, action
 
 HIT, CRIT, MISS = (6, 5), (10, 1), (1, 10)
@@ -192,7 +192,7 @@ class TestKnockout:
     def test_a_down_target_isnt_knocked_out(self, pair):
         a, b = pair
         R.st(b)["hp"] = 0
-        R.settle(b, [], False, False)
+        R.settle(b, [], was_down=False, was_dead=False)
         ev = R.resolve(a, action(on_hit=[self.KO]), b, None, ScriptedRNG(*HIT), [a, b])
         assert "unconscious" not in conds(b) and "B:unconscious" not in ev["flags"]
 
