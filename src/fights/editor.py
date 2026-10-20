@@ -4196,97 +4196,130 @@ class EditorApp(App):
         e = lg[row.glyph]
         if w is row.g:
             return self.rename_glyph(row, w.value)
-        if w is row.name_in:
-            if w.value == e.get("name"):
-                return None
-            e["name"] = w.value
-            self.rebuild_palette()
-        elif w is row.tags_in:
-            new = [t.strip() for t in w.value.split(",") if t.strip()]
-            if new == (e.get("tags") if isinstance(e.get("tags"), list) else []):
-                return None
-            e["tags"] = new  # an empty list is written as [] (the shipped maps' style)
-            row.tile.prompt = row.default_prompt()
-            self.painter().show(doc.data)  # the tags may pick another tile
-        elif w is row.blocks:
-            if w.value == bool(e.get("blocks")):
-                return None
-            doc.snapshot()
-            if w.value:
-                e["blocks"] = True
-            else:
-                e.pop("blocks", None)
-            row.tile.prompt = row.default_prompt()
-            self.painter().show(doc.data)
-        elif w is row.hidden:
-            if w.value == bool(e.get("hidden")):
-                return None
-            if w.value and (
-                e.get("blocks")
-                or (isinstance(e.get("cost"), int) and e["cost"] > 1)
-                or e.get("opaque")
-                or e.get("cover")
-            ):
-                w.value = False
-                rule = HIDDEN_COVER if e.get("cover") else HIDDEN_RULE
-                return self.notify(f"legend {row.glyph!r}: {rule}", severity="error")
-            doc.snapshot()
-            if w.value:
-                e["hidden"] = True
-            else:
-                e.pop("hidden", None)
-            self.painter().show(doc.data)
-        elif w is row.cost_in:
-            text = w.value.strip()
-            try:
-                new = int(text) if text else None
-            except ValueError:
-                return None  # half typed ("-"): wait for a number
-            if new == e.get("cost") and (new is not None or "cost" not in e):
-                return None
-            doc.snapshot()
-            if new is None:
-                e.pop("cost", None)  # empty: 1, the default
-            else:
-                e["cost"] = new
-            self.painter().show(doc.data)
-        elif w is row.tile:
-            new = None if w.value is Select.NULL else w.value
-            if new == e.get("tile") and (new is not None or "tile" not in e):
-                return None
-            doc.snapshot()
-            if new is None:
-                e.pop("tile", None)  # the default: the tileset's rules
-            else:
-                e["tile"] = new
-            self.painter().show(doc.data)
-        elif w is row.opaque:
-            new = None if w.value is Select.NULL else w.value == "opaque"
-            if new == e.get("opaque") and (new is not None or "opaque" not in e):
-                return None
-            doc.snapshot()
-            if new is None:
-                e.pop("opaque", None)  # unset: as blocks
-            else:
-                e["opaque"] = new
-        elif w is row.cover:
-            new = None if w.value is Select.NULL else int(w.value)
-            if new == e.get("cover") and (new is not None or "cover" not in e):
-                return None
-            if new and e.get("hidden"):
-                w.value = Select.NULL
-                return self.notify(f"legend {row.glyph!r}: {HIDDEN_COVER}", severity="error")
-            doc.snapshot()
-            if new is None:
-                e.pop("cover", None)  # unset: no cover
-            else:
-                e["cover"] = new
-        else:
+        edit = self._legend_edit(row, w)
+        if edit is None or not edit(row, w, doc, e):
             return None
         self.mark_map_dirty()
         self.show_json()
         self.map_changed()
         return None
+
+    def _legend_edit(self, row: LegendRow, w):
+        """The legend_changed() step for the field `w` is on a legend row (None for another widget)."""
+        for field_w, edit in (
+            (row.name_in, self._legend_name),
+            (row.tags_in, self._legend_tags),
+            (row.blocks, self._legend_blocks),
+            (row.hidden, self._legend_hidden),
+            (row.cost_in, self._legend_cost),
+            (row.tile, self._legend_tile),
+            (row.opaque, self._legend_opaque),
+            (row.cover, self._legend_cover),
+        ):
+            if w is field_w:
+                return edit
+        return None
+
+    # Each _legend_<field> applies a legend row's edit to its entry `e`: True when it changed (the map is then dirty).
+    def _legend_name(self, _row: LegendRow, w, _doc: MapDoc, e: dict) -> bool:
+        if w.value == e.get("name"):
+            return False
+        e["name"] = w.value
+        self.rebuild_palette()
+        return True
+
+    def _legend_tags(self, row: LegendRow, w, doc: MapDoc, e: dict) -> bool:
+        new = [t.strip() for t in w.value.split(",") if t.strip()]
+        if new == (e.get("tags") if isinstance(e.get("tags"), list) else []):
+            return False
+        e["tags"] = new  # an empty list is written as [] (the shipped maps' style)
+        row.tile.prompt = row.default_prompt()
+        self.painter().show(doc.data)  # the tags may pick another tile
+        return True
+
+    def _legend_blocks(self, row: LegendRow, w, doc: MapDoc, e: dict) -> bool:
+        if w.value == bool(e.get("blocks")):
+            return False
+        doc.snapshot()
+        if w.value:
+            e["blocks"] = True
+        else:
+            e.pop("blocks", None)
+        row.tile.prompt = row.default_prompt()
+        self.painter().show(doc.data)
+        return True
+
+    def _legend_hidden(self, row: LegendRow, w, doc: MapDoc, e: dict) -> bool:
+        if w.value == bool(e.get("hidden")):
+            return False
+        if w.value and (
+            e.get("blocks") or (isinstance(e.get("cost"), int) and e["cost"] > 1) or e.get("opaque") or e.get("cover")
+        ):
+            w.value = False
+            rule = HIDDEN_COVER if e.get("cover") else HIDDEN_RULE
+            self.notify(f"legend {row.glyph!r}: {rule}", severity="error")
+            return False
+        doc.snapshot()
+        if w.value:
+            e["hidden"] = True
+        else:
+            e.pop("hidden", None)
+        self.painter().show(doc.data)
+        return True
+
+    def _legend_cost(self, _row: LegendRow, w, doc: MapDoc, e: dict) -> bool:
+        text = w.value.strip()
+        try:
+            new = int(text) if text else None
+        except ValueError:
+            return False  # half typed ("-"): wait for a number
+        if new == e.get("cost") and (new is not None or "cost" not in e):
+            return False
+        doc.snapshot()
+        if new is None:
+            e.pop("cost", None)  # empty: 1, the default
+        else:
+            e["cost"] = new
+        self.painter().show(doc.data)
+        return True
+
+    def _legend_tile(self, _row: LegendRow, w, doc: MapDoc, e: dict) -> bool:
+        new = None if w.value is Select.NULL else w.value
+        if new == e.get("tile") and (new is not None or "tile" not in e):
+            return False
+        doc.snapshot()
+        if new is None:
+            e.pop("tile", None)  # the default: the tileset's rules
+        else:
+            e["tile"] = new
+        self.painter().show(doc.data)
+        return True
+
+    def _legend_opaque(self, _row: LegendRow, w, doc: MapDoc, e: dict) -> bool:
+        new = None if w.value is Select.NULL else w.value == "opaque"
+        if new == e.get("opaque") and (new is not None or "opaque" not in e):
+            return False
+        doc.snapshot()
+        if new is None:
+            e.pop("opaque", None)  # unset: as blocks
+        else:
+            e["opaque"] = new
+        return True
+
+    def _legend_cover(self, row: LegendRow, w, doc: MapDoc, e: dict) -> bool:
+        new = None if w.value is Select.NULL else int(w.value)
+        if new == e.get("cover") and (new is not None or "cover" not in e):
+            return False
+        if new and e.get("hidden"):
+            w.value = Select.NULL
+            self.notify(f"legend {row.glyph!r}: {HIDDEN_COVER}", severity="error")
+            return False
+        doc.snapshot()
+        if new is None:
+            e.pop("cover", None)  # unset: no cover
+        else:
+            e["cover"] = new
+        return True
 
     def open_legend_detail(self, row: LegendRow) -> None:
         """more… on a legend row: its effects, spent name and light in LegendDetailScreen; Apply is one undo step."""
