@@ -271,7 +271,7 @@ def live_foes(actor: dict, scene, sides=None, lethal=None) -> list:
     ]
 
 
-def idle(m, actor: dict, scene=(), sides=None, lethal=None, grid: dict | None = None) -> bool:
+def idle(m, actor: dict, scene=(), sides=None, lethal=None, *, grid: dict | None = None) -> bool:
     """The move brings the fight no further: a self action (no move, flee, pick-up, heal, nor getting rid of a
     harmful condition; resting only while the actor has half their stamina or more) that doesn't take them closer,
     by path steps, to the nearest live foe (live_foes()). Opponent actions are never idle. `m` is a Move or a
@@ -431,7 +431,7 @@ def obeys(spec: dict, forced: dict | None, a: dict, t: dict | None) -> bool:
     return forced is None or a.get("target", "opponent") == "self" or t is forced
 
 
-def compel_worth(a: dict, actor: dict, target: dict, ct: dict | None, scene, sides, lethal) -> tuple[float, float]:
+def compel_worth(a: dict, actor: dict, target: dict, ct: dict | None, scene, *, sides, lethal) -> tuple[float, float]:
     """(value of compelling `target` with `a`, the obeyed turns gained) when it lands. The value is those turns
     times what obeying costs the defender: their best move now against their best obedient one (the whole turn
     if nothing obeys and the fallback is skip). A compulsion already on them is replaced, so only the turns
@@ -446,7 +446,7 @@ def compel_worth(a: dict, actor: dict, target: dict, ct: dict | None, scene, sid
     forced = actor if spec["target"] == "actor" else ct if spec["target"] == "choose" else None
     best, comply = None, None
     for b, t, obj, c2 in options(target, scene, R.all_actions(target), set(), scene, free=True):
-        v = value(b, target, t, obj, scene, sides, lethal, ct=c2, shallow=True, style=NEUTRAL)
+        v = value(b, target, t, obj, scene, sides=sides, lethal=lethal, ct=c2, shallow=True, style=NEUTRAL)
         best = v if best is None else max(best, v)
         if obeys(spec, forced, b, t):
             comply = v if comply is None else max(comply, v)
@@ -462,11 +462,11 @@ def value(
     target: dict | None,
     obj,
     scene=(),
+    *,
     sides=None,
     lethal=None,
     why=None,
     ct: dict | None = None,
-    *,
     shallow: bool = False,
     to=None,
     extra=(),
@@ -503,9 +503,37 @@ def value(
     moving = to is not None and start is not None and tuple(to) != start and not a.get("move") and not a.get("drag")
     if moving and a.get("target", "opponent") != "self":
         with at(actor, to, scene):
-            body(a, actor, target, obj, scene, sides, lethal, own, ct, shallow, start, grid, weights)
+            body(
+                a,
+                actor,
+                target,
+                obj,
+                scene,
+                sides=sides,
+                lethal=lethal,
+                parts=own,
+                ct=ct,
+                shallow=shallow,
+                run_from=start,
+                grid=grid,
+                weights=weights,
+            )
     else:
-        body(a, actor, target, obj, scene, sides, lethal, own, ct, shallow, start, grid, weights)
+        body(
+            a,
+            actor,
+            target,
+            obj,
+            scene,
+            sides=sides,
+            lethal=lethal,
+            parts=own,
+            ct=ct,
+            shallow=shallow,
+            run_from=start,
+            grid=grid,
+            weights=weights,
+        )
     if moving and grid is not None and grid.get("hazards"):
         worth = sum(x for _, x in own)
         if worth > 0 and (chance := stop_chance(actor, to, scene, sides, grid)):
@@ -525,6 +553,7 @@ def body(
     target: dict | None,
     obj,
     scene,
+    *,
     sides,
     lethal,
     parts: list,
@@ -611,7 +640,7 @@ def body(
     _add_self_costs(a, actor, scene, p, add)
     _add_range(a, actor, target, friend, p, add=add)
     if a.get("drag"):
-        add(f"{LATER}dragged to a wall", drag_worth(a, actor, target, scene, sides, lethal, grid))
+        add(f"{LATER}dragged to a wall", drag_worth(a, actor, target, scene, sides, lethal=lethal, grid=grid))
 
 
 def _body_self(a, actor, obj, s, add):
@@ -710,7 +739,7 @@ def _harm_hold_compel(a, actor, target, harm, knobs, *, ts, p, shallow, ct, scen
         if shallow:
             harm.append(("compulsion", p * 3.0 * min(3, R.compel_spec(a)["turns"])))
         else:
-            worth, turns = compel_worth(a, actor, target, ct, scene, sides, lethal)
+            worth, turns = compel_worth(a, actor, target, ct, scene, sides=sides, lethal=lethal)
             left = " (already compelled)" if R.compulsion(target) else ""
             harm.append((f"compulsion, {turns:.1f} more turns{left}", p * worth))
             if ct is not None and turns:
@@ -898,7 +927,7 @@ def blow_damage(a: dict, actor: dict, *, charged: bool = False) -> float:
     return max(1.0, mean_dice(dice) + ((R.stat(actor, stat_spec) - 4) // 2 if stat_spec else 0)) + charged
 
 
-def menace(fx: dict, actor: dict, scene, sides=None, grid: dict | None = None, cell=None) -> float:
+def menace(fx: dict, actor: dict, scene, sides=None, grid: dict | None = None, *, cell=None) -> float:
     """A fixture's threat to the actor's side now: for each of the side on the grid (the actor on `cell`, default
     where they stand) within its reach, what it deals in a turn: threat() next to it, its shot (shot_threat())
     farther off within THROW_RANGE and in its sight; 0 when it can't act.
@@ -932,7 +961,7 @@ def trap_worth(
     ts = R.st(fx)
     if per_hit <= 0 or ts["hp"] <= 0:
         return 0.0
-    m = menace(fx, actor, scene, sides, grid, run_from)
+    m = menace(fx, actor, scene, sides, grid, cell=run_from)
     turns = TRAP_TURNS
     foes = live_foes(actor, scene, sides, lethal)
     if not foes and _MARCH is not None and _MARCH[0] is actor:
@@ -972,13 +1001,13 @@ def in_the_way(actor: dict, foes: list, scene, grid: dict | None, sides=None):
         hit = _CACHE.setdefault("way", {})
         if key in hit:
             return hit[key]
-    found = _in_the_way(actor, foes, scene, grid or R.default_grid(), sides, fixtures, start)
+    found = _in_the_way(actor, foes, scene, grid or R.default_grid(), sides, fixtures=fixtures, start=start)
     if key is not None:
         _CACHE["way"][key] = found
     return found
 
 
-def _in_the_way(actor, foes, scene, grid, sides, fixtures, start):
+def _in_the_way(actor, foes, scene, grid, sides, *, fixtures, start):
     chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
     big = 10**6
 
@@ -1083,11 +1112,23 @@ def options(
                 for obj in R.POOL:
                     key = obj["name"].lower()
                     if key not in seen and legal(
-                        a, actor, None, env, obj, scene, None, free=free, sides=sides, grid=grid, skip_base=skip_base
+                        a,
+                        actor,
+                        None,
+                        env,
+                        obj,
+                        scene=scene,
+                        ct=None,
+                        free=free,
+                        sides=sides,
+                        grid=grid,
+                        skip_base=skip_base,
                     ):
                         out.append((a, None, obj, None))
                     seen.add(key)
-            elif legal(a, actor, None, env, None, scene, None, free=free, sides=sides, grid=grid, skip_base=skip_base):
+            elif legal(
+                a, actor, None, env, None, scene=scene, ct=None, free=free, sides=sides, grid=grid, skip_base=skip_base
+            ):
                 out.append((a, None, None, None))
             continue
         spec = R.compel_spec(a)
@@ -1098,12 +1139,14 @@ def options(
             if t is actor or R.dead(t):
                 continue
             for ct in named:
-                if legal(a, actor, t, env, None, scene, ct, free=free, sides=sides, grid=grid, skip_base=skip_base):
+                if legal(
+                    a, actor, t, env, None, scene=scene, ct=ct, free=free, sides=sides, grid=grid, skip_base=skip_base
+                ):
                     out.append((a, t, None, ct))
     return out
 
 
-def legal(a, actor, t, env, obj, scene, ct, *, free: bool, sides=None, grid=None, to=None, skip_base=False) -> bool:
+def legal(a, actor, t, env, obj, *, scene, ct, free: bool, sides=None, grid=None, to=None, skip_base=False) -> bool:
     if not free:
         return R.why_not(a, actor, t, env, obj, scene, ct, to=to, sides=sides, grid=grid, skip_base=skip_base) is None
     return (
@@ -1289,7 +1332,9 @@ def fixed_shot(o: dict) -> float:
     return best
 
 
-def exposure(cell, foes: list, threats: dict, engaged=(), rows: list | None = None, grid: dict | None = None) -> float:
+def exposure(
+    cell, foes: list, threats: dict, engaged=(), rows: list | None = None, *, grid: dict | None = None
+) -> float:
     """What standing on `cell` costs: each enemy who can act and who is next to it, or who could step next to it on
     their move (speed + 1 cells away: walls aside), by how hard they hit. One who has to move to get there counts
     REACH_SHARE, unless they are `engaged` (next to the actor already: stepping back doesn't shake them off).
@@ -1326,6 +1371,7 @@ def place_score(
     t: dict | None,
     scene,
     sides,
+    *,
     grid: dict,
     run_from,
     foes: list,
@@ -1337,7 +1383,7 @@ def place_score(
     run-up, a wall behind the target of a shove, less exposure.
     """
     cell = R.position(me)
-    score = -exposure(cell, foes, threats, engaged, rows, grid) - hazard(me, cell, grid, entering=cell != run_from)
+    score = -exposure(cell, foes, threats, engaged, rows, grid=grid) - hazard(me, cell, grid, entering=cell != run_from)
     if t is not None and a.get("target", "opponent") != "self" and not a.get("auto") and R.position(t) is not None:
         end = engage_cell(a, me, t, scene, grid)
         if end is not None:
@@ -1373,7 +1419,7 @@ def hazard(c: dict, cell, grid: dict | None, *, entering: bool = True) -> float:
     return HAZARD_WEIGHT * total
 
 
-def drag_worth(a: dict, actor: dict, target: dict, scene, sides, lethal, grid) -> float:
+def drag_worth(a: dict, actor: dict, target: dict, scene, sides, *, lethal, grid) -> float:
     """What dragging `target` to where the drag goes by default is worth for the turns after it: a wall next to
     them that wasn't there, and a slam (or any action that needs the wall) to use it.
     """
@@ -1391,7 +1437,7 @@ def drag_worth(a: dict, actor: dict, target: dict, scene, sides, lethal, grid) -
             and "clinch" in b.get("range", R.RANGES)
             and usable(b, actor, set(), scene, grid)
         ):
-            best = max(best, value(b, actor, target, None, scene, sides, lethal, shallow=True, grid=grid))
+            best = max(best, value(b, actor, target, None, scene, sides=sides, lethal=lethal, shallow=True, grid=grid))
     return DRAG_DISCOUNT * best
 
 
@@ -1488,7 +1534,7 @@ def moves(
     def rough(d):
         """What a cell is worth whatever the action: a flank, a run-up, a wall behind the target, exposure."""
         score = (
-            -exposure(d, foes, threats, engaged, rows, grid)
+            -exposure(d, foes, threats, engaged, rows, grid=grid)
             - hazard(actor, d, grid, entering=d != start)
             - STEP_TIE * reach.get(d, R.cell_dist(start, d))
         )
@@ -1515,7 +1561,7 @@ def moves(
         return ((f"{LATER}towards the exit", EXIT_WORTH * gain / max(1, R.speed(actor))),) if gain > 0 else ()
 
     def exposed(d):
-        delta = e_here - exposure(d, foes, threats, engaged, rows, grid)
+        delta = e_here - exposure(d, foes, threats, engaged, rows, grid=grid)
         parts = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
         if h := hazard(actor, d, grid):  # this turn's: the playouts see it happen (no LATER)
             parts += (("terrain", -h),)
@@ -1544,7 +1590,21 @@ def moves(
     )
     _add_kept(out, found, here_score, exposed, exit_part)
     if THEN_PER_ACTION:
-        out += then_moves(actor, out, scene, sides, grid, start, reach, foes, threats, engaged, rows, e_here, exit_part)
+        out += then_moves(
+            actor,
+            out,
+            scene,
+            sides,
+            grid,
+            start=start,
+            reach=reach,
+            foes=foes,
+            threats=threats,
+            engaged=engaged,
+            rows=rows,
+            e_here=e_here,
+            exit_part=exit_part,
+        )
 
     if movers:
         _add_movers(
@@ -1612,7 +1672,7 @@ def _foe_view(foes, start, grid):
     threats = {id(o): threat(o) for o in foes}
     engaged = {id(o) for o in foes if R.cell_dist(R.position(o), start) <= 1}
     rows = foe_rows(foes, threats, engaged)
-    e_here = exposure(start, foes, threats, engaged, rows, grid)
+    e_here = exposure(start, foes, threats, engaged, rows, grid=grid)
     return threats, engaged, rows, e_here
 
 
@@ -1668,7 +1728,17 @@ def _here_scores(out, actor, scene, sides, grid, *, start, foes, threats, engage
         if a.get("move") or a.get("drag") or (a.get("target", "opponent") == "self" and not a.get("picks_up")):
             continue
         here_score[(a["id"], id(m.target), obj_key(m.object), id(m.compel_target))] = place_score(
-            a, actor, m.target, scene, sides, grid, start, foes, threats, engaged, rows
+            a,
+            actor,
+            m.target,
+            scene,
+            sides,
+            grid=grid,
+            run_from=start,
+            foes=foes,
+            threats=threats,
+            engaged=engaged,
+            rows=rows,
         )
     return here_score
 
@@ -1692,7 +1762,19 @@ def _found_from_cells(
                 actor, tgt, fits, env, scene, free=free, sides=sides, grid=grid, skip_base=True
             ):
                 key = (a["id"], id(t), obj_key(obj), id(ct))
-                score = place_score(a, actor, t, scene, sides, grid, start, foes, threats, engaged, rows)
+                score = place_score(
+                    a,
+                    actor,
+                    t,
+                    scene,
+                    sides,
+                    grid=grid,
+                    run_from=start,
+                    foes=foes,
+                    threats=threats,
+                    engaged=engaged,
+                    rows=rows,
+                )
                 found.setdefault(key, []).append((score, reach[d], d, a, t, obj, ct))
     return found
 
@@ -1837,9 +1919,9 @@ def _add_intents(
         threats,
         reach,
         start,
-        grid,
-        scene,
-        sides,
+        grid=grid,
+        scene=scene,
+        sides=sides,
     )
     if walker is not None:
         _walker_goal(goal, walker, foes, threats, start=start, engaged=engaged, grid=grid, exposed=exposed)
@@ -1848,7 +1930,7 @@ def _add_intents(
     if any(a.get("interrupt") is not None for a in acts):
         _rescue_goal(goal, actor, scene, sides, start=start, reach=reach, grid=grid, exposed=exposed)
     for d, extra in goals.items():
-        if legal(wait, actor, None, env, None, scene, None, free=free, sides=sides, grid=grid, to=d):
+        if legal(wait, actor, None, env, None, scene=scene, ct=None, free=free, sides=sides, grid=grid, to=d):
             out.append(Move(wait, None, None, None, d, extra=extra))
 
 
@@ -1858,7 +1940,7 @@ def _safe_goal(goal, foes, threats, *, start, reach, engaged, rows, grid, e_here
         safe = min(
             reach,
             key=lambda d: (
-                exposure(d, foes, threats, engaged, rows, grid),
+                exposure(d, foes, threats, engaged, rows, grid=grid),
                 -min(R.cell_dist(d, R.position(o)) for o in foes),
                 reach[d],
                 d[1],
@@ -1874,7 +1956,9 @@ def _walker_goal(goal, walker, foes, threats, *, start, engaged, grid, exposed):
     risk = exposed(d)
     if marching:  # nobody to fight this turn: the one they walk up to is why they walk, not a danger of it
         rest = foe_rows([o for o in foes if o is not e], threats, engaged)
-        delta = exposure(start, foes, threats, engaged, rest, grid) - exposure(d, foes, threats, engaged, rest, grid)
+        delta = exposure(start, foes, threats, engaged, rest, grid=grid) - exposure(
+            d, foes, threats, engaged, rest, grid=grid
+        )
         risk = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
         risk += tuple(p for p in exposed(d) if p[0] == "terrain")
     goal(d, (*risk, (f"{LATER}advancing on {name}", worth)))
@@ -1920,6 +2004,7 @@ def then_moves(
     scene,
     sides,
     grid: dict,
+    *,
     start,
     reach: dict,
     foes,
@@ -1947,9 +2032,9 @@ def then_moves(
             else:
                 with at(actor, d, scene):
                     cells = R.then_cells(actor, scene, grid, sides, speed - reach.get(d, 0), one=caught)
-                ed = exposure(d, foes, threats, engaged, rows, grid)
+                ed = exposure(d, foes, threats, engaged, rows, grid=grid)
                 got = [
-                    (ed - exposure(f, foes, threats, engaged, rows, grid) - hazard(actor, f, grid), f)
+                    (ed - exposure(f, foes, threats, engaged, rows, grid=grid) - hazard(actor, f, grid), f)
                     for f in cells
                     if f != d
                 ]
@@ -1972,7 +2057,7 @@ def then_moves(
     for cand in groups.values():
         cand.sort(key=lambda c: (-c[0], c[1]))
         for _, _, m, d, f in cand[:THEN_PER_ACTION]:
-            delta = e_here - exposure(f, foes, threats, engaged, rows, grid)
+            delta = e_here - exposure(f, foes, threats, engaged, rows, grid=grid)
             extra = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
             if h := hazard(actor, d, grid, entering=d != start) + hazard(actor, f, grid):
                 extra += (("terrain", -h),)
@@ -1980,7 +2065,7 @@ def then_moves(
     return out
 
 
-def advance(actor: dict, foes: list, threats: dict, reach: dict, start, grid: dict, scene=(), sides=None):
+def advance(actor: dict, foes: list, threats: dict, reach: dict, start, *, grid: dict, scene=(), sides=None):
     """Walking up to the nearest enemy (by path steps), for a fighter who has nothing better to do: (the reachable
     cell with the fewest path steps to them, ties on the straight line then the fewest steps taken; their name; what
     it is worth; whether no blow is possible this turn, the march; the enemy), None when no enemy can be walked to
@@ -2057,7 +2142,7 @@ def where_to(m: Move, actor: dict, scene, sides=None) -> str | None:
     return text
 
 
-def choose(opts: list, actor: dict, _rng: random.Random, scene=(), sides=None, lethal=None, grid=None, style=None):
+def choose(opts: list, actor: dict, _rng: random.Random, scene=(), sides=None, *, lethal=None, grid=None, style=None):
     """The duel AI: the best-valued move, ties by the order of `opts` (moves() or options() results); the pick is
     a Move. `_rng` is not used (kept for the callers): the pick never depends on it.
     """
@@ -2072,8 +2157,8 @@ def choose(opts: list, actor: dict, _rng: random.Random, scene=(), sides=None, l
                     m.target,
                     m.object,
                     scene,
-                    sides,
-                    lethal,
+                    sides=sides,
+                    lethal=lethal,
                     ct=m.compel_target,
                     to=m.to,
                     extra=m.extra,
@@ -2114,7 +2199,7 @@ def trouble(c: dict) -> float:
     return t
 
 
-def potential(c: dict, scene, env, sides=None, lethal=None, grid: dict | None = None) -> float:
+def potential(c: dict, scene, env, sides=None, lethal=None, *, grid: dict | None = None) -> float:
     """What `c` could do to an opponent this turn from where they stand, with one free move: the best shallow
     value() of their moves (moves(), with POTENTIAL_CELLS candidate cells) that target someone not allied and
     don't change the range (a dash would inflate it); 0 if they can't act or have none. Fighters who aren't
@@ -2148,8 +2233,8 @@ def potential(c: dict, scene, env, sides=None, lethal=None, grid: dict | None = 
                 m.target,
                 m.object,
                 scene,
-                sides,
-                lethal,
+                sides=sides,
+                lethal=lethal,
                 ct=m.compel_target,
                 shallow=True,
                 to=m.to,
@@ -2174,6 +2259,7 @@ def evaluate(
     sides=None,
     lethal=None,
     env=None,
+    *,
     cache: dict | None = None,
     grid: dict | None = None,
     weight: float | None = None,
@@ -2199,7 +2285,7 @@ def evaluate(
         for c in scene:
             k = (key, c["name"])
             if cache is None or k not in cache:
-                p = potential(c, scene, env, sides, lethal, grid)
+                p = potential(c, scene, env, sides, lethal, grid=grid)
                 if cache is not None:
                     cache[k] = p
             else:
@@ -2242,6 +2328,7 @@ def play_turn(
     rng,
     sides=None,
     lethal=None,
+    *,
     env=None,
     grid: dict | None = None,
     acts: list | None = None,
@@ -2265,7 +2352,7 @@ def play_turn(
         m = picker(actor, targets, acts, scene, grid, rng)
     else:
         opts = moves(actor, targets, acts, env, scene, sides=sides, grid=grid, lethal=lethal)
-        m = choose(opts, actor, rng, scene, sides, lethal, grid=grid) if opts else None
+        m = choose(opts, actor, rng, scene, sides, lethal=lethal, grid=grid) if opts else None
     if m is None:
         R.upkeep(actor, rng, grid)
         R.cleanup(scene)
@@ -2321,7 +2408,7 @@ def decided(me: dict, scene: list, sides, gone: set) -> bool:
     return not (mine and theirs)
 
 
-def roll_on(me: dict, copies: list, rot: list[int], depth: int, dice, sides, lethal, env, grid, acts: dict) -> bool:
+def roll_on(me: dict, copies: list, rot: list[int], depth: int, dice, *, sides, lethal, env, grid, acts: dict) -> bool:
     """Play `depth` turns of the rollout after the actor's move (rot: turn_order()), each through play_turn() with
     choose(); stops early once the fight is decided (decided()). The dead and the fled take no turns. Returns
     whether the actor fled.
@@ -2336,7 +2423,7 @@ def roll_on(me: dict, copies: list, rot: list[int], depth: int, dice, sides, let
         played += 1
         if _WORK is not None:
             _WORK[0] += 1
-        ev = play_turn(c, copies, dice, sides, lethal, env, grid, acts=acts.get(c["name"]))
+        ev = play_turn(c, copies, dice, sides, lethal, env=env, grid=grid, acts=acts.get(c["name"]))
         if ev and ev.get("fled"):
             if c is me:
                 return True
@@ -2350,6 +2437,7 @@ def lookahead(
     scene: list,
     sides=None,
     lethal=None,
+    *,
     runs: int = SIM_RUNS,
     seed: int = SIM_SEED,
     env=None,
@@ -2375,7 +2463,7 @@ def lookahead(
     where = {id(c): i for i, c in enumerate(scene)}
     pick = lambda copies, c: None if c is None else copies[where[id(c)]]  # noqa: E731
     if before is None:
-        before = evaluate(actor, scene, sides, lethal, env, cache, grid, weight, score)
+        before = evaluate(actor, scene, sides, lethal, env, cache=cache, grid=grid, weight=weight, score=score)
     rot = turn_order(actor, scene, order) if depth else []
     own = {actor["name"]: acts} if acts is not None else {}
     saved = list(R.POOL)
@@ -2411,11 +2499,16 @@ def lookahead(
                 R.cleanup(copies)
                 fled = bool(ev.get("fled"))
                 if not fled and depth:
-                    fled = roll_on(me, copies, rot, depth, dice, sides, lethal, env, grid, own)
+                    fled = roll_on(
+                        me, copies, rot, depth, dice, sides=sides, lethal=lethal, env=env, grid=grid, acts=own
+                    )
                 if fled:
                     out.append(YIELD_FLEE if leaving else -20.0 - before)
                 else:
-                    out.append(evaluate(me, copies, sides, lethal, env, cache, grid, weight, score) - before)
+                    out.append(
+                        evaluate(me, copies, sides, lethal, env, cache=cache, grid=grid, weight=weight, score=score)
+                        - before
+                    )
                 if not dice.draws:  # nothing was rolled, so every run ends the same
                     out += out[-1:] * (runs - first - 1)
                     break
@@ -2462,6 +2555,7 @@ def neighbourhood(
     sides=None,
     grid: dict | None = None,
     budget: Budget = FIGHT,
+    *,
     ke: int | None = None,
     ka: int | None = None,
 ) -> tuple[list, list, bool, list, list]:
@@ -2570,7 +2664,17 @@ def _choose_bound(chosen, near, victims):
 
 
 def rank_moves(
-    actor: dict, view: list, acts: list, env: set, sides, lethal, grid, march=None, targets=None, pressure: float = 0.0
+    actor: dict,
+    view: list,
+    acts: list,
+    env: set,
+    sides,
+    *,
+    lethal,
+    grid,
+    march=None,
+    targets=None,
+    pressure: float = 0.0,
 ) -> list:
     """Every legal move of `actor` in `view` (aimed at `targets`, default everyone in it), scored by value() (the
     parts kept), best first. `pressure` (stall_pressure()) is taken off every idle() move's score, as a STALLING
@@ -2581,12 +2685,14 @@ def rank_moves(
     global _MARCH  # noqa: PLW0603  the marching actor's goal
     outer, _MARCH = _MARCH, ((actor, march) if march is not None else _MARCH)
     try:
-        return _rank_moves(actor, view, acts, env, sides, lethal, grid, march, targets, pressure)
+        return _rank_moves(
+            actor, view, acts, env, sides, lethal=lethal, grid=grid, march=march, targets=targets, pressure=pressure
+        )
     finally:
         _MARCH = outer
 
 
-def _rank_moves(actor, view, acts, env, sides, lethal, grid, march, targets, pressure) -> list:
+def _rank_moves(actor, view, acts, env, sides, *, lethal, grid, march, targets, pressure) -> list:
     ranked = []
     style = style_for(actor)
     memo: dict = {}
@@ -2610,9 +2716,9 @@ def _rank_moves(actor, view, acts, env, sides, lethal, grid, march, targets, pre
             m.target,
             m.object,
             view,
-            sides,
-            lethal,
-            parts,
+            sides=sides,
+            lethal=lethal,
+            why=parts,
             ct=m.compel_target,
             to=m.to,
             extra=m.extra,
@@ -2637,7 +2743,7 @@ def _rank_moves(actor, view, acts, env, sides, lethal, grid, march, targets, pre
                 "style": None if style == NEUTRAL else style,
             }
         )
-        if pressure and idle(m, actor, view, sides, lethal, grid):
+        if pressure and idle(m, actor, view, sides, lethal, grid=grid):
             ranked[-1]["score"] -= pressure
             parts.append((STALLING, -pressure))
             ranked[-1]["stalling"] = pressure
@@ -2688,11 +2794,11 @@ def play_out(
     view: list,
     env,
     sides,
+    *,
     lethal,
     grid,
     top_n: int,
     runs_n: int,
-    *,
     race: bool,
     wide: list | None = None,
     budget: Budget = DUEL,
@@ -2724,7 +2830,9 @@ def play_out(
         sc = play_view(actor, r, view, wide)
         key = tuple(id(c) for c in sc)
         if key not in scenes:
-            scenes[key] = evaluate(actor, sc, sides, lethal, env, cache, grid, budget.weight, budget.score)
+            scenes[key] = evaluate(
+                actor, sc, sides, lethal, env, cache=cache, grid=grid, weight=budget.weight, score=budget.score
+            )
         r["_scene"] = (sc, scenes[key])
         runs[r["_i"]] = [
             x + later[r["_i"]]
@@ -2771,8 +2879,8 @@ def _style_delta(r, actor, view, sides, lethal, *, grid):
             m.target,
             m.object,
             view,
-            sides,
-            lethal,
+            sides=sides,
+            lethal=lethal,
             ct=m.compel_target,
             to=m.to,
             extra=m.extra,
@@ -2812,8 +2920,8 @@ def suggest(
     env: set,
     sides=None,
     lethal=None,
-    acts=None,
     *,
+    acts=None,
     deep: bool = True,
     grid: dict | None = None,
     budget: Budget = DUEL,
@@ -2847,17 +2955,19 @@ def suggest(
         acts = R.all_actions(actor) if acts is None else acts
         scene = list(scene) if any(c is actor for c in scene) else [actor, *scene]
         if budget.k_enemies is None:
-            ranked = rank_moves(actor, scene, acts, env, sides, lethal, grid, pressure=pressure)
+            ranked = rank_moves(actor, scene, acts, env, sides, lethal=lethal, grid=grid, pressure=pressure)
             if deep:
+                top_n, runs_n = playouts(budget)
                 play_out(
                     ranked,
                     actor,
                     scene,
                     env,
                     sides,
-                    lethal,
-                    grid,
-                    *playouts(budget),
+                    lethal=lethal,
+                    grid=grid,
+                    top_n=top_n,
+                    runs_n=runs_n,
                     race=budget.race_small,
                     budget=budget,
                     order=order,
@@ -2866,15 +2976,27 @@ def suggest(
             return ranked
         outer, _WORK = _WORK, [0]
         try:
-            ranked = suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, order, pressure)
+            ranked = suggest_near(
+                actor,
+                scene,
+                env,
+                sides,
+                lethal,
+                acts=acts,
+                deep=deep,
+                grid=grid,
+                budget=budget,
+                order=order,
+                pressure=pressure,
+            )
         finally:
             _WORK = outer
         if not ranked:  # nothing legal among the few: look at everyone (a compulsion, a rule the view cut off)
-            ranked = rank_moves(actor, scene, acts, env, sides, lethal, grid, pressure=pressure)
+            ranked = rank_moves(actor, scene, acts, env, sides, lethal=lethal, grid=grid, pressure=pressure)
         return ranked
 
 
-def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, order=None, pressure=0.0) -> list[dict]:
+def suggest_near(actor, scene, env, sides, lethal, *, acts, deep, grid, budget, order=None, pressure=0.0) -> list[dict]:
     """suggest() with a FIGHT-like budget: the neighbourhood, the march, racing and the work limit."""
     levels = [(budget.k_enemies, budget.k_allies)]
     levels += [x for x in ((max(1, budget.k_enemies - 2), max(1, budget.k_allies - 1)), (2, 1)) if x != levels[0]]
@@ -2882,7 +3004,7 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
     for li, (ke, ka) in enumerate(levels):
         last = li + 1 == len(levels)
         _WORK[0] = 0
-        view, local, pruned, beyond, wide = neighbourhood(actor, scene, sides, grid, budget, ke, ka)
+        view, local, pruned, beyond, wide = neighbourhood(actor, scene, sides, grid, budget, ke=ke, ka=ka)
         level = lethality_of(actor, lethal)
         enemies_near = bool(live_foes(actor, view, sides, lethal))  # a body nearby doesn't count
         beyond = [c for c in beyond if real_foe(actor, c, sides) and not done_with(c, level)]
@@ -2896,13 +3018,13 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
                 acts,
                 env,
                 sides,
-                lethal,
-                grid,
+                lethal=lethal,
+                grid=grid,
                 march=beyond,
                 targets=[fx] if fx is not None else [],
                 pressure=pressure,
             )
-        ranked = rank_moves(actor, local, acts, env, sides, lethal, grid, targets=view, pressure=pressure)
+        ranked = rank_moves(actor, local, acts, env, sides, lethal=lethal, grid=grid, targets=view, pressure=pressure)
         if not deep or not ranked:
             break
         top_n, runs_n = playouts(budget)
@@ -2921,7 +3043,7 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
 
         race = (budget.race and pruned) or budget.race_small  # below SMALL FIGHT plays everything, as DUEL does
 
-        def cost(top_n, runs_n, depth, race=race, per0=per0, full=full, per_run=per_run, spent=spent):
+        def cost(top_n, runs_n, depth, *, race=race, per0=per0, full=full, per_run=per_run, spent=spent):
             stage = min(RACE_RUNS, runs_n) if race else runs_n
             each = per0 + (full - per0) * depth / budget.depth if budget.depth else per_run
             return spent + each * (top_n * stage + (2 * (runs_n - stage) if race else 0))
@@ -2937,10 +3059,10 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
             view,
             env,
             sides,
-            lethal,
-            grid,
-            top_n,
-            runs_n,
+            lethal=lethal,
+            grid=grid,
+            top_n=top_n,
+            runs_n=runs_n,
             race=race,
             wide=wide,
             budget=budget,

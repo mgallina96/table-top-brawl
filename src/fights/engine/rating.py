@@ -72,7 +72,7 @@ def out_of_it(c: dict) -> str | None:
     return None
 
 
-def pick_choose(actor: dict, foe: dict, acts: list, scene: list, grid: dict, rng: random.Random) -> AI.Move:
+def pick_choose(actor: dict, foe: dict, acts: list, scene: list, grid: dict, rng: random.Random) -> AI.Move:  # noqa: PLR0917  the picker protocol: play_turn() calls picker(actor, foe, acts, scene, grid, rng)
     """The duel AI: moves(), then choose() (the heuristic's best move, ties by option order; the rng is not used)."""
     opts = AI.moves(actor, foe, acts, set(), scene, sides=DUEL_SIDES, grid=grid)
     return AI.choose(opts, actor, rng, scene, DUEL_SIDES, grid=grid)
@@ -110,7 +110,7 @@ class PickSuggest:
         )
 
 
-def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=None) -> dict:
+def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, *, picker=None) -> dict:
     """One fight between fresh copies of `a` and `b`. Returns {winner: 0|1|None, how, turns, dealt, taken,
     used (Counter of a's actions)}. `picker(actor, foe, acts, scene, grid, rng)` chooses each turn's Move
     (default pick_choose(), the rating's AI: the best move, no repeat penalty); a pair (for a, for b) gives each
@@ -190,7 +190,7 @@ def pool_for(jobs: int):
 
 
 def rung(
-    char: dict, level: int, pool, n: int, seed: int = 0, stop=None, picker=None, jobs: int = 1, executor=None
+    char: dict, level: int, pool, n: int, seed: int = 0, *, stop=None, picker=None, jobs: int = 1, executor=None
 ) -> dict | None:
     """n duels against baseline(level): {level, score (wins + draws/2, as a share), results}. None if stopped.
     With `jobs` > 1 (or an `executor` to reuse) the duels run in worker processes; the results are kept in duel
@@ -250,7 +250,7 @@ FIXED_UNRATED = "fixed creatures aren't rated: they don't duel"
 
 
 def rate(
-    char: dict, pool=None, n: int | None = None, seed: int = 0, stop=None, progress=None, picker=None, jobs: int = 1
+    char: dict, pool=None, n: int | None = None, seed: int = 0, stop=None, *, progress=None, picker=None, jobs: int = 1
 ) -> dict | None:
     """The character's rating: {level (equivalent stat level, interpolated), low/high (the uncertainty),
     stat_sum (6 x level), tier (the closest builder tier), rungs {level: score}, breakdown (vs level 5)}.
@@ -264,18 +264,18 @@ def rate(
     n = n or DUELS
     ex = pool_for(jobs)
     try:
-        return ladder(char, pool, n, seed, stop, progress, picker, ex)
+        return ladder(char, pool, n, seed, stop, progress=progress, picker=picker, ex=ex)
     finally:
         if ex is not None:
             ex.shutdown(wait=True, cancel_futures=True)
 
 
-def ladder(char, pool, n, seed, stop, progress, picker, ex) -> dict | None:
+def ladder(char, pool, n, seed, stop, *, progress, picker, ex) -> dict | None:
     rungs: dict[int, dict] = {}
 
     def run(level):
         if level not in rungs:
-            r = rung(char, level, pool, n, seed, stop, picker, executor=ex)
+            r = rung(char, level, pool, n, seed, stop=stop, picker=picker, executor=ex)
             if r is None:
                 return None
             rungs[level] = r

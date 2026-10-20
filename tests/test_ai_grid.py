@@ -150,14 +150,14 @@ class TestPositionalValue:
         a_, b_ = R.st(a), R.st(b)
         a_["range"]["B"] = b_["range"]["A"] = "clinch"
         drag = next(x for x in R.all_actions(a) if x["id"] == "drag")
-        assert AI.drag_worth(drag, a, b, [a, b], None, None, None) > 0
+        assert AI.drag_worth(drag, a, b, [a, b], None, lethal=None, grid=None) > 0
         parts = []
         AI.value(drag, a, b, None, [a, b], why=parts)
         assert any(lab == AI.LATER + "dragged to a wall" and x > 0 for lab, x in parts)
         mid_a, mid_b = make_char("A2", {"STR": 9}), make_char("B2")  # mid-room: no wall within a drag
         put([mid_a, mid_b], (5, 5), (4, 5))
         R.st(mid_a)["range"]["B2"] = R.st(mid_b)["range"]["A2"] = "clinch"
-        assert AI.drag_worth(drag, mid_a, mid_b, [mid_a, mid_b], None, None, None) == 0.0
+        assert AI.drag_worth(drag, mid_a, mid_b, [mid_a, mid_b], None, lethal=None, grid=None) == 0.0
 
     def test_charge_run_up_is_counted(self, make_char, ground):
         a, b = make_char("A"), make_char("B")

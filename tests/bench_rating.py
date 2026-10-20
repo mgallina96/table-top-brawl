@@ -69,7 +69,7 @@ def pick_q0(actor, foe, acts, scene, grid, rng) -> ai.Move:
     """The duel AI before stronger-ai: the best-valued move, but 15% of the time one of the next three (the duel's
     rng)."""
     opts = ai.moves(actor, foe, acts, set(), scene, sides=RT.DUEL_SIDES, grid=grid)
-    scored = sorted(((ai.value(m.action, actor, m.target, m.object, scene, RT.DUEL_SIDES, ct=m.compel_target,
+    scored = sorted(((ai.value(m.action, actor, m.target, m.object, scene, sides=RT.DUEL_SIDES, ct=m.compel_target,
                                to=m.to, extra=m.extra, grid=grid), i, m) for i, m in enumerate(opts)),
                     key=lambda x: (-x[0], x[1]))
     if len(scored) > 1 and rng.random() < 0.15:

@@ -421,7 +421,7 @@ def standoff_task(args: tuple) -> dict:
                         ranked = memory.rank(ranked, actor["name"], fp)
                     best = ranked[0]
                     acts += 1
-                    if ai.idle(best, actor, chars, None, lethal, grid):
+                    if ai.idle(best, actor, chars, None, lethal, grid=grid):
                         idles += 1
                         used[best["action"]["id"]] = used.get(best["action"]["id"], 0) + 1
                     start = R.position(actor)
