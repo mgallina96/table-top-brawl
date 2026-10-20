@@ -5612,9 +5612,8 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def main() -> int:
-    p = parser()
-    args = p.parse_args()
+def _apply_paths(p: argparse.ArgumentParser, args) -> None:
+    """main(): --tiles checked, --common and --common-creatures set."""
     if args.tiles:
         try:
             load_tileset(args.tiles)
@@ -5624,28 +5623,39 @@ def main() -> int:
         R.COMMON_PATH = R.Path(args.common)
     if args.common_creatures:
         R.COMMON_CREATURES_PATH = R.Path(args.common_creatures)
-    if args.scenario:
-        if args.resume or args.map or args.place or args.zone or args.creature:
-            p.error(SCENARIO_EXCLUSIVE)
-        path = find_scenario(args.scenario, args.scenarios)
-        if path is None:
-            p.error(f"--scenario {args.scenario!r}: no such file, nor a scenario of that name in {args.scenarios}")
-        try:
-            R.load_scenario(path)
-        except SystemExit as e:
-            p.error(f"--scenario: {e}")
-        errors, _ = lint_scenario_file(path)
-        if errors:
-            p.error(f"--scenario {args.scenario!r}:" + "".join(f"\n  {e}" for e in errors))
-        return run_scenario(p, args, path, list(args.files))
-    if not args.files and not args.creature and not args.resume:
-        try:
-            args.entries = scenario_entries(args.scenarios)
-        except SystemExit:
-            args.entries = []
-        if any(e["scenario"] is not None and not e["error"] for e in args.entries):
-            return run_scenario(p, args, None, [])
-    saved = {
+
+
+def _main_scenario(p: argparse.ArgumentParser, args) -> int:
+    """main() with --scenario: the file found, loaded and linted, then run_scenario()."""
+    if args.resume or args.map or args.place or args.zone or args.creature:
+        p.error(SCENARIO_EXCLUSIVE)
+    path = find_scenario(args.scenario, args.scenarios)
+    if path is None:
+        p.error(f"--scenario {args.scenario!r}: no such file, nor a scenario of that name in {args.scenarios}")
+    try:
+        R.load_scenario(path)
+    except SystemExit as e:
+        p.error(f"--scenario: {e}")
+    errors, _ = lint_scenario_file(path)
+    if errors:
+        p.error(f"--scenario {args.scenario!r}:" + "".join(f"\n  {e}" for e in errors))
+    return run_scenario(p, args, path, list(args.files))
+
+
+def _main_picker(p: argparse.ArgumentParser, args) -> int | None:
+    """main() with no sheets, creatures or --resume: the scenario picker's result (None: no picker, go on)."""
+    try:
+        args.entries = scenario_entries(args.scenarios)
+    except SystemExit:
+        args.entries = []
+    if any(e["scenario"] is not None and not e["error"] for e in args.entries):
+        return run_scenario(p, args, None, [])
+    return None
+
+
+def _default_settings() -> dict:
+    """main(): the settings of a fresh fight (what load_settings() gives back for a resumed one)."""
+    return {
         "sheets": [],
         "sides": {},
         "lethal": {},
@@ -5660,24 +5670,30 @@ def main() -> int:
         "waves": [],
         "scenario_state": None,
     }
-    if args.resume:
-        saved = load_settings(args.resume)
-        found = []
-        for f in saved["sheets"]:
-            # the folder may have moved: try the sheet next to the settings, then by name in the fighters folder
-            # (a fight recorded before the sheets moved to data/fighters/ finds them there)
-            alt = next(
-                (str(a) for a in (Path(args.resume) / Path(f).name, Path(args.fighters) / Path(f).name) if a.is_file()),
-                None,
-            )
-            if Path(f).exists() or alt:
-                found.append(f if Path(f).exists() else alt)
-            else:
-                print(f"--resume: {f} is gone, going on without it", file=sys.stderr)
-        known = {os.path.abspath(f) for f in found}  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
-        args.files = found + [f for f in args.files if os.path.abspath(f) not in known]  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
-    if len(args.files) + len(args.creature) < MIN_FIGHTERS:
-        p.error("need at least two characters")
+
+
+def _resume_settings(args) -> dict:
+    """main() with --resume: the fight's settings; args.files becomes its sheets still there, then the given ones."""
+    saved = load_settings(args.resume)
+    found = []
+    for f in saved["sheets"]:
+        # the folder may have moved: try the sheet next to the settings, then by name in the fighters folder
+        # (a fight recorded before the sheets moved to data/fighters/ finds them there)
+        alt = next(
+            (str(a) for a in (Path(args.resume) / Path(f).name, Path(args.fighters) / Path(f).name) if a.is_file()),
+            None,
+        )
+        if Path(f).exists() or alt:
+            found.append(f if Path(f).exists() else alt)
+        else:
+            print(f"--resume: {f} is gone, going on without it", file=sys.stderr)
+    known = {os.path.abspath(f) for f in found}  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
+    args.files = found + [f for f in args.files if os.path.abspath(f) not in known]  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
+    return saved
+
+
+def _open_main_fight(args) -> tuple[Path, str]:
+    """main(): the fight's folder (a new one, or --resume's) opened, --reset applied; its folder and log stamp."""
     stamp = f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}"
     creature_dir = Path(args.logs) / stamp  # the fight's folder, next to its log, and where its state is kept
     if args.resume:  # the same folder and log file
@@ -5692,6 +5708,11 @@ def main() -> int:
         R.save_pool()
     elif args.reset:
         print("--reset: a new fight always starts fresh (it only means something with --resume)", file=sys.stderr)
+    return creature_dir, stamp
+
+
+def _main_chars(p: argparse.ArgumentParser, args, creature_dir: Path) -> list[dict]:
+    """main(): the sheets loaded and the creatures spawned, checked for a fight that can go on."""
     chars = [R.load(f) for f in args.files]
     if len({c["name"] for c in chars}) != len(chars):
         p.error("character names must be unique")
@@ -5707,9 +5728,11 @@ def main() -> int:
         standing(c) and not R.fixed(c) for c in chars
     ):
         p.error("the fight is already over: fewer than two characters alive, or nobody standing (use --reset)")
-    log_path = None
-    if not args.no_log:
-        log_path = Path(args.logs) / f"{stamp}.txt"
+    return chars
+
+
+def _main_pairs(p: argparse.ArgumentParser, args, saved: dict, chars: list[dict]) -> tuple[dict, dict]:
+    """main(): the sides and the lethality, saved ones overridden by --side and --lethality."""
     sides, lethal = dict(saved["sides"]), dict(saved["lethal"])
     for raw, out_, check in ((args.side, sides, None), (args.lethality, lethal, AI.LETHALITY)):
         for item in raw:
@@ -5719,11 +5742,11 @@ def main() -> int:
             if check and value not in check:
                 p.error(f"{item!r}: lethality must be one of {', '.join(check)}")
             out_[name] = value.strip()
-    names = {c["name"] for c in chars}
-    for name in args.auto:
-        if name not in names:
-            p.error(f"--auto {name!r}: not the name of a fighter in this fight")
-    auto = {n for n in saved["auto"] if n in names} | set(args.auto)  # a saved name no longer here is dropped
+    return sides, lethal
+
+
+def _main_map(p: argparse.ArgumentParser, args, saved: dict) -> tuple[str | None, list | None]:
+    """main(): the map's path (None: the default arena) and the map picker's catalog (None: no picker)."""
     map_path = os.path.abspath(args.map) if args.map else saved["map"]  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
     if map_path and not args.map and not Path(map_path).exists():
         print(f"--resume: the map {map_path} is gone, going on in the default arena", file=sys.stderr)
@@ -5742,7 +5765,11 @@ def main() -> int:
             map_path = None if os.path.abspath(path) == os.path.abspath(R.DEFAULT_MAP) else os.path.abspath(path)  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         else:
             catalog = found
-    grid = R.load_map(map_path)
+    return map_path, catalog
+
+
+def _main_zones(p: argparse.ArgumentParser, args, saved: dict, grid: dict, *, chars: list[dict], sides: dict) -> dict:
+    """main(): the deploy zones, the resumed fight's that still fit, then --zone's."""
     zones = {}
     for side, rect in saved["zones"].items():  # a resumed fight's zones, unless the map changed under them
         if zone_problem(side, rect, grid, [], sides) is None:
@@ -5757,6 +5784,11 @@ def main() -> int:
         if why := zone_problem(side, rect, grid, chars, sides):
             p.error(f"--zone {item!r}: {why}")
         zones[side] = rect
+    return zones
+
+
+def _main_place(p: argparse.ArgumentParser, args, chars: list[dict], names: set, grid: dict) -> None:
+    """main(): --place's fighters put on their cells (and saved)."""
     for item in args.place:
         name, _, cell = item.partition("=")
         if not _ or name not in names:
@@ -5767,6 +5799,38 @@ def main() -> int:
             p.error(f"--place {item!r}: {e}")
     if args.place:
         R.save_all(chars)
+
+
+def main() -> int:
+    p = parser()
+    args = p.parse_args()
+    _apply_paths(p, args)
+    if args.scenario:
+        return _main_scenario(p, args)
+    if not args.files and not args.creature and not args.resume:
+        picked = _main_picker(p, args)
+        if picked is not None:
+            return picked
+    saved = _default_settings()
+    if args.resume:
+        saved = _resume_settings(args)
+    if len(args.files) + len(args.creature) < MIN_FIGHTERS:
+        p.error("need at least two characters")
+    creature_dir, stamp = _open_main_fight(args)
+    chars = _main_chars(p, args, creature_dir)
+    log_path = None
+    if not args.no_log:
+        log_path = Path(args.logs) / f"{stamp}.txt"
+    sides, lethal = _main_pairs(p, args, saved, chars)
+    names = {c["name"] for c in chars}
+    for name in args.auto:
+        if name not in names:
+            p.error(f"--auto {name!r}: not the name of a fighter in this fight")
+    auto = {n for n in saved["auto"] if n in names} | set(args.auto)  # a saved name no longer here is dropped
+    map_path, catalog = _main_map(p, args, saved)
+    grid = R.load_map(map_path)
+    zones = _main_zones(p, args, saved, grid, chars=chars, sides=sides)
+    _main_place(p, args, chars, names, grid)
     FightApp(
         chars,
         args.env or saved["env"],
