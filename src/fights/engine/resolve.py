@@ -1568,15 +1568,27 @@ def move_path(
     if move_block(c):
         return None
     budget = speed(c) if budget is None else budget
+    walls, zone, one = _zone_of_control(c, chars, sides, start, zoc=zoc, ignore=ignore)
+    cells = grid["cells"]
+    e = cells.get(cell)
+    if e is None or e["blocks"] or any(o is not c and on_grid(o) and position(o) == cell for o in chars):
+        return None  # nobody ends a move on a wall or on someone
+    return _straightest_way(grid, start, cell, budget, walls, zone=zone, one=one)
+
+
+def _zone_of_control(c, chars, sides, start, *, zoc, ignore):
+    """The search's enemies: (the cells they stand on, the cells next to the ones who hold, caught at the start)."""
     foes = [o for o in chars if o is not c and on_grid(o) and can_act(o) and not allied(c, o, sides)]
     walls = {position(o) for o in foes}
     holders = [position(o) for o in foes if o["name"] not in ignore and not fixed(o)] if zoc else []
     zone = {(x + dx, y + dy) for x, y in holders for dx, dy in DIRECTIONS.values()}
     one = start in zone  # caught: one cell only
+    return walls, zone, one
+
+
+def _straightest_way(grid, start, cell, budget, walls, *, zone, one):
+    """move_path()'s search, from `start` to `cell` (a free floor cell): the way, or None."""
     cells = grid["cells"]
-    e = cells.get(cell)
-    if e is None or e["blocks"] or any(o is not c and on_grid(o) and position(o) == cell for o in chars):
-        return None  # nobody ends a move on a wall or on someone
     hot = known_enter_cells(grid) if grid.get("hazards") else frozenset()
     solid = grid["solid"]
     sx, sy = start
@@ -1663,15 +1675,19 @@ def _search(c, chars, grid, sides, budget, zoc, ignore, *, paths: bool = False):
     if move_block(c):
         return {start: 0}, {start: None}
     budget = speed(c) if budget is None else budget
-    foes = [o for o in chars if o is not c and on_grid(o) and can_act(o) and not allied(c, o, sides)]
-    walls = {position(o) for o in foes}
-    holders = [position(o) for o in foes if o["name"] not in ignore and not fixed(o)] if zoc else []
-    zone = {(x + dx, y + dy) for x, y in holders for dx, dy in DIRECTIONS.values()}
-    one = start in zone  # caught: one cell only
+    walls, zone, one = _zone_of_control(c, chars, sides, start, zoc=zoc, ignore=ignore)
     taken = {position(o) for o in chars if o is not c and on_grid(o)}
     cells = grid["cells"]
     if not grid.get("terrain") and not grid.get("hazards"):  # every step costs 1: breadth-first, the fast way
         return _bfs(grid, start, budget, walls, zone, one, taken, paths)
+    spent, parent = _cheapest_first(grid, start, budget, walls, zone=zone, one=one, paths=paths)
+    ends = {cell: n for cell, n in spent.items() if cell == start or (cell not in taken and not cells[cell]["blocks"])}
+    return ends, parent
+
+
+def _cheapest_first(grid, start, budget, walls, *, zone, one, paths):
+    """_search() on a map with costs or effects: the bucket search, ({cell: spent}, {cell: parent})."""
+    cells = grid["cells"]
     hot = known_enter_cells(grid)  # cells with known `enter` effects: the tie-break between equally cheap ways
     solid = grid["solid"]
     spent, haz, parent = {start: 0}, {start: 0}, {start: None}
@@ -1711,8 +1727,7 @@ def _search(c, chars, grid, sides, budget, zoc, ignore, *, paths: bool = False):
                     if paths:
                         parent[n] = cur
         k += 1
-    ends = {cell: n for cell, n in spent.items() if cell == start or (cell not in taken and not cells[cell]["blocks"])}
-    return ends, parent
+    return spent, parent
 
 
 PATH_FIELDS = 256  # distance fields kept (the oldest goes first); a field is a few kilobytes
