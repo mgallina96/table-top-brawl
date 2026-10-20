@@ -2473,22 +2473,7 @@ def play_out(
     later = {}
     for r in top:
         r["heuristic"], r["simulated"] = r["score"], True
-        if r.get("style") and r.get("_move") is not None:  # the playout judges neutrally: the style's taste on top
-            m = r["_move"]
-            r["style_delta"] = r["score"] - value(
-                m.action,
-                actor,
-                m.target,
-                m.object,
-                view,
-                sides,
-                lethal,
-                ct=m.compel_target,
-                to=m.to,
-                extra=m.extra,
-                grid=grid,
-                style=NEUTRAL,
-            )
+        _style_delta(r, actor, view, sides, lethal, grid=grid)
         # the playout sees this turn; what value() says about the turns after it is added on
         later[r["_i"]] = sum(x for label, x in r["parts"] if label.startswith(LATER)) if keep_later else 0.0
         later[r["_i"]] -= r.get("stalling", 0.0)  # the stall pressure, after the playout: on every run alike
@@ -2529,6 +2514,30 @@ def play_out(
         r["score"] = sum(runs[r["_i"]]) / len(runs[r["_i"]]) + r.get("style_delta", 0.0)
         del r["_scene"]
     top.sort(key=lambda r: (-r["score"], r["_i"]))
+    tied = _mark_ties(top, runs)
+    ranked[:top_n] = tied + [r for r in top if r not in tied]
+
+
+def _style_delta(r, actor, view, sides, lethal, *, grid):
+    if r.get("style") and r.get("_move") is not None:  # the playout judges neutrally: the style's taste on top
+        m = r["_move"]
+        r["style_delta"] = r["score"] - value(
+            m.action,
+            actor,
+            m.target,
+            m.object,
+            view,
+            sides,
+            lethal,
+            ct=m.compel_target,
+            to=m.to,
+            extra=m.extra,
+            grid=grid,
+            style=NEUTRAL,
+        )
+
+
+def _mark_ties(top, runs):
     # the moves the playout can't tell from the best one (exact ties, e.g. who a compulsion names, or within
     # the noise): the heuristic orders them, ahead of the rest
     tied = [
@@ -2545,7 +2554,7 @@ def play_out(
     if len(tied) > 1:  # the whole group, its head too (pick_varied() treats them alike; nothing here reads it)
         for r in tied:
             r["tie_group"] = True
-    ranked[:top_n] = tied + [r for r in top if r not in tied]
+    return tied
 
 
 def playouts(budget: Budget) -> tuple[int, int]:
