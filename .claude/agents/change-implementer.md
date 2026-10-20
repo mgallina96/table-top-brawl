@@ -68,8 +68,9 @@ git diff --name-only origin/main...HEAD -- '*.py'   # plus uncommitted work: git
 git diff -U0 origin/main...HEAD -- <file>            # the changed line ranges of one file
 ```
 
-The repository has a backlog of older findings; cleaning it up is the `add-ruff-lint` change's job, not yours. Don't
-touch code outside the scope, apart from what a fix in scope needs.
+The code base is clean: `ruff format --check .` and `ruff check .` report nothing, and no function in `src/` is
+above pyscn complexity 19 (`tests/test_layout.py` checks it; CI's `lint` job runs ruff). Keep it so. Don't touch code
+outside the scope, apart from what a fix in scope needs.
 
 ### 4a. pyscn
 
@@ -87,7 +88,7 @@ file as UTF-8: on Windows, piping it through a cp1252 console breaks. A suggesti
 
 Then:
 
-- **critical, in scope:** fix every one, whatever the effort. For complexity, extract well-named helpers and keep the
+- **critical, in scope:** fix every one, whatever the effort. A function above complexity 19 is always critical. For complexity, extract well-named helpers and keep the
   behaviour (the tests from step 2 guard it). For dead code, remove it. For clones, share the code.
 - **warning or info with effort easy, in scope:** fix them.
 - **The rest** (moderate or hard warnings, anything out of scope): leave them. List the ones in scope in the PR body
@@ -98,16 +99,15 @@ Rerun `pyscn analyze` on the same files to confirm that the critical ones in sco
 ### 4b. ruff
 
 ```bash
-uv run ruff format <the changed .py files that were format-clean on origin/main, and the new ones>
-uv run ruff check <the changed .py files>
+uv run ruff format .
+uv run ruff check .
 ```
 
-- **Format:** a file that wasn't format-clean on origin/main (`git show origin/main:<file> | uv run ruff format
---check --stdin-filename <file> -`) is left unformatted, so the diff stays reviewable. Name it in the PR body.
-- **Lint:** fix every finding on lines the change added or modified. `uv run ruff check --fix` is fine when its edits
-  stay inside those lines; check with `git diff`. Don't fix the older findings elsewhere in the file. A finding that
-  can't be fixed without breaking a project rule (a name the tests or the data use, an API) gets a `# noqa: CODE`
-  with a reason.
+- **Format:** the whole tree stays formatted (`ruff format --check .` clean).
+- **Lint:** `ruff check .` ends with no finding. Every new function is annotated and has a Google-style docstring.
+  `uv run ruff check --fix` is fine; check its edits with `git diff`. A finding that can't be fixed without breaking a
+  project rule (a name the tests or the data use, an API, a signature Textual imposes) gets a `# noqa: CODE` with a
+  reason on the same line.
 - Use the repository's ruff configuration as it is; don't change it.
 - Keep each file's own newline style (some files are CRLF in the working tree).
 
@@ -146,7 +146,7 @@ The title is exactly the change name. The body:
 - a short summary of what the change does and why (a few lines, from the proposal);
 - `Tests:` what was added and the local result;
 - `pyscn:` what was fixed, and the in-scope findings not fixed;
-- `ruff:` clean on the changed lines, and any file left unformatted;
+- `ruff:` `ruff format --check .` and `ruff check .` clean, and every `noqa` added with its reason;
 - departures from the design, if any;
 - at the end:
 
