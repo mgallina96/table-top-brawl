@@ -137,46 +137,62 @@ def fled_of(side: str, state: ScenarioState) -> list[str]:
     return [n for n in state.fled if state.seen.get(n) == side]
 
 
+def _met_able(o, kind, chars, mine, state):
+    if kind == "last_side":
+        up = [c for c in chars if able(c)]
+        return outcome_of(o) if up and all(mine(c) for c in up) else None
+    return outcome_of(o) if state.round > o["rounds"] and any(able(c) and mine(c) for c in chars) else None
+
+
+def _met_defeat(o, side, by_name, state):
+    if o.get("who"):
+        names = [state.refs.get(i) for i in o["who"]]
+        if None in names:
+            return None  # not in the fight (yet)
+    else:
+        names = [n for n, s in state.seen.items() if s != side]
+    if not names:
+        return None
+    beaten = all(n in state.fled or n not in by_name or not able(by_name[n]) for n in names)
+    return outcome_of(o) if beaten else None
+
+
+def _met_reach_take(o, kind, by_name, mine, ended_turn):
+    c = ended_turn
+    if c is None or c["name"] not in by_name or not mine(c):
+        return None
+    if kind == "reach":
+        return outcome_of(o) if able(c) and in_rect(R.position(c), o["zone"]) else None
+    held = R.st(c).get("holding")
+    ok = isinstance(held, dict) and str(held.get("name", "")).lower() == o["object"].lower()
+    return outcome_of(o) if ok else None
+
+
+def _met_protect(o, by_name, state):
+    for i in o["who"]:
+        name = state.refs.get(i)
+        c = by_name.get(name) if name else None
+        if c is not None and not able(c):
+            return outcome_of(o, "lose", name)
+    return None
+
+
 def met(o: dict, chars, sides, state: ScenarioState, ended_turn=None) -> dict | None:
     """Objective `o`'s outcome when it holds now, else None."""
     side, kind = o["side"], o["type"]
     by_name = {c["name"]: c for c in chars}
     mine = lambda c: R.side_of(c, sides) == side  # noqa: E731
-    if kind == "last_side":
-        up = [c for c in chars if able(c)]
-        return outcome_of(o) if up and all(mine(c) for c in up) else None
+    if kind in ("last_side", "survive"):
+        return _met_able(o, kind, chars, mine, state)
     if kind == "defeat":
-        if o.get("who"):
-            names = [state.refs.get(i) for i in o["who"]]
-            if None in names:
-                return None  # not in the fight (yet)
-        else:
-            names = [n for n, s in state.seen.items() if s != side]
-        if not names:
-            return None
-        beaten = all(n in state.fled or n not in by_name or not able(by_name[n]) for n in names)
-        return outcome_of(o) if beaten else None
-    if kind == "survive":
-        return outcome_of(o) if state.round > o["rounds"] and any(able(c) and mine(c) for c in chars) else None
+        return _met_defeat(o, side, by_name, state)
     if kind == "escape":
         need = o.get("count") or len(state.started.get(side, ()))
         return outcome_of(o) if need and len(fled_of(side, state)) >= need else None
     if kind in ("reach", "take"):
-        c = ended_turn
-        if c is None or c["name"] not in by_name or not mine(c):
-            return None
-        if kind == "reach":
-            return outcome_of(o) if able(c) and in_rect(R.position(c), o["zone"]) else None
-        held = R.st(c).get("holding")
-        ok = isinstance(held, dict) and str(held.get("name", "")).lower() == o["object"].lower()
-        return outcome_of(o) if ok else None
+        return _met_reach_take(o, kind, by_name, mine, ended_turn)
     if kind == "protect":
-        for i in o["who"]:
-            name = state.refs.get(i)
-            c = by_name.get(name) if name else None
-            if c is not None and not able(c):
-                return outcome_of(o, "lose", name)
-        return None
+        return _met_protect(o, by_name, state)
     return None
 
 
