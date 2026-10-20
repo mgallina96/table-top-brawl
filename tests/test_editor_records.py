@@ -338,7 +338,7 @@ def objdoc(app, name):
 
 async def open_object(app, pilot, name):
     doc = objdoc(app, name)
-    app.select_object(doc)
+    app.object_form.select_object(doc)
     await settled(pilot)
     return doc
 
@@ -398,7 +398,7 @@ def test_objects_round_trip(data):
 
     async def test(app, pilot):
         for d in app.objects:
-            app.select_object(d)
+            app.object_form.select_object(d)
             await settled(pilot)
         assert not app.unsaved()
         for d in app.objects:

@@ -150,6 +150,7 @@ from fights.ui.editor_scenarios import (  # re-exported: editor.ScenarioPlacer, 
     _summary_who,
     _summary_zones,
 )
+from fights.ui.editor_objects import ObjectForm, object_words  # re-exported
 from fights.ui.editor_tree import GROUP_KIND, KIND_OF_SCOPE, TreePane  # re-exported
 from fights.ui.editor_tiles import (  # re-exported: editor.TilesetForm, ...
     TILE_KEYS,
@@ -270,6 +271,7 @@ TOGGLE_DEFAULTS = {  # what switching a section on writes
     "compel": {"category": "strike", "target": "actor", "turns": 1, "resist": {"stat": "NRV", "dc": 8}},
 }
 AREA_OF_KIND = {
+    "object": "object_form",
     "tile": "tileset_form.tile_list",
     "tileset": "tileset_form",
     "scenario": "scenario_form",
@@ -374,32 +376,6 @@ def new_sheet_data(name: str, tier: str, style: str) -> dict:
     }
 
 
-def object_words(o: dict) -> str:
-    """An object in a fight, in a line: how it hits swung and thrown, what it needs, what else it does."""
-    tags = [t for t in (o.get("tags") or []) if isinstance(t, str)]
-    swung = o.get("damage") or "its weight's dice"
-    out = [", ".join(tags) or "no tags"]
-    if "ranged" in tags:
-        out.append(f"shot {swung}")
-    else:
-        if "swingable" in tags:
-            out.append(f"swung {swung}")
-        if "throwable" in tags:
-            out.append("thrown one die step lower")
-    if o.get("damage_stat"):
-        out.append(f"+ {o['damage_stat']}")
-    if isinstance(o.get("requires"), dict) and o["requires"]:
-        out.append("needs " + ", ".join(f"{k} {v}" for k, v in o["requires"].items()))
-    if o.get("bleeds") or "sharp" in tags:
-        out.append("makes them bleed")
-    if "breakable" in tags:
-        out.append("breaks on a hit")
-    if isinstance(o.get("range_mod"), dict) and o["range_mod"]:
-        out.append(
-            "to-hit "
-            + ", ".join(f"{k} {v:+d}" if isinstance(v, int) else f"{k} {v}" for k, v in o["range_mod"].items())
-        )
-    return "; ".join(out)
 
 
 
@@ -805,7 +781,7 @@ class EditorApp(App):
                         row = FieldRow(f)
                         self.rows[f.path] = row
                         yield row
-        for kind in ("sheet", "creature", "object"):
+        for kind in ("sheet", "creature"):
             with VerticalScroll(id=f"form-{kind}"):
                 yield Static(id=f"info-{kind}", classes="info")
                 for title, fs in FORMS[kind]:
@@ -814,6 +790,7 @@ class EditorApp(App):
                             row = FieldRow(f, kind)
                             self.char_rows[kind][f.path] = row
                             yield row
+        yield ObjectForm(id="form-object")
 
     def _compose_matchup(self) -> ComposeResult:
         """The right column's attacker and defender pickers."""
@@ -1064,9 +1041,15 @@ class EditorApp(App):
             self.field_changed(row)
 
     def field_changed(self, row: FieldRow) -> None:
-        """An action field changed: write it into the action (unsaved), then lint and figures."""
+        """A form field changed: to the area of the record it edits (an object, a character or an action)."""
+        if row.form == "object":
+            return self.object_form.object_field_changed(row)
         if row.form != "action":
             return self.char_field_changed(row)
+        return self.action_field_changed(row)
+
+    def action_field_changed(self, row: FieldRow) -> None:
+        """An action field changed: write it into the action (unsaved), then lint and figures."""
         a = self.action
         if a is None:
             return None
@@ -1107,9 +1090,7 @@ class EditorApp(App):
         return True
 
     def char_field_changed(self, row: FieldRow) -> None:
-        """A character or object field changed: write it into the record, then lint and rating."""
-        if row.form == "object":
-            return self.object_field_changed(row)
+        """A character field changed: write it into the record, then lint and rating."""
         c = self.char
         if c is None or row.form != self.mode:
             return None
@@ -1245,7 +1226,7 @@ class EditorApp(App):
     def changed(self, *, recompute: bool) -> None:
         """After an edit: lint the open record and, with `recompute`, its figures again."""
         other = {
-            "object": self.object_changed,
+            "object": self.object_form.object_changed,
             "tileset": self.tileset_form.tileset_changed,
             "map": self.map_form.map_changed,
             "scenario": self.scenario_form.scenario_changed,
@@ -1449,6 +1430,11 @@ class EditorApp(App):
     def main(self) -> Screen:
         """The editor's own screen (queries must not land on a confirm dialog that's open)."""
         return self.screen_stack[0]
+
+    @property
+    def object_form(self) -> ObjectForm:
+        """The object area: the common object's form (editor_objects.py)."""
+        return self.main.query_one(ObjectForm)
 
     @property
     def tileset_form(self) -> TilesetForm:
@@ -1933,224 +1919,6 @@ class EditorApp(App):
         """
         return [d.obj for d in self.objects]
 
-    def select_object(self, doc: ObjectDoc) -> None:
-        """Edit a common object in the middle panel."""
-        self.owner = self.new_owner = None
-        self.action, self.map, self.object = None, None, doc
-        self.char = doc.obj
-        self.mode, self.new_kind = "object", "object"
-        self.main.query_one("#forms", ContentSwitcher).current = "form-object"
-        self.show_matchup(on=False)
-        for path, row in self.char_rows["object"].items():
-            row.write(get_path(doc.obj, path))
-        self.show_json()
-        self.sub_title = f"object: {doc.name} ({doc.source.rel})"
-        self.object_changed()
-
-    def object_field_changed(self, row: FieldRow) -> None:
-        """An object field changed: write it into the object (unsaved), then lint."""
-        doc = self.object if self.mode == "object" else None
-        if doc is None:
-            return
-        try:
-            new = row.read()
-        except ValueError:
-            return
-        path = row.f.path
-        if new == row.canon(get_path(doc.obj, path)):
-            return
-        set_path(doc.obj, path, new)
-        doc.source.dirty = True
-        self.show_dirty()
-        self.show_json()
-        self.object_changed()
-
-    def object_problems(self, doc: ObjectDoc) -> tuple[list, list]:
-        """balance.lint_object() against the other objects' names, and a rename that scenarios still name."""
-        others = [d.obj.get("name") for d in self.objects if d is not doc]
-        errors, warnings = B.lint_object(doc.obj, others)
-        if (
-            not doc.new
-            and doc.obj.get("name") != doc.orig_name
-            and (users := self.scenarios_naming_object(doc.orig_name))
-        ):
-            warnings.append(
-                f"renamed: {', '.join(users)} still {'names' if len(users) == 1 else 'name'} "
-                f"{doc.orig_name!r} (their lint shows it)"
-            )
-        return errors, warnings
-
-    def scenarios_naming_object(self, name: str) -> list[str]:
-        """The scenarios the editor holds with an object or a `take` objective of that name (any case)."""
-        key = str(name).lower()
-        out = []
-        for doc in self.scenarios:
-            objs = doc.data.get("objectives") if isinstance(doc.data.get("objectives"), list) else []
-            if any(str(e.get("name", "")).lower() == key for e in doc.entries("objects")) or any(
-                isinstance(o, dict) and str(o.get("object", "")).lower() == key for o in objs
-            ):
-                out.append(doc.name)
-        return out
-
-    def object_changed(self) -> None:
-        """The open object's lint into #problems, and its summary."""
-        doc = self.object
-        if self.mode != "object" or doc is None:
-            return
-        errors, warnings = self.object_problems(doc)
-        t = Text()
-        for e in errors:
-            t.append(f"error: {e}\n", "bold red")
-        for w in warnings:
-            t.append(f"warning: {w}\n", "yellow")
-        if not errors and not warnings:
-            t.append("no problems\n", "green")
-        self.main.query_one("#problems", Static).update(t)
-        self.main.query_one("#info-object", Static).update(Text(object_words(doc.obj), "dim"))
-        if (box := self.stats_box()) is not None:
-            box.update(self.object_summary(doc))
-
-    def object_summary(self, doc: ObjectDoc) -> Text:
-        """The object's summary: what it does in a fight and who uses it."""
-        o = doc.obj
-        t = Text()
-        t.append(doc.name, "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
-        t.append("\nIn a fight\n", "bold").append(object_words(o) + "\n")
-        users = self.scenarios_naming_object(doc.name)
-        t.append("\nScenarios ", "bold").append(", ".join(users) or "none", "" if users else "dim")
-        holders = [
-            x.label
-            for x in self.sheet_owners()
-            if isinstance((x.source.data.get("starting_status") or {}).get("holding"), dict)
-            and str(x.source.data["starting_status"]["holding"].get("name", "")).lower() == doc.name.lower()
-        ]
-        t.append("\nStarting with it ", "bold").append(", ".join(holders) or "nobody", "" if holders else "dim")
-        t.append(
-            "\n\nScenarios name objects by name: a rename or a delete shows in their lint. A sheet starting with "
-            "it keeps its own copy.\n",
-            "dim",
-        )
-        return t
-
-    def apply_object_json(self) -> None:
-        """Apply the JSON tab to the open object."""
-        if (new := self.json_object("an object")) is None:
-            return
-        doc = self.object
-        doc.obj.clear()
-        doc.obj.update(new)
-        doc.source.dirty = True
-        self.show_dirty()
-        self.select_object(doc)
-        self.notify("JSON applied")
-
-    def object_name_taken(self, name: str, doc: ObjectDoc | None = None) -> bool:
-        """Whether another object than `doc` has `name` (case-insensitive)."""
-        return any(d is not doc and str(d.obj.get("name", "")).lower() == name.lower() for d in self.objects)
-
-    def check_new_object(self, v: dict) -> str | None:
-        """Why a new object's name or file won't do, or None."""
-        if not v["name"]:
-            return "An object needs a name."
-        if self.object_name_taken(v["name"]):
-            return f"Another object is named {v['name']!r}."
-        return _new_file_problem(v, self.objects_root, lambda: self.object_sources, "weapons")
-
-    def new_object(self) -> None:
-        """New object: ask its name and file, then add it."""
-        if not self.objects_root.is_dir():
-            return self.notify("No objects folder (--objects)", severity="error")
-        opts = [(s.rel, s.rel) for s in self.object_sources]
-        here = (
-            self.new_file
-            if isinstance(self.new_file, Source) and self.new_file.kind == "objects"
-            else (self.object.source if self.object is not None else None)
-        )
-        default = here.rel if here is not None else (opts[0][1] if opts else None)
-
-        def done(v: dict | None) -> None:
-            if not v:
-                return
-            if v.get("new_file"):
-                rel = v["new_file"] if v["new_file"].endswith(".json") else f"{v['new_file']}.json"
-                src = Source("objects", self.objects_root / rel, {"objects": []}, trailing=True, rel=rel)
-                self.object_sources.append(src)
-            else:
-                src = next(s for s in self.object_sources if s.rel == v["file"])
-            self.add_object({"name": v["name"], "tags": []}, src)
-
-        self.push_screen(
-            NewObjectScreen(
-                self.check_new_object,
-                [
-                    Ask("name", placeholder="what it is called (glass ashtray)"),
-                    Ask("file", "select", "file", default, opts),
-                    Ask("new_file", label="or a new file", placeholder="a new file of the folder (weapons.json)"),
-                ],
-            ),
-            done,
-        )
-        return None
-
-    def add_object(self, obj: dict, src: Source, after: ObjectDoc | None = None) -> None:
-        """An object added to its file's list (after `after`'s, else at the end), unsaved, and open it."""
-        lst = src.data.setdefault("objects", [])
-        if after is not None and any(o is after.obj for o in lst):
-            lst.insert(next(i for i, o in enumerate(lst) if o is after.obj) + 1, obj)
-        else:
-            lst.append(obj)
-        src.dirty = True
-        doc = ObjectDoc(src, obj, new=True)
-        at = self.objects.index(after) + 1 if after is not None and after in self.objects else len(self.objects)
-        self.objects.insert(at, doc)
-        self.tree_pane.fill_objects()
-        self.groups["object"].expand()
-        self.show_dirty()
-        self.select_object(doc)
-        tree = self.main.query_one(Tree)
-        tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
-
-    def copy_object(self) -> None:
-        """The open object as "<name> copy" (numbered when taken), right after it in its file."""
-        src = self.object if self.mode == "object" else None
-        if src is None:
-            return self.notify("Open an object to copy it", severity="warning")
-        obj = copy.deepcopy(src.obj)
-        obj["name"] = numbered(f"{src.name} copy", self.object_name_taken)
-        self.add_object(obj, src.source, after=src)
-        return None
-
-    def delete_object(self) -> None:
-        """Delete the open object, once confirmed (the scenarios naming it are listed)."""
-        doc = self.object if self.mode == "object" else None
-        if doc is None:
-            return self.notify("Open an object to delete it", severity="warning")
-        users = self.scenarios_naming_object(doc.name)
-        self.confirm_delete(
-            f"Delete the object {doc.name!r} from {doc.source.rel}?" + self.used_by(users, "it"),
-            lambda: self.drop_object(doc),
-        )
-        return None
-
-    def drop_object(self, doc: ObjectDoc) -> None:
-        """Drop object `doc`: out of its file's list, the tree and every picker; its file is rewritten on ctrl+s."""
-        if doc not in self.objects:
-            return
-        self.objects.remove(doc)
-        doc.deleted = True
-        self.trash.append(doc)
-        lst = doc.source.data.get("objects")
-        if isinstance(lst, list):
-            lst[:] = [o for o in lst if o is not doc.obj]
-        doc.source.dirty = True
-        if doc.node is not None:
-            doc.node.remove()
-            doc.node = None
-        if self.object is doc:
-            self.object = None
-            self.clear_panel()
-        self.show_dirty()
-
     # ------------------------------------------------------------------ actions
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         """A button of the editor: New, Copy, Delete, Apply, and the map, scenario and tileset forms' buttons."""
@@ -2265,7 +2033,7 @@ class EditorApp(App):
     def apply_json(self) -> None:
         """Apply the JSON tab to the open record."""
         other = {
-            "object": self.apply_object_json,
+            "object": self.object_form.apply_object_json,
             "tileset": self.tileset_form.apply_tileset_json,
             "map": self.map_form.apply_map_json,
             "scenario": self.scenario_form.apply_scenario_json,
@@ -2306,7 +2074,7 @@ class EditorApp(App):
         """Every error that blocks ctrl+s, by record."""
         out = self._owner_errors()
         for docs, lint in (
-            (self.objects, self.object_problems),
+            (self.objects, self.object_form.object_problems),
             (self.tilesets, self.tileset_form.tileset_problems),
             (self.maps, self.map_form.map_problems),
             (self.scenarios, self.scenario_form.scenario_problems),
