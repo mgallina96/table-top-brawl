@@ -2582,6 +2582,30 @@ class FightApp(App):
         shown = view.frame_now if view.playing and scene is None else None  # a turn being animated
         if shown is not None:
             scene = chars  # no selection, preview or shading while it plays: the turn is over
+        self._map_home(view, actor, scene)
+        win = view.window
+        frame = view.frame  # the pane's fixed window: the map, 2 legend lines and the off-screen line, always
+        overview = view.overview and self.focused is view
+        hint = Text("overview: arrows move the window, Enter or a click goes there, z or Esc back", style="dim")
+        if overview:
+            text = self._map_overview(view, chars, actor, win)
+            if frame is None:
+                text.append("\n")
+                text.append_text(hint)
+        else:
+            text = self._map_grid(view, chars, actor, win, scene=scene, shown=shown)
+        if frame is not None:
+            px, py = (0, 0) if overview else view.pad
+            text = framed(text, px, py, frame[1])
+        width = 2 * frame[0] if frame else max(2 * (win.cols if win else self.grid["w"]), 24)
+        self._map_legend(text, chars, actor, width, frame)
+        self._map_offscreen(text, view, chars, actor, win=win, frame=frame, overview=overview, hint=hint, width=width)
+        view.update(text)
+        view.border_title = self.grid["name"]  # the frame's title: the map's name (m shows and hides it)
+        view.border_subtitle = self._map_subtitle(view, actor, win, note)
+
+    def _map_home(self, view, actor: dict | None, scene: list | None) -> None:
+        """refresh_map(): the shaded cells, the cell the map's cursor comes home to, and the cursor."""
         view.shade = set() if scene is not None else self.shade_cells()
         view.home = self.away if self.away_mode else self.dest or (R.position(actor) if actor else None)
         if self.away_mode and view.home is None and view.shade:
@@ -2590,55 +2614,53 @@ class FightApp(App):
             view.home = self.then or self.action_cell(self.selected_action())
         if self.focused is view and view.cursor not in view.shade:
             view.cursor = view.home if view.home in view.shade else None
-        win = view.window
-        frame = view.frame  # the pane's fixed window: the map, 2 legend lines and the off-screen line, always
-        overview = view.overview and self.focused is view
-        hint = Text("overview: arrows move the window, Enter or a click goes there, z or Esc back", style="dim")
-        if overview:
-            cols, rows = view.budget or (2 * self.grid["w"], self.grid["h"])
-            text, view.ov_scale = overview_text(
-                self.grid,
-                chars,
-                sides=self.sides,
-                colors=self.side_colors,
-                actor=actor,
-                window=win,
-                cursor=view.ov_cursor,
-                cols=cols,
-                rows=rows,
-                tileset=self.tileset,
-            )
-            if frame is None:
-                text.append("\n")
-                text.append_text(hint)
-        else:
-            text = map_text(
-                self.grid,
-                chars,
-                sides=self.sides,
-                colors=self.side_colors,
-                actor=actor,
-                auto=self.auto,
-                shade=view.shade,
-                cursor=view.cursor if self.focused is view else None,
-                dest=None if scene is not None else self.dest,
-                away=None if scene is not None else self.away,
-                objects=R.POOL,
-                window=win,
-                tileset=self.tileset,
-                overlay=self.map_overlay(actor, chars),
-                marks=None if scene is not None else self.map_marks(),
-                frame=shown,
-                callouts=place_callouts(view.shown_callouts(), self.grid, win)
-                if scene is None or shown is not None
-                else None,
-            )
-            if view.ruler != (0, 0) and win is not None:
-                text = ruled(text, win)
-        if frame is not None:
-            px, py = (0, 0) if overview else view.pad
-            text = framed(text, px, py, frame[1])
-        width = 2 * frame[0] if frame else max(2 * (win.cols if win else self.grid["w"]), 24)
+
+    def _map_overview(self, view, chars: list, actor: dict | None, win) -> Text:
+        """refresh_map(): the overview of the whole map (its scale kept on the view)."""
+        cols, rows = view.budget or (2 * self.grid["w"], self.grid["h"])
+        text, view.ov_scale = overview_text(
+            self.grid,
+            chars,
+            sides=self.sides,
+            colors=self.side_colors,
+            actor=actor,
+            window=win,
+            cursor=view.ov_cursor,
+            cols=cols,
+            rows=rows,
+            tileset=self.tileset,
+        )
+        return text
+
+    def _map_grid(self, view, chars: list, actor: dict | None, win, *, scene: list | None, shown) -> Text:
+        """refresh_map(): the map's window, cell by cell, with its ruler."""
+        text = map_text(
+            self.grid,
+            chars,
+            sides=self.sides,
+            colors=self.side_colors,
+            actor=actor,
+            auto=self.auto,
+            shade=view.shade,
+            cursor=view.cursor if self.focused is view else None,
+            dest=None if scene is not None else self.dest,
+            away=None if scene is not None else self.away,
+            objects=R.POOL,
+            window=win,
+            tileset=self.tileset,
+            overlay=self.map_overlay(actor, chars),
+            marks=None if scene is not None else self.map_marks(),
+            frame=shown,
+            callouts=place_callouts(view.shown_callouts(), self.grid, win)
+            if scene is None or shown is not None
+            else None,
+        )
+        if view.ruler != (0, 0) and win is not None:
+            text = ruled(text, win)
+        return text
+
+    def _map_legend(self, text: Text, chars: list, actor: dict | None, width: int, frame) -> None:
+        """refresh_map(): the legend after the map."""
         if frame is None or LEGEND_LINES:  # the legend after the map: the map gives the sides' colors out first
             text.append("\n")
             legend = legend_text(
@@ -2655,6 +2677,11 @@ class FightApp(App):
             if frame is not None:  # exactly LEGEND_LINES lines
                 legend.append("\n" * (LEGEND_LINES - 1 - legend.plain.count("\n")))
             text.append_text(legend)
+
+    def _map_offscreen(
+        self, text: Text, view, chars: list, actor: dict | None, *, win, frame, overview: bool, hint: Text, width: int
+    ) -> None:
+        """refresh_map(): the off-screen line (or the overview's hint) under the legend."""
         counts = None if view.overview else offscreen(win, chars, self.sides, actor)
         if frame is not None:  # the off-screen line, blank when everyone is in the window; the overview's hint
             text.append("\n")
@@ -2666,8 +2693,9 @@ class FightApp(App):
         elif counts:
             text.append("\n")
             text.append_text(offscreen_text(counts, self.side_colors))
-        view.update(text)
-        view.border_title = self.grid["name"]  # the frame's title: the map's name (m shows and hides it)
+
+    def _map_subtitle(self, view, actor: dict | None, win, note: str) -> str:
+        """refresh_map(): the line under the map: the overview's scale, the note, the cursor's cell, the move."""
         if view.overview and self.focused is view:
             s = view.ov_scale
             sub = f"overview, 1 character = {getattr(s, 'cw', s)}x{getattr(s, 'ch', 2 * s)} cells" + (
@@ -2689,7 +2717,7 @@ class FightApp(App):
             sub = ""
         if actor is not None and win is not None and R.on_grid(actor) and not win.contains(R.position(actor)):
             sub = f"{actor['name']} off screen (c)" + (f" · {sub}" if sub else "")
-        view.border_subtitle = sub
+        return sub
 
     def describe_cell(self, cell, *, short: bool = False) -> str | None:
         """What a cell of the map is, for the hover tooltip (and, `short`, the cursor's line under the map): the
