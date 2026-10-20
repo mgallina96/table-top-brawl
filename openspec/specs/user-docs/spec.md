@@ -8,7 +8,7 @@ TBD - created by archiving change add-user-manual. Update Purpose after archive.
 
 #### Scenario: A new user plays a scenario from the README
 - **WHEN** a reader follows the README's commands on a fresh clone
-- **THEN** `uv sync` installs the dependencies and `uv run python fight.py --scenario dogs_in_the_alley` (or `uv run python fight.py` and the scenario picker) opens a playable fight
+- **THEN** `uv sync` installs the dependencies and `uv run fight --scenario dogs_in_the_alley` (or `uv run fight` and the scenario picker) opens a playable fight
 
 #### Scenario: No stale claims
 - **WHEN** the README is read after this change
@@ -34,7 +34,7 @@ The players' pages SHALL explain, in plain second person and with no internal fu
 
 #### Scenario: Resuming a fight
 - **WHEN** a player reads `playing.md` to go on with yesterday's fight
-- **THEN** it tells them that every fight has a folder in `data/logs/` and that `uv run python fight.py --resume data/logs/<date>_<time>` goes on with it, and `--reset` starts it over
+- **THEN** it tells them that every fight has a folder in `data/logs/` and that `uv run fight --resume data/logs/<date>_<time>` goes on with it, and `--reset` starts it over
 
 #### Scenario: Letting the AI play a side
 - **WHEN** a player reads `ai.md`
@@ -45,15 +45,15 @@ The players' pages SHALL explain, in plain second person and with no internal fu
 - **THEN** none is found
 
 ### Requirement: Creators' pages cover every kind of content
-The creators' pages SHALL explain how to make each kind of content and where it lives: characters (`data/fighters/*.json`: stats, tiers and their budgets, styles, the `brawl-character` skill, peculiar actions, the strength rating with `python -m engine.rating`); actions (categories, costs, rolls, `requires`, effects, overriding a common action); objects (`data/common/objects/`, tags, the ground); creatures (`data/common/creatures/`, `--creature`, fixed creatures as traps); maps (`data/maps/*.json`: terrain, traps, lights, tiles and tilesets, `--tiles dark|light|ascii|PATH`); scenarios (`data/scenarios/*.json`: slots, zones, objectives, waves); the editor (each mode, lint errors and warnings, balance figures, saving, the mirror folder); and the `python -m engine.resolve` command line for narrators (`range`, `place`, `initiative`, `options`, `act`, `status`, `reset`, `--fight`, the outcome JSON and its `summary`). `command-line.md` MAY name outcome fields and flags as they appear in the JSON.
+The creators' pages SHALL explain how to make each kind of content and where it lives: characters (`data/fighters/*.json`: stats, tiers and their budgets, styles, the `brawl-character` skill, peculiar actions, the strength rating with `uv run fights-rating`); actions (categories, costs, rolls, `requires`, effects, overriding a common action); objects (`data/common/objects/`, tags, the ground); creatures (`data/common/creatures/`, `--creature`, fixed creatures as traps); maps (`data/maps/*.json`: terrain, traps, lights, tiles and tilesets, `--tiles dark|light|ascii|PATH`); scenarios (`data/scenarios/*.json`: slots, zones, objectives, waves); the editor (each mode, lint errors and warnings, balance figures, saving, the mirror folder); and the `uv run fights-resolve` command line for narrators (`range`, `place`, `initiative`, `options`, `act`, `status`, `reset`, `--fight`, the outcome JSON and its `summary`). `command-line.md` MAY name outcome fields and flags as they appear in the JSON.
 
 #### Scenario: Making a scenario with waves
 - **WHEN** a creator reads `scenarios.md`
-- **THEN** it walks through making a scenario in the editor (map, slots, zones, an objective, a wave), using a shipped scenario such as `wolves_in_the_park` as the worked example, and says how to play it with `fight.py --scenario NAME`
+- **THEN** it walks through making a scenario in the editor (map, slots, zones, an objective, a wave), using a shipped scenario such as `wolves_in_the_park` as the worked example, and says how to play it with `uv run fight --scenario NAME`
 
 #### Scenario: Driving a fight from the command line
 - **WHEN** a narrator reads `command-line.md`
-- **THEN** it shows `uv run python -m engine.resolve act data/fighters/a.json jab data/fighters/b.json --to 4,5` and explains the outcome JSON's `summary` (prose with no numbers) and its flags
+- **THEN** it shows `uv run fights-resolve act data/fighters/a.json jab data/fighters/b.json --to 4,5` and explains the outcome JSON's `summary` (prose with no numbers) and its flags
 
 ### Requirement: Examples use shipped data and work
 Every example in the manual SHALL use data that ships with the project (the scenarios `death_match`, `dogs_in_the_alley`, `wolves_in_the_park`; the sheets in `data/fighters/`; the maps in `data/maps/`; the common actions, objects and creatures) or say plainly that a path is a placeholder (`data/fighters/a.json`). Every procedure SHALL have been tried in the app, or in a headless session, when it is written.
@@ -78,7 +78,7 @@ The key reference in `keys.md`, the action field reference in `actions.md`, and 
 - a generated section differs from what `docs/manual/generate.py` would write now, with a message naming the file and the command to run (`uv run python docs/manual/generate.py`);
 - a relative link in `README.md` or `docs/manual/*.md` points to a missing file, or its `#anchor` to a missing heading, or an image is missing;
 - a page in `docs/manual/` is not reachable from `docs/manual/README.md`;
-- a `--flag` written after `fight.py`, `editor.py`, `-m engine.resolve`, `-m engine.rating` or `-m engine.balance` in a code block is not accepted by that program's parser (for `engine.resolve`, by the main parser or a subcommand's).
+- a `--flag` written after `fight`, `editor`, `fights-resolve`, `fights-rating` or `fights-balance` in a code block is not accepted by that program's parser (for `fights-resolve`, by the main parser or a subcommand's).
 
 #### Scenario: Stale keys page
 - **WHEN** `keys.md` was generated before a binding changed
@@ -89,8 +89,8 @@ The key reference in `keys.md`, the action field reference in `actions.md`, and 
 - **THEN** the test fails naming `playing.md` and the link
 
 #### Scenario: Unknown flag
-- **WHEN** a code block in the manual says `uv run python fight.py --scenario dogs_in_the_alley --fast`
-- **THEN** the test fails naming `--fast` and `fight.py`; `--scenario`, `--auto`, `--delay`, `--tiles` and `--resume` pass
+- **WHEN** a code block in the manual says `uv run fight --scenario dogs_in_the_alley --fast`
+- **THEN** the test fails naming `--fast` and `fight`; `--scenario`, `--auto`, `--delay`, `--tiles` and `--resume` pass
 
 ### Requirement: Generated screenshots
 The manual's screenshots SHALL be SVG files in `docs/manual/images/`, written by `docs/manual/screenshots.py`, which drives the apps headless (Textual's `run_test()` and `export_screenshot()`, no extra dependency) from a list of recipes: a name, the app and its arguments, a terminal size, and steps (keys to press, a condition to wait for). Every recipe uses a fixed seed, the `dark` tileset, and motion and callouts off unless the shot shows them, and waits on what the shot shows, never on a timed pause. `--only NAME` regenerates one shot; with no option every shot is regenerated. The shots cover at least the scenario picker, the slot screen, placement, the fight screen mid-fight at 160×45, a move preview, the big map with its log strip, the overview, an overlay, an AI suggestion, the keys screen, the editor on an action with its balance figures, a fighter's strength panel, the map painter and the scenario placer. The old `docs/screenshots/` files are left as they are.

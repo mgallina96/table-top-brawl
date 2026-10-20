@@ -550,7 +550,7 @@ SHALL NOT be started on Windows.
 
 #### Scenario: Windows with several cores
 
-- **WHEN** `uv run python editor.py` starts on Windows with `RATING_JOBS` 2 or more
+- **WHEN** `uv run editor` starts on Windows with `RATING_JOBS` 2 or more
 - **THEN** the editor opens, and selecting the Wolf shows its strength rating, played in worker processes
 
 #### Scenario: Linux

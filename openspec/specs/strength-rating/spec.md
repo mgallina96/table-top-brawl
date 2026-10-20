@@ -136,7 +136,7 @@ when a stop callback returns true.
 
 The system SHALL rate a baseline with every stat at N at about N (within 0.6 for 5 and 6), and a stronger baseline
 higher, with duels played on the arena. The roster's levels SHALL NOT be required to follow their builder tiers:
-`python -m engine.rating --report` SHALL print each sheet's level, tier and stat sum, so a sheet whose level differs from its tier
+`uv run fights-rating --report` SHALL print each sheet's level, tier and stat sum, so a sheet whose level differs from its tier
 can be looked at.
 
 #### Scenario: The ladder rates itself
@@ -157,7 +157,7 @@ breakdown (won/lost/drawn, damage per turn, top five actions).
 
 #### Scenario: Rating a baseline from the CLI
 
-- **WHEN** `python -m engine.rating --level 5 -n 6` runs
+- **WHEN** `uv run fights-rating --level 5 -n 6` runs
 - **THEN** it prints a line for "baseline 5" and exits 0
 
 ### Requirement: Duels play the best move
@@ -178,7 +178,7 @@ roll dice and initiative.
 
 ### Requirement: Duels in parallel give the same rating
 
-The system SHALL be able to play a rung's duels in parallel processes (`rate(..., jobs=N)`, `python -m engine.rating -j N`, default
+The system SHALL be able to play a rung's duels in parallel processes (`rate(..., jobs=N)`, `uv run fights-rating -j N`, default
 the CPU count) and SHALL give the same level, rung scores and breakdown for any number of jobs. A stop SHALL cancel the
 duels not yet started and return nothing.
 
@@ -200,6 +200,6 @@ strength panel SHALL show it.
 
 #### Scenario: Rating the turret
 
-- **WHEN** `python -m engine.rating --creature crossbow_turret --creature wolf` runs
+- **WHEN** `uv run fights-rating --creature crossbow_turret --creature wolf` runs
 - **THEN** it prints the reason for the turret and a level for the wolf, and exits 0
 
