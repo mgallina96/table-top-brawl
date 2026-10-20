@@ -31,10 +31,15 @@ import sys
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fights.engine import ai as AI
 from fights.engine import balance as B
 from fights.engine import resolve as R
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from concurrent.futures import Executor
 
 DUELS = 60  # per rung
 MAX_TURNS = 120  # both fighters' turns together
@@ -84,14 +89,16 @@ class PickSuggest:
     it pickles into the rating's worker processes. Ratings don't use it: measured, it buys no strength.
     """
 
-    def __init__(self, budget: AI.Budget, *, repeats: bool = True):
+    def __init__(self, budget: AI.Budget, *, repeats: bool = True) -> None:
         self.budget, self.repeats = budget, repeats
         self.memory = AI.Repeats()
 
     def new_duel(self) -> None:
         self.memory = AI.Repeats()
 
-    def __call__(self, actor, _foe, acts, scene, grid, _rng) -> AI.Move:
+    def __call__(
+        self, actor: dict, _foe: dict, acts: list[dict], scene: list[dict], grid: dict, _rng: random.Random
+    ) -> AI.Move:
         ranked = AI.suggest(actor, scene, set(), DUEL_SIDES, acts=acts, grid=grid, budget=self.budget)
         if self.repeats:
             fp = self.memory.fingerprint(actor, scene, DUEL_SIDES, grid)
@@ -110,7 +117,15 @@ class PickSuggest:
         )
 
 
-def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, *, picker=None) -> dict:
+def duel(
+    a: dict,
+    b: dict,
+    seed: int,
+    pool: list[dict],
+    max_turns: int = MAX_TURNS,
+    *,
+    picker: Callable[..., AI.Move] | tuple | None = None,
+) -> dict:
     """One fight between fresh copies of `a` and `b`. Returns {winner: 0|1|None, how, turns, dealt, taken,
     used (Counter of a's actions)}. `picker(actor, foe, acts, scene, grid, rng)` chooses each turn's Move
     (default pick_choose(), the rating's AI: the best move, no repeat penalty); a pair (for a, for b) gives each
@@ -182,7 +197,7 @@ def duel_task(args: tuple) -> dict:
     return duel(char, opp, seed, pool, picker=picker)
 
 
-def pool_for(jobs: int):
+def pool_for(jobs: int) -> ProcessPoolExecutor | None:
     """A process pool for `jobs` > 1 (None: play in this process)."""
     if jobs <= 1:
         return None
@@ -190,7 +205,16 @@ def pool_for(jobs: int):
 
 
 def rung(
-    char: dict, level: int, pool, n: int, seed: int = 0, *, stop=None, picker=None, jobs: int = 1, executor=None
+    char: dict,
+    level: int,
+    pool: list[dict],
+    n: int,
+    seed: int = 0,
+    *,
+    stop: Callable[[], bool] | None = None,
+    picker: Callable[..., AI.Move] | tuple | None = None,
+    jobs: int = 1,
+    executor: Executor | None = None,
 ) -> dict | None:
     """n duels against baseline(level): {level, score (wins + draws/2, as a share), results}. None if stopped.
     With `jobs` > 1 (or an `executor` to reuse) the duels run in worker processes; the results are kept in duel
@@ -250,7 +274,15 @@ FIXED_UNRATED = "fixed creatures aren't rated: they don't duel"
 
 
 def rate(
-    char: dict, pool=None, n: int | None = None, seed: int = 0, stop=None, *, progress=None, picker=None, jobs: int = 1
+    char: dict,
+    pool: list[dict] | None = None,
+    n: int | None = None,
+    seed: int = 0,
+    stop: Callable[[], bool] | None = None,
+    *,
+    progress: Callable[[dict], None] | None = None,
+    picker: Callable[..., AI.Move] | tuple | None = None,
+    jobs: int = 1,
 ) -> dict | None:
     """The character's rating: {level (equivalent stat level, interpolated), low/high (the uncertainty),
     stat_sum (6 x level), tier (the closest builder tier), rungs {level: score}, breakdown (vs level 5)}.
@@ -270,10 +302,20 @@ def rate(
             ex.shutdown(wait=True, cancel_futures=True)
 
 
-def ladder(char, pool, n, seed, stop, *, progress, picker, ex) -> dict | None:
+def ladder(
+    char: dict,
+    pool: list[dict],
+    n: int,
+    seed: int,
+    stop: Callable[[], bool] | None,
+    *,
+    progress: Callable[[dict], None] | None,
+    picker: Callable[..., AI.Move] | tuple | None,
+    ex: Executor | None,
+) -> dict | None:
     rungs: dict[int, dict] = {}
 
-    def run(level):
+    def run(level: int) -> dict | None:
         if level not in rungs:
             r = rung(char, level, pool, n, seed, stop=stop, picker=picker, executor=ex)
             if r is None:
@@ -395,7 +437,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     p = parser()
     args = p.parse_args(argv)
     chars = [(Path(f).stem, json.loads(Path(f).read_text(encoding="utf-8"))) for f in args.files]
