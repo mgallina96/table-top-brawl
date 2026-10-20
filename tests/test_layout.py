@@ -159,3 +159,22 @@ def test_the_old_commands_are_gone(args):
     """There is no engine package and no fight.py at the project folder's root any more."""
     out = run(*args)
     assert out.returncode != 0
+
+
+COMPLEXITY_BOUND = 19  # pyscn's high-risk threshold: no function of src/ above it (src-layout-and-lint)
+
+
+def test_no_function_above_the_complexity_bound():
+    """pyscn's cyclomatic complexity of every function and method in src/ is at most 19."""
+    exe = shutil.which("pyscn", path=str(BIN))
+    if exe is None:
+        pytest.skip("pyscn isn't installed")
+    out = subprocess.run([exe, "analyze", "--json", "--no-open", "--select", "complexity", "--output", "-", "src"],
+                         capture_output=True, cwd=paths.ROOT, timeout=300)
+    assert out.returncode == 0, out.stderr.decode("utf-8", "replace")
+    text = out.stdout.decode("utf-8")
+    functions = json.loads(text[text.index("{"):])["complexity"]["functions"]
+    assert functions, "pyscn found no functions in src/"
+    over = sorted(f"{f['file_path']}:{f['start_line']} {f['name']} ({f['metrics']['complexity']})"
+                  for f in functions if f["metrics"]["complexity"] > COMPLEXITY_BOUND)
+    assert not over, f"functions above complexity {COMPLEXITY_BOUND}: {over}"
