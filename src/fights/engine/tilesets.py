@@ -14,7 +14,7 @@ TILESETS = ("dark", "light", "ascii")  # shipped in data/tiles/
 _TILESETS: dict = {}  # name or path as given -> loaded tileset
 
 
-def load_tileset(name_or_path=None) -> dict:
+def load_tileset(name_or_path: str | Path | dict | None = None) -> dict:
     """A tileset (schema.Tileset) by name (`dark`, `light`, `ascii`: data/tiles/<name>.json) or path; None =
     `ascii`, the drawing before tiles. A loaded tileset (a dict) is returned as is. Cached; a broken file is a
     SystemExit.
@@ -64,7 +64,7 @@ def tile_name(tileset: dict, entry: dict, *, floor: bool = False) -> str:
     return memo[key]
 
 
-def forget(path) -> None:
+def forget(path: str | Path) -> None:
     """Drop a tileset file from the cache (it was saved or deleted): the next load_tileset() of it, by path or by
     name, reads the file again.
     """

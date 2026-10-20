@@ -27,7 +27,7 @@ and the tests use them, so a new field is added here once.
 from __future__ import annotations
 
 import re
-from typing import Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NoReturn, Self
 
 from pydantic import (
     AfterValidator,
@@ -40,6 +40,9 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 from wcwidth import wcwidth
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 from fights.engine.vocab import (
     CATEGORIES,
@@ -68,7 +71,7 @@ OBJ_STAT_MIN, OBJ_STAT_MAX = 1, 10  # an object's stat requirement
 RANGE_MOD_MIN, RANGE_MOD_MAX = -10, 3  # a ranged object's to-hit modifier at a range
 
 
-def fail(text: str, *, whole: bool = False):
+def fail(text: str, *, whole: bool = False) -> NoReturn:
     """A validation error with the project's own wording: `text` follows the field name ("must be ..."), or is
     the whole message when `whole`.
     """
@@ -78,11 +81,11 @@ def fail(text: str, *, whole: bool = False):
 # --------------------------------------------------------------------------- value types
 
 
-def _at_least(n: int):
+def _at_least(n: int) -> AfterValidator:
     return AfterValidator(lambda v: v if v >= n else fail(f"must be an integer >= {n}"))
 
 
-def _not_empty(v):
+def _not_empty(v: object) -> object:
     return v or fail("must not be empty")
 
 
@@ -99,37 +102,37 @@ def _text(v: str) -> str:
     return v
 
 
-def _narration(v: Any) -> str:
+def _narration(v: object) -> str:
     if not isinstance(v, str) or not v.strip():
         fail("must be a non-empty string")
     return v
 
 
-def _stat(v: Any) -> str:
+def _stat(v: object) -> str:
     if v not in STATS:
         fail("must be a single stat")
     return v
 
 
-def _stat_spec(v: Any) -> str:
+def _stat_spec(v: object) -> str:
     if not isinstance(v, str) or not v or any(p not in STATS for p in v.split("|")):
         fail("must be a stat or 'A|B'")
     return v
 
 
-def _dice(v: Any) -> str:
+def _dice(v: object) -> str:
     if not isinstance(v, str) or not DICE.match(v.lower()) or int(v.lower().split("d")[1]) < 1:
         fail("must look like 1d6")
     return v
 
 
-def _cond(v: Any) -> str:
+def _cond(v: object) -> str:
     if v not in CONDITIONS:
         fail(f"unknown condition {v!r}")
     return v
 
 
-def _cond_entry(v: Any):
+def _cond_entry(v: object) -> object:
     """A condition name, or {cond, min_margin, turns}."""
     if isinstance(v, dict):
         if set(v) - COND_ENTRY_KEYS or "cond" not in v:
@@ -144,7 +147,7 @@ def _cond_entry(v: Any):
     return v
 
 
-def _cond_groups(v: Any):
+def _cond_groups(v: object) -> object:
     """requires.target_has_any: conditions, or [cond, cond] groups that must all be there."""
     if not isinstance(v, list):
         fail("must be a list")
@@ -154,20 +157,20 @@ def _cond_groups(v: Any):
     return v
 
 
-def _tags(v: Any):
+def _tags(v: object) -> object:
     if not isinstance(v, list) or not all(isinstance(t, str) and SNAKE.fullmatch(t) for t in v):
         fail("must be a list of snake_case words")
     return v
 
 
-def _tag_groups(v: Any):
+def _tag_groups(v: object) -> object:
     """`*_tags_any`: tags, or [tag, tag] groups that must all be there."""
     if not isinstance(v, list) or any(not g or _bad_tags([g] if isinstance(g, str) else g) for g in v):
         fail("must be a list of tags or [tag, tag] groups (snake_case)")
     return v
 
 
-def _bad_tags(v) -> bool:
+def _bad_tags(v: object) -> bool:
     try:
         _tags(v)
     except PydanticCustomError:
@@ -175,36 +178,36 @@ def _bad_tags(v) -> bool:
     return False
 
 
-def _min_stat(v: Any):
+def _min_stat(v: object) -> object:
     if not isinstance(v, dict) or any(k not in STATS or type(n) is not int for k, n in v.items()):
         fail("must map stats to integers")
     return v
 
 
-def _listify(v: Any):
+def _listify(v: object) -> object:
     return [v] if isinstance(v, str) else v
 
 
-def _move(v: Any) -> str:
+def _move(v: object) -> str:
     if v not in MOVES:
         fail(f"must be one of {', '.join(MOVES)}")
     return v
 
 
-def _position(v: Any):
+def _position(v: object) -> object:
     if not (isinstance(v, list) and len(v) == XY and all(type(n) is int and n >= 0 for n in v)):
         fail("must be [x, y], two integers >= 0")
     return v
 
 
-def _near(v: Any):
+def _near(v: object) -> object:
     """requires.self_near / target_near: a non-empty list of feature tags (snake_case)."""
     if not isinstance(v, list) or not v or not all(isinstance(t, str) and SNAKE.fullmatch(t) for t in v):
         fail("must be a list of tags")
     return v
 
 
-def _submission(v: Any):
+def _submission(v: object) -> object:
     """`true` is shorthand for {lock_at: 2}."""
     if v is True:
         return {}
@@ -292,7 +295,7 @@ class Submission(Strict):
     yield_check: bool = False
 
     @model_validator(mode="after")
-    def _pass_out_after_lock(self):
+    def _pass_out_after_lock(self) -> Self:
         if self.pass_out and self.pass_out.at < self.lock_at:
             fail("pass_out.at can't come before lock_at")
         return self
@@ -314,7 +317,7 @@ class Compel(Strict):
     broken_by_damage: Annotated[int, _at_least(1)] | None = None
 
     @model_validator(mode="after")
-    def _what(self):
+    def _what(self) -> Self:
         if not self.category and not self.actions:
             fail("needs a category and/or action ids")
         return self
@@ -372,7 +375,7 @@ class Action(Strict):
     charge: bool = False  # +1 attack and damage after a straight run-up of 2+ cells
 
     @model_validator(mode="after")
-    def _shape(self):
+    def _shape(self) -> Self:
         opp = self.target == "opponent"
         if opp and not self.auto and not (self.attack and self.defense):
             fail("a rolled opponent action needs attack and defense")
@@ -415,10 +418,10 @@ class LooseRequires(Loose):
     target_tags_not: Tags = []
 
 
-def _loose(model):
+def _loose(model: type[BaseModel]) -> Callable[[object], object]:
     """Validate with `model` when the value is an object; anything else is the strict schema's business."""
 
-    def check(v):
+    def check(v: object) -> object:
         return model.model_validate(v) if isinstance(v, dict) else v
 
     return check
@@ -441,7 +444,7 @@ class LooseAction(Loose):
 # --------------------------------------------------------------------------- objects
 
 
-def _obj_requires(v: Any):
+def _obj_requires(v: object) -> object:
     if not isinstance(v, dict) or any(
         k not in STATS or type(n) is not int or not OBJ_STAT_MIN <= n <= OBJ_STAT_MAX for k, n in v.items()
     ):
@@ -449,13 +452,13 @@ def _obj_requires(v: Any):
     return v
 
 
-def _obj_dice(v: Any):
+def _obj_dice(v: object) -> object:
     if not isinstance(v, str) or not OBJ_DICE.match(v):
         fail("must look like 1d8 (d4, d6, d8, d10 or d12)")
     return v
 
 
-def _range_mod(v: Any):
+def _range_mod(v: object) -> object:
     if not isinstance(v, dict) or any(
         k not in (*RANGES, "far") or type(n) is not int or not RANGE_MOD_MIN <= n <= RANGE_MOD_MAX for k, n in v.items()
     ):
@@ -481,10 +484,10 @@ class GameObject(Strict):
 # --------------------------------------------------------------------------- creatures and sheets
 
 
-def _stats(*, exact: bool):
+def _stats(*, exact: bool) -> Callable[[object], object]:
     """The six stats, integers STAT_MIN-STAT_MAX. `exact` (creatures, the editor): no other keys."""
 
-    def check(v: Any):
+    def check(v: object) -> object:
         if not isinstance(v, dict):
             fail("stats must be an object", whole=True)
         if exact and set(v) != set(STATS):
@@ -501,12 +504,12 @@ def _stats(*, exact: bool):
     return check
 
 
-def _own_actions(*, unique: bool, loose: bool = True):
+def _own_actions(*, unique: bool, loose: bool = True) -> Callable[[object], object]:
     """A character's own actions: a list of objects. `unique`: string ids, no two alike. `loose`: each passes
     the load check (LooseAction), reported as "action 'id': ...".
     """
 
-    def check(v: Any):
+    def check(v: object) -> object:
         if not isinstance(v, list) or not all(isinstance(a, dict) for a in v):
             fail("must be a list of objects")
         ids = [a.get("id") for a in v]
@@ -522,7 +525,7 @@ def _own_actions(*, unique: bool, loose: bool = True):
     return check
 
 
-def _side(v: Any):
+def _side(v: object) -> object:
     if not isinstance(v, str) or not v.strip():
         fail("must be a non-empty name")
     return v
@@ -536,7 +539,7 @@ AiStyle = Literal[STYLES]  # how the AI plays a sheet (ai.style_of()); overrides
 FIXED_NEEDS_ACTIONS = "a fixed creature needs its own actions"
 
 
-def _fixed_needs_actions(m):
+def _fixed_needs_actions(m: CreatureTemplate | Sheet) -> CreatureTemplate | Sheet:
     """A fixture has no common pool: with no own actions it could do nothing."""
     if m.fixed and not m.actions:
         fail(FIXED_NEEDS_ACTIONS, whole=True)
@@ -564,11 +567,11 @@ class CreatureTemplate(Strict):
     fixed: bool = False  # a fixture (a trap, a turret): own actions only, never moves, no grapples (R.fixed())
 
     @model_validator(mode="after")
-    def _fixed_acts(self):
+    def _fixed_acts(self) -> Self:
         return _fixed_needs_actions(self)
 
 
-def _conditions(v: Any):
+def _conditions(v: object) -> object:
     if not isinstance(v, dict):
         fail("must be an object")
     if unknown := sorted(set(v) - set(CONDITIONS)):
@@ -596,7 +599,7 @@ class Status(BaseModel):
     position: Annotated[list, PlainValidator(_position)] = None  # [x, y] on the map; absent = not placed
 
     @model_validator(mode="after")
-    def _bounds(self):
+    def _bounds(self) -> Self:
         if not 0 <= self.stamina <= self.max_stamina:
             fail("stamina must be between 0 and max_stamina")
         if self.hp > self.max_hp:
@@ -635,7 +638,7 @@ class Sheet(LoadSheet):
     willing_to_yield: bool = True
 
     @model_validator(mode="after")
-    def _fresh_start(self):
+    def _fresh_start(self) -> Self:
         s = self.starting_status
         if s.hp != s.max_hp or s.conditions:
             fail("starting_status must be fresh (full HP, no conditions)", whole=True)
@@ -645,7 +648,7 @@ class Sheet(LoadSheet):
 # --------------------------------------------------------------------------- maps
 
 
-def _effect_text(v: Any) -> str:
+def _effect_text(v: object) -> str:
     if not isinstance(v, str) or not v.strip():
         fail("must be a non-empty string")
     if any(ch.isdigit() for ch in v):
@@ -675,7 +678,7 @@ class CellEffect(Strict):
     avoid_text: Annotated[str, PlainValidator(_effect_text)] = None
 
     @model_validator(mode="after")
-    def _does_something(self):
+    def _does_something(self) -> Self:
         if not self.conditions and not self.damage:
             fail("an effect needs conditions or damage")
         return self
@@ -684,13 +687,13 @@ class CellEffect(Strict):
 LIGHT_MAX = 8  # the farthest a light reaches (cells)
 
 
-def _light_radius(v: Any) -> int:
+def _light_radius(v: object) -> int:
     if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= LIGHT_MAX:
         fail(f"must be an integer from 1 to {LIGHT_MAX}")
     return v
 
 
-def _light_colour(v: Any) -> str:
+def _light_colour(v: object) -> str:
     if not isinstance(v, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
         fail("must be a colour '#rrggbb'")
     return v
@@ -715,7 +718,7 @@ class LegendEntry(Strict):
     cover: Literal[1, 2] | None = None  # low (1) or high (2) cover: + to the defense against a shot or throw over it
 
     @model_validator(mode="after")
-    def _hidden_looks_like_floor(self):
+    def _hidden_looks_like_floor(self) -> Self:
         if self.hidden:
             if self.blocks or (self.cost or 1) > 1 or self.opaque:
                 fail("a hidden entry must look like floor (no blocks, cost or opaque)", whole=True)
@@ -730,7 +733,7 @@ class LegendEntry(Strict):
         return self
 
 
-def _glyph_legend(v: Any):
+def _glyph_legend(v: object) -> object:
     if not isinstance(v, dict):
         fail("must be an object")
     if bad := [k for k in v if not isinstance(k, str) or len(k) != 1]:
@@ -755,7 +758,7 @@ class Map(Strict):
     tags: Tags = []  # scene tags of the whole map (merged with --env)
 
     @model_validator(mode="after")
-    def _grid(self):
+    def _grid(self) -> Self:
         if len({len(r) for r in self.rows}) != 1 or not self.rows[0]:
             fail("rows must all have the same length", whole=True)
         for row in self.rows:
@@ -777,13 +780,13 @@ class Map(Strict):
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 
 
-def _colour(v: Any) -> str:
+def _colour(v: object) -> str:
     if not isinstance(v, str) or not (v == "default" or COLOUR.fullmatch(v)):
         fail("must be a colour '#rrggbb' or 'default'")
     return v
 
 
-def _cell_glyph(v: Any) -> str:
+def _cell_glyph(v: object) -> str:
     """Exactly two characters, each single-width in a terminal (wcwidth): a cell is two columns."""
     if not isinstance(v, str) or len(v) != CELL_WIDTH:
         fail("must be exactly 2 characters")
@@ -815,7 +818,7 @@ class Tile(Strict):
     light_color: LightColour | None = None
 
     @model_validator(mode="after")
-    def _light(self):
+    def _light(self) -> Self:
         if self.light_color and not self.light:
             fail("light_color needs a light", whole=True)
         return self
@@ -863,7 +866,7 @@ class Tileset(Strict):
     overview: OverviewColours | None = None
 
     @model_validator(mode="after")
-    def _complete(self):
+    def _complete(self) -> Self:
         last = self.defaults[-1]
         if last.tags or last.blocks is not None:
             fail("the last default rule must have no tags and no blocks (every feature needs a tile)", whole=True)
@@ -875,7 +878,7 @@ class Tileset(Strict):
         return self
 
 
-def tileset_error(data) -> str | None:
+def tileset_error(data: object) -> str | None:
     """Why a tileset file is malformed (mapview.load_tileset()), or None."""
     if not isinstance(data, dict):
         return "a tileset must be a JSON object"
@@ -885,7 +888,7 @@ def tileset_error(data) -> str | None:
 # --------------------------------------------------------------------------- scenarios
 
 
-def _zone(v: Any):
+def _zone(v: object) -> object:
     if not (isinstance(v, list) and len(v) == RECT and all(type(n) is int and n >= 0 for n in v)):
         fail("must be [x1, y1, x2, y2], four integers >= 0")
     return v
@@ -905,7 +908,7 @@ class _ScenarioEntry(Strict):
     lethality: Lethality = None
 
     @model_validator(mode="after")
-    def _one_source(self):
+    def _one_source(self) -> Self:
         if self.sheet and self.creature:
             fail(f"fighters: {self.sheet!r} and {self.creature!r}: a sheet or a creature, not both", whole=True)
         if not self.sheet and not self.creature:
@@ -931,7 +934,7 @@ class WaveFighter(_ScenarioEntry):
     zone: Zone = None
 
     @model_validator(mode="after")
-    def _one_place(self):
+    def _one_place(self) -> Self:
         if self.at is not None and self.zone is not None:
             fail("waves: a fighter has an 'at' and a 'zone': give one", whole=True)
         return self
@@ -967,7 +970,7 @@ class Objective(Strict):
     object: Text | None = None
 
     @model_validator(mode="after")
-    def _fields(self):
+    def _fields(self) -> Self:
         given = [k for k in OBJECTIVE_KEYS if getattr(self, k) is not None]
         extra = [k for k in given if k not in OBJECTIVE_TAKES[self.type]]
         if extra:
@@ -990,7 +993,7 @@ class Trigger(Strict):
     count: Annotated[int, _at_least(1)] | None = None
 
     @model_validator(mode="after")
-    def _one_kind(self):
+    def _one_kind(self) -> Self:
         kinds = [k for k in ("round", "entered", "down") if getattr(self, k) is not None]
         if len(kinds) != 1:
             fail("waves: 'when' needs exactly one of 'round', 'entered' or 'down'", whole=True)
@@ -1029,7 +1032,7 @@ class Slot(Strict):
     zone: Zone = None
 
     @model_validator(mode="after")
-    def _one_place(self):
+    def _one_place(self) -> Self:
         if self.at is not None and self.zone is not None:
             fail(f"slots: {self.label!r} has an 'at' and a 'zone': give one", whole=True)
         return self
@@ -1051,14 +1054,14 @@ class Scenario(Strict):
     waves: list[Wave] = []
 
 
-def scenario_errors(data) -> list[str]:
+def scenario_errors(data: object) -> list[str]:
     """Every schema message for a scenario record (notes, `_`-prefixed keys, aside)."""
     if not isinstance(data, dict):
         return ["a scenario must be a JSON object"]
     return errors(Scenario, {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))})
 
 
-def scenario_error(data) -> str | None:
+def scenario_error(data: object) -> str | None:
     """Why a scenario file is malformed (resolve.load_scenario()), or None."""
     found = scenario_errors(data)
     return found[0] if found else None
@@ -1161,7 +1164,7 @@ def messages(err: ValidationError) -> list[str]:
     ]
 
 
-def errors(model: type[BaseModel], data) -> list[str]:
+def errors(model: type[BaseModel], data: object) -> list[str]:
     try:
         model.model_validate(data)
     except ValidationError as err:
@@ -1182,12 +1185,12 @@ def action_condition_error(a: dict) -> str | None:
     return found[0] if found else None
 
 
-def first(model: type[BaseModel], data) -> str | None:
+def first(model: type[BaseModel], data: object) -> str | None:
     found = errors(model, data)
     return found[0] if found else None
 
 
-def check_object(o, *, template: bool = False) -> str | None:
+def check_object(o: object, *, template: bool = False) -> str | None:
     """Why object `o` is malformed (resolve.check_object()), or None. A template (data/common/objects/) has no cell."""
     if template and isinstance(o, dict) and "at" in o:
         return "templates can't have 'at'"
@@ -1199,12 +1202,12 @@ def check_creature(t: dict) -> str | None:
     return first(CreatureTemplate, t)
 
 
-def map_error(data) -> str | None:
+def map_error(data: object) -> str | None:
     """Why a map file is malformed (resolve.load_map()), or None."""
     return first(Map, data) if isinstance(data, dict) else "a map must be a JSON object"
 
 
-def load_error(data) -> str | None:
+def load_error(data: object) -> str | None:
     """Why resolve.load() refuses a sheet, or None."""
     return first(LoadSheet, data) if isinstance(data, dict) else "a sheet must be a JSON object"
 
@@ -1214,7 +1217,7 @@ def sheet_errors(c: dict) -> list[str]:
     return errors(Sheet, c)
 
 
-def stats_errors(stats) -> list[str]:
+def stats_errors(stats: object) -> list[str]:
     """The exact-stats check alone (the editor's header line)."""
     try:
         _stats(exact=True)(stats)

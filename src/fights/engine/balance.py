@@ -28,11 +28,18 @@ import random
 import re
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset
 from fights.engine import paths
 from fights.engine import schema as S
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Collection, Iterable
+    from types import ModuleType
+
+    WhoIs = Callable[[dict, str], tuple[str, bool, str | None]]
 
 BUILDER_PATH = paths.SKILL / "scripts" / "build_character.py"
 SIMS = 2000  # Monte Carlo runs per analysis
@@ -57,7 +64,7 @@ CRIT_MARGIN = 5  # a margin this big is a crit (resolve())
 # --------------------------------------------------------------------------- lint
 
 
-def dice_ok(spec) -> bool:
+def dice_ok(spec: object) -> bool:
     return isinstance(spec, str) and bool(S.DICE.match(spec.lower())) and int(spec.lower().split("d")[1]) >= 1
 
 
@@ -71,7 +78,7 @@ def engine_errors(a: dict) -> list[str]:
 _BUILDER = None
 
 
-def builder():
+def builder() -> ModuleType | None:
     """The brawl-character skill's build_character module (its check_action holds the guidelines for new
     actions), or None when the skill isn't there.
     """
@@ -105,7 +112,7 @@ def feature_tags() -> set:
     return _FEATURE_TAGS
 
 
-def asked_tags(actions) -> tuple[set, set]:
+def asked_tags(actions: Iterable[object]) -> tuple[set, set]:
     """(feature tags, scene tags) the actions ask for: `requires.self_near` / `target_near`, and `requires.env_tag`."""
     feats, scene = set(), set()
     for a in actions:
@@ -135,7 +142,7 @@ def map_regions(grid: dict) -> list[list]:
     return out
 
 
-def map_name_errors(data) -> list[str]:
+def map_name_errors(data: object) -> list[str]:
     """A legend name with a digit in it, one message per entry: feature names reach the narrator's summary, which
     carries no numbers. The map's own `name` never does, so it isn't checked.
     """
@@ -149,7 +156,12 @@ def map_name_errors(data) -> list[str]:
     ]
 
 
-def lint_map(data, others=(), asked=None, tileset=None) -> tuple[list[str], list[str]]:
+def lint_map(
+    data: object,
+    others: Iterable[object] = (),
+    asked: Iterable[object] | None = None,
+    tileset: dict | str | None = None,
+) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a map record. Errors are what schema.Map rejects (R.load_map() refuses the file)
     and feature names with a digit (map_name_errors());
     warnings: no exit, standable cells that can't be reached from the largest region (crossable cells link
@@ -177,7 +189,7 @@ def lint_map(data, others=(), asked=None, tileset=None) -> tuple[list[str], list
     return errors, warnings
 
 
-def _map_layout_warnings(data, grid, warnings):
+def _map_layout_warnings(data: dict, grid: dict, warnings: list[str]) -> set[str]:
     """lint_map()'s layout warnings (no exit, cut-off cells, unused legend glyphs, a blocking floor), added to
     `warnings`; returns the glyphs the rows use.
     """
@@ -199,7 +211,7 @@ def _map_layout_warnings(data, grid, warnings):
     return used
 
 
-def _tileset_warnings(data, tileset):
+def _tileset_warnings(data: dict, tileset: dict | str) -> list[str]:
     """lint_map()'s warnings for legend tiles the tileset lacks."""
     ts = load_tileset(tileset)
     return [
@@ -209,7 +221,7 @@ def _tileset_warnings(data, tileset):
     ]
 
 
-def _asked_warnings(data, used, asked):
+def _asked_warnings(data: dict, used: set[str], asked: Iterable[object]) -> list[str]:
     """lint_map()'s warnings for feature and scene tags no action in `asked` asks for."""
     warnings = []
     feats, scene = asked_tags(asked)
@@ -231,7 +243,7 @@ TOO_FEW = "a scenario needs at least two fighters who aren't fixed"
 MIN_FIGHTERS = 2  # ... the fighters a scenario needs who aren't fixed
 
 
-def _read_map(path: Path):
+def _read_map(path: Path) -> object:
     """lint_scenario()'s default map hook: the file's record, None when there is no such file."""
     if not path.is_file():
         return None
@@ -242,12 +254,14 @@ def _read_map(path: Path):
         raise SystemExit(msg) from e
 
 
-def _read_sheet(path: Path):
+def _read_sheet(path: Path) -> dict | None:
     """lint_scenario()'s default sheet hook: R.load(path), None when there is no such file."""
     return R.load(str(path)) if path.is_file() else None
 
 
-def _found(raw, folder, bases, hook):
+def _found(
+    raw: str | Path, folder: Path | None, bases: Iterable[Path | str | None], hook: Callable[[Path], object]
+) -> tuple[Path | None, object]:
     """The first candidate path of `raw` (R.resolve_scenario_path()'s order) the hook knows: (path, record), or
     (None, None). A SystemExit from the hook is (path, the message).
     """
@@ -264,7 +278,15 @@ def _found(raw, folder, bases, hook):
 
 
 def lint_scenario(
-    data, path=None, *, grid_for=None, sheet_for=None, creatures=None, objects=None, map_bases=None, sheet_bases=None
+    data: object,
+    path: str | Path | None = None,
+    *,
+    grid_for: Callable[[Path], object] | None = None,
+    sheet_for: Callable[[Path], dict | None] | None = None,
+    creatures: Iterable[object] | None = None,
+    objects: Iterable[object] | None = None,
+    map_bases: Iterable[Path | str | None] | None = None,
+    sheet_bases: Iterable[Path | str | None] | None = None,
 ) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a scenario record (schema.Scenario). `path`: its file (paths in it are relative to
     its folder). Hooks, so a caller can lint what it holds in memory: `grid_for(path)` the map record (the JSON)
@@ -300,7 +322,7 @@ def lint_scenario(
     standing = []  # (label, cell) of presets and slots with a cell
     s_bases = R.scenario_sheet_bases() if sheet_bases is None else sheet_bases
 
-    def who_is(f, where):
+    def who_is(f: dict, where: str) -> tuple[str, bool, str | None]:
         """(label, fixed, sheet name or None) of a preset or a wave fighter; errors for one that doesn't resolve."""
         return _who_is(
             f, where, folder=folder, s_bases=s_bases, sheet_for=sheet_for, by_id=by_id, spawned=spawned, errors=errors
@@ -330,7 +352,15 @@ def lint_scenario(
     return errors, warnings
 
 
-def _scenario_map(data, folder, map_bases, grid_for, *, errors, warnings):
+def _scenario_map(
+    data: dict,
+    folder: Path | None,
+    map_bases: Iterable[Path | str | None] | None,
+    grid_for: Callable[[Path], object],
+    *,
+    errors: list[str],
+    warnings: list[str],
+) -> dict | None:
     """lint_scenario()'s map: its errors and warnings (prefixed "map: ") added to the lists; the grid, None when
     the map is missing or has errors.
     """
@@ -349,7 +379,17 @@ def _scenario_map(data, folder, map_bases, grid_for, *, errors, warnings):
     return grid
 
 
-def _who_is(f, where, *, folder, s_bases, sheet_for, by_id, spawned, errors):
+def _who_is(
+    f: dict,
+    where: str,
+    *,
+    folder: Path | None,
+    s_bases: Iterable[Path | str | None],
+    sheet_for: Callable[[Path], dict | None],
+    by_id: dict[str, dict],
+    spawned: dict[str, int],
+    errors: list[str],
+) -> tuple[str, bool, str | None]:
     """lint_scenario()'s who_is(): (label, fixed, sheet name or None), errors added to `errors`, `spawned` counting
     each creature's copies.
     """
@@ -370,7 +410,9 @@ def _who_is(f, where, *, folder, s_bases, sheet_for, by_id, spawned, errors):
     return (tpl["name"] if n == 1 else f"{tpl['name']} {n}"), R.fixed(tpl), None
 
 
-def _stand_presets(fighters, who_is, standing, errors):
+def _stand_presets(
+    fighters: list[dict], who_is: WhoIs, standing: list[tuple[str, tuple]], errors: list[str]
+) -> tuple[int, set[str]]:
     """lint_scenario()'s presets: each one's (label, cell) added to `standing`, two presets with one name added to
     `errors`; returns (how many can move, the sides with a preset able to act).
     """
@@ -391,7 +433,7 @@ def _stand_presets(fighters, who_is, standing, errors):
     return movable, acting_sides
 
 
-def _standing_cell_errors(placed, grid, errors):
+def _standing_cell_errors(placed: list[tuple[str, tuple]], grid: dict, errors: list[str]) -> None:
     """lint_scenario()'s cells off the map or blocking, for each (label, cell) of `placed`."""
     for label, cell in placed:
         if cell not in grid["cells"]:
@@ -400,7 +442,7 @@ def _standing_cell_errors(placed, grid, errors):
             errors.append(f"{label}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})")
 
 
-def _held_cells(standing, errors):
+def _held_cells(standing: list[tuple[str, tuple]], errors: list[str]) -> dict[tuple, str]:
     """The label standing on each cell (the first one); two on one cell added to `errors`."""
     held: dict[tuple, str] = {}
     for label, cell in standing:
@@ -411,7 +453,7 @@ def _held_cells(standing, errors):
     return held
 
 
-def _slot_zones(slots, errors):
+def _slot_zones(slots: list[dict], errors: list[str]) -> dict[str, list]:
     """The slots' zones by side (each normalised to x1, y1, x2, y2); a zone with no side added to `errors`."""
     zones: dict[str, list] = {}
     for s in slots:
@@ -430,7 +472,7 @@ def _slot_zones(slots, errors):
     return zones
 
 
-def _slot_zone_errors(slots, grid, held, errors):
+def _slot_zone_errors(slots: list[dict], grid: dict | None, held: dict[tuple, str], errors: list[str]) -> None:
     """lint_scenario()'s slot zones: a zone with no side, two zones on one side, a zone off the map or with fewer
     free cells than its slots, added to `errors`.
     """
@@ -465,7 +507,7 @@ def known_sides(data: dict) -> set:
     return {e["side"] for e in entries if e.get("side")}
 
 
-def zone_errors(label: str, zone, grid) -> list[str]:
+def zone_errors(label: str, zone: list[int], grid: dict | None) -> list[str]:
     """A zone off the map, or with no cell to stand on."""
     if grid is None:
         return []
@@ -482,7 +524,7 @@ def zone_errors(label: str, zone, grid) -> list[str]:
     return []
 
 
-def objective_errors(data: dict, grid, who_is, known_objects) -> list[str]:
+def objective_errors(data: dict, grid: dict | None, who_is: WhoIs, known_objects: set[str]) -> list[str]:
     """lint_scenario()'s checks of objectives and waves (and the presets' ids): duplicate preset ids, an unknown
     `who` id, an unknown object in `take`, a zone off the map or with no cell to stand on, a side nobody is on, a
     wave fighter that doesn't resolve or whose cell is off the map or blocks, a digit in a wave's message.
@@ -501,7 +543,9 @@ def objective_errors(data: dict, grid, who_is, known_objects) -> list[str]:
     return errors
 
 
-def _objective_errors(o, sides, ids, known_objects, grid):
+def _objective_errors(
+    o: dict, sides: set[str], ids: dict[str, int], known_objects: set[str], grid: dict | None
+) -> list[str]:
     """objective_errors() for one objective: a side nobody is on, an unknown id or object, its zone's errors."""
     errors = []
     label = f"objectives: {o['type']} for {o['side']}"
@@ -515,7 +559,7 @@ def _objective_errors(o, sides, ids, known_objects, grid):
     return errors
 
 
-def _wave_errors(label, w, sides, grid, who_is):
+def _wave_errors(label: str, w: dict, sides: set[str], grid: dict | None, who_is: WhoIs) -> list[str]:
     """objective_errors() for one wave: its trigger's sides and zone, a digit in its message, its fighters."""
     errors = []
     when = w["when"]
@@ -551,7 +595,7 @@ def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
     out = []
     cells = grid["cells"]
 
-    def passable(c):
+    def passable(c: tuple[int, int]) -> bool:
         e = cells.get(c)
         return e is not None and (not e["blocks"] or e["cross"])
 
@@ -587,7 +631,13 @@ def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
 
 
 def lint(
-    a: dict, siblings=(), common=(), scope: str = "common", kind: str = "humanoid", known_tags=None, features=None
+    a: dict,
+    siblings: Iterable[dict] = (),
+    common: Iterable[dict] = (),
+    scope: str = "common",
+    kind: str = "humanoid",
+    known_tags: Iterable[str] | None = None,
+    features: Iterable[str] | None = None,
 ) -> tuple[list[str], list[str]]:
     """(errors, warnings) for action `a`. Errors break the engine or the data tests (tests/test_data.py) and block
     a save; warnings are the character builder's guidelines (shipped data breaks some on purpose) and scope
@@ -614,7 +664,7 @@ def lint(
     return errors, warnings
 
 
-def _scope_errors(a, siblings, scope, kind, errors):
+def _scope_errors(a: dict, siblings: Iterable[dict], scope: str, kind: str, errors: list[str]) -> None:
     """lint()'s id and scope errors (a duplicate id, a common action closed to humanoids, a creature's action with
     no description or closed to its own type), added to `errors`.
     """
@@ -630,7 +680,7 @@ def _scope_errors(a, siblings, scope, kind, errors):
             errors.append(f"requires.self_type excludes this creature's own type ({kind})")
 
 
-def _unrolled_warnings(a):
+def _unrolled_warnings(a: dict) -> list[str]:
     """lint()'s warnings for a min_margin where resolve() applies entries without a margin."""
     warnings = []
     unrolled = [("on_miss_self", a.get("on_miss_self"))]  # where resolve() applies entries without a margin
@@ -644,7 +694,9 @@ def _unrolled_warnings(a):
     return warnings
 
 
-def _unknown_tag_warnings(req, errors, known_tags, features):
+def _unknown_tag_warnings(
+    req: dict, errors: list[str], known_tags: Iterable[str] | None, features: Iterable[str] | None
+) -> list[str]:
     """lint()'s warnings for a required tag no fighter or creature has and a feature tag no map has (only without
     errors).
     """
@@ -662,7 +714,7 @@ def _unknown_tag_warnings(req, errors, known_tags, features):
     return warnings
 
 
-def _builder_warnings(b, a, errors):
+def _builder_warnings(b: ModuleType, a: dict, errors: list[str]) -> list[str]:
     """lint()'s character builder checks of `a` (builder `b`), its own prefix dropped, the ones `errors` already
     says left out.
     """
@@ -690,14 +742,14 @@ def derived(stats: dict) -> dict:
     return {"hp": 18 + 2 * end, "stamina": 10 + end, "initiative": (2 * agi + wit) // 3, "speed": 2 + agi // 3}
 
 
-def stats_errors(stats) -> list[str]:
+def stats_errors(stats: object) -> list[str]:
     return S.stats_errors(stats)
 
 
 LEFTOVER = "current_status is left over from before fight states: only resuming an old fight reads it"
 
 
-def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
+def lint_sheet(c: dict, other_names: Collection[object] = ()) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a fighter sheet. Errors: schema.Sheet (what R.load and tests/test_data.py reject,
     the actions' content aside: the editor lints each action). Warnings: the character builder's guidelines
     (tier budget, stats 1-10, reasons, initiative, HP from END, own actions) and a name another sheet already
@@ -732,7 +784,7 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
     return e, w
 
 
-def _derived_warnings(c, stats, start):
+def _derived_warnings(c: dict, stats: dict, start: dict) -> list[str]:
     """lint_sheet()'s warnings for HP, stamina and initiative away from what the builder derives from the stats."""
     w = []
     d = derived(stats)
@@ -756,7 +808,7 @@ def fixed_warnings(c: dict) -> list[str]:
     return ["speed is ignored: a fixed creature never moves"] if R.fixed(c) and c.get("speed") else []
 
 
-def lint_creature(t: dict, other_ids=()) -> tuple[list[str], list[str]]:
+def lint_creature(t: dict, other_ids: Collection[object] = ()) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a creature template: R.check_creature (schema.CreatureTemplate, what loading the
     folder rejects; the actions' content aside), an id another creature has, and missing prose.
     """
@@ -779,7 +831,7 @@ def lint_creature(t: dict, other_ids=()) -> tuple[list[str], list[str]]:
 OBJECT_TAGS = ("light", "heavy", "swingable", "throwable", "breakable", "sharp", "ranged")  # what the engine reads
 
 
-def lint_object(o, other_names=()) -> tuple[list[str], list[str]]:
+def lint_object(o: object, other_names: Iterable[object] = ()) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a common object template (data/common/objects/). Errors: what loading the folder
     rejects (schema.check_object(template=True)) and a name another object has, in any case. Warnings (only without
     errors): a tag the engine doesn't know, damage on an object that is neither swung nor thrown, a range_mod on one
@@ -805,7 +857,7 @@ def lint_object(o, other_names=()) -> tuple[list[str], list[str]]:
     return e, w
 
 
-def lint_tileset(data, others=()) -> tuple[list[str], list[str]]:
+def lint_tileset(data: object, others: Iterable[object] = ()) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a tileset record (data/tiles/*.json; notes, `_`-prefixed keys, aside). Errors: every
     message schema.Tileset gives (what tilesets.load_tileset() refuses). Warnings (only without errors): a tile one
     of `others` (the other tilesets) has and this one lacks, and a default rule an earlier rule always catches
@@ -879,7 +931,7 @@ def fighter(sheet: dict, name: str | None = None) -> dict:
     return c
 
 
-def give(c: dict, cond: str, by: dict | None = None):
+def give(c: dict, cond: str, by: dict | None = None) -> None:
     """Put `c` in condition `cond` for a scenario (engine states included)."""
     s = R.st(c)
     if cond == "down":
@@ -919,7 +971,7 @@ def feature_name(grid: dict, tag: str) -> str:
     return next((c["name"] for c in grid["cells"].values() if tag in c["tags"]), f"the {tag}")
 
 
-def add_feature(grid: dict, tag: str, beside, taken=()) -> dict:
+def add_feature(grid: dict, tag: str, beside: tuple[int, int], taken: Collection[tuple] = ()) -> dict:
     """A copy of `grid` with a non-blocking feature tagged `tag` on a free floor cell next to `beside`."""
     cells = dict(grid["cells"])
     cell = next(
@@ -937,7 +989,7 @@ def add_feature(grid: dict, tag: str, beside, taken=()) -> dict:
     return {**grid, "cells": cells}
 
 
-def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list):
+def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list) -> None:
     """Move the pair so the action's `self_near` / `target_near` features are next to the right fighter, adding a
     feature cell to a copy of the map when the arena has none of that tag.
     """
@@ -951,7 +1003,7 @@ def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list
                 grid = add_feature(grid, tag, ap if who == "actor" else tp, {ap, tp})
     sc["grid"] = grid
 
-    def fits(cell, tags):
+    def fits(cell: tuple[int, int], tags: list[str]) -> bool:
         return all(R.near_cell(cell, t, grid) for t in tags)
 
     gap = 1 if r != "apart" else 2 if closing else R.APART_SETUP
@@ -1014,7 +1066,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     }
 
 
-def _meet_requirements(req, actor, target, notes):
+def _meet_requirements(req: dict, actor: dict, target: dict, notes: list[str]) -> None:
     """scenario()'s stats, creature types and tags the action requires, given to the attacker and the defender."""
     for k, v in req.get("min_stat", {}).items():
         if k in actor["stats"] and actor["stats"][k] < v:
@@ -1036,7 +1088,7 @@ def _meet_requirements(req, actor, target, notes):
         notes.append(f"defender treated as {target_type[0]}")
 
 
-def _place_at_range(a, req, actor, target, notes, *, self_target):
+def _place_at_range(a: dict, req: dict, actor: dict, target: dict, notes: list[str], *, self_target: bool) -> str:
     """scenario()'s range: the attacker and the defender placed at the action's first range (apart, clinch when
     it requires one); returns that range.
     """
@@ -1055,7 +1107,9 @@ def _place_at_range(a, req, actor, target, notes, *, self_target):
     return r
 
 
-def _place_near_features(a, req, r, actor, target, *, notes, self_target):
+def _place_near_features(
+    a: dict, req: dict, r: str, actor: dict, target: dict, *, notes: list[str], self_target: bool
+) -> dict:
     """scenario()'s grid: the default arena, with the features the action wants next to the attacker or the
     defender (placing them by those features); returns the grid.
     """
@@ -1075,7 +1129,7 @@ def _place_near_features(a, req, r, actor, target, *, notes, self_target):
     return sc["grid"]
 
 
-def _charge_run_up(a, actor, target, grid, notes):
+def _charge_run_up(a: dict, actor: dict, target: dict, grid: dict, notes: list[str]) -> tuple[int, int] | None:
     """scenario()'s charge: the defender 3 cells away in a straight line with room to run (2 cells); returns the
     cell the attacker moves to first, None when there is no room.
     """
@@ -1099,7 +1153,7 @@ def _charge_run_up(a, actor, target, grid, notes):
     return to
 
 
-def _give_conditions(req, actor, target, notes):
+def _give_conditions(req: dict, actor: dict, target: dict, notes: list[str]) -> None:
     """scenario()'s conditions the action requires on the attacker and the defender."""
     for c in req.get("self_has", []):
         give(actor, c, target)
@@ -1113,7 +1167,7 @@ def _give_conditions(req, actor, target, notes):
         notes.append("defender is pinned by the attacker")
 
 
-def _set_holdings(req, s, target, notes):
+def _set_holdings(req: dict, s: dict, target: dict, notes: list[str]) -> None:
     """scenario()'s held objects: what the attacker (status `s`) and the defender hold, as the action requires."""
     if req.get("holding_tag"):
         s["holding"] = object_with(req["holding_tag"])
@@ -1125,7 +1179,7 @@ def _set_holdings(req, s, target, notes):
         notes.append(f"defender holds {R.st(target)['holding']['name']}")
 
 
-def _object_to_pick_up(actor, grid, notes):
+def _object_to_pick_up(actor: dict, grid: dict, notes: list[str]) -> dict:
     """scenario()'s object for a pick-up action: a light object on the first free cell next to the attacker."""
     obj = object_with("light")
     ap = R.position(actor)
@@ -1242,7 +1296,7 @@ def reach(a: dict, speed: int) -> int | None:
     return _range_reach(a, speed)
 
 
-def _range_reach(a, speed):
+def _range_reach(a: dict, speed: int) -> int | None:
     """reach() for an action aimed at someone that isn't a dash: by its movement, its closing and its range."""
     ranges = a.get("range", R.RANGES)
     if a.get("move") == "disengage":
@@ -1332,7 +1386,7 @@ def analyze(
     return out
 
 
-def hit_grid(a: dict, levels=(3, 5, 7)) -> list[list[float]] | None:
+def hit_grid(a: dict, levels: Iterable[int] = (3, 5, 7)) -> list[list[float]] | None:
     """Exact hit chance with every stat at level i (attacker, rows) vs level j (defender, columns), in the
     action's scenario. None for actions that don't roll or can't be set up.
     """
@@ -1352,7 +1406,9 @@ def hit_grid(a: dict, levels=(3, 5, 7)) -> list[list[float]] | None:
     return grid
 
 
-def peers(a: dict, pool, attacker: dict | None = None, defender: dict | None = None, n: int | None = None) -> list:
+def peers(
+    a: dict, pool: Iterable[dict], attacker: dict | None = None, defender: dict | None = None, n: int | None = None
+) -> list:
     """(action, analysis) for the actions of `pool` in the same category and with the same kind of target,
     `a` excluded, best damage per stamina first.
     """
@@ -1385,7 +1441,7 @@ def main_effect(rep: dict) -> str:
     return f"{k} {effects[k]:.0%}"
 
 
-def verdicts(a: dict, rep: dict, peer_list) -> list[str]:
+def verdicts(a: dict, rep: dict, peer_list: Iterable[tuple[dict, dict]]) -> list[str]:
     """Plain warnings about a report: things worth a closer look, not rules."""
     out = []
     if rep.get("blocked"):
@@ -1415,7 +1471,7 @@ def matchup_arg(v: str) -> dict:
     return R.load(v)
 
 
-def fmt_pct(x) -> str:
+def fmt_pct(x: float | None) -> str:
     return "  -" if x is None else f"{x:4.0%}"
 
 
@@ -1431,7 +1487,7 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     p = parser()
     args = p.parse_args(argv)
     if args.common:
