@@ -3647,17 +3647,10 @@ def close_turn(actor: dict, trail: dict, grid: dict, rng, flags: list, ev: dict,
     ev["_path"] = [list(x) for x in trail["enter"]]  # resolve() puts it in `moved.path` (the map's animation)
 
 
-def _resolve(
-    actor, a, target, obj, rng, others, compel_target, spec, to, away, sides, grid, land=None, then=None
-) -> dict:
-    flags: list = []
-    scene = full_scene(actor, target, others)
-    run_from = position(actor)
-    trail = new_trail()
-    if then is not None and run_from is not None:
-        trail["then"] = (tuple(then), *then_budget(actor, to, scene, grid, sides))
-    start_turn(actor)
-    sa = st(actor)
+def _approach(actor, a, target, *, to, scene, grid, sides, trail, rng, flags, sa):
+    """The movement before the action (a dash, a free move to `to`, the step in to close): the stop that ended it,
+    if any. Pays the action's cost where the action is made from.
+    """
     stop = None
     if a.get("move") == "dash":  # the action is the movement: taken (and paid) even if the way stops it
         sa["stamina"] -= a.get("cost", 0)
@@ -3679,13 +3672,12 @@ def _resolve(
         stop = enter_cell(actor, cell, scene, grid, trail, rng, flags, "move")  # closes in before the roll
     if a.get("move") != "dash" and not (stop and stop["during"] == "move"):
         sa["stamina"] -= a.get("cost", 0)  # paid where the action is made from: never for one not taken
-    charged = bool(
-        a.get("charge")
-        and target is not None
-        and dist(actor, target) == 1
-        and charge_run(run_from, position(actor), grid)
-    )  # a straight run of 2+ cells that ended next to the defender
-    ev = {
+    return stop
+
+
+def _new_event(actor, a, target, obj, *, sa, flags) -> dict:
+    """The outcome record before the roll."""
+    return {
         "actor": actor["name"],
         "action": a["id"],
         "action_name": a["name"],
@@ -3709,95 +3701,109 @@ def _resolve(
         "flags": flags,
         "nerve_check": None,
     }
+
+
+def _catch_breath(actor, a, sa, flags, ev):
+    """A self action's stamina gain (and the guard it drops with someone near)."""
+    gain = a["stamina_gain"] + actor["stats"]["END"] // 4
+    sa["stamina"] = min(sa["max_stamina"], sa["stamina"] + gain)
+    ev["stamina_gained"] = gain
+    near = [n for n, r in sa["range"].items() if r != "apart"]
+    if near:
+        apply(actor, "off_balance", flags)
+        ev["actor_conditions"].append("off_balance")
+        flags.append(f"{actor['name']} drops their guard to breathe")
+
+
+def _resolve_self(actor, a, obj, *, others, rng, flags, ev, sa, close):
+    """An action on oneself (no roll): its conditions, its stamina, the object it picks up."""
+    if a.get("vs_clinchers") and not contest_clinchers(
+        actor, a, others, rng, flags, ev
+    ):  # somebody kept them down: nothing else happens (the cost is paid)
+        close()
+        ev["actor_state"] = band(actor)
+        return ev
+    ev["actor_conditions"] += apply_all(actor, cond_entries(a.get("self_conditions", [])), flags)
+    for c in a.get("remove_self_conditions", []):
+        if c in sa["conditions"]:
+            del sa["conditions"][c]
+            ev.setdefault("removed_self_conditions", []).append(c)
+    if a.get("stamina_gain"):
+        _catch_breath(actor, a, sa, flags, ev)
+    if a.get("picks_up"):
+        sa["holding"] = copy.deepcopy(obj)
+        sa["holding"].pop("at", None)  # in the hand, not on the ground
+        sa["holding"].setdefault("tags", [])
+        POOL[:] = [o for o in POOL if o is not obj]  # taken from the ground (no-op for a new object)
+    close()
+    ev["actor_state"] = band(actor)
+    return ev
+
+
+def _attack_side(actor, a, target, *, sa, charged, scene, sides, rng, ev):
+    """The attacker's roll: the die, the stat and every modifier."""
+    ar = (
+        Roll()
+        .die(rng.randint(1, 10))
+        .stat(actor, a["attack"])
+        .add("to hit", a.get("to_hit", 0))
+        .extend(mod_parts(actor, "attack"))
+    )
+    wep = sa.get("holding")
+    if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
+        ev["range_mod"] = range_mod(wep, actor, target)  # a bow is poor in a clinch, a sling in the far field
+        ar.add("range", ev["range_mod"])
     if charged:
-        ev["charged"] = True
-    if stop:
-        ev["interrupted"] = stop
-    if stop and stop["during"] == "move":  # stopped on the way: the action is never taken
-        ev["result"] = "interrupted"
-        close_turn(actor, trail, grid, rng, flags, ev, scene, sides)
-        ev["actor_state"] = band(actor)
-        if target is not None:
-            ev["target_state"] = band(target)
-        return ev
+        ar.add("charge", 1)
+    if ally := flank_ally(actor, target, scene, sides):
+        ar.add(f"flanked by {ally['name']}", 1)  # an ally on the far side: caught between them
+        ev["flanked_by"] = ally["name"]
+    if escape_penalty(actor, a):
+        ev["escape_penalty"] = escape_penalty(actor, a)  # fighting out of a lock
+        ar.add("escape penalty", -ev["escape_penalty"])
+    return ar
 
-    if a.get("target", "opponent") == "self":
-        if a.get("vs_clinchers") and not contest_clinchers(
-            actor, a, others, rng, flags, ev
-        ):  # somebody kept them down: nothing else happens (the cost is paid)
-            close_turn(actor, trail, grid, rng, flags, ev, scene, sides)
-            ev["actor_state"] = band(actor)
-            return ev
-        ev["actor_conditions"] += apply_all(actor, cond_entries(a.get("self_conditions", [])), flags)
-        for c in a.get("remove_self_conditions", []):
-            if c in sa["conditions"]:
-                del sa["conditions"][c]
-                ev.setdefault("removed_self_conditions", []).append(c)
-        if a.get("stamina_gain"):
-            gain = a["stamina_gain"] + actor["stats"]["END"] // 4
-            sa["stamina"] = min(sa["max_stamina"], sa["stamina"] + gain)
-            ev["stamina_gained"] = gain
-            near = [n for n, r in sa["range"].items() if r != "apart"]
-            if near:
-                apply(actor, "off_balance", flags)
-                ev["actor_conditions"].append("off_balance")
-                flags.append(f"{actor['name']} drops their guard to breathe")
-        if a.get("picks_up"):
-            sa["holding"] = copy.deepcopy(obj)
-            sa["holding"].pop("at", None)  # in the hand, not on the ground
-            sa["holding"].setdefault("tags", [])
-            POOL[:] = [o for o in POOL if o is not obj]  # taken from the ground (no-op for a new object)
-        close_turn(actor, trail, grid, rng, flags, ev, scene, sides)
-        ev["actor_state"] = band(actor)
-        return ev
 
+def _defense_side(actor, a, target, *, grid, rng, flags, ev):
+    """The defender's roll: the die, the stat, cornered, cover and the stance it spends."""
+    dr = Roll().die(rng.randint(1, 10)).stat(target, a["defense"]).extend(mod_parts(target, "defense"))
+    if has(target, "cornered") and "AGI" in a["defense"].split("|"):
+        dr.add("cornered", -2)
+    value, cell = shot_cover(a, actor, target, grid)
+    if value:  # behind a table, the bar: harder to hit from afar
+        name = shown_entry(grid, cell)["name"]
+        dr.add(f"behind {name}", value)
+        ev["cover"] = {"cell": list(cell), "name": name, "value": value}
+    for stance, cats in STANCES.items():
+        if has(target, stance) and a["category"] in cats:
+            dr.add(stance, 3)
+            st(target)["conditions"].pop(stance, None)
+            flags.append(f"{target['name']}'s {stance} absorbs part of it")
+    return dr
+
+
+def _contest(actor, a, target, *, sa, charged, scene, sides, grid, rng, flags, ev):
+    """The attack against the defense (or an automatic hit): (hit, crit, margin)."""
     if a.get("auto"):
-        hit, crit, margin = True, False, None
-    else:
-        ar = (
-            Roll()
-            .die(rng.randint(1, 10))
-            .stat(actor, a["attack"])
-            .add("to hit", a.get("to_hit", 0))
-            .extend(mod_parts(actor, "attack"))
-        )
-        wep = sa.get("holding")
-        if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
-            ev["range_mod"] = range_mod(wep, actor, target)  # a bow is poor in a clinch, a sling in the far field
-            ar.add("range", ev["range_mod"])
-        if charged:
-            ar.add("charge", 1)
-        if ally := flank_ally(actor, target, scene, sides):
-            ar.add(f"flanked by {ally['name']}", 1)  # an ally on the far side: caught between them
-            ev["flanked_by"] = ally["name"]
-        if escape_penalty(actor, a):
-            ev["escape_penalty"] = escape_penalty(actor, a)  # fighting out of a lock
-            ar.add("escape penalty", -ev["escape_penalty"])
-        dr = Roll().die(rng.randint(1, 10)).stat(target, a["defense"]).extend(mod_parts(target, "defense"))
-        if has(target, "cornered") and "AGI" in a["defense"].split("|"):
-            dr.add("cornered", -2)
-        value, cell = shot_cover(a, actor, target, grid)
-        if value:  # behind a table, the bar: harder to hit from afar
-            name = shown_entry(grid, cell)["name"]
-            dr.add(f"behind {name}", value)
-            ev["cover"] = {"cell": list(cell), "name": name, "value": value}
-        for stance, cats in STANCES.items():
-            if has(target, stance) and a["category"] in cats:
-                dr.add(stance, 3)
-                st(target)["conditions"].pop(stance, None)
-                flags.append(f"{target['name']}'s {stance} absorbs part of it")
-        atk, dfn = ar.total, dr.total
-        margin = atk - dfn
-        hit, crit = margin > 0, margin >= CRIT_MARGIN
-        ev.update(
-            attack_roll=atk,
-            defense_roll=dfn,
-            attack_parts=ar.parts,
-            defense_parts=dr.parts,
-            margin=margin,
-            result="crit" if crit else "hit" if hit else "miss",
-        )
+        return True, False, None
+    ar = _attack_side(actor, a, target, sa=sa, charged=charged, scene=scene, sides=sides, rng=rng, ev=ev)
+    dr = _defense_side(actor, a, target, grid=grid, rng=rng, flags=flags, ev=ev)
+    atk, dfn = ar.total, dr.total
+    margin = atk - dfn
+    hit, crit = margin > 0, margin >= CRIT_MARGIN
+    ev.update(
+        attack_roll=atk,
+        defense_roll=dfn,
+        attack_parts=ar.parts,
+        defense_parts=dr.parts,
+        margin=margin,
+        result="crit" if crit else "hit" if hit else "miss",
+    )
+    return hit, crit, margin
 
+
+def _let_fly(actor, a, target, *, sa, grid, flags, ev):
+    """What is in the hand: its flight line when it flies, and the throw that leaves the hand. Returns it."""
     held = sa.get("holding")
     if (
         held
@@ -3811,108 +3817,132 @@ def _resolve(
     if a.get("held_after") == "drop" and held:  # thrown: leaves the hand hit or miss
         drop_held(actor, at=position(target))  # lands on the target's cell, hit or miss
         flags.append(f"{held['name']} is thrown")
+    return held
 
-    if not hit:
-        ev["actor_conditions"] += apply_all(actor, cond_entries(a.get("on_miss_self", [])), flags)
-        close_turn(actor, trail, grid, rng, flags, ev, scene, sides)
-        ev["actor_state"], ev["target_state"] = band(actor), band(target)
-        return ev
 
-    # damage
+def _held_hit(a, held, sa, margin, flags):
+    """What the object in the hand does to a hit: (dice, damage stat, extra conditions)."""
+    extra = []
+    dice = held_dice(held, thrown=a.get("held_after") == "drop")
+    dmg_stat = held.get("damage_stat") or a.get("damage_stat")
+    if is_heavy(held) and "ranged" not in held.get("tags", []) and margin is not None and margin >= DAZE_MARGIN:
+        extra.append("dazed")
+    if "sharp" in held.get("tags", []) or held.get("bleeds"):
+        extra.append("bleeding")
+    if a.get("held_after") == "break_if_breakable" and "breakable" in held.get("tags", []):
+        sa["holding"] = None
+        flags.append(f"{held['name']} breaks")
+    return dice, dmg_stat, extra
+
+
+def _damage(actor, a, held, *, sa, margin, crit, charged, rng, flags):
+    """The hit's damage and the extra conditions its object brings: (damage, extra)."""
     dice = a.get("damage")
     dmg_stat = a.get("damage_stat")
     extra = []
     if a.get("held_damage") and held:
-        dice = held_dice(held, thrown=a.get("held_after") == "drop")
-        dmg_stat = held.get("damage_stat") or a.get("damage_stat")
-        if is_heavy(held) and "ranged" not in held.get("tags", []) and margin is not None and margin >= DAZE_MARGIN:
-            extra.append("dazed")
-        if "sharp" in held.get("tags", []) or held.get("bleeds"):
-            extra.append("bleeding")
-        if a.get("held_after") == "break_if_breakable" and "breakable" in held.get("tags", []):
-            sa["holding"] = None
-            flags.append(f"{held['name']} breaks")
+        dice, dmg_stat, extra = _held_hit(a, held, sa, margin, flags)
     dmg = 0
     if dice:
         dmg = roll(dice, rng)
         if dmg_stat:
             dmg += (stat(actor, dmg_stat) - 4) // 2
         dmg = max(1, dmg + (2 if crit else 0)) + (1 if charged else 0)
+    return dmg, extra
 
-    conds = cond_entries(a.get("on_hit", []), margin)
-    if crit:
-        conds += cond_entries(a.get("on_crit", []), margin)
-    conds += [(c, None) for c in extra]
-    # damage from the action that knocked them out must not wake them again
-    was_out = "unconscious" in st(target)["conditions"]
+
+def _land(actor, target, *, scene, grid, trail, land, ev):
+    """A landing action's throw: the defender lands next to the thrower (on `land` when it is one of the cells)."""
+    cells = land_cells(actor, target, scene, grid)  # thrown: they land next to the thrower
+    if cells:
+        dest = tuple(land) if land is not None and tuple(land) in cells else cells[0]
+        ev["landed_from"] = list(position(target))
+        if dest != position(target):
+            shoved_onto(trail, target, [dest])
+            move_to(target, dest, scene)
+        ev["landed"] = list(dest)
+        ev["landed_place"] = place_of(dest, grid)
+
+
+def _drag(actor, a, target, *, to, scene, grid, trail, rng, flags, ev):
+    """A drag: the actor goes ahead, the defender follows into the cell they left (to `to` when it can)."""
+    prev = drag_paths(actor, target, scene, grid, a["drag"])
+    dest = tuple(to) if to is not None and tuple(to) in prev else default_drag(actor, target, scene, grid, a["drag"])
+    if dest is not None:  # the actor goes ahead, the defender follows into the cell they left: still clinched
+        way = path_to(prev, dest)  # the cells the actor enters; the defender: the actor's start, then each but the last
+        if not grid.get("hazards"):
+            entered(trail, way)
+            shoved_onto(trail, target, [position(actor), *way[:-1]])
+            st(target)["position"] = list(prev[dest])
+            st(actor)["position"] = list(dest)
+        else:  # cell by cell: a cell that stops the actor ends the drag there
+            for cell in way:
+                left_cell = position(actor)
+                shoved_onto(trail, target, [left_cell])
+                st(target)["position"] = list(left_cell)
+                if stop := enter_cell(actor, cell, scene, grid, trail, rng, flags, "action"):
+                    ev["interrupted"] = stop
+                    break
+        sync_ranges(scene)
+        ev["dragged"] = {"to": list(position(actor)), "place": place_of(position(actor), grid)}  # the actor's end
+
+
+def _disengage(actor, a, target, *, to, scene, grid, sides, trail, rng, flags, ev):
+    """A disengage that hit: the actor gets away (to `to`, or the default destination)."""
+    dest = to if to is not None else default_destination(a, actor, target, scene, grid, sides)
+    if dest is not None and (
+        stop := walk(
+            actor,
+            dest,
+            scene,
+            grid,
+            sides,
+            trail,
+            rng=rng,
+            flags=flags,
+            ignore=[o["name"] for o in enemies_adjacent(actor, scene, sides)],
+            during="action",
+        )
+    ):
+        ev["interrupted"] = stop
+
+
+def _push_back(actor, a, target, *, scene, grid, trail, flags, ev):
+    """A push: how far the defender goes, and the wall that stops them (cornered against it)."""
+    ev["pushed"] = a["push"]
+    info: dict = {}
+    p0 = position(target)
+    left = push(target, actor, a["push"], scene, grid, info, trail)
+    if p0 is not None and position(target) != p0:
+        ev["pushed_from"], ev["pushed_to"] = list(p0), list(position(target))
+    if left:
+        ev["push_blocked"] = left
+        ev["pushed"] -= left
+        if info.get("against"):  # driven into a wall: backed against it
+            ev["against"] = info["against"]
+            apply(target, "cornered", flags)
+            ev["target_conditions"].append("cornered")
+            flags.append(f"{target['name']}:driven_back")
+
+
+def _hit_moves(actor, a, target, *, to, away, land, scene, grid, sides, trail, rng, flags, ev):
+    """Where a hit moves people: the set range, the landing, the drag, the disengage, the push."""
     if a.get("set_range") and (stop := apply_set_range(actor, target, a, scene, grid, away, sides, flags, trail, rng)):
         ev["interrupted"] = stop  # the slip-away's cell stopped them (the action stands)
     if landing_action(a) and position(actor) is not None and position(target) is not None:
-        cells = land_cells(actor, target, scene, grid)  # thrown: they land next to the thrower
-        if cells:
-            dest = tuple(land) if land is not None and tuple(land) in cells else cells[0]
-            ev["landed_from"] = list(position(target))
-            if dest != position(target):
-                shoved_onto(trail, target, [dest])
-                move_to(target, dest, scene)
-            ev["landed"] = list(dest)
-            ev["landed_place"] = place_of(dest, grid)
+        _land(actor, target, scene=scene, grid=grid, trail=trail, land=land, ev=ev)
     if a.get("drag") and position(actor) is not None and position(target) is not None:
-        prev = drag_paths(actor, target, scene, grid, a["drag"])
-        dest = (
-            tuple(to) if to is not None and tuple(to) in prev else default_drag(actor, target, scene, grid, a["drag"])
-        )
-        if dest is not None:  # the actor goes ahead, the defender follows into the cell they left: still clinched
-            way = path_to(
-                prev, dest
-            )  # the cells the actor enters; the defender: the actor's start, then each but the last
-            if not grid.get("hazards"):
-                entered(trail, way)
-                shoved_onto(trail, target, [position(actor), *way[:-1]])
-                st(target)["position"] = list(prev[dest])
-                st(actor)["position"] = list(dest)
-            else:  # cell by cell: a cell that stops the actor ends the drag there
-                for cell in way:
-                    left_cell = position(actor)
-                    shoved_onto(trail, target, [left_cell])
-                    st(target)["position"] = list(left_cell)
-                    if stop := enter_cell(actor, cell, scene, grid, trail, rng, flags, "action"):
-                        ev["interrupted"] = stop
-                        break
-            sync_ranges(scene)
-            ev["dragged"] = {"to": list(position(actor)), "place": place_of(position(actor), grid)}  # the actor's end
+        _drag(actor, a, target, to=to, scene=scene, grid=grid, trail=trail, rng=rng, flags=flags, ev=ev)
     if a.get("move") == "disengage":  # gets away on a hit only
-        dest = to if to is not None else default_destination(a, actor, target, scene, grid, sides)
-        if dest is not None and (
-            stop := walk(
-                actor,
-                dest,
-                scene,
-                grid,
-                sides,
-                trail,
-                rng=rng,
-                flags=flags,
-                ignore=[o["name"] for o in enemies_adjacent(actor, scene, sides)],
-                during="action",
-            )
-        ):
-            ev["interrupted"] = stop
+        _disengage(
+            actor, a, target, to=to, scene=scene, grid=grid, sides=sides, trail=trail, rng=rng, flags=flags, ev=ev
+        )
     if a.get("push"):
-        ev["pushed"] = a["push"]
-        info: dict = {}
-        p0 = position(target)
-        left = push(target, actor, a["push"], scene, grid, info, trail)
-        if p0 is not None and position(target) != p0:
-            ev["pushed_from"], ev["pushed_to"] = list(p0), list(position(target))
-        if left:
-            ev["push_blocked"] = left
-            ev["pushed"] -= left
-            if info.get("against"):  # driven into a wall: backed against it
-                ev["against"] = info["against"]
-                apply(target, "cornered", flags)
-                ev["target_conditions"].append("cornered")
-                flags.append(f"{target['name']}:driven_back")
+        _push_back(actor, a, target, scene=scene, grid=grid, trail=trail, flags=flags, ev=ev)
+
+
+def _hit_target(actor, a, target, conds, *, flags, ev):
+    """The hit's conditions on the defender, the disarm, and the conditions it takes away."""
     for c in apply_all(target, conds, flags):
         if c == "pinned":
             st(target)["pinned_by"] = actor["name"]
@@ -3928,16 +3958,23 @@ def _resolve(
             if c == "compelled":
                 end_compulsion(target)
             ev.setdefault("removed_target_conditions", []).append(c)
-    if a.get("interrupt") is not None and (margin is None or margin >= a["interrupt"].get("min_margin", 0)):
-        end = a["interrupt"].get("range", "striking")
-        for v in held_by(target, others):
-            release_pin(v)  # the hold is over whatever the distance becomes
-            if end == "apart" and dist(target, v) == 1 and (cells := slip_cells(v, target, scene, grid, sides)):
-                move_to(v, cells[0], scene)
-            else:
-                relate(target, v, end if end != "apart" or dist(target, v) is None else "striking")
-            ev.setdefault("released", []).append(v["name"])
-            flags.append(f"{v['name']}:released")
+
+
+def _break_holds(a, target, *, others, scene, grid, sides, flags, ev):
+    """An interrupt: everyone holding the defender lets go, at the range the action leaves them."""
+    end = a["interrupt"].get("range", "striking")
+    for v in held_by(target, others):
+        release_pin(v)  # the hold is over whatever the distance becomes
+        if end == "apart" and dist(target, v) == 1 and (cells := slip_cells(v, target, scene, grid, sides)):
+            move_to(v, cells[0], scene)
+        else:
+            relate(target, v, end if end != "apart" or dist(target, v) is None else "striking")
+        ev.setdefault("released", []).append(v["name"])
+        flags.append(f"{v['name']}:released")
+
+
+def _hit_self(actor, a, sa, margin, *, flags, ev):
+    """What a hit does to the actor: its self conditions, the ones it takes away, its self damage."""
     ev["actor_conditions"] += apply_all(actor, cond_entries(a.get("self_conditions", []), margin), flags)
     for c in a.get("remove_self_conditions", []):
         if c == "pinned":
@@ -3946,17 +3983,122 @@ def _resolve(
             sa["conditions"].pop(c, None)
     if a.get("self_damage"):
         sa["hp"] = max(1, sa["hp"] - a["self_damage"])
+
+
+def _heal(target, a, rng, flags, ev):
+    """A heal: the hit points it gives back, and back up when it lifts them over 0."""
+    ts = st(target)
+    was_down = ts["hp"] <= 0
+    ev["healed"] = roll(a["heal"], rng)
+    ts["hp"] = min(ts["max_hp"], ts["hp"] + ev["healed"])
+    if was_down and ts["hp"] > 0:
+        ts["conditions"].pop("down", None)  # back in action, but "wounded" and the knockdown count stay
+        flags.append(f"{target['name']}:back_up")
+
+
+def _resolve(
+    actor, a, target, obj, rng, others, compel_target, spec, to, away, sides, grid, land=None, then=None
+) -> dict:
+    flags: list = []
+    scene = full_scene(actor, target, others)
+    run_from = position(actor)
+    trail = new_trail()
+    if then is not None and run_from is not None:
+        trail["then"] = (tuple(then), *then_budget(actor, to, scene, grid, sides))
+    start_turn(actor)
+    sa = st(actor)
+    stop = _approach(
+        actor, a, target, to=to, scene=scene, grid=grid, sides=sides, trail=trail, rng=rng, flags=flags, sa=sa
+    )
+    charged = bool(
+        a.get("charge")
+        and target is not None
+        and dist(actor, target) == 1
+        and charge_run(run_from, position(actor), grid)
+    )  # a straight run of 2+ cells that ended next to the defender
+    ev = _new_event(actor, a, target, obj, sa=sa, flags=flags)
+
+    def close():
+        close_turn(actor, trail, grid, rng, flags, ev, scene, sides)
+
+    if charged:
+        ev["charged"] = True
+    if stop:
+        ev["interrupted"] = stop
+    if stop and stop["during"] == "move":  # stopped on the way: the action is never taken
+        ev["result"] = "interrupted"
+        close()
+        ev["actor_state"] = band(actor)
+        if target is not None:
+            ev["target_state"] = band(target)
+        return ev
+
+    if a.get("target", "opponent") == "self":
+        return _resolve_self(actor, a, obj, others=others, rng=rng, flags=flags, ev=ev, sa=sa, close=close)
+
+    hit, crit, margin = _contest(
+        actor, a, target, sa=sa, charged=charged, scene=scene, sides=sides, grid=grid, rng=rng, flags=flags, ev=ev
+    )
+    held = _let_fly(actor, a, target, sa=sa, grid=grid, flags=flags, ev=ev)
+
+    if not hit:
+        ev["actor_conditions"] += apply_all(actor, cond_entries(a.get("on_miss_self", [])), flags)
+        close()
+        ev["actor_state"], ev["target_state"] = band(actor), band(target)
+        return ev
+
+    dmg, extra = _damage(actor, a, held, sa=sa, margin=margin, crit=crit, charged=charged, rng=rng, flags=flags)
+    conds = cond_entries(a.get("on_hit", []), margin)
+    if crit:
+        conds += cond_entries(a.get("on_crit", []), margin)
+    conds += [(c, None) for c in extra]
+    # damage from the action that knocked them out must not wake them again
+    was_out = "unconscious" in st(target)["conditions"]
+    _hit_moves(
+        actor,
+        a,
+        target,
+        to=to,
+        away=away,
+        land=land,
+        scene=scene,
+        grid=grid,
+        sides=sides,
+        trail=trail,
+        rng=rng,
+        flags=flags,
+        ev=ev,
+    )
+    _hit_target(actor, a, target, conds, flags=flags, ev=ev)
+    if a.get("interrupt") is not None and (margin is None or margin >= a["interrupt"].get("min_margin", 0)):
+        _break_holds(a, target, others=others, scene=scene, grid=grid, sides=sides, flags=flags, ev=ev)
+    _hit_self(actor, a, sa, margin, flags=flags, ev=ev)
     if "prone" in ev["target_conditions"]:
         flags.append("knockdown")
     ev["damage"] = dmg
+    _blow_lands(
+        actor,
+        a,
+        target,
+        dmg=dmg,
+        was_out=was_out,
+        spec=spec,
+        compel_target=compel_target,
+        others=others,
+        rng=rng,
+        flags=flags,
+        ev=ev,
+        margin=margin,
+    )
+    close()
+    ev["actor_state"], ev["target_state"] = band(actor), band(target)
+    return ev
+
+
+def _blow_lands(actor, a, target, *, dmg, was_out, spec, compel_target, others, rng, flags, ev, margin):
+    """The hit's heal, its damage (and the wake it brings), its submission, compulsion and flight."""
     if a.get("heal") and not dead(target):
-        ts = st(target)
-        was_down = ts["hp"] <= 0
-        ev["healed"] = roll(a["heal"], rng)
-        ts["hp"] = min(ts["max_hp"], ts["hp"] + ev["healed"])
-        if was_down and ts["hp"] > 0:
-            ts["conditions"].pop("down", None)  # back in action, but "wounded" and the knockdown count stay
-            flags.append(f"{target['name']}:back_up")
+        _heal(target, a, rng, flags, ev)
     if dmg:
         ev["nerve_check"] = hurt(target, dmg, rng, flags)
         if was_out and dmg >= WAKE_DAMAGE["unconscious"] and "unconscious" in st(target)["conditions"]:
@@ -3967,9 +4109,6 @@ def _resolve(
         compel(actor, target, a, compel_target, flags, ev)
     if a.get("flee"):
         flee(actor, scene_of(target, others), flags, ev)
-    close_turn(actor, trail, grid, rng, flags, ev, scene, sides)
-    ev["actor_state"], ev["target_state"] = band(actor), band(target)
-    return ev
 
 
 # --------------------------------------------------------------------------- places in words (narration)
