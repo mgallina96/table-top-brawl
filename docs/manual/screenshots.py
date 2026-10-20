@@ -60,9 +60,11 @@ class Press:
     settle: bool = True
 
     def __init__(self, *keys: str, settle: bool = True) -> None:
+        """Set up the step: press `keys`, then wait until settled (unless `settle` is False)."""
         self.keys, self.settle = keys, settle
 
     async def run(self, _app: App, pilot: Pilot) -> None:
+        """Press the keys, then wait until nothing is pending."""
         await pilot.press(*self.keys)
         if self.settle:
             await settled(pilot, timeout=30)
@@ -77,6 +79,7 @@ class Wait:
     timeout: float = 30
 
     async def run(self, app: App, pilot: Pilot) -> None:
+        """Wait until `cond(app)` holds."""
         await until(pilot, lambda: self.cond(app), timeout=self.timeout, what=self.what)
 
 
@@ -87,6 +90,7 @@ class Do:
     fn: Callable
 
     async def run(self, app: App, pilot: Pilot) -> None:
+        """Call `fn(app)` (awaited when async), then wait until nothing is pending."""
         result = self.fn(app)
         if asyncio.iscoroutine(result):
             await result
@@ -96,12 +100,14 @@ class Do:
 @dataclass
 class Turns:
     """Play `n` of the user's turns, each as the AI would (i, then x); the AI-played fighters answer in between.
+
     Waits for the user's next turn after each one, so the shot is taken where nothing is pending.
     """
 
     n: int
 
     async def run(self, app: F.FightApp, pilot: Pilot) -> None:
+        """Play the turns, waiting for the user's turn after each."""
         for _ in range(self.n):
             await until(pilot, lambda: users_turn(app), timeout=60, what="the user's turn")
             await settled(pilot, timeout=30)
@@ -134,6 +140,7 @@ def users_turn(app: F.FightApp) -> bool:
 
 
 def sheet(stem: str) -> str:
+    """The path of a sheet of fighters/ by its stem."""
     return str(SHEETS / f"{stem}.json")
 
 
@@ -179,8 +186,9 @@ def scenario_fight(name: str, *stems: str) -> Callable[[Path], F.FightApp]:
 def free_fight(
     map_file: str | None, *stems: str, placement: bool = False, pick_map: bool = False, sides: dict | None = None
 ) -> Callable[[Path], F.FightApp]:
-    """The fight screen on sheets from fighters/ (a free fight, nobody AI-played). `pick_map`: the map picker first;
-    `sides`: name -> side for this fight.
+    """The fight screen on sheets from fighters/ (a free fight, nobody AI-played).
+
+    `pick_map`: the map picker first; `sides`: name -> side for this fight.
     """
 
     def build(work: Path) -> F.FightApp:
@@ -210,6 +218,7 @@ def free_fight(
 
 
 def scenario_picker(_work: Path) -> F.ScenarioApp:
+    """The scenario picker on the shipped scenarios (fight.py with no sheets)."""
     return F.ScenarioApp(
         F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(SHEETS), folder=R.SCENARIOS_PATH, tiles="dark"
     )
@@ -253,6 +262,8 @@ def highlight(selector: str, match: Callable[[str], bool]) -> Callable[[App], No
 
 
 def fill_slots(*stems: str) -> Callable[[App], None]:
+    """Fill the slot screen's slots with these sheets, in order."""
+
     def fn(app: App) -> None:
         for i, s in enumerate(stems):
             app.screen.query_one(f"#slot{i}", Select).value = str(Path(sheet(s)).resolve())
@@ -291,10 +302,12 @@ def open_node(test: Callable[[dict], bool]) -> Callable[[E.EditorApp], Awaitable
 
 
 def action_node(aid: str, scope: str = "common") -> Callable[[dict], bool]:
+    """A tree test: the action `aid` of `scope` (common by default)."""
     return lambda d: d.get("action") is not None and d["action"].get("id") == aid and d["owner"].scope == scope
 
 
 def owner_node(label: str) -> Callable[[dict], bool]:
+    """A tree test: the sheet or creature labelled `label`."""
     return lambda d: (
         d.get("owner") is not None
         and "category" not in d
@@ -305,18 +318,22 @@ def owner_node(label: str) -> Callable[[dict], bool]:
 
 
 def map_node(name: str) -> Callable[[dict], bool]:
+    """A tree test: the map named `name`."""
     return lambda d: d.get("map") is not None and d["map"].data.get("name") == name
 
 
 def scenario_node(name: str) -> Callable[[dict], bool]:
+    """A tree test: the scenario named `name`."""
     return lambda d: d.get("scenario") is not None and d["scenario"].data.get("name") == name
 
 
 def object_node(name: str) -> Callable[[dict], bool]:
+    """A tree test: the object named `name`."""
     return lambda d: d.get("object") is not None and d["object"].name == name
 
 
 def tileset_node(name: str) -> Callable[[dict], bool]:
+    """A tree test: the tileset named `name`."""
     return lambda d: d.get("tileset") is not None and d["tileset"].name == name
 
 
@@ -350,8 +367,9 @@ def cursor_east(app: F.FightApp) -> None:
 
 
 def next_to_the_target(app: F.FightApp) -> None:
-    """The destination on the free cell next to the selected target nearest the actor (none when next to them
-    already).
+    """The destination on the free cell next to the selected target nearest the actor.
+
+    The destination on the free cell next to the selected target nearest the actor (none when next to them already).
     """
     t = app.selected_target()
     tp, here = R.position(t), R.position(app.actor)
@@ -370,6 +388,8 @@ def then_cursor(app: F.FightApp) -> None:
 
 
 def select_entry(kind: str, i: int) -> Callable[[E.EditorApp], None]:
+    """Highlight entry `i` of `kind` in the open scenario's entry list."""
+
     def fn(app: E.EditorApp) -> None:
         ol = app.main.query_one("#entries", OptionList)
         ol.highlighted = [ol.get_option_at_index(j).id for j in range(ol.option_count)].index(f"{kind}:{i}")
@@ -382,6 +402,8 @@ def select_entry(kind: str, i: int) -> Callable[[E.EditorApp], None]:
 
 @dataclass
 class Recipe:
+    """A shot: its name, what it shows, the app it builds, the size, the steps, a first screen, the title."""
+
     name: str
     what: str  # what the shot shows (--list)
     app: Callable  # builds the app in a scratch folder
@@ -651,6 +673,7 @@ def run(names: list[str], out: Path) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Shoot the recipes (or list them); returns the exit code."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument(
         "--only",

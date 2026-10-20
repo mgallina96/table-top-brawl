@@ -53,14 +53,17 @@ BLOCK = re.compile(r"(<!-- generated: (?P<name>[a-z-]+) -->\n)(?P<body>.*?)(<!--
 
 
 def cell(text: str) -> str:
+    """A table cell's text: pipes escaped, newlines as spaces."""
     return text.replace("|", "\\|").replace("\n", " ")
 
 
 def keys_cell(keys: str) -> str:
+    """Keys as the table shows them, each in backticks."""
     return " ".join(f"`{k}`" for k in keys.split())
 
 
 def key_table(rows: Iterable[tuple[str, str]]) -> list[str]:
+    """A Markdown table of (keys, what they do) rows; a row with no keys is a sub-heading."""
     out = ["| Keys | What they do |", "| --- | --- |"]
     for keys, desc in rows:
         if keys:
@@ -113,6 +116,7 @@ EDITOR_SCREENS = [
 
 
 def keys_section() -> list[str]:
+    """The `keys` section: the fight screen's keys, the fight's other screens, then the editor's."""
     app = App()
     out = ["## The fight screen", ""]
     for group, rows in F.key_rows(app):
@@ -163,6 +167,7 @@ MANY_CHOICES = 8  # more choices than this: named ("the conditions"), not listed
 
 
 def kind_of(f: E.Field) -> str:
+    """What kind of value a form field takes, in words (its choices listed when few)."""
     choices = [c for c in f.choices if c]
     if f.kind == "flag":
         return f"yes / no (default {'yes' if f.default else 'no'})"
@@ -177,6 +182,7 @@ def kind_of(f: E.Field) -> str:
 
 
 def fields_section(sections: Iterable[tuple[str, list[E.Field]]]) -> list[str]:
+    """A field reference: a table per form section, each field's name, kind and help."""
     out = []
     for title, fields in sections:
         out += [f"### {title}", "", "| Field | Kind | What it does |", "| --- | --- | --- |"]
@@ -200,6 +206,7 @@ SECTIONS = {
 
 
 def render(name: str) -> str:
+    """The generated section `name` as it goes between its markers."""
     return "\n" + "\n".join(SECTIONS[name]()) + "\n\n"
 
 
@@ -220,10 +227,12 @@ def expected(page: Path) -> str:
 
 
 def pages() -> list[Path]:
+    """The manual pages that hold a generated section."""
     return [MANUAL / p for p in dict.fromkeys(PAGES.values())]
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Rewrite the generated sections (--check: name the pages out of date); returns the exit code."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--check", action="store_true", help="change nothing; exit 1 when a page is out of date")
     args = p.parse_args(argv)

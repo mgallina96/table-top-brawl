@@ -157,20 +157,24 @@ MIN_RANGE_MOD, MAX_RANGE_MOD = -10, 3  # a held object's range_mod
 
 
 def slug(name: str) -> str:
+    """A file name for a character's name: ascii, snake_case ("character" when nothing is left)."""
     s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_") or "character"
 
 
 def stat_ok(spec: object) -> bool:
+    """`spec` is a stat or an `A|B` pair of stats."""
     return isinstance(spec, str) and all(p in STATS for p in spec.split("|"))
 
 
 def avg(dice: str) -> float:
+    """The average roll of dice like 2d6."""
     n, s = dice.split("d")
     return int(n or 1) * (int(s) + 1) / 2
 
 
 def check_action(a: dict, errors: list, warnings: list) -> None:
+    """Check one peculiar action against the schema: errors block the sheet, warnings don't."""
     aid = a.get("id", "?")
     p = f"action '{aid}'"
     _check_fields(a, p, errors)
@@ -357,7 +361,9 @@ def _check_strength(a: dict, p: str, tgt: str, warnings: list) -> None:
 
 
 def check_compel(a: dict, p: str, tgt: str, errors: list, warnings: list) -> None:
-    """`compel` makes the defender use a category (or listed action ids) on their next turns, see
+    """`compel` makes the defender use a category (or listed action ids) on their next turns.
+
+    `compel` makes the defender use a category (or listed action ids) on their next turns, see
     references/action_schema.md.
     """
     cp = a.get("compel")
@@ -451,6 +457,7 @@ def _check_pass_out(po: object, lock: int, p: str, errors: list) -> None:
 
 
 def normalize_stats(stats: dict, tier: str, warnings: list) -> dict:
+    """The draft's stats as ints 1-10, rebalanced to the tier's budget."""
     budget = TIERS[tier]
     out = {}
     for s in STATS:
@@ -472,6 +479,7 @@ def normalize_stats(stats: dict, tier: str, warnings: list) -> dict:
 
 
 def build(draft: dict) -> tuple[dict | None, list, list]:
+    """The sheet built from a draft: (the sheet, None on errors; the errors; the warnings)."""
     errors, warnings = [], []
     name = str(draft.get("name", "")).strip()
     if not name:
@@ -630,6 +638,7 @@ def _starting_status(stats: dict, holding: dict | None) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Build the sheet from the draft file and write it; returns the exit code."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("draft")
     p.add_argument("--out-dir", default=".")

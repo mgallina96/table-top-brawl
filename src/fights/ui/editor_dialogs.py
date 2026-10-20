@@ -1,6 +1,8 @@
-"""The editor's small Textual pieces that don't need its app: the Tick checkbox, the condition rows (CondRow, CondList)
-and the dialogs that ask for a few values before New makes a record (a fighter, a creature, an object, a tile, a
-tileset) or a rename.
+"""The editor's small Textual pieces that don't need its app: the Tick checkbox, the condition rows, the dialogs.
+
+The editor's small Textual pieces that don't need its app: the Tick checkbox, the condition rows (CondRow, CondList) and
+the dialogs that ask for a few values before New makes a record (a fighter, a creature, an object, a tile, a tileset) or
+a rename.
 
 editor.py re-exports them (editor.Tick, editor.NewFighterScreen, ...). No engine rules here: every dialog takes a
 `check(values)` that returns why the values are refused (None: fine), so the app keeps its own rules.
@@ -33,7 +35,10 @@ class Tick(Checkbox):
 
 
 class CondRow(Horizontal):
+    """One condition row of a CondList: the condition, its min_margin, its turns and a remove button."""
+
     def __init__(self, entry: dict | str | None, choices: list[str], *, rolled: bool = True) -> None:
+        """Set up the row for `entry` (a name, a {cond, min_margin, turns} dict or None), offering `choices`."""
         super().__init__(classes="condrow")
         cond = entry if isinstance(entry, str) else (entry or {}).get("cond")
         margin = "" if isinstance(entry, str) or entry is None else str(entry.get("min_margin", ""))
@@ -60,18 +65,22 @@ class CondRow(Horizontal):
         self.show_margin(rolled=rolled)
 
     def show_margin(self, *, rolled: bool) -> None:
-        """The margin box only where a roll decides; one already filled in stays, so it can be cleared (lint
-        warns about it).
+        """The margin box only where a roll decides; one already filled in stays, so it can be cleared.
+
+        The margin box only where a roll decides; one already filled in stays, so it can be cleared (lint warns about
+        it).
         """
         self.margin.display = rolled or bool(self.margin.value.strip())
 
     def compose(self) -> ComposeResult:
+        """The row's widgets: the condition, the margin, the turns and the remove button."""
         yield self.sel
         yield self.margin
         yield self.turns
         yield Button("x", classes="del", compact=True, tooltip="remove this condition")
 
     def entry(self) -> dict | str | None:
+        """The row as the file writes it: a name or a dict (min_margin, turns); None when removed or blank."""
         if self.gone or self.sel.is_blank():
             return None
         e = {"cond": self.sel.value}
@@ -85,27 +94,35 @@ class CondList(Vertical):
     """Condition rows (CondRow) with + add and a remove button per row. A row removed posts CondList.Removed."""
 
     class Removed(Message):
+        """Posted when a row is removed; `cond_list` is the CondList it was in."""
+
         def __init__(self, cond_list: CondList) -> None:
+            """Set up the message for `cond_list`."""
             super().__init__()
             self.cond_list = cond_list
 
     def __init__(self, choices: list[str], *, rolled: bool = True) -> None:
+        """Set up the list offering `choices`; `rolled`: a roll decides the conditions (margin boxes shown)."""
         super().__init__(classes="condlist")
         self.choices = choices
         self.rolled = rolled  # see Field.rolled; self_conditions changes with the action (set_rolled)
 
     def set_rolled(self, *, rolled: bool) -> None:
+        """Show or hide every row's margin box (`rolled`: a roll decides)."""
         self.rolled = rolled
         for r in self.rows():
             r.show_margin(rolled=rolled)
 
     def compose(self) -> ComposeResult:
+        """The + add condition button (the rows are mounted before it)."""
         yield Button("+ add condition", classes="add", compact=True)
 
     def rows(self) -> list[CondRow]:
+        """The rows not removed."""
         return [r for r in self.query(CondRow) if not r.gone]
 
     def set_value(self, entries: list | None) -> None:
+        """Replace the rows with one per entry of `entries`."""
         for r in self.query(CondRow):
             r.gone = True
             r.remove()
@@ -114,10 +131,12 @@ class CondList(Vertical):
             self.mount(CondRow(e, self.choices, rolled=self.rolled), before=add)
 
     def value(self) -> list | None:
+        """The rows' entries as the file writes them (None: none)."""
         out = [e for e in (r.entry() for r in self.rows()) if e is not None]
         return out or None
 
     def on_button_pressed(self, ev: Button.Pressed) -> None:
+        """+ add condition: a new row, focused; a row's x: the row removed, Removed posted."""
         ev.stop()
         if ev.button.has_class("add"):
             row = CondRow(None, self.choices, rolled=self.rolled)
@@ -135,8 +154,10 @@ class CondList(Vertical):
 
 @dataclass
 class Ask:
-    """One value a dialog asks for: an Input (`kind` "input"), a Select ("select", `options` [(label, value)]) or a
-    Tick ("tick", `label`).
+    """One value a dialog asks for: an Input ("input"), a Select ("select") or a Tick ("tick").
+
+    One value a dialog asks for: an Input (`kind` "input"), a Select ("select", `options` [(label, value)]) or a Tick
+    ("tick", `label`).
     """
 
     key: str
@@ -149,8 +170,9 @@ class Ask:
 
 class AskScreen(ModalScreen[dict | None]):
     """A dialog asking for `asks` (one row each, labelled), then Create (or Enter in a field) or Cancel (Esc).
-    `check(values)` returns why the values are refused, shown in the dialog (None: dismissed with the values, a
-    dict by key; an Input's value is stripped).
+
+    `check(values)` returns why the values are refused, shown in the dialog (None: dismissed with the values, a dict by
+    key; an Input's value is stripped).
     """
 
     DEFAULT_CSS = """
@@ -169,11 +191,13 @@ class AskScreen(ModalScreen[dict | None]):
     def __init__(
         self, check: Callable[[dict], str | None], asks: list[Ask], heading: str | None = None, create: str = "Create"
     ) -> None:
+        """Set up the dialog: `check(values)` says why values are refused, `asks` its rows, then its texts."""
         super().__init__()
         self.check, self.asks, self.create_label = check, asks, create
         self.heading = heading or self.HEADING
 
     def compose(self) -> ComposeResult:
+        """The heading, a labelled row per ask, the error line and the Create and Cancel buttons."""
         with Vertical(id="askbox"):
             yield Static(self.heading)
             for a in self.asks:
@@ -200,11 +224,13 @@ class AskScreen(ModalScreen[dict | None]):
                 yield Button("Cancel", id="ask-cancel")
 
     def on_mount(self) -> None:
+        """The dialog opens: the first field focused."""
         first = next((w for w in self.query("Input, Select")), None)
         if first is not None:
             first.focus()
 
     def values(self) -> dict:
+        """The dialog's values by key: a tick's bool, a select's value (None: blank), an input's text stripped."""
         out = {}
         for a in self.asks:
             w = self.query_one(f"#ask-{a.key}")
@@ -217,6 +243,7 @@ class AskScreen(ModalScreen[dict | None]):
         return out
 
     def create(self) -> None:
+        """Create (or Enter): dismissed with the values, or why check() refuses them shown."""
         values = self.values()
         if why := self.check(values):
             self.query_one("#ask-error", Static).update(why)
@@ -224,23 +251,29 @@ class AskScreen(ModalScreen[dict | None]):
         self.dismiss(values)
 
     def on_button_pressed(self, ev: Button.Pressed) -> None:
+        """Create or Cancel pressed."""
         ev.stop()
         self.create() if ev.button.id == "ask-create" else self.dismiss(None)
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
+        """Enter in a field: Create."""
         ev.stop()
         self.create()
 
     def on_input_changed(self, ev: Input.Changed) -> None:
+        """A field changed: kept in the dialog (the editor's form doesn't hear it)."""
         ev.stop()
 
     def on_select_changed(self, ev: Select.Changed) -> None:
+        """A select changed: kept in the dialog (the editor's form doesn't hear it)."""
         ev.stop()
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
+        """A tick changed: kept in the dialog (the editor's form doesn't hear it)."""
         ev.stop()
 
     def action_cancel(self) -> None:
+        """Esc: dismissed with None."""
         self.dismiss(None)
 
 

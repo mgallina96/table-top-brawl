@@ -42,8 +42,10 @@ TILE_HELP = {
 
 
 def tileset_json_compact(data: dict, indent: int = 2) -> str:
-    """A tileset as the shipped ones are written: each key on its line, each tile, default rule and object rule on
-    one line, everything else inline.
+    """A tileset as the shipped ones are written: each key on its line, each tile and rule on one line.
+
+    A tileset as the shipped ones are written: each key on its line, each tile, default rule and object rule on one
+    line, everything else inline.
     """
     pad = " " * indent
 
@@ -73,12 +75,14 @@ def live(data: dict) -> dict | None:
 
 
 def colour_ok(v: object) -> bool:
+    """`v` is a colour a tile may name: #rrggbb or default."""
     return isinstance(v, str) and (v == "default" or bool(S.COLOUR.fullmatch(v)))
 
 
 def tile_prompt(tiles: dict, name: str) -> Text:
-    """A tile list entry: the tile drawn in its own glyph and colours (a colour that isn't one left out), then its
-    name.
+    """A tile list entry: the tile drawn in its own glyph and colours, then its name.
+
+    A tile list entry: the tile drawn in its own glyph and colours (a colour that isn't one left out), then its name.
     """
     t = tiles.get(name) if isinstance(tiles.get(name), dict) else {}
     t = {k: v for k, v in t.items() if k not in ("fg", "bg", "checker") or colour_ok(v)}
@@ -92,8 +96,9 @@ def tile_prompt(tiles: dict, name: str) -> Text:
 
 
 def preview_text(data: dict) -> Text:
-    """The preview strip: the floor, every tile, every object rule's glyph, each in its own look (a broken entry
-    as ??).
+    """The preview strip: the floor, every tile, every object rule's glyph, each in its own look.
+
+    The preview strip: the floor, every tile, every object rule's glyph, each in its own look (a broken entry as ??).
     """
     t = Text()
     tiles = data.get("tiles") if isinstance(data.get("tiles"), dict) else {}
@@ -119,11 +124,14 @@ def preview_text(data: dict) -> Text:
 
 
 class RuleRow(Horizontal):
-    """A default rule (`kind` "default": tags, blocks, tile) or an object rule ("object": tags, glyph, fg), with up,
-    down and remove. `index` is its place in the list.
+    """A default rule or an object rule of the tileset, with up, down and remove.
+
+    A default rule (`kind` "default": tags, blocks, tile) or an object rule ("object": tags, glyph, fg), with up, down
+    and remove. `index` is its place in the list.
     """
 
     def __init__(self, kind: str, index: int, rule: dict, tiles: list[str]) -> None:
+        """Set up the row for `rule`, at `index` of the `kind` rules; `tiles`: the tile names offered."""
         super().__init__(classes="rulerow")
         self.kind, self.index = kind, index
         tags = rule.get("tags") if isinstance(rule.get("tags"), list) else []
@@ -172,6 +180,7 @@ class RuleRow(Horizontal):
             )
 
     def compose(self) -> ComposeResult:
+        """The rule's fields and its up, down and remove buttons."""
         yield self.tags
         if self.kind == "default":
             yield self.blocks
@@ -193,6 +202,7 @@ class TilesetForm(Vertical):
     ]
 
     def compose(self) -> ComposeResult:
+        """The form: name, floor, legend, braille; the preview; the tiles and their fields; rules, colours."""
         with Horizontal(classes="mapline"):
             yield Label("name")
             yield Input(

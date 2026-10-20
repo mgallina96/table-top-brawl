@@ -1,6 +1,8 @@
-"""The map form's legend dialog (editor.py): one legend entry's cell effects (traps, hazards), its spent name and its
-light, edited as rows instead of JSON. Apply returns the entry with only the touched keys changed; the schema's
-messages for the entry show in the dialog and block Apply.
+"""The map form's legend dialog (editor.py): one legend entry's cell effects, spent name and light.
+
+The map form's legend dialog (editor.py): one legend entry's cell effects (traps, hazards), its spent name and its
+light, edited as rows instead of JSON. Apply returns the entry with only the touched keys changed; the schema's messages
+for the entry show in the dialog and block Apply.
 """
 
 from __future__ import annotations
@@ -44,11 +46,14 @@ def effect_canon(x: object) -> dict | object:
 
 
 class EffectRow(Vertical):
-    """One cell effect: when, an optional check (stat and DC), conditions (no margin: no roll decides them), damage,
-    text, once and avoid text, and a remove button.
+    """One cell effect: when, an optional check, conditions, damage, text, once and avoid text, and a remove button.
+
+    One cell effect: when, an optional check (stat and DC), conditions (no margin: no roll decides them), damage, text,
+    once and avoid text, and a remove button.
     """
 
     def __init__(self, effect: dict | None = None) -> None:
+        """Set up the row for `effect` (None: a new, empty one)."""
         super().__init__(classes="effectrow")
         e = effect if isinstance(effect, dict) else {}
         self.effect = e
@@ -111,6 +116,7 @@ class EffectRow(Vertical):
         )
 
     def compose(self) -> ComposeResult:
+        """The effect's lines: when, check and once; damage and text; conditions; avoid text."""
         with Horizontal(classes="eline"):
             yield Label("when", classes="elabel")
             yield self.when
@@ -130,11 +136,13 @@ class EffectRow(Vertical):
             yield self.avoid
 
     def on_mount(self) -> None:
+        """The row is mounted: its conditions filled in."""
         self.conds.set_value(self.effect.get("conditions") if isinstance(self.effect.get("conditions"), list) else [])
 
     def read(self) -> dict:
-        """The effect in file terms (keys in EFFECT_ORDER, defaults and empties left out); a half-typed DC is no
-        DC yet.
+        """The effect in file terms (keys in EFFECT_ORDER, defaults and empties left out).
+
+        The effect in file terms (keys in EFFECT_ORDER, defaults and empties left out); a half-typed DC is no DC yet.
         """
         out = {"when": self.when.value}
         try:
@@ -157,9 +165,10 @@ class EffectRow(Vertical):
 
 
 class LegendDetailScreen(ModalScreen[dict | None]):
-    """A legend entry's effects, spent_name, light and light_color. Dismissed with the whole new entry (only the
-    keys whose value changed are rewritten; the others are the entry's own), or None (Cancel, Esc). The schema's
-    messages for the entry show live; Apply is refused while there is one.
+    """A legend entry's effects, spent_name, light and light_color.
+
+    Dismissed with the whole new entry (only the keys whose value changed are rewritten; the others are the entry's
+    own), or None (Cancel, Esc). The schema's messages for the entry show live; Apply is refused while there is one.
     """
 
     DEFAULT_CSS = """
@@ -195,10 +204,12 @@ class LegendDetailScreen(ModalScreen[dict | None]):
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
 
     def __init__(self, glyph: str, entry: dict) -> None:
+        """Set up the dialog for the legend entry `entry` of `glyph` (a copy is edited)."""
         super().__init__()
         self.glyph, self.entry = glyph, copy.deepcopy(entry)
 
     def compose(self) -> ComposeResult:
+        """The heading, a row per effect, the spent name and light fields, the errors and the buttons."""
         e = self.entry
         with Vertical(id="ldbox"):
             yield Static(
@@ -245,9 +256,11 @@ class LegendDetailScreen(ModalScreen[dict | None]):
                 yield Button("Cancel", id="ld-cancel")
 
     def on_mount(self) -> None:
+        """The dialog opens: the entry checked."""
         self.check()
 
     def rows(self) -> list[EffectRow]:
+        """The effect rows not removed."""
         return [r for r in self.query(EffectRow) if not r.gone]
 
     def result(self) -> dict:
@@ -299,9 +312,11 @@ class LegendDetailScreen(ModalScreen[dict | None]):
                 e["light"] = light
 
     def problems(self) -> list[str]:
+        """The schema's messages for the entry as the dialog has it now."""
         return S.errors(S.LegendEntry, self.result())
 
     def check(self) -> list[str]:
+        """Show the schema's messages and the light colour's swatch; returns the messages."""
         found = self.problems()
         self.query_one("#ld-errors", Static).update("\n".join(found))
         color = self.query_one("#ld-color", Input).value.strip()
@@ -310,22 +325,27 @@ class LegendDetailScreen(ModalScreen[dict | None]):
         return found
 
     def on_input_changed(self, ev: Input.Changed) -> None:
+        """A field changed: the entry checked again (kept in the dialog)."""
         ev.stop()
         self.check()
 
     def on_select_changed(self, ev: Select.Changed) -> None:
+        """A select changed: the entry checked again (kept in the dialog)."""
         ev.stop()
         self.check()
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
+        """A tick changed: the entry checked again (kept in the dialog)."""
         ev.stop()
         self.check()
 
     def on_cond_list_removed(self, ev: CondList.Removed) -> None:
+        """A condition row removed: the entry checked again."""
         ev.stop()
         self.check()
 
     def on_button_pressed(self, ev: Button.Pressed) -> None:
+        """A button: remove an effect, add one, Apply (refused while there is a message) or Cancel."""
         if ev.button.has_class("edel"):
             ev.stop()
             row = next(a for a in ev.button.ancestors if isinstance(a, EffectRow))
@@ -349,4 +369,5 @@ class LegendDetailScreen(ModalScreen[dict | None]):
             self.dismiss(None)
 
     def action_cancel(self) -> None:
+        """Esc: dismissed with None."""
         self.dismiss(None)
