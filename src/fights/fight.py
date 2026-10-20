@@ -181,6 +181,18 @@ from fights.ui.fight_roster import (  # re-exported: F.Roster, F.meter, ...
     status_order,
 )
 
+from fights.ui.fight_actions import (  # re-exported: F.Selector, F.TurnPanel, ...
+    Selector,
+    TurnPanel,
+    _detail_head,
+    _detail_contest,
+    _detail_damage,
+    _detail_conds,
+    _detail_effects,
+    _detail_submission,
+    _detail_compel,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
 
@@ -783,65 +795,6 @@ class SpawnScreen(ModalScreen):
         return None
 
 
-class Selector(Static, can_focus=True):
-    """One choice among several on one line: "Target ◂ Aida Grassi · 2 ▸  1/4 (t)".
-
-    ← and → (focused) or a click on its left or right half step through `items` ([(id, label Text)]); the owner's
-    `changed(id)` hears it.
-    """
-
-    HELP_GROUP = "Turn"
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("left", "step(-1)", "Previous choice", show=False),
-        Binding("right", "step(1)", "Next choice", show=False),
-    ]
-
-    def __init__(self, title: str, key: str, **kw: object) -> None:
-        """Set up the selector titled `title`, with `key` the key that cycles it."""
-        super().__init__(**kw)
-        self.title, self.key = title, key
-        self.items: list[tuple[str, Text]] = []
-        self.index: int | None = None
-        self.changed = lambda _value: None
-
-    @property
-    def value(self) -> str | None:
-        """The id of the current choice, or None."""
-        return self.items[self.index][0] if self.index is not None else None
-
-    def set_items(self, items: list, current: str | None = None) -> None:
-        """The choices, keeping `current` when it is one of them (else the first)."""
-        self.items = items
-        ids = [i for i, _ in items]
-        self.index = ids.index(current) if current in ids else 0 if items else None
-        self.show()
-
-    def show(self) -> None:
-        """Draw the current choice with its position among the items."""
-        t = Text(f"{self.title} ", style="bold")
-        if self.index is None:
-            t.append("none", style="dim")
-        else:
-            t.append("◂ ", style="bold cyan")
-            t.append_text(self.items[self.index][1])
-            t.append(" ▸", style="bold cyan")
-            t.append(f"  {self.index + 1}/{len(self.items)} ({self.key})", style="dim")
-        t.no_wrap, t.overflow = True, "ellipsis"
-        self.update(t)
-
-    def action_step(self, d: int) -> None:
-        """Step `d` choices along (wrapping round) and tell the owner."""
-        if not self.items:
-            return
-        self.index = (self.index + d) % len(self.items)
-        self.show()
-        self.changed(self.value)
-
-    def on_click(self, ev: events.Click) -> None:
-        """A click on the left half steps back, on the right half forward."""
-        off = ev.get_content_offset(self)
-        if off is not None:
-            self.action_step(-1 if off.x < self.size.width // 2 else 1)
 
 
 
@@ -1490,171 +1443,18 @@ class KeysScreen(ModalScreen):
                 yield Static(text, classes="keygroup")
 
 
-def _detail_head(out: Text, a: dict) -> None:
-    """FightApp.update_detail(): the action's name, category, cost, source, description and narration."""
-    out.append(f"{a['name']}  ({a['id']})\n", "bold")
-    out.append(
-        f"{a['category']} · cost {a.get('cost', 0)} · {'personal' if a['source'] == 'character' else 'common'}\n"
-    )
-    if a.get("description"):
-        out.append(a["description"] + "\n", "italic")
-    if a.get("narration"):  # what the summary says instead of the description
-        out.append(f"narrated as: {a['narration']}\n", "dim italic")
-    out.append("\n")
 
 
-def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
-    """FightApp.update_detail(): the target or range, and the roll: attack against defense."""
-    if is_self(a):
-        out.append("Target: self\n")
-    else:
-        out.append("Range: " + " / ".join(a.get("range", R.RANGES)) + "\n")
-    if a.get("vs_clinchers"):
-        out.append(
-            f"Contest against every clinching opponent: {a['attack']} {R.stat(actor, a['attack'])} "
-            f"{R.mods(actor)[0]:+d} conditions vs their {a['defense']}; one win of theirs keeps you down\n"
-        )
-    elif a.get("auto"):
-        out.append("Always succeeds\n")
-    elif a.get("attack"):
-        am = R.mods(actor)[0]
-        ep = R.escape_penalty(actor, a)
-        out.append(
-            f"Attack: {a['attack']} {R.stat(actor, a['attack'])}"
-            f" {a.get('to_hit', 0):+d} to-hit {am:+d} conditions"
-            + (f" {-ep:+d} escaping the lock" if ep else "")
-            + "\n"
-        )
-        if t:
-            out.append(f"Defense: {a['defense']} {R.stat(t, a['defense'])} {R.mods(t)[1]:+d} conditions\n")
-        else:
-            out.append(f"Defense: {a['defense']}\n")
-        out.append("Hit if attack d10 beats defense d10; crit by 5+\n")
 
 
-def _detail_damage(out: Text, a: dict, actor: dict, t: dict | None) -> None:
-    """FightApp.update_detail(): the damage, the action's own or the held object's."""
-    if a.get("damage"):
-        ds = (
-            f" + (({a['damage_stat']}-4)//2 = {(actor['stats'][a['damage_stat']] - 4) // 2:+d})"
-            if a.get("damage_stat")
-            else ""
-        )
-        out.append(f"Damage: {a['damage']}{ds} (+2 on crit)\n")
-    if a.get("held_damage"):
-        held = R.st(actor).get("holding")
-        if held:
-            thrown = a.get("held_after") == "drop"
-            ds = held.get("damage_stat") or a.get("damage_stat")
-            bonus = f" + (({ds}-4)//2 = {(R.stat(actor, ds) - 4) // 2:+d})" if ds else ""
-            if "ranged" in held.get("tags", []) and t:
-                rm = held.get("range_mod", {}).get(R.get_range(actor, t), 0)
-                out.append(f"Weapon at this distance ({R.get_range(actor, t)}): {rm:+d} to hit\n")
-            if held.get("bleeds") or "sharp" in held.get("tags", []):
-                out.append("A hit makes the target bleed\n")
-            out.append(
-                f"Damage from held {held['name']}: {R.held_dice(held, thrown=thrown)}{bonus}"
-                f"{' (thrown)' if thrown else ''}\n"
-            )
-        else:
-            out.append("Damage from held object: (nothing held)\n")
 
 
-def _detail_conds(items: list) -> str:
-    """FightApp.update_detail(): conditions in words (names, or {cond, turns, min_margin} entries)."""
-
-    def one(i: str | dict) -> str:
-        if isinstance(i, str):
-            return i
-        bits = ([f"margin>={i['min_margin']}"] if i.get("min_margin") else []) + (
-            [f"{i['turns']} turns"] if i.get("turns") else []
-        )
-        return i["cond"] + (f" ({', '.join(bits)})" if bits else "")
-
-    return ", ".join(one(i) for i in items)
 
 
-def _detail_effects(out: Text, a: dict) -> None:
-    """FightApp.update_detail(): the conditions the action gives and takes, and its other effects."""
-    for key, label in (
-        ("on_hit", "On hit"),
-        ("on_crit", "On crit"),
-        ("on_miss_self", "On miss, self"),
-        ("self_conditions", "Self gains"),
-        ("remove_self_conditions", "Self loses"),
-    ):
-        if a.get(key):
-            out.append(f"{label}: {_detail_conds(a[key])}\n")
-    if a.get("disarm"):
-        out.append("Makes the defender drop what they hold\n")
-    if a.get("set_range"):
-        out.append(f"Sets range: {a['set_range']}\n")
-    if a.get("stamina_gain"):
-        out.append(f"Recovers {a['stamina_gain']} + END//4 stamina\n")
-    if a.get("self_damage"):
-        out.append(f"Costs you {a['self_damage']} HP\n")
 
 
-def _detail_submission(out: Text, a: dict) -> None:
-    """FightApp.update_detail(): a submission hold's lock, hold, pass-out and yield; an interrupt's break."""
-    if a.get("submission"):
-        sub = R.submission_spec(a)
-        out.append(f"Submission hold: {sub['lock_at']} hits lock it\n")
-        if sub.get("escape_penalty"):
-            out.append(f"  escaping a lock: -{sub['escape_penalty']} to hit\n")
-        if h := sub.get("hold"):
-            bits = (
-                ([f"-{h['stamina']} stamina"] if h.get("stamina") else [])
-                + ([f"{h['damage']} damage"] if h.get("damage") else [])
-                # names or {cond, turns} entries; a hold doesn't roll, so min_margin means nothing there
-                + (
-                    [
-                        _detail_conds(
-                            [
-                                c if isinstance(c, str) else {k: v for k, v in c.items() if k != "min_margin"}
-                                for c in h["conditions"]
-                            ]
-                        )
-                    ]
-                    if h.get("conditions")
-                    else []
-                )
-            )
-            out.append(f"  each turn locked: {', '.join(bits)}\n")
-        if po := sub.get("pass_out"):
-            out.append(
-                f"  from hit {po['at']}: {po.get('check', 'END')} check (DC {po.get('dc', 10)}, rising) "
-                f"or out cold for {po.get('turns', 3)} turns\n"
-            )
-        if sub.get("yield_check"):
-            out.append("  one nerve check to yield when the lock closes\n")
-    if a.get("interrupt") is not None:
-        end = a["interrupt"].get("range", "striking")
-        out.append(f"Breaks the defender's hold on whoever they pin: those two end up {end}\n")
 
 
-def _detail_compel(out: Text, a: dict) -> None:
-    """FightApp.update_detail(): a compulsion's target, length, fallback and how it breaks."""
-    if spec := R.compel_spec(a):
-        who = {"free": "a target of their choice", "actor": "you", "choose": "whoever you pick (c)"}[spec["target"]]
-        out.append(
-            f"Compels the defender to use {R.compel_what(spec)} against {who}"
-            f" for {spec['turns']} of their turns"
-            + (f" (margin>={spec['min_margin']})" if spec["min_margin"] else "")
-            + "\n"
-        )
-        out.append(
-            "  if they can't comply: "
-            + ("they lose the turn" if spec["fallback"] == "skip" else "they act freely")
-            + "\n"
-        )
-        if res := spec.get("resist"):
-            out.append(
-                f"  shaken off on d10 + {res.get('stat', 'NRV')} vs {res.get('dc', 8)} "
-                "at the end of each of their turns\n"
-            )
-        if spec.get("broken_by_damage"):
-            out.append(f"  broken by a hit of {spec['broken_by_damage']}+ damage\n")
 
 
 class FightApp(App):
@@ -1764,6 +1564,7 @@ class FightApp(App):
         # deploy zones: side -> (x1, y1, x2, y2), cells inclusive; auto-placement puts the side's fighters in it
         self.zones: dict[str, tuple] = {s: tuple(r) for s, r in (zones or {}).items()}
         self.roster = RosterPane(self, id="side")  # the sidebar and its roster (fight_roster.py)
+        self.actions = TurnPanel(self, id="turn")  # the turn panel and its details (fight_actions.py)
         self.log_strip = LogStrip(self)  # the log file and the big map's log strip (fight_log.py)
         self.board = Board(self)  # the map pane's logic (fight_map.py)
 
@@ -1816,7 +1617,6 @@ class FightApp(App):
         self.compel_name: str | None = None  # who a compel "choose" action sends the defender after
         self.last_action: dict[str, str] = {}  # per-fighter last selected action id
         self.last_target: dict[str, str] = {}  # per-fighter target selected when they last acted (or SELF)
-        self._building = False
         self.saved_settings: dict | None = None  # what fight.settings holds, so it is written only on a change
         # the grid: unplaced fighters at the start and joiners go through PlacementScreen (else auto-placed)
         self.placement = placement
@@ -1888,14 +1688,7 @@ class FightApp(App):
                 yield StripLog(id="strip", wrap=True, markup=False, max_lines=2 * STRIP_KEEP)
                 yield Static(id="stripnote")
                 with Horizontal(id="work"):
-                    with Vertical(id="turn"):
-                        yield Selector("Target", "t", id="targets")
-                        yield OptionList(id="actions")
-                        yield Selector("Object", "o", id="pool")
-                        yield Selector("Compel", "c", id="compel")
-                        with Horizontal(id="controls"):
-                            yield Button("Act x", id="act", variant="success")
-                            yield Button("Dry run d", id="dry", variant="primary")
+                    yield self.actions
                     yield self.details_box()
         log = SelectableLog(id="log", wrap=True, markup=False)
         log.can_focus = False
@@ -2188,48 +1981,6 @@ class FightApp(App):
             self.log_file.close()
             self.log_file = None
 
-    def chosen_object(self) -> dict | None:
-        """Object for a pick-up action: the highlighted pool entry.
-
-        Object for a pick-up action: the highlighted pool entry (the same dict, so resolve() takes it off the
-        ground).
-        """
-        a = self.selected_action()
-        if not a or not a.get("picks_up"):
-            return None
-        v = self.query_one("#pool", Selector).value
-        return R.POOL[int(v[1:])] if v else None
-
-    def in_reach(self, o: dict) -> bool:
-        """The object lies on or next to the cell the actor will pick it up from.
-
-        The object lies on or next to the cell the actor will pick it up from (the destination, else where they
-        stand); objects without a cell, or an actor without one, count as in reach.
-        """
-        a = self.selected_action()
-        p = self.board.to_for(a) or R.position(self.actor)
-        at = o.get("at")
-        return at is None or p is None or R.cell_dist(p, at) <= 1
-
-    def rebuild_pool(self) -> None:
-        """The objects selector again: the ground objects in the actor's reach, dimmed when they can't handle them."""
-        sel = self.query_one("#pool", Selector)
-        a = self.selected_action()
-        near = [
-            (
-                f"p{i}",
-                Text(
-                    obj_label(o) + (f" @{R.fmt_cell(o['at'])}" if o.get("at") else ""),
-                    style="dim" if R.obj_unmet(self.actor, o) else "",
-                ),
-            )
-            for i, o in enumerate(R.POOL)
-            if self.in_reach(o)
-        ]
-        sel.set_items(near, sel.value)
-        sel.display = bool(a and a.get("picks_up"))
-        self.update_subtitle()
-
     def update_subtitle(self) -> None:
         """The ground objects, plus the auto-play delay while the AI plays anyone."""
         text = "On the ground: " + (", ".join(o["name"] for o in R.POOL) or "nothing")
@@ -2247,65 +1998,6 @@ class FightApp(App):
         if self.motion_said and not self.motion:
             text += "  |  motion off"
         self.sub_title = text
-
-    def needs_compel_target(self, a: dict | None) -> bool:
-        """The action `a` compels a target the user picks (`choose`)."""
-        spec = R.compel_spec(a) if a else None
-        return bool(spec and spec["target"] == "choose")
-
-    def compel_candidates(self) -> list[dict]:
-        """Who the defender can be compelled to go after: anyone alive but the defender (the actor last)."""
-        t = self.selected_target()
-        return [c for c in [*self.opponents(), self.actor] if c is not t and not R.dead(c)]
-
-    def chosen_compel_target(self) -> dict | None:
-        """The compel target picked for the selected action, or None."""
-        if not self.needs_compel_target(self.selected_action()):
-            return None
-        return next((c for c in self.compel_candidates() if c["name"] == self.compel_name), None)
-
-    def rebuild_compel(self) -> None:
-        """The compel selector again: who the selected action may compel."""
-        sel = self.query_one("#compel", Selector)
-        sel.changed = self.set_compel
-        cands = self.compel_candidates()
-        names = [c["name"] for c in cands]
-        if self.compel_name not in names:
-            self.compel_name = names[0] if names else None
-        sel.set_items(
-            [(c["name"], Text(c["name"] + (" (you)" if c is self.actor else out_label(c)))) for c in cands],
-            self.compel_name,
-        )
-        sel.display = self.needs_compel_target(self.selected_action())
-
-    def set_compel(self, name: str | None) -> None:
-        """The compel selector changed: `name` is the compel target."""
-        self.compel_name = name
-
-    def check(self, a: dict, *, real: bool) -> str | None:
-        """Legality reason (None = ok) for action `a` against the current selection."""
-        obj = self.chosen_object() if real else {"name": "object", "tags": []}
-        if a.get("picks_up") and real and not obj:
-            return "needs an object: pick one from the ground (o), or add one with n"
-        t = None if is_self(a) else self.selected_target()
-        if not is_self(a) and t is None:
-            return "needs a defender: select a target"
-        ct = self.chosen_compel_target() if real else None
-        if real and self.needs_compel_target(a) and ct is None:
-            return "needs a compel target: pick who they must go after (c)"
-        return R.why_not(
-            a,
-            self.actor,
-            t,
-            self.env,
-            obj,
-            self.chars,
-            ct,
-            to=self.board.to_for(a),
-            then=self.board.then_for(a),
-            sides=self.sides,
-            grid=self.grid,
-        )
 
     # ------------------------------------------------------------------ the map: destination and away cell
     def action_overlay_cycle(self) -> None:
@@ -2590,7 +2282,7 @@ class FightApp(App):
 
     def _turn_target(self) -> None:
         """begin_turn(): the target the turn starts on (the compelled one, the last one, else the first standing)."""
-        opp = self.target_order()
+        opp = self.actions.target_order()
         names = [c["name"] for c in opp]
         forced = (R.compulsion(self.actor) or {}).get("target")
         remembered = self.last_target.get(self.actor["name"])
@@ -2610,7 +2302,7 @@ class FightApp(App):
         self.action_id = None
         last = self.last_action.get(self.actor["name"])
         a = next((a for a in R.all_actions(self.actor) if a["id"] == last), None)
-        if a and self.check(a, real=False) is None:
+        if a and self.actions.check(a, real=False) is None:
             self.action_id = last
 
     def begin_turn(self) -> None:
@@ -2633,9 +2325,9 @@ class FightApp(App):
         self.board.follow_actor()
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
         self._turn_target()
-        self.rebuild_targets()
+        self.actions.rebuild_targets()
         self._turn_action()
-        self.rebuild_actions()
+        self.actions.rebuild_actions()
         self.refresh_status()
         if not self.expanded:  # on the big map the map keeps the focus
             self.query_one("#actions", OptionList).focus()
@@ -2841,7 +2533,7 @@ class FightApp(App):
         """h: the blocked actions in the list (marked, with their reasons in the details), or folded into a line."""
         self.show_blocked = not self.show_blocked
         if not self.over:
-            self.rebuild_actions()
+            self.actions.rebuild_actions()
 
     def action_scene_tags(self) -> None:
         """e: edit the fight's scene tags in a dialog (logged, saved, the actions judged again)."""
@@ -2858,60 +2550,11 @@ class FightApp(App):
             self.log_line(f"Scene tags: {tags.replace(',', ', ') or 'none'}")
             self.save_settings()
             if not self.over:
-                self.rebuild_actions()
+                self.actions.rebuild_actions()
 
         self.push_screen(EnvScreen(self.env_text, self.grid.get("tags") or ()), done)
 
     # ------------------------------------------------------------------ lists
-    def target_order(self) -> list[dict]:
-        """The actor's opponents nearest first.
-
-        The actor's opponents nearest first (path steps from the actor's cell), those without a cell after them
-        and the dead last; ties keep the turn order.
-        """
-        here = R.position(self.actor) if self.order else None
-
-        def key(c: dict) -> tuple:
-            if R.dead(c):
-                return (2, 0)
-            p = R.position(c)
-            if p is None or here is None:
-                return (1, 0)
-            return (0, R.steps_to(self.grid, p, here))
-
-        return sorted(self.opponents(), key=key)
-
-    def target_label(self, c: dict) -> Text:
-        """A target in the selector and the T list: name, state, steps away."""
-        t = Text(c["name"] + out_label(c), style="" if standing(c) else "dim")
-        here, p = R.position(self.actor), R.position(c)
-        if here is not None and p is not None and not R.dead(c):
-            steps = R.steps_to(self.grid, p, here)
-            t.append(f" · {steps if steps < R.UNREACHABLE else '∞'}", style="dim")
-        return t
-
-    def target_items(self) -> list:
-        """The target selector's items: the opponents nearest first, then self."""
-        return [(c["name"], self.target_label(c)) for c in self.target_order()] + [
-            (SELF, Text("self / no target", style="dim"))
-        ]
-
-    def rebuild_targets(self) -> None:
-        """The target selector again."""
-        sel = self.query_one("#targets", Selector)
-        sel.changed = self.set_target
-        sel.set_items(self.target_items(), self.target_name)
-
-    def set_target(self, name: str | None) -> None:
-        """The target changed (the selector, t, T, a click on the map or the roster): the actions are judged again."""
-        if name == self.target_name:
-            return
-        self.target_name = name
-        if self.query_one("#targets", Selector).value != name:
-            self.rebuild_targets()
-        self.rebuild_actions()  # legality depends on the target
-        self.roster.refresh_roster_text()
-
     def action_cycle(self, which: str) -> None:
         """t, o, c: the next target, object or compel target."""
         if self.over or not self.panes_up():
@@ -2925,14 +2568,8 @@ class FightApp(App):
         if self.over or not self.panes_up():
             return
         self.push_screen(
-            TargetScreen(self.target_items(), self.target_name), lambda name: name is not None and self.set_target(name)
+            TargetScreen(self.actions.target_items(), self.target_name), lambda name: name is not None and self.actions.set_target(name)
         )
-
-    def map_target(self, cell: tuple[int, int]) -> None:
-        """A click on an opponent on the map: they become the target."""
-        c = next((o for o in self.opponents() if R.position(o) == tuple(cell)), None)
-        if c is not None and not self.over:
-            self.set_target(c["name"])
 
     def panes_up(self) -> bool:
         """The fight's widgets are mounted.
@@ -2942,162 +2579,7 @@ class FightApp(App):
         """
         return self.is_running and bool(self.screen_stack) and bool(self.screen_stack[0].query("#actions"))
 
-    def rebuild_actions(self) -> None:
-        """The action list again: usable actions first, by category; the blocked ones marked, or folded (h)."""
-        if not self.panes_up():
-            return
-        self.board.fit_dest()
-        ol = self.query_one("#actions", OptionList)
-        self._building = True
-        ol.clear_options()
-        checked = [(a, self.check(a, real=False)) for a in R.all_actions(self.actor)]
-        # usable first, then by category, then by name
-        checked.sort(key=lambda x: (x[1] is not None, x[0].get("category", ""), x[0]["name"].lower()))
-        # category sits in its own left column on the first action of each group
-        hidden = 0
-        if not self.show_blocked:  # folded into one line (h shows them); the selected one stays in view
-            hidden = sum(1 for a, why in checked if why is not None and a["id"] != self.action_id)
-            checked = [(a, why) for a, why in checked if why is None or a["id"] == self.action_id]
-        cats = [a.get("category") or "other" for a, _ in checked]
-        cwidth = max((len(c) for c in cats), default=0) + 2
-        opts = []
-        group = None
-        for (a, blocked), cat in zip(checked, cats, strict=True):
-            key = (blocked is not None, cat)
-            label = Text(no_wrap=True, overflow="ellipsis")
-            if key != group:
-                group = key
-                label.append(
-                    f" {cat} ".ljust(cwidth), style="bold white on #7a2e2e" if key[0] else "bold white on #2e6b3a"
-                )
-            else:
-                label.append(" " * cwidth)
-            tag = "" if not a.get("cost") else f" [{a['cost']}]"
-            label.append(f" {'✗ ' if blocked else '  '}{a['name']}{tag}", style="italic #b86a6a" if blocked else "")
-            if a["source"] == "character":
-                label.append("  ★", style="yellow")
-            opts.append(Option(label, id=a["id"]))
-        if hidden:
-            opts.append(Option(Text(f"  + {hidden} blocked (h)", style="italic #b86a6a"), disabled=True))
-        ol.add_options(opts)
-        ol.border_title = "Action (a)  [cost]  ★ personal" + ("  ✗ blocked (h hides)" if self.show_blocked else "")
-        ol.border_subtitle = "x act · d dry run"
-        ids = [o.id for o in opts if o.id is not None]
-        if self.action_id not in ids:
-            self.action_id = ids[0] if ids else None
-        if self.action_id:
-            ol.highlighted = ol.get_option_index(self.action_id)
-        self._building = False
-        self.update_detail()
-        self.rebuild_pool()
-        self.rebuild_compel()
-        self.board.refresh_map()
-
-    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
-        """A row highlighted in the action list: the action selected, the panes and the details follow."""
-        if self._building or ev.option is None or not self.panes_up():
-            return None
-        if ev.option is not ev.option_list.highlighted_option:
-            return None  # queued before the list was rebuilt (a new turn, an AI pick): it would undo the new selection
-        if ev.option_list.id == "actions":
-            self.action_id = ev.option.id
-            self.last_action[self.actor["name"]] = ev.option.id
-            if self.board.fit_dest():  # the destination is out of this action's reach: back to standing still
-                return self.rebuild_actions()
-            self.update_detail()
-            self.rebuild_pool()
-            self.rebuild_compel()
-            self.board.refresh_map()
-        return None
-
-    def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
-        """Enter on an action: on to the object or compel choice when it needs one."""
-        # Enter on an action: on to the object or compel choice when it needs one
-        if ev.option_list.id == "actions":
-            nxt = next((w for w in ("#pool", "#compel") if self.query_one(w).display), None)
-            if nxt:
-                self.query_one(nxt).focus()
-
     # ------------------------------------------------------------------ detail
-    def update_detail(self) -> None:
-        """Draw the details of the selected action against the selected target."""
-        a = self.selected_action()
-        found = self.query("#detail")
-        if not found:  # not mounted yet
-            return None
-        d = found.first(Static)
-        self.query_one("#detailbox").border_title = "Details"
-        if not a:
-            return d.update("")
-        actor, t = self.actor, self.selected_target()
-        out = Text()
-        _detail_head(out, a)
-        self._detail_moves(out, a, actor)
-        out.append("\n")
-        _detail_contest(out, a, actor, t)
-        _detail_damage(out, a, actor, t)
-        _detail_effects(out, a)
-        _detail_submission(out, a)
-        _detail_compel(out, a)
-        self._detail_tail(out, a, actor)
-        d.update(out)
-        return None
-
-    def _detail_moves(self, out: Text, a: dict, actor: dict) -> None:
-        """update_detail(): whether the action is usable, and the cells it moves to (before, after, slips, lands)."""
-        reason = self.check(a, real=False)
-        out.append("Usable now\n" if not reason else f"Blocked: {reason}\n", "green" if not reason else "red")
-        to = self.board.to_for(a)
-        if a.get("move"):
-            out.append(
-                f"Moves to {R.fmt_cell(to)}\n" if to else "Moves to the cell the engine picks (set one on the map, m)\n"
-            )
-        elif to:
-            out.append(f"From {R.fmt_cell(to)} (moving there first)\n")
-        if to and not a.get("drag"):
-            for line in terrain_risks(a, actor, self.chars, self.grid, self.sides, to=to):
-                out.append(f"  {line}\n", "yellow")
-        self._detail_then(out, a)
-        if R.slipping(a) and self.away:
-            out.append(f"Slips away to {R.fmt_cell(self.away)}\n")
-        elif R.slipping(a) and R.on_grid(actor):
-            out.append("Slips away to the cell the engine picks (w picks one)\n")
-        if R.landing_action(a) and self.away:
-            out.append(f"They land on {R.fmt_cell(self.away)}\n")
-        elif R.landing_action(a) and R.on_grid(actor):
-            out.append("They land behind the thrower, or the first free cell clockwise (w picks one)\n")
-        if a.get("drag"):
-            out.append(
-                f"Drags them to {R.fmt_cell(to)}\n"
-                if to
-                else "Drags them to the cell the engine picks (set one on the map, m)\n"
-            )
-
-    def _detail_then(self, out: Text, a: dict) -> None:
-        """update_detail(): the cell the actor moves to after the action, and its risks."""
-        if (then := self.board.then_for(a)) is not None and then != self.board.action_cell(a):
-            out.append(f"Then moves to {R.fmt_cell(then)}\n")
-            copies, me, left, why = self.board.then_now(a)
-            for line in terrain_risks(a, me, copies, self.grid, self.sides, to=then, after=True, budget=left):
-                out.append(f"  {line}\n", "yellow")
-            if why:
-                out.append(f"  only if the action clears the way (now: {why})\n", "yellow")
-
-    def _detail_tail(self, out: Text, a: dict, actor: dict) -> None:
-        """update_detail(): what the defender loses, what the action needs, and the AI's suggestion."""
-        if a.get("remove_target_conditions"):
-            out.append(f"Defender loses: {_detail_conds(a['remove_target_conditions'])}\n")
-        if a.get("picks_up"):
-            out.append("Needs an object from the ground (o); add one with n\n")
-        req = a.get("requires")
-        if req:
-            out.append("Needs: " + requires_text(req) + "\n")
-        note = self.ai_note
-        if note and note["turn"] == self.turn_no and note["actor"] == actor["name"]:
-            out.append("\nAI suggestion\n", "bold cyan")
-            for i, line in enumerate(note["lines"]):
-                out.append(("> " if i == 0 else "  ") + line + "\n", "cyan" if i == 0 else "dim")
-
     # ------------------------------------------------------------------ AI
     def action_ai_suggest(self, *, quiet: bool = False) -> dict | None:
         """Pick the action and target the AI (ai.py) would choose for the fighter whose turn it is.
@@ -3251,8 +2733,8 @@ class FightApp(App):
         self.last_action[self.actor["name"]] = self.action_id
         if best["compel_target"] is not None:
             self.compel_name = best["compel_target"]["name"]
-        self.rebuild_targets()
-        self.rebuild_actions()
+        self.actions.rebuild_targets()
+        self.actions.rebuild_actions()
         if best["object"] is not None:  # pick-ups: the object it had in mind
             idx = next((i for i, o in enumerate(R.POOL) if o is best["object"]), None)
             if idx is not None:
@@ -3349,7 +2831,7 @@ class FightApp(App):
         if best is None:
             return self.pause_auto(f"the AI sees no legal move for {name}")
         self.log_line(f"   AI ({name}): {self.explain_pick(best)}", "dim")
-        if reason := self.check(best["action"], real=True):
+        if reason := self.actions.check(best["action"], real=True):
             return self.pause_auto(f"{name}'s pick is blocked ({best['action']['name']}: {reason})")
         self.auto_best = (best, self.turn_no)
         if then == "play":
@@ -3401,7 +2883,7 @@ class FightApp(App):
             return None
         self.select_pick(best)
         a = best["action"]
-        if reason := self.check(a, real=True):
+        if reason := self.actions.check(a, real=True):
             return self.pause_auto(f"{self.actor['name']}'s pick is blocked ({a['name']}: {reason})")
         self.auto_best = None
         self.auto_acting = auto
@@ -3540,7 +3022,7 @@ class FightApp(App):
         R.spawn_object(tpl["name"], at=at if at is not None else self.spawn_cell(), grid=self.grid)
         R.save_pool()
         self.log_line(f"+ {tpl['name']} added to the ground at {R.fmt_cell(R.POOL[-1]['at'])}")
-        self.rebuild_actions()  # also refreshes the pool list and its "can't handle" dimming
+        self.actions.rebuild_actions()  # also refreshes the pool list and its "can't handle" dimming
         return len(R.POOL)
 
     def action_roster(self) -> None:
@@ -3587,8 +3069,8 @@ class FightApp(App):
         names = [c["name"] for c in self.opponents()]
         if self.target_name not in [*names, SELF]:
             self.target_name = names[0] if names else None
-        self.rebuild_targets()
-        self.rebuild_actions()
+        self.actions.rebuild_targets()
+        self.actions.rebuild_actions()
         self.refresh_status()
 
     def leave(self, name: str) -> str | None:
@@ -3742,7 +3224,7 @@ class FightApp(App):
         R.sync_ranges(self.chars)
         R.save_all(self.chars)
         self.log_line(f"Range {self.actor['name']} / {t['name']} set to {nxt}")
-        self.rebuild_actions()
+        self.actions.rebuild_actions()
         self.refresh_status()
         return None
 
@@ -3751,7 +3233,7 @@ class FightApp(App):
         a = self.selected_action()
         if self.over or not a:
             return None
-        reason = self.check(a, real=True)
+        reason = self.actions.check(a, real=True)
         if reason:
             self.notify(f"{a['name']}: {reason}", severity="error")
             return None
@@ -3765,9 +3247,9 @@ class FightApp(App):
         if not a:
             return None
         actor, target = self.actor, None if is_self(a) else self.selected_target()
-        obj = self.chosen_object()
-        compel_t = self.chosen_compel_target()
-        if self.needs_compel_target(a) and compel_t is None:
+        obj = self.actions.chosen_object()
+        compel_t = self.actions.chosen_compel_target()
+        if self.actions.needs_compel_target(a) and compel_t is None:
             return self.notify(f"{a['name']}: needs a compel target (c)", severity="error")
         pool_before, traps_before = list(R.POOL), R.save_traps()
         fp = None if dry else self.fingerprint()  # the situation this move is chosen in
@@ -3993,10 +3475,6 @@ class FightApp(App):
         """`d`: dry run (from the big map too, which gives the panes back)."""
         self.board.set_expanded(on=False)
         self.do_action(dry=True)
-
-    def on_button_pressed(self, ev: Button.Pressed) -> None:
-        """The Act or Dry run button: act, or a dry run."""
-        self.do_action(dry=ev.button.id == "dry")
 
 
 # ---------------------------------------------------------------------------- scenarios

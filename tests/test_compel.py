@@ -417,7 +417,7 @@ class TestTUI:
             assert app.actor["name"] == "A"
             pane = app.query_one("#compel")
             assert not pane.display
-            app.set_target("B")
+            app.actions.set_target("B")
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("goad")
             await settled(pilot)

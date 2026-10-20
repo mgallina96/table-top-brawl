@@ -70,7 +70,7 @@ class Board:
         view = self.fight.query_one("#map", MapView)
         view.grid = self.fight.grid
         view.window = Viewport.whole(self.fight.grid)  # sized by fit_window() from the terminal
-        view.describe, view.pick_fighter = self.describe_cell, self.fight.map_target
+        view.describe, view.pick_fighter = self.describe_cell, self.fight.actions.map_target
         view.redraw, view.pick, view.clear, view.blurred = (
             self.refresh_map,
             self.map_pick,
@@ -489,18 +489,18 @@ class Board:
         if self.fight.away_mode:
             self.fight.away, self.fight.away_mode = tuple(cell), False
             self.refresh_map()
-            return self.fight.update_detail()
+            return self.fight.actions.update_detail()
         if self.fight.then_mode:
             a = self.fight.selected_action()
             self.fight.then = None if tuple(cell) == self.action_cell(a) else tuple(cell)
             self.fight.then_mode = False
-            self.fight.rebuild_actions()
+            self.fight.actions.rebuild_actions()
             if self.fight.expanded:
                 self.set_expanded(on=False)
             return None
         self.fight.dest = None if tuple(cell) == R.position(self.fight.actor) else tuple(cell)
         self.fight.away = None
-        self.fight.rebuild_actions()  # every action judged from there
+        self.fight.actions.rebuild_actions()  # every action judged from there
         if self.fight.expanded:  # picked on the big map: back to the panes, the window showing the destination
             self.set_expanded(on=False)
         return None
@@ -517,7 +517,7 @@ class Board:
         else:
             self.fight.dest, self.fight.away = None, None
         view.cursor = R.position(self.fight.actor)
-        self.fight.rebuild_actions()
+        self.fight.actions.rebuild_actions()
         if self.fight.expanded:
             self.set_expanded(on=False)
 

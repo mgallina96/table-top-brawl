@@ -291,6 +291,6 @@ class RosterPane(VerticalScroll):
         if self.fight.over or not 0 <= line < len(names) or names[line] is None:
             return
         if names[line] in [c["name"] for c in self.fight.opponents()]:
-            self.fight.set_target(names[line])
+            self.fight.actions.set_target(names[line])
 
     # @@methods@@
