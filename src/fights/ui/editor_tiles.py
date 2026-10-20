@@ -11,14 +11,24 @@ from __future__ import annotations
 import copy
 import json
 import re
-from pathlib import Path
 from typing import ClassVar, TYPE_CHECKING
 
 from rich.text import Text
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
-from textual.widgets import Button, Checkbox, Collapsible, ContentSwitcher, Input, Label, OptionList, Select, Static, Tree
+from textual.widgets import (
+    Button,
+    Checkbox,
+    Collapsible,
+    ContentSwitcher,
+    Input,
+    Label,
+    OptionList,
+    Select,
+    Static,
+    Tree,
+)
 from textual.widgets.option_list import Option
 
 from fights.engine import balance as B
@@ -30,6 +40,7 @@ from fights.ui.editor_dialogs import Ask, NewTileScreen, NewTilesetScreen, Renam
 from fights.ui.editor_docs import ConfirmScreen, Source, TilesetDoc, _put_problems, numbered, slug
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from textual.app import ComposeResult
     from textual.widget import Widget
 
@@ -51,8 +62,6 @@ TILE_HELP = {
     "light": f"a cell drawn with it lights what it sees within this many cells (1-{S.LIGHT_MAX}); empty: none",
     "light_color": "the light's colour (#rrggbb; empty: the default warm light)",
 }
-
-
 
 
 def live(data: dict) -> dict | None:
@@ -185,6 +194,7 @@ class RuleRow(Horizontal):
 
 _UNREAD = object()  # _tile_field_value(): the field isn't a value yet (half typed)
 
+
 def _tile_field_value(w: Input | Select, key: str) -> object:
     """The selected tile's field `key` as its widget `w` holds it (None: removed), or _UNREAD."""
     if key == "lines":
@@ -200,6 +210,7 @@ def _tile_field_value(w: Input | Select, key: str) -> object:
         return w.value or None  # a glyph may end in a space ("· ")
     return w.value.strip() or None
 
+
 def _tile_variants(w: Input) -> object:
     """A tile's variants field: its JSON strings, None for none, or _UNREAD."""
     try:
@@ -209,7 +220,6 @@ def _tile_variants(w: Input) -> object:
     if new is not None and not all(isinstance(x, str) for x in new):
         return _UNREAD
     return new
-
 
 
 class TileList(Vertical):
@@ -273,7 +283,11 @@ class TileList(Vertical):
 
     def tile_highlighted(self, name: str, *, user: bool) -> None:
         """The tile list's highlight moved to `name` (by the `user`: New, Copy and Delete then act on tiles)."""
-        if self.editor.mode != "tileset" or self.editor.tileset_doc is None or name not in self.editor.tileset_doc.tiles:
+        if (
+            self.editor.mode != "tileset"
+            or self.editor.tileset_doc is None
+            or name not in self.editor.tileset_doc.tiles
+        ):
             return
         if user:
             self.editor.new_kind = "tile"  # New / Copy / Delete act on tiles while the list is in use
@@ -416,7 +430,9 @@ class TileList(Vertical):
         if doc is None or name not in doc.tiles:
             return self.editor.notify("Pick a tile to delete it", severity="warning")
         if doc.data.get("floor") == name:
-            return self.editor.notify(f"{name!r} is {doc.name}'s floor tile: pick another floor first", severity="error")
+            return self.editor.notify(
+                f"{name!r} is {doc.name}'s floor tile: pick another floor first", severity="error"
+            )
         if rules := [
             i + 1 for i, r in enumerate(doc.data.get("defaults") or []) if isinstance(r, dict) and r.get("tile") == name
         ]:
@@ -443,7 +459,6 @@ class TileList(Vertical):
             go,
         )
         return None
-
 
 
 class TilesetForm(Vertical):
@@ -706,9 +721,9 @@ class TilesetForm(Vertical):
         """The drawing tileset changed in memory: the painter, the placer and the tile pickers follow (0.2 s)."""
         if (doc or self.editor.tileset_doc) is not self.editor.drawing_doc():
             return
-        if self.editor._live_timer is not None:
-            self.editor._live_timer.stop()
-        self.editor._live_timer = self.editor.set_timer(0.2, self.editor.refresh_drawing_tileset)
+        if self.editor.live_timer is not None:
+            self.editor.live_timer.stop()
+        self.editor.live_timer = self.editor.set_timer(0.2, self.editor.refresh_drawing_tileset)
 
     def set_key(self, d: dict, key: str, new: object) -> bool:
         """Set `key` of `d` to `new` (None removes it); False when nothing changes."""
@@ -1026,7 +1041,7 @@ class TilesetForm(Vertical):
                 severity="error",
             )
         self.editor.confirm_delete(
-            f"Delete the tileset {doc.name!r} ({doc.source.rel})?", lambda: self.editor.drop_doc(doc, self.editor.tilesets)
+            f"Delete the tileset {doc.name!r} ({doc.source.rel})?",
+            lambda: self.editor.drop_doc(doc, self.editor.tilesets),
         )
         return None
-

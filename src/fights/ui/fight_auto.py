@@ -34,7 +34,6 @@ AUTO_ROUNDS = (
 )
 
 
-
 class AutoPlay:
     """Auto-play: the AI's pick in a worker, shown, then played after the delay; the pick's penalties and draw."""
 
@@ -69,7 +68,9 @@ class AutoPlay:
 
     def fingerprint(self) -> tuple:
         """The situation, for the AI's loop check (ai.Repeats.fingerprint): the actor's neighbourhood."""
-        actor = self.fight.actor if self.fight.order and self.fight.chars and self.fight.actor in self.fight.chars else None
+        actor = (
+            self.fight.actor if self.fight.order and self.fight.chars and self.fight.actor in self.fight.chars else None
+        )
         return self.fight.memory.fingerprint(actor, self.fight.chars, self.fight.sides, self.fight.grid)
 
     def stall_view(self) -> dict:
@@ -85,7 +86,9 @@ class AutoPlay:
         was = self.fight.stall.quiet
         self.fight.stall.note(before, self.stall_view(), len(self.fight.order))
         if self.fight.stall.quiet > was and self.fight.stall.quiet >= AI.QUIET_ROUNDS:
-            self.fight.log_line(f"The fight has stalled ({self.fight.stall.quiet} rounds): idle moves cost more", "magenta")
+            self.fight.log_line(
+                f"The fight has stalled ({self.fight.stall.quiet} rounds): idle moves cost more", "magenta"
+            )
             if was < AI.QUIET_ROUNDS:  # a toast when it starts; the log says every further quiet round
                 self.fight.notify(
                     f"The fight has stalled ({self.fight.stall.quiet} rounds): idle moves cost more", severity="warning"
@@ -142,7 +145,11 @@ class AutoPlay:
         for r in ranked:
             r.pop("close_calls", None)
         # the same turn and the same ranking (suggest() is deterministic): the same draw; a changed scene draws anew
-        turn = (self.fight.turn_no, name, tuple((self.move_key(r), round(r.get("varied", r["score"]), 6)) for r in ranked))
+        turn = (
+            self.fight.turn_no,
+            name,
+            tuple((self.move_key(r), round(r.get("varied", r["score"]), 6)) for r in ranked),
+        )
         pick, n = None, 1
         if self.fight.varied and self.fight.varied[0] == turn:
             pick = next((r for r in ranked if self.move_key(r) == self.fight.varied[1]), None)
@@ -180,7 +187,9 @@ class AutoPlay:
     def auto_stop_reason(self) -> str | None:
         """Why auto-play should pause before this auto turn (None = go on)."""
         able = [c for c in self.fight.chars if standing(c)]
-        if all(c["name"] in self.fight.auto for c in able) and all(AI.allied(a, b, self.fight.sides) for a in able for b in able):
+        if all(c["name"] in self.fight.auto for c in able) and all(
+            AI.allied(a, b, self.fight.sides) for a in able for b in able
+        ):
             return "nobody left to fight (only AI-played allies can act)"
         if self.fight.auto_streak >= AUTO_ROUNDS * max(1, len(self.fight.order)):
             return f"{AUTO_ROUNDS} rounds of AI turns in a row (p resumes, . plays one more)"
@@ -212,7 +221,12 @@ class AutoPlay:
         self.fight.thinking, self.fight.think_then = True, then
         self.fight.actions.set_acting(on=False)
         actor, turn = self.fight.actor, self.fight.turn_no
-        scene, env, sides, lethal = list(self.fight.chars), set(self.fight.env), dict(self.fight.sides), dict(self.fight.lethal)
+        scene, env, sides, lethal = (
+            list(self.fight.chars),
+            set(self.fight.env),
+            dict(self.fight.sides),
+            dict(self.fight.lethal),
+        )
         grid, order, stall = self.fight.grid, list(self.fight.order), self.fight.stall.quiet
 
         def job() -> None:
@@ -264,7 +278,10 @@ class AutoPlay:
         if then == "play":
             self.cancel_auto()
             return self.play_auto(auto=False)
-        self.fight.auto_timer = (self.fight.set_timer(max(self.fight.delay, MIN_DELAY), lambda: self.auto_fire(turn)), turn)
+        self.fight.auto_timer = (
+            self.fight.set_timer(max(self.fight.delay, MIN_DELAY), lambda: self.auto_fire(turn)),
+            turn,
+        )
         return None
 
     def start_auto(self) -> None:
@@ -295,7 +312,10 @@ class AutoPlay:
         ):
             return
         if self.fight.placing:  # someone is being placed: try again after the delay
-            self.fight.auto_timer = (self.fight.set_timer(max(self.fight.delay, MIN_DELAY), lambda: self.auto_fire(turn)), turn)
+            self.fight.auto_timer = (
+                self.fight.set_timer(max(self.fight.delay, MIN_DELAY), lambda: self.auto_fire(turn)),
+                turn,
+            )
             return
         self.play_auto(auto=True)
 
@@ -341,4 +361,3 @@ class AutoPlay:
         self.fight.update_subtitle()
         self.fight.save_settings()
         return None
-

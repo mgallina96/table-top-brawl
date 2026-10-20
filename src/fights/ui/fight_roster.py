@@ -42,6 +42,7 @@ ROSTER_BG = {True: ("#1d2128", "#1f3a5c", "#4a3a14"), False: ("#eef0f3", "#d4e3f
 
 ROSTER_NAME_MIN = 14  # under this many characters for the name the roster puts the bars on their own line
 
+
 def meter(value: int, top: int, colors: Sequence[str]) -> Text:
     """A bar of METER_W cells with "value/top" written over it.
 
@@ -56,6 +57,7 @@ def meter(value: int, top: int, colors: Sequence[str]) -> Text:
     for i, ch in enumerate(label):
         out.append(ch, style=f"bold #101010 on {col}" if i < filled else f"#d0d0d0 on {METER_BG}")
     return out
+
 
 def pack(items: list[str], width: int, sep: str = " · ") -> list[str]:
     """Items joined by `sep` into lines of at most `width` characters (an item longer than a line gets its own)."""
@@ -77,6 +79,7 @@ def pack(items: list[str], width: int, sep: str = " · ") -> list[str]:
     if cur:
         lines.append(cur)
     return lines
+
 
 def status_order(chars: list[dict], actor: dict | None, mode: str = "distance", sides: dict | None = None) -> list:
     """A big fight's status rows: the actor first, then the living by `mode`, the dead last.
@@ -102,6 +105,7 @@ def status_order(chars: list[dict], actor: dict | None, mode: str = "distance", 
     first = [actor] if actor is not None and any(c is actor for c in chars) else []
     return first + sorted((c for c in rest if not R.dead(c)), key=key) + [c for c in rest if R.dead(c)]
 
+
 class Roster(Static):
     """The sidebar's list of fighters (FightApp.refresh_roster_text()); a click on a fighter makes them the target."""
 
@@ -110,7 +114,6 @@ class Roster(Static):
         off = ev.get_content_offset(self)
         if off is not None:
             self.app.roster.roster_click(off.y)
-
 
 
 class RosterPane(VerticalScroll):
@@ -159,7 +162,9 @@ class RosterPane(VerticalScroll):
         if not self.fight.panes_up() or not self.fight.order:
             return
         box = self.fight.query_one("#side")
-        actor = self.fight.actor if not self.fight.over and self.fight.turn_no else None  # nobody's turn before the first one
+        actor = (
+            self.fight.actor if not self.fight.over and self.fight.turn_no else None
+        )  # nobody's turn before the first one
         rows = [self.fight.by_name(n) for n in self.fight.order]
         big = len(rows) > BIG_FIGHT
         if big:  # the actor pinned first, the rest in the order v picks, the dead last
@@ -224,7 +229,9 @@ class RosterPane(VerticalScroll):
             out.append("◎", style="bold yellow")
         else:
             out.append(" ")
-        out.append(label_of(name, names), style=f"bold {side_color(c, self.fight.sides, self.fight.side_colors, palette)}")
+        out.append(
+            label_of(name, names), style=f"bold {side_color(c, self.fight.sides, self.fight.side_colors, palette)}"
+        )
         out.append(" ")
         label = name + (" AI" if name in self.fight.auto else "")
         if len(label) > nw:
@@ -295,6 +302,7 @@ class RosterPane(VerticalScroll):
         """The roster's next order for a big fight (STATUS_ORDERS), said when the fight isn't big yet."""
         self.fight.status_mode = STATUS_ORDERS[(STATUS_ORDERS.index(self.fight.status_mode) + 1) % len(STATUS_ORDERS)]
         if len(self.fight.order) <= BIG_FIGHT:
-            self.fight.notify(f"Fighters ordered by {self.fight.status_mode} once more than {BIG_FIGHT} are in the fight")
+            self.fight.notify(
+                f"Fighters ordered by {self.fight.status_mode} once more than {BIG_FIGHT} are in the fight"
+            )
         self.fight.refresh_status()
-

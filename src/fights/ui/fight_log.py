@@ -33,6 +33,7 @@ STRIP_SIZES = (STRIP_ROWS, 8, 0)
 
 STRIP_KEEP = 200  # lines of each kind (summary, detail) the strip can show again when it switches (B)
 
+
 class StripLog(RichLog):
     """The expanded map's log strip.
 
@@ -58,6 +59,7 @@ class StripLog(RichLog):
         event.prevent_default()
         if hasattr(self.app, "board") and (view := self.app.board.map_view()) is not None and view.display:
             self.call_after_refresh(view.focus)  # after this key: the map's own Esc would leave the big map
+
 
 class SelectableLog(RichLog):
     """A RichLog whose text can be selected with the mouse and copied (ctrl+c).
@@ -105,7 +107,6 @@ def log_pane() -> SelectableLog:
     log = SelectableLog(id="log", wrap=True, markup=False)
     log.can_focus = False
     return log
-
 
 
 class LogStrip:
@@ -237,4 +238,3 @@ class LogStrip:
                     f"   {what}: {fmt_roll(n['roll'], n.get('parts'))} vs {n['needed']} "
                     f"-> {good if n['passed'] else 'FAILED'}"
                 )
-

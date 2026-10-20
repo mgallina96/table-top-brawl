@@ -57,7 +57,6 @@ LEGEND_LINES = 0  # the legend's lines in the map pane (0: none, hovering a cell
 RULER_MIN = (12, 8)  # the smallest window (cells) the rulers (R) are drawn on
 
 
-
 class Board:
     """The map pane's logic: drawing it, the cells of the turn, picks on it, the big map, motion and callouts."""
 
@@ -85,7 +84,12 @@ class Board:
         The `to` for why_not()/resolve(): the destination, unless it is where the actor stands (stay; for a
         movement action, the engine's default destination).
         """
-        if self.fight.dest is None or self.fight.over or not self.fight.order or self.fight.dest == R.position(self.fight.actor):
+        if (
+            self.fight.dest is None
+            or self.fight.over
+            or not self.fight.order
+            or self.fight.dest == R.position(self.fight.actor)
+        ):
             return None
         return self.fight.dest
 
@@ -109,7 +113,9 @@ class Board:
         if self.fight.over or not a or not R.on_grid(self.fight.actor) or not R.splits(a):
             return set()
         t = None if is_self(a) else self.fight.selected_target()
-        return R.then_reach(a, self.fight.actor, t, self.to_for(a), self.fight.chars, sides=self.fight.sides, grid=self.fight.grid)
+        return R.then_reach(
+            a, self.fight.actor, t, self.to_for(a), self.fight.chars, sides=self.fight.sides, grid=self.fight.grid
+        )
 
     def action_cell(self, a: dict | None) -> tuple | None:
         """Where the action is made from: the destination, else where the actor stands."""
@@ -127,7 +133,9 @@ class Board:
         me = next(c for c in copies if c["name"] == self.fight.actor["name"])
         if to is not None:
             R.move_to(me, to, copies)
-        why = R.then_block(me, self.fight.then, copies, self.fight.grid, self.fight.sides, budget=left, caught=caught, moved=moved)
+        why = R.then_block(
+            me, self.fight.then, copies, self.fight.grid, self.fight.sides, budget=left, caught=caught, moved=moved
+        )
         return copies, me, left, why
 
     def shade_cells(self) -> set:
@@ -245,7 +253,9 @@ class Board:
     def _map_home(self, view: MapView, actor: dict | None, scene: list | None) -> None:
         """refresh_map(): the shaded cells, the cell the map's cursor comes home to, and the cursor."""
         view.shade = set() if scene is not None else self.shade_cells()
-        view.home = self.fight.away if self.fight.away_mode else self.fight.dest or (R.position(actor) if actor else None)
+        view.home = (
+            self.fight.away if self.fight.away_mode else self.fight.dest or (R.position(actor) if actor else None)
+        )
         if self.fight.away_mode and view.home is None and view.shade:
             view.home = self.away_cells()[0]
         if self.fight.then_mode and actor is not None:
@@ -361,13 +371,15 @@ class Board:
         elif note:
             sub = note
         elif self.fight.focused is view and view.cursor is not None:
-            sub = ("slip away to " if self.fight.away_mode else "then to " if self.fight.then_mode else "go to ") + R.fmt_cell(
-                view.cursor
-            )
+            sub = (
+                "slip away to " if self.fight.away_mode else "then to " if self.fight.then_mode else "go to "
+            ) + R.fmt_cell(view.cursor)
             if what := self.describe_cell(view.cursor, short=True):
                 sub += f" · {what}"
         elif self.fight.dest is not None:
-            sub = f"to {R.fmt_cell(self.fight.dest)}" + (f", then {R.fmt_cell(self.fight.then)}" if self.fight.then else "")
+            sub = f"to {R.fmt_cell(self.fight.dest)}" + (
+                f", then {R.fmt_cell(self.fight.then)}" if self.fight.then else ""
+            )
         elif self.fight.then is not None:
             sub = f"then {R.fmt_cell(self.fight.then)}"
         else:
@@ -392,7 +404,9 @@ class Board:
             name = e["name"] + terrain_mark(e)
             if e["blocks"] and not e.get("cross"):
                 name += " (blocks)"
-            effects = [f"{eff['when']}: {risk_text(eff)}" for _, eff in R.live_effects(self.fight.grid, cell, known=True)]
+            effects = [
+                f"{eff['when']}: {risk_text(eff)}" for _, eff in R.live_effects(self.fight.grid, cell, known=True)
+            ]
             bits.append(name + (f" — {'; '.join(effects)}" if effects and not short else ""))
         for c in self.fight.chars:
             if R.position(c) == tuple(cell):
@@ -454,7 +468,9 @@ class Board:
         if self.fight.dest is not None and self.fight.dest != start:
             if a and a.get("drag"):
                 if t_ok:
-                    path = R.path_to(R.drag_paths(actor, t, self.fight.chars, self.fight.grid, a["drag"]), self.fight.dest)
+                    path = R.path_to(
+                        R.drag_paths(actor, t, self.fight.chars, self.fight.grid, a["drag"]), self.fight.dest
+                    )
             else:  # the way the move will take (R.move_way(): the straightest of the cheapest)
                 path = R.move_way(a, actor, self.fight.dest, self.fight.chars, self.fight.grid, sides=self.fight.sides)
         line: list = []
@@ -552,7 +568,9 @@ class Board:
         self.fit_window()
         if on:
             view.focus()
-            self.fight.call_after_refresh(self.fight.log_strip.redraw_strip)  # the strip comes in at the bottom of the newest lines
+            self.fight.call_after_refresh(
+                self.fight.log_strip.redraw_strip
+            )  # the strip comes in at the bottom of the newest lines
             cell = view.cursor or self.fight.dest or self.actor_cell()
             if cell is not None:
                 view.window.centre_on(cell)
@@ -589,7 +607,12 @@ class Board:
         side colour.
         """
         view = self.map_view()
-        if not self.fight.callouts or view is None or not view.display or not (self.fight.expanded or self.fight.pane_shown()):
+        if (
+            not self.fight.callouts
+            or view is None
+            or not view.display
+            or not (self.fight.expanded or self.fight.pane_shown())
+        ):
             return []
 
         def cell(name: str | None) -> tuple | None:
@@ -643,10 +666,15 @@ class Board:
             return False
         w, h = self.fight.size.width, self.fight.size.height
         before = (view.window.key(), view.frame, view.pad, view.ruler)
-        rw = int(self.fight.rulers and self.fight.board.ruler_room())  # the rulers take a cell column (2 characters) and a line
+        rw = int(
+            self.fight.rulers and self.fight.board.ruler_room()
+        )  # the rulers take a cell column (2 characters) and a line
         view.ruler = (2 * rw, rw)
         if self.fight.expanded:
-            cols, rows = max(1, (w - 4) // 2), max(1, h - 4 - self.fight.log_strip.strip_rows())  # header, footer, border, strip
+            cols, rows = (
+                max(1, (w - 4) // 2),
+                max(1, h - 4 - self.fight.log_strip.strip_rows()),
+            )  # header, footer, border, strip
             width = max(2 * min(cols, self.fight.grid["w"]), 24)
             lines = legend_text(
                 self.fight.grid,
@@ -678,4 +706,3 @@ class Board:
             view = self.fight.board.map_view() if self.fight.is_running else None
             if view is not None and view.held:
                 view.clear_callouts()  # any key or click clears the turn's callouts
-

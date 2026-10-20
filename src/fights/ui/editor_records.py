@@ -61,6 +61,7 @@ TOGGLE_DEFAULTS = {  # what switching a section on writes
     "compel": {"category": "strike", "target": "actor", "turns": 1, "resist": {"stat": "NRV", "dc": 8}},
 }
 
+
 def new_sheet_data(name: str, tier: str, style: str) -> dict:
     """A fresh fighter sheet: every stat at the tier's average, no own actions, no reasons yet.
 
@@ -105,11 +106,14 @@ def new_sheet_data(name: str, tier: str, style: str) -> dict:
         "starting_status": status,
     }
 
+
 TIER_SLACK = 2  # a rated stat sum this close to the tier's budget is about right
+
 
 def pct(x: float | None) -> str:
     """A chance as a percentage ("-" for none)."""
     return "-" if x is None else f"{x:.0%}"
+
 
 def render_stats(a: dict, rep: dict, grid: list[list[float]] | None, peer_list: list) -> Text:
     """The action's balance figures for the right panel."""
@@ -150,6 +154,7 @@ def render_stats(a: dict, rep: dict, grid: list[list[float]] | None, peer_list: 
     )
     return t
 
+
 def _stats_damage(t: Text, rep: dict) -> None:
     """render_stats(): the damage, per stamina, and the uses to down a fresh defender."""
     t.append("Damage ", "bold").append(
@@ -162,6 +167,7 @@ def _stats_damage(t: Text, rep: dict) -> None:
     t.append("\n")
     if rep.get("uses_to_down"):
         t.append(f"~{rep['uses_to_down']:.1f} uses to down a fresh defender; one use downs them {pct(rep['down'])}\n")
+
 
 def _stats_effects(t: Text, rep: dict) -> None:
     """render_stats(): healing, stamina, the conditions and flags given, submission and compulsion."""
@@ -183,6 +189,7 @@ def _stats_effects(t: Text, rep: dict) -> None:
             f"~{cp['expected_turns']:.1f} turns obeyed\n"
         )
 
+
 def _stats_peers(t: Text, a: dict, rep: dict, peers: list) -> None:
     """render_stats(): the common actions of the same category, same matchup, by damage per stamina."""
     t.append(f"\nCommon {a.get('category')} actions, same matchup\n", "bold")
@@ -196,6 +203,7 @@ def _stats_peers(t: Text, a: dict, rep: dict, peers: list) -> None:
             f"{'-' if ps is None else f'{ps:.2f}':>6}  {B.main_effect(r)[:18]}\n"
         )
         t.append(line, "bold cyan" if name == "> this one" else "")
+
 
 def render_rating(r: dict, c: dict, scope: str) -> Text:
     """The character's strength rating for the right panel."""
@@ -255,7 +263,6 @@ def render_rating(r: dict, c: dict, scope: str) -> Text:
         "dim",
     )
     return t
-
 
 
 def start_rating_tracker() -> None:
@@ -350,7 +357,6 @@ class SidePane(VerticalScroll):
             )
 
 
-
 class Records:
     """The record area's logic: the open action's or character's lint, figures, rating, New, Copy and Delete."""
 
@@ -368,7 +374,9 @@ class Records:
         """
         opts = [("its owner (common: every stat 5)", "owner")] if attacker else []
         opts += [(f"every stat {n}", f"base:{n}") for n in range(2, 10)]
-        chars = [o for o in self.editor.owners if o.scope == "creature"] + [o for o in self.editor.owners if o.scope == "sheet"]
+        chars = [o for o in self.editor.owners if o.scope == "creature"] + [
+            o for o in self.editor.owners if o.scope == "sheet"
+        ]
         self.editor.matchup_keys.update({o.key: o for o in chars})
         opts += [(f"{'creature' if o.scope == 'creature' else 'fighter'}: {o.label}", o.key) for o in chars]
         return opts
@@ -413,19 +421,19 @@ class Records:
         """An action field changed: write it into the action (unsaved), then lint and figures."""
         a = self.editor.action
         if a is None:
-            return None
+            return
         try:
             new = row.read()
         except ValueError:  # half-typed number
-            return None
+            return
         path = row.f.path
         old = get_path(a, path)
         if row.f.kind == "toggle":
             if not self._toggle_section(a, path, new):
-                return None
+                return
         else:
             if new == row.canon(old):
-                return None
+                return
             set_path(a, path, new)
         self.editor.mark_dirty()
         if path in ("id", "category") and self.editor.owner:
@@ -434,7 +442,7 @@ class Records:
             self.refresh_visibility()
         self.editor.show_json()
         self.editor.changed(recompute=True)
-        return None
+        return
 
     def _toggle_section(self, a: dict, path: str, new: object) -> bool:
         """A section's toggle: switched on from the stash (or its defaults), off into the stash. False: no change."""
@@ -454,15 +462,15 @@ class Records:
         """A character field changed: write it into the record, then lint and rating."""
         c = self.editor.char
         if c is None or row.form != self.editor.mode:
-            return None
+            return
         try:
             new = row.read()
         except ValueError:
-            return None
+            return
         path = row.f.path
         old = get_path(c, path)
         if new == row.canon(old):
-            return None
+            return
         if path == "stats.END" and self.editor.mode == "sheet" and isinstance(new, int):
             start = c.get("starting_status") or {}
             was = B.derived(c.get("stats", {}))
@@ -480,7 +488,7 @@ class Records:
         self.editor.mark_dirty()
         self.editor.show_json()
         self.editor.changed(recompute=True)
-        return None
+        return
 
     def problems(self, o: Owner, a: dict) -> tuple[list, list]:
         """The open action's lint: (errors, warnings)."""
@@ -525,7 +533,7 @@ class Records:
     def action_changed(self, *, recompute: bool) -> None:
         """After an action edit: its lint, and with `recompute` its figures (debounced)."""
         if self.editor.action is None:
-            return None
+            return
         errors, warnings = self.problems(self.editor.owner, self.editor.action)
         t = Text()
         for e in errors:
@@ -540,7 +548,7 @@ class Records:
             if self._timer is not None:
                 self._timer.stop()
             self._timer = self.editor.set_timer(0.3, self.compute_stats)
-        return None
+        return
 
     def char_problems(self, o: Owner) -> tuple[list, list]:
         """A character's lint: (errors, warnings) of its sheet or creature template."""
@@ -847,7 +855,10 @@ class Records:
             return self.editor.notify("Open a fighter to delete it", severity="warning")
         key = o.source.path.resolve()
         users = self.scenarios_naming(
-            lambda doc, e: (p := self.editor.scenario_form.preset_owner(doc, e.get("sheet"))) is not None and p.source.path.resolve() == key
+            lambda doc, e: (
+                (p := self.editor.scenario_form.preset_owner(doc, e.get("sheet"))) is not None
+                and p.source.path.resolve() == key
+            )
         )
         self.editor.confirm_delete(
             f"Delete {o.label} ({o.source.rel})?" + self.editor.used_by(users, "this sheet"), lambda: self.drop_owner(o)
@@ -932,7 +943,11 @@ class Records:
         here = (
             self.editor.new_file
             if isinstance(self.editor.new_file, Source) and self.editor.new_file.kind == "creatures"
-            else (self.editor.owner.source if self.editor.owner is not None and self.editor.owner.scope == "creature" else None)
+            else (
+                self.editor.owner.source
+                if self.editor.owner is not None and self.editor.owner.scope == "creature"
+                else None
+            )
         )
         default = here.rel if here is not None else (opts[0][1] if opts else None)
 
@@ -1008,7 +1023,8 @@ class Records:
         cid = o.creature.get("id")
         users = self.scenarios_naming(lambda _doc, e: e.get("creature") == cid)
         self.editor.confirm_delete(
-            f"Delete the creature {cid!r} ({o.label}) from {o.source.rel}?" + self.editor.used_by(users, "this creature"),
+            f"Delete the creature {cid!r} ({o.label}) from {o.source.rel}?"
+            + self.editor.used_by(users, "this creature"),
             lambda: self.drop_owner(o),
         )
         return None
@@ -1067,9 +1083,9 @@ class Records:
     def apply_action_json(self) -> None:
         """Apply the JSON tab to the open action."""
         if self.editor.action is None:
-            return None
+            return
         if (new := self.editor.json_object("an action")) is None:
-            return None
+            return
         a = self.editor.action
         a.clear()
         a.update(new)
@@ -1077,7 +1093,7 @@ class Records:
         self.editor.tree_pane.fill_owner(self.editor.owner, a)
         self.editor.select(self.editor.owner, a)
         self.editor.notify("JSON applied")
-        return None
+        return
 
     def apply_char_json(self) -> None:
         """Apply the JSON tab to the open character (its actions and status kept)."""
@@ -1093,4 +1109,3 @@ class Records:
         self.editor.mark_dirty()
         self.editor.select_char(self.editor.owner)
         self.editor.notify("JSON applied")
-

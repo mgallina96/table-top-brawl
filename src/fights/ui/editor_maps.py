@@ -60,6 +60,7 @@ FLOOR = {"name": "the floor", "tags": []}
 
 DOOR = {"name": "the door", "tags": ["exit"]}
 
+
 def new_map_data(name: str, w: int, h: int, *, walls: bool) -> dict:
     """A fresh map: walled (a `#` border, a `D` door in the middle of the bottom row, `.` inside) or all floor."""
     if not walls:
@@ -72,16 +73,19 @@ def new_map_data(name: str, w: int, h: int, *, walls: bool) -> dict:
         "legend": {"#": copy.deepcopy(WALL), ".": dict(FLOOR), "D": copy.deepcopy(DOOR)},
     }
 
+
 def rect_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
     """Every cell of the rectangle with corners `a` and `b`."""
     return [
         (x, y) for y in range(min(a[1], b[1]), max(a[1], b[1]) + 1) for x in range(min(a[0], b[0]), max(a[0], b[0]) + 1)
     ]
 
+
 def outline_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
     """The cells of the rectangle's border, corners `a` and `b`."""
     x0, x1, y0, y1 = min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1])
     return [c for c in rect_cells(a, b) if c[0] in (x0, x1) or c[1] in (y0, y1)]
+
 
 def line_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
     """The cells from a to b: straight or diagonal when they line up, else Bresenham's line."""
@@ -101,14 +105,17 @@ def line_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
             err += dx
             y0 += sy
 
+
 SHAPES = {"fill": rect_cells, "outline": outline_cells, "line": line_cells}
 
 TOOL_KEYS = {"fill": "r", "outline": "o", "line": "-"}
+
 
 def resize_rows(rows: list, w: int, h: int) -> list:
     """Grown with floor on the right and at the bottom, or cropped there."""
     out = [(r + "." * w)[:w] for r in rows[:h]]
     return out + ["." * w] * (h - len(out))
+
 
 def map_size(data: dict) -> tuple | None:
     """(width, height) of a map whose rows are a non-empty list of strings of one length, else None."""
@@ -118,6 +125,7 @@ def map_size(data: dict) -> tuple | None:
     if len({len(r) for r in rows}) != 1 or not rows[0]:
         return None
     return len(rows[0]), len(rows)
+
 
 def paint_grid(data: dict) -> dict | None:
     """The grid to draw a map being edited with, or None when its rows or legend can't make one.
@@ -130,6 +138,7 @@ def paint_grid(data: dict) -> dict | None:
         return R.grid_of({**data, "name": str(data.get("name"))})
     except KeyError, TypeError, AttributeError:
         return None
+
 
 class FittedMap(MV.MapView):
     """A MapView whose window fits its content size and whose cursor stays put when it loses the focus.
@@ -173,6 +182,7 @@ class FittedMap(MV.MapView):
         """The focus leaves the map: the overview closes, the cursor stays."""
         self.overview = False
         self.draw()
+
 
 class MapPainter(FittedMap):
     """The map being edited, through a window that follows the cursor.
@@ -299,6 +309,7 @@ SIGHT_OF = {True: "opaque", False: "clear"}
 
 COVER_CHOICES = [("low cover", 1), ("high cover", 2)]  # a legend entry's `cover` (unset: none)
 
+
 def default_tile(tileset: dict, glyph: str, e: dict) -> str:
     """The tile a legend entry gets from the tileset's defaults (its tags and blocks; `.` the floor's)."""
     tags = e.get("tags") if isinstance(e.get("tags"), list) else []
@@ -308,6 +319,7 @@ def default_tile(tileset: dict, glyph: str, e: dict) -> str:
         floor=glyph == ".",
     )
 
+
 def resolved_tile(tileset: dict, glyph: str, e: dict) -> tuple[str, str]:
     """(the tile an entry is drawn with, how: "named", "default", or "named 'x' isn't in the tileset")."""
     own = e.get("tile")
@@ -316,12 +328,14 @@ def resolved_tile(tileset: dict, glyph: str, e: dict) -> tuple[str, str]:
     how = f"'{own}' isn't in the {tileset['name']} tileset, its default" if isinstance(own, str) else "default"
     return default_tile(tileset, glyph, e), how
 
+
 def tile_options(tileset: dict, own: object) -> list:
     """The tile picker's options: every tile of the tileset (a named tile it lacks too, marked)."""
     opts = [(t, t) for t in tileset["tiles"]]
     if isinstance(own, str) and own not in tileset["tiles"]:
         opts.append((f"{own} (not in {tileset['name']})", own))
     return opts
+
 
 class LegendRow(Horizontal):
     """One legend entry's row, bound to a map and a glyph (the key it edits).
@@ -433,10 +447,12 @@ class LegendRow(Horizontal):
         yield self.tile
         yield Button("x", classes="ldel", compact=True, tooltip="remove this entry (its cells become floor)")
 
+
 def more_label(e: dict) -> str:
     """The legend row's button to its effects and light: "effects (2)", "light", or "more…"."""
     n = len(e.get("effects")) if isinstance(e.get("effects"), list) else 0
     return f"effects ({n})" if n else "light" if e.get("light") else "more…"
+
 
 def more_tooltip(e: dict) -> str:
     """The more… button's tooltip: the entry's terrain words and light."""
@@ -444,9 +460,11 @@ def more_tooltip(e: dict) -> str:
     light = f"light {e['light']}" + (f" {e['light_color']}" if e.get("light_color") else "") if e.get("light") else ""
     return "; ".join(x for x in (words, light) if x) or "effects (a trap, a hazard), the name once spent, a light"
 
+
 HIDDEN_RULE = "a hidden entry must look like floor (no blocks, cost or opaque)"  # schema.LegendEntry's message
 
 HIDDEN_COVER = "a hidden entry must look like floor (no cover)"  # ... and its cover's
+
 
 def terrain_words(e: dict) -> str:
     """A legend entry's terrain in one line for the summary (empty when it has none).
@@ -483,10 +501,12 @@ def terrain_words(e: dict) -> str:
         out.append("hidden" + (f", then {e['spent_name']}" if isinstance(e.get("spent_name"), str) else ""))
     return "; ".join(out)
 
+
 def _stop_and_create(screen: NewMapScreen | NewScenarioScreen, ev: Input.Submitted) -> None:
     """Enter in a New dialog's field: create (NewMapScreen, NewScenarioScreen)."""
     ev.stop()
     screen.create()
+
 
 class NewMapScreen(ModalScreen[dict | None]):
     """New map: a name, a size and whether to put walls around.
@@ -557,6 +577,7 @@ class NewMapScreen(ModalScreen[dict | None]):
         """Esc: cancel (None)."""
         self.dismiss(None)
 
+
 def _mapline(first: str, first_input: dict, second: str, second_input: dict) -> ComposeResult:
     """A form line of two labelled inputs (EditorApp.compose: the map's and the scenario's)."""
     with Horizontal(classes="mapline"):
@@ -565,6 +586,7 @@ def _mapline(first: str, first_input: dict, second: str, second_input: dict) -> 
         yield Label(second)
         yield Input(**second_input)
 
+
 def _new_map_size_problem(w: int, h: int, *, walls: bool) -> str | None:
     """EditorApp.check_new_map(): why the size won't do, or None."""
     if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
@@ -572,6 +594,7 @@ def _new_map_size_problem(w: int, h: int, *, walls: bool) -> str | None:
     if walls and (w < MIN_WALLED or h < MIN_WALLED):
         return "Walls around need at least 3x3."
     return None
+
 
 def _set_legend_key(doc: MapDoc, e: dict, key: str, new: object) -> bool:
     """A legend entry's `key` set to `new` (None removes it), one undo step; False when it already is."""
@@ -583,7 +606,6 @@ def _set_legend_key(doc: MapDoc, e: dict, key: str, new: object) -> bool:
     else:
         e[key] = new
     return True
-
 
 
 class MapForm(Vertical):
@@ -701,10 +723,7 @@ class MapForm(Vertical):
                 yield OptionList(id="palette")
                 yield VerticalScroll(id="legend-rows")
                 yield Button(
-                    "+ add feature",
-                    id="legend-add",
-                    compact=True,
-                    tooltip="a new legend entry with an unused glyph",
+                    "+ add feature", id="legend-add", compact=True, tooltip="a new legend entry with an unused glyph"
                 )
 
     def painter(self) -> MapPainter:
@@ -779,7 +798,13 @@ class MapForm(Vertical):
         for r in box.query(LegendRow):
             r.gone = True
             r.remove()
-        box.mount_all([LegendRow(self.editor.map, g, self.editor.tileset) for g, e in self.legend().items() if isinstance(e, dict)])
+        box.mount_all(
+            [
+                LegendRow(self.editor.map, g, self.editor.tileset)
+                for g, e in self.legend().items()
+                if isinstance(e, dict)
+            ]
+        )
 
     def mark_map_dirty(self, doc: MapDoc | None = None) -> None:
         """Mark the map (default the open one) unsaved."""
@@ -1106,7 +1131,9 @@ class MapForm(Vertical):
     def map_problems(self, doc: MapDoc) -> tuple[list, list]:
         """balance.lint_map() with the other maps' names and every action the editor holds (unsaved ones too)."""
         others = [d.data.get("name") for d in self.editor.maps if d is not doc]
-        return B.lint_map(doc.data, others, [a for o in self.editor.owners for a in o.actions], tileset=self.editor.tileset)
+        return B.lint_map(
+            doc.data, others, [a for o in self.editor.owners for a in o.actions], tileset=self.editor.tileset
+        )
 
     def map_changed(self, *, now: bool = False) -> None:
         """Lint the open map into #problems (debounced 0.2 s after an edit) and show its summary."""
@@ -1298,4 +1325,3 @@ class MapForm(Vertical):
         R.forget_map(path)
         MV.forget_layouts(path)
         B.forget_feature_tags()
-

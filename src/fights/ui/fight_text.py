@@ -17,6 +17,7 @@ SELF = "__self__"
 
 SUMMARY_STYLE = "bold #ff9e3d"  # the narrator's line: a color no other log line uses
 
+
 def fmt_parts(parts: list) -> str:
     """A roll's parts for the log: `d10 5 + AGI 5 - 1 dazed`.
 
@@ -29,14 +30,17 @@ def fmt_parts(parts: list) -> str:
         out.append(term if i == 0 and value >= 0 else f"{sign} {term}")
     return " ".join(out)
 
+
 def fmt_roll(total: int, parts: list | None) -> str:
     """`9 (d10 5 + AGI 5 - 1 dazed)`, or just the total when the record has no parts."""
     return f"{total} ({fmt_parts(parts)})" if parts else str(total)
+
 
 def fmt_initiative(die: int, key: tuple) -> str:
     """An initiative roll for the log: `10 (d10 4 + 6)` (the total, then the die and the bonus)."""
     bonus = key[1]
     return f"{key[0]} (d10 {die}{f' + {bonus}' if bonus > 0 else f' - {-bonus}' if bonus < 0 else ''})"
+
 
 def obj_label(o: dict) -> str:
     """A common object on one line: name, tags, requirements, damage, range modifiers, bleeds."""
@@ -51,6 +55,7 @@ def obj_label(o: dict) -> str:
         bits.append("bleeds")
     return " ".join(bits)
 
+
 def out_label(c: dict) -> str:
     """What the roster adds after the name of a fighter who is out: " (dead)", " (unconscious)", " (down)"."""
     if R.dead(c):
@@ -59,13 +64,16 @@ def out_label(c: dict) -> str:
         return ""
     return " (unconscious)" if R.st(c)["hp"] > 0 else " (down)"
 
+
 def is_self(a: dict) -> bool:
     """The action targets its user."""
     return a.get("target", "opponent") == "self"
 
+
 def groups_text(entries: list) -> str:
     """A `*_any` list: 'prone+dazed or unconscious'."""
     return " or ".join("+".join(g) for g in R.tag_groups(entries))
+
 
 # requires keys that are a plain yes/no, in words
 REQUIRES_FLAGS = {
@@ -78,6 +86,7 @@ REQUIRES_FLAGS = {
     "not_in_reach": "nobody in reach",
 }
 
+
 def risk_text(eff: dict) -> str:
     """A cell effect as the details say it: "AGI 6 or prone", "bleeding", "1d6 damage"."""
     what = ", ".join(
@@ -86,6 +95,7 @@ def risk_text(eff: dict) -> str:
     )
     chk = eff.get("check")
     return f"{chk['stat']} {chk['dc']} or {what}" if chk else what
+
 
 def terrain_risks(
     a: dict,
@@ -131,12 +141,14 @@ def terrain_risks(
                 out.append(f"{'on' if last else 'through'} {e['name']}: {risk_text(eff)}{ending if stops else ''}")
     return out
 
+
 def requires_text(req: dict) -> str:
     """An action's `requires`, readable: 'TEC 5+; defender: prone; you tagged cop'."""
     bits = []
     for key, v in req.items():
         bits += _require_bits(key, v)
     return "; ".join(bits)
+
 
 def _require_bits(key: str, v: object) -> list[str]:
     """requires_text(): one `requires` key in words (none for a flag that is off)."""
@@ -153,6 +165,7 @@ def _require_bits(key: str, v: object) -> list[str]:
         return [f"defender: {groups_text(v)}"]
     return [_require_tag_bit(key, v, who)]
 
+
 def _require_tag_bit(key: str, v: object, who: str) -> str:
     """_require_bits(): a tag, scene or held-object `requires` key in words (or a key added later, as it is)."""
     if key.endswith("_tags"):
@@ -168,6 +181,7 @@ def _require_tag_bit(key: str, v: object, who: str) -> str:
     # a key added later: still shown
     return f"{key} {json.dumps(v)}"
 
+
 def obj_details(o: dict) -> str:
     """A common object in full, for the add-object screen's info pane."""
     lines = [o["name"], "tags: " + (", ".join(o.get("tags", [])) or "-")]
@@ -180,4 +194,3 @@ def obj_details(o: dict) -> str:
     if o.get("range_mod"):
         lines.append("to hit by distance: " + ", ".join(f"{k} {v:+d}" for k, v in o["range_mod"].items()))
     return "\n".join(lines)
-

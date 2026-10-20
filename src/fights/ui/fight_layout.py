@@ -26,7 +26,6 @@ DETAIL_STACKED = 0.4  # the details' share of the work row's height when they ar
 MAP_MIN = (8, 6)  # the smallest map window (cells) the pane shows
 
 
-
 def screen_layout(width: int, height: int, *, pane: bool, grid_h: int, rulers: bool) -> dict:
     """The screen's sizes for a `width` x `height` terminal (columns and rows).
 

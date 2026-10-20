@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
 PRUNE = ("requires", "submission.hold", "submission.pass_out", "compel.resist")  # dropped when emptied
 
+
 def get_path(a: dict, path: str) -> object:
     """The value at a dotted path of `a` (None when a part is missing; `submission: true` reads as {})."""
     cur = a
@@ -43,6 +44,7 @@ def get_path(a: dict, path: str) -> object:
             return None
         cur = cur[p]
     return cur
+
 
 def set_path(a: dict, path: str, value: object) -> None:
     """Set (value not None) or remove a dotted path, creating and pruning the dicts on the way."""
@@ -70,6 +72,7 @@ def set_path(a: dict, path: str, value: object) -> None:
             cur[p] = {}
         cur = cur[p]
     cur[parts[-1]] = value
+
 
 class ConfirmScreen(ModalScreen[bool]):
     """A yes / cancel question: dismissed with True for yes."""
@@ -102,6 +105,7 @@ class ConfirmScreen(ModalScreen[bool]):
     def action_no(self) -> None:
         """Esc: cancel (False)."""
         self.dismiss(result=False)
+
 
 @dataclass
 class Source:
@@ -181,6 +185,7 @@ class Source:
         t += "\n" if self.trailing else ""
         return t.replace("\n", self.newline)
 
+
 @dataclass
 class Owner:
     """Whoever an action list belongs to: the common pool (one file of it), a creature template, a sheet."""
@@ -205,6 +210,7 @@ class Owner:
     def record(self) -> dict | None:
         """What the character form edits: the creature template, or the whole sheet."""
         return self.creature if self.scope == "creature" else self.source.data if self.scope == "sheet" else None
+
 
 @dataclass
 class ObjectDoc:
@@ -233,6 +239,7 @@ class ObjectDoc:
         """What the tree shows: the object's name."""
         return self.name
 
+
 def load_objects(root: Path | None) -> tuple[list[ObjectDoc], list[Source], list[str]]:
     """Every common object under `root` (R.data_files()), read raw: a Source per file and an ObjectDoc per entry.
 
@@ -256,9 +263,11 @@ def load_objects(root: Path | None) -> tuple[list[ObjectDoc], list[Source], list
         docs += [ObjectDoc(src, o) for o in src.data["objects"] if isinstance(o, dict)]
     return docs, sources, skipped
 
+
 def sorted_actions(actions: list) -> list:
     """Display order in the tree (the files keep theirs): by category, then id."""
     return sorted(actions, key=lambda a: (str(a.get("category") or "?"), str(a.get("id") or "")))
+
 
 def numbered(base: str, taken: Callable[[str], bool], sep: str = " ") -> str:
     """`base`, or `base<sep>2`, `base<sep>3`... the first that `taken()` refuses."""
@@ -269,9 +278,11 @@ def numbered(base: str, taken: Callable[[str], bool], sep: str = " ") -> str:
         n += 1
     return f"{base}{sep}{n}"
 
+
 def whole_file(r: object) -> bool:
     """A record that is a file of its own (a sheet, a map, a scenario, a tileset), not an entry of a list."""
     return not (isinstance(r, Owner) and r.scope != "sheet") and not getattr(r, "in_file", False)
+
 
 def write_atomic(path: Path, text: str) -> None:
     """Write `text` to `path` through a temporary file (no half-written file on a crash)."""
@@ -280,6 +291,7 @@ def write_atomic(path: Path, text: str) -> None:
     with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
         fh.write(text)
     Path(tmp).replace(path)
+
 
 def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Owner]:
     """Every action list, with what it belongs to (see Owner), in tree order."""
@@ -303,11 +315,13 @@ def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Ow
         o.orig_name = o.label
     return owners
 
+
 XY = 2  # a cell: [x, y]
 
 ZONE = 4  # a zone: [x1, y1, x2, y2]
 
 UNDO_MAX = 100  # strokes, resizes and legend changes kept for ctrl+z
+
 
 def map_json_compact(data: dict, indent: int = 2) -> str:
     """A map as arena.json is written: the rows one per line, each legend entry on one line, other keys inline."""
@@ -328,9 +342,11 @@ def map_json_compact(data: dict, indent: int = 2) -> str:
             parts.append(f"{pad}{dump(k)}: {dump(v)}")
     return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
 
+
 def slug(name: str) -> str:
     """A file stem from a map name: "Back Alley" -> back_alley."""
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "map"
+
 
 def paint_rows(rows: list, cells: Iterable[tuple[int, int]], glyph: str) -> list:
     """The rows with `glyph` on every cell of `cells` on the map (strings replaced, never ragged)."""
@@ -339,6 +355,7 @@ def paint_rows(rows: list, cells: Iterable[tuple[int, int]], glyph: str) -> list
         if 0 <= y < len(out) and 0 <= x < len(out[y]):
             out[y][x] = glyph
     return ["".join(r) for r in out]
+
 
 class _SourceDoc:
     """What every edited file shares: its data is its Source's, its name the record's or the file's stem."""
@@ -351,6 +368,7 @@ class _SourceDoc:
     def name(self) -> str:
         n = self.data.get("name")
         return n if isinstance(n, str) and n.strip() else self.source.path.stem
+
 
 class _WholeDocUndo(_SourceDoc):
     """Undo stacks of whole-record snapshots against `saved`, the record as on disk (ScenarioDoc, TilesetDoc)."""
@@ -380,6 +398,7 @@ class _WholeDocUndo(_SourceDoc):
         self.undo.append(copy.deepcopy(self.data))
         self.restore(self.redo.pop())
         return True
+
 
 @dataclass
 class MapDoc(_SourceDoc):
@@ -445,6 +464,7 @@ class MapDoc(_SourceDoc):
         self.data["rows"] = new
         return True
 
+
 def load_maps(root: Path | None) -> tuple[list[MapDoc], list[str]]:
     """Every map file R.map_catalog() lists under `root`, read raw, and the files skipped.
 
@@ -452,6 +472,7 @@ def load_maps(root: Path | None) -> tuple[list[MapDoc], list[str]]:
     it is a JSON object; its lint shows why), and the files skipped because they aren't one.
     """
     return _load_docs(root, lambda r: (Path(entry["path"]) for entry in R.map_catalog(r)), Source.read_map, MapDoc)
+
 
 def _load_docs(
     root: Path | None,
@@ -481,9 +502,11 @@ def _load_docs(
         docs.append(make(src))
     return docs, skipped
 
+
 SCENARIO_LISTS = ("fighters", "slots", "objects")  # the entry lists, in the entry list's order
 
 SCENARIO_COMPACT = (*SCENARIO_LISTS, "objectives", "waves")  # lists written an entry per line
+
 
 def scenario_json_compact(data: dict, indent: int = 2) -> str:
     """A scenario as the shipped ones are written.
@@ -505,6 +528,7 @@ def scenario_json_compact(data: dict, indent: int = 2) -> str:
             parts.append(f"{pad}{dump(k)}: {dump(v)}")
     return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
 
+
 def zone_of(e: dict) -> tuple | None:
     """A slot's zone as (x1, y1, x2, y2), corners sorted; None without a well-formed one."""
     z = e.get("zone") if isinstance(e, dict) else None
@@ -512,12 +536,14 @@ def zone_of(e: dict) -> tuple | None:
         return None
     return min(z[0], z[2]), min(z[1], z[3]), max(z[0], z[2]), max(z[1], z[3])
 
+
 def cell_of(e: dict) -> tuple | None:
     """An entry's `at` as a cell; None without a well-formed one."""
     at = e.get("at") if isinstance(e, dict) else None
     if isinstance(at, list) and len(at) == XY and all(isinstance(v, int) and not isinstance(v, bool) for v in at):
         return tuple(at)
     return None
+
 
 def entry_list_in(data: dict, sel: tuple | None) -> list | None:
     """The list of a scenario record holding entry `sel` (a wave's fighters for ("wave_fighters", wave, i))."""
@@ -530,6 +556,7 @@ def entry_list_in(data: dict, sel: tuple | None) -> list | None:
         v = data.get(sel[0])
     return v if isinstance(v, list) else None
 
+
 def entry_in(data: dict, sel: tuple | None) -> dict | None:
     """The entry `sel` names in `data`, or None."""
     lst = entry_list_in(data, sel)
@@ -537,6 +564,7 @@ def entry_in(data: dict, sel: tuple | None) -> dict | None:
     if lst is not None and 0 <= i < len(lst) and isinstance(lst[i], dict):
         return lst[i]
     return None
+
 
 @dataclass
 class ScenarioDoc(_WholeDocUndo):
@@ -587,6 +615,7 @@ class ScenarioDoc(_WholeDocUndo):
         """The scenario's waves."""
         return self.entries("waves")
 
+
 def load_scenarios(root: Path | None) -> tuple[list[ScenarioDoc], list[str]]:
     """Every scenario file under `root`, read raw; the files that aren't a JSON object are skipped.
 
@@ -594,6 +623,7 @@ def load_scenarios(root: Path | None) -> tuple[list[ScenarioDoc], list[str]]:
     schema rejects still opens when it is a JSON object (its lint shows why); the others are skipped.
     """
     return _load_docs(root, R.data_files, Source.read_scenario, ScenarioDoc)
+
 
 @dataclass
 class TilesetDoc(_WholeDocUndo):
@@ -627,6 +657,7 @@ class TilesetDoc(_WholeDocUndo):
         t = self.data.get("tiles")
         return t if isinstance(t, dict) else {}
 
+
 def load_tilesets(root: Path | None) -> tuple[list[TilesetDoc], list[str]]:
     """Every tileset file of `root` (*.json), read raw; the files that aren't a JSON object are skipped.
 
@@ -648,6 +679,7 @@ def load_tilesets(root: Path | None) -> tuple[list[TilesetDoc], list[str]]:
         docs.append(TilesetDoc(src))
     return docs, skipped
 
+
 def _new_file_problem(v: dict, root: Path, sources: Callable[[], Iterable[Source]], example: str) -> str | None:
     """Why a New dialog's file choice won't do (a new file's name, or none picked), or None (creatures, objects)."""
     if v.get("new_file"):
@@ -660,6 +692,7 @@ def _new_file_problem(v: dict, root: Path, sources: Callable[[], Iterable[Source
     elif not v.get("file"):
         return "Pick a file, or name a new one."
     return None
+
 
 def _put_problems(box: Static, errors: list, warnings: list) -> None:
     """The lint into #problems: errors, warnings, or "no problems" (the map's, the scenario's, the tileset's)."""
@@ -674,6 +707,7 @@ def _put_problems(box: Static, errors: list, warnings: list) -> None:
 
 
 TILESET_COMPACT = ("tiles", "defaults", "objects")  # written an entry per line, as the shipped ones
+
 
 def tileset_json_compact(data: dict, indent: int = 2) -> str:
     """A tileset as the shipped ones are written: each key on its line, each tile and rule on one line.
@@ -697,4 +731,3 @@ def tileset_json_compact(data: dict, indent: int = 2) -> str:
         else:
             parts.append(f"{pad}{dump(k)}: {dump(v)}")
     return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
-

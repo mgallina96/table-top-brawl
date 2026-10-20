@@ -48,7 +48,6 @@ from typing import TYPE_CHECKING, ClassVar
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
-from textual import events
 from textual.actions import SkipAction
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
@@ -225,6 +224,7 @@ from fights.ui.fight_panes import (  # re-exported: F.RightPane
 )
 
 if TYPE_CHECKING:
+    from textual import events
     from collections.abc import Callable, Iterable, Sequence
 
     from textual.selection import Selection
@@ -235,26 +235,6 @@ MIN_CELLS = 10  # the placement screen's map window is never smaller than this m
 MIN_FIGHTERS = 2  # a fight needs at least this many fighters who can fight (a trap doesn't count)
 ZONE_NUMS = 4  # a deploy zone's numbers: X1,Y1,X2,Y2 (two opposite corners)
 MAP_MIN_ROWS = 30  # under this many rows (or NARROW columns) the map starts hidden (m shows it)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 SETTINGS = "fight.settings"  # in the fight's folder; not *.json, so nothing takes it for a sheet
@@ -462,26 +442,6 @@ def map_preview(
     out.append_text(legend)
     out.rstrip()
     return out
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 class PlacementScreen(ModalScreen):
@@ -810,10 +770,6 @@ class SpawnScreen(ModalScreen):
             f"Added {tpl['name']} at {R.fmt_cell(R.POOL[-1]['at'])} ({n} on the ground)"
         )
         return None
-
-
-
-
 
 
 class TargetScreen(ModalScreen[str | None]):
@@ -1458,20 +1414,6 @@ class KeysScreen(ModalScreen):
                         text.append(f"  {desc}\n", "dim italic")
                 text.rstrip()
                 yield Static(text, classes="keygroup")
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 class FightApp(App):
@@ -2499,7 +2441,8 @@ class FightApp(App):
         if self.over or not self.panes_up():
             return
         self.push_screen(
-            TargetScreen(self.actions.target_items(), self.target_name), lambda name: name is not None and self.actions.set_target(name)
+            TargetScreen(self.actions.target_items(), self.target_name),
+            lambda name: name is not None and self.actions.set_target(name),
         )
 
     def panes_up(self) -> bool:

@@ -277,6 +277,7 @@ AREA_OF_KIND = {
     "tileset": "tileset_form",
     "tile": "tileset_form.tile_list",
 }  # what New / Copy / Delete act on -> where the app reaches the area that makes, copies and deletes it
+FORM_MODES = ("object", "tileset", "map", "scenario")  # a record with its own form area (app.<mode>_form)
 MODE_KIND = {
     "action": "action",
     "sheet": "fighter",
@@ -291,54 +292,13 @@ MODE_KIND = {
 # --------------------------------------------------------------------------- field specs
 
 
-
-
-
-
-
 # --------------------------------------------------------------------------- dict paths
-
-
-
-
 
 
 # --------------------------------------------------------------------------- widgets
 
 
-
-
-
-
 # --------------------------------------------------------------------------- files
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 # --------------------------------------------------------------------------- maps
@@ -346,151 +306,10 @@ MODE_KIND = {
 ERRORS_SHOWN = 3  # blocking errors a refused save lists
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 # --------------------------------------------------------------------------- scenarios
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 # --------------------------------------------------------------------------- app
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 class EditorApp(App):
@@ -652,7 +471,7 @@ class EditorApp(App):
         self.tile_sel: str | None = None  # the tile its form shows
         self.theme_tiles = "dark"  # what --tiles defaults to: dark or light by the theme (pick_tiles())
         self._ts_timer = None
-        self._live_timer = None
+        self.live_timer = None  # the drawing tileset's pending refresh (TilesetForm.tileset_live())
         self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
         self.tileset = MV.load_tileset(tiles or "dark")
         start_rating_tracker()
@@ -788,7 +607,11 @@ class EditorApp(App):
             self.notify(f"tiles/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
         self.scenario_form.placer().moved = self.scenario_form.show_scenario_status
         painter = self.main.query_one("#painter", MapPainter)
-        painter.stroke, painter.picked, painter.moved = self.map_form.map_stroke, self.map_form.map_picked, self.map_form.show_map_status
+        painter.stroke, painter.picked, painter.moved = (
+            self.map_form.map_stroke,
+            self.map_form.map_picked,
+            self.map_form.show_map_status,
+        )
         for o in self.owners:
             self.tree_pane.add_owner_node(o)
         self.main.query_one("#help", Static).can_focus = False
@@ -950,17 +773,22 @@ class EditorApp(App):
 
     def changed(self, *, recompute: bool) -> None:
         """After an edit: lint the open record and, with `recompute`, its figures again."""
-        other = {
-            "object": self.object_form.object_changed,
-            "tileset": self.tileset_form.tileset_changed,
-            "map": self.map_form.map_changed,
-            "scenario": self.scenario_form.scenario_changed,
-        }.get(self.mode)
-        if other is not None:
-            return other()
-        if self.mode != "action":
-            return self.records.char_changed(recompute=recompute)
-        return self.records.action_changed(recompute=recompute)
+        return self.to_open_area("changed", recompute=recompute)
+
+    def to_open_area(self, verb: str, **kw: object) -> None:
+        """The open record's area does `verb`: the object, tileset, map or scenario form's, else the record area's.
+
+        changed(): `<kind>_changed()` of the object, tileset, map or scenario form, else the record area's
+        `char_changed(**kw)` or `action_changed(**kw)`; apply_json: `apply_<kind>_json()`, else the record area's
+        `apply_char_json()` or `apply_action_json()`.
+        """
+        if (kind := self.mode) in FORM_MODES:
+            area = getattr(self, f"{kind}_form")
+            name = f"{kind}_changed" if verb == "changed" else f"apply_{kind}_json"
+            return getattr(area, name)()
+        who = "action" if self.mode == "action" else "char"
+        name = f"{who}_changed" if verb == "changed" else f"apply_{who}_json"
+        return getattr(self.records, name)(**kw)
 
     # ------------------------------------------------------------------ characters
     def stats_box(self) -> Static | None:
@@ -1209,17 +1037,7 @@ class EditorApp(App):
 
     def apply_json(self) -> None:
         """Apply the JSON tab to the open record."""
-        other = {
-            "object": self.object_form.apply_object_json,
-            "tileset": self.tileset_form.apply_tileset_json,
-            "map": self.map_form.apply_map_json,
-            "scenario": self.scenario_form.apply_scenario_json,
-        }.get(self.mode)
-        if other is not None:
-            return other()
-        if self.mode != "action":
-            return self.records.apply_char_json()
-        return self.records.apply_action_json()
+        return self.to_open_area("apply_json")
 
     def blocking_errors(self) -> list[str]:
         """Every error that blocks ctrl+s, by record."""
@@ -1348,18 +1166,6 @@ class EditorApp(App):
 
 
 # --------------------------------------------------------------------------- stats rendering
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 def parser() -> argparse.ArgumentParser:

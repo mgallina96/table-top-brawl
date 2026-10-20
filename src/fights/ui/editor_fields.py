@@ -28,6 +28,7 @@ RANGE_KEYS = (*R.RANGES, "far")  # an object's range_mod: a to-hit change per di
 
 STAT_SPECS = list(R.STATS) + [f"{a}|{b}" for i, a in enumerate(R.STATS) for b in R.STATS[i + 1 :]]
 
+
 @dataclass
 class Field:
     """One field of a form: its dotted path, kind, label, help and choices."""
@@ -41,6 +42,7 @@ class Field:
     section: str = ""
     default: object = None  # flag: the value when the field is absent
     rolled: bool = True  # conds: entries apply after a roll, so a min_margin means something
+
 
 CONDS_HELP = (
     "One row per condition. 'margin' (min_margin) asks for a better roll before it applies; 'turns' overrides how "
@@ -890,6 +892,7 @@ for _sections in FORMS.values():
         for _f in _fs:
             _f.section = _title
 
+
 class FieldRow(Vertical):
     """One field of the form: a label and the widget(s) for its kind, with read/write in action terms."""
 
@@ -1084,14 +1087,16 @@ class FieldRow(Vertical):
             return v if str(v).strip() else None
         return v
 
+
 CUSTOM = "__own_object__"
+
 
 def holding_options(objects: list[dict] | None = None) -> list:
     """The holding field's options: the common objects (or `objects`) by name."""
     return [(o["name"], o["name"]) for o in (R.common_objects() if objects is None else objects)]
 
+
 def common_object(name: str, objects: list[dict] | None = None) -> dict | None:
     """A copy of the common object (or of `objects`) named `name`, or None."""
     o = next((o for o in (R.common_objects() if objects is None else objects) if o.get("name") == name), None)
     return copy.deepcopy(o) if o else None
-

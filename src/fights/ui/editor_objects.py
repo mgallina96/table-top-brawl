@@ -53,7 +53,6 @@ def object_words(o: dict) -> str:
     return "; ".join(out)
 
 
-
 class ObjectForm(VerticalScroll):
     """The object form (the object area): what it does in a fight, then its fields.
 
@@ -243,7 +242,11 @@ class ObjectForm(VerticalScroll):
             lst.append(obj)
         src.dirty = True
         doc = ObjectDoc(src, obj, new=True)
-        at = self.editor.objects.index(after) + 1 if after is not None and after in self.editor.objects else len(self.editor.objects)
+        at = (
+            self.editor.objects.index(after) + 1
+            if after is not None and after in self.editor.objects
+            else len(self.editor.objects)
+        )
         self.editor.objects.insert(at, doc)
         self.editor.tree_pane.fill_objects()
         self.editor.groups["object"].expand()
@@ -292,4 +295,3 @@ class ObjectForm(VerticalScroll):
             self.editor.object = None
             self.editor.clear_panel()
         self.editor.show_dirty()
-

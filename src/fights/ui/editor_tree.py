@@ -33,7 +33,6 @@ GROUP_KIND = {
 KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
 
 
-
 class TreePane(Vertical):
     """The left column: the tree of records and the New, Copy and Delete buttons."""
 
@@ -206,4 +205,3 @@ class TreePane(Vertical):
             for d in self.editor.objects:
                 if d.source is s:
                     d.node = parent.add_leaf(("* " if s.dirty else "") + d.label, data={"object": d})
-

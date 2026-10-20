@@ -87,6 +87,7 @@ class Selector(Static, can_focus=True):
         if off is not None:
             self.action_step(-1 if off.x < self.size.width // 2 else 1)
 
+
 def _detail_head(out: Text, a: dict) -> None:
     """FightApp.update_detail(): the action's name, category, cost, source, description and narration."""
     out.append(f"{a['name']}  ({a['id']})\n", "bold")
@@ -98,6 +99,7 @@ def _detail_head(out: Text, a: dict) -> None:
     if a.get("narration"):  # what the summary says instead of the description
         out.append(f"narrated as: {a['narration']}\n", "dim italic")
     out.append("\n")
+
 
 def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
     """FightApp.update_detail(): the target or range, and the roll: attack against defense."""
@@ -127,6 +129,7 @@ def _detail_contest(out: Text, a: dict, actor: dict, t: dict | None) -> None:
             out.append(f"Defense: {a['defense']}\n")
         out.append("Hit if attack d10 beats defense d10; crit by 5+\n")
 
+
 def _detail_damage(out: Text, a: dict, actor: dict, t: dict | None) -> None:
     """FightApp.update_detail(): the damage, the action's own or the held object's."""
     if a.get("damage"):
@@ -154,6 +157,7 @@ def _detail_damage(out: Text, a: dict, actor: dict, t: dict | None) -> None:
         else:
             out.append("Damage from held object: (nothing held)\n")
 
+
 def _detail_conds(items: list) -> str:
     """FightApp.update_detail(): conditions in words (names, or {cond, turns, min_margin} entries)."""
 
@@ -166,6 +170,7 @@ def _detail_conds(items: list) -> str:
         return i["cond"] + (f" ({', '.join(bits)})" if bits else "")
 
     return ", ".join(one(i) for i in items)
+
 
 def _detail_effects(out: Text, a: dict) -> None:
     """FightApp.update_detail(): the conditions the action gives and takes, and its other effects."""
@@ -186,6 +191,7 @@ def _detail_effects(out: Text, a: dict) -> None:
         out.append(f"Recovers {a['stamina_gain']} + END//4 stamina\n")
     if a.get("self_damage"):
         out.append(f"Costs you {a['self_damage']} HP\n")
+
 
 def _detail_submission(out: Text, a: dict) -> None:
     """FightApp.update_detail(): a submission hold's lock, hold, pass-out and yield; an interrupt's break."""
@@ -224,6 +230,7 @@ def _detail_submission(out: Text, a: dict) -> None:
         end = a["interrupt"].get("range", "striking")
         out.append(f"Breaks the defender's hold on whoever they pin: those two end up {end}\n")
 
+
 def _detail_compel(out: Text, a: dict) -> None:
     """FightApp.update_detail(): a compulsion's target, length, fallback and how it breaks."""
     if spec := R.compel_spec(a):
@@ -246,7 +253,6 @@ def _detail_compel(out: Text, a: dict) -> None:
             )
         if spec.get("broken_by_damage"):
             out.append(f"  broken by a hit of {spec['broken_by_damage']}+ damage\n")
-
 
 
 class TurnPanel(Vertical):
@@ -462,7 +468,9 @@ class TurnPanel(Vertical):
         if hidden:
             opts.append(Option(Text(f"  + {hidden} blocked (h)", style="italic #b86a6a"), disabled=True))
         ol.add_options(opts)
-        ol.border_title = "Action (a)  [cost]  ★ personal" + ("  ✗ blocked (h hides)" if self.fight.show_blocked else "")
+        ol.border_title = "Action (a)  [cost]  ★ personal" + (
+            "  ✗ blocked (h hides)" if self.fight.show_blocked else ""
+        )
         ol.border_subtitle = "x act · d dry run"
         ids = [o.id for o in opts if o.id is not None]
         if self.fight.action_id not in ids:
@@ -559,7 +567,9 @@ class TurnPanel(Vertical):
         if (then := self.fight.board.then_for(a)) is not None and then != self.fight.board.action_cell(a):
             out.append(f"Then moves to {R.fmt_cell(then)}\n")
             copies, me, left, why = self.fight.board.then_now(a)
-            for line in terrain_risks(a, me, copies, self.fight.grid, self.fight.sides, to=then, after=True, budget=left):
+            for line in terrain_risks(
+                a, me, copies, self.fight.grid, self.fight.sides, to=then, after=True, budget=left
+            ):
                 out.append(f"  {line}\n", "yellow")
             if why:
                 out.append(f"  only if the action clears the way (now: {why})\n", "yellow")
@@ -590,4 +600,3 @@ class TurnPanel(Vertical):
                 self.fight.query_one(button, Button).disabled = not on or self.fight.over
         except NoMatches:
             pass
-
