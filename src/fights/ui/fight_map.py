@@ -12,12 +12,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from rich.text import Text
+from textual import events
 from textual.widgets import OptionList
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from fights.ui.fight_text import is_self, out_label, risk_text
 from fights.ui.mapview import (
+    OVERLAYS,
     MapView,
     Viewport,
     callout_specs,
@@ -54,8 +56,6 @@ LEGEND_LINES = 0  # the legend's lines in the map pane (0: none, hovering a cell
 
 RULER_MIN = (12, 8)  # the smallest window (cells) the rulers (R) are drawn on
 
-
-# @@top@@
 
 
 class Board:
@@ -479,7 +479,7 @@ class Board:
 
     def ruler_room(self) -> bool:
         """The map pane has room for the rulers: the big map, or the pane at a window bigger than the smallest."""
-        cols, rows = self.fight.window_size()
+        cols, rows = self.window_size()
         return self.fight.expanded or (cols >= RULER_MIN[0] and rows >= RULER_MIN[1])
 
     def map_pick(self, cell: tuple[int, int]) -> None:
@@ -549,7 +549,7 @@ class Board:
         self.fight.expanded = on
         self.fight.screen_stack[0].set_class(on, "-expanded")
         self.fight.fit_map()
-        self.fight.fit_window()
+        self.fit_window()
         if on:
             view.focus()
             self.fight.call_after_refresh(self.fight.log_strip.redraw_strip)  # the strip comes in at the bottom of the newest lines
@@ -618,4 +618,64 @@ class Board:
         view = self.map_view() if self.fight.is_running else None
         return view is not None and view.finish_motion()
 
-    # @@methods@@
+    def cycle_overlays(self) -> None:
+        """The map's next overlays (OVERLAYS), said in a toast and the sub-title, and drawn."""
+        self.fight.overlays = OVERLAYS[(OVERLAYS.index(self.fight.overlays) + 1) % len(OVERLAYS)]
+        self.fight.notify("Map overlays: " + (" + ".join(self.fight.overlays) or "off"))
+        self.fight.update_subtitle()
+        if self.fight.panes_up():
+            self.fit_window()
+            self.fight.board.refresh_map()
+
+    def window_size(self) -> tuple[int, int]:
+        """The map pane's window (cols, rows of cells): as many as the pane's content holds."""
+        return self.fight.layout()["window"]
+
+    def fit_window(self) -> bool:
+        """The map's window: in the pane, or the whole screen with M.
+
+        The map's window: in the pane, the fixed cols x rows of window_size() (a map smaller than that drawn whole,
+        centred in the frame through `pad`; the overview gets the frame's characters); the whole screen with M (the
+        full legend and the off-screen line come out of its rows). True when the window changed.
+        """
+        view = self.fight.board.map_view()
+        if view is None or view.grid is None or view.window is None or not self.fight.size.width:
+            return False
+        w, h = self.fight.size.width, self.fight.size.height
+        before = (view.window.key(), view.frame, view.pad, view.ruler)
+        rw = int(self.fight.rulers and self.fight.board.ruler_room())  # the rulers take a cell column (2 characters) and a line
+        view.ruler = (2 * rw, rw)
+        if self.fight.expanded:
+            cols, rows = max(1, (w - 4) // 2), max(1, h - 4 - self.fight.log_strip.strip_rows())  # header, footer, border, strip
+            width = max(2 * min(cols, self.fight.grid["w"]), 24)
+            lines = legend_text(
+                self.fight.grid,
+                self.fight.chars,
+                self.fight.sides,
+                dict(self.fight.side_colors),
+                width,
+                objects=R.POOL,
+                tileset=self.fight.tileset,
+                overlays=self.fight.overlays,
+            ).plain
+            spare = lines.count("\n") + 1 + 1  # the legend, and a line for the fighters off screen
+            view.window.fit(self.fight.grid, max(1, cols - rw), max(1, rows - spare - rw))
+            view.budget = (2 * cols, max(1, rows - 1 - (lines.count("\n") + 1)))  # the overview's hint, the legend
+            view.frame, view.pad = None, (0, 0)
+        else:
+            cols, rows = self.window_size()
+            view.window.fit(self.fight.grid, cols - rw, rows - rw)
+            view.budget = (2 * cols, rows)
+            view.frame = (cols, rows)
+            view.pad = (cols - view.window.cols - rw, (rows - view.window.rows - rw) // 2)
+        return (view.window.key(), view.frame, view.pad, view.ruler) != before
+
+    def input_seen(self, event: events.Event) -> None:
+        """A key or a click: a running animation finishes and the turn's callouts go."""
+        if isinstance(event, (events.Key, events.MouseDown)):
+            if self.fight.board.motion_playing():
+                self.fight.board.finish_motion()
+            view = self.fight.board.map_view() if self.fight.is_running else None
+            if view is not None and view.held:
+                view.clear_callouts()  # any key or click clears the turn's callouts
+

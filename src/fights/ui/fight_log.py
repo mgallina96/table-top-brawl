@@ -100,7 +100,12 @@ class SelectableLog(RichLog):
         return line.apply_offsets(scroll_x, y)  # lets the mouse map screen cells back to log text
 
 
-# @@top@@
+def log_pane() -> SelectableLog:
+    """The log at the bottom of the fight screen (#log): it never takes the focus (its text can be selected)."""
+    log = SelectableLog(id="log", wrap=True, markup=False)
+    log.can_focus = False
+    return log
+
 
 
 class LogStrip:
@@ -233,4 +238,3 @@ class LogStrip:
                     f"-> {good if n['passed'] else 'FAILED'}"
                 )
 
-    # @@methods@@

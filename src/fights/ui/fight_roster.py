@@ -112,8 +112,6 @@ class Roster(Static):
             self.app.roster.roster_click(off.y)
 
 
-# @@top@@
-
 
 class RosterPane(VerticalScroll):
     """The sidebar (#side): the roster of fighters, drawn from the fight; a click on an opponent targets them."""
@@ -293,4 +291,10 @@ class RosterPane(VerticalScroll):
         if names[line] in [c["name"] for c in self.fight.opponents()]:
             self.fight.actions.set_target(names[line])
 
-    # @@methods@@
+    def next_status_order(self) -> None:
+        """The roster's next order for a big fight (STATUS_ORDERS), said when the fight isn't big yet."""
+        self.fight.status_mode = STATUS_ORDERS[(STATUS_ORDERS.index(self.fight.status_mode) + 1) % len(STATUS_ORDERS)]
+        if len(self.fight.order) <= BIG_FIGHT:
+            self.fight.notify(f"Fighters ordered by {self.fight.status_mode} once more than {BIG_FIGHT} are in the fight")
+        self.fight.refresh_status()
+

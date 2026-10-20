@@ -248,8 +248,6 @@ def _detail_compel(out: Text, a: dict) -> None:
             out.append(f"  broken by a hit of {spec['broken_by_damage']}+ damage\n")
 
 
-# @@top@@
-
 
 class TurnPanel(Vertical):
     """The turn panel (#turn): the target, the actions, the object and compel choices, Act and Dry run."""
@@ -593,4 +591,3 @@ class TurnPanel(Vertical):
         except NoMatches:
             pass
 
-    # @@methods@@

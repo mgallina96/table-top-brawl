@@ -157,7 +157,8 @@ from fights.ui.fight_map import (  # re-exported: F.LEGEND_LINES, ...
     Board,
 )
 
-from fights.ui.fight_log import (  # re-exported: F.StripLog, F.STRIP_ROWS, ...
+from fights.ui.fight_log import (
+    log_pane,  # re-exported: F.StripLog, F.STRIP_ROWS, ...
     STRIP_KEEP,
     STRIP_ROWS,
     STRIP_SIZES,
@@ -201,6 +202,28 @@ from fights.ui.fight_auto import (  # re-exported: F.AUTO_ROUNDS, ...
     AutoPlay,
 )
 
+from fights.ui.fight_layout import (  # re-exported: F.MAP_MIN, F.screen_layout, ...
+    DETAIL_MIN_W,
+    DETAIL_STACKED,
+    LOG_MAX,
+    LOG_MIN,
+    LOG_SHARE,
+    MAP_MIN,
+    SIDE_MAX,
+    SIDE_MIN,
+    SIDE_SHARE,
+    TURN_MAX,
+    TURN_MIN,
+    TURN_SHARE,
+    WORK_MIN,
+    WORK_SHARE,
+    screen_layout,
+)
+
+from fights.ui.fight_panes import (  # re-exported: F.RightPane
+    RightPane,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
 
@@ -212,14 +235,6 @@ MIN_CELLS = 10  # the placement screen's map window is never smaller than this m
 MIN_FIGHTERS = 2  # a fight needs at least this many fighters who can fight (a trap doesn't count)
 ZONE_NUMS = 4  # a deploy zone's numbers: X1,Y1,X2,Y2 (two opposite corners)
 MAP_MIN_ROWS = 30  # under this many rows (or NARROW columns) the map starts hidden (m shows it)
-# the layout's shares (of the space between header and footer) and their bounds
-SIDE_SHARE, SIDE_MIN, SIDE_MAX = 0.32, 36, 56  # the sidebar: roster and turn panel (columns)
-LOG_SHARE, LOG_MIN, LOG_MAX = 0.20, 6, 14  # the log, full width at the bottom (rows)
-WORK_SHARE, WORK_MIN = 0.42, 12  # the turn panel and the details, side by side under the map (rows)
-TURN_SHARE, TURN_MIN, TURN_MAX = 0.5, 36, 60  # the turn panel's width (of the right column)
-DETAIL_MIN_W = 34  # narrower than this beside the turn panel, the details go under it instead
-DETAIL_STACKED = 0.4  # the details' share of the work row's height when they are under the turn panel
-MAP_MIN = (8, 6)  # the smallest map window (cells) the pane shows
 
 
 
@@ -1567,7 +1582,7 @@ class FightApp(App):
         self.zones: dict[str, tuple] = {s: tuple(r) for s, r in (zones or {}).items()}
         self.autoplay = AutoPlay(self)  # auto-play and the AI's pick (fight_auto.py)
         self.roster = RosterPane(self, id="side")  # the sidebar and its roster (fight_roster.py)
-        self.actions = TurnPanel(self, id="turn")  # the turn panel and its details (fight_actions.py)
+        self.right = RightPane(self, id="right")  # the map, the log strip, the turn panel (fight_panes.py)
         self.log_strip = LogStrip(self)  # the log file and the big map's log strip (fight_log.py)
         self.board = Board(self)  # the map pane's logic (fight_map.py)
 
@@ -1640,7 +1655,7 @@ class FightApp(App):
         self.strip_texts: list[str] = []  # what the strip holds now, as plain text (for tests; the app never reads it)
         self.strip_following = True  # at the bottom: new lines keep it there; scrolled up: it holds its place
         self.strip_new = 0  # lines written since it was scrolled up ("↓ N new")
-        self.status_mode = STATUS_ORDERS[0]  # how a big fight's status table is ordered (v)
+        self.status_mode = "distance"  # how a big fight's status table is ordered (v: STATUS_ORDERS in turn)
         self.status_title = "Fighters"  # the roster's title (says the order in a big fight)
         self.roster_lines: list = []  # the fighter each line of the roster is about (None: the header)
         self.roster_text = Text()
@@ -1686,22 +1701,9 @@ class FightApp(App):
         yield Header()
         with Horizontal(id="main"):
             yield self.roster
-            with Vertical(id="right"):
-                yield MapView(id="map")
-                yield StripLog(id="strip", wrap=True, markup=False, max_lines=2 * STRIP_KEEP)
-                yield Static(id="stripnote")
-                with Horizontal(id="work"):
-                    yield self.actions
-                    yield self.details_box()
-        log = SelectableLog(id="log", wrap=True, markup=False)
-        log.can_focus = False
-        yield log
+            yield self.right
+        yield log_pane()
         yield Footer()
-
-    @staticmethod
-    def details_box() -> VerticalScroll:
-        """The details pane, beside the turn panel under the map."""
-        return VerticalScroll(Static(id="detail"), id="detailbox")
 
     def pick_tiles(self, *_: object) -> None:
         """The tileset: --tiles, else `light` on a light theme and `dark` otherwise.
@@ -1922,6 +1924,11 @@ class FightApp(App):
         self.init_keys[c["name"]] = key
         return die, key
 
+    @property
+    def actions(self) -> TurnPanel:
+        """The turn panel (fight_actions.py), in the right column."""
+        return self.right.turn
+
     # ------------------------------------------------------------------ helpers
     def by_name(self, name: str) -> dict:
         """The fighter named `name`."""
@@ -1968,7 +1975,7 @@ class FightApp(App):
         self.notify(f"Log strip: {rows} lines" if rows else "Log strip hidden")
         self.log_strip.fit_strip()
         if self.expanded:
-            if self.fit_window():
+            if self.board.fit_window():
                 self.board.refresh_map()
             self.call_after_refresh(self.log_strip.redraw_strip)
 
@@ -2005,12 +2012,7 @@ class FightApp(App):
     # ------------------------------------------------------------------ the map: destination and away cell
     def action_overlay_cycle(self) -> None:
         """`O`: the map's overlays, in turn: none, threat, sight, threat and sight (the sub-title says which)."""
-        self.overlays = OVERLAYS[(OVERLAYS.index(self.overlays) + 1) % len(OVERLAYS)]
-        self.notify("Map overlays: " + (" + ".join(self.overlays) or "off"))
-        self.update_subtitle()
-        if self.panes_up():
-            self.fit_window()
-            self.board.refresh_map()
+        self.board.cycle_overlays()
 
     def action_rulers(self) -> None:
         """`R`: coordinate rulers on the map's top and left edges, or not (shown only when the pane has room)."""
@@ -2023,7 +2025,7 @@ class FightApp(App):
             + ("" if roomy or not self.rulers else " (the map pane has no room for them now)")
         )
         if view is not None:
-            self.fit_window()
+            self.board.fit_window()
             self.board.refresh_map()
 
     def pane_shown(self) -> bool:
@@ -2040,39 +2042,7 @@ class FightApp(App):
         map window (cells). Shares are of the space between header and footer.
         """
         w, h = self.size
-        body = max(1, h - 2)
-        log = max(LOG_MIN, min(LOG_MAX, int(LOG_SHARE * body + 0.5)))
-        main = max(1, body - log)
-        side = max(SIDE_MIN, min(SIDE_MAX, int(SIDE_SHARE * w + 0.5)))
-        right = max(1, w - side)
-        if self.pane_shown():
-            work = max(WORK_MIN, int(WORK_SHARE * main + 0.5))
-            map_h = max(MAP_MIN[1] + 3 + LEGEND_LINES, main - work)  # the map, shown, keeps its smallest window
-            work = max(0, main - map_h)
-            need = self.grid["h"] + 3 + LEGEND_LINES + int(bool(self.rulers))  # the border, the off-screen line
-            if need < map_h:  # a map shorter than the pane: the pane fits it and the work row takes the rows left
-                work += map_h - need
-                map_h = need
-        else:
-            work, map_h = main, 0
-        turn = max(TURN_MIN, min(TURN_MAX, int(TURN_SHARE * right + 0.5)))
-        stacked = right - turn < DETAIL_MIN_W
-        cols = max(MAP_MIN[0], (right - 4) // 2)  # the padding and the border
-        rows = max(MAP_MIN[1], map_h - 2 - LEGEND_LINES - 1)  # the border, the legend, the off-screen line
-        return {
-            "side": side,
-            "log": log,
-            "work": work,
-            "map": map_h,
-            "turn": turn,
-            "window": (cols, rows),
-            "main": main,
-            "stacked": stacked,
-        }
-
-    def window_size(self) -> tuple[int, int]:
-        """The map pane's window (cols, rows of cells): as many as the pane's content holds."""
-        return self.layout()["window"]
+        return screen_layout(w, h, pane=self.pane_shown(), grid_h=self.grid["h"], rulers=self.rulers)
 
     def fit_map(self) -> None:
         """Lay the screen out for the terminal (layout()).
@@ -2098,7 +2068,7 @@ class FightApp(App):
         view.styles.height = "1fr" if self.expanded else sizes["map"]
         self.fit_log()
         self.log_strip.fit_strip()
-        if self.fit_window() or (view.display and not was):
+        if self.board.fit_window() or (view.display and not was):
             self.board.refresh_map()
         self.roster.refresh_roster_text()
 
@@ -2107,45 +2077,6 @@ class FightApp(App):
         if not self.size.height or not self.panes_up():
             return
         self.query_one("#log").styles.height = self.layout()["log"]
-
-    def fit_window(self) -> bool:
-        """The map's window: in the pane, or the whole screen with M.
-
-        The map's window: in the pane, the fixed cols x rows of window_size() (a map smaller than that drawn whole,
-        centred in the frame through `pad`; the overview gets the frame's characters); the whole screen with M (the
-        full legend and the off-screen line come out of its rows). True when the window changed.
-        """
-        view = self.board.map_view()
-        if view is None or view.grid is None or view.window is None or not self.size.width:
-            return False
-        w, h = self.size.width, self.size.height
-        before = (view.window.key(), view.frame, view.pad, view.ruler)
-        rw = int(self.rulers and self.board.ruler_room())  # the rulers take a cell column (2 characters) and a line
-        view.ruler = (2 * rw, rw)
-        if self.expanded:
-            cols, rows = max(1, (w - 4) // 2), max(1, h - 4 - self.log_strip.strip_rows())  # header, footer, border, strip
-            width = max(2 * min(cols, self.grid["w"]), 24)
-            lines = legend_text(
-                self.grid,
-                self.chars,
-                self.sides,
-                dict(self.side_colors),
-                width,
-                objects=R.POOL,
-                tileset=self.tileset,
-                overlays=self.overlays,
-            ).plain
-            spare = lines.count("\n") + 1 + 1  # the legend, and a line for the fighters off screen
-            view.window.fit(self.grid, max(1, cols - rw), max(1, rows - spare - rw))
-            view.budget = (2 * cols, max(1, rows - 1 - (lines.count("\n") + 1)))  # the overview's hint, the legend
-            view.frame, view.pad = None, (0, 0)
-        else:
-            cols, rows = self.window_size()
-            view.window.fit(self.grid, cols - rw, rows - rw)
-            view.budget = (2 * cols, rows)
-            view.frame = (cols, rows)
-            view.pad = (cols - view.window.cols - rw, (rows - view.window.rows - rw) // 2)
-        return (view.window.key(), view.frame, view.pad, view.ruler) != before
 
     def on_resize(self, _ev: events.Resize) -> None:
         """The terminal was resized: the screen is laid out again once App has the new size."""
@@ -2163,10 +2094,7 @@ class FightApp(App):
 
     def action_status_order(self) -> None:
         """v: the next order for a big fight's status table (distance, initiative, side)."""
-        self.status_mode = STATUS_ORDERS[(STATUS_ORDERS.index(self.status_mode) + 1) % len(STATUS_ORDERS)]
-        if len(self.order) <= BIG_FIGHT:
-            self.notify(f"Fighters ordered by {self.status_mode} once more than {BIG_FIGHT} are in the fight")
-        self.refresh_status()
+        self.roster.next_status_order()
 
     def action_map(self) -> None:
         """m: show and focus the map; on the focused map, hide it (the big map: back and hidden)."""
@@ -3082,12 +3010,7 @@ class FightApp(App):
         Any key or click finishes a running animation first, then does what it does (a click is seen here
         before the screen gets it, and again when it bubbles back up: by then nothing plays).
         """
-        if isinstance(event, (events.Key, events.MouseDown)):
-            if self.board.motion_playing():
-                self.board.finish_motion()
-            view = self.board.map_view() if self.is_running else None
-            if view is not None and view.held:
-                view.clear_callouts()  # any key or click clears the turn's callouts
+        self.board.input_seen(event)
         await super().on_event(event)
 
     def action_toggle_motion(self) -> None:

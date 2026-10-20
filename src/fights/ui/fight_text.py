@@ -181,5 +181,3 @@ def obj_details(o: dict) -> str:
         lines.append("to hit by distance: " + ", ".join(f"{k} {v:+d}" for k, v in o["range_mod"].items()))
     return "\n".join(lines)
 
-
-# @@top@@

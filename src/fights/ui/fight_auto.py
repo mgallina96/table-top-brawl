@@ -34,8 +34,6 @@ AUTO_ROUNDS = (
 )
 
 
-# @@top@@
-
 
 class AutoPlay:
     """Auto-play: the AI's pick in a worker, shown, then played after the delay; the pick's penalties and draw."""
@@ -344,4 +342,3 @@ class AutoPlay:
         self.fight.save_settings()
         return None
 
-    # @@methods@@
