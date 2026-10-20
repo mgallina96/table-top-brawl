@@ -1105,8 +1105,8 @@ class TestStraightPaths:
                     done.append(ch)
                 for kw in ({}, {"budget": 12}, {"zoc": False}, {"ignore": ["B"]}):
                     spent = R.reachable(a, done, grid, **kw)
-                    assert spent == R._search(a, done, grid, None, kw.get("budget"), kw.get("zoc", True),
-                                              kw.get("ignore", ()))[0]
+                    assert spent == R._search(a, done, grid, None, kw.get("budget"), zoc=kw.get("zoc", True),
+                                              ignore=kw.get("ignore", ()))[0]
                     h.update(repr((name, speed, sorted(kw.items()), list(spent.items()))).encode())
                     for cell, cost in spent.items():  # every way there costs what reachable() says
                         way = R.move_path(a, cell, done, grid, **kw)

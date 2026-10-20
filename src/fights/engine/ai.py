@@ -1332,8 +1332,8 @@ def legal(
     if not free:
         return R.why_not(a, actor, t, env, obj, scene, ct, to=to, sides=sides, grid=grid, skip_base=skip_base) is None
     return (
-        R.why_not_free(a, actor, t, env, obj, scene, grid=grid, skip_base=skip_base) is None
-        and R.movement_problem(a, actor, t, to, scene, sides, grid) is None
+        R.why_not_free(a, actor, t, env, obj, others=scene, grid=grid, skip_base=skip_base) is None
+        and R.movement_problem(a, actor, t, to, scene, sides=sides, grid=grid) is None
         and R.compel_target_problem(a, t, ct) is None
     )
 
@@ -1710,7 +1710,7 @@ def usable(a: dict, actor: dict, env: set, scene: Sequence[dict], grid: dict | N
     False for an action the actor can't use from any cell (no stamina, wrong type or tags, a stance that bars
     it ...): why_not_free() with no target, minus the reasons that depend on where they stand.
     """
-    why = R.why_not_free(a, actor, None, env, None, scene, grid=grid)
+    why = R.why_not_free(a, actor, None, env, None, others=scene, grid=grid)
     return why is None or why.startswith(CELL_BOUND)
 
 
@@ -2101,9 +2101,9 @@ def _add_movers(
             tp = R.position(t)
             mc = R.move_cells(a, actor, scene, grid, sides)
             if not (
-                R.why_not_free(a, actor, t, env, None, scene, grid=grid) is None
+                R.why_not_free(a, actor, t, env, None, others=scene, grid=grid) is None
                 and R.compel_target_problem(a, t, None) is None
-                and (free or R.compelled_block(a, actor, t, env, scene, grid) is None)
+                and (free or R.compelled_block(a, actor, t, env, scene, grid=grid) is None)
             ):
                 continue
             field = R.path_steps(grid, tp)

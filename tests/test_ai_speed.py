@@ -51,11 +51,11 @@ def test_split_legality_check_agrees_with_the_single_one(seed):
             scene_env = set(env) | set(grid.get("tags", ()))
             base = R.base_problem(a, actor, R.st(actor), scene_env)
             for t in [None, *[o for o in chars if o is not actor]]:
-                whole = R.why_not_free(a, actor, t, env, None, chars, grid=grid)
+                whole = R.why_not_free(a, actor, t, env, None, others=chars, grid=grid)
                 if base is not None:
                     assert whole == base  # the base checks come first, so they are what is said
                 else:
-                    assert whole == R.why_not_free(a, actor, t, env, None, chars, grid=grid, skip_base=True)
+                    assert whole == R.why_not_free(a, actor, t, env, None, others=chars, grid=grid, skip_base=True)
                     assert R.why_not(a, actor, t, env, None, chars, grid=grid) == R.why_not(
                         a, actor, t, env, None, chars, grid=grid, skip_base=True)
 
