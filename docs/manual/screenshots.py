@@ -101,15 +101,22 @@ class Turns:
             await pilot.press("i")
             await settled(pilot, timeout=30)
             await pilot.press("x")
-            await until(pilot, lambda: users_turn(app) and app.turn_no > before, timeout=60,
-                        what="the user's next turn")
+            await until(
+                pilot, lambda: users_turn(app) and app.turn_no > before, timeout=60, what="the user's next turn"
+            )
         await settled(pilot, timeout=30)
 
 
 def users_turn(app) -> bool:
     """A turn the user plays, with no AI pick or auto turn pending."""
-    return (bool(app.order) and app.turn_no > 0 and not app.over and not app.thinking
-            and app.auto_timer is None and app.actor["name"] not in app.auto)
+    return (
+        bool(app.order)
+        and app.turn_no > 0
+        and not app.over
+        and not app.thinking
+        and app.auto_timer is None
+        and app.actor["name"] not in app.auto
+    )
 
 
 # --------------------------------------------------------------------------- apps
@@ -128,17 +135,39 @@ def scenario_fight(name: str, *stems: str):
         R.open_fight(folder)
         grid = R.load_map(sc["map_path"])
         chars, sides, lethal, auto, zones, env, map_path, intro, refs = F.scenario_setup(
-            sc, [sheet(s) for s in stems], folder, grid)
-        return F.FightApp(chars, env, SEED, None, folder, sides, lethal, auto, 0, map_path=map_path,
-                          placement=False, zones=zones, tiles="dark", motion=False, callouts=False,
-                          fold_blocked=True, intro=intro, scenario=sc["path"], scenario_name=sc["name"],
-                          objectives=OB.defaults(sc), waves=sc["waves"], scenario_state={"refs": refs})
+            sc, [sheet(s) for s in stems], folder, grid
+        )
+        return F.FightApp(
+            chars,
+            env,
+            SEED,
+            None,
+            folder,
+            sides,
+            lethal,
+            auto,
+            0,
+            map_path=map_path,
+            placement=False,
+            zones=zones,
+            tiles="dark",
+            motion=False,
+            callouts=False,
+            fold_blocked=True,
+            intro=intro,
+            scenario=sc["path"],
+            scenario_name=sc["name"],
+            objectives=OB.defaults(sc),
+            waves=sc["waves"],
+            scenario_state={"refs": refs},
+        )
 
     return build
 
 
-def free_fight(map_file: str | None, *stems: str, placement: bool = False, pick_map: bool = False,
-               sides: dict | None = None):
+def free_fight(
+    map_file: str | None, *stems: str, placement: bool = False, pick_map: bool = False, sides: dict | None = None
+):
     """The fight screen on sheets from fighters/ (a free fight, nobody AI-played). `pick_map`: the map picker first;
     `sides`: name -> side for this fight."""
 
@@ -147,17 +176,31 @@ def free_fight(map_file: str | None, *stems: str, placement: bool = False, pick_
         R.open_fight(folder)
         chars = [R.load(sheet(s)) for s in stems]
         catalog = R.map_catalog(R.MAPS_PATH) if pick_map else None
-        return F.FightApp(chars, "", SEED, None, folder, sides=sides, delay=0,
-                          map_path=None if map_file is None else str(R.MAPS_PATH / map_file),
-                          placement=placement, maps=catalog, maps_folder=str(R.MAPS_PATH) if pick_map else None,
-                          tiles="dark", motion=False, callouts=False, fold_blocked=True)
+        return F.FightApp(
+            chars,
+            "",
+            SEED,
+            None,
+            folder,
+            sides=sides,
+            delay=0,
+            map_path=None if map_file is None else str(R.MAPS_PATH / map_file),
+            placement=placement,
+            maps=catalog,
+            maps_folder=str(R.MAPS_PATH) if pick_map else None,
+            tiles="dark",
+            motion=False,
+            callouts=False,
+            fold_blocked=True,
+        )
 
     return build
 
 
 def scenario_picker(work: Path) -> F.ScenarioApp:
-    return F.ScenarioApp(F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(SHEETS), folder=R.SCENARIOS_PATH,
-                         tiles="dark")
+    return F.ScenarioApp(
+        F.scenario_entries(R.SCENARIOS_PATH), F.sheet_options(SHEETS), folder=R.SCENARIOS_PATH, tiles="dark"
+    )
 
 
 def editor(work: Path) -> E.EditorApp:
@@ -190,8 +233,7 @@ def highlight(selector: str, match: Callable):
 
     def fn(app):
         ol = app.screen.query_one(selector, OptionList)
-        ol.highlighted = next(i for i in range(ol.option_count)
-                              if match(str(ol.get_option_at_index(i).prompt)))
+        ol.highlighted = next(i for i in range(ol.option_count) if match(str(ol.get_option_at_index(i).prompt)))
 
     return fn
 
@@ -238,8 +280,13 @@ def action_node(aid: str, scope: str = "common"):
 
 
 def owner_node(label: str):
-    return lambda d: (d.get("owner") is not None and "category" not in d and d.get("action") is None
-                      and d["owner"].scope != "common" and d["owner"].label == label)
+    return lambda d: (
+        d.get("owner") is not None
+        and "category" not in d
+        and d.get("action") is None
+        and d["owner"].scope != "common"
+        and d["owner"].label == label
+    )
 
 
 def map_node(name: str):
@@ -333,130 +380,225 @@ BAR_FOUR = ("aida_grassi", "zoie_ross", "pete_rammer", "lola_corredor")
 TWO_SIDES = {"Aida Grassi": "red", "Zoie Ross": "red", "Pete Rammer": "blue", "Lola Corredor": "blue"}
 
 RECIPES = [
-    Recipe("scenario-picker", "fight.py with no sheets: the scenario picker, Wolves in the Park highlighted",
-           scenario_picker, ready=F.ScenarioPickScreen, steps=[
-               Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
-               Wait(lambda app: app.screen.query_one("#scnmap").border_title.startswith("City Park"),
-                    "the map and briefing of Wolves in the Park"),
-           ]),
-    Recipe("slot-screen", "the slot screen of Wolves in the Park, two of its three slots filled",
-           scenario_picker, ready=F.ScenarioPickScreen, steps=[
-               Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
-               Press("enter"),
-               Wait(lambda app: isinstance(app.screen, F.SlotScreen), "the slot screen"),
-               Do(fill_slots("aida_grassi", "zoie_ross")),
-               Wait(lambda app: str(app.screen.query_one("#slotcard").content).startswith("Aida Grassi"),
-                    "the Fighter pane on the first slot"),
-           ]),
-    Recipe("map-picker", "the map picker of a free fight, the warehouse highlighted",
-           free_fight(None, "aida_grassi", "zoie_ross", pick_map=True), ready=F.MapPickScreen, steps=[
-               Wait(lambda app: isinstance(app.screen, F.MapPickScreen), "the map picker"),
-               Do(highlight("#picklist", lambda t: t.startswith("Warehouse"))),
-               Wait(lambda app: app.screen.shown is not None and "Warehouse" in app.screen.shown.plain,
-                    "the preview of the warehouse"),
-           ]),
-    Recipe("placement", "the placement screen on the bar: the first fighter placed, the second on the cursor",
-           free_fight("bar.json", *BAR_FOUR, placement=True), ready=F.PlacementScreen, steps=[
-               Wait(lambda app: isinstance(app.screen, F.PlacementScreen), "the placement screen"),
-               Press("enter"),
-               Press("left", "left", "up"),
-           ]),
+    Recipe(
+        "scenario-picker",
+        "fight.py with no sheets: the scenario picker, Wolves in the Park highlighted",
+        scenario_picker,
+        ready=F.ScenarioPickScreen,
+        steps=[
+            Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
+            Wait(
+                lambda app: app.screen.query_one("#scnmap").border_title.startswith("City Park"),
+                "the map and briefing of Wolves in the Park",
+            ),
+        ],
+    ),
+    Recipe(
+        "slot-screen",
+        "the slot screen of Wolves in the Park, two of its three slots filled",
+        scenario_picker,
+        ready=F.ScenarioPickScreen,
+        steps=[
+            Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
+            Press("enter"),
+            Wait(lambda app: isinstance(app.screen, F.SlotScreen), "the slot screen"),
+            Do(fill_slots("aida_grassi", "zoie_ross")),
+            Wait(
+                lambda app: str(app.screen.query_one("#slotcard").content).startswith("Aida Grassi"),
+                "the Fighter pane on the first slot",
+            ),
+        ],
+    ),
+    Recipe(
+        "map-picker",
+        "the map picker of a free fight, the warehouse highlighted",
+        free_fight(None, "aida_grassi", "zoie_ross", pick_map=True),
+        ready=F.MapPickScreen,
+        steps=[
+            Wait(lambda app: isinstance(app.screen, F.MapPickScreen), "the map picker"),
+            Do(highlight("#picklist", lambda t: t.startswith("Warehouse"))),
+            Wait(
+                lambda app: app.screen.shown is not None and "Warehouse" in app.screen.shown.plain,
+                "the preview of the warehouse",
+            ),
+        ],
+    ),
+    Recipe(
+        "placement",
+        "the placement screen on the bar: the first fighter placed, the second on the cursor",
+        free_fight("bar.json", *BAR_FOUR, placement=True),
+        ready=F.PlacementScreen,
+        steps=[
+            Wait(lambda app: isinstance(app.screen, F.PlacementScreen), "the placement screen"),
+            Press("enter"),
+            Press("left", "left", "up"),
+        ],
+    ),
     Recipe("fight", "the fight screen at 160x45 in Dogs in the Alley, a few turns in", DOGS, steps=[Turns(6)]),
-    Recipe("move-preview", "a destination picked on the focused map: the reachable cells shaded, the path marked",
-           DOGS, steps=[
-               Turns(1),
-               Press("m"),
-               Do(cursor_east),
-               Press("enter"),
-           ]),
-    Recipe("then-preview", "W after a jab: the second destination's cells shaded, its way marked in green", DOGS,
-           steps=[
-               Turns(1),
-               Do(next_to_the_target),
-               Do(lambda app: setattr(q := app.query_one("#actions", OptionList), "highlighted",
-                                      q.get_option_index("jab"))),
-               Press("W"),
-               Do(then_cursor),
-               Press("enter"),
-               Press("W"),
-           ]),
-    Recipe("ai-suggestion", "i: the AI's pick selected and its top four moves in the details", DOGS, steps=[
-        Turns(2),
-        Press("i"),
-    ]),
-    Recipe("big-map", "M: the expanded map of the warehouse with its log strip of narrator lines",
-           free_fight("warehouse.json", *BAR_FOUR, sides=TWO_SIDES), steps=[
-        Turns(6),
-        Press("M"),
-    ]),
-    Recipe("overview", "z on the focused map: the overview of the warehouse in the map pane",
-           free_fight("warehouse.json", *BAR_FOUR, sides=TWO_SIDES), steps=[
-               Wait(users_turn, "the first turn"),
-               Press("m"),
-               Press("z"),
-           ]),
-    Recipe("threat-overlay", "O: the threat overlay on the bar", free_fight("bar.json", *BAR_FOUR, sides=TWO_SIDES), steps=[
-        Wait(users_turn, "the first turn"),
-        Press("O"),
-    ]),
-    Recipe("keys", "?: the keys screen", DOGS, steps=[
-        Wait(users_turn, "the first turn"),
-        Press("question_mark"),
-        Wait(lambda app: isinstance(app.screen, F.KeysScreen), "the keys screen"),
-    ]),
-    Recipe("editor-action", "the editor on the common haymaker, with its balance figures", editor, EDITOR_SIZE,
-           title="editor.py", steps=[
-               Do(open_node(action_node("haymaker"))),
-               Wait(lambda app: app.action is not None and app.action.get("id") == "haymaker", "the haymaker"),
-               Wait(lambda app: app.stats_gen == app.gen, "the haymaker's figures", timeout=300),
-           ]),
-    Recipe("editor-strength", "the editor on Pete Rammer's sheet, with the strength panel", editor, EDITOR_SIZE,
-           title="editor.py", steps=[
-               Do(open_node(owner_node("Pete Rammer"))),
-               Wait(lambda app: app.mode == "sheet" and app.char.get("name") == "Pete Rammer", "Pete's sheet"),
-               Wait(lambda app: app.rating_gen == app.gen, "Pete's rating",
-                    timeout=900),
-           ]),
-    Recipe("map-painter", "the editor's map painter on Night Alley", editor, EDITOR_SIZE, title="editor.py", steps=[
-        Do(open_node(map_node("Night Alley"))),
-        Wait(lambda app: app.mode == "map" and app.map.data.get("name") == "Night Alley", "the alley's map"),
-    ]),
-    Recipe("scenario-placer", "the editor's scenario placer on Dogs in the Alley, a slot selected", editor,
-           EDITOR_SIZE, title="editor.py", steps=[
-               Do(open_node(scenario_node("Dogs in the Alley"))),
-               Wait(lambda app: app.mode == "scenario" and app.scenario.data.get("name") == "Dogs in the Alley",
-                    "the scenario"),
-               Do(select_entry("slots", 0)),
-               Wait(lambda app: app.entry == ("slots", 0), "the first slot"),
-           ]),
+    Recipe(
+        "move-preview",
+        "a destination picked on the focused map: the reachable cells shaded, the path marked",
+        DOGS,
+        steps=[Turns(1), Press("m"), Do(cursor_east), Press("enter")],
+    ),
+    Recipe(
+        "then-preview",
+        "W after a jab: the second destination's cells shaded, its way marked in green",
+        DOGS,
+        steps=[
+            Turns(1),
+            Do(next_to_the_target),
+            Do(
+                lambda app: setattr(
+                    q := app.query_one("#actions", OptionList), "highlighted", q.get_option_index("jab")
+                )
+            ),
+            Press("W"),
+            Do(then_cursor),
+            Press("enter"),
+            Press("W"),
+        ],
+    ),
+    Recipe(
+        "ai-suggestion",
+        "i: the AI's pick selected and its top four moves in the details",
+        DOGS,
+        steps=[Turns(2), Press("i")],
+    ),
+    Recipe(
+        "big-map",
+        "M: the expanded map of the warehouse with its log strip of narrator lines",
+        free_fight("warehouse.json", *BAR_FOUR, sides=TWO_SIDES),
+        steps=[Turns(6), Press("M")],
+    ),
+    Recipe(
+        "overview",
+        "z on the focused map: the overview of the warehouse in the map pane",
+        free_fight("warehouse.json", *BAR_FOUR, sides=TWO_SIDES),
+        steps=[Wait(users_turn, "the first turn"), Press("m"), Press("z")],
+    ),
+    Recipe(
+        "threat-overlay",
+        "O: the threat overlay on the bar",
+        free_fight("bar.json", *BAR_FOUR, sides=TWO_SIDES),
+        steps=[Wait(users_turn, "the first turn"), Press("O")],
+    ),
+    Recipe(
+        "keys",
+        "?: the keys screen",
+        DOGS,
+        steps=[
+            Wait(users_turn, "the first turn"),
+            Press("question_mark"),
+            Wait(lambda app: isinstance(app.screen, F.KeysScreen), "the keys screen"),
+        ],
+    ),
+    Recipe(
+        "editor-action",
+        "the editor on the common haymaker, with its balance figures",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(action_node("haymaker"))),
+            Wait(lambda app: app.action is not None and app.action.get("id") == "haymaker", "the haymaker"),
+            Wait(lambda app: app.stats_gen == app.gen, "the haymaker's figures", timeout=300),
+        ],
+    ),
+    Recipe(
+        "editor-strength",
+        "the editor on Pete Rammer's sheet, with the strength panel",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(owner_node("Pete Rammer"))),
+            Wait(lambda app: app.mode == "sheet" and app.char.get("name") == "Pete Rammer", "Pete's sheet"),
+            Wait(lambda app: app.rating_gen == app.gen, "Pete's rating", timeout=900),
+        ],
+    ),
+    Recipe(
+        "map-painter",
+        "the editor's map painter on Night Alley",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(map_node("Night Alley"))),
+            Wait(lambda app: app.mode == "map" and app.map.data.get("name") == "Night Alley", "the alley's map"),
+        ],
+    ),
+    Recipe(
+        "scenario-placer",
+        "the editor's scenario placer on Dogs in the Alley, a slot selected",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(scenario_node("Dogs in the Alley"))),
+            Wait(
+                lambda app: app.mode == "scenario" and app.scenario.data.get("name") == "Dogs in the Alley",
+                "the scenario",
+            ),
+            Do(select_entry("slots", 0)),
+            Wait(lambda app: app.entry == ("slots", 0), "the first slot"),
+        ],
+    ),
 ]
 RECIPES += [
-    Recipe("editor-object", "the editor's object form on the katana", editor, EDITOR_SIZE, title="editor.py", steps=[
-        Do(open_node(object_node("katana"))),
-        Wait(lambda app: app.mode == "object" and app.object.name == "katana", "the katana"),
-    ]),
-    Recipe("legend-effects", "the legend dialog of the bar's pressure plate: its trap effect and spent name", editor,
-           EDITOR_SIZE, title="editor.py", steps=[
-               Do(open_node(map_node("The Bar"))),
-               Wait(lambda app: app.mode == "map" and app.map.data.get("name") == "The Bar", "the bar's map"),
-               Do(legend_more("p")),
-               Wait(lambda app: isinstance(app.screen, E.LegendDetailScreen), "the legend dialog"),
-           ]),
-    Recipe("scenario-objectives", "Wolves in the Park in the scenario form, its survive objective selected", editor,
-           EDITOR_SIZE, title="editor.py", steps=[
-               Do(open_node(scenario_node("Wolves in the Park"))),
-               Wait(lambda app: app.mode == "scenario" and app.scenario.data.get("name") == "Wolves in the Park",
-                    "the scenario"),
-               Do(select_entry("objectives", 0)),
-               Wait(lambda app: app.entry == ("objectives", 0), "the first objective"),
-           ]),
-    Recipe("tileset-editor", "the editor's tileset form on dark, the wooden table selected", editor, EDITOR_SIZE,
-           title="editor.py", steps=[
-               Do(open_node(tileset_node("dark"))),
-               Wait(lambda app: app.mode == "tileset" and app.tileset_doc.name == "dark", "the dark tileset"),
-               Do(tile("wood_table")),
-               Wait(lambda app: app.tile_sel == "wood_table", "the wooden table"),
-           ]),
+    Recipe(
+        "editor-object",
+        "the editor's object form on the katana",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(object_node("katana"))),
+            Wait(lambda app: app.mode == "object" and app.object.name == "katana", "the katana"),
+        ],
+    ),
+    Recipe(
+        "legend-effects",
+        "the legend dialog of the bar's pressure plate: its trap effect and spent name",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(map_node("The Bar"))),
+            Wait(lambda app: app.mode == "map" and app.map.data.get("name") == "The Bar", "the bar's map"),
+            Do(legend_more("p")),
+            Wait(lambda app: isinstance(app.screen, E.LegendDetailScreen), "the legend dialog"),
+        ],
+    ),
+    Recipe(
+        "scenario-objectives",
+        "Wolves in the Park in the scenario form, its survive objective selected",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(scenario_node("Wolves in the Park"))),
+            Wait(
+                lambda app: app.mode == "scenario" and app.scenario.data.get("name") == "Wolves in the Park",
+                "the scenario",
+            ),
+            Do(select_entry("objectives", 0)),
+            Wait(lambda app: app.entry == ("objectives", 0), "the first objective"),
+        ],
+    ),
+    Recipe(
+        "tileset-editor",
+        "the editor's tileset form on dark, the wooden table selected",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(tileset_node("dark"))),
+            Wait(lambda app: app.mode == "tileset" and app.tileset_doc.name == "dark", "the dark tileset"),
+            Do(tile("wood_table")),
+            Wait(lambda app: app.tile_sel == "wood_table", "the wooden table"),
+        ],
+    ),
 ]
 BY_NAME = {r.name: r for r in RECIPES}
 
@@ -494,8 +636,14 @@ def run(names: list[str], out: Path) -> list[Path]:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--only", action="append", default=[], metavar="NAME", choices=list(BY_NAME),
-                   help="regenerate only this shot (repeatable)")
+    p.add_argument(
+        "--only",
+        action="append",
+        default=[],
+        metavar="NAME",
+        choices=list(BY_NAME),
+        help="regenerate only this shot (repeatable)",
+    )
     p.add_argument("--out", type=Path, default=IMAGES, help="the folder the SVGs go to (default docs/manual/images)")
     p.add_argument("--list", action="store_true", help="list the recipes and exit")
     args = p.parse_args(argv)

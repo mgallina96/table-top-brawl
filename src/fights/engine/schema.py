@@ -29,7 +29,15 @@ from __future__ import annotations
 import re
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, PlainValidator, ValidationError, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    PlainValidator,
+    ValidationError,
+    model_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from fights.engine.vocab import (
@@ -913,8 +921,15 @@ class WaveFighter(_ScenarioEntry):
 
 OBJECTIVE_TYPES = ("last_side", "defeat", "survive", "escape", "reach", "take", "protect")
 OBJECTIVE_KEYS = ("who", "rounds", "count", "zone", "object")  # the fields some types take
-OBJECTIVE_TAKES = {"last_side": (), "defeat": ("who",), "survive": ("rounds",), "escape": ("count",),
-                   "reach": ("zone",), "take": ("object",), "protect": ("who",)}
+OBJECTIVE_TAKES = {
+    "last_side": (),
+    "defeat": ("who",),
+    "survive": ("rounds",),
+    "escape": ("count",),
+    "reach": ("zone",),
+    "take": ("object",),
+    "protect": ("who",),
+}
 OBJECTIVE_NEEDS = {"survive": ("rounds",), "reach": ("zone",), "take": ("object",), "protect": ("who",)}
 
 
@@ -1113,8 +1128,11 @@ def messages(err: ValidationError) -> list[str]:
         unknown[parent].append(str(e["loc"][-1]))
     by_list = {id(keys): parent for parent, keys in unknown.items()}
     return [
-        m if isinstance(m, str)
-        else f"unknown {by_list[id(m)]} keys {sorted(m)}" if by_list[id(m)] else f"unknown fields {sorted(m)}"
+        m
+        if isinstance(m, str)
+        else f"unknown {by_list[id(m)]} keys {sorted(m)}"
+        if by_list[id(m)]
+        else f"unknown fields {sorted(m)}"
         for m in out
     ]
 

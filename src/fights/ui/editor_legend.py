@@ -18,7 +18,7 @@ from fights.engine import schema as S
 from fights.engine.vocab import CONDITIONS, EFFECT_WHEN, STATS
 from fights.ui.editor_dialogs import CondList, Tick
 
-STAT_SPECS = list(STATS) + [f"{a}|{b}" for i, a in enumerate(STATS) for b in STATS[i + 1:]]
+STAT_SPECS = list(STATS) + [f"{a}|{b}" for i, a in enumerate(STATS) for b in STATS[i + 1 :]]
 DETAIL_KEYS = ("effects", "spent_name", "light", "light_color")  # what the dialog edits
 EFFECT_ORDER = ("when", "check", "conditions", "damage", "text", "once", "avoid_text")
 
@@ -51,28 +51,60 @@ class EffectRow(Vertical):
         self.gone = False
         chk = e.get("check") if isinstance(e.get("check"), dict) else {}
         when = e.get("when")
-        self.when = Select([(w, w) for w in EFFECT_WHEN] + ([(str(when), when)] if when and when not in EFFECT_WHEN
-                                                             else []),
-                           value=when if when else EFFECT_WHEN[0], allow_blank=False, compact=True, classes="ewhen",
-                           tooltip="enter: they step onto it on their own turn; stay: they end their own turn on it; "
-                                   "shoved: they are pushed or dragged onto it")
+        self.when = Select(
+            [(w, w) for w in EFFECT_WHEN] + ([(str(when), when)] if when and when not in EFFECT_WHEN else []),
+            value=when if when else EFFECT_WHEN[0],
+            allow_blank=False,
+            compact=True,
+            classes="ewhen",
+            tooltip="enter: they step onto it on their own turn; stay: they end their own turn on it; "
+            "shoved: they are pushed or dragged onto it",
+        )
         stat = chk.get("stat")
-        self.stat = Select([(s, s) for s in STAT_SPECS] + ([(str(stat), stat)] if stat and stat not in STAT_SPECS
-                                                          else []),
-                           value=stat if stat else Select.NULL, prompt="no check", compact=True, classes="estat",
-                           tooltip="a check: d10 + this stat meeting the DC avoids it (empty: no check)")
-        self.dc = Input(str(chk.get("dc", "")), placeholder="DC", type="integer", compact=True, classes="edc",
-                        tooltip="the check's difficulty")
+        self.stat = Select(
+            [(s, s) for s in STAT_SPECS] + ([(str(stat), stat)] if stat and stat not in STAT_SPECS else []),
+            value=stat if stat else Select.NULL,
+            prompt="no check",
+            compact=True,
+            classes="estat",
+            tooltip="a check: d10 + this stat meeting the DC avoids it (empty: no check)",
+        )
+        self.dc = Input(
+            str(chk.get("dc", "")),
+            placeholder="DC",
+            type="integer",
+            compact=True,
+            classes="edc",
+            tooltip="the check's difficulty",
+        )
         self.conds = CondList(tuple(CONDITIONS), rolled=False)
-        self.damage = Input(str(e.get("damage", "") or ""), placeholder="no damage (1d4)", compact=True,
-                            classes="edamage", tooltip="damage dice (NdS)")
-        self.text = Input(str(e.get("text", "") or ""), placeholder="what the narrator says (no digits)",
-                          compact=True, classes="etext", tooltip="what the narrator hears when it applies")
-        self.once = Tick("once (a trap)", bool(e.get("once")), compact=True,
-                         tooltip="spent on a cell the first time it triggers there, check met or not")
-        self.avoid = Input(str(e.get("avoid_text", "") or ""), placeholder="when the check is met (jumps clear)",
-                           compact=True, classes="eavoid", tooltip="what the narrator hears when a trap's check "
-                                                                   "is met")
+        self.damage = Input(
+            str(e.get("damage", "") or ""),
+            placeholder="no damage (1d4)",
+            compact=True,
+            classes="edamage",
+            tooltip="damage dice (NdS)",
+        )
+        self.text = Input(
+            str(e.get("text", "") or ""),
+            placeholder="what the narrator says (no digits)",
+            compact=True,
+            classes="etext",
+            tooltip="what the narrator hears when it applies",
+        )
+        self.once = Tick(
+            "once (a trap)",
+            bool(e.get("once")),
+            compact=True,
+            tooltip="spent on a cell the first time it triggers there, check met or not",
+        )
+        self.avoid = Input(
+            str(e.get("avoid_text", "") or ""),
+            placeholder="when the check is met (jumps clear)",
+            compact=True,
+            classes="eavoid",
+            tooltip="what the narrator hears when a trap's check is met",
+        )
 
     def compose(self) -> ComposeResult:
         with Horizontal(classes="eline"):
@@ -163,25 +195,43 @@ class LegendDetailScreen(ModalScreen[dict | None]):
     def compose(self) -> ComposeResult:
         e = self.entry
         with Vertical(id="ldbox"):
-            yield Static(Text.assemble((f"`{self.glyph}` {e.get('name', '?')}", "bold"),
-                                       ": what the cell does, its name once spent, its light (Apply writes it, one "
-                                       "undo step; nothing is saved before ctrl+s)"))
+            yield Static(
+                Text.assemble(
+                    (f"`{self.glyph}` {e.get('name', '?')}", "bold"),
+                    ": what the cell does, its name once spent, its light (Apply writes it, one "
+                    "undo step; nothing is saved before ctrl+s)",
+                )
+            )
             with VerticalScroll(id="ld-effects"):
                 for x in e.get("effects") if isinstance(e.get("effects"), list) else []:
                     yield EffectRow(x)
                 yield Button("+ add effect", id="ld-add", compact=True, tooltip="a new effect (when they enter)")
             with Horizontal(classes="ldline"):
                 yield Label("spent name")
-                yield Input(str(e.get("spent_name", "") or ""), placeholder="the cell's name once every 'once' "
-                            "effect is spent (a sprung trap)", id="ld-spent", compact=True)
+                yield Input(
+                    str(e.get("spent_name", "") or ""),
+                    placeholder="the cell's name once every 'once' effect is spent (a sprung trap)",
+                    id="ld-spent",
+                    compact=True,
+                )
             with Horizontal(classes="ldline"):
                 yield Label("light")
-                yield Input("" if e.get("light") is None else str(e["light"]), placeholder="no light",
-                            type="integer", id="ld-light", compact=True,
-                            tooltip=f"it lights the cells it sees within this many cells (1-{S.LIGHT_MAX}); drawn "
-                                    "only, no rule")
-                yield Input(str(e.get("light_color", "") or ""), placeholder="#rrggbb", id="ld-color", compact=True,
-                            tooltip="the light's colour (empty: the default warm light)")
+                yield Input(
+                    "" if e.get("light") is None else str(e["light"]),
+                    placeholder="no light",
+                    type="integer",
+                    id="ld-light",
+                    compact=True,
+                    tooltip=f"it lights the cells it sees within this many cells (1-{S.LIGHT_MAX}); drawn "
+                    "only, no rule",
+                )
+                yield Input(
+                    str(e.get("light_color", "") or ""),
+                    placeholder="#rrggbb",
+                    id="ld-color",
+                    compact=True,
+                    tooltip="the light's colour (empty: the default warm light)",
+                )
                 yield Static(id="ld-swatch")
             yield Static("", id="ld-errors")
             with Horizontal(id="ld-buttons"):
@@ -214,8 +264,11 @@ class LegendDetailScreen(ModalScreen[dict | None]):
             else:
                 e.pop("spent_name", None)
         try:
-            light = int(self.query_one("#ld-light", Input).value) if self.query_one("#ld-light",
-                                                                                   Input).value.strip() else None
+            light = (
+                int(self.query_one("#ld-light", Input).value)
+                if self.query_one("#ld-light", Input).value.strip()
+                else None
+            )
         except ValueError:
             light = e.get("light")
         if light != e.get("light"):

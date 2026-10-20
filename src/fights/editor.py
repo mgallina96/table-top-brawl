@@ -99,7 +99,9 @@ MIRROR_PATH = paths.SKILL / "references" / "common_actions"
 FIGHTERS_PATH = paths.FIGHTERS
 TILESETS_PATH = paths.TILES
 FIGHT_SETTINGS = "fight.settings"  # a saved fight's settings in its folder (fight.SETTINGS; the editor reads it only)
-RATING_JOBS = max(1, (os.cpu_count() or 2) - 1)  # processes the strength rating plays its duels in (one core left for the screen)
+RATING_JOBS = max(
+    1, (os.cpu_count() or 2) - 1
+)  # processes the strength rating plays its duels in (one core left for the screen)
 OBJECT_TAGS = B.OBJECT_TAGS  # light, heavy, swingable, throwable, breakable, sharp, ranged
 RANGE_KEYS = (*R.RANGES, "far")  # an object's range_mod: a to-hit change per distance
 STAT_SPECS = list(R.STATS) + [f"{a}|{b}" for i, a in enumerate(R.STATS) for b in R.STATS[i + 1 :]]
@@ -121,11 +123,23 @@ TOGGLE_DEFAULTS = {  # what switching a section on writes
     "compel": {"category": "strike", "target": "actor", "turns": 1, "resist": {"stat": "NRV", "dc": 8}},
 }
 PRUNE = ("requires", "submission.hold", "submission.pass_out", "compel.resist")  # dropped when emptied
-GROUP_KIND = {"common": "action", "creature": "creature", "sheet": "fighter", "object": "object",
-              "tileset": "tileset"}  # a tree group node -> what New / Copy / Delete act on
+GROUP_KIND = {
+    "common": "action",
+    "creature": "creature",
+    "sheet": "fighter",
+    "object": "object",
+    "tileset": "tileset",
+}  # a tree group node -> what New / Copy / Delete act on
 KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
-MODE_KIND = {"action": "action", "sheet": "fighter", "creature": "creature", "object": "object", "map": "map",
-             "scenario": "scenario", "tileset": "tileset"}  # the open form -> what New / Copy / Delete act on
+MODE_KIND = {
+    "action": "action",
+    "sheet": "fighter",
+    "creature": "creature",
+    "object": "object",
+    "map": "map",
+    "scenario": "scenario",
+    "tileset": "tileset",
+}  # the open form -> what New / Copy / Delete act on
 
 
 # --------------------------------------------------------------------------- field specs
@@ -150,290 +164,817 @@ CONDS_HELP = (
     "for bleeding it sets that instance). List bleeding twice for two instances."
 )
 SECTIONS = [
-    ("Basics", [
-        Field("id", "id", "id", "Unique snake_case id. On a sheet, an id equal to a common action replaces that "
-              "common action for this character."),
-        Field("name", "text", "name", "Short label, used in beats and in the turn summary (\"tries: rugby tackle\")."),
-        Field("category", "enum", "category", "strike, grapple, movement, defense, dirty, improvised or recovery. "
-              "Stances react to it: guarding absorbs strike/improvised/dirty, bracing absorbs grapple/movement "
-              "(+3 defense, then consumed). Compulsions can ask for a category.", B.CATEGORIES, blank=False),
-        Field("target", "enum", "target", "opponent: aimed at someone (rolls attack vs defense unless auto). self: "
-              "never rolls (except vs_clinchers) and needs no defender.", ("opponent", "self"), blank=False),
-        Field("description", "text", "description", "How this character does it, for the narrator (required for "
-              "peculiar actions). Shown in the fight TUI."),
-        Field("narration", "text", "narration", "Optional: what the turn summary says about the move instead of "
-              "description. No numbers, no game words like 'turn'."),
-    ]),
-    ("Roll", [
-        Field("range", "multi", "range", "Distances at which an opponent action is usable (empty = any).", R.RANGES),
-        Field("cost", "int", "cost", "Stamina paid up front, hit or miss (0-6 for new actions). Everyone regains "
-              "+1 at the start of their turn (not while winded); at 0 stamina, -2 attack and defense."),
-        Field("auto", "bool", "auto", "No roll: always succeeds (no crit)."),
-        Field("attack", "stat", "attack", "Attacker's stat: d10 + stat + to_hit + modifiers. 'A|B' uses the "
-              "better of the two.", STAT_SPECS),
-        Field("defense", "stat", "defense", "Defender's stat: d10 + stat + modifiers. Ties go to the defender; a "
-              "margin of 5+ is a crit (+2 damage and on_crit). AGI defense is 2 lower when cornered.", STAT_SPECS),
-        Field("to_hit", "int", "to_hit", "Attacker modifier, -3..3 for new actions. Each point is about 10% hit "
-              "chance at even stats."),
-    ]),
-    ("Damage and effects", [
-        Field("damage", "dice", "damage", "Dice on a hit, 'NdS' (S in 4, 6, 8, 10, 12). Minimum 1 damage; +2 on a "
-              "crit."),
-        Field("damage_stat", "stat", "damage_stat", "Adds (stat - 4) // 2 to the damage: +0 at 4-5, +1 at 6-7, "
-              "-1 at 2-3. A single stat.", R.STATS),
-        Field("on_hit", "conds", "on_hit", "Conditions on the defender when it lands. " + CONDS_HELP, tuple(R.CONDITIONS)),
-        Field("on_crit", "conds", "on_crit", "Extra conditions on the defender on a crit (margin 5+). " + CONDS_HELP,
-              tuple(R.CONDITIONS)),
-        Field("set_range", "enum", "set_range", "Distance between attacker and defender after a hit. On the grid "
-              "clinch <-> striking changes only the grip; apart from striking or clinch steps the attacker one "
-              "cell out of reach; striking or clinch on an action usable from apart closes in from 2 cells away "
-              "first (tackle).", R.RANGES),
-        Field("move", "enum", "move", "The action is the turn's movement on the grid. dash: up to twice the "
-              "speed, zone of control applies (close_in: auto, no attack). disengage: rolled; on a hit up to the "
-              "speed, free of the enemies next to them (back_off). Not with set_range or push.", R.MOVES),
-        Field("push", "int", "push", "On a hit the defender is pushed this many cells straight away from the "
-              "attacker, stopping before a wall or someone else (shove: 1). Empty = no push."),
-        Field("drag", "int", "drag", "A clinch action: on a hit the attacker moves up to this many cells to the chosen "
-              "cell and the defender follows into the cell behind, still clinched (drag: 2). Not with move, push or "
-              "set_range. Empty = no drag."),
-        Field("charge", "bool", "charge", "+1 attack and +1 damage when this turn's move covered 2 or more cells in "
-              "a straight line and ended next to the defender (tackle, lunge, ram)."),
-        Field("remove_target_conditions", "multi", "remove from target", "On a hit the defender loses these. "
-              "unconscious wakes them (dazed); compelled ends a compulsion.", tuple(R.CONDITIONS)),
-        Field("disarm", "bool", "disarm", "On a hit the defender drops what they hold (pair with requires."
-              "target_holding)."),
-        Field("heal", "dice", "heal", "Restores HP to the targeted character on a hit (an ally). Capped at max HP; "
-              "a downed target pushed above 0 gets up but stays wounded. Keep it small (common help: 1d4)."),
-    ]),
-    ("Attacker", [
-        Field("self_conditions", "conds", "self_conditions", "Conditions on the attacker: always for self actions, "
-              "on a hit for opponent actions. " + CONDS_HELP, tuple(R.CONDITIONS)),
-        Field("on_miss_self", "conds", "on_miss_self", "Conditions on the attacker when it misses (the price of a "
-              "wild swing). " + CONDS_HELP, tuple(R.CONDITIONS), rolled=False),
-        Field("remove_self_conditions", "multi", "remove from self", "Removed from the attacker on success "
-              "(pinned also releases the pin).", tuple(R.CONDITIONS)),
-        Field("self_damage", "int", "self_damage", "The attacker loses this much HP (never below 1)."),
-        Field("stamina_gain", "int", "stamina_gain", "Self actions: regain this + END // 4 stamina. Leaves them "
-              "off_balance if an opponent is in reach."),
-        Field("allow_prone", "bool", "allow_prone", "Usable while on the ground (prone, down)."),
-        Field("allow_pinned", "bool", "allow_pinned", "Usable while pinned."),
-    ]),
-    ("Requirements", [
-        Field("requires.min_stat", "minstat", "min_stat", "The attacker needs at least these stats (empty = no "
-              "gate). Use it for skilled moves (throw TEC 5, kick AGI 4, compel WIT 7)."),
-        Field("requires.self_type", "multi", "self_type", "The attacker must be one of these creature types. A "
-              "common action whose self_type excludes a character isn't in their pool at all.", R.CREATURE_TYPES),
-        Field("requires.target_type", "multi", "target_type", "The defender must be one of these creature types.",
-              R.CREATURE_TYPES),
-        Field("requires.self_has", "multi", "self_has", "The attacker must have all of these conditions.",
-              tuple(R.CONDITIONS)),
-        Field("requires.self_not", "multi", "self_not", "The attacker must have none of these.", tuple(R.CONDITIONS)),
-        Field("requires.target_has", "multi", "target_has", "The defender must have all of these (down: aim at "
-              "someone at 0 HP; prone counts down and unconscious too).", tuple(R.CONDITIONS)),
-        Field("requires.target_not", "multi", "target_not", "The defender must have none of these.",
-              tuple(R.CONDITIONS)),
-        Field("requires.target_has_any", "anygroups", "target_has_any", "The defender needs at least one group. "
-              "Groups are separated by commas, conditions within a group joined with +: 'prone+dazed, unconscious'."),
-        Field("requires.self_tags", "csv", "self_tags", "The attacker must carry all of these tags (a fighter's or "
-              "creature's `tags`: undead, armored, wolf...). Comma separated."),
-        Field("requires.self_tags_any", "anygroups", "self_tags_any", "The attacker needs at least one group of "
-              "tags. Groups are separated by commas, tags within a group joined with +: 'undead+large, boss'."),
-        Field("requires.target_tags", "csv", "target_tags", "The defender must carry all of these tags. Comma "
-              "separated."),
-        Field("requires.target_tags_any", "anygroups", "target_tags_any", "The defender needs at least one group "
-              "of tags: 'undead+large, boss' = undead and large, or a boss."),
-        Field("requires.self_tags_not", "csv", "self_tags_not", "The attacker must carry none of these tags (a beast "
-              "that won't bite its own: wolf). Comma separated."),
-        Field("requires.target_tags_not", "csv", "target_tags_not", "The defender must carry none of these tags "
-              "(poison that does nothing to the undead: undead). Comma separated."),
-        Field("requires.env_tag", "text", "env_tag", "A scene tag that must be present (standard: wall, blinding; "
-              "anything else must be passed with --env)."),
-        Field("requires.self_near", "csv", "self_near", "Map feature tags (wall, exit, tree...): the attacker stands on "
-              "or next to a cell with every one of them. Comma separated; warned when no shipped map has the tag."),
-        Field("requires.target_near", "csv", "target_near", "The same for the defender: next to every one of these "
-              "features (wall_slam: wall)."),
-        Field("requires.holding_tag", "enum", "holding_tag", "The attacker must hold an object with this tag.",
-              OBJECT_TAGS),
-        Field("requires.not_holding", "bool", "not_holding", "The attacker's hands must be empty."),
-        Field("requires.clinched", "bool", "clinched", "The attacker must be in a clinch with someone."),
-        Field("requires.not_clinched", "bool", "not_clinched", "The attacker must not be in a clinch."),
-        Field("requires.not_in_reach", "bool", "not_in_reach", "Nobody is within striking range or in a clinch "
-              "with the attacker (flee)."),
-        Field("requires.target_pinned_by_self", "bool", "target_pinned_by_self", "The defender must be pinned by "
-              "the attacker (pair with submissions)."),
-        Field("requires.target_holding", "bool", "target_holding", "The defender must be holding something."),
-        Field("requires.target_pins_someone", "bool", "target_pins_someone", "The defender is holding someone down "
-              "(pin or submission). Implied by interrupt."),
-    ]),
-    ("Objects", [
-        Field("picks_up", "bool", "picks_up", "Self action that picks up an object from the ground pool (or a new "
-              "scene object)."),
-        Field("held_damage", "bool", "held_damage", "Damage comes from the held object (its own damage, else its "
-              "requirements, else light 1d6 / heavy 1d10). Heavy + margin 3 dazes, sharp makes them bleed. Needs "
-              "requires.holding_tag."),
-        Field("held_after", "enum", "held_after", "drop: thrown, leaves the hand hit or miss (one die step less). "
-              "break_if_breakable: a breakable object breaks on a hit.", ("drop", "break_if_breakable")),
-    ]),
-    ("Submission", [
-        Field("submission", "toggle", "submission", "A hold. Each hit adds 1 to the defender's progress; at lock_at "
-              "they're locked (the hold's effects start, escaping is harder). Pair it with requires."
-              "target_pinned_by_self. Left with every field empty it is `true` (a plain lock after 2 hits)."),
-        Field("submission.lock_at", "int", "lock_at", "Hits needed to lock it (default 2)."),
-        Field("submission.escape_penalty", "int", "escape_penalty", "To-hit penalty (0-6) on the defender's escape "
-              "moves (any action that removes pinned) while locked."),
-        Field("submission.yield_check", "bool", "yield_check", "One nerve check (d10 + NRV vs 8) the moment the "
-              "lock closes; a fail makes them want to yield."),
-        Field("submission.hold.stamina", "int", "hold: stamina", "Stamina the locked defender loses at the end of "
-              "each of their turns."),
-        Field("submission.hold.damage", "dice", "hold: damage", "Damage the locked defender takes at the end of each "
-              "of their turns (can down them)."),
-        Field("submission.hold.conditions", "conds", "hold: conditions", "Conditions the locked defender gets at the "
-              "end of each of their turns. " + CONDS_HELP, tuple(R.CONDITIONS), rolled=False),
-        Field("submission.pass_out.at", "int", "pass_out: at", "From this hit on (>= lock_at), each hit forces a "
-              "check: d10 + check stat vs dc + (progress - at). A fail knocks them unconscious. Empty = no "
-              "knockout."),
-        Field("submission.pass_out.turns", "int", "pass_out: turns", "How many of their own turns they stay "
-              "unconscious (default 3)."),
-        Field("submission.pass_out.check", "stat", "pass_out: check", "Stat for the pass-out check (default END).",
-              R.STATS),
-        Field("submission.pass_out.dc", "int", "pass_out: dc", "Difficulty of the pass-out check (default 10)."),
-    ]),
-    ("Compel", [
-        Field("compel", "toggle", "compel", "A mind game for high-WIT characters (gate it with min_stat WIT 7, "
-              "contest WIT vs NRV). On a hit the defender may only use the given kind of action on their next "
-              "turns. Expensive: cost 2-4."),
-        Field("compel.category", "multi", "category", "Categories the defender may use.", B.CATEGORIES),
-        Field("compel.actions", "csv", "actions", "Action ids the defender may use, comma separated "
-              "(close_in, back_off)."),
-        Field("compel.target", "enum", "target", "free: any target. actor: must go after the compeller "
-              "(provoking). choose: the compeller names who, when acting (never the defender).", R.COMPEL_TARGETS),
-        Field("compel.turns", "int", "turns", "How many of the defender's turns it lasts (1-5, default 1). The first "
-              "is always obeyed, so N turns give N-1 resist checks."),
-        Field("compel.min_margin", "int", "min_margin", "Hit margin needed for it to take hold (default 0)."),
-        Field("compel.fallback", "enum", "fallback", "When nothing they're compelled to do is legal: free = act "
-              "normally that turn (default), skip = lose the turn.", R.COMPEL_FALLBACKS),
-        Field("compel.resist.stat", "stat", "resist: stat", "End of each compelled turn but the last: d10 + this "
-              "stat vs dc shakes it off (default NRV).", STAT_SPECS),
-        Field("compel.resist.dc", "int", "resist: dc", "Difficulty to shake it off (default 8). A low dc makes a "
-              "long duration fair."),
-        Field("compel.broken_by_damage", "int", "broken_by_damage", "A hit of this much damage snaps them out of "
-              "it (empty = never)."),
-    ]),
-    ("Interrupt", [
-        Field("interrupt", "toggle", "interrupt", "The defender is holding someone down (pin or submission): on a "
-              "hit everyone they hold is released. Needs the held characters' sheets in the scene."),
-        Field("interrupt.range", "enum", "range", "Distance between the holder and each released character "
-              "(default striking; clinch breaks the hold but keeps the grapple).", R.RANGES),
-        Field("interrupt.min_margin", "int", "min_margin", "Hit margin needed to break the hold (default 0)."),
-    ]),
-    ("Special", [
-        Field("flee", "bool", "flee", "On a hit the attacker gets away and leaves the fight. Opponent action, range "
-              "[apart], requires.not_in_reach (AGI vs AGI, cost 2)."),
-        Field("vs_clinchers", "bool", "vs_clinchers", "Self action that rolls attack vs defense against every "
-              "opponent clinched with the attacker; it works only if it beats them all. Needs requires.clinched."),
-    ]),
+    (
+        "Basics",
+        [
+            Field(
+                "id",
+                "id",
+                "id",
+                "Unique snake_case id. On a sheet, an id equal to a common action replaces that "
+                "common action for this character.",
+            ),
+            Field(
+                "name", "text", "name", 'Short label, used in beats and in the turn summary ("tries: rugby tackle").'
+            ),
+            Field(
+                "category",
+                "enum",
+                "category",
+                "strike, grapple, movement, defense, dirty, improvised or recovery. "
+                "Stances react to it: guarding absorbs strike/improvised/dirty, bracing absorbs grapple/movement "
+                "(+3 defense, then consumed). Compulsions can ask for a category.",
+                B.CATEGORIES,
+                blank=False,
+            ),
+            Field(
+                "target",
+                "enum",
+                "target",
+                "opponent: aimed at someone (rolls attack vs defense unless auto). self: "
+                "never rolls (except vs_clinchers) and needs no defender.",
+                ("opponent", "self"),
+                blank=False,
+            ),
+            Field(
+                "description",
+                "text",
+                "description",
+                "How this character does it, for the narrator (required for peculiar actions). Shown in the fight TUI.",
+            ),
+            Field(
+                "narration",
+                "text",
+                "narration",
+                "Optional: what the turn summary says about the move instead of "
+                "description. No numbers, no game words like 'turn'.",
+            ),
+        ],
+    ),
+    (
+        "Roll",
+        [
+            Field(
+                "range", "multi", "range", "Distances at which an opponent action is usable (empty = any).", R.RANGES
+            ),
+            Field(
+                "cost",
+                "int",
+                "cost",
+                "Stamina paid up front, hit or miss (0-6 for new actions). Everyone regains "
+                "+1 at the start of their turn (not while winded); at 0 stamina, -2 attack and defense.",
+            ),
+            Field("auto", "bool", "auto", "No roll: always succeeds (no crit)."),
+            Field(
+                "attack",
+                "stat",
+                "attack",
+                "Attacker's stat: d10 + stat + to_hit + modifiers. 'A|B' uses the better of the two.",
+                STAT_SPECS,
+            ),
+            Field(
+                "defense",
+                "stat",
+                "defense",
+                "Defender's stat: d10 + stat + modifiers. Ties go to the defender; a "
+                "margin of 5+ is a crit (+2 damage and on_crit). AGI defense is 2 lower when cornered.",
+                STAT_SPECS,
+            ),
+            Field(
+                "to_hit",
+                "int",
+                "to_hit",
+                "Attacker modifier, -3..3 for new actions. Each point is about 10% hit chance at even stats.",
+            ),
+        ],
+    ),
+    (
+        "Damage and effects",
+        [
+            Field(
+                "damage",
+                "dice",
+                "damage",
+                "Dice on a hit, 'NdS' (S in 4, 6, 8, 10, 12). Minimum 1 damage; +2 on a crit.",
+            ),
+            Field(
+                "damage_stat",
+                "stat",
+                "damage_stat",
+                "Adds (stat - 4) // 2 to the damage: +0 at 4-5, +1 at 6-7, -1 at 2-3. A single stat.",
+                R.STATS,
+            ),
+            Field(
+                "on_hit",
+                "conds",
+                "on_hit",
+                "Conditions on the defender when it lands. " + CONDS_HELP,
+                tuple(R.CONDITIONS),
+            ),
+            Field(
+                "on_crit",
+                "conds",
+                "on_crit",
+                "Extra conditions on the defender on a crit (margin 5+). " + CONDS_HELP,
+                tuple(R.CONDITIONS),
+            ),
+            Field(
+                "set_range",
+                "enum",
+                "set_range",
+                "Distance between attacker and defender after a hit. On the grid "
+                "clinch <-> striking changes only the grip; apart from striking or clinch steps the attacker one "
+                "cell out of reach; striking or clinch on an action usable from apart closes in from 2 cells away "
+                "first (tackle).",
+                R.RANGES,
+            ),
+            Field(
+                "move",
+                "enum",
+                "move",
+                "The action is the turn's movement on the grid. dash: up to twice the "
+                "speed, zone of control applies (close_in: auto, no attack). disengage: rolled; on a hit up to the "
+                "speed, free of the enemies next to them (back_off). Not with set_range or push.",
+                R.MOVES,
+            ),
+            Field(
+                "push",
+                "int",
+                "push",
+                "On a hit the defender is pushed this many cells straight away from the "
+                "attacker, stopping before a wall or someone else (shove: 1). Empty = no push.",
+            ),
+            Field(
+                "drag",
+                "int",
+                "drag",
+                "A clinch action: on a hit the attacker moves up to this many cells to the chosen "
+                "cell and the defender follows into the cell behind, still clinched (drag: 2). Not with move, push or "
+                "set_range. Empty = no drag.",
+            ),
+            Field(
+                "charge",
+                "bool",
+                "charge",
+                "+1 attack and +1 damage when this turn's move covered 2 or more cells in "
+                "a straight line and ended next to the defender (tackle, lunge, ram).",
+            ),
+            Field(
+                "remove_target_conditions",
+                "multi",
+                "remove from target",
+                "On a hit the defender loses these. unconscious wakes them (dazed); compelled ends a compulsion.",
+                tuple(R.CONDITIONS),
+            ),
+            Field(
+                "disarm",
+                "bool",
+                "disarm",
+                "On a hit the defender drops what they hold (pair with requires.target_holding).",
+            ),
+            Field(
+                "heal",
+                "dice",
+                "heal",
+                "Restores HP to the targeted character on a hit (an ally). Capped at max HP; "
+                "a downed target pushed above 0 gets up but stays wounded. Keep it small (common help: 1d4).",
+            ),
+        ],
+    ),
+    (
+        "Attacker",
+        [
+            Field(
+                "self_conditions",
+                "conds",
+                "self_conditions",
+                "Conditions on the attacker: always for self actions, on a hit for opponent actions. " + CONDS_HELP,
+                tuple(R.CONDITIONS),
+            ),
+            Field(
+                "on_miss_self",
+                "conds",
+                "on_miss_self",
+                "Conditions on the attacker when it misses (the price of a wild swing). " + CONDS_HELP,
+                tuple(R.CONDITIONS),
+                rolled=False,
+            ),
+            Field(
+                "remove_self_conditions",
+                "multi",
+                "remove from self",
+                "Removed from the attacker on success (pinned also releases the pin).",
+                tuple(R.CONDITIONS),
+            ),
+            Field("self_damage", "int", "self_damage", "The attacker loses this much HP (never below 1)."),
+            Field(
+                "stamina_gain",
+                "int",
+                "stamina_gain",
+                "Self actions: regain this + END // 4 stamina. Leaves them off_balance if an opponent is in reach.",
+            ),
+            Field("allow_prone", "bool", "allow_prone", "Usable while on the ground (prone, down)."),
+            Field("allow_pinned", "bool", "allow_pinned", "Usable while pinned."),
+        ],
+    ),
+    (
+        "Requirements",
+        [
+            Field(
+                "requires.min_stat",
+                "minstat",
+                "min_stat",
+                "The attacker needs at least these stats (empty = no "
+                "gate). Use it for skilled moves (throw TEC 5, kick AGI 4, compel WIT 7).",
+            ),
+            Field(
+                "requires.self_type",
+                "multi",
+                "self_type",
+                "The attacker must be one of these creature types. A "
+                "common action whose self_type excludes a character isn't in their pool at all.",
+                R.CREATURE_TYPES,
+            ),
+            Field(
+                "requires.target_type",
+                "multi",
+                "target_type",
+                "The defender must be one of these creature types.",
+                R.CREATURE_TYPES,
+            ),
+            Field(
+                "requires.self_has",
+                "multi",
+                "self_has",
+                "The attacker must have all of these conditions.",
+                tuple(R.CONDITIONS),
+            ),
+            Field(
+                "requires.self_not", "multi", "self_not", "The attacker must have none of these.", tuple(R.CONDITIONS)
+            ),
+            Field(
+                "requires.target_has",
+                "multi",
+                "target_has",
+                "The defender must have all of these (down: aim at "
+                "someone at 0 HP; prone counts down and unconscious too).",
+                tuple(R.CONDITIONS),
+            ),
+            Field(
+                "requires.target_not",
+                "multi",
+                "target_not",
+                "The defender must have none of these.",
+                tuple(R.CONDITIONS),
+            ),
+            Field(
+                "requires.target_has_any",
+                "anygroups",
+                "target_has_any",
+                "The defender needs at least one group. "
+                "Groups are separated by commas, conditions within a group joined with +: 'prone+dazed, unconscious'.",
+            ),
+            Field(
+                "requires.self_tags",
+                "csv",
+                "self_tags",
+                "The attacker must carry all of these tags (a fighter's or "
+                "creature's `tags`: undead, armored, wolf...). Comma separated.",
+            ),
+            Field(
+                "requires.self_tags_any",
+                "anygroups",
+                "self_tags_any",
+                "The attacker needs at least one group of "
+                "tags. Groups are separated by commas, tags within a group joined with +: 'undead+large, boss'.",
+            ),
+            Field(
+                "requires.target_tags",
+                "csv",
+                "target_tags",
+                "The defender must carry all of these tags. Comma separated.",
+            ),
+            Field(
+                "requires.target_tags_any",
+                "anygroups",
+                "target_tags_any",
+                "The defender needs at least one group of tags: 'undead+large, boss' = undead and large, or a boss.",
+            ),
+            Field(
+                "requires.self_tags_not",
+                "csv",
+                "self_tags_not",
+                "The attacker must carry none of these tags (a beast that won't bite its own: wolf). Comma separated.",
+            ),
+            Field(
+                "requires.target_tags_not",
+                "csv",
+                "target_tags_not",
+                "The defender must carry none of these tags "
+                "(poison that does nothing to the undead: undead). Comma separated.",
+            ),
+            Field(
+                "requires.env_tag",
+                "text",
+                "env_tag",
+                "A scene tag that must be present (standard: wall, blinding; anything else must be passed with --env).",
+            ),
+            Field(
+                "requires.self_near",
+                "csv",
+                "self_near",
+                "Map feature tags (wall, exit, tree...): the attacker stands on "
+                "or next to a cell with every one of them. Comma separated; warned when no shipped map has the tag.",
+            ),
+            Field(
+                "requires.target_near",
+                "csv",
+                "target_near",
+                "The same for the defender: next to every one of these features (wall_slam: wall).",
+            ),
+            Field(
+                "requires.holding_tag",
+                "enum",
+                "holding_tag",
+                "The attacker must hold an object with this tag.",
+                OBJECT_TAGS,
+            ),
+            Field("requires.not_holding", "bool", "not_holding", "The attacker's hands must be empty."),
+            Field("requires.clinched", "bool", "clinched", "The attacker must be in a clinch with someone."),
+            Field("requires.not_clinched", "bool", "not_clinched", "The attacker must not be in a clinch."),
+            Field(
+                "requires.not_in_reach",
+                "bool",
+                "not_in_reach",
+                "Nobody is within striking range or in a clinch with the attacker (flee).",
+            ),
+            Field(
+                "requires.target_pinned_by_self",
+                "bool",
+                "target_pinned_by_self",
+                "The defender must be pinned by the attacker (pair with submissions).",
+            ),
+            Field("requires.target_holding", "bool", "target_holding", "The defender must be holding something."),
+            Field(
+                "requires.target_pins_someone",
+                "bool",
+                "target_pins_someone",
+                "The defender is holding someone down (pin or submission). Implied by interrupt.",
+            ),
+        ],
+    ),
+    (
+        "Objects",
+        [
+            Field(
+                "picks_up",
+                "bool",
+                "picks_up",
+                "Self action that picks up an object from the ground pool (or a new scene object).",
+            ),
+            Field(
+                "held_damage",
+                "bool",
+                "held_damage",
+                "Damage comes from the held object (its own damage, else its "
+                "requirements, else light 1d6 / heavy 1d10). Heavy + margin 3 dazes, sharp makes them bleed. Needs "
+                "requires.holding_tag.",
+            ),
+            Field(
+                "held_after",
+                "enum",
+                "held_after",
+                "drop: thrown, leaves the hand hit or miss (one die step less). "
+                "break_if_breakable: a breakable object breaks on a hit.",
+                ("drop", "break_if_breakable"),
+            ),
+        ],
+    ),
+    (
+        "Submission",
+        [
+            Field(
+                "submission",
+                "toggle",
+                "submission",
+                "A hold. Each hit adds 1 to the defender's progress; at lock_at "
+                "they're locked (the hold's effects start, escaping is harder). Pair it with requires."
+                "target_pinned_by_self. Left with every field empty it is `true` (a plain lock after 2 hits).",
+            ),
+            Field("submission.lock_at", "int", "lock_at", "Hits needed to lock it (default 2)."),
+            Field(
+                "submission.escape_penalty",
+                "int",
+                "escape_penalty",
+                "To-hit penalty (0-6) on the defender's escape moves (any action that removes pinned) while locked.",
+            ),
+            Field(
+                "submission.yield_check",
+                "bool",
+                "yield_check",
+                "One nerve check (d10 + NRV vs 8) the moment the lock closes; a fail makes them want to yield.",
+            ),
+            Field(
+                "submission.hold.stamina",
+                "int",
+                "hold: stamina",
+                "Stamina the locked defender loses at the end of each of their turns.",
+            ),
+            Field(
+                "submission.hold.damage",
+                "dice",
+                "hold: damage",
+                "Damage the locked defender takes at the end of each of their turns (can down them).",
+            ),
+            Field(
+                "submission.hold.conditions",
+                "conds",
+                "hold: conditions",
+                "Conditions the locked defender gets at the end of each of their turns. " + CONDS_HELP,
+                tuple(R.CONDITIONS),
+                rolled=False,
+            ),
+            Field(
+                "submission.pass_out.at",
+                "int",
+                "pass_out: at",
+                "From this hit on (>= lock_at), each hit forces a "
+                "check: d10 + check stat vs dc + (progress - at). A fail knocks them unconscious. Empty = no "
+                "knockout.",
+            ),
+            Field(
+                "submission.pass_out.turns",
+                "int",
+                "pass_out: turns",
+                "How many of their own turns they stay unconscious (default 3).",
+            ),
+            Field(
+                "submission.pass_out.check",
+                "stat",
+                "pass_out: check",
+                "Stat for the pass-out check (default END).",
+                R.STATS,
+            ),
+            Field("submission.pass_out.dc", "int", "pass_out: dc", "Difficulty of the pass-out check (default 10)."),
+        ],
+    ),
+    (
+        "Compel",
+        [
+            Field(
+                "compel",
+                "toggle",
+                "compel",
+                "A mind game for high-WIT characters (gate it with min_stat WIT 7, "
+                "contest WIT vs NRV). On a hit the defender may only use the given kind of action on their next "
+                "turns. Expensive: cost 2-4.",
+            ),
+            Field("compel.category", "multi", "category", "Categories the defender may use.", B.CATEGORIES),
+            Field(
+                "compel.actions",
+                "csv",
+                "actions",
+                "Action ids the defender may use, comma separated (close_in, back_off).",
+            ),
+            Field(
+                "compel.target",
+                "enum",
+                "target",
+                "free: any target. actor: must go after the compeller "
+                "(provoking). choose: the compeller names who, when acting (never the defender).",
+                R.COMPEL_TARGETS,
+            ),
+            Field(
+                "compel.turns",
+                "int",
+                "turns",
+                "How many of the defender's turns it lasts (1-5, default 1). The first "
+                "is always obeyed, so N turns give N-1 resist checks.",
+            ),
+            Field("compel.min_margin", "int", "min_margin", "Hit margin needed for it to take hold (default 0)."),
+            Field(
+                "compel.fallback",
+                "enum",
+                "fallback",
+                "When nothing they're compelled to do is legal: free = act "
+                "normally that turn (default), skip = lose the turn.",
+                R.COMPEL_FALLBACKS,
+            ),
+            Field(
+                "compel.resist.stat",
+                "stat",
+                "resist: stat",
+                "End of each compelled turn but the last: d10 + this stat vs dc shakes it off (default NRV).",
+                STAT_SPECS,
+            ),
+            Field(
+                "compel.resist.dc",
+                "int",
+                "resist: dc",
+                "Difficulty to shake it off (default 8). A low dc makes a long duration fair.",
+            ),
+            Field(
+                "compel.broken_by_damage",
+                "int",
+                "broken_by_damage",
+                "A hit of this much damage snaps them out of it (empty = never).",
+            ),
+        ],
+    ),
+    (
+        "Interrupt",
+        [
+            Field(
+                "interrupt",
+                "toggle",
+                "interrupt",
+                "The defender is holding someone down (pin or submission): on a "
+                "hit everyone they hold is released. Needs the held characters' sheets in the scene.",
+            ),
+            Field(
+                "interrupt.range",
+                "enum",
+                "range",
+                "Distance between the holder and each released character "
+                "(default striking; clinch breaks the hold but keeps the grapple).",
+                R.RANGES,
+            ),
+            Field("interrupt.min_margin", "int", "min_margin", "Hit margin needed to break the hold (default 0)."),
+        ],
+    ),
+    (
+        "Special",
+        [
+            Field(
+                "flee",
+                "bool",
+                "flee",
+                "On a hit the attacker gets away and leaves the fight. Opponent action, range "
+                "[apart], requires.not_in_reach (AGI vs AGI, cost 2).",
+            ),
+            Field(
+                "vs_clinchers",
+                "bool",
+                "vs_clinchers",
+                "Self action that rolls attack vs defense against every "
+                "opponent clinched with the attacker; it works only if it beats them all. Needs requires.clinched.",
+            ),
+        ],
+    ),
 ]
 FIELDS = [f for _, fs in SECTIONS for f in fs]
 
 STAT_HELP = {
     "STR": "Strength: attack and damage of most blows and grapples (damage_stat adds (STR - 4) // 2), holding "
-           "and escaping holds, heavy objects.",
+    "and escaping holds, heavy objects.",
     "AGI": "Agility: the usual defense against strikes and grabs, kicks, getting away; twice in the initiative "
-           "formula.",
+    "formula.",
     "END": "Endurance: HP (18 + 2 x END) and stamina (10 + END), defense against body shots, staying conscious "
-           "in a choke, catching breath.",
+    "in a choke, catching breath.",
     "TEC": "Technique: trained strikes (jab, cross), throws, chokes and locks, disarming, shooting.",
     "WIT": "Wits: in the initiative formula; mind games (compel actions are gated on WIT 7).",
     "NRV": "Nerve: defense against taunts and fear, the nerve check below 30% HP (wanting to yield), shaking off "
-           "compulsions.",
+    "compulsions.",
 }
-FIXED_HELP = ("Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never "
-              "moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a "
-              "fight going and isn't rated. Needs at least one own action.")
+FIXED_HELP = (
+    "Ticked: a fixture (a trap, a turret). Only its own actions (no common pool), never moves and is never "
+    "moved, can't be grappled or compelled, no zone of control, no flanking, no nerve; it doesn't keep a "
+    "fight going and isn't rated. Needs at least one own action."
+)
 STAT_FIELDS = [Field(f"stats.{k}", "int", k, STAT_HELP[k]) for k in R.STATS]
 SHEET_SECTIONS = [
-    ("Identity", [
-        Field("name", "text", "name", "The fighter's name. Names are identities in a fight (distance, pins, holds, "
-              "compulsions), so two fighters in the same fight can't share one."),
-        Field("tier", "enum", "tier", "The builder's stat budget: frail 24, average 30, fit 33, trained 36, elite "
-              "40 (the stats should sum to it). Compare with the strength rating on the right.", tuple(B.TIERS)),
-        Field("style", "enum", "style", "How they fight (brawler, grappler, dodger, trickster, tank): the builder's "
-              "budget, a note for the narrator, and how the AI plays them unless AI style says otherwise.", B.STYLES),
-        Field("creature_type", "enum", "creature_type", "humanoid (default), beast or construct. Beasts lose the common hand, "
-              "object and speech moves.", R.CREATURE_TYPES),
-        Field("willing_to_yield", "flag", "willing to yield", "Unticked: never wants out, whatever the nerve check "
-              "says (the low-HP check can't make them yield).", default=True),
-        Field("fixed", "flag", "fixed", FIXED_HELP, default=False),
-        Field("tags", "csv", "tags", "Free snake_case words actions can ask for (requires.self_tags, target_tags, "
-              "..._tags_any): undead, armored, cop, ... Comma separated."),
-        Field("side", "text", "side", "The team they start a fight on (any name: bar, cops, ...). Same side = "
-              "allies for the AI; empty = on their own. The fight screen can change it for one fight."),
-        Field("lethality", "enum", "lethality", "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight.", R.LETHALITY),
-        Field("ai_style", "enum", "AI style", "How the AI plays them, when it should differ from the style: brawler "
-              "(more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster (conditions, "
-              "compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown style plays "
-              "neutral. Strength ratings ignore it.", R.STYLES),
-        Field("notes", "text", "notes", "Free notes for the narrator."),
-    ]),
+    (
+        "Identity",
+        [
+            Field(
+                "name",
+                "text",
+                "name",
+                "The fighter's name. Names are identities in a fight (distance, pins, holds, "
+                "compulsions), so two fighters in the same fight can't share one.",
+            ),
+            Field(
+                "tier",
+                "enum",
+                "tier",
+                "The builder's stat budget: frail 24, average 30, fit 33, trained 36, elite "
+                "40 (the stats should sum to it). Compare with the strength rating on the right.",
+                tuple(B.TIERS),
+            ),
+            Field(
+                "style",
+                "enum",
+                "style",
+                "How they fight (brawler, grappler, dodger, trickster, tank): the builder's "
+                "budget, a note for the narrator, and how the AI plays them unless AI style says otherwise.",
+                B.STYLES,
+            ),
+            Field(
+                "creature_type",
+                "enum",
+                "creature_type",
+                "humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves.",
+                R.CREATURE_TYPES,
+            ),
+            Field(
+                "willing_to_yield",
+                "flag",
+                "willing to yield",
+                "Unticked: never wants out, whatever the nerve check says (the low-HP check can't make them yield).",
+                default=True,
+            ),
+            Field("fixed", "flag", "fixed", FIXED_HELP, default=False),
+            Field(
+                "tags",
+                "csv",
+                "tags",
+                "Free snake_case words actions can ask for (requires.self_tags, target_tags, "
+                "..._tags_any): undead, armored, cop, ... Comma separated.",
+            ),
+            Field(
+                "side",
+                "text",
+                "side",
+                "The team they start a fight on (any name: bar, cops, ...). Same side = "
+                "allies for the AI; empty = on their own. The fight screen can change it for one fight.",
+            ),
+            Field(
+                "lethality",
+                "enum",
+                "lethality",
+                "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight.",
+                R.LETHALITY,
+            ),
+            Field(
+                "ai_style",
+                "enum",
+                "AI style",
+                "How the AI plays them, when it should differ from the style: brawler "
+                "(more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster (conditions, "
+                "compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown style plays "
+                "neutral. Strength ratings ignore it.",
+                R.STYLES,
+            ),
+            Field("notes", "text", "notes", "Free notes for the narrator."),
+        ],
+    ),
     ("Stats", STAT_FIELDS),
-    ("Reasons", [Field(f"reasons.{k}", "text", k, f"Why their {k} is what it is (the builder asks for one per "
-                       "stat).") for k in R.STATS]),
-    ("Initiative", [
-        Field("initiative", "int", "initiative", "Added to a d10 for the turn order. The builder sets "
-              "(2 x AGI + WIT) // 3, adjusted by -2..+2 with a reason; empty = the formula."),
-        Field("initiative_reason", "text", "initiative reason", "Why the initiative differs from the formula."),
-    ]),
-    ("Movement", [
-        Field("speed", "int", "speed", "Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form."),
-    ]),
-    ("Equipment", [
-        Field("starting_status.holding", "holding", "starting with", "An object in hand when the fight starts "
-              "(from data/common/objects/), or nothing. A personal object written by the builder is kept as is."),
-    ]),
+    (
+        "Reasons",
+        [
+            Field(f"reasons.{k}", "text", k, f"Why their {k} is what it is (the builder asks for one per stat).")
+            for k in R.STATS
+        ],
+    ),
+    (
+        "Initiative",
+        [
+            Field(
+                "initiative",
+                "int",
+                "initiative",
+                "Added to a d10 for the turn order. The builder sets "
+                "(2 x AGI + WIT) // 3, adjusted by -2..+2 with a reason; empty = the formula.",
+            ),
+            Field("initiative_reason", "text", "initiative reason", "Why the initiative differs from the formula."),
+        ],
+    ),
+    (
+        "Movement",
+        [
+            Field(
+                "speed",
+                "int",
+                "speed",
+                "Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form.",
+            )
+        ],
+    ),
+    (
+        "Equipment",
+        [
+            Field(
+                "starting_status.holding",
+                "holding",
+                "starting with",
+                "An object in hand when the fight starts "
+                "(from data/common/objects/), or nothing. A personal object written by the builder is kept as is.",
+            )
+        ],
+    ),
 ]
 CREATURE_SECTIONS = [
-    ("Identity", [
-        Field("id", "id", "id", "Unique snake_case id: what --creature and the roster's spawn use."),
-        Field("name", "text", "name", "The name each spawned instance gets (Wolf, Wolf 2, ...)."),
-        Field("creature_type", "enum", "creature_type", "humanoid (default), beast or construct. Beasts lose the common hand, "
-              "object and speech moves.", R.CREATURE_TYPES),
-        Field("description", "text", "description", "What it is, for the narrator."),
-        Field("willing_to_yield", "flag", "willing to yield", "Unticked: never wants out (a pack animal that "
-              "fights to the end).", default=True),
-        Field("fixed", "flag", "fixed", FIXED_HELP, default=False),
-        Field("tags", "csv", "tags", "Free snake_case words actions can ask for (requires.self_tags, target_tags, "
-              "..._tags_any); every spawned instance carries them: undead, pack, large, ... Comma separated."),
-        Field("side", "text", "side", "The team every spawned instance starts on. Empty = the instances of this "
-              "creature stick together (one pack) and are against everyone else."),
-        Field("lethality", "enum", "lethality", "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight.", R.LETHALITY),
-        Field("notes", "text", "notes", "Free notes."),
-    ]),
+    (
+        "Identity",
+        [
+            Field("id", "id", "id", "Unique snake_case id: what --creature and the roster's spawn use."),
+            Field("name", "text", "name", "The name each spawned instance gets (Wolf, Wolf 2, ...)."),
+            Field(
+                "creature_type",
+                "enum",
+                "creature_type",
+                "humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves.",
+                R.CREATURE_TYPES,
+            ),
+            Field("description", "text", "description", "What it is, for the narrator."),
+            Field(
+                "willing_to_yield",
+                "flag",
+                "willing to yield",
+                "Unticked: never wants out (a pack animal that fights to the end).",
+                default=True,
+            ),
+            Field("fixed", "flag", "fixed", FIXED_HELP, default=False),
+            Field(
+                "tags",
+                "csv",
+                "tags",
+                "Free snake_case words actions can ask for (requires.self_tags, target_tags, "
+                "..._tags_any); every spawned instance carries them: undead, pack, large, ... Comma separated.",
+            ),
+            Field(
+                "side",
+                "text",
+                "side",
+                "The team every spawned instance starts on. Empty = the instances of this "
+                "creature stick together (one pack) and are against everyone else.",
+            ),
+            Field(
+                "lethality",
+                "enum",
+                "lethality",
+                "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight.",
+                R.LETHALITY,
+            ),
+            Field("notes", "text", "notes", "Free notes."),
+        ],
+    ),
     ("Stats", [Field(f.path, f.kind, f.label, f.help) for f in STAT_FIELDS]),
-    ("Overrides", [
-        Field("hp", "int", "hp", "Max HP; empty = 18 + 2 x END, like the character builder."),
-        Field("stamina", "int", "stamina", "Max stamina; empty = 10 + END."),
-        Field("initiative", "int", "initiative", "Turn-order bonus; empty = (2 x AGI + WIT) // 3."),
-        Field("speed", "int", "speed", "Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form."),
-    ]),
+    (
+        "Overrides",
+        [
+            Field("hp", "int", "hp", "Max HP; empty = 18 + 2 x END, like the character builder."),
+            Field("stamina", "int", "stamina", "Max stamina; empty = 10 + END."),
+            Field("initiative", "int", "initiative", "Turn-order bonus; empty = (2 x AGI + WIT) // 3."),
+            Field(
+                "speed",
+                "int",
+                "speed",
+                "Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form.",
+            ),
+        ],
+    ),
 ]
 OBJECT_SECTIONS = [
-    ("Object", [
-        Field("name", "text", "name", "What it is called: in the narrator's words, the fight's ground list and a "
-              "scenario's objects (by name, any case). Two objects can't share a name."),
-        Field("tags", "csv", "tags", "What it is, comma separated: light (one hand, quick), heavy (two hands, slow, "
-              "dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them "
-              "bleed), ranged (shot, not swung). Actions ask for them (requires.holding_tag)."),
-        Field("requires", "minstat", "requires", "Stats needed to pick it up at all (empty = anyone): a hard gate, "
-              "an engine block for a heavy thing."),
-        Field("damage", "dice", "damage", "Its own dice when swung (d4 to d12); thrown it is one die step lower. "
-              "Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags "
-              "(heavy 1d10, else 1d6)."),
-        Field("damage_stat", "stat", "damage_stat", "The stat whose bonus, (stat - 4) // 2, it adds instead of the "
-              "action's; 'A|B' for the better of two.", tuple(STAT_SPECS)),
-        Field("bleeds", "bool", "bleeds", "Ticked: a hit makes the target bleed (sharp objects always do)."),
-        Field("range_mod", "rangemod", "range_mod", "A ranged object's to-hit change by distance, -10..3: apart, "
-              "striking, clinch, and far for 6 cells or more; empty = none."),
-    ]),
+    (
+        "Object",
+        [
+            Field(
+                "name",
+                "text",
+                "name",
+                "What it is called: in the narrator's words, the fight's ground list and a "
+                "scenario's objects (by name, any case). Two objects can't share a name.",
+            ),
+            Field(
+                "tags",
+                "csv",
+                "tags",
+                "What it is, comma separated: light (one hand, quick), heavy (two hands, slow, "
+                "dazes on a big hit), swingable (a club), throwable, breakable (breaks on a hit), sharp (makes them "
+                "bleed), ranged (shot, not swung). Actions ask for them (requires.holding_tag).",
+            ),
+            Field(
+                "requires",
+                "minstat",
+                "requires",
+                "Stats needed to pick it up at all (empty = anyone): a hard gate, an engine block for a heavy thing.",
+            ),
+            Field(
+                "damage",
+                "dice",
+                "damage",
+                "Its own dice when swung (d4 to d12); thrown it is one die step lower. "
+                "Empty: from its highest requirement (up to 1: 1d4, 3: 1d6, 5: 1d8, more: 1d10), else its tags "
+                "(heavy 1d10, else 1d6).",
+            ),
+            Field(
+                "damage_stat",
+                "stat",
+                "damage_stat",
+                "The stat whose bonus, (stat - 4) // 2, it adds instead of the action's; 'A|B' for the better of two.",
+                tuple(STAT_SPECS),
+            ),
+            Field("bleeds", "bool", "bleeds", "Ticked: a hit makes the target bleed (sharp objects always do)."),
+            Field(
+                "range_mod",
+                "rangemod",
+                "range_mod",
+                "A ranged object's to-hit change by distance, -10..3: apart, "
+                "striking, clinch, and far for 6 cells or more; empty = none.",
+            ),
+        ],
+    )
 ]
 OBJECT_FIELDS = [f for _, fs in OBJECT_SECTIONS for f in fs]
 FORMS = {"action": SECTIONS, "sheet": SHEET_SECTIONS, "creature": CREATURE_SECTIONS, "object": OBJECT_SECTIONS}
@@ -507,22 +1048,38 @@ class FieldRow(Vertical):
             elif f.kind == "holding":
                 yield Select(holding_options(self.templates()), compact=True, tooltip=f.help, prompt="nothing")
             elif f.kind in ("text", "id", "dice", "csv", "anygroups"):
-                ph = {"dice": "none (e.g. 1d6)", "csv": "none (e.g. back_off, flee)",
-                      "anygroups": "none (e.g. prone+dazed, unconscious)"}.get(f.kind, "none")
+                ph = {
+                    "dice": "none (e.g. 1d6)",
+                    "csv": "none (e.g. back_off, flee)",
+                    "anygroups": "none (e.g. prone+dazed, unconscious)",
+                }.get(f.kind, "none")
                 yield Input(placeholder=ph, compact=True, tooltip=f.help)
             elif f.kind == "int":
                 yield Input(placeholder="none", type="integer", compact=True, tooltip=f.help, classes="small")
             elif f.kind in ("enum", "stat"):
-                yield Select([(c, c) for c in f.choices], allow_blank=f.blank, compact=True, tooltip=f.help,
-                             prompt="none")
+                yield Select(
+                    [(c, c) for c in f.choices], allow_blank=f.blank, compact=True, tooltip=f.help, prompt="none"
+                )
             elif f.kind == "minstat":
                 for s in R.STATS:
-                    yield Input(placeholder=s, type="integer", compact=True, classes="small stat", name=s,
-                                tooltip=f"{s} needed (empty = any)")
+                    yield Input(
+                        placeholder=s,
+                        type="integer",
+                        compact=True,
+                        classes="small stat",
+                        name=s,
+                        tooltip=f"{s} needed (empty = any)",
+                    )
             elif f.kind == "rangemod":
                 for r in RANGE_KEYS:
-                    yield Input(placeholder=r, type="integer", compact=True, classes="small range", name=r,
-                                tooltip=f"to-hit {r} (empty = no change)")
+                    yield Input(
+                        placeholder=r,
+                        type="integer",
+                        compact=True,
+                        classes="small range",
+                        name=r,
+                        tooltip=f"to-hit {r} (empty = no change)",
+                    )
             elif f.kind == "multi":
                 with Grid(classes="ticks"):
                     for c in f.choices:
@@ -686,14 +1243,23 @@ class Source:
     trailing: bool = False
     dirty: bool = False
     rel: str = ""  # path relative to its folder (common files: also the mirror's)
-    layout: str = "json"  # maps and scenarios: compact (rows, legend entries, a scenario's entries one per line) or json
+    layout: str = (
+        "json"  # maps and scenarios: compact (rows, legend entries, a scenario's entries one per line) or json
+    )
 
     @classmethod
     def read(cls, kind: str, path: Path, rel: str = "") -> Source:
         raw = path.read_bytes().decode("utf-8")
         m = re.match(r"\{\r?\n( +)", raw)
-        return cls(kind, path, json.loads(raw), len(m.group(1)) if m else 2, "\r\n" if "\r\n" in raw else "\n",
-                   raw.endswith("\n"), rel=rel or path.name)
+        return cls(
+            kind,
+            path,
+            json.loads(raw),
+            len(m.group(1)) if m else 2,
+            "\r\n" if "\r\n" in raw else "\n",
+            raw.endswith("\n"),
+            rel=rel or path.name,
+        )
 
     @classmethod
     def read_map(cls, path: Path, rel: str = "") -> Source:
@@ -812,7 +1378,7 @@ def load_objects(root: Path | None) -> tuple[list[ObjectDoc], list[Source], list
         rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
         try:
             src = Source.read("objects", f, rel)
-        except (OSError, ValueError):
+        except OSError, ValueError:
             skipped.append(rel)
             continue
         if not isinstance(src.data, dict) or not isinstance(src.data.get("objects"), list):
@@ -852,12 +1418,32 @@ def new_sheet_data(name: str, tier: str, style: str) -> dict:
         if char is not None:
             return char
     d = B.derived(stats)
-    status = {"hp": d["hp"], "max_hp": d["hp"], "stamina": d["stamina"], "max_stamina": d["stamina"],
-              "conditions": {}, "holding": None, "range": {}, "pinned_by": None, "submission_progress": 0,
-              "low_hp_checked": False}
-    return {"schema_version": 1, "name": name, "tier": tier, "style": style, "willing_to_yield": True,
-            "stats": stats, "reasons": {}, "initiative": d["initiative"], "initiative_reason": "", "notes": "",
-            "actions": [], "starting_status": status}
+    status = {
+        "hp": d["hp"],
+        "max_hp": d["hp"],
+        "stamina": d["stamina"],
+        "max_stamina": d["stamina"],
+        "conditions": {},
+        "holding": None,
+        "range": {},
+        "pinned_by": None,
+        "submission_progress": 0,
+        "low_hp_checked": False,
+    }
+    return {
+        "schema_version": 1,
+        "name": name,
+        "tier": tier,
+        "style": style,
+        "willing_to_yield": True,
+        "stats": stats,
+        "reasons": {},
+        "initiative": d["initiative"],
+        "initiative_reason": "",
+        "notes": "",
+        "actions": [],
+        "starting_status": status,
+    }
 
 
 def object_words(o: dict) -> str:
@@ -881,8 +1467,10 @@ def object_words(o: dict) -> str:
     if "breakable" in tags:
         out.append("breaks on a hit")
     if isinstance(o.get("range_mod"), dict) and o["range_mod"]:
-        out.append("to-hit " + ", ".join(f"{k} {v:+d}" if isinstance(v, int) else f"{k} {v}"
-                                          for k, v in o["range_mod"].items()))
+        out.append(
+            "to-hit "
+            + ", ".join(f"{k} {v:+d}" if isinstance(v, int) else f"{k} {v}" for k, v in o["range_mod"].items())
+        )
     return "; ".join(out)
 
 
@@ -913,7 +1501,7 @@ def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Ow
         for f in sorted(fighters.glob("*.json")):
             try:
                 src = Source.read("sheet", f)
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 continue
             if isinstance(src.data, dict) and isinstance(src.data.get("actions"), list):
                 owners.append(Owner(src, src.data["actions"], "sheet", src.data.get("name", f.stem)))
@@ -925,9 +1513,11 @@ def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Ow
 # --------------------------------------------------------------------------- maps
 
 MAX_SIDE = 120  # widest / tallest map the form makes
-PAINTER_HELP = ("Arrows / hjkl move the cursor, H J K L pan, z overview, c recentre. Space, Enter or a click paint "
-                "the selected glyph; r fill, o outline, - line: press at one corner, move, press again (Esc drops "
-                "it); e takes the glyph under the cursor; ctrl+z / ctrl+y undo and redo.")
+PAINTER_HELP = (
+    "Arrows / hjkl move the cursor, H J K L pan, z overview, c recentre. Space, Enter or a click paint "
+    "the selected glyph; r fill, o outline, - line: press at one corner, move, press again (Esc drops "
+    "it); e takes the glyph under the cursor; ctrl+z / ctrl+y undo and redo."
+)
 UNDO_MAX = 100  # strokes, resizes and legend changes kept for ctrl+z
 NEW_GLYPHS = "#CDTPBW+=*" + "ABEFGHIJKLMNOQRSUVXYZ"  # what Add offers first, in order
 WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
@@ -965,14 +1555,18 @@ def new_map_data(name: str, w: int, h: int, walls: bool) -> dict:
     if not walls:
         return {"name": name, "rows": ["." * w for _ in range(h)], "legend": {".": dict(FLOOR)}}
     rows = ["#" * w] + ["#" + "." * (w - 2) + "#" for _ in range(h - 2)] + ["#" * w]
-    rows[-1] = rows[-1][: w // 2] + "D" + rows[-1][w // 2 + 1:]
-    return {"name": name, "rows": rows,
-            "legend": {"#": copy.deepcopy(WALL), ".": dict(FLOOR), "D": copy.deepcopy(DOOR)}}
+    rows[-1] = rows[-1][: w // 2] + "D" + rows[-1][w // 2 + 1 :]
+    return {
+        "name": name,
+        "rows": rows,
+        "legend": {"#": copy.deepcopy(WALL), ".": dict(FLOOR), "D": copy.deepcopy(DOOR)},
+    }
 
 
 def rect_cells(a, b) -> list:
-    return [(x, y) for y in range(min(a[1], b[1]), max(a[1], b[1]) + 1)
-            for x in range(min(a[0], b[0]), max(a[0], b[0]) + 1)]
+    return [
+        (x, y) for y in range(min(a[1], b[1]), max(a[1], b[1]) + 1) for x in range(min(a[0], b[0]), max(a[0], b[0]) + 1)
+    ]
 
 
 def outline_cells(a, b) -> list:
@@ -1035,7 +1629,7 @@ def paint_grid(data: dict) -> dict | None:
         return None
     try:
         return R.grid_of({**data, "name": str(data.get("name"))})
-    except (KeyError, TypeError, AttributeError):
+    except KeyError, TypeError, AttributeError:
         return None
 
 
@@ -1118,7 +1712,7 @@ def load_maps(root: Path | None) -> tuple[list[MapDoc], list[str]]:
         rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
         try:
             src = Source.read_map(f, rel)
-        except (OSError, ValueError):
+        except OSError, ValueError:
             skipped.append(rel)
             continue
         if not isinstance(src.data, dict):
@@ -1217,13 +1811,30 @@ class MapPainter(FittedMap):
             self.update(Text("The rows or the legend are broken: fix them in the JSON tab to paint.", "yellow"))
         elif self.overview:
             size = self.content_size
-            t, self.ov_scale = MV.overview_text(self.grid, (), window=self.window, cursor=self.ov_cursor,
-                                                cols=size.width or None, rows=size.height or None,
-                                                glyph_rows=self.data["rows"], tileset=self.app.tileset)
+            t, self.ov_scale = MV.overview_text(
+                self.grid,
+                (),
+                window=self.window,
+                cursor=self.ov_cursor,
+                cols=size.width or None,
+                rows=size.height or None,
+                glyph_rows=self.data["rows"],
+                tileset=self.app.tileset,
+            )
             self.update(t)
         else:
-            self.update(MV.map_text(self.grid, (), shade=set(self.preview()), cursor=self.cursor, anchor=self.anchor,
-                                    window=self.window, rows=self.data["rows"], tileset=self.app.tileset))
+            self.update(
+                MV.map_text(
+                    self.grid,
+                    (),
+                    shade=set(self.preview()),
+                    cursor=self.cursor,
+                    anchor=self.anchor,
+                    window=self.window,
+                    rows=self.data["rows"],
+                    tileset=self.app.tileset,
+                )
+            )
         self.moved()
 
     def action_paint(self) -> None:
@@ -1258,10 +1869,7 @@ class MapPainter(FittedMap):
 class MapForm(Vertical):
     """The map form; ctrl+z / ctrl+y work from any of its fields."""
 
-    BINDINGS = [
-        Binding("ctrl+z", "app.map_undo", "Undo"),
-        Binding("ctrl+y", "app.map_redo", "Redo"),
-    ]
+    BINDINGS = [Binding("ctrl+z", "app.map_undo", "Undo"), Binding("ctrl+y", "app.map_redo", "Redo")]
 
 
 SIGHT_CHOICES = [("opaque", "opaque"), ("see-through", "clear")]  # a legend entry's `opaque` (unset: as blocks)
@@ -1272,8 +1880,11 @@ COVER_CHOICES = [("low cover", 1), ("high cover", 2)]  # a legend entry's `cover
 def default_tile(tileset: dict, glyph: str, e: dict) -> str:
     """The tile a legend entry gets from the tileset's defaults (its tags and blocks; `.` the floor's)."""
     tags = e.get("tags") if isinstance(e.get("tags"), list) else []
-    return MV.tile_name(tileset, {"tags": [t for t in tags if isinstance(t, str)], "blocks": e.get("blocks") is True},
-                        floor=glyph == ".")
+    return MV.tile_name(
+        tileset,
+        {"tags": [t for t in tags if isinstance(t, str)], "blocks": e.get("blocks") is True},
+        floor=glyph == ".",
+    )
 
 
 def resolved_tile(tileset: dict, glyph: str, e: dict) -> tuple[str, str]:
@@ -1303,38 +1914,80 @@ class LegendRow(Horizontal):
         self.tileset = MV.load_tileset(tileset)
         e = doc.data["legend"][glyph]
         tags = e.get("tags")
-        self.g = Input(glyph, max_length=1, compact=True, classes="glyph",
-                       tooltip="the glyph in the rows: one character no other entry uses (its cells follow)")
-        self.name_in = Input(str(e.get("name", "")), placeholder="name", compact=True, classes="lname",
-                             tooltip="what the narrator calls it (the bar, the door)")
-        self.tags_in = Input(", ".join(map(str, tags)) if isinstance(tags, list) else "", placeholder="tags",
-                             compact=True, classes="ltags",
-                             tooltip="feature tags, comma separated: wall, exit, tree... (self_near / target_near)")
+        self.g = Input(
+            glyph,
+            max_length=1,
+            compact=True,
+            classes="glyph",
+            tooltip="the glyph in the rows: one character no other entry uses (its cells follow)",
+        )
+        self.name_in = Input(
+            str(e.get("name", "")),
+            placeholder="name",
+            compact=True,
+            classes="lname",
+            tooltip="what the narrator calls it (the bar, the door)",
+        )
+        self.tags_in = Input(
+            ", ".join(map(str, tags)) if isinstance(tags, list) else "",
+            placeholder="tags",
+            compact=True,
+            classes="ltags",
+            tooltip="feature tags, comma separated: wall, exit, tree... (self_near / target_near)",
+        )
         cost = e.get("cost")
-        self.cost_in = Input(str(cost) if cost is not None else "", placeholder="cost", type="integer", compact=True,
-                             classes="lcost", tooltip="cost: steps it takes to enter (empty = 1: floor); on a "
-                                                      "blocking cell it makes it crossable (a table, the bar)")
+        self.cost_in = Input(
+            str(cost) if cost is not None else "",
+            placeholder="cost",
+            type="integer",
+            compact=True,
+            classes="lcost",
+            tooltip="cost: steps it takes to enter (empty = 1: floor); on a "
+            "blocking cell it makes it crossable (a table, the bar)",
+        )
         op = e.get("opaque")
-        self.opaque = Select(SIGHT_CHOICES, value=Select.NULL if op is None else SIGHT_OF[bool(op)],
-                             prompt="sight: as blocks", compact=True, classes="lopaque",
-                             tooltip="opaque: blocks line of sight (unset: when it blocks); a window blocks but is "
-                                     "see-through, a crowd lets you pass but is opaque")
+        self.opaque = Select(
+            SIGHT_CHOICES,
+            value=Select.NULL if op is None else SIGHT_OF[bool(op)],
+            prompt="sight: as blocks",
+            compact=True,
+            classes="lopaque",
+            tooltip="opaque: blocks line of sight (unset: when it blocks); a window blocks but is "
+            "see-through, a crowd lets you pass but is opaque",
+        )
         cov = e.get("cover")
-        self.cover = Select(COVER_CHOICES, value=cov if cov in (1, 2) else Select.NULL, prompt="no cover",
-                            compact=True, classes="lcover",
-                            tooltip="cover: a defender next to it adds it to their defense against a throw or a "
-                                    "shot over it from 2 or more cells away (low 1: a table, a bench; high 2: the "
-                                    "bar, a dumpster). It never hides anyone; on an opaque cell it never applies")
-        self.blocks = Tick("blocks", bool(e.get("blocks")), compact=True,
-                           tooltip="nobody can stand on or pass it (a wall, the bar); with a cost it can be crossed")
-        self.hidden = Tick("hidden", bool(e.get("hidden")), compact=True,
-                           tooltip="a trap: drawn and named as floor in a fight until one of its effects goes off "
-                                   "on the cell (it must look like floor: no blocks, cost, opaque or cover)")
+        self.cover = Select(
+            COVER_CHOICES,
+            value=cov if cov in (1, 2) else Select.NULL,
+            prompt="no cover",
+            compact=True,
+            classes="lcover",
+            tooltip="cover: a defender next to it adds it to their defense against a throw or a "
+            "shot over it from 2 or more cells away (low 1: a table, a bench; high 2: the "
+            "bar, a dumpster). It never hides anyone; on an opaque cell it never applies",
+        )
+        self.blocks = Tick(
+            "blocks",
+            bool(e.get("blocks")),
+            compact=True,
+            tooltip="nobody can stand on or pass it (a wall, the bar); with a cost it can be crossed",
+        )
+        self.hidden = Tick(
+            "hidden",
+            bool(e.get("hidden")),
+            compact=True,
+            tooltip="a trap: drawn and named as floor in a fight until one of its effects goes off "
+            "on the cell (it must look like floor: no blocks, cost, opaque or cover)",
+        )
         own = e.get("tile")
-        self.tile = Select(tile_options(self.tileset, own), value=own if isinstance(own, str) else Select.NULL,
-                           prompt=self.default_prompt(), compact=True, classes="ltile",
-                           tooltip="how it is drawn (display only): a tile of the tileset, or the default its tags "
-                                   "pick")
+        self.tile = Select(
+            tile_options(self.tileset, own),
+            value=own if isinstance(own, str) else Select.NULL,
+            prompt=self.default_prompt(),
+            compact=True,
+            classes="ltile",
+            tooltip="how it is drawn (display only): a tile of the tileset, or the default its tags pick",
+        )
 
         self.more = Button(more_label(e), classes="lmore", compact=True, tooltip=more_tooltip(e))
 
@@ -1388,13 +2041,18 @@ def terrain_words(e: dict) -> str:
     for x in e.get("effects", []) if isinstance(e.get("effects"), list) else []:
         if not isinstance(x, dict):
             continue
-        what = [c if isinstance(c, str) else str(c.get("cond")) for c in x.get("conditions", [])
-                if isinstance(c, (str, dict))]
+        what = [
+            c if isinstance(c, str) else str(c.get("cond"))
+            for c in x.get("conditions", [])
+            if isinstance(c, (str, dict))
+        ]
         what += [f"{x['damage']} damage"] if x.get("damage") else []
         chk = x.get("check") if isinstance(x.get("check"), dict) else None
         body = (f"{chk.get('stat')} {chk.get('dc')} or " if chk else "") + ", ".join(map(str, what))
-        out.append(f"{x.get('when')}{' once' if x.get('once') is True else ''}: {body}"
-                   + (f" ({x['text']})" if isinstance(x.get("text"), str) else ""))
+        out.append(
+            f"{x.get('when')}{' once' if x.get('once') is True else ''}: {body}"
+            + (f" ({x['text']})" if isinstance(x.get("text"), str) else "")
+        )
     if e.get("hidden") is True:
         out.append("hidden" + (f", then {e['spent_name']}" if isinstance(e.get("spent_name"), str) else ""))
     return "; ".join(out)
@@ -1465,17 +2123,25 @@ class NewMapScreen(ModalScreen[dict | None]):
 
 SCENARIO_LISTS = ("fighters", "slots", "objects")  # the entry lists, in the entry list's order
 SCENARIO_COMPACT = (*SCENARIO_LISTS, "objectives", "waves")  # lists written an entry per line
-KIND_WORD = {"fighters": "Preset", "slots": "Slot", "objects": "Object", "objectives": "Objective",
-             "waves": "Wave", "wave_fighters": "Wave"}
+KIND_WORD = {
+    "fighters": "Preset",
+    "slots": "Slot",
+    "objects": "Object",
+    "objectives": "Objective",
+    "waves": "Wave",
+    "wave_fighters": "Wave",
+}
 NO_OBJECTIVES = "No objectives: every side wins by being the last one standing (+ objective adds one)"
 ENTRIES_W = 44  # the entry list's width beside the placer (#entries-box)
 STACK_ENTRIES = 10  # rows the entry list needs under a placer that shows a whole map
 WAVE_BG = "on #4a2e5a"  # the selected wave's fighters on the placer
-SCENARIO_HELP = ("Arrows / hjkl move the cursor, H J K L pan, v overview. f adds a fighter or a creature on the "
-                 "cursor (to the selected wave when one is selected), s a slot, o an object, w a wave; Enter or a "
-                 "click moves the selected entry there; z marks the zone of the selected slot, reach objective, wave "
-                 "trigger or wave fighter (Enter on two opposite corners, Esc cancels); c clears a slot's or wave "
-                 "fighter's cell and zone; Delete removes the entry; ctrl+z / ctrl+y undo and redo.")
+SCENARIO_HELP = (
+    "Arrows / hjkl move the cursor, H J K L pan, v overview. f adds a fighter or a creature on the "
+    "cursor (to the selected wave when one is selected), s a slot, o an object, w a wave; Enter or a "
+    "click moves the selected entry there; z marks the zone of the selected slot, reach objective, wave "
+    "trigger or wave fighter (Enter on two opposite corners, Esc cancels); c clears a slot's or wave "
+    "fighter's cell and zone; Delete removes the entry; ctrl+z / ctrl+y undo and redo."
+)
 SELECT_BG = "on #2e6b3a"  # the selected entry's cell or zone on the placer
 
 
@@ -1502,12 +2168,16 @@ def objective_words(o) -> str:
     if not isinstance(o, dict):
         return f"{o!r} (not an objective)"
     kind, side = o.get("type"), o.get("side")
-    what = {"last_side": "last side standing", "defeat": "defeat " + (", ".join(map(str, o.get("who") or []))
-                                                                     or "every enemy"),
-            "survive": f"survive {o.get('rounds')} rounds", "escape": f"escape, {o.get('count') or 'all'} out",
-            "reach": f"reach {o.get('zone')}", "take": f"take the {o.get('object')}",
-            "protect": "protect " + ", ".join(map(str, o.get("who") or [])) + " (or lose)"}.get(kind, repr(kind))
-    return f"{side}: {what}" + (f"  \"{o['text']}\"" if isinstance(o.get("text"), str) else "")
+    what = {
+        "last_side": "last side standing",
+        "defeat": "defeat " + (", ".join(map(str, o.get("who") or [])) or "every enemy"),
+        "survive": f"survive {o.get('rounds')} rounds",
+        "escape": f"escape, {o.get('count') or 'all'} out",
+        "reach": f"reach {o.get('zone')}",
+        "take": f"take the {o.get('object')}",
+        "protect": "protect " + ", ".join(map(str, o.get("who") or [])) + " (or lose)",
+    }.get(kind, repr(kind))
+    return f"{side}: {what}" + (f'  "{o["text"]}"' if isinstance(o.get("text"), str) else "")
 
 
 def objective_lines(data: dict) -> list[str]:
@@ -1540,7 +2210,7 @@ def wave_lines(data: dict) -> list[str]:
         else:
             trig = "?"
         who = [f.get("sheet") or f.get("creature") or "?" for f in (w.get("fighters") or []) if isinstance(f, dict)]
-        out.append(f"{trig}: {', '.join(who) or 'nobody'}  \"{w.get('message', '')}\"")
+        out.append(f'{trig}: {", ".join(who) or "nobody"}  "{w.get("message", "")}"')
     return out
 
 
@@ -1687,7 +2357,7 @@ def load_scenarios(root: Path | None) -> tuple[list[ScenarioDoc], list[str]]:
         rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
         try:
             src = Source.read_scenario(f, rel)
-        except (OSError, ValueError):
+        except OSError, ValueError:
             skipped.append(rel)
             continue
         if not isinstance(src.data, dict):
@@ -1768,7 +2438,7 @@ def load_tilesets(root: Path | None) -> tuple[list[TilesetDoc], list[str]]:
     for f in sorted(Path(root).glob("*.json")):
         try:
             src = Source.read_tileset(f, f.name)
-        except (OSError, ValueError):
+        except OSError, ValueError:
             skipped.append(f.name)
             continue
         if not isinstance(src.data, dict):
@@ -1826,18 +2496,36 @@ class ScenarioPlacer(FittedMap):
             self.update(Text(self.empty, "yellow"))
         elif self.overview:
             size = self.content_size
-            t, self.ov_scale = MV.overview_text(self.grid, self.stubs, colors=self.side_colors, window=self.window,
-                                                cursor=self.ov_cursor, cols=size.width or None,
-                                                rows=size.height or None, glyph_rows=self.rows,
-                                                tileset=self.app.tileset)
+            t, self.ov_scale = MV.overview_text(
+                self.grid,
+                self.stubs,
+                colors=self.side_colors,
+                window=self.window,
+                cursor=self.ov_cursor,
+                cols=size.width or None,
+                rows=size.height or None,
+                glyph_rows=self.rows,
+                tileset=self.app.tileset,
+            )
             self.update(t)
         else:
             sel = self.selected
-            self.update(MV.map_text(self.grid, self.stubs, colors=self.side_colors, shade=set(self.zone_preview()),
-                                    cursor=self.cursor, anchor=self.anchor if self.zoning else None,
-                                    zone=self.zones - sel, objects=self.objects, window=self.window, rows=self.rows,
-                                    tileset=self.app.tileset,
-                                    overlay=lambda c: SELECT_BG if c in sel else WAVE_BG if c in self.waves else None))
+            self.update(
+                MV.map_text(
+                    self.grid,
+                    self.stubs,
+                    colors=self.side_colors,
+                    shade=set(self.zone_preview()),
+                    cursor=self.cursor,
+                    anchor=self.anchor if self.zoning else None,
+                    zone=self.zones - sel,
+                    objects=self.objects,
+                    window=self.window,
+                    rows=self.rows,
+                    tileset=self.app.tileset,
+                    overlay=lambda c: SELECT_BG if c in sel else WAVE_BG if c in self.waves else None,
+                )
+            )
         self.moved()
 
     def action_add(self, kind: str) -> None:
@@ -1929,50 +2617,131 @@ def rule_fields():
             yield widget
 
     sides = dict(suggester=SuggestFromList([], case_sensitive=False), compact=True)
-    yield from line("ob-type", "type", Select([(t, t) for t in R.schema.OBJECTIVE_TYPES], allow_blank=False,
-                                              id="ob-type", compact=True,
-                                              tooltip="what the side must do; a change drops the fields the new "
-                                                      "type doesn't take"))
-    yield from line("ob-side", "side", Input(placeholder="side", id="ob-side", tooltip="whose objective it is: a "
-                                             "side of the scenario's presets, slots or waves", **sides))
-    yield from line("ob-text", "text", Input(placeholder="the default words", id="ob-text", compact=True,
-                                             tooltip="how the outcome is said, after '<Side> win: ' (no digits)"))
+    yield from line(
+        "ob-type",
+        "type",
+        Select(
+            [(t, t) for t in R.schema.OBJECTIVE_TYPES],
+            allow_blank=False,
+            id="ob-type",
+            compact=True,
+            tooltip="what the side must do; a change drops the fields the new type doesn't take",
+        ),
+    )
+    yield from line(
+        "ob-side",
+        "side",
+        Input(
+            placeholder="side",
+            id="ob-side",
+            tooltip="whose objective it is: a side of the scenario's presets, slots or waves",
+            **sides,
+        ),
+    )
+    yield from line(
+        "ob-text",
+        "text",
+        Input(
+            placeholder="the default words",
+            id="ob-text",
+            compact=True,
+            tooltip="how the outcome is said, after '<Side> win: ' (no digits)",
+        ),
+    )
     with Vertical(classes="ruleblock", id="ob-who-line"):
         yield Label("who")
         yield SelectionList(id="ob-who", compact=True)
-    yield from line("ob-rounds", "rounds", Input(placeholder="rounds", type="integer", id="ob-rounds", compact=True,
-                                                 tooltip="survive: the rounds to hold out (at least 1)"))
-    yield from line("ob-count", "count", Input(placeholder="all of the side", type="integer", id="ob-count",
-                                               compact=True, tooltip="escape: how many must flee (empty: all)"))
+    yield from line(
+        "ob-rounds",
+        "rounds",
+        Input(
+            placeholder="rounds",
+            type="integer",
+            id="ob-rounds",
+            compact=True,
+            tooltip="survive: the rounds to hold out (at least 1)",
+        ),
+    )
+    yield from line(
+        "ob-count",
+        "count",
+        Input(
+            placeholder="all of the side",
+            type="integer",
+            id="ob-count",
+            compact=True,
+            tooltip="escape: how many must flee (empty: all)",
+        ),
+    )
     yield from line("ob-zone", "zone", Static(id="ob-zone"))
-    yield from line("ob-object", "object", Select([], prompt="an object", id="ob-object", compact=True,
-                                                  tooltip="take: the common object to hold"))
-    yield from line("wv-when", "when", Select([(k, k) for k in WHEN_KINDS], allow_blank=False, id="wv-when",
-                                              compact=True, tooltip="round: at the start of that round; entered: "
-                                              "when one of a side ends a turn in the zone (z marks it); down: when "
-                                              "that many of a side can't act"))
-    yield from line("wv-round", "round", Input(placeholder="round", type="integer", id="wv-round", compact=True,
-                                               tooltip="the round it arrives at the start of"))
-    yield from line("wv-side", "side", Input(placeholder="side", id="wv-side", tooltip="entered: whose turn ending "
-                                             "in the zone brings the wave", **sides))
-    yield from line("wv-down", "down", Input(placeholder="side", id="wv-down", tooltip="down: the side counted",
-                                             **sides))
-    yield from line("wv-count", "count", Input(placeholder="count", type="integer", id="wv-count", compact=True,
-                                               tooltip="down: how many of the side can't act"))
+    yield from line(
+        "ob-object",
+        "object",
+        Select([], prompt="an object", id="ob-object", compact=True, tooltip="take: the common object to hold"),
+    )
+    yield from line(
+        "wv-when",
+        "when",
+        Select(
+            [(k, k) for k in WHEN_KINDS],
+            allow_blank=False,
+            id="wv-when",
+            compact=True,
+            tooltip="round: at the start of that round; entered: "
+            "when one of a side ends a turn in the zone (z marks it); down: when "
+            "that many of a side can't act",
+        ),
+    )
+    yield from line(
+        "wv-round",
+        "round",
+        Input(
+            placeholder="round",
+            type="integer",
+            id="wv-round",
+            compact=True,
+            tooltip="the round it arrives at the start of",
+        ),
+    )
+    yield from line(
+        "wv-side",
+        "side",
+        Input(
+            placeholder="side", id="wv-side", tooltip="entered: whose turn ending in the zone brings the wave", **sides
+        ),
+    )
+    yield from line(
+        "wv-down", "down", Input(placeholder="side", id="wv-down", tooltip="down: the side counted", **sides)
+    )
+    yield from line(
+        "wv-count",
+        "count",
+        Input(
+            placeholder="count",
+            type="integer",
+            id="wv-count",
+            compact=True,
+            tooltip="down: how many of the side can't act",
+        ),
+    )
     yield from line("wv-zone", "zone", Static(id="wv-zone"))
-    yield from line("wv-message", "message", Input(placeholder="what the narrator says", id="wv-message",
-                                                   compact=True, tooltip="the narrator's line when it arrives (no "
-                                                   "digits)"))
+    yield from line(
+        "wv-message",
+        "message",
+        Input(
+            placeholder="what the narrator says",
+            id="wv-message",
+            compact=True,
+            tooltip="the narrator's line when it arrives (no digits)",
+        ),
+    )
 
 
 class ScenarioForm(Vertical):
     """The scenario form; ctrl+z / ctrl+y work from any of its fields. A resize refits its body (the placer beside or
     above the entry list)."""
 
-    BINDINGS = [
-        Binding("ctrl+z", "app.scenario_undo", "Undo"),
-        Binding("ctrl+y", "app.scenario_redo", "Redo"),
-    ]
+    BINDINGS = [Binding("ctrl+z", "app.scenario_undo", "Undo"), Binding("ctrl+y", "app.scenario_redo", "Redo")]
 
     def on_resize(self, ev) -> None:
         if self.app.mode == "scenario" and self.app.scenario is not None:
@@ -1999,8 +2768,7 @@ class NewScenarioScreen(ModalScreen[dict | None]):
         with Vertical(id="newscn"):
             yield Static("New scenario (written on ctrl+s)")
             yield Input(placeholder="name", id="newscn-name")
-            yield Select(self.maps, value=self.maps[0][1] if self.maps else Select.NULL, prompt="map",
-                         id="newscn-map")
+            yield Select(self.maps, value=self.maps[0][1] if self.maps else Select.NULL, prompt="map", id="newscn-map")
             yield Static("", id="newscn-error")
             with Horizontal():
                 yield Button("Create", id="newscn-create", variant="primary")
@@ -2155,11 +2923,19 @@ class EditorApp(App):
         Binding("ctrl+q", "quit_safely", "Quit", priority=True),
     ]
 
-    def __init__(self, common: Path = R.COMMON_PATH, creatures: Path = R.COMMON_CREATURES_PATH,
-                 fighters: Path | None = FIGHTERS_PATH, mirror: Path | None = MIRROR_PATH,
-                 maps: Path | None = R.MAPS_PATH, tiles: str | None = None,
-                 scenarios: Path | None = R.SCENARIOS_PATH, objects: Path | None = None,
-                 tilesets: Path | None = None, logs: Path | None = paths.LOGS):
+    def __init__(
+        self,
+        common: Path = R.COMMON_PATH,
+        creatures: Path = R.COMMON_CREATURES_PATH,
+        fighters: Path | None = FIGHTERS_PATH,
+        mirror: Path | None = MIRROR_PATH,
+        maps: Path | None = R.MAPS_PATH,
+        tiles: str | None = None,
+        scenarios: Path | None = R.SCENARIOS_PATH,
+        objects: Path | None = None,
+        tilesets: Path | None = None,
+        logs: Path | None = paths.LOGS,
+    ):
         super().__init__()
         self.objects_root = Path(objects) if objects is not None else Path(R.COMMON_OBJECTS_PATH)
         self.tilesets_root = Path(tilesets) if tilesets is not None else Path(TILESETS_PATH)
@@ -2230,18 +3006,29 @@ class EditorApp(App):
             with Vertical(id="left"):
                 yield Tree("actions", id="tree")
                 with Horizontal(id="tools"):
-                    yield Button("New", id="new", compact=True, tooltip="a new record of the highlighted kind: an "
-                                 "action, fighter, creature, object, map, scenario, tileset or tile (ctrl+n)")
+                    yield Button(
+                        "New",
+                        id="new",
+                        compact=True,
+                        tooltip="a new record of the highlighted kind: an "
+                        "action, fighter, creature, object, map, scenario, tileset or tile (ctrl+n)",
+                    )
                     yield Button("Copy", id="copy", compact=True, tooltip="duplicate the highlighted record")
-                    yield Button("Delete", id="delete", compact=True, variant="error",
-                                 tooltip="delete the highlighted record (after a confirmation; on ctrl+s)")
+                    yield Button(
+                        "Delete",
+                        id="delete",
+                        compact=True,
+                        variant="error",
+                        tooltip="delete the highlighted record (after a confirmation; on ctrl+s)",
+                    )
             with Vertical(id="center"):
                 with TabbedContent(id="tabs"):
                     with TabPane("Form", id="formtab"), ContentSwitcher(initial="form", id="forms"):
                         with VerticalScroll(id="form"):
                             for title, fs in SECTIONS:
-                                with Collapsible(title=title, collapsed=title not in ("Basics", "Roll",
-                                                                                      "Damage and effects")):
+                                with Collapsible(
+                                    title=title, collapsed=title not in ("Basics", "Roll", "Damage and effects")
+                                ):
                                     for f in fs:
                                         row = FieldRow(f)
                                         self.rows[f.path] = row
@@ -2258,46 +3045,84 @@ class EditorApp(App):
                         with MapForm(id="form-map"):
                             with Horizontal(classes="mapline"):
                                 yield Label("name")
-                                yield Input(placeholder="map name", id="map-name", compact=True,
-                                            tooltip="the map's name (the map picker lists names)")
+                                yield Input(
+                                    placeholder="map name",
+                                    id="map-name",
+                                    compact=True,
+                                    tooltip="the map's name (the map picker lists names)",
+                                )
                                 yield Label("tags")
-                                yield Input(placeholder="none (scene tags: blinding, ...)", id="map-tags",
-                                            compact=True, tooltip="scene tags of the whole map (requires.env_tag), "
-                                            "comma separated; merged with --env")
+                                yield Input(
+                                    placeholder="none (scene tags: blinding, ...)",
+                                    id="map-tags",
+                                    compact=True,
+                                    tooltip="scene tags of the whole map (requires.env_tag), "
+                                    "comma separated; merged with --env",
+                                )
                             with Horizontal(classes="mapline"):
                                 yield Label("width")
-                                yield Input(type="integer", id="map-w", compact=True, classes="small",
-                                            tooltip=f"1-{MAX_SIDE}, applied on Enter: columns are added (floor) or "
-                                            "cropped on the right")
+                                yield Input(
+                                    type="integer",
+                                    id="map-w",
+                                    compact=True,
+                                    classes="small",
+                                    tooltip=f"1-{MAX_SIDE}, applied on Enter: columns are added (floor) or "
+                                    "cropped on the right",
+                                )
                                 yield Label("height")
-                                yield Input(type="integer", id="map-h", compact=True, classes="small",
-                                            tooltip=f"1-{MAX_SIDE}, applied on Enter: rows are added (floor) or "
-                                            "cropped at the bottom")
+                                yield Input(
+                                    type="integer",
+                                    id="map-h",
+                                    compact=True,
+                                    classes="small",
+                                    tooltip=f"1-{MAX_SIDE}, applied on Enter: rows are added (floor) or "
+                                    "cropped at the bottom",
+                                )
                             yield Static(id="map-status")
                             with Horizontal(id="map-body"):
                                 yield MapPainter(id="painter")
                                 with Vertical(id="palette-box"):
                                     yield OptionList(id="palette")
                                     yield VerticalScroll(id="legend-rows")
-                                    yield Button("+ add feature", id="legend-add", compact=True,
-                                                 tooltip="a new legend entry with an unused glyph")
+                                    yield Button(
+                                        "+ add feature",
+                                        id="legend-add",
+                                        compact=True,
+                                        tooltip="a new legend entry with an unused glyph",
+                                    )
                         yield TilesetForm(id="form-tileset")
                         with ScenarioForm(id="form-scenario"):
                             with Horizontal(classes="mapline"):
                                 yield Label("name")
-                                yield Input(placeholder="scenario name", id="scn-name", compact=True,
-                                            tooltip="the scenario's name (the fight's scenario picker lists names)")
+                                yield Input(
+                                    placeholder="scenario name",
+                                    id="scn-name",
+                                    compact=True,
+                                    tooltip="the scenario's name (the fight's scenario picker lists names)",
+                                )
                                 yield Label("tags")
-                                yield Input(placeholder="none (scene tags: blinding, ...)", id="scn-tags",
-                                            compact=True, tooltip="scene tags added to the map's (requires.env_tag), "
-                                            "comma separated")
+                                yield Input(
+                                    placeholder="none (scene tags: blinding, ...)",
+                                    id="scn-tags",
+                                    compact=True,
+                                    tooltip="scene tags added to the map's (requires.env_tag), comma separated",
+                                )
                             with Horizontal(classes="mapline"):
                                 yield Label("map")
-                                yield Select([], prompt="(no map)", id="scn-map", compact=True,
-                                             tooltip="the map, one of the editor's: written relative to the maps "
-                                             "folder (else to the scenario's folder)")
-                            yield TextArea(id="scn-briefing", soft_wrap=True, tooltip="the briefing: what the log says "
-                                           "after \"Scenario: <name>\" when the fight starts")
+                                yield Select(
+                                    [],
+                                    prompt="(no map)",
+                                    id="scn-map",
+                                    compact=True,
+                                    tooltip="the map, one of the editor's: written relative to the maps "
+                                    "folder (else to the scenario's folder)",
+                                )
+                            yield TextArea(
+                                id="scn-briefing",
+                                soft_wrap=True,
+                                tooltip="the briefing: what the log says "
+                                'after "Scenario: <name>" when the fight starts',
+                            )
                             yield Static(id="scn-status")
                             with Horizontal(id="scn-body"):
                                 yield ScenarioPlacer(id="placer")
@@ -2305,43 +3130,83 @@ class EditorApp(App):
                                     yield OptionList(id="entries")
                                     with Vertical(id="entry-side"):
                                         with Horizontal(id="entry-buttons"):
-                                            yield Button("+ objective", id="add-objective", compact=True,
-                                                         tooltip="a new objective (the first met wins)")
-                                            yield Button("+ wave", id="add-wave", compact=True,
-                                                         tooltip="a new wave of reinforcements (w on the placer)")
-                                            yield Button("↑", id="ent-up", compact=True,
-                                                         tooltip="the selected objective or wave one up")
-                                            yield Button("↓", id="ent-down", compact=True,
-                                                         tooltip="the selected objective or wave one down")
-                                            yield Button("x", id="ent-remove", compact=True,
-                                                         tooltip="remove the selected entry (Delete on the placer)")
+                                            yield Button(
+                                                "+ objective",
+                                                id="add-objective",
+                                                compact=True,
+                                                tooltip="a new objective (the first met wins)",
+                                            )
+                                            yield Button(
+                                                "+ wave",
+                                                id="add-wave",
+                                                compact=True,
+                                                tooltip="a new wave of reinforcements (w on the placer)",
+                                            )
+                                            yield Button(
+                                                "↑",
+                                                id="ent-up",
+                                                compact=True,
+                                                tooltip="the selected objective or wave one up",
+                                            )
+                                            yield Button(
+                                                "↓",
+                                                id="ent-down",
+                                                compact=True,
+                                                tooltip="the selected objective or wave one down",
+                                            )
+                                            yield Button(
+                                                "x",
+                                                id="ent-remove",
+                                                compact=True,
+                                                tooltip="remove the selected entry (Delete on the placer)",
+                                            )
                                         with VerticalScroll(id="entry-fields"):
                                             yield Static(id="entry-title")
                                             with Horizontal(classes="mapline", id="ent-id-line"):
                                                 yield Label("id")
-                                                yield Input(placeholder="none (snake_case)", id="ent-id", compact=True,
-                                                            tooltip="what objectives call this preset by (defeat, "
-                                                            "protect): snake_case, unique in the scenario; empty: "
-                                                            "none. Renaming it renames it in the objectives")
+                                                yield Input(
+                                                    placeholder="none (snake_case)",
+                                                    id="ent-id",
+                                                    compact=True,
+                                                    tooltip="what objectives call this preset by (defeat, "
+                                                    "protect): snake_case, unique in the scenario; empty: "
+                                                    "none. Renaming it renames it in the objectives",
+                                                )
                                             with Horizontal(classes="mapline", id="ent-side-line"):
                                                 yield Label("side")
-                                                yield Input(placeholder="on their own", id="ent-side", compact=True,
-                                                            suggester=SuggestFromList([], case_sensitive=False),
-                                                            tooltip="the side they start on (any name); empty: the "
-                                                            "sheet's own (a creature: its pack)")
+                                                yield Input(
+                                                    placeholder="on their own",
+                                                    id="ent-side",
+                                                    compact=True,
+                                                    suggester=SuggestFromList([], case_sensitive=False),
+                                                    tooltip="the side they start on (any name); empty: the "
+                                                    "sheet's own (a creature: its pack)",
+                                                )
                                             with Horizontal(classes="mapline", id="ent-label-line"):
                                                 yield Label("label")
-                                                yield Input(placeholder="label", id="ent-label", compact=True,
-                                                            tooltip="what the slot screen asks the player to fill")
+                                                yield Input(
+                                                    placeholder="label",
+                                                    id="ent-label",
+                                                    compact=True,
+                                                    tooltip="what the slot screen asks the player to fill",
+                                                )
                                             with Horizontal(classes="mapline", id="ent-lethal-line"):
                                                 yield Label("lethality")
-                                                yield Select([(x, x) for x in R.LETHALITY], prompt="the sheet's own",
-                                                             id="ent-lethal", compact=True,
-                                                             tooltip="how far the AI takes an enemy for them (empty: "
-                                                             "the sheet's own)")
-                                            yield Tick("AI plays them", id="ent-auto", compact=True,
-                                                       tooltip="the AI plays this fighter (presets: on by default, "
-                                                       "slots: off)")
+                                                yield Select(
+                                                    [(x, x) for x in R.LETHALITY],
+                                                    prompt="the sheet's own",
+                                                    id="ent-lethal",
+                                                    compact=True,
+                                                    tooltip="how far the AI takes an enemy for them (empty: "
+                                                    "the sheet's own)",
+                                                )
+                                            yield Tick(
+                                                "AI plays them",
+                                                id="ent-auto",
+                                                compact=True,
+                                                tooltip="the AI plays this fighter (presets: on by default, "
+                                                "slots: off)",
+                                            )
                                             yield from rule_fields()
                     with TabPane("JSON", id="jsontab"):
                         yield TextArea(id="json", tab_behavior="indent")
@@ -2351,12 +3216,24 @@ class EditorApp(App):
             with VerticalScroll(id="right"):
                 with Horizontal(classes="matchup"):
                     yield Label("attacker", classes="mlabel")
-                    yield Select(self.matchup_options(True), value="owner", allow_blank=False, id="attacker",
-                                 compact=True, tooltip="who uses the action in the figures below")
+                    yield Select(
+                        self.matchup_options(True),
+                        value="owner",
+                        allow_blank=False,
+                        id="attacker",
+                        compact=True,
+                        tooltip="who uses the action in the figures below",
+                    )
                 with Horizontal(classes="matchup"):
                     yield Label("defender", classes="mlabel")
-                    yield Select(self.matchup_options(False), value="base:5", allow_blank=False, id="defender",
-                                 compact=True, tooltip="who it is used on")
+                    yield Select(
+                        self.matchup_options(False),
+                        value="base:5",
+                        allow_blank=False,
+                        id="defender",
+                        compact=True,
+                        tooltip="who it is used on",
+                    )
                 yield Static(id="problems")
                 yield Static(id="stats")
         yield Footer()
@@ -2478,8 +3355,9 @@ class EditorApp(App):
         if o.scope == "creature":
             key = o.source.path
             if key not in self.creature_files:
-                self.creature_files[key] = parent.add(o.source.rel, data={"group": "creature", "file": o.source},
-                                                      expand=True)
+                self.creature_files[key] = parent.add(
+                    o.source.rel, data={"group": "creature", "file": o.source}, expand=True
+                )
             parent = self.creature_files[key]
         ref = after.nodes.get("owner") if after is not None else None
         if ref is not None and ref.parent is parent:
@@ -2503,8 +3381,11 @@ class EditorApp(App):
             owner_node.add_leaf("[dim](no own actions: New adds one)[/dim]", data={"owner": o, "category": None})
         for cat in sorted(groups):
             show_here = show is not None and any(a is show for a in groups[cat])
-            cnode = owner_node.add(f"{cat} [dim]({len(groups[cat])})[/dim]", data={"owner": o, "category": cat},
-                                   expand=cat in opened or show_here)
+            cnode = owner_node.add(
+                f"{cat} [dim]({len(groups[cat])})[/dim]",
+                data={"owner": o, "category": cat},
+                expand=cat in opened or show_here,
+            )
             for a in groups[cat]:
                 o.nodes[id(a)] = cnode.add_leaf(str(a.get("id") or "?"), data={"owner": o, "action": a})
         if show is not None:
@@ -2837,8 +3718,9 @@ class EditorApp(App):
         common = self.common_actions()
         siblings = common if o.scope == "common" else o.actions
         kind = R.creature_type(o.creature if o.creature is not None else o.source.data)
-        return B.lint(a, [s for s in siblings if s is not a], common, o.scope, kind, self.known_tags(),
-                      self.map_feature_tags())
+        return B.lint(
+            a, [s for s in siblings if s is not a], common, o.scope, kind, self.known_tags(), self.map_feature_tags()
+        )
 
     def map_feature_tags(self) -> set | None:
         """Every feature tag of the maps the editor holds, saved or not (None without a maps folder: the shipped
@@ -2899,8 +3781,9 @@ class EditorApp(App):
             names = {x.record().get("name") for x in self.owners if x.scope == "sheet" and x is not o}
             errors, warnings = B.lint_sheet(c, names)
             if c.get("name") != o.orig_name:
-                warnings.append(f"renamed: a saved fight (fight.state) knows them as {o.orig_name!r} and won't "
-                                "find their status")
+                warnings.append(
+                    f"renamed: a saved fight (fight.state) knows them as {o.orig_name!r} and won't find their status"
+                )
         else:
             ids = {x.creature.get("id") for x in self.owners if x.scope == "creature" and x is not o}
             errors, warnings = B.lint_creature(c, ids)
@@ -2947,8 +3830,9 @@ class EditorApp(App):
                 t.append(f" (formula {d['initiative']})", "dim")
             spd = c.get("speed") or d["speed"]
             t.append("   speed ", "bold").append(f"{spd}")
-            t.append(" (formula)" if not c.get("speed") else f" (formula {d['speed']})" if spd != d["speed"] else "",
-                     "dim")
+            t.append(
+                " (formula)" if not c.get("speed") else f" (formula {d['speed']})" if spd != d["speed"] else "", "dim"
+            )
             total = sum(stats.values())
             t.append("   stat sum ", "bold").append(f"{total}")
             if o.scope == "sheet" and c.get("tier") in B.TIERS:
@@ -2966,8 +3850,13 @@ class EditorApp(App):
         return {k: copy.deepcopy(v) for k, v in c.items() if k not in ("current_status", "_path", "reasons", "notes")}
 
     def compute_rating(self) -> None:
-        if (self.mode not in ("sheet", "creature") or self.char is None or self.owner is None or not self.is_running
-                or not self.screen_stack):
+        if (
+            self.mode not in ("sheet", "creature")
+            or self.char is None
+            or self.owner is None
+            or not self.is_running
+            or not self.screen_stack
+        ):
             return
         gen = self.gen
         box = self.main.query_one("#stats", Static)
@@ -3038,7 +3927,7 @@ class EditorApp(App):
                     return B.fighter(o.source.data)
                 if o.scope == "creature":
                     return R.creature_sheet(o.creature, o.label)
-            except (KeyError, TypeError):
+            except KeyError, TypeError:
                 pass
             return B.baseline(5)
         if kind == "base":
@@ -3075,8 +3964,13 @@ class EditorApp(App):
                 return
             rep = B.analyze(a, att, dfn)
             grid = B.hit_grid(a)
-            same = [p for p in pool if p.get("id") != a.get("id") and p.get("category") == a.get("category")
-                    and p.get("target", "opponent") == a.get("target", "opponent")]
+            same = [
+                p
+                for p in pool
+                if p.get("id") != a.get("id")
+                and p.get("category") == a.get("category")
+                and p.get("target", "opponent") == a.get("target", "opponent")
+            ]
             peer_list = []
             for p in same:
                 key = (json.dumps(p, sort_keys=True), mkey)
@@ -3259,8 +4153,12 @@ class EditorApp(App):
         elif w is row.hidden:
             if w.value == bool(e.get("hidden")):
                 return
-            if w.value and (e.get("blocks") or (isinstance(e.get("cost"), int) and e["cost"] > 1)
-                            or e.get("opaque") or e.get("cover")):
+            if w.value and (
+                e.get("blocks")
+                or (isinstance(e.get("cost"), int) and e["cost"] > 1)
+                or e.get("opaque")
+                or e.get("cover")
+            ):
                 w.value = False
                 rule = HIDDEN_COVER if e.get("cover") else HIDDEN_RULE
                 return self.notify(f"legend {row.glyph!r}: {rule}", severity="error")
@@ -3351,7 +4249,7 @@ class EditorApp(App):
         if new in lg:
             row.g.value = old
             name = lg[new].get("name", "?") if isinstance(lg[new], dict) else "?"
-            return self.notify(f"`{new}` is already \"{name}\"", severity="error")
+            return self.notify(f'`{new}` is already "{name}"', severity="error")
         doc = self.map
         doc.snapshot()
         doc.data["legend"] = {(new if g == old else g): e for g, e in lg.items()}
@@ -3392,8 +4290,13 @@ class EditorApp(App):
         rows = doc.data.get("rows") if isinstance(doc.data.get("rows"), list) else []
         if g != "." and any(isinstance(r, str) and g in r for r in rows):
             name = self.legend()[g].get("name", "?")
-            return self.push_screen(ConfirmScreen(f"`{g}` ({name}) is on the map: its cells become floor. Remove it? "
-                                                  "(Not saved until ctrl+s)", "Remove"), go)
+            return self.push_screen(
+                ConfirmScreen(
+                    f"`{g}` ({name}) is on the map: its cells become floor. Remove it? (Not saved until ctrl+s)",
+                    "Remove",
+                ),
+                go,
+            )
         go()
 
     def apply_size(self) -> None:
@@ -3429,9 +4332,14 @@ class EditorApp(App):
         lost = sum(g != "." for y, r in enumerate(rows) for x, g in enumerate(r) if x >= w or y >= h)
         if lost:
             self.size_pending = True
-            return self.push_screen(ConfirmScreen(
-                f"Cropping to {w}x{h} loses {lost} cell{'s' if lost != 1 else ''} that aren't floor. Crop? (Not "
-                "saved until ctrl+s)", "Crop"), go)
+            return self.push_screen(
+                ConfirmScreen(
+                    f"Cropping to {w}x{h} loses {lost} cell{'s' if lost != 1 else ''} that aren't floor. Crop? (Not "
+                    "saved until ctrl+s)",
+                    "Crop",
+                ),
+                go,
+            )
         go()
 
     def map_problems(self, doc: MapDoc) -> tuple[list, list]:
@@ -3478,16 +4386,20 @@ class EditorApp(App):
             return
         cells = grid["cells"].values()
         stand = sum(not c["blocks"] for c in cells)
-        exits = [R.fmt_cell(c) for c, e in sorted(grid["cells"].items(), key=lambda i: (i[0][1], i[0][0]))
-                 if "exit" in e["tags"]]
+        exits = [
+            R.fmt_cell(c)
+            for c, e in sorted(grid["cells"].items(), key=lambda i: (i[0][1], i[0][0]))
+            if "exit" in e["tags"]
+        ]
         regions = B.map_regions(grid)
         t.append("Size ", "bold").append(f"{grid['w']}x{grid['h']}\n")
         t.append("Cells ", "bold").append(f"{stand} to stand on, {len(grid['cells']) - stand} blocking")
         if hidden := len(grid.get("hidden_cells", ())):
             t.append(f", {hidden} hidden (traps the fight sees as floor)")
         t.append("\n")
-        t.append("Exits ", "bold").append((f"{len(exits)}: " + ", ".join(exits[:8]) +
-                                           (" ..." if len(exits) > 8 else "")) if exits else "none")
+        t.append("Exits ", "bold").append(
+            (f"{len(exits)}: " + ", ".join(exits[:8]) + (" ..." if len(exits) > 8 else "")) if exits else "none"
+        )
         t.append("\n")
         t.append("Regions ", "bold").append(", ".join(str(len(r)) for r in regions[:8]) or "none")
         t.append(" (cells you can walk between)\n" if len(regions) > 1 else "\n", "dim")
@@ -3508,8 +4420,11 @@ class EditorApp(App):
             t.append("\nTerrain\n", "bold")
             for g, x in terrain:
                 t.append(f"  {g}  {x.get('name', '?')}: ").append(terrain_words(x) + "\n", "dim")
-        t.append("\nSaving a map changes no saved fight (fight.state, fight.settings): a fight resumed on it "
-                 "loads the new version.\n", "dim")
+        t.append(
+            "\nSaving a map changes no saved fight (fight.state, fight.settings): a fight resumed on it "
+            "loads the new version.\n",
+            "dim",
+        )
         box.update(t)
 
     def show_map_status(self) -> None:
@@ -3526,8 +4441,9 @@ class EditorApp(App):
             t.append(f"{R.fmt_cell(p.cursor)} ", "bold").append(f"{p.grid['cells'][p.cursor]['name']}   ")
         t.append("painting ", "dim").append(p.glyph, "bold")
         if p.anchor is not None:
-            t.append(f"   {p.tool} from {R.fmt_cell(p.anchor)}: {TOOL_KEYS[p.tool]} again to apply, Esc to drop",
-                     "cyan")
+            t.append(
+                f"   {p.tool} from {R.fmt_cell(p.anchor)}: {TOOL_KEYS[p.tool]} again to apply, Esc to drop", "cyan"
+            )
         else:
             t.append("   space paint, r fill, o outline, - line, e pick, ctrl+z undo", "dim")
         line.update(t)
@@ -3582,8 +4498,15 @@ class EditorApp(App):
 
     def add_map(self, data: dict, path: Path, like: Source | None = None) -> None:
         """A new map in the tree, unsaved (its file is written on ctrl+s), and open it."""
-        src = Source("map", path, data, dirty=True, trailing=True, rel=path.relative_to(self.maps_root).as_posix(),
-                     layout="compact")
+        src = Source(
+            "map",
+            path,
+            data,
+            dirty=True,
+            trailing=True,
+            rel=path.relative_to(self.maps_root).as_posix(),
+            layout="compact",
+        )
         if like is not None:
             src.indent, src.newline, src.trailing, src.layout = like.indent, like.newline, like.trailing, like.layout
         doc = MapDoc(src, new=True)
@@ -3636,15 +4559,23 @@ class EditorApp(App):
         raw = doc.data.get("map")
         if not isinstance(raw, str) or not raw:
             return None
-        p = R.resolve_scenario_path(raw, doc.source.path.resolve().parent, self.scenario_map_bases(),
-                                    exists=lambda q: self.map_doc_at(q) is not None)
+        p = R.resolve_scenario_path(
+            raw,
+            doc.source.path.resolve().parent,
+            self.scenario_map_bases(),
+            exists=lambda q: self.map_doc_at(q) is not None,
+        )
         return None if p is None else self.map_doc_at(p)
 
     def preset_owner(self, doc: ScenarioDoc, raw) -> Owner | None:
         if not isinstance(raw, str) or not raw:
             return None
-        p = R.resolve_scenario_path(raw, doc.source.path.resolve().parent, self.scenario_sheet_bases(),
-                                    exists=lambda q: self.sheet_owner_at(q) is not None)
+        p = R.resolve_scenario_path(
+            raw,
+            doc.source.path.resolve().parent,
+            self.scenario_sheet_bases(),
+            exists=lambda q: self.sheet_owner_at(q) is not None,
+        )
         return None if p is None else self.sheet_owner_at(p)
 
     @staticmethod
@@ -3805,8 +4736,7 @@ class EditorApp(App):
 
     def selected_wave(self) -> int | None:
         """The wave the selection is in (the wave itself or one of its fighters), else None."""
-        if self.entry and self.entry[0] in ("waves", "wave_fighters") and self.scenario.entry(("waves",
-                                                                                              self.entry[1])):
+        if self.entry and self.entry[0] in ("waves", "wave_fighters") and self.scenario.entry(("waves", self.entry[1])):
             return self.entry[1]
         return None
 
@@ -3818,9 +4748,13 @@ class EditorApp(App):
         mdoc = self.scenario_map(doc)
         grid = paint_grid(mdoc.data) if mdoc is not None else None
         raw = doc.data.get("map")
-        placer.empty = (f"The map {mdoc.name!r} is broken: fix it in its form." if mdoc is not None
-                        else f"No map {raw!r} among the editor's maps: pick one above." if raw
-                        else "Pick a map above.")
+        placer.empty = (
+            f"The map {mdoc.name!r} is broken: fix it in its form."
+            if mdoc is not None
+            else f"No map {raw!r} among the editor's maps: pick one above."
+            if raw
+            else "Pick a map above."
+        )
         old = placer.grid
         placer.grid = grid
         placer.rows = mdoc.data["rows"] if grid is not None else None
@@ -3844,14 +4778,26 @@ class EditorApp(App):
             if cell is None or cell not in grid["cells"]:
                 continue
             side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
-            stubs.append({"name": names.get(sel, "?"), "side": side,
-                          "current_status": {"hp": 1, "max_hp": 1, "conditions": {}, "position": list(cell)}})
+            stubs.append(
+                {
+                    "name": names.get(sel, "?"),
+                    "side": side,
+                    "current_status": {"hp": 1, "max_hp": 1, "conditions": {}, "position": list(cell)},
+                }
+            )
             if sel[0] == "wave_fighters":
                 wave_cells.add(cell)
         placer.stubs, placer.waves = stubs, wave_cells
         kinds = {o["name"].lower(): o for o in self.object_templates() if isinstance(o.get("name"), str)}
-        placer.objects = [{"name": e.get("name"), "tags": (kinds.get(str(e.get("name")).lower()) or {}).get("tags", []),
-                           "at": list(cell_of(e))} for e in doc.entries("objects") if cell_of(e) is not None]
+        placer.objects = [
+            {
+                "name": e.get("name"),
+                "tags": (kinds.get(str(e.get("name")).lower()) or {}).get("tags", []),
+                "at": list(cell_of(e)),
+            }
+            for e in doc.entries("objects")
+            if cell_of(e) is not None
+        ]
 
         def cells(z):
             return {c for c in rect_cells(z[:2], z[2:]) if c in grid["cells"]} if z else set()
@@ -3864,8 +4810,13 @@ class EditorApp(App):
             zones |= cells(self.entry_zone(sel))  # a reach objective's or an entered trigger's, while selected
         placer.zones = zones
         e = doc.entry(sel)
-        placer.selected = (set() if e is None or (sel and sel[0] in ("objectives", "waves"))
-                           else {cell_of(e)} if cell_of(e) is not None else cells(zone_of(e)))
+        placer.selected = (
+            set()
+            if e is None or (sel and sel[0] in ("objectives", "waves"))
+            else {cell_of(e)}
+            if cell_of(e) is not None
+            else cells(zone_of(e))
+        )
         if refit or old is None or (old["w"], old["h"]) != (grid["w"], grid["h"]):
             self.fit_scenario_body()
             placer.fit()
@@ -3880,8 +4831,12 @@ class EditorApp(App):
         if not size.width or not size.height:  # not laid out yet (the form was hidden): once it is
             return self.call_after_refresh(self.fit_scenario_body) if self.mode == "scenario" else None
         need_w, need_h = (2 * grid["w"] + 2, grid["h"] + 2) if grid is not None else (0, 0)
-        stacked = (grid is not None and need_w + ENTRIES_W > size.width and need_w <= size.width
-                   and need_h + STACK_ENTRIES <= size.height)
+        stacked = (
+            grid is not None
+            and need_w + ENTRIES_W > size.width
+            and need_w <= size.width
+            and need_h + STACK_ENTRIES <= size.height
+        )
         if stacked:
             placer.styles.height = need_h
         else:
@@ -3898,7 +4853,7 @@ class EditorApp(App):
         if kind == "objectives":
             return f"Objective {sel[1] + 1}: {objective_words(e)}"
         if kind == "waves":
-            return f"Wave {sel[1] + 1}: {wave_trigger(e)}  \"{e.get('message', '')}\""
+            return f'Wave {sel[1] + 1}: {wave_trigger(e)}  "{e.get("message", "")}"'
         bits = [e["side"]] if isinstance(e.get("side"), str) and e.get("side") else []
         bits += ["AI"] if e.get("auto", kind != "slots") else []
         bits += [e["lethality"]] if e.get("lethality") else []
@@ -3914,8 +4869,12 @@ class EditorApp(App):
     def entry_sels(self, doc: ScenarioDoc) -> list:
         """Every entry in the entry list's order: presets, slots, objects, objectives, then each wave followed by
         its fighters."""
-        out = [(k, i) for k in (*SCENARIO_LISTS, "objectives") for i in range(len(doc.data.get(k) or []))
-               if isinstance(doc.data.get(k), list) and isinstance(doc.data[k][i], dict)]
+        out = [
+            (k, i)
+            for k in (*SCENARIO_LISTS, "objectives")
+            for i in range(len(doc.data.get(k) or []))
+            if isinstance(doc.data.get(k), list) and isinstance(doc.data[k][i], dict)
+        ]
         for wi, w in enumerate(doc.data.get("waves") or [] if isinstance(doc.data.get("waves"), list) else []):
             if not isinstance(w, dict):
                 continue
@@ -3977,8 +4936,13 @@ class EditorApp(App):
         kind = self.entry[0] if e is not None else None
         title = main.query_one("#entry-title", Static)
         people = kind in ("fighters", "slots", "wave_fighters")
-        shown = {"ent-side-line": people, "ent-lethal-line": people, "ent-auto": people,
-                 "ent-label-line": kind == "slots", "ent-id-line": kind == "fighters"}
+        shown = {
+            "ent-side-line": people,
+            "ent-lethal-line": people,
+            "ent-auto": people,
+            "ent-label-line": kind == "slots",
+            "ent-id-line": kind == "fighters",
+        }
         otype = e.get("type") if kind == "objectives" else None
         takes = R.schema.OBJECTIVE_TAKES.get(otype, ())
         for k in ("type", "side", "text"):
@@ -3987,10 +4951,17 @@ class EditorApp(App):
             shown[f"ob-{k}-line"] = kind == "objectives" and k in takes
         when = e.get("when") if kind == "waves" and isinstance(e.get("when"), dict) else {}
         wkind = next((k for k in WHEN_KINDS if when.get(k) is not None), "round") if kind == "waves" else None
-        shown.update({"wv-when-line": kind == "waves", "wv-message-line": kind == "waves",
-                      "wv-round-line": wkind == "round", "wv-side-line": wkind == "entered",
-                      "wv-zone-line": wkind == "entered", "wv-down-line": wkind == "down",
-                      "wv-count-line": wkind == "down"})
+        shown.update(
+            {
+                "wv-when-line": kind == "waves",
+                "wv-message-line": kind == "waves",
+                "wv-round-line": wkind == "round",
+                "wv-side-line": wkind == "entered",
+                "wv-zone-line": wkind == "entered",
+                "wv-down-line": wkind == "down",
+                "wv-count-line": wkind == "down",
+            }
+        )
         for wid, on in shown.items():
             main.query_one(f"#{wid}").display = on
         updown = kind in ("objectives", "waves")
@@ -4036,13 +5007,15 @@ class EditorApp(App):
             put("ob-rounds", e.get("rounds"))
             put("ob-count", e.get("count"))
             z = zone_of(e)
-            main.query_one("#ob-zone", Static).update(where_text({"zone": list(z)})[5:] + "  (z marks it)" if z
-                                                       else "none: z on the placer marks it")
+            main.query_one("#ob-zone", Static).update(
+                where_text({"zone": list(z)})[5:] + "  (z marks it)" if z else "none: z on the placer marks it"
+            )
             objs = main.query_one("#ob-object", Select)
             names_ = [o["name"] for o in self.object_templates() if isinstance(o.get("name"), str)]
             own = e.get("object")
-            opts = [(n, n) for n in names_] + ([(f"{own} (not a common object)", own)]
-                                              if isinstance(own, str) and own not in names_ else [])
+            opts = [(n, n) for n in names_] + (
+                [(f"{own} (not a common object)", own)] if isinstance(own, str) and own not in names_ else []
+            )
             with objs.prevent(Select.Changed):
                 objs.set_options(opts)
                 if isinstance(own, str):
@@ -4057,7 +5030,8 @@ class EditorApp(App):
                     who.clear_options()
                     who.add_options([(i, i, i in picked) for i in shown[1]])
             main.query_one("#ob-who-line Label", Label).update(
-                "who (the presets' ids)" if ids else "who: no preset has an id yet (give one in its fields)")
+                "who (the presets' ids)" if ids else "who: no preset has an id yet (give one in its fields)"
+            )
         elif kind == "waves":
             choose("wv-when", wkind)
             put("wv-round", when.get("round"))
@@ -4066,8 +5040,9 @@ class EditorApp(App):
             put("wv-count", when.get("count"))
             put("wv-message", e.get("message") if isinstance(e.get("message"), str) else "")
             z = zone_of({"zone": when.get("entered")})
-            main.query_one("#wv-zone", Static).update(where_text({"zone": list(z)})[5:] + "  (z marks it)" if z
-                                                       else "none: z on the placer marks it")
+            main.query_one("#wv-zone", Static).update(
+                where_text({"zone": list(z)})[5:] + "  (z marks it)" if z else "none: z on the placer marks it"
+            )
 
     def scenario_edited(self, entries: bool = True) -> None:
         """After a change to the scenario: unsaved unless back to what is on disk, redraw, lint."""
@@ -4178,8 +5153,11 @@ class EditorApp(App):
             if t == e.get("type") or t is Select.NULL:
                 return
             doc.snapshot()
-            keep = {k: v for k, v in e.items() if k in ("type", "side", "text") or k in R.schema.OBJECTIVE_TAKES[t]
-                    or k not in R.schema.OBJECTIVE_KEYS}
+            keep = {
+                k: v
+                for k, v in e.items()
+                if k in ("type", "side", "text") or k in R.schema.OBJECTIVE_TAKES[t] or k not in R.schema.OBJECTIVE_KEYS
+            }
             keep["type"] = t
             e.clear()
             e.update(keep)
@@ -4223,9 +5201,13 @@ class EditorApp(App):
             doc.snapshot()
             side = next(iter(self.scenario_sides()), "players")
             cell = self.placer().cursor or (0, 0)
-            e["when"] = ({"round": 1} if k == "round"
-                         else {"entered": [cell[0], cell[1], cell[0], cell[1]], "side": side} if k == "entered"
-                         else {"down": side, "count": 1})
+            e["when"] = (
+                {"round": 1}
+                if k == "round"
+                else {"entered": [cell[0], cell[1], cell[0], cell[1]], "side": side}
+                if k == "entered"
+                else {"down": side, "count": 1}
+            )
             return self.scenario_edited()
         key = {"wv-round": "round", "wv-side": "side", "wv-down": "down", "wv-count": "count"}[wid]
         if key in ("round", "count"):
@@ -4266,8 +5248,9 @@ class EditorApp(App):
             e["at"] = list(cell)
             return self.add_entry("slots", e)
         if kind == "objects":
-            opts = [(o["name"], f"object:{o['name']}") for o in self.object_templates()
-                    if isinstance(o.get("name"), str)]
+            opts = [
+                (o["name"], f"object:{o['name']}") for o in self.object_templates() if isinstance(o.get("name"), str)
+            ]
 
             def got_object(oid):
                 if oid:
@@ -4275,8 +5258,10 @@ class EditorApp(App):
 
             return self.push_screen(ObjectPickScreen(opts), got_object)
         opts = [(f"fighter: {o.label}", f"sheet:{o.source.path}") for o in self.sheet_owners()]
-        opts += [(f"creature: {o.creature.get('id')} ({o.label})", f"creature:{o.creature.get('id')}")
-                 for o in self.creature_owners()]
+        opts += [
+            (f"creature: {o.creature.get('id')} ({o.label})", f"creature:{o.creature.get('id')}")
+            for o in self.creature_owners()
+        ]
         wave = self.selected_wave()
 
         def got_preset(oid):
@@ -4349,8 +5334,10 @@ class EditorApp(App):
         if doc is None:
             return
         n = len(doc.waves()) + 1
-        self.add_entry("waves", {"when": {"round": 1}, "message": f"Write what the narrator says when wave {n} "
-                                                                 "arrives.", "fighters": []})
+        self.add_entry(
+            "waves",
+            {"when": {"round": 1}, "message": f"Write what the narrator says when wave {n} arrives.", "fighters": []},
+        )
 
     def move_entry(self, step: int) -> None:
         """↑ / ↓: the selected objective (the first met wins) or wave one place up or down."""
@@ -4378,8 +5365,7 @@ class EditorApp(App):
             return self.apply_zone(placer.anchor, cell)
         e = doc.entry(self.entry)
         if e is None or self.entry[0] in ("objectives", "waves"):
-            return self.notify("Select a fighter, a slot or an object first (or add one: f, s, o)",
-                               severity="warning")
+            return self.notify("Select a fighter, a slot or an object first (or add one: f, s, o)", severity="warning")
         if cell_of(e) == cell:
             return
         if why := self.cell_problem(doc, doc.data, self.entry, cell):
@@ -4400,8 +5386,9 @@ class EditorApp(App):
         doc, sel = self.scenario, self.entry
         e = doc.entry(sel) if doc is not None else None
         if e is None or sel[0] == "objects" or sel[0] == "fighters":
-            return self.notify("Select a slot, an objective, a wave or a wave's fighter to mark its zone",
-                               severity="warning")
+            return self.notify(
+                "Select a slot, an objective, a wave or a wave's fighter to mark its zone", severity="warning"
+            )
         if sel[0] == "slots" and not (isinstance(e.get("side"), str) and e["side"]):
             return self.notify(f"slot {e.get('label')!r}: a zone needs a side", severity="error")
         if sel[0] == "objectives" and "zone" not in R.schema.OBJECTIVE_TAKES.get(e.get("type"), ()):
@@ -4425,8 +5412,9 @@ class EditorApp(App):
                     s["zone"] = list(rect)
         elif sel[0] == "waves":
             when = e.get("when") if isinstance(e.get("when"), dict) else {}
-            side = when.get("side") if isinstance(when.get("side"), str) else next(iter(self.scenario_sides()),
-                                                                                   "players")
+            side = (
+                when.get("side") if isinstance(when.get("side"), str) else next(iter(self.scenario_sides()), "players")
+            )
             e["when"] = {"entered": list(rect), "side": side}
         else:  # a reach objective, a wave fighter
             e.pop("at", None)
@@ -4465,8 +5453,11 @@ class EditorApp(App):
         doc.snapshot()
         del lst[i]
         n = len(lst)
-        self.entry = (*self.entry[:-1], min(i, n - 1)) if n else (("waves", self.entry[1])
-                                                                   if self.entry[0] == "wave_fighters" else None)
+        self.entry = (
+            (*self.entry[:-1], min(i, n - 1))
+            if n
+            else (("waves", self.entry[1]) if self.entry[0] == "wave_fighters" else None)
+        )
         self.scenario_edited()
 
     def action_scenario_undo(self) -> None:
@@ -4515,9 +5506,16 @@ class EditorApp(App):
                 raise SystemExit(err)
             return o.source.data
 
-        return B.lint_scenario(doc.data, doc.source.path, grid_for=grid_for, sheet_for=sheet_for,
-                               creatures=self.creature_templates(), objects=self.object_templates(),
-                               map_bases=self.scenario_map_bases(), sheet_bases=self.scenario_sheet_bases())
+        return B.lint_scenario(
+            doc.data,
+            doc.source.path,
+            grid_for=grid_for,
+            sheet_for=sheet_for,
+            creatures=self.creature_templates(),
+            objects=self.object_templates(),
+            map_bases=self.scenario_map_bases(),
+            sheet_bases=self.scenario_sheet_bases(),
+        )
 
     def scenario_changed(self, now: bool = False) -> None:
         """Lint the open scenario into #problems (debounced 0.2 s after an edit) and show its summary."""
@@ -4574,7 +5572,9 @@ class EditorApp(App):
         if not sides:
             t.append("  nobody yet\n", "dim")
         for side, who in sides.items():
-            t.append(f"  {side or 'own side (sheet or pack)'}: ", "bold" if side else "dim").append(", ".join(who) + "\n")
+            t.append(f"  {side or 'own side (sheet or pack)'}: ", "bold" if side else "dim").append(
+                ", ".join(who) + "\n"
+            )
         zones: dict = {}
         for i, e in enumerate(doc.data.get("slots") or []):
             if isinstance(e, dict) and (z := zone_of(e)) is not None:
@@ -4584,11 +5584,16 @@ class EditorApp(App):
             held = {cell_of(e) for k in ("fighters", "slots") for e in doc.entries(k)} - {None}
             for (side, z), slots in zones.items():
                 cells = rect_cells(z[:2], z[2:])
-                free = (sum(1 for c in cells if c in grid["cells"] and not grid["cells"][c]["blocks"] and c not in held)
-                        if grid is not None else "?")
+                free = (
+                    sum(1 for c in cells if c in grid["cells"] and not grid["cells"][c]["blocks"] and c not in held)
+                    if grid is not None
+                    else "?"
+                )
                 t.append(f"  {side or '(no side)'} {where_text({'zone': list(z)})[5:]}: ")
-                t.append(f"{free} free cells for {len(slots)} slot{'s' if len(slots) != 1 else ''} "
-                         f"({', '.join(slots)})\n", "red" if isinstance(free, int) and free < len(slots) else "")
+                t.append(
+                    f"{free} free cells for {len(slots)} slot{'s' if len(slots) != 1 else ''} ({', '.join(slots)})\n",
+                    "red" if isinstance(free, int) and free < len(slots) else "",
+                )
         objs = doc.entries("objects")
         t.append("\nObjects ", "bold").append(", ".join(f"{e.get('name')} {where_text(e)}" for e in objs) or "none")
         t.append("\n\nObjectives", "bold").append("  (in the entry list: + objective)\n", "dim")
@@ -4597,8 +5602,10 @@ class EditorApp(App):
         t.append("\nWaves", "bold").append("  (in the entry list: w or + wave)\n", "dim")
         for line in wave_lines(doc.data):
             t.append(f"  {line}\n")
-        t.append("\nPresets and sheets are referred to by file and creature id: renaming one keeps the scenario "
-                 "working.\n", "dim")
+        t.append(
+            "\nPresets and sheets are referred to by file and creature id: renaming one keeps the scenario working.\n",
+            "dim",
+        )
         box.update(t)
 
     def show_scenario_status(self) -> None:
@@ -4614,12 +5621,20 @@ class EditorApp(App):
         if p.grid is not None and p.cursor is not None and p.cursor in p.grid["cells"]:
             t.append(f"{R.fmt_cell(p.cursor)} ", "bold").append(f"{p.grid['cells'][p.cursor]['name']}   ")
         if p.zoning:
-            t.append(f"zone from {R.fmt_cell(p.anchor)}: Enter on the opposite corner" if p.anchor is not None
-                     else "zone: Enter on a corner", "cyan").append(", Esc cancels", "cyan")
+            t.append(
+                f"zone from {R.fmt_cell(p.anchor)}: Enter on the opposite corner"
+                if p.anchor is not None
+                else "zone: Enter on a corner",
+                "cyan",
+            ).append(", Esc cancels", "cyan")
         else:
-            unplaced = [n for sel, n in self.entry_names(self.scenario).items()
-                        if sel[0] == "slots" and cell_of(self.scenario.data["slots"][sel[1]]) is None
-                        and zone_of(self.scenario.data["slots"][sel[1]]) is None]
+            unplaced = [
+                n
+                for sel, n in self.entry_names(self.scenario).items()
+                if sel[0] == "slots"
+                and cell_of(self.scenario.data["slots"][sel[1]]) is None
+                and zone_of(self.scenario.data["slots"][sel[1]]) is None
+            ]
             if unplaced:
                 t.append(f"no cell: {', '.join(unplaced)}   ", "yellow")
             t.append("f fighter, s slot, o object, w wave, Enter move, z zone, c clear, Del remove", "dim")
@@ -4652,8 +5667,14 @@ class EditorApp(App):
         def done(r: dict | None) -> None:
             if r:
                 path = self.scenarios_root / f"{slug(r['name'])}.json"
-                data = {"name": r["name"], "map": self.map_ref(path.parent, self.maps[int(r["map"])]), "tags": [],
-                        "fighters": [], "objects": [], "slots": []}
+                data = {
+                    "name": r["name"],
+                    "map": self.map_ref(path.parent, self.maps[int(r["map"])]),
+                    "tags": [],
+                    "fighters": [],
+                    "objects": [],
+                    "slots": [],
+                }
                 self.add_scenario(data, path)
 
         self.push_screen(NewScenarioScreen(self.check_new_scenario, opts), done)
@@ -4677,8 +5698,15 @@ class EditorApp(App):
 
     def add_scenario(self, data: dict, path: Path, like: Source | None = None) -> None:
         """A new scenario in the tree, unsaved (its file is written on ctrl+s), and open it."""
-        src = Source("scenario", path, data, dirty=True, trailing=True,
-                     rel=path.relative_to(self.scenarios_root).as_posix(), layout="compact")
+        src = Source(
+            "scenario",
+            path,
+            data,
+            dirty=True,
+            trailing=True,
+            rel=path.relative_to(self.scenarios_root).as_posix(),
+            layout="compact",
+        )
         if like is not None:
             src.indent, src.newline, src.trailing, src.layout = like.indent, like.newline, like.trailing, like.layout
         doc = ScenarioDoc(src, new=True)
@@ -4724,15 +5752,20 @@ class EditorApp(App):
         out = []
         for doc in self.scenarios:
             waves = doc.data.get("waves") if isinstance(doc.data.get("waves"), list) else []
-            entries = doc.entries("fighters") + [f for w in waves if isinstance(w, dict)
-                                                 for f in (w.get("fighters") or []) if isinstance(f, dict)]
+            entries = doc.entries("fighters") + [
+                f for w in waves if isinstance(w, dict) for f in (w.get("fighters") or []) if isinstance(f, dict)
+            ]
             if any(test(doc, e) for e in entries):
                 out.append(doc.name)
         return out
 
     def used_by(self, names: list[str], what: str) -> str:
-        return (f" {', '.join(names)} {'names' if len(names) == 1 else 'name'} {what}: "
-                f"{'its' if len(names) == 1 else 'their'} lint will show the error." if names else "")
+        return (
+            f" {', '.join(names)} {'names' if len(names) == 1 else 'name'} {what}: "
+            f"{'its' if len(names) == 1 else 'their'} lint will show the error."
+            if names
+            else ""
+        )
 
     def clear_panel(self) -> None:
         """The open record was deleted: nothing in the middle panel edits it any more."""
@@ -4759,8 +5792,9 @@ class EditorApp(App):
         name = v["name"]
         if not name:
             return "A fighter needs a name."
-        if taken := next((o for o in self.sheet_owners()
-                          if str(o.source.data.get("name", "")).lower() == name.lower()), None):
+        if taken := next(
+            (o for o in self.sheet_owners() if str(o.source.data.get("name", "")).lower() == name.lower()), None
+        ):
             return f"{taken.label} already has that name."
         if self.fighters_root is None:
             return "No fighters folder (--fighters)."
@@ -4779,11 +5813,17 @@ class EditorApp(App):
                 path = Path(self.fighters_root) / f"{R.file_slug(v['name'])}.json"
                 self.add_sheet(new_sheet_data(v["name"], v["tier"], v["style"]), path)
 
-        self.push_screen(NewFighterScreen(self.check_new_fighter, [
-            Ask("name", placeholder="their name (Dock Worker)"),
-            Ask("tier", "select", "tier", "fit", [(f"{t} ({n})", t) for t, n in B.TIERS.items()]),
-            Ask("style", "select", "style", "brawler", [(s, s) for s in B.STYLES]),
-        ]), done)
+        self.push_screen(
+            NewFighterScreen(
+                self.check_new_fighter,
+                [
+                    Ask("name", placeholder="their name (Dock Worker)"),
+                    Ask("tier", "select", "tier", "fit", [(f"{t} ({n})", t) for t, n in B.TIERS.items()]),
+                    Ask("style", "select", "style", "brawler", [(s, s) for s in B.STYLES]),
+                ],
+            ),
+            done,
+        )
 
     def add_sheet(self, data: dict, path: Path, like: Source | None = None) -> None:
         """A new fighter in the tree, unsaved (its file is written on ctrl+s), and open it."""
@@ -4817,10 +5857,12 @@ class EditorApp(App):
         if o is None:
             return self.notify("Open a fighter to delete it", severity="warning")
         key = o.source.path.resolve()
-        users = self.scenarios_naming(lambda doc, e: (p := self.preset_owner(doc, e.get("sheet"))) is not None
-                                      and p.source.path.resolve() == key)
-        self.confirm_delete(f"Delete {o.label} ({o.source.rel})?" + self.used_by(users, "this sheet"),
-                            lambda: self.drop_owner(o))
+        users = self.scenarios_naming(
+            lambda doc, e: (p := self.preset_owner(doc, e.get("sheet"))) is not None and p.source.path.resolve() == key
+        )
+        self.confirm_delete(
+            f"Delete {o.label} ({o.source.rel})?" + self.used_by(users, "this sheet"), lambda: self.drop_owner(o)
+        )
 
     def drop_owner(self, o: Owner) -> None:
         """Delete a fighter or a creature: out of the tree and every list; a creature's entry leaves its file's list
@@ -4864,7 +5906,7 @@ class EditorApp(App):
                 if f.resolve() not in out:
                     try:
                         s = Source.read("creatures", f, f.relative_to(root).as_posix() if root.is_dir() else f.name)
-                    except (OSError, ValueError):
+                    except OSError, ValueError:
                         continue
                     if isinstance(s.data, dict) and isinstance(s.data.get("creatures"), list):
                         self.extra_creature_sources.append(s)
@@ -4897,15 +5939,23 @@ class EditorApp(App):
         if not self.creatures_root.is_dir():
             return self.notify("No creatures folder (--creatures)", severity="error")
         opts = self.creature_file_options()
-        here = self.new_file if isinstance(self.new_file, Source) and self.new_file.kind == "creatures" else (
-            self.owner.source if self.owner is not None and self.owner.scope == "creature" else None)
+        here = (
+            self.new_file
+            if isinstance(self.new_file, Source) and self.new_file.kind == "creatures"
+            else (self.owner.source if self.owner is not None and self.owner.scope == "creature" else None)
+        )
         default = here.rel if here is not None else (opts[0][1] if opts else None)
 
         def done(v: dict | None) -> None:
             if not v:
                 return
-            tpl = {"id": v["id"], "name": v["name"], "creature_type": v["creature_type"],
-                   "stats": {s: 5 for s in R.STATS}, "actions": []}
+            tpl = {
+                "id": v["id"],
+                "name": v["name"],
+                "creature_type": v["creature_type"],
+                "stats": {s: 5 for s in R.STATS},
+                "actions": [],
+            }
             if v.get("new_file"):
                 rel = v["new_file"] if v["new_file"].endswith(".json") else f"{v['new_file']}.json"
                 src = Source("creatures", self.creatures_root / rel, {"creatures": []}, trailing=True, rel=rel)
@@ -4914,13 +5964,19 @@ class EditorApp(App):
                 src = next(s for s in self.creature_sources() if s.rel == v["file"])
             self.add_creature(tpl, src)
 
-        self.push_screen(NewCreatureScreen(self.check_new_creature, [
-            Ask("id", placeholder="snake_case id (rat_king)"),
-            Ask("name", placeholder="what each spawned one is called (Rat king)"),
-            Ask("creature_type", "select", "creature type", "humanoid", [(t, t) for t in R.CREATURE_TYPES]),
-            Ask("file", "select", "file", default, opts),
-            Ask("new_file", label="or a new file", placeholder="a new file of the folder (vermin.json)"),
-        ]), done)
+        self.push_screen(
+            NewCreatureScreen(
+                self.check_new_creature,
+                [
+                    Ask("id", placeholder="snake_case id (rat_king)"),
+                    Ask("name", placeholder="what each spawned one is called (Rat king)"),
+                    Ask("creature_type", "select", "creature type", "humanoid", [(t, t) for t in R.CREATURE_TYPES]),
+                    Ask("file", "select", "file", default, opts),
+                    Ask("new_file", label="or a new file", placeholder="a new file of the folder (vermin.json)"),
+                ],
+            ),
+            done,
+        )
 
     def add_creature(self, tpl: dict, src: Source, after: Owner | None = None) -> None:
         """A creature template added to its file's list (after `after`'s, else at the end), unsaved, and open it."""
@@ -4930,8 +5986,7 @@ class EditorApp(App):
         else:
             lst.append(tpl)
         src.dirty = True
-        o = Owner(src, tpl.setdefault("actions", []), "creature", str(tpl.get("name") or tpl.get("id")), tpl,
-                  new=True)
+        o = Owner(src, tpl.setdefault("actions", []), "creature", str(tpl.get("name") or tpl.get("id")), tpl, new=True)
         o.orig_name = o.label
         same = [x for x in self.owners if x.scope == "creature" and x.source is src]
         ref = after if after is not None else (same[-1] if same else None)
@@ -4959,8 +6014,10 @@ class EditorApp(App):
             return self.notify("Open a creature to delete it", severity="warning")
         cid = o.creature.get("id")
         users = self.scenarios_naming(lambda doc, e: e.get("creature") == cid)
-        self.confirm_delete(f"Delete the creature {cid!r} ({o.label}) from {o.source.rel}?"
-                            + self.used_by(users, "this creature"), lambda: self.drop_owner(o))
+        self.confirm_delete(
+            f"Delete the creature {cid!r} ({o.label}) from {o.source.rel}?" + self.used_by(users, "this creature"),
+            lambda: self.drop_owner(o),
+        )
 
     # ------------------------------------------------------------------ tilesets
     def select_tileset(self, doc: TilesetDoc) -> None:
@@ -5022,8 +6079,11 @@ class EditorApp(App):
             title.update("No tile: + tile adds one.")
         else:
             uses = ["floor"] if doc.data.get("floor") == name else []
-            uses += [f"default rule {i + 1}" for i, r in enumerate(doc.data.get("defaults") or [])
-                     if isinstance(r, dict) and r.get("tile") == name]
+            uses += [
+                f"default rule {i + 1}"
+                for i, r in enumerate(doc.data.get("defaults") or [])
+                if isinstance(r, dict) and r.get("tile") == name
+            ]
             title.update(Text.assemble(tile_prompt(doc.tiles, name), (f"   {', '.join(uses)}" if uses else "", "dim")))
         for key in TILE_KEYS:
             v = t.get(key)
@@ -5051,8 +6111,13 @@ class EditorApp(App):
             holder = self.ts(box)
             holder.remove_children()
             rules = doc.data.get(key) if isinstance(doc.data.get(key), list) else []
-            holder.mount_all([RuleRow("default" if key == "defaults" else "object", i, r, tiles)
-                              for i, r in enumerate(rules) if isinstance(r, dict)])
+            holder.mount_all(
+                [
+                    RuleRow("default" if key == "defaults" else "object", i, r, tiles)
+                    for i, r in enumerate(rules)
+                    if isinstance(r, dict)
+                ]
+            )
 
     def rule_row_of(self, w) -> RuleRow | None:
         return next((x for x in [w, *w.ancestors] if isinstance(x, RuleRow)), None)
@@ -5120,8 +6185,9 @@ class EditorApp(App):
         elif wid == "ts-floor":
             changed = not w.is_blank() and self.set_key(trial, "floor", w.value)
         elif wid == "ts-sample":
-            changed = self.set_key(trial, "side_sample", None if w.value == "label" and "side_sample" not in data
-                                   else w.value)
+            changed = self.set_key(
+                trial, "side_sample", None if w.value == "label" and "side_sample" not in data else w.value
+            )
         elif wid == "ts-braille":
             changed = self.set_key(trial, "braille", None if w.value and "braille" not in data else w.value)
         elif wid == "ts-sides":
@@ -5264,13 +6330,21 @@ class EditorApp(App):
         t = Text()
         t.append(doc.name, "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
         t.append("Tiles ", "bold").append(f"{len(doc.tiles)}\n")
-        named = sorted({e.get("tile") for m in self.maps for e in (m.data.get("legend") or {}).values()
-                        if isinstance(e, dict) and isinstance(e.get("tile"), str)} - set(doc.tiles))
+        named = sorted(
+            {
+                e.get("tile")
+                for m in self.maps
+                for e in (m.data.get("legend") or {}).values()
+                if isinstance(e, dict) and isinstance(e.get("tile"), str)
+            }
+            - set(doc.tiles)
+        )
         t.append("Named by the maps, missing here ", "bold").append(", ".join(named) or "none", "" if named else "dim")
         if doc is self.drawing_doc():
             t.append("\n\nThe editor draws with this tileset: the painter and the placer show unsaved edits.", "dim")
-        t.append("\n\nDisplay only: no rule reads a tileset. The shipped dark, light and ascii can't be deleted.\n",
-                 "dim")
+        t.append(
+            "\n\nDisplay only: no rule reads a tileset. The shipped dark, light and ascii can't be deleted.\n", "dim"
+        )
         return t
 
     def apply_tileset_json(self) -> None:
@@ -5316,8 +6390,11 @@ class EditorApp(App):
 
     # -- tiles: new, copy, rename, delete
     def maps_naming_tile(self, name: str) -> list[MapDoc]:
-        return [m for m in self.maps if any(isinstance(e, dict) and e.get("tile") == name
-                                            for e in (m.data.get("legend") or {}).values())]
+        return [
+            m
+            for m in self.maps
+            if any(isinstance(e, dict) and e.get("tile") == name for e in (m.data.get("legend") or {}).values())
+        ]
 
     def check_tile_name(self, name: str, docs) -> str | None:
         if not name or not re.fullmatch(r"[a-z0-9_]+", name):
@@ -5338,7 +6415,7 @@ class EditorApp(App):
             if not v:
                 return
             name = v["name"]
-            for d in (self.tilesets if v["all"] else [doc]):
+            for d in self.tilesets if v["all"] else [doc]:
                 if name in d.tiles or not isinstance(d.data.get("tiles"), dict):
                     continue
                 floor = d.tiles.get(d.data.get("floor")) if isinstance(d.tiles.get(d.data.get("floor")), dict) else {}
@@ -5349,10 +6426,21 @@ class EditorApp(App):
             self.tile_sel = name
             self.tileset_edited(rules=True)
 
-        self.push_screen(NewTileScreen(check, [
-            Ask("name", placeholder="snake_case (pool_table)"),
-            Ask("all", "tick", "add to every tileset (each copy starts from its floor's colours, glyph ??)", True),
-        ]), done)
+        self.push_screen(
+            NewTileScreen(
+                check,
+                [
+                    Ask("name", placeholder="snake_case (pool_table)"),
+                    Ask(
+                        "all",
+                        "tick",
+                        "add to every tileset (each copy starts from its floor's colours, glyph ??)",
+                        True,
+                    ),
+                ],
+            ),
+            done,
+        )
 
     def copy_tile(self) -> None:
         doc, name = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
@@ -5400,13 +6488,20 @@ class EditorApp(App):
             if not v:
                 return
             maps = [m.name for m in self.maps_naming_tile(old)]
-            what = (f"Rename the tile {old!r} to {v['name']!r} in {', '.join(d.name for d in holders)} (their floor "
-                    "and default rules too)" + (f" and in the legends of {', '.join(maps)}" if maps else "")
-                    + "? Every file it changes is marked unsaved.")
+            what = (
+                f"Rename the tile {old!r} to {v['name']!r} in {', '.join(d.name for d in holders)} (their floor "
+                "and default rules too)"
+                + (f" and in the legends of {', '.join(maps)}" if maps else "")
+                + "? Every file it changes is marked unsaved."
+            )
             self.push_screen(ConfirmScreen(what, "Rename"), lambda yes: go(v["name"]) if yes else None)
 
-        self.push_screen(RenameScreen(check, [Ask("name", label="new name", default=old)],
-                                      heading=f"Rename the tile {old!r}", create="Rename"), done)
+        self.push_screen(
+            RenameScreen(
+                check, [Ask("name", label="new name", default=old)], heading=f"Rename the tile {old!r}", create="Rename"
+            ),
+            done,
+        )
 
     def delete_tile(self) -> None:
         doc, name = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
@@ -5414,10 +6509,13 @@ class EditorApp(App):
             return self.notify("Pick a tile to delete it", severity="warning")
         if doc.data.get("floor") == name:
             return self.notify(f"{name!r} is {doc.name}'s floor tile: pick another floor first", severity="error")
-        if rules := [i + 1 for i, r in enumerate(doc.data.get("defaults") or [])
-                     if isinstance(r, dict) and r.get("tile") == name]:
-            return self.notify(f"default rule {', '.join(map(str, rules))} of {doc.name} names {name!r}: change it "
-                               "first", severity="error")
+        if rules := [
+            i + 1 for i, r in enumerate(doc.data.get("defaults") or []) if isinstance(r, dict) and r.get("tile") == name
+        ]:
+            return self.notify(
+                f"default rule {', '.join(map(str, rules))} of {doc.name} names {name!r}: change it first",
+                severity="error",
+            )
         maps = [m.name for m in self.maps_naming_tile(name)]
 
         def go() -> None:
@@ -5426,9 +6524,16 @@ class EditorApp(App):
             self.tile_sel = next(iter(doc.tiles), None)
             self.tileset_edited(rules=True)
 
-        self.confirm_delete(f"Delete the tile {name!r} from {doc.name}?" + (
-            f" {', '.join(maps)} {'names' if len(maps) == 1 else 'name'} it: drawn as its default there (the map lint "
-            "warns)." if maps else ""), go)
+        self.confirm_delete(
+            f"Delete the tile {name!r} from {doc.name}?"
+            + (
+                f" {', '.join(maps)} {'names' if len(maps) == 1 else 'name'} it: drawn as its default there (the map lint "
+                "warns)."
+                if maps
+                else ""
+            ),
+            go,
+        )
 
     # -- tilesets: new, copy, delete
     def tileset_name_taken(self, name: str) -> bool:
@@ -5440,8 +6545,11 @@ class EditorApp(App):
 
     def new_tileset(self) -> None:
         """New tileset: a copy of the open one (else the first) under a new name, in `<slug>.json`."""
-        base = self.tileset_doc if self.mode == "tileset" and self.tileset_doc is not None else (
-            self.tilesets[0] if self.tilesets else None)
+        base = (
+            self.tileset_doc
+            if self.mode == "tileset" and self.tileset_doc is not None
+            else (self.tilesets[0] if self.tilesets else None)
+        )
         if base is None:
             return self.notify("No tileset to start from (--tilesets)", severity="error")
 
@@ -5458,23 +6566,39 @@ class EditorApp(App):
             if v:
                 self.add_tileset(base, v["name"], self.tilesets_root / f"{slug(v['name'])}.json")
 
-        self.push_screen(NewTilesetScreen(check, [Ask("name", placeholder="its name (dusk)")],
-                                          heading=f"New tileset: a copy of {base.name} (written on ctrl+s)"), done)
+        self.push_screen(
+            NewTilesetScreen(
+                check,
+                [Ask("name", placeholder="its name (dusk)")],
+                heading=f"New tileset: a copy of {base.name} (written on ctrl+s)",
+            ),
+            done,
+        )
 
     def copy_tileset(self) -> None:
         src = self.tileset_doc if self.mode == "tileset" else None
         if src is None:
             return self.notify("Open a tileset to copy it", severity="warning")
         name = numbered(f"{src.name} copy", self.tileset_name_taken)
-        stem = numbered(f"{slug(src.name)}_copy", lambda s: self.tileset_file_taken(self.tilesets_root / f"{s}.json"),
-                        "_")
+        stem = numbered(
+            f"{slug(src.name)}_copy", lambda s: self.tileset_file_taken(self.tilesets_root / f"{s}.json"), "_"
+        )
         self.add_tileset(src, name, self.tilesets_root / f"{stem}.json")
 
     def add_tileset(self, like: TilesetDoc, name: str, path: Path) -> None:
         data = copy.deepcopy(like.data)
         data["name"] = name
-        src = Source("tileset", path, data, like.source.indent, like.source.newline, like.source.trailing,
-                     dirty=True, rel=path.name, layout=like.source.layout)
+        src = Source(
+            "tileset",
+            path,
+            data,
+            like.source.indent,
+            like.source.newline,
+            like.source.trailing,
+            dirty=True,
+            rel=path.name,
+            layout=like.source.layout,
+        )
         doc = TilesetDoc(src, new=True)
         self.tilesets.append(doc)
         doc.node = self.groups["tileset"].add_leaf(doc.label, data={"tileset": doc})
@@ -5489,10 +6613,14 @@ class EditorApp(App):
         if doc is None:
             return self.notify("Open a tileset to delete it", severity="warning")
         if doc.source.path.stem in T.TILESETS:
-            return self.notify(f"The shipped tilesets ({', '.join(T.TILESETS)}) can't be deleted: the fight screen "
-                               "and the editor pick them by theme", severity="error")
-        self.confirm_delete(f"Delete the tileset {doc.name!r} ({doc.source.rel})?",
-                            lambda: self.drop_doc(doc, self.tilesets))
+            return self.notify(
+                f"The shipped tilesets ({', '.join(T.TILESETS)}) can't be deleted: the fight screen "
+                "and the editor pick them by theme",
+                severity="error",
+            )
+        self.confirm_delete(
+            f"Delete the tileset {doc.name!r} ({doc.source.rel})?", lambda: self.drop_doc(doc, self.tilesets)
+        )
 
     # ------------------------------------------------------------------ deleting maps and scenarios
     def fights_on(self, path: Path) -> list[str]:
@@ -5504,7 +6632,7 @@ class EditorApp(App):
         for f in sorted(self.logs_root.glob(f"*/{FIGHT_SETTINGS}")):
             try:
                 m = json.loads(f.read_text(encoding="utf-8")).get("map")
-            except (OSError, ValueError, AttributeError):
+            except OSError, ValueError, AttributeError:
                 continue
             if isinstance(m, str) and m and Path(m).resolve() == key:
                 out.append(f.parent.name)
@@ -5516,16 +6644,20 @@ class EditorApp(App):
             return self.notify("Open a map to delete it", severity="warning")
         users = [s.name for s in self.scenarios if self.scenario_map(s) is doc]
         fights = self.fights_on(doc.source.path)
-        more = (f" Saved fights on it (they won't resume): {', '.join(fights)}." if fights else "")
-        self.confirm_delete(f"Delete the map {doc.name!r} ({doc.source.rel})?" + self.used_by(users, "it") + more,
-                            lambda: self.drop_doc(doc, self.maps))
+        more = f" Saved fights on it (they won't resume): {', '.join(fights)}." if fights else ""
+        self.confirm_delete(
+            f"Delete the map {doc.name!r} ({doc.source.rel})?" + self.used_by(users, "it") + more,
+            lambda: self.drop_doc(doc, self.maps),
+        )
 
     def delete_scenario(self) -> None:
         doc = self.scenario if self.mode == "scenario" else None
         if doc is None:
             return self.notify("Open a scenario to delete it", severity="warning")
-        self.confirm_delete(f"Delete the scenario {doc.name!r} ({doc.source.rel})? Saved fights keep their own "
-                            "objectives and waves.", lambda: self.drop_doc(doc, self.scenarios))
+        self.confirm_delete(
+            f"Delete the scenario {doc.name!r} ({doc.source.rel})? Saved fights keep their own objectives and waves.",
+            lambda: self.drop_doc(doc, self.scenarios),
+        )
 
     def drop_doc(self, doc, docs: list) -> None:
         """Delete a map, scenario or tileset: out of the tree and every list; its file goes on ctrl+s."""
@@ -5598,10 +6730,15 @@ class EditorApp(App):
         """balance.lint_object() against the other objects' names, and a rename that scenarios still name."""
         others = [d.obj.get("name") for d in self.objects if d is not doc]
         errors, warnings = B.lint_object(doc.obj, others)
-        if not doc.new and doc.obj.get("name") != doc.orig_name and (users := self.scenarios_naming_object(
-                doc.orig_name)):
-            warnings.append(f"renamed: {', '.join(users)} still {'names' if len(users) == 1 else 'name'} "
-                            f"{doc.orig_name!r} (their lint shows it)")
+        if (
+            not doc.new
+            and doc.obj.get("name") != doc.orig_name
+            and (users := self.scenarios_naming_object(doc.orig_name))
+        ):
+            warnings.append(
+                f"renamed: {', '.join(users)} still {'names' if len(users) == 1 else 'name'} "
+                f"{doc.orig_name!r} (their lint shows it)"
+            )
         return errors, warnings
 
     def scenarios_naming_object(self, name: str) -> list[str]:
@@ -5611,7 +6748,8 @@ class EditorApp(App):
         for doc in self.scenarios:
             objs = doc.data.get("objectives") if isinstance(doc.data.get("objectives"), list) else []
             if any(str(e.get("name", "")).lower() == key for e in doc.entries("objects")) or any(
-                    isinstance(o, dict) and str(o.get("object", "")).lower() == key for o in objs):
+                isinstance(o, dict) and str(o.get("object", "")).lower() == key for o in objs
+            ):
                 out.append(doc.name)
         return out
 
@@ -5639,12 +6777,18 @@ class EditorApp(App):
         t.append("\nIn a fight\n", "bold").append(object_words(o) + "\n")
         users = self.scenarios_naming_object(doc.name)
         t.append("\nScenarios ", "bold").append(", ".join(users) or "none", "" if users else "dim")
-        holders = [x.label for x in self.sheet_owners()
-                   if isinstance((x.source.data.get("starting_status") or {}).get("holding"), dict)
-                   and str(x.source.data["starting_status"]["holding"].get("name", "")).lower() == doc.name.lower()]
+        holders = [
+            x.label
+            for x in self.sheet_owners()
+            if isinstance((x.source.data.get("starting_status") or {}).get("holding"), dict)
+            and str(x.source.data["starting_status"]["holding"].get("name", "")).lower() == doc.name.lower()
+        ]
         t.append("\nStarting with it ", "bold").append(", ".join(holders) or "nobody", "" if holders else "dim")
-        t.append("\n\nScenarios name objects by name: a rename or a delete shows in their lint. A sheet starting with "
-                 "it keeps its own copy.\n", "dim")
+        t.append(
+            "\n\nScenarios name objects by name: a rename or a delete shows in their lint. A sheet starting with "
+            "it keeps its own copy.\n",
+            "dim",
+        )
         return t
 
     def apply_object_json(self) -> None:
@@ -5685,8 +6829,11 @@ class EditorApp(App):
         if not self.objects_root.is_dir():
             return self.notify("No objects folder (--objects)", severity="error")
         opts = [(s.rel, s.rel) for s in self.object_sources]
-        here = self.new_file if isinstance(self.new_file, Source) and self.new_file.kind == "objects" else (
-            self.object.source if self.object is not None else None)
+        here = (
+            self.new_file
+            if isinstance(self.new_file, Source) and self.new_file.kind == "objects"
+            else (self.object.source if self.object is not None else None)
+        )
         default = here.rel if here is not None else (opts[0][1] if opts else None)
 
         def done(v: dict | None) -> None:
@@ -5700,11 +6847,17 @@ class EditorApp(App):
                 src = next(s for s in self.object_sources if s.rel == v["file"])
             self.add_object({"name": v["name"], "tags": []}, src)
 
-        self.push_screen(NewObjectScreen(self.check_new_object, [
-            Ask("name", placeholder="what it is called (glass ashtray)"),
-            Ask("file", "select", "file", default, opts),
-            Ask("new_file", label="or a new file", placeholder="a new file of the folder (weapons.json)"),
-        ]), done)
+        self.push_screen(
+            NewObjectScreen(
+                self.check_new_object,
+                [
+                    Ask("name", placeholder="what it is called (glass ashtray)"),
+                    Ask("file", "select", "file", default, opts),
+                    Ask("new_file", label="or a new file", placeholder="a new file of the folder (weapons.json)"),
+                ],
+            ),
+            done,
+        )
 
     def add_object(self, obj: dict, src: Source, after: ObjectDoc | None = None) -> None:
         """An object added to its file's list (after `after`'s, else at the end), unsaved, and open it."""
@@ -5738,8 +6891,10 @@ class EditorApp(App):
         if doc is None:
             return self.notify("Open an object to delete it", severity="warning")
         users = self.scenarios_naming_object(doc.name)
-        self.confirm_delete(f"Delete the object {doc.name!r} from {doc.source.rel}?" + self.used_by(users, "it"),
-                            lambda: self.drop_object(doc))
+        self.confirm_delete(
+            f"Delete the object {doc.name!r} from {doc.source.rel}?" + self.used_by(users, "it"),
+            lambda: self.drop_object(doc),
+        )
 
     def drop_object(self, doc: ObjectDoc) -> None:
         if doc not in self.objects:
@@ -5781,8 +6936,12 @@ class EditorApp(App):
         elif bid == "ent-remove":
             self.scenario_remove()
         elif bid in ("ts-newtile", "ts-copytile", "ts-renametile", "ts-deltile"):
-            {"ts-newtile": self.new_tile, "ts-copytile": self.copy_tile, "ts-renametile": self.rename_tile,
-             "ts-deltile": self.delete_tile}[bid]()
+            {
+                "ts-newtile": self.new_tile,
+                "ts-copytile": self.copy_tile,
+                "ts-renametile": self.rename_tile,
+                "ts-deltile": self.delete_tile,
+            }[bid]()
         elif bid in ("ts-adddefault", "ts-addobject"):
             self.add_tile_rule("defaults" if bid == "ts-adddefault" else "objects")
         elif (rr := self.rule_row_of(ev.button)) is not None:
@@ -5846,8 +7005,9 @@ class EditorApp(App):
 
     def confirm_delete(self, question: str, go) -> None:
         """Every delete asks first, and says it happens on save."""
-        self.push_screen(ConfirmScreen(f"{question} (Nothing is deleted until ctrl+s.)", "Delete"),
-                         lambda yes: go() if yes else None)
+        self.push_screen(
+            ConfirmScreen(f"{question} (Nothing is deleted until ctrl+s.)", "Delete"), lambda yes: go() if yes else None
+        )
 
     def new_action(self) -> None:
         o = self.new_owner or self.owner
@@ -6036,8 +7196,10 @@ class EditorApp(App):
         dirty = sorted(self.unsaved())
         if not dirty:
             return self.exit()
-        self.push_screen(ConfirmScreen(f"Unsaved changes in {', '.join(dirty)}. Quit anyway?", "Discard and quit"),
-                         lambda yes: self.exit() if yes else None)
+        self.push_screen(
+            ConfirmScreen(f"Unsaved changes in {', '.join(dirty)}. Quit anyway?", "Discard and quit"),
+            lambda yes: self.exit() if yes else None,
+        )
 
 
 # --------------------------------------------------------------------------- stats rendering
@@ -6057,8 +7219,7 @@ def render_stats(a: dict, rep: dict, grid, peer_list) -> Text:
     if rep["notes"]:
         t.append("Scenario: " + "; ".join(rep["notes"]) + "\n", "dim")
     if rep.get("speed") is not None and a.get("target", "opponent") != "self":
-        t.append("Reach ", "bold").append(
-            "any distance" if rep["reach"] is None else f"from {rep['reach']} cells away")
+        t.append("Reach ", "bold").append("any distance" if rep["reach"] is None else f"from {rep['reach']} cells away")
         t.append(f" (speed {rep['speed']})\n", "dim")
     if rep["rolled"]:
         t.append("Hit ", "bold").append(pct(rep["hit"]))
@@ -6067,14 +7228,17 @@ def render_stats(a: dict, rep: dict, grid, peer_list) -> Text:
         t.append("Automatic", "bold").append(f" (works {pct(rep['hit'])})\n")
     if rep["avg_damage"] or a.get("damage") or a.get("held_damage"):
         t.append("Damage ", "bold").append(
-            f"{rep['avg_damage']:.1f} per use, {rep['avg_damage_on_hit']:.1f} on a hit, max {rep['max_damage']}\n")
+            f"{rep['avg_damage']:.1f} per use, {rep['avg_damage_on_hit']:.1f} on a hit, max {rep['max_damage']}\n"
+        )
         ps = rep["per_stamina"]
         t.append("Per stamina ", "bold").append("free (cost 0)" if ps is None else f"{ps:.2f}")
         if rep.get("builder_score") is not None:
             t.append(f"   builder score {rep['builder_score']:.1f}", "dim")
         t.append("\n")
         if rep.get("uses_to_down"):
-            t.append(f"~{rep['uses_to_down']:.1f} uses to down a fresh defender; one use downs them {pct(rep['down'])}\n")
+            t.append(
+                f"~{rep['uses_to_down']:.1f} uses to down a fresh defender; one use downs them {pct(rep['down'])}\n"
+            )
     if rep.get("avg_healed"):
         t.append("Heals ", "bold").append(f"{rep['avg_healed']:.1f} HP per use\n")
     if rep.get("avg_stamina_gained"):
@@ -6089,7 +7253,8 @@ def render_stats(a: dict, rep: dict, grid, peer_list) -> Text:
         t.append("Submission ", "bold").append(f"locks after {sub['lock_at']} hits, ~{sub['uses_to_lock']:.1f} uses\n")
     if cp := rep.get("compel"):
         t.append("Compel ", "bold").append(
-            f"lands {pct(cp['chance'])}, shaken off {pct(cp['resist'])} per check, ~{cp['expected_turns']:.1f} turns obeyed\n")
+            f"lands {pct(cp['chance'])}, shaken off {pct(cp['resist'])} per check, ~{cp['expected_turns']:.1f} turns obeyed\n"
+        )
     if grid:
         t.append("\nHit chance, every stat at (attacker rows / defender columns)\n", "bold")
         t.append("        def 3  def 5  def 7\n", "dim")
@@ -6103,15 +7268,19 @@ def render_stats(a: dict, rep: dict, grid, peer_list) -> Text:
         rows.sort(key=lambda x: -(x[2].get("per_stamina") or 0))
         for name, cost, r in rows:
             ps = r.get("per_stamina")
-            line = f"  {name[:17]:<18}{cost:>4}{pct(r.get('hit')):>6}{r.get('avg_damage', 0):>6.1f}" \
-                   f"{'-' if ps is None else f'{ps:.2f}':>6}  {B.main_effect(r)[:18]}\n"
+            line = (
+                f"  {name[:17]:<18}{cost:>4}{pct(r.get('hit')):>6}{r.get('avg_damage', 0):>6.1f}"
+                f"{'-' if ps is None else f'{ps:.2f}':>6}  {B.main_effect(r)[:18]}\n"
+            )
             t.append(line, "bold cyan" if name == "> this one" else "")
     if v := B.verdicts(a, rep, peer_list):
         t.append("\nLook closer\n", "bold yellow")
         for x in v:
             t.append(f"  ! {x}\n", "yellow")
-    t.append("\nSingle-use figures: what an action sets up (pins, compulsions, conditions) is worth more than they "
-             "show.\n", "dim")
+    t.append(
+        "\nSingle-use figures: what an action sets up (pins, compulsions, conditions) is worth more than they show.\n",
+        "dim",
+    )
     return t
 
 
@@ -6124,21 +7293,28 @@ def render_rating(r: dict, c: dict, scope: str) -> Text:
     edge = {"above": "  (beats every rung)", "below": "  (loses to every rung)"}.get(r["beyond"], "")
     t.append("Strength  ", "bold").append(f"level {r['level']}", "bold cyan")
     t.append(f"  ({r['low']}-{r['high']}){edge}\n", "dim")
-    t.append(f"fights like every stat at {r['level']}: a stat sum of {r['stat_sum']} ({r['tier'] if ' ' in r['tier'] else 'the ' + r['tier'] + ' budget'})\n")
+    t.append(
+        f"fights like every stat at {r['level']}: a stat sum of {r['stat_sum']} ({r['tier'] if ' ' in r['tier'] else 'the ' + r['tier'] + ' budget'})\n"
+    )
     if scope == "sheet" and c.get("tier") in B.TIERS:
         own = B.TIERS[c["tier"]]
         diff = r["stat_sum"] - own
         style = "green" if abs(diff) <= 2 else "yellow"
         t.append(f"its tier says {c['tier']} ({own}): ", "dim").append(
-            "about right" if abs(diff) <= 2 else f"plays {'stronger' if diff > 0 else 'weaker'} than that by {abs(diff)}",
-            style).append("\n")
+            "about right"
+            if abs(diff) <= 2
+            else f"plays {'stronger' if diff > 0 else 'weaker'} than that by {abs(diff)}",
+            style,
+        ).append("\n")
     t.append("\nWins against every stat at N\n", "bold")
     for lv, sc in sorted(r["rungs"].items()):
         t.append(f"  {lv:>2}  ").append("#" * round(sc * 20), "cyan").append(" " * (20 - round(sc * 20)))
         t.append(f" {sc:4.0%}\n")
     bd = r["breakdown"]
     t.append(f"\nAgainst every stat {RT.REFERENCE}\n", "bold")
-    t.append(f"  won {bd['won']:.0%}, lost {bd['lost']:.0%}, drawn {bd['drawn']:.0%}; ~{bd['turns']:.0f} turns a fight\n")
+    t.append(
+        f"  won {bd['won']:.0%}, lost {bd['lost']:.0%}, drawn {bd['drawn']:.0%}; ~{bd['turns']:.0f} turns a fight\n"
+    )
     t.append(f"  deals {bd['dealt_per_turn']:.1f} damage a turn, takes {bd['taken_per_turn']:.1f}\n")
     for key, title in (("wins_by", "wins by"), ("losses_by", "loses by")):
         if bd[key]:
@@ -6147,13 +7323,22 @@ def render_rating(r: dict, c: dict, scope: str) -> Text:
         t.append("\nWhat it uses most\n", "bold")
         for aid, share in bd["used"][:8]:
             t.append(f"  {aid[:24]:<25}{share:4.0%}\n")
-    picky = [a.get("id") for a in c.get("actions", [])
-             if any((a.get("requires") or {}).get(k) for k in ("target_tags", "target_tags_any"))]
+    picky = [
+        a.get("id")
+        for a in c.get("actions", [])
+        if any((a.get("requires") or {}).get(k) for k in ("target_tags", "target_tags_any"))
+    ]
     if picky:
-        t.append(f"\nNot used here: {', '.join(map(str, picky))} (they need a defender tag the reference opponents "
-                 "don't have).\n", "yellow")
-    t.append(f"\n{r['duels']} duels a rung, fixed seeds, both sides played by the same simple AI: a relative measure, "
-             "not how a person would play them. Unsaved common edits count; scene tags don't.\n", "dim")
+        t.append(
+            f"\nNot used here: {', '.join(map(str, picky))} (they need a defender tag the reference opponents "
+            "don't have).\n",
+            "yellow",
+        )
+    t.append(
+        f"\n{r['duels']} duels a rung, fixed seeds, both sides played by the same simple AI: a relative measure, "
+        "not how a person would play them. Unsaved common edits count; scene tags don't.\n",
+        "dim",
+    )
     return t
 
 
@@ -6164,15 +7349,22 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--creatures", default=str(R.COMMON_CREATURES_PATH), help="common creatures folder (or one file)")
     p.add_argument("--fighters", default=str(FIGHTERS_PATH), help="folder of fighter sheets")
     p.add_argument("--objects", default=str(R.COMMON_OBJECTS_PATH), help="common objects folder (or one file)")
-    p.add_argument("--mirror", default=str(MIRROR_PATH), help="where common action files are also copied on save "
-                   "(common object files go to its sibling common_objects/)")
+    p.add_argument(
+        "--mirror",
+        default=str(MIRROR_PATH),
+        help="where common action files are also copied on save "
+        "(common object files go to its sibling common_objects/)",
+    )
     p.add_argument("--no-mirror", action="store_true", help="don't copy common action or object files anywhere")
     p.add_argument("--maps", default=str(R.MAPS_PATH), help="folder of map files (subfolders included)")
     p.add_argument("--scenarios", default=str(R.SCENARIOS_PATH), help="folder of scenario files (subfolders included)")
     p.add_argument("--tilesets", default=str(TILESETS_PATH), help="folder of tileset files the editor edits")
-    p.add_argument("--tiles", metavar="NAME|PATH",
-                   help=f"how the painter draws maps: a tileset of data/tiles/ ({', '.join(MV.TILESETS)}) or a file "
-                        "(default: dark or light, following the theme)")
+    p.add_argument(
+        "--tiles",
+        metavar="NAME|PATH",
+        help=f"how the painter draws maps: a tileset of data/tiles/ ({', '.join(MV.TILESETS)}) or a file "
+        "(default: dark or light, following the theme)",
+    )
     return p
 
 
@@ -6187,9 +7379,17 @@ def main(argv=None) -> int:
     R.COMMON_PATH = Path(args.common)
     R.COMMON_CREATURES_PATH = Path(args.creatures)
     R.COMMON_OBJECTS_PATH = Path(args.objects)
-    EditorApp(Path(args.common), Path(args.creatures), Path(args.fighters),
-              None if args.no_mirror else Path(args.mirror), Path(args.maps), args.tiles, Path(args.scenarios),
-              Path(args.objects), Path(args.tilesets)).run()
+    EditorApp(
+        Path(args.common),
+        Path(args.creatures),
+        Path(args.fighters),
+        None if args.no_mirror else Path(args.mirror),
+        Path(args.maps),
+        args.tiles,
+        Path(args.scenarios),
+        Path(args.objects),
+        Path(args.tilesets),
+    ).run()
     return 0
 
 

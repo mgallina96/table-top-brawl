@@ -32,8 +32,13 @@ from fights.ui import mapview as MV
 
 ROOT = Path(__file__).resolve().parents[2]
 MANUAL = Path(__file__).resolve().parent
-PAGES = {"keys": "keys.md", "action-fields": "actions.md", "sheet-fields": "characters.md",
-         "creature-fields": "creatures.md", "object-fields": "objects.md"}
+PAGES = {
+    "keys": "keys.md",
+    "action-fields": "actions.md",
+    "sheet-fields": "characters.md",
+    "creature-fields": "creatures.md",
+    "object-fields": "objects.md",
+}
 BLOCK = re.compile(r"(<!-- generated: (?P<name>[a-z-]+) -->\n)(?P<body>.*?)(<!-- end generated -->)", re.S)
 
 
@@ -86,12 +91,18 @@ def defined(module, test) -> list:
 
 
 FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel target)"}
-EDITOR_SCREENS = [("Everywhere", ["EditorApp"]), ("The map painter", ["MapPainter"]),
-                  ("The map form", ["MapForm"]), ("The scenario placer", ["ScenarioPlacer"]),
-                  ("The scenario form", ["ScenarioForm"]),
-                  ("The tileset form", ["TilesetForm"]),
-                  ("Dialogs", ["ConfirmScreen", "NewMapScreen", "PickScreen", "NewScenarioScreen", "AskScreen",
-                                "LegendDetailScreen"])]
+EDITOR_SCREENS = [
+    ("Everywhere", ["EditorApp"]),
+    ("The map painter", ["MapPainter"]),
+    ("The map form", ["MapForm"]),
+    ("The scenario placer", ["ScenarioPlacer"]),
+    ("The scenario form", ["ScenarioForm"]),
+    ("The tileset form", ["TilesetForm"]),
+    (
+        "Dialogs",
+        ["ConfirmScreen", "NewMapScreen", "PickScreen", "NewScenarioScreen", "AskScreen", "LegendDetailScreen"],
+    ),
+]
 
 
 def keys_section() -> list[str]:
@@ -100,8 +111,9 @@ def keys_section() -> list[str]:
     for group, rows in F.key_rows(app):
         out += [f"### {group}", "", *key_table(rows), ""]
     out += ["## The fight's other screens", ""]
-    for cls in defined(F, lambda c: getattr(c, "HELP_GROUP", None) and "BINDINGS" in c.__dict__
-                       and c is not MV.MapView):
+    for cls in defined(
+        F, lambda c: getattr(c, "HELP_GROUP", None) and "BINDINGS" in c.__dict__ and c is not MV.MapView
+    ):
         title = FIGHT_SCREENS.get(cls.__name__, cls.HELP_GROUP)
         out += [f"### {title}", "", *key_table(merged(app, cls.__dict__["BINDINGS"])), ""]
     out += ["## The editor", ""]
@@ -110,16 +122,33 @@ def keys_section() -> list[str]:
     if missing:
         raise SystemExit(f"generate.py: editor classes with keys and no place in EDITOR_SCREENS: {missing}")
     for title, names in EDITOR_SCREENS:
-        bindings = [b for n in names for b in (bindings_of(getattr(E, n)) if n in ("MapPainter", "ScenarioPlacer")
-                                               else getattr(E, n).__dict__["BINDINGS"])]
+        bindings = [
+            b
+            for n in names
+            for b in (
+                bindings_of(getattr(E, n))
+                if n in ("MapPainter", "ScenarioPlacer")
+                else getattr(E, n).__dict__["BINDINGS"]
+            )
+        ]
         out += [f"### {title}", "", *key_table(merged(app, bindings)), ""]
     return out[:-1]
 
 
-KINDS = {"text": "text", "id": "snake_case id", "bool": "yes / no", "int": "number", "dice": "dice (NdS)",
-         "conds": "condition rows", "minstat": "stat minimums", "csv": "comma-separated words",
-         "anygroups": "tag groups", "toggle": "section on / off", "holding": "an object",
-         "rangemod": "to-hit per distance"}
+KINDS = {
+    "text": "text",
+    "id": "snake_case id",
+    "bool": "yes / no",
+    "int": "number",
+    "dice": "dice (NdS)",
+    "conds": "condition rows",
+    "minstat": "stat minimums",
+    "csv": "comma-separated words",
+    "anygroups": "tag groups",
+    "toggle": "section on / off",
+    "holding": "an object",
+    "rangemod": "to-hit per distance",
+}
 
 
 def kind_of(f) -> str:
@@ -147,10 +176,13 @@ def fields_section(sections) -> list[str]:
     return out[:-1]
 
 
-SECTIONS = {"keys": keys_section, "action-fields": lambda: fields_section(E.SECTIONS),
-            "sheet-fields": lambda: fields_section(E.SHEET_SECTIONS),
-            "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS),
-            "object-fields": lambda: fields_section(E.OBJECT_SECTIONS)}
+SECTIONS = {
+    "keys": keys_section,
+    "action-fields": lambda: fields_section(E.SECTIONS),
+    "sheet-fields": lambda: fields_section(E.SHEET_SECTIONS),
+    "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS),
+    "object-fields": lambda: fields_section(E.OBJECT_SECTIONS),
+}
 
 
 # --------------------------------------------------------------------------- pages

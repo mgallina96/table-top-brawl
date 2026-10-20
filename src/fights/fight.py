@@ -154,7 +154,9 @@ STATUS_ORDERS = ("distance", "initiative", "side")  # v cycles through these
 STRIP_ROWS = 4  # the expanded map's log strip: its rows at first (b cycles STRIP_SIZES; 0 = hidden)
 STRIP_SIZES = (STRIP_ROWS, 8, 0)
 STRIP_KEEP = 200  # lines of each kind (summary, detail) the strip can show again when it switches (B)
-AUTO_ROUNDS = 30  # rounds (a pass through the turn order) of auto turns with no user turn in between before auto-play pauses
+AUTO_ROUNDS = (
+    30  # rounds (a pass through the turn order) of auto turns with no user turn in between before auto-play pauses
+)
 
 
 class StripLog(RichLog):
@@ -249,7 +251,6 @@ def obj_label(o: dict) -> str:
     return " ".join(bits)
 
 
-
 HP_COLORS = ("#d05050", "#e0b040", "#5cbf5c")  # the roster's HP bar: low, middle, high (by thirds)
 METER_W = 7  # the roster's bars (cells), "27/30" written over them
 METER_BG = "#3a3a3a"  # the empty part of a bar
@@ -279,7 +280,7 @@ def pack(items: list[str], width: int, sep: str = " · ") -> list[str]:
         while len(it) > width and " " in it[:width]:
             cut = it.rfind(" ", 0, width + 1)
             split.append(it[:cut])
-            it = it[cut + 1:]
+            it = it[cut + 1 :]
         split.append(it)
     for it in split:
         if cur and len(cur) + len(sep) + len(it) > width:
@@ -317,18 +318,29 @@ def load_settings(folder) -> dict:
         raise SystemExit(f"{folder}: no {SETTINGS} (not a fight folder, or a fight from before settings were saved)")
     except ValueError as e:
         raise SystemExit(f"{path}: invalid JSON ({e})")
-    return {"sheets": list(data.get("sheets", [])), "sides": dict(data.get("sides", {})),
-            "lethal": dict(data.get("lethal", {})), "env": str(data.get("env", "")),
-            "auto": list(data.get("auto", [])), "delay": data.get("delay", DELAY), "map": data.get("map"),
-            "scenario": data.get("scenario"), "scenario_name": data.get("scenario_name"),
-            "objectives": data["objectives"] if isinstance(data.get("objectives"), list) else None,
-            "waves": list(data.get("waves") or []) if isinstance(data.get("waves"), list) else [],
-            "scenario_state": data.get("scenario_state") if isinstance(data.get("scenario_state"), dict) else None,
-            "zones": {str(s): zone_rect(r[:2], r[2:]) for s, r in dict(data.get("zones") or {}).items()
-                      if isinstance(r, list) and len(r) == 4 and all(isinstance(v, int) for v in r)}}
+    return {
+        "sheets": list(data.get("sheets", [])),
+        "sides": dict(data.get("sides", {})),
+        "lethal": dict(data.get("lethal", {})),
+        "env": str(data.get("env", "")),
+        "auto": list(data.get("auto", [])),
+        "delay": data.get("delay", DELAY),
+        "map": data.get("map"),
+        "scenario": data.get("scenario"),
+        "scenario_name": data.get("scenario_name"),
+        "objectives": data["objectives"] if isinstance(data.get("objectives"), list) else None,
+        "waves": list(data.get("waves") or []) if isinstance(data.get("waves"), list) else [],
+        "scenario_state": data.get("scenario_state") if isinstance(data.get("scenario_state"), dict) else None,
+        "zones": {
+            str(s): zone_rect(r[:2], r[2:])
+            for s, r in dict(data.get("zones") or {}).items()
+            if isinstance(r, list) and len(r) == 4 and all(isinstance(v, int) for v in r)
+        },
+    }
 
 
 # ---------------------------------------------------------------------------- deploy zones and the status order
+
 
 def zone_rect(a, b) -> tuple:
     """The rectangle (x1, y1, x2, y2) with corners `a` and `b`, any order, x1 <= x2 and y1 <= y2."""
@@ -341,8 +353,12 @@ def in_zone(cell, rect) -> bool:
 
 def zone_cells(rect, grid: dict) -> list:
     """The cells of the zone a fighter can stand on (not blocking), row by row."""
-    return [(x, y) for y in range(rect[1], rect[3] + 1) for x in range(rect[0], rect[2] + 1)
-            if (x, y) in grid["cells"] and not grid["cells"][(x, y)]["blocks"]]
+    return [
+        (x, y)
+        for y in range(rect[1], rect[3] + 1)
+        for x in range(rect[0], rect[2] + 1)
+        if (x, y) in grid["cells"] and not grid["cells"][(x, y)]["blocks"]
+    ]
 
 
 def nearest_zone_cell(rect, free) -> tuple | None:
@@ -350,8 +366,11 @@ def nearest_zone_cell(rect, free) -> tuple | None:
     compactly), or None."""
     cx, cy = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
     inside = [x for x in free if in_zone(x, rect)]
-    return min(inside, key=lambda x: (max(abs(x[0] - cx), abs(x[1] - cy)), abs(x[0] - cx) + abs(x[1] - cy),
-                                      x[1], x[0]), default=None)
+    return min(
+        inside,
+        key=lambda x: (max(abs(x[0] - cx), abs(x[1] - cy)), abs(x[0] - cx) + abs(x[1] - cy), x[1], x[0]),
+        default=None,
+    )
 
 
 def parse_zone(text: str) -> tuple[str, tuple]:
@@ -435,9 +454,11 @@ def map_preview(entry: dict, chars, cols: int, rows: int, folder=None, tileset=N
         return Text(f"{map_file(entry['path'], folder)}: can't use this map\n{entry['error']}")
     stand = sum(not cell["blocks"] for cell in grid["cells"].values())
     exits = sum("exit" in cell["tags"] for cell in grid["cells"].values())
-    info = [f"{grid['name']}  {grid['w']}x{grid['h']}  {map_file(entry['path'], folder)}",
-            f"{stand} cells to stand on, {exits} exit{'' if exits == 1 else 's'}",
-            "scene tags: " + (", ".join(grid.get("tags") or []) or "none")]
+    info = [
+        f"{grid['name']}  {grid['w']}x{grid['h']}  {map_file(entry['path'], folder)}",
+        f"{stand} cells to stand on, {exits} exit{'' if exits == 1 else 's'}",
+        "scene tags: " + (", ".join(grid.get("tags") or []) or "none"),
+    ]
     fresh = [f"{c['name']} (was {R.fmt_cell(R.position(c))})" for c in chars if R.position(c) is not None]
     if fresh:
         info.append("Placed fresh: " + ", ".join(fresh))
@@ -499,14 +520,17 @@ REQUIRES_FLAGS = {
 
 def risk_text(eff: dict) -> str:
     """A cell effect as the details say it: "AGI 6 or prone", "bleeding", "1d6 damage"."""
-    what = ", ".join([c for c, _ in R.cond_entries(eff.get("conditions", []))]
-                     + ([f"{eff['damage']} damage"] if eff.get("damage") else []))
+    what = ", ".join(
+        [c for c, _ in R.cond_entries(eff.get("conditions", []))]
+        + ([f"{eff['damage']} damage"] if eff.get("damage") else [])
+    )
     chk = eff.get("check")
     return f"{chk['stat']} {chk['dc']} or {what}" if chk else what
 
 
-def terrain_risks(a: dict, actor: dict, chars, grid: dict, sides, to, after: bool = False,
-                  budget: int | None = None) -> list[str]:
+def terrain_risks(
+    a: dict, actor: dict, chars, grid: dict, sides, to, after: bool = False, budget: int | None = None
+) -> list[str]:
     """What the move to `to` may do to the actor: the `enter` effects of the cells on its way ("through the chairs:
     AGI 6 or prone") and the `enter` and `stay` effects of the cell it ends on ("on broken glass: bleeding"), each
     once, in the order met; an `enter` effect that would stop them (prone, pinned, out cold) adds ", ending the turn
@@ -531,8 +555,9 @@ def terrain_risks(a: dict, actor: dict, chars, grid: dict, sides, to, after: boo
         for _, eff in R.live_effects(grid, cell, known=True):  # nothing of an unseen trap, nor of a spent one
             if id(eff) not in seen and (eff["when"] == "enter" or (last and eff["when"] == "stay")):
                 seen.add(id(eff))
-                stops = eff["when"] == "enter" and any(c in AI.STOPS for c, _ in R.cond_entries(
-                    eff.get("conditions", [])))
+                stops = eff["when"] == "enter" and any(
+                    c in AI.STOPS for c, _ in R.cond_entries(eff.get("conditions", []))
+                )
                 out.append(f"{'on' if last else 'through'} {e['name']}: {risk_text(eff)}{ending if stops else ''}")
     return out
 
@@ -571,21 +596,13 @@ def requires_text(req: dict) -> str:
 def obj_details(o: dict) -> str:
     lines = [o["name"], "tags: " + (", ".join(o.get("tags", [])) or "-")]
     if o.get("requires"):
-        lines.append(
-            "needs: " + ", ".join(f"{k} {v}" for k, v in o["requires"].items())
-        )
+        lines.append("needs: " + ", ".join(f"{k} {v}" for k, v in o["requires"].items()))
     dmg = o.get("damage") or R.held_dice(o) + " (from requirements/tags)"
-    lines.append(
-        f"damage: {dmg}"
-        + (f" + {o['damage_stat']} bonus" if o.get("damage_stat") else "")
-    )
+    lines.append(f"damage: {dmg}" + (f" + {o['damage_stat']} bonus" if o.get("damage_stat") else ""))
     if o.get("bleeds") or "sharp" in o.get("tags", []):
         lines.append("wounds cause bleeding")
     if o.get("range_mod"):
-        lines.append(
-            "to hit by distance: "
-            + ", ".join(f"{k} {v:+d}" for k, v in o["range_mod"].items())
-        )
+        lines.append("to hit by distance: " + ", ".join(f"{k} {v:+d}" for k, v in o["range_mod"].items()))
     return "\n".join(lines)
 
 
@@ -669,8 +686,7 @@ class PlacementScreen(ModalScreen):
         view = self.query_one("#placemap", MapView)
         self.zone_mode, self.corner = False, None
         view.shade = self.free(c)
-        view.cursor = view.home = (self.app.entry_cell(c, view.shade) if self.entry
-                                   else self.app.suggest_cell(c))
+        view.cursor = view.home = self.app.entry_cell(c, view.shade) if self.entry else self.app.suggest_cell(c)
         view.reveal(view.cursor)
         self.redraw()
 
@@ -698,21 +714,38 @@ class PlacementScreen(ModalScreen):
         n = len(self.names)
         i = len(self.placed()) + 1
         if self.zone_mode:
-            head = (f"Zone for {app.side_label(c)}: Enter on {'the opposite corner' if self.corner else 'one corner'}"
-                    f"{f' (from {R.fmt_cell(self.corner)})' if self.corner else ''}, Esc cancels")
+            head = (
+                f"Zone for {app.side_label(c)}: Enter on {'the opposite corner' if self.corner else 'one corner'}"
+                f"{f' (from {R.fmt_cell(self.corner)})' if self.corner else ''}, Esc cancels"
+            )
         else:
-            head = (f"Place {c['name']} ({app.side_label(c)}){f', {i} of {n}' if n > 1 else ''}: arrows/hjkl move, "
-                    "Enter or a click places, z zone for the side, a auto-places the rest, u undoes the last one, "
-                    "Esc = auto-place the rest")
+            head = (
+                f"Place {c['name']} ({app.side_label(c)}){f', {i} of {n}' if n > 1 else ''}: arrows/hjkl move, "
+                "Enter or a click places, z zone for the side, a auto-places the rest, u undoes the last one, "
+                "Esc = auto-place the rest"
+            )
         self.query_one("#placehead", Static).update(Text(head))
         win = view.window  # (z is the zone here, not the overview)
-        text = map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors, auto=app.auto,
-                        shade=view.shade, cursor=view.cursor,
-                        ghost=None if self.zone_mode else label_of(c["name"], [x["name"] for x in app.chars]),
-                        objects=R.POOL, window=win, zone=self.zone_shown(c), tileset=app.tileset)
+        text = map_text(
+            app.grid,
+            app.chars,
+            sides=app.sides,
+            colors=app.side_colors,
+            auto=app.auto,
+            shade=view.shade,
+            cursor=view.cursor,
+            ghost=None if self.zone_mode else label_of(c["name"], [x["name"] for x in app.chars]),
+            objects=R.POOL,
+            window=win,
+            zone=self.zone_shown(c),
+            tileset=app.tileset,
+        )
         text.append("\n")
-        text.append_text(legend_text(app.grid, app.chars, app.sides, app.side_colors, max(2 * win.cols, 24),
-                                     R.POOL, tileset=app.tileset))
+        text.append_text(
+            legend_text(
+                app.grid, app.chars, app.sides, app.side_colors, max(2 * win.cols, 24), R.POOL, tileset=app.tileset
+            )
+        )
         if counts := offscreen(win, app.chars, app.sides):
             text.append("\n")
             text.append_text(offscreen_text(counts, app.side_colors))
@@ -762,8 +795,7 @@ class PlacementScreen(ModalScreen):
         side = AI.side_of(c, app.sides)
         rect = zone_rect(self.corner, cell)
         group = [n for n in self.names if n not in self.placed() and AI.side_of(app.by_name(n), app.sides) == side]
-        room = [x for x in zone_cells(rect, app.grid)
-                if not any(R.position(o) == x for o in app.chars if R.on_grid(o))]
+        room = [x for x in zone_cells(rect, app.grid) if not any(R.position(o) == x for o in app.chars if R.on_grid(o))]
         if len(room) < len(group):
             self.corner = None
             self.say(f"the zone holds {len(room)} free cells for {len(group)} fighters: mark a bigger one")
@@ -775,8 +807,10 @@ class PlacementScreen(ModalScreen):
             app.place_fighter(app.by_name(n))
         R.sync_ranges(app.chars)
         self.done.append((group, snap, zones_before))
-        app.log_line(f"{side} zone {R.fmt_cell(rect[:2])} to {R.fmt_cell(rect[2:])}: " + ", ".join(
-            f"{n} at {R.fmt_cell(R.position(app.by_name(n)))}" for n in group))
+        app.log_line(
+            f"{side} zone {R.fmt_cell(rect[:2])} to {R.fmt_cell(rect[2:])}: "
+            + ", ".join(f"{n} at {R.fmt_cell(R.position(app.by_name(n)))}" for n in group)
+        )
         app.refresh_status()
         self.say()
         self.start()
@@ -832,11 +866,7 @@ class SpawnScreen(ModalScreen):
             yield Static("Add an object to the ground: Enter adds one, Esc closes")
             with Horizontal(id="spawnrow"):
                 yield OptionList(
-                    *[
-                        Option(obj_label(o), id=f"c{i}")
-                        for i, o in enumerate(R.common_objects())
-                    ],
-                    id="spawnlist",
+                    *[Option(obj_label(o), id=f"c{i}") for i, o in enumerate(R.common_objects())], id="spawnlist"
                 )
                 yield Static(id="spawninfo")
             yield Input(placeholder="cell X,Y (blank: the free cell nearest the actor)", id="spawncell")
@@ -846,13 +876,9 @@ class SpawnScreen(ModalScreen):
         self.query_one("#spawnlist", OptionList).focus()
         self.query_one("#spawnlist", OptionList).highlighted = 0
 
-    def on_option_list_option_highlighted(
-        self, ev: OptionList.OptionHighlighted
-    ) -> None:
+    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
         if ev.option is not None:
-            self.query_one("#spawninfo", Static).update(
-                obj_details(R.common_objects()[int(ev.option.id[1:])])
-            )
+            self.query_one("#spawninfo", Static).update(obj_details(R.common_objects()[int(ev.option.id[1:])]))
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
         tpl = R.common_objects()[int(ev.option.id[1:])]
@@ -877,8 +903,10 @@ class Selector(Static, can_focus=True):
     click on its left or right half step through `items` ([(id, label Text)]); the owner's `changed(id)` hears it."""
 
     HELP_GROUP = "Turn"
-    BINDINGS = [Binding("left", "step(-1)", "Previous choice", show=False),
-                Binding("right", "step(1)", "Next choice", show=False)]
+    BINDINGS = [
+        Binding("left", "step(-1)", "Previous choice", show=False),
+        Binding("right", "step(1)", "Next choice", show=False),
+    ]
 
     def __init__(self, title: str, key: str, **kw) -> None:
         super().__init__(**kw)
@@ -1085,7 +1113,7 @@ class RosterScreen(ModalScreen):
                     continue
                 try:
                     out.append((R.load(p), p))
-                except (SystemExit, OSError, ValueError):
+                except SystemExit, OSError, ValueError:
                     pass  # not a character sheet
         return out
 
@@ -1098,29 +1126,17 @@ class RosterScreen(ModalScreen):
             if R.fixed(c):  # a trap never leaves: not offered
                 continue
             why = self.app.leave_blocker(c)
-            opts.append(
-                Option(
-                    Text(f"leave: {c['name']}", style="dim" if why else ""),
-                    id=f"l{c['name']}",
-                )
-            )
+            opts.append(Option(Text(f"leave: {c['name']}", style="dim" if why else ""), id=f"l{c['name']}"))
         for i, (c, path) in enumerate(self._paths):
             why = self.app.join_blocker(c, self.reset)
             opts.append(
-                Option(
-                    Text(
-                        f"join:  {c['name']}  ({os.path.basename(path)})",
-                        style="dim" if why else "",
-                    ),
-                    id=f"j{i}",
-                )
+                Option(Text(f"join:  {c['name']}  ({os.path.basename(path)})", style="dim" if why else ""), id=f"j{i}")
             )
         for t in R.common_creatures():
             opts.append(
                 Option(
                     Text(
-                        f"spawn: {t['name']}  ({R.creature_type(t)})",
-                        style="dim" if not self.app.creature_dir else "",
+                        f"spawn: {t['name']}  ({R.creature_type(t)})", style="dim" if not self.app.creature_dir else ""
                     ),
                     id=f"s{t['id']}",
                 )
@@ -1166,14 +1182,8 @@ class RosterScreen(ModalScreen):
         out.append(f"Conditions: {conds}\n")
         out.append(f"Holding: {b['holding'] or '-'}\n")
         if oid[0] == "l":
-            near = {
-                n: r
-                for n, r in b["range"].items()
-                if any(o["name"] == n for o in self.app.chars)
-            }
-            out.append(
-                "Range: " + (", ".join(f"{n} {r}" for n, r in near.items()) or "-") + "\n"
-            )
+            near = {n: r for n, r in b["range"].items() if any(o["name"] == n for o in self.app.chars)}
+            out.append("Range: " + (", ".join(f"{n} {r}" for n, r in near.items()) or "-") + "\n")
         out.append("\n")
         out.append(why or ok, "red" if why else "green")
         if note and not why:
@@ -1216,18 +1226,12 @@ class RosterScreen(ModalScreen):
         else:
             c, path = self._paths[int(rest)]
             name = c["name"]
-            self.finish(
-                self.app.join(path, self.reset),
-                f"{name} joined the fight",
-            )
+            self.finish(self.app.join(path, self.reset), f"{name} joined the fight")
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
         if ev.input.id == "rosterpath" and ev.value.strip():
             path = ev.value.strip().strip('"')
-            self.finish(
-                self.app.join(path, self.reset),
-                f"{path} joined the fight",
-            )
+            self.finish(self.app.join(path, self.reset), f"{path} joined the fight")
 
 
 class TickBox(Checkbox):
@@ -1258,15 +1262,23 @@ class SidesScreen(ModalScreen):
     def compose(self) -> ComposeResult:
         app = self.app
         with VerticalScroll(id="sides"):
-            yield Static("Sides: same name = allies; empty = on their own. Lethality: how far the AI takes an "
-                         "enemy (unconscious, down, dead). AI: the AI plays their turns. Esc closes.", id="sideshelp")
+            yield Static(
+                "Sides: same name = allies; empty = on their own. Lethality: how far the AI takes an "
+                "enemy (unconscious, down, dead). AI: the AI plays their turns. Esc closes.",
+                id="sideshelp",
+            )
             for c in app.chars:
                 side = AI.side_of(c, app.sides)
                 with Horizontal(classes="siderow"):
                     yield Label(c["name"])
                     yield Input(side or "", placeholder="on their own", name=c["name"], compact=True)
-                    yield Select([(x, x) for x in AI.LETHALITY], value=AI.lethality_of(c, app.lethal),
-                                 allow_blank=False, name=c["name"], compact=True)
+                    yield Select(
+                        [(x, x) for x in AI.LETHALITY],
+                        value=AI.lethality_of(c, app.lethal),
+                        allow_blank=False,
+                        name=c["name"],
+                        compact=True,
+                    )
                     yield TickBox("AI", c["name"] in app.auto, name=c["name"], compact=True)
 
     def on_input_changed(self, ev: Input.Changed) -> None:
@@ -1307,8 +1319,9 @@ class MapPickScreen(ModalScreen):
         self.folder = folder
         default = str(R.DEFAULT_MAP.resolve())
         usable = [i for i, m in enumerate(self.maps) if m.get("grid") is not None]
-        self.default = next((i for i in usable if str(Path(self.maps[i]["path"]).resolve()) == default),
-                            usable[0] if usable else None)
+        self.default = next(
+            (i for i in usable if str(Path(self.maps[i]["path"]).resolve()) == default), usable[0] if usable else None
+        )
         self.message = ""  # the status line (a broken map's "can't use")
         self.shown: Text | None = None  # the preview as last drawn
 
@@ -1380,57 +1393,86 @@ class MapPickScreen(ModalScreen):
 # this table flattened: a new key goes in a group here (tests/test_fight.py checks it). Only the keys of every turn
 # are shown in the footer; MapView and the modal screens name their own group with HELP_GROUP.
 KEY_GROUPS: list[tuple[str, list[Binding]]] = [
-    ("General", [
-        Binding("question_mark", "keys", "Keys", priority=True),  # priority: works over the modal screens too
-        Binding("ctrl+c", "copy_log", "Copy the selected log text", show=False, priority=True),
-        Binding("ctrl+q", "quit", "Quit", priority=True),
-    ]),
-    ("Turn", [
-        Binding("x", "act", "Act"),
-        Binding("d", "dry_run", "Dry run"),
-        Binding("w", "where_away", "Slip away to", show=False),
-        Binding("W", "where_then", "Then move to", show=False),
-        Binding("r", "cycle_range", "Range", show=False),
-        Binding("h", "toggle_blocked", "Show or hide blocked actions", show=False),
-    ]),
-    ("Panes", [
-        Binding("t", "cycle('targets')", "Next target (nearest first)", show=False),
-        Binding("T", "pick_target", "Choose the target from a list", show=False),
-        Binding("a", "focus_pane('actions')", "Actions", show=False),
-        Binding("o", "cycle('pool')", "Next object on the ground", show=False),
-        Binding("c", "cycle('compel')", "Next compel target", show=False),
-    ]),
-    ("AI", [
-        Binding("i", "ai_suggest", "AI suggest"),
-        Binding("A", "toggle_auto", "AI plays them", show=False),
-        Binding("p", "pause_auto", "Pause AI", show=False),
-        Binding("full_stop", "step_auto", "Step AI", show=False),
-        Binding("plus", "faster", "AI faster", show=False),
-        Binding("equals_sign", "faster", "AI faster", show=False),
-        Binding("minus", "slower", "AI slower", show=False),
-    ]),
-    ("Map", [
-        Binding("m", "map", "Map"),
-        Binding("M", "expand", "Big map", show=False),
-        Binding("v", "status_order", "Order fighters", show=False),
-        Binding("O", "overlay_cycle", "Overlays: threat, sight", show=False),
-        Binding("R", "rulers", "Rulers", show=False),
-        Binding("b", "strip_size", "Big map's log strip: 4, 8 lines, hidden", show=False),
-        Binding("B", "strip_mode", "Big map's log strip: narrator's lines or the whole log", show=False),
-        Binding("Z", "toggle_motion", "Motion", tooltip="Animate turns on the map (any key finishes one)",
-                show=False),
-    ]),
-    ("Fight", [
-        Binding("f", "roster", "Fighters", tooltip="Add or remove fighters"),
-        Binding("g", "sides", "Sides", show=False),
-        Binding("e", "scene_tags", "Scene tags", show=False),
-        Binding("n", "spawn_object", "Add object", show=False),
-        Binding("s", "copy_summary", "Copy summary", show=False),
-        Binding("P", "toggle_positions", "With positions",
-                tooltip="s also copies where everyone is, in words, before the summaries", show=False),
-        Binding("K", "keep_going", "Keep going",
-                tooltip="After a scenario's outcome: play on, with no more objectives", show=False),
-    ]),
+    (
+        "General",
+        [
+            Binding("question_mark", "keys", "Keys", priority=True),  # priority: works over the modal screens too
+            Binding("ctrl+c", "copy_log", "Copy the selected log text", show=False, priority=True),
+            Binding("ctrl+q", "quit", "Quit", priority=True),
+        ],
+    ),
+    (
+        "Turn",
+        [
+            Binding("x", "act", "Act"),
+            Binding("d", "dry_run", "Dry run"),
+            Binding("w", "where_away", "Slip away to", show=False),
+            Binding("W", "where_then", "Then move to", show=False),
+            Binding("r", "cycle_range", "Range", show=False),
+            Binding("h", "toggle_blocked", "Show or hide blocked actions", show=False),
+        ],
+    ),
+    (
+        "Panes",
+        [
+            Binding("t", "cycle('targets')", "Next target (nearest first)", show=False),
+            Binding("T", "pick_target", "Choose the target from a list", show=False),
+            Binding("a", "focus_pane('actions')", "Actions", show=False),
+            Binding("o", "cycle('pool')", "Next object on the ground", show=False),
+            Binding("c", "cycle('compel')", "Next compel target", show=False),
+        ],
+    ),
+    (
+        "AI",
+        [
+            Binding("i", "ai_suggest", "AI suggest"),
+            Binding("A", "toggle_auto", "AI plays them", show=False),
+            Binding("p", "pause_auto", "Pause AI", show=False),
+            Binding("full_stop", "step_auto", "Step AI", show=False),
+            Binding("plus", "faster", "AI faster", show=False),
+            Binding("equals_sign", "faster", "AI faster", show=False),
+            Binding("minus", "slower", "AI slower", show=False),
+        ],
+    ),
+    (
+        "Map",
+        [
+            Binding("m", "map", "Map"),
+            Binding("M", "expand", "Big map", show=False),
+            Binding("v", "status_order", "Order fighters", show=False),
+            Binding("O", "overlay_cycle", "Overlays: threat, sight", show=False),
+            Binding("R", "rulers", "Rulers", show=False),
+            Binding("b", "strip_size", "Big map's log strip: 4, 8 lines, hidden", show=False),
+            Binding("B", "strip_mode", "Big map's log strip: narrator's lines or the whole log", show=False),
+            Binding(
+                "Z", "toggle_motion", "Motion", tooltip="Animate turns on the map (any key finishes one)", show=False
+            ),
+        ],
+    ),
+    (
+        "Fight",
+        [
+            Binding("f", "roster", "Fighters", tooltip="Add or remove fighters"),
+            Binding("g", "sides", "Sides", show=False),
+            Binding("e", "scene_tags", "Scene tags", show=False),
+            Binding("n", "spawn_object", "Add object", show=False),
+            Binding("s", "copy_summary", "Copy summary", show=False),
+            Binding(
+                "P",
+                "toggle_positions",
+                "With positions",
+                tooltip="s also copies where everyone is, in words, before the summaries",
+                show=False,
+            ),
+            Binding(
+                "K",
+                "keep_going",
+                "Keep going",
+                tooltip="After a scenario's outcome: play on, with no more objectives",
+                show=False,
+            ),
+        ],
+    ),
 ]
 MAP_SUBLINE = "on the focused map"  # the Map group's rows after it are MapView's own keys
 
@@ -1591,7 +1633,9 @@ class FightApp(App):
         self.auto: set[str] = set(auto or ())  # fighters the AI plays (by name): their turns play themselves
         self.delay: float = DELAY if delay is None else delay  # seconds before an auto turn is played
         self.auto_paused = False
-        self.auto_streak = 0  # auto turns played in a row with no user turn in between (pauses after AUTO_ROUNDS rounds)
+        self.auto_streak = (
+            0  # auto turns played in a row with no user turn in between (pauses after AUTO_ROUNDS rounds)
+        )
         self.thinking = False  # a worker thread is computing the AI's pick (the sheets must stay as they are)
         self.think_again = False  # a pick was asked for meanwhile: start it when the thread is done
         self.think_then = "schedule"  # what to do when the pick lands: "schedule" (play after the delay) or "play"
@@ -1675,13 +1719,21 @@ class FightApp(App):
     def settings(self) -> dict:
         """This fight's settings: the sheets in it, sides and lethality overrides, scene tags, auto fighters."""
         env = ",".join(sorted(self.env)) if self.is_mounted else self.env_text
-        return {"sheets": [os.path.abspath(c["_path"]) for c in self.chars], "sides": dict(self.sides),
-                "lethal": dict(self.lethal), "env": env, "auto": sorted(self.auto),
-                "delay": self.delay, "map": self.map_path,
-                "zones": {s: list(r) for s, r in sorted(self.zones.items())},
-                "scenario": self.scenario, "scenario_name": self.scenario_name,
-                "objectives": copy.deepcopy(self.objectives), "waves": copy.deepcopy(self.waves) or None,
-                "scenario_state": self.sc.to_json() if self.objectives is not None else None}
+        return {
+            "sheets": [os.path.abspath(c["_path"]) for c in self.chars],
+            "sides": dict(self.sides),
+            "lethal": dict(self.lethal),
+            "env": env,
+            "auto": sorted(self.auto),
+            "delay": self.delay,
+            "map": self.map_path,
+            "zones": {s: list(r) for s, r in sorted(self.zones.items())},
+            "scenario": self.scenario,
+            "scenario_name": self.scenario_name,
+            "objectives": copy.deepcopy(self.objectives),
+            "waves": copy.deepcopy(self.waves) or None,
+            "scenario_state": self.sc.to_json() if self.objectives is not None else None,
+        }
 
     def save_settings(self) -> None:
         """Write fight.settings in the fight's folder when something in it changed (atomic, like R.save)."""
@@ -1771,18 +1823,23 @@ class FightApp(App):
         for c in self.chars:
             R.st(c).pop("died_at", None)  # the bodies were on another map
         if had:
-            self.pending_log.append(f"On {self.grid['name']}: everyone is placed fresh (" + ", ".join(
-                f"{c['name']} was at {R.fmt_cell(cell)}" for c, cell in had) + ")")
-        self.zones = {s: r for s, r in self.zones.items()
-                      if zone_problem(s, r, self.grid, self.chars, self.sides) is None}
+            self.pending_log.append(
+                f"On {self.grid['name']}: everyone is placed fresh ("
+                + ", ".join(f"{c['name']} was at {R.fmt_cell(cell)}" for c, cell in had)
+                + ")"
+            )
+        self.zones = {
+            s: r for s, r in self.zones.items() if zone_problem(s, r, self.grid, self.chars, self.sides) is None
+        }
 
     def drop_misfits(self) -> None:
         """Fighters whose recorded cell doesn't fit this map (misfits()) are taken off it, logged, and placed again
         with the unplaced."""
         for c, cell, why in misfits(self.chars, self.grid):
             unplace(c, self.chars)
-            self.log_line(f"{c['name']}'s cell {R.fmt_cell(cell)} doesn't fit {self.grid['name']} ({why}): "
-                          "placed again")
+            self.log_line(
+                f"{c['name']}'s cell {R.fmt_cell(cell)} doesn't fit {self.grid['name']} ({why}): placed again"
+            )
 
     def start(self) -> None:
         """The fight's start, once the map is known: the log opened, initiative, the map pane, misfit cells
@@ -1815,8 +1872,12 @@ class FightApp(App):
         view.grid = self.grid
         view.window = Viewport.whole(self.grid)  # sized by fit_window() from the terminal
         view.describe, view.pick_fighter = self.describe_cell, self.map_target
-        view.redraw, view.pick, view.clear, view.blurred = self.refresh_map, self.map_pick, self.map_clear, \
-            self.map_blurred
+        view.redraw, view.pick, view.clear, view.blurred = (
+            self.refresh_map,
+            self.map_pick,
+            self.map_clear,
+            self.map_blurred,
+        )
         view.actor_cell, view.fighter_cells = self.actor_cell, self.fighter_cells
         self.fit_map()
         self.drop_misfits()
@@ -1837,9 +1898,14 @@ class FightApp(App):
         if unplaced:
             R.sync_ranges(self.chars)
             R.save_all(self.chars)
-            self.log_line(f"On {self.grid['name']}: " + ", ".join(
-                f"{n} at {R.fmt_cell(R.position(self.by_name(n)))}" + (" (auto)" if n in auto and self.placement
-                                                                        else "") for n in unplaced))
+            self.log_line(
+                f"On {self.grid['name']}: "
+                + ", ".join(
+                    f"{n} at {R.fmt_cell(R.position(self.by_name(n)))}"
+                    + (" (auto)" if n in auto and self.placement else "")
+                    for n in unplaced
+                )
+            )
         if self.objectives is not None:
             self.sc.start(self.chars, self.sides)  # who each side has at the start (a resumed state keeps its own)
         self.begin_turn()
@@ -1895,8 +1961,17 @@ class FightApp(App):
             else:
                 half = "west" if len(west) <= len(east) else "east"
             col = 2 if half == "west" else w - 3
-            cell = min(free, key=lambda x: (miss(x), (x[0] < w / 2) != (half == "west"), abs(x[0] - col),
-                                            abs(x[1] - (h - 1) / 2), x[1], x[0]))
+            cell = min(
+                free,
+                key=lambda x: (
+                    miss(x),
+                    (x[0] < w / 2) != (half == "west"),
+                    abs(x[0] - col),
+                    abs(x[1] - (h - 1) / 2),
+                    x[1],
+                    x[0],
+                ),
+            )
         R.st(c)["position"] = list(cell)
         return c["name"]
 
@@ -1940,9 +2015,7 @@ class FightApp(App):
     def selected_action(self) -> dict | None:
         if not self.action_id:
             return None
-        return next(
-            (a for a in R.all_actions(self.actor) if a["id"] == self.action_id), None
-        )
+        return next((a for a in R.all_actions(self.actor) if a["id"] == self.action_id), None)
 
     def log_line(self, text: str, style: str = "") -> None:
         self.query_one("#log", RichLog).write(Text(text, style=style))
@@ -1966,7 +2039,7 @@ class FightApp(App):
             return
         strip.write(line, scroll_end=self.strip_following)
         self.strip_texts.append(line.plain)
-        del self.strip_texts[:-2 * STRIP_KEEP]
+        del self.strip_texts[: -2 * STRIP_KEEP]
         if not self.strip_following:
             self.strip_new += 1
             self.strip_note()
@@ -2072,9 +2145,17 @@ class FightApp(App):
     def rebuild_pool(self) -> None:
         sel = self.query_one("#pool", Selector)
         a = self.selected_action()
-        near = [(f"p{i}", Text(obj_label(o) + (f" @{R.fmt_cell(o['at'])}" if o.get("at") else ""),
-                               style="dim" if R.obj_unmet(self.actor, o) else ""))
-                for i, o in enumerate(R.POOL) if self.in_reach(o)]
+        near = [
+            (
+                f"p{i}",
+                Text(
+                    obj_label(o) + (f" @{R.fmt_cell(o['at'])}" if o.get("at") else ""),
+                    style="dim" if R.obj_unmet(self.actor, o) else "",
+                ),
+            )
+            for i, o in enumerate(R.POOL)
+            if self.in_reach(o)
+        ]
         sel.set_items(near, sel.value)
         sel.display = bool(a and a.get("picks_up"))
         self.update_subtitle()
@@ -2104,16 +2185,12 @@ class FightApp(App):
     def compel_candidates(self) -> list[dict]:
         """Who the defender can be compelled to go after: anyone alive but the defender (the actor last)."""
         t = self.selected_target()
-        return [
-            c for c in self.opponents() + [self.actor] if c is not t and not R.dead(c)
-        ]
+        return [c for c in self.opponents() + [self.actor] if c is not t and not R.dead(c)]
 
     def chosen_compel_target(self) -> dict | None:
         if not self.needs_compel_target(self.selected_action()):
             return None
-        return next(
-            (c for c in self.compel_candidates() if c["name"] == self.compel_name), None
-        )
+        return next((c for c in self.compel_candidates() if c["name"] == self.compel_name), None)
 
     def rebuild_compel(self) -> None:
         sel = self.query_one("#compel", Selector)
@@ -2122,8 +2199,10 @@ class FightApp(App):
         names = [c["name"] for c in cands]
         if self.compel_name not in names:
             self.compel_name = names[0] if names else None
-        sel.set_items([(c["name"], Text(c["name"] + (" (you)" if c is self.actor else out_label(c))))
-                       for c in cands], self.compel_name)
+        sel.set_items(
+            [(c["name"], Text(c["name"] + (" (you)" if c is self.actor else out_label(c)))) for c in cands],
+            self.compel_name,
+        )
         sel.display = self.needs_compel_target(self.selected_action())
 
     def set_compel(self, name: str | None) -> None:
@@ -2140,8 +2219,19 @@ class FightApp(App):
         ct = self.chosen_compel_target() if real else None
         if real and self.needs_compel_target(a) and ct is None:
             return "needs a compel target: pick who they must go after (c)"
-        return R.why_not(a, self.actor, t, self.env, obj, self.chars, ct, to=self.to_for(a), then=self.then_for(a),
-                         sides=self.sides, grid=self.grid)
+        return R.why_not(
+            a,
+            self.actor,
+            t,
+            self.env,
+            obj,
+            self.chars,
+            ct,
+            to=self.to_for(a),
+            then=self.then_for(a),
+            sides=self.sides,
+            grid=self.grid,
+        )
 
     # ------------------------------------------------------------------ the map: destination and away cell
     def to_for(self, a: dict | None) -> tuple | None:
@@ -2206,8 +2296,14 @@ class FightApp(App):
         """The cells the selected slipping-away action can end on (or a throw can land the defender on), seen from
         the destination (on copies)."""
         a, t = self.selected_action(), self.selected_target()
-        if (self.over or not a or not (R.slipping(a) or R.landing_action(a)) or t is None or not R.on_grid(t)
-                or not R.on_grid(self.actor)):
+        if (
+            self.over
+            or not a
+            or not (R.slipping(a) or R.landing_action(a))
+            or t is None
+            or not R.on_grid(t)
+            or not R.on_grid(self.actor)
+        ):
             return []
         copies = R.fork(self.chars)
         by = {c["name"]: c for c in copies}
@@ -2271,21 +2367,43 @@ class FightApp(App):
         hint = Text("overview: arrows move the window, Enter or a click goes there, z or Esc back", style="dim")
         if overview:
             cols, rows = view.budget or (2 * self.grid["w"], self.grid["h"])
-            text, view.ov_scale = overview_text(self.grid, chars, sides=self.sides, colors=self.side_colors,
-                                                actor=actor, window=win, cursor=view.ov_cursor, cols=cols, rows=rows,
-                                                tileset=self.tileset)
+            text, view.ov_scale = overview_text(
+                self.grid,
+                chars,
+                sides=self.sides,
+                colors=self.side_colors,
+                actor=actor,
+                window=win,
+                cursor=view.ov_cursor,
+                cols=cols,
+                rows=rows,
+                tileset=self.tileset,
+            )
             if frame is None:
                 text.append("\n")
                 text.append_text(hint)
         else:
-            text = map_text(self.grid, chars, sides=self.sides, colors=self.side_colors, actor=actor,
-                            auto=self.auto, shade=view.shade, cursor=view.cursor if self.focused is view else None,
-                            dest=None if scene is not None else self.dest,
-                            away=None if scene is not None else self.away, objects=R.POOL, window=win,
-                            tileset=self.tileset, overlay=self.map_overlay(actor, chars),
-                            marks=None if scene is not None else self.map_marks(), frame=shown,
-                            callouts=place_callouts(view.shown_callouts(), self.grid, win)
-                            if scene is None or shown is not None else None)
+            text = map_text(
+                self.grid,
+                chars,
+                sides=self.sides,
+                colors=self.side_colors,
+                actor=actor,
+                auto=self.auto,
+                shade=view.shade,
+                cursor=view.cursor if self.focused is view else None,
+                dest=None if scene is not None else self.dest,
+                away=None if scene is not None else self.away,
+                objects=R.POOL,
+                window=win,
+                tileset=self.tileset,
+                overlay=self.map_overlay(actor, chars),
+                marks=None if scene is not None else self.map_marks(),
+                frame=shown,
+                callouts=place_callouts(view.shown_callouts(), self.grid, win)
+                if scene is None or shown is not None
+                else None,
+            )
             if view.ruler != (0, 0) and win is not None:
                 text = ruled(text, win)
         if frame is not None:
@@ -2294,9 +2412,17 @@ class FightApp(App):
         width = 2 * frame[0] if frame else max(2 * (win.cols if win else self.grid["w"]), 24)
         if frame is None or LEGEND_LINES:  # the legend after the map: the map gives the sides' colors out first
             text.append("\n")
-            legend = legend_text(self.grid, chars, self.sides, self.side_colors, width, R.POOL,
-                                 max_lines=LEGEND_LINES if frame else None, tileset=self.tileset,
-                                 overlays=self.overlays if actor is not None else ())
+            legend = legend_text(
+                self.grid,
+                chars,
+                self.sides,
+                self.side_colors,
+                width,
+                R.POOL,
+                max_lines=LEGEND_LINES if frame else None,
+                tileset=self.tileset,
+                overlays=self.overlays if actor is not None else (),
+            )
             if frame is not None:  # exactly LEGEND_LINES lines
                 legend.append("\n" * (LEGEND_LINES - 1 - legend.plain.count("\n")))
             text.append_text(legend)
@@ -2315,13 +2441,15 @@ class FightApp(App):
         view.border_title = self.grid["name"]  # the frame's title: the map's name (m shows and hides it)
         if view.overview and self.focused is view:
             s = view.ov_scale
-            sub = (f"overview, 1 character = {getattr(s, 'cw', s)}x{getattr(s, 'ch', 2 * s)} cells"
-                   + (" (braille)" if getattr(s, "mode", "half") == "braille" else ""))
+            sub = f"overview, 1 character = {getattr(s, 'cw', s)}x{getattr(s, 'ch', 2 * s)} cells" + (
+                " (braille)" if getattr(s, "mode", "half") == "braille" else ""
+            )
         elif note:
             sub = note
         elif self.focused is view and view.cursor is not None:
-            sub = ("slip away to " if self.away_mode else "then to " if self.then_mode else "go to ") \
-                + R.fmt_cell(view.cursor)
+            sub = ("slip away to " if self.away_mode else "then to " if self.then_mode else "go to ") + R.fmt_cell(
+                view.cursor
+            )
             if what := self.describe_cell(view.cursor, short=True):
                 sub += f" · {what}"
         elif self.dest is not None:
@@ -2368,9 +2496,14 @@ class FightApp(App):
             return None
         threat = seen = None
         if "threat" in self.overlays:
-            key = (id(self.grid), actor["name"], tuple(sorted(self.sides.items())) if self.sides else (),
-                   tuple((c["name"], R.position(c), R.can_act(c), R.move_block(c), R.speed(c)) for c in chars
-                         if R.on_grid(c)))
+            key = (
+                id(self.grid),
+                actor["name"],
+                tuple(sorted(self.sides.items())) if self.sides else (),
+                tuple(
+                    (c["name"], R.position(c), R.can_act(c), R.move_block(c), R.speed(c)) for c in chars if R.on_grid(c)
+                ),
+            )
             if self.threat_memo is None or self.threat_memo[0] != key:
                 self.threat_memo = (key, AI.threat_cells(actor, chars, self.grid, self.sides))
             threat = self.threat_memo[1]
@@ -2435,8 +2568,11 @@ class FightApp(App):
         self.rulers = not self.rulers
         view = self.map_view()
         roomy = view is None or self.ruler_room()
-        self.notify("Rulers " + ("on" if self.rulers else "off")
-                    + ("" if roomy or not self.rulers else " (the map pane has no room for them now)"))
+        self.notify(
+            "Rulers "
+            + ("on" if self.rulers else "off")
+            + ("" if roomy or not self.rulers else " (the map pane has no room for them now)")
+        )
         if view is not None:
             self.fit_window()
             self.refresh_map()
@@ -2520,8 +2656,16 @@ class FightApp(App):
         stacked = right - turn < DETAIL_MIN_W
         cols = max(MAP_MIN[0], (right - 4) // 2)  # the padding and the border
         rows = max(MAP_MIN[1], map_h - 2 - LEGEND_LINES - 1)  # the border, the legend, the off-screen line
-        return {"side": side, "log": log, "work": work, "map": map_h, "turn": turn, "window": (cols, rows),
-                "main": main, "stacked": stacked}
+        return {
+            "side": side,
+            "log": log,
+            "work": work,
+            "map": map_h,
+            "turn": turn,
+            "window": (cols, rows),
+            "main": main,
+            "stacked": stacked,
+        }
 
     def window_size(self) -> tuple[int, int]:
         """The map pane's window (cols, rows of cells): as many as the pane's content holds."""
@@ -2572,8 +2716,16 @@ class FightApp(App):
         if self.expanded:
             cols, rows = max(1, (w - 4) // 2), max(1, h - 4 - self.strip_rows())  # header, footer, border, strip
             width = max(2 * min(cols, self.grid["w"]), 24)
-            lines = legend_text(self.grid, self.chars, self.sides, dict(self.side_colors), width, R.POOL,
-                                tileset=self.tileset, overlays=self.overlays).plain
+            lines = legend_text(
+                self.grid,
+                self.chars,
+                self.sides,
+                dict(self.side_colors),
+                width,
+                R.POOL,
+                tileset=self.tileset,
+                overlays=self.overlays,
+            ).plain
             spare = lines.count("\n") + 1 + 1  # the legend, and a line for the fighters off screen
             view.window.fit(self.grid, max(1, cols - rw), max(1, rows - spare - rw))
             view.budget = (2 * cols, max(1, rows - 1 - (lines.count("\n") + 1)))  # the overview's hint, the legend
@@ -2715,9 +2867,11 @@ class FightApp(App):
             return
         if len(self.alive_chars()) <= 1 or self.nobody_left_to_act():
             return self.finish()
-        while not standing(self.actor) or R.compel_stuck(
-            self.actor, self.env, self.chars
-        ) or R.fixed_idle(self.actor, self.env, self.chars, self.grid, self.sides):
+        while (
+            not standing(self.actor)
+            or R.compel_stuck(self.actor, self.env, self.chars)
+            or R.fixed_idle(self.actor, self.env, self.chars, self.grid, self.sides)
+        ):
             c = self.actor
             if not R.dead(
                 c
@@ -2735,10 +2889,7 @@ class FightApp(App):
                 R.save(c)
                 self.cleanup()
                 self.turn_no += 1
-                self.log_line(
-                    f"--- Turn {self.turn_no}: {c['name']} is {why} and skips the turn ---",
-                    "dim",
-                )
+                self.log_line(f"--- Turn {self.turn_no}: {c['name']} is {why} and skips the turn ---", "dim")
                 self.log_checks(ev)
                 for f in ev["flags"]:
                     self.log_line(f"   ! {f}", "red")
@@ -2767,11 +2918,7 @@ class FightApp(App):
         ):  # the target of this fighter's last turn, while it's still someone to pick
             self.target_name = remembered
         elif self.target_name not in names or self.target_name == remembered:  # (remembered, but dead)
-            pick = (
-                [c for c in opp if standing(c)]
-                or [c for c in opp if not R.dead(c)]
-                or opp
-            )
+            pick = [c for c in opp if standing(c)] or [c for c in opp if not R.dead(c)] or opp
             self.target_name = pick[0]["name"] if pick else None
         self.rebuild_targets()
         # restore this fighter's own last pick; if it's gone or blocked now, rebuild_actions falls back to the top
@@ -2859,15 +3006,15 @@ class FightApp(App):
         self.save_settings()
         return ended
 
-    def scenario_tick(self, ended_turn: dict | None = None, round_started: bool = False,
-                      next_up: bool = True) -> bool:
+    def scenario_tick(self, ended_turn: dict | None = None, round_started: bool = False, next_up: bool = True) -> bool:
         """After a played or skipped turn (`ended_turn`: whose), a fighter leaving, or at a round's start: the
         waves due come in, then the objectives are checked (not after K). True when an outcome ended the fight;
         `next_up`: play goes on (K) with the fighter after the current one."""
         if self.objectives is None or self.over:
             return False
-        for i in OB.due_waves(self.waves, self.chars, self.sides, self.sc, ended_turn=ended_turn,
-                              round_started=round_started):
+        for i in OB.due_waves(
+            self.waves, self.chars, self.sides, self.sc, ended_turn=ended_turn, round_started=round_started
+        ):
             self.bring_wave(i)
         if self.sc.done:
             return False
@@ -2909,6 +3056,7 @@ class FightApp(App):
                 if entry.get("auto", True):
                     self.auto.add(c["name"])
                 return self.wave_cell(entry, c)
+
             return place
 
         for entry in w["fighters"]:
@@ -3029,7 +3177,7 @@ class FightApp(App):
             if len(label) > nw:
                 label = label[: nw - 1] + "…"
             out.append(label[: len(name)], style=style)
-            out.append(label[len(name):], style="magenta")
+            out.append(label[len(name) :], style="magenta")
             out.append(" " * (nw - len(label)))
             bars = Text()
             bars.append_text(meter(b["hp"], b["max_hp"], HP_COLORS))
@@ -3128,6 +3276,7 @@ class FightApp(App):
             if p is None or here is None:
                 return (1, 0)
             return (0, R.steps_to(self.grid, p, here))
+
         return sorted(self.opponents(), key=key)
 
     def target_label(self, c: dict) -> Text:
@@ -3141,7 +3290,8 @@ class FightApp(App):
 
     def target_items(self) -> list:
         return [(c["name"], self.target_label(c)) for c in self.target_order()] + [
-            (SELF, Text("self / no target", style="dim"))]
+            (SELF, Text("self / no target", style="dim"))
+        ]
 
     def rebuild_targets(self) -> None:
         sel = self.query_one("#targets", Selector)
@@ -3171,8 +3321,9 @@ class FightApp(App):
         """T: the target from a filterable list."""
         if self.over or not self.panes_up():
             return
-        self.push_screen(TargetScreen(self.target_items(), self.target_name),
-                         lambda name: name is not None and self.set_target(name))
+        self.push_screen(
+            TargetScreen(self.target_items(), self.target_name), lambda name: name is not None and self.set_target(name)
+        )
 
     def map_target(self, cell) -> None:
         """A click on an opponent on the map: they become the target."""
@@ -3202,13 +3353,7 @@ class FightApp(App):
         ol.clear_options()
         checked = [(a, self.check(a, real=False)) for a in R.all_actions(self.actor)]
         # usable first, then by category, then by name
-        checked.sort(
-            key=lambda x: (
-                x[1] is not None,
-                x[0].get("category", ""),
-                x[0]["name"].lower(),
-            )
-        )
+        checked.sort(key=lambda x: (x[1] is not None, x[0].get("category", ""), x[0]["name"].lower()))
         # category sits in its own left column on the first action of each group
         hidden = 0
         if not self.show_blocked:  # folded into one line (h shows them); the selected one stays in view
@@ -3224,16 +3369,12 @@ class FightApp(App):
             if key != group:
                 group = key
                 label.append(
-                    f" {cat} ".ljust(cwidth),
-                    style="bold white on #7a2e2e" if key[0] else "bold white on #2e6b3a",
+                    f" {cat} ".ljust(cwidth), style="bold white on #7a2e2e" if key[0] else "bold white on #2e6b3a"
                 )
             else:
                 label.append(" " * cwidth)
             tag = "" if not a.get("cost") else f" [{a['cost']}]"
-            label.append(
-                f" {'✗ ' if blocked else '  '}{a['name']}{tag}",
-                style="italic #b86a6a" if blocked else "",
-            )
+            label.append(f" {'✗ ' if blocked else '  '}{a['name']}{tag}", style="italic #b86a6a" if blocked else "")
             if a["source"] == "character":
                 label.append("  ★", style="yellow")
             opts.append(Option(label, id=a["id"]))
@@ -3253,9 +3394,7 @@ class FightApp(App):
         self.rebuild_compel()
         self.refresh_map()
 
-    def on_option_list_option_highlighted(
-        self, ev: OptionList.OptionHighlighted
-    ) -> None:
+    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
         if self._building or ev.option is None or not self.panes_up():
             return
         if ev.option is not ev.option_list.highlighted_option:
@@ -3299,13 +3438,12 @@ class FightApp(App):
             out.append(f"narrated as: {a['narration']}\n", "dim italic")
         out.append("\n")
         reason = self.check(a, real=False)
-        out.append(
-            "Usable now\n" if not reason else f"Blocked: {reason}\n",
-            "green" if not reason else "red",
-        )
+        out.append("Usable now\n" if not reason else f"Blocked: {reason}\n", "green" if not reason else "red")
         to = self.to_for(a)
         if a.get("move"):
-            out.append(f"Moves to {R.fmt_cell(to)}\n" if to else "Moves to the cell the engine picks (set one on the map, m)\n")
+            out.append(
+                f"Moves to {R.fmt_cell(to)}\n" if to else "Moves to the cell the engine picks (set one on the map, m)\n"
+            )
         elif to:
             out.append(f"From {R.fmt_cell(to)} (moving there first)\n")
         if to and not a.get("drag"):
@@ -3327,8 +3465,11 @@ class FightApp(App):
         elif R.landing_action(a) and R.on_grid(actor):
             out.append("They land behind the thrower, or the first free cell clockwise (w picks one)\n")
         if a.get("drag"):
-            out.append(f"Drags them to {R.fmt_cell(to)}\n" if to
-                       else "Drags them to the cell the engine picks (set one on the map, m)\n")
+            out.append(
+                f"Drags them to {R.fmt_cell(to)}\n"
+                if to
+                else "Drags them to the cell the engine picks (set one on the map, m)\n"
+            )
         out.append("\n")
         if is_self(a):
             out.append("Target: self\n")
@@ -3351,9 +3492,7 @@ class FightApp(App):
                 + "\n"
             )
             if t:
-                out.append(
-                    f"Defense: {a['defense']} {R.stat(t, a['defense'])} {R.mods(t)[1]:+d} conditions\n"
-                )
+                out.append(f"Defense: {a['defense']} {R.stat(t, a['defense'])} {R.mods(t)[1]:+d} conditions\n")
             else:
                 out.append(f"Defense: {a['defense']}\n")
             out.append("Hit if attack d10 beats defense d10; crit by 5+\n")
@@ -3369,16 +3508,10 @@ class FightApp(App):
             if held:
                 thrown = a.get("held_after") == "drop"
                 ds = held.get("damage_stat") or a.get("damage_stat")
-                bonus = (
-                    f" + (({ds}-4)//2 = {(R.stat(actor, ds) - 4) // 2:+d})"
-                    if ds
-                    else ""
-                )
+                bonus = f" + (({ds}-4)//2 = {(R.stat(actor, ds) - 4) // 2:+d})" if ds else ""
                 if "ranged" in held.get("tags", []) and t:
                     rm = held.get("range_mod", {}).get(R.get_range(actor, t), 0)
-                    out.append(
-                        f"Weapon at this distance ({R.get_range(actor, t)}): {rm:+d} to hit\n"
-                    )
+                    out.append(f"Weapon at this distance ({R.get_range(actor, t)}): {rm:+d} to hit\n")
                 if held.get("bleeds") or "sharp" in held.get("tags", []):
                     out.append("A hit makes the target bleed\n")
                 out.append(
@@ -3426,8 +3559,18 @@ class FightApp(App):
                     ([f"-{h['stamina']} stamina"] if h.get("stamina") else [])
                     + ([f"{h['damage']} damage"] if h.get("damage") else [])
                     # names or {cond, turns} entries; a hold doesn't roll, so min_margin means nothing there
-                    + ([conds([c if isinstance(c, str) else {k: v for k, v in c.items() if k != "min_margin"}
-                               for c in h["conditions"]])] if h.get("conditions") else [])
+                    + (
+                        [
+                            conds(
+                                [
+                                    c if isinstance(c, str) else {k: v for k, v in c.items() if k != "min_margin"}
+                                    for c in h["conditions"]
+                                ]
+                            )
+                        ]
+                        if h.get("conditions")
+                        else []
+                    )
                 )
                 out.append(f"  each turn locked: {', '.join(bits)}\n")
             if po := sub.get("pass_out"):
@@ -3439,15 +3582,9 @@ class FightApp(App):
                 out.append("  one nerve check to yield when the lock closes\n")
         if a.get("interrupt") is not None:
             end = a["interrupt"].get("range", "striking")
-            out.append(
-                f"Breaks the defender's hold on whoever they pin: those two end up {end}\n"
-            )
+            out.append(f"Breaks the defender's hold on whoever they pin: those two end up {end}\n")
         if spec := R.compel_spec(a):
-            who = {
-                "free": "a target of their choice",
-                "actor": "you",
-                "choose": "whoever you pick (c)",
-            }[spec["target"]]
+            who = {"free": "a target of their choice", "actor": "you", "choose": "whoever you pick (c)"}[spec["target"]]
             out.append(
                 f"Compels the defender to use {R.compel_what(spec)} against {who}"
                 f" for {spec['turns']} of their turns"
@@ -3491,8 +3628,17 @@ class FightApp(App):
             if not quiet:
                 self.notify("The AI is still thinking", severity="warning")
             return None
-        ranked = AI.suggest(self.actor, self.chars, self.env, self.sides, self.lethal, grid=self.grid,
-                            budget=AI.FIGHT, order=list(self.order), stall=self.stall.quiet)
+        ranked = AI.suggest(
+            self.actor,
+            self.chars,
+            self.env,
+            self.sides,
+            self.lethal,
+            grid=self.grid,
+            budget=AI.FIGHT,
+            order=list(self.order),
+            stall=self.stall.quiet,
+        )
         return self.take_pick(ranked, quiet)
 
     def take_pick(self, ranked: list[dict], quiet: bool = False) -> dict | None:
@@ -3506,8 +3652,11 @@ class FightApp(App):
             return None
         ranked = self.vary_pick(ranked)
         best = ranked[0]
-        self.ai_note = {"turn": self.turn_no, "actor": actor["name"],
-                        "lines": [self.explain_pick(r) for r in ranked[:4]]}
+        self.ai_note = {
+            "turn": self.turn_no,
+            "actor": actor["name"],
+            "lines": [self.explain_pick(r) for r in ranked[:4]],
+        }
         self.select_pick(best)
         self.query_one("#act", Button).focus()
         if not quiet:
@@ -3531,8 +3680,9 @@ class FightApp(App):
         if self.stall.quiet > was and self.stall.quiet >= AI.QUIET_ROUNDS:
             self.log_line(f"The fight has stalled ({self.stall.quiet} rounds): idle moves cost more", "magenta")
             if was < AI.QUIET_ROUNDS:  # a toast when it starts; the log says every further quiet round
-                self.notify(f"The fight has stalled ({self.stall.quiet} rounds): idle moves cost more",
-                            severity="warning")
+                self.notify(
+                    f"The fight has stalled ({self.stall.quiet} rounds): idle moves cost more", severity="warning"
+                )
 
     def repeats(self, name: str, action_id: str, fp: tuple) -> int:
         return self.memory.count(name, action_id, fp)
@@ -3554,12 +3704,18 @@ class FightApp(App):
     @staticmethod
     def move_key(r: dict) -> tuple:
         """What identifies a suggested move across two suggest() calls of the same turn."""
+
         def name(c):
             return c["name"] if c is not None else None
+
         obj = r.get("object")
-        return (r["action"]["id"], name(r.get("target")), name(r.get("compel_target")),
-                obj.get("name") if obj is not None else None,
-                *(tuple(r[k]) if r.get(k) else None for k in ("to", "away", "land", "then")))
+        return (
+            r["action"]["id"],
+            name(r.get("target")),
+            name(r.get("compel_target")),
+            obj.get("name") if obj is not None else None,
+            *(tuple(r[k]) if r.get(k) else None for k in ("to", "away", "land", "then")),
+        )
 
     def vary_pick(self, ranked: list[dict]) -> list[dict]:
         """The ranking (after the playouts, the stall pressure and the repeat penalty) with recency
@@ -3643,8 +3799,7 @@ class FightApp(App):
 
         def job() -> None:
             try:
-                got = AI.suggest(actor, scene, env, sides, lethal, grid=grid, budget=AI.FIGHT, order=order,
-                                 stall=stall)
+                got = AI.suggest(actor, scene, env, sides, lethal, grid=grid, budget=AI.FIGHT, order=order, stall=stall)
             except Exception as e:  # reported on the main thread
                 got = e
             try:
@@ -3671,8 +3826,13 @@ class FightApp(App):
         self.set_acting(not self.over)
         then, again = self.think_then, self.think_again
         self.think_again, self.think_then = False, "schedule"
-        current = (not self.over and (then == "play" or not self.auto_paused) and turn == self.turn_no
-                   and self.actor["name"] == name and name in self.auto)
+        current = (
+            not self.over
+            and (then == "play" or not self.auto_paused)
+            and turn == self.turn_no
+            and self.actor["name"] == name
+            and name in self.auto
+        )
         if not current:
             if again:
                 self.start_auto()
@@ -3706,8 +3866,13 @@ class FightApp(App):
         """The delayed half of an auto turn; does nothing if things moved on in the meantime."""
         if self.auto_timer and self.auto_timer[1] == turn:
             self.auto_timer = None
-        if (not self.panes_up() or self.over or self.auto_paused or turn != self.turn_no
-                or self.actor["name"] not in self.auto):
+        if (
+            not self.panes_up()
+            or self.over
+            or self.auto_paused
+            or turn != self.turn_no
+            or self.actor["name"] not in self.auto
+        ):
             return
         if self.placing:  # someone is being placed: try again after the delay
             self.auto_timer = (self.set_timer(max(self.delay, MIN_DELAY), lambda: self.auto_fire(turn)), turn)
@@ -3742,8 +3907,7 @@ class FightApp(App):
             self.log_line(f"{name} is played by you again", "magenta")
         else:
             self.auto.add(name)
-            self.log_line(f"The AI plays {name}" + (" (auto-play is paused: p)" if self.auto_paused else ""),
-                          "magenta")
+            self.log_line(f"The AI plays {name}" + (" (auto-play is paused: p)" if self.auto_paused else ""), "magenta")
         self.save_settings()
         self.update_subtitle()
         self.refresh_status()
@@ -3759,8 +3923,10 @@ class FightApp(App):
             options = [d for d in DELAYS if d > self.delay]
             new = min(options) if options else None
         if new is None:
-            return self.notify(f"Auto-play is already as {'fast' if faster else 'slow'} as it goes "
-                               f"({self.delay:g} s)", severity="warning")
+            return self.notify(
+                f"Auto-play is already as {'fast' if faster else 'slow'} as it goes ({self.delay:g} s)",
+                severity="warning",
+            )
         self.delay = new
         self.log_line(f"Auto-play delay: {new:g} s", "magenta")
         self.notify(f"AI delay {new:g} s")
@@ -3800,9 +3966,15 @@ class FightApp(App):
     def after_sides(self) -> None:
         self.save_settings()
         self.refresh_status()
-        self.log_line("Sides: " + "; ".join(
-            f"{c['name']} {self.side_label(c)} ({AI.lethality_of(c, self.lethal)})"
-            + (" [AI]" if c["name"] in self.auto else "") for c in self.chars), "dim")
+        self.log_line(
+            "Sides: "
+            + "; ".join(
+                f"{c['name']} {self.side_label(c)} ({AI.lethality_of(c, self.lethal)})"
+                + (" [AI]" if c["name"] in self.auto else "")
+                for c in self.chars
+            ),
+            "dim",
+        )
         if self.actor["name"] not in self.auto:
             self.cancel_auto()
         self.start_auto()
@@ -3968,18 +4140,13 @@ class FightApp(App):
         for o in self.chars:
             R.relate(c, o, "apart")  # arrives at a distance; use the range key to close in
         die, key = self.roll_initiative(c)
-        pos = next(
-            (i for i, n in enumerate(self.order) if self.init_keys[n] < key),
-            len(self.order),
-        )
+        pos = next((i for i, n in enumerate(self.order) if self.init_keys[n] < key), len(self.order))
         self.order.insert(pos, c["name"])
         self.chars.append(c)
         if pos <= self.turn:  # keep the current actor on the move
             self.turn += 1
         self.log_line(
-            f"+ {c['name']} joins the fight: {fmt_initiative(die, key)}"
-            f"{' (reset)' if reset else ''}",
-            "bold magenta",
+            f"+ {c['name']} joins the fight: {fmt_initiative(die, key)}{' (reset)' if reset else ''}", "bold magenta"
         )
         self.log_line("Order: " + " > ".join(self.order))
         self.notify(f"{c['name']} joins")
@@ -4047,9 +4214,7 @@ class FightApp(App):
         obj = self.chosen_object()
         compel_t = self.chosen_compel_target()
         if self.needs_compel_target(a) and compel_t is None:
-            return self.notify(
-                f"{a['name']}: needs a compel target (c)", severity="error"
-            )
+            return self.notify(f"{a['name']}: needs a compel target (c)", severity="error")
         pool_before, traps_before = list(R.POOL), R.save_traps()
         fp = None if dry else self.fingerprint()  # the situation this move is chosen in
         if dry:
@@ -4066,8 +4231,21 @@ class FightApp(App):
         before = None if dry or not self.animates() else R.fork(self.chars)  # where everyone was, for the motion
         if not dry:
             self.stall_before = self.stall_view()
-        ev = R.resolve(actor, a, target, obj, self.rng, scene, compel_t, to=to, away=away, sides=self.sides,
-                       grid=self.grid, land=land, then=self.then_for(a))
+        ev = R.resolve(
+            actor,
+            a,
+            target,
+            obj,
+            self.rng,
+            scene,
+            compel_t,
+            to=to,
+            away=away,
+            sides=self.sides,
+            grid=self.grid,
+            land=land,
+            then=self.then_for(a),
+        )
         if dry:
             R.cleanup(scene)  # on the copies: someone killed in the dry run is drawn as a body where they fell
             R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
@@ -4220,8 +4398,9 @@ class FightApp(App):
             lines.insert(0, where)
         self.copy_to_clipboard("\n".join(lines))
         n = len(self.summaries)
-        self.notify(("Summary copied" if n == 1 else f"{n} summaries copied")
-                    + (" with positions" if len(lines) > n else ""))
+        self.notify(
+            ("Summary copied" if n == 1 else f"{n} summaries copied") + (" with positions" if len(lines) > n else "")
+        )
 
     def positions_line(self) -> str:
         """Where the fighters are, in words (R.positions_prose()), in turn order, around the last played turn's
@@ -4235,8 +4414,11 @@ class FightApp(App):
         """`P`: copy the positions line with the summaries (`s`), or not."""
         self.with_positions = not self.with_positions
         state = "on" if self.with_positions else "off"
-        self.log_line(f"With positions: {state} (s copies where everyone is first)" if self.with_positions
-                      else "With positions: off")
+        self.log_line(
+            f"With positions: {state} (s copies where everyone is first)"
+            if self.with_positions
+            else "With positions: off"
+        )
         self.notify(f"With positions {state}")
         self.update_subtitle()
 
@@ -4346,7 +4528,7 @@ def sheet_options(folder) -> list[tuple[str, str]]:
     for f in files:
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             continue
         if isinstance(data, dict) and R.schema.load_error(data) is None:
             out.append((data["name"], str(f.resolve())))
@@ -4357,7 +4539,7 @@ def sheet_name(path) -> str | None:
     """The `name` of the sheet in `path`, or None when it can't be read."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     return data.get("name") if isinstance(data, dict) else None
 
@@ -4457,7 +4639,7 @@ def place_text(e: dict) -> str:
 
 def zone_words(zone) -> str:
     """[x1, y1, x2, y2] in words: "16,1 to 21,3"."""
-    return " to ".join(R.fmt_cell(zone[i:i + 2]) for i in (0, 2))
+    return " to ".join(R.fmt_cell(zone[i : i + 2]) for i in (0, 2))
 
 
 NBSP = "\u00a0"
@@ -4489,12 +4671,14 @@ def place_cells(e: dict, grid: dict) -> set:
 def scenario_objects(sc: dict) -> list[dict]:
     """The scenario's objects as pool entries ({name, tags, at}: the common object's tags) for the map."""
     by_name = {o["name"].lower(): o for o in R.common_objects()}
-    return [{**by_name.get(o["name"].lower(), {"name": o["name"], "tags": []}), "at": list(o["at"])}
-            for o in sc["objects"]]
+    return [
+        {**by_name.get(o["name"].lower(), {"name": o["name"], "tags": []}), "at": list(o["at"])} for o in sc["objects"]
+    ]
 
 
-def scenario_map(sc: dict, grid: dict, cols: int, rows: int, *, stubs=None, lit=(), colors=None,
-                 tileset=None) -> tuple[Text, bool]:
+def scenario_map(
+    sc: dict, grid: dict, cols: int, rows: int, *, stubs=None, lit=(), colors=None, tileset=None
+) -> tuple[Text, bool]:
     """The scenario screens' map in `cols` x `rows` characters. When the whole map fits at full size (2 characters a
     cell): map_text() with the scenario's objects, `stubs` (default scenario_stubs()) drawn as the fight's markers
     (the AI's presets underlined) and the cells of the slots in `lit` (place_cells()) tinted with their side's colour
@@ -4510,8 +4694,9 @@ def scenario_map(sc: dict, grid: dict, cols: int, rows: int, *, stubs=None, lit=
         for cell in place_cells(s, grid):
             tint[cell] = Look(tint=col, share=SLOT_TINT)
     auto = {stub["name"] for stub, f in zip(stubs, sc["fighters"]) if f.get("auto", True)}
-    text = map_text(grid, stubs, colors=colors, auto=auto, objects=scenario_objects(sc), tileset=tileset,
-                    overlay=tint.get)
+    text = map_text(
+        grid, stubs, colors=colors, auto=auto, objects=scenario_objects(sc), tileset=tileset, overlay=tint.get
+    )
     return text, True
 
 
@@ -4638,8 +4823,10 @@ def sheet_card(path) -> Text:
     for i, s in enumerate(STATS):  # a stat and its value never part on a narrow pane
         out.append(f"{'  ' if i else ''}{s}{NBSP}", style="bold")
         out.append(str(data["stats"][s]))
-    out.append(f"\nHP{NBSP}{status['max_hp']} · stamina{NBSP}{status['max_stamina']}"
-               f"\ninitiative{NBSP}{R.initiative_of(data)} · speed{NBSP}{R.speed(data)}")
+    out.append(
+        f"\nHP{NBSP}{status['max_hp']} · stamina{NBSP}{status['max_stamina']}"
+        f"\ninitiative{NBSP}{R.initiative_of(data)} · speed{NBSP}{R.speed(data)}"
+    )
     if held := status.get("holding"):
         out.append(f"\nholding {held['name']}")
     n = len(data.get("actions") or [])
@@ -4712,8 +4899,9 @@ class ScenarioPanes:
             view.update("")
             return
         size = view.content_region.size
-        text, view.full = scenario_map(args.pop("sc"), self.grid, size.width, size.height, tileset=self.app.tileset,
-                                       **args)
+        text, view.full = scenario_map(
+            args.pop("sc"), self.grid, size.width, size.height, tileset=self.app.tileset, **args
+        )
         view.update(text)
         view.border_title = f"{self.grid['name']}  {self.grid['w']}×{self.grid['h']}"
 
@@ -4897,8 +5085,9 @@ class SlotScreen(ScenarioPanes, Screen):
                         line.append("  " + place_text(s).replace(" ", NBSP), style="dim")  # wraps whole
                         yield Static(line, classes="slotline")
                         value = self.given[i] if i < len(self.given) else Select.NULL
-                        yield Select([(n, p) for n, p in self.options], value=value, prompt="(choose a sheet)",
-                                     id=f"slot{i}")
+                        yield Select(
+                            [(n, p) for n, p in self.options], value=value, prompt="(choose a sheet)", id=f"slot{i}"
+                        )
             with Vertical(id="slotright"):
                 yield map_pane()
                 card = Static(id="slotcard", classes="pane")
@@ -4956,8 +5145,11 @@ class SlotScreen(ScenarioPanes, Screen):
     def on_select_changed(self, ev: Select.Changed) -> None:
         if ev.value is not Select.NULL and ev.select.value is not Select.NULL:
             name = self.names.get(ev.value)
-            others = [self.names.get(v) for i, v in enumerate(self.picks())
-                      if f"slot{i}" != ev.select.id and v is not Select.NULL]
+            others = [
+                self.names.get(v)
+                for i, v in enumerate(self.picks())
+                if f"slot{i}" != ev.select.id and v is not Select.NULL
+            ]
             if name in self.presets or name in others:
                 self.say(f"{name} is already in the scene")
                 ev.select.clear()
@@ -4990,10 +5182,7 @@ class ScenarioApp(App):
     sheet paths), or None when quit (ctrl+q, or Esc). It writes nothing. ? lists the screen's keys and these."""
 
     HELP_GROUP = "Scenario screens"
-    BINDINGS = [
-        Binding("ctrl+q", "quit", "Quit", priority=True),
-        Binding("question_mark", "keys", "Keys"),
-    ]
+    BINDINGS = [Binding("ctrl+q", "quit", "Quit", priority=True), Binding("question_mark", "keys", "Keys")]
     CSS = """
     .pane { border: round $secondary; padding: 0 1; }
     .pane:focus, .pane:focus-within { border: round $warning; }
@@ -5001,8 +5190,9 @@ class ScenarioApp(App):
     * { scrollbar-size-vertical: 1; }
     """
 
-    def __init__(self, entries=None, fighters=(), scenario: dict | None = None, given=(), folder=None,
-                 tiles: str | None = None):
+    def __init__(
+        self, entries=None, fighters=(), scenario: dict | None = None, given=(), folder=None, tiles: str | None = None
+    ):
         super().__init__()
         self.entries = list(entries or [])
         self.fighters = list(fighters)
@@ -5040,8 +5230,7 @@ def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list
     """main() for a scenario: `path` (a scenario file; None: the picker), `files` the slot sheets given. Missing
     slots are asked for (ScenarioApp); then the fight's folder is opened, scenario_setup() and FightApp."""
     if path is None:  # the picker
-        result = ScenarioApp(args.entries, sheet_options(args.fighters), folder=args.scenarios,
-                             tiles=args.tiles).run()
+        result = ScenarioApp(args.entries, sheet_options(args.fighters), folder=args.scenarios, tiles=args.tiles).run()
         if not result:
             return 0
         path, files = result
@@ -5056,14 +5245,15 @@ def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list
         if n in presets or names.count(n) > 1:
             p.error(f"{n} is already in the scene")
     if len(files) < len(sc["slots"]):
-        result = ScenarioApp(fighters=sheet_options(args.fighters), scenario=sc, given=files,
-                             tiles=args.tiles).run()
+        result = ScenarioApp(fighters=sheet_options(args.fighters), scenario=sc, given=files, tiles=args.tiles).run()
         if not result:
             return 0
         files = result[1]
     pairs = {}
-    for raw, out_, check in ((args.side, pairs.setdefault("sides", {}), None),
-                             (args.lethality, pairs.setdefault("lethal", {}), AI.LETHALITY)):
+    for raw, out_, check in (
+        (args.side, pairs.setdefault("sides", {}), None),
+        (args.lethality, pairs.setdefault("lethal", {}), AI.LETHALITY),
+    ):
         for item in raw:
             name, eq, value = item.partition("=")
             if not eq:
@@ -5077,7 +5267,8 @@ def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list
     grid = R.load_map(sc["map_path"])
     try:
         chars, sides, lethal, auto, zones, env, map_path, intro, refs = scenario_setup(
-            sc, files, creature_dir, grid, pairs["sides"], pairs["lethal"], args.auto, args.env)
+            sc, files, creature_dir, grid, pairs["sides"], pairs["lethal"], args.auto, args.env
+        )
     except ValueError as e:
         p.error(f"--scenario: {e}")
     names = {c["name"] for c in chars}
@@ -5085,12 +5276,30 @@ def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list
         if name not in names:
             p.error(f"{name!r}: not the name of a fighter in this fight")
     log_path = None if args.no_log else Path(args.logs) / f"{stamp}.txt"
-    FightApp(chars, env, args.seed, log_path, creature_dir, sides, lethal, auto,
-             DELAY if args.delay is None else args.delay, map_path=map_path,
-             placement=not args.auto_place, zones=zones, tiles=args.tiles, motion=args.motion == "on",
-             callouts=args.callouts == "on", fold_blocked=True,
-             intro=intro, scenario=sc["path"], scenario_name=sc["name"],
-             objectives=OB.defaults(sc), waves=sc["waves"], scenario_state={"refs": refs}).run()
+    FightApp(
+        chars,
+        env,
+        args.seed,
+        log_path,
+        creature_dir,
+        sides,
+        lethal,
+        auto,
+        DELAY if args.delay is None else args.delay,
+        map_path=map_path,
+        placement=not args.auto_place,
+        zones=zones,
+        tiles=args.tiles,
+        motion=args.motion == "on",
+        callouts=args.callouts == "on",
+        fold_blocked=True,
+        intro=intro,
+        scenario=sc["path"],
+        scenario_name=sc["name"],
+        objectives=OB.defaults(sc),
+        waves=sc["waves"],
+        scenario_state={"refs": refs},
+    ).run()
     return 0
 
 
@@ -5114,19 +5323,15 @@ def unknown_entries(chars: list[dict], folder) -> list[str]:
         for f in d.glob("*.json"):
             try:
                 names.add(json.loads(f.read_text(encoding="utf-8")).get("name"))
-            except (OSError, ValueError, AttributeError):
+            except OSError, ValueError, AttributeError:
                 pass
     return sorted(n for n in R.FIGHT["status"] if n not in names)
 
 
 def parser() -> argparse.ArgumentParser:
     """The command line's parser (built here so the manual's tests can read its options)."""
-    p = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    p.add_argument(
-        "files", nargs="*", help="character sheets (with the creatures, at least 2)"
-    )
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("files", nargs="*", help="character sheets (with the creatures, at least 2)")
     p.add_argument(
         "--creature",
         action="append",
@@ -5136,71 +5341,126 @@ def parser() -> argparse.ArgumentParser:
         "--creature wolf --creature wolf)",
     )
     p.add_argument("--common-creatures", help="folder (or one file) of common creatures")
-    p.add_argument(
-        "--env", default="", help="comma-separated scene tags, e.g. wall,blinding"
-    )
+    p.add_argument("--env", default="", help="comma-separated scene tags, e.g. wall,blinding")
     p.add_argument("--seed", type=int)
-    p.add_argument("--side", action="append", default=[], metavar="NAME=SIDE",
-                   help="put a fighter on a side for this fight (same side = allies for the AI); repeatable")
-    p.add_argument("--lethality", action="append", default=[], metavar="NAME=LEVEL",
-                   help="how far the AI takes an enemy for this fighter: unconscious, down (default) or dead")
-    p.add_argument("--auto", action="append", default=[], metavar="NAME",
-                   help="the AI plays this fighter (their turns play themselves; A toggles, p pauses); repeatable")
-    p.add_argument("--delay", type=delay_arg, metavar="SECONDS",
-                   help=f"seconds before an AI-played turn is played (default {DELAY:g}; 0 = as fast as the screen "
-                        "can go); + and - change it during the fight")
+    p.add_argument(
+        "--side",
+        action="append",
+        default=[],
+        metavar="NAME=SIDE",
+        help="put a fighter on a side for this fight (same side = allies for the AI); repeatable",
+    )
+    p.add_argument(
+        "--lethality",
+        action="append",
+        default=[],
+        metavar="NAME=LEVEL",
+        help="how far the AI takes an enemy for this fighter: unconscious, down (default) or dead",
+    )
+    p.add_argument(
+        "--auto",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="the AI plays this fighter (their turns play themselves; A toggles, p pauses); repeatable",
+    )
+    p.add_argument(
+        "--delay",
+        type=delay_arg,
+        metavar="SECONDS",
+        help=f"seconds before an AI-played turn is played (default {DELAY:g}; 0 = as fast as the screen "
+        "can go); + and - change it during the fight",
+    )
     p.add_argument(
         "--reset",
         action="store_true",
         help="with --resume: everyone back to their starting status and the ground emptied first (a new fight "
-             "always starts fresh)",
+        "always starts fresh)",
     )
     p.add_argument("--common", help="folder (or one file) of common actions")
-    p.add_argument(
-        "--logs",
-        default=str(LOG_DIR),
-        help="folder for fight logs (default: data/logs/)",
-    )
+    p.add_argument("--logs", default=str(LOG_DIR), help="folder for fight logs (default: data/logs/)")
     p.add_argument("--no-log", action="store_true", help="don't write a log file")
-    p.add_argument("--resume", metavar="DIR",
-                   help="go on with a fight: its folder (data/logs/<date>_<time>/). Its sheets, sides, lethality, scene "
-                        "tags, AI-played fighters, map and deploy zones come back (fight.settings), the log goes on "
-                        "in the same file; --side, --lethality, --env, --delay, --map and --zone given too win, "
-                        "--auto adds, and sheet files given too join")
-    p.add_argument("--map", help="the map file (default: the map picker, else data/maps/arena.json; with --resume, the "
-                                 "fight's own). Cells given with --place / --zone are this map's (without it, the "
-                                 "default arena's)")
-    p.add_argument("--maps", metavar="DIR", default=str(R.MAPS_PATH),
-                   help="the folder the map picker lists (default: data/maps/). The picker is shown for "
-                        "a fresh fight without --map, --place or --zone when it holds two or more usable maps; with "
-                        "one, that map is used")
-    p.add_argument("--place", action="append", default=[], metavar="NAME=X,Y",
-                   help="put a fighter on a cell before the fight starts; repeatable. Whoever is still unplaced is "
-                        "placed on the placement screen (a auto-places, sides on opposite halves)")
-    p.add_argument("--zone", action="append", default=[], metavar="SIDE=X1,Y1,X2,Y2",
-                   help="a deploy zone: the side's fighters are placed in this rectangle (two opposite corners, cells "
-                        "included), filled from its centre; repeatable, saved with the fight")
-    p.add_argument("--motion", choices=("on", "off"), default="on",
-                   help="animate each turn on the map: moves, flights, hits (default on; Z toggles it; any key "
-                        "finishes an animation)")
-    p.add_argument("--callouts", choices=("on", "off"), default="on",
-                   help="short labels on the map after each turn: the action next to the actor, what happened over "
-                        "the target (default on; any key clears them)")
-    p.add_argument("--auto-place", action="store_true",
-                   help="no placement screen: unplaced fighters are auto-placed (joiners too)")
-    p.add_argument("--tiles", metavar="NAME|PATH",
-                   help=f"how the map is drawn: a tileset of data/tiles/ ({', '.join(TILESETS)}) or a tileset file "
-                        "(default: dark or light, following the theme; ascii for terminals and fonts without "
-                        "box-drawing or braille characters)")
-    p.add_argument("--scenario", metavar="PATH|NAME",
-                   help="start a scenario: a file, or the file stem or name of one in --scenarios DIR. The sheets "
-                        "given fill its slots in order (the slot screen asks for the rest); not with --resume, "
-                        "--map, --place, --zone or --creature")
-    p.add_argument("--scenarios", metavar="DIR", default=str(R.SCENARIOS_PATH),
-                   help="the folder of scenarios (default: data/scenarios/); fight.py with no sheets "
-                        "opens a picker of them")
-    p.add_argument("--fighters", metavar="DIR", default=str(FIGHTERS_PATH),
-                   help="the sheets the slot screen offers (default: data/fighters/)")
+    p.add_argument(
+        "--resume",
+        metavar="DIR",
+        help="go on with a fight: its folder (data/logs/<date>_<time>/). Its sheets, sides, lethality, scene "
+        "tags, AI-played fighters, map and deploy zones come back (fight.settings), the log goes on "
+        "in the same file; --side, --lethality, --env, --delay, --map and --zone given too win, "
+        "--auto adds, and sheet files given too join",
+    )
+    p.add_argument(
+        "--map",
+        help="the map file (default: the map picker, else data/maps/arena.json; with --resume, the "
+        "fight's own). Cells given with --place / --zone are this map's (without it, the "
+        "default arena's)",
+    )
+    p.add_argument(
+        "--maps",
+        metavar="DIR",
+        default=str(R.MAPS_PATH),
+        help="the folder the map picker lists (default: data/maps/). The picker is shown for "
+        "a fresh fight without --map, --place or --zone when it holds two or more usable maps; with "
+        "one, that map is used",
+    )
+    p.add_argument(
+        "--place",
+        action="append",
+        default=[],
+        metavar="NAME=X,Y",
+        help="put a fighter on a cell before the fight starts; repeatable. Whoever is still unplaced is "
+        "placed on the placement screen (a auto-places, sides on opposite halves)",
+    )
+    p.add_argument(
+        "--zone",
+        action="append",
+        default=[],
+        metavar="SIDE=X1,Y1,X2,Y2",
+        help="a deploy zone: the side's fighters are placed in this rectangle (two opposite corners, cells "
+        "included), filled from its centre; repeatable, saved with the fight",
+    )
+    p.add_argument(
+        "--motion",
+        choices=("on", "off"),
+        default="on",
+        help="animate each turn on the map: moves, flights, hits (default on; Z toggles it; any key "
+        "finishes an animation)",
+    )
+    p.add_argument(
+        "--callouts",
+        choices=("on", "off"),
+        default="on",
+        help="short labels on the map after each turn: the action next to the actor, what happened over "
+        "the target (default on; any key clears them)",
+    )
+    p.add_argument(
+        "--auto-place", action="store_true", help="no placement screen: unplaced fighters are auto-placed (joiners too)"
+    )
+    p.add_argument(
+        "--tiles",
+        metavar="NAME|PATH",
+        help=f"how the map is drawn: a tileset of data/tiles/ ({', '.join(TILESETS)}) or a tileset file "
+        "(default: dark or light, following the theme; ascii for terminals and fonts without "
+        "box-drawing or braille characters)",
+    )
+    p.add_argument(
+        "--scenario",
+        metavar="PATH|NAME",
+        help="start a scenario: a file, or the file stem or name of one in --scenarios DIR. The sheets "
+        "given fill its slots in order (the slot screen asks for the rest); not with --resume, "
+        "--map, --place, --zone or --creature",
+    )
+    p.add_argument(
+        "--scenarios",
+        metavar="DIR",
+        default=str(R.SCENARIOS_PATH),
+        help="the folder of scenarios (default: data/scenarios/); fight.py with no sheets opens a picker of them",
+    )
+    p.add_argument(
+        "--fighters",
+        metavar="DIR",
+        default=str(FIGHTERS_PATH),
+        help="the sheets the slot screen offers (default: data/fighters/)",
+    )
     return p
 
 
@@ -5237,17 +5497,31 @@ def main() -> int:
             args.entries = []
         if any(e["scenario"] is not None and not e["error"] for e in args.entries):
             return run_scenario(p, args, None, [])
-    saved = {"sheets": [], "sides": {}, "lethal": {}, "env": "", "auto": [], "delay": DELAY, "map": None,
-             "zones": {}, "scenario": None, "scenario_name": None, "objectives": None, "waves": [],
-             "scenario_state": None}
+    saved = {
+        "sheets": [],
+        "sides": {},
+        "lethal": {},
+        "env": "",
+        "auto": [],
+        "delay": DELAY,
+        "map": None,
+        "zones": {},
+        "scenario": None,
+        "scenario_name": None,
+        "objectives": None,
+        "waves": [],
+        "scenario_state": None,
+    }
     if args.resume:
         saved = load_settings(args.resume)
         found = []
         for f in saved["sheets"]:
             # the folder may have moved: try the sheet next to the settings, then by name in the fighters folder
             # (a fight recorded before the sheets moved to data/fighters/ finds them there)
-            alt = next((str(a) for a in (Path(args.resume) / Path(f).name, Path(args.fighters) / Path(f).name)
-                        if a.is_file()), None)
+            alt = next(
+                (str(a) for a in (Path(args.resume) / Path(f).name, Path(args.fighters) / Path(f).name) if a.is_file()),
+                None,
+            )
             if os.path.exists(f) or alt:
                 found.append(f if os.path.exists(f) else alt)
             else:
@@ -5281,11 +5555,10 @@ def main() -> int:
         p.error("need at least two characters")
     for cid in args.creature:
         chars += R.spawn_creature(cid, creature_dir, [c["name"] for c in chars])
-    if sum(not R.dead(c) and not R.fixed(c) for c in chars) < 2 or not any(standing(c) and not R.fixed(c)
-                                                                           for c in chars):
-        p.error(
-            "the fight is already over: fewer than two characters alive, or nobody standing (use --reset)"
-        )
+    if sum(not R.dead(c) and not R.fixed(c) for c in chars) < 2 or not any(
+        standing(c) and not R.fixed(c) for c in chars
+    ):
+        p.error("the fight is already over: fewer than two characters alive, or nobody standing (use --reset)")
     log_path = None
     if not args.no_log:
         log_path = Path(args.logs) / f"{stamp}.txt"
@@ -5346,13 +5619,31 @@ def main() -> int:
             p.error(f"--place {item!r}: {e}")
     if args.place:
         R.save_all(chars)
-    FightApp(chars, args.env or saved["env"], args.seed, log_path, creature_dir, sides, lethal, auto,
-             saved["delay"] if args.delay is None else args.delay, map_path=map_path,
-             placement=not args.auto_place, zones=zones, maps=catalog, maps_folder=args.maps,
-             tiles=args.tiles, motion=args.motion == "on",
-             callouts=args.callouts == "on", fold_blocked=True,
-             scenario=saved["scenario"], scenario_name=saved["scenario_name"],
-             objectives=saved["objectives"], waves=saved["waves"], scenario_state=saved["scenario_state"]).run()
+    FightApp(
+        chars,
+        args.env or saved["env"],
+        args.seed,
+        log_path,
+        creature_dir,
+        sides,
+        lethal,
+        auto,
+        saved["delay"] if args.delay is None else args.delay,
+        map_path=map_path,
+        placement=not args.auto_place,
+        zones=zones,
+        maps=catalog,
+        maps_folder=args.maps,
+        tiles=args.tiles,
+        motion=args.motion == "on",
+        callouts=args.callouts == "on",
+        fold_blocked=True,
+        scenario=saved["scenario"],
+        scenario_name=saved["scenario_name"],
+        objectives=saved["objectives"],
+        waves=saved["waves"],
+        scenario_state=saved["scenario_state"],
+    ).run()
     return 0
 
 

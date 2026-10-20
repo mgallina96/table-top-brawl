@@ -50,8 +50,11 @@ def tile_name(tileset: dict, entry: dict, floor: bool = False) -> str:
             memo[key] = tileset["floor"]
         else:
             tags = set(key[2])
-            memo[key] = next(r["tile"] for r in tileset["defaults"]
-                             if set(r.get("tags") or ()) <= tags and r.get("blocks") in (None, key[3]))
+            memo[key] = next(
+                r["tile"]
+                for r in tileset["defaults"]
+                if set(r.get("tags") or ()) <= tags and r.get("blocks") in (None, key[3])
+            )
     return memo[key]
 
 

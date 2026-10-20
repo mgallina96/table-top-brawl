@@ -35,10 +35,22 @@ class CondRow(Horizontal):
         turns = "" if isinstance(entry, str) or entry is None else str(entry.get("turns", ""))
         opts = [(c, c) for c in choices] + ([(cond, cond)] if cond and cond not in choices else [])
         self.sel = Select(opts, value=cond if cond else Select.NULL, prompt="condition", compact=True)
-        self.margin = Input(margin, placeholder="any margin", type="integer", compact=True, classes="small",
-                            tooltip="min_margin: hit margin needed for this condition (empty = any hit)")
-        self.turns = Input(turns, placeholder="std turns", type="integer", compact=True, classes="small",
-                           tooltip="turns: how long it lasts (empty = the condition's default)")
+        self.margin = Input(
+            margin,
+            placeholder="any margin",
+            type="integer",
+            compact=True,
+            classes="small",
+            tooltip="min_margin: hit margin needed for this condition (empty = any hit)",
+        )
+        self.turns = Input(
+            turns,
+            placeholder="std turns",
+            type="integer",
+            compact=True,
+            classes="small",
+            tooltip="turns: how long it lasts (empty = the condition's default)",
+        )
         self.gone = False
         self.show_margin(rolled)
 
@@ -161,11 +173,17 @@ class AskScreen(ModalScreen[dict | None]):
                         continue
                     yield Static(a.label or a.key)
                     if a.kind == "select":
-                        yield Select(a.options or [], value=Select.NULL if a.default is None else a.default,
-                                     allow_blank=a.default is None, id=f"ask-{a.key}", prompt=a.placeholder or "pick")
+                        yield Select(
+                            a.options or [],
+                            value=Select.NULL if a.default is None else a.default,
+                            allow_blank=a.default is None,
+                            id=f"ask-{a.key}",
+                            prompt=a.placeholder or "pick",
+                        )
                     else:
-                        yield Input("" if a.default is None else str(a.default), placeholder=a.placeholder,
-                                    id=f"ask-{a.key}")
+                        yield Input(
+                            "" if a.default is None else str(a.default), placeholder=a.placeholder, id=f"ask-{a.key}"
+                        )
             yield Static("", id="ask-error")
             with Horizontal(id="askbuttons"):
                 yield Button(self.create_label, id="ask-create", variant="primary")

@@ -94,8 +94,16 @@ class PickSuggest:
             ranked = self.memory.rank(ranked, actor["name"], fp)
             self.memory.record(actor["name"], ranked[0]["action"]["id"], fp)
         r = ranked[0]
-        return AI.Move(r["action"], r["target"], r["object"], r["compel_target"], r.get("to"), r.get("away"),
-                       r.get("land"), then=r.get("then"))
+        return AI.Move(
+            r["action"],
+            r["target"],
+            r["object"],
+            r["compel_target"],
+            r.get("to"),
+            r.get("away"),
+            r.get("land"),
+            then=r.get("then"),
+        )
 
 
 def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=None) -> dict:
@@ -129,8 +137,17 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=N
                 foe = y if actor is x else x
                 res["turns"] = turn + 1
                 hp = R.st(foe)["hp"]
-                ev = AI.play_turn(actor, scene, rng, DUEL_SIDES, env=set(), grid=grid, acts=acts[actor["name"]],
-                                  picker=pickers[actor["name"]], targets=foe)
+                ev = AI.play_turn(
+                    actor,
+                    scene,
+                    rng,
+                    DUEL_SIDES,
+                    env=set(),
+                    grid=grid,
+                    acts=acts[actor["name"]],
+                    picker=pickers[actor["name"]],
+                    targets=foe,
+                )
                 if ev is not None:
                     if actor is x:
                         res["used"][ev["action"]] += 1
@@ -165,11 +182,13 @@ def pool_for(jobs: int):
     if jobs <= 1:
         return None
     from concurrent.futures import ProcessPoolExecutor
+
     return ProcessPoolExecutor(jobs)
 
 
-def rung(char: dict, level: int, pool, n: int, seed: int = 0, stop=None, picker=None, jobs: int = 1,
-         executor=None) -> dict | None:
+def rung(
+    char: dict, level: int, pool, n: int, seed: int = 0, stop=None, picker=None, jobs: int = 1, executor=None
+) -> dict | None:
     """n duels against baseline(level): {level, score (wins + draws/2, as a share), results}. None if stopped.
     With `jobs` > 1 (or an `executor` to reuse) the duels run in worker processes; the results are kept in duel
     order, so the rung is the same for any number of jobs."""
@@ -185,6 +204,7 @@ def rung(char: dict, level: int, pool, n: int, seed: int = 0, stop=None, picker=
             results.append(duel(char, opp, s, pool, picker=picker))
     else:
         from concurrent.futures import FIRST_COMPLETED, wait
+
         try:
             futs = [ex.submit(duel_task, (char, opp, s, pool, picker)) for s in seeds]
             pending = set(futs)
@@ -227,8 +247,9 @@ def breakdown(results: list) -> dict:
 FIXED_UNRATED = "fixed creatures aren't rated: they don't duel"
 
 
-def rate(char: dict, pool=None, n: int | None = None, seed: int = 0, stop=None, progress=None, picker=None,
-         jobs: int = 1) -> dict | None:
+def rate(
+    char: dict, pool=None, n: int | None = None, seed: int = 0, stop=None, progress=None, picker=None, jobs: int = 1
+) -> dict | None:
     """The character's rating: {level (equivalent stat level, interpolated), low/high (the uncertainty),
     stat_sum (6 x level), tier (the closest builder tier), rungs {level: score}, breakdown (vs level 5)}.
     `stop()` aborts (returns None); `progress(partial)` is called after every rung. `picker`: see duel(). `jobs`
@@ -311,8 +332,11 @@ def estimate(scores: dict, n: int) -> dict:
     level = cross(scores)
     a = cross({k: min(1, v + err) for k, v in scores.items()})
     b = cross({k: max(0, v - err) for k, v in scores.items()})
-    beyond = "above" if all(v > 0.5 for v in scores.values()) and max(scores) == LEVELS[-1] else (
-        "below" if all(v < 0.5 for v in scores.values()) and min(scores) == LEVELS[0] else None)
+    beyond = (
+        "above"
+        if all(v > 0.5 for v in scores.values()) and max(scores) == LEVELS[-1]
+        else ("below" if all(v < 0.5 for v in scores.values()) and min(scores) == LEVELS[0] else None)
+    )
     return {"level": round(level, 1), "low": round(min(a, b), 1), "high": round(max(a, b), 1), "beyond": beyond}
 
 
@@ -338,8 +362,10 @@ def report_line(name: str, c: dict, r: dict) -> str:
     """One row of --report: the level next to the sheet's own tier and stat sum, so a sheet whose level differs
     from its tier stands out."""
     edge = {"above": "+", "below": "-"}.get(r["beyond"], "")
-    return (f"{name:<24} {c.get('tier') or '-':<9} {stat_sum(c):>5}  {r['level']:>5}{edge:<1} "
-            f"({r['low']}-{r['high']}){'':<2} {r['stat_sum']:>4}  {r['tier']}")
+    return (
+        f"{name:<24} {c.get('tier') or '-':<9} {stat_sum(c):>5}  {r['level']:>5}{edge:<1} "
+        f"({r['low']}-{r['high']}){'':<2} {r['stat_sum']:>4}  {r['tier']}"
+    )
 
 
 def parser() -> argparse.ArgumentParser:
@@ -349,10 +375,18 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--creature", action="append", default=[], metavar="ID", help="rate a common creature")
     p.add_argument("--level", type=int, action="append", default=[], help="rate a baseline with every stat at N")
     p.add_argument("-n", type=int, default=DUELS, help=f"duels per rung (default {DUELS})")
-    p.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 1,
-                   help="duels played at once, in worker processes (default: the CPU count; the same result for any)")
-    p.add_argument("--report", action="store_true",
-                   help="one line per sheet: its tier and stat sum next to the level, the rated stat sum and tier")
+    p.add_argument(
+        "-j",
+        "--jobs",
+        type=int,
+        default=os.cpu_count() or 1,
+        help="duels played at once, in worker processes (default: the CPU count; the same result for any)",
+    )
+    p.add_argument(
+        "--report",
+        action="store_true",
+        help="one line per sheet: its tier and stat sum next to the level, the rated stat sum and tier",
+    )
     return p
 
 

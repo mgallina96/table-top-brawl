@@ -92,7 +92,7 @@ def feature_tags() -> set:
             try:
                 data = json.loads(f.read_text(encoding="utf-8"))
                 _FEATURE_TAGS |= {t for e in data.get("legend", {}).values() for t in e.get("tags", [])}
-            except (OSError, ValueError, AttributeError):
+            except OSError, ValueError, AttributeError:
                 pass
     return _FEATURE_TAGS
 
@@ -132,9 +132,11 @@ def map_name_errors(data) -> list[str]:
     legend = data.get("legend") if isinstance(data, dict) else None
     if not isinstance(legend, dict):
         return []
-    return [f"legend {g!r}: name {e['name']!r} has a digit (the narrator gets no numbers)"
-            for g, e in legend.items()
-            if isinstance(e, dict) and isinstance(e.get("name"), str) and re.search(r"\d", e["name"])]
+    return [
+        f"legend {g!r}: name {e['name']!r} has a digit (the narrator gets no numbers)"
+        for g, e in legend.items()
+        if isinstance(e, dict) and isinstance(e.get("name"), str) and re.search(r"\d", e["name"])
+    ]
 
 
 def lint_map(data, others=(), asked=None, tileset=None) -> tuple[list[str], list[str]]:
@@ -160,8 +162,10 @@ def lint_map(data, others=(), asked=None, tileset=None) -> tuple[list[str], list
     regions = map_regions(grid)
     if len(regions) > 1:
         cut = sorted((c for g in regions[1:] for c in g), key=lambda c: (c[1], c[0]))
-        warnings.append(f"{len(cut)} floor cell{'s' if len(cut) != 1 else ''} can't be reached from the rest "
-                        f"(first at {R.fmt_cell(cut[0])})")
+        warnings.append(
+            f"{len(cut)} floor cell{'s' if len(cut) != 1 else ''} can't be reached from the rest "
+            f"(first at {R.fmt_cell(cut[0])})"
+        )
     used = {g for row in data["rows"] for g in row}
     for g, e in data["legend"].items():
         if g != "." and g not in used:
@@ -173,17 +177,21 @@ def lint_map(data, others=(), asked=None, tileset=None) -> tuple[list[str], list
         ts = load_tileset(tileset)
         for g, e in data["legend"].items():
             if e.get("tile") and e["tile"] not in ts["tiles"]:
-                warnings.append(f"legend {g!r}: tile {e['tile']!r} isn't in the {ts['name']} tileset: drawn as its "
-                                "default")
+                warnings.append(
+                    f"legend {g!r}: tile {e['tile']!r} isn't in the {ts['name']} tileset: drawn as its default"
+                )
     if asked is not None:
         feats, scene = asked_tags(asked)
         have = {t for g, e in data["legend"].items() if g in used or g == "." for t in e.get("tags", [])}
         if unasked := sorted(have - feats):
-            warnings.append(f"no action asks for the feature tag{'s' if len(unasked) > 1 else ''} "
-                            f"{', '.join(unasked)} (self_near / target_near)")
+            warnings.append(
+                f"no action asks for the feature tag{'s' if len(unasked) > 1 else ''} "
+                f"{', '.join(unasked)} (self_near / target_near)"
+            )
         if unasked := sorted(set(data.get("tags", [])) - scene):
-            warnings.append(f"no action asks for the scene tag{'s' if len(unasked) > 1 else ''} "
-                            f"{', '.join(unasked)} (env_tag)")
+            warnings.append(
+                f"no action asks for the scene tag{'s' if len(unasked) > 1 else ''} {', '.join(unasked)} (env_tag)"
+            )
     return errors, warnings
 
 
@@ -221,8 +229,9 @@ def _found(raw, folder, bases, hook):
     return None, None
 
 
-def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=None,
-                  objects=None, map_bases=None, sheet_bases=None) -> tuple[list[str], list[str]]:
+def lint_scenario(
+    data, path=None, *, grid_for=None, sheet_for=None, creatures=None, objects=None, map_bases=None, sheet_bases=None
+) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a scenario record (schema.Scenario). `path`: its file (paths in it are relative to
     its folder). Hooks, so a caller can lint what it holds in memory: `grid_for(path)` the map record (the JSON)
     for a candidate path, None when there is none (default: the file); `sheet_for(path)` the loaded sheet, None
@@ -246,8 +255,7 @@ def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=N
     objects = R.common_objects() if objects is None else objects
     folder = Path(path).resolve().parent if path is not None else None
     warnings = []
-    mpath, mdata = _found(data["map"], folder, R.scenario_map_bases() if map_bases is None else map_bases,
-                          grid_for)
+    mpath, mdata = _found(data["map"], folder, R.scenario_map_bases() if map_bases is None else map_bases, grid_for)
     grid = None
     if mpath is None:
         errors.append(f"map {data['map']!r} not found")
@@ -323,8 +331,12 @@ def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=N
     for s in slots:
         if s.get("zone") is None:
             continue
-        rect = (min(s["zone"][0], s["zone"][2]), min(s["zone"][1], s["zone"][3]),
-                max(s["zone"][0], s["zone"][2]), max(s["zone"][1], s["zone"][3]))
+        rect = (
+            min(s["zone"][0], s["zone"][2]),
+            min(s["zone"][1], s["zone"][3]),
+            max(s["zone"][0], s["zone"][2]),
+            max(s["zone"][1], s["zone"][3]),
+        )
         if not s.get("side"):
             errors.append(f"slot {s['label']!r}: a zone needs a side")
             continue
@@ -339,8 +351,12 @@ def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=N
         if not (rect[2] < grid["w"] and rect[3] < grid["h"]):
             errors.append(f"the {side} zone is outside the map ({grid['w']}x{grid['h']})")
             continue
-        free = [(x, y) for y in range(rect[1], rect[3] + 1) for x in range(rect[0], rect[2] + 1)
-                if not grid["cells"][(x, y)]["blocks"] and (x, y) not in held]
+        free = [
+            (x, y)
+            for y in range(rect[1], rect[3] + 1)
+            for x in range(rect[0], rect[2] + 1)
+            if not grid["cells"][(x, y)]["blocks"] and (x, y) not in held
+        ]
         if len(free) < len(rects):
             errors.append(f"the {side} zone holds {len(free)} free cells for {len(rects)} slots")
     if movable < 2:
@@ -357,8 +373,11 @@ def lint_scenario(data, path=None, *, grid_for=None, sheet_for=None, creatures=N
 
 def known_sides(data: dict) -> set:
     """The sides a scenario's presets, slots and wave fighters are on."""
-    entries = [*data.get("fighters", []), *data.get("slots", []),
-               *(f for w in data.get("waves", []) for f in w["fighters"])]
+    entries = [
+        *data.get("fighters", []),
+        *data.get("slots", []),
+        *(f for w in data.get("waves", []) for f in w["fighters"]),
+    ]
     return {e["side"] for e in entries if e.get("side")}
 
 
@@ -368,8 +387,10 @@ def zone_errors(label: str, zone, grid) -> list[str]:
         return []
     x1, y1, x2, y2 = min(zone[0], zone[2]), min(zone[1], zone[3]), max(zone[0], zone[2]), max(zone[1], zone[3])
     if not (x2 < grid["w"] and y2 < grid["h"]):
-        return [f"{label}: zone {R.fmt_cell((x1, y1))} to {R.fmt_cell((x2, y2))} is outside the map "
-                f"({grid['w']}x{grid['h']})"]
+        return [
+            f"{label}: zone {R.fmt_cell((x1, y1))} to {R.fmt_cell((x2, y2))} is outside the map "
+            f"({grid['w']}x{grid['h']})"
+        ]
     if all(grid["cells"][(x, y)]["blocks"] for y in range(y1, y2 + 1) for x in range(x1, x2 + 1)):
         return [f"{label}: zone {R.fmt_cell((x1, y1))} to {R.fmt_cell((x2, y2))} has no cell to stand on"]
     return []
@@ -440,11 +461,18 @@ def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
         name = f"legend {g!r} ({e['name']})"
         if k["cross"]:
             mine = [(x, y) for y, row in enumerate(data["rows"]) for x, h in enumerate(row) if h == g]
-            stuck = [c for c in mine if not any(passable((c[0] + a[0], c[1] + a[1])) and passable((c[0] + b[0],
-                                                c[1] + b[1])) for a, b in OPPOSITE)]
+            stuck = [
+                c
+                for c in mine
+                if not any(
+                    passable((c[0] + a[0], c[1] + a[1])) and passable((c[0] + b[0], c[1] + b[1])) for a, b in OPPOSITE
+                )
+            ]
             if stuck:
-                out.append(f"{name}: {len(stuck)} crossable cell{'s' if len(stuck) != 1 else ''} can't be crossed "
-                           f"(first at {R.fmt_cell(stuck[0])})")
+                out.append(
+                    f"{name}: {len(stuck)} crossable cell{'s' if len(stuck) != 1 else ''} can't be crossed "
+                    f"(first at {R.fmt_cell(stuck[0])})"
+                )
         whens = {x["when"] for x in k["effects"]}
         if k["blocks"] and "stay" in whens:
             out.append(f"{name}: a stay effect on a blocking cell (nobody ends a turn there)")
@@ -457,8 +485,9 @@ def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
     return out
 
 
-def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "humanoid",
-         known_tags=None, features=None) -> tuple[list[str], list[str]]:
+def lint(
+    a: dict, siblings=(), common=(), scope: str = "common", kind: str = "humanoid", known_tags=None, features=None
+) -> tuple[list[str], list[str]]:
     """(errors, warnings) for action `a`. Errors break the engine or the data tests (tests/test_data.py) and block
     a save; warnings are the character builder's guidelines (shipped data breaks some on purpose) and scope
     checks. `siblings` are the other actions sharing the id space (every common action, or the owner's own);
@@ -562,12 +591,15 @@ def lint_sheet(c: dict, other_names=()) -> tuple[list[str], list[str]]:
         w.append(f"no reason given for {', '.join(missing)}")
     d = derived(stats)
     if start["max_hp"] != d["hp"] or start["max_stamina"] != d["stamina"]:
-        w.append(f"HP/stamina {start['max_hp']}/{start['max_stamina']}, the builder gives {d['hp']}/{d['stamina']} "
-                 "from END")
+        w.append(
+            f"HP/stamina {start['max_hp']}/{start['max_stamina']}, the builder gives {d['hp']}/{d['stamina']} from END"
+        )
     adj = R.initiative_of(c) - d["initiative"]
     if not -2 <= adj <= 2:
-        w.append(f"initiative {R.initiative_of(c)} is {adj:+d} from the formula ({d['initiative']}); the builder "
-                 "allows -2..+2")
+        w.append(
+            f"initiative {R.initiative_of(c)} is {adj:+d} from the formula ({d['initiative']}); the builder "
+            "allows -2..+2"
+        )
     elif adj and not c.get("initiative_reason"):
         w.append("initiative differs from the formula without an initiative_reason")
     n = len(c.get("actions", []))
@@ -620,8 +652,9 @@ def lint_object(o, other_names=()) -> tuple[list[str], list[str]]:
         return e, w
     tags = o.get("tags") or []
     if bad := [t for t in tags if t not in OBJECT_TAGS]:
-        w.append(f"unknown tag{'s' if len(bad) > 1 else ''} {', '.join(bad)}: the engine reads "
-                 f"{', '.join(OBJECT_TAGS)}")
+        w.append(
+            f"unknown tag{'s' if len(bad) > 1 else ''} {', '.join(bad)}: the engine reads {', '.join(OBJECT_TAGS)}"
+        )
     if o.get("damage") and not {"swingable", "throwable", "ranged"} & set(tags):
         w.append("damage on an object that is neither swingable nor throwable (nor ranged): nothing uses it")
     if o.get("range_mod") and "ranged" not in tags:
@@ -652,8 +685,10 @@ def lint_tileset(data, others=()) -> tuple[list[str], list[str]]:
     for j, b in enumerate(rules):
         for i, a in enumerate(rules[:j]):
             if set(a.get("tags") or ()) <= set(b.get("tags") or ()) and a.get("blocks") in (None, b.get("blocks")):
-                warnings.append(f"default rule {j + 1} ({', '.join(b.get('tags') or ()) or 'any'} -> {b['tile']}) "
-                                f"can never match: rule {i + 1} catches every entry it would")
+                warnings.append(
+                    f"default rule {j + 1} ({', '.join(b.get('tags') or ()) or 'any'} -> {b['tile']}) "
+                    f"can never match: rule {i + 1} catches every entry it would"
+                )
                 break
     return errors, warnings
 
@@ -711,8 +746,15 @@ def give(c: dict, cond: str, by: dict | None = None):
         s["conditions"]["bleeding"] = [3]
     elif cond == "compelled":
         s["conditions"]["compelled"] = 2
-        s["compelled"] = {"by": None, "name": "compelled", "category": list(CATEGORIES), "actions": [],
-                          "target": None, "fallback": "free", "resist": {"stat": "NRV", "dc": 8}}
+        s["compelled"] = {
+            "by": None,
+            "name": "compelled",
+            "category": list(CATEGORIES),
+            "actions": [],
+            "target": None,
+            "fallback": "free",
+            "resist": {"stat": "NRV", "dc": 8},
+        }
     elif cond == "pinned" and by is not None:
         R.set_range(c, by, "clinch")
         s["pinned_by"] = by["name"]
@@ -735,8 +777,11 @@ def add_feature(grid: dict, tag: str, beside, taken=()) -> dict:
     """A copy of `grid` with a non-blocking feature tagged `tag` on a free floor cell next to `beside`."""
     cells = dict(grid["cells"])
     cell = next(
-        (c for c in sorted(cells, key=lambda c: (c[1], c[0]))
-         if R.cell_dist(c, beside) == 1 and not R.blocking(grid, c) and not cells[c]["tags"] and c not in taken),
+        (
+            c
+            for c in sorted(cells, key=lambda c: (c[1], c[0]))
+            if R.cell_dist(c, beside) == 1 and not R.blocking(grid, c) and not cells[c]["tags"] and c not in taken
+        ),
         None,
     )
     if cell is None:
@@ -764,8 +809,12 @@ def place_by_features(sc: dict, req: dict, r: str, closing: bool, notes: list):
     gap = 1 if r != "apart" else 2 if closing else R.APART_SETUP
     walk = [c for c in grid["cells"] if not R.blocking(grid, c)]
     pairs = sorted(
-        ((p, q) for p in walk for q in walk
-         if R.cell_dist(p, q) == gap and fits(p, want["defender"]) and fits(q, want["actor"])),
+        (
+            (p, q)
+            for p in walk
+            for q in walk
+            if R.cell_dist(p, q) == gap and fits(p, want["defender"]) and fits(q, want["actor"])
+        ),
         key=lambda pq: (R.cell_dist(pq[0], tp) + R.cell_dist(pq[1], ap), pq[0][1], pq[0][0], pq[1][1], pq[1][0]),
     )
     if not pairs:
@@ -826,15 +875,21 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     if not self_target and (req.get("self_near") or req.get("target_near")):
         place_by_features(sc, req, r, R.closing(a) and r == "apart", notes)
     elif self_target and req.get("self_near"):
-        sc["grid"] = add_feature(grid, req["self_near"][0], R.position(actor)) if not any(
-            req["self_near"][0] in c["tags"] for c in grid["cells"].values()) else grid
+        sc["grid"] = (
+            add_feature(grid, req["self_near"][0], R.position(actor))
+            if not any(req["self_near"][0] in c["tags"] for c in grid["cells"].values())
+            else grid
+        )
         notes.append(f"attacker next to {feature_name(sc['grid'], req['self_near'][0])}")
     grid = sc["grid"]
     if a.get("charge") and not self_target:  # a straight run-up of 2 cells to reach the defender
         ax, ay = R.position(actor)
         step = next(
-            (d for d in ((1, 0), (-1, 0), (0, 1), (0, -1))
-             if all(not R.blocking(grid, (ax + k * d[0], ay + k * d[1])) for k in range(1, 4))),
+            (
+                d
+                for d in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                if all(not R.blocking(grid, (ax + k * d[0], ay + k * d[1])) for k in range(1, 4))
+            ),
             None,
         )
         if step:
@@ -873,15 +928,31 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     if a.get("picks_up"):
         obj = object_with("light")
         ap = R.position(actor)
-        at = next((c for c in sorted(grid["cells"], key=lambda c: (c[1], c[0]))
-                   if R.cell_dist(c, ap) == 1 and not R.blocking(grid, c)), None)
+        at = next(
+            (
+                c
+                for c in sorted(grid["cells"], key=lambda c: (c[1], c[0]))
+                if R.cell_dist(c, ap) == 1 and not R.blocking(grid, c)
+            ),
+            None,
+        )
         if at:
             obj["at"] = list(at)
         notes.append(f"picks up {obj['name']} next to the attacker")
     spec = R.compel_spec(a)
     compel_target = third if spec and spec["target"] == "choose" else None
-    return {"actor": actor, "target": None if self_target else target, "defender": target, "others": [third],
-            "env": env, "obj": obj, "compel_target": compel_target, "notes": notes, "grid": grid, "to": to}
+    return {
+        "actor": actor,
+        "target": None if self_target else target,
+        "defender": target,
+        "others": [third],
+        "env": env,
+        "obj": obj,
+        "compel_target": compel_target,
+        "notes": notes,
+        "grid": grid,
+        "to": to,
+    }
 
 
 def margins(atk: int, dfn: int) -> list[int]:
@@ -923,8 +994,16 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
     """Run resolve() n times on copies of the scenario; tallies of what happened."""
     rng = random.Random(seed)
     pool = list(R.POOL)
-    t = {"hits": 0, "crits": 0, "damage": [], "healed": 0.0, "stamina": 0.0, "target_conds": {}, "self_conds": {},
-         "flags": {}}
+    t = {
+        "hits": 0,
+        "crits": 0,
+        "damage": [],
+        "healed": 0.0,
+        "stamina": 0.0,
+        "target_conds": {},
+        "self_conds": {},
+        "flags": {},
+    }
     try:
         for _ in range(n):
             actor, defender, *others = R.fork([sc["actor"], sc["defender"], *sc["others"]])
@@ -934,8 +1013,9 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
             obj = copy.deepcopy(sc["obj"])
             if obj is not None:
                 R.POOL.append(obj)
-            ev = R.resolve(actor, a, target, obj, rng, [actor, defender] + others, ct, to=sc.get("to"),
-                           grid=sc.get("grid"))
+            ev = R.resolve(
+                actor, a, target, obj, rng, [actor, defender] + others, ct, to=sc.get("to"), grid=sc.get("grid")
+            )
             t["hits"] += ev["result"] in ("hit", "crit", "auto")
             t["crits"] += ev["result"] == "crit"
             t["damage"].append(ev["damage"])
@@ -948,7 +1028,9 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
             for f in ev["flags"]:
                 if ":" in f:
                     who, tag = f.split(":", 1)
-                    key = f"{'attacker' if who == 'Attacker' else 'defender' if who == 'Defender' else who.lower()} {tag}"
+                    key = (
+                        f"{'attacker' if who == 'Attacker' else 'defender' if who == 'Defender' else who.lower()} {tag}"
+                    )
                     t["flags"][key] = t["flags"].get(key, 0) + 1
                 elif f == "knockdown":
                     t["flags"]["knockdown"] = t["flags"].get("knockdown", 0) + 1
@@ -979,8 +1061,9 @@ def reach(a: dict, speed: int) -> int | None:
     return speed + 1 if "striking" in ranges else 1
 
 
-def analyze(a: dict, attacker: dict | None = None, defender: dict | None = None, n: int | None = None,
-            seed: int = 0) -> dict:
+def analyze(
+    a: dict, attacker: dict | None = None, defender: dict | None = None, n: int | None = None, seed: int = 0
+) -> dict:
     """What one use of `a` does on average, attacker vs defender (default: every stat 5). Keys: blocked (why
     it can't be simulated, or None), notes (scenario assumptions), rolled, hit, crit (exact), avg_damage
     (per use), avg_damage_on_hit, per_stamina, speed and reach (cells: reach() says from how far the attacker can move
@@ -996,8 +1079,17 @@ def analyze(a: dict, attacker: dict | None = None, defender: dict | None = None,
         return out
     sc = scenario(a, attacker, defender)
     out["notes"] = sc["notes"]
-    why = R.why_not(a, sc["actor"], sc["target"], sc["env"], sc["obj"], [sc["actor"], sc["defender"]] + sc["others"],
-                    sc["compel_target"], to=sc.get("to"), grid=sc.get("grid"))
+    why = R.why_not(
+        a,
+        sc["actor"],
+        sc["target"],
+        sc["env"],
+        sc["obj"],
+        [sc["actor"], sc["defender"]] + sc["others"],
+        sc["compel_target"],
+        to=sc.get("to"),
+        grid=sc.get("grid"),
+    )
     if why:
         out["blocked"] = why
         return out
@@ -1036,7 +1128,9 @@ def analyze(a: dict, attacker: dict | None = None, defender: dict | None = None,
     if spec:
         lands = out["flags"].get("defender compelled", 0.0)
         res = spec["resist"]
-        p_resist = sum(d + R.stat(sc["defender"], res.get("stat", "NRV")) >= res.get("dc", 8) for d in range(1, 11)) / 10
+        p_resist = (
+            sum(d + R.stat(sc["defender"], res.get("stat", "NRV")) >= res.get("dc", 8) for d in range(1, 11)) / 10
+        )
         turns = sum((1 - p_resist) ** k for k in range(max(1, spec["turns"])))
         out["compel"] = {"chance": lands, "resist": p_resist, "expected_turns": turns}
     return out
@@ -1065,8 +1159,10 @@ def peers(a: dict, pool, attacker: dict | None = None, defender: dict | None = N
     """(action, analysis) for the actions of `pool` in the same category and with the same kind of target,
     `a` excluded, best damage per stamina first."""
     same = [
-        p for p in pool
-        if p.get("id") != a.get("id") and p.get("category") == a.get("category")
+        p
+        for p in pool
+        if p.get("id") != a.get("id")
+        and p.get("category") == a.get("category")
         and p.get("target", "opponent") == a.get("target", "opponent")
     ]
     out = [(p, analyze(p, attacker, defender, n or PEER_SIMS)) for p in same]
@@ -1078,8 +1174,13 @@ def main_effect(rep: dict) -> str:
     if rep.get("avg_healed"):
         return f"heals {rep['avg_healed']:.1f}"
     effects = dict(rep.get("target_conditions", {}))
-    effects.update({k.removeprefix("defender "): v for k, v in rep.get("flags", {}).items()
-                    if k.startswith("defender ") and k != "defender down"})
+    effects.update(
+        {
+            k.removeprefix("defender "): v
+            for k, v in rep.get("flags", {}).items()
+            if k.startswith("defender ") and k != "defender down"
+        }
+    )
     if not effects:
         return ""
     k = max(effects, key=effects.get)
@@ -1146,7 +1247,9 @@ def main(argv=None) -> int:
         rows = [r for r in rows if r[1].get("category") == args.category]
     reps = [(src, a, analyze(a, att, dfn, args.n)) for src, a in rows]
     reps.sort(key=lambda r: (r[1].get("category", ""), -(r[2].get("per_stamina") or 0)))
-    print(f"{'category':<11}{'action':<22}{'source':<14}{'cost':>4} {'hit':>5}{'crit':>5}{'dmg':>6}{'/st':>6}{'down':>5}  notes")
+    print(
+        f"{'category':<11}{'action':<22}{'source':<14}{'cost':>4} {'hit':>5}{'crit':>5}{'dmg':>6}{'/st':>6}{'down':>5}  notes"
+    )
     for src, a, rep in reps:
         line = f"{a.get('category', '?'):<11}{a['id'][:21]:<22}{src[:13]:<14}{a.get('cost', 0):>4} "
         if rep["blocked"]:

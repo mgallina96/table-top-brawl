@@ -50,10 +50,16 @@ class ScenarioState:
     done: bool = False
 
     def to_json(self) -> dict:
-        return {"round": self.round, "refs": dict(self.refs), "fled": list(self.fled),
-                "started": {s: list(n) for s, n in self.started.items()}, "seen": dict(self.seen),
-                "waves_done": list(self.waves_done), "outcome": dict(self.outcome) if self.outcome else None,
-                "done": self.done}
+        return {
+            "round": self.round,
+            "refs": dict(self.refs),
+            "fled": list(self.fled),
+            "started": {s: list(n) for s, n in self.started.items()},
+            "seen": dict(self.seen),
+            "waves_done": list(self.waves_done),
+            "outcome": dict(self.outcome) if self.outcome else None,
+            "done": self.done,
+        }
 
     @classmethod
     def from_json(cls, data) -> ScenarioState:
@@ -197,8 +203,13 @@ def due_waves(waves, chars, sides, state: ScenarioState, *, ended_turn=None, rou
                 out.append(i)
         elif when.get("entered") is not None:
             c = ended_turn
-            if (c is not None and any(o is c for o in chars) and R.side_of(c, sides) == when["side"]
-                    and not R.dead(c) and in_rect(R.position(c), when["entered"])):
+            if (
+                c is not None
+                and any(o is c for o in chars)
+                and R.side_of(c, sides) == when["side"]
+                and not R.dead(c)
+                and in_rect(R.position(c), when["entered"])
+            ):
                 out.append(i)
         elif when.get("down") is not None:
             side = [c for c in chars if R.side_of(c, sides) == when["down"] and not R.fixed(c)]

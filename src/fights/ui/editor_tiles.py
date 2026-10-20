@@ -28,7 +28,7 @@ TILE_HELP = {
     "fg": "the glyph's colour: #rrggbb, or default (empty: the terminal's)",
     "bg": "the cell's background: #rrggbb, or default (empty: none)",
     "variants": 'floor variants: 2-character glyphs in quotes, comma separated ("· ", "  ", " ."), picked per cell '
-                'by a stable hash; empty: none',
+    "by a stable hash; empty: none",
     "checker": "a background on cells where x + y is odd (#rrggbb); empty: none",
     "join": "a group (snake_case): box-drawing lines towards the neighbours of the same group (walls, counters)",
     "lines": "a joined tile's line style (unset: double)",
@@ -80,7 +80,7 @@ def tile_prompt(tiles: dict, name: str) -> Text:
         t.pop("glyph", None)
     try:
         sample = MV.tile_sample(t, "·")  # a tile with no glyph: the map's glyph doubled
-    except (TypeError, ValueError, AttributeError):
+    except TypeError, ValueError, AttributeError:
         sample = Text("??")
     return Text.assemble(sample, f"  {name}")
 
@@ -100,8 +100,9 @@ def preview_text(data: dict) -> Text:
     for r in data.get("objects") if isinstance(data.get("objects"), list) else []:
         if isinstance(r, dict):
             fg = r.get("fg") if colour_ok(r.get("fg")) and r["fg"] != "default" else None
-            t.append(str(r.get("glyph") or "??"), fg or "").append(f" {', '.join(r.get('tags') or []) or 'any'}   ",
-                                                                   "dim")
+            t.append(str(r.get("glyph") or "??"), fg or "").append(
+                f" {', '.join(r.get('tags') or []) or 'any'}   ", "dim"
+            )
     sides = data.get("sides") if isinstance(data.get("sides"), list) else []
     if sides:
         t.append("\nsides ", "dim")
@@ -118,24 +119,49 @@ class RuleRow(Horizontal):
         super().__init__(classes="rulerow")
         self.kind, self.index = kind, index
         tags = rule.get("tags") if isinstance(rule.get("tags"), list) else []
-        self.tags = Input(", ".join(map(str, tags)), placeholder="any tags", compact=True, classes="rtags",
-                          tooltip="the legend entry's (or object's) tags this rule asks for, comma separated; "
-                                  "empty: every entry")
+        self.tags = Input(
+            ", ".join(map(str, tags)),
+            placeholder="any tags",
+            compact=True,
+            classes="rtags",
+            tooltip="the legend entry's (or object's) tags this rule asks for, comma separated; empty: every entry",
+        )
         if kind == "default":
             b = rule.get("blocks")
-            self.blocks = Select([("blocks", "true"), ("doesn't block", "false")],
-                                 value=Select.NULL if b is None else ("true" if b else "false"), prompt="either",
-                                 compact=True, classes="rblocks", tooltip="whether the entry blocks (empty: either)")
+            self.blocks = Select(
+                [("blocks", "true"), ("doesn't block", "false")],
+                value=Select.NULL if b is None else ("true" if b else "false"),
+                prompt="either",
+                compact=True,
+                classes="rblocks",
+                tooltip="whether the entry blocks (empty: either)",
+            )
             own = rule.get("tile")
-            self.tile = Select([(t, t) for t in tiles] + ([(f"{own} (no such tile)", own)]
-                                                          if isinstance(own, str) and own not in tiles else []),
-                               value=own if isinstance(own, str) else Select.NULL, prompt="tile", compact=True,
-                               classes="rtile", tooltip="the tile the entry gets")
+            self.tile = Select(
+                [(t, t) for t in tiles]
+                + ([(f"{own} (no such tile)", own)] if isinstance(own, str) and own not in tiles else []),
+                value=own if isinstance(own, str) else Select.NULL,
+                prompt="tile",
+                compact=True,
+                classes="rtile",
+                tooltip="the tile the entry gets",
+            )
         else:
-            self.glyph = Input(str(rule.get("glyph") or ""), placeholder="??", max_length=2, compact=True,
-                               classes="rglyph", tooltip="the object's glyph: 2 single-width characters")
-            self.fg = Input(str(rule.get("fg") or ""), placeholder="fg", compact=True, classes="rfg",
-                            tooltip="its colour (#rrggbb); empty: the terminal's")
+            self.glyph = Input(
+                str(rule.get("glyph") or ""),
+                placeholder="??",
+                max_length=2,
+                compact=True,
+                classes="rglyph",
+                tooltip="the object's glyph: 2 single-width characters",
+            )
+            self.fg = Input(
+                str(rule.get("fg") or ""),
+                placeholder="fg",
+                compact=True,
+                classes="rfg",
+                tooltip="its colour (#rrggbb); empty: the terminal's",
+            )
 
     def compose(self) -> ComposeResult:
         yield self.tags
@@ -153,34 +179,51 @@ class RuleRow(Horizontal):
 class TilesetForm(Vertical):
     """The tileset form; ctrl+z / ctrl+y work from any of its fields."""
 
-    BINDINGS = [
-        Binding("ctrl+z", "app.tileset_undo", "Undo"),
-        Binding("ctrl+y", "app.tileset_redo", "Redo"),
-    ]
+    BINDINGS = [Binding("ctrl+z", "app.tileset_undo", "Undo"), Binding("ctrl+y", "app.tileset_redo", "Redo")]
 
     def compose(self) -> ComposeResult:
         with Horizontal(classes="mapline"):
             yield Label("name")
-            yield Input(placeholder="tileset name", id="ts-name", compact=True,
-                        tooltip="the tileset's name (--tiles takes it by file name)")
+            yield Input(
+                placeholder="tileset name",
+                id="ts-name",
+                compact=True,
+                tooltip="the tileset's name (--tiles takes it by file name)",
+            )
             yield Label("floor")
             yield Select([], prompt="floor tile", id="ts-floor", compact=True, tooltip="the floor's tile")
             yield Label("legend")
-            yield Select([("label", "label"), ("square", "square")], allow_blank=False, id="ts-sample",
-                         compact=True, tooltip="side_sample: how the legend shows a side (a sample label, or the "
-                         "old square)")
-            yield Tick("braille", id="ts-braille", compact=True,
-                       tooltip="a big map's overview may use braille (off: half blocks only)")
+            yield Select(
+                [("label", "label"), ("square", "square")],
+                allow_blank=False,
+                id="ts-sample",
+                compact=True,
+                tooltip="side_sample: how the legend shows a side (a sample label, or the old square)",
+            )
+            yield Tick(
+                "braille",
+                id="ts-braille",
+                compact=True,
+                tooltip="a big map's overview may use braille (off: half blocks only)",
+            )
         yield Static(id="ts-preview", classes="tspreview")
         with Horizontal(id="ts-body"):
             with Vertical(id="ts-tiles-box"):
                 yield OptionList(id="ts-tiles")
                 with Horizontal(id="ts-tile-buttons"):
-                    yield Button("+ tile", id="ts-newtile", compact=True,
-                                 tooltip="a new tile (ctrl+n with the list focused); in every tileset by default")
+                    yield Button(
+                        "+ tile",
+                        id="ts-newtile",
+                        compact=True,
+                        tooltip="a new tile (ctrl+n with the list focused); in every tileset by default",
+                    )
                     yield Button("copy", id="ts-copytile", compact=True, tooltip="the tile as <name>_copy")
-                    yield Button("rename", id="ts-renametile", compact=True,
-                                 tooltip="rename it in every tileset, their rules and the maps that name it")
+                    yield Button(
+                        "rename",
+                        id="ts-renametile",
+                        compact=True,
+                        tooltip="rename it in every tileset, their rules and the maps that name it",
+                    )
                     yield Button("x", id="ts-deltile", compact=True, variant="error", tooltip="delete the tile")
             with VerticalScroll(id="ts-right"):
                 yield Static(id="ts-tile-title")
@@ -188,15 +231,28 @@ class TilesetForm(Vertical):
                     with Horizontal(classes="mapline"):
                         yield Label(key)
                         if key == "lines":
-                            yield Select(LINES_CHOICES, prompt="unset (double)", id="tile-lines", compact=True,
-                                         tooltip=TILE_HELP[key])
+                            yield Select(
+                                LINES_CHOICES,
+                                prompt="unset (double)",
+                                id="tile-lines",
+                                compact=True,
+                                tooltip=TILE_HELP[key],
+                            )
                         else:
-                            yield Input(placeholder="none", id=f"tile-{key}", compact=True, tooltip=TILE_HELP[key],
-                                        type="integer" if key == "light" else "text")
+                            yield Input(
+                                placeholder="none",
+                                id=f"tile-{key}",
+                                compact=True,
+                                tooltip=TILE_HELP[key],
+                                type="integer" if key == "light" else "text",
+                            )
                         if key in ("fg", "bg", "checker", "light_color"):
                             yield Static(id=f"tile-{key}-swatch", classes="swatch")
-                with Collapsible(title="Default rules (legend tags -> tile; the first that matches wins)",
-                                 collapsed=True, id="ts-defaults-box"):
+                with Collapsible(
+                    title="Default rules (legend tags -> tile; the first that matches wins)",
+                    collapsed=True,
+                    id="ts-defaults-box",
+                ):
                     yield Vertical(id="ts-defaults")
                     yield Button("+ rule", id="ts-adddefault", compact=True, tooltip="a rule before the last")
                 with Collapsible(title="Object rules (object tags -> glyph)", collapsed=True, id="ts-objects-box"):
@@ -205,11 +261,19 @@ class TilesetForm(Vertical):
                 with Collapsible(title="Side and overview colours", collapsed=True, id="ts-colours-box"):
                     with Horizontal(classes="mapline"):
                         yield Label("sides")
-                        yield Input(placeholder="the default palette", id="ts-sides", compact=True,
-                                    tooltip="the side colours handed out in order (#rrggbb, comma separated); "
-                                            "empty: the default palette")
+                        yield Input(
+                            placeholder="the default palette",
+                            id="ts-sides",
+                            compact=True,
+                            tooltip="the side colours handed out in order (#rrggbb, comma separated); "
+                            "empty: the default palette",
+                        )
                     for key in ("floor", "block", "feature"):
                         with Horizontal(classes="mapline"):
                             yield Label(f"overview {key}")
-                            yield Input(placeholder="from the tiles", id=f"ts-ov-{key}", compact=True,
-                                        tooltip=f"the overview's {key} colour (#rrggbb); empty: from the tiles")
+                            yield Input(
+                                placeholder="from the tiles",
+                                id=f"ts-ov-{key}",
+                                compact=True,
+                                tooltip=f"the overview's {key} colour (#rrggbb); empty: from the tiles",
+                            )

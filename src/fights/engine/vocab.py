@@ -27,11 +27,7 @@ CONDITIONS = {
         -10,
         3,
     ),  # choked out: like down but HP stays above 0; wears off by itself (the action sets the turns)
-    "wounded": (
-        0,
-        0,
-        None,
-    ),  # permanent scar of a knockdown; the penalty scales with s["knockdowns"]
+    "wounded": (0, 0, None),  # permanent scar of a knockdown; the penalty scales with s["knockdowns"]
     "compelled": (
         0,
         0,
