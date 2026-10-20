@@ -2982,6 +2982,92 @@ def _tile_variants(w):
     return new
 
 
+def _new_map_size_problem(w: int, h: int, *, walls: bool) -> str | None:
+    """EditorApp.check_new_map(): why the size won't do, or None."""
+    if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
+        return f"Width and height go from 1 to {MAX_SIDE}."
+    if walls and (w < MIN_WALLED or h < MIN_WALLED):
+        return "Walls around need at least 3x3."
+    return None
+
+
+def _people_label(e: dict, kind: str, names: dict, sel) -> str:
+    """EditorApp.entry_label() of a slot, a wave fighter or a preset."""
+    bits = [e["side"]] if isinstance(e.get("side"), str) and e.get("side") else []
+    bits += ["AI"] if e.get("auto", kind != "slots") else []
+    bits += [e["lethality"]] if e.get("lethality") else []
+    paren = f" ({', '.join(bits)})" if bits else ""
+    if kind == "slots":
+        return f"Slot {names[sel]}: {e.get('label')}{paren} {where_text(e)}"
+    if kind == "wave_fighters":
+        where = where_text(e) if cell_of(e) or zone_of(e) else "by an exit"
+        return f"Wave {sel[1] + 1}: {names.get(sel, '?')}{paren} {where}"
+    pid = f" [{e['id']}]" if isinstance(e.get("id"), str) and e.get("id") else ""
+    return f"Preset: {names[sel]}{pid}{paren} {where_text(e)}"
+
+
+def _entry_field(w, kind: str):
+    """EditorApp.entry_field_changed(): (key, new value, default) of the entry field `w`, or None when `kind`
+    doesn't take it.
+    """
+    if w.id == "ent-side":
+        r = "side", w.value.strip() or None, None
+    elif w.id == "ent-label":
+        if kind != "slots":
+            return None
+        r = "label", w.value, object()
+    elif w.id == "ent-id":
+        if kind != "fighters":
+            return None
+        r = "id", w.value.strip() or None, None
+    elif w.id == "ent-lethal":
+        r = "lethality", None if w.is_blank() else w.value, None
+    else:
+        r = "auto", w.value, kind != "slots"
+    return r
+
+
+def _summary_who(t: Text, doc, names: dict) -> None:
+    """show_scenario_summary(): who is in the scenario (presets and slots), by side."""
+    sides: dict = {}
+    for kind in ("fighters", "slots"):
+        for i, e in enumerate(doc.data.get(kind) or []):
+            if not isinstance(e, dict):
+                continue
+            side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
+            who = names[(kind, i)] + (f" {e.get('label')}" if kind == "slots" else "")
+            who += " (AI)" if e.get("auto", kind == "fighters") else ""
+            sides.setdefault(side, []).append(who)
+    t.append("\nWho\n", "bold")
+    if not sides:
+        t.append("  nobody yet\n", "dim")
+    for side, who in sides.items():
+        t.append(f"  {side or 'own side (sheet or pack)'}: ", "bold" if side else "dim").append(", ".join(who) + "\n")
+
+
+def _summary_zones(t: Text, doc, names: dict, grid) -> None:
+    """show_scenario_summary(): each slot zone's free cells against its slots."""
+    zones: dict = {}
+    for i, e in enumerate(doc.data.get("slots") or []):
+        if isinstance(e, dict) and (z := zone_of(e)) is not None:
+            zones.setdefault((e.get("side"), z), []).append(names[("slots", i)])
+    if zones:
+        t.append("\nZones\n", "bold")
+        held = {cell_of(e) for k in ("fighters", "slots") for e in doc.entries(k)} - {None}
+        for (side, z), slots in zones.items():
+            cells = rect_cells(z[:2], z[2:])
+            free = (
+                sum(1 for c in cells if c in grid["cells"] and not grid["cells"][c]["blocks"] and c not in held)
+                if grid is not None
+                else "?"
+            )
+            t.append(f"  {side or '(no side)'} {where_text({'zone': list(z)})[5:]}: ")
+            t.append(
+                f"{free} free cells for {len(slots)} slot{'s' if len(slots) != 1 else ''} ({', '.join(slots)})\n",
+                "red" if isinstance(free, int) and free < len(slots) else "",
+            )
+
+
 class EditorApp(App):
     TITLE = "Brawl editor"
     CSS = """
@@ -3115,6 +3201,12 @@ class EditorApp(App):
         logs: Path | None = paths.LOGS,
     ):
         super().__init__()
+        self._init_records(objects, tilesets, logs, tiles)
+        self._init_maps_scenarios(maps, scenarios)
+        self._init_owners(common, creatures, fighters, mirror)
+
+    def _init_records(self, objects, tilesets, logs, tiles) -> None:
+        """__init__(): the objects, tilesets, the tree's bookkeeping and the tileset drawn with."""
         self.objects_root = Path(objects) if objects is not None else Path(R.COMMON_OBJECTS_PATH)
         self.tilesets_root = Path(tilesets) if tilesets is not None else Path(TILESETS_PATH)
         self.logs_root = None if logs is None else Path(logs)  # saved fights, read only (a deleted map's users)
@@ -3140,6 +3232,9 @@ class EditorApp(App):
             from multiprocessing import resource_tracker  # noqa: PLC0415  POSIX only, and only with jobs
 
             resource_tracker.ensure_running()
+
+    def _init_maps_scenarios(self, maps, scenarios) -> None:
+        """__init__(): the maps and the scenarios."""
         self.maps_root = None if maps is None else Path(maps)
         self.ready = False  # True once the start-up tree cursor has landed (for tests; the app never reads it)
         self.maps, self.skipped_maps = load_maps(self.maps_root)
@@ -3155,6 +3250,9 @@ class EditorApp(App):
         self.who_shown = None  # what the objective's who list shows (show_entry_fields())
         self.scenarios_node = None
         self._scenario_timer = None
+
+    def _init_owners(self, common, creatures, fighters, mirror) -> None:
+        """__init__(): the common files, creatures and fighters, the mirrors, and the action form's state."""
         self.common_root, self.creatures_root, self.fighters_root = Path(common), Path(creatures), fighters
         self.mirror = mirror if mirror and Path(mirror).is_dir() else None
         objects_mirror = Path(mirror).parent / "common_objects" if mirror else None  # the actions mirror's sibling
@@ -3183,241 +3281,250 @@ class EditorApp(App):
         with Horizontal(id="main"):
             with Vertical(id="left"):
                 yield Tree("actions", id="tree")
-                with Horizontal(id="tools"):
-                    yield Button(
-                        "New",
-                        id="new",
-                        compact=True,
-                        tooltip="a new record of the highlighted kind: an "
-                        "action, fighter, creature, object, map, scenario, tileset or tile (ctrl+n)",
-                    )
-                    yield Button("Copy", id="copy", compact=True, tooltip="duplicate the highlighted record")
-                    yield Button(
-                        "Delete",
-                        id="delete",
-                        compact=True,
-                        variant="error",
-                        tooltip="delete the highlighted record (after a confirmation; on ctrl+s)",
-                    )
+                yield from self._compose_tools()
             with Vertical(id="center"):
                 with TabbedContent(id="tabs"):
                     with TabPane("Form", id="formtab"), ContentSwitcher(initial="form", id="forms"):
-                        with VerticalScroll(id="form"):
-                            for title, fs in SECTIONS:
-                                with Collapsible(
-                                    title=title, collapsed=title not in ("Basics", "Roll", "Damage and effects")
-                                ):
-                                    for f in fs:
-                                        row = FieldRow(f)
-                                        self.rows[f.path] = row
-                                        yield row
-                        for kind in ("sheet", "creature", "object"):
-                            with VerticalScroll(id=f"form-{kind}"):
-                                yield Static(id=f"info-{kind}", classes="info")
-                                for title, fs in FORMS[kind]:
-                                    with Collapsible(title=title, collapsed=title == "Reasons"):
-                                        for f in fs:
-                                            row = FieldRow(f, kind)
-                                            self.char_rows[kind][f.path] = row
-                                            yield row
-                        with MapForm(id="form-map"):
-                            yield from _mapline(
-                                "name",
-                                {
-                                    "placeholder": "map name",
-                                    "id": "map-name",
-                                    "compact": True,
-                                    "tooltip": "the map's name (the map picker lists names)",
-                                },
-                                "tags",
-                                {
-                                    "placeholder": "none (scene tags: blinding, ...)",
-                                    "id": "map-tags",
-                                    "compact": True,
-                                    "tooltip": "scene tags of the whole map (requires.env_tag), "
-                                    "comma separated; merged with --env",
-                                },
-                            )
-                            yield from _mapline(
-                                "width",
-                                {
-                                    "type": "integer",
-                                    "id": "map-w",
-                                    "compact": True,
-                                    "classes": "small",
-                                    "tooltip": f"1-{MAX_SIDE}, applied on Enter: columns are added (floor) or "
-                                    "cropped on the right",
-                                },
-                                "height",
-                                {
-                                    "type": "integer",
-                                    "id": "map-h",
-                                    "compact": True,
-                                    "classes": "small",
-                                    "tooltip": f"1-{MAX_SIDE}, applied on Enter: rows are added (floor) or "
-                                    "cropped at the bottom",
-                                },
-                            )
-                            yield Static(id="map-status")
-                            with Horizontal(id="map-body"):
-                                yield MapPainter(id="painter")
-                                with Vertical(id="palette-box"):
-                                    yield OptionList(id="palette")
-                                    yield VerticalScroll(id="legend-rows")
-                                    yield Button(
-                                        "+ add feature",
-                                        id="legend-add",
-                                        compact=True,
-                                        tooltip="a new legend entry with an unused glyph",
-                                    )
+                        yield from self._compose_forms()
+                        yield from self._compose_map_form()
                         yield TilesetForm(id="form-tileset")
-                        with ScenarioForm(id="form-scenario"):
-                            yield from _mapline(
-                                "name",
-                                {
-                                    "placeholder": "scenario name",
-                                    "id": "scn-name",
-                                    "compact": True,
-                                    "tooltip": "the scenario's name (the fight's scenario picker lists names)",
-                                },
-                                "tags",
-                                {
-                                    "placeholder": "none (scene tags: blinding, ...)",
-                                    "id": "scn-tags",
-                                    "compact": True,
-                                    "tooltip": "scene tags added to the map's (requires.env_tag), comma separated",
-                                },
-                            )
-                            with Horizontal(classes="mapline"):
-                                yield Label("map")
-                                yield Select(
-                                    [],
-                                    prompt="(no map)",
-                                    id="scn-map",
-                                    compact=True,
-                                    tooltip="the map, one of the editor's: written relative to the maps "
-                                    "folder (else to the scenario's folder)",
-                                )
-                            yield TextArea(
-                                id="scn-briefing",
-                                soft_wrap=True,
-                                tooltip="the briefing: what the log says "
-                                'after "Scenario: <name>" when the fight starts',
-                            )
-                            yield Static(id="scn-status")
-                            with Horizontal(id="scn-body"):
-                                yield ScenarioPlacer(id="placer")
-                                with Vertical(id="entries-box"):
-                                    yield OptionList(id="entries")
-                                    with Vertical(id="entry-side"):
-                                        with Horizontal(id="entry-buttons"):
-                                            yield Button(
-                                                "+ objective",
-                                                id="add-objective",
-                                                compact=True,
-                                                tooltip="a new objective (the first met wins)",
-                                            )
-                                            yield Button(
-                                                "+ wave",
-                                                id="add-wave",
-                                                compact=True,
-                                                tooltip="a new wave of reinforcements (w on the placer)",
-                                            )
-                                            yield Button(
-                                                "↑",
-                                                id="ent-up",
-                                                compact=True,
-                                                tooltip="the selected objective or wave one up",
-                                            )
-                                            yield Button(
-                                                "↓",
-                                                id="ent-down",
-                                                compact=True,
-                                                tooltip="the selected objective or wave one down",
-                                            )
-                                            yield Button(
-                                                "x",
-                                                id="ent-remove",
-                                                compact=True,
-                                                tooltip="remove the selected entry (Delete on the placer)",
-                                            )
-                                        with VerticalScroll(id="entry-fields"):
-                                            yield Static(id="entry-title")
-                                            with Horizontal(classes="mapline", id="ent-id-line"):
-                                                yield Label("id")
-                                                yield Input(
-                                                    placeholder="none (snake_case)",
-                                                    id="ent-id",
-                                                    compact=True,
-                                                    tooltip="what objectives call this preset by (defeat, "
-                                                    "protect): snake_case, unique in the scenario; empty: "
-                                                    "none. Renaming it renames it in the objectives",
-                                                )
-                                            with Horizontal(classes="mapline", id="ent-side-line"):
-                                                yield Label("side")
-                                                yield Input(
-                                                    placeholder="on their own",
-                                                    id="ent-side",
-                                                    compact=True,
-                                                    suggester=SuggestFromList([], case_sensitive=False),
-                                                    tooltip="the side they start on (any name); empty: the "
-                                                    "sheet's own (a creature: its pack)",
-                                                )
-                                            with Horizontal(classes="mapline", id="ent-label-line"):
-                                                yield Label("label")
-                                                yield Input(
-                                                    placeholder="label",
-                                                    id="ent-label",
-                                                    compact=True,
-                                                    tooltip="what the slot screen asks the player to fill",
-                                                )
-                                            with Horizontal(classes="mapline", id="ent-lethal-line"):
-                                                yield Label("lethality")
-                                                yield Select(
-                                                    [(x, x) for x in R.LETHALITY],
-                                                    prompt="the sheet's own",
-                                                    id="ent-lethal",
-                                                    compact=True,
-                                                    tooltip="how far the AI takes an enemy for them (empty: "
-                                                    "the sheet's own)",
-                                                )
-                                            yield Tick(
-                                                "AI plays them",
-                                                id="ent-auto",
-                                                compact=True,
-                                                tooltip="the AI plays this fighter (presets: on by default, "
-                                                "slots: off)",
-                                            )
-                                            yield from rule_fields()
+                        yield from self._compose_scenario_form()
                     with TabPane("JSON", id="jsontab"):
                         yield TextArea(id="json", tab_behavior="indent")
                         with Horizontal(id="jsonbar"):
                             yield Button("Apply JSON", id="apply", compact=True, variant="primary")
                 yield Static("Hover or focus a field to see what it does.", id="help")
             with VerticalScroll(id="right"):
-                with Horizontal(classes="matchup"):
-                    yield Label("attacker", classes="mlabel")
-                    yield Select(
-                        self.matchup_options(attacker=True),
-                        value="owner",
-                        allow_blank=False,
-                        id="attacker",
-                        compact=True,
-                        tooltip="who uses the action in the figures below",
-                    )
-                with Horizontal(classes="matchup"):
-                    yield Label("defender", classes="mlabel")
-                    yield Select(
-                        self.matchup_options(attacker=False),
-                        value="base:5",
-                        allow_blank=False,
-                        id="defender",
-                        compact=True,
-                        tooltip="who it is used on",
-                    )
+                yield from self._compose_matchup()
                 yield Static(id="problems")
                 yield Static(id="stats")
         yield Footer()
+
+    def _compose_tools(self) -> ComposeResult:
+        """The New, Copy and Delete buttons under the tree."""
+        with Horizontal(id="tools"):
+            yield Button(
+                "New",
+                id="new",
+                compact=True,
+                tooltip="a new record of the highlighted kind: an "
+                "action, fighter, creature, object, map, scenario, tileset or tile (ctrl+n)",
+            )
+            yield Button("Copy", id="copy", compact=True, tooltip="duplicate the highlighted record")
+            yield Button(
+                "Delete",
+                id="delete",
+                compact=True,
+                variant="error",
+                tooltip="delete the highlighted record (after a confirmation; on ctrl+s)",
+            )
+
+    def _compose_forms(self) -> ComposeResult:
+        """The action form, then the sheet's, the creature's and the object's."""
+        with VerticalScroll(id="form"):
+            for title, fs in SECTIONS:
+                with Collapsible(title=title, collapsed=title not in ("Basics", "Roll", "Damage and effects")):
+                    for f in fs:
+                        row = FieldRow(f)
+                        self.rows[f.path] = row
+                        yield row
+        for kind in ("sheet", "creature", "object"):
+            with VerticalScroll(id=f"form-{kind}"):
+                yield Static(id=f"info-{kind}", classes="info")
+                for title, fs in FORMS[kind]:
+                    with Collapsible(title=title, collapsed=title == "Reasons"):
+                        for f in fs:
+                            row = FieldRow(f, kind)
+                            self.char_rows[kind][f.path] = row
+                            yield row
+
+    def _compose_map_form(self) -> ComposeResult:
+        """The map form: name, tags, size, the painter and its legend."""
+        with MapForm(id="form-map"):
+            yield from _mapline(
+                "name",
+                {
+                    "placeholder": "map name",
+                    "id": "map-name",
+                    "compact": True,
+                    "tooltip": "the map's name (the map picker lists names)",
+                },
+                "tags",
+                {
+                    "placeholder": "none (scene tags: blinding, ...)",
+                    "id": "map-tags",
+                    "compact": True,
+                    "tooltip": "scene tags of the whole map (requires.env_tag), comma separated; merged with --env",
+                },
+            )
+            yield from _mapline(
+                "width",
+                {
+                    "type": "integer",
+                    "id": "map-w",
+                    "compact": True,
+                    "classes": "small",
+                    "tooltip": f"1-{MAX_SIDE}, applied on Enter: columns are added (floor) or cropped on the right",
+                },
+                "height",
+                {
+                    "type": "integer",
+                    "id": "map-h",
+                    "compact": True,
+                    "classes": "small",
+                    "tooltip": f"1-{MAX_SIDE}, applied on Enter: rows are added (floor) or cropped at the bottom",
+                },
+            )
+            yield Static(id="map-status")
+            with Horizontal(id="map-body"):
+                yield MapPainter(id="painter")
+                with Vertical(id="palette-box"):
+                    yield OptionList(id="palette")
+                    yield VerticalScroll(id="legend-rows")
+                    yield Button(
+                        "+ add feature",
+                        id="legend-add",
+                        compact=True,
+                        tooltip="a new legend entry with an unused glyph",
+                    )
+
+    def _compose_scenario_form(self) -> ComposeResult:
+        """The scenario form: name, tags, map, briefing, the placer and its entries."""
+        with ScenarioForm(id="form-scenario"):
+            yield from _mapline(
+                "name",
+                {
+                    "placeholder": "scenario name",
+                    "id": "scn-name",
+                    "compact": True,
+                    "tooltip": "the scenario's name (the fight's scenario picker lists names)",
+                },
+                "tags",
+                {
+                    "placeholder": "none (scene tags: blinding, ...)",
+                    "id": "scn-tags",
+                    "compact": True,
+                    "tooltip": "scene tags added to the map's (requires.env_tag), comma separated",
+                },
+            )
+            with Horizontal(classes="mapline"):
+                yield Label("map")
+                yield Select(
+                    [],
+                    prompt="(no map)",
+                    id="scn-map",
+                    compact=True,
+                    tooltip="the map, one of the editor's: written relative to the maps "
+                    "folder (else to the scenario's folder)",
+                )
+            yield TextArea(
+                id="scn-briefing",
+                soft_wrap=True,
+                tooltip='the briefing: what the log says after "Scenario: <name>" when the fight starts',
+            )
+            yield Static(id="scn-status")
+            with Horizontal(id="scn-body"):
+                yield ScenarioPlacer(id="placer")
+                with Vertical(id="entries-box"):
+                    yield OptionList(id="entries")
+                    with Vertical(id="entry-side"):
+                        with Horizontal(id="entry-buttons"):
+                            yield Button(
+                                "+ objective",
+                                id="add-objective",
+                                compact=True,
+                                tooltip="a new objective (the first met wins)",
+                            )
+                            yield Button(
+                                "+ wave",
+                                id="add-wave",
+                                compact=True,
+                                tooltip="a new wave of reinforcements (w on the placer)",
+                            )
+                            yield Button(
+                                "↑", id="ent-up", compact=True, tooltip="the selected objective or wave one up"
+                            )
+                            yield Button(
+                                "↓", id="ent-down", compact=True, tooltip="the selected objective or wave one down"
+                            )
+                            yield Button(
+                                "x",
+                                id="ent-remove",
+                                compact=True,
+                                tooltip="remove the selected entry (Delete on the placer)",
+                            )
+                        yield from self._compose_entry_fields()
+
+    def _compose_entry_fields(self) -> ComposeResult:
+        """The selected scenario entry's fields, and the objectives' and waves'."""
+        with VerticalScroll(id="entry-fields"):
+            yield Static(id="entry-title")
+            with Horizontal(classes="mapline", id="ent-id-line"):
+                yield Label("id")
+                yield Input(
+                    placeholder="none (snake_case)",
+                    id="ent-id",
+                    compact=True,
+                    tooltip="what objectives call this preset by (defeat, "
+                    "protect): snake_case, unique in the scenario; empty: "
+                    "none. Renaming it renames it in the objectives",
+                )
+            with Horizontal(classes="mapline", id="ent-side-line"):
+                yield Label("side")
+                yield Input(
+                    placeholder="on their own",
+                    id="ent-side",
+                    compact=True,
+                    suggester=SuggestFromList([], case_sensitive=False),
+                    tooltip="the side they start on (any name); empty: the sheet's own (a creature: its pack)",
+                )
+            with Horizontal(classes="mapline", id="ent-label-line"):
+                yield Label("label")
+                yield Input(
+                    placeholder="label",
+                    id="ent-label",
+                    compact=True,
+                    tooltip="what the slot screen asks the player to fill",
+                )
+            with Horizontal(classes="mapline", id="ent-lethal-line"):
+                yield Label("lethality")
+                yield Select(
+                    [(x, x) for x in R.LETHALITY],
+                    prompt="the sheet's own",
+                    id="ent-lethal",
+                    compact=True,
+                    tooltip="how far the AI takes an enemy for them (empty: the sheet's own)",
+                )
+            yield Tick(
+                "AI plays them",
+                id="ent-auto",
+                compact=True,
+                tooltip="the AI plays this fighter (presets: on by default, slots: off)",
+            )
+            yield from rule_fields()
+
+    def _compose_matchup(self) -> ComposeResult:
+        """The right column's attacker and defender pickers."""
+        with Horizontal(classes="matchup"):
+            yield Label("attacker", classes="mlabel")
+            yield Select(
+                self.matchup_options(attacker=True),
+                value="owner",
+                allow_blank=False,
+                id="attacker",
+                compact=True,
+                tooltip="who uses the action in the figures below",
+            )
+        with Horizontal(classes="matchup"):
+            yield Label("defender", classes="mlabel")
+            yield Select(
+                self.matchup_options(attacker=False),
+                value="base:5",
+                allow_blank=False,
+                id="defender",
+                compact=True,
+                tooltip="who it is used on",
+            )
 
     def matchup_options(self, *, attacker: bool) -> list:
         """The attacker / defender lists: the owner, the every-stat-N baselines, then the creatures and fighters by
@@ -3598,35 +3705,41 @@ class EditorApp(App):
         if not ev.control.has_focus:  # the cursor moved because the tree was rebuilt, not by the user
             return
         d = ev.node.data or {}
-        if d.get("scenario") is not None:
-            if d["scenario"] is not self.scenario or self.mode != "scenario":
-                self.select_scenario(d["scenario"])
-            self.new_kind = "scenario"
-            return
-        if d.get("scenarios"):
-            self.new_kind = "scenario"
-            return
-        if d.get("map") is not None:
-            if d["map"] is not self.map or self.mode != "map":
-                self.select_map(d["map"])
-            self.new_kind = "map"
-            return
-        if d.get("object") is not None:
-            if d["object"] is not self.object or self.mode != "object":
-                self.select_object(d["object"])
-            return
-        if d.get("tileset") is not None:
-            if d["tileset"] is not self.tileset_doc or self.mode != "tileset":
-                self.select_tileset(d["tileset"])
-            self.new_kind = "tileset"
-            return
-        if d.get("maps"):
-            self.new_kind = "map"
+        if self._highlight_doc(d):
             return
         if (g := d.get("group")) is not None:  # Common actions, Creatures (or a creatures file), Fighters, ...
             self.new_kind = GROUP_KIND[g]
             self.new_file = d.get("file")
             return
+        self._highlight_record(d)
+
+    def _highlight_doc(self, d: dict) -> bool:
+        """A scenario, map, object or tileset node (or the Scenarios or Maps group) highlighted: True once handled."""
+        if d.get("scenario") is not None:
+            if d["scenario"] is not self.scenario or self.mode != "scenario":
+                self.select_scenario(d["scenario"])
+            self.new_kind = "scenario"
+        elif d.get("scenarios"):
+            self.new_kind = "scenario"
+        elif d.get("map") is not None:
+            if d["map"] is not self.map or self.mode != "map":
+                self.select_map(d["map"])
+            self.new_kind = "map"
+        elif d.get("object") is not None:
+            if d["object"] is not self.object or self.mode != "object":
+                self.select_object(d["object"])
+        elif d.get("tileset") is not None:
+            if d["tileset"] is not self.tileset_doc or self.mode != "tileset":
+                self.select_tileset(d["tileset"])
+            self.new_kind = "tileset"
+        elif d.get("maps"):
+            self.new_kind = "map"
+        else:
+            return False
+        return True
+
+    def _highlight_record(self, d: dict) -> None:
+        """An action, a sheet or creature, a category or a common file highlighted."""
         if d.get("action") is not None:
             if d["action"] is not self.action:
                 self.select(d["owner"], d["action"])
@@ -3797,16 +3910,8 @@ class EditorApp(App):
         path = row.f.path
         old = get_path(a, path)
         if row.f.kind == "toggle":
-            if bool(new) == (path in a):
+            if not self._toggle_section(a, path, new):
                 return None
-            if new:
-                set_path(a, path, self.stash.pop(path, copy.deepcopy(TOGGLE_DEFAULTS[path])))
-            else:
-                self.stash[path] = a.pop(path)
-            for p, r in self.rows.items():  # show the section's values
-                if p.startswith(path + "."):
-                    r.write(get_path(a, p))
-            self.refresh_visibility()
         else:
             if new == row.canon(old):
                 return None
@@ -3819,6 +3924,20 @@ class EditorApp(App):
         self.show_json()
         self.changed(recompute=True)
         return None
+
+    def _toggle_section(self, a: dict, path: str, new) -> bool:
+        """A section's toggle: switched on from the stash (or its defaults), off into the stash. False: no change."""
+        if bool(new) == (path in a):
+            return False
+        if new:
+            set_path(a, path, self.stash.pop(path, copy.deepcopy(TOGGLE_DEFAULTS[path])))
+        else:
+            self.stash[path] = a.pop(path)
+        for p, r in self.rows.items():  # show the section's values
+            if p.startswith(path + "."):
+                r.write(get_path(a, p))
+        self.refresh_visibility()
+        return True
 
     def char_field_changed(self, row: FieldRow) -> None:
         if row.form == "object":
@@ -3941,14 +4060,14 @@ class EditorApp(App):
         return out
 
     def changed(self, *, recompute: bool) -> None:
-        if self.mode == "object":
-            return self.object_changed()
-        if self.mode == "tileset":
-            return self.tileset_changed()
-        if self.mode == "map":
-            return self.map_changed()
-        if self.mode == "scenario":
-            return self.scenario_changed()
+        other = {
+            "object": self.object_changed,
+            "tileset": self.tileset_changed,
+            "map": self.map_changed,
+            "scenario": self.scenario_changed,
+        }.get(self.mode)
+        if other is not None:
+            return other()
         if self.mode != "action":
             return self.char_changed(recompute=recompute)
         if self.action is None:
@@ -4550,6 +4669,10 @@ class EditorApp(App):
         if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
             self.notify(f"Width and height go from 1 to {MAX_SIDE}", severity="error")
             return self.show_size()
+        return self._resize_map(data, w, h)
+
+    def _resize_map(self, data: dict, w: int, h: int):
+        """apply_size() to a valid new size: resized now, or once a crop that loses cells is confirmed."""
         doc = self.map
 
         def go(yes: bool | None = True) -> None:  # noqa: FBT001, FBT002  Textual passes a screen result positionally
@@ -4698,10 +4821,8 @@ class EditorApp(App):
             return "A map needs a name."
         if self.map_name_taken(name):
             return f"Another map is named {name!r}."
-        if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
-            return f"Width and height go from 1 to {MAX_SIDE}."
-        if walls and (w < MIN_WALLED or h < MIN_WALLED):
-            return "Walls around need at least 3x3."
+        if why := _new_map_size_problem(w, h, walls=walls):
+            return why
         if self.maps_root is None:
             return "No maps folder (--maps)."
         path = self.maps_root / f"{slug(name)}.json"
@@ -5106,17 +5227,7 @@ class EditorApp(App):
             return f"Objective {sel[1] + 1}: {objective_words(e)}"
         if kind == "waves":
             return f'Wave {sel[1] + 1}: {wave_trigger(e)}  "{e.get("message", "")}"'
-        bits = [e["side"]] if isinstance(e.get("side"), str) and e.get("side") else []
-        bits += ["AI"] if e.get("auto", kind != "slots") else []
-        bits += [e["lethality"]] if e.get("lethality") else []
-        paren = f" ({', '.join(bits)})" if bits else ""
-        if kind == "slots":
-            return f"Slot {names[sel]}: {e.get('label')}{paren} {where_text(e)}"
-        if kind == "wave_fighters":
-            where = where_text(e) if cell_of(e) or zone_of(e) else "by an exit"
-            return f"Wave {sel[1] + 1}: {names.get(sel, '?')}{paren} {where}"
-        pid = f" [{e['id']}]" if isinstance(e.get("id"), str) and e.get("id") else ""
-        return f"Preset: {names[sel]}{pid}{paren} {where_text(e)}"
+        return _people_label(e, kind, names, sel)
 
     def entry_sels(self, doc: ScenarioDoc) -> list:
         """Every entry in the entry list's order: presets, slots, objects, objectives, then each wave followed by
@@ -5311,20 +5422,10 @@ class EditorApp(App):
         kind = self.entry[0] if e is not None else None
         if kind not in ("fighters", "slots", "wave_fighters"):
             return
-        if w.id == "ent-side":
-            key, new, default = "side", w.value.strip() or None, None
-        elif w.id == "ent-label":
-            if kind != "slots":
-                return
-            key, new, default = "label", w.value, object()
-        elif w.id == "ent-id":
-            if kind != "fighters":
-                return
-            key, new, default = "id", w.value.strip() or None, None
-        elif w.id == "ent-lethal":
-            key, new, default = "lethality", None if w.is_blank() else w.value, None
-        else:
-            key, new, default = "auto", w.value, kind != "slots"
+        field_of = _entry_field(w, kind)
+        if field_of is None:
+            return
+        key, new, default = field_of
         old = e.get(key, default)
         if new == old:
             return
@@ -5406,21 +5507,7 @@ class EditorApp(App):
             e["message"] = new
             return self.scenario_edited()
         if wid == "wv-when":
-            k = w.value
-            cur = next((x for x in WHEN_KINDS if (when or {}).get(x) is not None), None)
-            if k == cur or k is Select.NULL:
-                return None
-            doc.snapshot()
-            side = next(iter(self.scenario_sides()), "players")
-            cell = self.placer().cursor or (0, 0)
-            e["when"] = (
-                {"round": 1}
-                if k == "round"
-                else {"entered": [cell[0], cell[1], cell[0], cell[1]], "side": side}
-                if k == "entered"
-                else {"down": side, "count": 1}
-            )
-            return self.scenario_edited()
+            return self._wave_when_changed(doc, e, when, w)
         key = {"wv-round": "round", "wv-side": "side", "wv-down": "down", "wv-count": "count"}[wid]
         if key in ("round", "count"):
             try:
@@ -5441,6 +5528,24 @@ class EditorApp(App):
         e["when"] = when
         self.scenario_edited()
         return None
+
+    def _wave_when_changed(self, doc, e, when, w) -> None:
+        """A wave's trigger kind changed: a fresh trigger of that kind (round 1, the cursor's cell, or a side down)."""
+        k = w.value
+        cur = next((x for x in WHEN_KINDS if (when or {}).get(x) is not None), None)
+        if k == cur or k is Select.NULL:
+            return None
+        doc.snapshot()
+        side = next(iter(self.scenario_sides()), "players")
+        cell = self.placer().cursor or (0, 0)
+        e["when"] = (
+            {"round": 1}
+            if k == "round"
+            else {"entered": [cell[0], cell[1], cell[0], cell[1]], "side": side}
+            if k == "entered"
+            else {"down": side, "count": 1}
+        )
+        return self.scenario_edited()
 
     def scenario_add(self, kind: str) -> None:
         """f / s / o on the placer: a preset (picked; with a wave selected, a fighter of that wave), a slot or an
@@ -5580,10 +5685,7 @@ class EditorApp(App):
         if self.mode != "scenario" or doc is None:
             return None
         if placer.zoning:
-            if placer.anchor is None:
-                placer.anchor = cell
-                return placer.draw()
-            return self.apply_zone(placer.anchor, cell)
+            return self._zone_corner(placer, cell)
         e = doc.entry(self.entry)
         if e is None or self.entry[0] in ("objectives", "waves"):
             return self.notify("Select a fighter, a slot or an object first (or add one: f, s, o)", severity="warning")
@@ -5596,6 +5698,13 @@ class EditorApp(App):
         e["at"] = list(cell)
         self.scenario_edited()
         return None
+
+    def _zone_corner(self, placer, cell):
+        """scenario_pick() while marking a zone: the first corner, or the second (the zone is applied)."""
+        if placer.anchor is None:
+            placer.anchor = cell
+            return placer.draw()
+        return self.apply_zone(placer.anchor, cell)
 
     def selected_slot(self) -> dict | None:
         if self.scenario is None or not self.entry or self.entry[0] != "slots":
@@ -5768,41 +5877,8 @@ class EditorApp(App):
             size = f"{grid['w']}x{grid['h']}" if grid is not None else "broken"
             t.append(f"{mdoc.name}  {size}  ").append(f"{mdoc.source.rel}\n", "dim")
         names = self.entry_names(doc)
-        sides: dict = {}
-        for kind in ("fighters", "slots"):
-            for i, e in enumerate(doc.data.get(kind) or []):
-                if not isinstance(e, dict):
-                    continue
-                side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
-                who = names[(kind, i)] + (f" {e.get('label')}" if kind == "slots" else "")
-                who += " (AI)" if e.get("auto", kind == "fighters") else ""
-                sides.setdefault(side, []).append(who)
-        t.append("\nWho\n", "bold")
-        if not sides:
-            t.append("  nobody yet\n", "dim")
-        for side, who in sides.items():
-            t.append(f"  {side or 'own side (sheet or pack)'}: ", "bold" if side else "dim").append(
-                ", ".join(who) + "\n"
-            )
-        zones: dict = {}
-        for i, e in enumerate(doc.data.get("slots") or []):
-            if isinstance(e, dict) and (z := zone_of(e)) is not None:
-                zones.setdefault((e.get("side"), z), []).append(names[("slots", i)])
-        if zones:
-            t.append("\nZones\n", "bold")
-            held = {cell_of(e) for k in ("fighters", "slots") for e in doc.entries(k)} - {None}
-            for (side, z), slots in zones.items():
-                cells = rect_cells(z[:2], z[2:])
-                free = (
-                    sum(1 for c in cells if c in grid["cells"] and not grid["cells"][c]["blocks"] and c not in held)
-                    if grid is not None
-                    else "?"
-                )
-                t.append(f"  {side or '(no side)'} {where_text({'zone': list(z)})[5:]}: ")
-                t.append(
-                    f"{free} free cells for {len(slots)} slot{'s' if len(slots) != 1 else ''} ({', '.join(slots)})\n",
-                    "red" if isinstance(free, int) and free < len(slots) else "",
-                )
+        _summary_who(t, doc, names)
+        _summary_zones(t, doc, names, grid)
         objs = doc.entries("objects")
         t.append("\nObjects ", "bold").append(", ".join(f"{e.get('name')} {where_text(e)}" for e in objs) or "none")
         t.append("\n\nObjectives", "bold").append("  (in the entry list: + objective)\n", "dim")
@@ -7093,31 +7169,24 @@ class EditorApp(App):
     # ------------------------------------------------------------------ actions
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         bid = ev.button.id
-        if bid == "new":
-            self.action_new()
-        elif bid == "copy":
-            self.action_copy()
-        elif bid == "delete":
-            self.action_delete()
-        elif bid == "apply":
-            self.apply_json()
-        elif bid == "legend-add":
-            self.add_legend()
-        elif bid == "add-objective":
-            self.add_objective()
-        elif bid == "add-wave":
-            self.add_wave()
+        press = {
+            "new": self.action_new,
+            "copy": self.action_copy,
+            "delete": self.action_delete,
+            "apply": self.apply_json,
+            "legend-add": self.add_legend,
+            "add-objective": self.add_objective,
+            "add-wave": self.add_wave,
+            "ent-remove": self.scenario_remove,
+            "ts-newtile": self.new_tile,
+            "ts-copytile": self.copy_tile,
+            "ts-renametile": self.rename_tile,
+            "ts-deltile": self.delete_tile,
+        }.get(bid)
+        if press is not None:
+            press()
         elif bid in ("ent-up", "ent-down"):
             self.move_entry(-1 if bid == "ent-up" else 1)
-        elif bid == "ent-remove":
-            self.scenario_remove()
-        elif bid in ("ts-newtile", "ts-copytile", "ts-renametile", "ts-deltile"):
-            {
-                "ts-newtile": self.new_tile,
-                "ts-copytile": self.copy_tile,
-                "ts-renametile": self.rename_tile,
-                "ts-deltile": self.delete_tile,
-            }[bid]()
         elif bid in ("ts-adddefault", "ts-addobject"):
             self.add_tile_rule("defaults" if bid == "ts-adddefault" else "objects")
         elif (rr := self.rule_row_of(ev.button)) is not None:
@@ -7219,14 +7288,14 @@ class EditorApp(App):
         self.confirm_delete(f"Delete {a.get('id')!r} from {o.label}?", done)
 
     def apply_json(self) -> None:
-        if self.mode == "object":
-            return self.apply_object_json()
-        if self.mode == "tileset":
-            return self.apply_tileset_json()
-        if self.mode == "map":
-            return self.apply_map_json()
-        if self.mode == "scenario":
-            return self.apply_scenario_json()
+        other = {
+            "object": self.apply_object_json,
+            "tileset": self.apply_tileset_json,
+            "map": self.apply_map_json,
+            "scenario": self.apply_scenario_json,
+        }.get(self.mode)
+        if other is not None:
+            return other()
         if self.mode != "action":
             return self.apply_char_json()
         if self.action is None:
@@ -7303,6 +7372,19 @@ class EditorApp(App):
             saved.append(src.rel)
         for o in self.owners:
             o.new = False
+        self._save_docs(saved)
+        if not saved:
+            return self.notify("Nothing to save")
+        R._COMMON = R._COMMON_CREATURES = R._COMMON_OBJECTS = None  # the engine rereads the folders
+        for d in self.objects:
+            d.new, d.orig_name = False, str(d.obj.get("name", ""))
+        self.peer_cache.clear()
+        self.show_dirty()
+        self.notify("Saved " + ", ".join(saved))
+        return None
+
+    def _save_docs(self, saved: list) -> None:
+        """action_save(): the unsaved maps, scenarios and tilesets, written; their files added to `saved`."""
         for d in self.maps:
             if d.source.dirty:
                 self.save_source(d.source)
@@ -7318,15 +7400,6 @@ class EditorApp(App):
                 self.save_source(d.source)
                 d.source.dirty, d.new, d.saved = False, False, copy.deepcopy(d.data)
                 saved.append(d.source.rel)
-        if not saved:
-            return self.notify("Nothing to save")
-        R._COMMON = R._COMMON_CREATURES = R._COMMON_OBJECTS = None  # the engine rereads the folders
-        for d in self.objects:
-            d.new, d.orig_name = False, str(d.obj.get("name", ""))
-        self.peer_cache.clear()
-        self.show_dirty()
-        self.notify("Saved " + ", ".join(saved))
-        return None
 
     def save_source(self, src: Source) -> None:
         data = src.data
