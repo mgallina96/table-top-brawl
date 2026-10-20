@@ -3,7 +3,7 @@
 creatures and fighters themselves, the common objects, the maps, the scenarios and the tilesets: each made, edited,
 copied and deleted here.
 
-    uv run python editor.py [--common DIR] [--creatures DIR] [--objects DIR] [--fighters DIR] [--maps DIR]
+    uv run editor [--common DIR] [--creatures DIR] [--objects DIR] [--fighters DIR] [--maps DIR]
                             [--scenarios DIR] [--tilesets DIR] [--mirror DIR | --no-mirror] [--tiles NAME|PATH]
 
 Left: every action, by file (data/common/actions/, data/common/creatures/, data/fighters/), grouped by category, the

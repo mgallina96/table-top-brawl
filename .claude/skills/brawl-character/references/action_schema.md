@@ -1,4 +1,4 @@
-# Action schema and rules (mirrors engine/resolve.py)
+# Action schema and rules (mirrors src/fights/engine/resolve.py)
 
 ## Fields
 | field | type | meaning |

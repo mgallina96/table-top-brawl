@@ -1,7 +1,7 @@
 # The editor
 
 ```bash
-uv run python editor.py
+uv run editor
 ```
 
 One app for everything a fight is made of: the common actions, creatures, fighter sheets, common objects, maps,
@@ -196,7 +196,7 @@ by the theme), the map painter, the placer and the tile pickers show your unsave
 ## Options
 
 ```bash
-uv run python editor.py --fighters my_fighters --maps my_maps --scenarios my_scenarios --tiles light
+uv run editor --fighters my_fighters --maps my_maps --scenarios my_scenarios --tiles light
 ```
 
 `--common`, `--creatures`, `--objects`, `--fighters`, `--maps`, `--scenarios` and `--tilesets` choose the folders

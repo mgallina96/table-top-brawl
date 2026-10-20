@@ -6,7 +6,7 @@ saves their current status in the fight's state (--fight DIR, default data/logs/
 and prints the outcome as JSON.
 It never decides when a fight ends: it only reports flags (down, dead, back_up, wants_to_yield, ...).
 
-Commands (uv run python -m engine.resolve COMMAND ...)
+Commands (uv run fights-resolve COMMAND ...)
   act      ATTACKER.json ACTION_ID [DEFENDER.json] [--with OTHER.json ...] [--env wall,blinding] [--object NAME|JSON] [--seed N] [--dry-run] [--force]
   pool                                                     list objects lying on the ground (dropped, not held)
   objects                                                  list the common objects (data/common/objects/)

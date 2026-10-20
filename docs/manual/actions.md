@@ -4,7 +4,7 @@ An action is one move: a jab, a tackle, a taunt, picking up a bottle. Every figh
 `data/common/actions/` plus the actions in their own sheet; creatures carry theirs in their template. This page explains
 how an action is put together; the [field reference](#field-reference) at the end lists every field.
 
-The easiest way to write one is the editor (`uv run python editor.py`): every field has its help, mistakes are flagged
+The easiest way to write one is the editor (`uv run editor`): every field has its help, mistakes are flagged
 as you type, and the right panel shows how the action does against the common ones of its category. See
 [The editor](editor.md).
 
@@ -114,9 +114,9 @@ category for comparison. Pick the attacker and defender at its top (every stat a
 The same figures for the whole common pool, from the command line:
 
 ```bash
-uv run python -m engine.balance                                            # every common action, every stat at 5
-uv run python -m engine.balance --category grapple --attacker 7 --defender data/fighters/pete_rammer.json
-uv run python -m engine.balance --sheet data/fighters/zoya_mitchell.json        # her own actions too
+uv run fights-balance                                            # every common action, every stat at 5
+uv run fights-balance --category grapple --attacker 7 --defender data/fighters/pete_rammer.json
+uv run fights-balance --sheet data/fighters/zoya_mitchell.json        # her own actions too
 ```
 
 The editor also lints actions: **errors** (an unknown field, a bad dice string, a duplicate id) block saving;

@@ -5,7 +5,7 @@
 
 The draft holds name, tier, style, stats, reasons, the character's peculiar
 actions (and optionally initiative_adjust/initiative_reason, willing_to_yield,
-starting_holding, notes). Common actions are NOT stored: the resolver (engine/resolve.py)
+starting_holding, notes). Common actions are NOT stored: the resolver (src/fights/engine/resolve.py)
 always provides them. This script normalizes stats to the tier budget, checks every
 peculiar action against the schema, computes initiative and starting_status.
 The sheet has no current_status: a fight keeps everyone's status in its own

@@ -1,11 +1,11 @@
 ---
 name: "brawl-character"
-description: Turn a character profile into a brawl/fight character sheet (char_name.json) — D&D-style stats with reasons, a tier, a fighting style, initiative, the character's own peculiar actions tied to who they are (on top of a common pool every fighter shares), and a starting status — ready for the separate dice resolver (engine/resolve.py). Use this skill whenever the user wants fight stats, combat stats, a fighter sheet, brawl actions or signature moves for a character, or wants to prepare characters for a fight, scuffle or bar brawl, even if they only paste a profile and say "make them fight-ready".
+description: Turn a character profile into a brawl/fight character sheet (char_name.json) — D&D-style stats with reasons, a tier, a fighting style, initiative, the character's own peculiar actions tied to who they are (on top of a common pool every fighter shares), and a starting status — ready for the separate dice resolver (src/fights/engine/resolve.py). Use this skill whenever the user wants fight stats, combat stats, a fighter sheet, brawl actions or signature moves for a character, or wants to prepare characters for a fight, scuffle or bar brawl, even if they only paste a profile and say "make them fight-ready".
 ---
 
 # Brawl Character
 
-You create one JSON sheet per character. You don't run or narrate fights: the user resolves actions with `engine/resolve.py` (`uv run python -m engine.resolve`, a separate program that rolls dice and keeps each fight's state, everyone's current status, in that fight's own folder, never in the sheet) and narrates with their own model. So the sheet must be valid for that script; `scripts/build_character.py` checks it.
+You create one JSON sheet per character. You don't run or narrate fights: the user resolves actions with `src/fights/engine/resolve.py` (`uv run fights-resolve`, a separate program that rolls dice and keeps each fight's state, everyone's current status, in that fight's own folder, never in the sheet) and narrates with their own model. So the sheet must be valid for that script; `scripts/build_character.py` checks it.
 
 ## Workflow
 

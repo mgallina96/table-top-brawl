@@ -11,7 +11,7 @@ another.
   who they are, into a sheet: tier, stats with reasons, style, initiative, a few peculiar actions tied to their story.
   Ask Claude for "a fight sheet for this character" and paste the profile. The skill checks the sheet with its own
   builder script before handing it over.
-- **The editor** (`uv run python editor.py`): highlight Fighters and press New (ctrl+n), give a name, a tier and a
+- **The editor** (`uv run editor`): highlight Fighters and press New (ctrl+n), give a name, a tier and a
   style, and the editor makes the sheet: every stat at the tier's average, initiative, HP and stamina as the builder
   computes them, no own actions yet. Then edit it in the form, with help on every field, checks as you type and their
   strength rating; add their moves under them in the tree. Copy duplicates a fighter ("<name> copy", its own file),
@@ -102,9 +102,9 @@ how they win and lose, and what they use most.
 From the command line:
 
 ```bash
-uv run python -m engine.rating data/fighters/pete_rammer.json
-uv run python -m engine.rating data/fighters/*.json --creature wolf --report    # one line per sheet, with tier and stat sum
-uv run python -m engine.rating --level 5 -n 30                             # a reference fighter, 30 duels a rung
+uv run fights-rating data/fighters/pete_rammer.json
+uv run fights-rating data/fighters/*.json --creature wolf --report    # one line per sheet, with tier and stat sum
+uv run fights-rating --level 5 -n 30                             # a reference fighter, 30 duels a rung
 ```
 
 `-n` sets the duels per rung (more is slower and steadier), `-j` the duels played at once. The rating is a relative

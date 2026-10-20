@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How strong is a character: simulated duels against a ladder of reference opponents (stdlib only).
 
-    uv run python -m engine.rating data/fighters/x.json [more.json ...] [--creature wolf ...] [-n DUELS] [-j JOBS] [--report]
+    uv run fights-rating data/fighters/x.json [more.json ...] [--creature wolf ...] [-n DUELS] [-j JOBS] [--report]
 
 The ladder: humanoids with every stat at N (1-20, the engine's range) and only the common pool. A character's rating is the
 level L at which it wins half its duels (interpolated between rungs), so it reads like a stat average: 5 is

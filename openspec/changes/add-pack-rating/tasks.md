@@ -1,8 +1,8 @@
 ## 1. Engine-side loop
 
 - [ ] 1.1 Save the current roster ratings (
-  `uv run python -m engine.rating data/fighters/*.json --creature wolf --creature cyclops -n 30`) as the before-numbers
-- [ ] 1.2 Add `skirmish(group, opp, seed, pool)` in `engine/rating.py`: names `Fighter`, `Fighter 2`, ... vs `Opponent`, sides
+  `uv run fights-rating data/fighters/*.json --creature wolf --creature cyclops -n 30`) as the before-numbers
+- [ ] 1.2 Add `skirmish(group, opp, seed, pool)` in `src/fights/engine/rating.py`: names `Fighter`, `Fighter 2`, ... vs `Opponent`, sides
   by name, initiative order, `upkeep()` / `compel_stuck`, `cleanup()`, fled fighters removed, `MAX_TURNS` scaled by
   fighter count, `R.POOL` saved and restored
 - [ ] 1.3 Record per fight: winner side, how it ended, damage dealt/taken by the group, actions used by the group
@@ -18,7 +18,7 @@
 
 ## 3. CLI and editor
 
-- [ ] 3.1 `python -m engine.rating --pack K` rates K copies of each given sheet/creature as a group; `--pack-size` prints the pack
+- [ ] 3.1 `python -m fights.engine.rating --pack K` rates K copies of each given sheet/creature as a group; `--pack-size` prints the pack
   figure
 - [ ] 3.2 `editor.render_rating()` shows the pack figure for creature templates; computed in the rating worker,
   honouring `stop`, `progress` and `rating_cache`

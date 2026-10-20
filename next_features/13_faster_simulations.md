@@ -2,7 +2,7 @@
 
 ## Done (2026-10-15)
 
-- **Profiled** `uv run python -m cProfile -m engine.rating data/fighters/pete_rammer.json -n 30` (about 2 s, 120 duels):
+- **Profiled** `uv run python -m cProfile -m fights.engine.rating data/fighters/pete_rammer.json -n 30` (about 2 s, 120 duels):
   about half the time goes to `ai.options()` (mostly `R.why_not()`), about 40% to `ai.value()` (`hit_odds()`,
   `B.margins()`); `resolve()` itself is a small share, and sheet copies don't show up (duels copy once per duel).
 - **`R.fork(chars)`**: copies only `current_status` (the engine never changes anything else of a sheet;
@@ -12,7 +12,7 @@
 
 ## Left, only if it becomes a problem
 
-1. **Parallel duels** for `engine/rating.py` (`concurrent.futures.ProcessPoolExecutor`, stdlib): duels are independent
+1. **Parallel duels** for `src/fights/engine/rating.py` (`concurrent.futures.ProcessPoolExecutor`, stdlib): duels are independent
    and seeded, so spreading a rung's duels over cores gives identical results. Worth it if rating the whole
    roster (about 30 s for 15 sheets at `-n 30`) gets in the way, e.g. while tuning `ai.value()`.
     - On Windows workers re-import the modules (`spawn`): about 0.3 s each (pydantic), so use a pool that lives

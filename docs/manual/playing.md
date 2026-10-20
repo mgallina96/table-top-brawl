@@ -5,7 +5,7 @@ and [Keys](keys.md) lists every key.
 
 ## Starting a scenario
 
-`uv run python fight.py` with no sheets opens the **scenario picker**. It has the fight screen's frame: the header,
+`uv run fight` with no sheets opens the **scenario picker**. It has the fight screen's frame: the header,
 rounded panes with a title, and the footer with the keys (`?` lists them all).
 
 - The **Scenarios** pane on the left lists the scenarios in `data/scenarios/`, two lines each: the name, then the
@@ -34,7 +34,7 @@ With `--scenario NAME` you skip the picker; sheets given on the command line fil
 screen asks only for the ones left:
 
 ```bash
-uv run python fight.py --scenario wolves_in_the_park data/fighters/aida_grassi.json
+uv run fight --scenario wolves_in_the_park data/fighters/aida_grassi.json
 ```
 
 A scenario sets the map, the cells and the creatures itself, so `--map`, `--place`, `--zone`, `--creature` and
@@ -48,7 +48,7 @@ the first objective with a count has got, for example "Round 2 · 0 of 1 out".
 Give the sheets (and creatures) on the command line:
 
 ```bash
-uv run python fight.py data/fighters/aida_grassi.json data/fighters/zoie_ross.json data/fighters/pete_rammer.json
+uv run fight data/fighters/aida_grassi.json data/fighters/zoie_ross.json data/fighters/pete_rammer.json
 ```
 
 You need at least two fighters, with different names. A new fight always starts everyone fresh: full HP, full
@@ -81,7 +81,7 @@ Cells count from 0,0 at the top-left corner, x to the right and y downward. With
 `--place` or `--zone` are the default arena's.
 
 ```bash
-uv run python fight.py data/fighters/aida_grassi.json data/fighters/pete_rammer.json --map data/maps/bar.json --place "Aida Grassi=3,5" --auto-place
+uv run fight data/fighters/aida_grassi.json data/fighters/pete_rammer.json --map data/maps/bar.json --place "Aida Grassi=3,5" --auto-place
 ```
 
 ## Turns
@@ -175,7 +175,7 @@ the zones, the scenario's progress). Character sheets in `data/fighters/` are ne
 To go on with a fight:
 
 ```bash
-uv run python fight.py --resume data/logs/<date>_<time>
+uv run fight --resume data/logs/<date>_<time>
 ```
 
 Everyone comes back where they stood and as hurt as they were, with the same map and settings; the log goes on in the
@@ -187,7 +187,7 @@ the fight. A sheet that has moved since is looked for in the fight's folder, the
 To start the same fight over, with everyone fresh and the ground empty:
 
 ```bash
-uv run python fight.py --resume data/logs/<date>_<time> --reset
+uv run fight --resume data/logs/<date>_<time> --reset
 ```
 
 A fight that is already over (only one left alive) can't be resumed without `--reset`.

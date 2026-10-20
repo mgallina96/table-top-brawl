@@ -26,7 +26,7 @@ New here? Start with [Getting started](getting-started.md).
 5. [Maps](maps.md): map files, terrain, traps, lights, tiles and tilesets.
 6. [Scenarios](scenarios.md): presets, slots, zones, objectives, waves.
 7. [The editor](editor.md): editing all of the above, with checks and balance figures.
-8. [The command line](command-line.md): `python -m engine.resolve`, for narrators who drive fights themselves.
+8. [The command line](command-line.md): `python -m fights.engine.resolve`, for narrators who drive fights themselves.
 
 [How the rules work](rules.md) and [Keys](keys.md) are for both: players want to know why a blow missed, and
 creators need the rules to write actions.

@@ -8,8 +8,10 @@ You need Python 3.14 or newer and [uv](https://docs.astral.sh/uv/). In the proje
 uv sync
 ```
 
-That installs everything the fight screen and the editor need. Every command in this manual starts with
-`uv run python`, which runs it with those packages.
+That installs the project, everything the fight screen and the editor need, and the commands this manual uses:
+`fight` (the fight screen), `editor`, and `fights-resolve`, `fights-rating` and `fights-balance` for the command
+line. Every command starts with `uv run`, which runs it with those packages. After updating the project (a `git
+pull`), run `uv sync` again.
 
 The screens draw the map with box-drawing and braille characters. If your terminal font shows boxes or question marks
 instead, add `--tiles ascii` to the command (see [Maps](maps.md#tiles-and-tilesets)).
@@ -21,7 +23,7 @@ come with the project: **Dogs in the Alley**, **Wolves in the Park** and **Death
 no sheets and it shows them:
 
 ```bash
-uv run python fight.py
+uv run fight
 ```
 
 ![The scenario picker](images/scenario-picker.svg)
@@ -34,7 +36,7 @@ with the arrow keys and Enter. The slot screen asks you for a fighter per slot, 
 To skip the picker, name the scenario and the fighters for its slots:
 
 ```bash
-uv run python fight.py --scenario dogs_in_the_alley data/fighters/aida_grassi.json data/fighters/zoie_ross.json
+uv run fight --scenario dogs_in_the_alley data/fighters/aida_grassi.json data/fighters/zoie_ross.json
 ```
 
 In Dogs in the Alley the three guard dogs are played by the AI; Aida and Zoie are yours. On your turn:
@@ -54,7 +56,7 @@ Not sure what to do? Press `i`: the AI picks a move for you and shows why, and y
 You don't need a scenario: give the fight screen two or more sheets and it sets up a fight between them.
 
 ```bash
-uv run python fight.py data/fighters/aida_grassi.json data/fighters/pete_rammer.json
+uv run fight data/fighters/aida_grassi.json data/fighters/pete_rammer.json
 ```
 
 First comes the map picker (the maps in `data/maps/`): pick a room with Enter, or Esc for the plain arena. Then the
@@ -64,12 +66,12 @@ fights everyone.
 Some variations:
 
 ```bash
-uv run python fight.py data/fighters/luz_avalos.json --creature wolf --creature wolf    # Luz against two wolves
-uv run python fight.py data/fighters/aida_grassi.json data/fighters/pete_rammer.json --map data/maps/bar.json --auto-place
-uv run python fight.py data/fighters/aida_grassi.json data/fighters/pete_rammer.json --auto "Pete Rammer"   # the AI plays Pete
+uv run fight data/fighters/luz_avalos.json --creature wolf --creature wolf    # Luz against two wolves
+uv run fight data/fighters/aida_grassi.json data/fighters/pete_rammer.json --map data/maps/bar.json --auto-place
+uv run fight data/fighters/aida_grassi.json data/fighters/pete_rammer.json --auto "Pete Rammer"   # the AI plays Pete
 ```
 
-`--creature ID` brings in a creature from `data/common/creatures/` (`uv run python -m engine.resolve creatures` lists them),
+`--creature ID` brings in a creature from `data/common/creatures/` (`uv run fights-resolve creatures` lists them),
 `--map` skips the map picker, `--auto-place` skips the placement screen and `--auto NAME` lets the AI play a fighter.
 
 ## Where things are

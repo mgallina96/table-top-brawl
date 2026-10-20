@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Balance reference and lint for actions, on top of resolve.py.
 
-    uv run python -m engine.balance [--attacker N|SHEET] [--defender N|SHEET] [--category CAT] [--sheet SHEET ...] [-n N]
+    uv run fights-balance [--attacker N|SHEET] [--defender N|SHEET] [--category CAT] [--sheet SHEET ...] [-n N]
 
 Prints every common action (plus the actions of the --sheet files) with its hit and crit chance, average damage
 per use and per stamina point, against one matchup (default: every stat 5 on both sides), sorted by damage
@@ -516,7 +516,7 @@ def lint(a: dict, siblings=(), common=(), scope: str = "common", kind: str = "hu
 
 
 TIERS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}  # the builder's stat budgets
-STYLES = R.STYLES  # the vocabulary's (engine/vocab.py)
+STYLES = R.STYLES  # the vocabulary's (fights.engine.vocab)
 MAX_OWN_ACTIONS = 5
 
 

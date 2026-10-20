@@ -10,7 +10,7 @@ depends on the scene is rated as if it never mattered.
   in the duels (default: none, so today's numbers don't change).
 - The rating can report a second level "with a scene" (the standard tags `wall`, `blinding`, `open`) next to the
   bare one, so a scene-dependent character shows its range.
-- CLI `python -m engine.rating --env wall,blinding,open` rates in that scene; `--scenes` reports bare and full-scene levels.
+- CLI `python -m fights.engine.rating --env wall,blinding,open` rates in that scene; `--scenes` reports bare and full-scene levels.
 - The editor's rating panel shows the scene level when it differs from the bare one, and names the env-gated
   actions it unlocked.
 
@@ -26,7 +26,7 @@ None
 
 ## Impact
 
-- `engine/rating.py`: `env` parameter threaded through `rate()` / `rung()` / `duel()`; `describe()`.
+- `src/fights/engine/rating.py`: `env` parameter threaded through `rate()` / `rung()` / `duel()`; `describe()`.
 - `editor.py`: `compute_rating()` / `render_rating()`; the rating cache key includes the scene.
 - Fleeing becomes possible in rated duels with `open` (a loss for the one who flees); the AI only flees when a
   compulsion leaves nothing else, so this mostly matters for `fear` and wanting to yield.

@@ -134,8 +134,8 @@ How a cell looks comes from the **tileset**, not from the map file. Three ship i
 - `ascii`: the map's own characters, doubled, for terminals and fonts without box-drawing or braille characters.
 
 ```bash
-uv run python fight.py data/fighters/aida_grassi.json data/fighters/zoie_ross.json --map data/maps/bar.json --tiles light
-uv run python editor.py --tiles ascii
+uv run fight data/fighters/aida_grassi.json data/fighters/zoie_ross.json --map data/maps/bar.json --tiles light
+uv run editor --tiles ascii
 ```
 
 A tileset picks a tile for each legend entry from its tags (a `wall` gets a wall tile, an `exit` a door), so a new map

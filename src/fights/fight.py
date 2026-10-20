@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Interactive turn loop (Textual) on top of engine/resolve.py.
+"""Interactive turn loop (Textual) on top of fights.engine.resolve.
 
-    uv run python fight.py data/fighters/a.json data/fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N]
-    uv run python fight.py --resume data/logs/<date>_<time> [--reset]
-    uv run python fight.py --scenario dogs_in_the_alley [data/fighters/a.json ...]   (no sheets at all: a picker)
+    uv run fight data/fighters/a.json data/fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N]
+    uv run fight --resume data/logs/<date>_<time> [--reset]
+    uv run fight --scenario dogs_in_the_alley [data/fighters/a.json ...]   (no sheets at all: a picker)
 
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
