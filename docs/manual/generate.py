@@ -29,6 +29,8 @@ from textual.app import App
 
 from fights import editor as E
 from fights import fight as F
+from fights.ui import editor_dialogs, editor_docs, editor_legend, editor_maps, editor_scenarios, editor_tiles
+from fights.ui import fight_actions as FA
 from fights.ui import mapview as MV
 
 if TYPE_CHECKING:
@@ -101,6 +103,21 @@ def defined(module: ModuleType, test: Callable[[type], object]) -> list:
 
 
 FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel target)"}
+FIGHT_MODULES = (F, FA)  # fight.py and the fight screen's widget modules with keys
+FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manual's order
+    "PlacementScreen",
+    "SpawnScreen",
+    "Selector",
+    "TargetScreen",
+    "EnvScreen",
+    "RosterScreen",
+    "SidesScreen",
+    "MapPickScreen",
+    "ScenarioPickScreen",
+    "SlotScreen",
+    "ScenarioApp",
+]
+EDITOR_MODULES = (E, editor_docs, editor_maps, editor_scenarios, editor_tiles, editor_dialogs, editor_legend)
 EDITOR_SCREENS = [
     ("Everywhere", ["EditorApp"]),
     ("The map painter", ["MapPainter"]),
@@ -122,14 +139,26 @@ def keys_section() -> list[str]:
     for group, rows in F.key_rows(app):
         out += [f"### {group}", "", *key_table(rows), ""]
     out += ["## The fight's other screens", ""]
-    for cls in defined(
-        F, lambda c: getattr(c, "HELP_GROUP", None) and "BINDINGS" in c.__dict__ and c is not MV.MapView
-    ):
+    found = {
+        c.__name__: c
+        for m in FIGHT_MODULES
+        for c in defined(m, lambda c: getattr(c, "HELP_GROUP", None) and "BINDINGS" in c.__dict__)
+        if c is not MV.MapView
+    }
+    if missing := sorted(set(found) - set(FIGHT_OTHER)):
+        msg = f"generate.py: fight classes with keys and no place in FIGHT_OTHER: {missing}"
+        raise SystemExit(msg)
+    for cls in (found[n] for n in FIGHT_OTHER if n in found):
         title = FIGHT_SCREENS.get(cls.__name__, cls.HELP_GROUP)
         out += [f"### {title}", "", *key_table(merged(app, cls.__dict__["BINDINGS"])), ""]
     out += ["## The editor", ""]
     named = {n for _, cs in EDITOR_SCREENS for n in cs}
-    missing = [c.__name__ for c in defined(E, lambda c: "BINDINGS" in c.__dict__) if c.__name__ not in named]
+    missing = [
+        c.__name__
+        for m in EDITOR_MODULES
+        for c in defined(m, lambda c: "BINDINGS" in c.__dict__)
+        if c.__name__ not in named
+    ]
     if missing:
         msg = f"generate.py: editor classes with keys and no place in EDITOR_SCREENS: {missing}"
         raise SystemExit(msg)

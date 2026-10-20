@@ -21,7 +21,7 @@ are accepted where splitting buys nothing, and recorded.
   layout become widgets or helper classes in `src/fights/ui/`, and auto-play becomes a controller class. `FightApp`
   keeps the turn flow, the scenario tick and waves, and the settings.
 - **A coupling bound.** No class in `src/` uses more than 20 classes; `EditorApp` and `FightApp` use at most 15 each.
-  A test checks it with pyscn (skipped when pyscn isn't installed). Every class still above pyscn's threshold of 7 is
+  A test checks it with pyscn (skipped when pyscn isn't installed). Every class still above pyscn's default threshold of 7 is
   listed in the design with its reason.
 - **No behaviour change.** Widget ids, CSS, keys, layout and the screens stay the same, and so does every rendered
   screenshot. The tests change only at call sites (`app.painter()` becomes `app.maps.painter()`), never in what

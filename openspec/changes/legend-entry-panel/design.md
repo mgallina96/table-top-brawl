@@ -1,5 +1,12 @@
 ## Context
 
+Since `split-app-classes`, the map area is `MapForm` in `src/fights/ui/editor_maps.py`: it composes the form (its
+`compose()`), handles its own events (`on_input_changed`, `on_select_changed`, `on_checkbox_changed`,
+`on_button_pressed`, and `on_option_list_option_highlighted` for `#palette`) and holds `legend_row_of()`,
+`legend_changed()`, `rebuild_legend_rows()`, `rebuild_palette()`, `add_legend()`, `remove_legend()`,
+`open_legend_detail()`, `painter()` and the rest of the map's logic; `LegendRow` lives there too. The app reaches it
+as `app.map_form`, and so do the tests (`app.map_form.add_legend()`). The methods named below are `MapForm`'s.
+
 `MapForm` (`#form-map`) has the painter (`#painter`, `1fr`) beside `#palette-box` (width 44). The box holds:
 - `#palette`, an `OptionList`, height 10: `.` first, then the legend glyphs in file order. Highlighting one sets the
   painter's glyph.

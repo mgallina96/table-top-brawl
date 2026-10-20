@@ -23,3 +23,10 @@ allow = ["presentation", "domain"]
 from = "domain"
 allow = ["domain"]
 deny = ["presentation"]
+
+# Coupling (CBO) bands. pyscn counts every Textual container and widget a screen composes, so a form with
+# a handful of inputs is past the default 7 before it does anything. 7 and below is low; up to 15 (the bound
+# the two apps meet, tests/test_layout.py) is medium; above 15 is high. No class may exceed 20 (the test).
+[cbo]
+low_threshold = 7
+medium_threshold = 15

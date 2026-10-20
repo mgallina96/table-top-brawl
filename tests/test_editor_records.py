@@ -64,7 +64,7 @@ def test_an_owner_without_actions_has_a_place_for_new(data):
     async def test(app, pilot):
         wolf = owner(app, "creature", "Wolf")
         wolf.actions.clear()
-        app.fill_owner(wolf)
+        app.tree_pane.fill_owner(wolf)
         await settled(pilot)
         (leaf,) = wolf.nodes["owner"].children
         assert "no own actions" in str(leaf.label)
@@ -83,7 +83,7 @@ def test_matchup_keys_are_stable(data):
     async def test(app, pilot):
         wolf = owner(app, "creature", "Wolf")
         pete = owner(app, "sheet", "Pete Rammer")
-        keys = [v for _, v in app.matchup_options(attacker=False)]
+        keys = [v for _, v in app.records.matchup_options(attacker=False)]
         assert f"sheet:{pete.source.path}" in keys and f"creature:{wolf.source.path}#wolf" in keys
         defender = app.main.query_one("#defender", Select)
         defender.value = wolf.key
@@ -93,7 +93,7 @@ def test_matchup_keys_are_stable(data):
         await until(pilot, lambda: wolf.creature["id"] == "grey_wolf")
         await settled(pilot)
         assert defender.value == f"creature:{wolf.source.path}#grey_wolf"  # still the same creature
-        assert app.fighter_for(defender.value)["name"] == "Wolf"
+        assert app.records.fighter_for(defender.value)["name"] == "Wolf"
 
     drive(make_app(data), test)
 
@@ -128,8 +128,8 @@ def test_new_fighter_saved(data):
         o = app.owner
         assert app.mode == "sheet" and o.label == "Dock Worker" and o.new and o.source.dirty
         assert not target.exists() and str(o.nodes["owner"].label) == "* Dock Worker"
-        assert "fighter: Dock Worker" in [str(label) for label, _ in app.matchup_options(attacker=False)]
-        assert not app.char_problems(o)[0]
+        assert "fighter: Dock Worker" in [str(label) for label, _ in app.records.matchup_options(attacker=False)]
+        assert not app.records.char_problems(o)[0]
         await press(pilot, "ctrl+s")
         assert not o.source.dirty and not o.new
 
@@ -153,7 +153,7 @@ def test_new_fighter_without_the_skill(monkeypatch):
 
 def test_a_new_fighter_not_saved_is_not_written(data):
     async def test(app, pilot):
-        app.new_fighter()
+        app.records.new_fighter()
         await settled(pilot)
         await ask(app, pilot, name="Dock Worker")
         await press(pilot, "ctrl+q")
@@ -249,10 +249,10 @@ def test_a_sheet_deleted_on_save(data):
         assert "Nothing is deleted until ctrl+s" in app.screen.question
         await click(pilot, "#yes")
         assert pete not in app.owners and pete.deleted and app.owner is None
-        assert "fighter: Pete Rammer" not in [str(label) for label, _ in app.matchup_options(attacker=False)]
+        assert "fighter: Pete Rammer" not in [str(label) for label, _ in app.records.matchup_options(attacker=False)]
         assert pete_file.exists()  # until the save
         doc = next(s for s in app.scenarios if s.name == "Pete's Night")
-        assert "fighters: sheet 'fighters/pete_rammer.json' not found" in app.scenario_problems(doc)[0]
+        assert "fighters: sheet 'fighters/pete_rammer.json' not found" in app.scenario_form.scenario_problems(doc)[0]
         assert "pete_rammer.json" in app.unsaved()
         await press(pilot, "ctrl+s")
         assert not pete_file.exists() and not app.unsaved()
@@ -338,7 +338,7 @@ def objdoc(app, name):
 
 async def open_object(app, pilot, name):
     doc = objdoc(app, name)
-    app.select_object(doc)
+    app.object_form.select_object(doc)
     await settled(pilot)
     return doc
 
@@ -398,7 +398,7 @@ def test_objects_round_trip(data):
 
     async def test(app, pilot):
         for d in app.objects:
-            app.select_object(d)
+            app.object_form.select_object(d)
             await settled(pilot)
         assert not app.unsaved()
         for d in app.objects:
@@ -416,7 +416,7 @@ def test_renaming_an_object_a_scenario_uses(data):
         await until(pilot, lambda: doc.obj["name"] == "lead pipe")
         await until(pilot, lambda: "renamed: Dogs in the Alley still names 'iron pipe'" in problems_text(app))
         dogs = next(s for s in app.scenarios if s.name == "Dogs in the Alley")
-        assert "objects: unknown object 'iron pipe'" in app.scenario_problems(dogs)[0]
+        assert "objects: unknown object 'iron pipe'" in app.scenario_form.scenario_problems(dogs)[0]
         assert str(doc.node.label) == "* lead pipe"
 
     drive(make_app(data), test)
@@ -481,7 +481,7 @@ def test_a_map_a_scenario_uses(data):
 
     async def test(app, pilot):
         doc = next(m for m in app.maps if m.name == "Night Alley")
-        app.select_map(doc)
+        app.map_form.select_map(doc)
         await settled(pilot)
         await click(pilot, "#delete")
         q = app.screen.question
@@ -489,8 +489,8 @@ def test_a_map_a_scenario_uses(data):
         await click(pilot, "#yes")
         assert doc not in app.maps and app.mode != "map" and alley.exists()
         dogs = next(s for s in app.scenarios if s.name == "Dogs in the Alley")
-        assert "map 'alley.json' not found" in app.scenario_problems(dogs)[0]
-        app.select_scenario(dogs)
+        assert "map 'alley.json' not found" in app.scenario_form.scenario_problems(dogs)[0]
+        app.scenario_form.select_scenario(dogs)
         await settled(pilot)
         labels = [str(label) for label, _ in app.main.query_one("#scn-map", Select)._options]
         assert "Arena" in labels and "Night Alley" not in labels and "alley.json (not one of the editor's maps)" in labels
@@ -506,7 +506,7 @@ def test_deleting_a_scenario(data):
 
     async def test(app, pilot):
         doc = next(s for s in app.scenarios if s.name == "Death Match")
-        app.select_scenario(doc)
+        app.scenario_form.select_scenario(doc)
         await settled(pilot)
         app.action_delete()
         await settled(pilot)
@@ -522,12 +522,12 @@ def test_deleting_a_scenario(data):
 
 def test_quitting_without_saving_keeps_deleted_files(data):
     async def test(app, pilot):
-        app.select_map(next(m for m in app.maps if m.name == "Arena"))
+        app.map_form.select_map(next(m for m in app.maps if m.name == "Arena"))
         await settled(pilot)
         app.action_delete()
         await settled(pilot)
         await click(pilot, "#yes")
-        app.select_scenario(next(s for s in app.scenarios if s.name == "Death Match"))
+        app.scenario_form.select_scenario(next(s for s in app.scenarios if s.name == "Death Match"))
         await settled(pilot)
         app.action_delete()
         await settled(pilot)

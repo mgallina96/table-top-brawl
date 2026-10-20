@@ -336,7 +336,7 @@ def run(app, test, *, rolls=(5, 5), size=(180, 60)):
 
 
 async def jab(app, pilot, *rolls, target="B"):
-    app.set_target(target)
+    app.actions.set_target(target)
     await settled(pilot)
     ol = app.query_one("#actions")
     ol.highlighted = ol.get_option_index("jab")
@@ -426,7 +426,7 @@ class TestScreen:
         hold(30)
 
         async def t(app, pilot):
-            app.show_map(on=False)
+            app.board.show_map(on=False)
             await settled(pilot)
             await jab(app, pilot, 6, 4, 1)
             app.action_act()
@@ -444,7 +444,7 @@ class TestScreen:
 
         async def t(app, pilot):
             await jab(app, pilot, 6, 4, 1)
-            app.map_pick((5, 4))
+            app.board.map_pick((5, 4))
             await settled(pilot)
             app.action_act()
             view = app.query_one("#map", F.MapView)
@@ -467,7 +467,7 @@ class TestScreen:
 
         async def t(app, pilot):
             await jab(app, pilot, 6, 4, 1)
-            app.map_pick((5, 4))
+            app.board.map_pick((5, 4))
             await settled(pilot)
             app.action_act()
             view = app.query_one("#map", F.MapView)

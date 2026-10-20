@@ -18,7 +18,7 @@ separately (see "Class coupling stays bounded").
 
 pyscn's coupling analysis (CBO) of `src/`, with the project's `.pyscn.toml`, SHALL report no class that depends on more
 than 20 other classes, and the two app classes `EditorApp` and `FightApp` SHALL depend on at most 15 each. Every class
-above pyscn's threshold of 7 SHALL be listed in `docs/dev/` with the reason it stays there, for example the Textual
+above 7 (pyscn's default threshold; `.pyscn.toml` sets the bands at 7 and 15) SHALL be listed in `docs/dev/` with the reason it stays there, for example the Textual
 widgets it composes. `tests/test_layout.py` SHALL check the bound, and skip when pyscn isn't installed.
 
 #### Scenario: The editor app

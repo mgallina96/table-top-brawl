@@ -56,7 +56,8 @@
 
 - Splitting the screens and forms at 8 to 12 (`TilesetForm`, `RosterScreen`, `SlotScreen`, `LegendDetailScreen`, ...)
   just to get under 7. They are split only where a natural sub-widget falls out of the app split.
-- Changing pyscn's thresholds, or `.pyscn.toml`'s CBO settings, to make the numbers look better.
+- Changing pyscn's thresholds to make the numbers look better. (After the split, the user chose to tune the CBO
+  bands to the Textual code's shape: see "What changed in practice".)
 - Any behaviour, layout or wording change, and any engine change.
 
 ## Decisions
@@ -136,3 +137,83 @@
 ## Open Questions
 
 None.
+
+## Before and after
+
+- **Before** (`ffbdbfd`, `uv run pyscn analyze src`): B (76); complexity 85, duplication 95, coupling 60, dependency 80,
+  architecture 95; 110 classes, 15 above CBO 7 (the table in Context: `EditorApp` 37, `FightApp` 22, `TilesetForm`
+  12, ...). `uv run pytest -n 4`: 2474 passed, 1 xfailed.
+- **After**: C (74); complexity 85, duplication 95, coupling 50, dependency 75, architecture 94; 123 classes, the
+  largest CBO 18. The classes above 7:
+
+  | Class | Module | CBO |
+  | --- | --- | --- |
+  | `ScenarioForm` | `ui/editor_scenarios.py` | 18 |
+  | `TilesetForm` | `ui/editor_tiles.py` | 17 |
+  | `FightApp` | `fight.py` | 15 |
+  | `EditorApp` | `editor.py` | 13 |
+  | `MapForm` | `ui/editor_maps.py` | 13 |
+  | `CenterPane` | `ui/editor_panes.py` | 13 |
+  | `RosterScreen`, `SlotScreen` | `fight.py` | 11 |
+  | `LegendDetailScreen` | `ui/editor_legend.py` | 11 |
+  | `ScenarioPickScreen` | `fight.py` | 10 |
+  | `MapPickScreen` | `fight.py` | 9 |
+  | `ObjectForm`, `Records`, `TileList` | `ui/editor_objects.py`, `ui/editor_records.py`, `ui/editor_tiles.py` | 9 |
+  | `SpawnScreen`, `SidesScreen` | `fight.py` | 8 |
+  | `FieldRow`, `EffectRow`, `NewMapScreen`, `NewScenarioScreen`, `AskScreen` | `ui/editor_*.py` | 8 |
+
+  Their reasons are in `docs/dev/editor.md` and `docs/dev/fight-screen.md`. The bound holds (no class above 20, the
+  apps at 15 and 13), but the overall grade drops a step: the split makes six more classes above 7 (the area widgets
+  compose many Textual widgets: pyscn's coupling score goes from 60 to 50) and sixteen more modules with their
+  imports (the dependency score from 80 to 75; pyscn's "mixes N dependency concerns" warning on the area modules).
+  No function went above complexity 19 and no easy clone is left (`changed()` and `apply_json()` share
+  `to_open_area()`).
+
+## What changed in practice
+
+- **CBO bands tuned (the user's decision, after reviewing the split).** pyscn's default bands (low 3, medium 7) count
+  every Textual container and widget a form composes, so the split pushed six more area widgets past 7 and the grade
+  went from B (76) to C (74). `.pyscn.toml` now sets `[cbo] low_threshold = 7` and `medium_threshold = 15`: 15 is the
+  apps' bound, and above 15 stays high (`ScenarioForm` 18, `TilesetForm` 17 remain flagged), with 20 the hard bound
+  in the test. The CBO figures themselves don't change, only the bands. With them pyscn gives B (81), coupling 85,
+  2 high classes. pyscn's own "Reduce coupling" suggestions still mark every class above 7 critical whatever the
+  bands (their severity doesn't follow the config).
+- **Accessor names.** `app.maps`, `app.scenarios`, `app.tilesets` and `app.objects` already are the editor's lists of
+  records, and `app.tree` is Textual's (`DOMNode.tree`), so the editor's areas are `app.map_form`, `app.scenario_form`,
+  `app.tileset_form`, `app.object_form`, `app.records` and `app.tree_pane`; `app.auto` is the fight's set of
+  AI-played fighters, so auto-play is `app.autoplay`. The others are as planned: `app.board`, `app.log_strip`,
+  `app.roster`, `app.actions`.
+- **Widgets and controllers.** The editor's form areas are widgets (`TreePane`, `MapForm`, `ScenarioForm`,
+  `TilesetForm`, `ObjectForm`) reached with a `query_one` on the app's own screen. The record forms are three
+  siblings in the forms switcher, so the record area is a controller (`Records`, made in `__init__`: tests can wrap
+  its `show_stats` before the app runs) with `RecordForm` and `SidePane` composing its widgets, and `CenterPane`
+  (`editor_panes.py`) composes the middle column. In the fight, the map pane, the log and auto-play are controllers
+  (`Board`, `LogStrip`, `AutoPlay`); the roster and the turn panel are widgets (`RosterPane`, `TurnPanel`, inside
+  `RightPane`) made in `__init__`, so the app reaches them before it is composed and after it is torn down as it did
+  (their methods keep their `panes_up()` guards).
+- **State stayed on the apps.** The areas read and write the apps' state (`app.map`, `app.entry`, `app.tile_sel`,
+  `app.auto_timer`, ...) through `self.editor` / `self.fight`, so no test's state read changed. What moved with its
+  area is what only it uses: the rating and stats `lock` and debounce timer (`Records`), the strip's buffers
+  (`LogStrip.strip_buf`), the action list's rebuild flag (`TurnPanel`).
+- **Shared modules.** Area modules can't import `editor.py` or `fight.py` (they import the areas), so what the
+  areas share moved too: `editor_docs.py` (the files and documents), `editor_fields.py` (the form fields),
+  `fight_text.py` (the fight screen's words). `editor.py` and `fight.py` re-export every name they held.
+- **What stays on the apps.** `EditorApp.field_changed()` still routes every record form's FieldRow (the object form's
+  and `CondRow`'s too); `FightApp.log_line()` stays the entry point every part writes through (the tests' apps override
+  it to record the log); every key's action stays on the app, because its bindings (`KEY_GROUPS`) can only call the
+  app's actions: an action whose work is a part's calls it (`action_overlay_cycle()` -> `Board.cycle_overlays()`,
+  `action_status_order()` -> `RosterPane.next_status_order()`), and `on_event()` hands keys and clicks to
+  `Board.input_seen()`. A form's own ctrl+z / ctrl+y became its own actions (`map_undo`, not `app.map_undo`).
+- **Extractions.** Small pieces left a method to move: `Board.setup_view()` and `FightApp.open_log()` out of
+  `start()`, `screen_layout()` out of `layout()`, `start_rating_tracker()` out of `EditorApp.__init__()`,
+  `action_changed()` / `apply_action_json()` out of `changed()` / `apply_json()`, and the New / Copy / Delete
+  dispatch finds a kind's area through `AREA_OF_KIND`.
+- **Sub-widget.** `TilesetForm` landed at 22: its tile list is `TileList` (`#ts-tiles-box`), with the tile's New /
+  Copy / Rename / Delete (task 4.2).
+- **Tests at call sites.** Besides `app.X` becoming `app.<area>.X`, a patched module constant is patched where it
+  is read now (`editor_records.RATING_JOBS` and `.os`, `fight_log.STRIP_KEEP`, `fight_auto.AUTO_ROUNDS`,
+  `fight_map.map_text`). `docs/manual/generate.py` lists the fight's other screens by name (`FIGHT_OTHER`), since
+  `Selector` now lives in `fight_actions.py`; the generated pages are unchanged.
+- **Screenshots.** `docs/manual/screenshots.py` renders the same twenty SVGs on this branch as on `ffbdbfd`
+  (byte for byte), but on this machine both differ from the committed images in eight fight and rating shots
+  (`git diff --exit-code docs/manual/images/` fails on `ffbdbfd` too), so the committed images were left as they are.

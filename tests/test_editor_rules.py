@@ -59,7 +59,7 @@ def test_type_change_drops_a_field(data):
         assert doc.data["objectives"][0] == {"type": "defeat", "side": "players",
                                              "text": "they held out until the wardens came"}
         await until(pilot, lambda: field(app, "ob-who-line").display and not field(app, "ob-rounds-line").display)
-        app.placer().focus()
+        app.scenario_form.placer().focus()
         await settled(pilot)
         await press(pilot, "ctrl+z")  # one undo step
         assert doc.data["objectives"][0]["rounds"] == 8 and doc.data["objectives"][0]["type"] == "survive"
@@ -190,7 +190,7 @@ def test_adding_a_reinforcement(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
         await select_entry(app, pilot, "waves", 0)
-        p = app.placer()
+        p = app.scenario_form.placer()
         assert {(38, 11), (38, 12)} <= p.waves  # the selected wave's fighters are drawn
         p = await placer_at(app, pilot, (38, 13))
         await press(pilot, "f")
@@ -256,7 +256,7 @@ def test_an_entered_trigger(data):
         doc = await open_scenario(app, pilot, "Wolves in the Park")
         await select_entry(app, pilot, "waves", 0)
         assert field(app, "wv-side").value == "players" and "2,14–15,22" in str(field(app, "wv-zone").render())
-        assert {(2, 14), (15, 22)} <= app.placer().zones
+        assert {(2, 14), (15, 22)} <= app.scenario_form.placer().zones
         p = await placer_at(app, pilot, (3, 15))
         await press(pilot, "z", "enter")
         p.cursor = (5, 16)
@@ -285,7 +285,7 @@ def test_a_wave_fighter_is_edited_like_a_preset(data):
 
 async def open_map(app, pilot, name):
     doc = next(m for m in app.maps if m.name == name)
-    app.select_map(doc)
+    app.map_form.select_map(doc)
     await settled(pilot)
     return doc
 
@@ -315,7 +315,7 @@ async def press_button(app, pilot, bid):
 def test_broken_glass(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot, "Arena")
-        app.add_legend()
+        app.map_form.add_legend()
         await settled(pilot)
         row = legend_row(app, "C")
         row.name_in.value = "broken glass"
@@ -398,7 +398,7 @@ def test_the_fireplace_round_trip(data):
 
 
 def placer_size(app):
-    p = app.placer()
+    p = app.scenario_form.placer()
     return p.content_size.width, p.content_size.height, p.window.cols, p.window.rows
 
 
@@ -411,7 +411,7 @@ def test_night_alley_whole_at_200x50(data):
             from tui import start
             await start(app, pilot)
             await open_scenario(app, pilot, "Dogs in the Alley")
-            p = app.placer()
+            p = app.scenario_form.placer()
             await until(pilot, lambda: p.grid is not None and p.content_size.height > 0)
             await settled(pilot)
             assert (p.grid["w"], p.grid["h"]) == (32, 12)
@@ -434,12 +434,12 @@ def test_the_warehouse_still_uses_a_window(data):
             doc = scndoc(app, "Dogs in the Alley")
             doc.data["map"] = "warehouse.json"
             await open_scenario(app, pilot, "Dogs in the Alley")
-            p = app.placer()
+            p = app.scenario_form.placer()
             await until(pilot, lambda: p.grid is not None and p.grid["w"] == 50 and p.content_size.width > 0)
             await settled(pilot)
             assert not p.window.is_whole and not app.main.query_one("#scn-body").has_class("stacked")
             doc.data["map"] = "arena.json"  # a small map beside the list, as before
-            app.select_scenario(doc)
+            app.scenario_form.select_scenario(doc)
             await settled(pilot)
             await until(pilot, lambda: p.window.is_whole and p.grid["w"] == 10)
             assert not app.main.query_one("#scn-body").has_class("stacked")

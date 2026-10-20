@@ -229,7 +229,7 @@ def editor(_work: Path) -> E.EditorApp:
     app = E.EditorApp(
         R.COMMON_PATH, R.COMMON_CREATURES_PATH, SHEETS, None, R.MAPS_PATH, tiles="dark", scenarios=R.SCENARIOS_PATH
     )
-    show = app.show_stats
+    show = app.records.show_stats
 
     def shown(
         gen: int, *args: object
@@ -238,15 +238,15 @@ def editor(_work: Path) -> E.EditorApp:
         if gen == app.gen:
             app.stats_gen = gen
 
-    rate = app.show_rating
+    rate = app.records.show_rating
 
     def rated(gen: int, *args: object) -> None:  # the same for the strength panel
         rate(gen, *args)
         if gen == app.gen:
             app.rating_gen = gen
 
-    app.stats_gen, app.show_stats = None, shown
-    app.rating_gen, app.show_rating = None, rated
+    app.stats_gen, app.records.show_stats = None, shown
+    app.rating_gen, app.records.show_rating = None, rated
     return app
 
 
@@ -376,14 +376,14 @@ def next_to_the_target(app: F.FightApp) -> None:
     t = app.selected_target()
     tp, here = R.position(t), R.position(app.actor)
     if R.cell_dist(here, tp) > 1:
-        cells = [d for d in app.shade_cells_for_dest() if R.cell_dist(d, tp) == 1]
-        app.map_pick(min(cells, key=lambda d: (R.cell_dist(d, here), d[1], d[0])))
+        cells = [d for d in app.board.shade_cells_for_dest() if R.cell_dist(d, tp) == 1]
+        app.board.map_pick(min(cells, key=lambda d: (R.cell_dist(d, here), d[1], d[0])))
 
 
 def then_cursor(app: F.FightApp) -> None:
     """Put the focused map's cursor on the second-destination cell farthest from the action cell."""
     view = app.query_one("#map", F.MapView)
-    home = app.action_cell(app.selected_action())
+    home = app.board.action_cell(app.selected_action())
     view.cursor = max(view.shade, key=lambda c: (R.cell_dist(c, home), -c[1], -c[0]))
     view.reveal(view.cursor)
     view.redraw()

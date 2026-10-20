@@ -22,6 +22,8 @@ from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
 from fights.engine import ai as AI
 from fights import fight as F
+from fights.ui import fight_auto as AP
+from fights.ui import fight_log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, saved_status, sheet, state_of
@@ -76,14 +78,14 @@ async def show_action(app, pilot, action):
     ol = app.query_one("#actions", OptionList)
     if action not in [ol.get_option_at_index(i).id for i in range(ol.option_count)]:
         app.show_blocked = True
-        app.rebuild_actions()
+        app.actions.rebuild_actions()
         await settled(pilot)
     return ol
 
 
 async def choose(app, pilot, action=None, target=None):
     if target is not None:
-        app.set_target(target)
+        app.actions.set_target(target)
         await settled(pilot)
     if action is not None:
         ol = await show_action(app, pilot, action)
@@ -166,7 +168,7 @@ class TestMount:
             ids = [o.id for o in opts if o.id is not None]
             assert sorted(ids) == sorted(a["id"] for a in R.all_actions(app.actor))
             acts = {a["id"]: a for a in R.all_actions(app.actor)}
-            blocked = [app.check(acts[i], real=False) is not None for i in ids]
+            blocked = [app.actions.check(acts[i], real=False) is not None for i in ids]
             assert blocked == sorted(
                 blocked
             )  # all usable (False) before all blocked (True)
@@ -434,7 +436,7 @@ class TestAct:
         async def t(app, pilot):
             await choose(app, pilot, "close_in", F.SELF)
             assert (
-                app.check(app.selected_action(), real=False)
+                app.actions.check(app.selected_action(), real=False)
                 == "needs a defender: select a target"
             )
             app.action_act()
@@ -532,7 +534,7 @@ class TestControls:
 
         async def t(app, pilot):
             dirt = next(a for a in R.all_actions(app.actor) if a["id"] == "throw_dirt")
-            assert app.check(dirt, real=False) == "scene has no 'blinding' (pass --env)"
+            assert app.actions.check(dirt, real=False) == "scene has no 'blinding' (pass --env)"
             ol = app.query_one("#actions", OptionList)
             idx = lambda: ol.get_option_index("throw_dirt")
             before = idx()
@@ -540,7 +542,7 @@ class TestControls:
             app.screen.query_one("#envinput", Input).value = " wall , blinding"
             await press(pilot, "enter")
             assert app.env == {"wall", "blinding"} and "Scene tags: blinding, wall" in app.logged
-            assert app.check(dirt, real=False) is None
+            assert app.actions.check(dirt, real=False) is None
             assert idx() < before  # moved up among the usable actions
 
         drive(duo, t, init=(5, 5))
@@ -1134,7 +1136,7 @@ class TestSubmissionsInTheApp:
         async def t(app, pilot):
             await choose(app, pilot, None, "B")
             a = next(x for x in R.all_actions(app.actor) if x["id"] == "pull_off")
-            assert app.check(a, real=True) == "defender is not holding anyone down"
+            assert app.actions.check(a, real=True) == "defender is not holding anyone down"
 
         drive(chars, t, init=(1, 1, 1))
 
@@ -1506,7 +1508,7 @@ class TestAI:
             await press(pilot, "i")
             assert (app.turn_no, R.st(app.by_name("B"))["hp"], app.actor["name"]) == before  # nothing played
             assert app.target_name == "B" and app.action_id != "guard"
-            assert app.check(app.selected_action(), real=True) is None  # a legal pick, ready to Act
+            assert app.actions.check(app.selected_action(), real=True) is None  # a legal pick, ready to Act
             text = str(app.query_one("#detail", Static).render())
             assert "AI suggestion" in text and "> " in text
             assert app.focused is app.query_one("#act")
@@ -1519,7 +1521,7 @@ class TestAI:
         async def t(app, pilot):
             for c in app.chars[1:]:
                 R.set_range(app.actor, c, "striking")
-            app.rebuild_actions()
+            app.actions.rebuild_actions()
             await press(pilot, "i")
             assert app.target_name == "C"
             app.sides["C"] = "bar"  # everybody friends: nothing to attack
@@ -1733,18 +1735,18 @@ class TestRepeats:
         async def t(app, pilot):
             ranked = [entry(app, "x", 3.0), entry(app, "y", 2.0, tied=True), entry(app, "z", 1.0),
                       entry(app, "rest", 0.5, simulated=False)]
-            assert self.ids(app.rank_with_repeats(ranked)) == ["x", "y", "z", "rest"]
+            assert self.ids(app.autoplay.rank_with_repeats(ranked)) == ["x", "y", "z", "rest"]
             assert not any("repeat" in r for r in ranked)
 
         drive(duo, t, init=(1, 1))
 
     def test_penalty_values_and_rerank(self, duo):
         async def t(app, pilot):
-            fp, name = app.fingerprint(), app.actor["name"]
+            fp, name = app.autoplay.fingerprint(), app.actor["name"]
             for n, pen in ((1, 0.5), (2, 1.5), (3, 3.0)):
                 app.history[(name, "x", fp)] = n
                 ranked = [entry(app, "x", 10.0), entry(app, "y", 9.0)]
-                out = app.rank_with_repeats(ranked)
+                out = app.autoplay.rank_with_repeats(ranked)
                 assert ranked[0]["repeat"] == pen and ranked[0]["played"] == n
                 assert "repeat" not in ranked[1]
                 assert (self.ids(out)[0] == "x") == (pen < 1.0)  # x leads by 1.0
@@ -1753,47 +1755,47 @@ class TestRepeats:
 
     def test_clear_best_is_kept(self, duo):
         async def t(app, pilot):
-            app.history[(app.actor["name"], "x", app.fingerprint())] = 2  # penalty 1.5
+            app.history[(app.actor["name"], "x", app.autoplay.fingerprint())] = 2  # penalty 1.5
             ranked = [entry(app, "x", 10.0), entry(app, "y", 5.0)]
-            assert self.ids(app.rank_with_repeats(ranked)) == ["x", "y"]
+            assert self.ids(app.autoplay.rank_with_repeats(ranked)) == ["x", "y"]
 
         drive(duo, t, init=(1, 1))
 
     def test_tied_moves_count_as_the_best_and_keep_their_order(self, duo):
         async def t(app, pilot):
-            app.history[(app.actor["name"], "x", app.fingerprint())] = 1
+            app.history[(app.actor["name"], "x", app.autoplay.fingerprint())] = 1
             ranked = [entry(app, "x", 4.0), entry(app, "y", 3.9, tied=True), entry(app, "z", 3.8, tied=True),
                       entry(app, "w", 1.0), entry(app, "rest", 9.0, simulated=False)]
             # x pays 0.5, so the tied y and z (at the best's 4.0) pass it, in suggest()'s order; the unplayed
             # moves stay behind the played-out block whatever their heuristic
-            assert self.ids(app.rank_with_repeats(ranked)) == ["y", "z", "x", "w", "rest"]
+            assert self.ids(app.autoplay.rank_with_repeats(ranked)) == ["y", "z", "x", "w", "rest"]
 
         drive(duo, t, init=(1, 1))
 
     def test_other_fighters_and_situations_are_separate(self, duo):
         async def t(app, pilot):
-            fp = app.fingerprint()
+            fp = app.autoplay.fingerprint()
             app.history[("B", "x", fp)] = 5  # someone else's repeats
             app.history[(app.actor["name"], "x", fp + (("ghost", 1, (), ()),))] = 5  # another situation
             ranked = [entry(app, "x", 2.0), entry(app, "y", 1.9)]
-            assert self.ids(app.rank_with_repeats(ranked)) == ["x", "y"]
+            assert self.ids(app.autoplay.rank_with_repeats(ranked)) == ["x", "y"]
 
         drive(duo, t, init=(1, 1))
 
     def test_stances_are_not_progress(self, duo):
         async def t(app, pilot):
-            fp = app.fingerprint()
+            fp = app.autoplay.fingerprint()
             R.st(app.actor)["conditions"]["guarding"] = None
             R.st(app.actor)["conditions"]["bracing"] = 1
-            assert app.fingerprint() == fp
+            assert app.autoplay.fingerprint() == fp
             R.st(app.actor)["conditions"]["dazed"] = 2
-            assert app.fingerprint() != fp
+            assert app.autoplay.fingerprint() != fp
             R.st(app.actor)["conditions"]["dazed"] = 1  # the timer isn't part of it
-            again = app.fingerprint()
+            again = app.autoplay.fingerprint()
             R.st(app.actor)["conditions"]["dazed"] = 3
-            assert app.fingerprint() == again
+            assert app.autoplay.fingerprint() == again
             R.st(app.actor)["hp"] -= 1
-            assert app.fingerprint() != again
+            assert app.autoplay.fingerprint() != again
 
         drive(duo, t, init=(1, 1))
 
@@ -1808,7 +1810,7 @@ class TestRepeats:
             assert app.history == {}
             seen = []
             for _ in range(2):  # A and B each cover up, twice: nothing changes, so the situation repeats
-                fp = app.fingerprint()
+                fp = app.autoplay.fingerprint()
                 for who in ("A", "B"):
                     assert app.actor["name"] == who
                     await choose(app, pilot, "guard")
@@ -1825,17 +1827,17 @@ class TestRepeats:
         """A fight starts with no history and the settings file carries none, so a resume starts clean."""
         async def t(app, pilot):
             assert app.history == {}
-            app.history[("A", "guard", app.fingerprint())] = 3
+            app.history[("A", "guard", app.autoplay.fingerprint())] = 3
             assert "history" not in app.settings() and "guard" not in F.json.dumps(app.settings())
 
         drive(duo, t, init=(1, 1))
 
     def test_penalized_pick_says_so(self, duo):
         async def t(app, pilot):
-            app.history[(app.actor["name"], "x", app.fingerprint())] = 2
-            ranked = app.rank_with_repeats([entry(app, "x", 10.0)])
-            assert "repeat -1.5" in app.explain_pick(ranked[0])
-            assert "repeat" not in app.explain_pick(entry(app, "y", 1.0))
+            app.history[(app.actor["name"], "x", app.autoplay.fingerprint())] = 2
+            ranked = app.autoplay.rank_with_repeats([entry(app, "x", 10.0)])
+            assert "repeat -1.5" in app.autoplay.explain_pick(ranked[0])
+            assert "repeat" not in app.autoplay.explain_pick(entry(app, "y", 1.0))
 
         drive(duo, t, init=(1, 1))
 
@@ -1845,11 +1847,11 @@ class TestRepeats:
         chars = [make_char("A", initiative=5), make_char("B", initiative=1)]
 
         async def t(app, pilot):
-            first = app.rank_with_repeats(AI_suggest(app))[0]["action"]["id"]
-            fp = app.fingerprint()
+            first = app.autoplay.rank_with_repeats(AI_suggest(app))[0]["action"]["id"]
+            fp = app.autoplay.fingerprint()
             for _ in range(60):
                 app.history[(app.actor["name"], first, fp)] = app.history.get((app.actor["name"], first, fp), 0) + 1
-                nxt = app.rank_with_repeats(AI_suggest(app))[0]["action"]["id"]
+                nxt = app.autoplay.rank_with_repeats(AI_suggest(app))[0]["action"]["id"]
                 if nxt != first:
                     return
             raise AssertionError(f"still {first} after 60 repeats")
@@ -1895,9 +1897,9 @@ class TestStall:
             await self.cover(app, pilot, 2)
             assert app.stall.quiet == 2
             R.st(app.by_name("B"))["hp"] -= 2  # as if A's turn had hurt B
-            before = app.stall_view()
+            before = app.autoplay.stall_view()
             R.st(app.by_name("B"))["hp"] -= 2
-            app.note_stall(before)
+            app.autoplay.note_stall(before)
             assert app.stall.quiet == 0
 
         drive(duo, t, init=(1, 1))
@@ -1931,7 +1933,7 @@ class TestStall:
             assert seen == [3]
             r = entry(app, "guard", 1.0)
             r["parts"], r["stalling"] = [("guarding", 0.3), ("stamina", -0.2), (F.AI.STALLING, -2.0)], 2.0
-            assert "stalling -2.0" in app.explain_pick(r, top=1)  # shown whatever the cut
+            assert "stalling -2.0" in app.autoplay.explain_pick(r, top=1)  # shown whatever the cut
 
         drive(duo, t, init=(1, 1))
 
@@ -2090,7 +2092,7 @@ class TestAutoplay:
             await until(pilot, lambda: app.auto_timer is not None)  # A's pick is in and scheduled
             turn = app.turn_no
             app.auto_paused = True  # paused after it was scheduled (without cancelling the timer)
-            app.auto_fire(turn)
+            app.autoplay.auto_fire(turn)
             assert self.acts(app) == []
             app.auto_paused = False
             await choose(app, pilot, "guard")
@@ -2098,7 +2100,7 @@ class TestAutoplay:
             await settled(pilot)
             n = len(self.acts(app))
             app.auto.discard("B")
-            app.auto_fire(turn)  # the old turn's timer
+            app.autoplay.auto_fire(turn)  # the old turn's timer
             assert len(self.acts(app)) == n
 
         self.run(duo, t, auto={"A", "B"})
@@ -2130,7 +2132,7 @@ class TestAutoplay:
         only_wait.write_text(json.dumps({"actions": [next(a for a in R.common_actions() if a["id"] == "wait")]}))
         monkeypatch.setattr(R, "COMMON_PATH", only_wait)
         monkeypatch.setattr(R, "_COMMON", None)
-        monkeypatch.setattr(F, "AUTO_ROUNDS", 3)
+        monkeypatch.setattr(AP, "AUTO_ROUNDS", 3)
 
         async def t(app, pilot):
             await until(pilot, lambda: app.auto_paused)
@@ -2259,9 +2261,9 @@ class TestAutoplay:
         async def t(app, pilot):
             app.order = app.order * 15  # a turn order of 30
             app.auto_streak = 200
-            assert app.auto_stop_reason() is None
+            assert app.autoplay.auto_stop_reason() is None
             app.auto_streak = F.AUTO_ROUNDS * 30
-            assert "30 rounds" in app.auto_stop_reason()
+            assert "30 rounds" in app.autoplay.auto_stop_reason()
 
         self.run(duo, t)
 
@@ -2280,14 +2282,14 @@ class TestAutoplay:
 
         async def t(app, pilot):
             actor = app.actor
-            base = app.fingerprint()
+            base = app.autoplay.fingerprint()
             assert len(base) < len(chars)  # the neighbourhood, not everyone
             far_one = next(c for c in chars if c["name"].startswith("F"))
             R.st(far_one)["hp"] -= 3
-            assert app.fingerprint() == base  # a distant fight goes on
+            assert app.autoplay.fingerprint() == base  # a distant fight goes on
             close = next(c for c in app.chars if c is not actor and R.cell_dist(R.position(c), R.position(actor)) <= 3)
             R.st(close)["hp"] -= 3
-            assert app.fingerprint() != base
+            assert app.autoplay.fingerprint() != base
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -2349,7 +2351,7 @@ class TestVariety:
     def test_same_seed_same_fight(self, duo, monkeypatch):
         import copy
 
-        monkeypatch.setattr(F, "AUTO_ROUNDS", 3)  # six auto turns, then it pauses
+        monkeypatch.setattr(AP, "AUTO_ROUNDS", 3)  # six auto turns, then it pauses
         start_sheets = copy.deepcopy(duo)
         logs = []
 
@@ -2428,7 +2430,7 @@ class TestVariety:
         async def t(app, pilot):
             ranked = [entry(app, "x", 3.0), entry(app, "y", 3.0, tied=True)]
             app.recent.note("A", "x")
-            assert [r["action"]["id"] for r in app.vary_pick(ranked)] == ["x", "y"]
+            assert [r["action"]["id"] for r in app.autoplay.vary_pick(ranked)] == ["x", "y"]
 
         self.play(duo, t, variety=False)
 
@@ -2436,14 +2438,14 @@ class TestVariety:
         async def t(app, pilot):
             app.recent.note("A", "x")
             ranked = [entry(app, "x", 3.0), entry(app, "y", 2.9, tied=True), entry(app, "z", 2.8)]
-            out = app.vary_pick(ranked)
+            out = app.autoplay.vary_pick(ranked)
             pick = out[0]
             assert pick["close_calls"] == 2  # x paid 0.75: y (tied, at 3.0) and z (2.8) are left within 0.5
             assert pick["action"]["id"] in ("y", "z")
-            assert "[picked among 2 close calls]" in app.explain_pick(pick)
+            assert "[picked among 2 close calls]" in app.autoplay.explain_pick(pick)
             x = next(r for r in out if r["action"]["id"] == "x")
-            assert "used last turn -0.75" in app.explain_pick(x)
-            again = app.vary_pick([entry(app, "x", 3.0), entry(app, "y", 2.9, tied=True), entry(app, "z", 2.8)])
+            assert "used last turn -0.75" in app.autoplay.explain_pick(x)
+            again = app.autoplay.vary_pick([entry(app, "x", 3.0), entry(app, "y", 2.9, tied=True), entry(app, "z", 2.8)])
             assert again[0]["action"]["id"] == pick["action"]["id"]  # the same turn, the same ranking: one draw
 
         self.play(duo, t)
@@ -2761,8 +2763,8 @@ class TestMapPane:
             view = app.query_one("#map", F.MapView)
             assert view.display  # wide terminal: shown
             assert "the wall" not in str(view.render())  # no legend in the pane: hovering a cell says what it is
-            assert app.describe_cell((0, 0)) == "the wall (blocks)" and app.describe_cell((4, 9)) == "the door"
-            assert app.describe_cell((2, 3)).endswith("Marco (bar)")
+            assert app.board.describe_cell((0, 0)) == "the wall (blocks)" and app.board.describe_cell((4, 9)) == "the door"
+            assert app.board.describe_cell((2, 3)).endswith("Marco (bar)")
             text = F.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors, actor=app.actor)
             assert cell_text(text, app.grid, 2, 3) == "Ma" and cell_text(text, app.grid, 5, 3) == "Da"
             assert cell_text(text, app.grid, 0, 0) == "##" and cell_text(text, app.grid, 4, 9) == "DD"
@@ -2845,7 +2847,7 @@ class TestDestination:
             await press(pilot, "m", "right", "right", "enter")
             assert app.dest == (4, 4)
             await choose(app, pilot, "jab", "B")
-            assert app.check(app.selected_action(), real=True) is None
+            assert app.actions.check(app.selected_action(), real=True) is None
             app.action_act()
             await settled(pilot)
             assert on_disk(chars[0])["position"] == [4, 4] and R.get_range(*chars) == "striking"
@@ -2872,16 +2874,16 @@ class TestDestination:
 
         async def t(app, pilot):
             jab = next(a for a in R.all_actions(app.actor) if a["id"] == "jab")
-            app.map_pick((3, 4))  # 3 cells from B
+            app.board.map_pick((3, 4))  # 3 cells from B
             await settled(pilot)
-            assert "wrong range" in app.check(jab, real=False)
+            assert "wrong range" in app.actions.check(jab, real=False)
             ol = app.query_one("#actions", OptionList)
             assert "✗ jab" in str(ol.get_option("jab").prompt)
             await choose(app, pilot, "jab", "B")
             assert "From 3,4" in str(app.query_one("#detail", Static).render())
-            app.map_pick((5, 4))  # next to B
+            app.board.map_pick((5, 4))  # next to B
             await settled(pilot)
-            assert app.check(jab, real=False) is None
+            assert app.actions.check(jab, real=False) is None
 
         drive(chars, t, init=(5, 5))
 
@@ -2890,13 +2892,13 @@ class TestDestination:
 
         async def t(app, pilot):
             await choose(app, pilot, "jab", "B")
-            near = app.shade_cells()
+            near = app.board.shade_cells()
             await choose(app, pilot, "close_in")
-            far = app.shade_cells()
+            far = app.board.shade_cells()
             assert near < far and (7, 4) in far and (7, 4) not in near
-            app.map_pick((7, 4))
+            app.board.map_pick((7, 4))
             await settled(pilot)
-            assert app.dest == (7, 4) and app.check(app.selected_action(), real=True) is None
+            assert app.dest == (7, 4) and app.actions.check(app.selected_action(), real=True) is None
             await choose(app, pilot, "jab")  # out of the free move's reach: back to standing still
             assert app.dest is None
 
@@ -2907,7 +2909,7 @@ class TestDestination:
 
         async def t(app, pilot):
             await choose(app, pilot, "close_in", "B")
-            app.map_pick((6, 6))
+            app.board.map_pick((6, 6))
             await settled(pilot)
             app.action_act()
             await settled(pilot)
@@ -2919,7 +2921,7 @@ class TestDestination:
         chars = self.chars(make_char, bx=5, by=4)
 
         async def t(app, pilot):
-            app.map_pick((4, 4))
+            app.board.map_pick((4, 4))
             await choose(app, pilot, "jab", "B")
             app.action_dry_run()
             await settled(pilot)
@@ -2941,7 +2943,7 @@ class TestDestination:
             await choose(app, pilot, "spin")
             await press(pilot, "w")
             view = app.query_one("#map", F.MapView)
-            cells = app.away_cells()
+            cells = app.board.away_cells()
             assert app.away_mode and app.focused is view and view.shade == set(cells)
             assert (2, 3) in cells
             view.cursor = (2, 3)
@@ -2959,13 +2961,13 @@ class TestDestination:
         chars = self.chars(make_char, bx=5, by=4)
 
         async def t(app, pilot):
-            app.map_pick((3, 4))  # the user's own pick is replaced
+            app.board.map_pick((3, 4))  # the user's own pick is replaced
             await settled(pilot)
             best = app.action_ai_suggest()
             await settled(pilot)
             assert best["to"] is not None and app.dest == tuple(best["to"])
-            assert R.cell_dist(app.dest, R.position(chars[1])) == 1 and app.dest in app.shade_cells_for_dest()
-            assert app.target_name == "B" and app.check(app.selected_action(), real=True) is None
+            assert R.cell_dist(app.dest, R.position(chars[1])) == 1 and app.dest in app.board.shade_cells_for_dest()
+            assert app.target_name == "B" and app.actions.check(app.selected_action(), real=True) is None
             assert app.query_one("#map", F.MapView).home == app.dest  # the map shows it
             assert "[moves next to B" in app.ai_note["lines"][0]
             assert not any(line.startswith("[ACT]") for line in app.logged)
@@ -2977,7 +2979,7 @@ class TestDestination:
         chars = on_map((make_char("A", initiative=5), 4, 4), (make_char("B", initiative=1), 5, 4))
 
         async def t(app, pilot):
-            app.map_pick((3, 4))
+            app.board.map_pick((3, 4))
             await settled(pilot)
             best = app.action_ai_suggest()
             await settled(pilot)
@@ -3051,7 +3053,7 @@ class TestThenMove:
             await until(pilot, lambda: "Then moves to 4,4" in self.detail(app))
             assert "only if the action clears the way (now: can't reach 4,4 after the action: taken by B)" \
                 in self.detail(app)
-            assert app.check(app.selected_action(), real=True) is None  # legal: it is judged after the shove
+            assert app.actions.check(app.selected_action(), real=True) is None  # legal: it is judged after the shove
 
         drive([a, b], t, init=(5, 5))
 
@@ -3064,7 +3066,7 @@ class TestThenMove:
             app.query_one("#map", F.MapView).cursor = (2, 7)
             await press(pilot, "enter")
             assert app.then == (2, 7)
-            app.map_pick((4, 4))  # two cells of the speed spent before: 2,7 is three more away
+            app.board.map_pick((4, 4))  # two cells of the speed spent before: 2,7 is three more away
             await settled(pilot)
             assert app.dest == (4, 4) and app.then is None
 
@@ -3077,7 +3079,7 @@ class TestThenMove:
         async def t(app, pilot):
             pick = next(r for r in F.AI.suggest(a, app.chars, app.env, app.sides, app.lethal, grid=app.grid,
                                                 deep=False) if r.get("then"))
-            app.select_pick(pick)
+            app.autoplay.select_pick(pick)
             await settled(pilot)
             assert app.then == tuple(pick["then"])
             await until(pilot, lambda: f"Then moves to {R.fmt_cell(pick['then'])}" in self.detail(app))
@@ -3382,7 +3384,7 @@ class TestTheDeadOnTheMap:
             plain = str(view.render())
             px, py = view.pad  # the arena centred in the pane's frame
             assert plain.splitlines()[4 + py][px + 8:px + 10] == "B "
-            assert app.describe_cell((4, 4)).endswith("B's body")
+            assert app.board.describe_cell((4, 4)).endswith("B's body")
             text = F.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors)
             assert cell_text(text, app.grid, 4, 4) == "B " and cell_style(text, app.grid, 4, 4) == F.DEAD_STYLE
 
@@ -3477,13 +3479,13 @@ class TestFeaturesInTheApp:
             await choose(app, pilot, "pick_up", "B")
             ol = app.query_one("#pool", F.Selector)
             assert [i for i, _ in ol.items] == ["p0"] and ol.display
-            assert app.chosen_object() is near
-            assert app.check(app.selected_action(), real=True) is None
-            app.map_pick((5, 4))  # walk toward the brick: it is in reach from there, the bottle is not
+            assert app.actions.chosen_object() is near
+            assert app.actions.check(app.selected_action(), real=True) is None
+            app.board.map_pick((5, 4))  # walk toward the brick: it is in reach from there, the bottle is not
             await settled(pilot)
             assert [i for i, _ in ol.items] == ["p1"]
-            assert app.chosen_object() is far
-            assert app.check(app.selected_action(), real=True) is None
+            assert app.actions.chosen_object() is far
+            assert app.actions.check(app.selected_action(), real=True) is None
             app.action_act()
             await settled(pilot)
             assert R.st(a)["holding"]["name"] == "brick" and R.POOL == [near]
@@ -3549,7 +3551,7 @@ class TestFeaturesInTheApp:
             await choose(app, pilot, "throw", "B")
             assert "land behind the thrower" in str(app.query_one("#detail", Static).render())
             await press(pilot, "w")
-            cells = app.away_cells()
+            cells = app.board.away_cells()
             assert app.away_mode and (2, 4) in cells and (3, 3) in cells and app.query_one("#map", F.MapView).shade == set(cells)
             view = app.query_one("#map", F.MapView)
             view.cursor = (3, 3)
@@ -3579,12 +3581,12 @@ class TestFeaturesInTheApp:
 
         async def t(app, pilot):
             await choose(app, pilot, "drag", "B")
-            cells = app.shade_cells()
+            cells = app.board.shade_cells()
             assert cells == set(R.drag_paths(a, b, app.chars, app.grid, 2)) and (2, 4) in cells
             assert (6, 4) in cells  # the defender's own cell can be crossed: they follow
-            app.map_pick((2, 4))
+            app.board.map_pick((2, 4))
             await settled(pilot)
-            assert app.dest == (2, 4) and app.check(app.selected_action(), real=True) is None
+            assert app.dest == (2, 4) and app.actions.check(app.selected_action(), real=True) is None
             assert "Drags them to 2,4" in str(app.query_one("#detail", Static).render())
             app.action_act()
             await settled(pilot)
@@ -3680,7 +3682,7 @@ class TestMapWindow:
             view.window.x0, view.window.y0 = 10, 10
             view.window.clamp()
             assert (view.window.x0, view.window.y0) == (10, 10)
-            app.refresh_map()
+            app.board.refresh_map()
             await click(pilot, "#map", offset=(2 + 2, 1 + 5))  # border + padding, then the content's column 2, row 5
             assert app.dest == (11, 15)
 
@@ -3783,7 +3785,7 @@ class TestMapWindow:
             await press(pilot, "right", "enter")  # Enter picks and comes back
             assert not app.expanded and app.dest == (26, 25) and (view.window.cols, view.window.rows) == normal
             assert app.query_one("#work").size.height > 0
-            assert app.to_for(app.selected_action()) == (26, 25)  # the actions are judged from there
+            assert app.board.to_for(app.selected_action()) == (26, 25)  # the actions are judged from there
             await press(pilot, "M", "escape")  # Esc resets and comes back
             assert not app.expanded and app.dest is None
             await press(pilot, "M", "right")
@@ -3998,7 +4000,7 @@ class TestLayout:
             assert len(lines) == rows + 1 and lines[-1] == ""  # nobody off screen: blank
             app.by_name("B")["current_status"]["position"] = [1, 5]  # far to the north-west
             R.sync_ranges(app.chars)
-            app.refresh_map()
+            app.board.refresh_map()
             lines = str(view.render()).split("\n")
             assert len(lines) == rows + 1 and lines[-1].startswith("off screen:")
 
@@ -4012,10 +4014,10 @@ class TestLayout:
             view = mapv(app)
             await settled(pilot)
             assert "the wall" not in str(view.render())  # the pane draws no legend
-            assert app.describe_cell((0, 0)) == "the wall (blocks)"
-            assert app.describe_cell((2, 2)).endswith("A (on their own)")
-            assert app.describe_cell((5, 5)).endswith("C's body")
-            assert app.describe_cell((4, 9), short=True) == "the door"
+            assert app.board.describe_cell((0, 0)) == "the wall (blocks)"
+            assert app.board.describe_cell((2, 2)).endswith("A (on their own)")
+            assert app.board.describe_cell((5, 5)).endswith("C's body")
+            assert app.board.describe_cell((4, 9), short=True) == "the door"
             await press(pilot, "M")  # the big map keeps the whole legend
             assert "the wall" in str(view.render()) and "dead" in str(view.render())
 
@@ -4114,9 +4116,9 @@ class TestTurnPanel:
             assert app.target_name == "B"
             await click(pilot, "#status", offset=(6, app.roster_lines.index("A")))  # the actor: no change
             assert app.target_name == "B"
-            app.map_target((4, 2))  # C's cell
+            app.actions.map_target((4, 2))  # C's cell
             assert app.target_name == "C"
-            app.map_target((5, 5))  # nobody there
+            app.actions.map_target((5, 5))  # nobody there
             assert app.target_name == "C"
 
         drive(self.trio(make_char), t, init=(1, 1, 1))
@@ -4164,7 +4166,7 @@ class TestTurnPanel:
         async def t(app, pilot):
             ol = app.query_one("#actions", OptionList)
             ids = lambda: [ol.get_option_at_index(i).id for i in range(ol.option_count)]
-            blocked = [a["id"] for a in R.all_actions(app.actor) if app.check(a, real=False)]
+            blocked = [a["id"] for a in R.all_actions(app.actor) if app.actions.check(a, real=False)]
             assert blocked and not set(blocked) & set(ids())
             last = str(ol.get_option_at_index(ol.option_count - 1).prompt)
             assert last.strip() == f"+ {len(blocked)} blocked (h)"
@@ -4203,9 +4205,9 @@ class TestTurnPanel:
             assert not sel.display
             await choose(app, pilot, "pick_up")
             assert sel.display and [i for i, _ in sel.items] == ["p0", "p1"]
-            assert app.chosen_object()["name"] == "brick"
+            assert app.actions.chosen_object()["name"] == "brick"
             await press(pilot, "o")
-            assert app.chosen_object()["name"] == "beer bottle"
+            assert app.actions.chosen_object()["name"] == "beer bottle"
 
         drive(chars, t, init=(1, 1, 1))
 
@@ -4213,8 +4215,8 @@ class TestTurnPanel:
         a, b = on_map_in(BAR, (make_char("A", initiative=5), 18, 2), (make_char("B", initiative=1), 3, 12))
 
         async def t(app, pilot):
-            assert app.describe_cell((20, 1)) == app.describe_cell((19, 1)) == "the floor"  # the plate looks so
-            assert app.describe_cell((0, 9)) == "the fireplace (blocks) — shoved: 1d6 damage"
+            assert app.board.describe_cell((20, 1)) == app.board.describe_cell((19, 1)) == "the floor"  # the plate looks so
+            assert app.board.describe_cell((0, 9)) == "the fireplace (blocks) — shoved: 1d6 damage"
 
         app = RecordingApp([a, b], "", None, map_path=BAR)
         app.rng = ScriptedRNG(5, 5)
@@ -5082,15 +5084,15 @@ class TestTerrainPane:
             async with app.run_test(size=(180, 60)) as pilot:
                 await start(app, pilot)
                 assert app.actor is a
-                assert app.describe_cell((2, 1)) == "the chairs (slow 2) — enter: AGI 6 or prone"
-                app.map_pick((4, 1))
+                assert app.board.describe_cell((2, 1)) == "the chairs (slow 2) — enter: AGI 6 or prone"
+                app.board.map_pick((4, 1))
                 await settled(pilot)
                 await choose(app, pilot, "jab", "B")
                 await until(pilot, lambda: "From 4,1" in str(app.query_one("#detail", Static).render()))
                 text = str(app.query_one("#detail", Static).render())
                 assert "through the chairs: AGI 6 or prone" in text and "on broken glass: bleeding" in text
                 assert text.index("From 4,1") < text.index("through the chairs")
-                app.map_pick((3, 1))
+                app.board.map_pick((3, 1))
                 await settled(pilot)
                 await until(pilot, lambda: "From 3,1" in str(app.query_one("#detail", Static).render()))
                 assert "broken glass" not in str(app.query_one("#detail", Static).render())
@@ -5143,7 +5145,7 @@ class TestTrapsOnScreen:
                 assert app.actor is a
                 pane = str(app.query_one("#map", F.MapView).render())
                 assert "pp" not in pane and "plate" not in pane
-                app.map_pick(PLATE)
+                app.board.map_pick(PLATE)
                 await settled(pilot)
                 await choose(app, pilot, "wait")
                 await until(pilot, lambda: "From 20,1" in str(app.query_one("#detail", Static).render()))
@@ -5272,7 +5274,7 @@ class TestOverlaysInTheApp:
             assert seen == [("threat",), ("sight",), ("threat", "sight"), ()]
             await press(pilot, "O")
             assert app.sub_title.endswith("|  threat")
-            hook = app.map_overlay(app.actor, app.chars)
+            hook = app.board.map_overlay(app.actor, app.chars)
             assert hook((5, 4)) is not None and hook((1, 1)) is None  # B's reach, not the far corner
             await press(pilot, "O")
             assert app.sub_title.endswith("|  sight")
@@ -5315,14 +5317,14 @@ class TestOverlaysInTheApp:
         a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 6, 4))
 
         async def t(app, pilot):
-            app.map_pick((5, 4))  # next to B
+            app.board.map_pick((5, 4))  # next to B
             await settled(pilot)
-            marks = app.map_marks()
+            marks = app.board.map_marks()
             path = R.move_path(app.actor, (5, 4), app.chars, app.grid, app.sides)
             assert path == [(3, 4), (4, 4), (5, 4)]  # the engine's own way, straight along the row
             assert all(marks[c] == F.PATH_MARK for c in path)
             await choose(app, pilot, "shove", "B")
-            marks = app.map_marks()
+            marks = app.board.map_marks()
             assert marks[(7, 4)][0] == "→ "  # from 5,4 B goes east
             px, py = mapv(app).pad
             assert map_lines(app)[py + 4][px + 2 * 7:px + 2 * 7 + 2] == "→ "
@@ -5336,7 +5338,7 @@ class TestOverlaysInTheApp:
 
         async def t(app, pilot):
             await choose(app, pilot, "throw_object", "B")
-            marks = app.map_marks()
+            marks = app.board.map_marks()
             assert [c for c in sorted(marks) if marks[c] == F.LINE_MARK] == [(3, 2), (4, 2), (5, 2)]
 
         drive([a, b], t, init=(5, 5), tiles="ascii")
@@ -5355,7 +5357,7 @@ class TestOverlaysInTheApp:
             assert app.rulers and view.ruler == (2, 1) and (view.window.cols, view.window.rows) == (
                 plain[0] - 1, plain[1] - 1)
             view.window.x0, view.window.y0 = 10, 20
-            app.refresh_map()
+            app.board.refresh_map()
             await settled(pilot)
             lines = map_lines(app)
             assert lines[0].startswith("  0 1 2 3 4 5") and lines[1].startswith("20") and lines[2].startswith("21")
@@ -5446,9 +5448,9 @@ class TestStrip:
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
                 await until(pilot, lambda: app.ready, what="FightApp.ready")
-                app.set_expanded(on=True)
+                app.board.set_expanded(on=True)
                 await until(pilot, lambda: len(app.strip_texts) >= 3, timeout=20, what="three AI turns")
-                app.pause_auto("test over")
+                app.autoplay.pause_auto("test over")
                 await until(pilot, lambda: not app.thinking, what="the AI done")
                 narrator = [line for line in app.logged if line.startswith("[") and not line.startswith("[ACT]")
                             and not line.startswith("[DRY")]
@@ -5479,10 +5481,10 @@ class TestStrip:
         drive(duo, t, init=(1, 1))
 
     def test_the_buffers_are_bounded(self, duo, monkeypatch):
-        monkeypatch.setattr(F, "STRIP_KEEP", 3)
+        monkeypatch.setattr(FL, "STRIP_KEEP", 3)
 
         async def t(app, pilot):
-            app.strip_buf = {k: F.deque(maxlen=3) for k in app.strip_buf}
+            app.log_strip.strip_buf = {k: FL.deque(maxlen=3) for k in app.log_strip.strip_buf}
             said = await played(app, pilot, 5)
             await press(pilot, "M")
             await until(pilot, lambda: app.strip_texts == said[-3:], what="the last three narrator lines")
@@ -5572,7 +5574,7 @@ class TestToasts:
 
     def test_auto_play_pausing_says_why(self, duo):
         async def t(app, pilot):
-            app.pause_auto("nobody left to fight")
+            app.autoplay.pause_auto("nobody left to fight")
             assert app.notes == [("Auto-play paused: nobody left to fight", "warning")]
 
         drive(duo, t, init=(1, 1))

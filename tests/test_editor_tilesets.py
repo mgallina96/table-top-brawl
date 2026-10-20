@@ -21,7 +21,7 @@ def tsdoc(app, stem):
 
 async def open_tileset(app, pilot, stem="dark"):
     doc = tsdoc(app, stem)
-    app.select_tileset(doc)
+    app.tileset_form.select_tileset(doc)
     await settled(pilot)
     return doc
 
@@ -76,7 +76,7 @@ def test_tileset_round_trip(data, newline):
     async def test(app, pilot):
         assert {d.source.layout for d in app.tilesets} == {"compact"}
         for d in app.tilesets:  # opened, every tile browsed: nothing changes
-            app.select_tileset(d)
+            app.tileset_form.select_tileset(d)
             await settled(pilot)
             for name in list(d.tiles)[:6]:
                 await pick_tile(app, pilot, name)
@@ -107,7 +107,7 @@ def test_a_pool_table_in_both_tilesets(data):
         await press(pilot, "ctrl+s")
         assert not app.unsaved()
         bar = next(m for m in app.maps if m.name == "The Bar")
-        app.select_map(bar)
+        app.map_form.select_map(bar)
         await settled(pilot)
         row = next(r for r in app.main.query(E.LegendRow) if not r.gone and r.glyph == "T")
         assert "pool_table" in [v for _, v in row.tile._options]
@@ -127,9 +127,9 @@ def test_live_preview_in_the_painter(data):
         assert tsdoc(app, "dark").source.dirty and not (data / "tiles" / "dark.json").read_text(
             encoding="utf-8").count("#ff00aa")
         bar = next(m for m in app.maps if m.name == "The Bar")
-        app.select_map(bar)
+        app.map_form.select_map(bar)
         await settled(pilot)
-        p = app.painter()
+        p = app.map_form.painter()
         cell = next(c for c, e in p.grid["cells"].items() if e["name"] == "a table")
         drawn = E.MV.map_text(p.grid, [], rows=bar.data["rows"], tileset=app.tileset)
         at = sum(len(line) + 1 for line in drawn.plain.split("\n")[:cell[1]]) + 2 * cell[0]
@@ -199,7 +199,7 @@ def test_tile_deletes_refused_and_done(data):
         assert "bench" not in doc.tiles and doc.source.dirty
         park = next(m for m in app.maps if m.name == "City Park")
         await until(pilot, lambda: any("tile 'bench' isn't in the dark tileset" in w
-                                       for w in app.map_problems(park)[1]))  # the drawing tileset, unsaved
+                                       for w in app.map_form.map_problems(park)[1]))  # the drawing tileset, unsaved
         await pick_tile(app, pilot, "crate")
         await click(pilot, "#ts-copytile")
         assert app.tile_sel == "crate_copy" and doc.tiles["crate_copy"] == doc.tiles["crate"]
