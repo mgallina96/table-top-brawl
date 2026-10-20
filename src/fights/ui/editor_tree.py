@@ -172,7 +172,7 @@ class TreePane(Vertical):
                 self.editor.select_object(d["object"])
         elif d.get("tileset") is not None:
             if d["tileset"] is not self.editor.tileset_doc or self.editor.mode != "tileset":
-                self.editor.select_tileset(d["tileset"])
+                self.editor.tileset_form.select_tileset(d["tileset"])
             self.editor.new_kind = "tileset"
         elif d.get("maps"):
             self.editor.new_kind = "map"

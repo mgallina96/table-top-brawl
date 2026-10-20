@@ -21,7 +21,7 @@ def tsdoc(app, stem):
 
 async def open_tileset(app, pilot, stem="dark"):
     doc = tsdoc(app, stem)
-    app.select_tileset(doc)
+    app.tileset_form.select_tileset(doc)
     await settled(pilot)
     return doc
 
@@ -76,7 +76,7 @@ def test_tileset_round_trip(data, newline):
     async def test(app, pilot):
         assert {d.source.layout for d in app.tilesets} == {"compact"}
         for d in app.tilesets:  # opened, every tile browsed: nothing changes
-            app.select_tileset(d)
+            app.tileset_form.select_tileset(d)
             await settled(pilot)
             for name in list(d.tiles)[:6]:
                 await pick_tile(app, pilot, name)

@@ -158,6 +158,9 @@ from fights.ui.editor_tiles import (  # re-exported: editor.TilesetForm, ...
     live,
     preview_text,
     tile_prompt,
+    _UNREAD,
+    _tile_field_value,
+    _tile_variants,
 )
 from fights.ui.editor_fields import (  # re-exported: editor.FIELDS, editor.FieldRow, ...
     OBJECT_TAGS,
@@ -267,6 +270,8 @@ TOGGLE_DEFAULTS = {  # what switching a section on writes
     "compel": {"category": "strike", "target": "actor", "turns": 1, "resist": {"stat": "NRV", "dc": 8}},
 }
 AREA_OF_KIND = {
+    "tile": "tileset_form.tile_list",
+    "tileset": "tileset_form",
     "scenario": "scenario_form",
     "map": "map_form",
 }  # what New / Copy / Delete act on -> where the app reaches the area that makes, copies and deletes it
@@ -538,34 +543,10 @@ TIER_SLACK = 2  # a rated stat sum this close to the tier's budget is about righ
 
 
 
-_UNREAD = object()  # _tile_field_value(): the field isn't a value yet (half typed)
 
 
-def _tile_field_value(w: Input | Select, key: str) -> object:
-    """The selected tile's field `key` as its widget `w` holds it (None: removed), or _UNREAD."""
-    if key == "lines":
-        return None if w.is_blank() else w.value
-    if key == "light":
-        try:
-            return int(w.value) if w.value.strip() else None
-        except ValueError:
-            return _UNREAD
-    if key == "variants":  # "· ", "  ", " .": JSON strings, comma separated
-        return _tile_variants(w)
-    if key == "glyph":
-        return w.value or None  # a glyph may end in a space ("· ")
-    return w.value.strip() or None
 
 
-def _tile_variants(w: Input) -> object:
-    """A tile's variants field: its JSON strings, None for none, or _UNREAD."""
-    try:
-        new = json.loads(f"[{w.value}]") or None
-    except ValueError:
-        return _UNREAD  # half typed
-    if new is not None and not all(isinstance(x, str) for x in new):
-        return _UNREAD
-    return new
 
 
 
@@ -1065,15 +1046,9 @@ class EditorApp(App):
             return
         if row := self.row_of(ev.input):
             self.field_changed(row)
-        elif (ev.input.id and ev.input.id[:3] == "ts-") or (ev.input.id or "").startswith("tile-"):
-            self.tileset_field_changed(ev.input)
-        elif (rr := self.rule_row_of(ev.input)) is not None:
-            self.tile_rule_changed(rr, ev.input)
 
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
         """The entry list, the tile list or the palette's highlight moved: follow it."""
-        if ev.option_list.id == "ts-tiles" and ev.option_list.highlighted == ev.option_index:
-            return self.tile_highlighted(ev.option.id, user=ev.option_list.has_focus)
         return None
 
     def on_select_changed(self, ev: Select.Changed) -> None:
@@ -1082,17 +1057,11 @@ class EditorApp(App):
             self.changed(recompute=True)
         elif row := self.row_of(ev.select):
             self.field_changed(row)
-        elif ev.select.id in ("ts-floor", "ts-sample", "tile-lines") and ev.value == ev.select.value:
-            self.tileset_field_changed(ev.select)
-        elif (rr := self.rule_row_of(ev.select)) is not None and ev.value == ev.select.value:
-            self.tile_rule_changed(rr, ev.select)
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
         """A tick: to the form, legend, scenario or tileset field it belongs to."""
         if row := self.row_of(ev.checkbox):
             self.field_changed(row)
-        elif ev.checkbox.id == "ts-braille":
-            self.tileset_field_changed(ev.checkbox)
 
     def field_changed(self, row: FieldRow) -> None:
         """An action field changed: write it into the action (unsaved), then lint and figures."""
@@ -1277,7 +1246,7 @@ class EditorApp(App):
         """After an edit: lint the open record and, with `recompute`, its figures again."""
         other = {
             "object": self.object_changed,
-            "tileset": self.tileset_changed,
+            "tileset": self.tileset_form.tileset_changed,
             "map": self.map_form.map_changed,
             "scenario": self.scenario_form.scenario_changed,
         }.get(self.mode)
@@ -1480,6 +1449,11 @@ class EditorApp(App):
     def main(self) -> Screen:
         """The editor's own screen (queries must not land on a confirm dialog that's open)."""
         return self.screen_stack[0]
+
+    @property
+    def tileset_form(self) -> TilesetForm:
+        """The tileset area: its tiles, rules, colours and preview (editor_tiles.py)."""
+        return self.main.query_one(TilesetForm)
 
     @property
     def scenario_form(self) -> ScenarioForm:
@@ -1931,633 +1905,6 @@ class EditorApp(App):
         return None
 
     # ------------------------------------------------------------------ tilesets
-    def select_tileset(self, doc: TilesetDoc) -> None:
-        """Edit a tileset in the middle panel: its tiles, rules, colours and a preview."""
-        self.owner = self.new_owner = None
-        self.action, self.char, self.map = None, None, None
-        if doc is not self.tileset_doc or self.tile_sel not in doc.tiles:
-            self.tile_sel = next(iter(doc.tiles), None)
-        self.tileset_doc = doc
-        self.mode, self.new_kind = "tileset", "tileset"
-        self.main.query_one("#forms", ContentSwitcher).current = "form-tileset"
-        self.show_matchup(on=False)
-        self.refresh_tileset_form()
-        self.show_json()
-        self.sub_title = f"tileset: {doc.source.rel}"
-        self.tileset_changed(now=True)
-
-    def ts(self, wid: str) -> Widget:
-        """The tileset form's widget `wid`."""
-        return self.main.query_one(f"#{wid}")
-
-    def refresh_tileset_form(self) -> None:
-        """Every widget of the tileset form from its data (after a load, an undo, a JSON apply...)."""
-        doc, data = self.tileset_doc, self.tileset_doc.data
-        self.ts("ts-name").value = data.get("name") if isinstance(data.get("name"), str) else ""
-        floor = self.ts("ts-floor")
-        with floor.prevent(Select.Changed):
-            floor.set_options([(t, t) for t in doc.tiles])
-            if data.get("floor") in doc.tiles:
-                floor.value = data["floor"]
-        sample = self.ts("ts-sample")
-        with sample.prevent(Select.Changed):
-            sample.value = data.get("side_sample") if data.get("side_sample") in ("label", "square") else "label"
-        braille = self.ts("ts-braille")
-        with braille.prevent(Checkbox.Changed):
-            braille.value = data.get("braille", True) is not False
-        sides = data.get("sides")
-        self.ts("ts-sides").value = ", ".join(map(str, sides)) if isinstance(sides, list) else ""
-        ov = data.get("overview") if isinstance(data.get("overview"), dict) else {}
-        for key in ("floor", "block", "feature"):
-            self.ts(f"ts-ov-{key}").value = str(ov.get(key) or "")
-        self.rebuild_tile_list()
-        self.show_tile_fields()
-        self.rebuild_tile_rules()
-        self.ts("ts-preview").update(preview_text(data))
-
-    def rebuild_tile_list(self) -> None:
-        """The tile list of the open tileset, the selected tile highlighted."""
-        doc = self.tileset_doc
-        ol = self.ts("ts-tiles")
-        ol.clear_options()
-        ol.add_options([Option(tile_prompt(doc.tiles, n), id=n) for n in doc.tiles])
-        if self.tile_sel in doc.tiles:
-            ol.highlighted = list(doc.tiles).index(self.tile_sel)
-
-    def show_tile_fields(self) -> None:
-        """The selected tile's fields and what uses it."""
-        doc, name = self.tileset_doc, self.tile_sel
-        t = doc.tiles.get(name) if isinstance(doc.tiles.get(name), dict) else {}
-        title = self.ts("ts-tile-title")
-        if name is None:
-            title.update("No tile: + tile adds one.")
-        else:
-            uses = ["floor"] if doc.data.get("floor") == name else []
-            uses += [
-                f"default rule {i + 1}"
-                for i, r in enumerate(doc.data.get("defaults") or [])
-                if isinstance(r, dict) and r.get("tile") == name
-            ]
-            title.update(Text.assemble(tile_prompt(doc.tiles, name), (f"   {', '.join(uses)}" if uses else "", "dim")))
-        for key in TILE_KEYS:
-            v = t.get(key)
-            if key == "lines":
-                sel = self.ts("tile-lines")
-                with sel.prevent(Select.Changed):
-                    if v in ("double", "single", "heavy"):
-                        sel.value = v
-                    else:
-                        sel.clear()
-                continue
-            if key == "variants":  # quoted: a variant's spaces count
-                text = ", ".join(json.dumps(x, ensure_ascii=False) for x in v) if isinstance(v, list) else ""
-            else:
-                text = "" if v is None else str(v)
-            self.ts(f"tile-{key}").value = text
-            if key in ("fg", "bg", "checker", "light_color"):
-                ok = isinstance(v, str) and R.schema.COLOUR.fullmatch(v)
-                self.ts(f"tile-{key}-swatch").update(Text("    ", style=f"on {v}") if ok else Text(""))
-
-    def rebuild_tile_rules(self) -> None:
-        """A rule row per default and object rule of the open tileset."""
-        doc = self.tileset_doc
-        tiles = list(doc.tiles)
-        for key, box in (("defaults", "ts-defaults"), ("objects", "ts-objects")):
-            holder = self.ts(box)
-            holder.remove_children()
-            rules = doc.data.get(key) if isinstance(doc.data.get(key), list) else []
-            holder.mount_all(
-                [
-                    RuleRow("default" if key == "defaults" else "object", i, r, tiles)
-                    for i, r in enumerate(rules)
-                    if isinstance(r, dict)
-                ]
-            )
-
-    def rule_row_of(self, w: Widget) -> RuleRow | None:
-        """The rule row holding widget `w`, or None."""
-        return next((x for x in [w, *w.ancestors] if isinstance(x, RuleRow)), None)
-
-    def tile_highlighted(self, name: str, *, user: bool) -> None:
-        """The tile list's highlight moved to `name` (by the `user`: New, Copy and Delete then act on tiles)."""
-        if self.mode != "tileset" or self.tileset_doc is None or name not in self.tileset_doc.tiles:
-            return
-        if user:
-            self.new_kind = "tile"  # New / Copy / Delete act on tiles while the list is in use
-        if name == self.tile_sel:
-            return
-        self.tile_sel = name
-        self.show_tile_fields()
-
-    def tile_focus(self) -> bool:
-        """Whether the focus is in the tileset form's tile list."""
-        f = self.focused
-        return f is not None and any(getattr(x, "id", None) == "ts-tiles-box" for x in [f, *f.ancestors])
-
-    def tileset_edited(self, *, rules: bool = False, tiles: bool = True) -> None:
-        """After a change to the open tileset: unsaved state, preview, tile list, lint and drawing follow.
-
-        After a change to the open tileset: unsaved unless back to what is on disk, the preview and the tile
-        list redrawn, lint (debounced), and the drawing follows when it is the tileset the editor draws with.
-        """
-        doc = self.tileset_doc
-        doc.source.dirty = doc.touched()
-        self.show_dirty()
-        if tiles:
-            self.rebuild_tile_list()
-            self.show_tile_fields()
-        if rules:
-            self.rebuild_tile_rules()
-        self.ts("ts-preview").update(preview_text(doc.data))
-        self.show_json()
-        self.tileset_changed()
-        self.tileset_live()
-
-    def tileset_live(self, doc: TilesetDoc | None = None) -> None:
-        """The drawing tileset changed in memory: the painter, the placer and the tile pickers follow (0.2 s)."""
-        if (doc or self.tileset_doc) is not self.drawing_doc():
-            return
-        if self._live_timer is not None:
-            self._live_timer.stop()
-        self._live_timer = self.set_timer(0.2, self.refresh_drawing_tileset)
-
-    def set_key(self, d: dict, key: str, new: object) -> bool:
-        """Set `key` of `d` to `new` (None removes it); False when nothing changes."""
-        if new is None:
-            if key not in d:
-                return False
-            d.pop(key)
-            return True
-        if d.get(key) == new and key in d:
-            return False
-        d[key] = new
-        return True
-
-    def tileset_field_changed(self, w: Input | Select | Tick) -> None:
-        """The tileset's own fields and the selected tile's (one undo step per change).
-
-        The tileset's own fields and the selected tile's (one undo step per change; a field emptied is
-        removed).
-        """
-        doc = self.tileset_doc if self.mode == "tileset" else None
-        if doc is None:
-            return
-        data, wid = doc.data, w.id
-        trial = copy.deepcopy(data)
-        changed = self._tileset_change(doc, data, trial, w, wid)
-        if changed is None:
-            return
-        if not changed or trial == data:
-            return
-        doc.snapshot()
-        doc.restore(trial)
-        if wid == "ts-name" and doc.node is not None:
-            doc.node.set_label(doc.label)
-        self.tileset_edited(tiles=wid.startswith("tile-") or wid == "ts-floor")
-
-    def _tileset_change(
-        self, doc: TilesetDoc, data: dict, trial: dict, w: Input | Select | Tick, wid: str
-    ) -> bool | None:
-        """tileset_field_changed()'s edit of `trial` for the field `wid`: whether it changed, None to leave it be."""
-        changed = None
-        if wid == "ts-name":
-            changed = self.set_key(trial, "name", w.value)
-        elif wid == "ts-floor":
-            changed = not w.is_blank() and self.set_key(trial, "floor", w.value)
-        elif wid == "ts-sample":
-            changed = self.set_key(
-                trial, "side_sample", None if w.value == "label" and "side_sample" not in data else w.value
-            )
-        elif wid == "ts-braille":
-            changed = self.set_key(trial, "braille", None if w.value and "braille" not in data else w.value)
-        elif wid == "ts-sides":
-            cs = [c.strip() for c in w.value.split(",") if c.strip()]
-            changed = self.set_key(trial, "sides", cs or None)
-        elif wid.startswith("ts-ov-"):
-            ov = dict(trial.get("overview") or {}) if isinstance(trial.get("overview"), dict) else {}
-            self.set_key(ov, wid[6:], w.value.strip() or None)
-            changed = self.set_key(trial, "overview", ov or None)
-        elif wid.startswith("tile-") and self.tile_sel in doc.tiles:
-            changed = self._tile_change(trial, w, wid[5:])
-        return changed
-
-    def _tile_change(self, trial: dict, w: Input | Select, key: str) -> bool | None:
-        """The selected tile's field `key` in `trial`: whether it changed, None while it isn't a value yet."""
-        t = trial["tiles"][self.tile_sel]
-        new = _tile_field_value(w, key)
-        if new is _UNREAD:
-            return None
-        return self.set_key(t, key, new)
-
-    def tile_rule_changed(self, row: RuleRow, w: Input | Select) -> None:
-        """A default or object rule's tags, blocks, tile, glyph or fg.
-
-        A default or object rule's tags, blocks, tile, glyph or fg (key by key, so untouched keys keep their
-        place).
-        """
-        doc = self.tileset_doc if self.mode == "tileset" else None
-        key = "defaults" if row.kind == "default" else "objects"
-        rules = doc.data.get(key) if doc is not None else None
-        if not isinstance(rules, list) or not 0 <= row.index < len(rules):
-            return
-        trial = copy.deepcopy(doc.data)
-        r = trial[key][row.index]
-        if w is row.tags:
-            tags = [t.strip() for t in w.value.split(",") if t.strip()]
-            changed = self.set_key(r, "tags", tags or None)
-        elif row.kind == "default" and w is row.blocks:
-            changed = self.set_key(r, "blocks", None if w.is_blank() else w.value == "true")
-        elif row.kind == "default" and w is row.tile:
-            changed = not w.is_blank() and self.set_key(r, "tile", w.value)
-        elif row.kind == "object" and w is row.glyph:
-            changed = self.set_key(r, "glyph", w.value or None)
-        elif row.kind == "object" and w is row.fg:
-            changed = self.set_key(r, "fg", w.value.strip() or None)
-        else:
-            return
-        if not changed:
-            return
-        doc.snapshot()
-        doc.restore(trial)
-        self.tileset_edited(tiles=False)
-
-    def tile_rule_button(self, row: RuleRow, b: Button) -> None:
-        """↑ ↓ x on a rule; the last rule stays the catch-all the schema asks for."""
-        doc = self.tileset_doc
-        key = "defaults" if row.kind == "default" else "objects"
-        rules = doc.data.get(key)
-        i, last = row.index, len(rules) - 1
-        if b.has_class("rdel"):
-            if i == last:
-                return self.notify("The last rule is the catch-all: every entry needs one", severity="warning")
-            doc.snapshot()
-            del rules[i]
-        else:
-            j = i + (-1 if b.has_class("rup") else 1)
-            if not 0 <= j <= last:
-                return None
-            if last in (i, j):
-                return self.notify("The last rule stays the catch-all (no tags)", severity="warning")
-            doc.snapshot()
-            rules[i], rules[j] = rules[j], rules[i]
-        self.tileset_edited(rules=True, tiles=False)
-        return None
-
-    def add_tile_rule(self, key: str) -> None:
-        """+ rule: before the catch-all, asking for a tag to write, drawn like the catch-all until it is changed."""
-        doc = self.tileset_doc if self.mode == "tileset" else None
-        rules = doc.data.get(key) if doc is not None else None
-        if not isinstance(rules, list) or not rules:
-            return
-        doc.snapshot()
-        new = {k: v for k, v in copy.deepcopy(rules[-1]).items() if k != "blocks"}
-        rules.insert(len(rules) - 1, {"tags": ["new_tag"], **{k: v for k, v in new.items() if k != "tags"}})
-        self.tileset_edited(rules=True, tiles=False)
-
-    def tileset_problems(self, doc: TilesetDoc) -> tuple[list, list]:
-        """balance.lint_tileset() against the other tilesets the editor holds, ascii aside (it has its own few)."""
-        if doc.source.path.stem == "ascii":
-            others = []
-        else:
-            others = [d.data for d in self.tilesets if d is not doc and d.source.path.stem != "ascii"]
-        return B.lint_tileset(doc.data, others)
-
-    def tileset_changed(self, *, now: bool = False) -> None:
-        """Lint the open tileset (debounced 0.2 s after an edit)."""
-        return self.debounce("_ts_timer", self.show_tileset_problems, now=now)
-
-    def show_tileset_problems(self) -> None:
-        """The open tileset's lint into #problems, and its summary."""
-        if self.mode != "tileset" or self.tileset_doc is None or not self.screen_stack:
-            return
-        try:
-            box = self.main.query_one("#problems", Static)
-        except NoMatches:
-            return
-        doc = self.tileset_doc
-        errors, warnings = self.tileset_problems(doc)
-        _put_problems(box, errors, warnings)
-        if (sbox := self.stats_box()) is not None:
-            sbox.update(self.tileset_summary(doc))
-
-    def tileset_summary(self, doc: TilesetDoc) -> Text:
-        """The tileset's summary: its tiles and the tiles the maps name that it lacks."""
-        t = Text()
-        t.append(doc.name, "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
-        t.append("Tiles ", "bold").append(f"{len(doc.tiles)}\n")
-        named = sorted(
-            {
-                e.get("tile")
-                for m in self.maps
-                for e in (m.data.get("legend") or {}).values()
-                if isinstance(e, dict) and isinstance(e.get("tile"), str)
-            }
-            - set(doc.tiles)
-        )
-        t.append("Named by the maps, missing here ", "bold").append(", ".join(named) or "none", "" if named else "dim")
-        if doc is self.drawing_doc():
-            t.append("\n\nThe editor draws with this tileset: the painter and the placer show unsaved edits.", "dim")
-        t.append(
-            "\n\nDisplay only: no rule reads a tileset. The shipped dark, light and ascii can't be deleted.\n", "dim"
-        )
-        return t
-
-    def apply_tileset_json(self) -> None:
-        """Apply the JSON tab to the open tileset (one undo step)."""
-        if (new := self.json_object("a tileset")) is None:
-            return None
-        doc = self.tileset_doc
-        if new == doc.data:
-            return self.notify("JSON applied (no change)")
-        doc.snapshot()
-        doc.restore(new)
-        self.select_tileset(doc)
-        self.tileset_edited(rules=True)
-        self.notify("JSON applied")
-        return None
-
-    def action_tileset_undo(self) -> None:
-        """ctrl+z on a tileset: undo."""
-        if self.mode != "tileset":
-            return None
-        if not self.tileset_doc.step_back():
-            return self.notify("Nothing to undo")
-        self.after_tileset_step()
-        return None
-
-    def action_tileset_redo(self) -> None:
-        """ctrl+y on a tileset: redo."""
-        if self.mode != "tileset":
-            return None
-        if not self.tileset_doc.step_forward():
-            return self.notify("Nothing to redo")
-        self.after_tileset_step()
-        return None
-
-    def after_tileset_step(self) -> None:
-        """After an undo or redo: unsaved state, form, JSON and lint follow."""
-        doc = self.tileset_doc
-        if self.tile_sel not in doc.tiles:
-            self.tile_sel = next(iter(doc.tiles), None)
-        doc.source.dirty = doc.touched()
-        self.show_dirty()
-        self.refresh_tileset_form()
-        self.show_json()
-        self.tileset_changed()
-        self.tileset_live()
-
-    # -- tiles: new, copy, rename, delete
-    def maps_naming_tile(self, name: str) -> list[MapDoc]:
-        """The maps whose legend names tile `name`."""
-        return [
-            m
-            for m in self.maps
-            if any(isinstance(e, dict) and e.get("tile") == name for e in (m.data.get("legend") or {}).values())
-        ]
-
-    def check_tile_name(self, name: str, docs: list[TilesetDoc]) -> str | None:
-        """Why a tile name won't do in `docs`, or None."""
-        if not name or not re.fullmatch(r"[a-z0-9_]+", name):
-            return "A tile's name is snake_case: lower-case letters, digits and _ (pool_table)."
-        if taken := [d.name for d in docs if name in d.tiles]:
-            return f"{', '.join(taken)} already {'has' if len(taken) == 1 else 'have'} a tile {name!r}."
-        return None
-
-    def new_tile(self) -> None:
-        """New tile: ask its name, then add it to the open tileset (one undo step)."""
-        doc = self.tileset_doc if self.mode == "tileset" else None
-        if doc is None:
-            return self.notify("Open a tileset to add a tile", severity="warning")
-
-        def check(v: dict) -> str | None:
-            return self.check_tile_name(v["name"], [doc])
-
-        def done(v: dict | None) -> None:
-            if not v:
-                return
-            name = v["name"]
-            for d in self.tilesets if v["all"] else [doc]:
-                if name in d.tiles or not isinstance(d.data.get("tiles"), dict):
-                    continue
-                floor = d.tiles.get(d.data.get("floor")) if isinstance(d.tiles.get(d.data.get("floor")), dict) else {}
-                d.snapshot()
-                d.data["tiles"][name] = {"glyph": "??", **{k: floor[k] for k in ("fg", "bg") if k in floor}}
-                d.source.dirty = d.touched()
-                self.tileset_live(d)
-            self.tile_sel = name
-            self.tileset_edited(rules=True)
-
-        self.push_screen(
-            NewTileScreen(
-                check,
-                [
-                    Ask("name", placeholder="snake_case (pool_table)"),
-                    Ask(
-                        "all",
-                        "tick",
-                        "add to every tileset (each copy starts from its floor's colours, glyph ??)",
-                        default=True,
-                    ),
-                ],
-            ),
-            done,
-        )
-        return None
-
-    def copy_tile(self) -> None:
-        """Copy the selected tile as `<name>_copy` (one undo step)."""
-        doc, name = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
-        if doc is None or name not in doc.tiles:
-            return self.notify("Pick a tile to copy it", severity="warning")
-        new = numbered(f"{name}_copy", lambda n: n in doc.tiles, "_")
-        doc.snapshot()
-        items = list(doc.data["tiles"].items())
-        at = [n for n, _ in items].index(name) + 1
-        items.insert(at, (new, copy.deepcopy(doc.tiles[name])))
-        doc.data["tiles"] = dict(items)
-        self.tile_sel = new
-        self.tileset_edited(rules=True)
-        return None
-
-    def rename_tile(self) -> None:
-        """Rename the selected tile in every tileset that has it, and in the maps that name it."""
-        doc, old = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
-        if doc is None or old not in doc.tiles:
-            return self.notify("Pick a tile to rename it", severity="warning")
-        holders = [d for d in self.tilesets if old in d.tiles]
-
-        def check(v: dict) -> str | None:
-            return self.check_tile_name(v["name"], holders) if v["name"] != old else "That is its name already."
-
-        def go(new: str) -> None:
-            for d in holders:
-                d.snapshot()
-                d.data["tiles"] = {(new if n == old else n): t for n, t in d.tiles.items()}
-                if d.data.get("floor") == old:
-                    d.data["floor"] = new
-                for r in d.data.get("defaults") or []:
-                    if isinstance(r, dict) and r.get("tile") == old:
-                        r["tile"] = new
-                d.source.dirty = d.touched()
-                self.tileset_live(d)
-            for m in self.maps_naming_tile(old):
-                m.snapshot()
-                for e in m.data["legend"].values():
-                    if isinstance(e, dict) and e.get("tile") == old:
-                        e["tile"] = new
-                m.source.dirty = True
-            self.tile_sel = new
-            self.tileset_edited(rules=True)
-
-        def done(v: dict | None) -> None:
-            if not v:
-                return
-            maps = [m.name for m in self.maps_naming_tile(old)]
-            what = (
-                f"Rename the tile {old!r} to {v['name']!r} in {', '.join(d.name for d in holders)} (their floor "
-                "and default rules too)"
-                + (f" and in the legends of {', '.join(maps)}" if maps else "")
-                + "? Every file it changes is marked unsaved."
-            )
-            self.push_screen(ConfirmScreen(what, "Rename"), lambda yes: go(v["name"]) if yes else None)
-
-        self.push_screen(
-            RenameScreen(
-                check, [Ask("name", label="new name", default=old)], heading=f"Rename the tile {old!r}", create="Rename"
-            ),
-            done,
-        )
-        return None
-
-    def delete_tile(self) -> None:
-        """Delete the selected tile, once confirmed (not the floor tile, nor one a default rule names)."""
-        doc, name = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
-        if doc is None or name not in doc.tiles:
-            return self.notify("Pick a tile to delete it", severity="warning")
-        if doc.data.get("floor") == name:
-            return self.notify(f"{name!r} is {doc.name}'s floor tile: pick another floor first", severity="error")
-        if rules := [
-            i + 1 for i, r in enumerate(doc.data.get("defaults") or []) if isinstance(r, dict) and r.get("tile") == name
-        ]:
-            return self.notify(
-                f"default rule {', '.join(map(str, rules))} of {doc.name} names {name!r}: change it first",
-                severity="error",
-            )
-        maps = [m.name for m in self.maps_naming_tile(name)]
-
-        def go() -> None:
-            doc.snapshot()
-            del doc.data["tiles"][name]
-            self.tile_sel = next(iter(doc.tiles), None)
-            self.tileset_edited(rules=True)
-
-        self.confirm_delete(
-            f"Delete the tile {name!r} from {doc.name}?"
-            + (
-                f" {', '.join(maps)} {'names' if len(maps) == 1 else 'name'} it: drawn as its default there "
-                "(the map lint warns)."
-                if maps
-                else ""
-            ),
-            go,
-        )
-        return None
-
-    # -- tilesets: new, copy, delete
-    def tileset_name_taken(self, name: str) -> bool:
-        """Whether a tileset the editor holds has `name` (case-insensitive)."""
-        return any(d.name.lower() == name.lower() for d in self.tilesets)
-
-    def tileset_file_taken(self, path: Path) -> bool:
-        """Whether a file `path` exists or a tileset the editor holds has it."""
-        key = path.resolve()
-        return path.exists() or any(d.source.path.resolve() == key for d in self.tilesets)
-
-    def new_tileset(self) -> None:
-        """New tileset: a copy of the open one (else the first) under a new name, in `<slug>.json`."""
-        base = (
-            self.tileset_doc
-            if self.mode == "tileset" and self.tileset_doc is not None
-            else (self.tilesets[0] if self.tilesets else None)
-        )
-        if base is None:
-            return self.notify("No tileset to start from (--tilesets)", severity="error")
-
-        def check(v: dict) -> str | None:
-            if not v["name"]:
-                return "A tileset needs a name."
-            if self.tileset_name_taken(v["name"]):
-                return f"Another tileset is named {v['name']!r}."
-            if self.tileset_file_taken(self.tilesets_root / f"{slug(v['name'])}.json"):
-                return f"{slug(v['name'])}.json already exists."
-            return None
-
-        def done(v: dict | None) -> None:
-            if v:
-                self.add_tileset(base, v["name"], self.tilesets_root / f"{slug(v['name'])}.json")
-
-        self.push_screen(
-            NewTilesetScreen(
-                check,
-                [Ask("name", placeholder="its name (dusk)")],
-                heading=f"New tileset: a copy of {base.name} (written on ctrl+s)",
-            ),
-            done,
-        )
-        return None
-
-    def copy_tileset(self) -> None:
-        """Copy the open tileset as "<name> copy" in a free file."""
-        src = self.tileset_doc if self.mode == "tileset" else None
-        if src is None:
-            return self.notify("Open a tileset to copy it", severity="warning")
-        name = numbered(f"{src.name} copy", self.tileset_name_taken)
-        stem = numbered(
-            f"{slug(src.name)}_copy", lambda s: self.tileset_file_taken(self.tilesets_root / f"{s}.json"), "_"
-        )
-        self.add_tileset(src, name, self.tilesets_root / f"{stem}.json")
-        return None
-
-    def add_tileset(self, like: TilesetDoc, name: str, path: Path) -> None:
-        """A new tileset like `like` named `name` at `path`, unsaved, and open it."""
-        data = copy.deepcopy(like.data)
-        data["name"] = name
-        src = Source(
-            "tileset",
-            path,
-            data,
-            like.source.indent,
-            like.source.newline,
-            like.source.trailing,
-            dirty=True,
-            rel=path.name,
-            layout=like.source.layout,
-        )
-        doc = TilesetDoc(src, new=True)
-        self.tilesets.append(doc)
-        doc.node = self.groups["tileset"].add_leaf(doc.label, data={"tileset": doc})
-        self.groups["tileset"].expand()
-        self.show_dirty()
-        self.select_tileset(doc)
-        tree = self.main.query_one(Tree)
-        tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
-
-    def delete_tileset(self) -> None:
-        """Delete the open tileset, once confirmed (not a shipped one)."""
-        doc = self.tileset_doc if self.mode == "tileset" else None
-        if doc is None:
-            return self.notify("Open a tileset to delete it", severity="warning")
-        if doc.source.path.stem in T.TILESETS:
-            return self.notify(
-                f"The shipped tilesets ({', '.join(T.TILESETS)}) can't be deleted: the fight screen "
-                "and the editor pick them by theme",
-                severity="error",
-            )
-        self.confirm_delete(
-            f"Delete the tileset {doc.name!r} ({doc.source.rel})?", lambda: self.drop_doc(doc, self.tilesets)
-        )
-        return None
-
     # ------------------------------------------------------------------ deleting maps and scenarios
     def drop_doc(self, doc: MapDoc | ScenarioDoc | TilesetDoc, docs: list) -> None:
         """Delete a map, scenario or tileset: out of the tree and every list; its file goes on ctrl+s."""
@@ -2810,17 +2157,9 @@ class EditorApp(App):
         bid = ev.button.id
         press = {
             "apply": self.apply_json,
-            "ts-newtile": self.new_tile,
-            "ts-copytile": self.copy_tile,
-            "ts-renametile": self.rename_tile,
-            "ts-deltile": self.delete_tile,
         }.get(bid)
         if press is not None:
             press()
-        elif bid in ("ts-adddefault", "ts-addobject"):
-            self.add_tile_rule("defaults" if bid == "ts-adddefault" else "objects")
-        elif (rr := self.rule_row_of(ev.button)) is not None:
-            self.tile_rule_button(rr, ev.button)
 
     def unique_id(self, o: Owner, base: str) -> str:
         """`base`, or `base_2`, `base_3`... the first id the owner's actions (or the common ones) don't use."""
@@ -2846,7 +2185,7 @@ class EditorApp(App):
         else of the open form (design decision 3): action, fighter, creature, object, map, scenario, tileset or
         tile (a tile, while the tileset form's tile list has the focus).
         """
-        if self.mode == "tileset" and self.tile_focus():
+        if self.mode == "tileset" and self.tileset_form.tile_list.tile_focus():
             return "tile"
         return self.new_kind or MODE_KIND.get(self.mode, "action")
 
@@ -2927,7 +2266,7 @@ class EditorApp(App):
         """Apply the JSON tab to the open record."""
         other = {
             "object": self.apply_object_json,
-            "tileset": self.apply_tileset_json,
+            "tileset": self.tileset_form.apply_tileset_json,
             "map": self.map_form.apply_map_json,
             "scenario": self.scenario_form.apply_scenario_json,
         }.get(self.mode)
@@ -2968,7 +2307,7 @@ class EditorApp(App):
         out = self._owner_errors()
         for docs, lint in (
             (self.objects, self.object_problems),
-            (self.tilesets, self.tileset_problems),
+            (self.tilesets, self.tileset_form.tileset_problems),
             (self.maps, self.map_form.map_problems),
             (self.scenarios, self.scenario_form.scenario_problems),
         ):
