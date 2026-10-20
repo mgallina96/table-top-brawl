@@ -1401,42 +1401,17 @@ def overview_text(
     colors = {} if colors is None else colors
     w, h = grid["w"], grid["h"]
     cols, rows = cols or w, rows or math.ceil(h / 2)
-    s = overview_scale(grid, cols, rows)
-    if mode is None:
-        mode = "braille" if s > 1 and ts.get("braille", True) else "half"
-    if mode == "braille":
-        s = braille_scale(grid, cols, rows)
+    s, mode = _ov_scale(grid, ts, cols, rows, mode)
     scale = OvScale(s, mode)
     ov = overview_colours(ts)
     floor_col = ov["floor"]
     paint: dict = {}  # cell -> (priority, color)
     shown = glyph_rows is None
     glyphs = shown_rows(grid) if shown else glyph_rows
-    for cell, feat in grid["cells"].items():  # a hidden cell never blocks: its glyph (shown_rows()) decides
-        g = glyphs[cell[1]][cell[0]]
-        if not feat["blocks"] and g == ".":
-            continue
-        tile = tile_of(grid, cell, ts, g, shown=shown)[1]
-        fg, bg = _colour(tile.get("fg")), _colour(tile.get("bg"))
-        if feat["blocks"]:  # half blocks paint the area (the tile's background); braille dots are strokes (its ink)
-            paint[cell] = (1, ov["block"] or (fg or bg if mode == "braille" else bg or fg) or OV_BLOCK)
-        else:
-            paint[cell] = (1, ov["feature"] or fg or bg or OV_FEATURE)
+    _paint_features(paint, grid, ts, glyphs, shown=shown, mode=mode, ov=ov)
     palette = palette_of(ts)
-    for c in chars:
-        if R.dead(c) or not R.on_grid(c):
-            continue
-        col = side_color(c, sides, colors, palette)
-        if c is actor:
-            paint[R.position(c)] = (3, OV_ACTOR)
-        else:
-            paint[R.position(c)] = (OV_FIGHTER, col if standing(c) else _mix(col, floor_col, 0.55))
-    border: set = set()
-    if window is not None and not window.is_whole:
-        xs, ys = window.spans()
-        border = {(x, y) for x in xs for y in (ys.start, ys.stop - 1)} | {
-            (x, y) for y in ys for x in (xs.start, xs.stop - 1)
-        }
+    _paint_fighters(paint, chars, actor, sides, colors=colors, palette=palette, floor_col=floor_col)
+    border = _border_cells(window)
 
     def block(bx: int, by: int, n: int = s):
         """(priority, color, edge) of the n x n block whose top-left cell is (bx, by); None when it is off the map."""
@@ -1454,43 +1429,107 @@ def overview_text(
     cur = None if cursor is None else (cursor[0] // scale.cw, cursor[1] // scale.ch)
     out = Text(no_wrap=True, end="")
     if mode == "braille":
-        for r in range(math.ceil(h / scale.ch)):
-            if r:
-                out.append("\n")
-            for i in range(math.ceil(w / scale.cw)):
-                bits, best, edge = 0, (0, floor_col), False
-                for dy in range(4):
-                    for dx in range(2):
-                        b = block(i * scale.cw + dx * s, r * scale.ch + dy * s)
-                        if b is None:
-                            continue
-                        if b[0] or b[2]:
-                            bits |= BRAILLE_DOTS[dy][dx]
-                        if b[0] > best[0]:
-                            best = b[:2]
-                        edge = edge or b[2]
-                col = _mix(best[1], "#ffffff", 0.4) if edge and best[0] < OV_FIGHTER else best[1]
-                if (i, r) == cur:
-                    out.append("◆", style=f"bold {OV_CURSOR} on {floor_col}")
-                else:
-                    out.append(chr(BRAILLE + bits), style=f"{col} on {floor_col}")
+        _braille_rows(out, block, (w, h), s=s, scale=scale, cur=cur, floor_col=floor_col)
         return out, scale
+    _half_rows(out, block, (w, h), s=s, cur=cur)
+    return out, scale
 
-    def colour(b):
-        if b is None:
-            return None
-        return _mix(b[1], "#ffffff", 0.4) if b[2] else b[1]
 
+def _ov_scale(grid: dict, ts: dict, cols: int, rows: int, mode: str | None) -> tuple:
+    """overview_text()'s (s, mode): half blocks or braille (None: braille when half blocks would need more than one
+    cell per half block and the tileset allows it), s the cells per half block or per braille dot.
+    """
+    s = overview_scale(grid, cols, rows)
+    if mode is None:
+        mode = "braille" if s > 1 and ts.get("braille", True) else "half"
+    if mode == "braille":
+        s = braille_scale(grid, cols, rows)
+    return s, mode
+
+
+def _paint_features(paint: dict, grid: dict, ts: dict, glyphs, *, shown: bool, mode: str, ov: dict) -> None:
+    """overview_text()'s features into `paint` ({cell: (priority, colour)})."""
+    for cell, feat in grid["cells"].items():  # a hidden cell never blocks: its glyph (shown_rows()) decides
+        g = glyphs[cell[1]][cell[0]]
+        if not feat["blocks"] and g == ".":
+            continue
+        tile = tile_of(grid, cell, ts, g, shown=shown)[1]
+        fg, bg = _colour(tile.get("fg")), _colour(tile.get("bg"))
+        if feat["blocks"]:  # half blocks paint the area (the tile's background); braille dots are strokes (its ink)
+            paint[cell] = (1, ov["block"] or (fg or bg if mode == "braille" else bg or fg) or OV_BLOCK)
+        else:
+            paint[cell] = (1, ov["feature"] or fg or bg or OV_FEATURE)
+
+
+def _paint_fighters(paint: dict, chars, actor, sides, *, colors: dict, palette, floor_col: str) -> None:
+    """overview_text()'s living fighters on the map into `paint`: the actor white, the others their side's colour
+    (dimmed when down).
+    """
+    for c in chars:
+        if R.dead(c) or not R.on_grid(c):
+            continue
+        col = side_color(c, sides, colors, palette)
+        if c is actor:
+            paint[R.position(c)] = (3, OV_ACTOR)
+        else:
+            paint[R.position(c)] = (OV_FIGHTER, col if standing(c) else _mix(col, floor_col, 0.55))
+
+
+def _border_cells(window) -> set:
+    """overview_text()'s cells of the window's border (none for no window or the whole map)."""
+    border: set = set()
+    if window is not None and not window.is_whole:
+        xs, ys = window.spans()
+        border = {(x, y) for x in xs for y in (ys.start, ys.stop - 1)} | {
+            (x, y) for y in ys for x in (xs.start, xs.stop - 1)
+        }
+    return border
+
+
+def _braille_rows(out: Text, block, size: tuple, *, s: int, scale, cur, floor_col: str) -> None:
+    """overview_text()'s map in braille, appended to `out`: 2 x 4 dots per character (`size` = (w, h))."""
+    w, h = size
+    for r in range(math.ceil(h / scale.ch)):
+        if r:
+            out.append("\n")
+        for i in range(math.ceil(w / scale.cw)):
+            bits, best, edge = 0, (0, floor_col), False
+            for dy in range(4):
+                for dx in range(2):
+                    b = block(i * scale.cw + dx * s, r * scale.ch + dy * s)
+                    if b is None:
+                        continue
+                    if b[0] or b[2]:
+                        bits |= BRAILLE_DOTS[dy][dx]
+                    if b[0] > best[0]:
+                        best = b[:2]
+                    edge = edge or b[2]
+            col = _mix(best[1], "#ffffff", 0.4) if edge and best[0] < OV_FIGHTER else best[1]
+            if (i, r) == cur:
+                out.append("◆", style=f"bold {OV_CURSOR} on {floor_col}")
+            else:
+                out.append(chr(BRAILLE + bits), style=f"{col} on {floor_col}")
+
+
+def _ov_colour(b):
+    """_half_rows()'s colour of a block (lighter on the window's border); None off the map."""
+    if b is None:
+        return None
+    return _mix(b[1], "#ffffff", 0.4) if b[2] else b[1]
+
+
+def _half_rows(out: Text, block, size: tuple, *, s: int, cur) -> None:
+    """overview_text()'s map in half blocks, appended to `out`: two blocks of s x s cells per character."""
+    w, h = size
     for r in range(math.ceil(h / (2 * s))):
         if r:
             out.append("\n")
         for i in range(math.ceil(w / s)):
-            top, bottom = colour(block(i * s, 2 * r * s)), colour(block(i * s, (2 * r + 1) * s))
+            top, bottom = _ov_colour(block(i * s, 2 * r * s)), _ov_colour(block(i * s, (2 * r + 1) * s))
             if (i, r) == cur:
                 out.append("◆", style=f"bold {OV_CURSOR}" + (f" on {bottom or top}"))
             else:
                 out.append(OV_TOP, style=top + (f" on {bottom}" if bottom else ""))
-    return out, scale
 
 
 def overview_cell(s: int, col: int, row: int) -> tuple:
