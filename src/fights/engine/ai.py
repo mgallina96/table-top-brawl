@@ -2262,6 +2262,27 @@ def neighbourhood(
     ke = budget.k_enemies if ke is None else ke
     ka = budget.k_allies if ka is None else ka
     h = horizon(actor, budget)
+    near, beyond, loose = _split_by_horizon(actor, scene, start, h, sides)
+    must = _must_targets(actor, scene)
+    if len(near) + 1 <= budget.small:
+        keep = {id(c) for c in near} | {id(c) for c in loose} | {id(actor)} | must
+        members = [c for c in scene if id(c) in keep]
+        return members, members, False, beyond, members
+    chosen = _choose_members(actor, near, start, sides, grid, ke=ke, ka=ka)
+    keep = set(chosen) | {id(c) for c in loose} | must
+    core = 2 * R.speed(actor) + 1
+    around = keep | {id(c) for c in near if R.cell_dist(R.position(c), start) <= core}
+    wide = keep | {id(c) for c in near}
+    return (
+        [c for c in scene if id(c) in keep],
+        [c for c in scene if id(c) in around],
+        True,
+        beyond,
+        [c for c in scene if id(c) in wide],
+    )
+
+
+def _split_by_horizon(actor, scene, start, h, sides):
     near, beyond, loose = [], [], []
     for c in scene:
         if c is actor or R.dead(c):
@@ -2272,12 +2293,15 @@ def neighbourhood(
             near.append(c)
         elif not allied(actor, c, sides):
             beyond.append(c)
+    return near, beyond, loose
+
+
+def _must_targets(actor, scene):
     forced = (R.compulsion(actor) or {}).get("target")  # who they are compelled to go after must be a target
-    must = {id(c) for c in scene if c["name"] == forced and not R.dead(c)} if forced else set()
-    if len(near) + 1 <= budget.small:
-        keep = {id(c) for c in near} | {id(c) for c in loose} | {id(actor)} | must
-        members = [c for c in scene if id(c) in keep]
-        return members, members, False, beyond, members
+    return {id(c) for c in scene if c["name"] == forced and not R.dead(c)} if forced else set()
+
+
+def _choose_members(actor, near, start, sides, grid, *, ke, ka):
     grid = grid or R.default_grid()
     field = R.path_steps(grid, start)
     enemies = [c for c in near if not allied(actor, c, sides)]
@@ -2293,6 +2317,13 @@ def neighbourhood(
     for c in near:
         if by := holder_name(c):
             victims.setdefault(by, []).append(c)
+    _choose_needed(actor, chosen, friends, enemies, victims, order=order, sides=sides)
+    _choose_bound(chosen, near, victims)
+    chosen[id(actor)] = actor
+    return chosen
+
+
+def _choose_needed(actor, chosen, friends, enemies, victims, *, order, sides):
     for c in [c for c in friends if needs_help(c)][:K_HELP]:  # an ally who is down, held or compelled
         chosen[id(c)] = c
     for c in sorted((c for c in friends if hp_share(c) < 1), key=lambda c: (hp_share(c), order(c)))[:K_HURT]:
@@ -2302,6 +2333,9 @@ def neighbourhood(
             chosen[id(c)] = c
     for c in sorted(enemies, key=lambda c: (hp_share(c), order(c)))[:K_WEAK]:  # the weakest enemies (one blow from
         chosen[id(c)] = c  # down: a shot from afar, a verbal jab, a finishing move)
+
+
+def _choose_bound(chosen, near, victims):
     byname = {c["name"]: c for c in near}
     for c in list(chosen.values()):
         for v in victims.get(c["name"], ()):  # who they hold
@@ -2311,18 +2345,6 @@ def neighbourhood(
         for o in near:
             if o is not c and R.get_range(c, o) == "clinch":
                 chosen[id(o)] = o
-    chosen[id(actor)] = actor
-    keep = set(chosen) | {id(c) for c in loose} | must
-    core = 2 * R.speed(actor) + 1
-    around = keep | {id(c) for c in near if R.cell_dist(R.position(c), start) <= core}
-    wide = keep | {id(c) for c in near}
-    return (
-        [c for c in scene if id(c) in keep],
-        [c for c in scene if id(c) in around],
-        True,
-        beyond,
-        [c for c in scene if id(c) in wide],
-    )
 
 
 def rank_moves(
