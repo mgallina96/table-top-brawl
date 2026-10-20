@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Brawl editor (Textual): the actions of the common pool, the creature templates and the fighter sheets, the
+"""Brawl editor (Textual): actions, creatures, fighters, objects, maps, scenarios and tilesets.
+
+It holds the actions of the common pool, the creature templates and the fighter sheets, the
 creatures and fighters themselves, the common objects, the maps, the scenarios and the tilesets: each made, edited,
 copied and deleted here.
 
@@ -157,6 +159,8 @@ MODE_KIND = {
 
 @dataclass
 class Field:
+    """One field of a form: its dotted path, kind, label, help and choices."""
+
     path: str  # dotted path in the record ("requires.min_stat", "stats.STR")
     kind: str  # text id enum bool flag int dice stat multi conds minstat csv anygroups toggle holding
     label: str
@@ -1012,6 +1016,7 @@ for _sections in FORMS.values():
 
 
 def get_path(a: dict, path: str) -> object:
+    """The value at a dotted path of `a` (None when a part is missing; `submission: true` reads as {})."""
     cur = a
     for p in path.split("."):
         if cur is True:  # submission: true
@@ -1057,6 +1062,7 @@ class FieldRow(Vertical):
     """One field of the form: a label and the widget(s) for its kind, with read/write in action terms."""
 
     def __init__(self, f: Field, form: str = "action") -> None:
+        """Set up the row for field `f` of the `form` record (action, sheet, creature or object)."""
         super().__init__(classes=f"fieldrow kind-{f.kind}")
         self.f = f
         self.form = form  # action | sheet | creature: which record it edits
@@ -1064,6 +1070,7 @@ class FieldRow(Vertical):
         self.tooltip = f.help
 
     def compose(self) -> ComposeResult:
+        """The label and the widget(s) for the field's kind."""
         f = self.f
         with Horizontal(classes="line"):
             yield Label(f.label, classes="flabel")
@@ -1118,6 +1125,7 @@ class FieldRow(Vertical):
 
     # -- the value, in the action's terms (None = field absent)
     def read(self) -> object:
+        """The field's value in the record's terms (None: the field is absent)."""
         f, k = self.f, self.f.kind
         if k in ("bool", "toggle", "flag", "holding", "multi", "conds"):
             return self._read_choice(f, k)
@@ -1163,6 +1171,7 @@ class FieldRow(Vertical):
         return raw if raw.strip() else None
 
     def write(self, v: object) -> None:
+        """Show value `v` (None: the field is absent) in the field's widgets."""
         f, k = self.f, self.f.kind
         if k in ("bool", "toggle"):
             self.query_one(Checkbox).value = bool(v)
@@ -1245,6 +1254,8 @@ class FieldRow(Vertical):
 
 
 class ConfirmScreen(ModalScreen[bool]):
+    """A yes / cancel question: dismissed with True for yes."""
+
     CSS = """
     ConfirmScreen { align: center middle; }
     #box { width: 64; height: auto; border: thick $warning; background: $surface; padding: 1 2; }
@@ -1254,10 +1265,12 @@ class ConfirmScreen(ModalScreen[bool]):
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "no", "Cancel")]
 
     def __init__(self, question: str, yes: str = "Yes") -> None:
+        """Set up the dialog: the `question` and the label of its yes button."""
         super().__init__()
         self.question, self.yes = question, yes
 
     def compose(self) -> ComposeResult:
+        """The question and its two buttons."""
         with Vertical(id="box"):
             yield Static(self.question)
             with Horizontal():
@@ -1265,9 +1278,11 @@ class ConfirmScreen(ModalScreen[bool]):
                 yield Button("Cancel", id="no")
 
     def on_button_pressed(self, ev: Button.Pressed) -> None:
+        """A button: True for yes, False for cancel."""
         self.dismiss(ev.button.id == "yes")
 
     def action_no(self) -> None:
+        """Esc: cancel (False)."""
         self.dismiss(result=False)
 
 
@@ -1292,6 +1307,7 @@ class Source:
 
     @classmethod
     def read(cls, kind: str, path: Path, rel: str = "") -> Source:
+        """A JSON file, read raw: its data, indent, newline style and final newline."""
         raw = path.read_bytes().decode("utf-8")
         m = re.match(r"\{\r?\n( +)", raw)
         return cls(
@@ -1315,8 +1331,9 @@ class Source:
 
     @classmethod
     def read_scenario(cls, path: Path, rel: str = "") -> Source:
-        """A scenario file, with the layout it was written in (compact when scenario_json_compact() gives back its
-        text).
+        """A scenario file, with the layout it was written in.
+
+        Compact when scenario_json_compact() gives back its text.
         """
         src = cls.read("scenario", path, rel)
         raw = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
@@ -1326,8 +1343,9 @@ class Source:
 
     @classmethod
     def read_tileset(cls, path: Path, rel: str = "") -> Source:
-        """A tileset file, with the layout it was written in (compact when tileset_json_compact() gives back its
-        text).
+        """A tileset file, with the layout it was written in.
+
+        Compact when tileset_json_compact() gives back its text.
         """
         src = cls.read("tileset", path, rel)
         raw = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
@@ -1336,6 +1354,7 @@ class Source:
         return src
 
     def text(self, data: dict | None = None) -> str:
+        """The file's text for `data` (default its own), in its layout, indent and newline style."""
         data = self.data if data is None else data
         if self.kind == "tileset" and self.layout == "compact":
             t = tileset_json_compact(data, self.indent)
@@ -1379,10 +1398,12 @@ CUSTOM = "__own_object__"
 
 
 def holding_options(objects: list[dict] | None = None) -> list:
+    """The holding field's options: the common objects (or `objects`) by name."""
     return [(o["name"], o["name"]) for o in (R.common_objects() if objects is None else objects)]
 
 
 def common_object(name: str, objects: list[dict] | None = None) -> dict | None:
+    """A copy of the common object (or of `objects`) named `name`, or None."""
     o = next((o for o in (R.common_objects() if objects is None else objects) if o.get("name") == name), None)
     return copy.deepcopy(o) if o else None
 
@@ -1400,20 +1421,24 @@ class ObjectDoc:
     in_file = True  # an entry of a file's list, not a file of its own (whole_file())
 
     def __post_init__(self) -> None:
+        """Remember the name the object was loaded with."""
         self.orig_name = self.orig_name or str(self.obj.get("name", ""))
 
     @property
     def name(self) -> str:
+        """The object's name ("?" when it has none)."""
         n = self.obj.get("name")
         return n if isinstance(n, str) and n.strip() else "?"
 
     @property
     def label(self) -> str:
+        """What the tree shows: the object's name."""
         return self.name
 
 
 def load_objects(root: Path | None) -> tuple[list[ObjectDoc], list[Source], list[str]]:
     """Every common object under `root` (R.data_files()), read raw: a Source per file and an ObjectDoc per entry.
+
     A file that isn't an object with an `objects` list is skipped (its relative path in the third list).
     """
     if root is None or not Path(root).exists():
@@ -1451,7 +1476,9 @@ def numbered(base: str, taken: Callable[[str], bool], sep: str = " ") -> str:
 
 
 def new_sheet_data(name: str, tier: str, style: str) -> dict:
-    """A fresh fighter sheet: every stat at the tier's average (the budget spread evenly, the remainder on the first
+    """A fresh fighter sheet: every stat at the tier's average, no own actions, no reasons yet.
+
+    A fresh fighter sheet: every stat at the tier's average (the budget spread evenly, the remainder on the first
     stats), initiative, HP and stamina as the character builder derives them, no own actions, no reasons yet.
     Built by the skill's builder when it is there, else the same way here.
     """
@@ -1527,6 +1554,7 @@ def whole_file(r: object) -> bool:
 
 
 def write_atomic(path: Path, text: str) -> None:
+    """Write `text` to `path` through a temporary file (no half-written file on a crash)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
     with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
@@ -1617,12 +1645,14 @@ def new_map_data(name: str, w: int, h: int, *, walls: bool) -> dict:
 
 
 def rect_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
+    """Every cell of the rectangle with corners `a` and `b`."""
     return [
         (x, y) for y in range(min(a[1], b[1]), max(a[1], b[1]) + 1) for x in range(min(a[0], b[0]), max(a[0], b[0]) + 1)
     ]
 
 
 def outline_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
+    """The cells of the rectangle's border, corners `a` and `b`."""
     x0, x1, y0, y1 = min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1])
     return [c for c in rect_cells(a, b) if c[0] in (x0, x1) or c[1] in (y0, y1)]
 
@@ -1676,8 +1706,9 @@ def map_size(data: dict) -> tuple | None:
 
 
 def paint_grid(data: dict) -> dict | None:
-    """The grid to draw a map being edited with, or None when its rows or legend can't make one (fix it in the
-    JSON tab).
+    """The grid to draw a map being edited with, or None when its rows or legend can't make one.
+
+    (Fix it in the JSON tab.)
     """
     if map_size(data) is None or not isinstance(data.get("legend"), dict):
         return None
@@ -1732,7 +1763,9 @@ class _WholeDocUndo(_SourceDoc):
 
 @dataclass
 class MapDoc(_SourceDoc):
-    """A map file being edited: its Source (the data is the file's, not the engine's grid) and the undo stacks of
+    """A map file being edited: its Source and the undo stacks of (rows, legend) snapshots.
+
+    A map file being edited: its Source (the data is the file's, not the engine's grid) and the undo stacks of
     (rows, legend) snapshots.
     """
 
@@ -1749,9 +1782,11 @@ class MapDoc(_SourceDoc):
         return self.name + (f" ({self.source.rel})" if "/" in self.source.rel else "")
 
     def state(self) -> tuple:
+        """What an undo step keeps: copies of the rows and the legend."""
         return copy.deepcopy(self.data.get("rows")), copy.deepcopy(self.data.get("legend"))
 
     def restore(self, st: tuple) -> None:
+        """Put back the rows and legend of an undo step (None: the key is removed)."""
         for key, v in zip(("rows", "legend"), st, strict=False):
             if v is None:
                 self.data.pop(key, None)
@@ -1765,6 +1800,7 @@ class MapDoc(_SourceDoc):
         self.redo.clear()
 
     def step_back(self) -> bool:
+        """Undo (ctrl+z): False when there is nothing to undo."""
         if not self.undo:
             return False
         self.redo.append(self.state())
@@ -1772,6 +1808,7 @@ class MapDoc(_SourceDoc):
         return True
 
     def step_forward(self) -> bool:
+        """Redo (ctrl+y): False when there is nothing to redo."""
         if not self.redo:
             return False
         self.undo.append(self.state())
@@ -1790,7 +1827,9 @@ class MapDoc(_SourceDoc):
 
 
 def load_maps(root: Path | None) -> tuple[list[MapDoc], list[str]]:
-    """Every map file R.map_catalog() lists under `root`, read raw (a file the engine rejects is still opened when
+    """Every map file R.map_catalog() lists under `root`, read raw, and the files skipped.
+
+    Every map file R.map_catalog() lists under `root`, read raw (a file the engine rejects is still opened when
     it is a JSON object; its lint shows why), and the files skipped because they aren't one.
     """
     return _load_docs(root, lambda r: (Path(entry["path"]) for entry in R.map_catalog(r)), Source.read_map, MapDoc)
@@ -1802,7 +1841,9 @@ def _load_docs(
     read: Callable[[Path, str], Source],
     make: Callable[[Source], object],
 ) -> tuple[list, list[str]]:
-    """The documents `make` builds from each of `files(root)` that `read` reads as a JSON object, and the files
+    """The documents `make` builds from `files(root)`, and the files skipped (load_maps(), load_scenarios()).
+
+    The documents `make` builds from each of `files(root)` that `read` reads as a JSON object, and the files
     skipped because they aren't one (load_maps(), load_scenarios()).
     """
     if root is None or not Path(root).exists():
@@ -1824,19 +1865,23 @@ def _load_docs(
 
 
 class FittedMap(MV.MapView):
-    """A MapView whose window fits its own content size (refitted on resize) and whose cursor stays where it was when
+    """A MapView whose window fits its content size and whose cursor stays put when it loses the focus.
+
+    A MapView whose window fits its own content size (refitted on resize) and whose cursor stays where it was when
     it loses the focus: the map painter and the scenario placer. Subclasses set `grid` and draw in draw().
     """
 
     def __init__(self, *args: object, **kw: object) -> None:
+        """Set up the map with its own viewport, redrawn by draw()."""
         super().__init__(*args, **kw)
         self.window = MV.Viewport()
         self.redraw = self.draw
 
     def draw(self) -> None:
-        pass
+        """Draw the map (each subclass draws its own)."""
 
     def fit(self) -> None:
+        """Fit the window to the content size and keep the cursor in view (once laid out)."""
         if self.grid is None:
             return None
         size = self.content_size
@@ -1847,21 +1892,26 @@ class FittedMap(MV.MapView):
         return None
 
     def refit(self) -> None:
+        """Fit and redraw, once the map has a size and a grid."""
         if self.grid is not None and self.content_size.width and self.content_size.height:
             self.fit()
             self.draw()
 
     def on_resize(self, _ev: events.Resize) -> None:
+        """A resize: fit the window again and redraw."""
         self.fit()
         self.draw()
 
     def on_blur(self) -> None:  # the cursor stays where it was (MapView drops it)
+        """The focus leaves the map: the overview closes, the cursor stays."""
         self.overview = False
         self.draw()
 
 
 class MapPainter(FittedMap):
-    """The map being edited, through a window that follows the cursor (MapView's keys: arrows/hjkl, H J K L pan,
+    """The map being edited, through a window that follows the cursor.
+
+    The map being edited, through a window that follows the cursor (MapView's keys: arrows/hjkl, H J K L pan,
     PgUp/PgDn, the wheel, z overview, c recentre). Every cell is a cursor cell. Space, Enter or a click paint the
     selected glyph; r, o and - fill, outline and draw a line from an anchor (first press) to the cursor (second
     press), Esc drops the anchor; e takes the glyph under the cursor. The owner sets `stroke(cells)` (apply a
@@ -1879,6 +1929,7 @@ class MapPainter(FittedMap):
     ]
 
     def __init__(self, *args: object, **kw: object) -> None:
+        """Set up the painter: the floor glyph, no anchor or tool, and callbacks that do nothing yet."""
         super().__init__(*args, **kw)
         self.data: dict | None = None
         self.glyph = "."
@@ -1906,11 +1957,13 @@ class MapPainter(FittedMap):
         self.draw()
 
     def preview(self) -> list:
+        """The cells the pending shape would paint (from the anchor to the cursor)."""
         if self.anchor is None or self.tool is None or self.cursor is None:
             return []
         return SHAPES[self.tool](self.anchor, self.cursor)
 
     def draw(self) -> None:
+        """Draw the map, the pending shape, the anchor and the cursor (or the overview)."""
         if self.grid is None:
             self.update(Text("The rows or the legend are broken: fix them in the JSON tab to paint.", "yellow"))
         elif self.overview:
@@ -1942,6 +1995,7 @@ class MapPainter(FittedMap):
         self.moved()
 
     def action_paint(self) -> None:
+        """Space: paint the selected glyph on the cursor's cell."""
         if self.grid is not None and self.cursor is not None and not self.overview:
             self.stroke([self.cursor])
 
@@ -1959,10 +2013,12 @@ class MapPainter(FittedMap):
         return None
 
     def cancel(self) -> None:
+        """Drop the anchor and the tool (Esc)."""
         self.anchor = self.tool = None
         self.draw()
 
     def action_eyedrop(self) -> None:
+        """`e`: take the glyph under the cursor."""
         if self.grid is None or self.cursor is None:
             return
         x, y = self.cursor
@@ -2013,11 +2069,14 @@ def tile_options(tileset: dict, own: object) -> list:
 
 
 class LegendRow(Horizontal):
-    """One legend entry: glyph, more… (effects, spent name, light: LegendDetailScreen), name, tags, cost, sight,
+    """One legend entry's row, bound to a map and a glyph (the key it edits).
+
+    One legend entry: glyph, more… (effects, spent name, light: LegendDetailScreen), name, tags, cost, sight,
     cover, blocks, hidden, tile, remove. Bound to a map and a glyph (the key it edits).
     """
 
     def __init__(self, doc: MapDoc, glyph: str, tileset: dict | None = None) -> None:
+        """Set up the row for legend entry `glyph` of map `doc`, drawn with `tileset`."""
         super().__init__(classes="legendrow")
         self.doc, self.glyph, self.gone = doc, glyph, False
         self.tileset = MV.load_tileset(tileset)
@@ -2101,10 +2160,12 @@ class LegendRow(Horizontal):
         self.more = Button(more_label(e), classes="lmore", compact=True, tooltip=more_tooltip(e))
 
     def default_prompt(self) -> str:
+        """The tile picker's prompt: the tile the entry gets by default."""
         e = self.doc.data["legend"].get(self.glyph)
         return f"(default: {default_tile(self.tileset, self.glyph, e if isinstance(e, dict) else {})})"
 
     def compose(self) -> ComposeResult:
+        """The row's widgets in order."""
         yield self.g
         yield self.more
         yield self.name_in
@@ -2125,6 +2186,7 @@ def more_label(e: dict) -> str:
 
 
 def more_tooltip(e: dict) -> str:
+    """The more… button's tooltip: the entry's terrain words and light."""
     words = terrain_words(e)
     light = f"light {e['light']}" + (f" {e['light_color']}" if e.get("light_color") else "") if e.get("light") else ""
     return "; ".join(x for x in (words, light) if x) or "effects (a trap, a hazard), the name once spent, a light"
@@ -2135,7 +2197,9 @@ HIDDEN_COVER = "a hidden entry must look like floor (no cover)"  # ... and its c
 
 
 def terrain_words(e: dict) -> str:
-    """A legend entry's terrain in one line for the summary: cost (slow, or crossable on a blocking cell), sight,
+    """A legend entry's terrain in one line for the summary (empty when it has none).
+
+    A legend entry's terrain in one line for the summary: cost (slow, or crossable on a blocking cell), sight,
     and each effect ("enter: AGI 6 or prone"); "" when it has none.
     """
     out = []
@@ -2175,8 +2239,9 @@ def _stop_and_create(screen: NewMapScreen | NewScenarioScreen, ev: Input.Submitt
 
 
 class NewMapScreen(ModalScreen[dict | None]):
-    """New map: a name, a size and whether to put walls around. `check(name, w, h, walls)` returns why it is
-    refused (None: fine).
+    """New map: a name, a size and whether to put walls around.
+
+    `check(name, w, h, walls)` returns why it is refused (None: fine).
     """
 
     CSS = """
@@ -2190,10 +2255,12 @@ class NewMapScreen(ModalScreen[dict | None]):
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
 
     def __init__(self, check: Callable[..., str | None]) -> None:
+        """Set up the dialog; `check(name, w, h, walls=)` says why a choice is refused."""
         super().__init__()
         self.check = check
 
     def compose(self) -> ComposeResult:
+        """Name, width, height, walls and the buttons."""
         with Vertical(id="newmap"):
             yield Static("New map (written on ctrl+s)")
             yield Input(placeholder="name", id="newmap-name")
@@ -2207,6 +2274,7 @@ class NewMapScreen(ModalScreen[dict | None]):
                 yield Button("Cancel", id="newmap-cancel")
 
     def create(self) -> None:
+        """Create: the new map's name, size and walls, unless `check` refuses them."""
         name = self.query_one("#newmap-name", Input).value.strip()
         try:
             w, h = (int(self.query_one(f"#newmap-{k}", Input).value) for k in ("w", "h"))
@@ -2219,19 +2287,24 @@ class NewMapScreen(ModalScreen[dict | None]):
         self.dismiss({"name": name, "w": w, "h": h, "walls": walls})
 
     def on_button_pressed(self, ev: Button.Pressed) -> None:
+        """Create or Cancel."""
         ev.stop()
         self.create() if ev.button.id == "newmap-create" else self.dismiss(None)
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
+        """Enter in a field: create."""
         _stop_and_create(self, ev)
 
     def on_input_changed(self, ev: Input.Changed) -> None:
+        """Keep the field's change inside the dialog."""
         ev.stop()
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
+        """Keep the tick's change inside the dialog."""
         ev.stop()
 
     def action_cancel(self) -> None:
+        """Esc: cancel (None)."""
         self.dismiss(None)
 
 
@@ -2262,7 +2335,9 @@ SELECT_BG = "on #2e6b3a"  # the selected entry's cell or zone on the placer
 
 
 def scenario_json_compact(data: dict, indent: int = 2) -> str:
-    """A scenario as the shipped ones are written: each key on its line, each entry of `fighters`, `objects`,
+    """A scenario as the shipped ones are written.
+
+    A scenario as the shipped ones are written: each key on its line, each entry of `fighters`, `objects`,
     `slots`, `objectives` and `waves` on one line, everything else inline.
     """
     pad = " " * indent
@@ -2348,6 +2423,7 @@ def cell_of(e: dict) -> tuple | None:
 
 
 def where_text(e: dict) -> str:
+    """Where an entry stands in words: its cell, its zone, or "no cell"."""
     if (c := cell_of(e)) is not None:
         return R.fmt_cell(c)
     if (z := zone_of(e)) is not None:
@@ -2368,6 +2444,7 @@ def entry_list_in(data: dict, sel: tuple | None) -> list | None:
 
 
 def entry_in(data: dict, sel: tuple | None) -> dict | None:
+    """The entry `sel` names in `data`, or None."""
     lst = entry_list_in(data, sel)
     i = sel[-1] if sel is not None else None
     if lst is not None and 0 <= i < len(lst) and isinstance(lst[i], dict):
@@ -2390,7 +2467,9 @@ def wave_trigger(w: dict) -> str:
 
 @dataclass
 class ScenarioDoc(_WholeDocUndo):
-    """A scenario file being edited: its Source (the record as written) and undo stacks of whole-scenario
+    """A scenario file being edited: its Source and undo stacks of whole-scenario snapshots.
+
+    A scenario file being edited: its Source (the record as written) and undo stacks of whole-scenario
     snapshots; `saved` is the record as on disk (an edit undone back to it isn't unsaved).
     """
 
@@ -2403,19 +2482,24 @@ class ScenarioDoc(_WholeDocUndo):
     deleted: bool = False  # Delete: out of the tree and every list; the file is removed on ctrl+s
 
     def __post_init__(self) -> None:
+        """Remember the record as on disk (a new scenario has none)."""
         if self.saved is None and not self.new:
             self.saved = copy.deepcopy(self.data)
 
     @property
     def label(self) -> str:
+        """What the tree shows: the name, with the file when it is in a subfolder."""
         return self.name + (f" ({self.source.rel})" if "/" in self.source.rel else "")
 
     def entries(self, kind: str) -> list:
+        """The entries of list `kind` that are objects."""
         v = self.data.get(kind)
         return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
 
     def entry(self, sel: tuple | None) -> dict | None:
-        """The entry `sel` names: (list, index) of fighters, slots, objects, objectives or waves, or
+        """The entry `sel` names.
+
+        The entry `sel` names: (list, index) of fighters, slots, objects, objectives or waves, or
         ("wave_fighters", wave, index).
         """
         return entry_in(self.data, sel)
@@ -2427,11 +2511,14 @@ class ScenarioDoc(_WholeDocUndo):
         return entry_list_in(self.data, sel)
 
     def waves(self) -> list:
+        """The scenario's waves."""
         return self.entries("waves")
 
 
 def load_scenarios(root: Path | None) -> tuple[list[ScenarioDoc], list[str]]:
-    """Every scenario file under `root` (R.data_files(), the order R.scenario_catalog() lists), read raw: a file the
+    """Every scenario file under `root`, read raw; the files that aren't a JSON object are skipped.
+
+    Every scenario file under `root` (R.data_files(), the order R.scenario_catalog() lists), read raw: a file the
     schema rejects still opens when it is a JSON object (its lint shows why); the others are skipped.
     """
     return _load_docs(root, R.data_files, Source.read_scenario, ScenarioDoc)
@@ -2439,7 +2526,9 @@ def load_scenarios(root: Path | None) -> tuple[list[ScenarioDoc], list[str]]:
 
 @dataclass
 class TilesetDoc(_WholeDocUndo):
-    """A tileset file being edited: its Source (the record as written) and undo stacks of whole-tileset snapshots;
+    """A tileset file being edited: its Source and undo stacks of whole-tileset snapshots.
+
+    A tileset file being edited: its Source (the record as written) and undo stacks of whole-tileset snapshots;
     `saved` is the record as on disk (an edit undone back to it isn't unsaved).
     """
 
@@ -2452,21 +2541,26 @@ class TilesetDoc(_WholeDocUndo):
     deleted: bool = False
 
     def __post_init__(self) -> None:
+        """Remember the record as on disk (a new tileset has none)."""
         if self.saved is None and not self.new:
             self.saved = copy.deepcopy(self.data)
 
     @property
     def label(self) -> str:
+        """What the tree shows: the name, with the file when its stem differs."""
         return self.name + ("" if self.source.path.stem == self.name else f" ({self.source.rel})")
 
     @property
     def tiles(self) -> dict:
+        """The tileset's tiles ({} when they aren't an object)."""
         t = self.data.get("tiles")
         return t if isinstance(t, dict) else {}
 
 
 def load_tilesets(root: Path | None) -> tuple[list[TilesetDoc], list[str]]:
-    """Every tileset file of `root` (*.json), read raw: a file the schema refuses still opens when it is a JSON object
+    """Every tileset file of `root` (*.json), read raw; the files that aren't a JSON object are skipped.
+
+    Every tileset file of `root` (*.json), read raw: a file the schema refuses still opens when it is a JSON object
     (its lint says why); the others are skipped.
     """
     if root is None or not Path(root).is_dir():
@@ -2486,7 +2580,9 @@ def load_tilesets(root: Path | None) -> tuple[list[TilesetDoc], list[str]]:
 
 
 class ScenarioPlacer(FittedMap):
-    """The scenario's map (the editor's record of it, unsaved edits included) with its presets as fighter labels in
+    """The scenario's map with its presets, slots, objects and zones, and the keys that edit them.
+
+    The scenario's map (the editor's record of it, unsaved edits included) with its presets as fighter labels in
     side colours, its slots as S1, S2..., its objects by the tileset's object rules and its slot zones shaded; the
     selected entry's cell or zone on SELECT_BG. The owner (the app) fills `grid`, `rows`, `stubs`, `objects`,
     `zones` and `selected` and answers the keys: f / s / o add a preset, a slot or an object on the cursor, Enter or
@@ -2509,6 +2605,7 @@ class ScenarioPlacer(FittedMap):
     ]
 
     def __init__(self, *args: object, **kw: object) -> None:
+        """Set up the placer: nothing to draw until the app fills it."""
         super().__init__(*args, **kw)
         self.rows: list | None = None
         self.stubs: list = []  # stand-in sheets for the presets and slots with a cell (built fresh each refresh)
@@ -2525,11 +2622,13 @@ class ScenarioPlacer(FittedMap):
         self.clear = lambda: self.app.scenario_escape()  # noqa: PLW0108  late binding: self.app at call time
 
     def zone_preview(self) -> list:
+        """The cells of the zone being marked (from its first corner to the cursor)."""
         if not self.zoning or self.anchor is None or self.cursor is None:
             return []
         return rect_cells(self.anchor, self.cursor)
 
     def draw(self) -> None:
+        """Draw the map, the presets, slots, objects, zones and the selection (or the overview)."""
         if self.grid is None:
             self.update(Text(self.empty, "yellow"))
         elif self.overview:
@@ -2567,24 +2666,30 @@ class ScenarioPlacer(FittedMap):
         self.moved()
 
     def action_add(self, kind: str) -> None:
+        """`f` / `s` / `o`: add a preset, a slot or an object on the cursor."""
         if self.grid is not None and not self.overview:
             self.app.scenario_add(kind)
 
     def action_add_wave(self) -> None:
+        """`w`: add a wave."""
         if self.grid is not None and not self.overview:
             self.app.add_wave()
 
     def action_zone(self) -> None:
+        """`z`: mark the selected entry's zone."""
         if self.grid is not None and not self.overview:
             self.app.scenario_zone()
 
     def action_clear_slot(self) -> None:
+        """`c`: clear the selected slot's cell and zone."""
         self.app.scenario_clear_slot()
 
     def action_remove(self) -> None:
+        """Delete: remove the selected entry."""
         self.app.scenario_remove()
 
     def action_overview(self) -> None:
+        """`v`: MapView's overview."""
         super().action_z()
 
 
@@ -2600,25 +2705,31 @@ class PickScreen(ModalScreen[str | None]):
     TITLE_TEXT = "Pick one (Enter), Esc cancels"
 
     def __init__(self, options: list[tuple[str, str]]) -> None:
+        """Set up the list: `options` are (label, id) pairs."""
         super().__init__()
         self.options = options
 
     def compose(self) -> ComposeResult:
+        """The title and the list."""
         with Vertical(id="pickbox"):
             yield Static(self.TITLE_TEXT)
             yield OptionList(*(Option(label, id=oid) for label, oid in self.options), id="picklist")
 
     def on_mount(self) -> None:
+        """The list takes the focus."""
         self.query_one("#picklist", OptionList).focus()
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
+        """Enter or a click: the option's id."""
         ev.stop()
         self.dismiss(ev.option.id)
 
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        """Keep the highlight inside the dialog."""
         ev.stop()
 
     def action_cancel(self) -> None:
+        """Esc: cancel (None)."""
         self.dismiss(None)
 
 
@@ -2776,8 +2887,9 @@ def rule_fields() -> ComposeResult:
 
 
 class ScenarioForm(Vertical):
-    """The scenario form; ctrl+z / ctrl+y work from any of its fields. A resize refits its body (the placer beside or
-    above the entry list).
+    """The scenario form; ctrl+z / ctrl+y work from any of its fields.
+
+    A resize refits its body (the placer beside or above the entry list).
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -2786,6 +2898,7 @@ class ScenarioForm(Vertical):
     ]
 
     def on_resize(self, _ev: events.Resize) -> None:
+        """A resize: refit the scenario body."""
         if self.app.mode == "scenario" and self.app.scenario is not None:
             self.app.fit_scenario_body()
 
@@ -2803,10 +2916,12 @@ class NewScenarioScreen(ModalScreen[dict | None]):
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
 
     def __init__(self, check: Callable[[str], str | None], maps: list[tuple[str, str]]) -> None:
+        """Set up the dialog: `check(name)` says why a name is refused; `maps` are (label, value) pairs."""
         super().__init__()
         self.check, self.maps = check, maps
 
     def compose(self) -> ComposeResult:
+        """Name, map and the buttons."""
         with Vertical(id="newscn"):
             yield Static("New scenario (written on ctrl+s)")
             yield Input(placeholder="name", id="newscn-name")
@@ -2817,6 +2932,7 @@ class NewScenarioScreen(ModalScreen[dict | None]):
                 yield Button("Cancel", id="newscn-cancel")
 
     def create(self) -> None:
+        """Create: the new scenario's name and map, unless refused."""
         name = self.query_one("#newscn-name", Input).value.strip()
         sel = self.query_one("#newscn-map", Select)
         why = self.check(name) or (None if not sel.is_blank() else "Pick a map.")
@@ -2826,19 +2942,24 @@ class NewScenarioScreen(ModalScreen[dict | None]):
         self.dismiss({"name": name, "map": sel.value})
 
     def on_button_pressed(self, ev: Button.Pressed) -> None:
+        """Create or Cancel."""
         ev.stop()
         self.create() if ev.button.id == "newscn-create" else self.dismiss(None)
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
+        """Enter in the name: create."""
         _stop_and_create(self, ev)
 
     def on_input_changed(self, ev: Input.Changed) -> None:
+        """Keep the field's change inside the dialog."""
         ev.stop()
 
     def on_select_changed(self, ev: Select.Changed) -> None:
+        """Keep the map choice inside the dialog."""
         ev.stop()
 
     def action_cancel(self) -> None:
+        """Esc: cancel (None)."""
         self.dismiss(None)
 
 
@@ -2846,7 +2967,9 @@ class NewScenarioScreen(ModalScreen[dict | None]):
 
 
 def _resolve_in(doc: ScenarioDoc, raw: object, bases: Callable[[], list[Path]], at: Callable[[Path], object]) -> object:
-    """What `at` finds at the path `raw` names in scenario `doc` (R.resolve_scenario_path() over `bases()`), or None
+    """What `at` finds at the path `raw` names in scenario `doc`, or None.
+
+    What `at` finds at the path `raw` names in scenario `doc` (R.resolve_scenario_path() over `bases()`), or None
     (EditorApp.scenario_map, EditorApp.preset_owner).
     """
     if not isinstance(raw, str) or not raw:
@@ -2891,7 +3014,9 @@ def _mapline(first: str, first_input: dict, second: str, second_input: dict) -> 
 
 
 def _entry_lines(e: dict, kind: str, *, people: bool) -> tuple[dict, object, dict | None, str | None]:
-    """Which lines of the scenario's entry fields show for entry `e` of `kind` (EditorApp.show_entry_fields), with
+    """Which lines of the scenario's entry fields show for entry `e` of `kind`.
+
+    Which lines of the scenario's entry fields show for entry `e` of `kind` (EditorApp.show_entry_fields), with
     an objective's type, and a wave's trigger and its kind.
     """
     shown = {
@@ -3020,7 +3145,9 @@ def _people_label(e: dict, kind: str, names: dict, sel: tuple) -> str:
 
 
 def _entry_field(w: Input | Select | Tick, kind: str) -> tuple | None:
-    """EditorApp.entry_field_changed(): (key, new value, default) of the entry field `w`, or None when `kind`
+    """The key, new value and default of the entry field `w`, or None when `kind` doesn't take it.
+
+    EditorApp.entry_field_changed(): (key, new value, default) of the entry field `w`, or None when `kind`
     doesn't take it.
     """
     if w.id == "ent-side":
@@ -3094,6 +3221,8 @@ def _set_legend_key(doc: MapDoc, e: dict, key: str, new: object) -> bool:
 
 
 class EditorApp(App):
+    """The editor: the tree of records, the form for the open one, and its lint and figures."""
+
     TITLE = "Brawl editor"
     CSS = """
     #main { height: 1fr; }
@@ -3226,6 +3355,7 @@ class EditorApp(App):
         tilesets: Path | None = None,
         logs: Path | None = paths.LOGS,
     ) -> None:
+        """Set up the editor on the folders it edits (`tiles`: the painter's tileset, None: by the theme)."""
         super().__init__()
         self._init_records(objects, tilesets, logs, tiles)
         self._init_maps_scenarios(maps, scenarios)
@@ -3303,6 +3433,7 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ layout
     def compose(self) -> ComposeResult:
+        """The tree and its buttons, the forms and JSON tabs, the help line, the problems and the figures."""
         yield Header()
         with Horizontal(id="main"):
             with Vertical(id="left"):
@@ -3553,7 +3684,9 @@ class EditorApp(App):
             )
 
     def matchup_options(self, *, attacker: bool) -> list:
-        """The attacker / defender lists: the owner, the every-stat-N baselines, then the creatures and fighters by
+        """The attacker / defender lists: the owner, the baselines, then the creatures and fighters.
+
+        The attacker / defender lists: the owner, the every-stat-N baselines, then the creatures and fighters by
         a stable key (`creature:<file>#<id>`, `sheet:<path>`, Owner.key), remembered in `matchup_keys`.
         """
         opts = [("its owner (common: every stat 5)", "owner")] if attacker else []
@@ -3564,7 +3697,9 @@ class EditorApp(App):
         return opts
 
     def rebuild_matchups(self) -> None:
-        """The attacker / defender lists name fighters and creatures: rebuild them after an add, a rename or a
+        """Rebuild the attacker / defender lists after an add, a rename or a delete.
+
+        The attacker / defender lists name fighters and creatures: rebuild them after an add, a rename or a
         delete. A selection keeps pointing to the same character (its key may change with a creature's id); a
         deleted one falls back to every stat 5.
         """
@@ -3582,7 +3717,9 @@ class EditorApp(App):
                 sel.value = keep if keep in {v for _, v in opts} else "base:5"
 
     def pick_tiles(self, *changed: object) -> None:
-        """The painter's tileset: --tiles, else `light` on a light theme and `dark` otherwise (again on a theme
+        """The painter's tileset: --tiles, else `light` on a light theme and `dark` otherwise.
+
+        The painter's tileset: --tiles, else `light` on a light theme and `dark` otherwise (again on a theme
         change: the painter, the legend rows and the summary follow).
         """
         if not self.tiles:
@@ -3590,7 +3727,9 @@ class EditorApp(App):
         self.refresh_drawing_tileset(redraw=bool(changed))
 
     def drawing_doc(self) -> TilesetDoc | None:
-        """The editor's record of the tileset it draws with (--tiles, else dark or light by the theme), if it holds
+        """The editor's record of the tileset it draws with, if it holds it.
+
+        The editor's record of the tileset it draws with (--tiles, else dark or light by the theme), if it holds
         it: by file name for a name (`dark`), by path for a file.
         """
         name = self.tiles or self.theme_tiles
@@ -3601,7 +3740,9 @@ class EditorApp(App):
         return next((d for d in self.tilesets if d.source.path.stem == name), None)
 
     def refresh_drawing_tileset(self, *, redraw: bool = True) -> None:
-        """self.tileset: the editor's in-memory record of the drawing tileset when it holds a valid one (unsaved
+        """Set self.tileset: the editor's record of the drawing tileset when valid, else the file.
+
+        self.tileset: the editor's in-memory record of the drawing tileset when it holds a valid one (unsaved
         edits show at once), else the file. On a change the open map or scenario redraws.
         """
         doc = self.drawing_doc()
@@ -3623,6 +3764,7 @@ class EditorApp(App):
             self.refresh_placer()
 
     def on_mount(self) -> None:
+        """Fill the tree with every record, follow the theme, and open the first action with its cursor."""
         self.pick_tiles()
         if not self.tiles:
             self.theme_changed_signal.subscribe(self, self.pick_tiles)
@@ -3670,6 +3812,7 @@ class EditorApp(App):
 
     def add_owner_node(self, o: Owner, after: Owner | None = None) -> None:
         """An owner's node in its group (a creature under its file's node, made on first use), and its actions.
+
         `after`: an owner whose node the new one goes right after (a copy next to its original).
         """
         parent = self.groups[o.scope]
@@ -3689,7 +3832,9 @@ class EditorApp(App):
         self.fill_owner(o)
 
     def fill_owner(self, o: Owner, show: dict | None = None) -> None:
-        """(Re)build an owner's subtree: a node per category, alphabetical, its actions sorted by id. Categories
+        """(Re)build an owner's subtree: a node per category, its actions sorted by id.
+
+        (Re)build an owner's subtree: a node per category, alphabetical, its actions sorted by id. Categories
         the user opened stay open; the one holding `show` is opened and the cursor put on it.
         """
         owner_node = o.nodes["owner"]
@@ -3715,7 +3860,9 @@ class EditorApp(App):
             self.cursor_to(o, show)
 
     def cursor_to(self, o: Owner, a: dict) -> None:
-        """Put the tree cursor on `a` once the tree has laid out its new lines (a node's line isn't known
+        """Put the tree cursor on `a` once the tree has laid out its new lines.
+
+        Put the tree cursor on `a` once the tree has laid out its new lines (a node's line isn't known
         before; by then the subtree may have been rebuilt again, so look the node up then).
         """
         tree = self.main.query_one(Tree)
@@ -3728,6 +3875,7 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ selection
     def on_tree_node_highlighted(self, ev: Tree.NodeHighlighted) -> None:
+        """The tree cursor moved (by the user): New acts on that kind, and a record opens in the form."""
         if not ev.control.has_focus:  # the cursor moved because the tree was rebuilt, not by the user
             return
         d = ev.node.data or {}
@@ -3779,6 +3927,7 @@ class EditorApp(App):
             self.new_category = d.get("category") if d.get("category") in R.CATEGORIES else None
 
     def select(self, o: Owner, a: dict) -> None:
+        """Open action `a` of `o` in the form, with its matchup and figures."""
         self.owner, self.new_owner, self.action = o, o, a
         self.new_category = a.get("category") if a.get("category") in R.CATEGORIES else None
         self.mode, self.char, self.map, self.new_kind = "action", None, None, "action"
@@ -3806,11 +3955,14 @@ class EditorApp(App):
         self.changed(recompute=True)
 
     def show_matchup(self, *, on: bool) -> None:
+        """Show (`on`) or hide the matchup pickers."""
         for m in self.main.query(".matchup"):
             m.display = on
 
     def json_view(self) -> dict:
-        """What the JSON tab shows: the action, or the character without its actions (edited in the tree) and
+        """What the JSON tab shows: the action, or the character without its actions.
+
+        What the JSON tab shows: the action, or the character without its actions (edited in the tree) and
         without a `current_status` left over from before fight states (kept as is on apply and save).
         """
         if self.mode == "action":
@@ -3826,9 +3978,11 @@ class EditorApp(App):
         return {k: v for k, v in self.char.items() if k not in ("actions", "current_status", "_path")}
 
     def show_json(self) -> None:
+        """The JSON tab shows the open record."""
         self.main.query_one("#json", TextArea).load_text(json.dumps(self.json_view(), indent=2, ensure_ascii=False))
 
     def refresh_visibility(self) -> None:
+        """Show each toggled section's fields only while it is on; self conditions roll or not."""
         a = self.action or {}
         for path, row in self.rows.items():
             root = path.split(".")[0]
@@ -3840,12 +3994,14 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ editing
     def row_of(self, w: Widget) -> FieldRow | None:
+        """The form row holding widget `w`, or None."""
         for x in [w, *w.ancestors]:
             if isinstance(x, FieldRow):
                 return x
         return None
 
     def on_input_changed(self, ev: Input.Changed) -> None:
+        """A typed value: to the form, legend, map, scenario or tileset field it belongs to."""
         if ev.value != ev.input.value:  # queued before the field was rewritten (another map, another record)
             return
         if row := self.row_of(ev.input):
@@ -3866,18 +4022,22 @@ class EditorApp(App):
             self.tile_rule_changed(rr, ev.input)
 
     def on_text_area_changed(self, ev: TextArea.Changed) -> None:
+        """The scenario's briefing changed."""
         if ev.text_area.id == "scn-briefing":
             self.scenario_field_changed(ev.text_area)
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
+        """Enter in the map's width or height: resize."""
         if ev.input.id in ("map-w", "map-h"):
             self.apply_size()
 
     def on_input_blurred(self, ev: Input.Blurred) -> None:
+        """Leaving the map's width or height: resize."""
         if ev.input.id in ("map-w", "map-h"):
             self.apply_size()
 
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
+        """The entry list, the tile list or the palette's highlight moved: follow it."""
         if ev.option_list.id == "entries" and ev.option_list.highlighted == ev.option_index:
             return self.entry_highlighted(ev.option.id)
         if ev.option_list.id == "ts-tiles" and ev.option_list.highlighted == ev.option_index:
@@ -3892,6 +4052,7 @@ class EditorApp(App):
         return None
 
     def on_select_changed(self, ev: Select.Changed) -> None:
+        """A picked value: to the matchup, form, legend, scenario or tileset field it belongs to."""
         if ev.select.id in ("attacker", "defender"):
             self.changed(recompute=True)
         elif row := self.row_of(ev.select):
@@ -3910,10 +4071,12 @@ class EditorApp(App):
             self.tile_rule_changed(rr, ev.select)
 
     def on_selection_list_selected_changed(self, ev: SelectionList.SelectedChanged) -> None:
+        """The objective's who list changed."""
         if ev.selection_list.id == "ob-who":
             self.rule_field_changed(ev.selection_list)
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
+        """A tick: to the form, legend, scenario or tileset field it belongs to."""
         if row := self.row_of(ev.checkbox):
             self.field_changed(row)
         elif (lr := self.legend_row_of(ev.checkbox)) is not None:
@@ -3924,6 +4087,7 @@ class EditorApp(App):
             self.tileset_field_changed(ev.checkbox)
 
     def field_changed(self, row: FieldRow) -> None:
+        """An action field changed: write it into the action (unsaved), then lint and figures."""
         if row.form != "action":
             return self.char_field_changed(row)
         a = self.action
@@ -3966,6 +4130,7 @@ class EditorApp(App):
         return True
 
     def char_field_changed(self, row: FieldRow) -> None:
+        """A character or object field changed: write it into the record, then lint and rating."""
         if row.form == "object":
             return self.object_field_changed(row)
         c = self.char
@@ -3999,12 +4164,14 @@ class EditorApp(App):
         return None
 
     def mark_dirty(self, owner: Owner | None = None) -> None:
+        """Mark the owner's file (default the open one) unsaved."""
         o = owner or self.owner
         if o:
             o.source.dirty = True
         self.show_dirty()
 
     def show_dirty(self) -> None:
+        """The tree's unsaved marks and the title's count of unsaved files."""
         for x in self.owners:
             node = x.nodes.get("owner")
             if node:
@@ -4020,7 +4187,9 @@ class EditorApp(App):
         return [*self.maps, *self.scenarios, *self.tilesets]
 
     def entry_sources(self) -> list:
-        """Every file of records kept in a list (common actions, creatures, objects), deleted entries' files too
+        """Every file of records kept in a list (common actions, creatures, objects), once each.
+
+        Every file of records kept in a list (common actions, creatures, objects), deleted entries' files too
         (deleting the last creature of a file still rewrites it), once each.
         """
         srcs = [o.source for o in self.owners if o.scope != "sheet"] + [d.source for d in self.objects]
@@ -4040,6 +4209,7 @@ class EditorApp(App):
         return out | {r.source.rel for r in self.pending_deletes()}
 
     def on_descendant_focus(self, ev: events.DescendantFocus) -> None:
+        """A field took the focus: its help shows under the form."""
         if row := self.row_of(ev.control):
             f = row.f
             self.main.query_one("#help", Static).update(Text.assemble((f"{f.path}", "bold"), "  ", f.help))
@@ -4052,9 +4222,11 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ problems and stats
     def common_actions(self) -> list:
+        """Every common action the editor holds (unsaved edits too)."""
         return [a for o in self.owners if o.scope == "common" for a in o.actions]
 
     def problems(self, o: Owner, a: dict) -> tuple[list, list]:
+        """The open action's lint: (errors, warnings)."""
         common = self.common_actions()
         siblings = common if o.scope == "common" else o.actions
         kind = R.creature_type(o.creature if o.creature is not None else o.source.data)
@@ -4063,7 +4235,9 @@ class EditorApp(App):
         )
 
     def map_feature_tags(self) -> set | None:
-        """Every feature tag of the maps the editor holds, saved or not (None without a maps folder: the shipped
+        """Every feature tag of the maps the editor holds, saved or not.
+
+        Every feature tag of the maps the editor holds, saved or not (None without a maps folder: the shipped
         maps then).
         """
         if self.maps_root is None:
@@ -4086,6 +4260,7 @@ class EditorApp(App):
         return out
 
     def changed(self, *, recompute: bool) -> None:
+        """After an edit: lint the open record and, with `recompute`, its figures again."""
         other = {
             "object": self.object_changed,
             "tileset": self.tileset_changed,
@@ -4116,6 +4291,7 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ characters
     def char_problems(self, o: Owner) -> tuple[list, list]:
+        """A character's lint: (errors, warnings) of its sheet or creature template."""
         c = o.record()
         if c is None:  # a common file: no character to check
             return [], []
@@ -4135,6 +4311,7 @@ class EditorApp(App):
         return errors, warnings
 
     def char_changed(self, *, recompute: bool) -> None:
+        """After a character edit: its lint, and with `recompute` its strength rating."""
         o = self.owner
         errors, warnings = self.char_problems(o)
         t = Text()
@@ -4192,6 +4369,7 @@ class EditorApp(App):
         return {k: copy.deepcopy(v) for k, v in c.items() if k not in ("current_status", "_path", "reasons", "notes")}
 
     def compute_rating(self) -> None:
+        """Rate the open character in a worker (cached; the errors first)."""
         if (
             self.mode not in ("sheet", "creature")
             or self.char is None
@@ -4217,6 +4395,8 @@ class EditorApp(App):
         return None
 
     def rating_worker(self, gen: int, char: dict, pool: list[dict], key: str) -> None:
+        """The worker of compute_rating(): the rating's duels, dropped when the edit `gen` is stale."""
+
         def progress(partial: dict) -> None:
             with contextlib.suppress(RuntimeError):
                 self.call_from_thread(self.show_rating_progress, gen, partial)
@@ -4236,7 +4416,9 @@ class EditorApp(App):
             self.call_from_thread(self.show_rating, gen, r)
 
     def stats_box(self) -> Static | None:
-        """The right panel, or None while the app shuts down (a worker's result can arrive after the screen
+        """The right panel, or None while the app shuts down.
+
+        The right panel, or None while the app shuts down (a worker's result can arrive after the screen
         is gone).
         """
         if not self.screen_stack:
@@ -4247,18 +4429,21 @@ class EditorApp(App):
             return None
 
     def show_rating_progress(self, gen: int, partial: dict) -> None:
+        """Each finished rung of the rating, while it runs."""
         if gen != self.gen or (box := self.stats_box()) is None:
             return
         done = ", ".join(f"level {k}: {v:.0%}" for k, v in sorted(partial["rungs"].items()))
         box.update(Text(f"Strength: fighting the ladder... {done}", "dim"))
 
     def show_rating(self, gen: int, r: dict | None) -> None:
+        """The rating, unless the edit `gen` is stale."""
         if gen != self.gen or self.owner is None or (box := self.stats_box()) is None:
             return
         self.last_rating = r
         box.update(render_rating(r, self.char, self.owner.scope))
 
     def fighter_for(self, key: str) -> dict:
+        """The sheet a matchup key names: the owner, a baseline, a creature or a fighter."""
         kind, _, rest = key.partition(":")
         if kind == "owner":
             o = self.owner
@@ -4283,6 +4468,7 @@ class EditorApp(App):
         return self.screen_stack[0]
 
     def compute_stats(self) -> None:
+        """Simulate the open action in the matchup in a worker."""
         if self.action is None or not self.is_running or not self.screen_stack:
             return  # the debounce timer can fire while the app shuts down
         gen = self.gen
@@ -4299,6 +4485,7 @@ class EditorApp(App):
         self.run_worker(lambda: self.stats_worker(gen, a, att, dfn, pool, mkey=mkey), thread=True, group="stats")
 
     def stats_worker(self, gen: int, a: dict, att: dict, dfn: dict, pool: list[dict], *, mkey: tuple) -> None:
+        """The worker of compute_stats(): the action and its peers simulated, dropped when the edit `gen` is stale."""
         with self.lock:
             if gen != self.gen:
                 return
@@ -4321,6 +4508,7 @@ class EditorApp(App):
             self.call_from_thread(self.show_stats, gen, a, rep, grid, peer_list)
 
     def show_stats(self, gen: int, a: dict, rep: dict, grid: list[list[float]] | None, peer_list: list) -> None:
+        """The figures, unless the edit `gen` is stale."""
         if gen != self.gen or (box := self.stats_box()) is None:
             return
         self.last_stats = {"report": rep, "grid": grid, "peers": peer_list}
@@ -4328,9 +4516,11 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ maps
     def painter(self) -> MapPainter:
+        """The map painter."""
         return self.main.query_one("#painter", MapPainter)
 
     def legend_row_of(self, w: Widget) -> LegendRow | None:
+        """The legend row holding widget `w`, or None."""
         return next((x for x in [w, *w.ancestors] if isinstance(x, LegendRow)), None)
 
     def select_map(self, doc: MapDoc) -> None:
@@ -4360,16 +4550,20 @@ class EditorApp(App):
         self.painter().show(data)
 
     def show_size(self) -> None:
+        """The map's width and height in their fields."""
         w, h = map_size(self.map.data) or ("", "")
         self.main.query_one("#map-w", Input).value = str(w)
         self.main.query_one("#map-h", Input).value = str(h)
 
     def legend(self) -> dict:
+        """The open map's legend ({} when it isn't an object)."""
         lg = self.map.data.get("legend")
         return lg if isinstance(lg, dict) else {}
 
     def rebuild_palette(self) -> None:
-        """`.` floor first, then the legend's glyphs in file order; the painting glyph stays selected when it still
+        """The palette: `.` floor first, then the legend's glyphs in file order.
+
+        `.` floor first, then the legend's glyphs in file order; the painting glyph stays selected when it still
         exists (else floor).
         """
         lg = self.legend()
@@ -4388,6 +4582,7 @@ class EditorApp(App):
         pal.highlighted = glyphs.index(painter.glyph)
 
     def rebuild_legend_rows(self) -> None:
+        """A row per legend entry of the open map."""
         box = self.main.query_one("#legend-rows", VerticalScroll)
         for r in box.query(LegendRow):
             r.gone = True
@@ -4395,6 +4590,7 @@ class EditorApp(App):
         box.mount_all([LegendRow(self.map, g, self.tileset) for g, e in self.legend().items() if isinstance(e, dict)])
 
     def mark_map_dirty(self, doc: MapDoc | None = None) -> None:
+        """Mark the map (default the open one) unsaved."""
         (doc or self.map).source.dirty = True
         self.show_dirty()
 
@@ -4411,6 +4607,7 @@ class EditorApp(App):
         self.map_changed()
 
     def map_stroke(self, cells: list[tuple[int, int]]) -> None:
+        """A paint stroke on `cells`: one undo step, then redraw and lint."""
         if self.map is None or self.painter().grid is None:
             return
         if self.map.paint(cells, self.painter().glyph):
@@ -4425,12 +4622,14 @@ class EditorApp(App):
         self.show_map_summary()
 
     def action_map_undo(self) -> None:
+        """ctrl+z on a map: undo."""
         if self.mode == "map" and self.map.step_back():
             self.after_map_edit(legend=True)
         elif self.mode == "map":
             self.notify("Nothing to undo")
 
     def action_map_redo(self) -> None:
+        """ctrl+y on a map: redo."""
         if self.mode == "map" and self.map.step_forward():
             self.after_map_edit(legend=True)
         elif self.mode == "map":
@@ -4460,6 +4659,7 @@ class EditorApp(App):
         self.map_changed()
 
     def legend_changed(self, row: LegendRow, w: Input | Select | Checkbox) -> None:
+        """A legend row's field changed: write it into its entry, then redraw and lint."""
         doc = self.map
         lg = self.legend() if doc is not None else {}
         if row.gone or row.doc is not doc or row.glyph not in lg:
@@ -4619,6 +4819,7 @@ class EditorApp(App):
         return None
 
     def add_legend(self) -> None:
+        """`+ add feature`: a new legend entry on the first free glyph."""
         if self.mode != "map" or not isinstance(self.map.data.get("legend"), dict):
             return None
         lg = self.legend()
@@ -4659,7 +4860,9 @@ class EditorApp(App):
         return None
 
     def apply_size(self) -> None:
-        """Width / height (on Enter or leaving the field): grow with floor on the right and at the bottom, crop
+        """Width / height (on Enter or leaving the field): grow or crop the map.
+
+        Width / height (on Enter or leaving the field): grow with floor on the right and at the bottom, crop
         there (asking first when a cropped cell isn't floor).
         """
         if self.mode != "map" or self.size_pending:
@@ -4728,6 +4931,7 @@ class EditorApp(App):
         return None
 
     def show_map_problems(self) -> None:
+        """Lint the open map into #problems and show its summary."""
         self._show_problems("map", self.map, self.map_problems, self.show_map_summary)
 
     def _show_problems(
@@ -4825,13 +5029,16 @@ class EditorApp(App):
         line.update(t)
 
     def map_name_taken(self, name: str, doc: MapDoc | None = None) -> bool:
+        """Whether another map than `doc` has `name` (case-insensitive)."""
         return any(d is not doc and d.name.lower() == name.lower() for d in self.maps)
 
     def map_file_taken(self, path: Path) -> bool:
+        """Whether a file `path` exists or a map the editor holds has it."""
         key = path.resolve()
         return path.exists() or any(d.source.path.resolve() == key for d in self.maps)
 
     def check_new_map(self, name: str, w: int, h: int, *, walls: bool) -> str | None:
+        """Why a new map's name or size won't do, or None."""
         if not name:
             return "A map needs a name."
         if self.map_name_taken(name):
@@ -4846,6 +5053,8 @@ class EditorApp(App):
         return None
 
     def new_map(self) -> None:
+        """New map: ask its name and size, then add it."""
+
         def done(r: dict | None) -> None:
             if r:
                 data = new_map_data(r["name"], r["w"], r["h"], walls=r["walls"])
@@ -4937,6 +5146,7 @@ class EditorApp(App):
         return new
 
     def apply_map_json(self) -> None:
+        """Apply the JSON tab to the open map (one undo step)."""
         if (new := self._json_object("a map")) is None:
             return
         doc = self.map
@@ -4950,6 +5160,7 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ scenarios
     def placer(self) -> ScenarioPlacer:
+        """The scenario placer."""
         return self.main.query_one("#placer", ScenarioPlacer)
 
     def scenario_map_bases(self) -> tuple:
@@ -4961,10 +5172,12 @@ class EditorApp(App):
         return R.scenario_sheet_bases() if self.fighters_root is None else (Path(self.fighters_root).parent, paths.ROOT)
 
     def map_doc_at(self, p: str | Path) -> MapDoc | None:
+        """The map the editor holds at file `p`, or None."""
         key = Path(p).resolve()
         return next((d for d in self.maps if d.source.path.resolve() == key), None)
 
     def sheet_owner_at(self, p: str | Path) -> Owner | None:
+        """The sheet the editor holds at file `p`, or None."""
         key = Path(p).resolve()
         return next((o for o in self.owners if o.scope == "sheet" and o.source.path.resolve() == key), None)
 
@@ -4974,6 +5187,7 @@ class EditorApp(App):
         return _resolve_in(doc, raw, self.scenario_map_bases, self.map_doc_at)
 
     def preset_owner(self, doc: ScenarioDoc, raw: object) -> Owner | None:
+        """The fighter a preset's `sheet` names (the editor's), or None."""
         return _resolve_in(doc, raw, self.scenario_sheet_bases, self.sheet_owner_at)
 
     @staticmethod
@@ -4988,17 +5202,22 @@ class EditorApp(App):
         return Path(os.path.relpath(path, folder.resolve())).as_posix()
 
     def map_ref(self, folder: Path, mdoc: MapDoc) -> str:
+        """How a scenario in `folder` names map `mdoc`."""
         return self.ref_to(mdoc.source.path, self.maps_root, folder)
 
     def sheet_ref(self, folder: Path, o: Owner) -> str:
+        """How a scenario in `folder` names the sheet of `o`."""
         base = None if self.fighters_root is None else Path(self.fighters_root).parent
         return self.ref_to(o.source.path, base, folder)
 
     def creature_templates(self) -> list:
+        """Every creature template the editor holds."""
         return [o.creature for o in self.owners if o.scope == "creature"]
 
     def entry_names(self, doc: ScenarioDoc, data: dict | None = None) -> dict:
-        """{sel: name}: a preset's name as it will be in the fight (a sheet's name, a creature's with its number), a
+        """A name for every entry of the scenario, as it will be in the fight.
+
+        {sel: name}: a preset's name as it will be in the fight (a sheet's name, a creature's with its number), a
         slot's `S1`, `S2`..., a wave fighter's as it will arrive (creatures numbered after the presets and the waves
         before).
         """
@@ -5028,7 +5247,9 @@ class EditorApp(App):
         return out
 
     def lint_label(self, names: dict, data: dict, sel: tuple) -> str:
-        """An entry as balance.lint_scenario() names it ("Guard dog", "slot 'First in'", "iron pipe", "wave 1: Wolf
+        """An entry as balance.lint_scenario() names it.
+
+        An entry as balance.lint_scenario() names it ("Guard dog", "slot 'First in'", "iron pipe", "wave 1: Wolf
         3").
         """
         e = ScenarioDoc.entry_of(data, sel)
@@ -5041,7 +5262,9 @@ class EditorApp(App):
         return names.get(sel, "?")
 
     def cell_problem(self, doc: ScenarioDoc, data: dict, sel: tuple, cell: tuple[int, int]) -> str | None:
-        """Why entry `sel` of `data` can't stand on `cell`, in the lint's words (off the map, a blocking cell, a
+        """Why entry `sel` of `data` can't stand on `cell`, in the lint's words; None: fine.
+
+        Why entry `sel` of `data` can't stand on `cell`, in the lint's words (off the map, a blocking cell, a
         cell another preset or slot holds; objects and wave fighters only the first two); None: fine.
         """
         grid = self.placer().grid
@@ -5101,7 +5324,9 @@ class EditorApp(App):
         self.show_entry_fields()
 
     def show_map_select(self) -> None:
-        """The map Select: the editor's maps by name; the one the scenario names keeps its written value (so
+        """The map Select: the editor's maps by name.
+
+        The map Select: the editor's maps by name; the one the scenario names keeps its written value (so
         showing it writes nothing back); a map that isn't the editor's is listed as written.
         """
         doc = self.scenario
@@ -5130,6 +5355,7 @@ class EditorApp(App):
         return zone_of(e)
 
     def entry_cell(self, sel: tuple | None) -> tuple | None:
+        """The cell an entry stands on (a zone's first corner), or None."""
         e = self.scenario.entry(sel) if self.scenario is not None else None
         if e is None:
             return None
@@ -5143,7 +5369,9 @@ class EditorApp(App):
         return None
 
     def refresh_placer(self, *, refit: bool = False) -> None:
-        """Draw the scenario on its map: the stand-ins (presets by name, slots S1..., fresh sheets on their cells,
+        """Draw the scenario on its map.
+
+        Draw the scenario on its map: the stand-ins (presets by name, slots S1..., fresh sheets on their cells,
         full HP and no conditions, so no fade and no marker; the selected wave's fighters on WAVE_BG), the objects,
         the slot zones (and the selected objective's or trigger's) and the selection.
         """
@@ -5227,7 +5455,9 @@ class EditorApp(App):
         return None
 
     def fit_scenario_body(self) -> None:
-        """The placer shows the whole map whenever 2 x width by height cells fit the form: beside the entry list
+        """Fit the placer to the form: the whole map beside or above the entry list when it fits.
+
+        The placer shows the whole map whenever 2 x width by height cells fit the form: beside the entry list
         when both fit side by side, else above it (the body `stacked`, the placer as tall as the map); a map too big
         for either stays beside the list, through the window or the overview.
         """
@@ -5250,6 +5480,7 @@ class EditorApp(App):
         return None
 
     def entry_label(self, doc: ScenarioDoc, names: dict, sel: tuple) -> str:
+        """The entry list's line for entry `sel`."""
         e = doc.entry(sel)
         kind = sel[0]
         if e is None:
@@ -5263,7 +5494,9 @@ class EditorApp(App):
         return _people_label(e, kind, names, sel)
 
     def entry_sels(self, doc: ScenarioDoc) -> list:
-        """Every entry in the entry list's order: presets, slots, objects, objectives, then each wave followed by
+        """Every entry in the entry list's order.
+
+        Every entry in the entry list's order: presets, slots, objects, objectives, then each wave followed by
         its fighters.
         """
         out = [
@@ -5282,10 +5515,13 @@ class EditorApp(App):
 
     @staticmethod
     def sel_id(sel: tuple) -> str:
+        """The entry list's option id of entry `sel`."""
         return ":".join(map(str, sel))
 
     def rebuild_entries(self) -> None:
-        """The entry list (presets, slots, objects, objectives, waves and their fighters), the selected entry
+        """The entry list, the selected entry highlighted.
+
+        The entry list (presets, slots, objects, objectives, waves and their fighters), the selected entry
         highlighted; with no objectives, a line says the default.
         """
         doc = self.scenario
@@ -5329,6 +5565,7 @@ class EditorApp(App):
         return list(dict.fromkeys(e["side"] for e in entries if isinstance(e.get("side"), str) and e["side"]))
 
     def show_entry_fields(self) -> None:
+        """The entry fields for the selected entry: the lines it takes and their values."""
         main, doc = self.main, self.scenario
         e = doc.entry(self.entry) if doc else None
         kind = self.entry[0] if e is not None else None
@@ -5447,7 +5684,9 @@ class EditorApp(App):
         self.scenario_edited(entries=w.id == "scn-map")
 
     def entry_field_changed(self, w: Input | Select | Tick) -> None:
-        """The selected entry's side, label, lethality, AI and a preset's id; a value set back to its default is
+        """The selected entry's side, label, lethality, AI and a preset's id.
+
+        The selected entry's side, label, lethality, AI and a preset's id; a value set back to its default is
         removed. A preset's id renamed is renamed in the objectives' `who` too (one undo step).
         """
         doc = self.scenario if self.mode == "scenario" else None
@@ -5474,7 +5713,9 @@ class EditorApp(App):
         self.scenario_edited(entries=key in ("side", "auto", "lethality", "id", "label"))
 
     def rule_field_changed(self, w: Input | Select) -> None:
-        """An objective's or a wave's field (one undo step per change; a field emptied is removed, a type or
+        """An objective's or a wave's field (one undo step per change).
+
+        An objective's or a wave's field (one undo step per change; a field emptied is removed, a type or
         trigger change drops what the new kind doesn't take).
         """
         doc = self.scenario if self.mode == "scenario" else None
@@ -5489,10 +5730,12 @@ class EditorApp(App):
 
     @staticmethod
     def int_of(w: Input) -> int | None:
+        """The integer in Input `w` (None when empty)."""
         text = w.value.strip()
         return int(text) if text else None  # ValueError on a half-typed "-"
 
     def objective_changed(self, doc: ScenarioDoc, e: dict, wid: str, w: Input | Select) -> None:
+        """An objective's field changed (one undo step; a type change drops what the new type doesn't take)."""
         if wid == "ob-type":
             t = w.value
             if t == e.get("type") or t is Select.NULL:
@@ -5531,6 +5774,7 @@ class EditorApp(App):
         return None
 
     def wave_changed(self, doc: ScenarioDoc, e: dict, wid: str, w: Input | Select) -> None:
+        """A wave's field changed: its message or its trigger (one undo step)."""
         when = e.get("when") if isinstance(e.get("when"), dict) else None
         if wid == "wv-message":
             new = w.value
@@ -5581,7 +5825,9 @@ class EditorApp(App):
         return self.scenario_edited()
 
     def scenario_add(self, kind: str) -> None:
-        """f / s / o on the placer: a preset (picked; with a wave selected, a fighter of that wave), a slot or an
+        """`f` / `s` / `o` on the placer: a preset, a slot or an object on the cursor's cell.
+
+        f / s / o on the placer: a preset (picked; with a wave selected, a fighter of that wave), a slot or an
         object (picked) on the cursor's cell.
         """
         doc, cell = self.scenario, self.placer().cursor
@@ -5636,6 +5882,7 @@ class EditorApp(App):
         return None
 
     def add_entry(self, kind: str, e: dict) -> None:
+        """Add entry `e` to list `kind` of the open scenario and select it (one undo step)."""
         doc = self.scenario
         if self.mode != "scenario" or doc is None:
             return None
@@ -5655,7 +5902,9 @@ class EditorApp(App):
         return None
 
     def add_wave_fighter(self, wave: int, e: dict) -> None:
-        """f with a wave selected: a fighter of that wave on the cursor's cell (off the map or a blocking cell is
+        """`f` with a wave selected: a fighter of that wave on the cursor's cell.
+
+        f with a wave selected: a fighter of that wave on the cursor's cell (off the map or a blocking cell is
         refused; they arrive later, so a taken cell isn't).
         """
         doc = self.scenario
@@ -5685,7 +5934,9 @@ class EditorApp(App):
         self.add_entry("objectives", {"type": "last_side", "side": side})
 
     def add_wave(self) -> None:
-        """w on the placer (or + wave): a wave at round 1 with nobody yet and a message to write (the lint asks for
+        """`w` on the placer (or + wave): a wave at round 1 with nobody yet and a message to write.
+
+        w on the placer (or + wave): a wave at round 1 with nobody yet and a message to write (the lint asks for
         both until they are there).
         """
         doc = self.scenario if self.mode == "scenario" else None
@@ -5740,12 +5991,15 @@ class EditorApp(App):
         return self.apply_zone(placer.anchor, cell)
 
     def selected_slot(self) -> dict | None:
+        """The selected slot, or None."""
         if self.scenario is None or not self.entry or self.entry[0] != "slots":
             return None
         return self.scenario.entry(self.entry)
 
     def scenario_zone(self) -> None:
-        """z: mark the zone of the selected slot (its side's slots all take it), reach objective, wave trigger
+        """`z`: mark the zone of the selected entry (Enter on two opposite corners).
+
+        z: mark the zone of the selected slot (its side's slots all take it), reach objective, wave trigger
         (`entered`) or wave fighter: Enter on two opposite corners.
         """
         doc, sel = self.scenario, self.entry
@@ -5764,6 +6018,7 @@ class EditorApp(App):
         return None
 
     def apply_zone(self, a: tuple[int, int], b: tuple[int, int]) -> None:
+        """The zone with corners `a` and `b` for the selected entry (a slot's side takes it on every slot)."""
         placer, doc, sel = self.placer(), self.scenario, self.entry
         placer.zoning, placer.anchor = False, None
         e = doc.entry(sel) if doc is not None else None
@@ -5791,13 +6046,16 @@ class EditorApp(App):
         return None
 
     def scenario_escape(self) -> None:
+        """Esc on the placer: stop marking a zone."""
         placer = self.placer()
         if placer.zoning:
             placer.zoning, placer.anchor = False, None
             placer.draw()
 
     def scenario_clear_slot(self) -> None:
-        """c: the selected slot or wave fighter loses its cell and zone (the fight places a slot like anyone without
+        """`c`: the selected slot or wave fighter loses its cell and zone.
+
+        c: the selected slot or wave fighter loses its cell and zone (the fight places a slot like anyone without
         a cell; a wave fighter arrives by an exit).
         """
         sel = self.entry
@@ -5830,6 +6088,7 @@ class EditorApp(App):
         self.scenario_edited()
 
     def action_scenario_undo(self) -> None:
+        """ctrl+z on a scenario: undo."""
         if self.mode != "scenario":
             return None
         if not self.scenario.step_back():
@@ -5838,6 +6097,7 @@ class EditorApp(App):
         return None
 
     def action_scenario_redo(self) -> None:
+        """ctrl+y on a scenario: redo."""
         if self.mode != "scenario":
             return None
         if not self.scenario.step_forward():
@@ -5846,6 +6106,7 @@ class EditorApp(App):
         return None
 
     def after_scenario_step(self) -> None:
+        """After an undo or redo: unsaved state, form, JSON and lint follow."""
         doc = self.scenario
         doc.source.dirty = doc.touched()
         self.show_dirty()
@@ -5856,7 +6117,9 @@ class EditorApp(App):
         self.scenario_changed()
 
     def scenario_problems(self, doc: ScenarioDoc) -> tuple[list, list]:
-        """balance.lint_scenario() on what the editor holds: its maps, sheets and creatures (unsaved edits too) and
+        """balance.lint_scenario() on what the editor holds (unsaved edits too).
+
+        balance.lint_scenario() on what the editor holds: its maps, sheets and creatures (unsaved edits too) and
         the common objects; files the editor doesn't hold are read from disk.
         """
         gone = self.trashed_paths()  # deleted, still on disk until ctrl+s: as if gone
@@ -5893,6 +6156,7 @@ class EditorApp(App):
         return self._debounce("_scenario_timer", self.show_scenario_problems, now=now)
 
     def show_scenario_problems(self) -> None:
+        """Lint the open scenario into #problems and show its summary."""
         self._show_problems("scenario", self.scenario, self.scenario_problems, self.show_scenario_summary)
 
     def show_scenario_summary(self) -> None:
@@ -5959,13 +6223,16 @@ class EditorApp(App):
         line.update(t)
 
     def scenario_name_taken(self, name: str, doc: ScenarioDoc | None = None) -> bool:
+        """Whether another scenario than `doc` has `name` (case-insensitive)."""
         return any(d is not doc and d.name.lower() == name.lower() for d in self.scenarios)
 
     def scenario_file_taken(self, path: Path) -> bool:
+        """Whether a file `path` exists or a scenario the editor holds has it."""
         key = path.resolve()
         return path.exists() or any(d.source.path.resolve() == key for d in self.scenarios)
 
     def check_new_scenario(self, name: str) -> str | None:
+        """Why a new scenario's name won't do, or None."""
         if not name:
             return "A scenario needs a name."
         if self.scenario_name_taken(name):
@@ -5978,6 +6245,7 @@ class EditorApp(App):
         return None
 
     def new_scenario(self) -> None:
+        """New scenario: ask its name and map, then add it."""
         opts = [(m.label, str(i)) for i, m in enumerate(self.maps)]
         if not opts:
             return self.notify("No map to set a scenario on (--maps)", severity="error")
@@ -6021,6 +6289,7 @@ class EditorApp(App):
         )
 
     def apply_scenario_json(self) -> None:
+        """Apply the JSON tab to the open scenario (one undo step)."""
         if (new := self._json_object("a scenario")) is None:
             return None
         doc = self.scenario
@@ -6037,9 +6306,11 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ characters: new, copy, delete
     def sheet_owners(self) -> list[Owner]:
+        """Every fighter sheet the editor holds."""
         return [o for o in self.owners if o.scope == "sheet"]
 
     def creature_owners(self) -> list[Owner]:
+        """Every creature template the editor holds, by owner."""
         return [o for o in self.owners if o.scope == "creature"]
 
     def trashed_paths(self) -> set:
@@ -6059,6 +6330,7 @@ class EditorApp(App):
         return out
 
     def used_by(self, names: list[str], what: str) -> str:
+        """The confirmation's words for the scenarios `names` that name `what` ("" for none)."""
         return (
             f" {', '.join(names)} {'names' if len(names) == 1 else 'name'} {what}: "
             f"{'its' if len(names) == 1 else 'their'} lint will show the error."
@@ -6088,6 +6360,7 @@ class EditorApp(App):
         tree.call_after_refresh(lambda: tree.move_cursor(o.nodes.get("owner")))
 
     def check_new_fighter(self, v: dict) -> str | None:
+        """Why a new fighter's name won't do, or None."""
         name = v["name"]
         if not name:
             return "A fighter needs a name."
@@ -6103,10 +6376,13 @@ class EditorApp(App):
         return None
 
     def sheet_file_taken(self, path: Path) -> bool:
+        """Whether a file `path` exists or a sheet the editor holds has it."""
         key = path.resolve()
         return path.exists() or any(o.source.path.resolve() == key for o in self.sheet_owners())
 
     def new_fighter(self) -> None:
+        """New fighter: ask its name, tier and style, then add its sheet."""
+
         def done(v: dict | None) -> None:
             if v:
                 path = Path(self.fighters_root) / f"{R.file_slug(v['name'])}.json"
@@ -6137,7 +6413,9 @@ class EditorApp(App):
         self.open_owner(o)
 
     def copy_fighter(self) -> None:
-        """The open fighter as "<name> copy" (numbered when taken) in its own file: the same stats and actions, a
+        """The open fighter as "<name> copy" in its own file.
+
+        The open fighter as "<name> copy" (numbered when taken) in its own file: the same stats and actions, a
         fresh status (no current_status).
         """
         src = self.owner if self.mode == "sheet" else None
@@ -6154,6 +6432,7 @@ class EditorApp(App):
         return None
 
     def delete_fighter(self) -> None:
+        """Delete the open fighter, once confirmed (the scenarios naming it are listed)."""
         o = self.owner if self.mode == "sheet" else None
         if o is None:
             return self.notify("Open a fighter to delete it", severity="warning")
@@ -6167,7 +6446,9 @@ class EditorApp(App):
         return None
 
     def drop_owner(self, o: Owner) -> None:
-        """Delete a fighter or a creature: out of the tree and every list; a creature's entry leaves its file's list
+        """Delete a fighter or a creature: out of the tree and every list.
+
+        Delete a fighter or a creature: out of the tree and every list; a creature's entry leaves its file's list
         (the file is rewritten on ctrl+s, kept when it is emptied), a sheet's file is removed on ctrl+s.
         """
         if o not in self.owners:
@@ -6195,7 +6476,9 @@ class EditorApp(App):
         return [(rel, rel) for rel in rels]
 
     def creature_sources(self) -> list[Source]:
-        """Every creatures file: the ones holding a template the editor knows, deleted ones and new ones, then the
+        """Every creatures file, the editor's first, then the folder's other files.
+
+        Every creatures file: the ones holding a template the editor knows, deleted ones and new ones, then the
         folder's other files (read when New first needs them).
         """
         out = {o.source.path.resolve(): o.source for o in self.owners if o.scope == "creature"}
@@ -6218,9 +6501,11 @@ class EditorApp(App):
         return sorted(out.values(), key=lambda s: s.rel)
 
     def creature_ids(self) -> set:
+        """The ids of every creature template the editor holds."""
         return {str(o.creature.get("id")) for o in self.creature_owners()}
 
     def check_new_creature(self, v: dict) -> str | None:
+        """Why a new creature's id, name or file won't do, or None."""
         cid = v["id"]
         if not cid or not re.fullmatch(r"[a-z0-9_]+", cid):
             return "The id must be snake_case: lower-case letters, digits and _ (rat_king)."
@@ -6231,6 +6516,7 @@ class EditorApp(App):
         return _new_file_problem(v, self.creatures_root, self.creature_sources, "vermin")
 
     def new_creature(self) -> None:
+        """New creature: ask its id, name, type and file, then add it."""
         if not self.creatures_root.is_dir():
             return self.notify("No creatures folder (--creatures)", severity="error")
         opts = self.creature_file_options()
@@ -6306,6 +6592,7 @@ class EditorApp(App):
         return None
 
     def delete_creature(self) -> None:
+        """Delete the open creature, once confirmed (the scenarios naming it are listed)."""
         o = self.owner if self.mode == "creature" else None
         if o is None:
             return self.notify("Open a creature to delete it", severity="warning")
@@ -6334,6 +6621,7 @@ class EditorApp(App):
         self.tileset_changed(now=True)
 
     def ts(self, wid: str) -> Widget:
+        """The tileset form's widget `wid`."""
         return self.main.query_one(f"#{wid}")
 
     def refresh_tileset_form(self) -> None:
@@ -6362,6 +6650,7 @@ class EditorApp(App):
         self.ts("ts-preview").update(preview_text(data))
 
     def rebuild_tile_list(self) -> None:
+        """The tile list of the open tileset, the selected tile highlighted."""
         doc = self.tileset_doc
         ol = self.ts("ts-tiles")
         ol.clear_options()
@@ -6370,6 +6659,7 @@ class EditorApp(App):
             ol.highlighted = list(doc.tiles).index(self.tile_sel)
 
     def show_tile_fields(self) -> None:
+        """The selected tile's fields and what uses it."""
         doc, name = self.tileset_doc, self.tile_sel
         t = doc.tiles.get(name) if isinstance(doc.tiles.get(name), dict) else {}
         title = self.ts("ts-tile-title")
@@ -6403,6 +6693,7 @@ class EditorApp(App):
                 self.ts(f"tile-{key}-swatch").update(Text("    ", style=f"on {v}") if ok else Text(""))
 
     def rebuild_tile_rules(self) -> None:
+        """A rule row per default and object rule of the open tileset."""
         doc = self.tileset_doc
         tiles = list(doc.tiles)
         for key, box in (("defaults", "ts-defaults"), ("objects", "ts-objects")):
@@ -6418,9 +6709,11 @@ class EditorApp(App):
             )
 
     def rule_row_of(self, w: Widget) -> RuleRow | None:
+        """The rule row holding widget `w`, or None."""
         return next((x for x in [w, *w.ancestors] if isinstance(x, RuleRow)), None)
 
     def tile_highlighted(self, name: str, *, user: bool) -> None:
+        """The tile list's highlight moved to `name` (by the `user`: New, Copy and Delete then act on tiles)."""
         if self.mode != "tileset" or self.tileset_doc is None or name not in self.tileset_doc.tiles:
             return
         if user:
@@ -6431,11 +6724,14 @@ class EditorApp(App):
         self.show_tile_fields()
 
     def tile_focus(self) -> bool:
+        """Whether the focus is in the tileset form's tile list."""
         f = self.focused
         return f is not None and any(getattr(x, "id", None) == "ts-tiles-box" for x in [f, *f.ancestors])
 
     def tileset_edited(self, *, rules: bool = False, tiles: bool = True) -> None:
-        """After a change to the open tileset: unsaved unless back to what is on disk, the preview and the tile
+        """After a change to the open tileset: unsaved state, preview, tile list, lint and drawing follow.
+
+        After a change to the open tileset: unsaved unless back to what is on disk, the preview and the tile
         list redrawn, lint (debounced), and the drawing follows when it is the tileset the editor draws with.
         """
         doc = self.tileset_doc
@@ -6472,7 +6768,9 @@ class EditorApp(App):
         return True
 
     def tileset_field_changed(self, w: Input | Select | Tick) -> None:
-        """The tileset's own fields and the selected tile's (one undo step per change; a field emptied is
+        """The tileset's own fields and the selected tile's (one undo step per change).
+
+        The tileset's own fields and the selected tile's (one undo step per change; a field emptied is
         removed).
         """
         doc = self.tileset_doc if self.mode == "tileset" else None
@@ -6526,7 +6824,9 @@ class EditorApp(App):
         return self.set_key(t, key, new)
 
     def tile_rule_changed(self, row: RuleRow, w: Input | Select) -> None:
-        """A default or object rule's tags, blocks, tile, glyph or fg (key by key, so untouched keys keep their
+        """A default or object rule's tags, blocks, tile, glyph or fg.
+
+        A default or object rule's tags, blocks, tile, glyph or fg (key by key, so untouched keys keep their
         place).
         """
         doc = self.tileset_doc if self.mode == "tileset" else None
@@ -6597,9 +6897,11 @@ class EditorApp(App):
         return B.lint_tileset(doc.data, others)
 
     def tileset_changed(self, *, now: bool = False) -> None:
+        """Lint the open tileset (debounced 0.2 s after an edit)."""
         return self._debounce("_ts_timer", self.show_tileset_problems, now=now)
 
     def show_tileset_problems(self) -> None:
+        """The open tileset's lint into #problems, and its summary."""
         if self.mode != "tileset" or self.tileset_doc is None or not self.screen_stack:
             return
         try:
@@ -6613,6 +6915,7 @@ class EditorApp(App):
             sbox.update(self.tileset_summary(doc))
 
     def tileset_summary(self, doc: TilesetDoc) -> Text:
+        """The tileset's summary: its tiles and the tiles the maps name that it lacks."""
         t = Text()
         t.append(doc.name, "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
         t.append("Tiles ", "bold").append(f"{len(doc.tiles)}\n")
@@ -6634,6 +6937,7 @@ class EditorApp(App):
         return t
 
     def apply_tileset_json(self) -> None:
+        """Apply the JSON tab to the open tileset (one undo step)."""
         if (new := self._json_object("a tileset")) is None:
             return None
         doc = self.tileset_doc
@@ -6647,6 +6951,7 @@ class EditorApp(App):
         return None
 
     def action_tileset_undo(self) -> None:
+        """ctrl+z on a tileset: undo."""
         if self.mode != "tileset":
             return None
         if not self.tileset_doc.step_back():
@@ -6655,6 +6960,7 @@ class EditorApp(App):
         return None
 
     def action_tileset_redo(self) -> None:
+        """ctrl+y on a tileset: redo."""
         if self.mode != "tileset":
             return None
         if not self.tileset_doc.step_forward():
@@ -6663,6 +6969,7 @@ class EditorApp(App):
         return None
 
     def after_tileset_step(self) -> None:
+        """After an undo or redo: unsaved state, form, JSON and lint follow."""
         doc = self.tileset_doc
         if self.tile_sel not in doc.tiles:
             self.tile_sel = next(iter(doc.tiles), None)
@@ -6675,6 +6982,7 @@ class EditorApp(App):
 
     # -- tiles: new, copy, rename, delete
     def maps_naming_tile(self, name: str) -> list[MapDoc]:
+        """The maps whose legend names tile `name`."""
         return [
             m
             for m in self.maps
@@ -6682,6 +6990,7 @@ class EditorApp(App):
         ]
 
     def check_tile_name(self, name: str, docs: list[TilesetDoc]) -> str | None:
+        """Why a tile name won't do in `docs`, or None."""
         if not name or not re.fullmatch(r"[a-z0-9_]+", name):
             return "A tile's name is snake_case: lower-case letters, digits and _ (pool_table)."
         if taken := [d.name for d in docs if name in d.tiles]:
@@ -6689,6 +6998,7 @@ class EditorApp(App):
         return None
 
     def new_tile(self) -> None:
+        """New tile: ask its name, then add it to the open tileset (one undo step)."""
         doc = self.tileset_doc if self.mode == "tileset" else None
         if doc is None:
             return self.notify("Open a tileset to add a tile", severity="warning")
@@ -6729,6 +7039,7 @@ class EditorApp(App):
         return None
 
     def copy_tile(self) -> None:
+        """Copy the selected tile as `<name>_copy` (one undo step)."""
         doc, name = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
         if doc is None or name not in doc.tiles:
             return self.notify("Pick a tile to copy it", severity="warning")
@@ -6743,6 +7054,7 @@ class EditorApp(App):
         return None
 
     def rename_tile(self) -> None:
+        """Rename the selected tile in every tileset that has it, and in the maps that name it."""
         doc, old = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
         if doc is None or old not in doc.tiles:
             return self.notify("Pick a tile to rename it", severity="warning")
@@ -6792,6 +7104,7 @@ class EditorApp(App):
         return None
 
     def delete_tile(self) -> None:
+        """Delete the selected tile, once confirmed (not the floor tile, nor one a default rule names)."""
         doc, name = (self.tileset_doc, self.tile_sel) if self.mode == "tileset" else (None, None)
         if doc is None or name not in doc.tiles:
             return self.notify("Pick a tile to delete it", severity="warning")
@@ -6826,9 +7139,11 @@ class EditorApp(App):
 
     # -- tilesets: new, copy, delete
     def tileset_name_taken(self, name: str) -> bool:
+        """Whether a tileset the editor holds has `name` (case-insensitive)."""
         return any(d.name.lower() == name.lower() for d in self.tilesets)
 
     def tileset_file_taken(self, path: Path) -> bool:
+        """Whether a file `path` exists or a tileset the editor holds has it."""
         key = path.resolve()
         return path.exists() or any(d.source.path.resolve() == key for d in self.tilesets)
 
@@ -6866,6 +7181,7 @@ class EditorApp(App):
         return None
 
     def copy_tileset(self) -> None:
+        """Copy the open tileset as "<name> copy" in a free file."""
         src = self.tileset_doc if self.mode == "tileset" else None
         if src is None:
             return self.notify("Open a tileset to copy it", severity="warning")
@@ -6877,6 +7193,7 @@ class EditorApp(App):
         return None
 
     def add_tileset(self, like: TilesetDoc, name: str, path: Path) -> None:
+        """A new tileset like `like` named `name` at `path`, unsaved, and open it."""
         data = copy.deepcopy(like.data)
         data["name"] = name
         src = Source(
@@ -6900,6 +7217,7 @@ class EditorApp(App):
         tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
 
     def delete_tileset(self) -> None:
+        """Delete the open tileset, once confirmed (not a shipped one)."""
         doc = self.tileset_doc if self.mode == "tileset" else None
         if doc is None:
             return self.notify("Open a tileset to delete it", severity="warning")
@@ -6916,7 +7234,9 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ deleting maps and scenarios
     def fights_on(self, path: Path) -> list[str]:
-        """The saved fights (folders of the logs folder) whose fight.settings put them on this map file: read only,
+        """The saved fights whose fight.settings put them on this map file.
+
+        The saved fights (folders of the logs folder) whose fight.settings put them on this map file: read only,
         for the delete's confirmation (a resume of one would fail).
         """
         if self.logs_root is None or not self.logs_root.is_dir():
@@ -6932,6 +7252,7 @@ class EditorApp(App):
         return out
 
     def delete_map(self) -> None:
+        """Delete the open map, once confirmed (the scenarios and saved fights on it are listed)."""
         doc = self.map if self.mode == "map" else None
         if doc is None:
             return self.notify("Open a map to delete it", severity="warning")
@@ -6945,6 +7266,7 @@ class EditorApp(App):
         return None
 
     def delete_scenario(self) -> None:
+        """Delete the open scenario, once confirmed."""
         doc = self.scenario if self.mode == "scenario" else None
         if doc is None:
             return self.notify("Open a scenario to delete it", severity="warning")
@@ -6974,13 +7296,17 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ objects
     def object_templates(self) -> list:
-        """The common objects as the editor holds them (unsaved edits too): the holding field, the scenario lint,
+        """The common objects as the editor holds them (unsaved edits too).
+
+        The common objects as the editor holds them (unsaved edits too): the holding field, the scenario lint,
         the placer's object picker and the objectives' `take` choices use these.
         """
         return [d.obj for d in self.objects]
 
     def fill_objects(self) -> None:
-        """(Re)build the Objects group: a node per object in file order, under a node per file when there are
+        """(Re)build the Objects group: a node per object in file order.
+
+        (Re)build the Objects group: a node per object in file order, under a node per file when there are
         several files.
         """
         group = self.groups["object"]
@@ -7007,6 +7333,7 @@ class EditorApp(App):
         self.object_changed()
 
     def object_field_changed(self, row: FieldRow) -> None:
+        """An object field changed: write it into the object (unsaved), then lint."""
         doc = self.object if self.mode == "object" else None
         if doc is None:
             return
@@ -7051,6 +7378,7 @@ class EditorApp(App):
         return out
 
     def object_changed(self) -> None:
+        """The open object's lint into #problems, and its summary."""
         doc = self.object
         if self.mode != "object" or doc is None:
             return
@@ -7068,6 +7396,7 @@ class EditorApp(App):
             box.update(self.object_summary(doc))
 
     def object_summary(self, doc: ObjectDoc) -> Text:
+        """The object's summary: what it does in a fight and who uses it."""
         o = doc.obj
         t = Text()
         t.append(doc.name, "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
@@ -7089,6 +7418,7 @@ class EditorApp(App):
         return t
 
     def apply_object_json(self) -> None:
+        """Apply the JSON tab to the open object."""
         if (new := self._json_object("an object")) is None:
             return
         doc = self.object
@@ -7100,9 +7430,11 @@ class EditorApp(App):
         self.notify("JSON applied")
 
     def object_name_taken(self, name: str, doc: ObjectDoc | None = None) -> bool:
+        """Whether another object than `doc` has `name` (case-insensitive)."""
         return any(d is not doc and str(d.obj.get("name", "")).lower() == name.lower() for d in self.objects)
 
     def check_new_object(self, v: dict) -> str | None:
+        """Why a new object's name or file won't do, or None."""
         if not v["name"]:
             return "An object needs a name."
         if self.object_name_taken(v["name"]):
@@ -7110,6 +7442,7 @@ class EditorApp(App):
         return _new_file_problem(v, self.objects_root, lambda: self.object_sources, "weapons")
 
     def new_object(self) -> None:
+        """New object: ask its name and file, then add it."""
         if not self.objects_root.is_dir():
             return self.notify("No objects folder (--objects)", severity="error")
         opts = [(s.rel, s.rel) for s in self.object_sources]
@@ -7173,6 +7506,7 @@ class EditorApp(App):
         return None
 
     def delete_object(self) -> None:
+        """Delete the open object, once confirmed (the scenarios naming it are listed)."""
         doc = self.object if self.mode == "object" else None
         if doc is None:
             return self.notify("Open an object to delete it", severity="warning")
@@ -7184,6 +7518,7 @@ class EditorApp(App):
         return None
 
     def drop_object(self, doc: ObjectDoc) -> None:
+        """Drop object `doc`: out of its file's list, the tree and every picker; its file is rewritten on ctrl+s."""
         if doc not in self.objects:
             return
         self.objects.remove(doc)
@@ -7203,6 +7538,7 @@ class EditorApp(App):
 
     # ------------------------------------------------------------------ actions
     def on_button_pressed(self, ev: Button.Pressed) -> None:
+        """A button of the editor: New, Copy, Delete, Apply, and the map, scenario and tileset forms' buttons."""
         bid = ev.button.id
         press = {
             "new": self.action_new,
@@ -7232,6 +7568,7 @@ class EditorApp(App):
             self.open_legend_detail(lr)
 
     def unique_id(self, o: Owner, base: str) -> str:
+        """`base`, or `base_2`, `base_3`... the first id the owner's actions (or the common ones) don't use."""
         taken = {a.get("id") for a in (self.common_actions() if o.scope == "common" else o.actions)}
         if base not in taken:
             return base
@@ -7241,13 +7578,16 @@ class EditorApp(App):
         return f"{base}_{n}"
 
     def insert(self, o: Owner, a: dict) -> None:
+        """Add action `a` to `o`, in the tree, unsaved, and open it."""
         o.actions.append(a)
         self.fill_owner(o, a)
         self.mark_dirty(o)
         self.select(o, a)
 
     def target_kind(self) -> str:
-        """What New, Copy and Delete act on: the kind of the node last highlighted in the tree (a group node too),
+        """What New, Copy and Delete act on.
+
+        What New, Copy and Delete act on: the kind of the node last highlighted in the tree (a group node too),
         else of the open form (design decision 3): action, fighter, creature, object, map, scenario, tileset or
         tile (a tile, while the tileset form's tile list has the focus).
         """
@@ -7268,10 +7608,12 @@ class EditorApp(App):
         return True
 
     def action_new(self) -> None:
+        """New (ctrl+n): a record of the highlighted kind."""
         if not self.dispatch("new"):
             self.new_action()
 
     def action_copy(self) -> None:
+        """Copy: the highlighted kind of record, else the open action as `<id>_copy`."""
         if self.dispatch("copy"):
             return
         if self.action is None:
@@ -7281,6 +7623,7 @@ class EditorApp(App):
         self.insert(self.owner, a)
 
     def action_delete(self) -> None:
+        """Delete: the highlighted kind of record, else the open action."""
         if not self.dispatch("delete"):
             self.delete_action()
 
@@ -7291,6 +7634,7 @@ class EditorApp(App):
         )
 
     def new_action(self) -> None:
+        """A new action for the highlighted owner (in the highlighted category)."""
         o = self.new_owner or self.owner
         if o is None:
             return self.notify("Highlight a file, creature or fighter first", severity="warning")
@@ -7304,6 +7648,7 @@ class EditorApp(App):
         return None
 
     def delete_action(self) -> None:
+        """Delete the open action, once confirmed."""
         if self.action is None:
             return
         o, a = self.owner, self.action
@@ -7323,6 +7668,7 @@ class EditorApp(App):
         self.confirm_delete(f"Delete {a.get('id')!r} from {o.label}?", done)
 
     def apply_json(self) -> None:
+        """Apply the JSON tab to the open record."""
         other = {
             "object": self.apply_object_json,
             "tileset": self.apply_tileset_json,
@@ -7347,6 +7693,7 @@ class EditorApp(App):
         return None
 
     def apply_char_json(self) -> None:
+        """Apply the JSON tab to the open character (its actions and status kept)."""
         if (new := self._json_object("a character")) is None:
             return
         c = self.char
@@ -7361,6 +7708,7 @@ class EditorApp(App):
         self.notify("JSON applied")
 
     def blocking_errors(self) -> list[str]:
+        """Every error that blocks ctrl+s, by record."""
         out = self._owner_errors()
         for docs, lint in (
             (self.objects, self.object_problems),
@@ -7388,6 +7736,7 @@ class EditorApp(App):
         return out
 
     def action_save(self) -> None:
+        """ctrl+s: write every changed file (removes the deleted ones), unless an error blocks it."""
         if errs := self.blocking_errors():
             more = f" (+{len(errs) - ERRORS_SHOWN} more)" if len(errs) > ERRORS_SHOWN else ""
             return self.notify(
@@ -7437,6 +7786,7 @@ class EditorApp(App):
                 saved.append(d.source.rel)
 
     def save_source(self, src: Source) -> None:
+        """Write `src` to its file (and to the mirror for a common actions or objects file)."""
         data = src.data
         if src.kind == "sheet":
             data = self.sheet_to_save(src)
@@ -7452,7 +7802,9 @@ class EditorApp(App):
             T.forget(src.path)
 
     def sheet_to_save(self, src: Source) -> dict:
-        """Everything the editor holds, as it holds it: a sheet is only a definition (a fight's state lives in its
+        """Everything the editor holds, as it holds it.
+
+        Everything the editor holds, as it holds it: a sheet is only a definition (a fight's state lives in its
         own fight.state). A `current_status` left over from before fight states is written back as loaded.
         """
         o = next(x for x in self.owners if x.source is src)
@@ -7478,6 +7830,7 @@ class EditorApp(App):
         B._FEATURE_TAGS = None
 
     def action_quit_safely(self) -> None:
+        """ctrl+q: quit, asking first when changes aren't saved."""
         dirty = sorted(self.unsaved())
         if not dirty:
             return self.exit()
@@ -7492,10 +7845,12 @@ class EditorApp(App):
 
 
 def pct(x: float | None) -> str:
+    """A chance as a percentage ("-" for none)."""
     return "-" if x is None else f"{x:.0%}"
 
 
 def render_stats(a: dict, rep: dict, grid: list[list[float]] | None, peer_list: list) -> Text:
+    """The action's balance figures for the right panel."""
     t = Text()
     if rep.get("blocked"):
         t.append(f"Can't simulate: {rep['blocked']}\n", "bold yellow")
@@ -7585,6 +7940,7 @@ def _stats_peers(t: Text, a: dict, rep: dict, peers: list) -> None:
 
 
 def render_rating(r: dict, c: dict, scope: str) -> Text:
+    """The character's strength rating for the right panel."""
     t = Text()
     if r.get("error") == RT.FIXED_UNRATED:
         return t.append(f"Strength: {r['error']}\n", "yellow")
@@ -7670,6 +8026,7 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the editor (`editor --help`)."""
     p = parser()
     args = p.parse_args(argv)
     if args.tiles:
