@@ -2545,15 +2545,7 @@ def movement_problem(a, actor, target, to, others, sides, grid) -> str | None:
     if why := move_block(actor):
         return why if why == "not placed" else f"can't move: {why}"
     if to is not None:
-        cells = move_cells(a, actor, scene, grid, sides)
-        if tuple(to) in cells and tuple(to) != position(actor):
-            return None
-        if tuple(to) == position(actor):
-            return "the move needs another cell to go to"
-        if a["move"] == "dash":
-            return reach_problem(actor, to, scene, grid, sides, 2 * speed(actor))
-        near = [o["name"] for o in enemies_adjacent(actor, scene, sides)]
-        return reach_problem(actor, to, scene, grid, sides, ignore=near)
+        return _move_to_problem(a, actor, to, scene, grid, sides=sides)
     if target is None:
         return "needs a cell to move to"
     if default_destination(a, actor, target, scene, grid, sides) is None:
@@ -2561,24 +2553,58 @@ def movement_problem(a, actor, target, to, others, sides, grid) -> str | None:
     return None
 
 
+def _move_to_problem(a, actor, to, scene, grid, *, sides) -> str | None:
+    """movement_problem() for a given cell: why the move can't end on `to`."""
+    cells = move_cells(a, actor, scene, grid, sides)
+    if tuple(to) in cells and tuple(to) != position(actor):
+        return None
+    if tuple(to) == position(actor):
+        return "the move needs another cell to go to"
+    if a["move"] == "dash":
+        return reach_problem(actor, to, scene, grid, sides, 2 * speed(actor))
+    near = [o["name"] for o in enemies_adjacent(actor, scene, sides)]
+    return reach_problem(actor, to, scene, grid, sides, ignore=near)
+
+
 def base_problem(a: dict, actor: dict, s: dict, env: set) -> str | None:
     """The first checks of why_not_free(): the ones about the actor and the action only, not about where anyone
     stands (alive, awake, stamina, stance, type, tags, stats, conditions, the scene's tags, the hands). `env` has
     the map's tags in it already. The same answer from every cell the actor could walk to.
     """
+    if why := _awake_problem(actor, s):
+        return why
+    if why := _stance_problem(a, actor, s):
+        return why
+    req = a.get("requires", {})
+    if why := _self_requires_problem(req, actor):
+        return why
+    return _scene_requires_problem(req, s, env)
+
+
+def _awake_problem(actor, s) -> str | None:
+    """base_problem(): dead, down, unconscious."""
     if dead(actor):
         return "actor is dead"
     if s["hp"] <= 0:
         return "actor is down"
     if "unconscious" in s["conditions"]:
         return "actor is unconscious"
+    return None
+
+
+def _stance_problem(a, actor, s) -> str | None:
+    """base_problem(): the stamina the action costs, and the ground or a pin the actor is held to."""
     if a.get("cost", 0) > s["stamina"]:
         return f"not enough stamina ({s['stamina']}/{a.get('cost', 0)})"
     if has(actor, "prone") and not a.get("allow_prone"):
         return "actor is on the ground"
     if has(actor, "pinned") and not a.get("allow_pinned"):
         return "actor is pinned"
-    req = a.get("requires", {})
+    return None
+
+
+def _self_requires_problem(req, actor) -> str | None:
+    """base_problem(): the action's requirements on the actor (type, tags, stats, conditions)."""
     if req.get("self_type") and creature_type(actor) not in req["self_type"]:
         return f"actor is not {' or '.join(req['self_type'])}"
     if why := tags_problem(req, actor, "actor", "self"):
@@ -2592,6 +2618,11 @@ def base_problem(a: dict, actor: dict, s: dict, env: set) -> str | None:
     for c in req.get("self_not", []):
         if has(actor, c):
             return f"actor is {c}"
+    return None
+
+
+def _scene_requires_problem(req, s, env) -> str | None:
+    """base_problem(): the action's requirements on the scene's tags and the actor's hands."""
     if req.get("env_tag") and req["env_tag"] not in env:
         return f"scene has no '{req['env_tag']}' (pass --env)"
     if req.get("holding_tag"):
@@ -2623,6 +2654,24 @@ def why_not_free(
     if not skip_base and (why := base_problem(a, actor, s, env)):
         return why
     req = a.get("requires", {})
+    if why := _own_problem(a, actor, obj, s, req, grid=grid):
+        return why
+    if a.get("target", "opponent") == "self":
+        return None
+    return _target_problem(a, actor, target, others, req, grid=grid)
+
+
+def _own_problem(a, actor, obj, s, req, *, grid) -> str | None:
+    """why_not_free(): the actor's clinch, reach and surroundings, and the object it picks up."""
+    if why := _clinch_problem(actor, s, req):
+        return why
+    if why := near_problem(actor, req.get("self_near", []), "actor", grid):
+        return why
+    return _pickup_problem(a, actor, obj)
+
+
+def _clinch_problem(actor, s, req) -> str | None:
+    """why_not_free(): in or out of a clinch, within anyone's reach."""
     if req.get("not_clinched") and clinched(actor):
         return "actor is in a clinch"
     if req.get("clinched") and not clinched(actor):
@@ -2631,34 +2680,67 @@ def why_not_free(
         near = sorted(n for n, r in s["range"].items() if r != "apart")
         if near:
             return f"actor is within reach of {', '.join(near)}"
-    if why := near_problem(actor, req.get("self_near", []), "actor", grid):
-        return why
+    return None
+
+
+def _pickup_problem(a, actor, obj) -> str | None:
+    """why_not_free(): a pick-up needs an object within reach that the actor can handle."""
     if a.get("picks_up") and not obj:
         return "needs --object"
     if a.get("picks_up") and (why := out_of_reach(actor, obj)):
         return why
     if a.get("picks_up") and obj_unmet(actor, obj):
         return f"can't handle {obj['name']}: needs " + ", ".join(obj_unmet(actor, obj))
-    if a.get("target", "opponent") == "self":
-        return None
+    return None
+
+
+def _target_problem(a, actor, target, others, req, *, grid) -> str | None:
+    """why_not_free() for an action on a defender: there is one, alive, at the right range, of the right kind."""
     if target is None:
         return "needs a defender"
     if dead(target):
         return "defender is dead"
+    if why := _range_problem(a, actor, target, others, grid):
+        return why
+    if why := _defender_kind_problem(a, target, req, grid):
+        return why
+    if why := _defender_conditions_problem(target, req):
+        return why
+    return _defender_hold_problem(a, actor, target, others, req)
+
+
+def _range_problem(a, actor, target, others, grid) -> str | None:
+    """why_not_free(): the throw's range, the action's ranges, closing in, line of sight."""
     if a.get("held_after") == "drop" and (d := dist(actor, target)) is not None and d > THROW_RANGE:
         return "too far to throw"
     r = get_range(actor, target)
     if r not in a.get("range", RANGES):
         return f"wrong range ({r}; needs {'/'.join(a.get('range', RANGES))})"
-    if r == "apart" and closing(a) and (d := dist(actor, target)) is not None:
-        if d > CLOSE_IN:
-            return f"too far to close in ({d} cells; needs 2)"
-        if (why := move_block(actor)) and d == CLOSE_IN:
-            return f"can't move: {why}"
-        if d == CLOSE_IN and step_in_cell(actor, target, full_scene(actor, target, others), grid) is None:
-            return "no room to close in"
+    if (
+        r == "apart"
+        and closing(a)
+        and (d := dist(actor, target)) is not None
+        and (why := _close_in_problem(actor, target, others, grid, d))
+    ):
+        return why
     if r == "apart" and (why := sight_problem(a, actor, target, grid)):  # nobody is out of sight within reach
         return why
+    return None
+
+
+def _close_in_problem(actor, target, others, grid, d) -> str | None:
+    """why_not_free(): a closing action from `d` cells away needs to be 2 away, free to move, with room to step in."""
+    if d > CLOSE_IN:
+        return f"too far to close in ({d} cells; needs 2)"
+    if (why := move_block(actor)) and d == CLOSE_IN:
+        return f"can't move: {why}"
+    if d == CLOSE_IN and step_in_cell(actor, target, full_scene(actor, target, others), grid) is None:
+        return "no room to close in"
+    return None
+
+
+def _defender_kind_problem(a, target, req, grid) -> str | None:
+    """why_not_free(): the defender's type, a fixture's refusals, its tags and surroundings."""
     if req.get("target_type") and creature_type(target) not in req["target_type"]:
         return f"defender is not {' or '.join(req['target_type'])}"
     if fixed(target) and (why := fixture_problem(a, target)):
@@ -2667,6 +2749,11 @@ def why_not_free(
         return why
     if why := near_problem(target, req.get("target_near", []), "defender", grid):
         return why
+    return None
+
+
+def _defender_conditions_problem(target, req) -> str | None:
+    """why_not_free(): the conditions the defender must have, must not have, or one group of."""
     for c in req.get("target_has", []):
         if not has(target, c):
             return f"defender is not {c}"
@@ -2676,6 +2763,11 @@ def why_not_free(
     groups = [[g] if isinstance(g, str) else g for g in req.get("target_has_any", [])]
     if groups and not any(all(has(target, c) for c in g) for g in groups):
         return "defender needs one of: " + " / ".join("+".join(g) for g in groups)
+    return None
+
+
+def _defender_hold_problem(a, actor, target, others, req) -> str | None:
+    """why_not_free(): the defender pinned by the actor, holding something, holding someone down."""
     if req.get("target_pinned_by_self") and st(target).get("pinned_by") != actor["name"]:
         return "defender is not pinned by actor"
     if req.get("target_holding") and not st(target).get("holding"):
