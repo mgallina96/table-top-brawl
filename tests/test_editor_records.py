@@ -481,7 +481,7 @@ def test_a_map_a_scenario_uses(data):
 
     async def test(app, pilot):
         doc = next(m for m in app.maps if m.name == "Night Alley")
-        app.select_map(doc)
+        app.map_form.select_map(doc)
         await settled(pilot)
         await click(pilot, "#delete")
         q = app.screen.question
@@ -522,7 +522,7 @@ def test_deleting_a_scenario(data):
 
 def test_quitting_without_saving_keeps_deleted_files(data):
     async def test(app, pilot):
-        app.select_map(next(m for m in app.maps if m.name == "Arena"))
+        app.map_form.select_map(next(m for m in app.maps if m.name == "Arena"))
         await settled(pilot)
         app.action_delete()
         await settled(pilot)

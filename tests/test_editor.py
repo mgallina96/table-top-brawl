@@ -887,7 +887,7 @@ def mapdoc(app, name):
 
 async def open_map(app, pilot, name="Arena"):
     doc = mapdoc(app, name)
-    app.select_map(doc)
+    app.map_form.select_map(doc)
     await settled(pilot)
     return doc
 
@@ -930,9 +930,9 @@ def test_maps_in_the_tree(data):
             "Warehouse"]
         assert app.skipped_maps == ["list.json"]
         broken = mapdoc(app, "Broken")
-        assert app.map_problems(broken)[0] == ["rows must all have the same length"]
+        assert app.map_form.map_problems(broken)[0] == ["rows must all have the same length"]
         await open_map(app, pilot, "Broken")
-        assert app.painter().grid is None and "broken" in str(app.painter().render())
+        assert app.map_form.painter().grid is None and "broken" in str(app.map_form.painter().render())
 
     drive(make_app(data), test)
 
@@ -952,7 +952,7 @@ def test_opening_a_map_from_the_tree(data):
         assert [r.glyph for r in app.main.query(E.LegendRow)] == ["#", ".", "D"]
         assert [app.main.query_one("#palette", E.OptionList).get_option_at_index(i).id for i in range(3)] == [
             ".", "#", "D"]
-        p = app.painter()
+        p = app.map_form.painter()
         await until(pilot, lambda: p.window.is_whole)  # fitted once the form has its size
         assert (p.grid["w"], p.grid["h"]) == (10, 10)
         assert "##" in str(p.render())
@@ -966,7 +966,7 @@ def test_browsing_every_map_changes_nothing(data):
     async def test(app, pilot):
         for doc in app.maps:
             before = json.dumps(doc.data)
-            app.select_map(doc)
+            app.map_form.select_map(doc)
             await settled(pilot)
             assert json.dumps(doc.data) == before, doc.name
         await pick(app, pilot, "jab")
@@ -993,7 +993,7 @@ def test_map_round_trip(data, newline):
         await press(pilot, "ctrl+s")
         assert {f.name: f.read_bytes() for f in (data / "maps").glob("*.json")} == before
         await open_map(app, pilot)
-        await paint(pilot, app.painter(), "#", (4, 4))
+        await paint(pilot, app.map_form.painter(), "#", (4, 4))
         await press(pilot, "ctrl+s")
 
     drive(make_app(data), test)
@@ -1006,7 +1006,7 @@ def test_map_round_trip(data, newline):
 def test_painting_tools(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot)
-        p = app.painter()
+        p = app.map_form.painter()
         p.focus()
         await settled(pilot)
         rows = lambda: doc.data["rows"]  # noqa: E731
@@ -1063,7 +1063,7 @@ def test_line_cells_follow_bresenham():
 def test_the_warehouse_window_follows_the_cursor(data):
     async def test(app, pilot):
         await open_map(app, pilot, "Warehouse")
-        p = app.painter()
+        p = app.map_form.painter()
         assert p.window.cols < 50 and p.window.x0 == 0
         p.focus()
         await settled(pilot)
@@ -1087,7 +1087,7 @@ def test_legend_editing(data):
         legend_row(app, "E").name_in.focus()
         await press(pilot, "ctrl+z")  # from a legend field: the form's binding
         assert doc.data["rows"][9][4] == "D" and "D" in doc.data["legend"]
-        app.add_legend()
+        app.map_form.add_legend()
         await settled(pilot)
         assert doc.data["legend"]["C"] == {"name": "new feature", "tags": []}
         row = legend_row(app, "C")
@@ -1103,7 +1103,7 @@ def test_legend_editing(data):
         legend_row(app, "#").blocks.value = False  # unchecked: the key goes
         await settled(pilot)
         assert doc.data["legend"]["#"] == {"name": "the wall", "tags": ["wall"]}
-        assert not app.painter().grid["cells"][(0, 0)]["blocks"]
+        assert not app.map_form.painter().grid["cells"][(0, 0)]["blocks"]
 
     drive(make_app(data), test)
 
@@ -1113,8 +1113,8 @@ def test_legend_cost_and_sight(data):
     terrain and counts the crowd's cells as walkable."""
     async def test(app, pilot):
         doc = await open_map(app, pilot)
-        stand = sum(not c["blocks"] for c in app.painter().grid["cells"].values())
-        app.add_legend()
+        stand = sum(not c["blocks"] for c in app.map_form.painter().grid["cells"].values())
+        app.map_form.add_legend()
         await settled(pilot)
         row = legend_row(app, "C")
         row.name_in.value = "a crowd"
@@ -1122,9 +1122,9 @@ def test_legend_cost_and_sight(data):
         row.opaque.value = "opaque"
         await settled(pilot)
         assert doc.data["legend"]["C"] == {"name": "a crowd", "tags": [], "cost": 2, "opaque": True}
-        await paint(pilot, app.painter(), "C", (3, 3), (4, 3))
-        assert sum(not c["blocks"] for c in app.painter().grid["cells"].values()) == stand  # walkable
-        assert app.painter().grid["cells"][(3, 3)]["opaque"] and app.painter().grid["cells"][(3, 3)]["cost"] == 2
+        await paint(pilot, app.map_form.painter(), "C", (3, 3), (4, 3))
+        assert sum(not c["blocks"] for c in app.map_form.painter().grid["cells"].values()) == stand  # walkable
+        assert app.map_form.painter().grid["cells"][(3, 3)]["opaque"] and app.map_form.painter().grid["cells"][(3, 3)]["cost"] == 2
         await until(pilot, lambda: "a crowd: slow, cost 2; blocks sight" in str(app.stats_box().render()))
         row.cost_in.value = ""
         row.opaque.value = E.Select.NULL
@@ -1132,7 +1132,7 @@ def test_legend_cost_and_sight(data):
         assert doc.data["legend"]["C"] == {"name": "a crowd", "tags": []}
         legend_row(app, "#").cost_in.value = "3"  # a blocking one with a cost: crossable
         await settled(pilot)
-        assert app.painter().grid["cells"][(0, 0)]["cross"]
+        assert app.map_form.painter().grid["cells"][(0, 0)]["cross"]
         await until(pilot, lambda: "crossable, cost 3" in str(app.stats_box().render()))
 
     drive(make_app(data), test)
@@ -1186,12 +1186,12 @@ def test_removing_a_used_legend_entry(data):
         doc = await open_map(app, pilot, "Warehouse")
         crates = sum(r.count("C") for r in doc.data["rows"])
         assert crates
-        app.remove_legend(legend_row(app, "C"))
+        app.map_form.remove_legend(legend_row(app, "C"))
         await settled(pilot)
         assert isinstance(app.screen, E.ConfirmScreen)
         await click(pilot, "#no")
         assert "C" in doc.data["legend"] and not doc.source.dirty
-        app.remove_legend(legend_row(app, "C"))
+        app.map_form.remove_legend(legend_row(app, "C"))
         await settled(pilot)
         await click(pilot, "#yes")
         assert "C" not in doc.data["legend"] and not any("C" in r for r in doc.data["rows"])
@@ -1208,7 +1208,7 @@ def test_resize(data):
         w.focus()
         await press(pilot, "enter")
         assert all(len(r) == 12 and r.endswith("..") for r in doc.data["rows"])
-        assert app.painter().grid["w"] == 12
+        assert app.map_form.painter().grid["w"] == 12
         h.focus()
         await settled(pilot)
         h.value = "8"  # the bottom wall and the door would go: asks first
@@ -1217,12 +1217,12 @@ def test_resize(data):
         await click(pilot, "#no")
         assert len(doc.data["rows"]) == 10 and h.value == "10"
         h.value = "8"
-        app.apply_size()
+        app.map_form.apply_size()
         await settled(pilot)
         await click(pilot, "#yes")
-        assert len(doc.data["rows"]) == 8 and app.painter().grid["h"] == 8
+        assert len(doc.data["rows"]) == 8 and app.map_form.painter().grid["h"] == 8
         h.value = "121"
-        app.apply_size()
+        app.map_form.apply_size()
         assert len(doc.data["rows"]) == 8 and h.value == "8"
 
     drive(make_app(data), test)
@@ -1262,7 +1262,7 @@ def test_new_map_saved(data):
 def test_new_map_not_saved_is_not_written(data):
     async def test(app, pilot):
         await open_map(app, pilot)
-        app.add_map(E.new_map_data("Yard", 6, 6, walls=False), data / "maps" / "yard.json")
+        app.map_form.add_map(E.new_map_data("Yard", 6, 6, walls=False), data / "maps" / "yard.json")
         await settled(pilot)
         assert app.map.data["rows"] == ["......"] * 6 and list(app.map.data["legend"]) == ["."]
         await press(pilot, "ctrl+q")
@@ -1283,7 +1283,7 @@ def test_copy_map(data):
         assert doc.data["rows"] == arena.data["rows"] and doc.data["legend"] == arena.data["legend"]
         assert doc.data["legend"] is not arena.data["legend"]
         assert "* Arena copy" in [str(n.label) for n in app.maps_node.children]
-        app.select_map(arena)
+        app.map_form.select_map(arena)
         app.action_copy()  # the name and the file are taken now: numbered
         await settled(pilot)
         assert app.map.name == "Arena copy 2" and app.map.source.path.name == "arena_copy_2.json"
@@ -1295,9 +1295,9 @@ def test_copy_map(data):
 def test_map_saves_refused_on_errors(data):
     async def test(app, pilot):
         seen = notes(app)
-        app.add_map(E.new_map_data("Box", 5, 5, walls=True), data / "maps" / "box.json")
+        app.map_form.add_map(E.new_map_data("Box", 5, 5, walls=True), data / "maps" / "box.json")
         await settled(pilot)
-        p = app.painter()
+        p = app.map_form.painter()
         p.glyph = "#"
         p.cursor = (0, 0)
         p.action_tool("fill")
@@ -1353,7 +1353,7 @@ def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
     async def test(app, pilot):
         assert not R.blocking(R.load_map(path), (4, 4))  # cached before the edit
         doc = await open_map(app, pilot)
-        await paint(pilot, app.painter(), "#", (4, 9), (4, 4))
+        await paint(pilot, app.map_form.painter(), "#", (4, 9), (4, 4))
         await until(pilot, lambda: "warning: no exit" in str(app.main.query_one("#problems", Static).render()))
         await press(pilot, "ctrl+s")
         await until(pilot, lambda: not doc.source.dirty)
@@ -1375,7 +1375,7 @@ def test_an_unsaved_map_tag_silences_the_action_lint(data):
         await settled(pilot)
         assert any("no map has a feature tagged ladder" in w for w in app.problems(app.owner, a)[1])
         doc = await open_map(app, pilot)
-        app.add_legend()
+        app.map_form.add_legend()
         await settled(pilot)
         legend_row(app, "C").tags_in.value = "ladder"
         await settled(pilot)
@@ -1408,7 +1408,7 @@ def test_the_hidden_checkbox(data):
 def test_the_author_sees_hidden_cells(data):
     async def test(app, pilot):
         await open_map(app, pilot, "The Bar")
-        p = app.painter()
+        p = app.map_form.painter()
         await until(pilot, lambda: p.grid is not None)
         text = MV.map_text(p.grid, [], rows=mapdoc(app, "The Bar").data["rows"])  # what the painter draws
         assert text.plain.split("\n")[1][40:42] == "pp"  # the plate at 20,1, with its glyph
@@ -1430,7 +1430,7 @@ def test_the_tile_picker_writes_and_removes_tile(data):
     the default the rules give it is the wall's, stone_wall)."""
     async def test(app, pilot):
         doc = await open_map(app, pilot, "Warehouse")
-        p = app.painter()
+        p = app.map_form.painter()
         cell = next(c for c, e in p.grid["cells"].items() if e["name"] == "a stack of crates")
         row = legend_row(app, "C")
         assert row.tile.value == "crate" and row.tile.prompt == "(default: stone_wall)"
@@ -1451,7 +1451,7 @@ def test_the_tile_picker_writes_and_removes_tile(data):
         assert "tile" not in doc.data["legend"]["C"]
         assert MV.tile_of(p.grid, cell, app.tileset, "C", shown=False)[0] == "stone_wall"
         await until(pilot, lambda: "a stack of crates: stone_wall (default)" in str(app.stats_box().render()))
-        app.action_map_undo()
+        app.map_form.action_map_undo()
         await settled(pilot)
         assert doc.data["legend"]["C"]["tile"] == "wood_table"  # one undo step
 
@@ -1462,7 +1462,7 @@ def test_a_missing_tile_is_a_warning(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot, "Arena")
         doc.data["legend"]["D"]["tile"] = "portcullis"
-        app.map_changed(now=True)
+        app.map_form.map_changed(now=True)
         await settled(pilot)
         problems = str(app.main.query_one("#problems", Static).render())
         assert "tile 'portcullis' isn't in the dark tileset: drawn as its default" in problems
@@ -1474,11 +1474,11 @@ def test_the_painter_follows_tiles(data):
     async def test(app, pilot):
         await open_map(app, pilot, "Arena")
         assert app.tileset["name"] == "light"
-        assert "╔═" in str(app.painter().render())
+        assert "╔═" in str(app.map_form.painter().render())
 
     async def ascii_(app, pilot):
         await open_map(app, pilot, "Arena")
-        assert app.tileset["name"] == "ascii" and "##" in str(app.painter().render())
+        assert app.tileset["name"] == "ascii" and "##" in str(app.map_form.painter().render())
 
     app = make_app(data)
     app.theme = "textual-light"
@@ -1792,7 +1792,7 @@ def test_an_unsaved_map_edit_counts_and_errors_block_the_save(data):
         await press(pilot, "f")
         await pick_option(pilot, app.screen, "creature:guard_dog")
         await open_map(app, pilot, "Night Alley")
-        await paint(pilot, app.painter(), "#", (22, 4))
+        await paint(pilot, app.map_form.painter(), "#", (22, 4))
         await open_scenario(app, pilot)
         assert "error: Guard dog 4: cell 22,4 blocks (the wall)" in problems_text(app)
         assert app.scenario_problems(doc)[0] == ["Guard dog 4: cell 22,4 blocks (the wall)"]

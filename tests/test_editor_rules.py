@@ -285,7 +285,7 @@ def test_a_wave_fighter_is_edited_like_a_preset(data):
 
 async def open_map(app, pilot, name):
     doc = next(m for m in app.maps if m.name == name)
-    app.select_map(doc)
+    app.map_form.select_map(doc)
     await settled(pilot)
     return doc
 
@@ -315,7 +315,7 @@ async def press_button(app, pilot, bid):
 def test_broken_glass(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot, "Arena")
-        app.add_legend()
+        app.map_form.add_legend()
         await settled(pilot)
         row = legend_row(app, "C")
         row.name_in.value = "broken glass"

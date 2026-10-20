@@ -165,7 +165,7 @@ class TreePane(Vertical):
             self.editor.new_kind = "scenario"
         elif d.get("map") is not None:
             if d["map"] is not self.editor.map or self.editor.mode != "map":
-                self.editor.select_map(d["map"])
+                self.editor.map_form.select_map(d["map"])
             self.editor.new_kind = "map"
         elif d.get("object") is not None:
             if d["object"] is not self.editor.object or self.editor.mode != "object":

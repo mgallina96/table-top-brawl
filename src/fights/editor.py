@@ -38,6 +38,7 @@ import re
 import sys
 import tempfile
 import threading
+from operator import attrgetter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
@@ -76,6 +77,46 @@ from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from fights.engine import tilesets as T
 from fights.ui.editor_legend import LegendDetailScreen  # re-exported
+from fights.ui.editor_maps import (  # re-exported: editor.MapPainter, editor.LegendRow, ...
+    FIGHT_SETTINGS,
+    MAX_SIDE,
+    MIN_WALLED,
+    EXITS_SHOWN,
+    PAINTER_HELP,
+    NEW_GLYPHS,
+    WALL,
+    FLOOR,
+    DOOR,
+    new_map_data,
+    rect_cells,
+    outline_cells,
+    line_cells,
+    SHAPES,
+    TOOL_KEYS,
+    resize_rows,
+    map_size,
+    paint_grid,
+    FittedMap,
+    MapPainter,
+    MapForm,
+    SIGHT_CHOICES,
+    SIGHT_OF,
+    COVER_CHOICES,
+    default_tile,
+    resolved_tile,
+    tile_options,
+    LegendRow,
+    more_label,
+    more_tooltip,
+    HIDDEN_RULE,
+    HIDDEN_COVER,
+    terrain_words,
+    _stop_and_create,
+    NewMapScreen,
+    _mapline,
+    _new_map_size_problem,
+    _set_legend_key,
+)
 from fights.ui.editor_tree import GROUP_KIND, KIND_OF_SCOPE, TreePane  # re-exported
 from fights.ui.editor_tiles import (  # re-exported: editor.TilesetForm, ...
     TILE_KEYS,
@@ -172,7 +213,6 @@ if TYPE_CHECKING:
 MIRROR_PATH = paths.SKILL / "references" / "common_actions"
 FIGHTERS_PATH = paths.FIGHTERS
 TILESETS_PATH = paths.TILES
-FIGHT_SETTINGS = "fight.settings"  # a saved fight's settings in its folder (fight.SETTINGS; the editor reads it only)
 RATING_JOBS = max(
     1, (os.cpu_count() or 2) - 1
 )  # processes the strength rating plays its duels in (one core left for the screen)
@@ -193,6 +233,9 @@ TOGGLE_DEFAULTS = {  # what switching a section on writes
     "interrupt": {},
     "compel": {"category": "strike", "target": "actor", "turns": 1, "resist": {"stat": "NRV", "dc": 8}},
 }
+AREA_OF_KIND = {
+    "map": "map_form",
+}  # what New / Copy / Delete act on -> where the app reaches the area that makes, copies and deletes it
 MODE_KIND = {
     "action": "action",
     "sheet": "fighter",
@@ -328,558 +371,68 @@ def object_words(o: dict) -> str:
 
 # --------------------------------------------------------------------------- maps
 
-MAX_SIDE = 120  # widest / tallest map the form makes
-MIN_WALLED = 3  # narrowest / shortest map with walls around
-EXITS_SHOWN = 8  # exits the map summary lists by cell
 ERRORS_SHOWN = 3  # blocking errors a refused save lists
 TIER_SLACK = 2  # a rated stat sum this close to the tier's budget is about right
-PAINTER_HELP = (
-    "Arrows / hjkl move the cursor, H J K L pan, z overview, c recentre. Space, Enter or a click paint "
-    "the selected glyph; r fill, o outline, - line: press at one corner, move, press again (Esc drops "
-    "it); e takes the glyph under the cursor; ctrl+z / ctrl+y undo and redo."
-)
-NEW_GLYPHS = "#CDTPBW+=*" + "ABEFGHIJKLMNOQRSUVXYZ"  # what Add offers first, in order
-WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
-FLOOR = {"name": "the floor", "tags": []}
-DOOR = {"name": "the door", "tags": ["exit"]}
 
 
 
 
 
 
-def new_map_data(name: str, w: int, h: int, *, walls: bool) -> dict:
-    """A fresh map: walled (a `#` border, a `D` door in the middle of the bottom row, `.` inside) or all floor."""
-    if not walls:
-        return {"name": name, "rows": ["." * w for _ in range(h)], "legend": {".": dict(FLOOR)}}
-    rows = ["#" * w] + ["#" + "." * (w - 2) + "#" for _ in range(h - 2)] + ["#" * w]
-    rows[-1] = rows[-1][: w // 2] + "D" + rows[-1][w // 2 + 1 :]
-    return {
-        "name": name,
-        "rows": rows,
-        "legend": {"#": copy.deepcopy(WALL), ".": dict(FLOOR), "D": copy.deepcopy(DOOR)},
-    }
 
 
-def rect_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
-    """Every cell of the rectangle with corners `a` and `b`."""
-    return [
-        (x, y) for y in range(min(a[1], b[1]), max(a[1], b[1]) + 1) for x in range(min(a[0], b[0]), max(a[0], b[0]) + 1)
-    ]
 
 
-def outline_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
-    """The cells of the rectangle's border, corners `a` and `b`."""
-    x0, x1, y0, y1 = min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1])
-    return [c for c in rect_cells(a, b) if c[0] in (x0, x1) or c[1] in (y0, y1)]
 
 
-def line_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
-    """The cells from a to b: straight or diagonal when they line up, else Bresenham's line."""
-    (x0, y0), (x1, y1) = a, b
-    dx, dy = abs(x1 - x0), -abs(y1 - y0)
-    sx, sy = (1 if x1 > x0 else -1), (1 if y1 > y0 else -1)
-    err, out = dx + dy, []
-    while True:
-        out.append((x0, y0))
-        if (x0, y0) == (x1, y1):
-            return out
-        e2 = 2 * err
-        if e2 >= dy:
-            err += dy
-            x0 += sx
-        if e2 <= dx:
-            err += dx
-            y0 += sy
 
 
-SHAPES = {"fill": rect_cells, "outline": outline_cells, "line": line_cells}
-TOOL_KEYS = {"fill": "r", "outline": "o", "line": "-"}
 
 
 
 
-def resize_rows(rows: list, w: int, h: int) -> list:
-    """Grown with floor on the right and at the bottom, or cropped there."""
-    out = [(r + "." * w)[:w] for r in rows[:h]]
-    return out + ["." * w] * (h - len(out))
 
 
-def map_size(data: dict) -> tuple | None:
-    """(width, height) of a map whose rows are a non-empty list of strings of one length, else None."""
-    rows = data.get("rows") if isinstance(data, dict) else None
-    if not isinstance(rows, list) or not rows or not all(isinstance(r, str) for r in rows):
-        return None
-    if len({len(r) for r in rows}) != 1 or not rows[0]:
-        return None
-    return len(rows[0]), len(rows)
 
 
-def paint_grid(data: dict) -> dict | None:
-    """The grid to draw a map being edited with, or None when its rows or legend can't make one.
 
-    (Fix it in the JSON tab.)
-    """
-    if map_size(data) is None or not isinstance(data.get("legend"), dict):
-        return None
-    try:
-        return R.grid_of({**data, "name": str(data.get("name"))})
-    except KeyError, TypeError, AttributeError:
-        return None
-
-
-
-
-
-
-
-
 
 
 
 
-class FittedMap(MV.MapView):
-    """A MapView whose window fits its content size and whose cursor stays put when it loses the focus.
-
-    A MapView whose window fits its own content size (refitted on resize) and whose cursor stays where it was when
-    it loses the focus: the map painter and the scenario placer. Subclasses set `grid` and draw in draw().
-    """
-
-    def __init__(self, *args: object, **kw: object) -> None:
-        """Set up the map with its own viewport, redrawn by draw()."""
-        super().__init__(*args, **kw)
-        self.window = MV.Viewport()
-        self.redraw = self.draw
-
-    def draw(self) -> None:
-        """Draw the map (each subclass draws its own)."""
-
-    def fit(self) -> None:
-        """Fit the window to the content size and keep the cursor in view (once laid out)."""
-        if self.grid is None:
-            return None
-        size = self.content_size
-        if not size.width or not size.height:  # not laid out yet (the form was hidden): once it is
-            return self.call_after_refresh(self.refit)
-        self.window.fit(self.grid, max(1, size.width // 2), max(1, size.height))
-        self.reveal(self.cursor)
-        return None
-
-    def refit(self) -> None:
-        """Fit and redraw, once the map has a size and a grid."""
-        if self.grid is not None and self.content_size.width and self.content_size.height:
-            self.fit()
-            self.draw()
-
-    def on_resize(self, _ev: events.Resize) -> None:
-        """A resize: fit the window again and redraw."""
-        self.fit()
-        self.draw()
-
-    def on_blur(self) -> None:  # the cursor stays where it was (MapView drops it)
-        """The focus leaves the map: the overview closes, the cursor stays."""
-        self.overview = False
-        self.draw()
-
-
-class MapPainter(FittedMap):
-    """The map being edited, through a window that follows the cursor.
-
-    The map being edited, through a window that follows the cursor (MapView's keys: arrows/hjkl, H J K L pan,
-    PgUp/PgDn, the wheel, z overview, c recentre). Every cell is a cursor cell. Space, Enter or a click paint the
-    selected glyph; r, o and - fill, outline and draw a line from an anchor (first press) to the cursor (second
-    press), Esc drops the anchor; e takes the glyph under the cursor. The owner sets `stroke(cells)` (apply a
-    paint), `picked(glyph)` (eyedropper) and `moved()` (the cursor or the tool changed).
-    """
-
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("space", "paint", "Paint"),
-        Binding("enter", "pick", "Paint", show=False),
-        Binding("escape", "clear", "Drop anchor", show=False),
-        Binding("r", "tool('fill')", "Fill"),
-        Binding("o", "tool('outline')", "Outline"),
-        Binding("minus", "tool('line')", "Line"),
-        Binding("e", "eyedrop", "Pick glyph"),
-    ]
-
-    def __init__(self, *args: object, **kw: object) -> None:
-        """Set up the painter: the floor glyph, no anchor or tool, and callbacks that do nothing yet."""
-        super().__init__(*args, **kw)
-        self.data: dict | None = None
-        self.glyph = "."
-        self.anchor: tuple | None = None
-        self.tool: str | None = None
-        self.stroke = lambda _cells: None
-        self.picked = lambda _glyph: None
-        self.moved = lambda: None
-        self.pick = lambda cell: self.stroke([cell])
-        self.clear = self.cancel
-
-    def show(self, data: dict | None) -> None:
-        """Draw `data` (a new map, or its rows or legend changed): the grid is rebuilt and the window refitted."""
-        self.data = data
-        self.grid = None if data is None else paint_grid(data)
-        if self.grid is None:
-            self.shade, self.anchor, self.tool = set(), None, None
-        else:
-            self.shade = set(self.grid["cells"])
-            if self.cursor is not None and self.cursor not in self.shade:
-                self.cursor = (min(self.cursor[0], self.grid["w"] - 1), min(self.cursor[1], self.grid["h"] - 1))
-            if self.anchor not in self.shade:
-                self.anchor = self.tool = None
-            self.fit()
-        self.draw()
-
-    def preview(self) -> list:
-        """The cells the pending shape would paint (from the anchor to the cursor)."""
-        if self.anchor is None or self.tool is None or self.cursor is None:
-            return []
-        return SHAPES[self.tool](self.anchor, self.cursor)
-
-    def draw(self) -> None:
-        """Draw the map, the pending shape, the anchor and the cursor (or the overview)."""
-        if self.grid is None:
-            self.update(Text("The rows or the legend are broken: fix them in the JSON tab to paint.", "yellow"))
-        elif self.overview:
-            size = self.content_size
-            t, self.ov_scale = MV.overview_text(
-                self.grid,
-                (),
-                window=self.window,
-                cursor=self.ov_cursor,
-                cols=size.width or None,
-                rows=size.height or None,
-                glyph_rows=self.data["rows"],
-                tileset=self.app.tileset,
-            )
-            self.update(t)
-        else:
-            self.update(
-                MV.map_text(
-                    self.grid,
-                    (),
-                    shade=set(self.preview()),
-                    cursor=self.cursor,
-                    anchor=self.anchor,
-                    window=self.window,
-                    rows=self.data["rows"],
-                    tileset=self.app.tileset,
-                )
-            )
-        self.moved()
-
-    def action_paint(self) -> None:
-        """Space: paint the selected glyph on the cursor's cell."""
-        if self.grid is not None and self.cursor is not None and not self.overview:
-            self.stroke([self.cursor])
-
-    def action_tool(self, kind: str) -> None:
-        """First press: the anchor; the second press of the same key applies the shape to the cursor."""
-        if self.grid is None or self.cursor is None or self.overview:
-            return None
-        if self.anchor is None or self.tool != kind:
-            self.anchor, self.tool = self.cursor, kind
-            return self.draw()
-        cells = SHAPES[kind](self.anchor, self.cursor)
-        self.anchor = self.tool = None
-        self.stroke(cells)
-        self.draw()
-        return None
-
-    def cancel(self) -> None:
-        """Drop the anchor and the tool (Esc)."""
-        self.anchor = self.tool = None
-        self.draw()
-
-    def action_eyedrop(self) -> None:
-        """`e`: take the glyph under the cursor."""
-        if self.grid is None or self.cursor is None:
-            return
-        x, y = self.cursor
-        self.glyph = self.data["rows"][y][x]
-        self.picked(self.glyph)
-        self.draw()
-
-
-class MapForm(Vertical):
-    """The map form; ctrl+z / ctrl+y work from any of its fields."""
-
-    BINDINGS: ClassVar[list[BindingType]] = [
-        Binding("ctrl+z", "app.map_undo", "Undo"),
-        Binding("ctrl+y", "app.map_redo", "Redo"),
-    ]
-
-
-SIGHT_CHOICES = [("opaque", "opaque"), ("see-through", "clear")]  # a legend entry's `opaque` (unset: as blocks)
-SIGHT_OF = {True: "opaque", False: "clear"}
-COVER_CHOICES = [("low cover", 1), ("high cover", 2)]  # a legend entry's `cover` (unset: none)
-
-
-def default_tile(tileset: dict, glyph: str, e: dict) -> str:
-    """The tile a legend entry gets from the tileset's defaults (its tags and blocks; `.` the floor's)."""
-    tags = e.get("tags") if isinstance(e.get("tags"), list) else []
-    return MV.tile_name(
-        tileset,
-        {"tags": [t for t in tags if isinstance(t, str)], "blocks": e.get("blocks") is True},
-        floor=glyph == ".",
-    )
-
-
-def resolved_tile(tileset: dict, glyph: str, e: dict) -> tuple[str, str]:
-    """(the tile an entry is drawn with, how: "named", "default", or "named 'x' isn't in the tileset")."""
-    own = e.get("tile")
-    if isinstance(own, str) and own in tileset["tiles"]:
-        return own, "named"
-    how = f"'{own}' isn't in the {tileset['name']} tileset, its default" if isinstance(own, str) else "default"
-    return default_tile(tileset, glyph, e), how
-
-
-def tile_options(tileset: dict, own: object) -> list:
-    """The tile picker's options: every tile of the tileset (a named tile it lacks too, marked)."""
-    opts = [(t, t) for t in tileset["tiles"]]
-    if isinstance(own, str) and own not in tileset["tiles"]:
-        opts.append((f"{own} (not in {tileset['name']})", own))
-    return opts
-
-
-class LegendRow(Horizontal):
-    """One legend entry's row, bound to a map and a glyph (the key it edits).
-
-    One legend entry: glyph, more… (effects, spent name, light: LegendDetailScreen), name, tags, cost, sight,
-    cover, blocks, hidden, tile, remove. Bound to a map and a glyph (the key it edits).
-    """
-
-    def __init__(self, doc: MapDoc, glyph: str, tileset: dict | None = None) -> None:
-        """Set up the row for legend entry `glyph` of map `doc`, drawn with `tileset`."""
-        super().__init__(classes="legendrow")
-        self.doc, self.glyph, self.gone = doc, glyph, False
-        self.tileset = MV.load_tileset(tileset)
-        e = doc.data["legend"][glyph]
-        tags = e.get("tags")
-        self.g = Input(
-            glyph,
-            max_length=1,
-            compact=True,
-            classes="glyph",
-            tooltip="the glyph in the rows: one character no other entry uses (its cells follow)",
-        )
-        self.name_in = Input(
-            str(e.get("name", "")),
-            placeholder="name",
-            compact=True,
-            classes="lname",
-            tooltip="what the narrator calls it (the bar, the door)",
-        )
-        self.tags_in = Input(
-            ", ".join(map(str, tags)) if isinstance(tags, list) else "",
-            placeholder="tags",
-            compact=True,
-            classes="ltags",
-            tooltip="feature tags, comma separated: wall, exit, tree... (self_near / target_near)",
-        )
-        cost = e.get("cost")
-        self.cost_in = Input(
-            str(cost) if cost is not None else "",
-            placeholder="cost",
-            type="integer",
-            compact=True,
-            classes="lcost",
-            tooltip="cost: steps it takes to enter (empty = 1: floor); on a "
-            "blocking cell it makes it crossable (a table, the bar)",
-        )
-        op = e.get("opaque")
-        self.opaque = Select(
-            SIGHT_CHOICES,
-            value=Select.NULL if op is None else SIGHT_OF[bool(op)],
-            prompt="sight: as blocks",
-            compact=True,
-            classes="lopaque",
-            tooltip="opaque: blocks line of sight (unset: when it blocks); a window blocks but is "
-            "see-through, a crowd lets you pass but is opaque",
-        )
-        cov = e.get("cover")
-        self.cover = Select(
-            COVER_CHOICES,
-            value=cov if cov in (1, 2) else Select.NULL,
-            prompt="no cover",
-            compact=True,
-            classes="lcover",
-            tooltip="cover: a defender next to it adds it to their defense against a throw or a "
-            "shot over it from 2 or more cells away (low 1: a table, a bench; high 2: the "
-            "bar, a dumpster). It never hides anyone; on an opaque cell it never applies",
-        )
-        self.blocks = Tick(
-            "blocks",
-            bool(e.get("blocks")),
-            compact=True,
-            tooltip="nobody can stand on or pass it (a wall, the bar); with a cost it can be crossed",
-        )
-        self.hidden = Tick(
-            "hidden",
-            bool(e.get("hidden")),
-            compact=True,
-            tooltip="a trap: drawn and named as floor in a fight until one of its effects goes off "
-            "on the cell (it must look like floor: no blocks, cost, opaque or cover)",
-        )
-        own = e.get("tile")
-        self.tile = Select(
-            tile_options(self.tileset, own),
-            value=own if isinstance(own, str) else Select.NULL,
-            prompt=self.default_prompt(),
-            compact=True,
-            classes="ltile",
-            tooltip="how it is drawn (display only): a tile of the tileset, or the default its tags pick",
-        )
-
-        self.more = Button(more_label(e), classes="lmore", compact=True, tooltip=more_tooltip(e))
-
-    def default_prompt(self) -> str:
-        """The tile picker's prompt: the tile the entry gets by default."""
-        e = self.doc.data["legend"].get(self.glyph)
-        return f"(default: {default_tile(self.tileset, self.glyph, e if isinstance(e, dict) else {})})"
-
-    def compose(self) -> ComposeResult:
-        """The row's widgets in order."""
-        yield self.g
-        yield self.more
-        yield self.name_in
-        yield self.tags_in
-        yield self.cost_in
-        yield self.opaque
-        yield self.cover
-        yield self.blocks
-        yield self.hidden
-        yield self.tile
-        yield Button("x", classes="ldel", compact=True, tooltip="remove this entry (its cells become floor)")
-
-
-def more_label(e: dict) -> str:
-    """The legend row's button to its effects and light: "effects (2)", "light", or "more…"."""
-    n = len(e.get("effects")) if isinstance(e.get("effects"), list) else 0
-    return f"effects ({n})" if n else "light" if e.get("light") else "more…"
-
-
-def more_tooltip(e: dict) -> str:
-    """The more… button's tooltip: the entry's terrain words and light."""
-    words = terrain_words(e)
-    light = f"light {e['light']}" + (f" {e['light_color']}" if e.get("light_color") else "") if e.get("light") else ""
-    return "; ".join(x for x in (words, light) if x) or "effects (a trap, a hazard), the name once spent, a light"
-
-
-HIDDEN_RULE = "a hidden entry must look like floor (no blocks, cost or opaque)"  # schema.LegendEntry's message
-HIDDEN_COVER = "a hidden entry must look like floor (no cover)"  # ... and its cover's
-
-
-def terrain_words(e: dict) -> str:
-    """A legend entry's terrain in one line for the summary (empty when it has none).
-
-    A legend entry's terrain in one line for the summary: cost (slow, or crossable on a blocking cell), sight,
-    and each effect ("enter: AGI 6 or prone"); "" when it has none.
-    """
-    out = []
-    cost = e.get("cost")
-    if isinstance(cost, int) and not isinstance(cost, bool):
-        out.append(f"crossable, cost {cost}" if e.get("blocks") else f"slow, cost {cost}")
-    if e.get("opaque") is True and not e.get("blocks"):
-        out.append("blocks sight")
-    elif e.get("opaque") is False and e.get("blocks"):
-        out.append("see-through")
-    if e.get("cover") in (1, 2):
-        out.append({1: "low cover", 2: "high cover"}[e["cover"]])
-    for x in e.get("effects", []) if isinstance(e.get("effects"), list) else []:
-        if not isinstance(x, dict):
-            continue
-        what = [
-            c if isinstance(c, str) else str(c.get("cond"))
-            for c in x.get("conditions", [])
-            if isinstance(c, (str, dict))
-        ]
-        what += [f"{x['damage']} damage"] if x.get("damage") else []
-        chk = x.get("check") if isinstance(x.get("check"), dict) else None
-        body = (f"{chk.get('stat')} {chk.get('dc')} or " if chk else "") + ", ".join(map(str, what))
-        out.append(
-            f"{x.get('when')}{' once' if x.get('once') is True else ''}: {body}"
-            + (f" ({x['text']})" if isinstance(x.get("text"), str) else "")
-        )
-    if e.get("hidden") is True:
-        out.append("hidden" + (f", then {e['spent_name']}" if isinstance(e.get("spent_name"), str) else ""))
-    return "; ".join(out)
-
-
-def _stop_and_create(screen: NewMapScreen | NewScenarioScreen, ev: Input.Submitted) -> None:
-    """Enter in a New dialog's field: create (NewMapScreen, NewScenarioScreen)."""
-    ev.stop()
-    screen.create()
-
-
-class NewMapScreen(ModalScreen[dict | None]):
-    """New map: a name, a size and whether to put walls around.
-
-    `check(name, w, h, walls)` returns why it is refused (None: fine).
-    """
-
-    CSS = """
-    NewMapScreen { align: center middle; }
-    #newmap { width: 64; height: auto; border: thick $primary; background: $surface; padding: 1 2; }
-    #newmap Horizontal { height: auto; margin-top: 1; }
-    #newmap Input.small { width: 10; margin-right: 2; }
-    #newmap Button { margin-right: 2; }
-    #newmap-error { color: $error; height: auto; }
-    """
-    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", "Cancel")]
-
-    def __init__(self, check: Callable[..., str | None]) -> None:
-        """Set up the dialog; `check(name, w, h, walls=)` says why a choice is refused."""
-        super().__init__()
-        self.check = check
-
-    def compose(self) -> ComposeResult:
-        """Name, width, height, walls and the buttons."""
-        with Vertical(id="newmap"):
-            yield Static("New map (written on ctrl+s)")
-            yield Input(placeholder="name", id="newmap-name")
-            with Horizontal():
-                yield Input("20", placeholder="width", type="integer", id="newmap-w", classes="small")
-                yield Input("15", placeholder="height", type="integer", id="newmap-h", classes="small")
-                yield Tick("walls around", value=True, id="newmap-walls")
-            yield Static("", id="newmap-error")
-            with Horizontal():
-                yield Button("Create", id="newmap-create", variant="primary")
-                yield Button("Cancel", id="newmap-cancel")
-
-    def create(self) -> None:
-        """Create: the new map's name, size and walls, unless `check` refuses them."""
-        name = self.query_one("#newmap-name", Input).value.strip()
-        try:
-            w, h = (int(self.query_one(f"#newmap-{k}", Input).value) for k in ("w", "h"))
-        except ValueError:
-            w = h = 0
-        walls = self.query_one("#newmap-walls", Tick).value
-        if why := self.check(name, w, h, walls=walls):
-            self.query_one("#newmap-error", Static).update(why)
-            return
-        self.dismiss({"name": name, "w": w, "h": h, "walls": walls})
-
-    def on_button_pressed(self, ev: Button.Pressed) -> None:
-        """Create or Cancel."""
-        ev.stop()
-        self.create() if ev.button.id == "newmap-create" else self.dismiss(None)
-
-    def on_input_submitted(self, ev: Input.Submitted) -> None:
-        """Enter in a field: create."""
-        _stop_and_create(self, ev)
-
-    def on_input_changed(self, ev: Input.Changed) -> None:
-        """Keep the field's change inside the dialog."""
-        ev.stop()
-
-    def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
-        """Keep the tick's change inside the dialog."""
-        ev.stop()
-
-    def action_cancel(self) -> None:
-        """Esc: cancel (None)."""
-        self.dismiss(None)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 # --------------------------------------------------------------------------- scenarios
@@ -1400,13 +953,6 @@ def _resolve_in(doc: ScenarioDoc, raw: object, bases: Callable[[], list[Path]], 
 
 
 
-def _mapline(first: str, first_input: dict, second: str, second_input: dict) -> ComposeResult:
-    """A form line of two labelled inputs (EditorApp.compose: the map's and the scenario's)."""
-    with Horizontal(classes="mapline"):
-        yield Label(first)
-        yield Input(**first_input)
-        yield Label(second)
-        yield Input(**second_input)
 
 
 def _entry_lines(e: dict, kind: str, *, people: bool) -> tuple[dict, object, dict | None, str | None]:
@@ -1516,13 +1062,6 @@ def _tile_variants(w: Input) -> object:
     return new
 
 
-def _new_map_size_problem(w: int, h: int, *, walls: bool) -> str | None:
-    """EditorApp.check_new_map(): why the size won't do, or None."""
-    if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
-        return f"Width and height go from 1 to {MAX_SIDE}."
-    if walls and (w < MIN_WALLED or h < MIN_WALLED):
-        return "Walls around need at least 3x3."
-    return None
 
 
 def _people_label(e: dict, kind: str, names: dict, sel: tuple) -> str:
@@ -1604,16 +1143,6 @@ def _summary_zones(t: Text, doc: ScenarioDoc, names: dict, grid: dict | None) ->
             )
 
 
-def _set_legend_key(doc: MapDoc, e: dict, key: str, new: object) -> bool:
-    """A legend entry's `key` set to `new` (None removes it), one undo step; False when it already is."""
-    if new == e.get(key) and (new is not None or key not in e):
-        return False
-    doc.snapshot()
-    if new is None:
-        e.pop(key, None)
-    else:
-        e[key] = new
-    return True
 
 
 class EditorApp(App):
@@ -1837,7 +1366,7 @@ class EditorApp(App):
                 with TabbedContent(id="tabs"):
                     with TabPane("Form", id="formtab"), ContentSwitcher(initial="form", id="forms"):
                         yield from self._compose_forms()
-                        yield from self._compose_map_form()
+                        yield MapForm(id="form-map")
                         yield TilesetForm(id="form-tileset")
                         yield from self._compose_scenario_form()
                     with TabPane("JSON", id="jsontab"):
@@ -1869,56 +1398,6 @@ class EditorApp(App):
                             row = FieldRow(f, kind)
                             self.char_rows[kind][f.path] = row
                             yield row
-
-    def _compose_map_form(self) -> ComposeResult:
-        """The map form: name, tags, size, the painter and its legend."""
-        with MapForm(id="form-map"):
-            yield from _mapline(
-                "name",
-                {
-                    "placeholder": "map name",
-                    "id": "map-name",
-                    "compact": True,
-                    "tooltip": "the map's name (the map picker lists names)",
-                },
-                "tags",
-                {
-                    "placeholder": "none (scene tags: blinding, ...)",
-                    "id": "map-tags",
-                    "compact": True,
-                    "tooltip": "scene tags of the whole map (requires.env_tag), comma separated; merged with --env",
-                },
-            )
-            yield from _mapline(
-                "width",
-                {
-                    "type": "integer",
-                    "id": "map-w",
-                    "compact": True,
-                    "classes": "small",
-                    "tooltip": f"1-{MAX_SIDE}, applied on Enter: columns are added (floor) or cropped on the right",
-                },
-                "height",
-                {
-                    "type": "integer",
-                    "id": "map-h",
-                    "compact": True,
-                    "classes": "small",
-                    "tooltip": f"1-{MAX_SIDE}, applied on Enter: rows are added (floor) or cropped at the bottom",
-                },
-            )
-            yield Static(id="map-status")
-            with Horizontal(id="map-body"):
-                yield MapPainter(id="painter")
-                with Vertical(id="palette-box"):
-                    yield OptionList(id="palette")
-                    yield VerticalScroll(id="legend-rows")
-                    yield Button(
-                        "+ add feature",
-                        id="legend-add",
-                        compact=True,
-                        tooltip="a new legend entry with an unused glyph",
-                    )
 
     def _compose_scenario_form(self) -> ComposeResult:
         """The scenario form: name, tags, map, briefing, the placer and its entries."""
@@ -2131,9 +1610,9 @@ class EditorApp(App):
         if not redraw:
             return
         if self.mode == "map" and self.map is not None:
-            self.rebuild_legend_rows()
-            self.painter().show(self.map.data)
-            self.map_changed(now=True)
+            self.map_form.rebuild_legend_rows()
+            self.map_form.painter().show(self.map.data)
+            self.map_form.map_changed(now=True)
         if self.mode == "scenario" and self.scenario is not None:
             self.placer().side_colors.clear()
             self.refresh_placer()
@@ -2171,7 +1650,7 @@ class EditorApp(App):
             self.notify(f"tiles/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
         self.placer().moved = self.show_scenario_status
         painter = self.main.query_one("#painter", MapPainter)
-        painter.stroke, painter.picked, painter.moved = self.map_stroke, self.map_picked, self.show_map_status
+        painter.stroke, painter.picked, painter.moved = self.map_form.map_stroke, self.map_form.map_picked, self.map_form.show_map_status
         for o in self.owners:
             self.tree_pane.add_owner_node(o)
         self.main.query_one("#help", Static).can_focus = False
@@ -2266,10 +1745,6 @@ class EditorApp(App):
             return
         if row := self.row_of(ev.input):
             self.field_changed(row)
-        elif (lr := self.legend_row_of(ev.input)) is not None:
-            self.legend_changed(lr, ev.input)
-        elif ev.input.id in ("map-name", "map-tags"):
-            self.map_field_changed(ev.input)
         elif ev.input.id in ("scn-name", "scn-tags"):
             self.scenario_field_changed(ev.input)
         elif ev.input.id in ("ent-side", "ent-label", "ent-id"):
@@ -2286,29 +1761,12 @@ class EditorApp(App):
         if ev.text_area.id == "scn-briefing":
             self.scenario_field_changed(ev.text_area)
 
-    def on_input_submitted(self, ev: Input.Submitted) -> None:
-        """Enter in the map's width or height: resize."""
-        if ev.input.id in ("map-w", "map-h"):
-            self.apply_size()
-
-    def on_input_blurred(self, ev: Input.Blurred) -> None:
-        """Leaving the map's width or height: resize."""
-        if ev.input.id in ("map-w", "map-h"):
-            self.apply_size()
-
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
         """The entry list, the tile list or the palette's highlight moved: follow it."""
         if ev.option_list.id == "entries" and ev.option_list.highlighted == ev.option_index:
             return self.entry_highlighted(ev.option.id)
         if ev.option_list.id == "ts-tiles" and ev.option_list.highlighted == ev.option_index:
             return self.tile_highlighted(ev.option.id, user=ev.option_list.has_focus)
-        if ev.option_list.id != "palette" or ev.option_list.highlighted != ev.option_index:
-            return None  # an event from before the palette was rebuilt
-        painter = self.main.query_one("#painter", MapPainter)
-        painter.glyph = ev.option.id
-        self.show_map_status()
-        if self.map is not None:
-            self.show_map_summary()
         return None
 
     def on_select_changed(self, ev: Select.Changed) -> None:
@@ -2317,8 +1775,6 @@ class EditorApp(App):
             self.changed(recompute=True)
         elif row := self.row_of(ev.select):
             self.field_changed(row)
-        elif (lr := self.legend_row_of(ev.select)) is not None and ev.value == ev.select.value:
-            self.legend_changed(lr, ev.select)
         elif ev.select.id == "scn-map" and ev.value == ev.select.value:
             self.scenario_field_changed(ev.select)
         elif ev.select.id == "ent-lethal" and ev.value == ev.select.value:
@@ -2339,8 +1795,6 @@ class EditorApp(App):
         """A tick: to the form, legend, scenario or tileset field it belongs to."""
         if row := self.row_of(ev.checkbox):
             self.field_changed(row)
-        elif (lr := self.legend_row_of(ev.checkbox)) is not None:
-            self.legend_changed(lr, ev.checkbox)
         elif ev.checkbox.id == "ent-auto":
             self.entry_field_changed(ev.checkbox)
         elif ev.checkbox.id == "ts-braille":
@@ -2530,7 +1984,7 @@ class EditorApp(App):
         other = {
             "object": self.object_changed,
             "tileset": self.tileset_changed,
-            "map": self.map_changed,
+            "map": self.map_form.map_changed,
             "scenario": self.scenario_changed,
         }.get(self.mode)
         if other is not None:
@@ -2734,6 +2188,11 @@ class EditorApp(App):
         return self.screen_stack[0]
 
     @property
+    def map_form(self) -> MapForm:
+        """The map area: the form, the painter, the palette and the legend (editor_maps.py)."""
+        return self.main.query_one(MapForm)
+
+    @property
     def tree_pane(self) -> TreePane:
         """The tree and the New, Copy and Delete buttons (editor_tree.py)."""
         return self.main.query_one(TreePane)
@@ -2786,411 +2245,6 @@ class EditorApp(App):
         box.update(render_stats(a, rep, grid, peer_list))
 
     # ------------------------------------------------------------------ maps
-    def painter(self) -> MapPainter:
-        """The map painter."""
-        return self.main.query_one("#painter", MapPainter)
-
-    def legend_row_of(self, w: Widget) -> LegendRow | None:
-        """The legend row holding widget `w`, or None."""
-        return next((x for x in [w, *w.ancestors] if isinstance(x, LegendRow)), None)
-
-    def select_map(self, doc: MapDoc) -> None:
-        """Edit a map in the middle panel: name, tags, size, the painter, the palette and the legend."""
-        self.owner = self.new_owner = None
-        self.action, self.char, self.map = None, None, doc
-        self.mode, self.new_kind = "map", "map"
-        self.main.query_one("#forms", ContentSwitcher).current = "form-map"
-        self.show_matchup(on=False)
-        self.painter().anchor = self.painter().tool = None
-        self.refresh_map_form()
-        self.show_json()
-        self.sub_title = f"map: {doc.source.rel}"
-        self.map_changed(now=True)
-
-    def refresh_map_form(self, *, legend: bool = True) -> None:
-        """Every widget of the map form from the map's data (after a load, an undo, a JSON apply...)."""
-        doc, main = self.map, self.main
-        data = doc.data
-        main.query_one("#map-name", Input).value = data.get("name") if isinstance(data.get("name"), str) else ""
-        tags = data.get("tags")
-        main.query_one("#map-tags", Input).value = ", ".join(map(str, tags)) if isinstance(tags, list) else ""
-        self.show_size()
-        if legend:
-            self.rebuild_legend_rows()
-        self.rebuild_palette()
-        self.painter().show(data)
-
-    def show_size(self) -> None:
-        """The map's width and height in their fields."""
-        w, h = map_size(self.map.data) or ("", "")
-        self.main.query_one("#map-w", Input).value = str(w)
-        self.main.query_one("#map-h", Input).value = str(h)
-
-    def legend(self) -> dict:
-        """The open map's legend ({} when it isn't an object)."""
-        lg = self.map.data.get("legend")
-        return lg if isinstance(lg, dict) else {}
-
-    def rebuild_palette(self) -> None:
-        """The palette: `.` floor first, then the legend's glyphs in file order.
-
-        `.` floor first, then the legend's glyphs in file order; the painting glyph stays selected when it still
-        exists (else floor).
-        """
-        lg = self.legend()
-        glyphs = ["."] + [g for g in lg if g != "."]
-        pal = self.main.query_one("#palette", OptionList)
-        painter = self.painter()
-        if painter.glyph not in glyphs:
-            painter.glyph = "."
-        pal.clear_options()
-
-        def label(g: str) -> Text:
-            e = lg.get(g) if isinstance(lg.get(g), dict) else FLOOR
-            return Text.assemble(("· " if g == "." else g * 2, "bold"), f"  {g}  {e.get('name', '?')}")
-
-        pal.add_options([Option(label(g), id=g) for g in glyphs])
-        pal.highlighted = glyphs.index(painter.glyph)
-
-    def rebuild_legend_rows(self) -> None:
-        """A row per legend entry of the open map."""
-        box = self.main.query_one("#legend-rows", VerticalScroll)
-        for r in box.query(LegendRow):
-            r.gone = True
-            r.remove()
-        box.mount_all([LegendRow(self.map, g, self.tileset) for g, e in self.legend().items() if isinstance(e, dict)])
-
-    def mark_map_dirty(self, doc: MapDoc | None = None) -> None:
-        """Mark the map (default the open one) unsaved."""
-        (doc or self.map).source.dirty = True
-        self.show_dirty()
-
-    def after_map_edit(self, *, rows: bool = True, legend: bool = False) -> None:
-        """A change to the map's rows or legend: redraw, mark unsaved, lint."""
-        self.mark_map_dirty()
-        if legend:
-            self.rebuild_legend_rows()
-            self.rebuild_palette()
-        if rows or legend:
-            self.painter().show(self.map.data)
-        self.show_size()
-        self.show_json()
-        self.map_changed()
-
-    def map_stroke(self, cells: list[tuple[int, int]]) -> None:
-        """A paint stroke on `cells`: one undo step, then redraw and lint."""
-        if self.map is None or self.painter().grid is None:
-            return
-        if self.map.paint(cells, self.painter().glyph):
-            self.after_map_edit()
-
-    def map_picked(self, glyph: str) -> None:
-        """The eyedropper: the palette follows."""
-        pal = self.main.query_one("#palette", OptionList)
-        idx = next((i for i in range(pal.option_count) if pal.get_option_at_index(i).id == glyph), None)
-        if idx is not None:
-            pal.highlighted = idx
-        self.show_map_summary()
-
-    def action_map_undo(self) -> None:
-        """ctrl+z on a map: undo."""
-        if self.mode == "map" and self.map.step_back():
-            self.after_map_edit(legend=True)
-        elif self.mode == "map":
-            self.notify("Nothing to undo")
-
-    def action_map_redo(self) -> None:
-        """ctrl+y on a map: redo."""
-        if self.mode == "map" and self.map.step_forward():
-            self.after_map_edit(legend=True)
-        elif self.mode == "map":
-            self.notify("Nothing to redo")
-
-    def map_field_changed(self, inp: Input) -> None:
-        """Name and scene tags; untouched values write nothing back."""
-        data = self.map.data if self.mode == "map" else None
-        if data is None:
-            return
-        if inp.id == "map-name":
-            if inp.value == data.get("name"):
-                return
-            data["name"] = inp.value
-            self.map.node.set_label(self.map.label)
-        else:
-            new = [t.strip() for t in inp.value.split(",") if t.strip()]
-            old = data.get("tags")
-            if new == (old if isinstance(old, list) else []) and (new or "tags" not in data):
-                return
-            if new:
-                data["tags"] = new
-            else:
-                data.pop("tags", None)
-        self.mark_map_dirty()
-        self.show_json()
-        self.map_changed()
-
-    def legend_changed(self, row: LegendRow, w: Input | Select | Checkbox) -> None:
-        """A legend row's field changed: write it into its entry, then redraw and lint."""
-        doc = self.map
-        lg = self.legend() if doc is not None else {}
-        if row.gone or row.doc is not doc or row.glyph not in lg:
-            return None
-        e = lg[row.glyph]
-        if w is row.g:
-            return self.rename_glyph(row, w.value)
-        edit = self._legend_edit(row, w)
-        if edit is None or not edit(row, w, doc, e):
-            return None
-        self.mark_map_dirty()
-        self.show_json()
-        self.map_changed()
-        return None
-
-    def _legend_edit(self, row: LegendRow, w: Input | Select | Checkbox) -> Callable[..., bool] | None:
-        """The legend_changed() step for the field `w` is on a legend row (None for another widget)."""
-        for field_w, edit in (
-            (row.name_in, self._legend_name),
-            (row.tags_in, self._legend_tags),
-            (row.blocks, self._legend_blocks),
-            (row.hidden, self._legend_hidden),
-            (row.cost_in, self._legend_cost),
-            (row.tile, self._legend_tile),
-            (row.opaque, self._legend_opaque),
-            (row.cover, self._legend_cover),
-        ):
-            if w is field_w:
-                return edit
-        return None
-
-    # Each _legend_<field> applies a legend row's edit to its entry `e`: True when it changed (the map is then dirty).
-    def _legend_name(self, _row: LegendRow, w: Input | Select | Checkbox, _doc: MapDoc, e: dict) -> bool:
-        if w.value == e.get("name"):
-            return False
-        e["name"] = w.value
-        self.rebuild_palette()
-        return True
-
-    def _legend_tags(self, row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
-        new = [t.strip() for t in w.value.split(",") if t.strip()]
-        if new == (e.get("tags") if isinstance(e.get("tags"), list) else []):
-            return False
-        e["tags"] = new  # an empty list is written as [] (the shipped maps' style)
-        row.tile.prompt = row.default_prompt()
-        self.painter().show(doc.data)  # the tags may pick another tile
-        return True
-
-    def _legend_blocks(self, row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
-        if w.value == bool(e.get("blocks")):
-            return False
-        doc.snapshot()
-        if w.value:
-            e["blocks"] = True
-        else:
-            e.pop("blocks", None)
-        row.tile.prompt = row.default_prompt()
-        self.painter().show(doc.data)
-        return True
-
-    def _legend_hidden(self, row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
-        if w.value == bool(e.get("hidden")):
-            return False
-        if w.value and (
-            e.get("blocks") or (isinstance(e.get("cost"), int) and e["cost"] > 1) or e.get("opaque") or e.get("cover")
-        ):
-            w.value = False
-            rule = HIDDEN_COVER if e.get("cover") else HIDDEN_RULE
-            self.notify(f"legend {row.glyph!r}: {rule}", severity="error")
-            return False
-        doc.snapshot()
-        if w.value:
-            e["hidden"] = True
-        else:
-            e.pop("hidden", None)
-        self.painter().show(doc.data)
-        return True
-
-    def _legend_cost(self, _row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
-        text = w.value.strip()
-        try:
-            new = int(text) if text else None
-        except ValueError:
-            return False  # half typed ("-"): wait for a number
-        if not _set_legend_key(doc, e, "cost", new):  # empty: 1, the default
-            return False
-        self.painter().show(doc.data)
-        return True
-
-    def _legend_tile(self, _row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
-        new = None if w.value is Select.NULL else w.value
-        if not _set_legend_key(doc, e, "tile", new):  # None: the default, the tileset's rules
-            return False
-        self.painter().show(doc.data)
-        return True
-
-    def _legend_opaque(self, _row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
-        new = None if w.value is Select.NULL else w.value == "opaque"
-        return _set_legend_key(doc, e, "opaque", new)  # None: unset, as blocks
-
-    def _legend_cover(self, row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
-        new = None if w.value is Select.NULL else int(w.value)
-        if new == e.get("cover") and (new is not None or "cover" not in e):
-            return False
-        if new and e.get("hidden"):
-            w.value = Select.NULL
-            self.notify(f"legend {row.glyph!r}: {HIDDEN_COVER}", severity="error")
-            return False
-        doc.snapshot()
-        if new is None:
-            e.pop("cover", None)  # unset: no cover
-        else:
-            e["cover"] = new
-        return True
-
-    def open_legend_detail(self, row: LegendRow) -> None:
-        """more… on a legend row: its effects, spent name and light in LegendDetailScreen; Apply is one undo step."""
-        doc, g = self.map, row.glyph
-        if row.gone or row.doc is not doc or not isinstance(self.legend().get(g), dict):
-            return
-
-        def done(new: dict | None) -> None:
-            if new is None or self.map is not doc or not isinstance(self.legend().get(g), dict):
-                return
-            e = self.legend()[g]
-            if new == e:
-                return
-            doc.snapshot()
-            e.clear()
-            e.update(new)
-            self.after_map_edit(legend=True)
-
-        self.push_screen(LegendDetailScreen(g, self.legend()[g]), done)
-
-    def rename_glyph(self, row: LegendRow, new: str) -> None:
-        """A legend entry's glyph changed: its cells follow (one undo step). A taken or blank glyph is refused."""
-        old, lg = row.glyph, self.legend()
-        if new in (old, ""):
-            return None
-        if len(new) != 1 or not new.isprintable() or new.isspace():
-            row.g.value = old
-            return self.notify(f"{new!r} can't be a glyph: one printable character", severity="error")
-        if new in lg:
-            row.g.value = old
-            name = lg[new].get("name", "?") if isinstance(lg[new], dict) else "?"
-            return self.notify(f'`{new}` is already "{name}"', severity="error")
-        doc = self.map
-        doc.snapshot()
-        doc.data["legend"] = {(new if g == old else g): e for g, e in lg.items()}
-        if isinstance(doc.data.get("rows"), list):
-            doc.data["rows"] = [r.replace(old, new) if isinstance(r, str) else r for r in doc.data["rows"]]
-        row.glyph = new
-        if self.painter().glyph == old:
-            self.painter().glyph = new
-        self.after_map_edit()
-        self.rebuild_palette()
-        return None
-
-    def add_legend(self) -> None:
-        """`+ add feature`: a new legend entry on the first free glyph."""
-        if self.mode != "map" or not isinstance(self.map.data.get("legend"), dict):
-            return None
-        lg = self.legend()
-        g = next((c for c in NEW_GLYPHS if c not in lg), None)
-        if g is None:
-            return self.notify("No free glyph left", severity="warning")
-        self.map.snapshot()
-        lg[g] = {"name": "new feature", "tags": []}
-        self.after_map_edit(rows=False, legend=True)
-        return None
-
-    def remove_legend(self, row: LegendRow) -> None:
-        """Remove an entry; one whose glyph is on the map asks first and turns those cells into floor."""
-        doc, g = self.map, row.glyph
-        if row.gone or row.doc is not doc or g not in self.legend():
-            return None
-
-        def go(yes: bool | None = True) -> None:  # noqa: FBT001, FBT002  Textual passes a screen result positionally
-            if not yes or g not in self.legend():
-                return
-            doc.snapshot()
-            if isinstance(doc.data.get("rows"), list):
-                doc.data["rows"] = [r.replace(g, ".") if isinstance(r, str) else r for r in doc.data["rows"]]
-            del doc.data["legend"][g]
-            self.after_map_edit(legend=True)
-
-        rows = doc.data.get("rows") if isinstance(doc.data.get("rows"), list) else []
-        if g != "." and any(isinstance(r, str) and g in r for r in rows):
-            name = self.legend()[g].get("name", "?")
-            return self.push_screen(
-                ConfirmScreen(
-                    f"`{g}` ({name}) is on the map: its cells become floor. Remove it? (Not saved until ctrl+s)",
-                    "Remove",
-                ),
-                go,
-            )
-        go()
-        return None
-
-    def apply_size(self) -> None:
-        """Width / height (on Enter or leaving the field): grow or crop the map.
-
-        Width / height (on Enter or leaving the field): grow with floor on the right and at the bottom, crop
-        there (asking first when a cropped cell isn't floor).
-        """
-        if self.mode != "map" or self.size_pending:
-            return None
-        data = self.map.data
-        cur = map_size(data)
-        try:
-            w, h = (int(self.main.query_one(f"#map-{k}", Input).value) for k in ("w", "h"))
-        except ValueError:
-            return self.show_size() if cur else None
-        if cur is None:
-            self.notify("Fix the rows in the JSON tab first", severity="error")
-            return self.show_size()
-        if (w, h) == cur:
-            return None
-        if not (1 <= w <= MAX_SIDE and 1 <= h <= MAX_SIDE):
-            self.notify(f"Width and height go from 1 to {MAX_SIDE}", severity="error")
-            return self.show_size()
-        return self._resize_map(data, w, h)
-
-    def _resize_map(self, data: dict, w: int, h: int) -> object:
-        """apply_size() to a valid new size: resized now, or once a crop that loses cells is confirmed."""
-        doc = self.map
-
-        def go(yes: bool | None = True) -> None:  # noqa: FBT001, FBT002  Textual passes a screen result positionally
-            self.size_pending = False
-            if not yes or self.map is not doc:
-                return self.show_size() if self.map is doc else None
-            doc.snapshot()
-            doc.data["rows"] = resize_rows(doc.data["rows"], w, h)
-            self.after_map_edit()
-            return None
-
-        rows = data["rows"]
-        lost = sum(g != "." for y, r in enumerate(rows) for x, g in enumerate(r) if x >= w or y >= h)
-        if lost:
-            self.size_pending = True
-            return self.push_screen(
-                ConfirmScreen(
-                    f"Cropping to {w}x{h} loses {lost} cell{'s' if lost != 1 else ''} that aren't floor. Crop? (Not "
-                    "saved until ctrl+s)",
-                    "Crop",
-                ),
-                go,
-            )
-        go()
-        return None
-
-    def map_problems(self, doc: MapDoc) -> tuple[list, list]:
-        """balance.lint_map() with the other maps' names and every action the editor holds (unsaved ones too)."""
-        others = [d.data.get("name") for d in self.maps if d is not doc]
-        return B.lint_map(doc.data, others, [a for o in self.owners for a in o.actions], tileset=self.tileset)
-
-    def map_changed(self, *, now: bool = False) -> None:
-        """Lint the open map into #problems (debounced 0.2 s after an edit) and show its summary."""
-        return self.debounce("_map_timer", self.show_map_problems, now=now)
-
     def debounce(self, timer: str, show: Callable[[], None], *, now: bool) -> None:
         """Stop the pending lint timer `timer` names; then `show` now, or in 0.2 s (map, scenario, tileset)."""
         if getattr(self, timer) is not None:
@@ -3200,10 +2254,6 @@ class EditorApp(App):
             return show()
         setattr(self, timer, self.set_timer(0.2, show))
         return None
-
-    def show_map_problems(self) -> None:
-        """Lint the open map into #problems and show its summary."""
-        self.show_problems("map", self.map, self.map_problems, self.show_map_summary)
 
     def show_problems(
         self,
@@ -3222,124 +2272,6 @@ class EditorApp(App):
         errors, warnings = lint(doc)
         _put_problems(box, errors, warnings)
         summary()
-
-    def show_map_summary(self) -> None:
-        """Size, cells to stand on and blocking, exits, connected regions, and the selected glyph's entry."""
-        if self.mode != "map" or (box := self.stats_box()) is None:
-            return
-        doc, grid = self.map, self.painter().grid
-        t = Text()
-        t.append(f"{doc.name}", "bold").append(f"  {doc.source.rel}{'  (new)' if doc.new else ''}\n", "dim")
-        if grid is None:
-            box.update(t.append("The rows or the legend are broken: no summary.\n", "yellow"))
-            return
-        cells = grid["cells"].values()
-        stand = sum(not c["blocks"] for c in cells)
-        exits = [
-            R.fmt_cell(c)
-            for c, e in sorted(grid["cells"].items(), key=lambda i: (i[0][1], i[0][0]))
-            if "exit" in e["tags"]
-        ]
-        regions = B.map_regions(grid)
-        t.append("Size ", "bold").append(f"{grid['w']}x{grid['h']}\n")
-        t.append("Cells ", "bold").append(f"{stand} to stand on, {len(grid['cells']) - stand} blocking")
-        if hidden := len(grid.get("hidden_cells", ())):
-            t.append(f", {hidden} hidden (traps the fight sees as floor)")
-        t.append("\n")
-        t.append("Exits ", "bold").append(
-            (f"{len(exits)}: " + ", ".join(exits[:EXITS_SHOWN]) + (" ..." if len(exits) > EXITS_SHOWN else ""))
-            if exits
-            else "none"
-        )
-        t.append("\n")
-        t.append("Regions ", "bold").append(", ".join(str(len(r)) for r in regions[:8]) or "none")
-        t.append(" (cells you can walk between)\n" if len(regions) > 1 else "\n", "dim")
-        g = self.painter().glyph
-        e = self.legend().get(g) if isinstance(self.legend().get(g), dict) else (FLOOR if g == "." else {})
-        t.append("\nPainting ", "bold").append(f"{g}  {e.get('name', '?')}")
-        extra = [f"tags {', '.join(e['tags'])}"] if e.get("tags") else []
-        extra += ["blocks"] if e.get("blocks") else []
-        extra += [terrain_words(e)] if terrain_words(e) else []
-        t.append(f"  ({'; '.join(extra)})\n" if extra else "\n", "dim")
-        t.append("\nTiles ", "bold").append(f"({self.tileset['name']})\n", "dim")
-        for g, x in self.legend().items():
-            if isinstance(x, dict):
-                name, how = resolved_tile(self.tileset, g, x)
-                t.append(f"  {g}  {x.get('name', '?')}: ").append(f"{name} ({how})\n", "dim")
-        terrain = [(g, x) for g, x in self.legend().items() if isinstance(x, dict) and terrain_words(x)]
-        if terrain:
-            t.append("\nTerrain\n", "bold")
-            for g, x in terrain:
-                t.append(f"  {g}  {x.get('name', '?')}: ").append(terrain_words(x) + "\n", "dim")
-        t.append(
-            "\nSaving a map changes no saved fight (fight.state, fight.settings): a fight resumed on it "
-            "loads the new version.\n",
-            "dim",
-        )
-        box.update(t)
-
-    def show_map_status(self) -> None:
-        """The line above the painter: the cursor's cell, the glyph and the tool being drawn."""
-        if self.mode != "map":
-            return
-        try:
-            line = self.main.query_one("#map-status", Static)
-        except NoMatches:
-            return
-        p = self.painter()
-        t = Text()
-        if p.grid is not None and p.cursor is not None and p.cursor in p.grid["cells"]:
-            t.append(f"{R.fmt_cell(p.cursor)} ", "bold").append(f"{p.grid['cells'][p.cursor]['name']}   ")
-        t.append("painting ", "dim").append(p.glyph, "bold")
-        if p.anchor is not None:
-            t.append(
-                f"   {p.tool} from {R.fmt_cell(p.anchor)}: {TOOL_KEYS[p.tool]} again to apply, Esc to drop", "cyan"
-            )
-        else:
-            t.append("   space paint, r fill, o outline, - line, e pick, ctrl+z undo", "dim")
-        line.update(t)
-
-    def map_name_taken(self, name: str, doc: MapDoc | None = None) -> bool:
-        """Whether another map than `doc` has `name` (case-insensitive)."""
-        return any(d is not doc and d.name.lower() == name.lower() for d in self.maps)
-
-    def map_file_taken(self, path: Path) -> bool:
-        """Whether a file `path` exists or a map the editor holds has it."""
-        key = path.resolve()
-        return path.exists() or any(d.source.path.resolve() == key for d in self.maps)
-
-    def check_new_map(self, name: str, w: int, h: int, *, walls: bool) -> str | None:
-        """Why a new map's name or size won't do, or None."""
-        if not name:
-            return "A map needs a name."
-        if self.map_name_taken(name):
-            return f"Another map is named {name!r}."
-        if why := _new_map_size_problem(w, h, walls=walls):
-            return why
-        if self.maps_root is None:
-            return "No maps folder (--maps)."
-        path = self.maps_root / f"{slug(name)}.json"
-        if self.map_file_taken(path):
-            return f"{path.name} already exists."
-        return None
-
-    def new_map(self) -> None:
-        """New map: ask its name and size, then add it."""
-
-        def done(r: dict | None) -> None:
-            if r:
-                data = new_map_data(r["name"], r["w"], r["h"], walls=r["walls"])
-                self.add_map(data, self.maps_root / f"{slug(r['name'])}.json")
-
-        self.push_screen(NewMapScreen(self.check_new_map), done)
-
-    def copy_map(self) -> None:
-        """The open map as "<name> copy", in a free file of the top-level maps folder; written on save."""
-        src = self.map
-        if self.maps_root is None:
-            return self.notify("No maps folder (--maps)", severity="error")
-        self.copy_doc(src, self.maps_root, self.map_name_taken, self.map_file_taken, self.add_map)
-        return None
 
     @staticmethod
     def copy_doc(
@@ -3361,20 +2293,6 @@ class EditorApp(App):
         data = copy.deepcopy(src.data)
         data["name"] = name
         add(data, path, like=src.source)
-
-    def add_map(self, data: dict, path: Path, like: Source | None = None) -> None:
-        """A new map in the tree, unsaved (its file is written on ctrl+s), and open it."""
-        self.add_doc(
-            "map",
-            data,
-            path,
-            like=like,
-            root=self.maps_root,
-            make=MapDoc,
-            docs=self.maps,
-            node=self.maps_node,
-            select=self.select_map,
-        )
 
     def add_doc(
         self,
@@ -3415,19 +2333,6 @@ class EditorApp(App):
             self.notify(f"{what} is a JSON object", severity="error")
             return None
         return new
-
-    def apply_map_json(self) -> None:
-        """Apply the JSON tab to the open map (one undo step)."""
-        if (new := self.json_object("a map")) is None:
-            return
-        doc = self.map
-        doc.snapshot()
-        doc.data.clear()
-        doc.data.update(new)
-        self.mark_map_dirty()
-        doc.node.set_label(("* " if doc.source.dirty else "") + doc.label)
-        self.select_map(doc)
-        self.notify("JSON applied")
 
     # ------------------------------------------------------------------ scenarios
     def placer(self) -> ScenarioPlacer:
@@ -5504,38 +4409,6 @@ class EditorApp(App):
         return None
 
     # ------------------------------------------------------------------ deleting maps and scenarios
-    def fights_on(self, path: Path) -> list[str]:
-        """The saved fights whose fight.settings put them on this map file.
-
-        The saved fights (folders of the logs folder) whose fight.settings put them on this map file: read only,
-        for the delete's confirmation (a resume of one would fail).
-        """
-        if self.logs_root is None or not self.logs_root.is_dir():
-            return []
-        key, out = path.resolve(), []
-        for f in sorted(self.logs_root.glob(f"*/{FIGHT_SETTINGS}")):
-            try:
-                m = json.loads(f.read_text(encoding="utf-8")).get("map")
-            except OSError, ValueError, AttributeError:
-                continue
-            if isinstance(m, str) and m and Path(m).resolve() == key:
-                out.append(f.parent.name)
-        return out
-
-    def delete_map(self) -> None:
-        """Delete the open map, once confirmed (the scenarios and saved fights on it are listed)."""
-        doc = self.map if self.mode == "map" else None
-        if doc is None:
-            return self.notify("Open a map to delete it", severity="warning")
-        users = [s.name for s in self.scenarios if self.scenario_map(s) is doc]
-        fights = self.fights_on(doc.source.path)
-        more = f" Saved fights on it (they won't resume): {', '.join(fights)}." if fights else ""
-        self.confirm_delete(
-            f"Delete the map {doc.name!r} ({doc.source.rel})?" + self.used_by(users, "it") + more,
-            lambda: self.drop_doc(doc, self.maps),
-        )
-        return None
-
     def delete_scenario(self) -> None:
         """Delete the open scenario, once confirmed."""
         doc = self.scenario if self.mode == "scenario" else None
@@ -5798,7 +4671,6 @@ class EditorApp(App):
         bid = ev.button.id
         press = {
             "apply": self.apply_json,
-            "legend-add": self.add_legend,
             "add-objective": self.add_objective,
             "add-wave": self.add_wave,
             "ent-remove": self.scenario_remove,
@@ -5815,10 +4687,6 @@ class EditorApp(App):
             self.add_tile_rule("defaults" if bid == "ts-adddefault" else "objects")
         elif (rr := self.rule_row_of(ev.button)) is not None:
             self.tile_rule_button(rr, ev.button)
-        elif ev.button.has_class("ldel") and (lr := self.legend_row_of(ev.button)) is not None:
-            self.remove_legend(lr)
-        elif ev.button.has_class("lmore") and (lr := self.legend_row_of(ev.button)) is not None:
-            self.open_legend_detail(lr)
 
     def unique_id(self, o: Owner, base: str) -> str:
         """`base`, or `base_2`, `base_3`... the first id the owner's actions (or the common ones) don't use."""
@@ -5853,7 +4721,8 @@ class EditorApp(App):
         kind = self.target_kind()
         if kind == "action":
             return False
-        fn = getattr(self, f"{verb}_{kind}", None)
+        where = AREA_OF_KIND.get(kind)
+        fn = getattr(attrgetter(where)(self) if where else self, f"{verb}_{kind}", None)
         if fn is None:
             self.notify(f"{verb.capitalize()} doesn't work on a {kind}", severity="warning")
         else:
@@ -5925,7 +4794,7 @@ class EditorApp(App):
         other = {
             "object": self.apply_object_json,
             "tileset": self.apply_tileset_json,
-            "map": self.apply_map_json,
+            "map": self.map_form.apply_map_json,
             "scenario": self.apply_scenario_json,
         }.get(self.mode)
         if other is not None:
@@ -5966,7 +4835,7 @@ class EditorApp(App):
         for docs, lint in (
             (self.objects, self.object_problems),
             (self.tilesets, self.tileset_problems),
-            (self.maps, self.map_problems),
+            (self.maps, self.map_form.map_problems),
             (self.scenarios, self.scenario_problems),
         ):
             for d in docs:
@@ -6050,7 +4919,7 @@ class EditorApp(App):
         if src.kind == "objects" and self.objects_mirror:
             write_atomic(Path(self.objects_mirror) / src.rel, text)
         if src.kind == "map":  # the next load_map() reads the new file; nothing that refers to the map is touched
-            self.forget_map_file(src.path)
+            self.map_form.forget_map_file(src.path)
         if src.kind == "tileset":  # the engine and the map drawing load the saved file from now on
             T.forget(src.path)
 
@@ -6070,15 +4939,9 @@ class EditorApp(App):
         src = r.source
         src.path.unlink(missing_ok=True)
         if isinstance(r, MapDoc):
-            self.forget_map_file(src.path)
+            self.map_form.forget_map_file(src.path)
         if isinstance(r, TilesetDoc):
             T.forget(src.path)
-
-    def forget_map_file(self, path: Path) -> None:
-        """A map file changed or went: the next load_map() reads it again; mapview and the action lint too."""
-        R.forget_map(path)
-        MV.forget_layouts(path)
-        B.forget_feature_tags()
 
     def action_quit_safely(self) -> None:
         """ctrl+q: quit, asking first when changes aren't saved."""
