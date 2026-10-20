@@ -1503,6 +1503,11 @@ def move_block(c: dict) -> str | None:
         return "fixed"
     if position(c) is None:
         return "not placed"
+    return _held_still(c)
+
+
+def _held_still(c) -> str | None:
+    """move_block() for a placed fighter: clinched, pinned, down, on the ground."""
     if n := next((n for n, r in st(c)["range"].items() if r == "clinch"), None):
         return f"clinched with {n}"
     if has(c, "pinned"):
@@ -1826,6 +1831,11 @@ def reach_problem(
     if cell in reachable(c, chars, grid, sides, budget, zoc=zoc, ignore=ignore):
         return None
     pre = f"can't reach {fmt_cell(cell)}" + (" after the action" if after else "")
+    return _unreachable_why(c, cell, chars, grid, sides, budget=budget, zoc=zoc, ignore=ignore, pre=pre)
+
+
+def _unreachable_why(c, cell, chars, grid, sides, *, budget, zoc, ignore, pre) -> str:
+    """reach_problem() for a cell out of reach: blocked, taken, held by an enemy's reach, or too far."""
     if blocking(grid, cell):
         return f"{pre}: blocked"
     if o := occupant(cell, chars, c):
@@ -1988,6 +1998,11 @@ def then_problem(
         return "can't move: fixed"
     left, caught, moved = then_budget(actor, to, full_scene(actor, target, others), grid, sides)
     here = tuple(to) if moved else start
+    return _then_cell_problem(actor, then, here, left, caught, moved=moved, grid=grid)
+
+
+def _then_cell_problem(actor, then, here, left, caught, *, moved, grid) -> str | None:
+    """then_problem() once the move before the action is known: `then` from `here`, with the speed `left`."""
     if then == here:
         return None
     if caught and moved:
@@ -1998,6 +2013,11 @@ def then_problem(
         return f"{pre}: blocked"
     if caught and cell_dist(here, then) > 1:
         return f"{pre}: next to {caught}, one step only"
+    return _then_way_problem(actor, then, here, left, grid, pre=pre)
+
+
+def _then_way_problem(actor, then, here, left, grid, *, pre) -> str | None:
+    """then_problem(): whether the speed left reaches `then` from `here` over the map's terrain."""
     g = ghost(actor, here)
     if then in reachable(g, [], grid, None, left):
         return None
@@ -2043,6 +2063,11 @@ def then_block(
     if cell in then_cells(actor, scene, grid, sides, budget, one=bool(caught)):
         return None
     pre = f"can't reach {fmt_cell(cell)} after the action"
+    return _then_reach_block(actor, cell, scene, grid, sides, budget=budget, caught=caught, pre=pre)
+
+
+def _then_reach_block(actor, cell, scene, grid, sides, *, budget, caught, pre) -> str | None:
+    """then_block() for a cell then_cells() leaves out: the enemy's reach, the one step, or reach_problem()."""
     if cell in reachable(actor, scene, grid, sides, budget):
         here = position(actor)
         if o := next((o for o in enemies_adjacent(actor, scene, sides) if cell_dist(cell, position(o)) > 1), None):
@@ -3075,6 +3100,22 @@ def end_turn(c: dict, flags: list, fresh=(), rng=None, ev=None):
     one still under it rolls to shake it off, last (reported in ev["resist_check"]).
     """
     s = st(c)
+    _tick_bleeding(c, s, flags, fresh)
+    _tick_conditions(c, s, flags, fresh)
+    if s.get("compelled") and "compelled" not in s["conditions"]:
+        gone = s.pop("compelled")  # ran out (or was removed)
+        if gone.get("yield"):  # the panic passed by itself: as much a story beat as a won resist roll
+            flags.append(f"{c['name']}:steadied")
+        else:
+            flags.append(f"{c['name']} is no longer compelled")
+    before = s.get("compelled")
+    apply_hold_effects(c, flags, rng or random)
+    if s.get("compelled") is before:  # one gained just now (the hold broke their nerve) isn't resisted yet
+        resist_compulsion(c, flags, rng or random, ev)
+
+
+def _tick_bleeding(c, s, flags, fresh):
+    """end_turn(): the bleeding's hit points, then its timers (not when it is fresh)."""
     if "bleeding" in s["conditions"] and not dead(c):
         n = len(bleeds(c))
         was_down = s["hp"] <= 0
@@ -3087,6 +3128,10 @@ def end_turn(c: dict, flags: list, fresh=(), rng=None, ev=None):
             s["conditions"]["bleeding"] = left
         else:
             del s["conditions"]["bleeding"]
+
+
+def _tick_conditions(c, s, flags, fresh):
+    """end_turn(): every other timed condition ticks (not the fresh ones), then the unconscious one."""
     for k, v in list(s["conditions"].items()):
         if v is not None and k not in fresh and k not in ("bleeding", "unconscious"):
             if v <= 1:
@@ -3099,16 +3144,6 @@ def end_turn(c: dict, flags: list, fresh=(), rng=None, ev=None):
             wake(c, flags)  # after the tick loop, so the grogginess lasts a full turn
         else:
             s["conditions"]["unconscious"] = left - 1
-    if s.get("compelled") and "compelled" not in s["conditions"]:
-        gone = s.pop("compelled")  # ran out (or was removed)
-        if gone.get("yield"):  # the panic passed by itself: as much a story beat as a won resist roll
-            flags.append(f"{c['name']}:steadied")
-        else:
-            flags.append(f"{c['name']} is no longer compelled")
-    before = s.get("compelled")
-    apply_hold_effects(c, flags, rng or random)
-    if s.get("compelled") is before:  # one gained just now (the hold broke their nerve) isn't resisted yet
-        resist_compulsion(c, flags, rng or random, ev)
 
 
 def apply_hold_effects(c: dict, flags: list, rng):
@@ -4270,6 +4305,19 @@ def features(grid: dict, revealed=None) -> dict:
         _FEATURES[id(grid)] = hit
     floor = grid.get("floor", FLOOR["name"])
     order = grid.get("legend_names") or []
+    cells = _shown_cells(grid, key)
+    of, instances = _feature_instances(cells, floor, order)
+    out = {"cell": of, "instances": instances, "places": {}}
+    if len(hit[1]) >= FEATURE_KEYS:
+        hit[1].pop(next(iter(hit[1])))
+    hit[1][key] = out
+    return out
+
+
+def _shown_cells(grid, key) -> dict:
+    """features(): the cells as the trap state `key` shows them (an unrevealed hidden cell is floor, a spent trap
+    goes by its spent name).
+    """
     if key:
         shown_cells, renamed = key
         floor_kind = grid.get("floor_kind") or cell_kind(FLOOR)
@@ -4288,6 +4336,11 @@ def features(grid: dict, revealed=None) -> dict:
         cells = {c: floor_kind if c in hidden else e for c, e in grid["cells"].items()}
     else:
         cells = grid["cells"]
+    return cells
+
+
+def _feature_instances(cells, floor, order):
+    """features(): the cells not named like the floor, grouped into instances: ({cell: instance index}, [instance])."""
     feat = sorted((c for c, e in cells.items() if e["name"] != floor), key=lambda c: (c[1], c[0]))
     of: dict = {}
     instances: list = []
@@ -4316,11 +4369,7 @@ def features(grid: dict, revealed=None) -> dict:
                 "cells": sorted(members, key=lambda c: (c[1], c[0])),
             }
         )
-    out = {"cell": of, "instances": instances, "places": {}}
-    if len(hit[1]) >= FEATURE_KEYS:
-        hit[1].pop(next(iter(hit[1])))
-    hit[1][key] = out
-    return out
+    return of, instances
 
 
 def _inst_key(inst: dict, d: int) -> tuple:
@@ -5467,6 +5516,26 @@ def parser() -> argparse.ArgumentParser:
     """The command line's parser (built here so the manual's tests can read its options)."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
+    _add_act(sub)
+    _add_pool_commands(sub)
+    _add_scene_commands(sub)
+    p.add_argument("--common", help="folder (or one file) of common actions (default: data/common/actions/)")
+    p.add_argument("--map", help="the map file (default: data/maps/arena.json)")
+    p.add_argument(
+        "--fight",
+        metavar="DIR",
+        help="the folder of the fight whose state (statuses and the ground, fight.state) is read and written "
+        "(default: data/logs/cli/)",
+    )
+    p.add_argument("--common-objects", help="folder (or one file) of common objects (default: data/common/objects/)")
+    p.add_argument(
+        "--common-creatures", help="folder (or one file) of common creatures (default: data/common/creatures/)"
+    )
+    return p
+
+
+def _add_act(sub):
+    """parser(): the act command."""
     s = sub.add_parser("act")
     s.add_argument("attacker")
     s.add_argument("action")
@@ -5499,6 +5568,10 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--away", metavar="X,Y", help="where an action that gets out of reach (set_range apart) ends")
     s.add_argument("--land", metavar="X,Y", help="where a thrown defender lands (a free cell next to the thrower)")
     s.set_defaults(fn=cmd_act)
+
+
+def _add_pool_commands(sub):
+    """parser(): options, the objects and creatures (listed, spawned), upkeep."""
     s = sub.add_parser("options")
     s.add_argument("attacker")
     s.add_argument("defender", nargs="?")
@@ -5531,6 +5604,10 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("upkeep")
     s.add_argument("file")
     s.set_defaults(fn=cmd_upkeep)
+
+
+def _add_scene_commands(sub):
+    """parser(): range, place, initiative, reset, status."""
     s = sub.add_parser("range")
     s.add_argument("a")
     s.add_argument("b")
@@ -5566,19 +5643,6 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--prose", action="store_true", help="where everyone is, in words, instead of the JSON")
     s.add_argument("--actor", metavar="NAME", help="with --prose: only those within the actor's horizon")
     s.set_defaults(fn=cmd_status)
-    p.add_argument("--common", help="folder (or one file) of common actions (default: data/common/actions/)")
-    p.add_argument("--map", help="the map file (default: data/maps/arena.json)")
-    p.add_argument(
-        "--fight",
-        metavar="DIR",
-        help="the folder of the fight whose state (statuses and the ground, fight.state) is read and written "
-        "(default: data/logs/cli/)",
-    )
-    p.add_argument("--common-objects", help="folder (or one file) of common objects (default: data/common/objects/)")
-    p.add_argument(
-        "--common-creatures", help="folder (or one file) of common creatures (default: data/common/creatures/)"
-    )
-    return p
 
 
 def main(argv=None) -> int:
