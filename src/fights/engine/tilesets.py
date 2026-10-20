@@ -1,5 +1,7 @@
-"""Tilesets (data/tiles/*.json, schema.Tileset): how the map's cells are drawn. Display only, and no Textual here, so
-balance.lint_map() can check a map's named tiles; mapview draws with them (mapview.load_tileset() is this one).
+"""Tilesets (data/tiles/*.json, schema.Tileset): how the map's cells are drawn.
+
+Display only, and no Textual here, so balance.lint_map() can check a map's named tiles; mapview draws with them
+(mapview.load_tileset() is this one).
 """
 
 from __future__ import annotations
@@ -15,8 +17,9 @@ _TILESETS: dict = {}  # name or path as given -> loaded tileset
 
 
 def load_tileset(name_or_path: str | Path | dict | None = None) -> dict:
-    """A tileset (schema.Tileset) by name (`dark`, `light`, `ascii`: data/tiles/<name>.json) or path; None =
-    `ascii`, the drawing before tiles. A loaded tileset (a dict) is returned as is. Cached; a broken file is a
+    """A tileset (schema.Tileset) by name (`dark`, `light`, `ascii`: data/tiles/<name>.json) or path.
+
+    None = `ascii`, the drawing before tiles. A loaded tileset (a dict) is returned as is. Cached; a broken file is a
     SystemExit.
     """
     if isinstance(name_or_path, dict):
@@ -42,9 +45,10 @@ def load_tileset(name_or_path: str | Path | dict | None = None) -> dict:
 
 
 def tile_name(tileset: dict, entry: dict, *, floor: bool = False) -> str:
-    """The tile a legend entry (a grid cell kind) is drawn with: its own `tile` when the tileset has it, else the
-    floor's tile for the floor, else the first default rule whose tags the entry all has (and whose `blocks`, if
-    given, matches).
+    """The tile a legend entry (a grid cell kind) is drawn with.
+
+    Its own `tile` when the tileset has it, else the floor's tile for the floor, else the first default rule whose tags
+    the entry all has (and whose `blocks`, if given, matches).
     """
     key = (floor, entry.get("tile"), tuple(entry.get("tags") or ()), bool(entry.get("blocks")))
     memo = tileset.setdefault("_memo", {})
@@ -65,8 +69,9 @@ def tile_name(tileset: dict, entry: dict, *, floor: bool = False) -> str:
 
 
 def forget(path: str | Path) -> None:
-    """Drop a tileset file from the cache (it was saved or deleted): the next load_tileset() of it, by path or by
-    name, reads the file again.
+    """Drop a tileset file from the cache (it was saved or deleted).
+
+    The next load_tileset() of it, by path or by name, reads the file again.
     """
     p = Path(path)
     key = p.resolve()
