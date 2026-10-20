@@ -56,7 +56,8 @@
 
 - Splitting the screens and forms at 8 to 12 (`TilesetForm`, `RosterScreen`, `SlotScreen`, `LegendDetailScreen`, ...)
   just to get under 7. They are split only where a natural sub-widget falls out of the app split.
-- Changing pyscn's thresholds, or `.pyscn.toml`'s CBO settings, to make the numbers look better.
+- Changing pyscn's thresholds to make the numbers look better. (After the split, the user chose to tune the CBO
+  bands to the Textual code's shape: see "What changed in practice".)
 - Any behaviour, layout or wording change, and any engine change.
 
 ## Decisions
@@ -170,6 +171,13 @@ None.
 
 ## What changed in practice
 
+- **CBO bands tuned (the user's decision, after reviewing the split).** pyscn's default bands (low 3, medium 7) count
+  every Textual container and widget a form composes, so the split pushed six more area widgets past 7 and the grade
+  went from B (76) to C (74). `.pyscn.toml` now sets `[cbo] low_threshold = 7` and `medium_threshold = 15`: 15 is the
+  apps' bound, and above 15 stays high (`ScenarioForm` 18, `TilesetForm` 17 remain flagged), with 20 the hard bound
+  in the test. The CBO figures themselves don't change, only the bands. With them pyscn gives B (81), coupling 85,
+  2 high classes. pyscn's own "Reduce coupling" suggestions still mark every class above 7 critical whatever the
+  bands (their severity doesn't follow the config).
 - **Accessor names.** `app.maps`, `app.scenarios`, `app.tilesets` and `app.objects` already are the editor's lists of
   records, and `app.tree` is Textual's (`DOMNode.tree`), so the editor's areas are `app.map_form`, `app.scenario_form`,
   `app.tileset_form`, `app.object_form`, `app.records` and `app.tree_pane`; `app.auto` is the fight's set of

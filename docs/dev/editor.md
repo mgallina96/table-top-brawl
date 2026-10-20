@@ -50,7 +50,7 @@ Tests: `tests/test_editor.py`'s `data` fixture copies the objects (`objects/`) a
 
 `editor.py` re-exports every name it held before (`editor.MapDoc`, `editor.FieldRow`, `editor.render_stats`, ...). An area widget reaches the app through one property typed under `TYPE_CHECKING` (`editor -> EditorApp`), handles its own widgets' events (and stops them), and takes its ctrl+z / ctrl+y as its own actions.
 
-**Class coupling** (pyscn CBO, `.pyscn.toml`; `tests/test_layout.py::test_class_coupling_bound`: no class above 20, `EditorApp` and `FightApp` at 15 or less). The editor's classes above pyscn's threshold of 7, with why they stay there:
+**Class coupling** (pyscn CBO, `.pyscn.toml`; `tests/test_layout.py::test_class_coupling_bound`: no class above 20, `EditorApp` and `FightApp` at 15 or less). `.pyscn.toml` sets the CBO bands at 7 (low) and 15 (medium), since pyscn counts every Textual widget a form composes; above 15 is high. The editor's classes above 7, with why they stay there:
 
 | Class | CBO | Why |
 | --- | --- | --- |

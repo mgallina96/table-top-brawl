@@ -29,7 +29,7 @@ Mid-fight roster (`f` in the TUI, `RosterScreen` → `FightApp.leave()`/`join()`
 
 `fight.py` re-exports every name it held before (`F.Selector`, `F.StripLog`, `F.STRIP_ROWS`, ...); a test that patches a module's constant patches the module that reads it now (`fight_log.STRIP_KEEP`, `fight_auto.AUTO_ROUNDS`, `fight_map.map_text`); `F.DELAY` is still the app's.
 
-**Class coupling** (see the editor's reference for the bound): the fight screen's classes above pyscn's threshold of 7, with why they stay there:
+**Class coupling** (see the editor's reference for the bound): the fight screen's classes above 7 (the low band in `.pyscn.toml`), with why they stay there:
 
 | Class | CBO | Why |
 | --- | --- | --- |
