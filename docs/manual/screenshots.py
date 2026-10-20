@@ -226,7 +226,9 @@ def scenario_picker(_work: Path) -> F.ScenarioApp:
 
 def editor(_work: Path) -> E.EditorApp:
     """The editor on the project's own folders, mirror off. Nothing is saved: no recipe presses ctrl+s."""
-    app = E.EditorApp(R.COMMON_PATH, R.COMMON_CREATURES_PATH, SHEETS, None, R.MAPS_PATH, tiles="dark", scenarios=R.SCENARIOS_PATH)
+    app = E.EditorApp(
+        R.COMMON_PATH, R.COMMON_CREATURES_PATH, SHEETS, None, R.MAPS_PATH, tiles="dark", scenarios=R.SCENARIOS_PATH
+    )
     show = app.show_stats
 
     def shown(

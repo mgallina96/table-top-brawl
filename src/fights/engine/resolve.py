@@ -1049,6 +1049,12 @@ def load_map(path: str | Path | None = None) -> dict:
     return _GRIDS[key]
 
 
+def forget_common() -> None:
+    """Drop the caches of the common actions, creatures and objects: the next read takes the folders again."""
+    global _COMMON, _COMMON_CREATURES, _COMMON_OBJECTS  # noqa: PLW0603  the lazy caches of the common folders
+    _COMMON = _COMMON_CREATURES = _COMMON_OBJECTS = None
+
+
 def forget_map(path: str | Path) -> None:
     """Drop a map file from the cache (it was saved): the next load_map() of it reads the file again."""
     key = str(Path(path).resolve())

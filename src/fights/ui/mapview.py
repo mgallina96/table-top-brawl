@@ -94,6 +94,13 @@ def map_layout(grid: dict) -> tuple[list, dict]:
     return _LAYOUTS[path]
 
 
+def forget_layouts(path: Path) -> None:
+    """Drop the cached rows and legend names of a map file (it changed or went): the next drawing reads it again."""
+    key = str(path.resolve())
+    for k in [k for k in _LAYOUTS if str(Path(k).resolve()) == key]:
+        del _LAYOUTS[k]
+
+
 def shown_rows(grid: dict) -> list:
     """The file's rows as the fight sees them: an unrevealed hidden cell (R.unrevealed()) is floor `.`.
 

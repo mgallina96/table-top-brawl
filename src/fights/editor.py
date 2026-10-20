@@ -4231,7 +4231,13 @@ class EditorApp(App):
         siblings = common if o.scope == "common" else o.actions
         kind = R.creature_type(o.creature if o.creature is not None else o.source.data)
         return B.lint(
-            a, [s for s in siblings if s is not a], common, o.scope, kind, self.known_tags(), self.map_feature_tags()
+            a,
+            [s for s in siblings if s is not a],
+            common,
+            o.scope,
+            kind,
+            known_tags=self.known_tags(),
+            features=self.map_feature_tags(),
         )
 
     def map_feature_tags(self) -> set | None:
@@ -6128,14 +6134,14 @@ class EditorApp(App):
             d = self.map_doc_at(p)
             if d is None and Path(p).resolve() in gone:
                 return None
-            return d.data if d is not None else B._read_map(Path(p))
+            return d.data if d is not None else B.read_map_file(Path(p))
 
         def sheet_for(p: str | Path) -> dict | None:
             o = self.sheet_owner_at(p)
             if o is None and Path(p).resolve() in gone:
                 return None
             if o is None:
-                return B._read_sheet(Path(p))
+                return B.read_sheet_file(Path(p))
             if err := R.schema.load_error(o.source.data):
                 raise SystemExit(err)
             return o.source.data
@@ -7759,7 +7765,7 @@ class EditorApp(App):
         self._save_docs(saved)
         if not saved:
             return self.notify("Nothing to save")
-        R._COMMON = R._COMMON_CREATURES = R._COMMON_OBJECTS = None  # the engine rereads the folders
+        R.forget_common()  # the engine rereads the folders
         for d in self.objects:
             d.new, d.orig_name = False, str(d.obj.get("name", ""))
         self.peer_cache.clear()
@@ -7824,10 +7830,8 @@ class EditorApp(App):
     def forget_map_file(self, path: Path) -> None:
         """A map file changed or went: the next load_map() reads it again; mapview and the action lint too."""
         R.forget_map(path)
-        key = str(path.resolve())
-        for k in [k for k in MV._LAYOUTS if str(Path(k).resolve()) == key]:
-            del MV._LAYOUTS[k]
-        B._FEATURE_TAGS = None
+        MV.forget_layouts(path)
+        B.forget_feature_tags()
 
     def action_quit_safely(self) -> None:
         """ctrl+q: quit, asking first when changes aren't saved."""

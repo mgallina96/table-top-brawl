@@ -118,6 +118,12 @@ def feature_tags() -> set:
     return _FEATURE_TAGS
 
 
+def forget_feature_tags() -> None:
+    """Drop the cache of the maps' feature tags (a map was saved): the next lint reads the maps again."""
+    global _FEATURE_TAGS  # noqa: PLW0603  the lazy cache of the maps' feature tags
+    _FEATURE_TAGS = None
+
+
 def asked_tags(actions: Iterable[object]) -> tuple[set, set]:
     """(feature tags, scene tags) the actions ask for: `requires.self_near` / `target_near`, and `requires.env_tag`."""
     feats, scene = set(), set()
@@ -256,7 +262,7 @@ TOO_FEW = "a scenario needs at least two fighters who aren't fixed"
 MIN_FIGHTERS = 2  # ... the fighters a scenario needs who aren't fixed
 
 
-def _read_map(path: Path) -> object:
+def read_map_file(path: Path) -> object:
     """lint_scenario()'s default map hook: the file's record, None when there is no such file."""
     if not path.is_file():
         return None
@@ -267,7 +273,7 @@ def _read_map(path: Path) -> object:
         raise SystemExit(msg) from e
 
 
-def _read_sheet(path: Path) -> dict | None:
+def read_sheet_file(path: Path) -> dict | None:
     """lint_scenario()'s default sheet hook: R.load(path), None when there is no such file."""
     return R.load(str(path)) if path.is_file() else None
 
@@ -322,8 +328,8 @@ def lint_scenario(
     errors = S.scenario_errors(data)
     if errors:
         return errors, []
-    grid_for = grid_for or _read_map
-    sheet_for = sheet_for or _read_sheet
+    grid_for = grid_for or read_map_file
+    sheet_for = sheet_for or read_sheet_file
     creatures = R.common_creatures() if creatures is None else creatures
     objects = R.common_objects() if objects is None else objects
     folder = Path(path).resolve().parent if path is not None else None
@@ -663,6 +669,7 @@ def lint(
     common: Iterable[dict] = (),
     scope: str = "common",
     kind: str = "humanoid",
+    *,
     known_tags: Iterable[str] | None = None,
     features: Iterable[str] | None = None,
 ) -> tuple[list[str], list[str]]:
