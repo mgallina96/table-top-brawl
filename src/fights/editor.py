@@ -3068,6 +3068,18 @@ def _summary_zones(t: Text, doc, names: dict, grid) -> None:
             )
 
 
+def _set_legend_key(doc, e: dict, key: str, new) -> bool:
+    """A legend entry's `key` set to `new` (None removes it), one undo step; False when it already is."""
+    if new == e.get(key) and (new is not None or key not in e):
+        return False
+    doc.snapshot()
+    if new is None:
+        e.pop(key, None)
+    else:
+        e[key] = new
+    return True
+
+
 class EditorApp(App):
     TITLE = "Brawl editor"
     CSS = """
@@ -4518,38 +4530,21 @@ class EditorApp(App):
             new = int(text) if text else None
         except ValueError:
             return False  # half typed ("-"): wait for a number
-        if new == e.get("cost") and (new is not None or "cost" not in e):
+        if not _set_legend_key(doc, e, "cost", new):  # empty: 1, the default
             return False
-        doc.snapshot()
-        if new is None:
-            e.pop("cost", None)  # empty: 1, the default
-        else:
-            e["cost"] = new
         self.painter().show(doc.data)
         return True
 
     def _legend_tile(self, _row: LegendRow, w, doc: MapDoc, e: dict) -> bool:
         new = None if w.value is Select.NULL else w.value
-        if new == e.get("tile") and (new is not None or "tile" not in e):
+        if not _set_legend_key(doc, e, "tile", new):  # None: the default, the tileset's rules
             return False
-        doc.snapshot()
-        if new is None:
-            e.pop("tile", None)  # the default: the tileset's rules
-        else:
-            e["tile"] = new
         self.painter().show(doc.data)
         return True
 
     def _legend_opaque(self, _row: LegendRow, w, doc: MapDoc, e: dict) -> bool:
         new = None if w.value is Select.NULL else w.value == "opaque"
-        if new == e.get("opaque") and (new is not None or "opaque" not in e):
-            return False
-        doc.snapshot()
-        if new is None:
-            e.pop("opaque", None)  # unset: as blocks
-        else:
-            e["opaque"] = new
-        return True
+        return _set_legend_key(doc, e, "opaque", new)  # None: unset, as blocks
 
     def _legend_cover(self, row: LegendRow, w, doc: MapDoc, e: dict) -> bool:
         new = None if w.value is Select.NULL else int(w.value)
