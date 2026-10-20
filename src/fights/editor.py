@@ -7329,18 +7329,43 @@ def render_stats(a: dict, rep: dict, grid, peer_list) -> Text:
     else:
         t.append("Automatic", "bold").append(f" (works {pct(rep['hit'])})\n")
     if rep["avg_damage"] or a.get("damage") or a.get("held_damage"):
-        t.append("Damage ", "bold").append(
-            f"{rep['avg_damage']:.1f} per use, {rep['avg_damage_on_hit']:.1f} on a hit, max {rep['max_damage']}\n"
-        )
-        ps = rep["per_stamina"]
-        t.append("Per stamina ", "bold").append("free (cost 0)" if ps is None else f"{ps:.2f}")
-        if rep.get("builder_score") is not None:
-            t.append(f"   builder score {rep['builder_score']:.1f}", "dim")
-        t.append("\n")
-        if rep.get("uses_to_down"):
-            t.append(
-                f"~{rep['uses_to_down']:.1f} uses to down a fresh defender; one use downs them {pct(rep['down'])}\n"
-            )
+        _stats_damage(t, rep)
+    _stats_effects(t, rep)
+    if grid:
+        t.append("\nHit chance, every stat at (attacker rows / defender columns)\n", "bold")
+        t.append("        def 3  def 5  def 7\n", "dim")
+        for lv, row in zip((3, 5, 7), grid, strict=False):
+            t.append(f"  att {lv}" + "".join(f"{pct(x):>7}" for x in row) + "\n")
+    peers = [(p, r) for p, r in peer_list if not r.get("blocked")]
+    if peers:
+        _stats_peers(t, a, rep, peers)
+    if v := B.verdicts(a, rep, peer_list):
+        t.append("\nLook closer\n", "bold yellow")
+        for x in v:
+            t.append(f"  ! {x}\n", "yellow")
+    t.append(
+        "\nSingle-use figures: what an action sets up (pins, compulsions, conditions) is worth more than they show.\n",
+        "dim",
+    )
+    return t
+
+
+def _stats_damage(t: Text, rep: dict) -> None:
+    """render_stats(): the damage, per stamina, and the uses to down a fresh defender."""
+    t.append("Damage ", "bold").append(
+        f"{rep['avg_damage']:.1f} per use, {rep['avg_damage_on_hit']:.1f} on a hit, max {rep['max_damage']}\n"
+    )
+    ps = rep["per_stamina"]
+    t.append("Per stamina ", "bold").append("free (cost 0)" if ps is None else f"{ps:.2f}")
+    if rep.get("builder_score") is not None:
+        t.append(f"   builder score {rep['builder_score']:.1f}", "dim")
+    t.append("\n")
+    if rep.get("uses_to_down"):
+        t.append(f"~{rep['uses_to_down']:.1f} uses to down a fresh defender; one use downs them {pct(rep['down'])}\n")
+
+
+def _stats_effects(t: Text, rep: dict) -> None:
+    """render_stats(): healing, stamina, the conditions and flags given, submission and compulsion."""
     if rep.get("avg_healed"):
         t.append("Heals ", "bold").append(f"{rep['avg_healed']:.1f} HP per use\n")
     if rep.get("avg_stamina_gained"):
@@ -7358,33 +7383,21 @@ def render_stats(a: dict, rep: dict, grid, peer_list) -> Text:
             f"lands {pct(cp['chance'])}, shaken off {pct(cp['resist'])} per check, "
             f"~{cp['expected_turns']:.1f} turns obeyed\n"
         )
-    if grid:
-        t.append("\nHit chance, every stat at (attacker rows / defender columns)\n", "bold")
-        t.append("        def 3  def 5  def 7\n", "dim")
-        for lv, row in zip((3, 5, 7), grid, strict=False):
-            t.append(f"  att {lv}" + "".join(f"{pct(x):>7}" for x in row) + "\n")
-    peers = [(p, r) for p, r in peer_list if not r.get("blocked")]
-    if peers:
-        t.append(f"\nCommon {a.get('category')} actions, same matchup\n", "bold")
-        t.append(f"  {'action':<18}{'cost':>4}{'hit':>6}{'dmg':>6}{'/st':>6}  effect\n", "dim")
-        rows = [(p.get("id", "?"), p.get("cost", 0), r) for p, r in peers] + [("> this one", a.get("cost", 0), rep)]
-        rows.sort(key=lambda x: -(x[2].get("per_stamina") or 0))
-        for name, cost, r in rows:
-            ps = r.get("per_stamina")
-            line = (
-                f"  {name[:17]:<18}{cost:>4}{pct(r.get('hit')):>6}{r.get('avg_damage', 0):>6.1f}"
-                f"{'-' if ps is None else f'{ps:.2f}':>6}  {B.main_effect(r)[:18]}\n"
-            )
-            t.append(line, "bold cyan" if name == "> this one" else "")
-    if v := B.verdicts(a, rep, peer_list):
-        t.append("\nLook closer\n", "bold yellow")
-        for x in v:
-            t.append(f"  ! {x}\n", "yellow")
-    t.append(
-        "\nSingle-use figures: what an action sets up (pins, compulsions, conditions) is worth more than they show.\n",
-        "dim",
-    )
-    return t
+
+
+def _stats_peers(t: Text, a: dict, rep: dict, peers: list) -> None:
+    """render_stats(): the common actions of the same category, same matchup, by damage per stamina."""
+    t.append(f"\nCommon {a.get('category')} actions, same matchup\n", "bold")
+    t.append(f"  {'action':<18}{'cost':>4}{'hit':>6}{'dmg':>6}{'/st':>6}  effect\n", "dim")
+    rows = [(p.get("id", "?"), p.get("cost", 0), r) for p, r in peers] + [("> this one", a.get("cost", 0), rep)]
+    rows.sort(key=lambda x: -(x[2].get("per_stamina") or 0))
+    for name, cost, r in rows:
+        ps = r.get("per_stamina")
+        line = (
+            f"  {name[:17]:<18}{cost:>4}{pct(r.get('hit')):>6}{r.get('avg_damage', 0):>6.1f}"
+            f"{'-' if ps is None else f'{ps:.2f}':>6}  {B.main_effect(r)[:18]}\n"
+        )
+        t.append(line, "bold cyan" if name == "> this one" else "")
 
 
 def render_rating(r: dict, c: dict, scope: str) -> Text:
