@@ -9,10 +9,9 @@ module only builds the widgets and draws.
 from __future__ import annotations
 
 import json
-from typing import ClassVar
+from typing import ClassVar, TYPE_CHECKING
 
 from rich.text import Text
-from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Collapsible, Input, Label, OptionList, Select, Static
@@ -20,6 +19,9 @@ from textual.widgets import Button, Collapsible, Input, Label, OptionList, Selec
 from fights.engine import schema as S
 from fights.ui import mapview as MV
 from fights.ui.editor_dialogs import Tick
+
+if TYPE_CHECKING:
+    from textual.app import ComposeResult
 
 TILESET_COMPACT = ("tiles", "defaults", "objects")  # written an entry per line, as the shipped ones
 GLYPH_LEN = 2  # a tile's glyph: the two characters of one cell

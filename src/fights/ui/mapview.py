@@ -816,7 +816,14 @@ def straight(a, b) -> list:
     return [*R.line_cells(a, b), tuple(b)] if tuple(a) != tuple(b) else []
 
 
-def build_animation(ev: dict, before, after, grid: dict, tileset=None, objects=()) -> Animation:  # noqa: ARG001  public signature (fight.py, tests pass after, grid)
+def build_animation(
+    ev: dict,
+    before,
+    after,  # noqa: ARG001  public signature: fight.py and the tests pass it
+    grid: dict,  # noqa: ARG001  public signature: fight.py and the tests pass it
+    tileset=None,
+    objects=(),
+) -> Animation:
     """The frames of a resolved turn (`ev`, resolve()'s outcome) from `before` (the scene's sheets, or {name:
     cell}, just before resolve(): a fork() is enough) to `after` (the real sheets, as the map draws them), in order:
     the actor stepping along `moved.path` (a dragged defender one cell behind them; MOVE_STEP per cell, faster when
@@ -824,8 +831,8 @@ def build_animation(ev: dict, before, after, grid: dict, tileset=None, objects=(
     object's glyph from the tileset's object rules, SHOT_GLYPH for a shot), a flash on the target for a hit or a
     crit (none for a miss), a pushed or thrown defender sliding to their end cell, the actor stepping along
     `moved_after.path` (the move after the action), then a flash on every cell whose effect applied (`terrain`
-    records' `at`). A move a cell stopped ends on that cell (the path ends there). Only the outcome and the two states are read, never the live scene
-    beyond `after`; an empty Animation when nothing shows.
+    records' `at`). A move a cell stopped ends on that cell (the path ends there). Only the outcome and the two
+    states are read, never the live scene beyond `after`; an empty Animation when nothing shows.
     """
     if isinstance(before, dict):
         start = {n: tuple(p) for n, p in before.items() if p is not None}
@@ -1279,11 +1286,12 @@ def overview_text(
     the lower one's), one cell per column; when that doesn't fit `cols` x `rows` characters, one character stands
     for a block of s x 2s cells (overview_scale()), colored by what matters most in it: the actor (white), a fighter
     (their side's color, dimmed when down), a feature (its tile's colour: a blocking one its background, in braille
-    its foreground, a standable one its foreground), the floor. When half blocks would need more than one cell per half block and the tileset allows
-    it (`braille`), the map is drawn in braille instead (`mode="braille"`, or "half" to force half blocks): 2 x 4
-    dots per character, a dot on for a feature or a fighter, the character colored by the most important thing in
-    it. The window's border cells are drawn lighter, the character holding `cursor` as a yellow ◆. `glyph_rows`: the
-    rows of a map being edited instead of the file's. Returns (text, s), s an OvScale.
+    its foreground, a standable one its foreground), the floor. When half blocks would need more than one cell per
+    half block and the tileset allows it (`braille`), the map is drawn in braille instead (`mode="braille"`, or
+    "half" to force half blocks): 2 x 4 dots per character, a dot on for a feature or a fighter, the character
+    colored by the most important thing in it. The window's border cells are drawn lighter, the character holding
+    `cursor` as a yellow ◆. `glyph_rows`: the rows of a map being edited instead of the file's. Returns (text, s), s
+    an OvScale.
     """
     ts = load_tileset(tileset)
     colors = {} if colors is None else colors

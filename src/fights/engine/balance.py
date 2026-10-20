@@ -90,7 +90,9 @@ _FEATURE_TAGS: set | None = None
 
 
 def feature_tags() -> set:
-    """Every tag a shipped map (data/maps/*.json) gives to a legend feature: what `self_near` / `target_near` can ask for."""
+    """Every tag a shipped map (data/maps/*.json) gives to a legend feature: what `self_near` / `target_near` can
+    ask for.
+    """
     global _FEATURE_TAGS  # noqa: PLW0603  the lazy cache of the maps' feature tags
     if _FEATURE_TAGS is None:
         _FEATURE_TAGS = set()
@@ -401,8 +403,10 @@ def zone_errors(label: str, zone, grid) -> list[str]:
     x1, y1, x2, y2 = min(zone[0], zone[2]), min(zone[1], zone[3]), max(zone[0], zone[2]), max(zone[1], zone[3])
     if not (x2 < grid["w"] and y2 < grid["h"]):
         return [
-            f"{label}: zone {R.fmt_cell((x1, y1))} to {R.fmt_cell((x2, y2))} is outside the map "
-            f"({grid['w']}x{grid['h']})"
+            (
+                f"{label}: zone {R.fmt_cell((x1, y1))} to {R.fmt_cell((x2, y2))} is outside the map "
+                f"({grid['w']}x{grid['h']})"
+            )
         ]
     if all(grid["cells"][(x, y)]["blocks"] for y in range(y1, y2 + 1) for x in range(x1, x2 + 1)):
         return [f"{label}: zone {R.fmt_cell((x1, y1))} to {R.fmt_cell((x2, y2))} has no cell to stand on"]
@@ -1277,7 +1281,8 @@ def main(argv=None) -> int:
     reps = [(src, a, analyze(a, att, dfn, args.n)) for src, a in rows]
     reps.sort(key=lambda r: (r[1].get("category", ""), -(r[2].get("per_stamina") or 0)))
     print(
-        f"{'category':<11}{'action':<22}{'source':<14}{'cost':>4} {'hit':>5}{'crit':>5}{'dmg':>6}{'/st':>6}{'down':>5}  notes"
+        f"{'category':<11}{'action':<22}{'source':<14}{'cost':>4} "
+        f"{'hit':>5}{'crit':>5}{'dmg':>6}{'/st':>6}{'down':>5}  notes"
     )
     for src, a, rep in reps:
         line = f"{a.get('category', '?'):<11}{a['id'][:21]:<22}{src[:13]:<14}{a.get('cost', 0):>4} "

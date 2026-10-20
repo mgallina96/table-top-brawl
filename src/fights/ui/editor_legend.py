@@ -6,10 +6,9 @@ messages for the entry show in the dialog and block Apply.
 from __future__ import annotations
 
 import copy
-from typing import ClassVar
+from typing import ClassVar, TYPE_CHECKING
 
 from rich.text import Text
-from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
@@ -18,6 +17,9 @@ from textual.widgets import Button, Checkbox, Input, Label, Select, Static
 from fights.engine import schema as S
 from fights.engine.vocab import CONDITIONS, EFFECT_WHEN, STATS
 from fights.ui.editor_dialogs import CondList, Tick
+
+if TYPE_CHECKING:
+    from textual.app import ComposeResult
 
 STAT_SPECS = list(STATS) + [f"{a}|{b}" for i, a in enumerate(STATS) for b in STATS[i + 1 :]]
 DETAIL_KEYS = ("effects", "spent_name", "light", "light_color")  # what the dialog edits

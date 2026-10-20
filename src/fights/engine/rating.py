@@ -17,7 +17,7 @@ its real effect. The duels at level 5 also give the breakdown: damage dealt and 
 won and lost, and which actions the AI picked most (the most useful part for design).
 
 Library: rate(char, pool) -> dict, duel(a, b, seed, pool) -> dict.
-"""
+"""  # noqa: E501  the --help text, printed as is (RawDescriptionHelpFormatter)
 
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ import os
 import random
 import sys
 from collections import Counter
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
 
 from fights.engine import ai as AI
@@ -185,8 +186,6 @@ def pool_for(jobs: int):
     """A process pool for `jobs` > 1 (None: play in this process)."""
     if jobs <= 1:
         return None
-    from concurrent.futures import ProcessPoolExecutor
-
     return ProcessPoolExecutor(jobs)
 
 
@@ -208,8 +207,6 @@ def rung(
                 return None
             results.append(duel(char, opp, s, pool, picker=picker))
     else:
-        from concurrent.futures import FIRST_COMPLETED, wait
-
         try:
             futs = [ex.submit(duel_task, (char, opp, s, pool, picker)) for s in seeds]
             pending = set(futs)

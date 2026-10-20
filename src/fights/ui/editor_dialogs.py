@@ -9,15 +9,17 @@ editor.py re-exports them (editor.Tick, editor.NewFighterScreen, ...). No engine
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import ClassVar, TYPE_CHECKING
 
-from textual.app import ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.content import Content
 from textual.message import Message
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Select, Static
+
+if TYPE_CHECKING:
+    from textual.app import ComposeResult
 
 
 class Tick(Checkbox):

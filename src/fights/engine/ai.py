@@ -9,7 +9,8 @@ How a move is scored (value()): roughly in HP of damage, one move ahead.
 - What an action does to its target is a harm score (damage, conditions inflicted, a lock, a compulsion, a
   disarm; healing, waking and the helpful conditions count negative), added for an enemy and subtracted for an
   ally. A submission hit is worth its share of the payoff (LOCK_WORTH, plus PASS_OUT_WORTH if it can choke them
-  out) over the hits still needed, so the first squeeze of a choke counts too. So `help` goes to a downed ally and a strike to an enemy, with no per-action labels. Conditions take
+  out) over the hits still needed, so the first squeeze of a choke counts too. So `help` goes to a downed ally and
+  a strike to an enemy, with no per-action labels. Conditions take
   their weight from HARM (positive = bad for whoever gets it; guarding, bracing and bolstered are negative). A
   helpful condition on an ally is worth more when the ally is in reach of an enemy, little when they can't act.
 - What it costs the actor (stamina, on_miss_self, self_damage) and gives them (self_conditions, escaping a pin,
@@ -41,7 +42,8 @@ suggest() ranks every legal (action, target) with the parts of each score, for e
 plays the best SIM_TOP of them up to SIM_RUNS times each through resolve() on copies of the scene (lookahead()),
 scoring the outcome with evaluate(): that catches what the heuristic can't see (a pin now for a choke next turn,
 a wild swing that leaves the actor exposed). Every profile races: after RACE_RUNS runs the moves clearly behind the
-best stop (so only with more than RACE_RUNS runs; at SEARCH_RUNS every move plays all its runs). choose() is the duel version: heuristic only, always the best-valued move (measured in stronger-ai: the
+best stop (so only with more than RACE_RUNS runs; at SEARCH_RUNS every move plays all its runs). choose() is the
+duel version: heuristic only, always the best-valued move (measured in stronger-ai: the
 lookahead bought no strength in duels at 8x the cost).
 """
 
@@ -125,7 +127,9 @@ K_HURT = 2  # ... the most hurt allies (a heal is worth walking to) ...
 K_WEAK = 2  # ... and the weakest enemies (their hit points as a share of the maximum)
 WIDE = 1  # FIGHT: a move is also played out among the shooters (1) and the fighters near where it ends (2): play_view()
 RACE_RUNS = 20  # FIGHT: runs every played-out move gets before the ones clearly behind the best stop
-MAX_UNITS = 150_000  # FIGHT: work (value() and playout calls) one suggestion may cost before it cuts back (the benchmark scenes use at most about 20_000)
+# FIGHT: work (value() and playout calls) one suggestion may cost before it cuts back (the benchmark scenes use at
+# most about 20_000)
+MAX_UNITS = 150_000
 ADVANCE_WORTH = 1.0  # walking up to the nearest enemy: as much as a dash's closer-for-next-turn worth, times this
 ADVANCE_FLOOR = 1.0  # ... and at least this while no blow is possible this turn: a free move beats waiting
 QUIET_ROUNDS = 2  # the fight screen's stall clock: from this many quiet rounds in a row, idle moves cost more
@@ -1239,7 +1243,8 @@ def exposure(cell, foes: list, threats: dict, engaged=(), rows: list | None = No
     Beyond that, an enemy with a ranged weapon threatens every cell they can see (R.sees() on `grid`): on an open
     map that is every cell alike, so it is left out, and a cell within THROW_RANGE of them but out of their sight
     (behind a crowd, round a wall) counts REACH_SHARE of a shot less: cover (farther off, a shot is a long one); one in
-    their sight with cover against them (R.cover_of(): a table, the bar) counts COVER_SHARE of a shot less a point. On a map where nothing blocks sight (the arena) nothing changes.
+    their sight with cover against them (R.cover_of(): a table, the bar) counts COVER_SHARE of a shot less a point. On a
+    map where nothing blocks sight (the arena) nothing changes.
     A fixed enemy (a trap) never moves, so it threatens only the cells next to it, and one whose own action reaches
     from afar (a turret) is a shooter: out of its sight is cover.
     `rows` (foe_rows()) saves looking at the enemies again for every cell.
@@ -2740,8 +2745,8 @@ REPEAT_STEP = 0.5  # score lost by a move already played n times in this situati
 
 class Repeats:
     """The anti-loop memory of one fight (the fight screen; rating duels use none: it cost them strength): how often
-    each (fighter, action id, situation) was played. `rank()` takes a suggest() ranking and lowers the moves played before in the same
-    situation, so a fighter stuck in a loop tries the next best thing.
+    each (fighter, action id, situation) was played. `rank()` takes a suggest() ranking and lowers the moves played
+    before in the same situation, so a fighter stuck in a loop tries the next best thing.
     """
 
     def __init__(self):
@@ -2904,7 +2909,8 @@ class Stall:
     full rounds in a row nothing happened. note() is called after every turn (played or skipped) with a view() of
     the scene before and after it. Only harm counts: a turn is active when a living fighter lost HP, went down or
     out cold, or became pinned or held, or when gap() reached a new low for the fight (a ratchet: walking back and
-    forth is no progress). Words don't: a taunt's `rattled` or a "call them out" compulsion leave the clock running. An active turn resets `quiet`; every `order_len` quiet turns in a row add one to it.
+    forth is no progress). Words don't: a taunt's `rattled` or a "call them out" compulsion leave the clock running. An
+    active turn resets `quiet`; every `order_len` quiet turns in a row add one to it.
     suggest(..., stall=quiet) turns it into pressure on idle moves (stall_pressure()).
     """
 

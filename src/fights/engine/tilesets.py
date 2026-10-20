@@ -15,8 +15,9 @@ _TILESETS: dict = {}  # name or path as given -> loaded tileset
 
 
 def load_tileset(name_or_path=None) -> dict:
-    """A tileset (schema.Tileset) by name (`dark`, `light`, `ascii`: data/tiles/<name>.json) or path; None = `ascii`, the
-    drawing before tiles. A loaded tileset (a dict) is returned as is. Cached; a broken file is a SystemExit.
+    """A tileset (schema.Tileset) by name (`dark`, `light`, `ascii`: data/tiles/<name>.json) or path; None =
+    `ascii`, the drawing before tiles. A loaded tileset (a dict) is returned as is. Cached; a broken file is a
+    SystemExit.
     """
     if isinstance(name_or_path, dict):
         return name_or_path

@@ -804,7 +804,11 @@ SHEET_SECTIONS = [
                 "lethality",
                 "enum",
                 "lethality",
-                "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight.",
+                (
+                    "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, "
+                    "down = stops once they're down (the default), dead = keeps going on the downed. "
+                    "The fight screen can change it for one fight."
+                ),
                 R.LETHALITY,
             ),
             Field(
@@ -812,9 +816,9 @@ SHEET_SECTIONS = [
                 "enum",
                 "AI style",
                 "How the AI plays them, when it should differ from the style: brawler "
-                "(more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster (conditions, "
-                "compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown style plays "
-                "neutral. Strength ratings ignore it.",
+                "(more damage, less care), grappler (holds and pins), dodger (defense, careful), trickster "
+                "(conditions, compulsions), tank (defense, spends stamina freely). Blank = play the style; an unknown "
+                "style plays neutral. Strength ratings ignore it.",
                 R.STYLES,
             ),
             Field("notes", "text", "notes", "Free notes for the narrator."),
@@ -848,7 +852,10 @@ SHEET_SECTIONS = [
                 "speed",
                 "int",
                 "speed",
-                "Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form.",
+                (
+                    "Cells covered in a free move before the action (a dash covers twice as many). "
+                    "Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form."
+                ),
             )
         ],
     ),
@@ -905,7 +912,11 @@ CREATURE_SECTIONS = [
                 "lethality",
                 "enum",
                 "lethality",
-                "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, down = stops once they're down (the default), dead = keeps going on the downed. The fight screen can change it for one fight.",
+                (
+                    "How far this fighter goes when the AI plays them: unconscious = stops once the enemy can't act, "
+                    "down = stops once they're down (the default), dead = keeps going on the downed. "
+                    "The fight screen can change it for one fight."
+                ),
                 R.LETHALITY,
             ),
             Field("notes", "text", "notes", "Free notes."),
@@ -922,7 +933,10 @@ CREATURE_SECTIONS = [
                 "speed",
                 "int",
                 "speed",
-                "Cells covered in a free move before the action (a dash covers twice as many). Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form.",
+                (
+                    "Cells covered in a free move before the action (a dash covers twice as many). "
+                    "Empty = 2 + AGI // 3 (AGI 3-5: 3, 6-8: 4, 9-11: 5), shown above the form."
+                ),
             ),
         ],
     ),
@@ -2993,7 +3007,7 @@ class EditorApp(App):
         # The rating's worker processes need multiprocessing's resource tracker on POSIX, and it can't start once
         # the app has taken over stderr. Windows has none (ensure_running() fails there on _posixsubprocess).
         if RATING_JOBS > 1 and os.name == "posix":
-            from multiprocessing import resource_tracker
+            from multiprocessing import resource_tracker  # noqa: PLC0415  POSIX only, and only with jobs
 
             resource_tracker.ensure_running()
         self.maps_root = None if maps is None else Path(maps)
@@ -4289,7 +4303,7 @@ class EditorApp(App):
     def rename_glyph(self, row: LegendRow, new: str) -> None:
         """A legend entry's glyph changed: its cells follow (one undo step). A taken or blank glyph is refused."""
         old, lg = row.glyph, self.legend()
-        if new == old or new == "":
+        if new in (old, ""):
             return None
         if len(new) != 1 or not new.isprintable() or new.isspace():
             row.g.value = old
@@ -6640,8 +6654,8 @@ class EditorApp(App):
         self.confirm_delete(
             f"Delete the tile {name!r} from {doc.name}?"
             + (
-                f" {', '.join(maps)} {'names' if len(maps) == 1 else 'name'} it: drawn as its default there (the map lint "
-                "warns)."
+                f" {', '.join(maps)} {'names' if len(maps) == 1 else 'name'} it: drawn as its default there "
+                "(the map lint warns)."
                 if maps
                 else ""
             ),
@@ -7388,7 +7402,8 @@ def render_stats(a: dict, rep: dict, grid, peer_list) -> Text:
         t.append("Submission ", "bold").append(f"locks after {sub['lock_at']} hits, ~{sub['uses_to_lock']:.1f} uses\n")
     if cp := rep.get("compel"):
         t.append("Compel ", "bold").append(
-            f"lands {pct(cp['chance'])}, shaken off {pct(cp['resist'])} per check, ~{cp['expected_turns']:.1f} turns obeyed\n"
+            f"lands {pct(cp['chance'])}, shaken off {pct(cp['resist'])} per check, "
+            f"~{cp['expected_turns']:.1f} turns obeyed\n"
         )
     if grid:
         t.append("\nHit chance, every stat at (attacker rows / defender columns)\n", "bold")
@@ -7429,7 +7444,8 @@ def render_rating(r: dict, c: dict, scope: str) -> Text:
     t.append("Strength  ", "bold").append(f"level {r['level']}", "bold cyan")
     t.append(f"  ({r['low']}-{r['high']}){edge}\n", "dim")
     t.append(
-        f"fights like every stat at {r['level']}: a stat sum of {r['stat_sum']} ({r['tier'] if ' ' in r['tier'] else 'the ' + r['tier'] + ' budget'})\n"
+        f"fights like every stat at {r['level']}: a stat sum of {r['stat_sum']} "
+        f"({r['tier'] if ' ' in r['tier'] else 'the ' + r['tier'] + ' budget'})\n"
     )
     if scope == "sheet" and c.get("tier") in B.TIERS:
         own = B.TIERS[c["tier"]]

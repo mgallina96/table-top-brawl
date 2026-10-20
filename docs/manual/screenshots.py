@@ -6,10 +6,10 @@
     uv run python docs/manual/screenshots.py --out DIR     # somewhere else (the tests use a temporary folder)
 
 A recipe is a name, the app it builds (in a scratch folder: the fight's state, spawned creatures and logs never
-reach data/fighters/ or data/logs/), a terminal size and steps: keys to press, a condition to wait for, a call to make. The
-apps run through Textual's run_test() and export_screenshot(), waiting through the tests' helpers (tests/tui.py:
-start, press, until, settled), never on a timed pause. Every recipe uses a fixed seed, the dark tileset, and motion
-and callouts off, so a rerun on unchanged code (and the same Textual version) gives the same files.
+reach data/fighters/ or data/logs/), a terminal size and steps: keys to press, a condition to wait for, a call to
+make. The apps run through Textual's run_test() and export_screenshot(), waiting through the tests' helpers
+(tests/tui.py: start, press, until, settled), never on a timed pause. Every recipe uses a fixed seed, the dark
+tileset, and motion and callouts off, so a rerun on unchanged code (and the same Textual version) gives the same files.
 
 Offline, like the benchmarks: run it when a screen a shot shows changes (the house rule in openspec/config.yaml).
 """
@@ -22,7 +22,7 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))  # tests/tui.py: the TUI test helpers
@@ -34,6 +34,9 @@ from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 from textual.widgets import OptionList, Select, Tree  # noqa: E402
 from tui import settled, start, until  # noqa: E402
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 IMAGES = Path(__file__).resolve().parent / "images"
 SEED = 7

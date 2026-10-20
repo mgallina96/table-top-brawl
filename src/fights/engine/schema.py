@@ -39,6 +39,7 @@ from pydantic import (
     model_validator,
 )
 from pydantic_core import PydanticCustomError
+from wcwidth import wcwidth
 
 from fights.engine.vocab import (
     CATEGORIES,
@@ -784,8 +785,6 @@ def _colour(v: Any) -> str:
 
 def _cell_glyph(v: Any) -> str:
     """Exactly two characters, each single-width in a terminal (wcwidth): a cell is two columns."""
-    from wcwidth import wcwidth
-
     if not isinstance(v, str) or len(v) != CELL_WIDTH:
         fail("must be exactly 2 characters")
     for ch in v:
@@ -847,10 +846,10 @@ class OverviewColours(Strict):
 
 
 class Tileset(Strict):
-    """A tileset (data/tiles/*.json; `_`-prefixed keys are notes): tiles by name, the default rules from legend tags to a tile, the floor's tile, the
-    rules for ground objects and an optional side palette. `side_sample` is how the legend shows a side (a
-    sample label, or the old square); `braille` lets a big map's overview use braille; `overview` overrides its
-    colours.
+    """A tileset (data/tiles/*.json; `_`-prefixed keys are notes): tiles by name, the default rules from legend tags to
+    a tile, the floor's tile, the rules for ground objects and an optional side palette. `side_sample` is how the
+    legend shows a side (a sample label, or the old square); `braille` lets a big map's overview use braille; `overview`
+    overrides its colours.
     """
 
     name: Text

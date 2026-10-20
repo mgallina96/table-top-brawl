@@ -27,14 +27,14 @@ that doesn't fit the fight's map (off it, on a wall, taken) is dropped and that 
 A scenario (data/scenarios/*.json: a map, fighters and creatures on their cells, objects, slots) starts with
 --scenario PATH|NAME, the sheets given filling its slots (a slot screen asks for the rest); fight.py with no sheets
 opens a picker of --scenarios DIR (default data/scenarios/), the slot sheets coming from --fighters DIR.
-"""
+"""  # noqa: E501  --help prints this docstring as written
 
 from __future__ import annotations
 
 import argparse
 import contextlib
 import copy
-import datetime
+import datetime as dt
 import json
 import math
 import os
@@ -43,7 +43,7 @@ import sys
 import tempfile
 from collections import deque
 from pathlib import Path
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from rich.segment import Segment
 from rich.style import Style
@@ -57,7 +57,6 @@ from textual.content import Content
 from textual.css.query import NoMatches
 from textual.css.scalar import Scalar
 from textual.screen import ModalScreen, Screen
-from textual.selection import Selection
 from textual.strip import Strip
 from textual.widgets import (
     Label,
@@ -130,6 +129,9 @@ from fights.ui.mapview import (  # re-exported: F.map_text, F.MapView ...
     sight_line,
     standing,
 )
+
+if TYPE_CHECKING:
+    from textual.selection import Selection
 
 SELF = "__self__"
 LOG_DIR = paths.LOGS
@@ -1890,11 +1892,11 @@ class FightApp(App):
         """
         if self.log_path:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
-            self.log_file = self.log_path.open(  # noqa: SIM115  the log stays open for the whole fight
+            self.log_file = self.log_path.open(  # the log stays open for the whole fight
                 "a", encoding="utf-8", buffering=1
             )
             self.log_file.write(
-                f"# Fight started {datetime.datetime.now():%Y-%m-%d %H:%M:%S}: "
+                f"# Fight started {dt.datetime.now().astimezone():%Y-%m-%d %H:%M:%S}: "
                 + ", ".join(c["name"] for c in self.chars)
                 + (f" (scene: {self.env_text})" if self.env_text else "")
                 + "\n"
@@ -4566,7 +4568,7 @@ class FightApp(App):
         priority binding (modal screens cut the app's other keys off), but a focused Input still types the ?.
         """
         if isinstance(self.screen, KeysScreen):
-            raise SkipAction()
+            raise SkipAction
         own = self.screen if isinstance(self.screen, ModalScreen) and getattr(self.screen, "HELP_GROUP", None) else None
         self.push_screen(KeysScreen(key_rows(self, own)))
 
@@ -5299,7 +5301,7 @@ class SlotScreen(ScenarioPanes, Screen):
 
     def action_start(self) -> None:
         if any(s.expanded for s in self.query(Select)):
-            raise SkipAction()  # Enter picks in the open list
+            raise SkipAction  # Enter picks in the open list
         picks = self.picks()
         empty = [s["label"] for s, v in zip(self.sc["slots"], picks, strict=False) if v is Select.NULL]
         if empty:
@@ -5366,7 +5368,7 @@ class ScenarioApp(App):
 
     def action_keys(self) -> None:
         if isinstance(self.screen, KeysScreen):
-            raise SkipAction()
+            raise SkipAction
         self.push_screen(KeysScreen(self.key_groups()))
 
 
@@ -5406,7 +5408,7 @@ def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list
             if check and value not in check:
                 p.error(f"{item!r}: lethality must be one of {', '.join(check)}")
             out_[name] = value.strip()
-    stamp = f"{datetime.datetime.now():%Y-%m-%d_%H%M%S}"
+    stamp = f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}"
     creature_dir = Path(args.logs) / stamp
     R.open_fight(creature_dir)
     grid = R.load_map(sc["map_path"])
@@ -5676,7 +5678,7 @@ def main() -> int:
         args.files = found + [f for f in args.files if os.path.abspath(f) not in known]  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
     if len(args.files) + len(args.creature) < MIN_FIGHTERS:
         p.error("need at least two characters")
-    stamp = f"{datetime.datetime.now():%Y-%m-%d_%H%M%S}"
+    stamp = f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}"
     creature_dir = Path(args.logs) / stamp  # the fight's folder, next to its log, and where its state is kept
     if args.resume:  # the same folder and log file
         creature_dir = Path(args.resume)

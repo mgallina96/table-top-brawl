@@ -38,7 +38,7 @@ applied at the end.
 Grid: fighters stand on the cells of a map (`--map PATH`, default data/maps/arena.json; (0, 0) is the
 top-left cell). Distance is derived from the cells: next to each other = striking (or clinch, a
 relation between adjacent fighters), two cells or more = apart.
-"""
+"""  # noqa: E501  --help prints this docstring as written
 
 from __future__ import annotations
 
@@ -1022,9 +1022,9 @@ def scenario_sheet_bases() -> tuple:
 
 def load_scenario(path) -> dict:
     """A scenario file (schema.Scenario), with `path` (absolute), `map_path` (absolute, None for the default arena)
-    and each preset's and wave fighter's `sheet` made absolute when it is found (else left as written: balance.lint_scenario() says
-    so). A missing file, bad JSON, a schema error or a map that isn't found is a SystemExit naming the file. It
-    loads no sheet and spawns nothing.
+    and each preset's and wave fighter's `sheet` made absolute when it is found (else left as written:
+    balance.lint_scenario() says so). A missing file, bad JSON, a schema error or a map that isn't found is a
+    SystemExit naming the file. It loads no sheet and spawns nothing.
     """
     path = Path(path).resolve()
     try:
@@ -4215,11 +4215,12 @@ def describe_move(
 ) -> dict | None:
     """The actor's move this turn as facts for the narrator (`ev["moved"]`), or None when they ended where they
     started: `from`, `to`, `toward` / `away` (the target's name), `dragging`, plus `how` (the first that applies:
-    exit, charge, flank, cut_off, close, circle, object, climb (over a crossable cell), back_off, over; or drag), `place` (place_of() of the end
-    cell) and the row's `feature` / `ally` / `object`. `ground` is the pool as (name, cell) before the action,
-    `obj` the object the action picks up (None otherwise). Exits are found by their tag, never by name. `end` is
-    where the move ended (default the actor's cell): the move before the action ends where the action left them,
-    and the move after it (`moved_after`) is told from there with the target's cell after the action.
+    exit, charge, flank, cut_off, close, circle, object, climb (over a crossable cell), back_off, over; or drag),
+    `place` (place_of() of the end cell) and the row's `feature` / `ally` / `object`. `ground` is the pool as
+    (name, cell) before the action, `obj` the object the action picks up (None otherwise). Exits are found by
+    their tag, never by name. `end` is where the move ended (default the actor's cell): the move before the action
+    ends where the action left them, and the move after it (`moved_after`) is told from there with the target's
+    cell after the action.
     """
     end = tuple(end) if end is not None else position(actor)
     if start is None or end is None or tuple(start) == end:
@@ -4723,7 +4724,9 @@ def cmd_act(args):
             out(
                 {
                     "error": "more sheets needed",
-                    "reason": f"{actor['name']} is in a clinch with {', '.join(missing)}: pass the sheet(s) with --with",
+                    "reason": (
+                        f"{actor['name']} is in a clinch with {', '.join(missing)}: pass the sheet(s) with --with"
+                    ),
                     "action": a["id"],
                 }
             )
@@ -5060,7 +5063,10 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument(
         "--compel-target",
         metavar="NAME",
-        help='for a compel action with target "choose": who the defender must go after (their sheet must be in the scene)',
+        help=(
+            'for a compel action with target "choose": who the defender must go after'
+            " (their sheet must be in the scene)"
+        ),
     )
     s.add_argument("--seed", type=int)
     s.add_argument("--dry-run", action="store_true", help="roll and report without saving")
