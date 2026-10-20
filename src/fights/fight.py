@@ -166,6 +166,21 @@ from fights.ui.fight_log import (  # re-exported: F.StripLog, F.STRIP_ROWS, ...
     StripLog,
 )
 
+from fights.ui.fight_roster import (  # re-exported: F.Roster, F.meter, ...
+    BIG_FIGHT,
+    HP_COLORS,
+    METER_BG,
+    METER_W,
+    ROSTER_BG,
+    ROSTER_NAME_MIN,
+    STATUS_ORDERS,
+    Roster,
+    RosterPane,
+    meter,
+    pack,
+    status_order,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
 
@@ -188,8 +203,6 @@ TURN_SHARE, TURN_MIN, TURN_MAX = 0.5, 36, 60  # the turn panel's width (of the r
 DETAIL_MIN_W = 34  # narrower than this beside the turn panel, the details go under it instead
 DETAIL_STACKED = 0.4  # the details' share of the work row's height when they are under the turn panel
 MAP_MIN = (8, 6)  # the smallest map window (cells) the pane shows
-BIG_FIGHT = 12  # more fighters than this: the status table sorts (actor first, v picks the order)
-STATUS_ORDERS = ("distance", "initiative", "side")  # v cycles through these
 AUTO_ROUNDS = (
     30  # rounds (a pass through the turn order) of auto turns with no user turn in between before auto-play pauses
 )
@@ -207,50 +220,10 @@ AUTO_ROUNDS = (
 
 
 
-HP_COLORS = ("#d05050", "#e0b040", "#5cbf5c")  # the roster's HP bar: low, middle, high (by thirds)
-METER_W = 7  # the roster's bars (cells), "27/30" written over them
-METER_BG = "#3a3a3a"  # the empty part of a bar
-# the roster's backgrounds, by dark theme: the stripe, the actor, the target
-ROSTER_BG = {True: ("#1d2128", "#1f3a5c", "#4a3a14"), False: ("#eef0f3", "#d4e3f7", "#f7e7bf")}
-ROSTER_NAME_MIN = 14  # under this many characters for the name the roster puts the bars on their own line
 
 
-def meter(value: int, top: int, colors: Sequence[str]) -> Text:
-    """A bar of METER_W cells with "value/top" written over it.
-
-    A bar of METER_W cells with "value/top" written over it: the filled share on its colour (thirds of `colors`,
-    low to high), the rest on a dark ground.
-    """
-    share = max(0.0, min(1.0, value / top)) if top else 0.0
-    filled = round(share * METER_W)
-    col = colors[min(len(colors) - 1, int(share * len(colors)))] if len(colors) > 1 else colors[0]
-    label = f"{value}/{top}".center(METER_W)[:METER_W]
-    out = Text()
-    for i, ch in enumerate(label):
-        out.append(ch, style=f"bold #101010 on {col}" if i < filled else f"#d0d0d0 on {METER_BG}")
-    return out
 
 
-def pack(items: list[str], width: int, sep: str = " · ") -> list[str]:
-    """Items joined by `sep` into lines of at most `width` characters (an item longer than a line gets its own)."""
-    lines, cur = [], ""
-    split = []
-    for it in items:  # an item longer than a line is broken at its spaces
-        rest = it
-        while len(rest) > width and " " in rest[:width]:
-            cut = rest.rfind(" ", 0, width + 1)
-            split.append(rest[:cut])
-            rest = rest[cut + 1 :]
-        split.append(rest)
-    for it in split:
-        if cur and len(cur) + len(sep) + len(it) > width:
-            lines.append(cur)
-            cur = it
-        else:
-            cur = f"{cur}{sep}{it}" if cur else it
-    if cur:
-        lines.append(cur)
-    return lines
 
 
 
@@ -462,29 +435,6 @@ def map_preview(
     return out
 
 
-def status_order(chars: list[dict], actor: dict | None, mode: str = "distance", sides: dict | None = None) -> list:
-    """A big fight's status rows: the actor first, then the living by `mode`, the dead last.
-
-    A big fight's status rows: `chars` (in initiative order) with the actor first, then the living by `mode` —
-    distance to the actor (nearest first, ties by initiative), initiative, or side (by name, those on their own
-    last) then distance — and the dead last, in initiative order.
-    """
-    rank = {id(c): i for i, c in enumerate(chars)}
-    here = R.position(actor) if actor is not None else None
-
-    def dist(c: dict) -> float:
-        cell = R.position(c)
-        return R.cell_dist(here, cell) if here is not None and cell is not None else math.inf
-
-    if mode == "distance":
-        key = lambda c: (dist(c), rank[id(c)])  # noqa: E731
-    elif mode == "side":
-        key = lambda c: (AI.side_of(c, sides) is None, AI.side_of(c, sides) or "", dist(c), rank[id(c)])  # noqa: E731
-    else:
-        key = lambda c: rank[id(c)]  # noqa: E731
-    rest = [c for c in chars if c is not actor]
-    first = [actor] if actor is not None and any(c is actor for c in chars) else []
-    return first + sorted((c for c in rest if not R.dead(c)), key=key) + [c for c in rest if R.dead(c)]
 
 
 
@@ -894,14 +844,6 @@ class Selector(Static, can_focus=True):
             self.action_step(-1 if off.x < self.size.width // 2 else 1)
 
 
-class Roster(Static):
-    """The sidebar's list of fighters (FightApp.refresh_roster_text()); a click on a fighter makes them the target."""
-
-    def on_click(self, ev: events.Click) -> None:
-        """A click on a fighter's line makes them the target."""
-        off = ev.get_content_offset(self)
-        if off is not None:
-            self.app.roster_click(off.y)
 
 
 class TargetScreen(ModalScreen[str | None]):
@@ -1821,6 +1763,7 @@ class FightApp(App):
         self._init_turn_state(placement=placement)
         # deploy zones: side -> (x1, y1, x2, y2), cells inclusive; auto-placement puts the side's fighters in it
         self.zones: dict[str, tuple] = {s: tuple(r) for s, r in (zones or {}).items()}
+        self.roster = RosterPane(self, id="side")  # the sidebar and its roster (fight_roster.py)
         self.log_strip = LogStrip(self)  # the log file and the big map's log strip (fight_log.py)
         self.board = Board(self)  # the map pane's logic (fight_map.py)
 
@@ -1939,8 +1882,7 @@ class FightApp(App):
         """The header, the sidebar (roster), the map and its strip, the turn panel, the details and the log."""
         yield Header()
         with Horizontal(id="main"):
-            with VerticalScroll(id="side"):
-                yield Roster(id="status")
+            yield self.roster
             with Vertical(id="right"):
                 yield MapView(id="map")
                 yield StripLog(id="strip", wrap=True, markup=False, max_lines=2 * STRIP_KEEP)
@@ -2463,7 +2405,7 @@ class FightApp(App):
         self.log_strip.fit_strip()
         if self.fit_window() or (view.display and not was):
             self.board.refresh_map()
-        self.refresh_roster_text()
+        self.roster.refresh_roster_text()
 
     def fit_log(self) -> None:
         """The log's height (layout()), the roster's cap and the details' height in the sidebar."""
@@ -2890,168 +2832,10 @@ class FightApp(App):
         self.begin_turn()
         return None
 
-    def submission_note(self, c: dict) -> str:
-        """`bear hug by Pete: 2/1, out at 3` — progress/lock_at, plus the pass-out threshold if the move has one.
-
-        Thresholds come from the holder's action (not stored on the sheet); without it, progress only.
-        """
-        s = R.st(c)
-        hold = s.get("submission_hold") or {}
-        n = s.get("submission_progress", 0)
-        by = s.get("submission_by") or hold.get("by")
-        if not n or not by:
-            return ""
-        holder = next((x for x in self.chars if x["name"] == by), None)
-        aid = hold.get("action")
-        a = holder and next((x for x in R.all_actions(holder) if x["id"] == aid), None)
-        spec = R.submission_spec(a) if a else None
-        name = hold.get("name") or (a or {}).get("name") or "submission"
-        note = f"{name} by {by.split()[0]}: {n}"
-        if spec:
-            note += f"/{spec['lock_at']}"
-            if spec.get("pass_out"):
-                note += f", out at {spec['pass_out']['at']}"
-        return ("locked " if hold else "") + note
-
     def refresh_status(self) -> None:
         """Draw the roster and the map again."""
-        self.refresh_roster_text()
+        self.roster.refresh_roster_text()
         self.board.refresh_map()
-
-    def refresh_roster_text(self) -> None:
-        """The roster (the sidebar): per fighter their bars, distance, side and conditions.
-
-        The roster (the sidebar): per fighter a line with the actor's mark, the map label in the side's colour,
-        the name (AI-played: "AI"), HP and stamina bars with "value/max" over them and the distance to the actor in
-        steps, then their side and every condition in full (timers, holds, compulsions), wrapped to the sidebar's
-        width. Big fights: the actor first, then the order v picks, the dead last.
-        """
-        if not self.panes_up() or not self.order:
-            return
-        box = self.query_one("#side")
-        actor = self.actor if not self.over and self.turn_no else None  # nobody's turn before the first one
-        rows = [self.by_name(n) for n in self.order]
-        big = len(rows) > BIG_FIGHT
-        if big:  # the actor pinned first, the rest in the order v picks, the dead last
-            rows = status_order(rows, actor, self.status_mode, self.sides)
-        box.border_title = self.status_title = f"Fighters, by {self.status_mode} (v)" if big else "Fighters"
-        inner = max(20, self.layout()["side"] - 2 - 1 - 1)  # the border, the padding, the scrollbar's gutter
-        nw = inner - 4 - 1 - METER_W - 1 - METER_W - 5
-        stacked = nw < ROSTER_NAME_MIN  # too narrow: the bars go on a line of their own under the name
-        if stacked:
-            nw = inner - 4 - 5
-        names = [c["name"] for c in self.chars]
-        palette = palette_of(self.tileset)
-        here = R.position(actor) if actor is not None else None
-        head = " " * 4 + "".ljust(nw)
-        if not stacked:
-            head += " " + "HP".center(METER_W) + " " + "Stamina".center(METER_W)
-        out = Text(head + " " + "dist".rjust(4), style="dim")
-        lines: list = [None]  # the fighter each line of the roster is about (roster_click())
-        dark = self.current_theme.dark if self.current_theme else True
-        stripe, mine, aimed = ROSTER_BG[dark]
-        for i, c in enumerate(rows):
-            name = c["name"]
-            row = self._roster_row(
-                c, actor=actor, names=names, palette=palette, nw=nw, stacked=stacked, here=here, inner=inner
-            )
-            # every other fighter on a stripe; the actor and the target each lit in their own colour
-            bg = mine if c is actor else aimed if name == self.target_name else stripe if i % 2 else None
-            for line in row.split("\n"):
-                lines.append(name)
-                line.pad_right(inner - line.cell_len)
-                if bg:
-                    line.stylize_before(f"on {bg}")
-                out.append("\n")
-                out.append_text(line)
-        self.roster_lines, self.roster_text = lines, out
-        self.query_one("#status", Static).update(out)
-
-    def _roster_row(
-        self,
-        c: dict,
-        *,
-        actor: dict | None,
-        names: list,
-        palette: tuple,
-        nw: int,
-        stacked: bool,
-        here: tuple | None,
-        inner: int,
-    ) -> Text:
-        """One fighter's lines of the roster (refresh_roster_text()).
-
-        refresh_roster_text(): one fighter's lines: the mark, the label, the name, the bars, the distance to the
-        actor, then their kind, side and conditions.
-        """
-        name = c["name"]
-        b = R.band(c)
-        style = "dim strike" if b["dead"] else "dim" if not standing(c) else "bold" if c is actor else ""
-        out = Text()
-        if c is actor:
-            out.append("▶", style="bold")
-        elif name == self.target_name:
-            out.append("◎", style="bold yellow")
-        else:
-            out.append(" ")
-        out.append(label_of(name, names), style=f"bold {side_color(c, self.sides, self.side_colors, palette)}")
-        out.append(" ")
-        label = name + (" AI" if name in self.auto else "")
-        if len(label) > nw:
-            label = label[: nw - 1] + "…"
-        out.append(label[: len(name)], style=style)
-        out.append(label[len(name) :], style="magenta")
-        out.append(" " * (nw - len(label)))
-        bars = Text()
-        bars.append_text(meter(b["hp"], b["max_hp"], HP_COLORS))
-        bars.append(" ")
-        bars.append_text(meter(b["stamina"], b["max_stamina"], ("#5aa0e0",)))
-        if not stacked:
-            out.append(" ")
-            out.append_text(bars)
-        if c is actor or here is None:
-            dist = "—" if c is actor else ""
-        elif R.position(c) is None:
-            dist = "off"
-        else:
-            steps = R.steps_to(self.grid, R.position(c), here)
-            dist = str(steps) if steps < R.UNREACHABLE else "∞"
-        out.append(" " + dist.rjust(4))
-        if stacked:
-            out.append("\n    ")
-            out.append_text(bars)
-        side = [self.side_label(c)] if AI.side_of(c, self.sides) is not None else []
-        kind = [R.creature_type(c)] if R.creature_type(c) != "humanoid" else []
-        items = kind + side + (["fixed"] if R.fixed(c) else []) + self.full_conditions(c)
-        for line in pack(items, inner - 4):
-            out.append("\n    " + line, style="dim")
-        return out
-
-    def full_conditions(self, c: dict) -> list[str]:
-        """Every condition of a fighter for the roster.
-
-        Every condition of a fighter for the roster: timers in brackets, bleeding's instances, the wounds, a
-        submission hold's progress, a compulsion's order.
-        """
-        b = R.band(c)
-        out = []
-        for k, v in R.st(c)["conditions"].items():
-            if k == "wounded":
-                continue
-            if k == "bleeding":
-                n = len(R.bleeds(c))
-                out.append("bleeding" + (f" ×{n}" if n > 1 else "") + f" ({', '.join(map(str, R.bleeds(c)))})")
-            else:
-                out.append(f"{k} ({v})" if v else k)
-        if b["knockdowns"]:
-            out.append("wounded" + (f" ×{b['knockdowns']}" if b["knockdowns"] > 1 else ""))
-        if sub := self.submission_note(c):
-            out.append(sub)
-        if comp := R.compulsion(c):
-            out.append(f"→ {R.compel_what(comp)}" + (f" vs {comp['target']}" if comp.get("target") else ""))
-        if hold := b.get("holding"):
-            out.append(f"holding {hold}")
-        return out
 
     def action_toggle_blocked(self) -> None:
         """h: the blocked actions in the list (marked, with their reasons in the details), or folded into a line."""
@@ -3126,7 +2910,7 @@ class FightApp(App):
         if self.query_one("#targets", Selector).value != name:
             self.rebuild_targets()
         self.rebuild_actions()  # legality depends on the target
-        self.refresh_roster_text()
+        self.roster.refresh_roster_text()
 
     def action_cycle(self, which: str) -> None:
         """t, o, c: the next target, object or compel target."""
@@ -3149,14 +2933,6 @@ class FightApp(App):
         c = next((o for o in self.opponents() if R.position(o) == tuple(cell)), None)
         if c is not None and not self.over:
             self.set_target(c["name"])
-
-    def roster_click(self, line: int) -> None:
-        """A click on a fighter's lines in the roster: an opponent becomes the target."""
-        names = getattr(self, "roster_lines", [])
-        if self.over or not 0 <= line < len(names) or names[line] is None:
-            return
-        if names[line] in [c["name"] for c in self.opponents()]:
-            self.set_target(names[line])
 
     def panes_up(self) -> bool:
         """The fight's widgets are mounted.
