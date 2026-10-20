@@ -2877,6 +2877,111 @@ def _mapline(first: str, first_input: dict, second: str, second_input: dict):
         yield Input(**second_input)
 
 
+def _entry_lines(e, kind, *, people: bool) -> tuple[dict, object, dict | None, str | None]:
+    """Which lines of the scenario's entry fields show for entry `e` of `kind` (EditorApp.show_entry_fields), with
+    an objective's type, and a wave's trigger and its kind.
+    """
+    shown = {
+        "ent-side-line": people,
+        "ent-lethal-line": people,
+        "ent-auto": people,
+        "ent-label-line": kind == "slots",
+        "ent-id-line": kind == "fighters",
+    }
+    otype = e.get("type") if kind == "objectives" else None
+    takes = R.schema.OBJECTIVE_TAKES.get(otype, ())
+    for k in ("type", "side", "text"):
+        shown[f"ob-{k}-line"] = kind == "objectives"
+    for k in ("who", "rounds", "count", "zone", "object"):
+        shown[f"ob-{k}-line"] = kind == "objectives" and k in takes
+    when = e.get("when") if kind == "waves" and isinstance(e.get("when"), dict) else {}
+    wkind = next((k for k in WHEN_KINDS if when.get(k) is not None), "round") if kind == "waves" else None
+    shown.update(
+        {
+            "wv-when-line": kind == "waves",
+            "wv-message-line": kind == "waves",
+            "wv-round-line": wkind == "round",
+            "wv-side-line": wkind == "entered",
+            "wv-zone-line": wkind == "entered",
+            "wv-down-line": wkind == "down",
+            "wv-count-line": wkind == "down",
+        }
+    )
+    return shown, otype, when, wkind
+
+
+def _put_entry(main, wid: str, v) -> None:
+    """An entry field's Input shows `v` (empty for None)."""
+    main.query_one(f"#{wid}", Input).value = "" if v is None else str(v)
+
+
+def _choose_entry(main, wid: str, v) -> None:
+    """An entry field's Select picks `v` (cleared for None), without a Changed."""
+    sel = main.query_one(f"#{wid}", Select)
+    with sel.prevent(Select.Changed):
+        if v is None or v is Select.NULL:
+            sel.clear()
+        else:
+            sel.value = v
+
+
+def _show_people_fields(main, e: dict, kind: str) -> None:
+    """EditorApp.show_entry_fields() of a fighter, a slot or a wave fighter."""
+    _put_entry(main, "ent-side", e.get("side") if isinstance(e.get("side"), str) else "")
+    _put_entry(main, "ent-label", str(e.get("label", "")) if kind == "slots" else "")
+    _put_entry(main, "ent-id", e.get("id") if kind == "fighters" and isinstance(e.get("id"), str) else "")
+    sel = main.query_one("#ent-lethal", Select)
+    if e.get("lethality") in R.LETHALITY:
+        sel.value = e["lethality"]
+    else:
+        sel.clear()
+    main.query_one("#ent-auto", Tick).value = bool(e.get("auto", kind != "slots"))
+
+
+def _show_wave_fields(main, e: dict, when: dict, wkind: str) -> None:
+    """EditorApp.show_entry_fields() of a wave: its trigger and its message."""
+    _choose_entry(main, "wv-when", wkind)
+    _put_entry(main, "wv-round", when.get("round"))
+    _put_entry(main, "wv-side", when.get("side") if isinstance(when.get("side"), str) else "")
+    _put_entry(main, "wv-down", when.get("down") if isinstance(when.get("down"), str) else "")
+    _put_entry(main, "wv-count", when.get("count"))
+    _put_entry(main, "wv-message", e.get("message") if isinstance(e.get("message"), str) else "")
+    z = zone_of({"zone": when.get("entered")})
+    main.query_one("#wv-zone", Static).update(
+        where_text({"zone": list(z)})[5:] + "  (z marks it)" if z else "none: z on the placer marks it"
+    )
+
+
+_UNREAD = object()  # _tile_field_value(): the field isn't a value yet (half typed)
+
+
+def _tile_field_value(w, key: str):
+    """The selected tile's field `key` as its widget `w` holds it (None: removed), or _UNREAD."""
+    if key == "lines":
+        return None if w.is_blank() else w.value
+    if key == "light":
+        try:
+            return int(w.value) if w.value.strip() else None
+        except ValueError:
+            return _UNREAD
+    if key == "variants":  # "· ", "  ", " .": JSON strings, comma separated
+        return _tile_variants(w)
+    if key == "glyph":
+        return w.value or None  # a glyph may end in a space ("· ")
+    return w.value.strip() or None
+
+
+def _tile_variants(w):
+    """A tile's variants field: its JSON strings, None for none, or _UNREAD."""
+    try:
+        new = json.loads(f"[{w.value}]") or None
+    except ValueError:
+        return _UNREAD  # half typed
+    if new is not None and not all(isinstance(x, str) for x in new):
+        return _UNREAD
+    return new
+
+
 class EditorApp(App):
     TITLE = "Brawl editor"
     CSS = """
@@ -5085,32 +5190,7 @@ class EditorApp(App):
         kind = self.entry[0] if e is not None else None
         title = main.query_one("#entry-title", Static)
         people = kind in ("fighters", "slots", "wave_fighters")
-        shown = {
-            "ent-side-line": people,
-            "ent-lethal-line": people,
-            "ent-auto": people,
-            "ent-label-line": kind == "slots",
-            "ent-id-line": kind == "fighters",
-        }
-        otype = e.get("type") if kind == "objectives" else None
-        takes = R.schema.OBJECTIVE_TAKES.get(otype, ())
-        for k in ("type", "side", "text"):
-            shown[f"ob-{k}-line"] = kind == "objectives"
-        for k in ("who", "rounds", "count", "zone", "object"):
-            shown[f"ob-{k}-line"] = kind == "objectives" and k in takes
-        when = e.get("when") if kind == "waves" and isinstance(e.get("when"), dict) else {}
-        wkind = next((k for k in WHEN_KINDS if when.get(k) is not None), "round") if kind == "waves" else None
-        shown.update(
-            {
-                "wv-when-line": kind == "waves",
-                "wv-message-line": kind == "waves",
-                "wv-round-line": wkind == "round",
-                "wv-side-line": wkind == "entered",
-                "wv-zone-line": wkind == "entered",
-                "wv-down-line": wkind == "down",
-                "wv-count-line": wkind == "down",
-            }
-        )
+        shown, otype, when, wkind = _entry_lines(e, kind, people=people)
         for wid, on in shown.items():
             main.query_one(f"#{wid}").display = on
         updown = kind in ("objectives", "waves")
@@ -5123,75 +5203,54 @@ class EditorApp(App):
             return
         names = self.entry_names(doc)
         title.update(self.entry_label(doc, names, self.entry))
-
-        def put(wid, v):
-            main.query_one(f"#{wid}", Input).value = "" if v is None else str(v)
-
-        def choose(wid, v):
-            sel = main.query_one(f"#{wid}", Select)
-            with sel.prevent(Select.Changed):
-                if v is None or v is Select.NULL:
-                    sel.clear()
-                else:
-                    sel.value = v
-
         if people:
-            put("ent-side", e.get("side") if isinstance(e.get("side"), str) else "")
-            put("ent-label", str(e.get("label", "")) if kind == "slots" else "")
-            put("ent-id", e.get("id") if kind == "fighters" and isinstance(e.get("id"), str) else "")
-            sel = main.query_one("#ent-lethal", Select)
-            if e.get("lethality") in R.LETHALITY:
-                sel.value = e["lethality"]
-            else:
-                sel.clear()
-            main.query_one("#ent-auto", Tick).value = bool(e.get("auto", kind != "slots"))
+            _show_people_fields(main, e, kind)
         elif kind == "objectives":
-            if otype not in R.schema.OBJECTIVE_TYPES:
-                sel = main.query_one("#ob-type", Select)
-                with sel.prevent(Select.Changed):
-                    sel.set_options([(t, t) for t in R.schema.OBJECTIVE_TYPES] + [(f"{otype!r} (unknown)", otype)])
-            choose("ob-type", otype)
-            put("ob-side", e.get("side") if isinstance(e.get("side"), str) else "")
-            put("ob-text", e.get("text") if isinstance(e.get("text"), str) else "")
-            put("ob-rounds", e.get("rounds"))
-            put("ob-count", e.get("count"))
-            z = zone_of(e)
-            main.query_one("#ob-zone", Static).update(
-                where_text({"zone": list(z)})[5:] + "  (z marks it)" if z else "none: z on the placer marks it"
-            )
-            objs = main.query_one("#ob-object", Select)
-            names_ = [o["name"] for o in self.object_templates() if isinstance(o.get("name"), str)]
-            own = e.get("object")
-            opts = [(n, n) for n in names_] + (
-                [(f"{own} (not a common object)", own)] if isinstance(own, str) and own not in names_ else []
-            )
-            with objs.prevent(Select.Changed):
-                objs.set_options(opts)
-                if isinstance(own, str):
-                    objs.value = own
-            who = main.query_one("#ob-who", SelectionList)
-            ids = [f["id"] for f in doc.entries("fighters") if isinstance(f.get("id"), str) and f["id"]]
-            picked = [i for i in (e.get("who") or []) if isinstance(i, str)]
-            shown = (self.entry, tuple(dict.fromkeys(ids + picked)), tuple(picked))
-            if shown != self.who_shown:  # rebuilt only when it changes (a rebuild loses the highlight)
-                self.who_shown = shown
-                with who.prevent(SelectionList.SelectedChanged):
-                    who.clear_options()
-                    who.add_options([(i, i, i in picked) for i in shown[1]])
-            main.query_one("#ob-who-line Label", Label).update(
-                "who (the presets' ids)" if ids else "who: no preset has an id yet (give one in its fields)"
-            )
+            self._show_objective_fields(main, doc, e, otype)
         elif kind == "waves":
-            choose("wv-when", wkind)
-            put("wv-round", when.get("round"))
-            put("wv-side", when.get("side") if isinstance(when.get("side"), str) else "")
-            put("wv-down", when.get("down") if isinstance(when.get("down"), str) else "")
-            put("wv-count", when.get("count"))
-            put("wv-message", e.get("message") if isinstance(e.get("message"), str) else "")
-            z = zone_of({"zone": when.get("entered")})
-            main.query_one("#wv-zone", Static).update(
-                where_text({"zone": list(z)})[5:] + "  (z marks it)" if z else "none: z on the placer marks it"
-            )
+            _show_wave_fields(main, e, when, wkind)
+
+    def _show_objective_fields(self, main, doc: ScenarioDoc, e: dict, otype) -> None:
+        """show_entry_fields() of an objective: its type, side, text, rounds, count and zone, then its choices."""
+        if otype not in R.schema.OBJECTIVE_TYPES:
+            sel = main.query_one("#ob-type", Select)
+            with sel.prevent(Select.Changed):
+                sel.set_options([(t, t) for t in R.schema.OBJECTIVE_TYPES] + [(f"{otype!r} (unknown)", otype)])
+        _choose_entry(main, "ob-type", otype)
+        _put_entry(main, "ob-side", e.get("side") if isinstance(e.get("side"), str) else "")
+        _put_entry(main, "ob-text", e.get("text") if isinstance(e.get("text"), str) else "")
+        _put_entry(main, "ob-rounds", e.get("rounds"))
+        _put_entry(main, "ob-count", e.get("count"))
+        z = zone_of(e)
+        main.query_one("#ob-zone", Static).update(
+            where_text({"zone": list(z)})[5:] + "  (z marks it)" if z else "none: z on the placer marks it"
+        )
+        self._show_objective_choices(main, doc, e)
+
+    def _show_objective_choices(self, main, doc: ScenarioDoc, e: dict) -> None:
+        """An objective's object (the common ones, plus its own) and who (the presets' ids, plus the picked ones)."""
+        objs = main.query_one("#ob-object", Select)
+        names_ = [o["name"] for o in self.object_templates() if isinstance(o.get("name"), str)]
+        own = e.get("object")
+        opts = [(n, n) for n in names_] + (
+            [(f"{own} (not a common object)", own)] if isinstance(own, str) and own not in names_ else []
+        )
+        with objs.prevent(Select.Changed):
+            objs.set_options(opts)
+            if isinstance(own, str):
+                objs.value = own
+        who = main.query_one("#ob-who", SelectionList)
+        ids = [f["id"] for f in doc.entries("fighters") if isinstance(f.get("id"), str) and f["id"]]
+        picked = [i for i in (e.get("who") or []) if isinstance(i, str)]
+        shown = (self.entry, tuple(dict.fromkeys(ids + picked)), tuple(picked))
+        if shown != self.who_shown:  # rebuilt only when it changes (a rebuild loses the highlight)
+            self.who_shown = shown
+            with who.prevent(SelectionList.SelectedChanged):
+                who.clear_options()
+                who.add_options([(i, i, i in picked) for i in shown[1]])
+        main.query_one("#ob-who-line Label", Label).update(
+            "who (the presets' ids)" if ids else "who: no preset has an id yet (give one in its fields)"
+        )
 
     def scenario_edited(self, *, entries: bool = True) -> None:
         """After a change to the scenario: unsaved unless back to what is on disk, redraw, lint."""
