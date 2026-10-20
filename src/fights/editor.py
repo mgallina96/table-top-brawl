@@ -1658,8 +1658,51 @@ def paint_grid(data: dict) -> dict | None:
         return None
 
 
+class _SourceDoc:
+    """What every edited file shares: its data is its Source's, its name the record's or the file's stem."""
+
+    @property
+    def data(self) -> dict:
+        return self.source.data
+
+    @property
+    def name(self) -> str:
+        n = self.data.get("name")
+        return n if isinstance(n, str) and n.strip() else self.source.path.stem
+
+
+class _WholeDocUndo(_SourceDoc):
+    """Undo stacks of whole-record snapshots against `saved`, the record as on disk (ScenarioDoc, TilesetDoc)."""
+
+    def touched(self) -> bool:
+        return self.new or self.data != self.saved
+
+    def snapshot(self) -> None:
+        self.undo.append(copy.deepcopy(self.data))
+        del self.undo[:-UNDO_MAX]
+        self.redo.clear()
+
+    def restore(self, st: dict) -> None:
+        self.data.clear()
+        self.data.update(copy.deepcopy(st))
+
+    def step_back(self) -> bool:
+        if not self.undo:
+            return False
+        self.redo.append(copy.deepcopy(self.data))
+        self.restore(self.undo.pop())
+        return True
+
+    def step_forward(self) -> bool:
+        if not self.redo:
+            return False
+        self.undo.append(copy.deepcopy(self.data))
+        self.restore(self.redo.pop())
+        return True
+
+
 @dataclass
-class MapDoc:
+class MapDoc(_SourceDoc):
     """A map file being edited: its Source (the data is the file's, not the engine's grid) and the undo stacks of
     (rows, legend) snapshots.
     """
@@ -1670,15 +1713,6 @@ class MapDoc:
     new: bool = False  # not written yet (New / Copy): saved on ctrl+s
     node: object = None
     deleted: bool = False  # Delete: out of the tree and every list; the file is removed on ctrl+s
-
-    @property
-    def data(self) -> dict:
-        return self.source.data
-
-    @property
-    def name(self) -> str:
-        n = self.data.get("name")
-        return n if isinstance(n, str) and n.strip() else self.source.path.stem
 
     @property
     def label(self) -> str:
@@ -1730,22 +1764,28 @@ def load_maps(root: Path | None) -> tuple[list[MapDoc], list[str]]:
     """Every map file R.map_catalog() lists under `root`, read raw (a file the engine rejects is still opened when
     it is a JSON object; its lint shows why), and the files skipped because they aren't one.
     """
+    return _load_docs(root, lambda r: (Path(entry["path"]) for entry in R.map_catalog(r)), Source.read_map, MapDoc)
+
+
+def _load_docs(root, files, read, make) -> tuple[list, list[str]]:
+    """The documents `make` builds from each of `files(root)` that `read` reads as a JSON object, and the files
+    skipped because they aren't one (load_maps(), load_scenarios()).
+    """
     if root is None or not Path(root).exists():
         return [], []
     root = Path(root)
     docs, skipped = [], []
-    for entry in R.map_catalog(root):
-        f = Path(entry["path"])
+    for f in files(root):
         rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
         try:
-            src = Source.read_map(f, rel)
+            src = read(f, rel)
         except OSError, ValueError:
             skipped.append(rel)
             continue
         if not isinstance(src.data, dict):
             skipped.append(rel)
             continue
-        docs.append(MapDoc(src))
+        docs.append(make(src))
     return docs, skipped
 
 
@@ -2094,6 +2134,12 @@ def terrain_words(e: dict) -> str:
     return "; ".join(out)
 
 
+def _stop_and_create(screen, ev) -> None:
+    """Enter in a New dialog's field: create (NewMapScreen, NewScenarioScreen)."""
+    ev.stop()
+    screen.create()
+
+
 class NewMapScreen(ModalScreen[dict | None]):
     """New map: a name, a size and whether to put walls around. `check(name, w, h, walls)` returns why it is
     refused (None: fine).
@@ -2143,8 +2189,7 @@ class NewMapScreen(ModalScreen[dict | None]):
         self.create() if ev.button.id == "newmap-create" else self.dismiss(None)
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
-        ev.stop()
-        self.create()
+        _stop_and_create(self, ev)
 
     def on_input_changed(self, ev: Input.Changed) -> None:
         ev.stop()
@@ -2310,7 +2355,7 @@ def wave_trigger(w: dict) -> str:
 
 
 @dataclass
-class ScenarioDoc:
+class ScenarioDoc(_WholeDocUndo):
     """A scenario file being edited: its Source (the record as written) and undo stacks of whole-scenario
     snapshots; `saved` is the record as on disk (an edit undone back to it isn't unsaved).
     """
@@ -2326,15 +2371,6 @@ class ScenarioDoc:
     def __post_init__(self):
         if self.saved is None and not self.new:
             self.saved = copy.deepcopy(self.data)
-
-    @property
-    def data(self) -> dict:
-        return self.source.data
-
-    @property
-    def name(self) -> str:
-        n = self.data.get("name")
-        return n if isinstance(n, str) and n.strip() else self.source.path.stem
 
     @property
     def label(self) -> str:
@@ -2359,57 +2395,16 @@ class ScenarioDoc:
     def waves(self) -> list:
         return self.entries("waves")
 
-    def touched(self) -> bool:
-        return self.new or self.data != self.saved
-
-    def snapshot(self) -> None:
-        self.undo.append(copy.deepcopy(self.data))
-        del self.undo[:-UNDO_MAX]
-        self.redo.clear()
-
-    def restore(self, st: dict) -> None:
-        self.data.clear()
-        self.data.update(copy.deepcopy(st))
-
-    def step_back(self) -> bool:
-        if not self.undo:
-            return False
-        self.redo.append(copy.deepcopy(self.data))
-        self.restore(self.undo.pop())
-        return True
-
-    def step_forward(self) -> bool:
-        if not self.redo:
-            return False
-        self.undo.append(copy.deepcopy(self.data))
-        self.restore(self.redo.pop())
-        return True
-
 
 def load_scenarios(root: Path | None) -> tuple[list[ScenarioDoc], list[str]]:
     """Every scenario file under `root` (R.data_files(), the order R.scenario_catalog() lists), read raw: a file the
     schema rejects still opens when it is a JSON object (its lint shows why); the others are skipped.
     """
-    if root is None or not Path(root).exists():
-        return [], []
-    root = Path(root)
-    docs, skipped = [], []
-    for f in R.data_files(root):
-        rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
-        try:
-            src = Source.read_scenario(f, rel)
-        except OSError, ValueError:
-            skipped.append(rel)
-            continue
-        if not isinstance(src.data, dict):
-            skipped.append(rel)
-            continue
-        docs.append(ScenarioDoc(src))
-    return docs, skipped
+    return _load_docs(root, R.data_files, Source.read_scenario, ScenarioDoc)
 
 
 @dataclass
-class TilesetDoc:
+class TilesetDoc(_WholeDocUndo):
     """A tileset file being edited: its Source (the record as written) and undo stacks of whole-tileset snapshots;
     `saved` is the record as on disk (an edit undone back to it isn't unsaved).
     """
@@ -2427,15 +2422,6 @@ class TilesetDoc:
             self.saved = copy.deepcopy(self.data)
 
     @property
-    def data(self) -> dict:
-        return self.source.data
-
-    @property
-    def name(self) -> str:
-        n = self.data.get("name")
-        return n if isinstance(n, str) and n.strip() else self.source.path.stem
-
-    @property
     def label(self) -> str:
         return self.name + ("" if self.source.path.stem == self.name else f" ({self.source.rel})")
 
@@ -2443,32 +2429,6 @@ class TilesetDoc:
     def tiles(self) -> dict:
         t = self.data.get("tiles")
         return t if isinstance(t, dict) else {}
-
-    def touched(self) -> bool:
-        return self.new or self.data != self.saved
-
-    def snapshot(self) -> None:
-        self.undo.append(copy.deepcopy(self.data))
-        del self.undo[:-UNDO_MAX]
-        self.redo.clear()
-
-    def restore(self, st: dict) -> None:
-        self.data.clear()
-        self.data.update(copy.deepcopy(st))
-
-    def step_back(self) -> bool:
-        if not self.undo:
-            return False
-        self.redo.append(copy.deepcopy(self.data))
-        self.restore(self.undo.pop())
-        return True
-
-    def step_forward(self) -> bool:
-        if not self.redo:
-            return False
-        self.undo.append(copy.deepcopy(self.data))
-        self.restore(self.redo.pop())
-        return True
 
 
 def load_tilesets(root: Path | None) -> tuple[list[TilesetDoc], list[str]]:
@@ -2836,8 +2796,7 @@ class NewScenarioScreen(ModalScreen[dict | None]):
         self.create() if ev.button.id == "newscn-create" else self.dismiss(None)
 
     def on_input_submitted(self, ev: Input.Submitted) -> None:
-        ev.stop()
-        self.create()
+        _stop_and_create(self, ev)
 
     def on_input_changed(self, ev: Input.Changed) -> None:
         ev.stop()
@@ -2850,6 +2809,51 @@ class NewScenarioScreen(ModalScreen[dict | None]):
 
 
 # --------------------------------------------------------------------------- app
+
+
+def _resolve_in(doc, raw, bases, at):
+    """What `at` finds at the path `raw` names in scenario `doc` (R.resolve_scenario_path() over `bases()`), or None
+    (EditorApp.scenario_map, EditorApp.preset_owner).
+    """
+    if not isinstance(raw, str) or not raw:
+        return None
+    p = R.resolve_scenario_path(raw, doc.source.path.resolve().parent, bases(), exists=lambda q: at(q) is not None)
+    return None if p is None else at(p)
+
+
+def _new_file_problem(v: dict, root: Path, sources, example: str) -> str | None:
+    """Why a New dialog's file choice won't do (a new file's name, or none picked), or None (creatures, objects)."""
+    if v.get("new_file"):
+        nf = v["new_file"]
+        if not re.fullmatch(r"[a-z0-9_]+(\.json)?", nf):
+            return f"A new file is a snake_case name ({example}, or {example}.json)."
+        rel = nf if nf.endswith(".json") else f"{nf}.json"
+        if (root / rel).exists() or rel in {s.rel for s in sources()}:
+            return f"{rel} already exists: pick it in the list."
+    elif not v.get("file"):
+        return "Pick a file, or name a new one."
+    return None
+
+
+def _put_problems(box, errors: list, warnings: list) -> None:
+    """The lint into #problems: errors, warnings, or "no problems" (the map's, the scenario's, the tileset's)."""
+    t = Text()
+    for e in errors:
+        t.append(f"error: {e}\n", "bold red")
+    for w in warnings:
+        t.append(f"warning: {w}\n", "yellow")
+    if not errors and not warnings:
+        t.append("no problems\n", "green")
+    box.update(t)
+
+
+def _mapline(first: str, first_input: dict, second: str, second_input: dict):
+    """A form line of two labelled inputs (EditorApp.compose: the map's and the scenario's)."""
+    with Horizontal(classes="mapline"):
+        yield Label(first)
+        yield Input(**first_input)
+        yield Label(second)
+        yield Input(**second_input)
 
 
 class EditorApp(App):
@@ -3091,41 +3095,43 @@ class EditorApp(App):
                                             self.char_rows[kind][f.path] = row
                                             yield row
                         with MapForm(id="form-map"):
-                            with Horizontal(classes="mapline"):
-                                yield Label("name")
-                                yield Input(
-                                    placeholder="map name",
-                                    id="map-name",
-                                    compact=True,
-                                    tooltip="the map's name (the map picker lists names)",
-                                )
-                                yield Label("tags")
-                                yield Input(
-                                    placeholder="none (scene tags: blinding, ...)",
-                                    id="map-tags",
-                                    compact=True,
-                                    tooltip="scene tags of the whole map (requires.env_tag), "
+                            yield from _mapline(
+                                "name",
+                                {
+                                    "placeholder": "map name",
+                                    "id": "map-name",
+                                    "compact": True,
+                                    "tooltip": "the map's name (the map picker lists names)",
+                                },
+                                "tags",
+                                {
+                                    "placeholder": "none (scene tags: blinding, ...)",
+                                    "id": "map-tags",
+                                    "compact": True,
+                                    "tooltip": "scene tags of the whole map (requires.env_tag), "
                                     "comma separated; merged with --env",
-                                )
-                            with Horizontal(classes="mapline"):
-                                yield Label("width")
-                                yield Input(
-                                    type="integer",
-                                    id="map-w",
-                                    compact=True,
-                                    classes="small",
-                                    tooltip=f"1-{MAX_SIDE}, applied on Enter: columns are added (floor) or "
+                                },
+                            )
+                            yield from _mapline(
+                                "width",
+                                {
+                                    "type": "integer",
+                                    "id": "map-w",
+                                    "compact": True,
+                                    "classes": "small",
+                                    "tooltip": f"1-{MAX_SIDE}, applied on Enter: columns are added (floor) or "
                                     "cropped on the right",
-                                )
-                                yield Label("height")
-                                yield Input(
-                                    type="integer",
-                                    id="map-h",
-                                    compact=True,
-                                    classes="small",
-                                    tooltip=f"1-{MAX_SIDE}, applied on Enter: rows are added (floor) or "
+                                },
+                                "height",
+                                {
+                                    "type": "integer",
+                                    "id": "map-h",
+                                    "compact": True,
+                                    "classes": "small",
+                                    "tooltip": f"1-{MAX_SIDE}, applied on Enter: rows are added (floor) or "
                                     "cropped at the bottom",
-                                )
+                                },
+                            )
                             yield Static(id="map-status")
                             with Horizontal(id="map-body"):
                                 yield MapPainter(id="painter")
@@ -3140,21 +3146,22 @@ class EditorApp(App):
                                     )
                         yield TilesetForm(id="form-tileset")
                         with ScenarioForm(id="form-scenario"):
-                            with Horizontal(classes="mapline"):
-                                yield Label("name")
-                                yield Input(
-                                    placeholder="scenario name",
-                                    id="scn-name",
-                                    compact=True,
-                                    tooltip="the scenario's name (the fight's scenario picker lists names)",
-                                )
-                                yield Label("tags")
-                                yield Input(
-                                    placeholder="none (scene tags: blinding, ...)",
-                                    id="scn-tags",
-                                    compact=True,
-                                    tooltip="scene tags added to the map's (requires.env_tag), comma separated",
-                                )
+                            yield from _mapline(
+                                "name",
+                                {
+                                    "placeholder": "scenario name",
+                                    "id": "scn-name",
+                                    "compact": True,
+                                    "tooltip": "the scenario's name (the fight's scenario picker lists names)",
+                                },
+                                "tags",
+                                {
+                                    "placeholder": "none (scene tags: blinding, ...)",
+                                    "id": "scn-tags",
+                                    "compact": True,
+                                    "tooltip": "scene tags added to the map's (requires.env_tag), comma separated",
+                                },
+                            )
                             with Horizontal(classes="mapline"):
                                 yield Label("map")
                                 yield Select(
@@ -4417,31 +4424,32 @@ class EditorApp(App):
 
     def map_changed(self, *, now: bool = False) -> None:
         """Lint the open map into #problems (debounced 0.2 s after an edit) and show its summary."""
-        if self._map_timer is not None:
-            self._map_timer.stop()
-            self._map_timer = None
+        return self._debounce("_map_timer", self.show_map_problems, now=now)
+
+    def _debounce(self, timer: str, show, *, now: bool):
+        """Stop the pending lint timer `timer` names; then `show` now, or in 0.2 s (map, scenario, tileset)."""
+        if getattr(self, timer) is not None:
+            getattr(self, timer).stop()
+            setattr(self, timer, None)
         if now:
-            return self.show_map_problems()
-        self._map_timer = self.set_timer(0.2, self.show_map_problems)
+            return show()
+        setattr(self, timer, self.set_timer(0.2, show))
         return None
 
     def show_map_problems(self) -> None:
-        if self.mode != "map" or self.map is None or not self.screen_stack:
+        self._show_problems("map", self.map, self.map_problems, self.show_map_summary)
+
+    def _show_problems(self, mode: str, doc, lint, summary) -> None:
+        """`lint(doc)` into #problems, then `summary()`, while `doc` is open in `mode` (a map, a scenario)."""
+        if self.mode != mode or doc is None or not self.screen_stack:
             return
         try:
             box = self.main.query_one("#problems", Static)
         except NoMatches:
             return
-        errors, warnings = self.map_problems(self.map)
-        t = Text()
-        for e in errors:
-            t.append(f"error: {e}\n", "bold red")
-        for w in warnings:
-            t.append(f"warning: {w}\n", "yellow")
-        if not errors and not warnings:
-            t.append("no problems\n", "green")
-        box.update(t)
-        self.show_map_summary()
+        errors, warnings = lint(doc)
+        _put_problems(box, errors, warnings)
+        summary()
 
     def show_map_summary(self) -> None:
         """Size, cells to stand on and blocking, exits, connected regions, and the selected glyph's entry."""
@@ -4555,48 +4563,69 @@ class EditorApp(App):
         src = self.map
         if self.maps_root is None:
             return self.notify("No maps folder (--maps)", severity="error")
+        self._copy_doc(src, self.maps_root, self.map_name_taken, self.map_file_taken, self.add_map)
+        return None
+
+    @staticmethod
+    def _copy_doc(src, root: Path, name_taken, file_taken, add) -> None:
+        """`src` as "<name> copy" (a free name), in a free file of `root`, added by `add` (copy_map, copy_scenario)."""
         base = f"{src.name} copy"
         name, n = base, 2
-        while self.map_name_taken(name):
+        while name_taken(name):
             name, n = f"{base} {n}", n + 1
         stem = f"{slug(src.name)}_copy"
-        path, n = self.maps_root / f"{stem}.json", 2
-        while self.map_file_taken(path):
-            path, n = self.maps_root / f"{stem}_{n}.json", n + 1
+        path, n = root / f"{stem}.json", 2
+        while file_taken(path):
+            path, n = root / f"{stem}_{n}.json", n + 1
         data = copy.deepcopy(src.data)
         data["name"] = name
-        self.add_map(data, path, like=src.source)
-        return None
+        add(data, path, like=src.source)
 
     def add_map(self, data: dict, path: Path, like: Source | None = None) -> None:
         """A new map in the tree, unsaved (its file is written on ctrl+s), and open it."""
-        src = Source(
+        self._add_doc(
             "map",
-            path,
             data,
-            dirty=True,
-            trailing=True,
-            rel=path.relative_to(self.maps_root).as_posix(),
-            layout="compact",
+            path,
+            like=like,
+            root=self.maps_root,
+            make=MapDoc,
+            docs=self.maps,
+            node=self.maps_node,
+            select=self.select_map,
+        )
+
+    def _add_doc(self, kind: str, data: dict, path: Path, *, like, root: Path, make, docs: list, node, select) -> None:
+        """A new `kind` document under `node`, unsaved, and open it with `select` (add_map, add_scenario)."""
+        src = Source(
+            kind, path, data, dirty=True, trailing=True, rel=path.relative_to(root).as_posix(), layout="compact"
         )
         if like is not None:
             src.indent, src.newline, src.trailing, src.layout = like.indent, like.newline, like.trailing, like.layout
-        doc = MapDoc(src, new=True)
-        self.maps.append(doc)
-        doc.node = self.maps_node.add_leaf(doc.label, data={"map": doc})
-        self.maps_node.expand()
+        doc = make(src, new=True)
+        docs.append(doc)
+        doc.node = node.add_leaf(doc.label, data={kind: doc})
+        node.expand()
         self.show_dirty()
-        self.select_map(doc)
+        select(doc)
         tree = self.main.query_one(Tree)
         tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
 
-    def apply_map_json(self) -> None:
+    def _json_object(self, what: str) -> dict | None:
+        """The #json pane's text as a JSON object, or None once it is said why it isn't one (the apply_*_json)."""
         try:
             new = json.loads(self.main.query_one("#json", TextArea).text)
         except json.JSONDecodeError as e:
-            return self.notify(f"invalid JSON: {e}", severity="error")
+            self.notify(f"invalid JSON: {e}", severity="error")
+            return None
         if not isinstance(new, dict):
-            return self.notify("a map is a JSON object", severity="error")
+            self.notify(f"{what} is a JSON object", severity="error")
+            return None
+        return new
+
+    def apply_map_json(self) -> None:
+        if (new := self._json_object("a map")) is None:
+            return
         doc = self.map
         doc.snapshot()
         doc.data.clear()
@@ -4605,7 +4634,6 @@ class EditorApp(App):
         doc.node.set_label(("* " if doc.source.dirty else "") + doc.label)
         self.select_map(doc)
         self.notify("JSON applied")
-        return None
 
     # ------------------------------------------------------------------ scenarios
     def placer(self) -> ScenarioPlacer:
@@ -4630,26 +4658,10 @@ class EditorApp(App):
     def scenario_map(self, doc: ScenarioDoc) -> MapDoc | None:
         """The editor's map a scenario names (R.resolve_scenario_path()'s order, with the editor's folders)."""
         raw = doc.data.get("map")
-        if not isinstance(raw, str) or not raw:
-            return None
-        p = R.resolve_scenario_path(
-            raw,
-            doc.source.path.resolve().parent,
-            self.scenario_map_bases(),
-            exists=lambda q: self.map_doc_at(q) is not None,
-        )
-        return None if p is None else self.map_doc_at(p)
+        return _resolve_in(doc, raw, self.scenario_map_bases, self.map_doc_at)
 
     def preset_owner(self, doc: ScenarioDoc, raw) -> Owner | None:
-        if not isinstance(raw, str) or not raw:
-            return None
-        p = R.resolve_scenario_path(
-            raw,
-            doc.source.path.resolve().parent,
-            self.scenario_sheet_bases(),
-            exists=lambda q: self.sheet_owner_at(q) is not None,
-        )
-        return None if p is None else self.sheet_owner_at(p)
+        return _resolve_in(doc, raw, self.scenario_sheet_bases, self.sheet_owner_at)
 
     @staticmethod
     def ref_to(path: Path, base: Path | None, folder: Path) -> str:
@@ -5623,31 +5635,10 @@ class EditorApp(App):
 
     def scenario_changed(self, *, now: bool = False) -> None:
         """Lint the open scenario into #problems (debounced 0.2 s after an edit) and show its summary."""
-        if self._scenario_timer is not None:
-            self._scenario_timer.stop()
-            self._scenario_timer = None
-        if now:
-            return self.show_scenario_problems()
-        self._scenario_timer = self.set_timer(0.2, self.show_scenario_problems)
-        return None
+        return self._debounce("_scenario_timer", self.show_scenario_problems, now=now)
 
     def show_scenario_problems(self) -> None:
-        if self.mode != "scenario" or self.scenario is None or not self.screen_stack:
-            return
-        try:
-            box = self.main.query_one("#problems", Static)
-        except NoMatches:
-            return
-        errors, warnings = self.scenario_problems(self.scenario)
-        t = Text()
-        for e in errors:
-            t.append(f"error: {e}\n", "bold red")
-        for w in warnings:
-            t.append(f"warning: {w}\n", "yellow")
-        if not errors and not warnings:
-            t.append("no problems\n", "green")
-        box.update(t)
-        self.show_scenario_summary()
+        self._show_problems("scenario", self.scenario, self.scenario_problems, self.show_scenario_summary)
 
     def show_scenario_summary(self) -> None:
         """The map, who is in it by side (presets and slots), each zone's free cells against its slots, the objects."""
@@ -5790,48 +5781,26 @@ class EditorApp(App):
         src = self.scenario
         if self.scenarios_root is None:
             return self.notify("No scenarios folder (--scenarios)", severity="error")
-        base = f"{src.name} copy"
-        name, n = base, 2
-        while self.scenario_name_taken(name):
-            name, n = f"{base} {n}", n + 1
-        stem = f"{slug(src.name)}_copy"
-        path, n = self.scenarios_root / f"{stem}.json", 2
-        while self.scenario_file_taken(path):
-            path, n = self.scenarios_root / f"{stem}_{n}.json", n + 1
-        data = copy.deepcopy(src.data)
-        data["name"] = name
-        self.add_scenario(data, path, like=src.source)
+        self._copy_doc(src, self.scenarios_root, self.scenario_name_taken, self.scenario_file_taken, self.add_scenario)
         return None
 
     def add_scenario(self, data: dict, path: Path, like: Source | None = None) -> None:
         """A new scenario in the tree, unsaved (its file is written on ctrl+s), and open it."""
-        src = Source(
+        self._add_doc(
             "scenario",
-            path,
             data,
-            dirty=True,
-            trailing=True,
-            rel=path.relative_to(self.scenarios_root).as_posix(),
-            layout="compact",
+            path,
+            like=like,
+            root=self.scenarios_root,
+            make=ScenarioDoc,
+            docs=self.scenarios,
+            node=self.scenarios_node,
+            select=self.select_scenario,
         )
-        if like is not None:
-            src.indent, src.newline, src.trailing, src.layout = like.indent, like.newline, like.trailing, like.layout
-        doc = ScenarioDoc(src, new=True)
-        self.scenarios.append(doc)
-        doc.node = self.scenarios_node.add_leaf(doc.label, data={"scenario": doc})
-        self.scenarios_node.expand()
-        self.show_dirty()
-        self.select_scenario(doc)
-        tree = self.main.query_one(Tree)
-        tree.call_after_refresh(lambda: tree.move_cursor(doc.node))
 
     def apply_scenario_json(self) -> None:
-        try:
-            new = json.loads(self.main.query_one("#json", TextArea).text)
-        except json.JSONDecodeError as e:
-            return self.notify(f"invalid JSON: {e}", severity="error")
-        if not isinstance(new, dict):
-            return self.notify("a scenario is a JSON object", severity="error")
+        if (new := self._json_object("a scenario")) is None:
+            return None
         doc = self.scenario
         if new == doc.data:
             return self.notify("JSON applied (no change)")
@@ -6037,16 +6006,7 @@ class EditorApp(App):
             return f"Another creature has the id {cid!r}."
         if not v["name"]:
             return "A creature needs a name (what each spawned one is called)."
-        if v.get("new_file"):
-            nf = v["new_file"]
-            if not re.fullmatch(r"[a-z0-9_]+(\.json)?", nf):
-                return "A new file is a snake_case name (vermin, or vermin.json)."
-            rel = nf if nf.endswith(".json") else f"{nf}.json"
-            if (self.creatures_root / rel).exists() or rel in {s.rel for s in self.creature_sources()}:
-                return f"{rel} already exists: pick it in the list."
-        elif not v.get("file"):
-            return "Pick a file, or name a new one."
-        return None
+        return _new_file_problem(v, self.creatures_root, self.creature_sources, "vermin")
 
     def new_creature(self) -> None:
         if not self.creatures_root.is_dir():
@@ -6419,13 +6379,7 @@ class EditorApp(App):
         return B.lint_tileset(doc.data, others)
 
     def tileset_changed(self, *, now: bool = False) -> None:
-        if self._ts_timer is not None:
-            self._ts_timer.stop()
-            self._ts_timer = None
-        if now:
-            return self.show_tileset_problems()
-        self._ts_timer = self.set_timer(0.2, self.show_tileset_problems)
-        return None
+        return self._debounce("_ts_timer", self.show_tileset_problems, now=now)
 
     def show_tileset_problems(self) -> None:
         if self.mode != "tileset" or self.tileset_doc is None or not self.screen_stack:
@@ -6436,14 +6390,7 @@ class EditorApp(App):
             return
         doc = self.tileset_doc
         errors, warnings = self.tileset_problems(doc)
-        t = Text()
-        for e in errors:
-            t.append(f"error: {e}\n", "bold red")
-        for w in warnings:
-            t.append(f"warning: {w}\n", "yellow")
-        if not errors and not warnings:
-            t.append("no problems\n", "green")
-        box.update(t)
+        _put_problems(box, errors, warnings)
         if (sbox := self.stats_box()) is not None:
             sbox.update(self.tileset_summary(doc))
 
@@ -6469,12 +6416,8 @@ class EditorApp(App):
         return t
 
     def apply_tileset_json(self) -> None:
-        try:
-            new = json.loads(self.main.query_one("#json", TextArea).text)
-        except json.JSONDecodeError as e:
-            return self.notify(f"invalid JSON: {e}", severity="error")
-        if not isinstance(new, dict):
-            return self.notify("a tileset is a JSON object", severity="error")
+        if (new := self._json_object("a tileset")) is None:
+            return None
         doc = self.tileset_doc
         if new == doc.data:
             return self.notify("JSON applied (no change)")
@@ -6928,12 +6871,8 @@ class EditorApp(App):
         return t
 
     def apply_object_json(self) -> None:
-        try:
-            new = json.loads(self.main.query_one("#json", TextArea).text)
-        except json.JSONDecodeError as e:
-            return self.notify(f"invalid JSON: {e}", severity="error")
-        if not isinstance(new, dict):
-            return self.notify("an object is a JSON object", severity="error")
+        if (new := self._json_object("an object")) is None:
+            return
         doc = self.object
         doc.obj.clear()
         doc.obj.update(new)
@@ -6941,7 +6880,6 @@ class EditorApp(App):
         self.show_dirty()
         self.select_object(doc)
         self.notify("JSON applied")
-        return None
 
     def object_name_taken(self, name: str, doc: ObjectDoc | None = None) -> bool:
         return any(d is not doc and str(d.obj.get("name", "")).lower() == name.lower() for d in self.objects)
@@ -6951,16 +6889,7 @@ class EditorApp(App):
             return "An object needs a name."
         if self.object_name_taken(v["name"]):
             return f"Another object is named {v['name']!r}."
-        if v.get("new_file"):
-            nf = v["new_file"]
-            if not re.fullmatch(r"[a-z0-9_]+(\.json)?", nf):
-                return "A new file is a snake_case name (weapons, or weapons.json)."
-            rel = nf if nf.endswith(".json") else f"{nf}.json"
-            if (self.objects_root / rel).exists() or rel in {s.rel for s in self.object_sources}:
-                return f"{rel} already exists: pick it in the list."
-        elif not v.get("file"):
-            return "Pick a file, or name a new one."
-        return None
+        return _new_file_problem(v, self.objects_root, lambda: self.object_sources, "weapons")
 
     def new_object(self) -> None:
         if not self.objects_root.is_dir():
@@ -7195,12 +7124,8 @@ class EditorApp(App):
             return self.apply_char_json()
         if self.action is None:
             return None
-        try:
-            new = json.loads(self.main.query_one("#json", TextArea).text)
-        except json.JSONDecodeError as e:
-            return self.notify(f"invalid JSON: {e}", severity="error")
-        if not isinstance(new, dict):
-            return self.notify("an action is a JSON object", severity="error")
+        if (new := self._json_object("an action")) is None:
+            return None
         a = self.action
         a.clear()
         a.update(new)
@@ -7211,12 +7136,8 @@ class EditorApp(App):
         return None
 
     def apply_char_json(self) -> None:
-        try:
-            new = json.loads(self.main.query_one("#json", TextArea).text)
-        except json.JSONDecodeError as e:
-            return self.notify(f"invalid JSON: {e}", severity="error")
-        if not isinstance(new, dict):
-            return self.notify("a character is a JSON object", severity="error")
+        if (new := self._json_object("a character")) is None:
+            return
         c = self.char
         keep = {k: c[k] for k in ("actions", "current_status", "_path") if k in c}  # not shown, not replaced
         merged = {k: keep[k] if k in keep else new[k] for k in c if k in keep or k in new}
@@ -7227,7 +7148,6 @@ class EditorApp(App):
         self.mark_dirty()
         self.select_char(self.owner)
         self.notify("JSON applied")
-        return None
 
     def blocking_errors(self) -> list[str]:
         out = []
