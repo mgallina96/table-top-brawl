@@ -16,6 +16,7 @@ from textual.widgets import Checkbox, Input, Select, Static
 
 from fights.engine import balance as B
 from fights import editor as E
+from fights.ui import editor_records as ER
 from fights.ui import mapview as MV
 from fights.engine import rating as RT
 from fights.engine import paths
@@ -30,7 +31,7 @@ def fewer_sims(monkeypatch):
     monkeypatch.setattr(B, "SIMS", 300)
     monkeypatch.setattr(B, "PEER_SIMS", 60)
     monkeypatch.setattr(RT, "DUELS", 6)
-    monkeypatch.setattr(E, "RATING_JOBS", 1)  # no process pools in every editor test (test_strength_panel has one)
+    monkeypatch.setattr(ER, "RATING_JOBS", 1)  # no process pools in every editor test (test_strength_panel has one)
 
 
 @pytest.fixture
@@ -60,14 +61,14 @@ def make_app(d: Path, tiles: str | None = None) -> E.EditorApp:
     """The editor on the copies in `d`; `tiles`: the painter's tileset (None: by the theme, dark in tests)."""
     app = E.EditorApp(d / "common_actions", d / "common_creatures", d / "fighters", mirror(d), d / "maps", tiles=tiles,
                       scenarios=d / "scenarios", objects=d / "objects", tilesets=d / "tiles", logs=d / "logs")
-    show = app.show_stats
+    show = app.records.show_stats
 
     def shown(gen, *args):  # which edit (`gen`) the figures on screen are for: stats() waits for the latest
         show(gen, *args)
         if gen == app.gen:
             app.stats_gen = gen
 
-    app.stats_gen, app.show_stats = None, shown
+    app.stats_gen, app.records.show_stats = None, shown
     return app
 
 
@@ -264,7 +265,7 @@ def test_json_tab(data):
         app.apply_json()
         await settled(pilot)
         assert a["cost"] == 4 and app.rows["cost"].query_one(Input).value == "4"
-        assert any("unknown fields" in e for e in app.problems(app.owner, a)[0])
+        assert any("unknown fields" in e for e in app.records.problems(app.owner, a)[0])
 
     drive(make_app(data), test)
 
@@ -406,7 +407,7 @@ def test_stats_while_a_dialog_is_open(data):
         app.action_delete()
         await settled(pilot)
         app.gen += 1
-        app.compute_stats()
+        app.records.compute_stats()
         s = await stats(app, pilot)
         assert s["report"]["hit"] == 0.55 and isinstance(app.screen, E.ConfirmScreen)
 
@@ -527,7 +528,7 @@ def test_sheet_edit_and_save_when_fresh(data):
         await until(pilot, lambda: o.label == "Peter Rammer")
         await settled(pilot)
         assert o.label == "Peter Rammer" and "Peter Rammer" in str(o.nodes["owner"].label)
-        assert any("stats sum 35" in w for w in app.char_problems(o)[1])  # over the fit budget now
+        assert any("stats sum 35" in w for w in app.records.char_problems(o)[1])  # over the fit budget now
         await press(pilot, "ctrl+s")
         await until(pilot, lambda: not o.source.dirty)
 
@@ -552,7 +553,7 @@ def test_a_leftover_current_status_survives_a_save(data):
         await settled(pilot)
         problems = str(app.main.query_one("#problems", Static).render())
         assert "current_status is left over from before fight states" in problems
-        assert not app.char_problems(o)[0]  # a warning, not an error: it saves
+        assert not app.records.char_problems(o)[0]  # a warning, not an error: it saves
         await press(pilot, "ctrl+s")
         assert not o.source.dirty
 
@@ -573,7 +574,7 @@ def test_creature_edit_and_save(data):
         assert "HP 30" in str(app.main.query_one("#info-creature", Static).render())
         rows["id"].query_one(Input).value = "bear"  # taken
         await settled(pilot)
-        assert any("already has the id" in e for e in app.char_problems(o)[0])
+        assert any("already has the id" in e for e in app.records.char_problems(o)[0])
         await press(pilot, "ctrl+s")
         assert o.source.dirty  # refused
         rows["id"].query_one(Input).value = "dire_wolf"
@@ -603,7 +604,7 @@ def test_character_json_tab(data):
 
 
 def test_strength_panel(data, monkeypatch):
-    monkeypatch.setattr(E, "RATING_JOBS", 2)  # the duels in worker processes, as in the editor
+    monkeypatch.setattr(ER, "RATING_JOBS", 2)  # the duels in worker processes, as in the editor
 
     async def test(app, pilot):
         o = owner(app, "creature", "Wolf")
@@ -629,9 +630,9 @@ def test_resource_tracker_only_on_posix(data, monkeypatch, platform, calls):
 
     started = []
     monkeypatch.setattr(resource_tracker, "ensure_running", lambda: started.append(1))
-    monkeypatch.setattr(E, "RATING_JOBS", 2)
+    monkeypatch.setattr(ER, "RATING_JOBS", 2)
     os_proxy = type("OS", (), {"name": platform, "__getattr__": lambda self, attr: getattr(os, attr)})()
-    monkeypatch.setattr(E, "os", os_proxy)  # os.name for the editor only (pathlib reads the real one)
+    monkeypatch.setattr(ER, "os", os_proxy)  # os.name for the editor only (pathlib reads the real one)
     app = make_app(data)
     assert isinstance(app, E.EditorApp) and len(started) == calls
 
@@ -673,7 +674,7 @@ def test_highlighting_a_category_keeps_the_form(data):
         app.rows["id"].query_one(Input).value = "chomp"
         await settled(pilot)
         assert app.owner is wolf and id(bite) in wolf.nodes  # re-sorted under the wolf, not the common file
-        assert not any("duplicate" in e for e in app.problems(app.owner, bite)[0])
+        assert not any("duplicate" in e for e in app.records.problems(app.owner, bite)[0])
         await press(pilot, "ctrl+n")
         assert app.action in common.actions  # New goes where the highlight was
 
@@ -691,17 +692,17 @@ def test_tags_in_the_editor(data):
         app.rows["requires.target_tags_any"].query_one(Input).value = "zz_welder+zz_large, zz_boss"
         await settled(pilot)
         assert a["requires"]["target_tags_any"] == [["zz_welder", "zz_large"], "zz_boss"]
-        assert any("no fighter or creature is tagged zz_boss, zz_large, zz_welder" in w for w in app.problems(app.owner, a)[1])
+        assert any("no fighter or creature is tagged zz_boss, zz_large, zz_welder" in w for w in app.records.problems(app.owner, a)[1])
         app.select_char(o)
         await settled(pilot)
         app.char_rows["sheet"]["tags"].query_one(Input).value = "zz_welder, zz_large"
         await settled(pilot)
         assert o.record()["tags"] == ["zz_welder", "zz_large"]
         jab_owner = next(x for x in app.owners if x.scope == "common")
-        assert any("tagged zz_boss" in w and "zz_welder" not in w for w in app.problems(jab_owner, a)[1])
+        assert any("tagged zz_boss" in w and "zz_welder" not in w for w in app.records.problems(jab_owner, a)[1])
         app.char_rows["sheet"]["tags"].query_one(Input).value = "Welder"
         await settled(pilot)
-        assert any("tags must be" in e for e in app.char_problems(o)[0])
+        assert any("tags must be" in e for e in app.records.char_problems(o)[0])
         app.char_rows["sheet"]["tags"].query_one(Input).value = "zz_welder, zz_large"
         await settled(pilot)
         await press(pilot, "ctrl+s")
@@ -720,11 +721,11 @@ def test_positional_fields_in_the_editor(data):
         app.rows["requires.target_near"].query_one(Input).value = "wall, exit"
         await settled(pilot)
         assert a["requires"]["target_near"] == ["wall", "exit"]
-        assert not any("feature" in w for w in app.problems(app.owner, a)[1])
+        assert not any("feature" in w for w in app.records.problems(app.owner, a)[1])
         app.rows["requires.self_near"].query_one(Input).value = "wal"
         await settled(pilot)
         assert a["requires"]["self_near"] == ["wal"]
-        assert any("no map has a feature tagged wal" in w for w in app.problems(app.owner, a)[1])
+        assert any("no map has a feature tagged wal" in w for w in app.records.problems(app.owner, a)[1])
         app.rows["requires.self_near"].query_one(Input).value = ""
         await settled(pilot)
         assert "self_near" not in a["requires"]
@@ -736,7 +737,7 @@ def test_positional_fields_in_the_editor(data):
         assert "charge" not in a
         app.rows["drag"].query_one(Input).value = "2"
         await settled(pilot)
-        assert a["drag"] == 2 and any("drag" in e for e in app.problems(app.owner, a)[0])  # jab isn't a clinch action
+        assert a["drag"] == 2 and any("drag" in e for e in app.records.problems(app.owner, a)[0])  # jab isn't a clinch action
         app.rows["drag"].query_one(Input).value = ""
         await settled(pilot)
         assert "drag" not in a
@@ -798,7 +799,7 @@ def test_rename_updates_the_matchup_lists(data):
         o = owner(app, "sheet", "Pete Rammer")
         await pick(app, pilot, "cross")
         defender = app.main.query_one("#defender", Select)
-        key = next(v for label, v in app.matchup_options(attacker=False) if label == "fighter: Pete Rammer")
+        key = next(v for label, v in app.records.matchup_options(attacker=False) if label == "fighter: Pete Rammer")
         defender.value = key
         app.select_char(o)
         await settled(pilot)
@@ -1373,14 +1374,14 @@ def test_an_unsaved_map_tag_silences_the_action_lint(data):
         a = await pick(app, pilot, "jab")
         app.rows["requires.self_near"].query_one(Input).value = "ladder"
         await settled(pilot)
-        assert any("no map has a feature tagged ladder" in w for w in app.problems(app.owner, a)[1])
+        assert any("no map has a feature tagged ladder" in w for w in app.records.problems(app.owner, a)[1])
         doc = await open_map(app, pilot)
         app.map_form.add_legend()
         await settled(pilot)
         legend_row(app, "C").tags_in.value = "ladder"
         await settled(pilot)
         assert doc.source.dirty
-        assert not any("feature tagged" in w for w in app.problems(*find(app, "jab"))[1])
+        assert not any("feature tagged" in w for w in app.records.problems(*find(app, "jab"))[1])
 
     drive(make_app(data), test)
 

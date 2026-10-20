@@ -1095,5 +1095,3 @@ def common_object(name: str, objects: list[dict] | None = None) -> dict | None:
     o = next((o for o in (R.common_objects() if objects is None else objects) if o.get("name") == name), None)
     return copy.deepcopy(o) if o else None
 
-
-# @@top@@

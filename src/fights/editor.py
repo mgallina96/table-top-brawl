@@ -151,6 +151,24 @@ from fights.ui.editor_scenarios import (  # re-exported: editor.ScenarioPlacer, 
     _summary_zones,
 )
 from fights.ui.editor_objects import ObjectForm, object_words  # re-exported
+from fights.ui.editor_panes import CenterPane
+from fights.ui.editor_records import (  # re-exported: editor.render_stats, ...
+    NEW_ACTION,
+    RATING_JOBS,
+    TIER_SLACK,
+    TOGGLE_DEFAULTS,
+    RecordForm,
+    Records,
+    SidePane,
+    _stats_damage,
+    _stats_effects,
+    _stats_peers,
+    new_sheet_data,
+    pct,
+    render_rating,
+    render_stats,
+    start_rating_tracker,
+)
 from fights.ui.editor_tree import GROUP_KIND, KIND_OF_SCOPE, TreePane  # re-exported
 from fights.ui.editor_tiles import (  # re-exported: editor.TilesetForm, ...
     TILE_KEYS,
@@ -250,32 +268,14 @@ if TYPE_CHECKING:
 MIRROR_PATH = paths.SKILL / "references" / "common_actions"
 FIGHTERS_PATH = paths.FIGHTERS
 TILESETS_PATH = paths.TILES
-RATING_JOBS = max(
-    1, (os.cpu_count() or 2) - 1
-)  # processes the strength rating plays its duels in (one core left for the screen)
-NEW_ACTION = {
-    "id": "new_action",
-    "name": "new action",
-    "category": "strike",
-    "target": "opponent",
-    "range": ["striking"],
-    "cost": 2,
-    "attack": "STR",
-    "defense": "AGI",
-    "damage": "1d6",
-    "damage_stat": "STR",
-}
-TOGGLE_DEFAULTS = {  # what switching a section on writes
-    "submission": True,
-    "interrupt": {},
-    "compel": {"category": "strike", "target": "actor", "turns": 1, "resist": {"stat": "NRV", "dc": 8}},
-}
 AREA_OF_KIND = {
+    "fighter": "records",
+    "creature": "records",
     "object": "object_form",
-    "tile": "tileset_form.tile_list",
-    "tileset": "tileset_form",
-    "scenario": "scenario_form",
     "map": "map_form",
+    "scenario": "scenario_form",
+    "tileset": "tileset_form",
+    "tile": "tileset_form.tile_list",
 }  # what New / Copy / Delete act on -> where the app reaches the area that makes, copies and deletes it
 MODE_KIND = {
     "action": "action",
@@ -331,49 +331,6 @@ MODE_KIND = {
 
 
 
-def new_sheet_data(name: str, tier: str, style: str) -> dict:
-    """A fresh fighter sheet: every stat at the tier's average, no own actions, no reasons yet.
-
-    A fresh fighter sheet: every stat at the tier's average (the budget spread evenly, the remainder on the first
-    stats), initiative, HP and stamina as the character builder derives them, no own actions, no reasons yet.
-    Built by the skill's builder when it is there, else the same way here.
-    """
-    budget = B.TIERS.get(tier, B.TIERS["fit"])
-    stats = {s: budget // len(R.STATS) for s in R.STATS}
-    for s in R.STATS[: budget - sum(stats.values())]:
-        stats[s] += 1
-    bc = B.builder()
-    if bc is not None:
-        char, _, _ = bc.build({"name": name, "tier": tier, "style": style, "stats": stats})
-        if char is not None:
-            return char
-    d = B.derived(stats)
-    status = {
-        "hp": d["hp"],
-        "max_hp": d["hp"],
-        "stamina": d["stamina"],
-        "max_stamina": d["stamina"],
-        "conditions": {},
-        "holding": None,
-        "range": {},
-        "pinned_by": None,
-        "submission_progress": 0,
-        "low_hp_checked": False,
-    }
-    return {
-        "schema_version": 1,
-        "name": name,
-        "tier": tier,
-        "style": style,
-        "willing_to_yield": True,
-        "stats": stats,
-        "reasons": {},
-        "initiative": d["initiative"],
-        "initiative_reason": "",
-        "notes": "",
-        "actions": [],
-        "starting_status": status,
-    }
 
 
 
@@ -387,7 +344,6 @@ def new_sheet_data(name: str, tier: str, style: str) -> dict:
 # --------------------------------------------------------------------------- maps
 
 ERRORS_SHOWN = 3  # blocking errors a refused save lists
-TIER_SLACK = 2  # a rated stat sum this close to the tier's budget is about right
 
 
 
@@ -699,12 +655,7 @@ class EditorApp(App):
         self._live_timer = None
         self.tiles = tiles  # --tiles NAME|PATH; None: dark or light by the theme (pick_tiles())
         self.tileset = MV.load_tileset(tiles or "dark")
-        # The rating's worker processes need multiprocessing's resource tracker on POSIX, and it can't start once
-        # the app has taken over stderr. Windows has none (ensure_running() fails there on _posixsubprocess).
-        if RATING_JOBS > 1 and os.name == "posix":
-            from multiprocessing import resource_tracker  # noqa: PLC0415  POSIX only, and only with jobs
-
-            resource_tracker.ensure_running()
+        start_rating_tracker()
 
     def _init_maps_scenarios(self, maps: Path | None, scenarios: Path | None) -> None:
         """__init__(): the maps and the scenarios."""
@@ -744,9 +695,8 @@ class EditorApp(App):
         self.stash: dict[str, object] = {}  # sections switched off, kept to switch back on
         self.gen = 0  # stats generation: results of an older edit are dropped
         self.peer_cache: dict = {}
-        self.lock = threading.Lock()  # one simulation at a time (they borrow R.POOL)
-        self._timer = None
         self.last_stats: dict | None = None
+        self.records = Records(self)  # the action, fighter and creature forms' logic (editor_records.py)
 
     # ------------------------------------------------------------------ layout
     def compose(self) -> ComposeResult:
@@ -754,99 +704,9 @@ class EditorApp(App):
         yield Header()
         with Horizontal(id="main"):
             yield TreePane(id="left")
-            with Vertical(id="center"):
-                with TabbedContent(id="tabs"):
-                    with TabPane("Form", id="formtab"), ContentSwitcher(initial="form", id="forms"):
-                        yield from self._compose_forms()
-                        yield MapForm(id="form-map")
-                        yield TilesetForm(id="form-tileset")
-                        yield ScenarioForm(id="form-scenario")
-                    with TabPane("JSON", id="jsontab"):
-                        yield TextArea(id="json", tab_behavior="indent")
-                        with Horizontal(id="jsonbar"):
-                            yield Button("Apply JSON", id="apply", compact=True, variant="primary")
-                yield Static("Hover or focus a field to see what it does.", id="help")
-            with VerticalScroll(id="right"):
-                yield from self._compose_matchup()
-                yield Static(id="problems")
-                yield Static(id="stats")
+            yield CenterPane(id="center")
+            yield SidePane(id="right")
         yield Footer()
-
-    def _compose_forms(self) -> ComposeResult:
-        """The action form, then the sheet's, the creature's and the object's."""
-        with VerticalScroll(id="form"):
-            for title, fs in SECTIONS:
-                with Collapsible(title=title, collapsed=title not in ("Basics", "Roll", "Damage and effects")):
-                    for f in fs:
-                        row = FieldRow(f)
-                        self.rows[f.path] = row
-                        yield row
-        for kind in ("sheet", "creature"):
-            with VerticalScroll(id=f"form-{kind}"):
-                yield Static(id=f"info-{kind}", classes="info")
-                for title, fs in FORMS[kind]:
-                    with Collapsible(title=title, collapsed=title == "Reasons"):
-                        for f in fs:
-                            row = FieldRow(f, kind)
-                            self.char_rows[kind][f.path] = row
-                            yield row
-        yield ObjectForm(id="form-object")
-
-    def _compose_matchup(self) -> ComposeResult:
-        """The right column's attacker and defender pickers."""
-        with Horizontal(classes="matchup"):
-            yield Label("attacker", classes="mlabel")
-            yield Select(
-                self.matchup_options(attacker=True),
-                value="owner",
-                allow_blank=False,
-                id="attacker",
-                compact=True,
-                tooltip="who uses the action in the figures below",
-            )
-        with Horizontal(classes="matchup"):
-            yield Label("defender", classes="mlabel")
-            yield Select(
-                self.matchup_options(attacker=False),
-                value="base:5",
-                allow_blank=False,
-                id="defender",
-                compact=True,
-                tooltip="who it is used on",
-            )
-
-    def matchup_options(self, *, attacker: bool) -> list:
-        """The attacker / defender lists: the owner, the baselines, then the creatures and fighters.
-
-        The attacker / defender lists: the owner, the every-stat-N baselines, then the creatures and fighters by
-        a stable key (`creature:<file>#<id>`, `sheet:<path>`, Owner.key), remembered in `matchup_keys`.
-        """
-        opts = [("its owner (common: every stat 5)", "owner")] if attacker else []
-        opts += [(f"every stat {n}", f"base:{n}") for n in range(2, 10)]
-        chars = [o for o in self.owners if o.scope == "creature"] + [o for o in self.owners if o.scope == "sheet"]
-        self.matchup_keys.update({o.key: o for o in chars})
-        opts += [(f"{'creature' if o.scope == 'creature' else 'fighter'}: {o.label}", o.key) for o in chars]
-        return opts
-
-    def rebuild_matchups(self) -> None:
-        """Rebuild the attacker / defender lists after an add, a rename or a delete.
-
-        The attacker / defender lists name fighters and creatures: rebuild them after an add, a rename or a
-        delete. A selection keeps pointing to the same character (its key may change with a creature's id); a
-        deleted one falls back to every stat 5.
-        """
-        old = dict(self.matchup_keys)
-        self.matchup_keys = {}
-        for wid, attacker in (("#attacker", True), ("#defender", False)):
-            sel = self.main.query_one(wid, Select)
-            keep = sel.value
-            opts = self.matchup_options(attacker=attacker)
-            o = old.get(keep)
-            if o is not None:
-                keep = o.key if o in self.owners else "base:5"
-            with sel.prevent(Select.Changed):
-                sel.set_options(opts)
-                sel.value = keep if keep in {v for _, v in opts} else "base:5"
 
     def pick_tiles(self, *changed: object) -> None:
         """The painter's tileset: --tiles, else `light` on a light theme and `dark` otherwise.
@@ -949,11 +809,11 @@ class EditorApp(App):
         self.new_category = a.get("category") if a.get("category") in R.CATEGORIES else None
         self.mode, self.char, self.map, self.new_kind = "action", None, None, "action"
         self.main.query_one("#forms", ContentSwitcher).current = "form"
-        self.show_matchup(on=True)
+        self.records.show_matchup(on=True)
         self.stash = {}
         for path, row in self.rows.items():
             row.write(get_path(a, path))
-        self.refresh_visibility()
+        self.records.refresh_visibility()
         self.show_json()
         self.sub_title = f"{o.scope}: {o.label}"
         self.changed(recompute=True)
@@ -964,17 +824,12 @@ class EditorApp(App):
         self.new_category = None
         self.mode, self.char, self.map, self.new_kind = o.scope, o.record(), None, KIND_OF_SCOPE[o.scope]
         self.main.query_one("#forms", ContentSwitcher).current = f"form-{o.scope}"
-        self.show_matchup(on=False)
+        self.records.show_matchup(on=False)
         for path, row in self.char_rows[o.scope].items():
             row.write(get_path(self.char, path))
         self.show_json()
         self.sub_title = f"{o.scope}: {o.label}"
         self.changed(recompute=True)
-
-    def show_matchup(self, *, on: bool) -> None:
-        """Show (`on`) or hide the matchup pickers."""
-        for m in self.main.query(".matchup"):
-            m.display = on
 
     def json_view(self) -> dict:
         """What the JSON tab shows: the action, or the character without its actions.
@@ -998,17 +853,6 @@ class EditorApp(App):
         """The JSON tab shows the open record."""
         self.main.query_one("#json", TextArea).load_text(json.dumps(self.json_view(), indent=2, ensure_ascii=False))
 
-    def refresh_visibility(self) -> None:
-        """Show each toggled section's fields only while it is on; self conditions roll or not."""
-        a = self.action or {}
-        for path, row in self.rows.items():
-            root = path.split(".")[0]
-            if root in TOGGLE_DEFAULTS and "." in path:
-                row.display = root in a
-        # self_conditions of a self action land without a roll (unless it rolls against clinchers)
-        rolled = a.get("target", "opponent") != "self" or bool(a.get("vs_clinchers"))
-        self.rows["self_conditions"].query_one(CondList).set_rolled(rolled=rolled)
-
     # ------------------------------------------------------------------ editing
     def row_of(self, w: Widget) -> FieldRow | None:
         """The form row holding widget `w`, or None."""
@@ -1018,25 +862,19 @@ class EditorApp(App):
         return None
 
     def on_input_changed(self, ev: Input.Changed) -> None:
-        """A typed value: to the form, legend, map, scenario or tileset field it belongs to."""
+        """A typed value in a record form's field (the map, scenario and tileset forms handle their own)."""
         if ev.value != ev.input.value:  # queued before the field was rewritten (another map, another record)
             return
         if row := self.row_of(ev.input):
             self.field_changed(row)
 
-    def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
-        """The entry list, the tile list or the palette's highlight moved: follow it."""
-        return None
-
     def on_select_changed(self, ev: Select.Changed) -> None:
-        """A picked value: to the matchup, form, legend, scenario or tileset field it belongs to."""
-        if ev.select.id in ("attacker", "defender"):
-            self.changed(recompute=True)
-        elif row := self.row_of(ev.select):
+        """A picked value in a record form's field."""
+        if row := self.row_of(ev.select):
             self.field_changed(row)
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
-        """A tick: to the form, legend, scenario or tileset field it belongs to."""
+        """A tick in a record form's field."""
         if row := self.row_of(ev.checkbox):
             self.field_changed(row)
 
@@ -1045,81 +883,8 @@ class EditorApp(App):
         if row.form == "object":
             return self.object_form.object_field_changed(row)
         if row.form != "action":
-            return self.char_field_changed(row)
-        return self.action_field_changed(row)
-
-    def action_field_changed(self, row: FieldRow) -> None:
-        """An action field changed: write it into the action (unsaved), then lint and figures."""
-        a = self.action
-        if a is None:
-            return None
-        try:
-            new = row.read()
-        except ValueError:  # half-typed number
-            return None
-        path = row.f.path
-        old = get_path(a, path)
-        if row.f.kind == "toggle":
-            if not self._toggle_section(a, path, new):
-                return None
-        else:
-            if new == row.canon(old):
-                return None
-            set_path(a, path, new)
-        self.mark_dirty()
-        if path in ("id", "category") and self.owner:
-            self.tree_pane.fill_owner(self.owner, a)  # re-sort, or move it to its new category
-        if path in ("target", "vs_clinchers"):
-            self.refresh_visibility()
-        self.show_json()
-        self.changed(recompute=True)
-        return None
-
-    def _toggle_section(self, a: dict, path: str, new: object) -> bool:
-        """A section's toggle: switched on from the stash (or its defaults), off into the stash. False: no change."""
-        if bool(new) == (path in a):
-            return False
-        if new:
-            set_path(a, path, self.stash.pop(path, copy.deepcopy(TOGGLE_DEFAULTS[path])))
-        else:
-            self.stash[path] = a.pop(path)
-        for p, r in self.rows.items():  # show the section's values
-            if p.startswith(path + "."):
-                r.write(get_path(a, p))
-        self.refresh_visibility()
-        return True
-
-    def char_field_changed(self, row: FieldRow) -> None:
-        """A character field changed: write it into the record, then lint and rating."""
-        c = self.char
-        if c is None or row.form != self.mode:
-            return None
-        try:
-            new = row.read()
-        except ValueError:
-            return None
-        path = row.f.path
-        old = get_path(c, path)
-        if new == row.canon(old):
-            return None
-        if path == "stats.END" and self.mode == "sheet" and isinstance(new, int):
-            start = c.get("starting_status") or {}
-            was = B.derived(c.get("stats", {}))
-            if start.get("max_hp") == was["hp"] and start.get("max_stamina") == was["stamina"]:
-                now = B.derived(dict(c["stats"], END=new))  # HP and stamina follow END, as the builder made them
-                start.update(hp=now["hp"], max_hp=now["hp"], stamina=now["stamina"], max_stamina=now["stamina"])
-        if row.f.kind == "holding":  # starting_status.holding is null when empty, never absent
-            c.setdefault("starting_status", {})["holding"] = new
-        else:
-            set_path(c, path, new)
-        if path == "name":
-            self.owner.label = str(new or "?")
-        if path in ("name", "id"):  # the matchup lists name them (by label) and key creatures by id
-            self.rebuild_matchups()
-        self.mark_dirty()
-        self.show_json()
-        self.changed(recompute=True)
-        return None
+            return self.records.char_field_changed(row)
+        return self.records.action_field_changed(row)
 
     def mark_dirty(self, owner: Owner | None = None) -> None:
         """Mark the owner's file (default the open one) unsaved."""
@@ -1183,46 +948,6 @@ class EditorApp(App):
         """Every common action the editor holds (unsaved edits too)."""
         return [a for o in self.owners if o.scope == "common" for a in o.actions]
 
-    def problems(self, o: Owner, a: dict) -> tuple[list, list]:
-        """The open action's lint: (errors, warnings)."""
-        common = self.common_actions()
-        siblings = common if o.scope == "common" else o.actions
-        kind = R.creature_type(o.creature if o.creature is not None else o.source.data)
-        return B.lint(
-            a,
-            [s for s in siblings if s is not a],
-            common,
-            o.scope,
-            kind,
-            known_tags=self.known_tags(),
-            features=self.map_feature_tags(),
-        )
-
-    def map_feature_tags(self) -> set | None:
-        """Every feature tag of the maps the editor holds, saved or not.
-
-        Every feature tag of the maps the editor holds, saved or not (None without a maps folder: the shipped
-        maps then).
-        """
-        if self.maps_root is None:
-            return None
-        out = set()
-        for d in self.maps:
-            legend = d.data.get("legend")
-            for e in legend.values() if isinstance(legend, dict) else ():
-                tags = e.get("tags") if isinstance(e, dict) else None
-                out |= {t for t in tags if isinstance(t, str)} if isinstance(tags, list) else set()
-        return out
-
-    def known_tags(self) -> set:
-        """Every tag a fighter or creature carries (in memory, unsaved edits included)."""
-        out = set()
-        for o in self.owners:
-            rec = o.record()
-            if rec is not None and isinstance(rec.get("tags"), list):
-                out |= {t for t in rec["tags"] if isinstance(t, str)}
-        return out
-
     def changed(self, *, recompute: bool) -> None:
         """After an edit: lint the open record and, with `recompute`, its figures again."""
         other = {
@@ -1234,151 +959,10 @@ class EditorApp(App):
         if other is not None:
             return other()
         if self.mode != "action":
-            return self.char_changed(recompute=recompute)
-        if self.action is None:
-            return None
-        errors, warnings = self.problems(self.owner, self.action)
-        t = Text()
-        for e in errors:
-            t.append(f"error: {e}\n", "bold red")
-        for w in warnings:
-            t.append(f"warning: {w}\n", "yellow")
-        if not errors and not warnings:
-            t.append("no problems\n", "green")
-        self.main.query_one("#problems", Static).update(t)
-        if recompute:
-            self.gen += 1
-            if self._timer is not None:
-                self._timer.stop()
-            self._timer = self.set_timer(0.3, self.compute_stats)
-        return None
+            return self.records.char_changed(recompute=recompute)
+        return self.records.action_changed(recompute=recompute)
 
     # ------------------------------------------------------------------ characters
-    def char_problems(self, o: Owner) -> tuple[list, list]:
-        """A character's lint: (errors, warnings) of its sheet or creature template."""
-        c = o.record()
-        if c is None:  # a common file: no character to check
-            return [], []
-        if o.scope == "sheet":
-            names = {x.record().get("name") for x in self.owners if x.scope == "sheet" and x is not o}
-            errors, warnings = B.lint_sheet(c, names)
-            if c.get("name") != o.orig_name:
-                warnings.append(
-                    f"renamed: a saved fight (fight.state) knows them as {o.orig_name!r} and won't find their status"
-                )
-        else:
-            ids = {x.creature.get("id") for x in self.owners if x.scope == "creature" and x is not o}
-            errors, warnings = B.lint_creature(c, ids)
-        bad = [a.get("id") for a in o.actions if self.problems(o, a)[0]]
-        if bad:
-            errors.append(f"actions with errors: {', '.join(map(str, bad))}")
-        return errors, warnings
-
-    def char_changed(self, *, recompute: bool) -> None:
-        """After a character edit: its lint, and with `recompute` its strength rating."""
-        o = self.owner
-        errors, warnings = self.char_problems(o)
-        t = Text()
-        for e in errors:
-            t.append(f"error: {e}\n", "bold red")
-        for w in warnings:
-            t.append(f"warning: {w}\n", "yellow")
-        if not errors and not warnings:
-            t.append("no problems\n", "green")
-        self.main.query_one("#problems", Static).update(t)
-        self.show_info()
-        if recompute:
-            self.gen += 1
-            if self._timer is not None:
-                self._timer.stop()
-            self._timer = self.set_timer(0.6, self.compute_rating)
-
-    def show_info(self) -> None:
-        """The line above the character form: what the stats give."""
-        o, c = self.owner, self.char
-        stats = c.get("stats") if isinstance(c.get("stats"), dict) else {}
-        ok = not B.stats_errors(stats)
-        t = Text()
-        if ok:
-            d = B.derived(stats)
-            if o.scope == "sheet":
-                st = c.get("starting_status") or {}
-                hp, sta = st.get("max_hp", "?"), st.get("max_stamina", "?")
-            else:
-                hp, sta = c.get("hp", d["hp"]), c.get("stamina", d["stamina"])
-            ini = c.get("initiative", d["initiative"])
-            t.append("HP ", "bold").append(f"{hp}   ").append("stamina ", "bold").append(f"{sta}   ")
-            t.append("initiative ", "bold").append(f"{ini}")
-            if ini != d["initiative"]:
-                t.append(f" (formula {d['initiative']})", "dim")
-            spd = c.get("speed") or d["speed"]
-            t.append("   speed ", "bold").append(f"{spd}")
-            t.append(
-                " (formula)" if not c.get("speed") else f" (formula {d['speed']})" if spd != d["speed"] else "", "dim"
-            )
-            total = sum(stats.values())
-            t.append("   stat sum ", "bold").append(f"{total}")
-            if o.scope == "sheet" and c.get("tier") in B.TIERS:
-                budget = B.TIERS[c["tier"]]
-                t.append(f" / {budget} ({c['tier']})", "green" if total == budget else "yellow")
-        else:
-            t.append("fix the stats to see HP, stamina and initiative", "yellow")
-        self.main.query_one(f"#info-{o.scope}", Static).update(t)
-
-    def rating_input(self) -> dict:
-        """The character as a fresh sheet for the duels (a creature: one spawned instance)."""
-        o, c = self.owner, self.char
-        if o.scope == "creature":
-            return R.creature_sheet(c, c.get("name") or "Creature")
-        return {k: copy.deepcopy(v) for k, v in c.items() if k not in ("current_status", "_path", "reasons", "notes")}
-
-    def compute_rating(self) -> None:
-        """Rate the open character in a worker (cached; the errors first)."""
-        if (
-            self.mode not in ("sheet", "creature")
-            or self.char is None
-            or self.owner is None
-            or not self.is_running
-            or not self.screen_stack
-        ):
-            return None
-        gen = self.gen
-        box = self.main.query_one("#stats", Static)
-        if self.char_problems(self.owner)[0]:
-            box.update(Text("Strength: fix the errors first.", "yellow"))
-            return None
-        char = self.rating_input()
-        if R.fixed(char):  # nothing to play: the reason at once
-            return self.show_rating(gen, RT.rate(char))
-        pool = copy.deepcopy(self.common_actions())
-        key = json.dumps([char, pool], sort_keys=True, default=str)
-        if key in self.rating_cache:
-            return self.show_rating(gen, self.rating_cache[key])
-        box.update(Text("Strength: fighting the ladder...", "dim"))
-        self.run_worker(lambda: self.rating_worker(gen, char, pool, key), thread=True, group="rating")
-        return None
-
-    def rating_worker(self, gen: int, char: dict, pool: list[dict], key: str) -> None:
-        """The worker of compute_rating(): the rating's duels, dropped when the edit `gen` is stale."""
-
-        def progress(partial: dict) -> None:
-            with contextlib.suppress(RuntimeError):
-                self.call_from_thread(self.show_rating_progress, gen, partial)
-
-        with self.lock:
-            if gen != self.gen:
-                return
-            try:
-                r = RT.rate(char, pool, stop=lambda: gen != self.gen, progress=progress, jobs=RATING_JOBS)
-            except Exception as ex:  # noqa: BLE001  safety net: an own action the engine can't run
-                r = {"error": f"{type(ex).__name__}: {ex}"}
-        if r is None:  # superseded by a newer edit
-            return
-        if "error" not in r:
-            self.rating_cache[key] = r
-        with contextlib.suppress(RuntimeError):
-            self.call_from_thread(self.show_rating, gen, r)
-
     def stats_box(self) -> Static | None:
         """The right panel, or None while the app shuts down.
 
@@ -1391,40 +975,6 @@ class EditorApp(App):
             return self.main.query_one("#stats", Static)
         except NoMatches:
             return None
-
-    def show_rating_progress(self, gen: int, partial: dict) -> None:
-        """Each finished rung of the rating, while it runs."""
-        if gen != self.gen or (box := self.stats_box()) is None:
-            return
-        done = ", ".join(f"level {k}: {v:.0%}" for k, v in sorted(partial["rungs"].items()))
-        box.update(Text(f"Strength: fighting the ladder... {done}", "dim"))
-
-    def show_rating(self, gen: int, r: dict | None) -> None:
-        """The rating, unless the edit `gen` is stale."""
-        if gen != self.gen or self.owner is None or (box := self.stats_box()) is None:
-            return
-        self.last_rating = r
-        box.update(render_rating(r, self.char, self.owner.scope))
-
-    def fighter_for(self, key: str) -> dict:
-        """The sheet a matchup key names: the owner, a baseline, a creature or a fighter."""
-        kind, _, rest = key.partition(":")
-        if kind == "owner":
-            o = self.owner
-            try:
-                if o.scope == "sheet":
-                    return B.fighter(o.source.data)
-                if o.scope == "creature":
-                    return R.creature_sheet(o.creature, o.label)
-            except KeyError, TypeError:
-                pass
-            return B.baseline(5)
-        if kind == "base":
-            return B.baseline(int(rest))
-        o = self.matchup_keys.get(key)
-        if o is None or o not in self.owners:
-            return B.baseline(5)
-        return B.fighter(o.source.data) if kind == "sheet" else R.creature_sheet(o.creature, o.label)
 
     @property
     def main(self) -> Screen:
@@ -1455,53 +1005,6 @@ class EditorApp(App):
     def tree_pane(self) -> TreePane:
         """The tree and the New, Copy and Delete buttons (editor_tree.py)."""
         return self.main.query_one(TreePane)
-
-    def compute_stats(self) -> None:
-        """Simulate the open action in the matchup in a worker."""
-        if self.action is None or not self.is_running or not self.screen_stack:
-            return  # the debounce timer can fire while the app shuts down
-        gen = self.gen
-        a = copy.deepcopy(self.action)
-        akey = self.main.query_one("#attacker", Select).value
-        dkey = self.main.query_one("#defender", Select).value
-        try:
-            att, dfn = self.fighter_for(akey), self.fighter_for(dkey)
-        except (KeyError, TypeError, ValueError) as ex:
-            self.main.query_one("#stats", Static).update(Text(f"can't build the matchup: {ex}", "red"))
-            return
-        pool = copy.deepcopy(self.common_actions())
-        mkey = (akey, dkey, self.owner.label if akey == "owner" else "")
-        self.run_worker(lambda: self.stats_worker(gen, a, att, dfn, pool, mkey=mkey), thread=True, group="stats")
-
-    def stats_worker(self, gen: int, a: dict, att: dict, dfn: dict, pool: list[dict], *, mkey: tuple) -> None:
-        """The worker of compute_stats(): the action and its peers simulated, dropped when the edit `gen` is stale."""
-        with self.lock:
-            if gen != self.gen:
-                return
-            rep = B.analyze(a, att, dfn)
-            grid = B.hit_grid(a)
-            same = [
-                p
-                for p in pool
-                if p.get("id") != a.get("id")
-                and p.get("category") == a.get("category")
-                and p.get("target", "opponent") == a.get("target", "opponent")
-            ]
-            peer_list = []
-            for p in same:
-                key = (json.dumps(p, sort_keys=True), mkey)
-                if key not in self.peer_cache:
-                    self.peer_cache[key] = B.analyze(p, att, dfn, B.PEER_SIMS)
-                peer_list.append((p, self.peer_cache[key]))
-        with contextlib.suppress(RuntimeError):  # the app closed while simulating
-            self.call_from_thread(self.show_stats, gen, a, rep, grid, peer_list)
-
-    def show_stats(self, gen: int, a: dict, rep: dict, grid: list[list[float]] | None, peer_list: list) -> None:
-        """The figures, unless the edit `gen` is stale."""
-        if gen != self.gen or (box := self.stats_box()) is None:
-            return
-        self.last_stats = {"report": rep, "grid": grid, "peers": peer_list}
-        box.update(render_stats(a, rep, grid, peer_list))
 
     # ------------------------------------------------------------------ maps
     def debounce(self, timer: str, show: Callable[[], None], *, now: bool) -> None:
@@ -1603,18 +1106,6 @@ class EditorApp(App):
         """Every creature template the editor holds, by owner."""
         return [o for o in self.owners if o.scope == "creature"]
 
-    def scenarios_naming(self, test: Callable[[ScenarioDoc, dict], bool]) -> list[str]:
-        """The names of the scenarios the editor holds with a preset or a wave fighter for which `test(doc, entry)`."""
-        out = []
-        for doc in self.scenarios:
-            waves = doc.data.get("waves") if isinstance(doc.data.get("waves"), list) else []
-            entries = doc.entries("fighters") + [
-                f for w in waves if isinstance(w, dict) for f in (w.get("fighters") or []) if isinstance(f, dict)
-            ]
-            if any(test(doc, e) for e in entries):
-                out.append(doc.name)
-        return out
-
     def used_by(self, names: list[str], what: str) -> str:
         """The confirmation's words for the scenarios `names` that name `what` ("" for none)."""
         return (
@@ -1636,259 +1127,6 @@ class EditorApp(App):
         self.main.query_one("#problems", Static).update("")
         self.main.query_one("#stats", Static).update("")
         self.sub_title = ""
-
-    def open_owner(self, o: Owner) -> None:
-        """A new character: open it and put the tree's cursor on it."""
-        self.rebuild_matchups()
-        self.show_dirty()
-        self.select_char(o)
-        tree = self.main.query_one(Tree)
-        tree.call_after_refresh(lambda: tree.move_cursor(o.nodes.get("owner")))
-
-    def check_new_fighter(self, v: dict) -> str | None:
-        """Why a new fighter's name won't do, or None."""
-        name = v["name"]
-        if not name:
-            return "A fighter needs a name."
-        if taken := next(
-            (o for o in self.sheet_owners() if str(o.source.data.get("name", "")).lower() == name.lower()), None
-        ):
-            return f"{taken.label} already has that name."
-        if self.fighters_root is None:
-            return "No fighters folder (--fighters)."
-        path = Path(self.fighters_root) / f"{R.file_slug(name)}.json"
-        if self.sheet_file_taken(path):
-            return f"{path.name} already exists."
-        return None
-
-    def sheet_file_taken(self, path: Path) -> bool:
-        """Whether a file `path` exists or a sheet the editor holds has it."""
-        key = path.resolve()
-        return path.exists() or any(o.source.path.resolve() == key for o in self.sheet_owners())
-
-    def new_fighter(self) -> None:
-        """New fighter: ask its name, tier and style, then add its sheet."""
-
-        def done(v: dict | None) -> None:
-            if v:
-                path = Path(self.fighters_root) / f"{R.file_slug(v['name'])}.json"
-                self.add_sheet(new_sheet_data(v["name"], v["tier"], v["style"]), path)
-
-        self.push_screen(
-            NewFighterScreen(
-                self.check_new_fighter,
-                [
-                    Ask("name", placeholder="their name (Dock Worker)"),
-                    Ask("tier", "select", "tier", "fit", [(f"{t} ({n})", t) for t, n in B.TIERS.items()]),
-                    Ask("style", "select", "style", "brawler", [(s, s) for s in B.STYLES]),
-                ],
-            ),
-            done,
-        )
-
-    def add_sheet(self, data: dict, path: Path, like: Source | None = None) -> None:
-        """A new fighter in the tree, unsaved (its file is written on ctrl+s), and open it."""
-        src = Source("sheet", path, data, dirty=True, trailing=True, rel=path.name)
-        if like is not None:
-            src.indent, src.newline, src.trailing = like.indent, like.newline, like.trailing
-        o = Owner(src, data.setdefault("actions", []), "sheet", str(data.get("name") or path.stem), new=True)
-        o.orig_name = o.label
-        self.owners.append(o)
-        self.tree_pane.add_owner_node(o)
-        self.groups["sheet"].expand()
-        self.open_owner(o)
-
-    def copy_fighter(self) -> None:
-        """The open fighter as "<name> copy" in its own file.
-
-        The open fighter as "<name> copy" (numbered when taken) in its own file: the same stats and actions, a
-        fresh status (no current_status).
-        """
-        src = self.owner if self.mode == "sheet" else None
-        if src is None:
-            return self.notify("Open a fighter to copy it", severity="warning")
-        names = {str(o.source.data.get("name", "")).lower() for o in self.sheet_owners()}
-        base = f"{src.source.data.get('name') or src.label} copy"
-        name = numbered(base, lambda n: n.lower() in names, " ")
-        stem = R.file_slug(name)
-        path = numbered(stem, lambda s: self.sheet_file_taken(Path(self.fighters_root) / f"{s}.json"), "_")
-        data = {k: copy.deepcopy(v) for k, v in src.source.data.items() if k not in ("current_status", "_path")}
-        data["name"] = name
-        self.add_sheet(data, Path(self.fighters_root) / f"{path}.json", like=src.source)
-        return None
-
-    def delete_fighter(self) -> None:
-        """Delete the open fighter, once confirmed (the scenarios naming it are listed)."""
-        o = self.owner if self.mode == "sheet" else None
-        if o is None:
-            return self.notify("Open a fighter to delete it", severity="warning")
-        key = o.source.path.resolve()
-        users = self.scenarios_naming(
-            lambda doc, e: (p := self.scenario_form.preset_owner(doc, e.get("sheet"))) is not None and p.source.path.resolve() == key
-        )
-        self.confirm_delete(
-            f"Delete {o.label} ({o.source.rel})?" + self.used_by(users, "this sheet"), lambda: self.drop_owner(o)
-        )
-        return None
-
-    def drop_owner(self, o: Owner) -> None:
-        """Delete a fighter or a creature: out of the tree and every list.
-
-        Delete a fighter or a creature: out of the tree and every list; a creature's entry leaves its file's list
-        (the file is rewritten on ctrl+s, kept when it is emptied), a sheet's file is removed on ctrl+s.
-        """
-        if o not in self.owners:
-            return
-        self.owners.remove(o)
-        o.deleted = True
-        self.trash.append(o)
-        if o.scope == "creature":
-            lst = o.source.data.get("creatures")
-            if isinstance(lst, list):
-                lst[:] = [t for t in lst if t is not o.creature]
-            o.source.dirty = True
-        if (node := o.nodes.get("owner")) is not None:
-            node.remove()
-        if self.owner is o:
-            self.clear_panel()
-        self.rebuild_matchups()
-        self.show_dirty()
-        if self.mode == "scenario":
-            self.scenario_form.scenario_changed(now=True)
-
-    def creature_file_options(self) -> list:
-        """The creatures folder's files (relative), the ones the editor holds first."""
-        rels = {s.rel: s for s in self.creature_sources()}
-        return [(rel, rel) for rel in rels]
-
-    def creature_sources(self) -> list[Source]:
-        """Every creatures file, the editor's first, then the folder's other files.
-
-        Every creatures file: the ones holding a template the editor knows, deleted ones and new ones, then the
-        folder's other files (read when New first needs them).
-        """
-        out = {o.source.path.resolve(): o.source for o in self.owners if o.scope == "creature"}
-        for r in self.trash:
-            if isinstance(r, Owner) and r.scope == "creature":
-                out.setdefault(r.source.path.resolve(), r.source)
-        for s in self.extra_creature_sources:
-            out.setdefault(s.path.resolve(), s)
-        root = self.creatures_root
-        if root.exists():
-            for f in R.data_files(root):
-                if f.resolve() not in out:
-                    try:
-                        s = Source.read("creatures", f, f.relative_to(root).as_posix() if root.is_dir() else f.name)
-                    except OSError, ValueError:
-                        continue
-                    if isinstance(s.data, dict) and isinstance(s.data.get("creatures"), list):
-                        self.extra_creature_sources.append(s)
-                        out[f.resolve()] = s
-        return sorted(out.values(), key=lambda s: s.rel)
-
-    def creature_ids(self) -> set:
-        """The ids of every creature template the editor holds."""
-        return {str(o.creature.get("id")) for o in self.creature_owners()}
-
-    def check_new_creature(self, v: dict) -> str | None:
-        """Why a new creature's id, name or file won't do, or None."""
-        cid = v["id"]
-        if not cid or not re.fullmatch(r"[a-z0-9_]+", cid):
-            return "The id must be snake_case: lower-case letters, digits and _ (rat_king)."
-        if cid in self.creature_ids():
-            return f"Another creature has the id {cid!r}."
-        if not v["name"]:
-            return "A creature needs a name (what each spawned one is called)."
-        return _new_file_problem(v, self.creatures_root, self.creature_sources, "vermin")
-
-    def new_creature(self) -> None:
-        """New creature: ask its id, name, type and file, then add it."""
-        if not self.creatures_root.is_dir():
-            return self.notify("No creatures folder (--creatures)", severity="error")
-        opts = self.creature_file_options()
-        here = (
-            self.new_file
-            if isinstance(self.new_file, Source) and self.new_file.kind == "creatures"
-            else (self.owner.source if self.owner is not None and self.owner.scope == "creature" else None)
-        )
-        default = here.rel if here is not None else (opts[0][1] if opts else None)
-
-        def done(v: dict | None) -> None:
-            if not v:
-                return
-            tpl = {
-                "id": v["id"],
-                "name": v["name"],
-                "creature_type": v["creature_type"],
-                "stats": dict.fromkeys(R.STATS, 5),
-                "actions": [],
-            }
-            if v.get("new_file"):
-                rel = v["new_file"] if v["new_file"].endswith(".json") else f"{v['new_file']}.json"
-                src = Source("creatures", self.creatures_root / rel, {"creatures": []}, trailing=True, rel=rel)
-                self.extra_creature_sources.append(src)
-            else:
-                src = next(s for s in self.creature_sources() if s.rel == v["file"])
-            self.add_creature(tpl, src)
-
-        self.push_screen(
-            NewCreatureScreen(
-                self.check_new_creature,
-                [
-                    Ask("id", placeholder="snake_case id (rat_king)"),
-                    Ask("name", placeholder="what each spawned one is called (Rat king)"),
-                    Ask("creature_type", "select", "creature type", "humanoid", [(t, t) for t in R.CREATURE_TYPES]),
-                    Ask("file", "select", "file", default, opts),
-                    Ask("new_file", label="or a new file", placeholder="a new file of the folder (vermin.json)"),
-                ],
-            ),
-            done,
-        )
-        return None
-
-    def add_creature(self, tpl: dict, src: Source, after: Owner | None = None) -> None:
-        """A creature template added to its file's list (after `after`'s, else at the end), unsaved, and open it."""
-        lst = src.data.setdefault("creatures", [])
-        if after is not None and after.creature in lst:
-            lst.insert(next(i for i, t in enumerate(lst) if t is after.creature) + 1, tpl)
-        else:
-            lst.append(tpl)
-        src.dirty = True
-        o = Owner(src, tpl.setdefault("actions", []), "creature", str(tpl.get("name") or tpl.get("id")), tpl, new=True)
-        o.orig_name = o.label
-        same = [x for x in self.owners if x.scope == "creature" and x.source is src]
-        ref = after if after is not None else (same[-1] if same else None)
-        if ref is None:
-            ref = next((x for x in reversed(self.owners) if x.scope in ("common", "creature")), None)
-        self.owners.insert(self.owners.index(ref) + 1 if ref is not None else 0, o)
-        self.tree_pane.add_owner_node(o, after=after if after is not None else (same[-1] if same else None))
-        self.groups["creature"].expand()
-        self.open_owner(o)
-
-    def copy_creature(self) -> None:
-        """The open creature as `<id>_copy` (numbered when taken), right after it in the same file."""
-        src = self.owner if self.mode == "creature" else None
-        if src is None:
-            return self.notify("Open a creature to copy it", severity="warning")
-        ids = self.creature_ids()
-        tpl = copy.deepcopy(src.creature)
-        tpl["id"] = numbered(f"{src.creature.get('id')}_copy", lambda i: i in ids, "_")
-        tpl["name"] = f"{src.creature.get('name') or tpl['id']} copy"
-        self.add_creature(tpl, src.source, after=src)
-        return None
-
-    def delete_creature(self) -> None:
-        """Delete the open creature, once confirmed (the scenarios naming it are listed)."""
-        o = self.owner if self.mode == "creature" else None
-        if o is None:
-            return self.notify("Open a creature to delete it", severity="warning")
-        cid = o.creature.get("id")
-        users = self.scenarios_naming(lambda _doc, e: e.get("creature") == cid)
-        self.confirm_delete(
-            f"Delete the creature {cid!r} ({o.label}) from {o.source.rel}?" + self.used_by(users, "this creature"),
-            lambda: self.drop_owner(o),
-        )
-        return None
 
     # ------------------------------------------------------------------ tilesets
     # ------------------------------------------------------------------ deleting maps and scenarios
@@ -1920,32 +1158,6 @@ class EditorApp(App):
         return [d.obj for d in self.objects]
 
     # ------------------------------------------------------------------ actions
-    def on_button_pressed(self, ev: Button.Pressed) -> None:
-        """A button of the editor: New, Copy, Delete, Apply, and the map, scenario and tileset forms' buttons."""
-        bid = ev.button.id
-        press = {
-            "apply": self.apply_json,
-        }.get(bid)
-        if press is not None:
-            press()
-
-    def unique_id(self, o: Owner, base: str) -> str:
-        """`base`, or `base_2`, `base_3`... the first id the owner's actions (or the common ones) don't use."""
-        taken = {a.get("id") for a in (self.common_actions() if o.scope == "common" else o.actions)}
-        if base not in taken:
-            return base
-        n = 2
-        while f"{base}_{n}" in taken:
-            n += 1
-        return f"{base}_{n}"
-
-    def insert(self, o: Owner, a: dict) -> None:
-        """Add action `a` to `o`, in the tree, unsaved, and open it."""
-        o.actions.append(a)
-        self.tree_pane.fill_owner(o, a)
-        self.mark_dirty(o)
-        self.select(o, a)
-
     def target_kind(self) -> str:
         """What New, Copy and Delete act on.
 
@@ -1962,8 +1174,7 @@ class EditorApp(App):
         kind = self.target_kind()
         if kind == "action":
             return False
-        where = AREA_OF_KIND.get(kind)
-        fn = getattr(attrgetter(where)(self) if where else self, f"{verb}_{kind}", None)
+        fn = getattr(attrgetter(AREA_OF_KIND[kind])(self), f"{verb}_{kind}", None)
         if fn is None:
             self.notify(f"{verb.capitalize()} doesn't work on a {kind}", severity="warning")
         else:
@@ -1973,7 +1184,7 @@ class EditorApp(App):
     def action_new(self) -> None:
         """New (ctrl+n): a record of the highlighted kind."""
         if not self.dispatch("new"):
-            self.new_action()
+            self.records.new_action()
 
     def action_copy(self) -> None:
         """Copy: the highlighted kind of record, else the open action as `<id>_copy`."""
@@ -1982,53 +1193,19 @@ class EditorApp(App):
         if self.action is None:
             return
         a = copy.deepcopy(self.action)
-        a["id"] = self.unique_id(self.owner, f"{a.get('id', 'action')}_copy")
-        self.insert(self.owner, a)
+        a["id"] = self.records.unique_id(self.owner, f"{a.get('id', 'action')}_copy")
+        self.records.insert(self.owner, a)
 
     def action_delete(self) -> None:
         """Delete: the highlighted kind of record, else the open action."""
         if not self.dispatch("delete"):
-            self.delete_action()
+            self.records.delete_action()
 
     def confirm_delete(self, question: str, go: Callable[[], None]) -> None:
         """Every delete asks first, and says it happens on save."""
         self.push_screen(
             ConfirmScreen(f"{question} (Nothing is deleted until ctrl+s.)", "Delete"), lambda yes: go() if yes else None
         )
-
-    def new_action(self) -> None:
-        """A new action for the highlighted owner (in the highlighted category)."""
-        o = self.new_owner or self.owner
-        if o is None:
-            return self.notify("Highlight a file, creature or fighter first", severity="warning")
-        a = copy.deepcopy(NEW_ACTION)
-        a["id"] = self.unique_id(o, a["id"])
-        if self.new_category:  # New from a category node (or next to an action): same category
-            a["category"] = self.new_category
-        if o.scope == "creature" and R.creature_type(o.creature) == "beast":
-            a.update(attack="AGI", damage_stat="STR", name="new move")
-        self.insert(o, a)
-        return None
-
-    def delete_action(self) -> None:
-        """Delete the open action, once confirmed."""
-        if self.action is None:
-            return
-        o, a = self.owner, self.action
-
-        def done() -> None:
-            o.actions[:] = [x for x in o.actions if x is not a]
-            self.mark_dirty(o)
-            self.action = None
-            nxt = sorted_actions(o.actions)[0] if o.actions else None
-            self.tree_pane.fill_owner(o, nxt)
-            if nxt is not None:
-                self.select(o, nxt)
-            else:
-                self.main.query_one("#stats", Static).update("")
-                self.main.query_one("#problems", Static).update("")
-
-        self.confirm_delete(f"Delete {a.get('id')!r} from {o.label}?", done)
 
     def apply_json(self) -> None:
         """Apply the JSON tab to the open record."""
@@ -2041,34 +1218,8 @@ class EditorApp(App):
         if other is not None:
             return other()
         if self.mode != "action":
-            return self.apply_char_json()
-        if self.action is None:
-            return None
-        if (new := self.json_object("an action")) is None:
-            return None
-        a = self.action
-        a.clear()
-        a.update(new)
-        self.mark_dirty()
-        self.tree_pane.fill_owner(self.owner, a)
-        self.select(self.owner, a)
-        self.notify("JSON applied")
-        return None
-
-    def apply_char_json(self) -> None:
-        """Apply the JSON tab to the open character (its actions and status kept)."""
-        if (new := self.json_object("a character")) is None:
-            return
-        c = self.char
-        keep = {k: c[k] for k in ("actions", "current_status", "_path") if k in c}  # not shown, not replaced
-        merged = {k: keep[k] if k in keep else new[k] for k in c if k in keep or k in new}
-        merged.update({k: v for k, v in new.items() if k not in merged})
-        c.clear()
-        c.update(merged)
-        self.owner.label = str(c.get("name") or "?")
-        self.mark_dirty()
-        self.select_char(self.owner)
-        self.notify("JSON applied")
+            return self.records.apply_char_json()
+        return self.records.apply_action_json()
 
     def blocking_errors(self) -> list[str]:
         """Every error that blocks ctrl+s, by record."""
@@ -2091,10 +1242,10 @@ class EditorApp(App):
             if not o.source.dirty:
                 continue
             if o.scope != "common":
-                errors, _ = self.char_problems(o)
+                errors, _ = self.records.char_problems(o)
                 out += [f"{o.label}: {e}" for e in errors if not e.startswith("actions with errors")]
             for a in o.actions:
-                errors, _ = self.problems(o, a)
+                errors, _ = self.records.problems(o, a)
                 out += [f"{o.label}.{a.get('id')}: {e}" for e in errors]
         return out
 
@@ -2199,159 +1350,16 @@ class EditorApp(App):
 # --------------------------------------------------------------------------- stats rendering
 
 
-def pct(x: float | None) -> str:
-    """A chance as a percentage ("-" for none)."""
-    return "-" if x is None else f"{x:.0%}"
 
 
-def render_stats(a: dict, rep: dict, grid: list[list[float]] | None, peer_list: list) -> Text:
-    """The action's balance figures for the right panel."""
-    t = Text()
-    if rep.get("blocked"):
-        t.append(f"Can't simulate: {rep['blocked']}\n", "bold yellow")
-        if rep.get("builder_score") is not None:
-            t.append(f"builder score {rep['builder_score']:.1f}\n")
-        return t
-    if rep["notes"]:
-        t.append("Scenario: " + "; ".join(rep["notes"]) + "\n", "dim")
-    if rep.get("speed") is not None and a.get("target", "opponent") != "self":
-        t.append("Reach ", "bold").append("any distance" if rep["reach"] is None else f"from {rep['reach']} cells away")
-        t.append(f" (speed {rep['speed']})\n", "dim")
-    if rep["rolled"]:
-        t.append("Hit ", "bold").append(pct(rep["hit"]))
-        t.append("   Crit ", "bold").append(pct(rep["crit"]) + "\n")
-    else:
-        t.append("Automatic", "bold").append(f" (works {pct(rep['hit'])})\n")
-    if rep["avg_damage"] or a.get("damage") or a.get("held_damage"):
-        _stats_damage(t, rep)
-    _stats_effects(t, rep)
-    if grid:
-        t.append("\nHit chance, every stat at (attacker rows / defender columns)\n", "bold")
-        t.append("        def 3  def 5  def 7\n", "dim")
-        for lv, row in zip((3, 5, 7), grid, strict=False):
-            t.append(f"  att {lv}" + "".join(f"{pct(x):>7}" for x in row) + "\n")
-    peers = [(p, r) for p, r in peer_list if not r.get("blocked")]
-    if peers:
-        _stats_peers(t, a, rep, peers)
-    if v := B.verdicts(a, rep, peer_list):
-        t.append("\nLook closer\n", "bold yellow")
-        for x in v:
-            t.append(f"  ! {x}\n", "yellow")
-    t.append(
-        "\nSingle-use figures: what an action sets up (pins, compulsions, conditions) is worth more than they show.\n",
-        "dim",
-    )
-    return t
 
 
-def _stats_damage(t: Text, rep: dict) -> None:
-    """render_stats(): the damage, per stamina, and the uses to down a fresh defender."""
-    t.append("Damage ", "bold").append(
-        f"{rep['avg_damage']:.1f} per use, {rep['avg_damage_on_hit']:.1f} on a hit, max {rep['max_damage']}\n"
-    )
-    ps = rep["per_stamina"]
-    t.append("Per stamina ", "bold").append("free (cost 0)" if ps is None else f"{ps:.2f}")
-    if rep.get("builder_score") is not None:
-        t.append(f"   builder score {rep['builder_score']:.1f}", "dim")
-    t.append("\n")
-    if rep.get("uses_to_down"):
-        t.append(f"~{rep['uses_to_down']:.1f} uses to down a fresh defender; one use downs them {pct(rep['down'])}\n")
 
 
-def _stats_effects(t: Text, rep: dict) -> None:
-    """render_stats(): healing, stamina, the conditions and flags given, submission and compulsion."""
-    if rep.get("avg_healed"):
-        t.append("Heals ", "bold").append(f"{rep['avg_healed']:.1f} HP per use\n")
-    if rep.get("avg_stamina_gained"):
-        t.append("Stamina ", "bold").append(f"+{rep['avg_stamina_gained']:.1f} per use\n")
-    for key, title in (("target_conditions", "Defender gets"), ("self_conditions", "Attacker gets")):
-        if rep.get(key):
-            t.append(f"{title} ", "bold").append(", ".join(f"{k} {pct(v)}" for k, v in sorted(rep[key].items())) + "\n")
-    flags = {k: v for k, v in rep.get("flags", {}).items() if k not in ("knockdown", "defender down")}
-    if flags:
-        t.append("Also ", "bold").append(", ".join(f"{k} {pct(v)}" for k, v in sorted(flags.items())) + "\n")
-    if sub := rep.get("submission"):
-        t.append("Submission ", "bold").append(f"locks after {sub['lock_at']} hits, ~{sub['uses_to_lock']:.1f} uses\n")
-    if cp := rep.get("compel"):
-        t.append("Compel ", "bold").append(
-            f"lands {pct(cp['chance'])}, shaken off {pct(cp['resist'])} per check, "
-            f"~{cp['expected_turns']:.1f} turns obeyed\n"
-        )
 
 
-def _stats_peers(t: Text, a: dict, rep: dict, peers: list) -> None:
-    """render_stats(): the common actions of the same category, same matchup, by damage per stamina."""
-    t.append(f"\nCommon {a.get('category')} actions, same matchup\n", "bold")
-    t.append(f"  {'action':<18}{'cost':>4}{'hit':>6}{'dmg':>6}{'/st':>6}  effect\n", "dim")
-    rows = [(p.get("id", "?"), p.get("cost", 0), r) for p, r in peers] + [("> this one", a.get("cost", 0), rep)]
-    rows.sort(key=lambda x: -(x[2].get("per_stamina") or 0))
-    for name, cost, r in rows:
-        ps = r.get("per_stamina")
-        line = (
-            f"  {name[:17]:<18}{cost:>4}{pct(r.get('hit')):>6}{r.get('avg_damage', 0):>6.1f}"
-            f"{'-' if ps is None else f'{ps:.2f}':>6}  {B.main_effect(r)[:18]}\n"
-        )
-        t.append(line, "bold cyan" if name == "> this one" else "")
 
 
-def render_rating(r: dict, c: dict, scope: str) -> Text:
-    """The character's strength rating for the right panel."""
-    t = Text()
-    if r.get("error") == RT.FIXED_UNRATED:
-        return t.append(f"Strength: {r['error']}\n", "yellow")
-    if "error" in r:
-        return t.append(f"Strength: the duels failed: {r['error']}\n", "bold red")
-    edge = {"above": "  (beats every rung)", "below": "  (loses to every rung)"}.get(r["beyond"], "")
-    t.append("Strength  ", "bold").append(f"level {r['level']}", "bold cyan")
-    t.append(f"  ({r['low']}-{r['high']}){edge}\n", "dim")
-    t.append(
-        f"fights like every stat at {r['level']}: a stat sum of {r['stat_sum']} "
-        f"({r['tier'] if ' ' in r['tier'] else 'the ' + r['tier'] + ' budget'})\n"
-    )
-    if scope == "sheet" and c.get("tier") in B.TIERS:
-        own = B.TIERS[c["tier"]]
-        diff = r["stat_sum"] - own
-        style = "green" if abs(diff) <= TIER_SLACK else "yellow"
-        t.append(f"its tier says {c['tier']} ({own}): ", "dim").append(
-            "about right"
-            if abs(diff) <= TIER_SLACK
-            else f"plays {'stronger' if diff > 0 else 'weaker'} than that by {abs(diff)}",
-            style,
-        ).append("\n")
-    t.append("\nWins against every stat at N\n", "bold")
-    for lv, sc in sorted(r["rungs"].items()):
-        t.append(f"  {lv:>2}  ").append("#" * round(sc * 20), "cyan").append(" " * (20 - round(sc * 20)))
-        t.append(f" {sc:4.0%}\n")
-    bd = r["breakdown"]
-    t.append(f"\nAgainst every stat {RT.REFERENCE}\n", "bold")
-    t.append(
-        f"  won {bd['won']:.0%}, lost {bd['lost']:.0%}, drawn {bd['drawn']:.0%}; ~{bd['turns']:.0f} turns a fight\n"
-    )
-    t.append(f"  deals {bd['dealt_per_turn']:.1f} damage a turn, takes {bd['taken_per_turn']:.1f}\n")
-    for key, title in (("wins_by", "wins by"), ("losses_by", "loses by")):
-        if bd[key]:
-            t.append(f"  {title}: " + ", ".join(f"{k} {v:.0%}" for k, v in bd[key].items()) + "\n")
-    if bd["used"]:
-        t.append("\nWhat it uses most\n", "bold")
-        for aid, share in bd["used"][:8]:
-            t.append(f"  {aid[:24]:<25}{share:4.0%}\n")
-    picky = [
-        a.get("id")
-        for a in c.get("actions", [])
-        if any((a.get("requires") or {}).get(k) for k in ("target_tags", "target_tags_any"))
-    ]
-    if picky:
-        t.append(
-            f"\nNot used here: {', '.join(map(str, picky))} (they need a defender tag the reference opponents "
-            "don't have).\n",
-            "yellow",
-        )
-    t.append(
-        f"\n{r['duels']} duels a rung, fixed seeds, both sides played by the same simple AI: a relative measure, "
-        "not how a person would play them. Unsaved common edits count; scene tags don't.\n",
-        "dim",
-    )
-    return t
 
 
 def parser() -> argparse.ArgumentParser:

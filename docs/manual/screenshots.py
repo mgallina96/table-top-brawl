@@ -229,7 +229,7 @@ def editor(_work: Path) -> E.EditorApp:
     app = E.EditorApp(
         R.COMMON_PATH, R.COMMON_CREATURES_PATH, SHEETS, None, R.MAPS_PATH, tiles="dark", scenarios=R.SCENARIOS_PATH
     )
-    show = app.show_stats
+    show = app.records.show_stats
 
     def shown(
         gen: int, *args: object
@@ -238,15 +238,15 @@ def editor(_work: Path) -> E.EditorApp:
         if gen == app.gen:
             app.stats_gen = gen
 
-    rate = app.show_rating
+    rate = app.records.show_rating
 
     def rated(gen: int, *args: object) -> None:  # the same for the strength panel
         rate(gen, *args)
         if gen == app.gen:
             app.rating_gen = gen
 
-    app.stats_gen, app.show_stats = None, shown
-    app.rating_gen, app.show_rating = None, rated
+    app.stats_gen, app.records.show_stats = None, shown
+    app.rating_gen, app.records.show_rating = None, rated
     return app
 
 

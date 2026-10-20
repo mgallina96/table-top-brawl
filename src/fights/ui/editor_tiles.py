@@ -211,8 +211,6 @@ def _tile_variants(w: Input) -> object:
     return new
 
 
-# @@top@@
-
 
 class TileList(Vertical):
     """The tileset form's tile list (#ts-tiles-box): the open tileset's tiles, and New, Copy, Rename and Delete."""
@@ -596,7 +594,7 @@ class TilesetForm(Vertical):
         self.editor.tileset_doc = doc
         self.editor.mode, self.editor.new_kind = "tileset", "tileset"
         self.editor.main.query_one("#forms", ContentSwitcher).current = "form-tileset"
-        self.editor.show_matchup(on=False)
+        self.editor.records.show_matchup(on=False)
         self.refresh_tileset_form()
         self.editor.show_json()
         self.editor.sub_title = f"tileset: {doc.source.rel}"

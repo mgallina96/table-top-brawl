@@ -669,8 +669,6 @@ def _summary_zones(t: Text, doc: ScenarioDoc, names: dict, grid: dict | None) ->
             )
 
 
-# @@top@@
-
 
 class ScenarioForm(Vertical):
     """The scenario form (the scenario area): name, tags, map, briefing, the placer and the entry list.
@@ -1002,7 +1000,7 @@ class ScenarioForm(Vertical):
         self.editor.scenario = doc
         self.editor.mode, self.editor.new_kind = "scenario", "scenario"
         self.editor.main.query_one("#forms", ContentSwitcher).current = "form-scenario"
-        self.editor.show_matchup(on=False)
+        self.editor.records.show_matchup(on=False)
         self.placer().zoning, self.placer().anchor = False, None
         self.refresh_scenario_form()
         self.editor.show_json()
@@ -2026,4 +2024,3 @@ class ScenarioForm(Vertical):
         )
         return None
 
-    # @@methods@@

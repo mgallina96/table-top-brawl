@@ -698,5 +698,3 @@ def tileset_json_compact(data: dict, indent: int = 2) -> str:
             parts.append(f"{pad}{dump(k)}: {dump(v)}")
     return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
 
-
-# @@top@@

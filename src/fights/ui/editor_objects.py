@@ -53,8 +53,6 @@ def object_words(o: dict) -> str:
     return "; ".join(out)
 
 
-# @@top@@
-
 
 class ObjectForm(VerticalScroll):
     """The object form (the object area): what it does in a fight, then its fields.
@@ -84,7 +82,7 @@ class ObjectForm(VerticalScroll):
         self.editor.char = doc.obj
         self.editor.mode, self.editor.new_kind = "object", "object"
         self.editor.main.query_one("#forms", ContentSwitcher).current = "form-object"
-        self.editor.show_matchup(on=False)
+        self.editor.records.show_matchup(on=False)
         for path, row in self.editor.char_rows["object"].items():
             row.write(get_path(doc.obj, path))
         self.editor.show_json()
@@ -295,4 +293,3 @@ class ObjectForm(VerticalScroll):
             self.editor.clear_panel()
         self.editor.show_dirty()
 
-    # @@methods@@

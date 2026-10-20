@@ -585,8 +585,6 @@ def _set_legend_key(doc: MapDoc, e: dict, key: str, new: object) -> bool:
     return True
 
 
-# @@top@@
-
 
 class MapForm(Vertical):
     """The map form (the map area): name, tags, size, the painter, the palette and the legend rows.
@@ -723,7 +721,7 @@ class MapForm(Vertical):
         self.editor.action, self.editor.char, self.editor.map = None, None, doc
         self.editor.mode, self.editor.new_kind = "map", "map"
         self.editor.main.query_one("#forms", ContentSwitcher).current = "form-map"
-        self.editor.show_matchup(on=False)
+        self.editor.records.show_matchup(on=False)
         self.painter().anchor = self.painter().tool = None
         self.refresh_map_form()
         self.editor.show_json()
@@ -1301,4 +1299,3 @@ class MapForm(Vertical):
         MV.forget_layouts(path)
         B.forget_feature_tags()
 
-    # @@methods@@
