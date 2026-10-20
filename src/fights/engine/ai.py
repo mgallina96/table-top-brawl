@@ -1481,22 +1481,9 @@ def moves(
     reach = R.reachable(actor, scene, grid, sides)
     if len(reach) <= 1:
         return out
-    foes = [o for o in scene if o is not actor and R.on_grid(o) and not allied(actor, o, sides)]
-    level = lethality_of(actor, lethal)
-    alive = [o for o in foes if real_foe(actor, o, sides) and not done_with(o, level)]  # live_foes(): the goals
-    way = in_the_way(
-        actor, alive if march is None else [o for o in march if not done_with(o, level)], scene, grid, sides
-    )
-    if way is not None:  # a trap in the way is the goal: standing next to it is why they go, not a danger of it
-        foes = [o for o in foes if o is not way]
-    threats = {id(o): threat(o) for o in foes}
-    engaged = {id(o) for o in foes if R.cell_dist(R.position(o), start) <= 1}
-    rows = foe_rows(foes, threats, engaged)
-    e_here = exposure(start, foes, threats, engaged, rows, grid)
-    live = [t for t in targets if t is not actor and R.on_grid(t) and not R.dead(t)]
-    tcells = [R.position(t) for t in live]
-    loose = [] if R.st(actor).get("holding") else [tuple(o["at"]) for o in R.POOL if o.get("at")]
-    exits = [c for c, e in grid["cells"].items() if "exit" in e["tags"]] if wants_out(actor) else []
+    foes, level, alive = _moves_foes(actor, scene, grid, sides, lethal=lethal, march=march)
+    threats, engaged, rows, e_here = _foe_view(foes, start, grid)
+    live, tcells, loose, exits = _moves_goals(actor, targets, grid)
 
     def rough(d):
         """What a cell is worth whatever the action: a flank, a run-up, a wall behind the target, exposure."""
@@ -1517,6 +1504,127 @@ def moves(
                     score += WALL_WORTH / 2
         return score
 
+    near = _near_cells(reach, start, tcells, loose, exits, grid=grid, rough=rough)
+    idx = {id(c): i for i, c in enumerate(scene)}
+    plain = _plain_acts(acts)
+
+    def exit_part(d):
+        if not exits:
+            return ()
+        gain = max(progress(grid, start, d, e) for e in exits)
+        return ((f"{LATER}towards the exit", EXIT_WORTH * gain / max(1, R.speed(actor))),) if gain > 0 else ()
+
+    def exposed(d):
+        delta = e_here - exposure(d, foes, threats, engaged, rows, grid)
+        parts = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
+        if h := hazard(actor, d, grid):  # this turn's: the playouts see it happen (no LATER)
+            parts += (("terrain", -h),)
+        return parts
+
+    here_score = _here_scores(
+        out, actor, scene, sides, grid, start=start, foes=foes, threats=threats, engaged=engaged, rows=rows
+    )
+    found = _found_from_cells(
+        actor,
+        targets,
+        near[:cells],
+        plain,
+        env,
+        scene=scene,
+        idx=idx,
+        reach=reach,
+        free=free,
+        sides=sides,
+        grid=grid,
+        start=start,
+        foes=foes,
+        threats=threats,
+        engaged=engaged,
+        rows=rows,
+    )
+    _add_kept(out, found, here_score, exposed, exit_part)
+    if THEN_PER_ACTION:
+        out += then_moves(actor, out, scene, sides, grid, start, reach, foes, threats, engaged, rows, e_here, exit_part)
+
+    if movers:
+        _add_movers(
+            out,
+            actor,
+            acts,
+            live,
+            env,
+            scene=scene,
+            sides=sides,
+            grid=grid,
+            free=free,
+            start=start,
+            level=level,
+            threats=threats,
+            exits=exits,
+            rough=rough,
+            exposed=exposed,
+            exit_part=exit_part,
+        )
+    wait = next((a for a in acts if a["id"] == "wait"), None)
+    if intents and wait is not None:
+        _add_intents(
+            out,
+            actor,
+            acts,
+            wait,
+            env,
+            everything=everything,
+            scene=scene,
+            sides=sides,
+            grid=grid,
+            free=free,
+            start=start,
+            reach=reach,
+            foes=foes,
+            threats=threats,
+            engaged=engaged,
+            rows=rows,
+            e_here=e_here,
+            exits=exits,
+            alive=alive,
+            march=march,
+            level=level,
+            loose=loose,
+            exposed=exposed,
+            exit_part=exit_part,
+        )
+    return out
+
+
+def _moves_foes(actor, scene, grid, sides, *, lethal, march):
+    foes = [o for o in scene if o is not actor and R.on_grid(o) and not allied(actor, o, sides)]
+    level = lethality_of(actor, lethal)
+    alive = [o for o in foes if real_foe(actor, o, sides) and not done_with(o, level)]  # live_foes(): the goals
+    way = in_the_way(
+        actor, alive if march is None else [o for o in march if not done_with(o, level)], scene, grid, sides
+    )
+    if way is not None:  # a trap in the way is the goal: standing next to it is why they go, not a danger of it
+        foes = [o for o in foes if o is not way]
+    return foes, level, alive
+
+
+def _foe_view(foes, start, grid):
+    threats = {id(o): threat(o) for o in foes}
+    engaged = {id(o) for o in foes if R.cell_dist(R.position(o), start) <= 1}
+    rows = foe_rows(foes, threats, engaged)
+    e_here = exposure(start, foes, threats, engaged, rows, grid)
+    return threats, engaged, rows, e_here
+
+
+def _moves_goals(actor, targets, grid):
+    live = [t for t in targets if t is not actor and R.on_grid(t) and not R.dead(t)]
+    tcells = [R.position(t) for t in live]
+    loose = [] if R.st(actor).get("holding") else [tuple(o["at"]) for o in R.POOL if o.get("at")]
+    exits = [c for c, e in grid["cells"].items() if "exit" in e["tags"]] if wants_out(actor) else []
+    return live, tcells, loose, exits
+
+
+def _near_cells(reach, start, tcells, loose, exits, *, grid, rough):
     near = [
         d
         for d in reach
@@ -1542,27 +1650,18 @@ def moves(
         if (kind := kind_of(d)) not in kinds:
             kinds.add(kind)
             picked.append(d)
-    near = picked
-    idx = {id(c): i for i, c in enumerate(scene)}
-    plain = [
+    return picked
+
+
+def _plain_acts(acts):
+    return [
         a
         for a in acts
         if not a.get("move") and not a.get("drag") and (a.get("target", "opponent") != "self" or a.get("picks_up"))
     ]
 
-    def exit_part(d):
-        if not exits:
-            return ()
-        gain = max(progress(grid, start, d, e) for e in exits)
-        return ((f"{LATER}towards the exit", EXIT_WORTH * gain / max(1, R.speed(actor))),) if gain > 0 else ()
 
-    def exposed(d):
-        delta = e_here - exposure(d, foes, threats, engaged, rows, grid)
-        parts = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
-        if h := hazard(actor, d, grid):  # this turn's: the playouts see it happen (no LATER)
-            parts += (("terrain", -h),)
-        return parts
-
+def _here_scores(out, actor, scene, sides, grid, *, start, foes, threats, engaged, rows):
     here_score = {}
     for m in out:
         a = m.action
@@ -1571,8 +1670,14 @@ def moves(
         here_score[(a["id"], id(m.target), obj_key(m.object), id(m.compel_target))] = place_score(
             a, actor, m.target, scene, sides, grid, start, foes, threats, engaged, rows
         )
+    return here_score
+
+
+def _found_from_cells(
+    actor, targets, cells, plain, env, *, scene, idx, reach, free, sides, grid, start, foes, threats, engaged, rows
+):
     found: dict = {}
-    for d in near[:cells]:
+    for d in cells:
         with at(actor, d, scene):  # the actor on that cell for a moment: what they would see from there
             tgt = [t for t in targets if id(t) in idx]
             fits = [
@@ -1589,6 +1694,10 @@ def moves(
                 key = (a["id"], id(t), obj_key(obj), id(ct))
                 score = place_score(a, actor, t, scene, sides, grid, start, foes, threats, engaged, rows)
                 found.setdefault(key, []).append((score, reach[d], d, a, t, obj, ct))
+    return found
+
+
+def _add_kept(out, found, here_score, exposed, exit_part):
     for key, cand in found.items():
         cand.sort(key=lambda c: (-c[0], c[1], c[2][1], c[2][0]))
         base = here_score.get(key)
@@ -1601,148 +1710,208 @@ def moves(
             seen.add(round(score, 6))
             kept.append(Move(a, t, obj, ct, d, extra=exposed(d) + exit_part(d)))
         out += kept[: DEST_PER_ACTION - (base is not None)]
-    if THEN_PER_ACTION:
-        out += then_moves(actor, out, scene, sides, grid, start, reach, foes, threats, engaged, rows, e_here, exit_part)
 
-    if movers:
-        for a in acts:
-            if not a.get("move") or a.get("target", "opponent") == "self":
+
+def _add_movers(
+    out, actor, acts, live, env, *, scene, sides, grid, free, start, level, threats, exits, rough, exposed, exit_part
+):
+    for a in acts:
+        if not a.get("move") or a.get("target", "opponent") == "self":
+            continue
+        for t in live:
+            if allied(actor, t, sides) and not needs_help(t):
+                continue  # a dash towards a friend is only worth it to help them
+            tp = R.position(t)
+            mc = R.move_cells(a, actor, scene, grid, sides)
+            if not (
+                R.why_not_free(a, actor, t, env, None, scene, grid=grid) is None
+                and R.compel_target_problem(a, t, None) is None
+                and (free or R.compelled_block(a, actor, t, env, scene, grid) is None)
+            ):
                 continue
-            for t in live:
-                if allied(actor, t, sides) and not needs_help(t):
-                    continue  # a dash towards a friend is only worth it to help them
-                tp = R.position(t)
-                mc = R.move_cells(a, actor, scene, grid, sides)
-                if not (
-                    R.why_not_free(a, actor, t, env, None, scene, grid=grid) is None
-                    and R.compel_target_problem(a, t, None) is None
-                    and (free or R.compelled_block(a, actor, t, env, scene, grid) is None)
-                ):
-                    continue
-                field = R.path_steps(grid, tp)
-                far = field.get(start, R.UNREACHABLE)
-                if a["move"] == "dash":
-                    opts = [d for d in mc if d != start and field.get(d, R.UNREACHABLE) < far]
-                    opts.sort(
-                        key=lambda d: (
-                            field.get(d, R.UNREACHABLE),
-                            -rough(d),
-                            (d[0] - tp[0]) ** 2 + (d[1] - tp[1]) ** 2,
-                            mc[d],
-                            d[1],
-                            d[0],
-                        )
-                    )
-                else:
-                    opts = [d for d in mc if d != start and field.get(d, R.UNREACHABLE) > far]
-                    opts.sort(key=lambda d: (-rough(d), -field.get(d, R.UNREACHABLE), mc[d], d[1], d[0]))
-                if exits:
-                    opts.sort(key=lambda d: -max(progress(grid, start, d, e) for e in exits))  # stable
-                kept, seen = [], set()
-                for d in opts:
-                    key2 = (round(rough(d), 6), field.get(d, R.UNREACHABLE))
-                    if key2 in seen:
-                        continue
-                    seen.add(key2)
-                    kept.append(d)  # in move_cells(), so the move itself is fine
-                    if len(kept) == DEST_PER_ACTION:
-                        break
-                for d in kept:
-                    gain = ()
-                    if a["move"] == "dash" and real_foe(actor, t, sides) and not done_with(t, level):
-                        before, after, in_reach = far, field.get(d, R.UNREACHABLE), R.speed(actor) + 1
-                        share = 1.0 if after <= in_reach else (before - after) / max(1, before - in_reach)
-                        mine, theirs = threat(actor), threats.get(id(t), 0.0)
-                        worth = NEXT_TURN * max(mine - theirs, CLOSE_FLOOR * mine) * share  # beyond their reply
-                        gain = ((f"{LATER}closer for the next turn", worth),)
-                    out.append(Move(a, t, None, None, d, extra=gain + exposed(d) + exit_part(d)))
-    wait = next((a for a in acts if a["id"] == "wait"), None)
-    if intents and wait is not None:
-        goals: dict = {}
+            field = R.path_steps(grid, tp)
+            far = field.get(start, R.UNREACHABLE)
+            opts = _mover_opts(a, mc, field, far, tp, start=start, rough=rough)
+            if exits:
+                opts.sort(key=lambda d: -max(progress(grid, start, d, e) for e in exits))  # stable
+            kept = _distinct_dests(opts, field, rough)
+            for d in kept:
+                gain = ()
+                if a["move"] == "dash" and real_foe(actor, t, sides) and not done_with(t, level):
+                    gain = _closing_gain(actor, t, far, field.get(d, R.UNREACHABLE), threats)
+                out.append(Move(a, t, None, None, d, extra=gain + exposed(d) + exit_part(d)))
 
-        def goal(d, extra):
-            if d != start and d not in goals:
-                goals[d] = extra
 
-        crowd = [o for o in foes if R.can_act(o) and R.cell_dist(R.position(o), start) <= R.speed(o) + 1]
-        if len(crowd) > 1:  # several enemies can get at them: somewhere fewer can (one enemy is a fight, not a crowd)
-            safe = min(
-                reach,
-                key=lambda d: (
-                    exposure(d, foes, threats, engaged, rows, grid),
-                    -min(R.cell_dist(d, R.position(o)) for o in foes),
-                    reach[d],
-                    d[1],
-                    d[0],
-                ),
+def _mover_opts(a, mc, field, far, tp, *, start, rough):
+    if a["move"] == "dash":
+        opts = [d for d in mc if d != start and field.get(d, R.UNREACHABLE) < far]
+        opts.sort(
+            key=lambda d: (
+                field.get(d, R.UNREACHABLE),
+                -rough(d),
+                (d[0] - tp[0]) ** 2 + (d[1] - tp[1]) ** 2,
+                mc[d],
+                d[1],
+                d[0],
             )
-            if exposure(safe, foes, threats, rows=foe_rows(foes, threats), grid=grid) < e_here - 1e-9:
-                goal(safe, exposed(safe))
-        if exits:
-            e = min(exits, key=lambda e: (R.steps_to(grid, start, e), R.cell_dist(start, e), e[1], e[0]))
-            d = nearest_by_path(grid, reach, e, reach)
-            goal(d, exposed(d) + exit_part(d))
-        walker = advance(
-            actor,
-            alive if march is None else [o for o in march if not done_with(o, level)],
-            threats,
-            reach,
-            start,
-            grid,
-            scene,
-            sides,
         )
-        if walker is not None:
-            d, name, worth, marching, e = walker
-            risk = exposed(d)
-            if marching:  # nobody to fight this turn: the one they walk up to is why they walk, not a danger of it
-                rest = foe_rows([o for o in foes if o is not e], threats, engaged)
-                delta = exposure(start, foes, threats, engaged, rest, grid) - exposure(
-                    d, foes, threats, engaged, rest, grid
-                )
-                risk = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
-                risk += tuple(p for p in exposed(d) if p[0] == "terrain")
-            goal(d, (*risk, (f"{LATER}advancing on {name}", worth)))
-        if loose:
-            best = None
-            for o in R.POOL:
-                if o.get("at") and R.cell_dist(start, o["at"]) > 1 and not R.obj_unmet(actor, o):
-                    w = weapon_worth(actor, o, everything)  # what they could do with it, not just with empty hands
-                    if w > 0 and (best is None or w > best[0]):
-                        best = (w, o)
-            if best:
-                w, o = best
-                d = nearest_by_path(grid, reach, tuple(o["at"]), reach)
-                gain = progress(grid, start, d, o["at"])
-                if gain > 0:
-                    share = min(1.0, gain / max(1, R.steps_to(grid, start, o["at"]) - 1))
-                    goal(d, (*exposed(d), (f"{LATER}towards {o['name']}", OBJECT_DISCOUNT * w * share)))
-        if any(a.get("interrupt") is not None for a in acts):
-            holders = [
-                h
-                for ally in scene
-                if ally is not actor and allied(actor, ally, sides)
-                for h in R.held_by(ally, scene)
-                if not allied(actor, h, sides)
-            ]
-            if holders:
-                h = min(holders, key=lambda h: (R.dist(actor, h) or 0, h["name"]))
-                hp = R.position(h)
-                d = nearest_by_path(grid, reach, hp, reach)
-                gain = progress(grid, start, d, hp)
-                if gain > 0 and R.cell_dist(start, hp) > 1:
-                    share = min(1.0, gain / max(1, R.steps_to(grid, start, hp) - 1))
-                    goal(
-                        d,
-                        (
-                            *exposed(d),
-                            (f"{LATER}towards {h['name']}, to free an ally", RESCUE_DISCOUNT * RESCUE * share),
-                        ),
-                    )
-        for d, extra in goals.items():
-            if legal(wait, actor, None, env, None, scene, None, free=free, sides=sides, grid=grid, to=d):
-                out.append(Move(wait, None, None, None, d, extra=extra))
-    return out
+    else:
+        opts = [d for d in mc if d != start and field.get(d, R.UNREACHABLE) > far]
+        opts.sort(key=lambda d: (-rough(d), -field.get(d, R.UNREACHABLE), mc[d], d[1], d[0]))
+    return opts
+
+
+def _distinct_dests(opts, field, rough):
+    kept, seen = [], set()
+    for d in opts:
+        key2 = (round(rough(d), 6), field.get(d, R.UNREACHABLE))
+        if key2 in seen:
+            continue
+        seen.add(key2)
+        kept.append(d)  # in move_cells(), so the move itself is fine
+        if len(kept) == DEST_PER_ACTION:
+            break
+    return kept
+
+
+def _closing_gain(actor, t, far, after, threats):
+    before, in_reach = far, R.speed(actor) + 1
+    share = 1.0 if after <= in_reach else (before - after) / max(1, before - in_reach)
+    mine, theirs = threat(actor), threats.get(id(t), 0.0)
+    worth = NEXT_TURN * max(mine - theirs, CLOSE_FLOOR * mine) * share  # beyond their reply
+    return ((f"{LATER}closer for the next turn", worth),)
+
+
+def _add_intents(
+    out,
+    actor,
+    acts,
+    wait,
+    env,
+    *,
+    everything,
+    scene,
+    sides,
+    grid,
+    free,
+    start,
+    reach,
+    foes,
+    threats,
+    engaged,
+    rows,
+    e_here,
+    exits,
+    alive,
+    march,
+    level,
+    loose,
+    exposed,
+    exit_part,
+):
+    goals: dict = {}
+
+    def goal(d, extra):
+        if d != start and d not in goals:
+            goals[d] = extra
+
+    _safe_goal(
+        goal,
+        foes,
+        threats,
+        start=start,
+        reach=reach,
+        engaged=engaged,
+        rows=rows,
+        grid=grid,
+        e_here=e_here,
+        exposed=exposed,
+    )
+    if exits:
+        e = min(exits, key=lambda e: (R.steps_to(grid, start, e), R.cell_dist(start, e), e[1], e[0]))
+        d = nearest_by_path(grid, reach, e, reach)
+        goal(d, exposed(d) + exit_part(d))
+    walker = advance(
+        actor,
+        alive if march is None else [o for o in march if not done_with(o, level)],
+        threats,
+        reach,
+        start,
+        grid,
+        scene,
+        sides,
+    )
+    if walker is not None:
+        _walker_goal(goal, walker, foes, threats, start=start, engaged=engaged, grid=grid, exposed=exposed)
+    if loose:
+        _object_goal(goal, actor, everything, start=start, reach=reach, grid=grid, exposed=exposed)
+    if any(a.get("interrupt") is not None for a in acts):
+        _rescue_goal(goal, actor, scene, sides, start=start, reach=reach, grid=grid, exposed=exposed)
+    for d, extra in goals.items():
+        if legal(wait, actor, None, env, None, scene, None, free=free, sides=sides, grid=grid, to=d):
+            out.append(Move(wait, None, None, None, d, extra=extra))
+
+
+def _safe_goal(goal, foes, threats, *, start, reach, engaged, rows, grid, e_here, exposed):
+    crowd = [o for o in foes if R.can_act(o) and R.cell_dist(R.position(o), start) <= R.speed(o) + 1]
+    if len(crowd) > 1:  # several enemies can get at them: somewhere fewer can (one enemy is a fight, not a crowd)
+        safe = min(
+            reach,
+            key=lambda d: (
+                exposure(d, foes, threats, engaged, rows, grid),
+                -min(R.cell_dist(d, R.position(o)) for o in foes),
+                reach[d],
+                d[1],
+                d[0],
+            ),
+        )
+        if exposure(safe, foes, threats, rows=foe_rows(foes, threats), grid=grid) < e_here - 1e-9:
+            goal(safe, exposed(safe))
+
+
+def _walker_goal(goal, walker, foes, threats, *, start, engaged, grid, exposed):
+    d, name, worth, marching, e = walker
+    risk = exposed(d)
+    if marching:  # nobody to fight this turn: the one they walk up to is why they walk, not a danger of it
+        rest = foe_rows([o for o in foes if o is not e], threats, engaged)
+        delta = exposure(start, foes, threats, engaged, rest, grid) - exposure(d, foes, threats, engaged, rest, grid)
+        risk = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
+        risk += tuple(p for p in exposed(d) if p[0] == "terrain")
+    goal(d, (*risk, (f"{LATER}advancing on {name}", worth)))
+
+
+def _object_goal(goal, actor, everything, *, start, reach, grid, exposed):
+    best = None
+    for o in R.POOL:
+        if o.get("at") and R.cell_dist(start, o["at"]) > 1 and not R.obj_unmet(actor, o):
+            w = weapon_worth(actor, o, everything)  # what they could do with it, not just with empty hands
+            if w > 0 and (best is None or w > best[0]):
+                best = (w, o)
+    if best:
+        w, o = best
+        d = nearest_by_path(grid, reach, tuple(o["at"]), reach)
+        gain = progress(grid, start, d, o["at"])
+        if gain > 0:
+            share = min(1.0, gain / max(1, R.steps_to(grid, start, o["at"]) - 1))
+            goal(d, (*exposed(d), (f"{LATER}towards {o['name']}", OBJECT_DISCOUNT * w * share)))
+
+
+def _rescue_goal(goal, actor, scene, sides, *, start, reach, grid, exposed):
+    holders = [
+        h
+        for ally in scene
+        if ally is not actor and allied(actor, ally, sides)
+        for h in R.held_by(ally, scene)
+        if not allied(actor, h, sides)
+    ]
+    if holders:
+        h = min(holders, key=lambda h: (R.dist(actor, h) or 0, h["name"]))
+        hp = R.position(h)
+        d = nearest_by_path(grid, reach, hp, reach)
+        gain = progress(grid, start, d, hp)
+        if gain > 0 and R.cell_dist(start, hp) > 1:
+            share = min(1.0, gain / max(1, R.steps_to(grid, start, hp) - 1))
+            goal(d, (*exposed(d), (f"{LATER}towards {h['name']}, to free an ally", RESCUE_DISCOUNT * RESCUE * share)))
 
 
 def then_moves(
