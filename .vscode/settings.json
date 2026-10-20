@@ -1,0 +1,25 @@
+{
+  "files.exclude": {
+    "**/.git": true,
+    "**/.svn": true,
+    "**/.hg": true,
+    "**/.jj": true,
+    "**/.DS_Store": true,
+    "**/Thumbs.db": true,
+    "**/__pycache__": true,
+    "**/.pytest_cache": true,
+    "**/.venv": true,
+    "**/.venv-linux": true,
+    "**/.idea": true,
+    "**/.ruff_cache": true
+  },
+  "material-icon-theme.folders.associations": {
+    "src/fights": "Project",
+    "tests": "Test",
+    "docs": "Docs",
+    "data": "Resource",
+    ".github": "Github",
+    ".vscode": "Vscode",
+    ".claude": "Claude"
+  }
+}
