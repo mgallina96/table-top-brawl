@@ -173,6 +173,30 @@ def avg(dice: str) -> float:
 def check_action(a: dict, errors: list, warnings: list):
     aid = a.get("id", "?")
     p = f"action '{aid}'"
+    _check_fields(a, p, errors)
+    tgt = a.get("target", "opponent")
+    if tgt not in ("opponent", "self"):
+        errors.append(f"{p}: target must be 'opponent' or 'self'")
+    if not isinstance(a.get("cost", 0), int) or not 0 <= a.get("cost", 0) <= MAX_COST:
+        errors.append(f"{p}: cost must be an int 0-6")
+    _check_attack(a, p, tgt, errors)
+    _check_disarm_heal(a, p, tgt, errors, warnings)
+    if a.get("set_range") and a["set_range"] not in RANGES:
+        errors.append(f"{p}: set_range must be one of {RANGES}")
+    _check_conditions(a, p, errors)
+    req = a.get("requires", {})
+    _check_req_conditions(p, req, errors)
+    _check_req_values(p, req, errors, warnings)
+    _check_held(a, p, req, errors, warnings)
+    check_submission(a, p, tgt, errors)
+    check_compel(a, p, tgt, errors, warnings)
+    _check_movers(a, p, tgt, req, errors)
+    _check_interrupt(a, p, tgt, errors)
+    _check_strength(a, p, tgt, warnings)
+
+
+def _check_fields(a: dict, p: str, errors: list):
+    """check_action(): unknown and missing fields, the narration, the id's and the category's form."""
     for k in set(a) - ACTION_KEYS:
         errors.append(f"{p}: unknown field '{k}'")
     for k in ("id", "name", "category"):
@@ -184,11 +208,10 @@ def check_action(a: dict, errors: list, warnings: list):
         errors.append(f"{p}: id must be snake_case")
     if a.get("category") not in CATEGORIES:
         errors.append(f"{p}: category must be one of {CATEGORIES}")
-    tgt = a.get("target", "opponent")
-    if tgt not in ("opponent", "self"):
-        errors.append(f"{p}: target must be 'opponent' or 'self'")
-    if not isinstance(a.get("cost", 0), int) or not 0 <= a.get("cost", 0) <= MAX_COST:
-        errors.append(f"{p}: cost must be an int 0-6")
+
+
+def _check_attack(a: dict, p: str, tgt: str, errors: list):
+    """check_action(): an opponent action's range and stats, to_hit, damage and damage_stat."""
     if tgt == "opponent":
         rng = a.get("range")
         if not rng or any(r not in RANGES for r in rng):
@@ -201,6 +224,10 @@ def check_action(a: dict, errors: list, warnings: list):
         errors.append(f"{p}: damage must look like 1d6")
     if a.get("damage_stat") and a["damage_stat"] not in STATS:
         errors.append(f"{p}: damage_stat must be a stat")
+
+
+def _check_disarm_heal(a: dict, p: str, tgt: str, errors: list, warnings: list):
+    """check_action(): disarm and heal."""
     if a.get("disarm") and tgt != "opponent":
         errors.append(f"{p}: disarm needs target 'opponent'")
     if a.get("disarm") and not a.get("requires", {}).get("target_holding"):
@@ -218,8 +245,10 @@ def check_action(a: dict, errors: list, warnings: list):
             warnings.append(f"{p}: free healing; give it a stamina cost (common 'help' costs 2)")
         if a.get("damage"):
             warnings.append(f"{p}: heal together with damage is unusual")
-    if a.get("set_range") and a["set_range"] not in RANGES:
-        errors.append(f"{p}: set_range must be one of {RANGES}")
+
+
+def _check_conditions(a: dict, p: str, errors: list):
+    """check_action(): the condition lists' entries and the conditions they (and a submission's hold) name."""
     conds = []
     for key in (
         "on_hit",
@@ -248,7 +277,10 @@ def check_action(a: dict, errors: list, warnings: list):
     for c in conds:
         if c not in CONDITIONS and not (c in REMOVABLE_STATES and c in a.get("remove_target_conditions", [])):
             errors.append(f"{p}: unknown condition '{c}' (allowed: {', '.join(CONDITIONS)})")
-    req = a.get("requires", {})
+
+
+def _check_req_conditions(p: str, req: dict, errors: list):
+    """check_action(): unknown requires keys and the conditions requires names."""
     for k in set(req) - REQ_KEYS:
         errors.append(f"{p}: unknown requires key '{k}'")
     for k in ("self_has", "self_not", "target_has", "target_not"):
@@ -259,6 +291,10 @@ def check_action(a: dict, errors: list, warnings: list):
         for c in [g] if isinstance(g, str) else g:
             if c not in REQ_CONDITIONS:
                 errors.append(f"{p}: requires.target_has_any unknown condition '{c}'")
+
+
+def _check_req_values(p: str, req: dict, errors: list, warnings: list):
+    """check_action(): requires' min_stat, env_tag, types, tags and holding_tag."""
     for k, v in req.get("min_stat", {}).items():
         if k not in STATS or not isinstance(v, int) or not 1 <= v <= MAX_STAT:
             errors.append(f"{p}: requires.min_stat must map stats to 1-10")
@@ -275,20 +311,30 @@ def check_action(a: dict, errors: list, warnings: list):
             errors.append(f"{p}: requires.{who}_tags / {who}_tags_any / {who}_tags_not take snake_case tags")
     if req.get("holding_tag") and req["holding_tag"] not in OBJECT_TAGS:
         errors.append(f"{p}: holding_tag must be one of {OBJECT_TAGS}")
+
+
+def _check_held(a: dict, p: str, req: dict, errors: list, warnings: list):
+    """check_action(): held_after, held_damage, and a submission without a pin."""
     if a.get("held_after") not in (None, "break_if_breakable", "drop"):
         errors.append(f"{p}: held_after must be 'break_if_breakable' or 'drop'")
     if a.get("held_damage") and not req.get("holding_tag"):
         errors.append(f"{p}: held_damage needs requires.holding_tag")
     if a.get("submission") and not req.get("target_pinned_by_self"):
         warnings.append(f"{p}: submission without requiring a pin is very strong")
-    check_submission(a, p, tgt, errors)
-    check_compel(a, p, tgt, errors, warnings)
+
+
+def _check_movers(a: dict, p: str, tgt: str, req: dict, errors: list):
+    """check_action(): vs_clinchers and flee."""
     if a.get("vs_clinchers") and (
         tgt != "self" or not a.get("attack") or not a.get("defense") or not req.get("clinched")
     ):
         errors.append(f"{p}: vs_clinchers is a self action with attack, defense and requires.clinched")
     if a.get("flee") and (tgt != "opponent" or a.get("range") != ["apart"] or not req.get("not_in_reach")):
         errors.append(f"{p}: flee is an opponent action with range [apart] and requires.not_in_reach")
+
+
+def _check_interrupt(a: dict, p: str, tgt: str, errors: list):
+    """check_action(): interrupt."""
     if a.get("interrupt") is not None:
         ir = a["interrupt"]
         if tgt != "opponent" or not isinstance(ir, dict):
@@ -300,7 +346,10 @@ def check_action(a: dict, errors: list, warnings: list):
                 errors.append(f"{p}: interrupt.range must be one of {RANGES}")
             if not isinstance(ir.get("min_margin", 0), int):
                 errors.append(f"{p}: interrupt.min_margin must be an int")
-    # balance heuristic: expected damage per stamina point
+
+
+def _check_strength(a: dict, p: str, tgt: str, warnings: list):
+    """check_action()'s balance heuristic: expected damage per stamina point."""
     if a.get("damage") and tgt == "opponent" and not a.get("heal"):
         eff = (avg(a["damage"]) + 1.5 * len(a.get("on_hit", [])) + a.get("to_hit", 0)) / max(1, a.get("cost", 0))
         if eff > STRONG_SCORE:
@@ -336,6 +385,14 @@ def check_compel(a: dict, p: str, tgt: str, errors: list, warnings: list):
         errors.append(f"{p}: compel.min_margin must be an int")
     if cp.get("fallback", "free") not in ("free", "skip"):
         errors.append(f"{p}: compel.fallback must be free or skip")
+    _check_compel_resist(cp, p, errors)
+    if not a.get("requires", {}).get("min_stat", {}).get("WIT"):
+        warnings.append(f"{p}: compel usually needs requires.min_stat WIT (7+)")
+    return None
+
+
+def _check_compel_resist(cp: dict, p: str, errors: list):
+    """check_compel(): resist and broken_by_damage."""
     res = cp.get("resist")
     if res is None:
         errors.append(f"{p}: compel needs a resist check {{'stat': 'NRV', 'dc': 8}}")
@@ -349,9 +406,6 @@ def check_compel(a: dict, p: str, tgt: str, errors: list, warnings: list):
     bd = cp.get("broken_by_damage")
     if bd is not None and (not isinstance(bd, int) or bd < 1):
         errors.append(f"{p}: compel.broken_by_damage must be an int >= 1")
-    if not a.get("requires", {}).get("min_stat", {}).get("WIT"):
-        warnings.append(f"{p}: compel usually needs requires.min_stat WIT (7+)")
-    return None
 
 
 def check_submission(a: dict, p: str, tgt: str, errors: list):
@@ -377,16 +431,22 @@ def check_submission(a: dict, p: str, tgt: str, errors: list):
         errors.append(f"{p}: submission.hold.stamina must be an int")
     po = sub.get("pass_out")
     if po is not None:
-        if not isinstance(po, dict) or not isinstance(po.get("at"), int):
-            return errors.append(f"{p}: submission.pass_out needs an int 'at'")
-        for k in set(po) - PASS_OUT_KEYS:
-            errors.append(f"{p}: unknown submission.pass_out key '{k}'")
-        if po["at"] < lock:
-            errors.append(f"{p}: submission.pass_out.at can't come before lock_at")
-        if po.get("check", "END") not in STATS:
-            errors.append(f"{p}: submission.pass_out.check must be a stat")
-        if not isinstance(po.get("turns", 3), int) or po.get("turns", 3) < 1:
-            errors.append(f"{p}: submission.pass_out.turns must be an int >= 1")
+        _check_pass_out(po, lock, p, errors)
+    return None
+
+
+def _check_pass_out(po, lock, p: str, errors: list):
+    """check_submission(): pass_out."""
+    if not isinstance(po, dict) or not isinstance(po.get("at"), int):
+        return errors.append(f"{p}: submission.pass_out needs an int 'at'")
+    for k in set(po) - PASS_OUT_KEYS:
+        errors.append(f"{p}: unknown submission.pass_out key '{k}'")
+    if po["at"] < lock:
+        errors.append(f"{p}: submission.pass_out.at can't come before lock_at")
+    if po.get("check", "END") not in STATS:
+        errors.append(f"{p}: submission.pass_out.check must be a stat")
+    if not isinstance(po.get("turns", 3), int) or po.get("turns", 3) < 1:
+        errors.append(f"{p}: submission.pass_out.turns must be an int >= 1")
     return None
 
 
@@ -429,91 +489,11 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         if not reasons.get(s):
             warnings.append(f"no reason given for {s}")
 
-    common = {a["id"]: a for a in load_entries(COMMON, "actions")}
-    actions = [copy.deepcopy(a) for a in draft.get("actions", [])]
-    ids = [a.get("id") for a in actions]
-    for dup in {i for i in ids if ids.count(i) > 1}:
-        errors.append(f"duplicate action id '{dup}'")
-    for a in actions:
-        if a.get("id") in common:
-            errors.append(
-                f"action '{a['id']}' is a common action id; common actions are always available, "
-                f"give a peculiar action its own id"
-            )
-        if not a.get("description"):
-            errors.append(f"action '{a.get('id')}': description required (how this character does it)")
-        check_action(a, errors, warnings)
-    if not actions:
-        warnings.append("no peculiar actions: the character only has the common pool")
-    if len(actions) > MAX_OWN_ACTIONS:
-        warnings.append(f"{len(actions)} peculiar actions; keep it to {MAX_OWN_ACTIONS} or fewer")
-
-    adj = draft.get("initiative_adjust", 0)
-    if not isinstance(adj, int) or not -MAX_INITIATIVE_ADJUST <= adj <= MAX_INITIATIVE_ADJUST:
-        errors.append("initiative_adjust must be an int -2..2")
-        adj = 0
-    if adj and not draft.get("initiative_reason"):
-        warnings.append("initiative_adjust set without initiative_reason")
-    initiative = (2 * stats["AGI"] + stats["WIT"]) // 3 + adj
-
-    holding = draft.get("starting_holding")
-    if isinstance(holding, str):  # a common object by name
-        templates = {o["name"].lower(): o for o in load_entries(COMMON_OBJECTS, "objects")}
-        if holding.lower() in templates:
-            holding = copy.deepcopy(templates[holding.lower()])
-        else:
-            errors.append(
-                f"starting_holding '{holding}' is not a common object ({', '.join(templates)}); "
-                f"give a full object or pick one of these"
-            )
-            holding = None
-    if holding:
-        bad = set(holding.get("tags", [])) - set(OBJECT_TAGS)
-        if bad or not holding.get("name"):
-            errors.append(f"starting_holding needs a name and tags from {OBJECT_TAGS}")
-        if "ranged" in holding.get("tags", []) and not holding.get("damage"):
-            warnings.append("starting_holding is ranged but has no damage; set one (e.g. 1d8)")
-        if "bleeds" in holding and not isinstance(holding["bleeds"], bool):
-            errors.append("starting_holding.bleeds must be true or false")
-        for k, v in holding.get("range_mod", {}).items():
-            if k not in RANGES or not isinstance(v, int) or not MIN_RANGE_MOD <= v <= MAX_RANGE_MOD:
-                errors.append("starting_holding.range_mod must map apart/striking/clinch to -10..3")
-        for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat", "range_mod", "bleeds"}:
-            errors.append(f"starting_holding: unknown field '{k}'")
-        for k, v in holding.get("requires", {}).items():
-            if k not in STATS or not isinstance(v, int) or not 1 <= v <= MAX_STAT:
-                errors.append("starting_holding.requires must map stats to 1-10")
-        if holding.get("damage") and not DICE.match(str(holding["damage"])):
-            errors.append("starting_holding.damage must look like 1d8")
-        if holding.get("damage_stat") and not stat_ok(holding["damage_stat"]):
-            errors.append("starting_holding.damage_stat must be a stat or 'A|B'")
-    tags = draft.get("tags", [])
-    if not isinstance(tags, list) or not all(isinstance(t, str) and TAG.fullmatch(t) for t in tags):
-        errors.append("tags must be a list of snake_case words (undead, armored, ...)")
-        tags = []
-    if "side" in draft and not (isinstance(draft["side"], str) and draft["side"].strip()):
-        errors.append("side must be a non-empty name (the team they start on)")
-    if draft.get("lethality") not in (None, "unconscious", "down", "dead"):
-        errors.append("lethality must be unconscious, down or dead")
-    if "ai_style" in draft and draft["ai_style"] not in STYLES:
-        errors.append(f"ai_style must be one of {STYLES}")
-    kind = draft.get("creature_type", "humanoid")
-    if kind not in CREATURE_TYPES:
-        errors.append(f"creature_type must be one of {CREATURE_TYPES}")
-    max_hp = 18 + 2 * stats["END"]
-    max_st = 10 + stats["END"]
-    status = {
-        "hp": max_hp,
-        "max_hp": max_hp,
-        "stamina": max_st,
-        "max_stamina": max_st,
-        "conditions": {},
-        "holding": holding,
-        "range": {},
-        "pinned_by": None,
-        "submission_progress": 0,
-        "low_hp_checked": False,
-    }
+    actions = _build_actions(draft, errors, warnings)
+    initiative = _initiative(draft, stats, errors, warnings)
+    holding = _starting_holding(draft, errors, warnings)
+    tags, kind = _check_extras(draft, errors)
+    status = _starting_status(stats, holding)
     if errors:
         return None, errors, warnings
     char = {
@@ -536,6 +516,117 @@ def build(draft: dict) -> tuple[dict | None, list, list]:
         "starting_status": status,
     }
     return char, errors, warnings
+
+
+def _build_actions(draft: dict, errors: list, warnings: list) -> list:
+    """build()'s peculiar actions, copied from the draft and checked."""
+    common = {a["id"]: a for a in load_entries(COMMON, "actions")}
+    actions = [copy.deepcopy(a) for a in draft.get("actions", [])]
+    ids = [a.get("id") for a in actions]
+    for dup in {i for i in ids if ids.count(i) > 1}:
+        errors.append(f"duplicate action id '{dup}'")
+    for a in actions:
+        if a.get("id") in common:
+            errors.append(
+                f"action '{a['id']}' is a common action id; common actions are always available, "
+                f"give a peculiar action its own id"
+            )
+        if not a.get("description"):
+            errors.append(f"action '{a.get('id')}': description required (how this character does it)")
+        check_action(a, errors, warnings)
+    if not actions:
+        warnings.append("no peculiar actions: the character only has the common pool")
+    if len(actions) > MAX_OWN_ACTIONS:
+        warnings.append(f"{len(actions)} peculiar actions; keep it to {MAX_OWN_ACTIONS} or fewer")
+    return actions
+
+
+def _initiative(draft: dict, stats: dict, errors: list, warnings: list) -> int:
+    """build()'s initiative: (2 AGI + WIT) / 3 plus the draft's initiative_adjust."""
+    adj = draft.get("initiative_adjust", 0)
+    if not isinstance(adj, int) or not -MAX_INITIATIVE_ADJUST <= adj <= MAX_INITIATIVE_ADJUST:
+        errors.append("initiative_adjust must be an int -2..2")
+        adj = 0
+    if adj and not draft.get("initiative_reason"):
+        warnings.append("initiative_adjust set without initiative_reason")
+    return (2 * stats["AGI"] + stats["WIT"]) // 3 + adj
+
+
+def _starting_holding(draft: dict, errors: list, warnings: list):
+    """build()'s starting_holding: a common object by name, or the draft's object, checked."""
+    holding = draft.get("starting_holding")
+    if isinstance(holding, str):  # a common object by name
+        templates = {o["name"].lower(): o for o in load_entries(COMMON_OBJECTS, "objects")}
+        if holding.lower() in templates:
+            holding = copy.deepcopy(templates[holding.lower()])
+        else:
+            errors.append(
+                f"starting_holding '{holding}' is not a common object ({', '.join(templates)}); "
+                f"give a full object or pick one of these"
+            )
+            holding = None
+    if holding:
+        _check_holding(holding, errors, warnings)
+    return holding
+
+
+def _check_holding(holding: dict, errors: list, warnings: list):
+    """_starting_holding(): the object's tags, damage, bleeds, range_mod, fields and requires."""
+    bad = set(holding.get("tags", [])) - set(OBJECT_TAGS)
+    if bad or not holding.get("name"):
+        errors.append(f"starting_holding needs a name and tags from {OBJECT_TAGS}")
+    if "ranged" in holding.get("tags", []) and not holding.get("damage"):
+        warnings.append("starting_holding is ranged but has no damage; set one (e.g. 1d8)")
+    if "bleeds" in holding and not isinstance(holding["bleeds"], bool):
+        errors.append("starting_holding.bleeds must be true or false")
+    for k, v in holding.get("range_mod", {}).items():
+        if k not in RANGES or not isinstance(v, int) or not MIN_RANGE_MOD <= v <= MAX_RANGE_MOD:
+            errors.append("starting_holding.range_mod must map apart/striking/clinch to -10..3")
+    for k in set(holding) - {"name", "tags", "requires", "damage", "damage_stat", "range_mod", "bleeds"}:
+        errors.append(f"starting_holding: unknown field '{k}'")
+    for k, v in holding.get("requires", {}).items():
+        if k not in STATS or not isinstance(v, int) or not 1 <= v <= MAX_STAT:
+            errors.append("starting_holding.requires must map stats to 1-10")
+    if holding.get("damage") and not DICE.match(str(holding["damage"])):
+        errors.append("starting_holding.damage must look like 1d8")
+    if holding.get("damage_stat") and not stat_ok(holding["damage_stat"]):
+        errors.append("starting_holding.damage_stat must be a stat or 'A|B'")
+
+
+def _check_extras(draft: dict, errors: list) -> tuple:
+    """build(): tags, side, lethality, ai_style and creature_type; returns (tags, creature type)."""
+    tags = draft.get("tags", [])
+    if not isinstance(tags, list) or not all(isinstance(t, str) and TAG.fullmatch(t) for t in tags):
+        errors.append("tags must be a list of snake_case words (undead, armored, ...)")
+        tags = []
+    if "side" in draft and not (isinstance(draft["side"], str) and draft["side"].strip()):
+        errors.append("side must be a non-empty name (the team they start on)")
+    if draft.get("lethality") not in (None, "unconscious", "down", "dead"):
+        errors.append("lethality must be unconscious, down or dead")
+    if "ai_style" in draft and draft["ai_style"] not in STYLES:
+        errors.append(f"ai_style must be one of {STYLES}")
+    kind = draft.get("creature_type", "humanoid")
+    if kind not in CREATURE_TYPES:
+        errors.append(f"creature_type must be one of {CREATURE_TYPES}")
+    return tags, kind
+
+
+def _starting_status(stats: dict, holding) -> dict:
+    """build()'s starting_status: full HP and stamina from END, holding `holding`."""
+    max_hp = 18 + 2 * stats["END"]
+    max_st = 10 + stats["END"]
+    return {
+        "hp": max_hp,
+        "max_hp": max_hp,
+        "stamina": max_st,
+        "max_stamina": max_st,
+        "conditions": {},
+        "holding": holding,
+        "range": {},
+        "pinned_by": None,
+        "submission_progress": 0,
+        "low_hp_checked": False,
+    }
 
 
 def main(argv=None) -> int:
