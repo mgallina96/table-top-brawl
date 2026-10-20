@@ -1,0 +1,25 @@
+# pyscn configuration (uv run pyscn analyze src). Everything not set here is pyscn's default.
+
+# The layers, spelled out: pyscn's guess from package names files the apps as "domain".
+# The engine never imports presentation code (tests/test_layout.py checks the same rule).
+[architecture]
+enabled = true
+validate_layers = true
+strict_mode = true
+
+[[architecture.layers]]
+name = "presentation"
+packages = ["fights.fight", "fights.editor", "fights.ui"]
+
+[[architecture.layers]]
+name = "domain"
+packages = ["fights.engine"]
+
+[[architecture.rules]]
+from = "presentation"
+allow = ["presentation", "domain"]
+
+[[architecture.rules]]
+from = "domain"
+allow = ["domain"]
+deny = ["presentation"]
