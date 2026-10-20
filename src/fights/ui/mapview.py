@@ -293,20 +293,8 @@ def map_text(
         rows = shown_rows(grid)
     names = [c["name"] for c in chars]
     at = {R.position(c): c for c in chars if R.on_grid(c)}
-    moved: set = set()
-    if frame is not None and frame.fighters:
-        by = {c["name"]: c for c in chars}
-        moved = {n for n in frame.fighters if n in by}
-        for n in moved:
-            p = R.position(by[n])
-            if p is not None and at.get(p) is by[n]:
-                del at[p]
-        for n in moved:
-            at[tuple(frame.fighters[n])] = by[n]
-    lying: dict = {}
-    for o in objects:
-        if o.get("at"):
-            lying.setdefault(tuple(o["at"]), o)
+    moved = _frame_moves(chars, frame, at)
+    lying = _lying(objects)
     dead_at = bodies(grid, [c for c in chars if c["name"] not in moved])
     flying = frame.glyphs if frame is not None else {}
     flash = frame.flash if frame is not None else {}
@@ -324,58 +312,26 @@ def map_text(
 
     out = Text(no_wrap=True, end="")
     xs, ys = (range(grid["w"]), range(grid["h"])) if window is None else window.spans()
+    picks = (cursor, dest, anchor, away, zone, shade)
+    spots = (cursor, ghost, dest, away, dead_at, lying, marks, ts, names)
+    look = (sides, colors, palette, moved, actor, auto, names)
     for y in ys:
         if y != ys.start:
             out.append("\n")
         for x in xs:
             cell = (x, y)
-            sel = (
-                CURSOR_BG
-                if cell == cursor
-                else DEST_BG
-                if cell in (dest, anchor)
-                else AWAY_BG
-                if cell == away
-                else ZONE_BG
-                if cell in zone
-                else SHADE_BG
-                if cell in shade
-                else ""
-            )
+            sel = _selection(cell, picks)
             if cell in flash:
                 sel = f"on {flash[cell]}"
             c = at.get(cell)
             content = None
             mark_bg = None
             if c is not None:
-                col = side_color(c, sides, colors, palette)
-                style = (
-                    f"bold {col}"
-                    if R.dead(c) and c["name"] in moved
-                    else f"dim {col}"
-                    if not standing(c)
-                    else f"bold {fade(c, col)}"
-                )
-                if c is actor:
-                    style += " reverse"
-                if c["name"] in auto:
-                    style += " underline"
-                content = (label_of(c["name"], names), style)
+                content = _fighter_content(c, look)
                 if not sel:
                     mark_bg = marker(c)
-            elif cell == cursor and ghost:
-                content = (ghost, "bold italic")
-            elif cell == dest:
-                content = ("[]", "bold")
-            elif cell == away:
-                content = ("<>", "bold")
-            elif cell in dead_at:
-                content = (label_of(dead_at[cell]["name"], names), DEAD_STYLE)
-            elif cell in lying:
-                r = object_rule(ts, lying[cell])
-                content = (r["glyph"], _colour(r.get("fg")) or "")
-            elif cell in marks:
-                content = marks[cell]
+            else:
+                content = _ground_content(cell, spots)
             if cell in flying:
                 content = flying[cell]
             text, style = draw_cell(
@@ -394,6 +350,88 @@ def map_text(
                 text, style = over[cell]
             out.append(text, style=style)
     return out
+
+
+def _frame_moves(chars, frame, at: dict) -> set:
+    """map_text()'s fighters a `frame` names: moved from their own cell in `at` to the frame's; returns their names."""
+    moved: set = set()
+    if frame is not None and frame.fighters:
+        by = {c["name"]: c for c in chars}
+        moved = {n for n in frame.fighters if n in by}
+        for n in moved:
+            p = R.position(by[n])
+            if p is not None and at.get(p) is by[n]:
+                del at[p]
+        for n in moved:
+            at[tuple(frame.fighters[n])] = by[n]
+    return moved
+
+
+def _lying(objects) -> dict:
+    """{cell: the first object lying there}."""
+    lying: dict = {}
+    for o in objects:
+        if o.get("at"):
+            lying.setdefault(tuple(o["at"]), o)
+    return lying
+
+
+def _selection(cell, picks: tuple) -> str:
+    """map_text()'s selection background of `cell`; `picks` = (cursor, dest, anchor, away, zone, shade)."""
+    cursor, dest, anchor, away, zone, shade = picks
+    return (
+        CURSOR_BG
+        if cell == cursor
+        else DEST_BG
+        if cell in (dest, anchor)
+        else AWAY_BG
+        if cell == away
+        else ZONE_BG
+        if cell in zone
+        else SHADE_BG
+        if cell in shade
+        else ""
+    )
+
+
+def _fighter_content(c: dict, look: tuple) -> tuple:
+    """map_text()'s (label, style) of fighter `c`; `look` = (sides, colors, palette, moved, actor, auto, names)."""
+    sides, colors, palette, moved, actor, auto, names = look
+    col = side_color(c, sides, colors, palette)
+    style = (
+        f"bold {col}"
+        if R.dead(c) and c["name"] in moved
+        else f"dim {col}"
+        if not standing(c)
+        else f"bold {fade(c, col)}"
+    )
+    if c is actor:
+        style += " reverse"
+    if c["name"] in auto:
+        style += " underline"
+    return (label_of(c["name"], names), style)
+
+
+def _ground_content(cell, spots: tuple):
+    """map_text()'s content of a cell with no fighter (None: none); `spots` = (cursor, ghost, dest, away, dead_at,
+    lying, marks, ts, names).
+    """
+    cursor, ghost, dest, away, dead_at, lying, marks, ts, names = spots
+    content = None
+    if cell == cursor and ghost:
+        content = (ghost, "bold italic")
+    elif cell == dest:
+        content = ("[]", "bold")
+    elif cell == away:
+        content = ("<>", "bold")
+    elif cell in dead_at:
+        content = (label_of(dead_at[cell]["name"], names), DEAD_STYLE)
+    elif cell in lying:
+        r = object_rule(ts, lying[cell])
+        content = (r["glyph"], _colour(r.get("fg")) or "")
+    elif cell in marks:
+        content = marks[cell]
+    return content
 
 
 class Look(NamedTuple):
