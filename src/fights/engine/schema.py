@@ -32,7 +32,7 @@ from typing import Annotated, Any, Literal
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, PlainValidator, ValidationError, model_validator
 from pydantic_core import PydanticCustomError
 
-from engine.vocab import (
+from fights.engine.vocab import (
     CATEGORIES,
     COMPEL_FALLBACKS,
     COMPEL_TARGETS,

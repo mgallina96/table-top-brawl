@@ -10,8 +10,8 @@ import random
 
 import pytest
 
-from engine import ai as AI
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights.engine import resolve as R
 from conftest import common
 
 ENV = set()

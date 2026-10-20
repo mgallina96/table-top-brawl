@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from engine import paths
-from engine import resolve as R
+from fights.engine import paths
+from fights.engine import resolve as R
 
 ROOT = paths.ROOT
 MANUAL = ROOT / "docs" / "manual"
@@ -110,7 +110,7 @@ def test_generate_rewrites_only_between_the_markers(tmp_path):
 
 def test_the_key_reference_follows_the_bindings(monkeypatch):
     """A binding added to a group of KEY_GROUPS shows up under that group."""
-    import fight as F
+    from fights import fight as F
     from textual.binding import Binding
 
     G = load("generate")
@@ -183,9 +183,9 @@ PROGRAMS = APPS + MODULES
 
 
 def parsers() -> dict:
-    import editor
-    import fight
-    from engine import balance, rating
+    from fights import editor
+    from fights import fight
+    from fights.engine import balance, rating
 
     return {"fight.py": fight.parser(), "editor.py": editor.parser(), "engine.resolve": R.parser(),
             "engine.rating": rating.parser(), "engine.balance": balance.parser()}
@@ -253,7 +253,7 @@ def test_an_unknown_flag_is_caught():
 
 
 def test_named_files_exist():
-    import fight as F
+    from fights import fight as F
 
     creatures = {c["id"] for c in R.common_creatures()}
     bad = []

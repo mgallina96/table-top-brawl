@@ -20,10 +20,10 @@ import pytest
 from rich.text import Text
 from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
-from engine import ai as AI
-import fight as F
-from engine import paths
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights import fight as F
+from fights.engine import paths
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, saved_status, sheet, state_of
 from tui import click, press, settled, start, until
 
@@ -4416,7 +4416,7 @@ def ZONE_CELLS_SHOWN(screen) -> int:  # noqa: N802
 
 import inspect  # noqa: E402
 
-from ui import mapview  # noqa: E402
+from fights.ui import mapview  # noqa: E402
 
 FOOTER_KEYS = {"x", "d", "i", "m", "f", "question_mark", "ctrl+q"}
 MODAL_SCREENS = (F.PlacementScreen, F.RosterScreen, F.SidesScreen, F.SpawnScreen, F.MapPickScreen)

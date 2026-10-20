@@ -16,9 +16,9 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Collapsible, Input, Label, OptionList, Select, Static
 
-from engine import schema as S
-from ui import mapview as MV
-from ui.editor_dialogs import Tick
+from fights.engine import schema as S
+from fights.ui import mapview as MV
+from fights.ui.editor_dialogs import Tick
 
 TILESET_COMPACT = ("tiles", "defaults", "objects")  # written an entry per line, as the shipped ones
 TILE_KEYS = ("glyph", "fg", "bg", "variants", "checker", "join", "lines", "light", "light_color")  # the tile fields

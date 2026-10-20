@@ -7,9 +7,9 @@ then the damage dice and any nerve check, so every part below is known in advanc
 
 from __future__ import annotations
 
-import fight as F
-from engine import resolve as R
-from engine.vocab import CONDITIONS
+from fights import fight as F
+from fights.engine import resolve as R
+from fights.engine.vocab import CONDITIONS
 from conftest import ScriptedRNG, action, common
 
 

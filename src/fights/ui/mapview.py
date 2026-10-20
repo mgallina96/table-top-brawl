@@ -15,9 +15,9 @@ from rich.text import Text
 from textual.binding import Binding
 from textual.widgets import Static
 
-from engine import ai as AI
-from engine import resolve as R
-from engine.tilesets import TILES_PATH, TILESETS, load_tileset, tile_name  # noqa: F401  (mapview.load_tileset ...)
+from fights.engine import ai as AI
+from fights.engine import resolve as R
+from fights.engine.tilesets import TILES_PATH, TILESETS, load_tileset, tile_name  # noqa: F401  (mapview.load_tileset ...)
 
 
 def standing(c: dict) -> bool:

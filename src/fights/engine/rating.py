@@ -31,9 +31,9 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from engine import ai as AI
-from engine import balance as B
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights.engine import balance as B
+from fights.engine import resolve as R
 
 DUELS = 60  # per rung
 MAX_TURNS = 120  # both fighters' turns together

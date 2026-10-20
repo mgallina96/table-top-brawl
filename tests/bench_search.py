@@ -37,15 +37,14 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from engine import ai  # noqa: E402
+from fights.engine import ai  # noqa: E402
 import bench_grid as G  # noqa: E402
 import bench_quality as Q  # noqa: E402
 import bench_rating as BR  # noqa: E402
-from engine import rating as RT  # noqa: E402
-from engine import resolve as R  # noqa: E402
+from fights.engine import rating as RT  # noqa: E402
+from fights.engine import resolve as R  # noqa: E402
 
 OUT = Path(tempfile.gettempdir()) / "fights_bench_search"
 DEPTHS = (0, 1, 2, 4, 8)

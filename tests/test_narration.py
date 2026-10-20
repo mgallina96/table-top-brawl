@@ -14,9 +14,9 @@ import re
 
 import pytest
 
-from engine import ai as AI
-from engine import paths
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights.engine import paths
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, common
 
 WAREHOUSE = str(paths.MAPS / "warehouse.json")
@@ -567,8 +567,8 @@ class TestTraps:
         assert "sets off" not in a2["summary"] and "terrain" in a2  # revealed: not sprung again (not once)
 
     def test_no_trace_before_it_is_revealed(self, make_char, ground, bars, capsys, tmp_path):
-        import fight as F
-        from ui import mapview as MV
+        from fights import fight as F
+        from fights.ui import mapview as MV
 
         g, plain = bars
         chars = [make_char("Aida"), make_char("Bo"), make_char("Cy")]

@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from engine import balance as B
-from engine import paths
-from engine import resolve as R
-from engine import schema as S
+from fights.engine import balance as B
+from fights.engine import paths
+from fights.engine import resolve as R
+from fights.engine import schema as S
 
 ROOT = paths.ROOT
 SHEETS = sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json")))
@@ -278,7 +278,7 @@ TILESETS = sorted(glob.glob(str(ROOT / "data" / "tiles" / "*.json")))
 
 
 def test_the_shipped_tilesets():
-    from engine import tilesets as T
+    from fights.engine import tilesets as T
 
     assert sorted(Path(p).stem for p in TILESETS) == sorted(T.TILESETS)
 
@@ -292,7 +292,7 @@ def test_tileset_validates(path):
 
 def test_dark_and_light_have_the_same_tiles():
     """A map that names a tile looks right on dark and light terminals alike."""
-    from engine import tilesets as T
+    from fights.engine import tilesets as T
 
     assert set(T.load_tileset("dark")["tiles"]) == set(T.load_tileset("light")["tiles"])
 
@@ -301,7 +301,7 @@ def test_dark_and_light_have_the_same_tiles():
 def test_every_feature_resolves_to_a_tile(path):
     """Every cell of every shipped map gets a tile from every shipped tileset (the cell as the fight sees it and as
     the editor does), and dark and light have every tile a map names."""
-    from ui import mapview as MV
+    from fights.ui import mapview as MV
 
     grid = R.load_map(path)
     data = json.loads(Path(path).read_text(encoding="utf-8"))

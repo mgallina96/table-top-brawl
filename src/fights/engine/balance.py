@@ -29,10 +29,10 @@ import re
 import sys
 from pathlib import Path
 
-from engine import resolve as R
-from engine.tilesets import load_tileset
-from engine import paths
-from engine import schema as S
+from fights.engine import resolve as R
+from fights.engine.tilesets import load_tileset
+from fights.engine import paths
+from fights.engine import schema as S
 
 BUILDER_PATH = paths.SKILL / "scripts" / "build_character.py"
 SIMS = 2000  # Monte Carlo runs per analysis

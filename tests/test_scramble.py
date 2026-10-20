@@ -14,7 +14,7 @@ import json
 import pytest
 from textual.widgets import OptionList
 
-from engine import resolve as R
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, common
 from tui import settled, start
 

@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from engine import paths
-from engine import resolve as R
+from fights.engine import paths
+from fights.engine import resolve as R
 
 ROOT = paths.ROOT
 SHEETS = sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json")))

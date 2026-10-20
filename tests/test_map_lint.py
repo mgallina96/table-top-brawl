@@ -10,11 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from engine import balance as B
-from ui import mapview as MV
-from engine import paths
-from engine import resolve as R
-from engine import schema as S
+from fights.engine import balance as B
+from fights.ui import mapview as MV
+from fights.engine import paths
+from fights.engine import resolve as R
+from fights.engine import schema as S
 
 ROOT = paths.ROOT
 ARENA = ROOT / "data" / "maps" / "arena.json"

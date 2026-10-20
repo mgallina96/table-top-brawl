@@ -11,10 +11,10 @@ from collections import Counter
 
 import pytest
 
-from engine import ai as AI
-from engine import balance as B
-from engine import rating as RT
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights.engine import balance as B
+from fights.engine import rating as RT
+from fights.engine import resolve as R
 from conftest import sheet
 from test_ai_crowd import melee
 

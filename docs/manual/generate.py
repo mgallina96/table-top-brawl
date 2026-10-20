@@ -24,14 +24,13 @@ import re
 import sys
 from pathlib import Path
 
+from textual.app import App
+
+from fights import editor as E
+from fights import fight as F
+from fights.ui import mapview as MV
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-
-import editor as E  # noqa: E402
-import fight as F  # noqa: E402
-from ui import mapview as MV  # noqa: E402
-from textual.app import App  # noqa: E402
-
 MANUAL = Path(__file__).resolve().parent
 PAGES = {"keys": "keys.md", "action-fields": "actions.md", "sheet-fields": "characters.md",
          "creature-fields": "creatures.md", "object-fields": "objects.md"}

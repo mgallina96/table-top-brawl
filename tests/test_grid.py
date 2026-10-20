@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 
 import conftest
-from engine import paths
-from engine import resolve as R
+from fights.engine import paths
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, common, saved_status
 
 

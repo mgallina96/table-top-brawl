@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from engine import paths
-from engine import resolve as R
+from fights.engine import paths
+from fights.engine import resolve as R
 from conftest import saved_status
 
 WAREHOUSE = str(paths.MAPS / "warehouse.json")

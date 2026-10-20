@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from engine import ai as AI
-import fight as F
-from ui import mapview as M
-from engine import paths
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights import fight as F
+from fights.ui import mapview as M
+from fights.engine import paths
+from fights.engine import resolve as R
 from conftest import sheet
 
 ROOT = paths.ROOT
@@ -221,7 +221,7 @@ class TestTiles:
         seen = {M.variant_of(floor, grid, c) for c, e in grid["cells"].items() if not e["blocks"]}
         assert seen == set(floor["variants"])  # every variant is used somewhere
         # the same in another run (another hash seed): the hash is the map's name and the cell, not hash()
-        code = ("import json; from ui import mapview as M; from engine import resolve as R; g = R.load_map(%r); "
+        code = ("import json; from fights.ui import mapview as M; from fights.engine import resolve as R; g = R.load_map(%r); "
                 "print(json.dumps(M.map_text(g, [], tileset='dark').plain))" % WAREHOUSE)
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=ROOT,
                              env={**os.environ, "PYTHONHASHSEED": "12345"}, check=True).stdout

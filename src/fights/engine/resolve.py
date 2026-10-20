@@ -57,8 +57,8 @@ from contextvars import ContextVar
 from functools import lru_cache
 from pathlib import Path
 
-from engine import paths, schema
-from engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
+from fights.engine import paths, schema
+from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     CATEGORIES,
     COMPEL_FALLBACKS,
     COMPEL_TARGETS,

@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from engine import paths, schema
+from fights.engine import paths, schema
 
 TILES_PATH = paths.TILES
 TILESETS = ("dark", "light", "ascii")  # shipped in data/tiles/

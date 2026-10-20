@@ -25,13 +25,13 @@ from pathlib import Path
 from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+sys.path.insert(0, str(ROOT / "tests"))  # tests/tui.py: the TUI test helpers
 
-import editor as E  # noqa: E402
-import fight as F  # noqa: E402
-from engine import objectives as OB  # noqa: E402
-from engine import paths  # noqa: E402
-from engine import resolve as R  # noqa: E402
+from fights import editor as E  # noqa: E402
+from fights import fight as F  # noqa: E402
+from fights.engine import objectives as OB  # noqa: E402
+from fights.engine import paths  # noqa: E402
+from fights.engine import resolve as R  # noqa: E402
 from textual.widgets import OptionList, Select, Tree  # noqa: E402
 from tui import settled, start, until  # noqa: E402
 

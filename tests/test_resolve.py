@@ -12,7 +12,7 @@ import random
 
 import pytest
 
-from engine import resolve as R
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, common
 
 

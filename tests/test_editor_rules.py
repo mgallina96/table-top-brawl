@@ -8,7 +8,7 @@ import json
 
 from textual.widgets import Input, Select, SelectionList, Static
 
-import editor as E
+from fights import editor as E
 from test_editor import (  # noqa: F401  (fixtures)
     data, drive, fewer_sims, make_app, notes, open_scenario, pick_option, placer_at, scndoc, select_entry,
 )

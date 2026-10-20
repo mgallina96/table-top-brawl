@@ -73,13 +73,13 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
-from engine import ai as AI
-from engine import balance as B
-from engine import objectives as OB
-from engine import paths
-from engine import resolve as R
-from engine.vocab import STATS
-from ui.mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
+from fights.engine import ai as AI
+from fights.engine import balance as B
+from fights.engine import objectives as OB
+from fights.engine import paths
+from fights.engine import resolve as R
+from fights.engine.vocab import STATS
+from fights.ui.mapview import (  # noqa: F401  (re-exported: F.map_text, F.MapView ...)
     terrain_mark,
     AWAY_BG,
     CURSOR_BG,

@@ -14,9 +14,9 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Label, Select, Static
 
-from engine import schema as S
-from engine.vocab import CONDITIONS, EFFECT_WHEN, STATS
-from ui.editor_dialogs import CondList, Tick
+from fights.engine import schema as S
+from fights.engine.vocab import CONDITIONS, EFFECT_WHEN, STATS
+from fights.ui.editor_dialogs import CondList, Tick
 
 STAT_SPECS = list(STATS) + [f"{a}|{b}" for i, a in enumerate(STATS) for b in STATS[i + 1:]]
 DETAIL_KEYS = ("effects", "spent_name", "light", "light_color")  # what the dialog edits

@@ -14,12 +14,12 @@ from pathlib import Path
 import pytest
 from textual.widgets import Checkbox, Input, Select, Static
 
-from engine import balance as B
-import editor as E
-from ui import mapview as MV
-from engine import rating as RT
-from engine import paths
-from engine import resolve as R
+from fights.engine import balance as B
+from fights import editor as E
+from fights.ui import mapview as MV
+from fights.engine import rating as RT
+from fights.engine import paths
+from fights.engine import resolve as R
 from tui import click, press, settled, start, until
 
 ROOT = paths.ROOT

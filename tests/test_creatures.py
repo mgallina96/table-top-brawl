@@ -12,8 +12,8 @@ import sys
 import pytest
 from textual.widgets import OptionList
 
-import fight as F
-from engine import resolve as R
+from fights import fight as F
+from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, common, saved_status
 from tui import press, settled, start
 
@@ -260,7 +260,7 @@ class TestFixed:
         assert not R.fixed_idle(a, set(), scene)  # only fixtures are ever idle
 
     def test_lint(self):
-        from engine import balance as B
+        from fights.engine import balance as B
 
         tpl = {k: v for k, v in R.creature_template("blade_trap").items() if k != "actions"}
         errors, _ = B.lint_creature(tpl)
@@ -271,7 +271,7 @@ class TestFixed:
         assert B.lint_creature(R.creature_template("blade_trap"))[0] == []
 
     def test_lint_sheet(self, make_char):
-        from engine import balance as B
+        from fights.engine import balance as B
 
         c = {k: v for k, v in make_char("Statue", fixed=True).items() if not k.startswith("_")}
         c.pop("current_status", None)

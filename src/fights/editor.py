@@ -65,14 +65,14 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
-from engine import balance as B
-from engine import paths
-from engine import rating as RT
-from engine import resolve as R
-from ui import mapview as MV
-from engine import tilesets as T
-from ui.editor_legend import LegendDetailScreen  # noqa: F401  (re-exported)
-from ui.editor_tiles import (  # noqa: F401  (re-exported: editor.TilesetForm, ...)
+from fights.engine import balance as B
+from fights.engine import paths
+from fights.engine import rating as RT
+from fights.engine import resolve as R
+from fights.ui import mapview as MV
+from fights.engine import tilesets as T
+from fights.ui.editor_legend import LegendDetailScreen  # noqa: F401  (re-exported)
+from fights.ui.editor_tiles import (  # noqa: F401  (re-exported: editor.TilesetForm, ...)
     TILE_KEYS,
     RuleRow,
     TilesetForm,
@@ -81,7 +81,7 @@ from ui.editor_tiles import (  # noqa: F401  (re-exported: editor.TilesetForm, .
     tile_prompt,
     tileset_json_compact,
 )
-from ui.editor_dialogs import (  # noqa: F401  (re-exported: editor.Tick, editor.NewFighterScreen, ...)
+from fights.ui.editor_dialogs import (  # noqa: F401  (re-exported: editor.Tick, editor.NewFighterScreen, ...)
     Ask,
     AskScreen,
     CondList,

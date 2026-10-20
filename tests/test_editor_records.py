@@ -11,9 +11,9 @@ import json
 
 from textual.widgets import Input, Select, Static, Tree
 
-from engine import balance as B
-from engine import resolve as R
-import editor as E
+from fights.engine import balance as B
+from fights.engine import resolve as R
+from fights import editor as E
 from test_editor import data, drive, fewer_sims, make_app, mirror, notes, owner  # noqa: F401  (fixtures)
 from tui import click, press, settled, until
 

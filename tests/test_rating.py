@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from engine import ai as AI
-from engine import balance as B
-from engine import rating as RT
-from engine import paths
-from engine import resolve as R
+from fights.engine import ai as AI
+from fights.engine import balance as B
+from fights.engine import rating as RT
+from fights.engine import paths
+from fights.engine import resolve as R
 
 ROOT = paths.ROOT
 SHEETS = sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json")))

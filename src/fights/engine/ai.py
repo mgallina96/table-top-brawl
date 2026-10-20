@@ -53,8 +53,8 @@ from collections import namedtuple
 from contextlib import contextmanager
 from functools import lru_cache
 
-from engine import balance as B
-from engine import resolve as R
+from fights.engine import balance as B
+from fights.engine import resolve as R
 
 LETHALITY = R.LETHALITY
 DEFAULT_LETHALITY = "down"
