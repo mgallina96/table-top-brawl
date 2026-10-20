@@ -932,15 +932,27 @@ def grid_of(data: dict, path=None) -> dict:
         "tags": list(data.get("tags", [])),
         "path": None if path is None else str(path),
         "floor": legend["."]["name"],  # the floor's name: every other cell is a feature (features())
-        "legend_names": list(
-            dict.fromkeys(
-                [
-                    *(e["name"] for e in legend.values()),  # legend order (ties)
-                    *(e["spent_name"] for e in legend.values() if e.get("spent_name")),
-                ]
-            )
-        ),
+        "legend_names": _legend_names(legend),
         "floor_kind": kinds["."],  # what an unrevealed hidden cell looks like (shown_entry())
+        **_cell_index(cells),
+    }
+
+
+def _legend_names(legend) -> list:
+    """grid_of(): every name the legend gives, spent names included, once each in legend order."""
+    return list(
+        dict.fromkeys(
+            [
+                *(e["name"] for e in legend.values()),  # legend order (ties)
+                *(e["spent_name"] for e in legend.values() if e.get("spent_name")),
+            ]
+        )
+    )
+
+
+def _cell_index(cells) -> dict:
+    """grid_of(): what the search, sight and the traps look up about the cells, computed once."""
+    return {
         "hidden_cells": (hidden := frozenset(c for c, e in cells.items() if e["hidden"])),
         "traps": bool(hidden) or any(x.get("once") for e in cells.values() for x in e["effects"]),
         "terrain": any(e["cost"] != 1 or e["cross"] for e in cells.values()),
