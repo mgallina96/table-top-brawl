@@ -1286,7 +1286,7 @@ class MapForm(Vertical):
         doc = self.editor.map if self.editor.mode == "map" else None
         if doc is None:
             return self.editor.notify("Open a map to delete it", severity="warning")
-        users = [s.name for s in self.editor.scenarios if self.editor.scenario_map(s) is doc]
+        users = [s.name for s in self.editor.scenarios if self.editor.scenario_form.scenario_map(s) is doc]
         fights = self.fights_on(doc.source.path)
         more = f" Saved fights on it (they won't resume): {', '.join(fights)}." if fights else ""
         self.editor.confirm_delete(

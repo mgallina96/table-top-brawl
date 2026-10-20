@@ -252,7 +252,7 @@ def test_a_sheet_deleted_on_save(data):
         assert "fighter: Pete Rammer" not in [str(label) for label, _ in app.matchup_options(attacker=False)]
         assert pete_file.exists()  # until the save
         doc = next(s for s in app.scenarios if s.name == "Pete's Night")
-        assert "fighters: sheet 'fighters/pete_rammer.json' not found" in app.scenario_problems(doc)[0]
+        assert "fighters: sheet 'fighters/pete_rammer.json' not found" in app.scenario_form.scenario_problems(doc)[0]
         assert "pete_rammer.json" in app.unsaved()
         await press(pilot, "ctrl+s")
         assert not pete_file.exists() and not app.unsaved()
@@ -416,7 +416,7 @@ def test_renaming_an_object_a_scenario_uses(data):
         await until(pilot, lambda: doc.obj["name"] == "lead pipe")
         await until(pilot, lambda: "renamed: Dogs in the Alley still names 'iron pipe'" in problems_text(app))
         dogs = next(s for s in app.scenarios if s.name == "Dogs in the Alley")
-        assert "objects: unknown object 'iron pipe'" in app.scenario_problems(dogs)[0]
+        assert "objects: unknown object 'iron pipe'" in app.scenario_form.scenario_problems(dogs)[0]
         assert str(doc.node.label) == "* lead pipe"
 
     drive(make_app(data), test)
@@ -489,8 +489,8 @@ def test_a_map_a_scenario_uses(data):
         await click(pilot, "#yes")
         assert doc not in app.maps and app.mode != "map" and alley.exists()
         dogs = next(s for s in app.scenarios if s.name == "Dogs in the Alley")
-        assert "map 'alley.json' not found" in app.scenario_problems(dogs)[0]
-        app.select_scenario(dogs)
+        assert "map 'alley.json' not found" in app.scenario_form.scenario_problems(dogs)[0]
+        app.scenario_form.select_scenario(dogs)
         await settled(pilot)
         labels = [str(label) for label, _ in app.main.query_one("#scn-map", Select)._options]
         assert "Arena" in labels and "Night Alley" not in labels and "alley.json (not one of the editor's maps)" in labels
@@ -506,7 +506,7 @@ def test_deleting_a_scenario(data):
 
     async def test(app, pilot):
         doc = next(s for s in app.scenarios if s.name == "Death Match")
-        app.select_scenario(doc)
+        app.scenario_form.select_scenario(doc)
         await settled(pilot)
         app.action_delete()
         await settled(pilot)
@@ -527,7 +527,7 @@ def test_quitting_without_saving_keeps_deleted_files(data):
         app.action_delete()
         await settled(pilot)
         await click(pilot, "#yes")
-        app.select_scenario(next(s for s in app.scenarios if s.name == "Death Match"))
+        app.scenario_form.select_scenario(next(s for s in app.scenarios if s.name == "Death Match"))
         await settled(pilot)
         app.action_delete()
         await settled(pilot)

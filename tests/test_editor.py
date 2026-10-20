@@ -1495,14 +1495,14 @@ def scndoc(app, name):
 
 async def open_scenario(app, pilot, name="Dogs in the Alley"):
     doc = scndoc(app, name)
-    app.select_scenario(doc)
+    app.scenario_form.select_scenario(doc)
     await settled(pilot)
     return doc
 
 
 async def placer_at(app, pilot, cell):
     """The placer focused, its cursor on `cell`."""
-    p = app.placer()
+    p = app.scenario_form.placer()
     p.focus()
     await settled(pilot)
     p.cursor = cell
@@ -1540,9 +1540,9 @@ def test_scenarios_in_the_tree(data):
         assert [str(n.label) for n in app.scenarios_node.children] == [
             "Broken", "Death Match", "Dogs in the Alley", "Wolves in the Park"]
         assert app.skipped_scenarios == ["list.json"]
-        assert app.scenario_problems(scndoc(app, "Broken"))[0] == ["fighters: an entry needs a 'sheet' or a 'creature'"]
+        assert app.scenario_form.scenario_problems(scndoc(app, "Broken"))[0] == ["fighters: an entry needs a 'sheet' or a 'creature'"]
         for name in ("Death Match", "Dogs in the Alley", "Wolves in the Park"):
-            assert app.scenario_problems(scndoc(app, name)) == ([], [])
+            assert app.scenario_form.scenario_problems(scndoc(app, name)) == ([], [])
         tree = app.main.query_one(E.Tree)
         app.scenarios_node.expand()
         await settled(pilot)
@@ -1565,7 +1565,7 @@ def test_scenarios_in_the_tree(data):
             'Objective 3: dogs: last side standing  "the alley is theirs"',
             'Wave 1: round 4  "A fourth dog slips out of the back door."',
             "Wave 1: Guard dog 4 (dogs, AI) 11,10"]
-        p = app.placer()
+        p = app.scenario_form.placer()
         await until(pilot, lambda: "G1" in str(p.render()) and "G3" in str(p.render()))
         assert sorted(s["name"] for s in p.stubs) == ["Guard dog", "Guard dog 2", "Guard dog 3"]
         assert p.zones == {(x, y) for x in range(1, 4) for y in range(3, 6)} - {(0, 0)}
@@ -1589,9 +1589,9 @@ def test_browsing_every_scenario_changes_nothing(data):
     async def test(app, pilot):
         for doc in app.scenarios:
             before = json.dumps(doc.data)
-            app.select_scenario(doc)
+            app.scenario_form.select_scenario(doc)
             await settled(pilot)
-            for sel in app.entry_sels(doc):  # presets, slots, objects, objectives, waves and their fighters
+            for sel in app.scenario_form.entry_sels(doc):  # presets, slots, objects, objectives, waves and their fighters
                 await select_entry(app, pilot, *sel)
             assert json.dumps(doc.data) == before, doc.name
         assert not any(d.source.dirty for d in app.scenarios)
@@ -1608,7 +1608,7 @@ def test_adding_a_preset_a_slot_and_an_object(data):
         await pick_option(pilot, app.screen, "creature:guard_dog")
         assert doc.data["fighters"][-1] == {"creature": "guard_dog", "at": [22, 4]}
         assert app.entry == ("fighters", 3) and doc.source.dirty
-        p = app.placer()
+        p = app.scenario_form.placer()
         assert {"name": "Guard dog 4", "side": None, "current_status": {
             "hp": 1, "max_hp": 1, "conditions": {}, "position": [22, 4]}} in p.stubs
         assert "G4" in str(p.render())
@@ -1633,7 +1633,7 @@ def test_adding_a_preset_a_slot_and_an_object(data):
         await press(pilot, "f")
         await pick_option(pilot, app.screen, f"sheet:{data / 'fighters' / 'pete_rammer.json'}")
         assert doc.data["fighters"][-1] == {"sheet": "fighters/pete_rammer.json", "at": [24, 8]}
-        assert app.entry_names(doc)[("fighters", 4)] == "Pete Rammer"
+        assert app.scenario_form.entry_names(doc)[("fighters", 4)] == "Pete Rammer"
         await until(pilot, lambda: "no problems" in problems_text(app))
 
     drive(make_app(data), test)
@@ -1649,22 +1649,22 @@ def test_moving_entries_and_refusals(data):
         await press(pilot, "enter")
         assert doc.data == before and not doc.source.dirty
         assert any("Guard dog: cell 0,0 blocks (the wall)" in m for m in seen)
-        app.placer().cursor = (28, 5)  # Guard dog 2's cell
+        app.scenario_form.placer().cursor = (28, 5)  # Guard dog 2's cell
         await press(pilot, "enter")
         assert doc.data == before and any("Guard dog 2 and Guard dog share cell 28,5" in m for m in seen)
-        app.placer().cursor = (25, 5)
+        app.scenario_form.placer().cursor = (25, 5)
         await press(pilot, "enter")
         assert doc.data["fighters"][0]["at"] == [25, 5] and doc.source.dirty
         await select_entry(app, pilot, "objects", 0)  # an object may lie under a fighter
-        app.placer().focus()
+        app.scenario_form.placer().focus()
         await settled(pilot)
-        app.placer().cursor = (28, 5)
+        app.scenario_form.placer().cursor = (28, 5)
         await press(pilot, "enter")
         assert doc.data["objects"][0] == {"name": "iron pipe", "at": [28, 5]}
         await select_entry(app, pilot, "slots", 1)  # a slot with a zone moved to a cell loses the zone
-        app.placer().focus()
+        app.scenario_form.placer().focus()
         await settled(pilot)
-        app.placer().cursor = (6, 4)
+        app.scenario_form.placer().cursor = (6, 4)
         await press(pilot, "enter")
         assert doc.data["slots"][1] == {"label": "Second in", "side": "players", "at": [6, 4]}
 
@@ -1680,7 +1680,7 @@ def test_zones_clear_delete_and_undo(data):
         seen = notes(app)
         doc = await open_scenario(app, pilot)
         doc.data["slots"][1] = {"label": "Second in", "side": "players", "at": [6, 4]}
-        app.select_scenario(doc)
+        app.scenario_form.select_scenario(doc)
         await select_entry(app, pilot, "slots", 0)
         p = await placer_at(app, pilot, (1, 3))
         await press(pilot, "z")
@@ -1732,7 +1732,7 @@ def test_an_undone_edit_isnt_unsaved(data):
         await press(pilot, "o")
         await pick_option(pilot, app.screen, "object:brick")
         assert doc.source.dirty and str(doc.node.label) == "* Dogs in the Alley"
-        app.placer().focus()
+        app.scenario_form.placer().focus()
         await settled(pilot)
         await press(pilot, "ctrl+z")
         assert doc.data == before and not doc.source.dirty
@@ -1775,7 +1775,7 @@ def test_entry_fields(data):
         await until(pilot, lambda: "briefing" not in doc.data)
         app.main.query_one("#scn-map", Select).value = "pit_arena.json"
         await until(pilot, lambda: doc.data["map"] == "pit_arena.json")
-        await until(pilot, lambda: app.placer().grid is not None and app.placer().grid["w"] == 30)
+        await until(pilot, lambda: app.scenario_form.placer().grid is not None and app.scenario_form.placer().grid["w"] == 30)
         await until(pilot, lambda: "blocks" in problems_text(app))  # the dogs stand on the pit's walls now
 
     drive(make_app(data), test)
@@ -1795,7 +1795,7 @@ def test_an_unsaved_map_edit_counts_and_errors_block_the_save(data):
         await paint(pilot, app.map_form.painter(), "#", (22, 4))
         await open_scenario(app, pilot)
         assert "error: Guard dog 4: cell 22,4 blocks (the wall)" in problems_text(app)
-        assert app.scenario_problems(doc)[0] == ["Guard dog 4: cell 22,4 blocks (the wall)"]
+        assert app.scenario_form.scenario_problems(doc)[0] == ["Guard dog 4: cell 22,4 blocks (the wall)"]
         await press(pilot, "ctrl+s")
         assert any("Dogs in the Alley: Guard dog 4: cell 22,4 blocks (the wall)" in m for m in seen)
         assert doc.source.dirty
@@ -1863,7 +1863,7 @@ def test_new_and_copied_scenarios(data):
         assert cp is not dogs and cp.name == "Dogs in the Alley copy" and cp.source.dirty
         assert cp.source.path == data / "scenarios" / "dogs_in_the_alley_copy.json" and cp.source.layout == "compact"
         assert cp.data["fighters"] == dogs.data["fighters"] and cp.data["fighters"] is not dogs.data["fighters"]
-        app.select_scenario(dogs)
+        app.scenario_form.select_scenario(dogs)
         app.action_copy()
         await settled(pilot)
         assert app.scenario.name == "Dogs in the Alley copy 2"
@@ -1890,7 +1890,7 @@ def test_scenario_json_tab_and_quit_prompt(data):
         assert doc.data["objects"] == [] and doc.source.dirty
         assert not app.main.query_one("#entries", E.OptionList).get_option_at_index(
             app.main.query_one("#entries", E.OptionList).option_count - 1).id.startswith("objects")
-        app.placer().focus()
+        app.scenario_form.placer().focus()
         await settled(pilot)
         await press(pilot, "ctrl+z")  # one step
         assert len(doc.data["objects"]) == 2 and not doc.source.dirty
@@ -1914,18 +1914,18 @@ def test_renamed_sheets_and_gone_creatures(data):
 
     async def test(app, pilot):
         doc = scndoc(app, "Pete's Night")
-        assert app.scenario_problems(doc) == ([], [])
+        assert app.scenario_form.scenario_problems(doc) == ([], [])
         pete = next(o for o in app.owners if o.scope == "sheet")
         app.select_char(pete)
         await settled(pilot)
         app.char_rows["sheet"]["name"].query_one(Input).value = "Pete the Ram"
         await until(pilot, lambda: pete.source.data["name"] == "Pete the Ram")
-        assert app.scenario_problems(doc) == ([], [])
+        assert app.scenario_form.scenario_problems(doc) == ([], [])
         await open_scenario(app, pilot, "Pete's Night")
-        assert app.entry_names(doc)[("fighters", 0)] == "Pete the Ram"
+        assert app.scenario_form.entry_names(doc)[("fighters", 0)] == "Pete the Ram"
         wolf = next(o for o in app.owners if o.scope == "creature" and o.creature.get("id") == "wolf")
         wolf.creature["id"] = "grey_wolf"
-        assert "fighters: unknown creature 'wolf'" in app.scenario_problems(doc)[0]
+        assert "fighters: unknown creature 'wolf'" in app.scenario_form.scenario_problems(doc)[0]
 
     drive(make_app(data), test)
 

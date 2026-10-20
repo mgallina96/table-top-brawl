@@ -159,7 +159,7 @@ class TreePane(Vertical):
         """A scenario, map, object or tileset node (or the Scenarios or Maps group) highlighted: True once handled."""
         if d.get("scenario") is not None:
             if d["scenario"] is not self.editor.scenario or self.editor.mode != "scenario":
-                self.editor.select_scenario(d["scenario"])
+                self.editor.scenario_form.select_scenario(d["scenario"])
             self.editor.new_kind = "scenario"
         elif d.get("scenarios"):
             self.editor.new_kind = "scenario"
