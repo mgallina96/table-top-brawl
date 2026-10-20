@@ -2930,17 +2930,7 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
             cut = True
             if not last:
                 continue  # look at fewer fighters
-            while cost(top_n, runs_n, depth) > budget.max_units:  # then roll out fewer turns, then play fewer runs
-                if depth:
-                    depth //= 2
-                elif runs_n > RACE_RUNS * 2:
-                    runs_n //= 2
-                elif top_n > CUT_TOP:
-                    top_n = CUT_TOP
-                elif runs_n > RACE_RUNS:
-                    runs_n = RACE_RUNS
-                else:
-                    break
+            top_n, runs_n, depth = _cut_to_budget(cost, top_n, runs_n, depth, budget.max_units)
         play_out(
             ranked,
             actor,
@@ -2963,6 +2953,21 @@ def suggest_near(actor, scene, env, sides, lethal, acts, deep, grid, budget, ord
         for r in ranked:
             r["cut"] = True
     return ranked
+
+
+def _cut_to_budget(cost, top_n, runs_n, depth, max_units):
+    while cost(top_n, runs_n, depth) > max_units:  # then roll out fewer turns, then play fewer runs
+        if depth:
+            depth //= 2
+        elif runs_n > RACE_RUNS * 2:
+            runs_n //= 2
+        elif top_n > CUT_TOP:
+            top_n = CUT_TOP
+        elif runs_n > RACE_RUNS:
+            runs_n = RACE_RUNS
+        else:
+            break
+    return top_n, runs_n, depth
 
 
 def explain(r: dict, top: int = 4) -> str:
