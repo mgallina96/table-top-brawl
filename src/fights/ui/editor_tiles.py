@@ -23,7 +23,6 @@ from fights.ui.editor_dialogs import Tick
 if TYPE_CHECKING:
     from textual.app import ComposeResult
 
-TILESET_COMPACT = ("tiles", "defaults", "objects")  # written an entry per line, as the shipped ones
 GLYPH_LEN = 2  # a tile's glyph: the two characters of one cell
 TILE_KEYS = ("glyph", "fg", "bg", "variants", "checker", "join", "lines", "light", "light_color")  # the tile fields
 LINES_CHOICES = [("double", "double"), ("single", "single"), ("heavy", "heavy")]  # a joined tile's lines
@@ -41,28 +40,6 @@ TILE_HELP = {
 }
 
 
-def tileset_json_compact(data: dict, indent: int = 2) -> str:
-    """A tileset as the shipped ones are written: each key on its line, each tile and rule on one line.
-
-    A tileset as the shipped ones are written: each key on its line, each tile, default rule and object rule on one
-    line, everything else inline.
-    """
-    pad = " " * indent
-
-    def dump(v: object) -> str:
-        return json.dumps(v, ensure_ascii=False)
-
-    parts = []
-    for k, v in data.items():
-        if k == "tiles" and isinstance(v, dict) and v:
-            body = ",\n".join(f"{pad * 2}{dump(n)}: {dump(t)}" for n, t in v.items())
-            parts.append(f"{pad}{dump(k)}: {{\n{body}\n{pad}}}")
-        elif k in TILESET_COMPACT and isinstance(v, list) and v:
-            body = ",\n".join(f"{pad * 2}{dump(e)}" for e in v)
-            parts.append(f"{pad}{dump(k)}: [\n{body}\n{pad}]")
-        else:
-            parts.append(f"{pad}{dump(k)}: {dump(v)}")
-    return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
 
 
 def live(data: dict) -> dict | None:

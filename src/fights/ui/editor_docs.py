@@ -1,0 +1,702 @@
+"""The editor's files and documents (editor.py): what it loads, edits in memory and writes on ctrl+s.
+
+A Source is one JSON file read raw (its indent, newline style and layout kept); an Owner is whoever an action list
+belongs to (a common file, a creature template, a fighter sheet); ObjectDoc, MapDoc, ScenarioDoc and TilesetDoc are
+the records the forms edit, with their undo history. The compact writers give maps, scenarios and tilesets the
+shipped files' layout. The forms (editor_maps.py, editor_scenarios.py, ...) and the app share them.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar
+
+from rich.text import Text
+from textual.binding import Binding, BindingType
+from textual.containers import Horizontal, Vertical
+from textual.screen import ModalScreen
+from textual.widgets import Button, Static
+
+from fights.engine import resolve as R
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
+
+    from textual.app import ComposeResult
+
+
+PRUNE = ("requires", "submission.hold", "submission.pass_out", "compel.resist")  # dropped when emptied
+
+def get_path(a: dict, path: str) -> object:
+    """The value at a dotted path of `a` (None when a part is missing; `submission: true` reads as {})."""
+    cur = a
+    for p in path.split("."):
+        if cur is True:  # submission: true
+            cur = {}
+        if not isinstance(cur, dict) or p not in cur:
+            return None
+        cur = cur[p]
+    return cur
+
+def set_path(a: dict, path: str, value: object) -> None:
+    """Set (value not None) or remove a dotted path, creating and pruning the dicts on the way."""
+    parts = path.split(".")
+    if value is None:
+        chain = [a]
+        for p in parts[:-1]:
+            nxt = chain[-1].get(p) if isinstance(chain[-1], dict) else None
+            if not isinstance(nxt, dict):
+                return
+            chain.append(nxt)
+        chain[-1].pop(parts[-1], None)
+        for i in range(len(parts) - 1, 0, -1):  # prune emptied parents
+            sub = ".".join(parts[:i])
+            if chain[i]:
+                break
+            if sub in PRUNE:
+                chain[i - 1].pop(parts[i - 1], None)
+            elif sub == "submission":
+                chain[i - 1]["submission"] = True
+        return
+    cur = a
+    for p in parts[:-1]:
+        if not isinstance(cur.get(p), dict):
+            cur[p] = {}
+        cur = cur[p]
+    cur[parts[-1]] = value
+
+class ConfirmScreen(ModalScreen[bool]):
+    """A yes / cancel question: dismissed with True for yes."""
+
+    CSS = """
+    ConfirmScreen { align: center middle; }
+    #box { width: 64; height: auto; border: thick $warning; background: $surface; padding: 1 2; }
+    #box Horizontal { height: 3; margin-top: 1; }
+    #box Button { margin-right: 2; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "no", "Cancel")]
+
+    def __init__(self, question: str, yes: str = "Yes") -> None:
+        """Set up the dialog: the `question` and the label of its yes button."""
+        super().__init__()
+        self.question, self.yes = question, yes
+
+    def compose(self) -> ComposeResult:
+        """The question and its two buttons."""
+        with Vertical(id="box"):
+            yield Static(self.question)
+            with Horizontal():
+                yield Button(self.yes, id="yes", variant="error")
+                yield Button("Cancel", id="no")
+
+    def on_button_pressed(self, ev: Button.Pressed) -> None:
+        """A button: True for yes, False for cancel."""
+        self.dismiss(ev.button.id == "yes")
+
+    def action_no(self) -> None:
+        """Esc: cancel (False)."""
+        self.dismiss(result=False)
+
+@dataclass
+class Source:
+    """A JSON file holding actions: a common actions file, a creatures file or a fighter sheet."""
+
+    kind: str  # common | creatures | sheet | map | scenario
+    path: Path
+    data: dict
+    indent: int = 2
+    newline: str = "\n"
+    trailing: bool = False
+    dirty: bool = False
+    rel: str = ""  # path relative to its folder (common files: also the mirror's)
+    layout: str = (
+        "json"  # maps and scenarios: compact (rows, legend entries, a scenario's entries one per line) or json
+    )
+
+    @classmethod
+    def read(cls, kind: str, path: Path, rel: str = "") -> Source:
+        """A JSON file, read raw: its data, indent, newline style and final newline."""
+        raw = path.read_bytes().decode("utf-8")
+        m = re.match(r"\{\r?\n( +)", raw)
+        return cls(
+            kind,
+            path,
+            json.loads(raw),
+            len(m.group(1)) if m else 2,
+            "\r\n" if "\r\n" in raw else "\n",
+            raw.endswith("\n"),
+            rel=rel or path.name,
+        )
+
+    @classmethod
+    def read_map(cls, path: Path, rel: str = "") -> Source:
+        """A map file, with the layout it was written in (compact when the compact writer gives back its text)."""
+        src = cls.read("map", path, rel)
+        raw = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        if isinstance(src.data, dict) and raw.removesuffix("\n") == map_json_compact(src.data, src.indent):
+            src.layout = "compact"
+        return src
+
+    @classmethod
+    def read_scenario(cls, path: Path, rel: str = "") -> Source:
+        """A scenario file, with the layout it was written in.
+
+        Compact when scenario_json_compact() gives back its text.
+        """
+        src = cls.read("scenario", path, rel)
+        raw = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        if isinstance(src.data, dict) and raw.removesuffix("\n") == scenario_json_compact(src.data, src.indent):
+            src.layout = "compact"
+        return src
+
+    @classmethod
+    def read_tileset(cls, path: Path, rel: str = "") -> Source:
+        """A tileset file, with the layout it was written in.
+
+        Compact when tileset_json_compact() gives back its text.
+        """
+        src = cls.read("tileset", path, rel)
+        raw = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        if isinstance(src.data, dict) and raw.removesuffix("\n") == tileset_json_compact(src.data, src.indent):
+            src.layout = "compact"
+        return src
+
+    def text(self, data: dict | None = None) -> str:
+        """The file's text for `data` (default its own), in its layout, indent and newline style."""
+        data = self.data if data is None else data
+        if self.kind == "tileset" and self.layout == "compact":
+            t = tileset_json_compact(data, self.indent)
+        elif self.kind == "map" and self.layout == "compact":
+            t = map_json_compact(data, self.indent)
+        elif self.kind == "scenario" and self.layout == "compact":
+            t = scenario_json_compact(data, self.indent)
+        else:
+            t = json.dumps(data, indent=self.indent, ensure_ascii=False)
+        t += "\n" if self.trailing else ""
+        return t.replace("\n", self.newline)
+
+@dataclass
+class Owner:
+    """Whoever an action list belongs to: the common pool (one file of it), a creature template, a sheet."""
+
+    source: Source
+    actions: list  # the very list inside source.data
+    scope: str  # common | creature | sheet
+    label: str
+    creature: dict | None = None
+    nodes: dict = field(default_factory=dict)
+    orig_name: str = ""
+    new: bool = False  # not on disk yet (New / Copy): a sheet's file is written on ctrl+s
+    deleted: bool = False  # Delete: out of the tree and every list; its file or entry goes on ctrl+s
+
+    @property
+    def key(self) -> str:
+        """A stable key for the matchup lists: `sheet:<path>`, `creature:<file>#<id>`, `common:<path>`."""
+        if self.scope == "creature":
+            return f"creature:{self.source.path}#{self.creature.get('id')}"
+        return f"{self.scope}:{self.source.path}"
+
+    def record(self) -> dict | None:
+        """What the character form edits: the creature template, or the whole sheet."""
+        return self.creature if self.scope == "creature" else self.source.data if self.scope == "sheet" else None
+
+@dataclass
+class ObjectDoc:
+    """A common object being edited: the very dict inside its Source's `objects` list, and the Source (the file)."""
+
+    source: Source
+    obj: dict
+    new: bool = False  # added by New / Copy: its file is rewritten on ctrl+s
+    deleted: bool = False
+    node: object = None
+    orig_name: str = ""
+    in_file = True  # an entry of a file's list, not a file of its own (whole_file())
+
+    def __post_init__(self) -> None:
+        """Remember the name the object was loaded with."""
+        self.orig_name = self.orig_name or str(self.obj.get("name", ""))
+
+    @property
+    def name(self) -> str:
+        """The object's name ("?" when it has none)."""
+        n = self.obj.get("name")
+        return n if isinstance(n, str) and n.strip() else "?"
+
+    @property
+    def label(self) -> str:
+        """What the tree shows: the object's name."""
+        return self.name
+
+def load_objects(root: Path | None) -> tuple[list[ObjectDoc], list[Source], list[str]]:
+    """Every common object under `root` (R.data_files()), read raw: a Source per file and an ObjectDoc per entry.
+
+    A file that isn't an object with an `objects` list is skipped (its relative path in the third list).
+    """
+    if root is None or not Path(root).exists():
+        return [], [], []
+    root = Path(root)
+    docs, sources, skipped = [], [], []
+    for f in R.data_files(root):
+        rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
+        try:
+            src = Source.read("objects", f, rel)
+        except OSError, ValueError:
+            skipped.append(rel)
+            continue
+        if not isinstance(src.data, dict) or not isinstance(src.data.get("objects"), list):
+            skipped.append(rel)
+            continue
+        sources.append(src)
+        docs += [ObjectDoc(src, o) for o in src.data["objects"] if isinstance(o, dict)]
+    return docs, sources, skipped
+
+def sorted_actions(actions: list) -> list:
+    """Display order in the tree (the files keep theirs): by category, then id."""
+    return sorted(actions, key=lambda a: (str(a.get("category") or "?"), str(a.get("id") or "")))
+
+def numbered(base: str, taken: Callable[[str], bool], sep: str = " ") -> str:
+    """`base`, or `base<sep>2`, `base<sep>3`... the first that `taken()` refuses."""
+    if not taken(base):
+        return base
+    n = 2
+    while taken(f"{base}{sep}{n}"):
+        n += 1
+    return f"{base}{sep}{n}"
+
+def whole_file(r: object) -> bool:
+    """A record that is a file of its own (a sheet, a map, a scenario, a tileset), not an entry of a list."""
+    return not (isinstance(r, Owner) and r.scope != "sheet") and not getattr(r, "in_file", False)
+
+def write_atomic(path: Path, text: str) -> None:
+    """Write `text` to `path` through a temporary file (no half-written file on a crash)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+    Path(tmp).replace(path)
+
+def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Owner]:
+    """Every action list, with what it belongs to (see Owner), in tree order."""
+    owners = []
+    for f in R.data_files(common):
+        src = Source.read("common", f, f.relative_to(common).as_posix() if common.is_dir() else f.name)
+        owners.append(Owner(src, src.data.setdefault("actions", []), "common", src.rel))
+    for f in R.data_files(creatures):
+        src = Source.read("creatures", f, f.relative_to(creatures).as_posix() if creatures.is_dir() else f.name)
+        for t in src.data.get("creatures", []):
+            owners.append(Owner(src, t.setdefault("actions", []), "creature", t.get("name", t.get("id", "?")), t))
+    if fighters and fighters.is_dir():
+        for f in sorted(fighters.glob("*.json")):
+            try:
+                src = Source.read("sheet", f)
+            except OSError, ValueError:
+                continue
+            if isinstance(src.data, dict) and isinstance(src.data.get("actions"), list):
+                owners.append(Owner(src, src.data["actions"], "sheet", src.data.get("name", f.stem)))
+    for o in owners:
+        o.orig_name = o.label
+    return owners
+
+XY = 2  # a cell: [x, y]
+
+ZONE = 4  # a zone: [x1, y1, x2, y2]
+
+UNDO_MAX = 100  # strokes, resizes and legend changes kept for ctrl+z
+
+def map_json_compact(data: dict, indent: int = 2) -> str:
+    """A map as arena.json is written: the rows one per line, each legend entry on one line, other keys inline."""
+    pad = " " * indent
+
+    def dump(v: object) -> str:
+        return json.dumps(v, ensure_ascii=False)
+
+    parts = []
+    for k, v in data.items():
+        if k == "rows" and isinstance(v, list) and v:
+            body = ",\n".join(f"{pad * 2}{dump(r)}" for r in v)
+            parts.append(f"{pad}{dump(k)}: [\n{body}\n{pad}]")
+        elif k == "legend" and isinstance(v, dict) and v:
+            body = ",\n".join(f"{pad * 2}{dump(g)}: {dump(e)}" for g, e in v.items())
+            parts.append(f"{pad}{dump(k)}: {{\n{body}\n{pad}}}")
+        else:
+            parts.append(f"{pad}{dump(k)}: {dump(v)}")
+    return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
+
+def slug(name: str) -> str:
+    """A file stem from a map name: "Back Alley" -> back_alley."""
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "map"
+
+def paint_rows(rows: list, cells: Iterable[tuple[int, int]], glyph: str) -> list:
+    """The rows with `glyph` on every cell of `cells` on the map (strings replaced, never ragged)."""
+    out = [list(r) for r in rows]
+    for x, y in cells:
+        if 0 <= y < len(out) and 0 <= x < len(out[y]):
+            out[y][x] = glyph
+    return ["".join(r) for r in out]
+
+class _SourceDoc:
+    """What every edited file shares: its data is its Source's, its name the record's or the file's stem."""
+
+    @property
+    def data(self) -> dict:
+        return self.source.data
+
+    @property
+    def name(self) -> str:
+        n = self.data.get("name")
+        return n if isinstance(n, str) and n.strip() else self.source.path.stem
+
+class _WholeDocUndo(_SourceDoc):
+    """Undo stacks of whole-record snapshots against `saved`, the record as on disk (ScenarioDoc, TilesetDoc)."""
+
+    def touched(self) -> bool:
+        return self.new or self.data != self.saved
+
+    def snapshot(self) -> None:
+        self.undo.append(copy.deepcopy(self.data))
+        del self.undo[:-UNDO_MAX]
+        self.redo.clear()
+
+    def restore(self, st: dict) -> None:
+        self.data.clear()
+        self.data.update(copy.deepcopy(st))
+
+    def step_back(self) -> bool:
+        if not self.undo:
+            return False
+        self.redo.append(copy.deepcopy(self.data))
+        self.restore(self.undo.pop())
+        return True
+
+    def step_forward(self) -> bool:
+        if not self.redo:
+            return False
+        self.undo.append(copy.deepcopy(self.data))
+        self.restore(self.redo.pop())
+        return True
+
+@dataclass
+class MapDoc(_SourceDoc):
+    """A map file being edited: its Source and the undo stacks of (rows, legend) snapshots.
+
+    A map file being edited: its Source (the data is the file's, not the engine's grid) and the undo stacks of
+    (rows, legend) snapshots.
+    """
+
+    source: Source
+    undo: list = field(default_factory=list)
+    redo: list = field(default_factory=list)
+    new: bool = False  # not written yet (New / Copy): saved on ctrl+s
+    node: object = None
+    deleted: bool = False  # Delete: out of the tree and every list; the file is removed on ctrl+s
+
+    @property
+    def label(self) -> str:
+        """The tree label: the name, plus the path for a map in a subfolder."""
+        return self.name + (f" ({self.source.rel})" if "/" in self.source.rel else "")
+
+    def state(self) -> tuple:
+        """What an undo step keeps: copies of the rows and the legend."""
+        return copy.deepcopy(self.data.get("rows")), copy.deepcopy(self.data.get("legend"))
+
+    def restore(self, st: tuple) -> None:
+        """Put back the rows and legend of an undo step (None: the key is removed)."""
+        for key, v in zip(("rows", "legend"), st, strict=False):
+            if v is None:
+                self.data.pop(key, None)
+            else:
+                self.data[key] = v
+
+    def snapshot(self) -> None:
+        """Before a stroke, a resize or a legend change: what ctrl+z goes back to."""
+        self.undo.append(self.state())
+        del self.undo[:-UNDO_MAX]
+        self.redo.clear()
+
+    def step_back(self) -> bool:
+        """Undo (ctrl+z): False when there is nothing to undo."""
+        if not self.undo:
+            return False
+        self.redo.append(self.state())
+        self.restore(self.undo.pop())
+        return True
+
+    def step_forward(self) -> bool:
+        """Redo (ctrl+y): False when there is nothing to redo."""
+        if not self.redo:
+            return False
+        self.undo.append(self.state())
+        self.restore(self.redo.pop())
+        return True
+
+    def paint(self, cells: Iterable[tuple[int, int]], glyph: str) -> bool:
+        """Put `glyph` on `cells` (one undo step); False when nothing changed."""
+        rows = self.data["rows"]
+        new = paint_rows(rows, cells, glyph)
+        if new == rows:
+            return False
+        self.snapshot()
+        self.data["rows"] = new
+        return True
+
+def load_maps(root: Path | None) -> tuple[list[MapDoc], list[str]]:
+    """Every map file R.map_catalog() lists under `root`, read raw, and the files skipped.
+
+    Every map file R.map_catalog() lists under `root`, read raw (a file the engine rejects is still opened when
+    it is a JSON object; its lint shows why), and the files skipped because they aren't one.
+    """
+    return _load_docs(root, lambda r: (Path(entry["path"]) for entry in R.map_catalog(r)), Source.read_map, MapDoc)
+
+def _load_docs(
+    root: Path | None,
+    files: Callable[[Path], Iterable[Path]],
+    read: Callable[[Path, str], Source],
+    make: Callable[[Source], object],
+) -> tuple[list, list[str]]:
+    """The documents `make` builds from `files(root)`, and the files skipped (load_maps(), load_scenarios()).
+
+    The documents `make` builds from each of `files(root)` that `read` reads as a JSON object, and the files
+    skipped because they aren't one (load_maps(), load_scenarios()).
+    """
+    if root is None or not Path(root).exists():
+        return [], []
+    root = Path(root)
+    docs, skipped = [], []
+    for f in files(root):
+        rel = f.relative_to(root).as_posix() if root.is_dir() else f.name
+        try:
+            src = read(f, rel)
+        except OSError, ValueError:
+            skipped.append(rel)
+            continue
+        if not isinstance(src.data, dict):
+            skipped.append(rel)
+            continue
+        docs.append(make(src))
+    return docs, skipped
+
+SCENARIO_LISTS = ("fighters", "slots", "objects")  # the entry lists, in the entry list's order
+
+SCENARIO_COMPACT = (*SCENARIO_LISTS, "objectives", "waves")  # lists written an entry per line
+
+def scenario_json_compact(data: dict, indent: int = 2) -> str:
+    """A scenario as the shipped ones are written.
+
+    A scenario as the shipped ones are written: each key on its line, each entry of `fighters`, `objects`,
+    `slots`, `objectives` and `waves` on one line, everything else inline.
+    """
+    pad = " " * indent
+
+    def dump(v: object) -> str:
+        return json.dumps(v, ensure_ascii=False)
+
+    parts = []
+    for k, v in data.items():
+        if k in SCENARIO_COMPACT and isinstance(v, list) and v:
+            body = ",\n".join(f"{pad * 2}{dump(e)}" for e in v)
+            parts.append(f"{pad}{dump(k)}: [\n{body}\n{pad}]")
+        else:
+            parts.append(f"{pad}{dump(k)}: {dump(v)}")
+    return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
+
+def zone_of(e: dict) -> tuple | None:
+    """A slot's zone as (x1, y1, x2, y2), corners sorted; None without a well-formed one."""
+    z = e.get("zone") if isinstance(e, dict) else None
+    if not (isinstance(z, list) and len(z) == ZONE and all(isinstance(v, int) and not isinstance(v, bool) for v in z)):
+        return None
+    return min(z[0], z[2]), min(z[1], z[3]), max(z[0], z[2]), max(z[1], z[3])
+
+def cell_of(e: dict) -> tuple | None:
+    """An entry's `at` as a cell; None without a well-formed one."""
+    at = e.get("at") if isinstance(e, dict) else None
+    if isinstance(at, list) and len(at) == XY and all(isinstance(v, int) and not isinstance(v, bool) for v in at):
+        return tuple(at)
+    return None
+
+def entry_list_in(data: dict, sel: tuple | None) -> list | None:
+    """The list of a scenario record holding entry `sel` (a wave's fighters for ("wave_fighters", wave, i))."""
+    if sel is None or not isinstance(data, dict):
+        return None
+    if sel[0] == "wave_fighters":
+        w = entry_in(data, ("waves", sel[1]))
+        v = w.get("fighters") if w is not None else None
+    else:
+        v = data.get(sel[0])
+    return v if isinstance(v, list) else None
+
+def entry_in(data: dict, sel: tuple | None) -> dict | None:
+    """The entry `sel` names in `data`, or None."""
+    lst = entry_list_in(data, sel)
+    i = sel[-1] if sel is not None else None
+    if lst is not None and 0 <= i < len(lst) and isinstance(lst[i], dict):
+        return lst[i]
+    return None
+
+@dataclass
+class ScenarioDoc(_WholeDocUndo):
+    """A scenario file being edited: its Source and undo stacks of whole-scenario snapshots.
+
+    A scenario file being edited: its Source (the record as written) and undo stacks of whole-scenario
+    snapshots; `saved` is the record as on disk (an edit undone back to it isn't unsaved).
+    """
+
+    source: Source
+    undo: list = field(default_factory=list)
+    redo: list = field(default_factory=list)
+    new: bool = False  # not written yet (New / Copy): saved on ctrl+s
+    node: object = None
+    saved: object = None
+    deleted: bool = False  # Delete: out of the tree and every list; the file is removed on ctrl+s
+
+    def __post_init__(self) -> None:
+        """Remember the record as on disk (a new scenario has none)."""
+        if self.saved is None and not self.new:
+            self.saved = copy.deepcopy(self.data)
+
+    @property
+    def label(self) -> str:
+        """What the tree shows: the name, with the file when it is in a subfolder."""
+        return self.name + (f" ({self.source.rel})" if "/" in self.source.rel else "")
+
+    def entries(self, kind: str) -> list:
+        """The entries of list `kind` that are objects."""
+        v = self.data.get(kind)
+        return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
+
+    def entry(self, sel: tuple | None) -> dict | None:
+        """The entry `sel` names.
+
+        The entry `sel` names: (list, index) of fighters, slots, objects, objectives or waves, or
+        ("wave_fighters", wave, index).
+        """
+        return entry_in(self.data, sel)
+
+    entry_of = staticmethod(entry_in)
+
+    def entry_list(self, sel: tuple | None) -> list | None:
+        """The list holding entry `sel` (a wave's fighters for a wave fighter)."""
+        return entry_list_in(self.data, sel)
+
+    def waves(self) -> list:
+        """The scenario's waves."""
+        return self.entries("waves")
+
+def load_scenarios(root: Path | None) -> tuple[list[ScenarioDoc], list[str]]:
+    """Every scenario file under `root`, read raw; the files that aren't a JSON object are skipped.
+
+    Every scenario file under `root` (R.data_files(), the order R.scenario_catalog() lists), read raw: a file the
+    schema rejects still opens when it is a JSON object (its lint shows why); the others are skipped.
+    """
+    return _load_docs(root, R.data_files, Source.read_scenario, ScenarioDoc)
+
+@dataclass
+class TilesetDoc(_WholeDocUndo):
+    """A tileset file being edited: its Source and undo stacks of whole-tileset snapshots.
+
+    A tileset file being edited: its Source (the record as written) and undo stacks of whole-tileset snapshots;
+    `saved` is the record as on disk (an edit undone back to it isn't unsaved).
+    """
+
+    source: Source
+    undo: list = field(default_factory=list)
+    redo: list = field(default_factory=list)
+    new: bool = False
+    node: object = None
+    saved: object = None
+    deleted: bool = False
+
+    def __post_init__(self) -> None:
+        """Remember the record as on disk (a new tileset has none)."""
+        if self.saved is None and not self.new:
+            self.saved = copy.deepcopy(self.data)
+
+    @property
+    def label(self) -> str:
+        """What the tree shows: the name, with the file when its stem differs."""
+        return self.name + ("" if self.source.path.stem == self.name else f" ({self.source.rel})")
+
+    @property
+    def tiles(self) -> dict:
+        """The tileset's tiles ({} when they aren't an object)."""
+        t = self.data.get("tiles")
+        return t if isinstance(t, dict) else {}
+
+def load_tilesets(root: Path | None) -> tuple[list[TilesetDoc], list[str]]:
+    """Every tileset file of `root` (*.json), read raw; the files that aren't a JSON object are skipped.
+
+    Every tileset file of `root` (*.json), read raw: a file the schema refuses still opens when it is a JSON object
+    (its lint says why); the others are skipped.
+    """
+    if root is None or not Path(root).is_dir():
+        return [], []
+    docs, skipped = [], []
+    for f in sorted(Path(root).glob("*.json")):
+        try:
+            src = Source.read_tileset(f, f.name)
+        except OSError, ValueError:
+            skipped.append(f.name)
+            continue
+        if not isinstance(src.data, dict):
+            skipped.append(f.name)
+            continue
+        docs.append(TilesetDoc(src))
+    return docs, skipped
+
+def _new_file_problem(v: dict, root: Path, sources: Callable[[], Iterable[Source]], example: str) -> str | None:
+    """Why a New dialog's file choice won't do (a new file's name, or none picked), or None (creatures, objects)."""
+    if v.get("new_file"):
+        nf = v["new_file"]
+        if not re.fullmatch(r"[a-z0-9_]+(\.json)?", nf):
+            return f"A new file is a snake_case name ({example}, or {example}.json)."
+        rel = nf if nf.endswith(".json") else f"{nf}.json"
+        if (root / rel).exists() or rel in {s.rel for s in sources()}:
+            return f"{rel} already exists: pick it in the list."
+    elif not v.get("file"):
+        return "Pick a file, or name a new one."
+    return None
+
+def _put_problems(box: Static, errors: list, warnings: list) -> None:
+    """The lint into #problems: errors, warnings, or "no problems" (the map's, the scenario's, the tileset's)."""
+    t = Text()
+    for e in errors:
+        t.append(f"error: {e}\n", "bold red")
+    for w in warnings:
+        t.append(f"warning: {w}\n", "yellow")
+    if not errors and not warnings:
+        t.append("no problems\n", "green")
+    box.update(t)
+
+
+TILESET_COMPACT = ("tiles", "defaults", "objects")  # written an entry per line, as the shipped ones
+
+def tileset_json_compact(data: dict, indent: int = 2) -> str:
+    """A tileset as the shipped ones are written: each key on its line, each tile and rule on one line.
+
+    A tileset as the shipped ones are written: each key on its line, each tile, default rule and object rule on one
+    line, everything else inline.
+    """
+    pad = " " * indent
+
+    def dump(v: object) -> str:
+        return json.dumps(v, ensure_ascii=False)
+
+    parts = []
+    for k, v in data.items():
+        if k == "tiles" and isinstance(v, dict) and v:
+            body = ",\n".join(f"{pad * 2}{dump(n)}: {dump(t)}" for n, t in v.items())
+            parts.append(f"{pad}{dump(k)}: {{\n{body}\n{pad}}}")
+        elif k in TILESET_COMPACT and isinstance(v, list) and v:
+            body = ",\n".join(f"{pad * 2}{dump(e)}" for e in v)
+            parts.append(f"{pad}{dump(k)}: [\n{body}\n{pad}]")
+        else:
+            parts.append(f"{pad}{dump(k)}: {dump(v)}")
+    return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
+
+
+# @@top@@
