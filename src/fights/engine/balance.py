@@ -596,6 +596,26 @@ def lint(
     for `self_near` / `target_near` tags no map has (`features`, default: the shipped maps' legends).
     """
     errors = engine_errors(a)
+    _scope_errors(a, siblings, scope, kind, errors)
+    warnings = _unrolled_warnings(a)
+    req = a.get("requires") if isinstance(a.get("requires"), dict) else {}
+    warnings += _unknown_tag_warnings(req, errors, known_tags, features)
+    shadowed = next((c for c in common if c.get("id") == a.get("id")), None)
+    if scope != "common" and shadowed is not None:
+        usable = kind in shadowed.get("requires", {}).get("self_type", R.CREATURE_TYPES)
+        if scope == "creature" and usable:
+            errors.append(f"replaces the common action {a['id']!r}, which a {kind} already has: pick another id")
+        else:
+            warnings.append(f"replaces the common action {a['id']!r} for this character")
+    if b := builder():
+        warnings += _builder_warnings(b, a, errors)
+    return errors, warnings
+
+
+def _scope_errors(a, siblings, scope, kind, errors):
+    """lint()'s id and scope errors (a duplicate id, a common action closed to humanoids, a creature's action with
+    no description or closed to its own type), added to `errors`.
+    """
     if any(s.get("id") == a.get("id") for s in siblings):
         errors.append(f"duplicate id {a.get('id')!r}")
     self_type = a.get("requires", {}).get("self_type") if isinstance(a.get("requires"), dict) else None
@@ -606,6 +626,10 @@ def lint(
             errors.append("a creature's action needs a description")
         if self_type and kind not in self_type:
             errors.append(f"requires.self_type excludes this creature's own type ({kind})")
+
+
+def _unrolled_warnings(a):
+    """lint()'s warnings for a min_margin where resolve() applies entries without a margin."""
     warnings = []
     unrolled = [("on_miss_self", a.get("on_miss_self"))]  # where resolve() applies entries without a margin
     if a.get("target", "opponent") == "self" and not a.get("vs_clinchers"):
@@ -615,7 +639,14 @@ def lint(
     for key, entries in unrolled:
         if isinstance(entries, list) and any(isinstance(e, dict) and e.get("min_margin") for e in entries):
             warnings.append(f"{key}: min_margin has no effect there (nothing is rolled), the condition always applies")
-    req = a.get("requires") if isinstance(a.get("requires"), dict) else {}
+    return warnings
+
+
+def _unknown_tag_warnings(req, errors, known_tags, features):
+    """lint()'s warnings for a required tag no fighter or creature has and a feature tag no map has (only without
+    errors).
+    """
+    warnings = []
     if known_tags is not None and not errors:
         asked = [t for who in ("self", "target") for k in ("tags", "tags_not") for t in req.get(f"{who}_{k}", [])]
         asked += [t for who in ("self", "target") for g in R.tag_groups(req.get(f"{who}_tags_any", [])) for t in g]
@@ -626,22 +657,20 @@ def lint(
         asked = [t for k in ("self_near", "target_near") for t in (req.get(k) or [])]
         if unknown := sorted(set(asked) - have):
             warnings.append(f"no map has a feature tagged {', '.join(unknown)}")
-    shadowed = next((c for c in common if c.get("id") == a.get("id")), None)
-    if scope != "common" and shadowed is not None:
-        usable = kind in shadowed.get("requires", {}).get("self_type", R.CREATURE_TYPES)
-        if scope == "creature" and usable:
-            errors.append(f"replaces the common action {a['id']!r}, which a {kind} already has: pick another id")
-        else:
-            warnings.append(f"replaces the common action {a['id']!r} for this character")
-    if b := builder():
-        errs, warns = [], []
-        try:
-            b.check_action({k: v for k, v in a.items() if k != "source"}, errs, warns)
-        except Exception as ex:  # noqa: BLE001  malformed shapes the engine check already reported
-            errs.append(f"(builder check crashed: {ex})")
-        prefix = re.compile(r"^action '[^']*': ")
-        warnings += [prefix.sub("", m) for m in errs + warns if prefix.sub("", m) not in " ".join(errors)]
-    return errors, warnings
+    return warnings
+
+
+def _builder_warnings(b, a, errors):
+    """lint()'s character builder checks of `a` (builder `b`), its own prefix dropped, the ones `errors` already
+    says left out.
+    """
+    errs, warns = [], []
+    try:
+        b.check_action({k: v for k, v in a.items() if k != "source"}, errs, warns)
+    except Exception as ex:  # noqa: BLE001  malformed shapes the engine check already reported
+        errs.append(f"(builder check crashed: {ex})")
+    prefix = re.compile(r"^action '[^']*': ")
+    return [prefix.sub("", m) for m in errs + warns if prefix.sub("", m) not in " ".join(errors)]
 
 
 TIERS = {"frail": 24, "average": 30, "fit": 33, "trained": 36, "elite": 40}  # the builder's stat budgets
