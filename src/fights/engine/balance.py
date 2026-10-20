@@ -290,6 +290,48 @@ def lint_scenario(
     objects = R.common_objects() if objects is None else objects
     folder = Path(path).resolve().parent if path is not None else None
     warnings = []
+    grid = _scenario_map(data, folder, map_bases, grid_for, errors, warnings)
+    by_id = {t.get("id"): t for t in creatures if isinstance(t, dict)}
+    known_objects = {o.get("name", "").lower() for o in objects if isinstance(o, dict)}
+    fighters = data.get("fighters", [])
+    slots = data.get("slots", [])
+    # who stands where, in file order: (label, cell, fixed); the presets get the names they will have
+    spawned: dict[str, int] = {}
+    standing = []  # (label, cell) of presets and slots with a cell
+    s_bases = R.scenario_sheet_bases() if sheet_bases is None else sheet_bases
+
+    def who_is(f, where):
+        """(label, fixed, sheet name or None) of a preset or a wave fighter; errors for one that doesn't resolve."""
+        return _who_is(f, where, folder, s_bases, sheet_for, by_id, spawned, errors)
+
+    movable, acting_sides = _stand_presets(fighters, who_is, standing, errors)
+    for s in slots:
+        movable += 1
+        if s.get("at") is not None:
+            standing.append((f"slot {s['label']!r}", tuple(s["at"])))
+    if grid is not None:
+        _standing_cell_errors(standing + [(o["name"], tuple(o["at"])) for o in data.get("objects", [])], grid, errors)
+    held = _held_cells(standing, errors)
+    for o in data.get("objects", []):
+        if o["name"].lower() not in known_objects:
+            errors.append(f"objects: unknown object {o['name']!r}")
+    _slot_zone_errors(slots, grid, held, errors)
+    if movable < MIN_FIGHTERS:
+        errors.append(TOO_FEW)
+    if not slots:
+        warnings.append(NO_SLOTS)
+    errors += objective_errors(data, grid, who_is, known_objects)
+    acting_sides |= {s["side"] for s in slots if s.get("side")}
+    for o in data.get("objectives", []):
+        if o["side"] in known_sides(data) and o["side"] not in acting_sides:
+            warnings.append(f"objectives: side {o['side']!r} has no slot and no preset that can act")
+    return errors, warnings
+
+
+def _scenario_map(data, folder, map_bases, grid_for, errors, warnings):
+    """lint_scenario()'s map: its errors and warnings (prefixed "map: ") added to the lists; the grid, None when
+    the map is missing or has errors.
+    """
     mpath, mdata = _found(data["map"], folder, R.scenario_map_bases() if map_bases is None else map_bases, grid_for)
     grid = None
     if mpath is None:
@@ -302,35 +344,36 @@ def lint_scenario(
         warnings += [f"map: {w}" for w in m_warn]
         if not m_err:
             grid = R.grid_of(mdata, mpath)
-    by_id = {t.get("id"): t for t in creatures if isinstance(t, dict)}
-    known_objects = {o.get("name", "").lower() for o in objects if isinstance(o, dict)}
-    fighters = data.get("fighters", [])
-    slots = data.get("slots", [])
-    # who stands where, in file order: (label, cell, fixed); the presets get the names they will have
-    spawned: dict[str, int] = {}
+    return grid
+
+
+def _who_is(f, where, folder, s_bases, sheet_for, by_id, spawned, errors):
+    """lint_scenario()'s who_is(): (label, fixed, sheet name or None), errors added to `errors`, `spawned` counting
+    each creature's copies.
+    """
+    if f.get("sheet"):
+        spath, sheet = _found(f["sheet"], folder, s_bases, sheet_for)
+        if spath is None:
+            errors.append(f"{where}: sheet {f['sheet']!r} not found")
+        elif isinstance(sheet, str):
+            errors.append(f"{where}: {f['sheet']!r}: {sheet}")
+        else:
+            return sheet["name"], R.fixed(sheet), sheet["name"]
+        return f["sheet"], False, None
+    tpl = by_id.get(f["creature"])
+    if tpl is None:
+        errors.append(f"{where}: unknown creature {f['creature']!r}")
+        return f["creature"], False, None
+    n = spawned[tpl["id"]] = spawned.get(tpl["id"], 0) + 1
+    return (tpl["name"] if n == 1 else f"{tpl['name']} {n}"), R.fixed(tpl), None
+
+
+def _stand_presets(fighters, who_is, standing, errors):
+    """lint_scenario()'s presets: each one's (label, cell) added to `standing`, two presets with one name added to
+    `errors`; returns (how many can move, the sides with a preset able to act).
+    """
     names: dict[str, int] = {}
-    standing = []  # (label, cell) of presets and slots with a cell
     movable = 0
-    s_bases = R.scenario_sheet_bases() if sheet_bases is None else sheet_bases
-
-    def who_is(f, where):
-        """(label, fixed, sheet name or None) of a preset or a wave fighter; errors for one that doesn't resolve."""
-        if f.get("sheet"):
-            spath, sheet = _found(f["sheet"], folder, s_bases, sheet_for)
-            if spath is None:
-                errors.append(f"{where}: sheet {f['sheet']!r} not found")
-            elif isinstance(sheet, str):
-                errors.append(f"{where}: {f['sheet']!r}: {sheet}")
-            else:
-                return sheet["name"], R.fixed(sheet), sheet["name"]
-            return f["sheet"], False, None
-        tpl = by_id.get(f["creature"])
-        if tpl is None:
-            errors.append(f"{where}: unknown creature {f['creature']!r}")
-            return f["creature"], False, None
-        n = spawned[tpl["id"]] = spawned.get(tpl["id"], 0) + 1
-        return (tpl["name"] if n == 1 else f"{tpl['name']} {n}"), R.fixed(tpl), None
-
     acting_sides = set()  # sides with a slot or a preset able to act
     for f in fighters:
         label, is_fixed, sheet_name = who_is(f, "fighters")
@@ -343,25 +386,31 @@ def lint_scenario(
     for name, n in names.items():
         if n > 1:
             errors.append(f"two fighters are named {name!r}")
-    for s in slots:
-        movable += 1
-        if s.get("at") is not None:
-            standing.append((f"slot {s['label']!r}", tuple(s["at"])))
-    if grid is not None:
-        for label, cell in standing + [(o["name"], tuple(o["at"])) for o in data.get("objects", [])]:
-            if cell not in grid["cells"]:
-                errors.append(f"{label}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})")
-            elif grid["cells"][cell]["blocks"]:
-                errors.append(f"{label}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})")
+    return movable, acting_sides
+
+
+def _standing_cell_errors(placed, grid, errors):
+    """lint_scenario()'s cells off the map or blocking, for each (label, cell) of `placed`."""
+    for label, cell in placed:
+        if cell not in grid["cells"]:
+            errors.append(f"{label}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})")
+        elif grid["cells"][cell]["blocks"]:
+            errors.append(f"{label}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})")
+
+
+def _held_cells(standing, errors):
+    """The label standing on each cell (the first one); two on one cell added to `errors`."""
     held: dict[tuple, str] = {}
     for label, cell in standing:
         if cell in held:
             errors.append(f"{held[cell]} and {label} share cell {R.fmt_cell(cell)}")
         else:
             held[cell] = label
-    for o in data.get("objects", []):
-        if o["name"].lower() not in known_objects:
-            errors.append(f"objects: unknown object {o['name']!r}")
+    return held
+
+
+def _slot_zones(slots, errors):
+    """The slots' zones by side (each normalised to x1, y1, x2, y2); a zone with no side added to `errors`."""
     zones: dict[str, list] = {}
     for s in slots:
         if s.get("zone") is None:
@@ -376,6 +425,14 @@ def lint_scenario(
             errors.append(f"slot {s['label']!r}: a zone needs a side")
             continue
         zones.setdefault(s["side"], []).append(rect)
+    return zones
+
+
+def _slot_zone_errors(slots, grid, held, errors):
+    """lint_scenario()'s slot zones: a zone with no side, two zones on one side, a zone off the map or with fewer
+    free cells than its slots, added to `errors`.
+    """
+    zones = _slot_zones(slots, errors)
     for side, rects in zones.items():
         if len(set(rects)) > 1:
             errors.append(f"slots of {side} use two zones")
@@ -394,16 +451,6 @@ def lint_scenario(
         ]
         if len(free) < len(rects):
             errors.append(f"the {side} zone holds {len(free)} free cells for {len(rects)} slots")
-    if movable < MIN_FIGHTERS:
-        errors.append(TOO_FEW)
-    if not slots:
-        warnings.append(NO_SLOTS)
-    errors += objective_errors(data, grid, who_is, known_objects)
-    acting_sides |= {s["side"] for s in slots if s.get("side")}
-    for o in data.get("objectives", []):
-        if o["side"] in known_sides(data) and o["side"] not in acting_sides:
-            warnings.append(f"objectives: side {o['side']!r} has no slot and no preset that can act")
-    return errors, warnings
 
 
 def known_sides(data: dict) -> set:
