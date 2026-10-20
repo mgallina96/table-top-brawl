@@ -255,7 +255,7 @@ def _write_fight():
                 indent=2,
                 ensure_ascii=False,
             )
-        os.replace(tmp, f["dir"] / STATE)
+        Path(tmp).replace(f["dir"] / STATE)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

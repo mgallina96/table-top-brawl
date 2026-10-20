@@ -35,7 +35,6 @@ import argparse
 import contextlib
 import copy
 import datetime
-import glob
 import json
 import math
 import os
@@ -1134,10 +1133,11 @@ class RosterScreen(ModalScreen):
 
     def candidates(self) -> list[tuple[dict, str]]:
         """(sheet, path) of the sheets in the fight's folders (FightApp.roster_dirs()) that aren't in the fight."""
-        here = {os.path.abspath(c["_path"]) for c in self.app.chars}
+        here = {os.path.abspath(c["_path"]) for c in self.app.chars}  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         out = []
         for folder in self.app.roster_dirs():
-            for p in sorted(glob.glob(os.path.join(folder, "*.json"))):
+            # dot files skipped, as glob.glob() did
+            for p in sorted(str(f) for f in Path(folder).glob("*.json") if not f.name.startswith(".")):
                 if p in here:
                     continue
                 with contextlib.suppress(SystemExit, OSError, ValueError):  # not a character sheet: skipped
@@ -1157,7 +1157,7 @@ class RosterScreen(ModalScreen):
         for i, (c, path) in enumerate(self._paths):
             why = self.app.join_blocker(c, self.reset)
             opts.append(
-                Option(Text(f"join:  {c['name']}  ({os.path.basename(path)})", style="dim" if why else ""), id=f"j{i}")
+                Option(Text(f"join:  {c['name']}  ({Path(path).name})", style="dim" if why else ""), id=f"j{i}")
             )
         for t in R.common_creatures():
             opts.append(
@@ -1685,7 +1685,7 @@ class FightApp(App):
         self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
         # every folder a fighter's sheet came from, kept after they leave or flee, so the roster still offers
         # them (and their neighbours) once the fight is down to the fighters of another folder
-        self.sheet_dirs: set[str] = {os.path.dirname(os.path.abspath(c["_path"])) for c in chars}
+        self.sheet_dirs: set[str] = {os.path.dirname(os.path.abspath(c["_path"])) for c in chars}  # noqa: PTH100, PTH120  abspath: the user's spelling, `..` collapsed, no symlink followed
         self.log_path = log_path  # every log line is also appended here (opened on mount)
         self.log_file = None
         self.summaries: list[str] = []  # narrator lines of the last played turn and the skipped ones after it, for `s`
@@ -1753,7 +1753,7 @@ class FightApp(App):
         """This fight's settings: the sheets in it, sides and lethality overrides, scene tags, auto fighters."""
         env = ",".join(sorted(self.env)) if self.is_mounted else self.env_text
         return {
-            "sheets": [os.path.abspath(c["_path"]) for c in self.chars],
+            "sheets": [os.path.abspath(c["_path"]) for c in self.chars],  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
             "sides": dict(self.sides),
             "lethal": dict(self.lethal),
             "env": env,
@@ -1780,7 +1780,7 @@ class FightApp(App):
         fd, tmp = tempfile.mkstemp(dir=folder, suffix=".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=2, ensure_ascii=False)
-        os.replace(tmp, folder / SETTINGS)
+        Path(tmp).replace(folder / SETTINGS)
         self.saved_settings = data
 
     # ------------------------------------------------------------------ layout
@@ -1847,8 +1847,8 @@ class FightApp(App):
         the ground objects fitted to it, every fighter's recorded cell and `died_at` cleared (they are all placed
         fresh; logged once start() opens the log) and the deploy zones that don't fit it dropped.
         """
-        default = path is None or os.path.abspath(path) == os.path.abspath(R.DEFAULT_MAP)
-        self.map_path = None if default else os.path.abspath(path)
+        default = path is None or os.path.abspath(path) == os.path.abspath(R.DEFAULT_MAP)  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
+        self.map_path = None if default else os.path.abspath(path)  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         self.grid = R.load_map(self.map_path)
         R.place_pool(self.grid, missing=False)
         R.clear_traps()  # the traps sprung or seen were another map's
@@ -1883,8 +1883,8 @@ class FightApp(App):
         """
         if self.log_path:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
-            self.log_file = open(  # noqa: SIM115  the log stays open for the whole fight
-                self.log_path, "a", encoding="utf-8", buffering=1
+            self.log_file = self.log_path.open(  # noqa: SIM115  the log stays open for the whole fight
+                "a", encoding="utf-8", buffering=1
             )
             self.log_file.write(
                 f"# Fight started {datetime.datetime.now():%Y-%m-%d %H:%M:%S}: "
@@ -4176,9 +4176,9 @@ class FightApp(App):
         """The folders the roster offers sheets from: those of everyone who was ever in the fight, the fight's
         creature folder (a creature that fled can come back) and those of whoever is in it now.
         """
-        dirs = set(self.sheet_dirs) | {os.path.dirname(os.path.abspath(c["_path"])) for c in self.chars}
-        if self.creature_dir and os.path.isdir(self.creature_dir):
-            dirs.add(os.path.abspath(self.creature_dir))
+        dirs = set(self.sheet_dirs) | {os.path.dirname(os.path.abspath(c["_path"])) for c in self.chars}  # noqa: PTH100, PTH120  abspath: the user's spelling, `..` collapsed, no symlink followed
+        if self.creature_dir and Path(self.creature_dir).is_dir():
+            dirs.add(os.path.abspath(self.creature_dir))  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         return sorted(dirs)
 
     def remove_fighter(self, c: dict) -> bool:
@@ -4232,7 +4232,7 @@ class FightApp(App):
             return f"can't read {path}: {e}"
         if reason := self.join_blocker(c, reset):
             return reason
-        self.sheet_dirs.add(os.path.dirname(os.path.abspath(path)))
+        self.sheet_dirs.add(os.path.dirname(os.path.abspath(path)))  # noqa: PTH100, PTH120  abspath: the user's spelling, `..` collapsed, no symlink followed
         if reset:
             c["current_status"] = copy.deepcopy(c["starting_status"])
         if self.over and self.next_up:  # the last actor already acted; the next in line is up once it resumes
@@ -5655,12 +5655,12 @@ def main() -> int:
                 (str(a) for a in (Path(args.resume) / Path(f).name, Path(args.fighters) / Path(f).name) if a.is_file()),
                 None,
             )
-            if os.path.exists(f) or alt:
-                found.append(f if os.path.exists(f) else alt)
+            if Path(f).exists() or alt:
+                found.append(f if Path(f).exists() else alt)
             else:
                 print(f"--resume: {f} is gone, going on without it", file=sys.stderr)
-        known = {os.path.abspath(f) for f in found}
-        args.files = found + [f for f in args.files if os.path.abspath(f) not in known]
+        known = {os.path.abspath(f) for f in found}  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
+        args.files = found + [f for f in args.files if os.path.abspath(f) not in known]  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
     if len(args.files) + len(args.creature) < 2:
         p.error("need at least two characters")
     stamp = f"{datetime.datetime.now():%Y-%m-%d_%H%M%S}"
@@ -5709,8 +5709,8 @@ def main() -> int:
         if name not in names:
             p.error(f"--auto {name!r}: not the name of a fighter in this fight")
     auto = {n for n in saved["auto"] if n in names} | set(args.auto)  # a saved name no longer here is dropped
-    map_path = os.path.abspath(args.map) if args.map else saved["map"]
-    if map_path and not args.map and not os.path.exists(map_path):
+    map_path = os.path.abspath(args.map) if args.map else saved["map"]  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
+    if map_path and not args.map and not Path(map_path).exists():
         print(f"--resume: the map {map_path} is gone, going on in the default arena", file=sys.stderr)
         map_path = None
     catalog = None  # the map picker's maps: a fresh fight with no map and no cells given
@@ -5724,7 +5724,7 @@ def main() -> int:
             p.error(f"no usable map in {args.maps}" + "".join(f"\n  {m['error']}" for m in found))
         if len(usable) == 1:
             path = usable[0]["path"]
-            map_path = None if os.path.abspath(path) == os.path.abspath(R.DEFAULT_MAP) else os.path.abspath(path)
+            map_path = None if os.path.abspath(path) == os.path.abspath(R.DEFAULT_MAP) else os.path.abspath(path)  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         else:
             catalog = found
     grid = R.load_map(map_path)

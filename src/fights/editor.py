@@ -1488,7 +1488,7 @@ def write_atomic(path: Path, text: str):
     fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
     with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
         fh.write(text)
-    os.replace(tmp, path)
+    Path(tmp).replace(path)
 
 
 def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Owner]:
