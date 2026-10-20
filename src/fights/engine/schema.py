@@ -64,7 +64,8 @@ COND_ENTRY_KEYS = {"cond", "min_margin", "turns"}
 
 def fail(text: str, whole: bool = False):
     """A validation error with the project's own wording: `text` follows the field name ("must be ..."), or is
-    the whole message when `whole`."""
+    the whole message when `whole`.
+    """
     raise PydanticCustomError("whole" if whole else "house", text)
 
 
@@ -319,7 +320,8 @@ class Interrupt(Strict):
 
 class Action(Strict):
     """An action as the engine reads it (common pool, creature template or sheet). `source` is added by the
-    engine when loading and is stripped before validating."""
+    engine when loading and is stripped before validating.
+    """
 
     id: Snake
     name: Text
@@ -454,7 +456,8 @@ def _range_mod(v: Any):
 
 class GameObject(Strict):
     """An object: {name, tags} plus optional requires (stats needed to pick it up), damage, damage_stat, bleeds
-    and range_mod (to-hit by distance, for ranged objects)."""
+    and range_mod (to-hit by distance, for ranged objects).
+    """
 
     name: Text
     tags: list[str] = []
@@ -491,7 +494,8 @@ def _stats(exact: bool):
 
 def _own_actions(unique: bool, loose: bool = True):
     """A character's own actions: a list of objects. `unique`: string ids, no two alike. `loose`: each passes
-    the load check (LooseAction), reported as "action 'id': ..."."""
+    the load check (LooseAction), reported as "action 'id': ...".
+    """
 
     def check(v: Any):
         if not isinstance(v, list) or not all(isinstance(a, dict) for a in v):
@@ -565,7 +569,8 @@ def _conditions(v: Any):
 
 class Status(BaseModel):
     """starting_status / current_status. Keys the engine adds during a fight (knockdowns, submission_hold,
-    compelled, ...) are allowed; real sheets don't all have them."""
+    compelled, ...) are allowed; real sheets don't all have them.
+    """
 
     model_config = ConfigDict(strict=True, extra="allow")
 
@@ -649,7 +654,8 @@ class CellEffect(Strict):
     on it at the end of their own turn, or are `shoved` onto it; an optional `check` (d10 + stat meeting dc avoids
     it); `conditions` (on_hit's entries) and/or `damage`; `text` for the narrator. `once`: a trap, spent on a cell
     the first time it triggers there (check met or not); `avoid_text`: what the narrator hears when the check is met
-    on a trap ("jumps clear")."""
+    on a trap ("jumps clear").
+    """
 
     when: Literal[EFFECT_WHEN]
     check: EffectCheck | None = None
@@ -731,7 +737,8 @@ def _glyph_legend(v: Any):
 class Map(Strict):
     """A map: `rows` of ASCII cells, every glyph named in `legend` ({name, tags, blocks, cost, opaque, effects});
     `.` is floor when the
-    legend doesn't say otherwise. (0, 0) is the top-left cell."""
+    legend doesn't say otherwise. (0, 0) is the top-left cell.
+    """
 
     name: Text
     rows: Annotated[list[str], AfterValidator(_not_empty)]
@@ -787,7 +794,8 @@ TileName = Annotated[str, AfterValidator(_snake)]
 class Tile(Strict):
     """How a cell is drawn: `glyph` (2 characters; absent: the map file's glyph doubled, the ascii look), its
     colours, floor `variants` (picked per cell by a stable hash), a `checker` background on cells where x + y is
-    odd, and `join` (a group: box-drawing lines towards the neighbours of the same group, in `lines` style)."""
+    odd, and `join` (a group: box-drawing lines towards the neighbours of the same group, in `lines` style).
+    """
 
     glyph: CellGlyph | None = None
     fg: Colour | None = None
@@ -834,7 +842,8 @@ class Tileset(Strict):
     """A tileset (data/tiles/*.json; `_`-prefixed keys are notes): tiles by name, the default rules from legend tags to a tile, the floor's tile, the
     rules for ground objects and an optional side palette. `side_sample` is how the legend shows a side (a
     sample label, or the old square); `braille` lets a big map's overview use braille; `overview` overrides its
-    colours."""
+    colours.
+    """
 
     name: Text
     tiles: Annotated[dict[TileName, Tile], AfterValidator(_not_empty)]
@@ -899,7 +908,8 @@ class _ScenarioEntry(Strict):
 
 class ScenarioFighter(_ScenarioEntry):
     """A fighter already in the scene: a sheet (a path) or a common creature (an id), on its cell. `auto` (default
-    true): the AI plays them. `id` (snake_case, unique in the scenario): what objectives call them by."""
+    true): the AI plays them. `id` (snake_case, unique in the scenario): what objectives call them by.
+    """
 
     id: Snake | None = None
     at: Position
@@ -907,7 +917,8 @@ class ScenarioFighter(_ScenarioEntry):
 
 class WaveFighter(_ScenarioEntry):
     """A reinforcement: like a preset, on its cell (`at`), in a zone (`zone`, its free cells nearest the centre
-    first) or, with neither, by an exit."""
+    first) or, with neither, by an exit.
+    """
 
     at: Position = None
     zone: Zone = None
@@ -936,7 +947,8 @@ OBJECTIVE_NEEDS = {"survive": ("rounds",), "reach": ("zone",), "take": ("object"
 class Objective(Strict):
     """What a side must do to end a scenario (objectives.py): `type`, the `side`, optional `text` (how the outcome
     is said) and the fields the type takes: `who` (preset ids; defeat, protect), `rounds` (survive), `count`
-    (escape), `zone` (reach), `object` (a common object's name; take)."""
+    (escape), `zone` (reach), `object` (a common object's name; take).
+    """
 
     type: Literal[OBJECTIVE_TYPES]
     side: Side
@@ -961,7 +973,8 @@ class Objective(Strict):
 
 class Trigger(Strict):
     """When a wave arrives: exactly one of `round` (at the start of that round), `entered` + `side` (one of the side
-    ends a turn in that zone) or `down` + `count` (that many of the side `down` names can't act)."""
+    ends a turn in that zone) or `down` + `count` (that many of the side `down` names can't act).
+    """
 
     round: Annotated[int, _at_least(1)] | None = None
     entered: Zone = None
@@ -998,7 +1011,8 @@ class ScenarioObject(Strict):
 
 class Slot(Strict):
     """A place for a fighter the player brings: a `label`, optional side, AI (default off) and lethality, and at
-    most one of a cell (`at`) or a deploy zone (`zone`, [x1, y1, x2, y2], cells included)."""
+    most one of a cell (`at`) or a deploy zone (`zone`, [x1, y1, x2, y2], cells included).
+    """
 
     label: Text
     side: Side = None
@@ -1016,7 +1030,8 @@ class Slot(Strict):
 
 class Scenario(Strict):
     """A scene set up in a file (data/scenarios/*.json; `_`-prefixed keys are notes): a map, scene tags, the fighters
-    already there, objects on the ground and slots for the player's fighters."""
+    already there, objects on the ground and slots for the player's fighters.
+    """
 
     name: Text
     briefing: str | None = None
@@ -1082,7 +1097,8 @@ GENERIC = {
 
 def where(loc: tuple) -> tuple[str, bool]:
     """A pydantic location as the project writes it: `requires.min_stat`, or `on_hit` for an entry of that list
-    (the index is left out). The flag says whether the location pointed into a list."""
+    (the index is left out). The flag says whether the location pointed into a list.
+    """
     parts, in_list = [], False
     for p in loc:
         if isinstance(p, int):
@@ -1115,7 +1131,8 @@ def message(e: dict) -> str:
 
 def messages(err: ValidationError) -> list[str]:
     """Every error, in the order pydantic reports them; unknown keys are grouped per object
-    ("unknown fields ['zap']", "unknown requires keys ['x']")."""
+    ("unknown fields ['zap']", "unknown requires keys ['x']").
+    """
     out, unknown = [], {}
     for e in err.errors():
         if e["type"] != "extra_forbidden":

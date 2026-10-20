@@ -39,7 +39,8 @@ TILE_HELP = {
 
 def tileset_json_compact(data: dict, indent: int = 2) -> str:
     """A tileset as the shipped ones are written: each key on its line, each tile, default rule and object rule on
-    one line, everything else inline."""
+    one line, everything else inline.
+    """
     pad = " " * indent
 
     def dump(v) -> str:
@@ -73,7 +74,8 @@ def colour_ok(v) -> bool:
 
 def tile_prompt(tiles: dict, name: str) -> Text:
     """A tile list entry: the tile drawn in its own glyph and colours (a colour that isn't one left out), then its
-    name."""
+    name.
+    """
     t = tiles.get(name) if isinstance(tiles.get(name), dict) else {}
     t = {k: v for k, v in t.items() if k not in ("fg", "bg", "checker") or colour_ok(v)}
     if not (isinstance(t.get("glyph"), str) and len(t["glyph"]) == 2):
@@ -87,7 +89,8 @@ def tile_prompt(tiles: dict, name: str) -> Text:
 
 def preview_text(data: dict) -> Text:
     """The preview strip: the floor, every tile, every object rule's glyph, each in its own look (a broken entry
-    as ??)."""
+    as ??).
+    """
     t = Text()
     tiles = data.get("tiles") if isinstance(data.get("tiles"), dict) else {}
     floor = data.get("floor")
@@ -113,7 +116,8 @@ def preview_text(data: dict) -> Text:
 
 class RuleRow(Horizontal):
     """A default rule (`kind` "default": tags, blocks, tile) or an object rule ("object": tags, glyph, fg), with up,
-    down and remove. `index` is its place in the list."""
+    down and remove. `index` is its place in the list.
+    """
 
     def __init__(self, kind: str, index: int, rule: dict, tiles: list):
         super().__init__(classes="rulerow")

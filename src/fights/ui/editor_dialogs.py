@@ -56,7 +56,8 @@ class CondRow(Horizontal):
 
     def show_margin(self, rolled: bool) -> None:
         """The margin box only where a roll decides; one already filled in stays, so it can be cleared (lint
-        warns about it)."""
+        warns about it).
+        """
         self.margin.display = rolled or bool(self.margin.value.strip())
 
     def compose(self) -> ComposeResult:
@@ -130,7 +131,8 @@ class CondList(Vertical):
 @dataclass
 class Ask:
     """One value a dialog asks for: an Input (`kind` "input"), a Select ("select", `options` [(label, value)]) or a
-    Tick ("tick", `label`)."""
+    Tick ("tick", `label`).
+    """
 
     key: str
     kind: str = "input"
@@ -143,7 +145,8 @@ class Ask:
 class AskScreen(ModalScreen[dict | None]):
     """A dialog asking for `asks` (one row each, labelled), then Create (or Enter in a field) or Cancel (Esc).
     `check(values)` returns why the values are refused, shown in the dialog (None: dismissed with the values, a
-    dict by key; an Input's value is stripped)."""
+    dict by key; an Input's value is stripped).
+    """
 
     DEFAULT_CSS = """
     AskScreen { align: center middle; }

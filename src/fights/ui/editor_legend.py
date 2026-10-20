@@ -42,7 +42,8 @@ def effect_canon(x) -> dict | object:
 
 class EffectRow(Vertical):
     """One cell effect: when, an optional check (stat and DC), conditions (no margin: no roll decides them), damage,
-    text, once and avoid text, and a remove button."""
+    text, once and avoid text, and a remove button.
+    """
 
     def __init__(self, effect: dict | None = None):
         super().__init__(classes="effectrow")
@@ -130,7 +131,8 @@ class EffectRow(Vertical):
 
     def read(self) -> dict:
         """The effect in file terms (keys in EFFECT_ORDER, defaults and empties left out); a half-typed DC is no
-        DC yet."""
+        DC yet.
+        """
         out = {"when": self.when.value}
         try:
             dc = int(self.dc.value) if self.dc.value.strip() else None
@@ -154,7 +156,8 @@ class EffectRow(Vertical):
 class LegendDetailScreen(ModalScreen[dict | None]):
     """A legend entry's effects, spent_name, light and light_color. Dismissed with the whole new entry (only the
     keys whose value changed are rewritten; the others are the entry's own), or None (Cancel, Esc). The schema's
-    messages for the entry show live; Apply is refused while there is one."""
+    messages for the entry show live; Apply is refused while there is one.
+    """
 
     DEFAULT_CSS = """
     LegendDetailScreen { align: center middle; }

@@ -38,7 +38,8 @@ class ScenarioState:
     """Where a scenario fight stands: the round (from 1), preset ids -> names (`refs`), who fled, who each side
     had at the start (`started`), everyone who was ever in the fight (`seen`: name -> side, fixtures left out),
     the waves already in (indexes), the outcome ({side, result: win|lose, text}) and whether play went on after
-    it (`done`: no objective is checked again)."""
+    it (`done`: no objective is checked again).
+    """
 
     round: int = 1
     refs: dict = field(default_factory=dict)
@@ -181,7 +182,8 @@ def met(o: dict, chars, grid, sides, state: ScenarioState, ended_turn=None) -> d
 
 def check_outcome(objectives, chars, grid, sides, state: ScenarioState, *, ended_turn=None) -> dict | None:
     """The first objective met, in list order, as an outcome ({side, result, type, text}), or None. `ended_turn`:
-    the fighter whose turn just ended (reach, take)."""
+    the fighter whose turn just ended (reach, take).
+    """
     state.note(chars, sides)
     for o in objectives:
         if out := met(o, chars, grid, sides, state, ended_turn):
@@ -192,7 +194,8 @@ def check_outcome(objectives, chars, grid, sides, state: ScenarioState, *, ended
 def due_waves(waves, chars, sides, state: ScenarioState, *, ended_turn=None, round_started=False) -> list[int]:
     """The indexes of the waves to bring in now (none already in): `round` when that round has just started (or a
     later one: a resumed fight), `entered` when `ended_turn` is of the side and ends in the zone, `down` when at
-    least `count` of the side are not able."""
+    least `count` of the side are not able.
+    """
     out = []
     for i, w in enumerate(waves):
         if i in state.waves_done:
@@ -220,7 +223,8 @@ def due_waves(waves, chars, sides, state: ScenarioState, *, ended_turn=None, rou
 
 def hint(objectives, chars, sides, state: ScenarioState) -> str:
     """The sub-title's word on the first objective with a count or a round ("survive to round 8", "1 of 2 out"),
-    or ""."""
+    or "".
+    """
     for o in objectives:
         if o["type"] == "survive":
             return f"survive to round {o['rounds']}"

@@ -1,5 +1,6 @@
 """Tilesets (data/tiles/*.json, schema.Tileset): how the map's cells are drawn. Display only, and no Textual here, so
-balance.lint_map() can check a map's named tiles; mapview draws with them (mapview.load_tileset() is this one)."""
+balance.lint_map() can check a map's named tiles; mapview draws with them (mapview.load_tileset() is this one).
+"""
 
 from __future__ import annotations
 
@@ -15,7 +16,8 @@ _TILESETS: dict = {}  # name or path as given -> loaded tileset
 
 def load_tileset(name_or_path=None) -> dict:
     """A tileset (schema.Tileset) by name (`dark`, `light`, `ascii`: data/tiles/<name>.json) or path; None = `ascii`, the
-    drawing before tiles. A loaded tileset (a dict) is returned as is. Cached; a broken file is a SystemExit."""
+    drawing before tiles. A loaded tileset (a dict) is returned as is. Cached; a broken file is a SystemExit.
+    """
     if isinstance(name_or_path, dict):
         return name_or_path
     key = "ascii" if name_or_path is None else str(name_or_path)
@@ -39,7 +41,8 @@ def load_tileset(name_or_path=None) -> dict:
 def tile_name(tileset: dict, entry: dict, floor: bool = False) -> str:
     """The tile a legend entry (a grid cell kind) is drawn with: its own `tile` when the tileset has it, else the
     floor's tile for the floor, else the first default rule whose tags the entry all has (and whose `blocks`, if
-    given, matches)."""
+    given, matches).
+    """
     key = (floor, entry.get("tile"), tuple(entry.get("tags") or ()), bool(entry.get("blocks")))
     memo = tileset.setdefault("_memo", {})
     if key not in memo:
@@ -60,7 +63,8 @@ def tile_name(tileset: dict, entry: dict, floor: bool = False) -> str:
 
 def forget(path) -> None:
     """Drop a tileset file from the cache (it was saved or deleted): the next load_tileset() of it, by path or by
-    name, reads the file again."""
+    name, reads the file again.
+    """
     p = Path(path)
     key = p.resolve()
     names = {p.stem} if key.parent == TILES_PATH.resolve() else set()

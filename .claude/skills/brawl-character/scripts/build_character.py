@@ -294,10 +294,11 @@ def check_action(a: dict, errors: list, warnings: list):
 
 def check_compel(a: dict, p: str, tgt: str, errors: list, warnings: list):
     """`compel` makes the defender use a category (or listed action ids) on their next turns, see
-    references/action_schema.md."""
+    references/action_schema.md.
+    """
     cp = a.get("compel")
     if cp is None:
-        return
+        return None
     if tgt != "opponent" or not isinstance(cp, dict):
         return errors.append(f"{p}: compel is an object on an opponent action")
     for k in set(cp) - COMPEL_KEYS:
@@ -341,7 +342,7 @@ def check_submission(a: dict, p: str, tgt: str, errors: list):
     """`submission` is true (a plain lock after 2 hits) or an object, see references/action_schema.md."""
     sub = a.get("submission")
     if sub is None or sub is True:
-        return
+        return None
     if not isinstance(sub, dict) or tgt != "opponent":
         return errors.append(f"{p}: submission is true or an object on an opponent action")
     for k in set(sub) - SUBMISSION_KEYS:

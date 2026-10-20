@@ -22,7 +22,7 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))  # tests/tui.py: the TUI test helpers
@@ -89,7 +89,8 @@ class Do:
 @dataclass
 class Turns:
     """Play `n` of the user's turns, each as the AI would (i, then x); the AI-played fighters answer in between.
-    Waits for the user's next turn after each one, so the shot is taken where nothing is pending."""
+    Waits for the user's next turn after each one, so the shot is taken where nothing is pending.
+    """
 
     n: int
 
@@ -169,7 +170,8 @@ def free_fight(
     map_file: str | None, *stems: str, placement: bool = False, pick_map: bool = False, sides: dict | None = None
 ):
     """The fight screen on sheets from fighters/ (a free fight, nobody AI-played). `pick_map`: the map picker first;
-    `sides`: name -> side for this fight."""
+    `sides`: name -> side for this fight.
+    """
 
     def build(work: Path) -> F.FightApp:
         folder = work / "fight"
@@ -336,7 +338,8 @@ def cursor_east(app):
 
 def next_to_the_target(app):
     """The destination on the free cell next to the selected target nearest the actor (none when next to them
-    already)."""
+    already).
+    """
     t = app.selected_target()
     tp, here = R.position(t), R.position(app.actor)
     if R.cell_dist(here, tp) > 1:

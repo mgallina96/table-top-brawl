@@ -78,7 +78,8 @@ def pick_choose(actor: dict, foe: dict, acts: list, scene: list, grid: dict, rng
 class PickSuggest:
     """A duel picker that plays suggest()'s first move with `budget` (tests/bench_rating.py's lookahead candidates),
     with the repeat penalty of its own ai.Repeats when `repeats` (new_duel() starts it afresh). A plain object, so
-    it pickles into the rating's worker processes. Ratings don't use it: measured, it buys no strength."""
+    it pickles into the rating's worker processes. Ratings don't use it: measured, it buys no strength.
+    """
 
     def __init__(self, budget: AI.Budget, repeats: bool = True):
         self.budget, self.repeats = budget, repeats
@@ -110,7 +111,8 @@ def duel(a: dict, b: dict, seed: int, pool, max_turns: int = MAX_TURNS, picker=N
     """One fight between fresh copies of `a` and `b`. Returns {winner: 0|1|None, how, turns, dealt, taken,
     used (Counter of a's actions)}. `picker(actor, foe, acts, scene, grid, rng)` chooses each turn's Move
     (default pick_choose(), the rating's AI: the best move, no repeat penalty); a pair (for a, for b) gives each
-    side its own; a picker with a new_duel() method is told when a duel starts."""
+    side its own; a picker with a new_duel() method is told when a duel starts.
+    """
     pa, pb = picker if isinstance(picker, tuple) else (picker, picker)
     pickers = {"Fighter": pa or pick_choose, "Opponent": pb or pick_choose}
     for p in {id(p): p for p in pickers.values()}.values():
@@ -191,7 +193,8 @@ def rung(
 ) -> dict | None:
     """n duels against baseline(level): {level, score (wins + draws/2, as a share), results}. None if stopped.
     With `jobs` > 1 (or an `executor` to reuse) the duels run in worker processes; the results are kept in duel
-    order, so the rung is the same for any number of jobs."""
+    order, so the rung is the same for any number of jobs.
+    """
     opp = B.baseline(level)
     seeds = [seed + 1000 * level + i for i in range(n)]
     own = executor is None and jobs > 1
@@ -254,7 +257,8 @@ def rate(
     stat_sum (6 x level), tier (the closest builder tier), rungs {level: score}, breakdown (vs level 5)}.
     `stop()` aborts (returns None); `progress(partial)` is called after every rung. `picker`: see duel(). `jobs`
     > 1 plays each rung's duels in that many processes (one pool for the whole ladder): the same result.
-    A fixed creature (a trap) isn't rated: {"error": FIXED_UNRATED}."""
+    A fixed creature (a trap) isn't rated: {"error": FIXED_UNRATED}.
+    """
     if R.fixed(char):
         return {"error": FIXED_UNRATED}
     pool = R.common_actions() if pool is None else pool
@@ -317,7 +321,8 @@ def tier_of(stat_sum: float) -> str:
 
 def estimate(scores: dict, n: int) -> dict:
     """The level where the score crosses 50% (linear between the two rungs around it), with a rough range from
-    the binomial error of those rungs."""
+    the binomial error of those rungs.
+    """
 
     def cross(sc: dict) -> float:
         ks = sorted(sc)
@@ -360,7 +365,8 @@ def stat_sum(c: dict) -> int:
 
 def report_line(name: str, c: dict, r: dict) -> str:
     """One row of --report: the level next to the sheet's own tier and stat sum, so a sheet whose level differs
-    from its tier stands out."""
+    from its tier stands out.
+    """
     edge = {"above": "+", "below": "-"}.get(r["beyond"], "")
     return (
         f"{name:<24} {c.get('tier') or '-':<9} {stat_sum(c):>5}  {r['level']:>5}{edge:<1} "

@@ -54,7 +54,7 @@ import sys
 import tempfile
 from contextlib import contextmanager
 from contextvars import ContextVar
-from functools import lru_cache
+from functools import lru_cache, cache
 from pathlib import Path
 
 from fights.engine import paths, schema
@@ -126,7 +126,8 @@ def fresh_status(c: dict) -> dict:
 def load(path: str) -> dict:
     """A character sheet, with its `current_status` in memory: the open fight's entry for its name, else (a fight
     from before fight states, `legacy`) the sheet's own leftover, else a fresh copy of its starting status. A
-    `current_status` left in the file is otherwise ignored."""
+    `current_status` left in the file is otherwise ignored.
+    """
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if err := schema.load_error(data):
         raise SystemExit(f"{path}: {err}")
@@ -145,7 +146,8 @@ def load(path: str) -> dict:
 def open_fight(folder, grid: dict | None = None) -> dict:
     """Open the fight whose state lives in `folder` (`fight.state`): its statuses are what load() gives, its ground
     becomes POOL. A missing file or folder is an empty fight, written on the first save. A folder with a
-    `fight.settings` but no state is a fight from before fight states (`legacy`: the sheets' leftovers count)."""
+    `fight.settings` but no state is a fight from before fight states (`legacy`: the sheets' leftovers count).
+    """
     global FIGHT
     folder = Path(folder)
     path = folder / STATE
@@ -212,7 +214,8 @@ def restore_traps(saved: dict) -> None:
 
 def trap_state() -> dict:
     """The trap state the engine reads and writes: the AI's private copy while it plays out (ai_view()), else
-    TRAPS."""
+    TRAPS.
+    """
     v = _TRAPS_VIEW.get()
     return TRAPS if v is None else v
 
@@ -221,7 +224,8 @@ def trap_state() -> dict:
 def ai_view():
     """What the AI sees, for its playouts and rollouts: unrevealed hidden cells don't fire (HIDE_UNREVEALED) and
     every trap spent or revealed in them goes to a private copy of the trap state, dropped at the end (TRAPS never
-    changes). A ContextVar: the fight screen's AI thread and the main thread don't share it."""
+    changes). A ContextVar: the fight screen's AI thread and the main thread don't share it.
+    """
     s = trap_state()
     t1 = HIDE_UNREVEALED.set(True)
     t2 = _TRAPS_VIEW.set({"spent": set(s["spent"]), "revealed": set(s["revealed"])})
@@ -264,7 +268,8 @@ def save(char: dict):
 
 def save_all(chars, pool: bool = False):
     """Store every character's status in the open fight's state (and the ground too with `pool`), in one write. The
-    traps (TRAPS) are written with every write: a skipped turn's `stay` effects may spend one too."""
+    traps (TRAPS) are written with every write: a skipped turn's `stay` effects may spend one too.
+    """
     f = _fight()
     for c in chars:
         f["status"][c["name"]] = copy.deepcopy(c["current_status"])
@@ -283,7 +288,8 @@ def forget_status(names):
 
 def data_files(root) -> list[Path]:
     """Every .json file under `root`, recursively, in path order (so the merged list is stable); hidden files
-    and folders are skipped. A file `root` is just itself."""
+    and folders are skipped. A file `root` is just itself.
+    """
     root = Path(root)
     if root.is_file():
         return [root]
@@ -303,7 +309,8 @@ def load_entries(root, key: str, ident) -> list[tuple[Path, dict]]:
     """The `key` lists of every file under `root` (data_files()), merged, each entry with the file it came from.
     A file is an object with that list; other top-level keys must start with "_" (notes like "_doc"). Two entries
     with the same `ident(entry)` (an id, a name; case doesn't matter) are an error, in the same file or in
-    different ones."""
+    different ones.
+    """
     out, seen = [], {}
     for f in data_files(root):
         try:
@@ -344,7 +351,8 @@ def common_objects() -> list:
 
 def spawn_object(name: str, count: int = 1, at=None, grid: dict | None = None) -> list:
     """Add `count` instances of a common object to the pool; returns the new pool entries. They lie on `at` (a
-    cell of the map that doesn't block), else on the free cells nearest the map's centre (spots())."""
+    cell of the map that doesn't block), else on the free cells nearest the map's centre (spots()).
+    """
     tpl = next((o for o in common_objects() if o["name"].lower() == name.lower()), None)
     if not tpl:
         raise SystemExit(f"no common object '{name}' (known: {', '.join(o['name'] for o in common_objects())})")
@@ -373,7 +381,8 @@ def creature_type(c: dict) -> str:
 
 def fixed(c: dict) -> bool:
     """A fixture (a trap, a turret: `fixed: true` on the template or the sheet): only its own actions, never moves
-    and is never moved, can't be grappled or compelled, holds no zone of control, doesn't flank, has no nerve."""
+    and is never moved, can't be grappled or compelled, holds no zone of control, doesn't flank, has no nerve.
+    """
     return bool(c.get("fixed"))
 
 
@@ -389,7 +398,8 @@ def tag_groups(entries) -> list[list[str]]:
 
 def tags_problem(req: dict, c: dict, who: str, prefix: str) -> str | None:
     """Why `c` fails requires.<prefix>_tags (all of them), <prefix>_tags_any (one entry of it) or
-    <prefix>_tags_not (none of them), or None."""
+    <prefix>_tags_not (none of them), or None.
+    """
     have = tags(c)
     if missing := [t for t in req.get(f"{prefix}_tags", []) if t not in have]:
         return f"{who} is not tagged {', '.join(missing)}"
@@ -427,7 +437,8 @@ def creature_template(cid: str) -> dict:
 
 def creature_sheet(tpl: dict, name: str) -> dict:
     """A fresh character sheet for one instance of a creature template, named `name`. HP and stamina follow
-    the character builder (18 + 2*END, 10 + END) unless the template sets them."""
+    the character builder (18 + 2*END, 10 + END) unless the template sets them.
+    """
     max_hp = tpl.get("hp", 18 + 2 * tpl["stats"]["END"])
     max_st = tpl.get("stamina", 10 + tpl["stats"]["END"])
     status = {
@@ -476,7 +487,8 @@ def spawn_creature(cid: str, out_dir, taken=(), count: int = 1) -> list[dict]:
     """Write `count` new instances of a creature template into out_dir and return them loaded. Each instance is
     a separate character with a unique name ("Wolf", "Wolf 2", ...): unique against `taken` (the names already
     in the fight) and the sheets already in out_dir, because names are identities everywhere (range map,
-    pins, holds, compulsions)."""
+    pins, holds, compulsions).
+    """
     tpl = creature_template(cid)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -505,7 +517,8 @@ def spawn_creature(cid: str, out_dir, taken=(), count: int = 1) -> list[dict]:
 
 def spots(grid: dict, count: int = 1) -> list:
     """`count` cells for new objects: the cells that don't block, nearest the map's centre first, skipping the
-    ones an object lies on already (all of them taken: the nearest again)."""
+    ones an object lies on already (all of them taken: the nearest again).
+    """
     cx, cy = (grid["w"] - 1) / 2, (grid["h"] - 1) / 2
     free = sorted(
         (c for c in grid["cells"] if not blocking(grid, c)),
@@ -522,7 +535,8 @@ def spots(grid: dict, count: int = 1) -> list:
 
 def place_pool(grid: dict | None = None, missing: bool = True):
     """Objects lying around without a cell (files from before the grid; `missing`), or on one this map blocks, go
-    to the free cells nearest the centre."""
+    to the free cells nearest the centre.
+    """
     grid = grid or default_grid()
     for o in [o for o in POOL if (missing and not o.get("at")) or (o.get("at") and blocking(grid, o["at"]))]:
         o.pop("at", None)
@@ -538,7 +552,8 @@ def save_pool():
 
 def drop_held(c: dict, at=None):
     """The held object falls to the ground and joins the pool (anyone can grab it): on `at` (a thrown object
-    lands on the target's cell), else on the holder's cell."""
+    lands on the target's cell), else on the holder's cell.
+    """
     s = st(c)
     held = s.get("holding")
     if held:
@@ -561,7 +576,8 @@ DICE_LADDER = (4, 6, 8, 10, 12)
 
 def out_of_reach(actor: dict, o: dict) -> str | None:
     """Why `actor` can't grab `o` from where they stand (it lies more than a cell away), or None. An object
-    without a cell, or an actor without one (setups that never placed anyone), is in reach."""
+    without a cell, or an actor without one (setups that never placed anyone), is in reach.
+    """
     at, p = o.get("at"), position(actor)
     if at is None or p is None or cell_dist(p, at) <= 1:
         return None
@@ -620,7 +636,8 @@ _ACTIONS_MEMO: dict | None = None  # inside memo_actions(): (actions list, type)
 @contextmanager
 def memo_actions():
     """While it is open all_actions() remembers each sheet's pool: for a stretch of play in which no sheet's `actions`
-    and no common action changes (one AI suggestion, one duel). Reentrant."""
+    and no common action changes (one AI suggestion, one duel). Reentrant.
+    """
     global _ACTIONS_MEMO
     outer = _ACTIONS_MEMO
     if outer is None:
@@ -633,7 +650,8 @@ def memo_actions():
 
 def all_actions(c: dict) -> list:
     """Common pool + the character's own actions (same id: the character's version wins). Common actions
-    whose requires.self_type excludes the character's creature type aren't part of their pool at all."""
+    whose requires.self_type excludes the character's creature type aren't part of their pool at all.
+    """
     if _ACTIONS_MEMO is not None:
         mine = c.get("actions")
         key = (id(mine), creature_type(c), fixed(c))
@@ -667,7 +685,8 @@ def out(obj):
 def fork(chars) -> list[dict]:
     """Copies of the characters that resolve(), upkeep() and cleanup() may play on freely (simulations,
     lookahead). Only current_status is copied deeply: the engine never changes anything else of a sheet, so
-    the actions, stats and prose are shared with the originals (much cheaper than deepcopy)."""
+    the actions, stats and prose are shared with the originals (much cheaper than deepcopy).
+    """
     return [dict(c, current_status=copy.deepcopy(c["current_status"])) for c in chars]
 
 
@@ -730,30 +749,31 @@ def stat_name(c: dict, spec: str) -> str:
 
 class Roll:
     """A d10 total with its parts, in the order they were added: `[label, value]` pairs (a term of 0 is left
-    out), whose values sum to `total`. The record keeps `parts` beside the total; the log prints them."""
+    out), whose values sum to `total`. The record keeps `parts` beside the total; the log prints them.
+    """
 
     def __init__(self):
         self.total = 0
         self.parts: list[list] = []
 
-    def add(self, label: str, value: int) -> "Roll":
+    def add(self, label: str, value: int) -> Roll:
         if value:
             self.total += value
             self.parts.append([label, value])
         return self
 
-    def die(self, value: int) -> "Roll":
+    def die(self, value: int) -> Roll:
         """The die always shows, whatever it came up."""
         self.total += value
         self.parts.append(["d10", value])
         return self
 
-    def stat(self, c: dict, spec: str) -> "Roll":
+    def stat(self, c: dict, spec: str) -> Roll:
         """The stat that counted, by name (stat()'s value; a 0 is left out like any other term)."""
         name = stat_name(c, spec)
         return self.add(name, c["stats"][name])
 
-    def extend(self, parts) -> "Roll":
+    def extend(self, parts) -> Roll:
         for label, value in parts:
             self.add(label, value)
         return self
@@ -763,7 +783,8 @@ def mod_parts(c: dict, which: str) -> list[list]:
     """mods()'s terms by name, for `which` "attack" or "defense": each condition with its own modifier (in the
     sheet's order; `cornered` left out of defense, as in mods()), `knocked down xN`, `out of stamina` for 0 stamina
     (not `winded`: that is the condition, which can come with it).
-    Terms of 0 are left out; the values sum to mods()'s."""
+    Terms of 0 are left out; the values sum to mods()'s.
+    """
     i = 0 if which == "attack" else 1
     parts = [
         [x, CONDITIONS[x][i]] for x in st(c)["conditions"] if CONDITIONS[x][i] and not (i == 1 and x == "cornered")
@@ -791,7 +812,8 @@ def get_range(a: dict, b: dict) -> str:
 
 def relate(a: dict, b: dict, r: str):
     """Write the distance between a and b on both sheets (the `range` cache) without moving anyone. Leaving a
-    clinch releases a pin or a submission between the two."""
+    clinch releases a pin or a submission between the two.
+    """
     old = get_range(a, b)
     st(a)["range"][b["name"]] = r
     st(b)["range"][a["name"]] = r
@@ -810,7 +832,8 @@ def set_range(a: dict, b: dict, r: str, others=(), grid: dict | None = None):
     placed: the other goes to the nearest free cell at that distance. Both placed: clinch <-> striking is only the
     relation; a distance change moves the second one. `others` (the rest of the scene) are avoided and, as far as
     possible, kept at the distance the mover's sheet records; without them, whoever set_range()/place() last put
-    on the grid under those names is avoided. The engine itself only moves fighters through move_to() and push()."""
+    on the grid under those names is avoided. The engine itself only moves fighters through move_to() and push().
+    """
     for x in (a, b):
         if dead(x):
             raise ValueError(f"{x['name']} is dead")
@@ -845,7 +868,8 @@ def cell_kind(e: dict) -> dict:
     (schema.CellEffect); `hidden`: floor to the eye until set off (shown_entry()); `spent_name` its name once every
     `once` effect is spent there; `tile` (only when the entry names one) how it is drawn, and `light` /
     `light_color` (only when given) what it lights (display only: mapview.tile_of(), mapview.light_map()); `cover`
-    (0 when absent) the defense it gives against a shot or a throw over it (cover_at())."""
+    (0 when absent) the defense it gives against a shot or a throw over it (cover_at()).
+    """
     blocks = bool(e.get("blocks", False))
     opaque = e.get("opaque")
     return {
@@ -868,7 +892,8 @@ def grid_of(data: dict, path=None) -> dict:
     """The grid of a map record (schema.Map, already valid): {name, w, h, cells: {(x, y): cell_kind()}, tags,
     path, ...}. No validation and no cache: load_map() uses it for files, the editor and balance.lint_map() for
     maps being edited. `terrain`: some cell costs more than 1 or can be crossed; `hazards`: some cell has effects
-    (`enter_cells`: those with `enter` effects); `opaque`: the cells that block sight; `solid`: the blocking ones."""
+    (`enter_cells`: those with `enter` effects); `opaque`: the cells that block sight; `solid`: the blocking ones.
+    """
     legend = {".": FLOOR, **data["legend"]}
     kinds = {g: cell_kind(e) for g, e in legend.items()}
     cells = {
@@ -935,7 +960,8 @@ def map_catalog(folder) -> list[dict]:
     """Every map file under `folder` (data_files(): subfolders included, hidden ones skipped, path order; a file is
     a list of one; a missing folder raises SystemExit), as {path, grid, error}: `grid` is load_map(path) and
     `error` None, or, for a file load_map() refuses, `grid` None and `error` its message. Never raises for a bad
-    file, and caches nothing for one."""
+    file, and caches nothing for one.
+    """
     out = []
     for f in data_files(folder):
         try:
@@ -953,7 +979,8 @@ SCENARIOS_PATH = paths.SCENARIOS  # scenario files (schema.Scenario): a map, pre
 def resolve_scenario_path(raw, folder, bases=(), exists=None) -> Path | None:
     """The file a scenario names (`map`, a preset's `sheet`): `raw` if absolute, else tried relative to the
     scenario's `folder`, then each of `bases`; the first that `exists` (default: on disk) as an absolute path, or
-    None."""
+    None.
+    """
     exists = exists or (lambda p: p.is_file())
     raw = Path(raw)
     tries = [raw] if raw.is_absolute() else [Path(b) / raw for b in [folder, *bases] if b is not None]
@@ -972,7 +999,8 @@ def load_scenario(path) -> dict:
     """A scenario file (schema.Scenario), with `path` (absolute), `map_path` (absolute, None for the default arena)
     and each preset's and wave fighter's `sheet` made absolute when it is found (else left as written: balance.lint_scenario() says
     so). A missing file, bad JSON, a schema error or a map that isn't found is a SystemExit naming the file. It
-    loads no sheet and spawns nothing."""
+    loads no sheet and spawns nothing.
+    """
     path = Path(path).resolve()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -1002,7 +1030,8 @@ def load_scenario(path) -> dict:
 def scenario_catalog(folder) -> list[dict]:
     """Every scenario file under `folder` (data_files() order; a missing folder raises SystemExit), as
     {path, scenario, error}: `scenario` is load_scenario(path) and `error` None, or, for a file it refuses,
-    `scenario` None and `error` its message. Never raises for a bad file."""
+    `scenario` None and `error` its message. Never raises for a bad file.
+    """
     out = []
     for f in data_files(folder):
         try:
@@ -1076,7 +1105,8 @@ _SIGHT: dict = {}  # id(grid) -> (grid, {(a, b): bool}) with a <= b
 
 def _line_clear(a, b, op) -> bool:
     """The Bresenham line from a to b crosses no opaque cell strictly between them, and no diagonal step of it
-    passes between two opaque cells."""
+    passes between two opaque cells.
+    """
     x, y = a
     dx, dy = abs(b[0] - x), -abs(b[1] - y)
     sx, sy = (1 if b[0] > x else -1), (1 if b[1] > y else -1)
@@ -1101,7 +1131,8 @@ def _line_clear(a, b, op) -> bool:
 
 def line_cells(a, b) -> list:
     """The cells of the Bresenham line from a to b that sees() walks (_line_clear()), strictly between them, in
-    order (the fight screen draws a throw's line with them)."""
+    order (the fight screen draws a throw's line with them).
+    """
     x, y = tuple(a)
     b = tuple(b)
     dx, dy = abs(b[0] - x), -abs(b[1] - y)
@@ -1124,7 +1155,8 @@ def line_cells(a, b) -> list:
 def flight_line(a, b, grid: dict) -> list:
     """The cells a throw or a shot from `a` to `b` flies over, strictly between them, in order from `a`: a clear
     line of the two sees() tries (a to b first), else the one from a, stopping before its first opaque cell (the
-    map pane draws it, and the outcome's `line` records it)."""
+    map pane draws it, and the outcome's `line` records it).
+    """
     a, b = tuple(a), tuple(b)
     op = grid["opaque"]
     there = line_cells(a, b)
@@ -1146,7 +1178,8 @@ _COVER: dict = {}  # id(grid) -> (grid, {(a, b): (value, cell)})
 def cover_at(a, b, grid: dict | None = None) -> tuple:
     """The cover a defender on `b` has against a shot or a throw from `a`: (value, the cell giving it) for the
     highest `cover` among the cells of flight_line() that are next to `b` and not next to `a`, (0, None) when there
-    is none or the two are neighbours. Cached per map."""
+    is none or the two are neighbours. Cached per map.
+    """
     grid = grid or default_grid()
     cc = grid.get("cover_cells")
     a, b = tuple(a), tuple(b)
@@ -1177,7 +1210,8 @@ def cover_of(a, b, grid: dict | None = None) -> int:
 def shot_cover(a: dict, actor: dict, target: dict, grid: dict | None = None) -> tuple:
     """The cover `target` has against `a` used by `actor` as they stand: for the actions sight_problem() applies to
     (an opponent action from 2 or more cells away, not a movement action, not a closing one), cover_at(); else
-    (0, None)."""
+    (0, None).
+    """
     pa, pt = position(actor), position(target)
     if (
         pa is None
@@ -1194,7 +1228,8 @@ def shot_cover(a: dict, actor: dict, target: dict, grid: dict | None = None) -> 
 def sees(a, b, grid: dict | None = None) -> bool:
     """Line of sight between two cells: clear when the Bresenham line from a to b, or the one from b to a, crosses
     no opaque cell strictly between them (a diagonal step between two opaque cells counts as crossing). Symmetric;
-    fighters and objects never block it; neighbours always see each other. Cached per map."""
+    fighters and objects never block it; neighbours always see each other. Cached per map.
+    """
     a, b = tuple(a), tuple(b)
     if max(abs(a[0] - b[0]), abs(a[1] - b[1])) <= 1:
         return True
@@ -1299,7 +1334,8 @@ def sync_ranges(chars, mover: dict | None = None):
     """Rewrite the `range` cache of every placed pair from their cells: clinch stays clinch while they are adjacent,
     otherwise striking at distance 1 and apart beyond; a clinch whose pair is no longer adjacent ends through
     relate() (pins and holds are released). Pairs where someone isn't placed keep what they have. With `mover`
-    (the one who just moved) only that fighter's pairs are rewritten: the others haven't changed."""
+    (the one who just moved) only that fighter's pairs are rewritten: the others haven't changed.
+    """
     live, seen = [], set()
     for c in chars:
         if id(c) not in seen and on_grid(c):
@@ -1329,7 +1365,8 @@ def derived_range(a: dict, b: dict) -> str | None:
 
 def known_cells(anchor: dict, mover: dict, others=()) -> dict:
     """set_range()'s picture of who else stands where: `others`, else the last placed fighters of the names on the
-    two sheets (_PLACED)."""
+    two sheets (_PLACED).
+    """
     skip = {anchor["name"], mover["name"]}
     out = {o["name"]: position(o) for o in others if o["name"] not in skip and on_grid(o)}
     if not others:
@@ -1342,7 +1379,8 @@ def known_cells(anchor: dict, mover: dict, others=()) -> dict:
 
 def start_cell(grid: dict, taken=()) -> tuple:
     """The first fighter set_range() places: two cells left of the centre of the middle row (room all around),
-    else the first free cell of the map."""
+    else the first free cell of the map.
+    """
     y, x0 = (grid["h"] - 1) // 2, (grid["w"] - 1) // 2 - 1
     order = [(x0 - i, y) for i in range(grid["w"])] + [(x0 + i, y) for i in range(1, grid["w"])]
     order += sorted(grid["cells"], key=lambda c: (c[1], c[0]))
@@ -1352,7 +1390,8 @@ def start_cell(grid: dict, taken=()) -> tuple:
 def setup_cell(mover: dict, anchor_cell, r: str, current, grid: dict, known: dict) -> tuple:
     """Where set_range() puts `mover` to be `r` from anchor_cell: a free cell at distance 1 (striking, clinch) or
     APART_SETUP (apart; farther, then 2, when there's no room), keeping as many of the mover's recorded distances
-    to `known` fighters as it can, then the nearest to where they stand (or to the east of the anchor)."""
+    to `known` fighters as it can, then the nearest to where they stand (or to the east of the anchor).
+    """
     rings = [1] if r != "apart" else [APART_SETUP, *range(APART_SETUP + 1, 3 * max(grid["w"], grid["h"])), 2]
     taken = set(known.values()) | {tuple(anchor_cell)}
     for want in rings:
@@ -1378,7 +1417,8 @@ def setup_cell(mover: dict, anchor_cell, r: str, current, grid: dict, known: dic
 
 def side_of(c: dict, sides: dict | None = None) -> str | None:
     """The fight's override (`sides`, by name), else the sheet's `side`, else creatures of one template stick
-    together; None = on their own (everyone's enemy)."""
+    together; None = on their own (everyone's enemy).
+    """
     if sides and c["name"] in sides:
         return sides[c["name"]] or None
     if c.get("side"):
@@ -1444,14 +1484,16 @@ def reachable(
     (`zoc`): starting next to an enemy who can act allows one cell only (whatever its cost within the budget), and
     entering a cell next to one ends the move there. Enemies named in `ignore` hold nobody (disengaging from them).
     Nothing when they can't move (move_block()). `paths`: ({cell: spent}, {cell: the cell before it}) from the same
-    search, a cheapest way to every cell (path_to() walks it); the cells and their costs are the same."""
+    search, a cheapest way to every cell (path_to() walks it); the cells and their costs are the same.
+    """
     spent, parent = _search(c, chars, grid, sides, budget, zoc, ignore, paths=paths)
     return (spent, parent) if paths else spent
 
 
 def path_to(prev: dict, cell) -> list:
     """The cells of the way to `cell` in `prev` (reachable(..., paths=True)'s parents, or drag_paths()), in order,
-    the start left out and `cell` last; [] when `cell` is the start or isn't in `prev`."""
+    the start left out and `cell` last; [] when `cell` is the start or isn't in `prev`.
+    """
     cell = tuple(cell)
     ways = getattr(prev, "ways", None)
     if ways is not None:  # drag_paths(): each destination's own way
@@ -1477,7 +1519,8 @@ def move_path(
     least cost, the one entering the fewest cells with known `enter` effects (known_enter_cells()), and among those
     the straightest: the least sum, over the cells entered, of deviation() from the start-`cell` line; remaining
     ties go to the direction order. A cheapest-first search of its own with that key, under reachable()'s rules
-    (the same cells, at the same cost). [] for their own cell, None when `cell` isn't reachable."""
+    (the same cells, at the same cost). [] for their own cell, None when `cell` isn't reachable.
+    """
     grid = grid or default_grid()
     start = position(c)
     if start is None:
@@ -1574,7 +1617,8 @@ def _search(c, chars, grid, sides, budget, zoc, ignore, paths: bool = False):
     """reachable()'s search, cheapest first: buckets of cells by steps spent (costs are small integers), each
     bucket in the order its cells were found, so a map with no costs gives the breadth-first order. Ties of cost
     go to the way through fewer cells with `enter` effects. Returns ({end cell: spent}, {cell: parent} when
-    `paths`)."""
+    `paths`).
+    """
     grid = grid or default_grid()
     start = position(c)
     if start is None:
@@ -1645,7 +1689,8 @@ def path_steps(grid: dict, goal) -> dict:
     corner can't be cut between two blocking cells, blocking cells excluded unless crossable, the goal never a
     blocking cell), each cell entered on the way costing its `cost` (1 for floor, so a map without costs counts
     steps): {cell: cost}, the goal itself 0, cells with no way there absent. Fighters don't block it (they move).
-    Computed once per map and goal, then reused."""
+    Computed once per map and goal, then reused.
+    """
     global path_searches
     goal = tuple(goal)
     key = (id(grid), goal)
@@ -1707,7 +1752,8 @@ def reach_problem(
     after: bool = False,
 ) -> str | None:
     """Why `c` can't move to `cell` (with reachable()'s rules), or None. `after`: the move after the action
-    ("can't reach X,Y after the action: ...")."""
+    ("can't reach X,Y after the action: ...").
+    """
     grid = grid or default_grid()
     cell = tuple(cell)
     if why := move_block(c):
@@ -1733,7 +1779,8 @@ def reach_problem(
 def move_cells(a: dict, c: dict, chars, grid: dict | None = None, sides: dict | None = None, paths: bool = False):
     """Where a movement action (`move`) can take `c`: a dash up to twice their speed (zone of control applies), a
     disengage up to their speed, free of the enemies next to them at the start. `paths`: with the parents too
-    (reachable(..., paths=True))."""
+    (reachable(..., paths=True)).
+    """
     if a.get("move") == "dash":
         return reachable(c, chars, grid, sides, 2 * speed(c), paths=paths)
     near = [o["name"] for o in enemies_adjacent(c, chars, sides)]
@@ -1743,7 +1790,8 @@ def move_cells(a: dict, c: dict, chars, grid: dict | None = None, sides: dict | 
 def move_way(a: dict | None, c: dict, dest, chars, grid: dict | None = None, sides: dict | None = None) -> list:
     """The cells `c` enters going to `dest` the way resolve() walks it (move_path()): within a movement action's
     own reach (move_cells()) for a dash or a disengage, else a free move's. [] when `dest` is their cell or out of
-    reach (the fight screen's path preview)."""
+    reach (the fight screen's path preview).
+    """
     budget, ignore = None, ()
     if a and a.get("move") == "dash":
         budget = 2 * speed(c)
@@ -1757,7 +1805,8 @@ def default_destination(
 ):
     """Where a movement action goes when no cell is given (the AI, the fight screen): a dash to the reachable cell
     with the fewest path steps to the target (ties: on the straight line to them, then fewest steps taken), a
-    disengage to the one with the most (then farthest from the other enemies). None when that gains nothing."""
+    disengage to the one with the most (then farthest from the other enemies). None when that gains nothing.
+    """
     start, tp = position(c), position(target)
     if start is None or tp is None:
         return None
@@ -1787,7 +1836,8 @@ def default_destination(
 
 def closing(a: dict) -> bool:
     """A closing action (tackle, lunge): usable from apart, it ends at striking or in a clinch; on the grid it is
-    used from 2 cells away and steps in first."""
+    used from 2 cells away and steps in first.
+    """
     return "apart" in a.get("range", RANGES) and a.get("set_range") in ("striking", "clinch") and not a.get("move")
 
 
@@ -1798,13 +1848,15 @@ def slipping(a: dict) -> bool:
 
 def splits(a: dict) -> bool:
     """The turn's free movement may be split around the action (a move after it, `then`): every action but the
-    ones that carry the movement themselves (`move`, `drag`, `flee`, a closing action's step-in, a slip-away)."""
+    ones that carry the movement themselves (`move`, `drag`, `flee`, a closing action's step-in, a slip-away).
+    """
     return not (a.get("move") or a.get("drag") or a.get("flee") or closing(a) or slipping(a))
 
 
 def ghost(c: dict, cell) -> dict:
     """A bare copy of `c` standing on `cell`, free of every condition and grip (what the action could change), for
-    the static checks of the move after the action."""
+    the static checks of the move after the action.
+    """
     g = {
         "name": c["name"],
         "stats": c["stats"],
@@ -1818,7 +1870,8 @@ def ghost(c: dict, cell) -> dict:
 def then_budget(actor: dict, to, scene, grid: dict | None = None, sides: dict | None = None) -> tuple:
     """What the move before the action leaves the move after it, judged at the start of the turn: (the speed left:
     speed() minus what the way to `to` costs, the whole speed without a move; the name of an enemy who holds the
-    actor at the start, who then moves one cell in the whole turn, or None; whether the first move moves)."""
+    actor at the start, who then moves one cell in the whole turn, or None; whether the first move moves).
+    """
     start = position(actor)
     near = enemies_adjacent(actor, scene, sides) if start is not None else []
     moved = to is not None and start is not None and tuple(to) != start
@@ -1833,7 +1886,8 @@ def then_reach(
 ) -> set:
     """The cells then_problem() accepts as the move after `a` (the fight screen's shade): within the speed left over
     the map's terrain, nobody on it, from the cell the action is made from (that cell included: no move); one cell
-    for a fighter caught at the start who doesn't move first, none but that cell for one who does."""
+    for a fighter caught at the start who doesn't move first, none but that cell for one who does.
+    """
     grid = grid or default_grid()
     start = position(actor)
     if not splits(a) or start is None or fixed(actor):
@@ -1854,7 +1908,8 @@ def then_problem(
     """Why the move after `a` to `then` is refused before the roll, or None: only what the action can't change (it
     doesn't split, the actor isn't placed or is fixed, a cell no move ends on, the speed left over the map's terrain,
     the one cell of a fighter caught at the start). Whether the way is open is judged after the action
-    (then_cells())."""
+    (then_cells()).
+    """
     if then is None:
         return None
     grid = grid or default_grid()
@@ -1896,7 +1951,8 @@ def then_cells(
 ) -> dict:
     """Where the actor can move after the action, from the scene as it stands: reachable() with the speed left,
     kept to the cells next to every enemy who can act and is next to the actor now (zone of control after acting:
-    one step that stays in their reach), and to the actor's neighbours with `one` (caught at the start)."""
+    one step that stays in their reach), and to the actor's neighbours with `one` (caught at the start).
+    """
     cells = reachable(actor, scene, grid, sides, budget)
     here = position(actor)
     near = [position(o) for o in enemies_adjacent(actor, scene, sides)]
@@ -1909,7 +1965,8 @@ def then_cells(
 
 def then_block(actor: dict, cell, scene, grid: dict, sides, budget: int, caught: str | None, moved: bool) -> str | None:
     """Why the move after the action to `cell` can't be played from the scene the action left (then_cells()), in
-    reach_problem()'s words "after the action", or None."""
+    reach_problem()'s words "after the action", or None.
+    """
     if why := move_block(actor):
         return why if why == "not placed" else f"can't move: {why}"
     if caught and moved:
@@ -1936,7 +1993,8 @@ def then_block(actor: dict, cell, scene, grid: dict, sides, budget: int, caught:
 
 def step_in_cell(c: dict, target: dict, chars, grid: dict | None = None):
     """The cell a closing action steps into, from 2 cells away: next to both, the one on the line between them when
-    free, else the first free one clockwise from north of the target. None = no room."""
+    free, else the first free one clockwise from north of the target. None = no room.
+    """
     grid = grid or default_grid()
     a, t = position(c), position(target)
     line = (a[0] + round((t[0] - a[0]) / 2), a[1] + round((t[1] - a[1]) / 2))
@@ -1953,7 +2011,8 @@ def step_in_cell(c: dict, target: dict, chars, grid: dict | None = None):
 
 def slip_cells(c: dict, target: dict, chars, grid: dict | None = None, sides: dict | None = None) -> list:
     """The free cells one step from `c` and 2 from `target` (getting out of reach), best first: farthest from
-    every enemy, then clockwise from north."""
+    every enemy, then clockwise from north.
+    """
     grid = grid or default_grid()
     a, t = position(c), position(target)
     foes = [position(o) for o in chars if o is not c and on_grid(o) and not allied(c, o, sides)] or [t]
@@ -1988,7 +2047,8 @@ def push(
     """Push `target` up to n cells straight away from `actor`, stopping before a blocking cell or anyone else.
     Returns the cells not covered (0 = all of them). When a wall stops it, `info["against"]` gets the feature's
     name (a blocking cell tagged `wall`). `trail` (new_trail()) gets the cells they were pushed onto, and the
-    blocking cell that stopped them (shoved effects)."""
+    blocking cell that stopped them (shoved effects).
+    """
     grid = grid or default_grid()
     a, t = position(actor), position(target)
     if a is None or t is None or fixed(target):  # a fixture doesn't budge (and isn't driven back)
@@ -2017,14 +2077,15 @@ def push(
 _RING = list(DIRECTIONS.values())  # the 8 neighbours, clockwise from north
 
 
-@lru_cache(maxsize=None)
+@cache
 def ring_index(dx: int, dy: int) -> int:
     return _RING.index(snap(dx, dy))
 
 
 def flank_ally(actor: dict, target: dict, chars, sides: dict | None = None) -> dict | None:
     """An ally of `actor` who can act and stands on the far side of `target` (the cell opposite the actor around
-    them, or one of its two neighbours on their ring), or None. Only for a defender next to the actor."""
+    them, or one of its two neighbours on their ring), or None. Only for a defender next to the actor.
+    """
     a, t = position(actor), position(target)
     if a is None or t is None or cell_dist(a, t) != 1:
         return None
@@ -2048,7 +2109,8 @@ def flank_ally(actor: dict, target: dict, chars, sides: dict | None = None) -> d
 
 def charge_run(start, end, grid: dict) -> bool:
     """The move from `start` to `end` could have been a run: 2 or more cells in one of the 8 directions, none of
-    them a blocking cell."""
+    them a blocking cell.
+    """
     if start is None or end is None:
         return False
     dx, dy = end[0] - start[0], end[1] - start[1]
@@ -2061,14 +2123,16 @@ def charge_run(start, end, grid: dict) -> bool:
 
 class DragPaths(dict):
     """drag_paths()'s {cell: the cell before it on the way}, plus `ways`: {cell: the cells the actor enters to get
-    there, in order}, each destination's own straightest way (path_to() reads it)."""
+    there, in order}, each destination's own straightest way (path_to() reads it).
+    """
 
     ways: dict
 
 
 def deviation(start, dest, cell) -> int:
     """How far `cell` is off the straight line from `start` to `dest`: the squared cross product of their offsets
-    from `start` (0 on the line). move_path() and drag_paths() keep the way whose cells add up to the least."""
+    from `start` (0 on the line). move_path() and drag_paths() keep the way whose cells add up to the least.
+    """
     cr = (dest[0] - start[0]) * (cell[1] - start[1]) - (dest[1] - start[1]) * (cell[0] - start[0])
     return cr * cr
 
@@ -2078,7 +2142,8 @@ def drag_paths(actor: dict, target: dict, chars, grid: dict | None = None, n: in
     free cells only (nobody's, walls excluded, the one being dragged excepted: they follow), no zone of control,
     no cutting a corner between two blocking cells. The actor ends on the cell, the defender on the one before.
     Each cell's way is, among the ways of fewest steps, the straightest (the least sum of deviation() over the
-    cells entered), then the one through the cells nearest the line, then reading order (the result's `ways`)."""
+    cells entered), then the one through the cells nearest the line, then reading order (the result's `ways`).
+    """
     grid = grid or default_grid()
     start = position(actor)
     out = DragPaths()
@@ -2129,7 +2194,8 @@ def drag_steps(prev: dict, cell) -> int:
 
 def default_drag(actor: dict, target: dict, chars, grid: dict | None = None, n: int = 1):
     """Where a drag goes when no cell is given: as far as it can, preferring a cell next to a wall (the next
-    move may be a slam), then the first in reading order. None = nowhere."""
+    move may be a slam), then the first in reading order. None = nowhere.
+    """
     grid = grid or default_grid()
     prev = drag_paths(actor, target, chars, grid, n)
     if not prev:
@@ -2168,7 +2234,8 @@ def landing_action(a: dict) -> bool:
 
 def land_cells(actor: dict, target: dict, chars, grid: dict | None = None) -> list:
     """The free cells a thrown defender can land on: next to the actor, first the one behind them (opposite the
-    defender), then clockwise."""
+    defender), then clockwise.
+    """
     grid = grid or default_grid()
     a, t = position(actor), position(target)
     if a is None or t is None:
@@ -2180,7 +2247,8 @@ def land_cells(actor: dict, target: dict, chars, grid: dict | None = None) -> li
 
 def range_mod(weapon: dict, actor: dict, target: dict) -> int:
     """An object's to-hit modifier at the current distance: its `far` key from THROW_RANGE cells (taking
-    precedence), else the one for the range word."""
+    precedence), else the one for the range word.
+    """
     mods, d = weapon.get("range_mod", {}), dist(actor, target)
     if "far" in mods and d is not None and d >= THROW_RANGE:
         return mods["far"]
@@ -2212,7 +2280,8 @@ def held_by(h: dict, others) -> list:
 
 def pass_out(c: dict, turns: int, flags: list):
     """Choked out: can't act for `turns` of their own turns. Drops what they hold; the hold on them is over,
-    but a pin stays (the holder can follow up)."""
+    but a pin stays (the holder can follow up).
+    """
     s = st(c)
     s["conditions"]["unconscious"] = turns
     if s.get("holding"):
@@ -2243,7 +2312,8 @@ def bleeds(c: dict) -> list:
 def apply(c: dict, cond: str, flags: list, turns: int | None = None):
     """Give `c` the condition for `turns` of their turns (default: the CONDITIONS table). Conditions that last
     until removed (prone, pinned, cornered, ...) ignore `turns`. `unconscious` knocks them out through pass_out()
-    (flag, dropped object, hold over), whatever inflicted it: a submission, an on_hit/on_crit, a hold's effects."""
+    (flag, dropped object, hold over), whatever inflicted it: a submission, an on_hit/on_crit, a hold's effects.
+    """
     s = st(c)
     if cond == "pinned" and fixed(c):  # nothing to hold down
         return
@@ -2266,7 +2336,8 @@ def apply(c: dict, cond: str, flags: list, turns: int | None = None):
 
 def cond_entries(entries, margin=None) -> list[tuple[str, int | None]]:
     """(condition, turns) for each entry of a condition list: a name, or {cond, min_margin, turns}. Entries whose
-    min_margin the roll didn't reach are left out (margin None = no roll: everything applies)."""
+    min_margin the roll didn't reach are left out (margin None = no roll: everything applies).
+    """
     out = []
     for e in entries:
         if isinstance(e, str):
@@ -2278,7 +2349,8 @@ def cond_entries(entries, margin=None) -> list[tuple[str, int | None]]:
 
 def apply_all(c: dict, entries: list, flags: list) -> list[str]:
     """Apply (condition, turns) pairs to `c`: every bleeding entry is its own instance, any other condition is
-    applied once (the longest of its timers). Returns the condition names, in order, once each."""
+    applied once (the longest of its timers). Returns the condition names, in order, once each.
+    """
     order, timers, bleeding = [], {}, []
     for cond, turns in entries:
         if cond == "pinned" and fixed(c):  # a fixture is never pinned (apply() ignores it too)
@@ -2302,7 +2374,8 @@ def apply_all(c: dict, entries: list, flags: list) -> list[str]:
 def check_action_conditions(a: dict) -> str | None:
     """Why action `a` can't be loaded (schema.LooseAction: unknown condition or malformed condition entry,
     `narration`, the shape of the tag requirements), or None. The full rules are schema.Action
-    (balance.engine_errors())."""
+    (balance.engine_errors()).
+    """
     return schema.action_condition_error(a)
 
 
@@ -2368,7 +2441,8 @@ def why_not(
     judged from there, on copies), or the destination of a movement action (`move`); `then` the cell they move to
     after the action (then_problem(): only what the action can't change; the rest is judged after the roll);
     `sides` the fight's sides (zone of control), `grid` the map (default arena). `skip_base`: the checks that
-    don't depend on where anyone stands were made already (base_problem())."""
+    don't depend on where anyone stands were made already (base_problem()).
+    """
     moving = to is not None and not a.get("move") and not a.get("drag") and tuple(to) != position(actor)
     if moving and (why := reach_problem(actor, to, full_scene(actor, target, others), grid, sides)):
         return why
@@ -2412,7 +2486,8 @@ def full_scene(actor: dict, target: dict | None, others) -> list:
 
 def movement_problem(a, actor, target, to, others, sides, grid) -> str | None:
     """A movement action (`move`) needs somewhere to go: the cell given (`to`), or a default destination that
-    gains ground (toward the target for a dash, away for a disengage)."""
+    gains ground (toward the target for a dash, away for a disengage).
+    """
     if not a.get("move"):
         return None
     scene = full_scene(actor, target, others)
@@ -2438,7 +2513,8 @@ def movement_problem(a, actor, target, to, others, sides, grid) -> str | None:
 def base_problem(a: dict, actor: dict, s: dict, env: set) -> str | None:
     """The first checks of why_not_free(): the ones about the actor and the action only, not about where anyone
     stands (alive, awake, stamina, stance, type, tags, stats, conditions, the scene's tags, the hands). `env` has
-    the map's tags in it already. The same answer from every cell the actor could walk to."""
+    the map's tags in it already. The same answer from every cell the actor could walk to.
+    """
     if dead(actor):
         return "actor is dead"
     if s["hp"] <= 0:
@@ -2487,7 +2563,8 @@ def why_not_free(
     skip_base: bool = False,
 ) -> str | None:
     """Legality ignoring any compulsion the actor is under (from where the actor stands). `skip_base` leaves out
-    base_problem(), for a caller that has checked it already (it doesn't depend on the cell)."""
+    base_problem(), for a caller that has checked it already (it doesn't depend on the cell).
+    """
     grid = grid or default_grid()
     env = set(env) | set(grid.get("tags", ()))  # the scene's tags: --env and the map's own
     s = st(actor)
@@ -2558,7 +2635,8 @@ def why_not_free(
 
 def fixture_problem(a: dict, target: dict) -> str | None:
     """What a fixed defender refuses: being moved (a drag, a throw), grappled (clinched, pinned, held, submitted)
-    or compelled."""
+    or compelled.
+    """
     if a.get("drag") or landing_action(a):
         return f"{target['name']} can't be moved"
     pins = any(e == "pinned" for e, _ in cond_entries(a.get("on_hit", []) + a.get("on_crit", [])))
@@ -2576,7 +2654,8 @@ def fixture_problem(a: dict, target: dict) -> str | None:
 
 def sight_problem(a: dict, actor: dict, target: dict, grid: dict) -> str | None:
     """An opponent action used from 2 or more cells away needs line of sight to the defender (sees()), unless it
-    is a movement action (it goes there) or a closing one (it steps in first)."""
+    is a movement action (it goes there) or a closing one (it steps in first).
+    """
     pa, pt = position(actor), position(target)
     if pa is None or pt is None or cell_dist(pa, pt) < 2 or a.get("move") or closing(a):
         return None
@@ -2598,7 +2677,8 @@ PLACEHOLDER_OBJ = {"name": "object", "tags": []}
 def compel_spec(a: dict) -> dict | None:
     """The action's `compel` with defaults: category (str or list) and/or actions (ids) say what the defender
     must use, target free|actor|choose, turns, min_margin, fallback free|skip, resist {stat, dc} (required by
-    the validators; NRV vs 8 if missing), broken_by_damage (optional)."""
+    the validators; NRV vs 8 if missing), broken_by_damage (optional).
+    """
     c = a.get("compel")
     if not c:
         return None
@@ -2643,7 +2723,8 @@ def obeys(comp: dict, a: dict, target: dict | None) -> bool:
 
 def can_comply(actor: dict, env: set, scene, grid: dict | None = None) -> bool:
     """Some action the actor is compelled to use is legal now, on someone in `scene` (pick-ups are checked
-    against a placeholder object)."""
+    against a placeholder object).
+    """
     comp = compulsion(actor)
     for a in all_actions(actor):
         if a.get("target", "opponent") == "self":
@@ -2667,7 +2748,8 @@ def scene_of(target: dict | None, others) -> list:
 
 def compelled_block(a, actor, target, env, others, grid=None) -> str | None:
     """A compelled actor may only use what they are compelled to. When nothing of that kind is legal, the
-    fallback decides: `free` lifts it for the turn, `skip` blocks everything (the turn is lost: upkeep)."""
+    fallback decides: `free` lifts it for the turn, `skip` blocks everything (the turn is lost: upkeep).
+    """
     comp = compulsion(actor)
     if not comp or obeys(comp, a, target):
         return None
@@ -2689,7 +2771,8 @@ def compel_stuck(c: dict, env: set, others) -> bool:
 
 def fixed_idle(c: dict, env: set, others, grid: dict | None = None, sides: dict | None = None) -> bool:
     """`c` is a fixture that can act but has nothing legal to do (nobody in reach or in sight): its turn is
-    skipped (callers run upkeep()), as it has no `wait`."""
+    skipped (callers run upkeep()), as it has no `wait`.
+    """
     if not fixed(c) or not can_act(c):
         return False
     scene = [o for o in others if o is not c]
@@ -2702,7 +2785,8 @@ def fixed_idle(c: dict, env: set, others, grid: dict | None = None, sides: dict 
 
 def forget_target(c: dict, gone: str) -> bool:
     """`gone` is dead or left the fight: a compulsion to go after them keeps its kind of action but loses the
-    target (otherwise a `skip` victim would lose every remaining turn). True if it changed."""
+    target (otherwise a `skip` victim would lose every remaining turn). True if it changed.
+    """
     comp = compulsion(c)
     if comp and comp.get("target") == gone:
         comp["target"] = None
@@ -2724,7 +2808,8 @@ def compel_target_problem(a, target, compel_target) -> str | None:
 def compel(actor: dict, target: dict, a: dict, compel_target, flags: list, ev: dict):
     """A compel action landed: the defender must use what it asks for on their next `turns` turns. Copied onto
     their sheet (current_status["compelled"]) because their turns can't see the action; independent of
-    the compeller from now on. A new compulsion replaces the old one."""
+    the compeller from now on. A new compulsion replaces the old one.
+    """
     spec = compel_spec(a)
     forced = {"free": None, "actor": actor["name"], "choose": compel_target["name"] if compel_target else None}[
         spec["target"]
@@ -2748,7 +2833,8 @@ def compel(actor: dict, target: dict, a: dict, compel_target, flags: list, ev: d
 
 def want_to_yield(c: dict, flags: list):
     """Failed nerve: `<name>:wants_to_yield`, and a YIELD_COMPEL compulsion to break free, back off or flee
-    (replacing any other compulsion). Characters with willing_to_yield false never get here."""
+    (replacing any other compulsion). Characters with willing_to_yield false never get here.
+    """
     flags.append(f"{c['name']}:wants_to_yield")
     st(c)["compelled"] = {
         "by": None,
@@ -2769,7 +2855,8 @@ def flee(actor: dict, others, flags: list, ev: dict):
     """A flee action landed: the actor gets away. Everyone in the scene ends up apart from them (they leave the
     grid), nobody stays
     compelled to go after them, and their own compulsion is over. Callers take them out of the fight
-    (`<name>:fled`)."""
+    (`<name>:fled`).
+    """
     leave_grid(actor, others)
     for o in others:
         if o is not actor:
@@ -2781,7 +2868,8 @@ def flee(actor: dict, others, flags: list, ev: dict):
 
 def resist_compulsion(c: dict, flags: list, rng, ev: dict | None):
     """End of a compelled character's turn, after the timers ticked: d10 + resist.stat vs resist.dc, a success
-    ends the compulsion early (`<name>:shook_off`, or `<name>:steadied` for wanting to yield)."""
+    ends the compulsion early (`<name>:shook_off`, or `<name>:steadied` for wanting to yield).
+    """
     comp = compulsion(c)
     res = (comp or {}).get("resist")
     if not res or dead(c):
@@ -2813,7 +2901,8 @@ def start_turn(c: dict):
 def end_turn(c: dict, flags: list, fresh=(), rng=None, ev=None):
     """Tick timers. Conditions the actor gained during this same turn (fresh) don't tick yet.
     A character caught in a submission suffers its hold effects (rng rolls the hold damage), and a compelled
-    one still under it rolls to shake it off, last (reported in ev["resist_check"])."""
+    one still under it rolls to shake it off, last (reported in ev["resist_check"]).
+    """
     s = st(c)
     if "bleeding" in s["conditions"] and not dead(c):
         n = len(bleeds(c))
@@ -2853,7 +2942,8 @@ def end_turn(c: dict, flags: list, fresh=(), rng=None, ev=None):
 
 def apply_hold_effects(c: dict, flags: list, rng):
     """End of the turn of a character locked in a submission: the hold's own cost (stamina, conditions,
-    then damage, which can down them), as set by the action that locked it."""
+    then damage, which can down them), as set by the action that locked it.
+    """
     hold = st(c).get("submission_hold")
     if not hold or dead(c) or st(c)["hp"] <= 0:
         return
@@ -2873,7 +2963,8 @@ def bury(c: dict, others) -> list:
     between them), holds on them are cleared and they leave the grid (no cell, nobody's way blocked). The cell they
     died on is kept as `died_at` (for the map only: no rule reads it); a later bury() finds no position and leaves
     it alone. Needs the other sheets, so callers pass them. Idempotent; returns the names of the characters whose
-    sheet changed."""
+    sheet changed.
+    """
     changed = []
     for o in others:
         if o is c:
@@ -2894,7 +2985,8 @@ def cleanup(chars) -> list[tuple[str, str]]:
     """Fix up the scene after anything happened to anyone: the dead let go of everybody (bury) and nobody stays
     compelled to go after them, and a fighter who can no longer act (down, unconscious) loses the pin on whoever
     they were holding, and every clinch they are in ends (striking: the one left standing can move away).
-    Idempotent. Returns (name of the sheet changed, note) pairs so callers can save and log."""
+    Idempotent. Returns (name of the sheet changed, note) pairs so callers can save and log.
+    """
     notes = []
     for c in chars:
         if dead(c):
@@ -2919,7 +3011,8 @@ def cleanup(chars) -> list[tuple[str, str]]:
 def upkeep(c: dict, rng=None, grid: dict | None = None) -> dict:
     """The turn of a character who can't act (down, unconscious, or compelled with nothing they can comply
     with and fallback skip): no action, but the `stay` effects of their cell (on `grid`; None = the default arena),
-    bleeding and condition timers still run."""
+    bleeding and condition timers still run.
+    """
     flags: list = []
     st(c)["conditions"].pop("guarding", None)  # a stance lasts until the owner's next turn, lost ones too
     st(c)["conditions"].pop("bracing", None)
@@ -2967,7 +3060,8 @@ def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
 
 def submission_spec(a: dict) -> dict | None:
     """The action's submission as a dict (`true` = a plain lock after 2 hits). Keys: lock_at, escape_penalty,
-    hold {stamina, damage, conditions}, pass_out {at, turns, check, dc}, yield_check."""
+    hold {stamina, damage, conditions}, pass_out {at, turns, check, dc}, yield_check.
+    """
     sub = a.get("submission")
     if not sub:
         return None
@@ -2978,7 +3072,8 @@ def submit(actor: dict, target: dict, a: dict, rng, flags: list, ev: dict):
     """A submission move landed: one more step of progress. At lock_at the target is locked (the hold's
     effects tick at the end of their turns, and escaping is harder), a failed END check at pass_out.at or more
     knocks them out, and yield_check gives them one nerve check the moment the lock closes.
-    Draw order: pass-out check, then yield check."""
+    Draw order: pass-out check, then yield check.
+    """
     spec = submission_spec(a)
     ts = st(target)
     if ts.get("submission_by") not in (None, actor["name"]):
@@ -2987,7 +3082,7 @@ def submit(actor: dict, target: dict, a: dict, rng, flags: list, ev: dict):
     ts["submission_progress"] = n = ts.get("submission_progress", 0) + 1
     ev["submission_progress"] = n
     if n < spec["lock_at"]:
-        return
+        return None
     flags.append(f"{target['name']}:submission_locked")
     ts["submission_hold"] = {
         "by": actor["name"],
@@ -3014,14 +3109,16 @@ def submit(actor: dict, target: dict, a: dict, rng, flags: list, ev: dict):
 
 def clinchers(c: dict, others) -> list:
     """Everyone in `others` clinched with `c` who can still act (down or unconscious holders don't keep anyone
-    down; the dead have let go already)."""
+    down; the dead have let go already).
+    """
     return [o for o in others if o is not c and not dead(o) and can_act(o) and get_range(c, o) == "clinch"]
 
 
 def contest_clinchers(actor: dict, a: dict, others, rng, flags: list, ev: dict) -> bool:
     """A `vs_clinchers` self action (scramble up): one full contest against every clinching opponent who can
     act, in scene order (attack d10 then defense d10 for each). It works only if it beats all of them: a single
-    one keeps the actor down. Results in ev["contests"]."""
+    one keeps the actor down. Results in ev["contests"].
+    """
     held = []
     ev["contests"] = []
     for o in clinchers(actor, others):
@@ -3070,7 +3167,8 @@ def new_trail() -> dict:
     dragged, thrown), the cells they were put on (a push stopped by a blocking cell counts that cell). `recs` are the
     turn's terrain records in the order they happened, `seen` the ids of the `enter` effects applied to the actor
     this turn (each once, across both moves), `fresh` the conditions those effects gave (they don't tick yet);
-    `then` the move after the action ((cell, speed left, the enemy who held them at the start, moved first))."""
+    `then` the move after the action ((cell, speed left, the enemy who held them at the start, moved first)).
+    """
     return {"enter": [], "shoved": {}, "recs": [], "seen": set(), "fresh": [], "then": None}
 
 
@@ -3092,7 +3190,8 @@ def unrevealed(grid: dict, cell, state: dict | None = None) -> bool:
 
 def live_effects(grid: dict, cell, known: bool = False, state: dict | None = None) -> list:
     """(index, effect) for the effects of `cell` that can still trigger: not spent there (`once`) and, with `known`
-    (what a fighter can know of the room: the AI, the details), not on an unrevealed hidden cell."""
+    (what a fighter can know of the room: the AI, the details), not on an unrevealed hidden cell.
+    """
     cell = tuple(cell)
     e = grid["cells"].get(cell)
     if not e or not e["effects"]:
@@ -3117,7 +3216,8 @@ def cell_spent(grid: dict, cell, state: dict | None = None) -> bool:
 def shown_entry(grid: dict, cell, state: dict | None = None) -> dict | None:
     """The cell as the fight sees it: the floor's entry for an unrevealed hidden cell, the entry under its
     `spent_name` once every once-effect is spent there, else the entry. Everything that shows or names the map
-    (features(), the map pane, the legend, the details) goes through this. None off the map."""
+    (features(), the map pane, the legend, the details) goes through this. None off the map.
+    """
     cell = tuple(cell)
     e = grid["cells"].get(cell)
     if e is None or not grid.get("traps"):
@@ -3132,7 +3232,8 @@ def shown_entry(grid: dict, cell, state: dict | None = None) -> dict | None:
 
 def known_enter_cells(grid: dict):
     """The cells with an `enter` effect a fighter knows of (move_path()'s tie-break): unrevealed hidden cells and
-    spent effects left out, so the way taken gives no trap away."""
+    spent effects left out, so the way taken gives no trap away.
+    """
     hot = grid.get("enter_cells") or frozenset()
     if not grid.get("traps") or not hot:
         return hot
@@ -3142,7 +3243,8 @@ def known_enter_cells(grid: dict):
 def cell_effects(grid: dict, cells, when: str) -> list:
     """The effects of `cells` that apply `when`, each once (the first cell that has it), as (effect, feature name,
     cell, index in the entry's list). Spent effects are left out, and so are unrevealed hidden cells while
-    HIDE_UNREVEALED is set (the AI's playouts)."""
+    HIDE_UNREVEALED is set (the AI's playouts).
+    """
     out, seen = [], set()
     hide = HIDE_UNREVEALED.get()
     for cell in cells:
@@ -3157,7 +3259,8 @@ def cell_effects(grid: dict, cells, when: str) -> list:
 
 def spring(grid: dict, cell, i: int, eff: dict, rec: dict) -> None:
     """A trap triggered (check met or not): a `once` effect is spent on that cell, a hidden cell is revealed; the
-    record says `sprung` when either happened (summary: "<name> sets off <feature>")."""
+    record says `sprung` when either happened (summary: "<name> sets off <feature>").
+    """
     if grid is None or cell is None:
         return
     state = trap_state()
@@ -3188,7 +3291,8 @@ def apply_effect(
 ) -> dict:
     """One cell effect on `c`: the check d10 first (d10 + stat meeting dc avoids it), then the conditions and the
     damage dice (through hurt(), which may draw a nerve d10). A trap (`once`, or a hidden cell on `grid`) springs
-    either way (spring()). The record for ev["terrain"]."""
+    either way (spring()). The record for ev["terrain"].
+    """
     rec = {
         "name": c["name"],
         "feature": feature,
@@ -3234,7 +3338,8 @@ def stop_text(rec: dict) -> str:
 def enter_cell(c: dict, cell, scene, grid: dict, trail: dict, rng, flags: list, during: str) -> dict | None:
     """One cell of `c`'s own move: onto it (in the trail), then its live `enter` effects not yet applied to them this
     turn, on entry (records in trail["recs"] with `during`: "move", "action" or "then"; conditions in trail["fresh"]).
-    Returns the stop ({at, feature, text, during}) when an effect left them unable to go on (stopped()), else None."""
+    Returns the stop ({at, feature, text, during}) when an effect left them unable to go on (stopped()), else None.
+    """
     cell = tuple(cell)
     entered(trail, [cell])
     move_to(c, cell, scene)
@@ -3255,7 +3360,8 @@ def enter_cell(c: dict, cell, scene, grid: dict, trail: dict, rng, flags: list, 
 
 def step_back(c: dict, cell, way: list, start, scene) -> None:
     """A mover stopped on `cell` where someone else stands (an ally, someone down: passed, never stood on) ends on the
-    last free cell of the way before it (else where they started)."""
+    last free cell of the way before it (else where they started).
+    """
     if not occupant(cell, scene, c):
         return
     k = way.index(tuple(cell)) if tuple(cell) in way else len(way)
@@ -3267,7 +3373,8 @@ def terrain_effects(actor: dict, trail: dict, grid: dict, rng, flags: list, ev: 
     """The end-of-turn cell effects, at the end of resolve() (after the action and the move after it, before
     end_turn()): each shoved fighter's `shoved` effects (in the order they were first moved), then the actor's
     `stay` effects; each effect once per fighter, never on the dead. The `enter` effects were applied on entry
-    (enter_cell()). Records are added to the turn's (trail["recs"]), which go in ev["terrain"]."""
+    (enter_cell()). Records are added to the turn's (trail["recs"]), which go in ev["terrain"].
+    """
     recs = trail["recs"]
     if grid.get("hazards"):
         for c, cells in trail["shoved"].values():
@@ -3318,7 +3425,8 @@ def resolve(
     cell a thrown defender lands on, `to` the cell a drag goes to); `sides` the fight's sides, `grid` the map.
     Legality is why_not()'s business (called with the same arguments). Movement draws no dice; a cell's `enter`
     effects apply as it is entered, and one that leaves the actor unable to go on ends the turn there (before the
-    action: `result` "interrupted"). Callers save every sheet they passed."""
+    action: `result` "interrupted"). Callers save every sheet they passed.
+    """
     spec = compel_spec(a)
     if spec and spec["target"] == "choose" and compel_target is None:
         raise ValueError(f"{a['id']} needs a compel_target")
@@ -3392,7 +3500,8 @@ def apply_set_range(
     """A hit's `set_range` on the grid: clinch <-> striking is only the relation; slipping away (apart from
     striking or clinch) steps the actor one cell out of reach (`away` if it is one of those cells, else the one
     farthest from the enemies), or leaves them where they are, out of the grip, when there is none. Returns the
-    stop of the slip-away's cell effects (enter_cell()), if any."""
+    stop of the slip-away's cell effects (enter_cell()), if any.
+    """
     r, cur = a["set_range"], get_range(actor, target)
     if position(actor) is None or position(target) is None:
         relate(actor, target, r)  # not on the grid (old setups): only the relation
@@ -3428,7 +3537,8 @@ def walk(
 ) -> dict | None:
     """The actor's own move to `dest` (its legality was checked) along the way move_path() gives, cell by cell
     (enter_cell(): the trail, the `enter` effects on entry). Returns the stop when an effect left them unable to go
-    on (they stay on that cell, or the last free one before it), else None."""
+    on (they stay on that cell, or the last free one before it), else None.
+    """
     start = position(c)
     way = move_path(c, dest, scene, grid, sides, budget, ignore=ignore)
     way = way if way is not None else [tuple(dest)]
@@ -3446,7 +3556,8 @@ def walk(
 def close_turn(actor: dict, trail: dict, grid: dict, rng, flags: list, ev: dict, scene=None, sides=None):
     """The end of resolve(): the move after the action (trail["then"], played from the scene the action left when
     then_cells() allows it, else `then_blocked`), the end-of-turn cell effects, then end_turn() (conditions gained
-    this turn don't tick)."""
+    this turn don't tick).
+    """
     split = len(trail["enter"])
     if crossed := next((grid["cells"][x]["name"] for x in trail["enter"] if crossable(grid, x)), None):
         ev["crossed"] = crossed  # the move went over a table or the bar (describe_move(): climbs over)
@@ -3835,7 +3946,8 @@ def features(grid: dict, revealed=None) -> dict:
     by its spent name): every cell whose shown name isn't the floor's, grouped into instances (8-connected cells of
     one name, anchored on their first cell in reading order): {"cell": {cell: instance index}, "instances": [{name,
     tags, wall, rank, at, cells}], "places": {cell: place_of() record}}. Cached per grid and trap state (`revealed`:
-    trap_key(); None = the current one), a few states per grid."""
+    trap_key(); None = the current one), a few states per grid.
+    """
     key = trap_key(grid) if revealed is None else revealed
     hit = _FEATURES.get(id(grid))
     if hit is not None and hit[0] is grid:
@@ -3937,7 +4049,8 @@ def place_of(cell, grid: dict | None = None) -> dict:
     the nearest feature that isn't a wall, else the nearest one) or "open" (a map with no features); `name` the
     feature's legend name and `at` its instance's anchor (None for middle and open). Only the instances the cell
     can see count (inst_seen(): never a crate through a wall); a cell that sees none is "open". A map with no
-    features is "open" everywhere, its centre included. Cached per cell."""
+    features is "open" everywhere, its centre included. Cached per cell.
+    """
     grid = grid or default_grid()
     f = features(grid)
     cell = tuple(cell)
@@ -3968,7 +4081,8 @@ def place_of(cell, grid: dict | None = None) -> dict:
 
 class Namer:
     """Says feature names within one text: as written, except a name starting with "a "/"an " said again, which
-    becomes "the <rest>"; with `instances`, the same name of another instance becomes "another <rest>"."""
+    becomes "the <rest>"; with `instances`, the same name of another instance becomes "another <rest>".
+    """
 
     def __init__(self, instances: bool = False):
         self.said: dict = {}  # name -> anchors said
@@ -3988,7 +4102,8 @@ class Namer:
 
 def where(p: dict, say=None) -> str:
     """A place record (place_of()) in words: "by X", "near X", "in the middle of the room", "across the room from
-    X", "in the open". `say` words the feature's name (a Namer)."""
+    X", "in the open". `say` words the feature's name (a Namer).
+    """
     rel = p["rel"]
     if rel == "middle":
         return "in the middle of the room"
@@ -4049,7 +4164,8 @@ def describe_move(
     cell) and the row's `feature` / `ally` / `object`. `ground` is the pool as (name, cell) before the action,
     `obj` the object the action picks up (None otherwise). Exits are found by their tag, never by name. `end` is
     where the move ended (default the actor's cell): the move before the action ends where the action left them,
-    and the move after it (`moved_after`) is told from there with the target's cell after the action."""
+    and the move after it (`moved_after`) is told from there with the target's cell after the action.
+    """
     end = tuple(end) if end is not None else position(actor)
     if start is None or end is None or tuple(start) == end:
         return None
@@ -4173,7 +4289,8 @@ def positions_prose(chars, grid: dict | None = None, actor=None) -> str:
     within THROW_RANGE of them (the AI's horizon), them included; without one, or when they have no cell, every
     living placed fighter. Up to PROSE_SMALL: one clause each ("Marco is by the loading door, close to Dario");
     beyond: grouped by place ("By the loading door: Marco (locked up with Dario) and Lucia; near a pillar: Ana").
-    "" when nobody is on the map."""
+    "" when nobody is on the map.
+    """
     grid = grid or default_grid()
     chars = list(chars)
     if isinstance(actor, str):
@@ -4288,7 +4405,8 @@ DOWN_KEEPS = {"pinned", "bleeding"}  # what still matters about someone who just
 
 def still_matters(cond: str, hp_band: str | None) -> bool:
     """Whether the narrator should hear that someone got `cond`, given how they ended the turn: nothing about the
-    dead, and only DOWN_KEEPS about someone down ("goes down" already says they're on the ground)."""
+    dead, and only DOWN_KEEPS about someone down ("goes down" already says they're on the ground).
+    """
     if hp_band == "dead":
         return False
     return hp_band != "down" or cond in DOWN_KEEPS
@@ -4298,7 +4416,8 @@ def terrain_sentences(e: dict, say, during=None) -> list:
     """The cell effects that applied this turn (ev["terrain"]) whose `during` is `during` (None: the end-of-turn
     ones, and records from before `during`): the effect's text, else its conditions as for a hit and "is hurt by
     <feature>" for damage. An avoided one (check met) says nothing, unless it was a trap going off (`sprung`):
-    "<name> sets off <feature>" first, and "... but <avoid_text>" (else "but gets clear") when the check was met."""
+    "<name> sets off <feature>" first, and "... but <avoid_text>" (else "but gets clear") when the check was met.
+    """
     out = []
     for r in e.get("terrain", []):
         if r.get("during") != during:
@@ -4320,7 +4439,8 @@ def terrain_sentences(e: dict, say, during=None) -> list:
 
 def summary(e: dict) -> str:
     """The whole turn in a few plain sentences for the narrator: who did what to whom, whether it worked, how hard
-    it landed, what changed. No rolls, stats or HP numbers."""
+    it landed, what changed. No rolls, stats or HP numbers.
+    """
     a, t = e["actor"], e.get("target")
     out = []
     say = Namer()  # feature names: "a pillar", then "the pillar"
@@ -4749,7 +4869,8 @@ def cmd_spawn_creature(args):
 
 def cmd_upkeep(args):
     """Skip the turn of a character who can't act (down, unconscious, compelled with no way to comply):
-    the `stay` effects of their cell on --map, bleeding and condition timers still tick."""
+    the `stay` effects of their cell on --map, bleeding and condition timers still tick.
+    """
     c = load(args.file)
     ev = upkeep(c, grid=load_map(args.map))
     save(c)
@@ -4795,7 +4916,8 @@ def cmd_place(args):
 
 def cmd_reset(args):
     """The named fighters are fresh again (dropped from the fight's state), the ground is emptied and the traps are
-    live and unseen again; no sheet is written."""
+    live and unseen again; no sheet is written.
+    """
     names = [load(p)["name"] for p in args.files]
     POOL.clear()
     FIGHT["ground"] = []
