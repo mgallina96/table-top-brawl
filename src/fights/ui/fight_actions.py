@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, ClassVar
 from rich.text import Text
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
+from textual.css.query import NoMatches
 from textual.widgets import Button, OptionList, Static
 from textual.widgets.option_list import Option
 
@@ -583,5 +584,13 @@ class TurnPanel(Vertical):
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         """The Act or Dry run button: act, or a dry run."""
         self.fight.do_action(dry=ev.button.id == "dry")
+
+    def set_acting(self, *, on: bool) -> None:
+        """Act and Dry run on or off (off while the AI thinks and when the fight is over)."""
+        try:
+            for button in ("#act", "#dry"):
+                self.fight.query_one(button, Button).disabled = not on or self.fight.over
+        except NoMatches:
+            pass
 
     # @@methods@@

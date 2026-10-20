@@ -22,6 +22,7 @@ from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
 from fights.engine import ai as AI
 from fights import fight as F
+from fights.ui import fight_auto as AP
 from fights.ui import fight_log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -1734,18 +1735,18 @@ class TestRepeats:
         async def t(app, pilot):
             ranked = [entry(app, "x", 3.0), entry(app, "y", 2.0, tied=True), entry(app, "z", 1.0),
                       entry(app, "rest", 0.5, simulated=False)]
-            assert self.ids(app.rank_with_repeats(ranked)) == ["x", "y", "z", "rest"]
+            assert self.ids(app.autoplay.rank_with_repeats(ranked)) == ["x", "y", "z", "rest"]
             assert not any("repeat" in r for r in ranked)
 
         drive(duo, t, init=(1, 1))
 
     def test_penalty_values_and_rerank(self, duo):
         async def t(app, pilot):
-            fp, name = app.fingerprint(), app.actor["name"]
+            fp, name = app.autoplay.fingerprint(), app.actor["name"]
             for n, pen in ((1, 0.5), (2, 1.5), (3, 3.0)):
                 app.history[(name, "x", fp)] = n
                 ranked = [entry(app, "x", 10.0), entry(app, "y", 9.0)]
-                out = app.rank_with_repeats(ranked)
+                out = app.autoplay.rank_with_repeats(ranked)
                 assert ranked[0]["repeat"] == pen and ranked[0]["played"] == n
                 assert "repeat" not in ranked[1]
                 assert (self.ids(out)[0] == "x") == (pen < 1.0)  # x leads by 1.0
@@ -1754,47 +1755,47 @@ class TestRepeats:
 
     def test_clear_best_is_kept(self, duo):
         async def t(app, pilot):
-            app.history[(app.actor["name"], "x", app.fingerprint())] = 2  # penalty 1.5
+            app.history[(app.actor["name"], "x", app.autoplay.fingerprint())] = 2  # penalty 1.5
             ranked = [entry(app, "x", 10.0), entry(app, "y", 5.0)]
-            assert self.ids(app.rank_with_repeats(ranked)) == ["x", "y"]
+            assert self.ids(app.autoplay.rank_with_repeats(ranked)) == ["x", "y"]
 
         drive(duo, t, init=(1, 1))
 
     def test_tied_moves_count_as_the_best_and_keep_their_order(self, duo):
         async def t(app, pilot):
-            app.history[(app.actor["name"], "x", app.fingerprint())] = 1
+            app.history[(app.actor["name"], "x", app.autoplay.fingerprint())] = 1
             ranked = [entry(app, "x", 4.0), entry(app, "y", 3.9, tied=True), entry(app, "z", 3.8, tied=True),
                       entry(app, "w", 1.0), entry(app, "rest", 9.0, simulated=False)]
             # x pays 0.5, so the tied y and z (at the best's 4.0) pass it, in suggest()'s order; the unplayed
             # moves stay behind the played-out block whatever their heuristic
-            assert self.ids(app.rank_with_repeats(ranked)) == ["y", "z", "x", "w", "rest"]
+            assert self.ids(app.autoplay.rank_with_repeats(ranked)) == ["y", "z", "x", "w", "rest"]
 
         drive(duo, t, init=(1, 1))
 
     def test_other_fighters_and_situations_are_separate(self, duo):
         async def t(app, pilot):
-            fp = app.fingerprint()
+            fp = app.autoplay.fingerprint()
             app.history[("B", "x", fp)] = 5  # someone else's repeats
             app.history[(app.actor["name"], "x", fp + (("ghost", 1, (), ()),))] = 5  # another situation
             ranked = [entry(app, "x", 2.0), entry(app, "y", 1.9)]
-            assert self.ids(app.rank_with_repeats(ranked)) == ["x", "y"]
+            assert self.ids(app.autoplay.rank_with_repeats(ranked)) == ["x", "y"]
 
         drive(duo, t, init=(1, 1))
 
     def test_stances_are_not_progress(self, duo):
         async def t(app, pilot):
-            fp = app.fingerprint()
+            fp = app.autoplay.fingerprint()
             R.st(app.actor)["conditions"]["guarding"] = None
             R.st(app.actor)["conditions"]["bracing"] = 1
-            assert app.fingerprint() == fp
+            assert app.autoplay.fingerprint() == fp
             R.st(app.actor)["conditions"]["dazed"] = 2
-            assert app.fingerprint() != fp
+            assert app.autoplay.fingerprint() != fp
             R.st(app.actor)["conditions"]["dazed"] = 1  # the timer isn't part of it
-            again = app.fingerprint()
+            again = app.autoplay.fingerprint()
             R.st(app.actor)["conditions"]["dazed"] = 3
-            assert app.fingerprint() == again
+            assert app.autoplay.fingerprint() == again
             R.st(app.actor)["hp"] -= 1
-            assert app.fingerprint() != again
+            assert app.autoplay.fingerprint() != again
 
         drive(duo, t, init=(1, 1))
 
@@ -1809,7 +1810,7 @@ class TestRepeats:
             assert app.history == {}
             seen = []
             for _ in range(2):  # A and B each cover up, twice: nothing changes, so the situation repeats
-                fp = app.fingerprint()
+                fp = app.autoplay.fingerprint()
                 for who in ("A", "B"):
                     assert app.actor["name"] == who
                     await choose(app, pilot, "guard")
@@ -1826,17 +1827,17 @@ class TestRepeats:
         """A fight starts with no history and the settings file carries none, so a resume starts clean."""
         async def t(app, pilot):
             assert app.history == {}
-            app.history[("A", "guard", app.fingerprint())] = 3
+            app.history[("A", "guard", app.autoplay.fingerprint())] = 3
             assert "history" not in app.settings() and "guard" not in F.json.dumps(app.settings())
 
         drive(duo, t, init=(1, 1))
 
     def test_penalized_pick_says_so(self, duo):
         async def t(app, pilot):
-            app.history[(app.actor["name"], "x", app.fingerprint())] = 2
-            ranked = app.rank_with_repeats([entry(app, "x", 10.0)])
-            assert "repeat -1.5" in app.explain_pick(ranked[0])
-            assert "repeat" not in app.explain_pick(entry(app, "y", 1.0))
+            app.history[(app.actor["name"], "x", app.autoplay.fingerprint())] = 2
+            ranked = app.autoplay.rank_with_repeats([entry(app, "x", 10.0)])
+            assert "repeat -1.5" in app.autoplay.explain_pick(ranked[0])
+            assert "repeat" not in app.autoplay.explain_pick(entry(app, "y", 1.0))
 
         drive(duo, t, init=(1, 1))
 
@@ -1846,11 +1847,11 @@ class TestRepeats:
         chars = [make_char("A", initiative=5), make_char("B", initiative=1)]
 
         async def t(app, pilot):
-            first = app.rank_with_repeats(AI_suggest(app))[0]["action"]["id"]
-            fp = app.fingerprint()
+            first = app.autoplay.rank_with_repeats(AI_suggest(app))[0]["action"]["id"]
+            fp = app.autoplay.fingerprint()
             for _ in range(60):
                 app.history[(app.actor["name"], first, fp)] = app.history.get((app.actor["name"], first, fp), 0) + 1
-                nxt = app.rank_with_repeats(AI_suggest(app))[0]["action"]["id"]
+                nxt = app.autoplay.rank_with_repeats(AI_suggest(app))[0]["action"]["id"]
                 if nxt != first:
                     return
             raise AssertionError(f"still {first} after 60 repeats")
@@ -1896,9 +1897,9 @@ class TestStall:
             await self.cover(app, pilot, 2)
             assert app.stall.quiet == 2
             R.st(app.by_name("B"))["hp"] -= 2  # as if A's turn had hurt B
-            before = app.stall_view()
+            before = app.autoplay.stall_view()
             R.st(app.by_name("B"))["hp"] -= 2
-            app.note_stall(before)
+            app.autoplay.note_stall(before)
             assert app.stall.quiet == 0
 
         drive(duo, t, init=(1, 1))
@@ -1932,7 +1933,7 @@ class TestStall:
             assert seen == [3]
             r = entry(app, "guard", 1.0)
             r["parts"], r["stalling"] = [("guarding", 0.3), ("stamina", -0.2), (F.AI.STALLING, -2.0)], 2.0
-            assert "stalling -2.0" in app.explain_pick(r, top=1)  # shown whatever the cut
+            assert "stalling -2.0" in app.autoplay.explain_pick(r, top=1)  # shown whatever the cut
 
         drive(duo, t, init=(1, 1))
 
@@ -2091,7 +2092,7 @@ class TestAutoplay:
             await until(pilot, lambda: app.auto_timer is not None)  # A's pick is in and scheduled
             turn = app.turn_no
             app.auto_paused = True  # paused after it was scheduled (without cancelling the timer)
-            app.auto_fire(turn)
+            app.autoplay.auto_fire(turn)
             assert self.acts(app) == []
             app.auto_paused = False
             await choose(app, pilot, "guard")
@@ -2099,7 +2100,7 @@ class TestAutoplay:
             await settled(pilot)
             n = len(self.acts(app))
             app.auto.discard("B")
-            app.auto_fire(turn)  # the old turn's timer
+            app.autoplay.auto_fire(turn)  # the old turn's timer
             assert len(self.acts(app)) == n
 
         self.run(duo, t, auto={"A", "B"})
@@ -2131,7 +2132,7 @@ class TestAutoplay:
         only_wait.write_text(json.dumps({"actions": [next(a for a in R.common_actions() if a["id"] == "wait")]}))
         monkeypatch.setattr(R, "COMMON_PATH", only_wait)
         monkeypatch.setattr(R, "_COMMON", None)
-        monkeypatch.setattr(F, "AUTO_ROUNDS", 3)
+        monkeypatch.setattr(AP, "AUTO_ROUNDS", 3)
 
         async def t(app, pilot):
             await until(pilot, lambda: app.auto_paused)
@@ -2260,9 +2261,9 @@ class TestAutoplay:
         async def t(app, pilot):
             app.order = app.order * 15  # a turn order of 30
             app.auto_streak = 200
-            assert app.auto_stop_reason() is None
+            assert app.autoplay.auto_stop_reason() is None
             app.auto_streak = F.AUTO_ROUNDS * 30
-            assert "30 rounds" in app.auto_stop_reason()
+            assert "30 rounds" in app.autoplay.auto_stop_reason()
 
         self.run(duo, t)
 
@@ -2281,14 +2282,14 @@ class TestAutoplay:
 
         async def t(app, pilot):
             actor = app.actor
-            base = app.fingerprint()
+            base = app.autoplay.fingerprint()
             assert len(base) < len(chars)  # the neighbourhood, not everyone
             far_one = next(c for c in chars if c["name"].startswith("F"))
             R.st(far_one)["hp"] -= 3
-            assert app.fingerprint() == base  # a distant fight goes on
+            assert app.autoplay.fingerprint() == base  # a distant fight goes on
             close = next(c for c in app.chars if c is not actor and R.cell_dist(R.position(c), R.position(actor)) <= 3)
             R.st(close)["hp"] -= 3
-            assert app.fingerprint() != base
+            assert app.autoplay.fingerprint() != base
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -2350,7 +2351,7 @@ class TestVariety:
     def test_same_seed_same_fight(self, duo, monkeypatch):
         import copy
 
-        monkeypatch.setattr(F, "AUTO_ROUNDS", 3)  # six auto turns, then it pauses
+        monkeypatch.setattr(AP, "AUTO_ROUNDS", 3)  # six auto turns, then it pauses
         start_sheets = copy.deepcopy(duo)
         logs = []
 
@@ -2429,7 +2430,7 @@ class TestVariety:
         async def t(app, pilot):
             ranked = [entry(app, "x", 3.0), entry(app, "y", 3.0, tied=True)]
             app.recent.note("A", "x")
-            assert [r["action"]["id"] for r in app.vary_pick(ranked)] == ["x", "y"]
+            assert [r["action"]["id"] for r in app.autoplay.vary_pick(ranked)] == ["x", "y"]
 
         self.play(duo, t, variety=False)
 
@@ -2437,14 +2438,14 @@ class TestVariety:
         async def t(app, pilot):
             app.recent.note("A", "x")
             ranked = [entry(app, "x", 3.0), entry(app, "y", 2.9, tied=True), entry(app, "z", 2.8)]
-            out = app.vary_pick(ranked)
+            out = app.autoplay.vary_pick(ranked)
             pick = out[0]
             assert pick["close_calls"] == 2  # x paid 0.75: y (tied, at 3.0) and z (2.8) are left within 0.5
             assert pick["action"]["id"] in ("y", "z")
-            assert "[picked among 2 close calls]" in app.explain_pick(pick)
+            assert "[picked among 2 close calls]" in app.autoplay.explain_pick(pick)
             x = next(r for r in out if r["action"]["id"] == "x")
-            assert "used last turn -0.75" in app.explain_pick(x)
-            again = app.vary_pick([entry(app, "x", 3.0), entry(app, "y", 2.9, tied=True), entry(app, "z", 2.8)])
+            assert "used last turn -0.75" in app.autoplay.explain_pick(x)
+            again = app.autoplay.vary_pick([entry(app, "x", 3.0), entry(app, "y", 2.9, tied=True), entry(app, "z", 2.8)])
             assert again[0]["action"]["id"] == pick["action"]["id"]  # the same turn, the same ranking: one draw
 
         self.play(duo, t)
@@ -3078,7 +3079,7 @@ class TestThenMove:
         async def t(app, pilot):
             pick = next(r for r in F.AI.suggest(a, app.chars, app.env, app.sides, app.lethal, grid=app.grid,
                                                 deep=False) if r.get("then"))
-            app.select_pick(pick)
+            app.autoplay.select_pick(pick)
             await settled(pilot)
             assert app.then == tuple(pick["then"])
             await until(pilot, lambda: f"Then moves to {R.fmt_cell(pick['then'])}" in self.detail(app))
@@ -5449,7 +5450,7 @@ class TestStrip:
                 await until(pilot, lambda: app.ready, what="FightApp.ready")
                 app.board.set_expanded(on=True)
                 await until(pilot, lambda: len(app.strip_texts) >= 3, timeout=20, what="three AI turns")
-                app.pause_auto("test over")
+                app.autoplay.pause_auto("test over")
                 await until(pilot, lambda: not app.thinking, what="the AI done")
                 narrator = [line for line in app.logged if line.startswith("[") and not line.startswith("[ACT]")
                             and not line.startswith("[DRY")]
@@ -5573,7 +5574,7 @@ class TestToasts:
 
     def test_auto_play_pausing_says_why(self, duo):
         async def t(app, pilot):
-            app.pause_auto("nobody left to fight")
+            app.autoplay.pause_auto("nobody left to fight")
             assert app.notes == [("Auto-play paused: nobody left to fight", "warning")]
 
         drive(duo, t, init=(1, 1))
