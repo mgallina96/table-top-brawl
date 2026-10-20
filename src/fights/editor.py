@@ -6371,6 +6371,20 @@ class EditorApp(App):
             return
         data, wid = doc.data, w.id
         trial = copy.deepcopy(data)
+        changed = self._tileset_change(doc, data, trial, w, wid)
+        if changed is None:
+            return
+        if not changed or trial == data:
+            return
+        doc.snapshot()
+        doc.restore(trial)
+        if wid == "ts-name" and doc.node is not None:
+            doc.node.set_label(doc.label)
+        self.tileset_edited(tiles=wid.startswith("tile-") or wid == "ts-floor")
+
+    def _tileset_change(self, doc: TilesetDoc, data: dict, trial: dict, w, wid: str) -> bool | None:
+        """tileset_field_changed()'s edit of `trial` for the field `wid`: whether it changed, None to leave it be."""
+        changed = None
         if wid == "ts-name":
             changed = self.set_key(trial, "name", w.value)
         elif wid == "ts-floor":
@@ -6389,36 +6403,16 @@ class EditorApp(App):
             self.set_key(ov, wid[6:], w.value.strip() or None)
             changed = self.set_key(trial, "overview", ov or None)
         elif wid.startswith("tile-") and self.tile_sel in doc.tiles:
-            key = wid[5:]
-            t = trial["tiles"][self.tile_sel]
-            if key == "lines":
-                new = None if w.is_blank() else w.value
-            elif key == "light":
-                try:
-                    new = int(w.value) if w.value.strip() else None
-                except ValueError:
-                    return
-            elif key == "variants":  # "· ", "  ", " .": JSON strings, comma separated
-                try:
-                    new = json.loads(f"[{w.value}]") or None
-                except ValueError:
-                    return  # half typed
-                if new is not None and not all(isinstance(x, str) for x in new):
-                    return
-            elif key == "glyph":
-                new = w.value or None  # a glyph may end in a space ("· ")
-            else:
-                new = w.value.strip() or None
-            changed = self.set_key(t, key, new)
-        else:
-            return
-        if not changed or trial == data:
-            return
-        doc.snapshot()
-        doc.restore(trial)
-        if wid == "ts-name" and doc.node is not None:
-            doc.node.set_label(doc.label)
-        self.tileset_edited(tiles=wid.startswith("tile-") or wid == "ts-floor")
+            changed = self._tile_change(trial, w, wid[5:])
+        return changed
+
+    def _tile_change(self, trial: dict, w, key: str) -> bool | None:
+        """The selected tile's field `key` in `trial`: whether it changed, None while it isn't a value yet."""
+        t = trial["tiles"][self.tile_sel]
+        new = _tile_field_value(w, key)
+        if new is _UNREAD:
+            return None
+        return self.set_key(t, key, new)
 
     def tile_rule_changed(self, row: RuleRow, w) -> None:
         """A default or object rule's tags, blocks, tile, glyph or fg (key by key, so untouched keys keep their
