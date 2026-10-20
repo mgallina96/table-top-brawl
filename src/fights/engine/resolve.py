@@ -4473,53 +4473,77 @@ def describe_move(
         if mv["place"]["rel"] in ("by", "near"):
             mv["feature"] = mv["place"]["name"]
         return mv
+    how, kw = _move_how(
+        ev, actor, target, chars, grid, start=start, end=end, t=t, d0=d0, d1=d1, obj=obj, ground=ground, sides=sides
+    )
+    mv.update(how=how, **kw)
+    return mv
 
-    def row(how, **kw):
-        mv.update(how=how, **kw)
-        return mv
 
+def _move_how(ev, actor, target, chars, grid, *, start, end, t, d0, d1, obj, ground, sides):
+    """describe_move(): the first row that applies, as (how, its fields)."""
     door, _ = exit_near(end, grid, 1)
     if door and not any(
         o is not actor and on_grid(o) and can_act(o) and cell_dist(position(o), end) == 1 for o in chars
     ):
-        return row("exit", feature=door["name"])
-    if t is not None:
-        if ev.get("charged"):
-            return row("charge")
-        if (
-            d1 == 1
-            and (ally := flanker_at(end, t, actor, target, chars, sides))
-            and not flanker_at(start, t, actor, target, chars, sides)
-        ):
-            return row("flank", ally=ally["name"])
-        if d1 == 1 and can_act(target):
-            door, dt = exit_near(t, grid, THROW_RANGE)
-            if door and inst_dist(door, end) < dt and not (d0 == 1 and inst_dist(door, start) < dt):
-                return row("cut_off", feature=door["name"])
-        if d1 == 1 < d0:
-            return row("close")
-        if d0 == d1 == 1:
-            k0 = ring_index(start[0] - t[0], start[1] - t[1])
-            k1 = ring_index(end[0] - t[0], end[1] - t[1])
-            if min((k0 - k1) % 8, (k1 - k0) % 8) >= CIRCLE_STEPS:
-                return row("circle")
+        return "exit", {"feature": door["name"]}
+    if t is not None and (
+        row := _how_at_target(ev, actor, target, chars, grid, start=start, end=end, t=t, d0=d0, d1=d1, sides=sides)
+    ):
+        return row
+    if row := _how_on_the_way(ev, obj, ground, start, end):
+        return row
+    if t is not None and d1 > d0:
+        return _how_back_off(grid, start, end)
+    return "over", {}
+
+
+def _how_at_target(ev, actor, target, chars, grid, *, start, end, t, d0, d1, sides):
+    """_move_how() with a target: charge, flank, cut_off, close, circle (None: none of them)."""
+    if ev.get("charged"):
+        return "charge", {}
+    if (
+        d1 == 1
+        and (ally := flanker_at(end, t, actor, target, chars, sides))
+        and not flanker_at(start, t, actor, target, chars, sides)
+    ):
+        return "flank", {"ally": ally["name"]}
+    if d1 == 1 and can_act(target):
+        door, dt = exit_near(t, grid, THROW_RANGE)
+        if door and inst_dist(door, end) < dt and not (d0 == 1 and inst_dist(door, start) < dt):
+            return "cut_off", {"feature": door["name"]}
+    if d1 == 1 < d0:
+        return "close", {}
+    if d0 == d1 == 1:
+        k0 = ring_index(start[0] - t[0], start[1] - t[1])
+        k1 = ring_index(end[0] - t[0], end[1] - t[1])
+        if min((k0 - k1) % 8, (k1 - k0) % 8) >= CIRCLE_STEPS:
+            return "circle", {}
+    return None
+
+
+def _how_on_the_way(ev, obj, ground, start, end):
+    """_move_how(): the object the move goes for, or the cell it climbs over (None: neither)."""
     if obj:
-        return row("object", object=obj["name"])
+        return "object", {"object": obj["name"]}
     for name, at in ground:
         if at is not None and cell_dist(at, end) <= 1 < cell_dist(at, start):
-            return row("object", object=name)
+            return "object", {"object": name}
     if ev.get("crossed"):
-        return row("climb", feature=ev["crossed"])
-    if t is not None and d1 > d0:
-        f = features(grid)
-        near_ = features_within(end, grid, NEAR_PLACE)
-        was = features_within(start, grid, NEAR_PLACE)
-        closer = [k for k, d in near_.items() if was.get(k, NEAR_PLACE + 1) > d]  # the move got closer to it
-        if closer:
-            k = min(closer, key=lambda i: _inst_key(f["instances"][i], near_[i]))
-            return row("back_off", feature=f["instances"][k]["name"])
-        return row("back_off")
-    return row("over")
+        return "climb", {"feature": ev["crossed"]}
+    return None
+
+
+def _how_back_off(grid, start, end):
+    """_move_how(): a back-off, toward the feature it got closer to if any."""
+    f = features(grid)
+    near_ = features_within(end, grid, NEAR_PLACE)
+    was = features_within(start, grid, NEAR_PLACE)
+    closer = [k for k, d in near_.items() if was.get(k, NEAR_PLACE + 1) > d]  # the move got closer to it
+    if closer:
+        k = min(closer, key=lambda i: _inst_key(f["instances"][i], near_[i]))
+        return "back_off", {"feature": f["instances"][k]["name"]}
+    return "back_off", {}
 
 
 def move_sentence(mv: dict, a: str, target: str | None, say) -> str:
@@ -4527,9 +4551,7 @@ def move_sentence(mv: dict, a: str, target: str | None, say) -> str:
     how = mv.get("how")
     p = mv.get("place") or {}
     if how == "drag" or (how is None and mv.get("dragging")):
-        if mv.get("feature"):
-            return f"{a} hauls {mv['dragging']} toward {say(mv['feature'], p.get('at'))}"
-        return f"{a} drags {mv['dragging']} along"
+        return _drag_sentence(mv, a, p, say)
     if how is None:  # a record from before the words (no `how`)
         return (
             f"{a} closes in on {mv['toward']}"
@@ -4539,6 +4561,22 @@ def move_sentence(mv: dict, a: str, target: str | None, say) -> str:
             else f"{a} moves"
         )
     target = target or mv.get("toward") or mv.get("away")
+    if (text := _chase_sentence(how, mv, a, target, say)) is not None:
+        return text
+    if (text := _shift_sentence(how, mv, a, target, say)) is not None:
+        return text
+    return _place_sentence(a, p, say)
+
+
+def _drag_sentence(mv, a, p, say) -> str:
+    """move_sentence() for a drag."""
+    if mv.get("feature"):
+        return f"{a} hauls {mv['dragging']} toward {say(mv['feature'], p.get('at'))}"
+    return f"{a} drags {mv['dragging']} along"
+
+
+def _chase_sentence(how, mv, a, target, say) -> str | None:
+    """move_sentence(): an exit, a charge, a flank, a cut-off, a close-in."""
     if how == "exit":
         return f"{a} makes for {say(mv['feature'])}"
     if how == "charge":
@@ -4549,6 +4587,11 @@ def move_sentence(mv: dict, a: str, target: str | None, say) -> str:
         return f"{a} cuts {target} off from {say(mv['feature'])}"
     if how == "close":
         return f"{a} closes in on {target}"
+    return None
+
+
+def _shift_sentence(how, mv, a, target, say) -> str | None:
+    """move_sentence(): a circle, a go for an object, a climb, a back-off."""
     if how == "circle":
         return f"{a} circles around {target}"
     if how == "object":
@@ -4559,6 +4602,11 @@ def move_sentence(mv: dict, a: str, target: str | None, say) -> str:
         if mv.get("feature"):
             return f"{a} backs off toward {say(mv['feature'])}"
         return f"{a} backs away from {target}"
+    return None
+
+
+def _place_sentence(a, p, say) -> str:
+    """move_sentence() for any other move: where it ended."""
     if p.get("rel") in ("by", "near"):
         return f"{a} moves over {p['rel']} {say(p['name'], p.get('at'))}"
     if p.get("rel") == "middle":
@@ -4664,18 +4712,36 @@ def summary_flag(f: str, e: dict) -> str | None:
     if f == "knockdown":
         return None  # "is on the ground" already says it
     name, _, tag = f.rpartition(":")
+    if _flag_said_elsewhere(e, name, tag):
+        return None
+    if (words := _tagged_flag_words(e, name, tag)) is not None:
+        return words
+    return _plain_flag_words(f, e)
+
+
+def _flag_said_elsewhere(e, name, tag) -> bool:
+    """summary_flag(): a flag another sentence already says."""
     if tag == "unconscious" and "unconscious" in e.get(
         "target_conditions" if name == e.get("target") else "actor_conditions", []
     ):
-        return None  # "is out cold" already says it
-    if name and tag == "driven_back" and e.get("against"):
-        return None  # the push sentence already says it ("A drives B back against the bar")
+        return True  # "is out cold" already says it
+    # the push sentence already says it ("A drives B back against the bar")
+    return bool(name and tag == "driven_back" and e.get("against"))
+
+
+def _tagged_flag_words(e, name, tag) -> str | None:
+    """summary_flag(): a "<name>:<tag>" flag in words (FLAG_TEXT, or the compulsion)."""
     if name and tag in FLAG_TEXT:
         return FLAG_TEXT[tag].format(n=name)
     if name and tag == "compelled":
         cp = e.get("compelled") or {}
         what = (cp.get("what") or "something").replace("_", " ")
         return f"{name} is compelled to use {what}" + (f" against {cp['target']}" if cp.get("target") else "")
+    return None
+
+
+def _plain_flag_words(f, e) -> str | None:
+    """summary_flag(): any other flag, its numbers taken out (None when it is engine detail)."""
     m = re.fullmatch(r"(.+) loses \d+ HP to bleeding", f)
     if m:
         return f"{m.group(1)} keeps bleeding"
@@ -4724,79 +4790,82 @@ def terrain_sentences(e: dict, say, during=None) -> list:
     return out
 
 
-def summary(e: dict) -> str:
-    """The whole turn in a few plain sentences for the narrator: who did what to whom, whether it worked, how hard
-    it landed, what changed. No rolls, stats or HP numbers.
-    """
-    a, t = e["actor"], e.get("target")
-    out = []
-    say = Namer()  # feature names: "a pillar", then "the pillar"
-    if mv := e.get("moved"):  # the move before the action comes first, in words: no cells
-        out.append(move_sentence(mv, a, t, say))
-    out += terrain_sentences(e, say, "move")  # what the way did to them, as it happened
-    if e.get("skipped"):
-        out.append(f"{a} {e.get('why', 'does nothing')}")  # no "turn": the narrator doesn't know the game has them
-    elif e.get("result") == "interrupted":
-        out.append(f"The {e['action_name']} never comes")  # stopped on the way: the action was never taken
-    else:
-        what = (
-            e["action_name"]
-            + (
-                f" ({desc})" if (desc := e.get("narration") or e.get("description")) else ""
-            )  # the name alone may not say what it is
-            + (f" with the {e['object']}" if e.get("object") else "")
+def _summary_head(e, a, t, res) -> str:
+    """summary(): the action said, with its object, its defender, the flanker and how it went."""
+    what = (
+        e["action_name"]
+        + (f" ({desc})" if (desc := e.get("narration") or e.get("description")) else "")  # the name alone may not say
+        + (f" with the {e['object']}" if e.get("object") else "")
+    )
+    prep = {"movement": "facing", "recovery": "on"}.get(e.get("category"), "against")
+    head = f"{a}: {what}" + (f" {prep} {t}" if t else "")
+    if t and e.get("flanked_by"):
+        head += f", with {e['flanked_by']} at {t}'s back"
+    if res == "miss":
+        head += ", but it fails"
+    elif e.get("damage") and e.get("target_state"):
+        head += f": {severity(e['damage'], e['target_state']['max_hp'])}" + (
+            ", perfectly placed" if res == "crit" else ""
         )
-        prep = {"movement": "facing", "recovery": "on"}.get(e.get("category"), "against")
-        head = f"{a}: {what}" + (f" {prep} {t}" if t else "")
-        if t and e.get("flanked_by"):
-            head += f", with {e['flanked_by']} at {t}'s back"
-        res = e["result"]
-        if res == "miss":
-            head += ", but it fails"
-        elif e.get("damage") and e.get("target_state"):
-            head += f": {severity(e['damage'], e['target_state']['max_hp'])}" + (
-                ", perfectly placed" if res == "crit" else ""
-            )
-        elif res == "crit":
-            head += ": it works perfectly"
-        elif res == "hit":
-            head += ": it works"
-        t_band = (e.get("target_state") or {}).get("hp_band")
-        a_band = (e.get("actor_state") or {}).get("hp_band")
-        effects = [
-            f"{t} {BEAT_COND[c]}"
-            for c in e.get("target_conditions", [])
-            if still_matters(c, t_band) and not (c == "cornered" and e.get("against"))
-        ]  # the push sentence says where
-        effects += [f"{a} {BEAT_COND[c]}" for c in e.get("actor_conditions", []) if still_matters(c, a_band)]
-        for who, key, band_ in ((a, "removed_self_conditions", a_band), (t, "removed_target_conditions", t_band)):
-            for c in e.get(key, []):
-                if band_ != "dead":
-                    effects.append(REMOVED_TEXT.get(c, "{n} is no longer " + c.replace("_", " ")).format(n=who))
-        if t and t_band != "dead" and (e.get("pushed") or e.get("against")):
-            effects.append(f"{a} drives {t} back" + (f" against {say(e['against'])}" if e.get("against") else ""))
-        if t and (cv := e.get("cover")) and res in ("miss", "hit", "crit"):  # the cover it met, in words
-            effects.append(
-                f"{t} ducks behind {say(cv['name'], cv.get('cell'))}"
-                + (", and it takes the blow" if res == "miss" else ", not quite far enough")
-            )
-        if t and t_band != "dead" and e.get("landed_place"):
-            effects.append(f"{t} lands {where(e['landed_place'], say)}")
-        if e.get("healed"):
-            effects.append(f"{t} gets some help and recovers a little")
-        if e.get("stamina_gained"):
-            effects.append(f"{a} catches their breath")
-        if t or res != "auto" or not effects:  # a self action is said by its effects ("A covers up")
-            out.append(head)
-        out += effects
-    out += terrain_sentences(e, say, "action")  # a slip-away's, a disengage's or a drag's cells
-    if mv := e.get("moved_after"):  # the move after the action, told like the one before
-        out.append("Then " + move_sentence(mv, a, t, say))
-    out += terrain_sentences(e, say, "then")
-    out += terrain_sentences(e, say)  # the end of the turn: shoved, stay
-    for f in e["flags"]:
-        if (text := summary_flag(f, e)) and text not in out:
-            out.append(text)
+    elif res == "crit":
+        head += ": it works perfectly"
+    elif res == "hit":
+        head += ": it works"
+    return head
+
+
+def _condition_effects(e, a, t, t_band, a_band) -> list:
+    """summary(): the conditions the turn gave and took away, as still matter."""
+    effects = [
+        f"{t} {BEAT_COND[c]}"
+        for c in e.get("target_conditions", [])
+        if still_matters(c, t_band) and not (c == "cornered" and e.get("against"))
+    ]  # the push sentence says where
+    effects += [f"{a} {BEAT_COND[c]}" for c in e.get("actor_conditions", []) if still_matters(c, a_band)]
+    for who, key, band_ in ((a, "removed_self_conditions", a_band), (t, "removed_target_conditions", t_band)):
+        for c in e.get(key, []):
+            if band_ != "dead":
+                effects.append(REMOVED_TEXT.get(c, "{n} is no longer " + c.replace("_", " ")).format(n=who))
+    return effects
+
+
+def _scene_effects(e, a, t, say, res, *, t_band) -> list:
+    """summary(): the push, the cover, the landing, the heal, the breath caught."""
+    effects = []
+    if t and t_band != "dead" and (e.get("pushed") or e.get("against")):
+        effects.append(f"{a} drives {t} back" + (f" against {say(e['against'])}" if e.get("against") else ""))
+    if t and (cv := e.get("cover")) and res in ("miss", "hit", "crit"):  # the cover it met, in words
+        effects.append(
+            f"{t} ducks behind {say(cv['name'], cv.get('cell'))}"
+            + (", and it takes the blow" if res == "miss" else ", not quite far enough")
+        )
+    if t and t_band != "dead" and e.get("landed_place"):
+        effects.append(f"{t} lands {where(e['landed_place'], say)}")
+    if e.get("healed"):
+        effects.append(f"{t} gets some help and recovers a little")
+    if e.get("stamina_gained"):
+        effects.append(f"{a} catches their breath")
+    return effects
+
+
+def _action_sentences(e, a, t, say) -> list:
+    """summary(): the action taken, then what it did (a self action is said by its effects alone)."""
+    res = e["result"]
+    head = _summary_head(e, a, t, res)
+    t_band = (e.get("target_state") or {}).get("hp_band")
+    a_band = (e.get("actor_state") or {}).get("hp_band")
+    effects = _condition_effects(e, a, t, t_band, a_band)
+    effects += _scene_effects(e, a, t, say, res, t_band=t_band)
+    out = []
+    if t or res != "auto" or not effects:  # a self action is said by its effects ("A covers up")
+        out.append(head)
+    out += effects
+    return out
+
+
+def _closing_sentences(e, a, t) -> list:
+    """summary(): how the defender looks, the actor's exhaustion, and where a grapple or a move left them."""
+    out = []
     ts = e.get("target_state")
     if t and ts and ts["hp_band"] not in ("fresh", "down", "dead"):
         out.append(f"{t} looks {ts['hp_band']}")
@@ -4812,24 +4881,50 @@ def summary(e: dict) -> str:
                 "clinch": "they are locked together",
             }[ts["range"].get(a, "apart")]
         )
+    return out
+
+
+def summary(e: dict) -> str:
+    """The whole turn in a few plain sentences for the narrator: who did what to whom, whether it worked, how hard
+    it landed, what changed. No rolls, stats or HP numbers.
+    """
+    a, t = e["actor"], e.get("target")
+    out = []
+    say = Namer()  # feature names: "a pillar", then "the pillar"
+    if mv := e.get("moved"):  # the move before the action comes first, in words: no cells
+        out.append(move_sentence(mv, a, t, say))
+    out += terrain_sentences(e, say, "move")  # what the way did to them, as it happened
+    if e.get("skipped"):
+        out.append(f"{a} {e.get('why', 'does nothing')}")  # no "turn": the narrator doesn't know the game has them
+    elif e.get("result") == "interrupted":
+        out.append(f"The {e['action_name']} never comes")  # stopped on the way: the action was never taken
+    else:
+        out += _action_sentences(e, a, t, say)
+    out += terrain_sentences(e, say, "action")  # a slip-away's, a disengage's or a drag's cells
+    if mv := e.get("moved_after"):  # the move after the action, told like the one before
+        out.append("Then " + move_sentence(mv, a, t, say))
+    out += terrain_sentences(e, say, "then")
+    out += terrain_sentences(e, say)  # the end of the turn: shoved, stay
+    for f in e["flags"]:
+        if (text := summary_flag(f, e)) and text not in out:
+            out.append(text)
+    out += _closing_sentences(e, a, t)
     return ". ".join(x[0].upper() + x[1:] for x in out) + "."
 
 
-def beat(e: dict) -> str:
-    a, t = e["actor"], e.get("target")
-    parts = []
-    if mv := e.get("moved"):
-        parts.append(f"{a} moves {fmt_cell(mv['from'])} -> {fmt_cell(mv['to'])}")
-    stop = e.get("interrupted")
+def _beat_action(e, a, t, stop) -> list:
+    """beat(): the action tried and how it went, or the stop that kept it from being taken."""
     if e["result"] == "interrupted":
-        parts.append(f"{a} stopped on {fmt_cell(stop['at'])} by {stop['feature']}; {e['action_name']} not taken")
-    else:
-        parts += [
-            f"{a} tries: {e['action_name']}"
-            + (f" ({e['object']})" if e.get("object") else "")
-            + (f" on {t}" if t else "")
-        ]
-        parts.append({"miss": "it fails", "crit": "it lands perfectly", "hit": "it works"}.get(e["result"], "done"))
+        return [f"{a} stopped on {fmt_cell(stop['at'])} by {stop['feature']}; {e['action_name']} not taken"]
+    return [
+        f"{a} tries: {e['action_name']}" + (f" ({e['object']})" if e.get("object") else "") + (f" on {t}" if t else ""),
+        {"miss": "it fails", "crit": "it lands perfectly", "hit": "it works"}.get(e["result"], "done"),
+    ]
+
+
+def _beat_effects(e, a, t) -> list:
+    """beat(): the flank, the charge, the damage, the landing, the push, the heal, the conditions."""
+    parts = []
     if e.get("flanked_by"):
         parts.append(f"{t} is caught between {a} and {e['flanked_by']}")
     if e.get("charged"):
@@ -4846,53 +4941,81 @@ def beat(e: dict) -> str:
         parts.append(f"{t} recovers {e['healed']} HP")
     parts += [f"{t} {BEAT_COND[c]}" for c in e.get("target_conditions", [])]
     parts += [f"{a} {BEAT_COND[c]}" for c in e.get("actor_conditions", [])]
-    if mv := e.get("moved_after"):
-        parts.append(f"then {a} moves {fmt_cell(mv['from'])} -> {fmt_cell(mv['to'])}")
-    if stop and e["result"] != "interrupted":
-        parts.append(f"stopped on {fmt_cell(stop['at'])} by {stop['feature']}")
-    for r in e.get("terrain", []):
-        chk = r["check"]
-        bit = f"{r['name']} vs {r['feature']} ({r['when']}{', sprung' if r.get('sprung') else ''})"
-        if chk:
-            bit += f": {chk['roll']} vs {chk['need']}, " + ("avoided" if chk["ok"] else "fails")
-        if not chk or not chk["ok"]:
-            bit += "".join(f", {BEAT_COND[c]}" for c in r["conditions"])
-            bit += f", {r['damage']} damage" if r["damage"] else ""
-        parts.append(bit)
-    for f in e["flags"]:
-        if f.endswith(":down"):
-            parts.append(f"{f.split(':')[0]} goes down")
-        elif f.endswith(":dead"):
-            parts.append(f"{f.split(':')[0]} is dead")
-        elif f.endswith(":back_up"):
-            parts.append(f"{f.split(':')[0]} is back in the fight, weakened")
-        elif f.endswith(":wants_to_yield"):
-            parts.append(f"{f.split(':')[0]} wants to give up")
-        elif f.endswith(":unconscious"):
-            parts.append(f"{f.split(':')[0]} passes out")
-        elif f.endswith(":woke_up"):
-            parts.append(f"{f.split(':')[0]} comes to, groggy")
-        elif f.endswith(":released"):
-            parts.append(f"{f.split(':')[0]} is pulled free of the hold")
-        elif f.endswith(":submission_locked"):
-            parts.append(f"{f.split(':')[0]} is caught in a hold they can't escape")
-        elif f.endswith(":compelled") and e.get("compelled"):
-            cp = e["compelled"]
-            parts.append(
-                f"{f.split(':')[0]} is compelled to use {cp['what']}"
-                + (f" against {cp['target']}" if cp.get("target") else "")
-                + f" ({cp['turns']} turn{'s' if cp['turns'] != 1 else ''})"
-            )
-        elif f.endswith(":fled"):
-            parts.append(f"{f.split(':')[0]} gets away and leaves the fight")
-        elif f.endswith(":steadied"):
-            parts.append(f"{f.split(':')[0]} steadies themselves and stays in the fight")
-        elif f.endswith(":shook_off"):
-            parts.append(f"{f.split(':')[0]} shakes off the compulsion")
-        elif f.endswith(":driven_back"):
-            parts.append(f"{f.split(':')[0]} is driven back against {e.get('against', 'the wall')}")
-        elif f != "knockdown":
-            parts.append(f)
+    return parts
+
+
+def _beat_terrain(r) -> str:
+    """beat(): one cell effect, with its check."""
+    chk = r["check"]
+    bit = f"{r['name']} vs {r['feature']} ({r['when']}{', sprung' if r.get('sprung') else ''})"
+    if chk:
+        bit += f": {chk['roll']} vs {chk['need']}, " + ("avoided" if chk["ok"] else "fails")
+    if not chk or not chk["ok"]:
+        bit += "".join(f", {BEAT_COND[c]}" for c in r["conditions"])
+        bit += f", {r['damage']} damage" if r["damage"] else ""
+    return bit
+
+
+def _beat_flag_hp(f) -> str | None:
+    """_beat_flag(): down, dead, back up, wanting to yield."""
+    if f.endswith(":down"):
+        return f"{f.split(':')[0]} goes down"
+    if f.endswith(":dead"):
+        return f"{f.split(':')[0]} is dead"
+    if f.endswith(":back_up"):
+        return f"{f.split(':')[0]} is back in the fight, weakened"
+    if f.endswith(":wants_to_yield"):
+        return f"{f.split(':')[0]} wants to give up"
+    return None
+
+
+def _beat_flag_hold(f) -> str | None:
+    """_beat_flag(): out cold, awake again, free of a hold, locked in one."""
+    if f.endswith(":unconscious"):
+        return f"{f.split(':')[0]} passes out"
+    if f.endswith(":woke_up"):
+        return f"{f.split(':')[0]} comes to, groggy"
+    if f.endswith(":released"):
+        return f"{f.split(':')[0]} is pulled free of the hold"
+    if f.endswith(":submission_locked"):
+        return f"{f.split(':')[0]} is caught in a hold they can't escape"
+    return None
+
+
+def _beat_flag_will(f, e) -> str | None:
+    """_beat_flag(): compelled, fled, steadied, shaking off a compulsion."""
+    if f.endswith(":compelled") and e.get("compelled"):
+        cp = e["compelled"]
+        return (
+            f"{f.split(':')[0]} is compelled to use {cp['what']}"
+            + (f" against {cp['target']}" if cp.get("target") else "")
+            + f" ({cp['turns']} turn{'s' if cp['turns'] != 1 else ''})"
+        )
+    if f.endswith(":fled"):
+        return f"{f.split(':')[0]} gets away and leaves the fight"
+    if f.endswith(":steadied"):
+        return f"{f.split(':')[0]} steadies themselves and stays in the fight"
+    if f.endswith(":shook_off"):
+        return f"{f.split(':')[0]} shakes off the compulsion"
+    return None
+
+
+def _beat_flag(f, e) -> str | None:
+    """beat(): a flag in words (None for the knockdown, said by the conditions); any other flag as it is."""
+    if (text := _beat_flag_hp(f)) is not None:
+        return text
+    if (text := _beat_flag_hold(f)) is not None:
+        return text
+    if (text := _beat_flag_will(f, e)) is not None:
+        return text
+    if f.endswith(":driven_back"):
+        return f"{f.split(':')[0]} is driven back against {e.get('against', 'the wall')}"
+    return f if f != "knockdown" else None
+
+
+def _beat_state(e, a, t) -> list:
+    """beat(): how the defender looks, and the range a grapple or a move left them at."""
+    parts = []
     ts = e.get("target_state")
     if ts and ts["hp_band"] not in ("fresh", "down", "dead"):
         parts.append(f"{t} looks {ts['hp_band']}")
@@ -4905,6 +5028,26 @@ def beat(e: dict) -> str:
                 "clinch": "they are locked together",
             }[r]
         )
+    return parts
+
+
+def beat(e: dict) -> str:
+    a, t = e["actor"], e.get("target")
+    parts = []
+    if mv := e.get("moved"):
+        parts.append(f"{a} moves {fmt_cell(mv['from'])} -> {fmt_cell(mv['to'])}")
+    stop = e.get("interrupted")
+    parts += _beat_action(e, a, t, stop)
+    parts += _beat_effects(e, a, t)
+    if mv := e.get("moved_after"):
+        parts.append(f"then {a} moves {fmt_cell(mv['from'])} -> {fmt_cell(mv['to'])}")
+    if stop and e["result"] != "interrupted":
+        parts.append(f"stopped on {fmt_cell(stop['at'])} by {stop['feature']}")
+    parts += [_beat_terrain(r) for r in e.get("terrain", [])]
+    for f in e["flags"]:
+        if (text := _beat_flag(f, e)) is not None:
+            parts.append(text)
+    parts += _beat_state(e, a, t)
     if e.get("then_blocked"):
         return "; ".join(parts) + f" (no move after: {e['then_blocked']})."
     return "; ".join(parts) + "."
