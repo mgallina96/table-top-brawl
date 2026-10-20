@@ -590,31 +590,40 @@ def requires_text(req: dict) -> str:
     """An action's `requires`, readable: 'TEC 5+; defender: prone; you tagged cop'."""
     bits = []
     for key, v in req.items():
-        who = "you" if key.startswith("self") else "defender"
-        if key == "min_stat":
-            bits += [f"{s} {n}+" for s, n in v.items()]
-        elif key in REQUIRES_FLAGS:
-            if v:
-                bits.append(REQUIRES_FLAGS[key])
-        elif key in ("self_has", "target_has", "self_type", "target_type"):
-            bits.append(f"{who}: {', '.join(v)}")
-        elif key in ("self_not", "target_not"):
-            bits.append(f"{who} not: {', '.join(v)}")
-        elif key == "target_has_any":
-            bits.append(f"defender: {groups_text(v)}")
-        elif key.endswith("_tags"):
-            bits.append(f"{who} tagged {', '.join(v)}")
-        elif key.endswith("_tags_any"):
-            bits.append(f"{who} tagged {groups_text(v)}")
-        elif key.endswith("_tags_not"):
-            bits.append(f"{who} not tagged {', '.join(v)}")
-        elif key == "env_tag":
-            bits.append(f"scene: {v}")
-        elif key == "holding_tag":
-            bits.append(f"holding something {v}")
-        else:  # a key added later: still shown
-            bits.append(f"{key} {json.dumps(v)}")
+        bits += _require_bits(key, v)
     return "; ".join(bits)
+
+
+def _require_bits(key: str, v) -> list[str]:
+    """requires_text(): one `requires` key in words (none for a flag that is off)."""
+    who = "you" if key.startswith("self") else "defender"
+    if key == "min_stat":
+        return [f"{s} {n}+" for s, n in v.items()]
+    if key in REQUIRES_FLAGS:
+        return [REQUIRES_FLAGS[key]] if v else []
+    if key in ("self_has", "target_has", "self_type", "target_type"):
+        return [f"{who}: {', '.join(v)}"]
+    if key in ("self_not", "target_not"):
+        return [f"{who} not: {', '.join(v)}"]
+    if key == "target_has_any":
+        return [f"defender: {groups_text(v)}"]
+    return [_require_tag_bit(key, v, who)]
+
+
+def _require_tag_bit(key: str, v, who: str) -> str:
+    """_require_bits(): a tag, scene or held-object `requires` key in words (or a key added later, as it is)."""
+    if key.endswith("_tags"):
+        return f"{who} tagged {', '.join(v)}"
+    if key.endswith("_tags_any"):
+        return f"{who} tagged {groups_text(v)}"
+    if key.endswith("_tags_not"):
+        return f"{who} not tagged {', '.join(v)}"
+    if key == "env_tag":
+        return f"scene: {v}"
+    if key == "holding_tag":
+        return f"holding something {v}"
+    # a key added later: still shown
+    return f"{key} {json.dumps(v)}"
 
 
 def obj_details(o: dict) -> str:
@@ -1840,6 +1849,27 @@ class FightApp(App):
         self.lethal: dict[str, str] = dict(lethal or {})
         self.auto: set[str] = set(auto or ())  # fighters the AI plays (by name): their turns play themselves
         self.delay: float = DELAY if delay is None else delay  # seconds before an auto turn is played
+        self._init_ai_state()
+        self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
+        # every folder a fighter's sheet came from, kept after they leave or flee, so the roster still offers
+        # them (and their neighbours) once the fight is down to the fighters of another folder
+        self.sheet_dirs: set[str] = {os.path.dirname(os.path.abspath(c["_path"])) for c in chars}  # noqa: PTH100, PTH120  abspath: the user's spelling, `..` collapsed, no symlink followed
+        self._init_view_state(log_path, motion=motion, callouts=callouts)
+        self.rng = random.Random(seed)
+        # the AI's own generator (variety among close calls, ai.pick_varied()): never the dice's, so the dice of a
+        # fight don't move; the same seed gives the same picks (not saved: a resume starts it again)
+        self.ai_rng = random.Random(f"{seed}:ai") if seed is not None else random.Random()
+        self.variety = variety  # off: the AI's pick is always the ranking's first (library use may turn it off)
+        self.recent = AI.Recent()  # each fighter's last two actions, noted after their real turns (not saved)
+        self.varied: tuple | None = None  # this turn's draw: ((turn_no, actor, ranking), move key, candidates)
+        self.env_text = env
+        self.show_blocked = not fold_blocked  # h: the blocked actions listed (else folded into one line); not saved
+        self._init_turn_state(placement=placement)
+        # deploy zones: side -> (x1, y1, x2, y2), cells inclusive; auto-placement puts the side's fighters in it
+        self.zones: dict[str, tuple] = {s: tuple(r) for s, r in (zones or {}).items()}
+
+    def _init_ai_state(self) -> None:
+        """__init__(): auto-play, the AI's thinking, its memory of the fight and the stall clock."""
         self.auto_paused = False
         self.auto_streak = (
             0  # auto turns played in a row with no user turn in between (pauses after AUTO_ROUNDS rounds)
@@ -1857,10 +1887,9 @@ class FightApp(App):
         self.stall = AI.Stall()
         self.stall_before: dict | None = None  # the scene as the turn being played found it (Stall.view())
         self.ai_note: dict | None = None  # the last suggestion, shown in the details while it's still the pick
-        self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
-        # every folder a fighter's sheet came from, kept after they leave or flee, so the roster still offers
-        # them (and their neighbours) once the fight is down to the fighters of another folder
-        self.sheet_dirs: set[str] = {os.path.dirname(os.path.abspath(c["_path"])) for c in chars}  # noqa: PTH100, PTH120  abspath: the user's spelling, `..` collapsed, no symlink followed
+
+    def _init_view_state(self, log_path: Path | None, *, motion: bool, callouts: bool) -> None:
+        """__init__(): the log file, the copied summaries, the map's overlays, rulers, motion and callouts."""
         self.log_path = log_path  # every log line is also appended here (opened on mount)
         self.log_file = None
         self.summaries: list[str] = []  # narrator lines of the last played turn and the skipped ones after it, for `s`
@@ -1875,15 +1904,9 @@ class FightApp(App):
         self.callouts = callouts
         self.threat_memo: tuple | None = None  # (situation key, ai.threat_cells()) of the last threat tint
         self.sight_memo: dict = {}  # (id(grid), the actor's cell) -> {cell: seen} (mapview.seen_cells())
-        self.rng = random.Random(seed)
-        # the AI's own generator (variety among close calls, ai.pick_varied()): never the dice's, so the dice of a
-        # fight don't move; the same seed gives the same picks (not saved: a resume starts it again)
-        self.ai_rng = random.Random(f"{seed}:ai") if seed is not None else random.Random()
-        self.variety = variety  # off: the AI's pick is always the ranking's first (library use may turn it off)
-        self.recent = AI.Recent()  # each fighter's last two actions, noted after their real turns (not saved)
-        self.varied: tuple | None = None  # this turn's draw: ((turn_no, actor, ranking), move key, candidates)
-        self.env_text = env
-        self.show_blocked = not fold_blocked  # h: the blocked actions listed (else folded into one line); not saved
+
+    def _init_turn_state(self, *, placement: bool) -> None:
+        """__init__(): the turn order, the selection, placement, the panes, the log strip and the roster."""
         self.order: list[str] = []
         self.init_keys: dict[str, tuple] = {}
         self.turn = 0
@@ -1920,8 +1943,6 @@ class FightApp(App):
         self.status_title = "Fighters"  # the roster's title (says the order in a big fight)
         self.roster_lines: list = []  # the fighter each line of the roster is about (None: the header)
         self.roster_text = Text()
-        # deploy zones: side -> (x1, y1, x2, y2), cells inclusive; auto-placement puts the side's fighters in it
-        self.zones: dict[str, tuple] = {s: tuple(r) for s, r in (zones or {}).items()}
 
     # ------------------------------------------------------------------ settings
     def settings(self) -> dict:
@@ -3471,59 +3492,69 @@ class FightApp(App):
         stripe, mine, aimed = ROSTER_BG[dark]
         for i, c in enumerate(rows):
             name = c["name"]
-            b = R.band(c)
-            style = "dim strike" if b["dead"] else "dim" if not standing(c) else "bold" if c is actor else ""
-            block = out
-            out = Text()
-            if c is actor:
-                out.append("▶", style="bold")
-            elif name == self.target_name:
-                out.append("◎", style="bold yellow")
-            else:
-                out.append(" ")
-            out.append(label_of(name, names), style=f"bold {side_color(c, self.sides, self.side_colors, palette)}")
-            out.append(" ")
-            label = name + (" AI" if name in self.auto else "")
-            if len(label) > nw:
-                label = label[: nw - 1] + "…"
-            out.append(label[: len(name)], style=style)
-            out.append(label[len(name) :], style="magenta")
-            out.append(" " * (nw - len(label)))
-            bars = Text()
-            bars.append_text(meter(b["hp"], b["max_hp"], HP_COLORS))
-            bars.append(" ")
-            bars.append_text(meter(b["stamina"], b["max_stamina"], ("#5aa0e0",)))
-            if not stacked:
-                out.append(" ")
-                out.append_text(bars)
-            if c is actor or here is None:
-                dist = "—" if c is actor else ""
-            elif R.position(c) is None:
-                dist = "off"
-            else:
-                steps = R.steps_to(self.grid, R.position(c), here)
-                dist = str(steps) if steps < R.UNREACHABLE else "∞"
-            out.append(" " + dist.rjust(4))
-            if stacked:
-                out.append("\n    ")
-                out.append_text(bars)
-            side = [self.side_label(c)] if AI.side_of(c, self.sides) is not None else []
-            kind = [R.creature_type(c)] if R.creature_type(c) != "humanoid" else []
-            items = kind + side + (["fixed"] if R.fixed(c) else []) + self.full_conditions(c)
-            for line in pack(items, inner - 4):
-                out.append("\n    " + line, style="dim")
+            row = self._roster_row(
+                c, actor=actor, names=names, palette=palette, nw=nw, stacked=stacked, here=here, inner=inner
+            )
             # every other fighter on a stripe; the actor and the target each lit in their own colour
             bg = mine if c is actor else aimed if name == self.target_name else stripe if i % 2 else None
-            for line in out.split("\n"):
+            for line in row.split("\n"):
                 lines.append(name)
                 line.pad_right(inner - line.cell_len)
                 if bg:
                     line.stylize_before(f"on {bg}")
-                block.append("\n")
-                block.append_text(line)
-            out = block
+                out.append("\n")
+                out.append_text(line)
         self.roster_lines, self.roster_text = lines, out
         self.query_one("#status", Static).update(out)
+
+    def _roster_row(
+        self, c: dict, *, actor: dict | None, names: list, palette, nw: int, stacked: bool, here, inner: int
+    ) -> Text:
+        """refresh_roster_text(): one fighter's lines: the mark, the label, the name, the bars, the distance to the
+        actor, then their kind, side and conditions.
+        """
+        name = c["name"]
+        b = R.band(c)
+        style = "dim strike" if b["dead"] else "dim" if not standing(c) else "bold" if c is actor else ""
+        out = Text()
+        if c is actor:
+            out.append("▶", style="bold")
+        elif name == self.target_name:
+            out.append("◎", style="bold yellow")
+        else:
+            out.append(" ")
+        out.append(label_of(name, names), style=f"bold {side_color(c, self.sides, self.side_colors, palette)}")
+        out.append(" ")
+        label = name + (" AI" if name in self.auto else "")
+        if len(label) > nw:
+            label = label[: nw - 1] + "…"
+        out.append(label[: len(name)], style=style)
+        out.append(label[len(name) :], style="magenta")
+        out.append(" " * (nw - len(label)))
+        bars = Text()
+        bars.append_text(meter(b["hp"], b["max_hp"], HP_COLORS))
+        bars.append(" ")
+        bars.append_text(meter(b["stamina"], b["max_stamina"], ("#5aa0e0",)))
+        if not stacked:
+            out.append(" ")
+            out.append_text(bars)
+        if c is actor or here is None:
+            dist = "—" if c is actor else ""
+        elif R.position(c) is None:
+            dist = "off"
+        else:
+            steps = R.steps_to(self.grid, R.position(c), here)
+            dist = str(steps) if steps < R.UNREACHABLE else "∞"
+        out.append(" " + dist.rjust(4))
+        if stacked:
+            out.append("\n    ")
+            out.append_text(bars)
+        side = [self.side_label(c)] if AI.side_of(c, self.sides) is not None else []
+        kind = [R.creature_type(c)] if R.creature_type(c) != "humanoid" else []
+        items = kind + side + (["fixed"] if R.fixed(c) else []) + self.full_conditions(c)
+        for line in pack(items, inner - 4):
+            out.append("\n    " + line, style="dim")
+        return out
 
     def full_conditions(self, c: dict) -> list[str]:
         """Every condition of a fighter for the roster: timers in brackets, bleeding's instances, the wounds, a
@@ -4035,6 +4066,10 @@ class FightApp(App):
             if again:
                 self.start_auto()
             return None
+        return self._apply_thought(name, turn, got, then)
+
+    def _apply_thought(self, name: str, turn: int, got, then: str) -> None:
+        """thought(): this turn's pick taken, checked, and played now (`then` "play") or after the delay."""
         if isinstance(got, Exception):
             return self.pause_auto(f"the AI failed for {name}: {got}")
         best = self.take_pick(got, quiet=True)
@@ -4465,6 +4500,13 @@ class FightApp(App):
             R.cleanup(scene)  # on the copies: someone killed in the dry run is drawn as a body where they fell
             R.POOL[:] = pool_before  # drops and pick-ups of a dry run don't stick
             R.restore_traps(traps_before)  # nor traps it set off
+        self._log_action(ev, actor, dry=dry)
+        if dry:
+            return self.refresh_map(scene, "dry run: where they would end up")
+        return self._finish_action(ev, actor, a, fp, before)
+
+    def _log_action(self, ev: dict, actor: dict, *, dry: bool) -> None:
+        """do_action(): the turn in the log: the beat, the moves, the rolls, the checks and the flags."""
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
         self.log_line(f"[{tag}] {ev['beat']}", "yellow" if dry else "bold cyan")
         if mv := ev.get("moved"):
@@ -4489,8 +4531,9 @@ class FightApp(App):
         self.log_checks(ev)
         for f in ev["flags"]:
             self.log_line(f"   ! {f}", "red")
-        if dry:
-            return self.refresh_map(scene, "dry run: where they would end up")
+
+    def _finish_action(self, ev: dict, actor: dict, a: dict, fp, before) -> None:
+        """do_action(), a real act: the turn recorded and saved, then animated (when it is) before after_turn()."""
         self.memory.record(actor["name"], a["id"], fp)
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
         self.summaries = []  # a played turn starts the group `s` copies
@@ -4965,6 +5008,11 @@ def goal_text(o: dict, names: dict) -> str:
         return f"survive {o['rounds']} round{'s' if o['rounds'] != 1 else ''}"
     if kind == "escape":
         return f"get {o['count']} out" if o.get("count") else "get everyone out"
+    return _goal_rest_text(o, who, kind)
+
+
+def _goal_rest_text(o: dict, who: str, kind: str) -> str:
+    """goal_text(): a reach, take or protect objective in words (else the last side standing)."""
     if kind == "reach":
         return f"reach {zone_words(o['zone'])}"
     if kind == "take":
@@ -5491,6 +5539,23 @@ class ScenarioApp(App):
         self.push_screen(KeysScreen(self.key_groups()))
 
 
+def _scenario_pairs(p: argparse.ArgumentParser, args) -> dict:
+    """run_scenario(): --side and --lethality as {"sides": {name: side}, "lethal": {name: level}}."""
+    pairs = {}
+    for raw, out_, check in (
+        (args.side, pairs.setdefault("sides", {}), None),
+        (args.lethality, pairs.setdefault("lethal", {}), AI.LETHALITY),
+    ):
+        for item in raw:
+            name, eq, value = item.partition("=")
+            if not eq:
+                p.error(f"{item!r}: expected NAME=VALUE with the name of a fighter in this fight")
+            if check and value not in check:
+                p.error(f"{item!r}: lethality must be one of {', '.join(check)}")
+            out_[name] = value.strip()
+    return pairs
+
+
 def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list[str]) -> int:
     """main() for a scenario: `path` (a scenario file; None: the picker), `files` the slot sheets given. Missing
     slots are asked for (ScenarioApp); then the fight's folder is opened, scenario_setup() and FightApp.
@@ -5515,18 +5580,7 @@ def run_scenario(p: argparse.ArgumentParser, args, path: str | None, files: list
         if not result:
             return 0
         files = result[1]
-    pairs = {}
-    for raw, out_, check in (
-        (args.side, pairs.setdefault("sides", {}), None),
-        (args.lethality, pairs.setdefault("lethal", {}), AI.LETHALITY),
-    ):
-        for item in raw:
-            name, eq, value = item.partition("=")
-            if not eq:
-                p.error(f"{item!r}: expected NAME=VALUE with the name of a fighter in this fight")
-            if check and value not in check:
-                p.error(f"{item!r}: lethality must be one of {', '.join(check)}")
-            out_[name] = value.strip()
+    pairs = _scenario_pairs(p, args)
     stamp = f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}"
     creature_dir = Path(args.logs) / stamp
     R.open_fight(creature_dir)
