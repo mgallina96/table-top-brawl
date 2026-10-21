@@ -124,17 +124,21 @@ The painter draws the map with the app's tileset, hidden cells dimmed. Click it 
 | `e` | pick the glyph under the cursor |
 | ctrl+z, ctrl+y | undo, redo |
 
-Pick the glyph to paint in the palette. Each legend row edits a feature: its glyph (changing it rewrites its cells),
-name, tags, cost, sight (as blocks, opaque, see-through), cover, blocks, hidden, and its tile. `+ add feature` adds
-one; removing a feature that is in use asks first and turns its cells into floor. Width and height are 1 to 120;
-shrinking asks before cropping anything that isn't floor.
+Pick the glyph to paint in the palette (a click, the arrows, or `e` on the map). Each palette line shows the
+glyph, its name and, dimmed, what it does (blocks, slow or crossable and its cost, sight, cover, its effects, hidden),
+cut to the width. The **legend panel** under the palette edits the feature you picked: its glyph (changing it rewrites
+its cells), name, tags, cost, sight (as blocks, opaque, see-through), cover, blocks, hidden, and its tile. With the
+floor `.` picked on a map whose legend has no `.`, the panel says it is plain floor (add a `.` entry in the JSON tab
+to name or tag it). `+ add feature` adds one and picks it; `remove` in the panel removes the picked feature, asking
+first when it is in use (its cells turn into floor). Width and height are 1 to 120; shrinking asks before cropping
+anything that isn't floor.
 
-The button after the glyph (`more…`, or `effects (2)`, or `light`) opens the feature's **effects and light**: each
-effect as a row (when, an optional check stat and DC, conditions, damage, the narrator's text, once, the text when
-the check is met), `+ add effect`, the name once spent, and the light's radius and colour (with a swatch). The
-dialog shows the checks for that feature as you type (an effect with no conditions and no damage, a digit in a text,
-a light colour with no light, a hidden feature with a light) and Apply waits until there are none. Apply is one undo
-step.
+The panel's button before `remove` (`more…`, or `effects (2)`, or `light`) opens the feature's **effects and
+light**: each effect as a row (when, an optional check stat and DC, conditions, damage, the narrator's text, once,
+the text when the check is met), `+ add effect`, the name once spent, and the light's radius and colour (with a
+swatch). The dialog shows the checks for that feature as you type (an effect with no conditions and no damage, a
+digit in a text, a light colour with no light, a hidden feature with a light) and Apply waits until there are none.
+Apply is one undo step.
 
 ![The effects dialog](images/legend-effects.svg)
 

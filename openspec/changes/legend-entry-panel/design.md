@@ -83,3 +83,22 @@ columns in a 44-column box, so most of it is clipped.
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **Refreshing the panel.** The palette's highlight handler reloads the panel only when the highlighted glyph (or the
+  map) differs from the panel's. Every successful field edit now rebuilds the palette (its hint changed), and a reload
+  on that rebuild would rewrite a field being typed in (`crate, ` back to `crate`). Undo, redo, add, remove, an
+  effects Apply and a tileset change reload it explicitly (`after_map_edit(legend=True)`, `refresh_map_form()`).
+- **The checkbox guard.** `on_checkbox_changed` now drops an event whose value is no longer the checkbox's, like the
+  input and select handlers, so the ticks reloaded by the panel can't write a stale value.
+- **The palette hint** starts with "blocks" for a blocking entry without a cost (`palette_hint()`), since
+  `terrain_words()` only says "crossable" or "see-through" about blocking and the design wants blocks readable at a
+  glance. The summary keeps `terrain_words()` as it was.
+- **Rename and add** set the painting glyph to the entry (`rename_glyph()` always, not only when the painter was on
+  the old glyph), so the palette highlights it and the panel stays on it.
+- **80x24.** The editor's side panes are fixed (tree 42, figures 64), so at 80 columns the middle pane is one column
+  wide and the palette box is clipped by the screen. That is outside this change. The panel itself fits the box at
+  that size (box 12 lines high: palette 5, panel 7, `+ add feature`), and the test checks each widget's region
+  inside the box's and that each takes the focus, as the tasks say.
+
