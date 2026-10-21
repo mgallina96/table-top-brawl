@@ -688,6 +688,7 @@ def lint(
     warnings = _unrolled_warnings(a)
     req = a.get("requires") if isinstance(a.get("requires"), dict) else {}
     warnings += _unknown_tag_warnings(req, errors, known_tags, features)
+    warnings += narration_warnings(a)
     shadowed = next((c for c in common if c.get("id") == a.get("id")), None)
     if scope != "common" and shadowed is not None:
         usable = kind in shadowed.get("requires", {}).get("self_type", R.CREATURE_TYPES)
@@ -698,6 +699,27 @@ def lint(
     if b := builder():
         warnings += _builder_warnings(b, a, errors)
     return errors, warnings
+
+
+NARRATION_MAX = 100  # characters of the narrator's text in parentheses after an action's name before lint() warns
+
+
+def narration_warnings(a: dict) -> list[str]:
+    """lint()'s warning for a narrator's text (`narration`, else `description`) over NARRATION_MAX characters.
+
+    The narrator line shows it in parentheses after the action's name; a long one swamps the line. A guideline:
+    never an error.
+    """
+    field = "narration" if a.get("narration") else "description"
+    text = a.get(field)
+    if not isinstance(text, str) or len(text) <= NARRATION_MAX:
+        return []
+    return [
+        (
+            f"{a.get('id')}: the narrator's text ({field}) is {len(text)} characters; keep it to {NARRATION_MAX} or "
+            "add a shorter narration"
+        )
+    ]
 
 
 def _scope_errors(a: dict, siblings: Iterable[dict], scope: str, kind: str, errors: list[str]) -> None:

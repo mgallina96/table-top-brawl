@@ -5698,18 +5698,38 @@ def summary(e: dict) -> str:
     The whole turn in a few plain sentences for the narrator: who did what to whom, whether it worked, how hard
     it landed, what changed. No rolls, stats or HP numbers.
     """
+    return _sentences_text(_summary_sentences(e, acted=True))
+
+
+WAIT = "wait"  # the common "do nothing" action: narration_line() leaves it out
+
+
+def narration_line(e: dict) -> str | None:
+    """The turn's narrator line for the narration log, without the part that does nothing; None when nothing is left.
+
+    A `wait` ("do nothing") or a skipped turn that just "does nothing" loses that sentence (and the closing ones about
+    the action): a move made before it, terrain, bleeding, a hold's effects stay. Any other turn is its summary().
+    """
+    idle = e.get("action") == WAIT or (e.get("skipped") and e.get("why", "does nothing") == "does nothing")
+    out = _summary_sentences(e, acted=not idle)
+    return _sentences_text(out) if out else None
+
+
+def _sentences_text(out: list[str]) -> str:
+    """summary(): the sentences joined, each with a capital letter, the last one with its full stop."""
+    return ". ".join(x[0].upper() + x[1:] for x in out) + "."
+
+
+def _summary_sentences(e: dict, *, acted: bool) -> list[str]:
+    """summary()'s sentences; without `acted`, the action's own sentences and the closing ones are left out."""
     a, t = e["actor"], e.get("target")
     out = []
     say = Namer()  # feature names: "a pillar", then "the pillar"
     if mv := e.get("moved"):  # the move before the action comes first, in words: no cells
         out.append(move_sentence(mv, a, t, say))
     out += terrain_sentences(e, say, "move")  # what the way did to them, as it happened
-    if e.get("skipped"):
-        out.append(f"{a} {e.get('why', 'does nothing')}")  # no "turn": the narrator doesn't know the game has them
-    elif e.get("result") == "interrupted":
-        out.append(f"The {e['action_name']} never comes")  # stopped on the way: the action was never taken
-    else:
-        out += _action_sentences(e, a, t, say)
+    if acted:
+        out += _turn_sentences(e, a, t, say)
     out += terrain_sentences(e, say, "action")  # a slip-away's, a disengage's or a drag's cells
     if mv := e.get("moved_after"):  # the move after the action, told like the one before
         out.append("Then " + move_sentence(mv, a, t, say))
@@ -5718,8 +5738,18 @@ def summary(e: dict) -> str:
     for f in e["flags"]:
         if (text := summary_flag(f, e)) and text not in out:
             out.append(text)
-    out += _closing_sentences(e, a, t)
-    return ". ".join(x[0].upper() + x[1:] for x in out) + "."
+    if acted:
+        out += _closing_sentences(e, a, t)
+    return out
+
+
+def _turn_sentences(e: dict, a: str, t: str | None, say: Callable[..., str]) -> list[str]:
+    """summary(): the skip, the interrupted action, or the action taken and what it did."""
+    if e.get("skipped"):
+        return [f"{a} {e.get('why', 'does nothing')}"]  # no "turn": the narrator doesn't know the game has them
+    if e.get("result") == "interrupted":
+        return [f"The {e['action_name']} never comes"]  # stopped on the way: the action was never taken
+    return _action_sentences(e, a, t, say)
 
 
 def _beat_action(e: dict, a: str, t: str | None, stop: dict | None) -> list:

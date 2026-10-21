@@ -36,6 +36,8 @@ Read it as: a strike at an opponent next to you, costing 3 stamina; STR + d10 âˆ
 - `target`: `opponent` (aimed at someone, rolled unless `auto`) or `self` (no roll, no defender).
 - `description`: how this character does it, in the narrator's words; required for a character's own actions.
   `narration` replaces it in the narrator's line only. Neither may contain numbers or game words like "turn".
+  The narrator's line shows that text in parentheses after the action's name, so keep it to 100 characters: a longer
+  one gets a warning (never an error), and the fix is a short `narration`.
 
 ### Cost and roll
 
@@ -138,8 +140,8 @@ with its help text.
 | `name` | text | Short label, used in beats and in the turn summary ("tries: rugby tackle"). |
 | `category` | one of: strike, grapple, movement, defense, dirty, improvised, recovery | strike, grapple, movement, defense, dirty, improvised or recovery. Stances react to it: guarding absorbs strike/improvised/dirty, bracing absorbs grapple/movement (+3 defense, then consumed). Compulsions can ask for a category. |
 | `target` | one of: opponent, self | opponent: aimed at someone (rolls attack vs defense unless auto). self: never rolls (except vs_clinchers) and needs no defender. |
-| `description` | text | How this character does it, for the narrator (required for peculiar actions). Shown in the fight TUI. |
-| `narration` | text | Optional: what the turn summary says about the move instead of description. No numbers, no game words like 'turn'. |
+| `description` | text | How this character does it, for the narrator (required for peculiar actions). Shown in the fight TUI. Over 100 characters without a narration: a warning (the narrator line shows it in parentheses). |
+| `narration` | text | Optional: what the turn summary says about the move instead of description. No numbers, no game words like 'turn'. Keep it to 100 characters. |
 
 ### Roll
 

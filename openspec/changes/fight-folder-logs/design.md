@@ -92,3 +92,24 @@
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **The round is saved for every fight.** Decision 4 counted on the state carrying the round across a resume, but
+  only a scenario fight saved it (`scenario_state`). `fight.settings` now has a `round` key for every fight, written
+  at each round change (`start_round()` saves the settings for a fight without a scenario too); `load_settings()`
+  reads it (1 when missing), and `main()` passes `scenario_state or {"round": round}`, so a resumed fight without a
+  scenario goes on with its round and the narration log's headings continue. `scenario_state` stays None without a
+  scenario.
+- **`narration_line()` drops only the do-nothing part.** For a `wait`, and for a skip whose reason is "does nothing",
+  it leaves out the action's sentence and the closing ones (the exhaustion and range lines), and keeps everything
+  else: the move, terrain, and flags such as bleeding or a hold. Decision 3 said "only the movement beat" for a wait
+  and "the line otherwise" for a skip; this follows the spec's rule that other narrator content stays, and a skip
+  with news reads "B keeps bleeding." rather than "B does nothing. B keeps bleeding.". Skips for being down, out cold
+  or compelled keep their whole line.
+- **Where the writer lives.** `NarrationLog` in `src/fights/ui/fight_log.py`, held by `LogStrip` (`log_strip.narration`),
+  so `FightApp`'s coupling doesn't grow. A wave's message goes in through `LogStrip.log_news()`, and
+  `finish_scenario()` writes the round as `finish()` does.
+- **`--resume` with `--no-log`** moves no old log: the move only happens when the log is written.
+- **The old-log note** is written by `open_log()` whenever `<folder>.txt` still exists beside the folder, so each
+  resume notes it once.

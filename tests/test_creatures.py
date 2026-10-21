@@ -403,7 +403,7 @@ class TestMain:
         assert F.main() == 0
         app = ran[0]
         assert [c["name"] for c in app.chars] == ["A", "Wolf", "Wolf 2"]
-        assert app.creature_dir.parent == logs and app.log_path == logs / f"{app.creature_dir.name}.txt"
+        assert app.creature_dir.parent == logs and app.log_path == app.creature_dir / "log.txt"
         assert {p.name for p in app.creature_dir.iterdir()} == {"wolf.json", "wolf_2.json"}
 
     def test_creatures_alone_count(self, monkeypatch, ran, tmp_path):

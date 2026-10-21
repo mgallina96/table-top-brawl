@@ -85,6 +85,6 @@ uv run fight data/fighters/aida_grassi.json data/fighters/pete_rammer.json --aut
 | `data/common/objects/` | weapons and other objects |
 | `data/common/creatures/` | wolves, dogs, traps and other creatures |
 | `data/tiles/` | how maps are drawn: the `dark`, `light` and `ascii` tilesets |
-| `data/logs/` | every fight's log and its folder (statuses, settings, spawned creatures) |
+| `data/logs/` | every fight's folder: its log and narration log, statuses, settings, spawned creatures |
 
 Next: [Playing a fight](playing.md), or [Characters](characters.md) to make your own fighters.

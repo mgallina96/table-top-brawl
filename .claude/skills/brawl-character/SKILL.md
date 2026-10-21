@@ -59,6 +59,7 @@ Every character can always use the common pool in `references/common_actions/` (
 The sheet holds only the character's **peculiar actions**: 1–5 moves that only this person would do, drawn from their life, job, body or temperament (a nurse's pressure-point grip, a mechanic swinging the wrench he always carries, a chef flinging hot oil, a rugby player's low tackle). Read the common pool first so each peculiar action adds something the pool doesn't, rather than renaming a common move.
 
 - Each needs a unique snake_case `id` (not a common id) and a one-sentence `description` of how *this* character does it.
+- The narrator's line shows the `description` in parentheses after the action's name, so keep it to 100 characters. When it has to be longer, add a short `narration` (100 characters or less): the narrator's line shows that instead. The lint warns about longer ones.
 - Build them only from schema fields and the fixed condition list (`references/action_schema.md`), and balance them with its guide.
 - Use `requires.min_stat` when a move needs real ability (a judo throw needs TEC).
 - Healing and downed-target moves are allowed when they fit the person (a nurse's first aid, a medic's stabilize, a gloating bully's kick at a man on the ground): use `heal` and `requires.target_has: ["down"]`. Fighters who are down (HP ≤ 0) stay targetable until dead (HP below −max_hp/2). The common pool already has `help` (1d4), so a peculiar heal must add something (a better heal for more stamina, an extra effect, a stat gate such as `min_stat` TEC) rather than rename it.

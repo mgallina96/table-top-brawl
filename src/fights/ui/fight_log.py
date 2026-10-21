@@ -1,9 +1,10 @@
 """The fight screen's log (fight.py): the log pane, the log file, and the expanded map's log strip.
 
 The app writes every line through its log_line() (the pane, the file, the strip); LogStrip opens the fight's log
-file and keeps the strip under the big map: its buffers (the last STRIP_KEEP lines of each kind), its mode (the
-narrator's lines or all of them, B), its size (b) and the "N new" note while it is scrolled up. StripLog and
-SelectableLog are the two RichLogs the screen shows.
+file (LOG_FILE in the fight's folder) and keeps the strip under the big map: its buffers (the last STRIP_KEEP lines
+of each kind), its mode (the narrator's lines or all of them, B), its size (b) and the "N new" note while it is
+scrolled up. NarrationLog writes the narration-only log (NARRATION_FILE beside it), one paragraph per round.
+StripLog and SelectableLog are the two RichLogs the screen shows.
 """
 
 from __future__ import annotations
@@ -17,9 +18,12 @@ from rich.style import Style
 from textual.strip import Strip
 from textual.widgets import RichLog, Static
 
+from fights.engine import resolve as R
 from fights.ui.fight_text import SUMMARY_STYLE, fmt_roll
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from rich.text import Text
     from textual import events
     from textual.selection import Selection
@@ -32,6 +36,47 @@ STRIP_ROWS = 4  # the expanded map's log strip: its rows at first (b cycles STRI
 STRIP_SIZES = (STRIP_ROWS, 8, 0)
 
 STRIP_KEEP = 200  # lines of each kind (summary, detail) the strip can show again when it switches (B)
+
+LOG_FILE = "log.txt"  # the fight's log, in its folder (not *.json: the roster never takes it for a sheet)
+
+NARRATION_FILE = "narration.txt"  # the narrator lines only, by round, beside it
+
+
+def old_log(log_path: Path) -> Path:
+    """Where a fight's log was kept before it moved into the fight's folder: `<folder>.txt` beside the folder."""
+    return log_path.parent.parent / f"{log_path.parent.name}.txt"
+
+
+class NarrationLog:
+    """narration.txt: the narrator lines kept (R.narration_line()), one paragraph per round under `Round N`.
+
+    The round's lines are held until write(): at the round change, when the fight finishes and when the app quits.
+    It appends, so a resumed fight goes on in the same file; a round resumed partway gets its heading again. A round
+    with nothing kept writes nothing.
+    """
+
+    def __init__(self, path: Path | None = None) -> None:
+        """The log written to `path` (None: kept nowhere, as with --no-log)."""
+        self.path = path
+        self.round: int | None = None
+        self.lines: list[str] = []
+
+    def add(self, round_no: int, line: str | None) -> None:
+        """A narrator line of round `round_no` (None: nothing to keep); a new round writes the one before first."""
+        if line is None:
+            return
+        if self.round != round_no:
+            self.write()
+        self.round = round_no
+        self.lines.append(line)
+
+    def write(self) -> None:
+        """The round's lines written as one paragraph under its heading, then a blank line (nothing kept: nothing)."""
+        if self.lines and self.path is not None:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a", encoding="utf-8") as fh:
+                fh.write(f"Round {self.round}\n{' '.join(self.lines)}\n\n")
+        self.lines = []
 
 
 class StripLog(RichLog):
@@ -116,14 +161,22 @@ class LogStrip:
         """Set up the log for `fight` (the app writes the lines: log_line())."""
         self.fight = fight
         self.strip_buf = {"summary": deque(maxlen=STRIP_KEEP), "detail": deque(maxlen=STRIP_KEEP)}
+        self.narration = NarrationLog()
 
     def open_log(self) -> None:
-        """The fight's log file opened (appended to), with a line for the start, when the fight has one."""
+        """The fight's log file opened (appended to), with a line for the start, when the fight has one.
+
+        The narration log goes beside it. An older log still beside the fight's folder (`<folder>.txt`, both kept on
+        resume) is noted first.
+        """
         if self.fight.log_path:
             self.fight.log_path.parent.mkdir(parents=True, exist_ok=True)
+            self.narration = NarrationLog(self.fight.log_path.parent / NARRATION_FILE)
             self.fight.log_file = self.fight.log_path.open(  # the log stays open for the whole fight
                 "a", encoding="utf-8", buffering=1
             )
+            if (old := old_log(self.fight.log_path)).exists():
+                self.fight.log_file.write(f"# An older log of this fight is at {old}\n")
             self.fight.log_file.write(
                 f"# Fight started {dt.datetime.now().astimezone():%Y-%m-%d %H:%M:%S}: "
                 + ", ".join(c["name"] for c in self.fight.chars)
@@ -219,9 +272,19 @@ class LogStrip:
             self.strip_note()
 
     def log_summary(self, ev: dict) -> None:
-        """The turn in plain words, without rolls or numbers: the line meant for the narrator."""
+        """The turn in plain words, without rolls or numbers: the line meant for the narrator.
+
+        Into the narration log too, without the part that does nothing (R.narration_line()).
+        """
         self.fight.summaries.append(f"[{ev['summary']}]")
         self.fight.log_line(self.fight.summaries[-1], SUMMARY_STYLE)
+        self.narration.add(self.fight.round_no, R.narration_line(ev))
+
+    def log_news(self, text: str) -> None:
+        """A narrator line that isn't a turn's (a wave arriving): logged, copied with `s`, into the narration log."""
+        self.fight.summaries.append(f"[{text}]")
+        self.fight.log_line(self.fight.summaries[-1], SUMMARY_STYLE)
+        self.narration.add(self.fight.round_no, text)
 
     def log_checks(self, ev: dict) -> None:
         """Log the checks of an outcome (pass-out, yield, nerve, compulsion resist): roll, needed, result."""
