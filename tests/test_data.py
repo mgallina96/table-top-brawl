@@ -1,7 +1,8 @@
-"""Invariants on the shipped data: the common action pool, the skill's copies of the common folders, and the
-fighter sheets.
+"""Invariants on the test data (tests/fixtures/data/, a snapshot of data/ the tests own): the common action pool,
+the creatures, the fighter sheets, maps, tilesets and scenarios.
 
-The sheets are only read here, never saved.
+The sheets are only read here, never saved. The real data/ is checked for validity only, in test_shipped_data.py
+(the skill's mirror of data/common/ too).
 """
 
 from __future__ import annotations
@@ -18,8 +19,7 @@ from fights.engine import resolve as R
 from fights.engine import schema as S
 
 ROOT = paths.ROOT
-SHEETS = sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json")))
-SKILL_REFS = ROOT / ".claude" / "skills" / "brawl-character" / "references"
+SHEETS = sorted(glob.glob(str(paths.DATA / "fighters" / "*.json")))
 
 def check_action(a: dict):
     """The action schema (schema.Action: fields, types, conditions, stats, dice, the cross-field rules)."""
@@ -66,17 +66,6 @@ def test_common_ids_unique():
 )
 def test_common_action_schema(aid):
     check_action(next(a for a in R.common_actions() if a["id"] == aid))
-
-
-def tree(root: Path) -> dict:
-    return {f.relative_to(root).as_posix(): json.loads(f.read_text()) for f in R.data_files(root)}
-
-
-@pytest.mark.parametrize("folder", ["actions", "objects"])
-def test_skill_copy_in_sync(folder):
-    """The skill's references/common_<folder> mirror data/common/<folder> file for file, so the builder sees the
-    same pool."""
-    assert tree(SKILL_REFS / f"common_{folder}") == tree(paths.COMMON / folder)
 
 
 # --------------------------------------------------------------------------- creatures
@@ -171,7 +160,7 @@ class TestSheets:
 
 # --------------------------------------------------------------------------- maps
 
-MAPS = sorted(glob.glob(str(ROOT / "data" / "maps" / "*.json")))
+MAPS = sorted(glob.glob(str(paths.DATA / "maps" / "*.json")))
 
 
 @pytest.mark.parametrize("path", MAPS, ids=lambda p: Path(p).stem)
@@ -201,7 +190,7 @@ def test_default_map_is_shipped():
     assert str(R.DEFAULT_MAP) in MAPS
 
 
-WAREHOUSE = ROOT / "data" / "maps" / "warehouse.json"
+WAREHOUSE = paths.DATA / "maps" / "warehouse.json"
 
 
 def test_warehouse_is_a_big_connected_map():
@@ -226,7 +215,7 @@ def test_warehouse_is_a_big_connected_map():
     assert sum(not grid["cells"][x]["blocks"] for x in hall) >= 300  # the central hall is open ground
 
 
-BAR = ROOT / "data" / "maps" / "bar.json"
+BAR = paths.DATA / "maps" / "bar.json"
 
 
 def test_bar_has_every_kind_of_terrain_and_is_connected():
@@ -255,7 +244,7 @@ def test_bar_has_every_kind_of_terrain_and_is_connected():
 def test_content_maps_are_clean_and_connected(name, size, exits):
     """The night alley, the park and the pit: lint clean (no warnings either), one walkable region, the named
     exits, a light, and a hidden trap in the alley and the pit."""
-    path = ROOT / "data" / "maps" / f"{name}.json"
+    path = paths.DATA / "maps" / f"{name}.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     assert B.lint_map(data, asked=R.common_actions()) == ([], [])
     grid = R.load_map(str(path))
@@ -267,14 +256,14 @@ def test_content_maps_are_clean_and_connected(name, size, exits):
 
 
 def test_the_pit_hurts_whoever_is_shoved_in():
-    kinds = {e["name"]: e for e in R.load_map(str(ROOT / "data" / "maps" / "pit_arena.json"))["cells"].values()}
+    kinds = {e["name"]: e for e in R.load_map(str(paths.DATA / "maps" / "pit_arena.json"))["cells"].values()}
     pit = {e["when"]: e for e in kinds["a spiked pit"]["effects"]}
     assert set(pit) == {"enter", "shoved", "stay"} and "check" not in pit["shoved"] and pit["shoved"]["damage"]
     assert not kinds["a spiked pit"]["blocks"]
 
 # --------------------------------------------------------------------------- tilesets
 
-TILESETS = sorted(glob.glob(str(ROOT / "data" / "tiles" / "*.json")))
+TILESETS = sorted(glob.glob(str(paths.DATA / "tiles" / "*.json")))
 
 
 def test_the_shipped_tilesets():
@@ -315,7 +304,7 @@ def test_every_feature_resolves_to_a_tile(path):
             assert not [w for w in B.lint_map(data, tileset=ts)[1] if "tileset" in w]
 
 
-SCENARIOS = sorted((ROOT / "data" / "scenarios").glob("*.json"))
+SCENARIOS = sorted((paths.DATA / "scenarios").glob("*.json"))
 
 
 def test_the_three_scenarios_ship():

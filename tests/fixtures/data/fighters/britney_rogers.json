@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "name": "Britney Rogers",
+  "tier": "fit",
+  "style": "dodger",
+  "willing_to_yield": true,
+  "stats": {
+    "STR": 3,
+    "AGI": 8,
+    "END": 6,
+    "TEC": 3,
+    "WIT": 7,
+    "NRV": 6
+  },
+  "reasons": {
+    "STR": "157 cm, 42 kg, narrow shoulders: very little power behind anything",
+    "AGI": "cheer flyer since age nine, still on an adult all-star team",
+    "END": "two practices a week keep her conditioned, but a tiny frame soaks little",
+    "TEC": "no fighting background at all",
+    "WIT": "reads strangers in seconds, puts anyone at ease, quick to improvise",
+    "NRV": "physically fearless from stunts, but spoiled and quits once it stops being fun"
+  },
+  "initiative": 7,
+  "initiative_reason": "",
+  "notes": "Keeps talking through the fight ('literally'), treats it like a stunt routine; likely to bail and call her mom if it turns ugly.",
+  "actions": [
+    {
+      "id": "flyer_climb",
+      "name": "climb onto their back",
+      "description": "scrambles up the opponent like a base in a stunt, hanging off their shoulders and yanking them around",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "attack": "AGI",
+      "defense": "AGI|STR",
+      "requires": {
+        "target_not": [
+          "prone"
+        ],
+        "min_stat": {
+          "AGI": 7
+        }
+      },
+      "on_hit": [
+        "off_balance",
+        "rattled"
+      ],
+      "on_miss_self": [
+        "off_balance"
+      ],
+      "cost": 3
+    },
+    {
+      "id": "toe_touch_kick",
+      "name": "toe-touch jump kick",
+      "description": "launches into a cheer toe-touch jump and snaps a foot out at the top of it",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 3,
+      "attack": "AGI",
+      "defense": "AGI",
+      "to_hit": -1,
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "requires": {
+        "min_stat": {
+          "AGI": 7
+        }
+      },
+      "on_hit": [
+        {
+          "cond": "off_balance",
+          "min_margin": 2
+        }
+      ],
+      "set_range": "striking",
+      "on_miss_self": [
+        "prone"
+      ]
+    },
+    {
+      "id": "cheer_shriek",
+      "name": "cheer-squad shriek",
+      "description": "lets out a full-volume competition scream right into their ear",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "attack": "WIT",
+      "defense": "NRV",
+      "on_hit": [
+        {
+          "cond": "dazed",
+          "min_margin": 3
+        }
+      ],
+      "cost": 2
+    }
+  ],
+  "starting_status": {
+    "hp": 30,
+    "max_hp": 30,
+    "stamina": 16,
+    "max_stamina": 16,
+    "conditions": {},
+    "holding": {
+      "name": "SUV keys on a glittery pom-pom keychain",
+      "tags": [
+        "light",
+        "swingable",
+        "throwable"
+      ]
+    },
+    "range": {},
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
+  },
+  "tags": [
+    "female",
+    "medium"
+  ]
+}

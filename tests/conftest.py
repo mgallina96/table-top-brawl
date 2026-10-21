@@ -4,13 +4,19 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import sys
 from collections import deque
 from pathlib import Path
 
-import pytest
+# The tests read their own data, never the shipped data/: set before anything imports fights (paths.DATA reads it
+# once), and inherited by every subprocess the tests start. Only test_shipped_data.py reads data/, via paths.SHIPPED.
+FIXTURE_DATA = Path(__file__).resolve().parent / "fixtures" / "data"
+os.environ.setdefault("FIGHTS_DATA", str(FIXTURE_DATA))
 
-from fights.engine import resolve as R
+import pytest  # noqa: E402
+
+from fights.engine import resolve as R  # noqa: E402
 
 REAL_COMMON = R.COMMON_PATH
 REAL_OBJECTS = R.COMMON_OBJECTS_PATH

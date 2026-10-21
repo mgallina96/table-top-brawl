@@ -113,7 +113,9 @@ uv run ruff check .
 
 ## 5. Full suite, and loop
 
-Run the whole suite again: `uv run pytest -n auto`, plus `tests/stress.sh 5` when TUI tests were added or changed.
+Run the whole suite again: `uv run pytest -n auto`. Add `tests/stress.sh 3` when the change adds a TUI test or
+changes what one waits for or asserts. Skip it when TUI tests changed only in paths, call sites or names. Run it
+too whenever a TUI test fails in the full run or in CI but passes on its own (that's what it is for).
 
 - If anything fails, fix it (the code, or the test if the test is wrong about the spec), then **go back to step 4**:
   rerun pyscn and ruff, then the full suite.

@@ -16,7 +16,7 @@ from fights.engine import paths
 from fights.engine import resolve as R
 
 ROOT = paths.ROOT
-SHEETS = sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json")))
+SHEETS = sorted(glob.glob(str(paths.DATA / "fighters" / "*.json")))
 CONDS = [None, "prone", "winded", "dazed", "guarding", "bleeding"]
 
 

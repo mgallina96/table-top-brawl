@@ -8,7 +8,9 @@ import argparse
 import importlib.util
 import re
 import shlex
+import shutil
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -256,24 +258,50 @@ def test_an_unknown_flag_is_caught():
     assert {"--scenario", "--auto", "--delay", "--tiles", "--resume"} <= options(p)
 
 
-def test_named_files_exist():
+def missing_named_files(shipped: Path) -> list[str]:
+    """What the manual's commands name that the data folder `shipped` (the real data/) lacks: a scenario, map or
+    fighter file, a scenario by name, a creature. Content, so a rename only warns (tests-independent-of-data)."""
     from fights import fight as F
 
-    creatures = {c["id"] for c in R.common_creatures()}
-    bad = []
-    for page, prog, args in commands():
+    creatures = {t["id"] for _, t in R.load_entries(shipped / "common" / "creatures", "creatures", lambda t: t["id"])}
+    missing = []
+    for page, _, args in commands():
         for i, a in enumerate(args):
-            if re.match(r"(common_\w+|fighters|maps|scenarios|tiles|logs)/", a):
-                bad.append(f"{page}: {a} (the data is under data/ now)")
             if re.fullmatch(r"data/(fighters|maps|scenarios)/[^*<>]+\.json", a) and len(Path(a).stem) > 1:
-                if not (ROOT / a).exists():  # a one-letter stem (data/fighters/a.json) is a placeholder
-                    bad.append(f"{page}: {a}")
+                if not (shipped / Path(a).relative_to("data")).exists():  # one-letter stems are placeholders
+                    missing.append(f"{page}: {a}")
             prev = args[i - 1] if i else ""
-            if prev == "--scenario" and F.find_scenario(a, R.SCENARIOS_PATH) is None:
-                bad.append(f"{page}: scenario {a}")
+            if prev == "--scenario" and F.find_scenario(a, shipped / "scenarios") is None:
+                missing.append(f"{page}: scenario {a}")
             if prev == "--creature" and a not in creatures:
-                bad.append(f"{page}: creature {a}")
-    assert not bad, f"commands name files that don't exist: {bad}"
+                missing.append(f"{page}: creature {a}")
+    return missing
+
+
+def test_named_files_exist():
+    """The data paths the commands write are under data/ (software: fails); the files they name exist in the
+    shipped data/ (content: a missing one is a warning naming the page and the file, never a failure)."""
+    bad = [f"{page}: {a} (the data is under data/ now)" for page, _, args in commands() for a in args
+           if re.match(r"(common_\w+|fighters|maps|scenarios|tiles|logs)/", a)]
+    assert not bad, f"commands name data paths outside data/: {bad}"
+    for m in missing_named_files(paths.SHIPPED):
+        warnings.warn(f"the manual names a file data/ doesn't have: {m}", stacklevel=1)
+
+
+def test_a_renamed_scenario_is_only_a_warning(tmp_path, monkeypatch):
+    """dogs_in_the_alley.json renamed in data/ while the manual still names it: the check passes, with a warning
+    naming the page and the missing file."""
+    shipped = tmp_path / "data"
+    for sub in ("scenarios", "maps", "fighters", "common/creatures"):
+        shutil.copytree(paths.DATA / sub, shipped / sub)  # the fixtures: they keep dogs_in_the_alley
+    (shipped / "scenarios" / "dogs_in_the_alley.json").rename(shipped / "scenarios" / "dogs_renamed.json")
+    monkeypatch.setattr(paths, "SHIPPED", shipped)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        test_named_files_exist()
+    said = [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
+    assert "the manual names a file data/ doesn't have: README.md: scenario dogs_in_the_alley" in said, said
+    assert all("dogs_in_the_alley" in m for m in said), said
 
 
 # --------------------------------------------------------------------------- words

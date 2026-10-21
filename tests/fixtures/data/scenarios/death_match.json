@@ -1,0 +1,25 @@
+{
+  "name": "Death Match",
+  "briefing": "Two gates, one pit, blades turning by the spikes. A katana and a frying pan lie in the sand. Only one walks out.",
+  "map": "pit_arena.json",
+  "tags": [],
+  "fighters": [
+    {"creature": "blade_trap", "at": [12, 9]},
+    {"creature": "blade_trap", "at": [17, 10]}
+  ],
+  "objects": [
+    {"name": "katana", "at": [14, 8]},
+    {"name": "frying pan", "at": [15, 11]}
+  ],
+  "slots": [
+    {"label": "Red", "side": "red", "at": [14, 1], "lethality": "dead"},
+    {"label": "Blue", "side": "blue", "at": [15, 18], "lethality": "dead"}
+  ],
+  "objectives": [
+    {"type": "last_side", "side": "red", "text": "red walks out of the pit"},
+    {"type": "last_side", "side": "blue", "text": "blue walks out of the pit"}
+  ],
+  "waves": [
+    {"when": {"round": 5}, "message": "The south gate grinds open and something dead shambles onto the sand.", "fighters": [{"creature": "ghoul", "at": [14, 19], "side": "ghoul", "lethality": "dead"}]}
+  ]
+}

@@ -18,7 +18,7 @@ from fights.engine import resolve as R
 from conftest import ScriptedRNG, common
 
 ROOT = paths.ROOT
-BAR = ROOT / "data" / "maps" / "bar.json"
+BAR = paths.DATA / "maps" / "bar.json"
 
 WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
 TABLE = {"name": "a table", "tags": [], "blocks": True, "cost": 2}

@@ -1,0 +1,21 @@
+{
+  "_doc": "The drawing before tiles, exactly: floor '· ', every feature its map glyph doubled (blocking grey, the others amber), objects '∘'. For terminals and fonts without box-drawing or braille characters.",
+  "name": "ascii",
+  "tiles": {
+    "floor": {"glyph": "· ", "fg": "#5f6b73"},
+    "block": {"fg": "#8a8a8a"},
+    "feature": {"fg": "#d7b46a"}
+  },
+  "defaults": [
+    {"blocks": true, "tile": "block"},
+    {"tile": "feature"}
+  ],
+  "floor": "floor",
+  "objects": [
+    {"glyph": "∘ ", "fg": "#c9a14a"}
+  ],
+  "sides": ["#4fc3f7", "#ef5350", "#81c784", "#ffb74d", "#ba68c8", "#4db6ac", "#f06292", "#dce775"],
+  "side_sample": "square",
+  "braille": false,
+  "overview": {"floor": "#262b30", "block": "#7a7a7a", "feature": "#c08a2e"}
+}

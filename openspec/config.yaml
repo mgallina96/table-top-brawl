@@ -29,6 +29,10 @@ context: |
   - Tests never write to data/fighters/*.json, data/common/* or a real fight folder (data/logs/): conftest.py opens a fight in
     tmp_path for every test, and sheets are tmp_path copies or make_char. Sheets are definitions: a fight's state
     (statuses, the ground) lives in its folder's fight.state, never in a sheet.
+  - Tests never depend on the content of data/: they read tests/fixtures/data/ (conftest sets FIGHTS_DATA), a
+    test-owned snapshot. New tests use make_char or the fixtures (a new kind of fixture goes in
+    tests/fixtures/data/ under a name that says what it's for). Only tests/test_shipped_data.py reads the real
+    data/ (paths.SHIPPED), and only for validity: loads, lint errors, the skill mirror, actions usable, smoke fights.
   - The narrator summary has no digits and no "turn" (the simulation test checks it).
   - Results stay deterministic for a given seed (ratings, suggestions, simulations).
   - Run `uv run pytest -n auto` (about 35 s). If the AI's decisions change on purpose, refreeze

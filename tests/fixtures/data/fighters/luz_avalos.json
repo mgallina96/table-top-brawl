@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "name": "Luz Avalos",
+  "tier": "fit",
+  "style": "dodger",
+  "willing_to_yield": true,
+  "stats": {
+    "STR": 4,
+    "AGI": 8,
+    "END": 7,
+    "TEC": 3,
+    "WIT": 6,
+    "NRV": 5
+  },
+  "reasons": {
+    "STR": "162 cm, 47 kg, narrow-shouldered; dancer's legs but little upper-body power",
+    "AGI": "salaried show dancer for years, trained since childhood: fast, balanced, light on her feet",
+    "END": "stamina is her named strength; four-night work weeks of full routines",
+    "TEC": "no fighting background at all",
+    "WIT": "reads a room fast, practical, bluffs her way through when cornered",
+    "NRV": "disciplined, but under stress she goes quiet rather than hard"
+  },
+  "initiative": 7,
+  "initiative_reason": "",
+  "notes": "Fights like she dances: keeps moving, slips out of grabs, kicks high. Usually in heels and a flared skirt off duty. Fears for her knees; practical enough to stop when it's clearly lost.",
+  "actions": [
+    {
+      "id": "heel_stab",
+      "name": "heel to the instep",
+      "description": "drives the narrow heel of her matched shoes straight down onto their foot",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "attack": "AGI",
+      "defense": "AGI",
+      "damage": "1d4",
+      "damage_stat": "AGI",
+      "requires": {
+        "target_not": [
+          "prone"
+        ]
+      },
+      "on_hit": [
+        {
+          "cond": "off_balance",
+          "min_margin": 2
+        }
+      ],
+      "cost": 3
+    },
+    {
+      "id": "pirouette_out",
+      "name": "pirouette out of the grab",
+      "description": "spins under their arm like a partner turn on stage and is out of reach before they've closed their hands",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "AGI|TEC",
+      "requires": {
+        "self_not": [
+          "pinned"
+        ]
+      },
+      "on_hit": [
+        "off_balance"
+      ],
+      "set_range": "striking"
+    },
+    {
+      "id": "showline_kick",
+      "name": "show-line high kick",
+      "description": "snaps a chorus-line battement straight up at their chin, toes pointed",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 3,
+      "attack": "AGI",
+      "defense": "AGI",
+      "to_hit": -1,
+      "damage": "1d6",
+      "damage_stat": "AGI",
+      "requires": {
+        "min_stat": {
+          "AGI": 7
+        },
+        "target_not": [
+          "prone"
+        ]
+      },
+      "on_hit": [
+        {
+          "cond": "dazed",
+          "min_margin": 3
+        }
+      ],
+      "on_miss_self": [
+        "off_balance"
+      ]
+    },
+    {
+      "id": "nail_rake",
+      "name": "nail rake",
+      "description": "rakes her done nails across their face, bracelets rattling",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "WIT",
+      "defense": "AGI",
+      "damage": "1d4",
+      "on_hit": [
+        {
+          "cond": "bleeding",
+          "min_margin": 3
+        }
+      ]
+    }
+  ],
+  "starting_status": {
+    "hp": 32,
+    "max_hp": 32,
+    "stamina": 17,
+    "max_stamina": 17,
+    "conditions": {},
+    "holding": null,
+    "range": {},
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
+  },
+  "tags": [
+    "female",
+    "medium"
+  ]
+}
