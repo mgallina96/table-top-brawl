@@ -224,6 +224,44 @@ def test_lint_flags_margins_that_do_nothing():
     assert "min_margin has no effect" not in warns(dict(cross, self_conditions=[dz]))  # on a hit: rolled
 
 
+class TestNarratorTextLength:
+    """The narrator line shows `narration`, else `description`, in parentheses: over 100 characters warns."""
+
+    @staticmethod
+    def flurry(**text):
+        jab = {k: v for k, v in next(a for a in R.common_actions() if a["id"] == "jab").items()
+               if k not in ("source", "narration", "description")}
+        return dict(jab, id="red_zone_flurry", **text)
+
+    @staticmethod
+    def length_warnings(a, scope="common"):
+        return [w for w in B.lint(a, scope=scope)[1] if "narrator's text" in w]
+
+    def test_a_long_description_without_narration(self):
+        a = self.flurry(description="x" * 164)
+        errors, _ = B.lint(a)
+        assert self.length_warnings(a) == [
+            "red_zone_flurry: the narrator's text (description) is 164 characters; keep it to 100 or add a "
+            "shorter narration"
+        ]
+        assert not any("narrator's text" in e for e in errors)  # a warning, never an error
+
+    def test_a_short_narration_covers_it(self):
+        assert self.length_warnings(self.flurry(description="x" * 164, narration="y" * 40)) == []
+
+    def test_the_limit_itself(self):
+        assert self.length_warnings(self.flurry(description="x" * 100)) == []
+        assert len(self.length_warnings(self.flurry(description="x" * 101))) == 1
+
+    def test_a_long_narration_names_its_field(self):
+        (w,) = self.length_warnings(self.flurry(description="short", narration="y" * 120))
+        assert "(narration) is 120 characters" in w
+
+    def test_sheet_and_creature_actions_too(self):
+        a = self.flurry(description="x" * 130)
+        assert self.length_warnings(a, "sheet") and self.length_warnings(a, "creature")
+
+
 def test_scenarios_are_placed_on_the_arena():
     by_id = {a["id"]: a for a in R.common_actions()}
     sc = B.scenario(by_id["tackle"], B.baseline(5), B.baseline(5))

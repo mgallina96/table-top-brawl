@@ -713,6 +713,29 @@ def test_tags_in_the_editor(data):
     assert R.tags(R.load(str(path))) == {"zz_welder", "zz_large"}
 
 
+def test_a_long_narrator_text_warns_and_still_saves(data):
+    """A description over 100 characters (no narration) is a warning: it shows, and the action saves."""
+    long = "throws a quick, light punch with the lead hand, snapping it back before the other fighter can " \
+           "catch the arm, then resets the stance to go again"
+    assert len(long) > 100
+
+    async def test(app, pilot):
+        a = await pick(app, pilot, "jab")
+        app.rows["description"].query_one(Input).value = long
+        await settled(pilot)
+        errors, warnings = app.records.problems(app.owner, a)
+        assert f"jab: the narrator's text (description) is {len(long)} characters; keep it to 100 or add a " \
+               "shorter narration" in warnings
+        assert not errors
+        await press(pilot, "ctrl+s")
+        assert not app.owner.source.dirty
+
+    drive(make_app(data), test)
+    saved = json.loads((data / "common_actions" / "actions.json").read_text(encoding="utf-8"))
+    actions = saved if isinstance(saved, list) else saved["actions"]
+    assert next(a for a in actions if a["id"] == "jab")["description"] == long
+
+
 def test_positional_fields_in_the_editor(data):
     """self_near / target_near are comma lists of map feature tags (warned when no map has one), drag is an int and
     charge a bool; emptying them removes the key."""

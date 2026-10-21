@@ -920,8 +920,11 @@ class TestMain:
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--logs", tmp_path / "logs")
         assert F.main() == 0
         path = ran[0].log_path
-        assert path.parent == tmp_path / "logs" and re.fullmatch(r"\d{4}-\d\d-\d\d_\d{6}\.txt", path.name)
+        folder = ran[0].creature_dir
+        assert path == folder / "log.txt" == folder / F.LOG_FILE  # in the fight's folder
+        assert folder.parent == tmp_path / "logs" and re.fullmatch(r"\d{4}-\d\d-\d\d_\d{6}", folder.name)
         assert not path.exists()  # opened only when the app mounts
+        assert not (folder.parent / f"{folder.name}.txt").exists()
 
     def test_no_log(self, monkeypatch, ran, duo):
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--no-log")
@@ -1587,7 +1590,7 @@ class TestSettings:
                 assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {},
                                  "env": "wall", "auto": [], "delay": F.DELAY, "map": None, "zones": {},
                                  "scenario": None, "scenario_name": None, "objectives": None, "waves": [],
-                                 "scenario_state": None}
+                                 "scenario_state": None, "round": 1}
                 stamp = (folder / F.SETTINGS).stat().st_mtime_ns
                 app.action_act()  # a turn that changes none of it: not rewritten
                 await settled(pilot)
@@ -1636,7 +1639,42 @@ class TestSettings:
         app = ran[0]
         assert [c["name"] for c in app.chars] == ["A", "B", "Wolf"]
         assert app.sides == {"A": "bar", "B": "bar"} and app.lethal == {"Wolf": "dead"} and app.env_text == "open"
-        assert app.creature_dir == folder and app.log_path == folder.parent / "2026-10-15_120000.txt"
+        assert app.creature_dir == folder and app.log_path == folder / "log.txt"
+
+    def test_resume_goes_on_with_the_round(self, monkeypatch, ran, duo, tmp_path):
+        """A fight without a scenario keeps its round across a resume (the narration log's headings go on)."""
+        folder = self.resumable(duo, tmp_path, round=3)
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert ran[0].round_no == 3 and ran[0].objectives is None
+
+    def test_resume_moves_an_old_log_into_the_folder(self, monkeypatch, ran, duo, tmp_path):
+        folder = self.resumable(duo, tmp_path)
+        old = folder.parent / "2026-10-15_120000.txt"
+        old.write_text("# Fight started 2026-10-15 12:00:00: A, B\nan old line\n", encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert not old.exists() and ran[0].log_path == folder / "log.txt"
+        assert (folder / "log.txt").read_text(encoding="utf-8").endswith("an old line\n")
+
+    def test_resume_with_both_logs_leaves_the_old_one(self, monkeypatch, ran, duo, tmp_path):
+        folder = self.resumable(duo, tmp_path)
+        old = folder.parent / "2026-10-15_120000.txt"
+        old.write_text("an old line\n", encoding="utf-8")
+        (folder / "log.txt").write_text("a newer line\n", encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        assert old.read_text(encoding="utf-8") == "an old line\n"
+        assert (folder / "log.txt").read_text(encoding="utf-8") == "a newer line\n"
+        assert ran[0].log_path == folder / "log.txt"
+
+    def test_resume_with_no_log_moves_nothing(self, monkeypatch, ran, duo, tmp_path):
+        folder = self.resumable(duo, tmp_path)
+        old = folder.parent / "2026-10-15_120000.txt"
+        old.write_text("an old line\n", encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--no-log"])
+        assert F.main() == 0
+        assert old.exists() and not (folder / "log.txt").exists() and ran[0].log_path is None
 
     def test_resume_flags_win_and_files_join(self, monkeypatch, ran, duo, tmp_path, make_char):
         folder = self.resumable(duo, tmp_path)
@@ -1697,6 +1735,140 @@ class TestSettings:
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         assert ran[0].auto == set()
+
+
+# =========================================================================== the fight folder's logs
+
+
+class TestNarrationLog:
+    """log.txt and narration.txt in the fight's folder: the narrator lines by round, the turns that do nothing left
+    out."""
+
+    @staticmethod
+    def run(chars, test, folder, init, *, log=True, **kw):
+        app = RecordingApp(chars, "", None, log_path=folder / F.LOG_FILE if log else None, **kw)
+        app.rng = ScriptedRNG(*init)
+
+        async def go():
+            async with app.run_test(size=(180, 60)) as pilot:
+                await start(app, pilot)
+                await test(app, pilot)
+
+        asyncio.run(go())
+        return app
+
+    @staticmethod
+    async def wait(app, pilot, dest=None):
+        """The actor does nothing, after moving to `dest` when given."""
+        await choose(app, pilot, "wait")
+        if dest is not None:
+            app.dest = dest
+        app.action_act()
+        await settled(pilot)
+
+    @staticmethod
+    def moved(app, name):
+        """The movement sentences of `name`'s turns that moved and then did nothing, from the logged summaries."""
+        out = []
+        for line in app.logged:
+            if line.startswith(f"[{name} ") and f". {name}: do nothing" in line:
+                out.append(line[1:line.index(f" {name}: do nothing")])
+        return out
+
+    def test_rounds_waits_and_skips(self, make_char, tmp_path):
+        trap = fixture_sheet("blade_trap", tmp_path / "den")
+        R.place(trap, (7, 7), [trap])
+        a, b = make_char("A", initiative=5), make_char("B", initiative=1)
+        R.place(a, (2, 2), [trap, a])
+        R.place(b, (2, 5), [trap, a, b])
+        moves = {1: (3, 2), 3: (4, 2)}  # A moves in rounds 1 and 3; round 2 is quiet; B never moves
+        path = tmp_path / "bout" / F.NARRATION_FILE
+
+        async def t(app, pilot):
+            while app.round_no <= 3:
+                mover = app.actor["name"] == "A"
+                await self.wait(app, pilot, moves.get(app.round_no) if mover else None)
+            assert any("Blade trap" in line and "skips the turn" in line for line in app.logged)
+            m1, m3 = self.moved(app, "A")
+            assert path.read_text(encoding="utf-8") == f"Round 1\n{m1}\n\nRound 3\n{m3}\n\n"
+
+        app = self.run([a, b, trap], t, tmp_path / "bout", (1, 1, 1))
+        text = path.read_text(encoding="utf-8")
+        assert "Round 2" not in text and "Round 4" not in text  # quiet rounds: no heading
+        assert "nothing" not in text
+        assert (tmp_path / "bout" / F.LOG_FILE).exists() and len(self.moved(app, "A")) == 2
+
+    def test_a_finished_fight_writes_its_round(self, make_char, tmp_path):
+        finisher = {"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
+                    "range": ["apart", "striking", "clinch"], "cost": 0, "auto": True, "damage": "1d6"}
+        chars = [make_char("Marco", initiative=9, actions=[finisher]),
+                 make_char("Dario", current={"hp": -9, "knockdowns": 1,
+                                             "conditions": {"down": None, "wounded": None}})]
+        path = tmp_path / "bout" / F.NARRATION_FILE
+
+        async def t(app, pilot):
+            app.rng = ScriptedRNG(6)
+            await choose(app, pilot, "finisher", "Dario")
+            app.action_act()
+            await settled(pilot)
+            assert app.over
+            said = next(line for line in app.logged if line.startswith("[Marco: finisher"))
+            assert path.read_text(encoding="utf-8") == f"Round 1\n{said[1:-1]}\n\n"  # before quitting
+
+        self.run(chars, t, tmp_path / "bout", (1, 1))
+
+    def test_quit_then_resume_appends(self, make_char, tmp_path):
+        a, b = on_map((make_char("A", initiative=5), 2, 2), (make_char("B", initiative=1), 2, 7))
+        folder = tmp_path / "bout"
+        path = folder / F.NARRATION_FILE
+
+        async def first(app, pilot):
+            await self.wait(app, pilot, (3, 2))  # A, round 1
+            await self.wait(app, pilot)  # B
+            await self.wait(app, pilot, (4, 2))  # A, round 2: then quit
+            assert app.round_no == 2
+
+        one = self.run([a, b], first, folder, (1, 1), creature_dir=folder)
+        m1, m2 = self.moved(one, "A")
+        assert path.read_text(encoding="utf-8") == f"Round 1\n{m1}\n\nRound 2\n{m2}\n\n"
+        saved = F.load_settings(folder)
+        assert saved["round"] == 2 and saved["scenario_state"] is None
+
+        async def again(app, pilot):
+            assert app.round_no == 2 and app.actor["name"] == "A"
+            await self.wait(app, pilot, (5, 2))  # round 2, after the resume
+            await self.wait(app, pilot)  # B: round 3 starts
+            await self.wait(app, pilot, (6, 2))
+
+        chars = [R.load(c["_path"]) for c in (a, b)]
+        two = self.run(chars, again, folder, (1, 1), creature_dir=folder, scenario_state={"round": saved["round"]})
+        m3, m4 = self.moved(two, "A")
+        assert path.read_text(encoding="utf-8") == (
+            f"Round 1\n{m1}\n\nRound 2\n{m2}\n\nRound 2\n{m3}\n\nRound 3\n{m4}\n\n"
+        )
+
+    def test_no_log_writes_neither_file(self, make_char, tmp_path):
+        a, b = on_map((make_char("A", initiative=5), 2, 2), (make_char("B", initiative=1), 2, 7))
+        folder = tmp_path / "bout"
+
+        async def t(app, pilot):
+            await self.wait(app, pilot, (3, 2))
+            await self.wait(app, pilot)
+
+        self.run([a, b], t, folder, (1, 1), log=False, creature_dir=folder)
+        assert not (folder / F.LOG_FILE).exists() and not (folder / F.NARRATION_FILE).exists()
+
+    def test_an_older_log_left_beside_is_noted(self, duo, tmp_path):
+        folder = tmp_path / "logs" / "2026-10-15_120000"
+        folder.mkdir(parents=True)
+        (folder.parent / "2026-10-15_120000.txt").write_text("an old line\n", encoding="utf-8")
+
+        async def t(app, pilot):
+            pass
+
+        self.run(duo, t, folder, (1, 1))
+        first = (folder / F.LOG_FILE).read_text(encoding="utf-8").splitlines()[0]
+        assert "older log" in first and "2026-10-15_120000.txt" in first
 
 
 # =========================================================================== AI-played fighters (auto-play)

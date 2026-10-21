@@ -273,6 +273,48 @@ class TestMoveRows:
         assert not re.search(r"\d", ev["summary"])
 
 
+# =========================================================================== the narration log's line
+
+
+class TestNarrationLine:
+    """R.narration_line(): the narrator line for narration.txt, without the turns that do nothing."""
+
+    def test_waiting_without_moving_is_left_out(self, make_char, ground):
+        a, b = make_char("Aida"), make_char("Julia")
+        put([a, b], [(2, 2), (6, 6)])
+        ev = R.resolve(a, common("wait"), None, None, ScriptedRNG(), [a, b])
+        assert "do nothing" in ev["summary"] and R.narration_line(ev) is None
+
+    def test_moving_then_waiting_keeps_the_move(self, make_char, ground, wh):
+        a, b = make_char("Marco"), make_char("Dario")
+        put([a, b], [(24, 4), (25, 2)], wh)
+        ev = R.resolve(a, common("wait"), None, None, ScriptedRNG(), [a, b], to=(24, 1), grid=wh)
+        assert "do nothing" in ev["summary"]
+        assert R.narration_line(ev) == "Marco moves over by the loading door."
+
+    def test_a_played_turn_is_its_summary(self, make_char, ground):
+        a, b = make_char("Marco"), make_char("Dario")
+        put([a, b], [(1, 1), (4, 4)])
+        ev = R.resolve(a, common("jab"), b, None, jab_rng(), [a, b], to=(3, 3))
+        assert R.narration_line(ev) == ev["summary"]
+
+    def test_a_plain_skip_is_left_out(self, make_char):
+        a = make_char("Blade trap")
+        ev = R.upkeep(a, ScriptedRNG())
+        assert ev["summary"] == "Blade trap does nothing." and R.narration_line(ev) is None
+
+    def test_a_skip_with_news_keeps_the_news(self, make_char):
+        b = make_char("B")
+        R.st(b)["conditions"]["bleeding"] = [3, 3]
+        ev = R.upkeep(b, ScriptedRNG(2))
+        assert R.narration_line(ev) == "B keeps bleeding."
+
+    def test_down_and_out_cold_are_kept(self, make_char):
+        a = make_char("A", current={"conditions": {"unconscious": 2}})
+        ev = R.upkeep(a, ScriptedRNG())
+        assert R.narration_line(ev) == ev["summary"] == "A is out cold."
+
+
 # =========================================================================== pushes, landings, flanking
 
 
