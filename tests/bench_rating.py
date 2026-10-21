@@ -35,13 +35,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import bench_data  # noqa: E402  (sets FIGHTS_DATA: the fixtures, or data/ with --shipped)
 from fights.engine import ai  # noqa: E402
 from fights.engine import balance as B  # noqa: E402
 from fights.engine import rating as RT  # noqa: E402
+from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 
 OUT = Path(tempfile.gettempdir()) / "fights_bench_rating"
-SHEETS = sorted((ROOT / "data" / "fighters").glob("*.json"))
+SHEETS = sorted(paths.FIGHTERS.glob("*.json"))
 CREATURES = ("wolf", "cyclops")
 ROSTER_N = 30  # duels per rung in the house-rule rating
 CANDIDATES = ("Q0", "Q1", "L10x3r", "L20x3r", "L20x5r", "L50x5r", "L100x5r", "L100x5")
@@ -409,6 +411,7 @@ def report(cands) -> int:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument(bench_data.SHIPPED_FLAG, action="store_true", help=bench_data.SHIPPED_HELP)
     p.add_argument("--what", default="all", choices=["speed", "levels", "strength", "mirror", "serial", "report", "all"])
     p.add_argument("--candidates", default=",".join(CANDIDATES))
     p.add_argument("--serial", default=",".join(SERIAL), help="candidates rated at -j 1 too")

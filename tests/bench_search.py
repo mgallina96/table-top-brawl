@@ -39,6 +39,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import bench_data  # noqa: E402  (sets FIGHTS_DATA: the fixtures, or data/ with --shipped)
 from fights.engine import ai  # noqa: E402
 import bench_grid as G  # noqa: E402
 import bench_quality as Q  # noqa: E402
@@ -425,6 +426,7 @@ def report() -> int:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument(bench_data.SHIPPED_FLAG, action="store_true", help=bench_data.SHIPPED_HELP)
     p.add_argument("--what", required=True, choices=["speed", "duels", "fights", "grid", "rating", "report"])
     p.add_argument("--cands", default=",".join(GRID), help="candidate ids, comma-separated (default: the grid)")
     p.add_argument("--ref", default="Q1", help="duels: the reference (Q1 or a D... id)")

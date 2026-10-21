@@ -50,8 +50,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import bench_data  # noqa: E402  (sets FIGHTS_DATA: the fixtures, or data/ with --shipped)
 from fights.engine import ai  # noqa: E402
 import bench_grid as G  # noqa: E402
+from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 
 CREATURES = ("wolf", "cyclops")
@@ -363,7 +365,7 @@ STANDOFF = Path(__file__).resolve().parent / "fixtures" / "standoff_warehouse.js
 
 
 def standoff_scene() -> tuple[list[dict], dict, dict]:
-    """The author's fight as it started: (sheets, grid, lethal). Sheets are read from data/fighters/ and copied: nothing
+    """The author's fight as it started: (sheets, grid, lethal). Sheets are read from paths.FIGHTERS and copied: nothing
     here is ever saved (no `_path`)."""
     spec = json.loads(STANDOFF.read_text(encoding="utf-8"))
     grid = R.load_map(str(R.resolve_scenario_path(spec["map"], None, R.scenario_map_bases())))  # under data/
@@ -500,7 +502,7 @@ def standoff(args) -> list[dict]:
 
 # --------------------------------------------------------------------------- deathmatch (ai-traps-as-scenery)
 
-DEATH_MATCH = Path(__file__).resolve().parent.parent / "data" / "scenarios" / "death_match.json"
+DEATH_MATCH = paths.SCENARIOS / "death_match.json"
 
 
 def deathmatch_scene(seed: int) -> tuple[list[dict], dict, dict, dict]:
@@ -778,6 +780,7 @@ def versus(args) -> dict:
 def run(argv: list[str] | None = None) -> int:
     import argparse
     p = argparse.ArgumentParser()
+    p.add_argument(bench_data.SHIPPED_FLAG, action="store_true", help=bench_data.SHIPPED_HELP)
     p.add_argument("--what", default="all", choices=["decisions", "selfplay", "whole", "versus", "standoff", "deathmatch", "all"])
     p.add_argument("--seeds", type=int, default=20, help="standoff: seeds per setting; deathmatch: seeds")
     p.add_argument("--stall", default="1.0/2", help="standoff: STALL_STEP/QUIET_ROUNDS settings tried, comma separated")

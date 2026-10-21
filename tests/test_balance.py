@@ -21,7 +21,7 @@ ROOT = paths.ROOT
 def shipped_actions():
     out = [("common", a) for a in R.common_actions()]
     out += [(t["id"], a) for t in R.common_creatures() for a in t.get("actions", [])]
-    for p in sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json"))):
+    for p in sorted(glob.glob(str(paths.DATA / "fighters" / "*.json"))):
         out += [(Path(p).stem, a) for a in json.loads(Path(p).read_text(encoding="utf-8"))["actions"]]
     return out
 
@@ -40,7 +40,7 @@ def test_shipped_data_lints_clean_in_its_scope():
         for a in t["actions"]:
             sib = [x for x in t["actions"] if x is not a]
             assert B.lint(a, sib, pool, "creature", R.creature_type(t))[0] == [], f"{t['id']}.{a['id']}"
-    for p in sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json"))):
+    for p in sorted(glob.glob(str(paths.DATA / "fighters" / "*.json"))):
         c = json.loads(Path(p).read_text(encoding="utf-8"))
         for a in c["actions"]:
             sib = [x for x in c["actions"] if x is not a]
@@ -281,7 +281,7 @@ def test_object_lint():
 
 
 def tileset(stem):
-    return json.loads((ROOT / "data" / "tiles" / f"{stem}.json").read_text(encoding="utf-8"))
+    return json.loads((paths.DATA / "tiles" / f"{stem}.json").read_text(encoding="utf-8"))
 
 
 def test_shipped_tilesets_lint_clean():

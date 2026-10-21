@@ -1,0 +1,268 @@
+"""The shipped data (the real data/, paths.SHIPPED) is valid: the only test file that reads it, and it asserts
+nothing about what the content says (tests-independent-of-data).
+
+- every common action, object and creature, sheet, map, scenario and tileset loads, and the lint reports no error
+  for it (warnings are the author's call);
+- the brawl-character skill's references/common_actions/ and common_objects/ mirror data/common/;
+- balance.scenario() makes every shipped action legal somewhere;
+- smoke fights: a few seeded random legal fights between shipped fighters on each shipped map, to the end or a round
+  cap, with nothing asserted about the outcome (only the software's own invariants, test_simulation.fight()).
+
+Every other test reads tests/fixtures/data/ (conftest sets FIGHTS_DATA).
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import shutil
+from pathlib import Path
+
+import pytest
+from test_simulation import fight, fresh
+
+from fights.engine import balance as B
+from fights.engine import paths
+from fights.engine import resolve as R
+from fights.engine import tilesets as T
+
+SKILL_REFS = paths.SKILL / "references"
+SMOKE_SEEDS = 3
+SMOKE_ROUNDS = 40
+
+
+def use_data(monkeypatch, root: Path) -> None:
+    """Point the engine's common folders and maps at the data folder `root`, with every cache dropped."""
+    monkeypatch.setattr(paths, "SHIPPED", root)
+    monkeypatch.setattr(R, "COMMON_PATH", root / "common" / "actions")
+    monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", root / "common" / "objects")
+    monkeypatch.setattr(R, "COMMON_CREATURES_PATH", root / "common" / "creatures")
+    monkeypatch.setattr(R, "MAPS_PATH", root / "maps")
+    monkeypatch.setattr(R, "SCENARIOS_PATH", root / "scenarios")
+    monkeypatch.setattr(R, "_COMMON", None)
+    monkeypatch.setattr(R, "_COMMON_OBJECTS", None)
+    monkeypatch.setattr(R, "_COMMON_CREATURES", None)
+    B.forget_feature_tags()
+
+
+@pytest.fixture(autouse=True)
+def shipped(monkeypatch):
+    """The real data/, for every test here."""
+    use_data(monkeypatch, paths.SHIPPED)
+    yield paths.SHIPPED
+    B.forget_feature_tags()
+
+
+def files(root: Path, sub: str) -> list[Path]:
+    return sorted((root / sub).glob("*.json"))
+
+
+def read(path: Path) -> object:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def entries(root: Path, key: str, ident) -> list[tuple[Path, dict]]:
+    return R.load_entries(root / "common" / key, key, ident)
+
+
+def action_errors(where: str, actions: list[dict], **scope) -> list[str]:
+    out = []
+    for a in actions:
+        errors, _ = B.lint(a, [x for x in actions if x is not a], **scope)
+        out += [f"{where}: action {a.get('id')}: {m}" for m in errors]
+    return out
+
+
+def common_errors(root: Path) -> list[str]:
+    """The common actions, objects and creatures: they load, and lint without errors."""
+    try:
+        acts = entries(root, "actions", lambda a: a.get("id"))
+        objs = entries(root, "objects", lambda o: o.get("name"))
+        tpls = entries(root, "creatures", lambda t: t.get("id"))
+    except SystemExit as e:
+        return [f"common: {e}"]
+    pool = [a for _, a in acts]
+    out = []
+    for f, a in acts:
+        out += [f"{f.name}: action {a.get('id')}: {m}" for m in B.lint(a, [p for p in pool if p is not a])[0]]
+    for f, o in objs:
+        out += [f"{f.name}: object {o.get('name')}: {m}" for m in B.lint_object(o, [x for _, x in objs if x is not o])[0]]
+    for f, t in tpls:
+        others = [x.get("id") for _, x in tpls if x is not t]
+        out += [f"{f.name}: creature {t.get('id')}: {m}" for m in B.lint_creature(t, others)[0]]
+        out += action_errors(f"{f.name}: creature {t.get('id')}", t.get("actions", []), common=pool, scope="creature",
+                             kind=R.creature_type(t))
+    return out
+
+
+def sheet_errors(root: Path, pool: list[dict]) -> list[str]:
+    out = []
+    for f in files(root, "fighters"):
+        c = read(f)
+        try:
+            R.load(str(f))
+        except SystemExit as e:
+            out.append(f"{f.name}: {e}")
+            continue
+        out += [f"{f.name}: {m}" for m in B.lint_sheet(c)[0]]
+        out += action_errors(f.name, c.get("actions", []), common=pool, scope="sheet", kind=R.creature_type(c))
+    return out
+
+
+def map_errors(root: Path, pool: list[dict]) -> list[str]:
+    out = []
+    for f in files(root, "maps"):
+        out += [f"{f.name}: {m}" for m in B.lint_map(read(f), asked=pool)[0]]
+        try:
+            R.load_map(str(f))
+        except SystemExit as e:
+            out.append(f"{f.name}: {e}")
+    return out
+
+
+def scenario_errors(root: Path) -> list[str]:
+    out = []
+    for f in files(root, "scenarios"):
+        errors, _ = B.lint_scenario(read(f), f, creatures=R.common_creatures(), objects=R.common_objects(),
+                                    map_bases=(root / "maps", root, paths.ROOT), sheet_bases=(root, paths.ROOT))
+        out += [f"{f.name}: {m}" for m in errors]
+        if not errors:
+            try:
+                R.load_scenario(f)
+            except SystemExit as e:
+                out.append(f"{f.name}: {e}")
+    return out
+
+
+def tileset_errors(root: Path) -> list[str]:
+    out = []
+    sets = {f: read(f) for f in files(root, "tiles")}
+    for f, data in sets.items():
+        out += [f"{f.name}: {m}" for m in B.lint_tileset(data, [d for g, d in sets.items() if g != f])[0]]
+        try:
+            T.load_tileset(f)
+        except SystemExit as e:
+            out.append(f"{f.name}: {e}")
+    return out
+
+
+def data_errors(root: Path) -> list[str]:
+    """Every error the loaders and the lint find in the data folder `root`, each naming its file."""
+    out = common_errors(root)
+    if out:
+        return out
+    pool = R.common_actions()
+    return out + sheet_errors(root, pool) + map_errors(root, pool) + scenario_errors(root) + tileset_errors(root)
+
+
+def tree(root: Path) -> dict:
+    return {f.relative_to(root).as_posix(): json.loads(f.read_text(encoding="utf-8")) for f in R.data_files(root)}
+
+
+def shipped_actions(root: Path) -> list[tuple[str, dict]]:
+    out = [("common", a) for a in R.common_actions()]
+    out += [(t["id"], a) for t in R.common_creatures() for a in t.get("actions", [])]
+    for f in files(root, "fighters"):
+        out += [(f.stem, a) for a in read(f).get("actions", [])]
+    return out
+
+
+def smoke_fight(root: Path, map_path: Path, seed: int) -> None:
+    """A seeded random legal fight between 2 to 4 shipped fighters on `map_path`, for at most SMOKE_ROUNDS rounds."""
+    sheets = files(root, "fighters")
+    rng = random.Random(f"{map_path.stem}-{seed}")
+    chars = [fresh(str(p)) for p in rng.sample(sheets, min(len(sheets), rng.randint(2, 4)))]
+    names = [c["name"] for c in chars]
+    assert len(set(names)) == len(names), names
+    R.clear_traps()
+    try:
+        fight(chars, seed, max_turns=SMOKE_ROUNDS * len(chars), grid=R.load_map(str(map_path)))
+    finally:
+        R.clear_traps()
+        R.POOL.clear()
+
+
+# --------------------------------------------------------------------------- the real data
+
+
+def test_every_shipped_file_loads_and_lints_without_errors():
+    """Errors fail, naming the file and the message; warnings pass."""
+    errors = data_errors(paths.SHIPPED)
+    assert not errors, "\n".join(errors)
+
+
+@pytest.mark.parametrize("folder", ["actions", "objects"])
+def test_skill_copy_in_sync(folder):
+    """The skill's references/common_<folder> mirror data/common/<folder> file for file, so the builder sees the
+    same pool."""
+    assert tree(SKILL_REFS / f"common_{folder}") == tree(paths.SHIPPED / "common" / folder)
+
+
+def test_every_shipped_action_is_legal_somewhere():
+    """balance.scenario() sets up a scene where each shipped action (common, creature, sheet) can be used."""
+    blocked = [f"{src}.{a['id']}: {rep}" for src, a in shipped_actions(paths.SHIPPED)
+               if (rep := B.analyze(a, n=5)["blocked"]) is not None]
+    assert not blocked, blocked
+
+
+@pytest.mark.parametrize("seed", range(SMOKE_SEEDS))
+@pytest.mark.parametrize("map_path", files(paths.SHIPPED, "maps"), ids=lambda p: p.stem)
+def test_smoke_fights_on_every_shipped_map(map_path, seed):
+    """Random legal fights between shipped fighters run without an exception; who wins is not looked at."""
+    smoke_fight(paths.SHIPPED, map_path, seed)
+
+
+# --------------------------------------------------------------------------- the checks themselves
+
+
+def copy_of_shipped(tmp_path: Path) -> Path:
+    root = tmp_path / "data"
+    shutil.copytree(paths.SHIPPED, root, ignore=shutil.ignore_patterns("logs"))
+    return root
+
+
+def test_a_broken_sheet_is_reported_with_its_file(tmp_path, monkeypatch):
+    """A sheet with a stat of 25: the check fails, naming the file and the error."""
+    root = copy_of_shipped(tmp_path)
+    use_data(monkeypatch, root)
+    sheet = files(root, "fighters")[0]
+    data = read(sheet)
+    data["stats"]["STR"] = 25
+    sheet.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    errors = data_errors(paths.SHIPPED)
+    assert errors and all(e.startswith(f"{sheet.name}: ") for e in errors), errors
+    assert any("STR" in e or "25" in e for e in errors), errors
+
+
+def test_a_lint_warning_passes(tmp_path, monkeypatch):
+    """A shipped action whose description is 164 characters long: a warning at most, so the check passes."""
+    root = copy_of_shipped(tmp_path)
+    use_data(monkeypatch, root)
+    f = sorted(R.data_files(root / "common" / "actions"))[0]
+    data = read(f)
+    data["actions"][0]["description"] = "x" * 164
+    f.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    assert data_errors(paths.SHIPPED) == []
+
+
+def test_content_edits_keep_the_checks_green(tmp_path, monkeypatch):
+    """A scenario added, one renamed, a fighter's holding set to null, a new map: still valid data, so the checks
+    pass, and the smoke fights run on the new map too."""
+    root = copy_of_shipped(tmp_path)
+    use_data(monkeypatch, root)
+    scenarios = files(root, "scenarios")
+    copy = read(scenarios[0])
+    copy["name"] = f"{copy['name']} again"
+    (root / "scenarios" / f"{scenarios[0].stem}_copy.json").write_text(json.dumps(copy), encoding="utf-8")
+    scenarios[-1].rename(scenarios[-1].with_name(f"{scenarios[-1].stem}_renamed.json"))
+    sheet = files(root, "fighters")[0]
+    data = read(sheet)
+    data["starting_status"]["holding"] = None
+    sheet.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    new_map = root / "maps" / "tiny_yard.json"
+    new_map.write_text(json.dumps({"name": "Tiny yard", "rows": ["#" * 12] + ["#" + "." * 10 + "#"] * 6 + ["#####DD#####"],
+                                   "legend": {"#": {"name": "the fence", "tags": ["wall"], "blocks": True},
+                                              "D": {"name": "the gate", "tags": ["exit"]}}}), encoding="utf-8")
+    assert data_errors(paths.SHIPPED) == []
+    assert test_skill_copy_in_sync("actions") is None
+    smoke_fight(paths.SHIPPED, new_map, 0)
