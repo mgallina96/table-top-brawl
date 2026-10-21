@@ -1,0 +1,183 @@
+{
+  "_doc": "Common objects: templates a scene can add to the shared pool of objects on the ground (python -m engine.resolve spawn NAME, or the n key in fight.py). Same shape as pool objects: name, tags, optional requires {STAT: min} (hard gate to pick up), damage (swung dice; thrown is one step lower), damage_stat ('STR' or 'STR|TEC'), range_mod ({distance: to-hit modifier}, ranged weapons), bleeds (true: a hit makes the target bleed; sharp objects always do).",
+  "objects": [
+    {
+      "name": "small stone",
+      "tags": [
+        "light",
+        "throwable",
+        "swingable"
+      ],
+      "damage": "1d4"
+    },
+    {
+      "name": "big stone",
+      "tags": [
+        "throwable",
+        "swingable"
+      ],
+      "requires": {
+        "STR": 5
+      }
+    },
+    {
+      "name": "brick",
+      "tags": [
+        "throwable",
+        "swingable",
+        "breakable"
+      ],
+      "requires": {
+        "STR": 3
+      },
+      "damage": "1d6"
+    },
+    {
+      "name": "beer bottle",
+      "tags": [
+        "light",
+        "throwable",
+        "swingable",
+        "breakable"
+      ]
+    },
+    {
+      "name": "chair",
+      "tags": [
+        "swingable",
+        "breakable"
+      ],
+      "requires": {
+        "STR": 3
+      }
+    },
+    {
+      "name": "bar stool",
+      "tags": [
+        "swingable",
+        "breakable"
+      ],
+      "requires": {
+        "STR": 4
+      }
+    },
+    {
+      "name": "frying pan",
+      "tags": [
+        "swingable"
+      ],
+      "requires": {
+        "STR": 3
+      },
+      "damage": "1d6"
+    },
+    {
+      "name": "wrench",
+      "tags": [
+        "swingable"
+      ],
+      "requires": {
+        "STR": 3
+      },
+      "damage": "1d6"
+    },
+    {
+      "name": "iron pipe",
+      "tags": [
+        "swingable"
+      ],
+      "requires": {
+        "STR": 4
+      },
+      "damage": "1d8"
+    },
+    {
+      "name": "baseball bat",
+      "tags": [
+        "swingable"
+      ],
+      "requires": {
+        "STR": 4
+      },
+      "damage": "1d8"
+    },
+    {
+      "name": "pocket knife",
+      "tags": [
+        "light",
+        "sharp",
+        "swingable"
+      ],
+      "damage": "1d4"
+    },
+    {
+      "name": "kitchen knife",
+      "tags": [
+        "sharp",
+        "swingable"
+      ],
+      "damage": "1d6",
+      "damage_stat": "STR|TEC"
+    },
+    {
+      "name": "katana",
+      "tags": [
+        "sharp",
+        "swingable"
+      ],
+      "requires": {
+        "TEC": 6
+      },
+      "damage": "3d8",
+      "damage_stat": "TEC"
+    },
+    {
+      "name": "greatsword",
+      "tags": [
+        "sharp",
+        "swingable"
+      ],
+      "requires": {
+        "STR": 7,
+        "TEC": 5
+      },
+      "damage": "1d12",
+      "damage_stat": "STR|TEC"
+    },
+    {
+      "name": "pistol",
+      "tags": [
+        "ranged"
+      ],
+      "damage": "4d10",
+      "bleeds": true
+    },
+    {
+      "name": "hunting bow",
+      "tags": [
+        "ranged"
+      ],
+      "requires": {
+        "STR": 4,
+        "TEC": 4
+      },
+      "damage": "3d8",
+      "range_mod": {
+        "striking": -2,
+        "clinch": -6
+      },
+      "bleeds": true
+    },
+    {
+      "name": "sling",
+      "tags": [
+        "ranged"
+      ],
+      "damage": "1d6",
+      "range_mod": {
+        "striking": -1,
+        "clinch": -4
+      }
+    }
+  ]
+}

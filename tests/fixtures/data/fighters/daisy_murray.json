@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "name": "Daisy Murray",
+  "tier": "average",
+  "style": "trickster",
+  "willing_to_yield": true,
+  "stats": {
+    "STR": 4,
+    "AGI": 5,
+    "END": 5,
+    "TEC": 3,
+    "WIT": 7,
+    "NRV": 6
+  },
+  "reasons": {
+    "STR": "163 cm and 47 kg, slight and narrow-shouldered; hauls stock boxes and a one-year-old, but no real power",
+    "AGI": "light on her feet, school netball, chunky trainers; nothing beyond that",
+    "END": "on her feet behind the counter all day, but up at 6 with a baby and chronically short on sleep",
+    "TEC": "never trained, never fought; a geography graduate who works in retail",
+    "WIT": "700-day puzzle streak, pub quizzes, knows exactly what fixes a problem and spots a bad plan before it's finished",
+    "NRV": "blunt and competitive, hates losing more than anything; under stress she goes silent before she snaps"
+  },
+  "initiative": 5,
+  "initiative_reason": "",
+  "notes": "Fights like she argues: reads the move, says 'no, that won't work', and takes it personally. Carries the Hollins Hardware key ring everywhere. Thinking of Alfie is what makes her stop.",
+  "actions": [
+    {
+      "id": "that_wont_work",
+      "name": "that won't work",
+      "description": "clocks the swing before it's finished, the way she cuts off a customer's shelving plan, and steps inside it with her arms up",
+      "category": "defense",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 1,
+      "attack": "WIT",
+      "defense": "TEC|WIT",
+      "on_hit": [
+        "off_balance"
+      ],
+      "self_conditions": [
+        "guarding"
+      ]
+    },
+    {
+      "id": "key_fist",
+      "name": "key fist",
+      "description": "jabs with the shop keys poking out between her knuckles, aiming for the cheek and brow",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "AGI|WIT",
+      "defense": "AGI",
+      "damage": "1d4",
+      "damage_stat": "STR",
+      "requires": {
+        "holding_tag": "light"
+      },
+      "on_hit": [
+        {
+          "cond": "bleeding",
+          "min_margin": 2
+        }
+      ]
+    },
+    {
+      "id": "snap",
+      "name": "snap",
+      "description": "goes quiet for a beat, then loses it at whoever pushed her, a flurry of furious, scrappy shots",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "AGI|TEC",
+      "to_hit": 1,
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "requires": {
+        "self_has": [
+          "rattled"
+        ]
+      },
+      "remove_self_conditions": [
+        "rattled"
+      ]
+    }
+  ],
+  "starting_status": {
+    "hp": 28,
+    "max_hp": 28,
+    "stamina": 15,
+    "max_stamina": 15,
+    "conditions": {},
+    "holding": {
+      "name": "shop key ring",
+      "tags": [
+        "light",
+        "swingable",
+        "throwable"
+      ],
+      "damage": "1d4"
+    },
+    "range": {},
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
+  },
+  "tags": [
+    "female",
+    "medium"
+  ]
+}
