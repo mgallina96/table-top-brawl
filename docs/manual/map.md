@@ -21,7 +21,9 @@ What limits a move:
   but not stop on it). Walls block. Hover a cell, or look at the cursor's line, to see its cost.
 - **Enemies.** A fighter who starts next to an enemy who can act moves only one cell, and a move that comes next to an
   enemy stops there. You can walk past allies and the fallen, not through standing enemies.
-- **Being held.** Someone clinched, pinned, prone or down can't move at all. Get up or break free first.
+- **Being held.** Someone clinched, pinned, prone or down can't move at all. Get up or break free first. The
+  exception: a clinch with someone who is down or out cold doesn't hold you, so you can walk away (and the clinch
+  ends).
 
 Some cells do something when you walk in or stand on them (broken glass, a puddle, the chairs); the details say what
 the way to your destination may do: "through the chairs: AGI 6 or prone". A cell's effect happens as you step on it:
