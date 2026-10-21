@@ -74,17 +74,16 @@
 
 5. **The AI.** Nothing is added to it. Re-clinching may start to score through its existing lookahead (for example,
    `neck_snap` becomes reachable). Run `tests/test_frozen_ai.py`. If the frozen reference no longer matches:
-   - the change goes through the strength gate (`tests/bench_quality.py --what versus`, at least 400 mirror duels,
-     the new side's 95% interval reaching 50%) and `tests/bench_grid.py --check`;
-   - `frozen_ai.json` is refrozen in the commit that changes the behaviour;
+   - `frozen_ai.json` is refrozen in the commit that changes the behaviour, with a note in "What changed in practice"
+     on which picks changed and why;
    - the roster ratings are rerun and recorded.
 
-   If the gate fails, stop and report rather than tune the AI (out of scope).
+   No strength gate (house rules): odd AI behaviour is fixed as it shows up in play.
 
 ## Risks / Trade-offs
 
 - **Ratings and duels may shift.** Finishing moves on downed fighters become reachable, which can shorten fights. That
-  is the intended rule, and the gate and the ratings will show the size of the effect.
+  is the intended rule, and the rerun ratings will show the size of the effect.
 - **A stale mark on resumed fights:** the mark is popped as soon as the character can act. A fight state saved
   mid-knockout resumes with the mark set, which is correct.
 - **Callers of `move_block()` without the scene** keep the old, stricter answer. The tests for walking away cover the

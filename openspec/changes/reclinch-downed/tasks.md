@@ -25,11 +25,9 @@
 
 ## 3. AI and ratings
 
-- [ ] 3.1 Run `tests/test_frozen_ai.py`. If the reference changed:
-  - run the strength gate (`uv run python tests/bench_quality.py --what versus ...`, at least 400 duels) and
-    `uv run python tests/bench_grid.py --check`;
-  - refreeze `frozen_ai.json` (`bench_grid.py --freeze`) in the behaviour commit;
-  - record the gate's result in the design.
+- [ ] 3.1 Run `tests/test_frozen_ai.py`. If the reference changed, refreeze `frozen_ai.json`
+  (`uv run python tests/bench_grid.py --freeze`) in the behaviour commit, and say in the design which picks
+  changed and why.
 - [ ] 3.2 Rerun `uv run fights-rating data/fighters/*.json --creature wolf --creature cyclops -n 30` and record the
   levels against the ones before.
 

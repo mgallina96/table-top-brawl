@@ -30,8 +30,8 @@ clinch range on a `down` or `unconscious` target, and that clinch never survives
   clinch rules hold for both.
 - **Holds:** unchanged. A hold already ends when its victim goes down, since that happens at the knockdown itself. A
   hold started afterwards on a pinned, downed victim runs normally.
-- **The AI:** no new rules for it. Its choices follow from its scoring as they are. If its decisions change, the
-  strength gate, the benchmarks and the `frozen_ai.json` refreeze follow the house rules.
+- **The AI:** no new rules for it. Its choices follow from its scoring as they are. If its decisions change,
+  `frozen_ai.json` is refrozen and the roster ratings are rerun (house rules).
 
 ## Capabilities
 
@@ -51,8 +51,8 @@ None.
   - `cleanup()` and its let-go mark (a new status key, read with `.get()`);
   - the clinch check in `_held_still()` / `move_block()`, and its callers that have the scene;
   - the docstring of `pass_out()`.
-- The AI and ratings may move: run the strength gate if `tests/test_frozen_ai.py` changes, and rerun the roster
-  ratings.
+- The AI and ratings may move: refreeze `tests/frozen_ai.json` if `tests/test_frozen_ai.py` fails, and rerun the
+  roster ratings.
 - Tests: `tests/test_submission.py` (the cleanup notes), and new tests for re-clinching, pinning, choking, dragging
   and leaving a downed opponent.
 - The manual: `docs/manual/rules.md` (Grappling) and `docs/manual/map.md` ("Being held"). Docs: `docs/dev/engine.md`

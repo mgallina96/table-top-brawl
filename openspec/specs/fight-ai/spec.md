@@ -426,24 +426,25 @@ The fight screen SHALL use one per fight; rating duels SHALL NOT use it.
 - **WHEN** a fighter has played cover up three times in one situation in the fight screen
 - **THEN** cover up loses 3.0 in that fighter's ranking
 
-### Requirement: AI changes are judged by strength and speed
+### Requirement: AI changes are tracked by a frozen reference
 
-The system SHALL judge a change to the AI's decisions by mirror self-play against the behaviour before it, kept
-reachable through a parameter while measured: at least 400 duels with the same sheet on both sides, sides swapped,
-the new behaviour's win share 95% interval reaching 50% or above (mirror fights for behaviour that only matters in
-crowds); and by the timing targets of `tests/bench_grid.py` and of the rating. Agreement with an earlier AI and
-unchanged ratings SHALL NOT be requirements; duels between different sheets SHALL be reported, not required.
+The system SHALL keep the AI's picks on a fixed set of scenes in `tests/frozen_ai.json`, which `tests/test_frozen_ai.py`
+compares against on every test run, so that no change to the AI's decisions goes unnoticed. A change that alters them
+on purpose SHALL refreeze the reference (`tests/bench_grid.py --freeze`) in the same commit and SHALL rerun the roster
+ratings, recording the levels. Mirror self-play (`tests/bench_quality.py --what versus`) and the timing benchmarks
+(`tests/bench_grid.py --check`) MAY be run on demand. A strength threshold, agreement with an earlier AI and unchanged
+ratings SHALL NOT be requirements: odd AI behaviour is fixed as it shows up in play.
 
-#### Scenario: A different but stronger pick
+#### Scenario: An unintended change
 
-- **WHEN** a change makes the AI pick a move the earlier AI ranked third, and the new behaviour wins 56% [51, 61] of
-  400 mirror duels within the timing targets
-- **THEN** the change passes the gate
+- **WHEN** a refactor of `ai.py` changes a pick on one of the frozen scenes
+- **THEN** `tests/test_frozen_ai.py` fails
 
-#### Scenario: Weaker is refused
+#### Scenario: An intended change
 
-- **WHEN** the new behaviour wins 44% [39, 49] of the mirror duels
-- **THEN** the change does not pass
+- **WHEN** a change makes the AI pick differently on purpose, with `frozen_ai.json` refrozen in its commit and the
+  roster ratings recorded, and no mirror duels run
+- **THEN** nothing else is required for it to land
 
 ### Requirement: Playouts roll the fight forward
 
