@@ -2840,6 +2840,24 @@ class TestDestination:
 
         drive(chars, t, init=(5, 5))
 
+    def test_walking_away_from_a_downed_clinch_partner(self, make_char):
+        """A re-clinched B, who is down (and let go once already): A's reachable cells are shaded, not just A's own."""
+        a, b = self.chars(make_char, bx=3, by=4)
+        R.relate(a, b, "clinch")
+        R.st(b)["hp"] = 0
+        R.st(b)["conditions"]["down"] = None
+        R.st(b)["let_go"] = True
+        R.save_all([a, b])
+
+        async def t(app, pilot):
+            view = app.query_one("#map", F.MapView)
+            await until(pilot, lambda: app.actor is not None and app.actor["name"] == "A")
+            assert R.get_range(app.actor, app.by_name("B")) == "clinch"
+            await press(pilot, "m")
+            assert (1, 4) in view.shade and len(view.shade) > 1  # two cells from B
+
+        drive([a, b], t, init=(5, 5))
+
     def test_enter_then_act_moves_and_jabs(self, make_char):
         chars = self.chars(make_char, bx=5, by=4)
 

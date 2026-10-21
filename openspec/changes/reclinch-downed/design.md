@@ -92,3 +92,31 @@
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **Submissions on someone who can't act.** The grappling spec's "Submission progress" said "No progress SHALL be
+  added to a defender who can't act", and `_blow_lands()` only called `submit()` for a defender who can act. That
+  made the change's own scenario ("Pinning and choking a downed opponent": B has submission progress from A) and the
+  proposal's "a hold started afterwards on a pinned, downed victim runs normally" impossible. Following the intent,
+  the requirement is modified in this change's grappling delta:
+  - a submission hit counts (progress, then the lock) on a defender who already couldn't act before the blow;
+  - the blow that itself puts the defender down or out cold still adds none (as before, so "What ends a hold" holds);
+  - nothing is rolled for a defender who can't act: no pass-out check and no yield check (`submit()` returns after
+    the lock). Someone already down or out cold can't pass out or decide to give in.
+
+  `tests/test_submission.py::test_no_progress_on_unconscious_or_down_target` became
+  `test_progress_on_a_pinned_target_already_out` accordingly.
+- **The march in `ai.suggest_near()`** also takes the scene: a fighter clinched only with a body now walks off
+  towards the enemy instead of thinking about breaking free. `tests/test_stall.py`'s
+  `test_clinched_with_a_body_breaks_free_under_pressure` described the old rule and became
+  `test_clinched_with_a_body_walks_away`. `ai.in_the_way()` and `ai.threat_cells()` (through
+  `enemy_reach(o, scene)`) take the scene too; `ai.foe_rows()` keeps the old, stricter answer.
+- **Saving the mark on the fight screen.** `FightApp.cleanup()` saves only the sheets cleanup()'s notes name; it now
+  also saves whoever's `let_go` mark changed, so a resumed fight keeps it.
+- **The AI and ratings.** `tests/test_frozen_ai.py` still matches: `frozen_ai.json` is unchanged (no refreeze). The
+  roster ratings (`fights-rating data/fighters/*.json --creature wolf --creature cyclops -n 30`) are identical to
+  main's, since rating duels end as soon as someone is down or out cold: aida_grassi 5.3, aria_calder 5.2,
+  britney_rogers 5.0, daisy_murray 5.5, hatsumi_masane 5.5, irina_prikhodko 3.6, julia_hartman 5.3, lola_corredor 4.8,
+  luz_avalos 5.9, marie_claire_girardot 3.8, pete_rammer 8.3, zoie_ross 5.4, zoya_mitchell 9.9, wolf 6.2,
+  cyclops 11.6.

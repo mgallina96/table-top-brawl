@@ -1646,18 +1646,25 @@ def speed(c: dict) -> int:
     return c.get("speed") or 2 + c["stats"]["AGI"] // 3
 
 
-def move_block(c: dict) -> str | None:
-    """Why `c` can't move at all (fixed, not placed, clinched, pinned, on the ground), or None."""
+def move_block(c: dict, others: Sequence[dict] | None = None) -> str | None:
+    """Why `c` can't move at all (fixed, not placed, clinched, pinned, on the ground), or None.
+
+    `others`: the scene. With it, a clinch with someone who can't act (down, unconscious) doesn't hold `c` (they
+    walk away, and the move ends the clinch); without it, every clinch holds (the safe answer).
+    """
     if fixed(c):
         return "fixed"
     if position(c) is None:
         return "not placed"
-    return _held_still(c)
+    return _held_still(c, others)
 
 
-def _held_still(c: dict) -> str | None:
-    """move_block() for a placed fighter: clinched, pinned, down, on the ground."""
-    if n := next((n for n, r in st(c)["range"].items() if r == "clinch"), None):
+def _held_still(c: dict, others: Sequence[dict] | None = None) -> str | None:
+    """move_block() for a placed fighter: clinched (with someone who can act, when `others` tell), pinned, down."""
+    scene = {o["name"]: o for o in others} if others is not None else {}
+    if n := next(
+        (n for n, r in st(c)["range"].items() if r == "clinch" and (n not in scene or can_act(scene[n]))), None
+    ):
         return f"clinched with {n}"
     if has(c, "pinned"):
         return "pinned"
@@ -1735,7 +1742,7 @@ def move_path(
     cell = tuple(cell)
     if cell == start:
         return []
-    if move_block(c):
+    if move_block(c, chars):
         return None
     budget = speed(c) if budget is None else budget
     walls, zone, one = _zone_of_control(c, chars, sides, start, zoc=zoc, ignore=ignore)
@@ -1875,7 +1882,7 @@ def _search(
     start = position(c)
     if start is None:
         return {}, {}
-    if move_block(c):
+    if move_block(c, chars):
         return {start: 0}, {start: None}
     budget = speed(c) if budget is None else budget
     walls, zone, one = _zone_of_control(c, chars, sides, start, zoc=zoc, ignore=ignore)
@@ -2024,7 +2031,7 @@ def reach_problem(
     """
     grid = grid or default_grid()
     cell = tuple(cell)
-    if why := move_block(c):
+    if why := move_block(c, chars):
         return why if why == "not placed" else f"can't move: {why}"
     if cell in reachable(c, chars, grid, sides, budget, zoc=zoc, ignore=ignore):
         return None
@@ -2325,7 +2332,7 @@ def then_block(
     Why the move after the action to `cell` can't be played from the scene the action left (then_cells()), in
     reach_problem()'s words "after the action", or None.
     """
-    if why := move_block(actor):
+    if why := move_block(actor, scene):
         return why if why == "not placed" else f"can't move: {why}"
     if caught and moved:
         return f"can't move after the action: next to {caught}, one step only"
@@ -2689,7 +2696,8 @@ def held_by(h: dict, others: Sequence[dict]) -> list:
 def pass_out(c: dict, turns: int, flags: list) -> None:
     """Choked out: can't act for `turns` of their own turns.
 
-    Drops what they hold; the hold on them is over, but a pin stays (the holder can follow up).
+    Drops what they hold; the hold on them is over. The next cleanup() ends their clinches, and the pin with them,
+    once (let_go()); the holder can clinch them again and follow up.
     """
     s = st(c)
     s["conditions"]["unconscious"] = turns
@@ -2928,7 +2936,7 @@ def movement_problem(
     if not a.get("move"):
         return None
     scene = full_scene(actor, target, others)
-    if why := move_block(actor):
+    if why := move_block(actor, scene):
         return why if why == "not placed" else f"can't move: {why}"
     if to is not None:
         return _move_to_problem(a, actor, to, scene, grid, sides=sides)
@@ -3125,7 +3133,7 @@ def _close_in_problem(actor: dict, target: dict, others: Sequence[dict], grid: d
     """why_not_free(): a closing action from `d` cells away needs to be 2 away, free to move, with room to step in."""
     if d > CLOSE_IN:
         return f"too far to close in ({d} cells; needs 2)"
-    if (why := move_block(actor)) and d == CLOSE_IN:
+    if (why := move_block(actor, full_scene(actor, target, others))) and d == CLOSE_IN:
         return f"can't move: {why}"
     if d == CLOSE_IN and step_in_cell(actor, target, full_scene(actor, target, others), grid) is None:
         return "no room to close in"
@@ -3567,8 +3575,9 @@ def cleanup(chars: Sequence[dict]) -> list[tuple[str, str]]:
 
     Fix up the scene after anything happened to anyone: the dead let go of everybody (bury) and nobody stays
     compelled to go after them, and a fighter who can no longer act (down, unconscious) loses the pin on whoever
-    they were holding, and every clinch they are in ends (striking: the one left standing can move away).
-    Idempotent. Returns (name of the sheet changed, note) pairs so callers can save and log.
+    they were holding, and every clinch they are in ends (striking: the one left standing can move away). The
+    clinches end once (let_go()): an opponent may clinch them again while they stay out. Idempotent. Returns (name of
+    the sheet changed, note) pairs so callers can save and log.
     """
     notes = []
     for c in chars:
@@ -3584,10 +3593,27 @@ def cleanup(chars: Sequence[dict]) -> list[tuple[str, str]]:
             for o in held_by(c, chars):
                 release_pin(o)
                 notes.append((o["name"], f"{c['name']} can't hold {o['name']} any more"))
-            for o in chars:
-                if o is not c and not dead(o) and get_range(c, o) == "clinch":
-                    relate(c, o, "striking")  # releases a pin or hold between the two either way
-                    notes.append((o["name"], f"{c['name']} can't keep hold: {o['name']} is out of the clinch"))
+            notes += let_go(c, chars)
+        else:
+            st(c).pop("let_go", None)  # able again: going down again lets go again
+    return notes
+
+
+def let_go(c: dict, chars: Sequence[dict]) -> list[tuple[str, str]]:
+    """cleanup() for `c`, who can't act: every clinch they are in ends, once.
+
+    The first clean-up after they stopped being able to act ends their clinches (striking) and marks them
+    (`let_go` in their status); while the mark stays, a clinch an opponent starts with them afterwards stays.
+    cleanup() pops the mark when they can act again. Returns cleanup()'s notes.
+    """
+    if st(c).get("let_go"):
+        return []
+    st(c)["let_go"] = True
+    notes = []
+    for o in chars:
+        if o is not c and not dead(o) and get_range(c, o) == "clinch":
+            relate(c, o, "striking")  # releases a pin or hold between the two either way
+            notes.append((o["name"], f"{c['name']} can't keep hold: {o['name']} is out of the clinch"))
     return notes
 
 
@@ -3660,7 +3686,8 @@ def submit(actor: dict, target: dict, a: dict, rng: random.Random, flags: list, 
 
     At lock_at the target is locked (the hold's effects tick at the end of their turns, and escaping is harder), a
     failed END check at pass_out.at or more knocks them out, and yield_check gives them one nerve check the moment the
-    lock closes. Draw order: pass-out check, then yield check.
+    lock closes. Draw order: pass-out check, then yield check. A target who can't act (down, out cold) gets
+    neither: the progress and the lock count, and nothing is rolled.
     """
     spec = submission_spec(a)
     ts = st(target)
@@ -3679,6 +3706,8 @@ def submit(actor: dict, target: dict, a: dict, rng: random.Random, flags: list, 
         "escape_penalty": spec.get("escape_penalty", 0),
         "hold": spec.get("hold") or {},
     }
+    if not can_act(target):
+        return None  # already down or out: nobody to pass out or to yield
     po = spec.get("pass_out")
     if po and n >= po["at"]:
         needed = po.get("dc", 10) + n - po["at"]  # each step past the threshold is harder to resist
@@ -4882,14 +4911,19 @@ def _blow_lands(
     ev: dict,
     margin: int | None,
 ) -> None:
-    """The hit's heal, its damage (and the wake it brings), its submission, compulsion and flight."""
+    """The hit's heal, its damage (and the wake it brings), its submission, compulsion and flight.
+
+    A submission counts on a defender who can act, and on one who already couldn't (pinned while down or out cold),
+    not on one this very blow put down or out.
+    """
+    out_before = not can_act(target)
     if a.get("heal") and not dead(target):
         _heal(target, a, rng, flags, ev)
     if dmg:
         ev["nerve_check"] = hurt(target, dmg, rng, flags)
         if was_out and dmg >= WAKE_DAMAGE["unconscious"] and "unconscious" in st(target)["conditions"]:
             wake(target, flags)  # a hard enough hit snaps them out of it
-    if a.get("submission") and can_act(target):
+    if a.get("submission") and not dead(target) and (out_before or can_act(target)):
         submit(actor, target, a, rng, flags, ev=ev)
     if spec and not dead(target) and (margin is None or margin >= spec["min_margin"]):
         compel(actor, target, a, compel_target, flags, ev=ev)

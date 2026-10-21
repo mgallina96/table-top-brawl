@@ -264,9 +264,9 @@ class TestPressure:
         broke = play(True)
         assert broke is not None and AI.QUIET_ROUNDS <= broke <= 4
 
-    def test_clinched_with_a_body_breaks_free_under_pressure(self, make_char, tmp_path):
-        """A survivor clinched with someone they put down can't march: they still think (no march path), and once
-        the fight stalls, breaking free beats covering up."""
+    def test_clinched_with_a_body_walks_away(self, make_char, tmp_path):
+        """A survivor clinched with someone they put down isn't held (reclinch-downed): the clinch holds nobody, so
+        they march off towards the enemy left, calm or under pressure."""
         from test_path import open_map
         grid = open_map(tmp_path)
         z, body, far = make_char("Z"), make_char("Body"), make_char("Far")
@@ -275,8 +275,7 @@ class TestPressure:
             R.place(c, cell, chars, grid)
         R.relate(z, body, "clinch")
         knock_out(body)
-        assert R.move_block(z)
-        calm = AI.suggest(z, chars, ENV, grid=grid, budget=AI.FIGHT)
-        assert any(r["action"]["id"] == "break_free" for r in calm)  # offered, not left out by a march
-        best = AI.suggest(z, chars, ENV, grid=grid, budget=AI.FIGHT, stall=3)[0]
-        assert not AI.idle(best, z, chars, grid=grid)
+        assert R.move_block(z) and R.move_block(z, chars) is None  # held only without the scene
+        for stall in (0, 3):
+            best = AI.suggest(z, chars, ENV, grid=grid, budget=AI.FIGHT, stall=stall)[0]
+            assert best["action"]["id"] != "break_free" and not AI.idle(best, z, chars, grid=grid)

@@ -139,7 +139,14 @@ get out: **break free**, or anything that puts distance between you.
 - **Getting up** in a clinch is a scramble against everyone holding you; outside a clinch, **get back up** just works.
 - **Pull them off** frees someone else from a hold.
 
-A fighter who goes down or out cold lets go of everyone and the clinch ends.
+A fighter who goes down or out cold lets go of everyone and the clinch ends. That happens once: while they stay down
+or out, you can **grab** them again and keep hold. From there you can pin them (so they can't just get up when they
+come round), choke or lock them once they're pinned, hit them with the clinch blows, drag them along, or finish them
+with a neck snap. Moves that need a standing target (a knee, a throw) still don't work on them. Someone already down
+or out cold doesn't pass out or give in to a hold: it just keeps them locked.
+
+You're free to walk away from a clinch with someone who can't act: moving off ends the clinch and the pin. Once they
+can act again, the clinch holds you both as usual.
 
 ## Compulsion
 

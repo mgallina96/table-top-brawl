@@ -71,3 +71,26 @@ again, so going down again ends their clinches again.
 
 - **WHEN** B came round, was clinched by A again, and goes down again
 - **THEN** after cleanup A and B are at striking distance
+
+### Requirement: Submission progress
+
+An action with `submission` (`true` meaning `{lock_at: 2}`) SHALL add 1 to the defender's submission progress on each
+hit and record who applied it. Progress started by someone else SHALL be reset before counting. No progress SHALL be
+added to a defender the hit itself put down or out cold. A defender who already couldn't act (down or unconscious,
+pinned after being clinched again) SHALL gain progress and be locked as usual, but SHALL get no pass-out check and no
+yield check (nothing is rolled for them).
+
+#### Scenario: Someone else's progress
+
+- **WHEN** B has 1 point of progress from C and A lands a choke on B
+- **THEN** B has 1 point of progress, from A
+
+#### Scenario: Choking someone already down
+
+- **WHEN** B is down, pinned by A, and A lands a choke three times
+- **THEN** B is locked in A's hold with 3 points of progress, and no pass-out check or yield check was rolled
+
+#### Scenario: The blow that drops them
+
+- **WHEN** a submission move that deals damage puts B down
+- **THEN** B has no submission progress
