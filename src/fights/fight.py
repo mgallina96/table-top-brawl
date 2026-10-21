@@ -2211,13 +2211,17 @@ class FightApp(App):
         """The dead let go of everyone, and anyone who can't act stops pinning.
 
         The dead let go of everyone (range -> apart, pins released) so nobody stays stuck with a corpse, and
-        anyone who can't act any more (down, unconscious) stops holding down whoever they were pinning.
+        anyone who can't act any more (down, unconscious) stops holding down whoever they were pinning. Whoever's
+        `let_go` mark changed is saved too (it says their clinches already ended once).
         """
+        marks = {c["name"]: R.st(c).get("let_go") for c in self.chars}
         touched = []
         for name, note in R.cleanup(self.chars):
             self.log_line(note, "dim")
             touched.append(self.by_name(name))
-        touched += [c for c in self.chars if R.dead(c) and c not in touched]
+        touched += [
+            c for c in self.chars if (R.dead(c) or R.st(c).get("let_go") != marks[c["name"]]) and c not in touched
+        ]
         if touched:
             R.save_all(touched)
 

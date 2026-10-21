@@ -435,7 +435,9 @@ class Board:
                 actor["name"],
                 tuple(sorted(self.fight.sides.items())) if self.fight.sides else (),
                 tuple(
-                    (c["name"], R.position(c), R.can_act(c), R.move_block(c), R.speed(c)) for c in chars if R.on_grid(c)
+                    (c["name"], R.position(c), R.can_act(c), R.move_block(c, chars), R.speed(c))
+                    for c in chars
+                    if R.on_grid(c)
                 ),
             )
             if self.fight.threat_memo is None or self.fight.threat_memo[0] != key:

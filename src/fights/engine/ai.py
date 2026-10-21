@@ -1138,7 +1138,7 @@ def in_the_way(
     `scene` holds no fixture that can act). Cached per suggestion on everyone's cells.
     """
     start = R.position(actor)
-    if not SCENERY or start is None or R.move_block(actor) or not foes:
+    if not SCENERY or start is None or R.move_block(actor, scene) or not foes:
         return None
     fixtures = [o for o in scene if R.fixed(o) and not allied(actor, o, sides) and R.can_act(o) and R.on_grid(o)]
     if not fixtures:
@@ -1438,14 +1438,15 @@ def threat_of(o: dict) -> float:
     return best * THREAT_HIT
 
 
-def enemy_reach(o: dict) -> int:
+def enemy_reach(o: dict, scene: Sequence[dict] | None = None) -> int:
     """How far from their cell an enemy can strike next turn on foot.
 
     How far from their cell an enemy can strike next turn on foot (exposure() and threat_cells() both use it):
     their speed and one (move, then hit), 0 for one who can't move at all (R.move_block(): fixed, clinched, pinned,
-    down or prone), who reaches only the cells next to them.
+    down or prone), who reaches only the cells next to them. `scene`: everyone, so a clinch with someone who can't
+    act doesn't hold them (R.move_block()).
     """
-    return 0 if R.move_block(o) else R.speed(o) + 1
+    return 0 if R.move_block(o, scene) else R.speed(o) + 1
 
 
 def threat_cells(actor: dict, chars: Sequence[dict], grid: dict | None = None, sides: dict | None = None) -> dict:
@@ -1465,7 +1466,7 @@ def threat_cells(actor: dict, chars: Sequence[dict], grid: dict | None = None, s
         if o is actor or not R.on_grid(o) or not R.can_act(o) or R.allied(actor, o, sides):
             continue
         here = R.position(o)
-        starts = set(R.reachable(o, chars, grid, sides)) if enemy_reach(o) else {here}
+        starts = set(R.reachable(o, chars, grid, sides)) if enemy_reach(o, chars) else {here}
         hit = set()
         for x, y in starts:
             for dx in (-1, 0, 1):
@@ -1750,7 +1751,7 @@ def moves(
         Move(*o) for o in options(actor, targets, acts, env, scene, free=free, sides=sides, grid=grid, skip_base=True)
     ]
     start = R.position(actor)
-    if free or start is None or R.move_block(actor):
+    if free or start is None or R.move_block(actor, scene):
         return out
     grid = grid or R.default_grid()
     scene = list(scene) if any(c is actor for c in scene) else [actor, *scene]
@@ -3481,8 +3482,9 @@ def suggest_near(
         level = lethality_of(actor, lethal)
         enemies_near = bool(live_foes(actor, view, sides, lethal))  # a body nearby doesn't count
         beyond = [c for c in beyond if real_foe(actor, c, sides) and not done_with(c, level)]
-        if not enemies_near and beyond and R.position(actor) is not None and not R.move_block(actor):
-            # nobody near: march, don't think (one who can't walk, clinched with a body, thinks: breaking free);
+        if not enemies_near and beyond and R.position(actor) is not None and not R.move_block(actor, scene):
+            # nobody near: march, don't think (one who can't walk, clinched with someone who can, thinks: breaking
+            # free; a clinch with a body holds nobody);
             # a trap in the way is the one target
             fx = in_the_way(actor, beyond, local, grid, sides)
             return rank_moves(
