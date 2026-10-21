@@ -109,7 +109,10 @@ def test_a_pool_table_in_both_tilesets(data):
         bar = next(m for m in app.maps if m.name == "The Bar")
         app.map_form.select_map(bar)
         await settled(pilot)
-        row = next(r for r in app.main.query(E.LegendRow) if not r.gone and r.glyph == "T")
+        pal = app.main.query_one("#palette", E.OptionList)
+        pal.highlighted = next(i for i in range(pal.option_count) if pal.get_option_at_index(i).id == "T")
+        row = app.map_form.panel()
+        await until(pilot, lambda: row.glyph == "T")
         assert "pool_table" in [v for _, v in row.tile._options]
 
     drive(make_app(data, tiles="dark"), test)

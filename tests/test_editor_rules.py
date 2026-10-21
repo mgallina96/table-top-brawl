@@ -290,12 +290,18 @@ async def open_map(app, pilot, name):
     return doc
 
 
-def legend_row(app, glyph) -> E.LegendRow:
-    return next(r for r in app.main.query(E.LegendRow) if not r.gone and r.glyph == glyph)
+async def legend_panel(app, pilot, glyph) -> E.LegendPanel:
+    """The legend panel on `glyph`, highlighted in the palette first (as a click there would)."""
+    pal = app.main.query_one("#palette", E.OptionList)
+    pal.highlighted = next(i for i in range(pal.option_count) if pal.get_option_at_index(i).id == glyph)
+    panel = app.map_form.panel()
+    await until(pilot, lambda: panel.glyph == glyph and panel.g.value == glyph)
+    await settled(pilot)
+    return panel
 
 
 async def detail(app, pilot, glyph) -> E.LegendDetailScreen:
-    await click(pilot, legend_row(app, glyph).more)
+    await click(pilot, (await legend_panel(app, pilot, glyph)).more)
     assert isinstance(app.screen, E.LegendDetailScreen)
     return app.screen
 
@@ -317,7 +323,7 @@ def test_broken_glass(data):
         doc = await open_map(app, pilot, "Arena")
         app.map_form.add_legend()
         await settled(pilot)
-        row = legend_row(app, "C")
+        row = await legend_panel(app, pilot, "C")
         row.name_in.value = "broken glass"
         await until(pilot, lambda: doc.data["legend"]["C"]["name"] == "broken glass")
         assert str(row.more.label) == "more…"
@@ -334,10 +340,10 @@ def test_broken_glass(data):
         assert not isinstance(app.screen, E.LegendDetailScreen)
         assert doc.data["legend"]["C"] == {"name": "broken glass", "tags": [], "effects": [
             {"when": "enter", "damage": "1d4", "text": "steps on broken glass"}]}
-        assert str(legend_row(app, "C").more.label) == "effects (1)"
+        assert str((await legend_panel(app, pilot, "C")).more.label) == "effects (1)"
         await until(pilot, lambda: "broken glass: enter: 1d4 damage (steps on broken glass)"
                     in str(app.stats_box().render()))
-        legend_row(app, "C").name_in.focus()
+        (await legend_panel(app, pilot, "C")).name_in.focus()
         await press(pilot, "ctrl+z")  # one undo step
         assert "effects" not in doc.data["legend"]["C"]
 
@@ -357,7 +363,7 @@ def test_light_without_a_radius(data):
         await until(pilot, lambda: dialog_errors(app) == "")
         await press_button(app, pilot, "ld-apply")
         assert doc.data["legend"]["D"] == {**json.loads(before), "light": 3, "light_color": "#ffcc66"}
-        assert str(legend_row(app, "D").more.label) == "light"
+        assert str((await legend_panel(app, pilot, "D")).more.label) == "light"
 
     drive(make_app(data), test)
 
@@ -389,7 +395,7 @@ def test_the_fireplace_round_trip(data):
             await press_button(app, pilot, "ld-apply")
             assert json.dumps(doc.data["legend"][g]) == before, g
         assert not doc.source.dirty and not doc.undo
-        assert str(legend_row(app, "F").more.label) == "effects (1)"
+        assert str((await legend_panel(app, pilot, "F")).more.label) == "effects (1)"
 
     drive(make_app(data), test)
 
