@@ -2283,6 +2283,14 @@ def _walker_goal(
     grid: dict,
     exposed: Callable[[tuple[int, int]], tuple],
 ) -> None:
+    """advance()'s walk as a goal: its cell, with its risk parts and its advancing part.
+
+    advance()'s walk as a goal: its cell, with its risk parts and its advancing part. When a blow is possible this
+    turn, the risk is the exposure and terrain of the cell (exposed()). A march (no blow possible this turn): the
+    risk is the change in exposure to the other enemies (the one walked up to is why they walk, not a danger of it)
+    plus the cell's terrain, and the advancing part is raised so that the march nets at least ADVANCE_FLOOR after
+    that risk: a free move beats waiting, even towards a pack. The risk parts stay in the explanation.
+    """
     d, name, worth, marching, e = walker
     risk = exposed(d)
     if marching:  # nobody to fight this turn: the one they walk up to is why they walk, not a danger of it
@@ -2292,6 +2300,7 @@ def _walker_goal(
         )
         risk = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
         risk += tuple(p for p in exposed(d) if p[0] == "terrain")
+        worth = max(worth, ADVANCE_FLOOR - sum(x for _, x in risk))  # the floor is net of the march's risk
     goal(d, (*risk, (f"{LATER}advancing on {name}", worth)))
 
 
@@ -2435,7 +2444,8 @@ def advance(
     it is worth; whether no blow is possible this turn, the march; the enemy), None when no enemy can be walked to
     or nothing is gained. Worth what a dash's closing in is
     (their threat against the actor's, a share of what is left to cover beyond one move), and at least ADVANCE_FLOOR
-    while no blow is possible this turn (nobody within a move and a step): a free move beats waiting.
+    while no blow is possible this turn (nobody within a move and a step): a free move beats waiting. _walker_goal()
+    raises a march's worth further so that it nets the floor after its exposure and terrain.
     `foes` are real foes (no fixtures); when a fixture of `scene` blocks every way to them (in_the_way()), the march
     is to that fixture instead (a trap in the way is a goal until it is broken).
     """
