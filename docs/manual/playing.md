@@ -165,12 +165,21 @@ Every turn ends with a narrator line in its own colour: the turn in plain words,
 turn's line (and those of any skipped turns after it) to the clipboard; with `P` on, it copies where everyone is,
 in words, first. ctrl+c copies the text you selected in the log with the mouse; it never quits.
 
+The narrator lines are also kept on their own in the fight's folder, in `narration.txt`, to write the scene from:
+one `Round N` line per round, then that round's lines joined into one paragraph, in turn order. It leaves out the turns
+that do nothing (a fighter who does nothing without moving, a trap with nothing in reach); a fighter who moves and
+then does nothing keeps only the move. Bleeding, holds, waking up and waves arriving stay. A round is written when it
+ends, and the round in progress when the fight ends or you quit; a round where nothing happened writes nothing, not
+even its heading. A resumed fight goes on in the same file (a round you quit halfway through gets its heading again).
+
 ## Saving and resuming
 
 Everything is saved after every turn. Every fight has a folder in `data/logs/`, named after when it started
-(`data/logs/<date>_<time>/`), next to its log file `data/logs/<date>_<time>.txt`. The folder holds everyone's status, the ground,
-the spawned creatures' sheets and the fight's settings (who is in it, sides, lethality, AI players, scene tags, the map,
-the zones, the scenario's progress). Character sheets in `data/fighters/` are never written by a fight.
+(`data/logs/<date>_<time>/`). The folder holds the fight's log (`log.txt`, everything the log pane shows), the
+narration log (`narration.txt`, see above), everyone's status, the ground, the spawned creatures' sheets and the
+fight's settings (who is in it, sides, lethality, AI players, scene tags, the map, the zones, the round, the
+scenario's progress). `--no-log` writes neither log file; `--logs DIR` puts the fights' folders in `DIR` instead.
+Character sheets in `data/fighters/` are never written by a fight.
 
 To go on with a fight:
 
@@ -178,8 +187,10 @@ To go on with a fight:
 uv run fight --resume data/logs/<date>_<time>
 ```
 
-Everyone comes back where they stood and as hurt as they were, with the same map and settings; the log goes on in the
-same file and initiative is rolled again. Options given with `--resume` win over the saved ones (`--side`,
+Everyone comes back where they stood and as hurt as they were, with the same map and settings, in the same round;
+both logs go on in the same files and initiative is rolled again. A fight from before the logs moved into the folder
+has its log beside it, as `data/logs/<date>_<time>.txt`: resuming it moves that file into the folder as `log.txt`
+and goes on there. If the folder already has a `log.txt`, the old file is left where it is and the log says so. Options given with `--resume` win over the saved ones (`--side`,
 `--lethality`, `--env`, `--delay`, `--map`, `--zone`), `--auto` adds to the AI players, and sheet files given join
 the fight. A sheet that has moved since is looked for in the fight's folder, then by file name in
 `data/fighters/` (or `--fighters DIR`), so fights saved before the sheets moved to `data/fighters/` still resume.

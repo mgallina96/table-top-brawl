@@ -75,7 +75,8 @@ Every turn starts with a header (`--- Turn 10: Aida Grassi's turn ---`). Then:
 - the narrator line, in brackets and its own colour: the turn in plain words, with no numbers, for you to turn into
   prose. `s` copies it.
 
-Dry runs are tagged `DRY RUN`. Everything in the log is also written to the fight's log file in `data/logs/`. ctrl+c copies
+Dry runs are tagged `DRY RUN`. Everything in the log is also written to the fight's log file, `log.txt` in its folder in `data/logs/`
+(the narrator lines alone go to `narration.txt` beside it: [Playing a fight](playing.md#the-narrators-lines)). ctrl+c copies
 what you selected with the mouse.
 
 Big events also pop up as toasts: the end of the fight, someone fleeing or joining, the AI pausing, the fight stalling.

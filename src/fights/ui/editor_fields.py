@@ -87,14 +87,15 @@ SECTIONS = [
                 "description",
                 "text",
                 "description",
-                "How this character does it, for the narrator (required for peculiar actions). Shown in the fight TUI.",
+                "How this character does it, for the narrator (required for peculiar actions). Shown in the fight TUI. "
+                "Over 100 characters without a narration: a warning (the narrator line shows it in parentheses).",
             ),
             Field(
                 "narration",
                 "text",
                 "narration",
                 "Optional: what the turn summary says about the move instead of "
-                "description. No numbers, no game words like 'turn'.",
+                "description. No numbers, no game words like 'turn'. Keep it to 100 characters.",
             ),
         ],
     ),
