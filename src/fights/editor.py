@@ -77,7 +77,7 @@ from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from fights.engine import tilesets as T
 from fights.ui.editor_legend import LegendDetailScreen  # re-exported
-from fights.ui.editor_maps import (  # re-exported: editor.MapPainter, editor.LegendRow, ...
+from fights.ui.editor_maps import (  # re-exported: editor.MapPainter, editor.LegendPanel, ...
     FIGHT_SETTINGS,
     MAX_SIDE,
     MIN_WALLED,
@@ -105,7 +105,7 @@ from fights.ui.editor_maps import (  # re-exported: editor.MapPainter, editor.Le
     default_tile,
     resolved_tile,
     tile_options,
-    LegendRow,
+    LegendPanel,
     more_label,
     more_tooltip,
     HIDDEN_RULE,
@@ -372,20 +372,19 @@ class EditorApp(App):
     #painter { width: 1fr; height: 1fr; border: round $primary; }
     #painter:focus { border: round $accent; }
     #palette-box { width: 44; }
-    #palette { height: 10; border: round $secondary; }
-    #legend-rows { height: 1fr; }
-    #legend-add { margin-top: 1; }
-    .legendrow { height: 1; }
-    .legendrow Input.glyph { width: 3; }
-    .legendrow Button.lmore { width: 13; min-width: 6; margin-right: 1; }
-    .legendrow Input.lname { width: 1fr; }
-    .legendrow Input.ltags { width: 12; margin-left: 1; }
-    .legendrow Tick { width: 11; }
-    .legendrow Input.lcost { width: 6; margin-left: 1; }
-    .legendrow Select.lopaque { width: 18; margin-left: 1; }
-    .legendrow Select.lcover { width: 14; margin-left: 1; }
-    .legendrow Select.ltile { width: 26; margin-left: 1; }
-    .legendrow Button { min-width: 3; }
+    #palette { height: 1fr; min-height: 5; border: round $secondary; }
+    #legend-entry { height: auto; }
+    #legend-fields { height: auto; }
+    #legend-note { height: auto; color: $text-muted; }
+    .lline { height: 1; }
+    .lline Label { width: 6; color: $text-muted; }
+    .lline Label.lgap { width: 7; padding-left: 1; }
+    .lline Input { width: 1fr; }
+    .lline Input.glyph { width: 3; }
+    .lline Input.lcost { width: 6; }
+    .lline Select { width: 1fr; }
+    .lline Tick { width: 1fr; }
+    .lline Button { min-width: 3; margin-right: 1; }
     #form-scenario { padding: 0 1; }
     #form-tileset { padding: 0 1; }
     .tspreview { height: auto; max-height: 8; border: round $secondary; padding: 0 1; }
@@ -567,7 +566,7 @@ class EditorApp(App):
         if not redraw:
             return
         if self.mode == "map" and self.map is not None:
-            self.map_form.rebuild_legend_rows()
+            self.map_form.show_legend_entry()
             self.map_form.painter().show(self.map.data)
             self.map_form.map_changed(now=True)
         if self.mode == "scenario" and self.scenario is not None:

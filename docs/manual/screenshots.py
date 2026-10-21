@@ -340,11 +340,13 @@ def tileset_node(name: str) -> Callable[[dict], bool]:
 
 
 def legend_more(glyph: str) -> Callable[[E.EditorApp], None]:
-    """Press the open map's legend row button for `glyph` (its effects and light)."""
+    """Highlight `glyph` in the open map's palette and press the legend panel's button (its effects and light)."""
 
     def fn(app: E.EditorApp) -> None:
-        row = next(r for r in app.main.query(E.LegendRow) if not r.gone and r.glyph == glyph)
-        row.more.press()
+        pal = app.main.query_one("#palette", OptionList)
+        pal.highlighted = [pal.get_option_at_index(i).id for i in range(pal.option_count)].index(glyph)
+        app.map_form.show_legend_entry(glyph)
+        app.map_form.panel().more.press()
 
     return fn
 

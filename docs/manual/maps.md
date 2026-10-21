@@ -65,7 +65,7 @@ Each character's entry describes a feature:
 - `cover`: `1` (low: a table, a bench, a fountain's rim) or `2` (high: a bar counter, a dumpster). Someone standing
   next to it gets it on their defense against a throw or a shot that flies over it from 2 or more cells away
   ("+ 1 behind a table" in the log). It never hides anyone, so give it to a cell that doesn't block sight
-  (`opaque: false`); on an opaque cell it never applies, and the editor's checks say so. The editor's legend row
+  (`opaque: false`); on an opaque cell it never applies, and the editor's checks say so. The editor's legend panel
   has it as "low cover" / "high cover".
 
   Cover counts only for the one crouching behind it. With a table between two fighters, each standing next to it,
@@ -101,7 +101,7 @@ Each character's entry describes a feature:
 Each effect works at most once per fighter per turn. Moving onto a risky cell is never forbidden: the details pane
 warns ("through the chairs: AGI 6 or prone") and the AI weighs it.
 
-In the editor, the legend row's `more…` button (`effects (1)` once it has one) opens the entry's effects as rows,
+In the editor, the legend panel's `more…` button (`effects (1)` once it has one) opens the entry's effects as rows,
 with `+ add effect`, its `spent_name` and its light; it checks them as you type and Apply waits until they are right
 ([The editor](editor.md#maps)).
 
@@ -140,7 +140,7 @@ uv run editor --tiles ascii
 
 A tileset picks a tile for each legend entry from its tags (a `wall` gets a wall tile, an `exit` a door), so a new map
 looks right without naming any tile. To choose one yourself, give the entry a `tile` (`"tile": "wood_table"`); the
-editor's legend rows list every tile of the tileset. A tile the tileset doesn't have is drawn as its default.
+editor's legend panel lists every tile of the tileset. A tile the tileset doesn't have is drawn as its default.
 
 A tileset is a JSON file too: `--tiles PATH` loads your own. It has a `name`, `tiles` (each with a two-character
 `glyph`, `fg` and `bg` colours, and optional `variants`, a `checker` background, `join` for walls that connect, a

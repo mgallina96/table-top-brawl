@@ -1,8 +1,9 @@
-"""The editor's map area (editor.py, mode "map"): the map form, the painter, the palette and the legend rows.
+"""The editor's map area (editor.py, mode "map"): the map form, the painter, the palette and the legend panel.
 
 A map (data/maps/*.json) is rows of glyphs and a legend (glyph -> what it is). The form edits its name, tags and
 size; the painter paints glyphs on it (fill, outline, line, eyedropper); the palette picks the glyph and the legend
-rows edit each entry (more... opens LegendDetailScreen). New, Copy and Delete of a map, and its JSON, are here too.
+panel under it edits that entry (more... opens LegendDetailScreen). New, Copy and Delete of a map, and its JSON, are
+here too.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from rich.text import Text
 from textual.binding import Binding, BindingType
-from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.containers import Horizontal, Vertical
 from textual.css.query import NoMatches
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, ContentSwitcher, Input, Label, OptionList, Select, Static
@@ -337,65 +338,58 @@ def tile_options(tileset: dict, own: object) -> list:
     return opts
 
 
-class LegendRow(Horizontal):
-    """One legend entry's row, bound to a map and a glyph (the key it edits).
+FLOOR_NOTE = "plain floor: walkable, no tags (add a `.` entry in the JSON tab to name or tag it)"
 
-    One legend entry: glyph, more… (effects, spent name, light: LegendDetailScreen), name, tags, cost, sight,
-    cover, blocks, hidden, tile, remove. Bound to a map and a glyph (the key it edits).
+PALETTE_TEXT = 38  # a palette line's width: the 44-column box less its border, the list's padding and scrollbar
+
+
+class LegendPanel(Vertical):
+    """The legend entry panel (`#legend-entry`): the entry of the glyph the palette has highlighted.
+
+    Glyph and name, tags, cost and sight, cover, blocks and hidden, tile, then more… (effects, spent name, light:
+    LegendDetailScreen) and remove, as labelled lines under the palette. One panel, rebound by show() to a map and a
+    glyph (the key it edits; None when it shows no entry: the plain floor, or nothing).
     """
 
-    def __init__(self, doc: MapDoc, glyph: str, tileset: dict | None = None) -> None:
-        """Set up the row for legend entry `glyph` of map `doc`, drawn with `tileset`."""
-        super().__init__(classes="legendrow")
-        self.doc, self.glyph, self.gone = doc, glyph, False
-        self.tileset = MV.load_tileset(tileset)
-        e = doc.data["legend"][glyph]
-        tags = e.get("tags")
+    def __init__(self) -> None:
+        """Set up the panel's widgets, empty until show() binds it to an entry."""
+        super().__init__(id="legend-entry")
+        self.doc: MapDoc | None = None
+        self.glyph: str | None = None
+        self.tileset = MV.load_tileset(None)
         self.g = Input(
-            glyph,
             max_length=1,
             compact=True,
             classes="glyph",
             tooltip="the glyph in the rows: one character no other entry uses (its cells follow)",
         )
         self.name_in = Input(
-            str(e.get("name", "")),
-            placeholder="name",
-            compact=True,
-            classes="lname",
-            tooltip="what the narrator calls it (the bar, the door)",
+            placeholder="name", compact=True, classes="lname", tooltip="what the narrator calls it (the bar, the door)"
         )
         self.tags_in = Input(
-            ", ".join(map(str, tags)) if isinstance(tags, list) else "",
-            placeholder="tags",
+            placeholder="none",
             compact=True,
             classes="ltags",
             tooltip="feature tags, comma separated: wall, exit, tree... (self_near / target_near)",
         )
-        cost = e.get("cost")
         self.cost_in = Input(
-            str(cost) if cost is not None else "",
-            placeholder="cost",
+            placeholder="1",
             type="integer",
             compact=True,
             classes="lcost",
             tooltip="cost: steps it takes to enter (empty = 1: floor); on a "
             "blocking cell it makes it crossable (a table, the bar)",
         )
-        op = e.get("opaque")
         self.opaque = Select(
             SIGHT_CHOICES,
-            value=Select.NULL if op is None else SIGHT_OF[bool(op)],
-            prompt="sight: as blocks",
+            prompt="as blocks",
             compact=True,
             classes="lopaque",
             tooltip="opaque: blocks line of sight (unset: when it blocks); a window blocks but is "
             "see-through, a crowd lets you pass but is opaque",
         )
-        cov = e.get("cover")
         self.cover = Select(
             COVER_CHOICES,
-            value=cov if cov in (1, 2) else Select.NULL,
             prompt="no cover",
             compact=True,
             classes="lcover",
@@ -405,47 +399,109 @@ class LegendRow(Horizontal):
         )
         self.blocks = Tick(
             "blocks",
-            bool(e.get("blocks")),
             compact=True,
             tooltip="nobody can stand on or pass it (a wall, the bar); with a cost it can be crossed",
         )
         self.hidden = Tick(
             "hidden",
-            bool(e.get("hidden")),
             compact=True,
             tooltip="a trap: drawn and named as floor in a fight until one of its effects goes off "
             "on the cell (it must look like floor: no blocks, cost, opaque or cover)",
         )
-        own = e.get("tile")
+        self.tile_opts: list = tile_options(self.tileset, None)
         self.tile = Select(
-            tile_options(self.tileset, own),
-            value=own if isinstance(own, str) else Select.NULL,
-            prompt=self.default_prompt(),
+            self.tile_opts,
+            prompt="(default)",
             compact=True,
             classes="ltile",
             tooltip="how it is drawn (display only): a tile of the tileset, or the default its tags pick",
         )
+        self.more = Button("more…", classes="lmore", compact=True)
+        self.note = Static(id="legend-note")
 
-        self.more = Button(more_label(e), classes="lmore", compact=True, tooltip=more_tooltip(e))
+    def compose(self) -> ComposeResult:
+        """The panel's labelled lines, then the note shown instead of them (plain floor)."""
+        with Vertical(id="legend-fields"):
+            with Horizontal(classes="lline"):
+                yield Label("glyph")
+                yield self.g
+                yield Label("name", classes="lgap")
+                yield self.name_in
+            yield from _lline("tags", self.tags_in)
+            with Horizontal(classes="lline"):
+                yield Label("cost")
+                yield self.cost_in
+                yield Label("sight", classes="lgap")
+                yield self.opaque
+            yield from _lline("cover", self.cover)
+            with Horizontal(classes="lline"):
+                yield self.blocks
+                yield self.hidden
+            yield from _lline("tile", self.tile)
+            with Horizontal(classes="lline"):
+                yield self.more
+                yield Button(
+                    "remove", classes="ldel", compact=True, tooltip="remove this entry (its cells become floor)"
+                )
+        yield self.note
+
+    def entry(self) -> dict | None:
+        """The entry the panel edits (None when it shows none)."""
+        lg = self.doc.data.get("legend") if self.doc is not None else None
+        e = lg.get(self.glyph) if isinstance(lg, dict) and self.glyph is not None else None
+        return e if isinstance(e, dict) else None
 
     def default_prompt(self) -> str:
         """The tile picker's prompt: the tile the entry gets by default."""
-        e = self.doc.data["legend"].get(self.glyph)
-        return f"(default: {default_tile(self.tileset, self.glyph, e if isinstance(e, dict) else {})})"
+        return f"(default: {default_tile(self.tileset, self.glyph or '.', self.entry() or {})})"
 
-    def compose(self) -> ComposeResult:
-        """The row's widgets in order."""
-        yield self.g
-        yield self.more
-        yield self.name_in
-        yield self.tags_in
-        yield self.cost_in
-        yield self.opaque
-        yield self.cover
-        yield self.blocks
-        yield self.hidden
-        yield self.tile
-        yield Button("x", classes="ldel", compact=True, tooltip="remove this entry (its cells become floor)")
+    def show(self, doc: MapDoc | None, glyph: str, tileset: dict | None = None) -> None:
+        """Bind the panel to entry `glyph` of map `doc` and load its values (writing nothing).
+
+        A glyph with no entry (the plain floor `.`, or a broken legend) hides the fields and says what it is.
+        """
+        self.doc, self.glyph, self.tileset = doc, glyph, MV.load_tileset(tileset)
+        e = self.entry()
+        self.query_one("#legend-fields").display = e is not None
+        self.note.display = e is None
+        if e is None:
+            self.glyph = None
+            self.note.update(FLOOR_NOTE if glyph == "." and doc is not None else "")
+            return
+        self.load_text(glyph, e)
+        self.load_picks(e)
+
+    def load_text(self, glyph: str, e: dict) -> None:
+        """The typed fields from entry `e`: glyph, name, tags, cost."""
+        tags = e.get("tags")
+        cost = e.get("cost")
+        self.g.value = glyph
+        self.name_in.value = str(e.get("name", ""))
+        self.tags_in.value = ", ".join(map(str, tags)) if isinstance(tags, list) else ""
+        self.cost_in.value = str(cost) if cost is not None else ""
+
+    def load_picks(self, e: dict) -> None:
+        """The picks and ticks from entry `e`: sight, cover, blocks, hidden, tile, and the more… button."""
+        op, cov, own = e.get("opaque"), e.get("cover"), e.get("tile")
+        self.opaque.value = Select.NULL if op is None else SIGHT_OF[bool(op)]
+        self.cover.value = cov if cov in (1, 2) else Select.NULL
+        self.blocks.value = bool(e.get("blocks"))
+        self.hidden.value = bool(e.get("hidden"))
+        self.tile.prompt = self.default_prompt()
+        opts = tile_options(self.tileset, own)
+        if opts != self.tile_opts:
+            self.tile_opts = opts
+            self.tile.set_options(opts)
+        self.tile.value = own if isinstance(own, str) else Select.NULL
+        self.more.label = more_label(e)
+        self.more.tooltip = more_tooltip(e)
+
+
+def _lline(label: str, w: Widget) -> ComposeResult:
+    """A legend panel line: a muted label, then the widget."""
+    with Horizontal(classes="lline"):
+        yield Label(label)
+        yield w
 
 
 def more_label(e: dict) -> str:
@@ -500,6 +556,22 @@ def terrain_words(e: dict) -> str:
     if e.get("hidden") is True:
         out.append("hidden" + (f", then {e['spent_name']}" if isinstance(e.get("spent_name"), str) else ""))
     return "; ".join(out)
+
+
+def palette_hint(e: dict) -> str:
+    """What a legend entry does, for its palette line: "blocks" (unless a cost makes it crossable), then its terrain."""
+    blocks = "blocks" if e.get("blocks") and not isinstance(e.get("cost"), int) else ""
+    return "; ".join(x for x in (blocks, terrain_words(e)) if x)
+
+
+def palette_label(g: str, e: object) -> Text:
+    """A palette line: the glyph drawn twice, the glyph and its name, then what it does dimmed, cut to the width."""
+    e = e if isinstance(e, dict) else FLOOR
+    t = Text.assemble(("· " if g == "." else g * 2, "bold"), f"  {g}  {e.get('name', '?')}")
+    if hint := palette_hint(e):
+        t.append(f"  {hint}", "dim")
+    t.truncate(PALETTE_TEXT, overflow="ellipsis")
+    return t
 
 
 def _stop_and_create(screen: NewMapScreen | NewScenarioScreen, ev: Input.Submitted) -> None:
@@ -609,7 +681,7 @@ def _set_legend_key(doc: MapDoc, e: dict, key: str, new: object) -> bool:
 
 
 class MapForm(Vertical):
-    """The map form (the map area): name, tags, size, the painter, the palette and the legend rows.
+    """The map form (the map area): name, tags, size, the painter, the palette and the legend panel.
 
     ctrl+z / ctrl+y work from any of its fields. It handles its own fields' events; the open map, the mode and the
     unsaved state are the app's.
@@ -626,11 +698,11 @@ class MapForm(Vertical):
         return self.app
 
     def on_input_changed(self, ev: Input.Changed) -> None:
-        """A typed value: to the legend row, or the name or tags it belongs to."""
+        """A typed value: to the legend panel, or the name or tags it belongs to."""
         ev.stop()
-        if ev.value != ev.input.value:  # queued before the field was rewritten (another map)
+        if ev.value != ev.input.value:  # queued before the field was rewritten (another map or entry)
             return
-        if (lr := self.legend_row_of(ev.input)) is not None:
+        if (lr := self.legend_panel_of(ev.input)) is not None:
             self.legend_changed(lr, ev.input)
         elif ev.input.id in ("map-name", "map-tags"):
             self.map_field_changed(ev.input)
@@ -648,36 +720,39 @@ class MapForm(Vertical):
             self.apply_size()
 
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
-        """The palette's highlight moved: paint with that glyph."""
+        """The palette's highlight moved: paint with that glyph, and edit its entry in the panel."""
         ev.stop()
         if ev.option_list.id != "palette" or ev.option_list.highlighted != ev.option_index:
             return  # an event from before the palette was rebuilt
         painter = self.editor.main.query_one("#painter", MapPainter)
         painter.glyph = ev.option.id
+        panel = self.panel()
+        if panel.doc is not self.editor.map or (panel.glyph or ".") != ev.option.id:
+            self.show_legend_entry(ev.option.id)
         self.show_map_status()
         if self.editor.map is not None:
             self.show_map_summary()
 
     def on_select_changed(self, ev: Select.Changed) -> None:
-        """A legend row's pick."""
+        """A legend panel's pick."""
         ev.stop()
-        if (lr := self.legend_row_of(ev.select)) is not None and ev.value == ev.select.value:
+        if (lr := self.legend_panel_of(ev.select)) is not None and ev.value == ev.select.value:
             self.legend_changed(lr, ev.select)
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
-        """A legend row's tick."""
+        """A legend panel's tick."""
         ev.stop()
-        if (lr := self.legend_row_of(ev.checkbox)) is not None:
+        if (lr := self.legend_panel_of(ev.checkbox)) is not None and ev.value == ev.checkbox.value:
             self.legend_changed(lr, ev.checkbox)
 
     def on_button_pressed(self, ev: Button.Pressed) -> None:
-        """+ add feature, and a legend row's x and more..."""
+        """+ add feature, and the legend panel's remove and more..."""
         ev.stop()
         if ev.button.id == "legend-add":
             self.add_legend()
-        elif ev.button.has_class("ldel") and (lr := self.legend_row_of(ev.button)) is not None:
+        elif ev.button.has_class("ldel") and (lr := self.legend_panel_of(ev.button)) is not None:
             self.remove_legend(lr)
-        elif ev.button.has_class("lmore") and (lr := self.legend_row_of(ev.button)) is not None:
+        elif ev.button.has_class("lmore") and (lr := self.legend_panel_of(ev.button)) is not None:
             self.open_legend_detail(lr)
 
     def compose(self) -> ComposeResult:
@@ -721,7 +796,7 @@ class MapForm(Vertical):
             yield MapPainter(id="painter")
             with Vertical(id="palette-box"):
                 yield OptionList(id="palette")
-                yield VerticalScroll(id="legend-rows")
+                yield LegendPanel()
                 yield Button(
                     "+ add feature", id="legend-add", compact=True, tooltip="a new legend entry with an unused glyph"
                 )
@@ -730,9 +805,13 @@ class MapForm(Vertical):
         """The map painter."""
         return self.editor.main.query_one("#painter", MapPainter)
 
-    def legend_row_of(self, w: Widget) -> LegendRow | None:
-        """The legend row holding widget `w`, or None."""
-        return next((x for x in [w, *w.ancestors] if isinstance(x, LegendRow)), None)
+    def panel(self) -> LegendPanel:
+        """The legend entry panel."""
+        return self.editor.main.query_one("#legend-entry", LegendPanel)
+
+    def legend_panel_of(self, w: Widget) -> LegendPanel | None:
+        """The legend panel holding widget `w`, or None."""
+        return next((x for x in [w, *w.ancestors] if isinstance(x, LegendPanel)), None)
 
     def select_map(self, doc: MapDoc) -> None:
         """Edit a map in the middle panel: name, tags, size, the painter, the palette and the legend."""
@@ -755,9 +834,9 @@ class MapForm(Vertical):
         tags = data.get("tags")
         main.query_one("#map-tags", Input).value = ", ".join(map(str, tags)) if isinstance(tags, list) else ""
         self.show_size()
-        if legend:
-            self.rebuild_legend_rows()
         self.rebuild_palette()
+        if legend:
+            self.show_legend_entry()
         self.painter().show(data)
 
     def show_size(self) -> None:
@@ -785,26 +864,12 @@ class MapForm(Vertical):
             painter.glyph = "."
         pal.clear_options()
 
-        def label(g: str) -> Text:
-            e = lg.get(g) if isinstance(lg.get(g), dict) else FLOOR
-            return Text.assemble(("· " if g == "." else g * 2, "bold"), f"  {g}  {e.get('name', '?')}")
-
-        pal.add_options([Option(label(g), id=g) for g in glyphs])
+        pal.add_options([Option(palette_label(g, lg.get(g)), id=g) for g in glyphs])
         pal.highlighted = glyphs.index(painter.glyph)
 
-    def rebuild_legend_rows(self) -> None:
-        """A row per legend entry of the open map."""
-        box = self.editor.main.query_one("#legend-rows", VerticalScroll)
-        for r in box.query(LegendRow):
-            r.gone = True
-            r.remove()
-        box.mount_all(
-            [
-                LegendRow(self.editor.map, g, self.editor.tileset)
-                for g, e in self.legend().items()
-                if isinstance(e, dict)
-            ]
-        )
+    def show_legend_entry(self, glyph: str | None = None) -> None:
+        """The legend panel on entry `glyph` (default the painting glyph) of the open map; writes nothing."""
+        self.panel().show(self.editor.map, glyph or self.painter().glyph, self.editor.tileset)
 
     def mark_map_dirty(self, doc: MapDoc | None = None) -> None:
         """Mark the map (default the open one) unsaved."""
@@ -815,8 +880,8 @@ class MapForm(Vertical):
         """A change to the map's rows or legend: redraw, mark unsaved, lint."""
         self.mark_map_dirty()
         if legend:
-            self.rebuild_legend_rows()
             self.rebuild_palette()
+            self.show_legend_entry()
         if rows or legend:
             self.painter().show(self.editor.map.data)
         self.show_size()
@@ -875,11 +940,11 @@ class MapForm(Vertical):
         self.editor.show_json()
         self.map_changed()
 
-    def legend_changed(self, row: LegendRow, w: Input | Select | Checkbox) -> None:
-        """A legend row's field changed: write it into its entry, then redraw and lint."""
+    def legend_changed(self, row: LegendPanel, w: Input | Select | Checkbox) -> None:
+        """A legend panel's field changed: write it into its entry, then redraw and lint."""
         doc = self.editor.map
         lg = self.legend() if doc is not None else {}
-        if row.gone or row.doc is not doc or row.glyph not in lg:
+        if row.doc is not doc or row.glyph not in lg:
             return None
         e = lg[row.glyph]
         if w is row.g:
@@ -887,13 +952,15 @@ class MapForm(Vertical):
         edit = self._legend_edit(row, w)
         if edit is None or not edit(row, w, doc, e):
             return None
+        self.rebuild_palette()  # its name and hint
+        row.more.tooltip = more_tooltip(e)
         self.mark_map_dirty()
         self.editor.show_json()
         self.map_changed()
         return None
 
-    def _legend_edit(self, row: LegendRow, w: Input | Select | Checkbox) -> Callable[..., bool] | None:
-        """The legend_changed() step for the field `w` is on a legend row (None for another widget)."""
+    def _legend_edit(self, row: LegendPanel, w: Input | Select | Checkbox) -> Callable[..., bool] | None:
+        """The legend_changed() step for the field `w` is on the legend panel (None for another widget)."""
         for field_w, edit in (
             (row.name_in, self._legend_name),
             (row.tags_in, self._legend_tags),
@@ -908,15 +975,14 @@ class MapForm(Vertical):
                 return edit
         return None
 
-    # Each _legend_<field> applies a legend row's edit to its entry `e`: True when it changed (the map is then dirty).
-    def _legend_name(self, _row: LegendRow, w: Input | Select | Checkbox, _doc: MapDoc, e: dict) -> bool:
+    # Each _legend_<field> applies a legend panel's edit to its entry `e`: True when it changed (the map is then dirty).
+    def _legend_name(self, _row: LegendPanel, w: Input | Select | Checkbox, _doc: MapDoc, e: dict) -> bool:
         if w.value == e.get("name"):
             return False
         e["name"] = w.value
-        self.rebuild_palette()
         return True
 
-    def _legend_tags(self, row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
+    def _legend_tags(self, row: LegendPanel, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
         new = [t.strip() for t in w.value.split(",") if t.strip()]
         if new == (e.get("tags") if isinstance(e.get("tags"), list) else []):
             return False
@@ -925,7 +991,7 @@ class MapForm(Vertical):
         self.painter().show(doc.data)  # the tags may pick another tile
         return True
 
-    def _legend_blocks(self, row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
+    def _legend_blocks(self, row: LegendPanel, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
         if w.value == bool(e.get("blocks")):
             return False
         doc.snapshot()
@@ -937,7 +1003,7 @@ class MapForm(Vertical):
         self.painter().show(doc.data)
         return True
 
-    def _legend_hidden(self, row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
+    def _legend_hidden(self, row: LegendPanel, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
         if w.value == bool(e.get("hidden")):
             return False
         if w.value and (
@@ -955,7 +1021,7 @@ class MapForm(Vertical):
         self.painter().show(doc.data)
         return True
 
-    def _legend_cost(self, _row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
+    def _legend_cost(self, _row: LegendPanel, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
         text = w.value.strip()
         try:
             new = int(text) if text else None
@@ -966,18 +1032,18 @@ class MapForm(Vertical):
         self.painter().show(doc.data)
         return True
 
-    def _legend_tile(self, _row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
+    def _legend_tile(self, _row: LegendPanel, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
         new = None if w.value is Select.NULL else w.value
         if not _set_legend_key(doc, e, "tile", new):  # None: the default, the tileset's rules
             return False
         self.painter().show(doc.data)
         return True
 
-    def _legend_opaque(self, _row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
+    def _legend_opaque(self, _row: LegendPanel, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
         new = None if w.value is Select.NULL else w.value == "opaque"
         return _set_legend_key(doc, e, "opaque", new)  # None: unset, as blocks
 
-    def _legend_cover(self, row: LegendRow, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
+    def _legend_cover(self, row: LegendPanel, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
         new = None if w.value is Select.NULL else int(w.value)
         if new == e.get("cover") and (new is not None or "cover" not in e):
             return False
@@ -992,10 +1058,10 @@ class MapForm(Vertical):
             e["cover"] = new
         return True
 
-    def open_legend_detail(self, row: LegendRow) -> None:
-        """more… on a legend row: its effects, spent name and light in LegendDetailScreen; Apply is one undo step."""
+    def open_legend_detail(self, row: LegendPanel) -> None:
+        """more… on the legend panel: the entry's effects, spent name and light in LegendDetailScreen (one undo)."""
         doc, g = self.editor.map, row.glyph
-        if row.gone or row.doc is not doc or not isinstance(self.legend().get(g), dict):
+        if row.doc is not doc or not isinstance(self.legend().get(g), dict):
             return
 
         def done(new: dict | None) -> None:
@@ -1011,7 +1077,7 @@ class MapForm(Vertical):
 
         self.editor.push_screen(LegendDetailScreen(g, self.legend()[g]), done)
 
-    def rename_glyph(self, row: LegendRow, new: str) -> None:
+    def rename_glyph(self, row: LegendPanel, new: str) -> None:
         """A legend entry's glyph changed: its cells follow (one undo step). A taken or blank glyph is refused."""
         old, lg = row.glyph, self.legend()
         if new in (old, ""):
@@ -1029,14 +1095,13 @@ class MapForm(Vertical):
         if isinstance(doc.data.get("rows"), list):
             doc.data["rows"] = [r.replace(old, new) if isinstance(r, str) else r for r in doc.data["rows"]]
         row.glyph = new
-        if self.painter().glyph == old:
-            self.painter().glyph = new
+        self.painter().glyph = new  # the panel stays on the renamed entry
         self.after_map_edit()
         self.rebuild_palette()
         return None
 
     def add_legend(self) -> None:
-        """`+ add feature`: a new legend entry on the first free glyph."""
+        """`+ add feature`: a new legend entry on the first free glyph, highlighted in the palette and the panel."""
         if self.editor.mode != "map" or not isinstance(self.editor.map.data.get("legend"), dict):
             return None
         lg = self.legend()
@@ -1045,13 +1110,14 @@ class MapForm(Vertical):
             return self.editor.notify("No free glyph left", severity="warning")
         self.editor.map.snapshot()
         lg[g] = {"name": "new feature", "tags": []}
+        self.painter().glyph = g
         self.after_map_edit(rows=False, legend=True)
         return None
 
-    def remove_legend(self, row: LegendRow) -> None:
-        """Remove an entry; one whose glyph is on the map asks first and turns those cells into floor."""
+    def remove_legend(self, row: LegendPanel) -> None:
+        """Remove the panel's entry; one whose glyph is on the map asks first and turns those cells into floor."""
         doc, g = self.editor.map, row.glyph
-        if row.gone or row.doc is not doc or g not in self.legend():
+        if row.doc is not doc or g not in self.legend():
             return None
 
         def go(yes: bool | None = True) -> None:  # noqa: FBT001, FBT002  Textual passes a screen result positionally

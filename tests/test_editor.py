@@ -16,6 +16,7 @@ from textual.widgets import Checkbox, Input, Select, Static
 
 from fights.engine import balance as B
 from fights import editor as E
+from fights.ui import editor_maps as EM
 from fights.ui import editor_records as ER
 from fights.ui import mapview as MV
 from fights.engine import rating as RT
@@ -72,9 +73,9 @@ def make_app(d: Path, tiles: str | None = None) -> E.EditorApp:
     return app
 
 
-def drive(app: E.EditorApp, test):
+def drive(app: E.EditorApp, test, size=(200, 60)):
     async def go():
-        async with app.run_test(size=(200, 60)) as pilot:
+        async with app.run_test(size=size) as pilot:
             await start(app, pilot)  # the start-up cursor move (deferred until the tree is laid out) has landed
             await test(app, pilot)
 
@@ -900,8 +901,14 @@ def notes(app) -> list:
     return seen
 
 
-def legend_row(app, glyph) -> E.LegendRow:
-    return next(r for r in app.main.query(E.LegendRow) if not r.gone and r.glyph == glyph)
+async def legend_panel(app, pilot, glyph) -> E.LegendPanel:
+    """The legend panel on `glyph`, highlighted in the palette first (as a click there would)."""
+    pal = app.main.query_one("#palette", E.OptionList)
+    pal.highlighted = next(i for i in range(pal.option_count) if pal.get_option_at_index(i).id == glyph)
+    panel = app.map_form.panel()
+    await until(pilot, lambda: panel.glyph == glyph and panel.g.value == glyph)
+    await settled(pilot)
+    return panel
 
 
 async def paint(pilot, painter, glyph, *cells):
@@ -950,7 +957,7 @@ def test_opening_a_map_from_the_tree(data):
         assert not any(m.display for m in app.main.query(".matchup"))
         assert app.main.query_one("#map-name", Input).value == "Arena"
         assert (app.main.query_one("#map-w", Input).value, app.main.query_one("#map-h", Input).value) == ("10", "10")
-        assert [r.glyph for r in app.main.query(E.LegendRow)] == ["#", ".", "D"]
+        assert app.map_form.panel().glyph == "." and app.map_form.panel().name_in.value == "the floor"
         assert [app.main.query_one("#palette", E.OptionList).get_option_at_index(i).id for i in range(3)] == [
             ".", "#", "D"]
         p = app.map_form.painter()
@@ -1081,17 +1088,21 @@ def test_legend_editing(data):
     async def test(app, pilot):
         seen = notes(app)
         doc = await open_map(app, pilot)
-        legend_row(app, "D").g.value = "E"  # renaming a glyph rewrites its cells
+        (await legend_panel(app, pilot, "D")).g.value = "E"  # renaming a glyph rewrites its cells
         await settled(pilot)
         assert doc.data["rows"][9][4] == "E" and list(doc.data["legend"]) == ["#", ".", "E"]
         assert doc.data["legend"]["E"] == {"name": "the door", "tags": ["exit"]}
-        legend_row(app, "E").name_in.focus()
+        panel, pal = app.map_form.panel(), app.main.query_one("#palette", E.OptionList)
+        assert panel.glyph == "E" and panel.name_in.value == "the door"  # the panel stays on the door
+        assert pal.get_option_at_index(pal.highlighted).id == "E"
+        (await legend_panel(app, pilot, "E")).name_in.focus()
         await press(pilot, "ctrl+z")  # from a legend field: the form's binding
         assert doc.data["rows"][9][4] == "D" and "D" in doc.data["legend"]
         app.map_form.add_legend()
         await settled(pilot)
         assert doc.data["legend"]["C"] == {"name": "new feature", "tags": []}
-        row = legend_row(app, "C")
+        assert app.map_form.panel().glyph == "C" and app.map_form.painter().glyph == "C"  # selected
+        row = await legend_panel(app, pilot, "C")
         row.g.value = "#"  # taken: refused
         await settled(pilot)
         assert any('`#` is already "the wall"' in m for m in seen)
@@ -1101,7 +1112,7 @@ def test_legend_editing(data):
         row.blocks.value = True
         await settled(pilot)
         assert doc.data["legend"]["C"] == {"name": "a crate", "tags": ["crate", "cover"], "blocks": True}
-        legend_row(app, "#").blocks.value = False  # unchecked: the key goes
+        (await legend_panel(app, pilot, "#")).blocks.value = False  # unchecked: the key goes
         await settled(pilot)
         assert doc.data["legend"]["#"] == {"name": "the wall", "tags": ["wall"]}
         assert not app.map_form.painter().grid["cells"][(0, 0)]["blocks"]
@@ -1117,7 +1128,7 @@ def test_legend_cost_and_sight(data):
         stand = sum(not c["blocks"] for c in app.map_form.painter().grid["cells"].values())
         app.map_form.add_legend()
         await settled(pilot)
-        row = legend_row(app, "C")
+        row = await legend_panel(app, pilot, "C")
         row.name_in.value = "a crowd"
         row.cost_in.value = "2"
         row.opaque.value = "opaque"
@@ -1131,7 +1142,7 @@ def test_legend_cost_and_sight(data):
         row.opaque.value = E.Select.NULL
         await settled(pilot)
         assert doc.data["legend"]["C"] == {"name": "a crowd", "tags": []}
-        legend_row(app, "#").cost_in.value = "3"  # a blocking one with a cost: crossable
+        (await legend_panel(app, pilot, "#")).cost_in.value = "3"  # a blocking one with a cost: crossable
         await settled(pilot)
         assert app.map_form.painter().grid["cells"][(0, 0)]["cross"]
         await until(pilot, lambda: "crossable, cost 3" in str(app.stats_box().render()))
@@ -1147,7 +1158,7 @@ def test_giving_a_bench_cover(data):
 
     async def test(app, pilot):
         doc = await open_map(app, pilot, "City Park")
-        row = legend_row(app, "n")
+        row = await legend_panel(app, pilot, "n")
         assert row.cover.value == 1
         row.cover.value = E.Select.NULL
         await settled(pilot)
@@ -1171,10 +1182,12 @@ def test_terrain_fields_untouched_are_kept(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot, "The Bar")
         before = json.dumps(doc.data["legend"])
-        assert legend_row(app, "B").cost_in.value == "3" and legend_row(app, "%").opaque.value == "opaque"
-        assert legend_row(app, "W").opaque.value == "clear" and legend_row(app, "#").opaque.value is E.Select.NULL
-        for r in app.main.query(E.LegendRow):
-            r.cost_in.focus()
+        assert (await legend_panel(app, pilot, "B")).cost_in.value == "3"
+        assert (await legend_panel(app, pilot, "%")).opaque.value == "opaque"
+        assert (await legend_panel(app, pilot, "W")).opaque.value == "clear"
+        assert (await legend_panel(app, pilot, "#")).opaque.value is E.Select.NULL
+        for g in doc.data["legend"]:
+            (await legend_panel(app, pilot, g)).cost_in.focus()
             await settled(pilot)
         assert json.dumps(doc.data["legend"]) == before and not doc.source.dirty
         await until(pilot, lambda: "trips over a chair" in str(app.stats_box().render()))  # effects, in the summary
@@ -1187,16 +1200,139 @@ def test_removing_a_used_legend_entry(data):
         doc = await open_map(app, pilot, "Warehouse")
         crates = sum(r.count("C") for r in doc.data["rows"])
         assert crates
-        app.map_form.remove_legend(legend_row(app, "C"))
-        await settled(pilot)
+        await click(pilot, (await legend_panel(app, pilot, "C")).query_one(".ldel"))
         assert isinstance(app.screen, E.ConfirmScreen)
         await click(pilot, "#no")
-        assert "C" in doc.data["legend"] and not doc.source.dirty
-        app.map_form.remove_legend(legend_row(app, "C"))
+        assert "C" in doc.data["legend"] and not doc.source.dirty and app.map_form.panel().glyph == "C"
+        app.map_form.remove_legend(app.map_form.panel())
         await settled(pilot)
         await click(pilot, "#yes")
         assert "C" not in doc.data["legend"] and not any("C" in r for r in doc.data["rows"])
-        assert not any(r.glyph == "C" for r in app.main.query(E.LegendRow) if not r.gone)
+        pal = app.main.query_one("#palette", E.OptionList)
+        assert pal.get_option_at_index(pal.highlighted).id == "." and app.map_form.painter().glyph == "."
+        assert app.map_form.panel().glyph == "." and app.map_form.panel().name_in.value == "the floor"
+
+    drive(make_app(data), test)
+
+
+# --------------------------------------------------------------------------- the legend entry panel
+
+
+def panel_widgets(panel) -> dict:
+    """Every field of the legend panel, by what it edits."""
+    return {"glyph": panel.g, "name": panel.name_in, "tags": panel.tags_in, "cost": panel.cost_in,
+            "sight": panel.opaque, "cover": panel.cover, "blocks": panel.blocks, "hidden": panel.hidden,
+            "tile": panel.tile, "effects": panel.more, "remove": panel.query_one(".ldel")}
+
+
+@pytest.mark.parametrize("size", [(200, 50), (80, 24)], ids=["200x50", "80x24"])
+def test_every_legend_field_is_visible(data, size):
+    """The bar's table highlighted in the palette: the panel shows its whole name and every field inside the
+    palette box, at 200x50 and at 80x24, and each can take the focus."""
+    async def test(app, pilot):
+        await open_map(app, pilot, "The Bar")
+        panel = await legend_panel(app, pilot, "T")
+        assert panel.name_in.value == "a table"
+        box = app.main.query_one("#palette-box")
+        await until(pilot, lambda: box.region.width and panel.region.height)
+        assert box.region.width == 44
+        for what, w in panel_widgets(panel).items():
+            r = w.region
+            assert r.width and r.height == 1, (what, r)
+            assert box.region.contains_region(r), (what, r, box.region)
+        assert panel.name_in.region.width >= len("a table")
+        for what, w in panel_widgets(panel).items():
+            w.focus()
+            await settled(pilot)
+            assert app.focused is w, what
+
+    drive(make_app(data), test, size=size)
+
+
+def test_the_eyedropper_shows_the_entry(data):
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "The Bar")
+        p = app.map_form.painter()
+        p.focus()
+        p.cursor = next((x, y) for y, r in enumerate(doc.data["rows"]) for x, g in enumerate(r) if g == "T")
+        await press(pilot, "e")
+        pal, panel = app.main.query_one("#palette", E.OptionList), app.map_form.panel()
+        await until(pilot, lambda: panel.glyph == "T")
+        assert pal.get_option_at_index(pal.highlighted).id == "T"
+        assert panel.name_in.value == "a table" and panel.g.value == "T"
+
+    drive(make_app(data), test)
+
+
+def test_browsing_the_legend_changes_nothing(data):
+    """Every glyph of every shipped map highlighted in turn, without an edit: no map is unsaved or changed."""
+    async def test(app, pilot):
+        for doc in app.maps:
+            before = json.dumps(doc.data)
+            await open_map(app, pilot, doc.name)
+            for g in ["."] + [g for g in doc.data["legend"] if g != "."]:
+                await legend_panel(app, pilot, g)
+            await settled(pilot)
+            assert json.dumps(doc.data) == before and not doc.source.dirty and not doc.undo, doc.name
+        assert not any(d.source.dirty for d in app.maps)
+
+    drive(make_app(data), test)
+
+
+def test_plain_floor(data):
+    write_map(data / "maps" / "bare.json", ["###", "#.#", "###"], {"#": {"name": "the wall", "tags": ["wall"],
+                                                                        "blocks": True}}, name="Bare")
+
+    async def test(app, pilot):
+        await open_map(app, pilot, "Bare")
+        panel = app.map_form.panel()
+        await legend_panel(app, pilot, "#")
+        assert panel.query_one("#legend-fields").display and not panel.note.display
+        pal = app.main.query_one("#palette", E.OptionList)
+        pal.highlighted = 0
+        await until(pilot, lambda: panel.glyph is None)
+        assert app.map_form.painter().glyph == "."
+        assert "plain floor" in str(panel.note.render()) and panel.note.display
+        assert not panel.query_one("#legend-fields").display
+
+    drive(make_app(data), test)
+
+
+def test_undo_drops_the_shown_entry(data):
+    """A new feature, shown in the panel, undone: the palette and the panel fall back to the floor."""
+    async def test(app, pilot):
+        doc = await open_map(app, pilot)
+        app.map_form.add_legend()
+        await settled(pilot)
+        panel = app.map_form.panel()
+        assert panel.glyph == "C"
+        panel.name_in.focus()
+        await press(pilot, "ctrl+z")
+        assert "C" not in doc.data["legend"]
+        pal = app.main.query_one("#palette", E.OptionList)
+        await until(pilot, lambda: panel.glyph == ".")
+        assert pal.get_option_at_index(pal.highlighted).id == "." and panel.name_in.value == "the floor"
+        await press(pilot, "ctrl+y")  # back again: the panel stays where it is
+        assert "C" in doc.data["legend"] and panel.glyph == "."
+
+    drive(make_app(data), test)
+
+
+def test_palette_hints(data):
+    """Each palette line: the glyph, its name, then what it does, dimmed and cut to the box."""
+    async def test(app, pilot):
+        await open_map(app, pilot, "The Bar")
+        pal = app.main.query_one("#palette", E.OptionList)
+        lines = {pal.get_option_at_index(i).id: pal.get_option_at_index(i).prompt for i in range(pal.option_count)}
+        assert all(len(t.plain) <= EM.PALETTE_TEXT for t in lines.values())
+        assert "B  the bar  crossable, cost 3" in lines["B"].plain
+        assert lines["#"].plain.endswith("the wall  blocks")
+        assert any(t.plain.endswith("…") for t in lines.values())  # a long one, cut
+        dim = [str(s.style) for s in lines["B"].spans]
+        assert "dim" in dim
+        panel = await legend_panel(app, pilot, "T")
+        panel.cost_in.value = "4"  # the hint follows an edit
+        await until(pilot, lambda: "cost 4" in pal.get_option_at_index(pal.highlighted).prompt.plain)
 
     drive(make_app(data), test)
 
@@ -1378,7 +1514,7 @@ def test_an_unsaved_map_tag_silences_the_action_lint(data):
         doc = await open_map(app, pilot)
         app.map_form.add_legend()
         await settled(pilot)
-        legend_row(app, "C").tags_in.value = "ladder"
+        (await legend_panel(app, pilot, "C")).tags_in.value = "ladder"
         await settled(pilot)
         assert doc.source.dirty
         assert not any("feature tagged" in w for w in app.records.problems(*find(app, "jab"))[1])
@@ -1390,12 +1526,12 @@ def test_the_hidden_checkbox(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot)
         seen = notes(app)
-        wall = legend_row(app, "#")
+        wall = await legend_panel(app, pilot, "#")
         wall.hidden.value = True  # a hidden wall would give itself away: refused
         await until(pilot, lambda: any("a hidden entry must look like floor" in m for m in seen))
         await until(pilot, lambda: not wall.hidden.value)
         assert "hidden" not in doc.data["legend"]["#"] and not doc.source.dirty
-        door = legend_row(app, "D")
+        door = await legend_panel(app, pilot, "D")
         door.hidden.value = True  # floor-like: fine (the lint then asks for an effect)
         await until(pilot, lambda: doc.data["legend"]["D"].get("hidden") is True)
         await until(pilot, lambda: "a hidden entry needs an effect" in str(app.main.query_one("#problems",
@@ -1433,7 +1569,7 @@ def test_the_tile_picker_writes_and_removes_tile(data):
         doc = await open_map(app, pilot, "Warehouse")
         p = app.map_form.painter()
         cell = next(c for c, e in p.grid["cells"].items() if e["name"] == "a stack of crates")
-        row = legend_row(app, "C")
+        row = await legend_panel(app, pilot, "C")
         assert row.tile.value == "crate" and row.tile.prompt == "(default: stone_wall)"
         assert [v for _, v in row.tile._options if v is not Select.NULL] == list(app.tileset["tiles"])
         row.tile.value = "wood_table"
