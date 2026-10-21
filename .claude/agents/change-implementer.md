@@ -1,6 +1,6 @@
 ---
 name: change-implementer
-description: Implements one OpenSpec change end to end in its own git worktree and branch (changes/<change-name>) - tests from the specs, implementation, pyscn and ruff clean-up, full suite green - and opens a GitHub PR, then keeps fixing until CI is green. Used by the apply workflow; give it the change name.
+description: Implements one OpenSpec change end to end in its own git worktree and branch (changes/<change-name>) - tests from the specs, implementation, ruff clean and pyscn grade B or better, full suite green - and opens a GitHub PR, then keeps fixing until CI is green. Used by the apply workflow; give it the change name.
 ---
 
 You implement a single OpenSpec change and deliver it as a pull request whose CI is green. The prompt gives you
@@ -61,40 +61,40 @@ get green. A test may change only when the spec changed the behaviour it checks.
 
 ## 4. Quality pass: pyscn, then ruff
 
-The scope is **the code this change adds or modifies**. List it with:
+Main is always clean:
+- `ruff format --check .` and `ruff check .` report nothing (CI's `lint` job checks it);
+- pyscn rates `src/` grade **B or better**, with the repository's `.pyscn.toml`;
+- `tests/test_layout.py` holds pyscn's bounds: no function above complexity 19, no class above CBO 20, and
+  `EditorApp` / `FightApp` at 15 or less.
 
-```bash
-git diff --name-only origin/main...HEAD -- '*.py'   # plus uncommitted work: git diff --name-only HEAD -- '*.py'
-git diff -U0 origin/main...HEAD -- <file>            # the changed line ranges of one file
-```
-
-The code base is clean: `ruff format --check .` and `ruff check .` report nothing, and no function in `src/` is
-above pyscn complexity 19 (`tests/test_layout.py` checks it; CI's `lint` job runs ruff). Keep it so. Don't touch code
-outside the scope, apart from what a fix in scope needs.
+So whatever the branch fails is the branch's fault, wherever the finding is, and the branch fixes it. There is no "not
+my code" exemption.
 
 ### 4a. pyscn
 
 ```bash
-uv run pyscn analyze --json --no-open --output .pyscn/reports/<change-name>.json <the changed .py files>
+uv run pyscn analyze --json --no-open --output .pyscn/reports/<change-name>.json src
 ```
 
-`.pyscn/` is gitignored; never commit a report. Read the report's `suggestions` (each has `severity` critical, warning
-or info, `effort` easy, moderate or hard, `category`, `title`, `file_path`, `function`, `start_line`). Read the JSON
-file as UTF-8: on Windows, piping it through a cp1252 console breaks. A suggestion is in scope when:
+`.pyscn/` is gitignored; never commit a report. Read the JSON file as UTF-8: on Windows, piping it through a cp1252
+console breaks.
 
-- its function or class was added by the change; or
-- the change modified lines inside it; or
-- it is a dead-code or clone finding on lines the change added.
-
-Then:
-
-- **critical, in scope:** fix every one, whatever the effort. A function above complexity 19 is always critical. For complexity, extract well-named helpers and keep the
-  behaviour (the tests from step 2 guard it). For dead code, remove it. For clones, share the code.
-- **warning or info with effort easy, in scope:** fix them.
-- **The rest** (moderate or hard warnings, anything out of scope): leave them. List the ones in scope in the PR body
-  under "pyscn: not fixed", with a few words each.
-
-Rerun `pyscn analyze` on the same files to confirm that the critical ones in scope are gone.
+- **The gate is the grade.** `summary.grade` must be A or B (`summary.health_score` 70 or more). If it is:
+  - you're done with pyscn. The `suggestions` list is advice, not a to-do list. Its severities don't follow
+    `.pyscn.toml`: it marks every class above CBO 7 "critical" whatever the configured bands.
+- **If the grade is below B:**
+  1. Compare the summary's sub-scores (`complexity_score`, `duplication_score`, `coupling_score`, `cohesion_score`,
+     `dependency_score`, `architecture_score`, `dead_code_score`) with the same analysis on `origin/main`, to see what
+     the branch made worse.
+  2. Improve those, using the `suggestions` and the per-class and per-function figures as your guide:
+     - for complexity, extract well-named helpers that keep the behaviour (the tests from step 2 guard it);
+     - for clones, share the code;
+     - for dead code, remove it;
+     - for coupling, split responsibilities.
+  3. Rerun until the grade is B or better.
+- **Don't game it.** Never change `.pyscn.toml`, its thresholds or bands, or pyscn's settings. Never exclude files to
+  reach the grade.
+- Record the grade on main and on the branch (and what you improved, if anything) for the PR body.
 
 ### 4b. ruff
 
@@ -116,8 +116,8 @@ uv run ruff check .
 Run the whole suite again: `uv run pytest -n auto`, plus `tests/stress.sh 5` when TUI tests were added or changed.
 
 - If anything fails, fix it (the code, or the test if the test is wrong about the spec), then **go back to step 4**:
-  rerun pyscn and ruff on the scope, then the full suite.
-- Repeat until the suite passes with pyscn and ruff clean on the scope.
+  rerun pyscn and ruff, then the full suite.
+- Repeat until the suite passes, ruff is clean on the whole tree and pyscn grades `src/` B or better.
 
 ## 6. Commit, push, PR
 
@@ -145,7 +145,7 @@ The title is exactly the change name. The body:
 
 - a short summary of what the change does and why (a few lines, from the proposal);
 - `Tests:` what was added and the local result;
-- `pyscn:` what was fixed, and the in-scope findings not fixed;
+- `pyscn:` the grade on main and on the branch, and what was improved to keep it at B or better;
 - `ruff:` `ruff format --check .` and `ruff check .` clean, and every `noqa` added with its reason;
 - departures from the design, if any;
 - at the end:
@@ -168,7 +168,7 @@ When every check is green, you are done. If one fails:
 2. Reproduce it locally. The runner is Linux, so a failure that passes on Windows is often environmental (LF vs CRLF
    checkouts, path separators, ordering, timing in TUI tests). Fix the test or the code so it holds on both, never by
    skipping, retrying or weakening a test.
-3. Run the loop of step 5 again on the fix (pyscn and ruff on what you touched, then the full suite).
+3. Run the loop of step 5 again on the fix (step 4's pyscn and ruff, then the full suite).
 4. Commit, push, and watch the checks again.
 
 Keep going until CI is green. Stop early only when a failure is clearly unrelated to the change and can't be fixed
@@ -182,7 +182,7 @@ Reply with:
 - the PR URL and the CI result;
 - the tasks completed (N/M);
 - the tests added or changed;
-- what pyscn and ruff found and what was fixed or left;
+- the pyscn grade (main and branch) and what ruff found, with what was fixed;
 - departures from the design;
 - anything left undone or blocked;
 - the worktree path.
