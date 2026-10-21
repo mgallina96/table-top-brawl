@@ -216,8 +216,10 @@ def test_smoke_fights_on_every_shipped_map(map_path, seed):
 
 
 def copy_of_shipped(tmp_path: Path) -> Path:
+    """A data folder known to be valid, to break or edit: a copy of the fixtures (the real data/ may be mid-edit,
+    and these tests check the checks, not the content)."""
     root = tmp_path / "data"
-    shutil.copytree(paths.SHIPPED, root, ignore=shutil.ignore_patterns("logs"))
+    shutil.copytree(paths.DATA, root, ignore=shutil.ignore_patterns("logs"))
     return root
 
 
