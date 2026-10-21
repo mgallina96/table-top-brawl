@@ -8,11 +8,12 @@
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
 outcome, changes nothing). Ends when one or fewer fighters have HP left. Quit with ctrl+q; ctrl+c copies the log text selected with the mouse.
-The log is also written to data/logs/<date>_<time>.txt (--logs DIR, --no-log); spawned creatures (--creature, or the
-roster) get their own sheets in data/logs/<date>_<time>/. That folder also keeps the fight's settings (fight.settings:
-who is in it, sides, lethality, scene tags, AI-played fighters) and its state (fight.state: everyone's
+Every fight has its folder, data/logs/<date>_<time>/ (--logs DIR sets where): the log is written there as log.txt,
+and narration.txt keeps only the narrator lines, one paragraph per round (--no-log writes neither); spawned creatures
+(--creature, or the roster) get their own sheets there. That folder also keeps the fight's settings (fight.settings:
+who is in it, sides, lethality, scene tags, AI-played fighters, the round) and its state (fight.state: everyone's
 status and the ground; sheet files are never written), so `--resume data/logs/<date>_<time>` goes on with the
-same fight. Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps;
+same fight (an older fight's data/logs/<date>_<time>.txt is moved into it as log.txt). Fighters marked auto (--auto NAME, A, or the sides screen) are played by the AI: p pauses, . steps;
 --delay SECONDS sets the pause before an AI turn is played (+ faster, - slower).
 The map pane (m) shows the room through a window: with it focused, arrows/hjkl move the cursor over the cells the
 actor can reach (the window follows), Enter (or a click) sets where they move before acting, Esc stays; w picks where
@@ -158,7 +159,10 @@ from fights.ui.fight_map import (  # re-exported: F.LEGEND_LINES, ...
 
 from fights.ui.fight_log import (
     log_pane,  # re-exported: F.StripLog, F.STRIP_ROWS, ...
+    LOG_FILE,
+    NARRATION_FILE,
     STRIP_KEEP,
+    old_log,
     STRIP_ROWS,
     STRIP_SIZES,
     LogStrip,
@@ -248,7 +252,7 @@ def load_settings(folder: str | Path) -> dict:
     from before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay, one
     from before `map` on the default arena (None), one from before `zones` with no deploy zones, one from before
     `scenario` with none (None), one from before scenario objectives with no `objectives` / `waves` /
-    `scenario_state` (None: the fight ends as one without a scenario).
+    `scenario_state` (None: the fight ends as one without a scenario), one from before `round` in round 1.
     """
     path = Path(folder) / SETTINGS
     data = R.read_json(
@@ -274,6 +278,7 @@ def load_settings(folder: str | Path) -> dict:
         "objectives": data["objectives"] if isinstance(data.get("objectives"), list) else None,
         "waves": list(data.get("waves") or []) if isinstance(data.get("waves"), list) else [],
         "scenario_state": data.get("scenario_state") if isinstance(data.get("scenario_state"), dict) else None,
+        "round": data["round"] if isinstance(data.get("round"), int) and data["round"] >= 1 else 1,
         "zones": {
             str(s): zone_rect(r[:2], r[2:])
             for s, r in dict(data.get("zones") or {}).items()
@@ -1620,6 +1625,7 @@ class FightApp(App):
             "objectives": copy.deepcopy(self.objectives),
             "waves": copy.deepcopy(self.waves) or None,
             "scenario_state": self.sc.to_json() if self.objectives is not None else None,
+            "round": self.round_no,  # every fight's: a resume goes on with it (the narration log's headings)
         }
 
     def save_settings(self) -> None:
@@ -1928,7 +1934,8 @@ class FightApp(App):
         self.log_strip.redraw_strip()
 
     def on_unmount(self) -> None:
-        """The app closes: the log file is closed."""
+        """The app closes: the round in progress goes to the narration log, the log file is closed."""
+        self.log_strip.narration.write()
         if self.log_file:
             self.log_file.close()
             self.log_file = None
@@ -2241,10 +2248,11 @@ class FightApp(App):
         return [c for c in self.chars if not R.dead(c) and not R.fixed(c)]
 
     def finish(self) -> None:
-        """The fight is over: the outcome logged, notified and saved."""
+        """The fight is over: the outcome logged, notified and saved; the round so far into the narration log."""
         self.over = True
         self.next_up = True
         self.save_settings()
+        self.log_strip.narration.write()
         left = self.alive_chars()
         if len(left) == 1:
             msg = f"Fight over: {left[0]['name']} is the last one in the fight."
@@ -2274,11 +2282,13 @@ class FightApp(App):
     def start_round(self) -> bool:
         """A new round: counted, logged in a scenario fight, the round's waves brought in and the objectives checked.
 
-        True when that ended the fight.
+        True when that ended the fight. The round that ended goes to the narration log first.
         """
+        self.log_strip.narration.write()
         self.round_due = False
         self.sc.round += 1
         if self.objectives is None:
+            self.save_settings()  # the round, for a resume
             return False
         self.log_line(f"=== Round {self.round_no} ===", "bold")
         self.update_subtitle()
@@ -2361,8 +2371,7 @@ class FightApp(App):
                     why = str(e)
             if why:
                 self.log_line(f"wave: {entry.get('sheet') or entry.get('creature')} can't come in: {why}", "yellow")
-        self.summaries.append(f"[{w['message']}]")
-        self.log_line(self.summaries[-1], SUMMARY_STYLE)
+        self.log_strip.log_news(w["message"])
         self.notify(w["message"], timeout=8)
         self.save_settings()
 
@@ -2374,6 +2383,7 @@ class FightApp(App):
         """
         self.sc.outcome = outcome
         self.over = True
+        self.log_strip.narration.write()
         self.next_up = next_up and not again  # resumed: the order was rolled again, its first fighter is up
         msg = f"{outcome['text']}. K keeps going."
         self.log_line(msg, "bold green" if outcome["result"] == "win" else "bold red")
@@ -3992,7 +4002,7 @@ def run_scenario(p: argparse.ArgumentParser, args: argparse.Namespace, path: str
     for name in [*pairs["sides"], *pairs["lethal"], *args.auto]:
         if name not in names:
             p.error(f"{name!r}: not the name of a fighter in this fight")
-    log_path = None if args.no_log else Path(args.logs) / f"{stamp}.txt"
+    log_path = None if args.no_log else creature_dir / LOG_FILE
     FightApp(
         chars,
         env,
@@ -4098,8 +4108,12 @@ def parser() -> argparse.ArgumentParser:
         "always starts fresh)",
     )
     p.add_argument("--common", help="folder (or one file) of common actions")
-    p.add_argument("--logs", default=str(LOG_DIR), help="folder for fight logs (default: data/logs/)")
-    p.add_argument("--no-log", action="store_true", help="don't write a log file")
+    p.add_argument(
+        "--logs",
+        default=str(LOG_DIR),
+        help="folder for the fights' folders, each with its log.txt and narration.txt (default: data/logs/)",
+    )
+    p.add_argument("--no-log", action="store_true", help="don't write log.txt and narration.txt")
     p.add_argument(
         "--resume",
         metavar="DIR",
@@ -4241,6 +4255,7 @@ def _default_settings() -> dict:
         "objectives": None,
         "waves": [],
         "scenario_state": None,
+        "round": 1,
     }
 
 
@@ -4264,13 +4279,27 @@ def _resume_settings(args: argparse.Namespace) -> dict:
     return saved
 
 
-def _open_main_fight(args: argparse.Namespace) -> tuple[Path, str]:
-    """main(): the fight's folder (a new one, or --resume's) opened, --reset applied; its folder and log stamp."""
-    stamp = f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}"
-    creature_dir = Path(args.logs) / stamp  # the fight's folder, next to its log, and where its state is kept
-    if args.resume:  # the same folder and log file
+def fight_log_path(folder: Path) -> Path:
+    """The log of the fight in `folder` (LOG_FILE in it), an older fight's log moved in first.
+
+    An older fight kept its log beside the folder as `<folder>.txt`: when only that one exists it is moved into the
+    folder, so the resumed fight appends to it; with both, the old one is left where it is (the log notes it).
+    """
+    path = folder / LOG_FILE
+    old = old_log(path)
+    if old.exists() and not path.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        old.replace(path)
+    return path
+
+
+def _open_main_fight(args: argparse.Namespace) -> Path:
+    """main(): the fight's folder (a new one, or --resume's) opened, --reset applied; the folder."""
+    # the fight's folder: its log, its state and its spawned creatures
+    creature_dir = Path(args.logs) / f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}"
+    if args.resume:  # the same folder, with its log
         creature_dir = Path(args.resume)
-        args.logs, stamp = str(creature_dir.parent), creature_dir.name
+        args.logs = str(creature_dir.parent)
     R.open_fight(creature_dir)  # a new folder has no state: a new fight is fresh
     if args.reset and args.resume:  # everyone back to their starting status, nothing on the ground
         R.FIGHT["status"].clear()
@@ -4280,7 +4309,7 @@ def _open_main_fight(args: argparse.Namespace) -> tuple[Path, str]:
         R.save_pool()
     elif args.reset:
         print("--reset: a new fight always starts fresh (it only means something with --resume)", file=sys.stderr)
-    return creature_dir, stamp
+    return creature_dir
 
 
 def _main_chars(p: argparse.ArgumentParser, args: argparse.Namespace, creature_dir: Path) -> list[dict]:
@@ -4395,11 +4424,9 @@ def main() -> int:
         saved = _resume_settings(args)
     if len(args.files) + len(args.creature) < MIN_FIGHTERS:
         p.error("need at least two characters")
-    creature_dir, stamp = _open_main_fight(args)
+    creature_dir = _open_main_fight(args)
     chars = _main_chars(p, args, creature_dir)
-    log_path = None
-    if not args.no_log:
-        log_path = Path(args.logs) / f"{stamp}.txt"
+    log_path = None if args.no_log else fight_log_path(creature_dir)
     sides, lethal = _main_pairs(p, args, saved, chars)
     names = {c["name"] for c in chars}
     for name in args.auto:
@@ -4433,7 +4460,7 @@ def main() -> int:
         scenario_name=saved["scenario_name"],
         objectives=saved["objectives"],
         waves=saved["waves"],
-        scenario_state=saved["scenario_state"],
+        scenario_state=saved["scenario_state"] or {"round": saved["round"]},
     ).run()
     return 0
 
