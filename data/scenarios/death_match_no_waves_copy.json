@@ -1,0 +1,35 @@
+{
+  "name": "Death Match (rumble)",
+  "briefing": "Two gates, one pit, blades turning by the spikes. Only one side walks out.",
+  "map": "pit_arena.json",
+  "tags": [],
+  "fighters": [
+    {"creature": "blade_trap", "at": [12, 9]},
+    {"creature": "blade_trap", "at": [17, 10]}
+  ],
+  "objects": [
+    {"name": "kitchen knife", "at": [4, 9]},
+    {"name": "kitchen knife", "at": [25, 10]},
+    {"name": "brick", "at": [4, 16]},
+    {"name": "brick", "at": [25, 3]},
+    {"name": "hunting bow", "at": [4, 3]},
+    {"name": "hunting bow", "at": [25, 16]}
+  ],
+  "slots": [
+    {"label": "Red", "side": "red", "at": [14, 1], "lethality": "dead", "auto": true},
+    {"label": "B1", "side": "blue", "at": [15, 18], "lethality": "dead", "auto": true},
+    {"label": "B2", "side": "blue", "at": [7, 18], "lethality": "dead", "auto": true},
+    {"label": "B3", "side": "blue", "at": [22, 18], "lethality": "dead", "auto": true},
+    {"label": "R2", "at": [22, 1], "side": "red", "lethality": "dead", "auto": true},
+    {"label": "R3", "at": [7, 1], "side": "red", "lethality": "dead", "auto": true},
+    {"label": "R4", "at": [1, 3], "side": "red", "lethality": "dead", "auto": true},
+    {"label": "R5", "at": [28, 3], "side": "red", "lethality": "dead", "auto": true},
+    {"label": "B4", "side": "blue", "at": [28, 16], "lethality": "dead", "auto": true},
+    {"label": "B5", "side": "blue", "at": [1, 16], "lethality": "dead", "auto": true}
+  ],
+  "objectives": [
+    {"type": "last_side", "side": "red", "text": "red walks out of the pit"},
+    {"type": "last_side", "side": "blue", "text": "blue walks out of the pit"}
+  ],
+  "waves": []
+}

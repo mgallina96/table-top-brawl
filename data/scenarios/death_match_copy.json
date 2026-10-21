@@ -1,0 +1,27 @@
+{
+  "name": "Death Match (no waves)",
+  "briefing": "Two gates, one pit, blades turning by the spikes. Only one walks out.",
+  "map": "pit_arena.json",
+  "tags": [],
+  "fighters": [
+    {"creature": "blade_trap", "at": [12, 9]},
+    {"creature": "blade_trap", "at": [17, 10]}
+  ],
+  "objects": [
+    {"name": "kitchen knife", "at": [4, 9]},
+    {"name": "kitchen knife", "at": [25, 10]},
+    {"name": "brick", "at": [4, 16]},
+    {"name": "brick", "at": [25, 3]},
+    {"name": "hunting bow", "at": [4, 3]},
+    {"name": "hunting bow", "at": [25, 16]}
+  ],
+  "slots": [
+    {"label": "Red", "side": "red", "at": [14, 1], "lethality": "dead"},
+    {"label": "Blue", "side": "blue", "at": [15, 18], "lethality": "dead"}
+  ],
+  "objectives": [
+    {"type": "last_side", "side": "red", "text": "red walks out of the pit"},
+    {"type": "last_side", "side": "blue", "text": "blue walks out of the pit"}
+  ],
+  "waves": []
+}
