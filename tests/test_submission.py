@@ -111,11 +111,15 @@ class TestSubmission:
             and R.st(b).get("submission_hold") is None
         )
 
-    def test_no_progress_on_unconscious_or_down_target(self, held):
+    def test_progress_on_a_pinned_target_already_out(self, held):
+        """Someone already out cold and pinned is locked like anyone; nothing is rolled for them (no pass-out, no
+        yield check): reclinch-downed."""
         a, b = held
         conds(b)["unconscious"] = 2
-        ev = R.resolve(a, lock_action(lock_at=1), b, None, ScriptedRNG(*HIT))
-        assert "submission_progress" not in ev
+        rng = ScriptedRNG(*HIT)
+        ev = R.resolve(a, lock_action(lock_at=1, pass_out={"at": 1}, yield_check=True), b, None, rng)
+        assert ev["submission_progress"] == 1 and R.st(b)["submission_hold"]["by"] == "A"
+        assert rng.exhausted() and "pass_out_check" not in ev and "yield_check" not in ev
 
     def test_two_different_moves_share_the_counter(self, held):
         a, b = held
