@@ -40,16 +40,16 @@ def data(tmp_path):
     """Copies of the real common actions, creatures, objects, maps, scenarios and tilesets, one real sheet, empty
     mirror folders (refs/common_actions and its sibling refs/common_objects, as the skill's references/) and an
     empty logs folder."""
-    shutil.copytree(ROOT / "data" / "common" / "actions", tmp_path / "common_actions")
-    shutil.copytree(ROOT / "data" / "common" / "creatures", tmp_path / "common_creatures")
-    shutil.copytree(ROOT / "data" / "common" / "objects", tmp_path / "objects")
+    shutil.copytree(paths.DATA / "common" / "actions", tmp_path / "common_actions")
+    shutil.copytree(paths.DATA / "common" / "creatures", tmp_path / "common_creatures")
+    shutil.copytree(paths.DATA / "common" / "objects", tmp_path / "objects")
     (tmp_path / "fighters").mkdir()
-    shutil.copy(ROOT / "data" / "fighters" / "pete_rammer.json", tmp_path / "fighters" / "pete_rammer.json")
+    shutil.copy(paths.DATA / "fighters" / "pete_rammer.json", tmp_path / "fighters" / "pete_rammer.json")
     (tmp_path / "refs" / "common_actions").mkdir(parents=True)
     (tmp_path / "refs" / "common_objects").mkdir()
-    shutil.copytree(ROOT / "data" / "maps", tmp_path / "maps")
-    shutil.copytree(ROOT / "data" / "scenarios", tmp_path / "scenarios")
-    shutil.copytree(ROOT / "data" / "tiles", tmp_path / "tiles")
+    shutil.copytree(paths.DATA / "maps", tmp_path / "maps")
+    shutil.copytree(paths.DATA / "scenarios", tmp_path / "scenarios")
+    shutil.copytree(paths.DATA / "tiles", tmp_path / "tiles")
     (tmp_path / "logs").mkdir()
     return tmp_path
 

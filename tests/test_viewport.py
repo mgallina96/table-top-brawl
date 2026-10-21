@@ -20,7 +20,7 @@ from fights.engine import resolve as R
 from conftest import sheet
 
 ROOT = paths.ROOT
-WAREHOUSE = str(ROOT / "data" / "maps" / "warehouse.json")
+WAREHOUSE = str(paths.DATA / "maps" / "warehouse.json")
 FROZEN = Path(__file__).resolve().parent / "frozen_arena_map.json"
 
 
@@ -166,7 +166,7 @@ def test_the_cost_of_a_redraw_is_bounded_by_the_window():
 
 # --------------------------------------------------------------------------- tiles
 
-BAR = ROOT / "data" / "maps" / "bar.json"
+BAR = paths.DATA / "maps" / "bar.json"
 PLATE = (20, 1)  # the bar's hidden pressure plate
 
 
@@ -191,7 +191,7 @@ class TestTiles:
         assert cell_of(text, grid, 4, 9)[0] == "▯ "
 
     def test_a_named_tile_wins(self, tmp_path):
-        data = json.loads((ROOT / "data" / "maps" / "arena.json").read_text(encoding="utf-8"))
+        data = json.loads((paths.DATA / "maps" / "arena.json").read_text(encoding="utf-8"))
         data["legend"]["D"]["tile"] = "crate"
         data["legend"]["#"]["tile"] = "nothing_like_it"  # not in the tileset: its default
         grid = R.grid_of(data, None)

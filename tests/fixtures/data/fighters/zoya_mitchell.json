@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "name": "Zoya Mitchell",
+  "tier": "elite",
+  "style": "grappler",
+  "willing_to_yield": false,
+  "stats": {
+    "STR": 6,
+    "AGI": 7,
+    "END": 7,
+    "TEC": 8,
+    "WIT": 4,
+    "NRV": 8
+  },
+  "reasons": {
+    "STR": "lean 76 kg featherweight who cuts hard: strong for her size, not a heavy hitter",
+    "AGI": "long-limbed, rangy pro fighter with daily roadwork",
+    "END": "5 a.m. roadwork and daily training, slightly dented by aggressive weight cuts",
+    "TEC": "7-2 pro MMA plus wrestling since middle school and MP training",
+    "WIT": "blunt and proud, easily baited by slights; reads guards technically, not people",
+    "NRV": "combat veteran whose standout trait is composure under real pressure"
+  },
+  "initiative": 7,
+  "initiative_reason": "military police and convoy-security reflexes: she clocks a fight starting before others do",
+  "notes": "Speaks in short sentences, says 'copy'. Under stress goes quiet and grinds. Uses her reach to keep people at the end of her jab, then wrestles. Holds grudges: a taunt sticks.",
+  "actions": [
+    {
+      "id": "rangefinder_jab",
+      "name": "rangefinder jab",
+      "description": "flicks out a long jab from outside the other person's reach, the one opponents complain about, and keeps them there",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 2,
+      "attack": "TEC",
+      "defense": "AGI",
+      "to_hit": 2,
+      "damage": "1d4",
+      "damage_stat": "STR",
+      "on_hit": [
+        {
+          "cond": "off_balance",
+          "min_margin": 3
+        }
+      ],
+      "set_range": "striking"
+    },
+    {
+      "id": "chain_wrestle",
+      "name": "chain wrestling takedown",
+      "description": "goes from single leg to double to trip without letting go, the way she learned as the only girl on the boys' team",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 4,
+      "attack": "TEC",
+      "defense": "STR|TEC",
+      "damage": "1d4",
+      "damage_stat": "STR",
+      "requires": {
+        "target_not": [
+          "prone"
+        ],
+        "min_stat": {
+          "TEC": 6
+        }
+      },
+      "on_hit": [
+        "prone"
+      ],
+      "on_crit": [
+        "pinned"
+      ],
+      "set_range": "clinch",
+      "on_miss_self": [
+        "off_balance"
+      ]
+    },
+    {
+      "id": "mp_wristlock",
+      "name": "MP compliance wristlock",
+      "description": "with the person pinned, folds their arm behind their back into an Army police control hold and cranks the wrist while barking short commands",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "attack": "TEC",
+      "defense": "STR",
+      "to_hit": 0,
+      "damage": "1d4",
+      "requires": {
+        "min_stat": {
+          "TEC": 7
+        },
+        "target_pinned_by_self": true
+      },
+      "on_hit": [
+        "rattled"
+      ],
+      "submission": true
+    },
+    {
+      "id": "go_quiet",
+      "name": "go quiet",
+      "description": "stops talking, tucks her chin and resets her breathing like on convoy, shrugging off whatever got to her",
+      "category": "defense",
+      "target": "self",
+      "cost": 1,
+      "remove_self_conditions": [
+        "rattled"
+      ],
+      "self_conditions": [
+        "guarding"
+      ]
+    },
+    {
+      "id": "red_zone_flurry",
+      "name": "red-zone flurry",
+      "description": "goes quiet, plants her feet and empties the tank in a long, nonstop combination of straights, hooks and knees, like the final thirty seconds of a round she's losing",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 6,
+      "attack": "TEC",
+      "defense": "AGI",
+      "to_hit": -1,
+      "damage": "2d10",
+      "damage_stat": "STR",
+      "on_hit": [
+        {
+          "cond": "dazed",
+          "min_margin": 3
+        }
+      ],
+      "on_miss_self": [
+        "off_balance",
+        "winded"
+      ]
+    }
+  ],
+  "starting_status": {
+    "hp": 32,
+    "max_hp": 32,
+    "stamina": 17,
+    "max_stamina": 17,
+    "conditions": {},
+    "holding": {
+      "name": "pistol",
+      "tags": [
+        "ranged"
+      ],
+      "damage": "4d10",
+      "bleeds": true
+    },
+    "range": {},
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
+  },
+  "tags": [
+    "female",
+    "medium"
+  ]
+}

@@ -5,6 +5,7 @@ every default location from fights/engine/paths.py, under data/ and never under 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -57,7 +58,51 @@ def test_paths_folders_exist(name):
 
 def test_paths_root_is_the_project_folder():
     assert (paths.ROOT / "pyproject.toml").is_file() and (paths.ROOT / "data").is_dir()
-    assert paths.LOGS == paths.DATA / "logs" and paths.DATA == paths.ROOT / "data"
+    assert paths.LOGS == paths.DATA / "logs" and paths.SHIPPED == paths.ROOT / "data"
+
+
+def test_the_tests_read_the_fixtures():
+    """conftest sets FIGHTS_DATA before fights is imported: every default location is under tests/fixtures/data/,
+    never under the shipped data/ (tests-independent-of-data)."""
+    fixtures = paths.ROOT / "tests" / "fixtures" / "data"
+    assert paths.DATA == fixtures.resolve()
+    for name in FOLDERS[:-1]:  # all but SKILL, which isn't data
+        assert getattr(paths, name).is_relative_to(paths.DATA), name
+        assert not getattr(paths, name).is_relative_to(paths.SHIPPED), name
+    for p in (R.COMMON_PATH, R.COMMON_OBJECTS_PATH, R.COMMON_CREATURES_PATH, R.MAPS_PATH, R.SCENARIOS_PATH,
+              T.TILES_PATH, F.FIGHTERS_PATH, E.FIGHTERS_PATH):
+        assert Path(p).is_relative_to(paths.DATA), p
+
+
+def test_without_the_variable_the_defaults_are_the_shipped_data():
+    """With FIGHTS_DATA unset (a fresh interpreter), every default location is under the project's data/."""
+    code = ("import json; from fights.engine import paths, resolve as R; from fights import fight as F; "
+            "print(json.dumps([str(p) for p in (paths.DATA, paths.FIGHTERS, paths.MAPS, paths.SCENARIOS, paths.TILES, "
+            "paths.COMMON_ACTIONS, R.COMMON_PATH, R.MAPS_PATH, R.SCENARIOS_PATH, F.LOG_DIR)]))")
+    env = {k: v for k, v in os.environ.items() if k != "FIGHTS_DATA"}
+    out = run("-c", code, env=env)
+    assert out.returncode == 0, out.stderr
+    found = [Path(p) for p in json.loads(out.stdout)]
+    assert found[0] == paths.ROOT / "data"
+    assert all(p.is_relative_to(paths.ROOT / "data") for p in found), found
+
+
+def test_an_unknown_data_folder_is_refused(tmp_path):
+    out = run("-c", "import fights.engine.paths", env={**os.environ, "FIGHTS_DATA": str(tmp_path / "nowhere")})
+    assert out.returncode != 0 and "no data folder" in out.stderr and "FIGHTS_DATA" in out.stderr
+
+
+def test_the_entry_points_read_the_fixtures(tmp_path):
+    """A subprocess inherits FIGHTS_DATA: `fights-resolve status fighters/a.json fighters/b.json`, run from the data
+    folder, reads the fixtures' sheets, and its defaults are the fixtures."""
+    exe = shutil.which("fights-resolve", path=str(BIN))
+    assert exe, "run uv sync"
+    out = subprocess.run([exe, "--fight", str(tmp_path / "f"), "status", "fighters/aida_grassi.json",
+                          "fighters/zoie_ross.json"], capture_output=True, text=True, cwd=paths.DATA, timeout=300)
+    assert out.returncode == 0, out.stderr
+    assert "Aida" in out.stdout
+    shown = run("-c", "from fights.engine import resolve as R; print(R.COMMON_PATH)")
+    assert Path(shown.stdout.strip()) == paths.DATA / "common" / "actions"
 
 
 def test_nothing_left_at_the_root():
@@ -112,7 +157,8 @@ def test_scenario_paths_resolve_under_data(tmp_path):
     loaded = R.load_scenario(sc)
     assert loaded["fighters"][0]["sheet"] == str((paths.FIGHTERS / "aida_grassi.json").resolve())
     assert loaded["map_path"] == str((paths.MAPS / "alley.json").resolve())
-    assert R.resolve_scenario_path("data/fighters/aida_grassi.json", None, R.scenario_sheet_bases()) \
+    from_root = paths.DATA.relative_to(paths.ROOT) / "fighters" / "aida_grassi.json"  # tests/fixtures/data/...
+    assert R.resolve_scenario_path(from_root, None, R.scenario_sheet_bases()) \
         == (paths.FIGHTERS / "aida_grassi.json").resolve()  # a path from the root still works
 
 

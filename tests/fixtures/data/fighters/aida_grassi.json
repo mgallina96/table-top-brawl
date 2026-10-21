@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "name": "Aida Grassi",
+  "tier": "average",
+  "style": "dodger",
+  "willing_to_yield": true,
+  "stats": {
+    "STR": 4,
+    "AGI": 5,
+    "END": 6,
+    "TEC": 3,
+    "WIT": 7,
+    "NRV": 5
+  },
+  "reasons": {
+    "STR": "slim build, desk job; only shelving books for strength",
+    "AGI": "long-limbed, light on her feet from constant walking, but no sport",
+    "END": "walks for hours, cycles on weekends, climbs to San Luca",
+    "TEC": "never fought, avoids sport and contact entirely",
+    "WIT": "watchful, remembers where everything is, reads silences",
+    "NRV": "competitive scorekeeper who hates losing, but goes silent under stress"
+  },
+  "initiative": 4,
+  "initiative_reason": "conflict-avoidant: she waits and watches, letting others make the first move",
+  "notes": "Quiet, observant, deflects. Wire-framed glasses, navy canvas high-tops. Usually carries two or three books at once. Sulks hard if she loses.",
+  "actions": [
+    {
+      "id": "already_clocked_it",
+      "name": "grab what she'd already spotted",
+      "description": "without looking, her hand finds the one usable object she catalogued on walking in, even while being held",
+      "category": "improvised",
+      "target": "self",
+      "cost": 1,
+      "picks_up": true,
+      "requires": {
+        "not_holding": true
+      }
+    },
+    {
+      "id": "book_corner",
+      "name": "hardback corner",
+      "description": "drives the hard corner of the book she's carrying into the ribs or cheekbone, short and sharp",
+      "category": "improvised",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "AGI",
+      "damage": "1d6",
+      "damage_stat": "STR",
+      "requires": {
+        "holding_tag": "swingable"
+      },
+      "on_hit": [
+        {
+          "cond": "dazed",
+          "min_margin": 3
+        }
+      ]
+    },
+    {
+      "id": "portico_stride",
+      "name": "slip away",
+      "description": "ducks under the arm and is three long strides gone, the same pace she walks the porticoes at",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "AGI|TEC",
+      "to_hit": 1,
+      "set_range": "apart",
+      "remove_self_conditions": [
+        "cornered"
+      ],
+      "on_miss_self": [
+        "off_balance"
+      ]
+    },
+    {
+      "id": "keep_score",
+      "name": "count under her breath",
+      "description": "goes silent and tallies the score in her head until the panic turns back into competition",
+      "category": "recovery",
+      "target": "self",
+      "cost": 1,
+      "requires": {
+        "self_has": [
+          "rattled"
+        ]
+      },
+      "remove_self_conditions": [
+        "rattled"
+      ]
+    }
+  ],
+  "starting_status": {
+    "hp": 30,
+    "max_hp": 30,
+    "stamina": 16,
+    "max_stamina": 16,
+    "conditions": {},
+    "holding": {
+      "name": "hardback library book",
+      "tags": [
+        "light",
+        "swingable",
+        "throwable"
+      ]
+    },
+    "range": {},
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
+  },
+  "tags": [
+    "female",
+    "medium"
+  ]
+}

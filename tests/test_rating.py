@@ -18,11 +18,11 @@ from fights.engine import paths
 from fights.engine import resolve as R
 
 ROOT = paths.ROOT
-SHEETS = sorted(glob.glob(str(ROOT / "data" / "fighters" / "*.json")))
+SHEETS = sorted(glob.glob(str(paths.DATA / "fighters" / "*.json")))
 
 
 def sheet(stem: str) -> dict:
-    return json.loads((ROOT / "data" / "fighters" / f"{stem}.json").read_text(encoding="utf-8"))
+    return json.loads((paths.DATA / "fighters" / f"{stem}.json").read_text(encoding="utf-8"))
 
 
 def test_the_ladder_rates_itself():

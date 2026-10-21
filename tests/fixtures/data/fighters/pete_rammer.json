@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "name": "Pete Rammer",
+  "tier": "fit",
+  "style": "tank",
+  "willing_to_yield": true,
+  "stats": {
+    "STR": 9,
+    "AGI": 3,
+    "END": 5,
+    "TEC": 4,
+    "WIT": 5,
+    "NRV": 7
+  },
+  "reasons": {
+    "STR": "203 cm, 110 kg, decades hauling a welding rig and wrestling farm equipment",
+    "AGI": "huge, heavy in the middle, 51 years old",
+    "END": "physical job every day, but age and weight cut into his wind",
+    "TEC": "no training; only schoolyard fights decades ago",
+    "WIT": "watchful and patient, reads people, but no tricks",
+    "NRV": "hard to rattle; goes quiet under stress instead of panicking"
+  },
+  "initiative": 2,
+  "initiative_reason": "slow to speak and slow to act: he watches and waits before committing",
+  "notes": "Silent, steady, never wastes a move. Prefers to absorb and grind rather than chase. Fears the hospital more than the pain.",
+  "actions": [
+    {
+      "id": "welders_grip",
+      "name": "welder's grip",
+      "description": "clamps a scarred hand around a wrist or forearm and squeezes like he's holding a part steady for the bead",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "STR",
+      "defense": "STR|TEC",
+      "damage": "1d4",
+      "damage_stat": "STR",
+      "on_hit": [
+        "off_balance"
+      ]
+    },
+    {
+      "id": "hammer_down",
+      "name": "hammer down",
+      "description": "holds the man close and drops a clubbing fist on the back of his neck, like knocking slag off a seam",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 3,
+      "attack": "STR",
+      "defense": "END",
+      "to_hit": -1,
+      "damage": "1d8",
+      "damage_stat": "STR",
+      "requires": {
+        "target_not": [
+          "prone"
+        ]
+      },
+      "on_hit": [
+        {
+          "cond": "dazed",
+          "min_margin": 3
+        }
+      ]
+    },
+    {
+      "id": "ram",
+      "name": "ram",
+      "description": "drops his shoulder and charges like a runaway forklift, all hundred-plus kilos going through the other man instead of around him",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 6,
+      "attack": "STR",
+      "defense": "STR|AGI",
+      "to_hit": -1,
+      "damage": "2d6",
+      "damage_stat": "STR",
+      "requires": {
+        "target_not": [
+          "prone"
+        ]
+      },
+      "on_hit": [
+        "prone",
+        "pinned"
+      ],
+      "set_range": "clinch",
+      "charge": true,
+      "on_miss_self": [
+        "prone",
+        "off_balance"
+      ]
+    },
+    {
+      "id": "sledgehammer",
+      "name": "sledgehammer",
+      "description": "winds up from the hip and throws one enormous right hand, the whole shoulder behind it like swinging a sledge into a stuck flange",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 6,
+      "attack": "STR",
+      "defense": "AGI",
+      "to_hit": 2,
+      "damage": "2d6",
+      "damage_stat": "STR",
+      "on_crit": [
+        "prone",
+        "unconscious"
+      ],
+      "on_miss_self": [
+        "off_balance",
+        "winded"
+      ]
+    },
+    {
+      "id": "silent_loom",
+      "name": "silent loom",
+      "description": "says nothing, steps in and just stands there, all two metres of him, until the other guy's nerve starts to go",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking"
+      ],
+      "cost": 1,
+      "attack": "NRV",
+      "defense": "NRV",
+      "requires": {
+        "target_not": [
+          "rattled"
+        ]
+      },
+      "on_hit": [
+        "rattled"
+      ]
+    },
+    {
+      "id": "plant_like_a_post",
+      "name": "plant like a post",
+      "description": "sets his feet, drops his chin and turns into a fence post: hard to hit clean, harder to move",
+      "category": "defense",
+      "target": "self",
+      "cost": 2,
+      "self_conditions": [
+        "guarding",
+        "bracing"
+      ],
+      "remove_self_conditions": [
+        "off_balance"
+      ]
+    }
+  ],
+  "starting_status": {
+    "hp": 28,
+    "max_hp": 28,
+    "stamina": 15,
+    "max_stamina": 15,
+    "conditions": {},
+    "holding": null,
+    "range": {},
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
+  },
+  "tags": [
+    "male",
+    "medium"
+  ]
+}

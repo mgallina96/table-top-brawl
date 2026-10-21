@@ -103,3 +103,32 @@
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **The entry-point scenario.** The CLI reads a sheet path relative to the working directory, not to `paths.DATA`, so
+  `fights-resolve status fighters/a.json fighters/b.json` reads the fixtures when run from `paths.DATA`
+  (`test_the_entry_points_read_the_fixtures`). The same test checks that a subprocess inherits `FIGHTS_DATA` (its
+  `R.COMMON_PATH` is the fixtures'). Making the CLI resolve relative sheets against `DATA` would be a behaviour change
+  this change doesn't ask for.
+- **`test_layout.py`'s "a path from the root still works".** It now passes the fixtures' sheet as a path from the
+  root (`tests/fixtures/data/fighters/aida_grassi.json`) instead of `data/fighters/aida_grassi.json`: a path change,
+  the assertion unchanged.
+- **`test_data.py` keeps its validity tests,** now on the fixtures, rather than moving them: several assert no
+  warnings either (`test_shipped_scenarios_lint_clean`, the content maps), which `test_shipped_data.py` must not
+  assert on the real data, and the goal was to keep every assertion. Only the skill-mirror check moved, since the
+  mirror copies the real `data/common/`. `test_shipped_data.py` has its own generic validity checks on `paths.SHIPPED`.
+- **The checks of the checks** in `test_shipped_data.py` (a broken sheet, a long description, the content edits)
+  copy the fixtures, not the real `data/`, into `tmp_path`: they test the checking functions, which need a data
+  folder known to be valid, and they must not fail twice when the real data has a real error (found by trying task
+  4.2: deleting a map failed the shipped check and those three as well).
+- **The manual check reads the real data** (`paths.SHIPPED`), since what it checks is that the manual names files
+  that ship. It only warns there, so it can't fail on content. Creature ids named with `--creature` warn the same
+  way (they're content too); a data path written outside `data/` still fails.
+- **The benches** share `tests/bench_data.py`, imported before `fights`: it sets `FIGHTS_DATA` (fixtures by
+  default, `data/` with `--shipped`), and each bench's parser accepts `--shipped`.
+- **Two parametrized `"data/maps/..."` strings stay in `test_fight.py`** (`test_no_picker_with_a_map_or_cells`,
+  `test_refused_with`): they are test ids and arguments refused before any file is read, never data reads.
+- **Task 4.2** was run in a scratch git worktree (its `data/` edited: a scenario renamed, a sheet renamed and its
+  `holding` nulled, `park.json` deleted), not on the real `data/`: only the shipped-data check failed, naming
+  `wolves_in_the_park.json: map 'park.json' not found`; the manual check warned about `dogs_in_the_alley`.

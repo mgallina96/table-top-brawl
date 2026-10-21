@@ -17,8 +17,8 @@ from fights.engine import resolve as R
 from fights.engine import schema as S
 
 ROOT = paths.ROOT
-ARENA = ROOT / "data" / "maps" / "arena.json"
-WAREHOUSE = ROOT / "data" / "maps" / "warehouse.json"
+ARENA = paths.DATA / "maps" / "arena.json"
+WAREHOUSE = paths.DATA / "maps" / "warehouse.json"
 WALL = {"name": "the wall", "tags": ["wall"], "blocks": True}
 
 
@@ -148,7 +148,7 @@ def test_duplicate_name_warns():
 # --------------------------------------------------------------------------- grid_of, forget_map
 
 
-@pytest.mark.parametrize("path", [ARENA, WAREHOUSE, ROOT / "data" / "maps" / "bar.json"], ids=lambda p: p.stem)
+@pytest.mark.parametrize("path", [ARENA, WAREHOUSE, paths.DATA / "maps" / "bar.json"], ids=lambda p: p.stem)
 def test_grid_of_equals_load_map(path):
     data = json.loads(path.read_text(encoding="utf-8"))
     assert R.grid_of(data, str(path)) == R.load_map(str(path))

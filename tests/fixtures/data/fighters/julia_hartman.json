@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "name": "Julia Hartman",
+  "tier": "average",
+  "style": "dodger",
+  "willing_to_yield": true,
+  "stats": {
+    "STR": 5,
+    "AGI": 5,
+    "END": 6,
+    "TEC": 3,
+    "WIT": 5,
+    "NRV": 6
+  },
+  "reasons": {
+    "STR": "slim but tall; lifts and carries two toddlers daily",
+    "AGI": "long-limbed, occasional runner, no real agility training",
+    "END": "on her feet all day from 5:40, two small children, still runs now and then",
+    "TEC": "no fighting background of any kind",
+    "WIT": "practical problem-solver, used to reading kids and parents, but not sly",
+    "NRV": "easygoing and hard to rattle; goes quiet rather than panicking"
+  },
+  "initiative": 4,
+  "initiative_reason": "avoids confrontation until it's unavoidable, so she's slow to accept a fight has started",
+  "notes": "Fights like she's breaking up a playground scrap: hold them off, stop them, calm it down. Says 'aye', 'nowt' and 'love' more when tired.",
+  "actions": [
+    {
+      "id": "classroom_voice",
+      "name": "classroom voice",
+      "description": "drops into the flat, carrying Year 3 voice that stops thirty eight-year-olds mid-sentence, and the other person freezes for a beat",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "apart",
+        "striking",
+        "clinch"
+      ],
+      "cost": 2,
+      "attack": "WIT",
+      "defense": "NRV",
+      "requires": {
+        "target_not": [
+          "rattled"
+        ]
+      },
+      "on_hit": [
+        "off_balance",
+        {
+          "cond": "rattled",
+          "min_margin": 3
+        }
+      ]
+    },
+    {
+      "id": "arms_length",
+      "name": "hold at arm's length",
+      "description": "plants a long arm on their chest like holding off a wriggling child and keeps them just out of reach",
+      "category": "movement",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "STR|AGI",
+      "on_hit": [
+        "off_balance"
+      ],
+      "self_conditions": [
+        "guarding"
+      ]
+    },
+    {
+      "id": "tantrum_hold",
+      "name": "tantrum hold",
+      "description": "wraps both arms round them from behind and locks their arms down, the way she holds Alfie mid-meltdown",
+      "category": "grapple",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 4,
+      "attack": "STR",
+      "defense": "STR|AGI",
+      "to_hit": -1,
+      "requires": {
+        "target_not": [
+          "prone"
+        ]
+      },
+      "on_hit": [
+        {
+          "cond": "pinned",
+          "min_margin": 2
+        }
+      ],
+      "on_miss_self": [
+        "off_balance"
+      ]
+    }
+  ],
+  "starting_status": {
+    "hp": 30,
+    "max_hp": 30,
+    "stamina": 16,
+    "max_stamina": 16,
+    "conditions": {},
+    "holding": {
+      "name": "car keys on her school lanyard",
+      "tags": [
+        "light",
+        "swingable",
+        "throwable"
+      ]
+    },
+    "range": {},
+    "pinned_by": null,
+    "submission_progress": 0,
+    "low_hp_checked": false
+  },
+  "tags": [
+    "female",
+    "medium"
+  ]
+}
