@@ -105,14 +105,7 @@
     "stamina": 16,
     "max_stamina": 16,
     "conditions": {},
-    "holding": {
-      "name": "car keys on her school lanyard",
-      "tags": [
-        "light",
-        "swingable",
-        "throwable"
-      ]
-    },
+    "holding": null,
     "range": {},
     "pinned_by": null,
     "submission_progress": 0,

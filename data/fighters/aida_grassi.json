@@ -106,14 +106,7 @@
     "stamina": 16,
     "max_stamina": 16,
     "conditions": {},
-    "holding": {
-      "name": "hardback library book",
-      "tags": [
-        "light",
-        "swingable",
-        "throwable"
-      ]
-    },
+    "holding": null,
     "range": {},
     "pinned_by": null,
     "submission_progress": 0,
