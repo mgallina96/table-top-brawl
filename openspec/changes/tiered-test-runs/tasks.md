@@ -30,7 +30,7 @@
 - [ ] 5.2a Test the "anything changed?" step by dispatch where possible. A `workflow_dispatch` input such as
   `as_schedule: true` takes the scheduled path, so the skip can be seen once without waiting for the night: run it on
   `main`'s head right after a full run of the same head, and see that it skips.
-- [ ] 5.2 On the PR: check that the selection CI ran matches `tests/select.py --print` for the PR's paths. Then add the
+- [x] 5.2 On the PR: check that the selection CI ran matches `tests/select.py --print` for the PR's paths. Then add the
   `full-tests` label once to see the full job run green on the PR. Report both durations.
 
 ## 6. Docs
@@ -40,7 +40,7 @@
 
 ## 7. Checks
 
-- [ ] 7.1 `uv run pytest -n auto --dist worksteal --full` green, with the wall time recorded against the before
+- [x] 7.1 `uv run pytest -n auto --dist worksteal --full` green, with the wall time recorded against the before
   figure. `tests/stress.sh 3` (the markers touch every TUI file, but the waits don't change, so it's only needed if
   something fails intermittently).
 - [x] 7.2 `uv run ruff format --check .` and `uv run ruff check .` clean (`tests/select.py` is a script under

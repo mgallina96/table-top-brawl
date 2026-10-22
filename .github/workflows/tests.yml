@@ -103,8 +103,8 @@ jobs:
         run: uv run pytest -n auto --dist worksteal --full
 
   lint:
-    # not nightly (the full run is for the tests), nor on a label
-    if: github.event_name != 'schedule' && github.event.action != 'labeled'
+    # on every pull request event and on dispatch, as before; not nightly (that run is for the tests)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     concurrency:
       group: lint-${{ github.ref }}

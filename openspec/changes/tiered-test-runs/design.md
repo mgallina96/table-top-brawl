@@ -160,6 +160,19 @@ None.
 - **The dispatch input** is `as_schedule`. On a schedule the step compares with the last scheduled run only; on a
   dispatch with `as_schedule` it also counts the dispatched runs, so the skip can be seen right after a dispatched
   full run without waiting for a night.
-- **Lint** keeps its steps; it now skips the nightly schedule and a label event (it ran on every `pull_request` event
-  and on dispatch before, and still does on those).
+- **Lint** keeps its steps and runs on every pull request event (a `labeled` one too, so the PR's latest run shows
+  lint's result rather than a skip) and on dispatch, as before; it skips the nightly schedule.
 - `tests/stress.sh` runs with `--dist worksteal` too, and `README.md`'s test line points at the selection.
+
+## After (tasks 5.2 and 7.1)
+
+- Local, 16 workers, Windows: `uv run pytest -n auto --dist worksteal --full`, 2603 passed in 167 s wall (310 s
+  before); the core alone, 2111 tests in 34 s. `tests/stress.sh 3`: two single timeouts under load in three runs
+  (`test_deleting_keeps_the_matchup_selection`, `test_browsing_every_character_changes_nothing`, both passing alone),
+  the same rate as `main`'s own `tests/stress.sh 3` run the same hour (`test_new_creature_in_a_new_file` twice).
+- CI (`ubuntu-latest`, 2 workers) on PR #52: the selection (this PR touches `tests/conftest.py` and
+  `pyproject.toml`, so the core and both UI groups, which matched `tests/select.py --print`) ran 2586 tests in a
+  16 min 21 s job; with the `full-tests` label, the full suite ran 2603 tests in an 18 min 46 s job. A PR that touches
+  only data or docs runs the core alone.
+- Task 5.2a waits for the workflow to be on `main`: dispatch it on `main`, wait for it to finish, then dispatch it
+  again with `as_schedule=true` and check that its `full` job says "Nothing changed" and runs no tests.
