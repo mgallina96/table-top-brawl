@@ -26,6 +26,7 @@ from conftest import sample
 from tui import click, press, settled, start, until
 
 ROOT = paths.ROOT
+COMPUTE_RATING = ER.Records.compute_rating
 
 
 @pytest.fixture(autouse=True)
@@ -34,6 +35,15 @@ def fewer_sims(monkeypatch):
     monkeypatch.setattr(B, "PEER_SIMS", 60)
     monkeypatch.setattr(RT, "DUELS", 6)
     monkeypatch.setattr(ER, "RATING_JOBS", 1)  # no process pools in every editor test (test_strength_panel has one)
+    # No strength rating unless a test asks for it (the `rating` fixture): its duels run in a thread and stream progress
+    # messages, so under load a settled() wait in a test that only opens a character could time out.
+    monkeypatch.setattr(ER.Records, "compute_rating", lambda self: None)
+
+
+@pytest.fixture
+def rating(monkeypatch, fewer_sims):
+    """The editor rates the open character, as in the app (the tests that check the strength panel)."""
+    monkeypatch.setattr(ER.Records, "compute_rating", COMPUTE_RATING)
 
 
 @pytest.fixture
@@ -625,7 +635,7 @@ def test_character_json_tab(data):
 
 
 @pytest.mark.tui_editor
-def test_strength_panel(data, monkeypatch):
+def test_strength_panel(data, monkeypatch, rating):
     monkeypatch.setattr(ER, "RATING_JOBS", 2)  # the duels in worker processes, as in the editor
 
     async def test(app, pilot):
@@ -660,7 +670,7 @@ def test_resource_tracker_only_on_posix(data, monkeypatch, platform, calls):
 
 
 @pytest.mark.tui_editor
-def test_strength_panel_for_a_fixed_creature(data):
+def test_strength_panel_for_a_fixed_creature(data, rating):
     """A trap isn't rated: the panel says why, at once (no duels)."""
 
     async def test(app, pilot):
@@ -675,7 +685,7 @@ def test_strength_panel_for_a_fixed_creature(data):
 
 
 @pytest.mark.tui_editor
-def test_highlighting_a_category_keeps_the_form(data):
+def test_highlighting_a_category_keeps_the_form(data, rating):
     """Highlighting a category or a common file only says where New goes: the open creature (its pending
     rating) and the open action (its lint and tree place) stay on their own owner."""
     from textual.widgets import Tree
