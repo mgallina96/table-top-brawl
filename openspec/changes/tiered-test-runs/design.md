@@ -162,6 +162,12 @@ None.
   full run without waiting for a night.
 - **Lint** keeps its steps and runs on every pull request event (a `labeled` one too, so the PR's latest run shows
   lint's result rather than a skip) and on dispatch, as before; it skips the nightly schedule.
+- **The implementer doesn't add `--full` on its own (the user's direction).** Decision 6 had it add `--full` for
+  engine-rule or AI changes, and before the PR whenever both UI groups were selected. The user set a general rule
+  instead: this is a personal project, and a fast development loop beats catching every bug. So the implementer runs
+  `tests/select.py --run` for its diff, and adds `--full` only when the change's tasks explicitly ask for it. The
+  nightly run and the PR's `full-tests` label cover the rest. The rule is a house rule in `openspec/config.yaml` and
+  CLAUDE.md.
 - `tests/stress.sh` runs with `--dist worksteal` too, and `README.md`'s test line points at the selection.
 
 ## After (tasks 5.2 and 7.1)

@@ -24,6 +24,8 @@ context: |
     references/common_objects/ mirror data/common/actions/ and data/common/objects/ (tests check).
 
   House rules every change keeps:
+  - Personal project: a fast development loop beats catching every bug. Prefer targeted checks to full runs and
+    gates, and fix what shows up in play.
   - Packages are fine when they help (uv add). The engine package src/fights/engine/ stays free of Textual and UI code
     (tests/test_layout.py checks); shared Textual code goes in src/fights/ui/. A new default location goes in src/fights/engine/paths.py.
   - Tests never write to data/fighters/*.json, data/common/* or a real fight folder (data/logs/): conftest.py opens a fight in
@@ -35,9 +37,9 @@ context: |
     data/ (paths.SHIPPED), and only for validity: loads, lint errors, the skill mirror, actions usable, smoke fights.
   - The narrator summary has no digits and no "turn" (the simulation test checks it).
   - Results stay deterministic for a given seed (ratings, suggestions, simulations).
-  - Run the selection for the branch's changes, `uv run python tests/select.py --run`, and add `--full` (the
-    whole suite: slow tests, every browse item) when the change touches the engine's rules or the AI
-    (resolve, ai, rating, balance). A test that starts an app carries tui_editor or tui_fight (the conftest
+  - Run the selection for the branch's changes, `uv run python tests/select.py --run`; add `--full` (the whole
+    suite: slow tests, every browse item) only when the change's tasks ask for it (the nightly run and the PR's
+    full-tests label cover the rest). A test that starts an app carries tui_editor or tui_fight (the conftest
     guard enforces it); a statistical or exhaustive test over 5 s carries slow. If the AI's decisions change
     on purpose, refreeze `tests/frozen_ai.json` (`uv run python tests/bench_grid.py --freeze`) in that commit and say so in the PR, and
     rerun `uv run fights-rating data/fighters/*.json --creature wolf --creature cyclops -n 30`,

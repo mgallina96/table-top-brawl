@@ -60,12 +60,12 @@ Then run the tests that cover the change, then the selection for the branch's di
 
 ```bash
 uv run python tests/select.py --run            # the core, plus the UI groups the changed paths can affect
-uv run python tests/select.py --run --full     # the engine's rules or the AI changed, or the tasks ask for it
+uv run python tests/select.py --run --full     # only when the change's tasks ask for it
 ```
 
-`tests/select.py` (no `--run`) prints what it would run. Add `--full` when the change touches the engine's rules or the
-AI (`resolve.py`, `ai.py`, `rating.py`, `balance.py`) or its tasks ask for it: that is the whole suite, `slow` tests
-and every item of the browse tests included. Never skip or weaken a test to get green. A test may change only when the
+`tests/select.py` (no `--run`) prints what it would run. Add `--full` (the whole suite: `slow` tests and every item
+of the browse tests) only when the change's tasks explicitly ask for it: the nightly run and the PR's `full-tests`
+label cover the rest. Never skip or weaken a test to get green. A test may change only when the
 spec changed the behaviour it checks.
 
 ## 4. Quality pass: pyscn, then ruff
@@ -122,8 +122,8 @@ uv run ruff check .
 
 ## 5. The tests again, and loop
 
-Run the selection again: `uv run python tests/select.py --run`, with `--full` on the same terms as step 3, and
-always with `--full` before opening the PR when the selection includes both UI groups (its first line says which).
+Run the selection again: `uv run python tests/select.py --run`, with `--full` only when the tasks ask for it (as in
+step 3).
 Add `tests/stress.sh 3` when the change adds a TUI test or
 changes what one waits for or asserts. Skip it when TUI tests changed only in paths, call sites or names. Run it
 too whenever a TUI test fails in the full run or in CI but passes on its own (that's what it is for).
