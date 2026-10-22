@@ -204,5 +204,5 @@ class TestKnockout:
         trample = next(a for a in R.all_actions(cy) if a["id"] == "trample")
         rng = ScriptedRNG(10, 1, 1, 1, *[1] * 5)  # crit, smallest damage dice, then any nerve check
         ev = R.resolve(cy, trample, wolf, None, rng, [cy, wolf])
-        assert ev["result"] == "crit" and "Wolf:unconscious" in ev["flags"]
+        assert ev["result"] == "crit" and "Wolf 1:unconscious" in ev["flags"]
         assert conds(wolf)["unconscious"] == 2 or "down" in conds(wolf)

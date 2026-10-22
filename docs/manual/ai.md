@@ -19,7 +19,7 @@ estimates, not promises.
 
 Mark a fighter as AI-played and their turns play themselves:
 
-- `--auto NAME` on the command line (repeatable): `--auto Wolf --auto "Wolf 2"`;
+- `--auto NAME` on the command line (repeatable): `--auto "Wolf 1" --auto "Wolf 2"`;
 - `A` on their turn, which hands them to the AI from now on (press it again on a later turn of theirs to take them
   back);
 - the AI column of the sides screen (`g`).

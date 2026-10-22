@@ -768,7 +768,9 @@ CREATURE_SECTIONS = [
         "Identity",
         [
             Field("id", "id", "id", "Unique snake_case id: what --creature and the roster's spawn use."),
-            Field("name", "text", "name", "The name each spawned instance gets (Wolf, Wolf 2, ...)."),
+            Field(
+                "name", "text", "name", "The name each spawned instance gets, numbered from 1 (Wolf 1, Wolf 2, ...)."
+            ),
             Field(
                 "creature_type",
                 "enum",

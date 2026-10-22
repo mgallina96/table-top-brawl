@@ -960,7 +960,7 @@ class ScenarioForm(Vertical):
             cid = str(e.get("creature"))
             k = n[cid] = n.get(cid, 0) + 1
             base = (by_id.get(cid) or {}).get("name") or cid
-            return base if k == 1 else f"{base} {k}"
+            return f"{base} {k}"
 
         for i, e in enumerate(data.get("fighters") or []):
             if isinstance(e, dict):

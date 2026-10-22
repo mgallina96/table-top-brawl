@@ -298,14 +298,14 @@ class TestTUI:
 
         async def t(app, pilot):
             assert app.actor["name"] == "Luz"
-            app.actions.set_target("Wolf")
+            app.actions.set_target("Wolf 1")
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("flee")
             await settled(pilot)
             app.rng = ScriptedRNG(10, 1)  # a sure getaway: the wolf is quicker than Luz
             app.action_act()
             await settled(pilot)
-            assert app.over and [c["name"] for c in app.chars] == ["Wolf"]
+            assert app.over and [c["name"] for c in app.chars] == ["Wolf 1"]
             app.push_screen(F.RosterScreen())
             await settled(pilot)
             assert {c["name"] for c, _ in app.screen.candidates()} == {"Luz", "Irina"}

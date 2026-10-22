@@ -45,3 +45,13 @@ directly, so they don't spawn.
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **The scenario previews number from 1 too.** Three places predict a spawned creature's name before anything is
+  spawned, with the old rule: the fight screen's `scenario_stubs()` (the picker's map and its "In the scene" briefing),
+  `balance`'s preset names (the scenario lint's messages, "Guard dog 1: cell 0,0 blocks (the wall)") and the editor's
+  `entry_names()` (the scenario placer's list and stand-ins). They now name the first one "Guard dog 1" as well, so
+  what a preview shows is what the fight spawns. Their tests changed with them, and `docs/dev/scenarios.md` /
+  `docs/dev/editor.md` say so.
+- `frozen_ai.json` holds no spawned names; it wasn't refrozen.

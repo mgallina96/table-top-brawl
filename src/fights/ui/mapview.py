@@ -68,7 +68,7 @@ def label_of(name: str, names: Iterable[str]) -> str:
     """A fighter's 2-character label on the map ("Ma"; "W1", "W2" when two would be the same).
 
     A fighter's 2-character label on the map: the first two letters of the name ("Ma"), or, when another fighter's would
-    be the same, the initial and their number among those (Wolf, Wolf 2 -> "W1", "W2").
+    be the same, the initial and their number among those (Wolf 1, Wolf 2 -> "W1", "W2").
     """
 
     def two(n: str) -> str:
