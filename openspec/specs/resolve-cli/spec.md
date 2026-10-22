@@ -166,7 +166,7 @@ against the sheets given and those already in DIR.
 #### Scenario: Two wolves
 
 - **WHEN** `spawn-creature wolf --out den -n 2` is run in an empty folder
-- **THEN** sheets for "Wolf" and "Wolf 2" are written
+- **THEN** sheets for "Wolf 1" and "Wolf 2" are written
 
 ### Requirement: Data locations
 

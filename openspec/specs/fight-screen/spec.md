@@ -157,7 +157,7 @@ SHALL restart it with the fighter after the last actor.
 #### Scenario: Spawning two wolves
 
 - **WHEN** a wolf is spawned twice from the roster
-- **THEN** "Wolf" and "Wolf 2" join, both in the wolf pack, with their sheets in the fight's folder, each on its own
+- **THEN** "Wolf 1" and "Wolf 2" join, both in the wolf pack, with their sheets in the fight's folder, each on its own
   cell
 
 #### Scenario: Rejoin after the end
@@ -286,8 +286,8 @@ repeatable) on the command line; a name that isn't in the fight SHALL be rejecte
 
 #### Scenario: Marked on the command line
 
-- **WHEN** the fight starts with `--auto Wolf`
-- **THEN** Wolf is an auto fighter and the others are played by the user
+- **WHEN** the fight starts with `--auto "Wolf 1"`
+- **THEN** Wolf 1 is an auto fighter and the others are played by the user
 
 #### Scenario: Unknown name refused
 
@@ -949,7 +949,7 @@ sheets record.
 
 #### Scenario: No clashing labels
 
-- **WHEN** Wolf died and Wolf 2 is alive
+- **WHEN** Wolf 1 died and Wolf 2 is alive
 - **THEN** the body is drawn "W1" and the living wolf "W2"
 
 #### Scenario: Not in the overview
