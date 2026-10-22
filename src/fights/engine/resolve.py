@@ -3334,14 +3334,15 @@ def compel_stuck(c: dict, env: set, others: Sequence[dict]) -> bool:
 def fixed_idle(c: dict, env: set, others: Sequence[dict], grid: dict | None = None, sides: dict | None = None) -> bool:
     """`c` is a fixture that can act but has nothing legal to do.
 
-    `c` is a fixture that can act but has nothing legal to do (nobody in reach or in sight): its turn is
-    skipped (callers run upkeep()), as it has no `wait`.
+    `c` is a fixture that can act but has nothing legal to do (nobody in reach or in sight who isn't on its side: a
+    trap never turns on its own side): its turn is skipped (callers run upkeep()), as it has no `wait`.
     """
     if not fixed(c) or not can_act(c):
         return False
     scene = [o for o in others if o is not c]
+    foes = [o for o in scene if not allied(c, o, sides)]
     for a in all_actions(c):
-        targets = [None] if a.get("target", "opponent") == "self" else scene
+        targets = [None] if a.get("target", "opponent") == "self" else foes
         if any(not why_not(a, c, t, env, PLACEHOLDER_OBJ, scene, sides=sides, grid=grid) for t in targets):
             return False
     return True

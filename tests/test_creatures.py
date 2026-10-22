@@ -272,6 +272,23 @@ class TestFixed:
         assert not R.fixed_idle(trap, set(), scene)
         assert not R.fixed_idle(a, set(), scene)  # only fixtures are ever idle
 
+    def test_never_turns_on_its_own_side(self, make_char, turret, den):
+        """Two turrets of one side that see each other and nobody else: each skips its turn, and the AI never
+        suggests a shot at the other (a fixture has no `wait`, so the least bad shot used to be its pick)."""
+        from fights.engine import ai as AI
+
+        (other,) = R.spawn_creature("crossbow_turret", den, taken=[turret["name"]])
+        a = make_char("A")
+        scene = at((turret, (2, 2)), (other, (6, 2)))  # nobody but the other turret
+        assert R.allied(turret, other)
+        assert R.fixed_idle(turret, set(), scene)  # only its own side in sight
+        assert not [r for r in AI.suggest(turret, scene, set()) if r["target"] is other]
+        scene.append(a)
+        R.place(a, (4, 6), scene)
+        assert not R.fixed_idle(turret, set(), scene)
+        picks = AI.suggest(turret, scene, set())
+        assert picks and all(r["target"] is a for r in picks)
+
     def test_lint(self):
         from fights.engine import balance as B
 

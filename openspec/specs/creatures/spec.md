@@ -121,7 +121,14 @@ fixture: its pool SHALL be its own actions only; it SHALL never move (`move_bloc
 moved (a push moves it nothing and reports the whole push as `push_blocked`; a drag or a throw on it SHALL be refused
 with "<name> can't be moved"); actions that clinch, pin, hold or submit it SHALL be refused with "<name> can't
 be grappled" and compulsions on it with "<name> can't be compelled"; it SHALL hold no zone of control and SHALL not
-flank; it SHALL make no low-HP nerve check (no die drawn) and SHALL never want to yield.
+flank; it SHALL make no low-HP nerve check (no die drawn) and SHALL never want to yield. It SHALL never act against
+its own side: with no legal action against someone who isn't on its side, it SHALL skip its turn, and the AI SHALL
+never suggest it a move on an ally (it has no `wait`, so the least bad shot at an ally would otherwise be its pick).
+
+#### Scenario: Never on its own side
+
+- **WHEN** two crossbow turrets on the side "traps" see each other and nobody else
+- **THEN** each one skips its turn, and the AI suggests no bolt at the other
 
 #### Scenario: Only its own actions
 

@@ -1,6 +1,6 @@
 {
   "name": "The Bridge",
-  "briefing": "A long plank bridge over a spiked pit: crossbows on the ledges, rams by the broken planks, hoardings to hide behind.",
+  "briefing": "A long plank bridge over a spiked pit: crossbows on the ledges, rams by the broken planks, chains in the middle.",
   "map": "spike_bridge.json",
   "tags": [],
   "fighters": [
@@ -9,7 +9,8 @@
     {"creature": "crossbow_turret", "at": [10, 11]},
     {"creature": "crossbow_turret", "at": [30, 11]},
     {"creature": "spring_ram", "at": [17, 4]},
-    {"creature": "spring_ram", "at": [23, 4]}
+    {"creature": "spring_ram", "at": [23, 4]},
+    {"creature": "grasping_chains", "at": [20, 6]}
   ],
   "objects": [],
   "slots": [

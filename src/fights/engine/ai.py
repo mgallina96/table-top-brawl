@@ -3444,7 +3444,7 @@ def suggest(
                     order=order,
                     acts=acts,
                 )
-            return ranked
+            return no_friendly_fire(actor, ranked, sides)
         outer, _WORK = _WORK, [0]
         try:
             ranked = suggest_near(
@@ -3464,7 +3464,18 @@ def suggest(
             _WORK = outer
         if not ranked:  # nothing legal among the few: look at everyone (a compulsion, a rule the view cut off)
             ranked = rank_moves(actor, scene, acts, env, sides, lethal=lethal, grid=grid, pressure=pressure)
+        return no_friendly_fire(actor, ranked, sides)
+
+
+def no_friendly_fire(actor: dict, ranked: list[dict], sides: dict | None) -> list[dict]:
+    """A fixture's moves without the ones on its own side: a trap never turns on its own side.
+
+    A fighter may still hit an ally when nothing better is left (it can wait instead, and its value says so); a
+    fixture has no `wait`, so the least bad shot at an ally would be its pick (R.fixed_idle() skips its turn instead).
+    """
+    if not R.fixed(actor):
         return ranked
+    return [r for r in ranked if r["target"] is None or r["target"] is actor or not allied(actor, r["target"], sides)]
 
 
 def suggest_near(
