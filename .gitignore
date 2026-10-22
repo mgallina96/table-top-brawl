@@ -251,3 +251,6 @@ cython_debug/
 
 ### Code analysis reports
 .pyscn/
+
+### Throwaway scripts and outputs (one-off checks, generators, profiles): never committed
+.scratch/

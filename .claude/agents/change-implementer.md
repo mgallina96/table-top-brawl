@@ -85,7 +85,9 @@ my code" exemption.
 uv run pyscn analyze --json --no-open --output .pyscn/reports/<change-name>.json src
 ```
 
-`.pyscn/` is gitignored; never commit a report. Read the JSON file as UTF-8: on Windows, piping it through a cp1252
+`.pyscn/` is gitignored and holds pyscn's reports only; never commit a report. Throwaway scripts and outputs of your
+own (one-off checks, generators, profiles) go in `.scratch/`, also gitignored, never in `.pyscn/` or the worktree's
+tracked folders. Read the JSON file as UTF-8: on Windows, piping it through a cp1252
 console breaks.
 
 - **The gate is the grade.** `summary.grade` must be A or B (`summary.health_score` 70 or more). If it is:
