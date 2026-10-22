@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import random
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -266,5 +267,8 @@ def test_content_edits_keep_the_checks_green(tmp_path, monkeypatch):
                                    "legend": {"#": {"name": "the fence", "tags": ["wall"], "blocks": True},
                                               "D": {"name": "the gate", "tags": ["exit"]}}}), encoding="utf-8")
     assert data_errors(paths.SHIPPED) == []
+    refs = tmp_path / "references"  # the skill's mirror of this copy (the real one mirrors the real data/)
+    shutil.copytree(root / "common" / "actions", refs / "common_actions")
+    monkeypatch.setattr(sys.modules[__name__], "SKILL_REFS", refs)
     assert test_skill_copy_in_sync("actions") is None
     smoke_fight(paths.SHIPPED, new_map, 0)

@@ -18,7 +18,8 @@ Stats run from 1 to 10 for people (5 is an average adult, 8 trained, 10 world cl
 
 - **HP** is 18 + 2 × END, **stamina** 10 + END (sheets and creatures may set their own);
 - **initiative** is (2 × AGI + WIT) / 3, rounded down, unless the sheet says otherwise;
-- **speed**, the cells of a free move, is 2 + AGI / 3, rounded down (3 for AGI 3-5, 4 for 6-8, 5 for 9-11).
+- **speed**, the cells of a free move, is 2 + AGI / 3, rounded down (3 for AGI 3-5, 4 for 6-8, 5 for 9-11). Slowed,
+  hastened and rooted change it while they last (see [Conditions](#conditions)).
 
 ## A turn
 
@@ -99,10 +100,17 @@ HP can go below 0 (see [Down and dead](#down-and-dead)).
 | compelled | | | the action says | must use a given kind of action |
 | guarding, bracing | | | one attack | stances |
 | bolstered | +2 | +1 | 2 turns | egged on by the pack |
+| slowed | | | 2 turns | speed ×0.5: a leg kick |
+| rooted | | | 1 turn | speed ×0: can't move of their own accord, can still act and be shoved: a stamp on the foot |
+| hastened | | | 2 turns | speed ×1.5: a sprint |
 
-Modifiers add up. "Lasts" counts the owner's own turns; the number in brackets in the roster is what is left. An action
-can give a condition only on a good enough roll ("dazed, margin ≥ 2") or for longer than usual. Bleeding stacks: each
-cut bleeds on its own timer.
+Modifiers add up, and speed factors multiply: slowed and hastened together are ×0.75. Speed is rounded half up and
+never drops below 1, except when rooted. "Lasts" counts the owner's own turns; the number in brackets in the roster is
+what is left. An action can give a condition only on a good enough roll ("dazed, margin ≥ 2") or for longer than
+usual. Bleeding stacks: each cut bleeds on its own timer.
+
+**Leg kick** (a low kick, AGI against AGI) slows on a hit; **stamp on the foot** (in the clinch, a dirty move) roots the
+other to the spot on a hit by 2 or more; **sprint** hastens you for two turns, to cover ground fast.
 
 ## Stances
 

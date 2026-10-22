@@ -55,6 +55,9 @@ CONDITIONS = (
     "guarding",
     "bracing",
     "bolstered",
+    "slowed",  # speed x0.5
+    "rooted",  # speed x0: no movement of their own
+    "hastened",  # speed x1.5
     "unconscious",  # a knockout blow: works like a submission's pass_out (`turns` = how long they're out)
 )
 # down / wounded / compelled are states the engine applies (from HP, a `compel`); actions may require or forbid

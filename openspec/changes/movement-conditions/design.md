@@ -96,3 +96,39 @@
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **`stamp_foot`'s damage is `"1d1"`.** The schema takes damage only as dice (`1d6`), so the design's "damage 1" is
+  written as the die that always rolls 1 (it still draws one value from the RNG).
+- **`sprint`** carries `requires.self_not: ["rooted"]` ("refused while rooted"), and each of the three actions has a
+  short `description` (under 100 characters).
+- **The skill's builder** (`build_character.py`'s `CONDITIONS`) and its `references/action_schema.md` table learn the
+  three conditions, since `test_builder_knows_every_condition` checks the builder against `vocab.CONDITIONS`.
+- **`stopped()`** (a cell effect that ends a move) counts "rooted" too, so a cell that roots would stop the mover.
+- **`test_content_edits_keep_the_checks_green`** compared the real skill mirror against the fixtures' copy, which only
+  held while the shipped common actions equalled the fixtures'. It now checks a mirror of its own copy (the real mirror
+  is checked against the real data by `test_skill_copy_in_sync`).
+- **There is no knockback in the engine**, so the forced movements tested are push (shove), drag and throw landing.
+- **`frozen_ai.json` did not move** (`test_frozen_ai.py` green on the fixtures' data).
+
+### Roster ratings (`fights-rating data/fighters/*.json --report`, real data)
+
+| sheet | main | branch |
+| --- | --- | --- |
+| aida_grassi | 5.2 | 5.0 |
+| aria_calder | 5.2 | 5.1 |
+| britney_rogers | 4.8 | 4.5 |
+| daisy_murray | 5.0 | 4.8 |
+| hatsumi_masane | 5.3 | 4.9 |
+| irina_prikhodko | 3.6 | 3.6 |
+| julia_hartman | 5.4 | 5.4 |
+| lola_corredor | 4.9 | 4.8 |
+| luz_avalos | 5.8 | 5.8 |
+| marie_claire_girardot | 3.7 | 3.7 |
+| pete_rammer | 7.8 | 7.9 |
+| zoie_ross | 5.5 | 5.5 |
+| zoya_mitchell | 6.6 | 6.8 |
+
+The ladder's opponents get the three new common actions too, so most of the roster moves by 0.1 to 0.4 against it;
+britney_rogers now reads as frail (stat sum 27) and hatsumi_masane as average (29). Recorded, not gated.

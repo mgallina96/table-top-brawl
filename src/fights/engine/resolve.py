@@ -70,6 +70,7 @@ from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     LETHALITY,
     MOVES,
     RANGES,
+    SPEED,
     STAT_MAX,
     STAT_MIN,
     STATS,
@@ -116,6 +117,9 @@ BEAT_COND = {
     "guarding": "covers up",
     "bracing": "braces",
     "bolstered": "is bolstered",
+    "slowed": "is slowed",
+    "rooted": "is rooted to the spot",
+    "hastened": "is quick on their feet",
 }
 
 
@@ -1643,8 +1647,23 @@ def enemies_adjacent(c: dict, chars: Sequence[dict], sides: dict | None = None) 
 
 
 def speed(c: dict) -> int:
-    """Cells a fighter covers in a free move: the sheet's `speed`, else 2 + AGI // 3."""
-    return c.get("speed") or 2 + c["stats"]["AGI"] // 3
+    """Cells a fighter covers in a free move: the sheet's `speed`, else 2 + AGI // 3, times their conditions' factors.
+
+    The product of the speed factors of their conditions (SPEED; none = x1), rounded half up, at least 1 unless a
+    factor is 0 (rooted: 0). A sheet without a status has no conditions.
+    """
+    base = c.get("speed") or 2 + c["stats"]["AGI"] // 3
+    factor = math.prod(SPEED.get(k, 1.0) for k in c.get("current_status", {}).get("conditions", {}))
+    if factor == 1.0:
+        return base
+    if factor <= 0:
+        return 0
+    return max(1, math.floor(base * factor + 0.5))
+
+
+def rooted(c: dict) -> bool:
+    """`c` has a condition whose speed factor is 0: they make no movement of their own."""
+    return any(SPEED.get(k, 1.0) <= 0 for k in st(c)["conditions"])
 
 
 def move_block(c: dict, others: Sequence[dict] | None = None) -> str | None:
@@ -1669,6 +1688,8 @@ def _held_still(c: dict, others: Sequence[dict] | None = None) -> str | None:
         return f"clinched with {n}"
     if has(c, "pinned"):
         return "pinned"
+    if rooted(c):
+        return "rooted"
     if st(c)["hp"] <= 0:
         return "down"
     if has(c, "prone"):
@@ -2260,6 +2281,8 @@ def then_problem(
         return "can't move: fixed"
     left, caught, moved = then_budget(actor, to, full_scene(actor, target, others), grid, sides)
     here = tuple(to) if moved else start
+    if rooted(actor) and then != here:
+        return "can't move after the action: rooted"
     return _then_cell_problem(actor, then, here, left, caught, moved=moved, grid=grid)
 
 
@@ -3062,9 +3085,11 @@ def why_not_free(
 
 
 def _own_problem(a: dict, actor: dict, obj: dict | None, s: dict, req: dict, *, grid: dict) -> str | None:
-    """why_not_free(): the actor's clinch, reach and surroundings, and the object it picks up."""
+    """why_not_free(): the actor's clinch, reach and surroundings, footing, and the object it picks up."""
     if why := _clinch_problem(actor, s, req):
         return why
+    if rooted(actor) and (slipping(a) or a.get("flee")):  # the actor's own way out: a rooted one can't take it
+        return "rooted"
     if why := near_problem(actor, req.get("self_near", []), "actor", grid):
         return why
     return _pickup_problem(a, actor, obj)
@@ -3965,8 +3990,8 @@ def apply_effect(
 
 
 def stopped(c: dict) -> bool:
-    """A cell effect has left `c` unable to go on: on the ground, pinned or down (move_block()), or unable to act."""
-    return move_block(c) in ("on the ground", "pinned", "down") or not can_act(c)
+    """A cell effect has stopped `c`: on the ground, pinned, rooted or down (move_block()), or unable to act."""
+    return move_block(c) in ("on the ground", "pinned", "rooted", "down") or not can_act(c)
 
 
 def stop_text(rec: dict) -> str:

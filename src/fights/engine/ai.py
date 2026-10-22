@@ -11,7 +11,7 @@ How a move is scored (value()): roughly in HP of damage, one move ahead.
   ally. A submission hit is worth its share of the payoff (LOCK_WORTH, plus PASS_OUT_WORTH if it can choke them
   out) over the hits still needed, so the first squeeze of a choke counts too. So `help` goes to a downed ally and
   a strike to an enemy, with no per-action labels. Conditions take
-  their weight from HARM (positive = bad for whoever gets it; guarding, bracing and bolstered are negative). A
+  their weight from HARM (positive = bad for whoever gets it; guarding, bracing, bolstered and hastened are negative). A
   helpful condition on an ally is worth more when the ally is in reach of an enemy, little when they can't act.
 - What it costs the actor (stamina, on_miss_self, self_damage) and gives them (self_conditions, escaping a pin,
   an object picked up: weapon_worth()) counts whatever the target. Someone held down with stamina to spare
@@ -82,6 +82,9 @@ HARM = {
     "guarding": -0.3,
     "bracing": -0.2,
     "bolstered": -2.0,
+    "slowed": 1.5,
+    "rooted": 2.0,
+    "hastened": -1.0,  # a gain: a sprint's burst of speed
 }
 STAMINA_WEIGHT = 0.2  # value of one stamina point spent
 DONE_PENALTY = 50.0  # harming an enemy who is already as far gone as the actor's lethality allows

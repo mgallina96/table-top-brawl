@@ -24,6 +24,10 @@ What limits a move:
 - **Being held.** Someone clinched, pinned, prone or down can't move at all. Get up or break free first. The
   exception: a clinch with someone who is down or out cold doesn't hold you, so you can walk away (and the clinch
   ends).
+- **Conditions.** Slowed halves the speed, hastened adds half again (a sprint), and rooted (a stamp on the foot) stops
+  every move of your own for a turn: no free move, no dash or back-off, no tackle from two cells, no slipping away,
+  no move after the action, no fleeing. You can still act where you stand, and others can still shove, drag or throw
+  you.
 
 Some cells do something when you walk in or stand on them (broken glass, a puddle, the chairs); the details say what
 the way to your destination may do: "through the chairs: AGI 6 or prone". A cell's effect happens as you step on it:
