@@ -350,6 +350,7 @@ def shown(app) -> str:
 
 
 class TestScreen:
+    @pytest.mark.tui_fight
     def test_off_by_default(self, scene):
         assert F.FightApp(scene, "", None).callouts is False
 
@@ -360,6 +361,7 @@ class TestScreen:
 
         run(App(scene, "", None), t)
 
+    @pytest.mark.tui_fight
     def test_a_jab_that_lands_then_the_hold_ends(self, scene, hold):
         hold(0.2)
 
@@ -373,6 +375,7 @@ class TestScreen:
 
         run(App(scene, "", None, callouts=True), t)
 
+    @pytest.mark.tui_fight
     def test_a_miss(self, scene, hold):
         hold(30)
 
@@ -384,6 +387,7 @@ class TestScreen:
 
         run(App(scene, "", None, callouts=True), t)
 
+    @pytest.mark.tui_fight
     def test_a_key_clears_them(self, scene, hold):
         hold(30)
 
@@ -397,6 +401,7 @@ class TestScreen:
 
         run(App(scene, "", None, callouts=True), t)
 
+    @pytest.mark.tui_fight
     def test_the_next_turn_replaces_them(self, scene, hold):
         hold(30)
 
@@ -411,6 +416,7 @@ class TestScreen:
 
         run(App(scene, "", None, callouts=True), t)
 
+    @pytest.mark.tui_fight
     def test_dry_runs_call_out_nothing(self, scene, hold):
         hold(30)
 
@@ -422,6 +428,7 @@ class TestScreen:
 
         run(App(scene, "", None, callouts=True), t)
 
+    @pytest.mark.tui_fight
     def test_not_with_the_map_hidden(self, scene, hold):
         hold(30)
 
@@ -435,6 +442,7 @@ class TestScreen:
 
         run(App(scene, "", None, callouts=True), t)
 
+    @pytest.mark.tui_fight
     def test_with_motion_timed_then_held_then_a_key(self, make_char, ground, hold, monkeypatch):
         hold(30)
         for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):
@@ -459,6 +467,7 @@ class TestScreen:
 
         run(App(chars, "", None, callouts=True, motion=True), t)
 
+    @pytest.mark.tui_fight
     def test_a_key_during_the_motion_clears_them_too(self, make_char, ground, hold, monkeypatch):
         hold(30)
         for name in ("MOVE_STEP", "FLY_STEP", "FLASH"):

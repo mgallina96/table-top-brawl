@@ -33,3 +33,9 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = ["--strict-markers"]
+markers = [
+    "tui_editor: starts EditorApp (the editor's UI); run when the editor or what it shows changes",
+    "tui_fight: starts FightApp or another app or screen of the fight screen; run when the fight screen or the engine behind it changes",
+    "slow: statistical or exhaustive, over a few seconds; only full runs (nightly, dispatch, the full-tests label) include it",
+]

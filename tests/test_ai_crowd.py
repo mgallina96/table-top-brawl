@@ -96,6 +96,7 @@ def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
     return log
 
 
+@pytest.mark.slow
 def test_a_big_brawl_keeps_the_invariants_and_every_pick_is_legal(tmp_path):
     """40 fighters on 50x50 with the FIGHT profile: the usual invariants after every turn (positions included) and every
     move the AI picks is legal exactly as given (destination and all)."""
@@ -107,7 +108,7 @@ def test_a_big_brawl_keeps_the_invariants_and_every_pick_is_legal(tmp_path):
     assert len(log) > 100
 
 
-@pytest.mark.parametrize("seed", range(1, 9))
+@pytest.mark.parametrize("seed", [1, 2, 3, *(pytest.param(s, marks=pytest.mark.slow) for s in range(4, 9))])
 def test_twenty_wolves_against_six_people_do_not_stall(tmp_path, seed):
     """Every AI turn moves or acts on someone: nobody waits or stands about while there is an enemy to walk
     to or fight, and the two packs meet and hurt each other. Over several placements, so a standoff can't hide
@@ -153,7 +154,7 @@ def test_a_wolf_walking_towards_a_pack_marches_rather_than_rests(make_char, tmp_
     assert all(march["score"] > s for s in rest.values()), (march["score"], rest)
 
 
-@pytest.mark.parametrize("deep", [False, True])
+@pytest.mark.parametrize("deep", [False, pytest.param(True, marks=pytest.mark.slow)])
 def test_the_fight_profile_gives_the_same_picks_as_the_duel_one_in_a_small_scene(tmp_path, deep):
     """Within the horizon, with no more than SMALL fighters there, the budget changes nothing."""
     rng = random.Random(4)

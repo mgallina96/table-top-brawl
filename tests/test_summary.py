@@ -129,6 +129,7 @@ class TestWording:
         assert text == "A: call them out (points at them across the room and dares them to come and settle it) against B: it works. B is compelled to use close in against A."
 
 
+@pytest.mark.tui_fight
 class TestTUI:
     def drive(self, chars, test, init=()):
         from test_fight import RecordingApp

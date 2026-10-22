@@ -140,6 +140,7 @@ class TestWantsToYield:
         assert "B is no longer compelled" in ev["flags"] and "B:steadied" not in ev["flags"]
 
 
+@pytest.mark.tui_fight
 class TestLogWording:
     def test_steadying_check_is_logged_as_such(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
@@ -256,6 +257,7 @@ async def flee_now(app, pilot, target):
     await settled(pilot)
 
 
+@pytest.mark.tui_fight
 class TestTUI:
     def test_fleeing_the_last_rival_ends_the_fight_and_they_can_come_back(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)

@@ -390,6 +390,7 @@ def test_random_brawl_on_the_warehouse(make_char, seed):
     fight(chars, seed, max_turns=120, grid=WAREHOUSE, around=(24, 5))
 
 
+@pytest.mark.slow
 def test_warehouse_brawls_tell_the_moves(make_char):
     seen: Counter = Counter()
     for seed in range(12):
@@ -410,6 +411,7 @@ def test_random_brawl_in_the_bar(make_char, seed):
     fight(chars, seed, max_turns=120, grid=BAR, around=(6, 8))
 
 
+@pytest.mark.slow
 def test_bar_brawls_reach_the_terrain(make_char):
     seen: Counter = Counter()
     for seed in range(16):
@@ -446,6 +448,7 @@ def test_random_brawl_on_the_content_maps(make_char, name, seed):
     R.clear_traps()
 
 
+@pytest.mark.slow
 def test_pit_brawls_reach_the_spikes(make_char):
     """In the pit, someone ends up on the spikes: walked into, shoved onto, or caught there at the end of a turn."""
     seen: Counter = Counter()
@@ -486,6 +489,7 @@ def test_fights_tend_to_finish(make_char):
     assert finished >= 5
 
 
+@pytest.mark.slow
 def test_grapple_heavy_brawls_reach_the_submission_rules(make_char):
     """Biased towards pins, holds, rescues and shaking people awake, starting with A already holding B down
     (C next to A), so the invariants above (a holder who can't act has let go, locks live inside the clinch,
@@ -567,6 +571,7 @@ COMPELS = [  # one of each target mode and fallback; shaken off by resist checks
 COMPEL_FIRST = ({"goad", "turn_them", "freeze"},)
 
 
+@pytest.mark.slow
 def test_compel_heavy_brawls_reach_the_compulsion_rules(make_char):
     """Everyone has the three compel moves and prefers them, so compelled fighters (forced targets, lost turns,
     resist checks, damage breaking it) are exercised against the invariants."""
@@ -582,6 +587,7 @@ def test_compel_heavy_brawls_reach_the_compulsion_rules(make_char):
         assert seen[key], f"never saw '{key}': {dict(seen)}"
 
 
+@pytest.mark.slow
 def test_pack_brawls_with_spawned_creatures(make_char, tmp_path):
     """Two people against three wolves and a guard dog: separate instances of the same template fighting at
     once (names are identities: ranges, pins and compulsions must never mix them up)."""

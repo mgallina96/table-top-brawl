@@ -1,18 +1,37 @@
 name: Tests
 
+# Tiered runs (tiered-test-runs; docs/dev/testing.md, "Markers and selection"):
+# - a pull request runs the selection tests/select.py makes for its changed paths (the core, plus the UI groups they
+#   can affect), or the full suite when it carries the `full-tests` label;
+# - the full suite (every marker, every item: --full) runs nightly on main when main moved since the last nightly
+#   run, and on manual dispatch, always;
+# - nothing runs on a push to main.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: "17 3 * * *"
   workflow_dispatch:
-
-concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+    inputs:
+      as_schedule:
+        description: "Take the nightly path: skip the tests when this ref's head is what the last run tested"
+        type: boolean
+        default: false
 
 jobs:
   pytest:
+    # a label other than full-tests changes nothing: no rerun
+    if: >-
+      github.event_name == 'pull_request' &&
+      (github.event.action != 'labeled' || github.event.label.name == 'full-tests')
     runs-on: ubuntu-latest
+    concurrency:
+      group: tests-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the diff against the base branch
 
       - uses: astral-sh/setup-uv@v6
         with:
@@ -22,10 +41,74 @@ jobs:
         run: uv sync --locked
 
       - name: Run tests
-        run: uv run pytest -n auto
+        env:
+          FULL: ${{ contains(github.event.pull_request.labels.*.name, 'full-tests') }}
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          if [ "$FULL" = "true" ]; then
+            echo "The full-tests label: the full suite." >> "$GITHUB_STEP_SUMMARY"
+            uv run pytest -n auto --dist worksteal --full
+          else
+            uv run python tests/select.py --base "$BASE" --print | sed 's/^/Selection: pytest /' >> "$GITHUB_STEP_SUMMARY"
+            uv run python tests/select.py --base "$BASE" --run
+          fi
+
+  full:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: tests-full-${{ github.run_id }} # its own group: a PR run never cancels it
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read # gh run list, with GITHUB_TOKEN
+    steps:
+      - name: Anything changed since the last nightly run?
+        id: changed
+        if: github.event_name == 'schedule' || inputs.as_schedule
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # the nightly path compares with the last scheduled run, whatever its result; a dispatch taking that path
+          # (as_schedule) also counts the dispatched runs, so the skip can be seen right after a full run
+          EVENTS: ${{ github.event_name == 'schedule' && 'schedule' || 'schedule workflow_dispatch' }}
+        run: |
+          last=$(for ev in $EVENTS; do
+                   gh run list --workflow tests.yml --branch "$GITHUB_REF_NAME" --event "$ev" --limit 2 \
+                     --json headSha,databaseId,createdAt
+                 done | jq -rs --argjson me "$GITHUB_RUN_ID" \
+                   'add | map(select(.databaseId != $me)) | sort_by(.createdAt) | last | .headSha // ""')
+          if [ "$last" = "$GITHUB_SHA" ]; then
+            echo "Nothing changed since $GITHUB_SHA, which the last run tested: no tests run." >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Last tested: ${last:-none}. Now: $GITHUB_SHA. The full suite runs." >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.changed.outputs.skip != 'true'
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.changed.outputs.skip != 'true'
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        if: steps.changed.outputs.skip != 'true'
+        run: uv sync --locked
+
+      - name: Run the full suite
+        if: steps.changed.outputs.skip != 'true'
+        run: uv run pytest -n auto --dist worksteal --full
 
   lint:
+    # on every pull request event and on dispatch, as before; not nightly (that run is for the tests)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    concurrency:
+      group: lint-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
 

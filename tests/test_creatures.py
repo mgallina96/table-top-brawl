@@ -328,6 +328,7 @@ def drive(chars, test, init=(), creature_dir=None):
     return app
 
 
+@pytest.mark.tui_fight
 class TestTUI:
     def test_spawning_two_wolves(self, make_char, den):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)

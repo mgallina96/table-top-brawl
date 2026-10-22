@@ -92,6 +92,60 @@ class ScriptedRNG:
         return not self.values
 
 
+def pytest_addoption(parser):
+    parser.addoption("--full", action="store_true", default=False,
+                     help="exhaustive tests check every item (the browse tests check a sample otherwise)")
+
+
+@pytest.fixture
+def full(request) -> bool:
+    """Whether the run is a full one (`--full`): the exhaustive tests check every item, not a sample."""
+    return request.config.getoption("--full")
+
+
+def sample(items, key, full: bool = False) -> list:
+    """`items` as an exhaustive test checks them: all of them with `full`, else a fixed sample in their own order,
+    the first item of each `key(item)` (a category, a shape) plus the first and the last."""
+    items = list(items)
+    if full or len(items) <= 2:
+        return items
+    seen, keep = set(), {0, len(items) - 1}
+    for i, item in enumerate(items):
+        k = key(item)
+        if k not in seen:
+            seen.add(k)
+            keep.add(i)
+    return [item for i, item in enumerate(items) if i in keep]
+
+
+def app_marker(app) -> str:
+    """The marker a test that starts `app` must carry: tui_editor for EditorApp (or a subclass), else tui_fight."""
+    return "tui_editor" if any(c.__name__ == "EditorApp" for c in type(app).__mro__) else "tui_fight"
+
+
+def check_app_marker(node, app) -> None:
+    """Fail the test `node` if it starts `app` without the marker for it, naming the marker."""
+    need = app_marker(app)
+    if node.get_closest_marker(need) is None:
+        pytest.fail(f"this test starts {type(app).__name__}: mark it {need}", pytrace=False)
+
+
+@pytest.fixture(autouse=True)
+def _app_marker_guard(request, monkeypatch):
+    """Every App.run_test() checks that the running test carries the marker for its app (tui_editor, tui_fight), so
+    the selection by changed paths (tests/select.py) never leaves a UI test out by mistake."""
+    from textual.app import App
+
+    original = App.run_test
+
+    def run_test(self, *args, **kw):
+        check_app_marker(request.node, self)
+        return original(self, *args, **kw)
+
+    monkeypatch.setattr(App, "run_test", run_test)
+    yield
+
+
 @pytest.fixture(autouse=True)
 def _clean_globals(monkeypatch):
     """main(['--common', ...]) and fight.main rebind the COMMON_*PATH folders; what they load is cached."""

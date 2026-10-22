@@ -1,0 +1,164 @@
+"""Which tests a change needs, from the paths it changes: the core always, plus the UI groups those paths can affect.
+
+    uv run python tests/select.py                      # what this branch needs (its diff against origin/main)
+    uv run python tests/select.py --paths src/fights/ui/editor_maps.py data/maps/bar.json
+    uv run python tests/select.py --base origin/main --print   # the pytest arguments, for CI
+    uv run python tests/select.py --run [--full ...]   # run them: pytest -n auto --dist worksteal, plus the extras
+
+The core is every test that is neither `tui_editor`, `tui_fight` nor `slow` (the markers are in pyproject.toml). A
+selection never includes `slow`: only the full runs do (`pytest --full`, no `-m`: nightly, on dispatch, and on a PR
+labelled `full-tests`). The rules are one table, RULES, checked by tests/test_select.py.
+"""
+
+import os
+import sys
+
+# tests/ is first on sys.path when a script there runs, and under pytest, so this file shadows the standard library's
+# `select` (asyncio and subprocess need it). Imported under that name, it hands the real module over: the importer
+# gets what sys.modules holds once this file has run.
+if __name__ == "select":
+    import importlib.machinery
+    import importlib.util
+
+    _here = os.path.dirname(os.path.abspath(__file__))
+    _spec = importlib.machinery.PathFinder.find_spec(
+        "select", [p for p in sys.path if os.path.abspath(p or os.curdir) != _here]
+    )
+    _real = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_real)
+    sys.modules["select"] = _real
+elif __name__ == "__main__":  # a script: keep tests/ off the path before anything imports select
+    _here = os.path.dirname(os.path.abspath(__file__))
+    sys.path[:] = [p for p in sys.path if os.path.abspath(p or os.curdir) != _here]
+
+import argparse
+import shlex
+import subprocess
+from collections.abc import Iterable
+from fnmatch import fnmatchcase
+
+EDITOR, FIGHT = "tui_editor", "tui_fight"
+GROUPS = (EDITOR, FIGHT)
+BOTH = frozenset(GROUPS)
+CORE = "not tui_editor and not tui_fight and not slow"
+RUNNER = ["-n", "auto", "--dist", "worksteal"]
+
+# (glob, groups): every rule a path matches adds its groups. Globs are fnmatch on POSIX paths from the project root
+# (`*` crosses folders). A path under src/ that no rule matches adds both groups (the safe default); any other
+# unmatched path (data/, docs/, openspec/, .claude/, .github/, the other tests) adds nothing beyond the core.
+RULES: list[tuple[str, frozenset[str]]] = [
+    # the editor and what it shows
+    ("src/fights/editor.py", frozenset({EDITOR})),
+    ("src/fights/ui/editor_*", frozenset({EDITOR})),
+    ("src/fights/engine/balance.py", frozenset({EDITOR})),
+    ("tests/test_editor*", frozenset({EDITOR})),
+    # the fight screen and the engine behind it
+    ("src/fights/fight.py", frozenset({FIGHT})),
+    ("src/fights/ui/fight_*", frozenset({FIGHT})),
+    ("src/fights/ui/mapview.py", frozenset({FIGHT})),
+    ("src/fights/engine/resolve.py", frozenset({FIGHT})),
+    ("src/fights/engine/ai.py", frozenset({FIGHT})),
+    ("src/fights/engine/objectives.py", frozenset({FIGHT})),
+    # the test files whose tests carry tui_fight (tests/test_select.py checks the list against the markers)
+    ("tests/test_callouts.py", frozenset({FIGHT})),
+    ("tests/test_compel.py", frozenset({FIGHT})),
+    ("tests/test_creatures.py", frozenset({FIGHT})),
+    ("tests/test_fight.py", frozenset({FIGHT})),
+    ("tests/test_manual.py", frozenset({FIGHT})),  # a screenshot recipe runs the fight screen
+    ("tests/test_motion.py", frozenset({FIGHT})),
+    ("tests/test_scramble.py", frozenset({FIGHT})),
+    ("tests/test_summary.py", frozenset({FIGHT})),
+    ("tests/test_tui.py", frozenset({FIGHT})),
+    ("tests/test_yield.py", frozenset({FIGHT})),
+    # both: the engine modules both screens read, the shared test machinery, the dependencies
+    ("src/fights/engine/schema.py", BOTH),
+    ("src/fights/engine/vocab.py", BOTH),
+    ("src/fights/engine/tilesets.py", BOTH),
+    ("src/fights/engine/paths.py", BOTH),
+    ("tests/conftest.py", BOTH),
+    ("tests/tui.py", BOTH),
+    ("tests/fixtures/*", BOTH),
+    ("pyproject.toml", BOTH),
+    ("uv.lock", BOTH),
+]
+
+
+def posix(path: str) -> str:
+    """`path` as the rules see it: forward slashes, no leading `./`."""
+    path = path.strip().replace("\\", "/")
+    while path.startswith("./"):
+        path = path[2:]
+    return path
+
+
+def groups_of(path: str) -> set[str]:
+    """The UI groups one changed path adds: those of every rule it matches, both for an unmatched src/ path."""
+    path = posix(path)
+    hits = [groups for glob, groups in RULES if fnmatchcase(path, glob)]
+    if not hits:
+        return set(BOTH) if path.startswith("src/") else set()
+    return set().union(*hits)
+
+
+def select(paths: Iterable[str]) -> set[str]:
+    """The UI groups (out of tui_editor, tui_fight) the changed `paths` need on top of the core."""
+    out: set[str] = set()
+    for path in paths:
+        if path.strip():
+            out |= groups_of(path)
+    return out
+
+
+def expression(groups: Iterable[str]) -> str:
+    """The `-m` expression for `groups`: the core, or the core plus those groups; never `slow`."""
+    groups = [g for g in GROUPS if g in set(groups)]
+    if not groups:
+        return CORE
+    return f"({CORE}) or (({' or '.join(groups)}) and not slow)"
+
+
+def _git(*args: str) -> list[str]:
+    """The lines `git *args` prints."""
+    out = subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+    return [line for line in out.splitlines() if line.strip()]
+
+
+def changed(base: str = "origin/main") -> list[str]:
+    """The paths the current branch changes against `base`, plus the uncommitted and untracked ones.
+
+    The branch's are `git diff base...HEAD`'s, a rename as its old and new paths, deletions included.
+    """
+    paths = _git("diff", "--name-only", "--no-renames", f"{base}...HEAD")
+    paths += _git("diff", "--name-only", "--no-renames", "HEAD")
+    paths += _git("ls-files", "--others", "--exclude-standard")
+    return sorted(set(paths))
+
+
+def pytest_args(groups: Iterable[str]) -> list[str]:
+    """The arguments after `pytest` that run the selection for `groups`."""
+    return [*RUNNER, "-m", expression(groups)]
+
+
+def main(argv: list[str] | None = None) -> int:
+    """The command line: print what the changed paths need, or run it."""
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--paths", nargs="+", metavar="PATH", help="the changed paths (default: the branch's diff)")
+    ap.add_argument("--base", default="origin/main", help="what the branch is compared with (default origin/main)")
+    ap.add_argument("--print", action="store_true", dest="print_args", help="print the pytest arguments")
+    ap.add_argument("--run", action="store_true", help="run pytest on the selection, plus any extra arguments")
+    args, extra = ap.parse_known_args(argv)
+    paths = args.paths if args.paths is not None else changed(args.base)
+    groups = select(paths)
+    cmd = pytest_args(groups) + extra
+    if args.print_args:
+        print(shlex.join(cmd))
+        return 0
+    print(f"{len(paths)} changed path(s): the core" + "".join(f" + {g}" for g in GROUPS if g in groups))
+    print("pytest " + shlex.join(cmd), flush=True)
+    if not args.run:
+        return 0
+    return subprocess.call([sys.executable, "-m", "pytest", *cmd])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

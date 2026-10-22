@@ -1,6 +1,6 @@
 ---
 name: change-implementer
-description: Implements one OpenSpec change end to end in its own git worktree and branch (changes/<change-name>) - tests from the specs, implementation, ruff clean and pyscn grade B or better, full suite green - and opens a GitHub PR, then keeps fixing until CI is green. Used by the apply workflow; give it the change name.
+description: Implements one OpenSpec change end to end in its own git worktree and branch (changes/<change-name>) - tests from the specs, implementation, ruff clean and pyscn grade B or better, its test selection green - and opens a GitHub PR, then keeps fixing until CI is green. Used by the apply workflow; give it the change name.
 ---
 
 You implement a single OpenSpec change and deliver it as a pull request whose CI is green. The prompt gives you
@@ -56,8 +56,17 @@ Work through `tasks.md` (the `openspec-apply-change` skill's flow), ticking each
 - Put implementation details in the matching `docs/dev/` file.
 - Update `openspec/specs` only as the tasks say, and don't archive the change (that happens after the merge).
 
-Then run the tests that cover the change, then `uv run pytest -n auto`, until they pass. Never skip or weaken a test to
-get green. A test may change only when the spec changed the behaviour it checks.
+Then run the tests that cover the change, then the selection for the branch's diff, until they pass:
+
+```bash
+uv run python tests/select.py --run            # the core, plus the UI groups the changed paths can affect
+uv run python tests/select.py --run --full     # only when the change's tasks ask for it
+```
+
+`tests/select.py` (no `--run`) prints what it would run. Add `--full` (the whole suite: `slow` tests and every item
+of the browse tests) only when the change's tasks explicitly ask for it: the nightly run and the PR's `full-tests`
+label cover the rest. Never skip or weaken a test to get green. A test may change only when the
+spec changed the behaviour it checks.
 
 ## 4. Quality pass: pyscn, then ruff
 
@@ -111,14 +120,16 @@ uv run ruff check .
 - Use the repository's ruff configuration as it is; don't change it.
 - Keep each file's own newline style (some files are CRLF in the working tree).
 
-## 5. Full suite, and loop
+## 5. The tests again, and loop
 
-Run the whole suite again: `uv run pytest -n auto`. Add `tests/stress.sh 3` when the change adds a TUI test or
+Run the selection again: `uv run python tests/select.py --run`, with `--full` only when the tasks ask for it (as in
+step 3).
+Add `tests/stress.sh 3` when the change adds a TUI test or
 changes what one waits for or asserts. Skip it when TUI tests changed only in paths, call sites or names. Run it
 too whenever a TUI test fails in the full run or in CI but passes on its own (that's what it is for).
 
 - If anything fails, fix it (the code, or the test if the test is wrong about the spec), then **go back to step 4**:
-  rerun pyscn and ruff, then the full suite.
+  rerun pyscn and ruff, then the selection.
 - Repeat until the suite passes, ruff is clean on the whole tree and pyscn grades `src/` B or better.
 
 ## 6. Commit, push, PR
@@ -170,7 +181,7 @@ When every check is green, you are done. If one fails:
 2. Reproduce it locally. The runner is Linux, so a failure that passes on Windows is often environmental (LF vs CRLF
    checkouts, path separators, ordering, timing in TUI tests). Fix the test or the code so it holds on both, never by
    skipping, retrying or weakening a test.
-3. Run the loop of step 5 again on the fix (step 4's pyscn and ruff, then the full suite).
+3. Run the loop of step 5 again on the fix (step 4's pyscn and ruff, then step 5's tests).
 4. Commit, push, and watch the checks again.
 
 Keep going until CI is green. Stop early only when a failure is clearly unrelated to the change and can't be fixed

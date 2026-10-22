@@ -10,6 +10,8 @@ from textual.widgets import Input
 
 from tui import pending, settled, start, until
 
+pytestmark = pytest.mark.tui_fight
+
 
 class Tiny(App):
     """An Input whose Changed handler records the value only after a chain of deferred callbacks, or after a

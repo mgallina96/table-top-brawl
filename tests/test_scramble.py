@@ -127,6 +127,7 @@ class TestCLI:
         assert [k["vs"] for k in ev["contests"]] == ["A", "C"]
 
 
+@pytest.mark.tui_fight
 class TestTUI:
     def test_contests_are_logged(self, make_char):
         a, b = make_char("A", initiative=0), make_char("B", initiative=9)

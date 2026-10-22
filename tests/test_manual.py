@@ -325,6 +325,7 @@ def test_the_readme_is_current():
 # --------------------------------------------------------------------------- screenshots
 
 
+@pytest.mark.tui_fight
 def test_a_screenshot_recipe_runs(tmp_path):
     """The cheapest recipe, into tmp_path: the script hasn't rotted, and docs/manual/images is left alone."""
     S = load("screenshots")

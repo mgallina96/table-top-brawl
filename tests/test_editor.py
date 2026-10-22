@@ -22,6 +22,7 @@ from fights.ui import mapview as MV
 from fights.engine import rating as RT
 from fights.engine import paths
 from fights.engine import resolve as R
+from conftest import sample
 from tui import click, press, settled, start, until
 
 ROOT = paths.ROOT
@@ -142,12 +143,14 @@ def test_set_path_prunes():
 # --------------------------------------------------------------------------- loading
 
 
-def test_browsing_every_action_changes_nothing(data):
-    """Loading an action into the form writes nothing back: every shape in the shipped data reads back as is."""
+@pytest.mark.tui_editor
+def test_browsing_every_action_changes_nothing(data, full):
+    """Loading an action into the form writes nothing back: every shape in the shipped data reads back as is.
+    Without --full, a sample: per owner, the first action of each category, and the first and the last."""
 
     async def test(app, pilot):
         for o in app.owners:
-            for a in o.actions:
+            for a in sample(o.actions, lambda a: a.get("category"), full):
                 before = json.dumps(a)
                 app.select(o, a)
                 await settled(pilot)
@@ -170,6 +173,7 @@ def test_source_round_trip(tmp_path):
 # --------------------------------------------------------------------------- editing
 
 
+@pytest.mark.tui_editor
 def test_edit_fields_and_save(data):
     # the working tree's newlines depend on git autocrlf (LF on CI): force CRLF so the save has something to keep
     raw = common_file(data).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
@@ -213,6 +217,7 @@ def test_edit_fields_and_save(data):
     assert b"\r\n" in common_file(data).read_bytes()
 
 
+@pytest.mark.tui_editor
 def test_condition_rows(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
@@ -234,6 +239,7 @@ def test_condition_rows(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_sections_toggle(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
@@ -259,6 +265,7 @@ def test_sections_toggle(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_json_tab(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "jab")
@@ -274,6 +281,7 @@ def test_json_tab(data):
 # --------------------------------------------------------------------------- new, copy, delete, save guard
 
 
+@pytest.mark.tui_editor
 def test_new_copy_delete(data):
     async def test(app, pilot):
         o, jab = find(app, "jab")
@@ -295,6 +303,7 @@ def test_new_copy_delete(data):
     assert ids.count("jab_copy") == 1 and "new_action" not in ids
 
 
+@pytest.mark.tui_editor
 def test_new_creature_action(data):
     """A new move on a creature needs a description before it can be saved; then the template is valid."""
     from test_data import check_action
@@ -319,6 +328,7 @@ def test_new_creature_action(data):
     check_action(dict(new, source="character"))
 
 
+@pytest.mark.tui_editor
 def test_tree_groups_by_category(data):
     """Under each owner: one node per category, alphabetical, its actions sorted by id; editing the category or
     the id moves the action. The file keeps its own order."""
@@ -353,6 +363,7 @@ def test_tree_groups_by_category(data):
     assert ids[:3] == ["close_in", "back_off", "flee"]  # not saved, and saving wouldn't reorder anyway
 
 
+@pytest.mark.tui_editor
 def test_save_refused_on_errors(data):
     raw = common_file(data).read_bytes()
 
@@ -368,6 +379,7 @@ def test_save_refused_on_errors(data):
     assert common_file(data).read_bytes() == raw
 
 
+@pytest.mark.tui_editor
 def test_sheet_save_writes_what_it_holds(data):
     """A sheet is a definition: saving writes what the editor holds, and no current_status."""
     sheet = fresh_sheet(data)
@@ -387,6 +399,7 @@ def test_sheet_save_writes_what_it_holds(data):
     assert not (data / "fight").exists()  # the editor never opens a fight
 
 
+@pytest.mark.tui_editor
 def test_quit_with_unsaved_asks(data):
     async def test(app, pilot):
         await pick(app, pilot, "jab")
@@ -400,6 +413,7 @@ def test_quit_with_unsaved_asks(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_stats_while_a_dialog_is_open(data):
     """The debounced stats can land while a confirm dialog is up: they still go to the editor's screen."""
 
@@ -418,6 +432,7 @@ def test_stats_while_a_dialog_is_open(data):
 # --------------------------------------------------------------------------- stats panel
 
 
+@pytest.mark.tui_editor
 def test_stats_panel(data):
     async def test(app, pilot):
         await pick(app, pilot, "cross")
@@ -496,11 +511,12 @@ def test_form_covers_every_object_field():
     assert all(f.help for f in E.OBJECT_FIELDS)
 
 
-def test_browsing_every_character_changes_nothing(data):
+@pytest.mark.tui_editor
+def test_browsing_every_character_changes_nothing(data, full):
+    """Without --full, a sample: the first character of each kind in each file, and the first and the last."""
     async def test(app, pilot):
-        for o in app.owners:
-            if o.scope == "common":
-                continue
+        chars = [o for o in app.owners if o.scope != "common"]
+        for o in sample(chars, lambda o: (o.scope, o.source.rel), full):
             before = json.dumps(o.record())
             app.select_char(o)
             await settled(pilot)
@@ -511,6 +527,7 @@ def test_browsing_every_character_changes_nothing(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_sheet_edit_and_save_when_fresh(data):
     path = fresh_sheet(data)
 
@@ -541,6 +558,7 @@ def test_sheet_edit_and_save_when_fresh(data):
     R.load(str(path))
 
 
+@pytest.mark.tui_editor
 def test_a_leftover_current_status_survives_a_save(data):
     path = with_leftover(data, hp=3)
     leftover = json.loads(path.read_text(encoding="utf-8"))["current_status"]
@@ -563,6 +581,7 @@ def test_a_leftover_current_status_survives_a_save(data):
     assert d["stats"]["STR"] == 8 and d["current_status"] == leftover
 
 
+@pytest.mark.tui_editor
 def test_creature_edit_and_save(data):
     async def test(app, pilot):
         o = owner(app, "creature", "Wolf")
@@ -589,6 +608,7 @@ def test_creature_edit_and_save(data):
     assert tpl["stats"]["AGI"] == 9 and tpl["hp"] == 30 and R.check_creature(tpl) is None
 
 
+@pytest.mark.tui_editor
 def test_character_json_tab(data):
     async def test(app, pilot):
         o = owner(app, "creature", "Wolf")
@@ -604,6 +624,7 @@ def test_character_json_tab(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_strength_panel(data, monkeypatch):
     monkeypatch.setattr(ER, "RATING_JOBS", 2)  # the duels in worker processes, as in the editor
 
@@ -638,6 +659,7 @@ def test_resource_tracker_only_on_posix(data, monkeypatch, platform, calls):
     assert isinstance(app, E.EditorApp) and len(started) == calls
 
 
+@pytest.mark.tui_editor
 def test_strength_panel_for_a_fixed_creature(data):
     """A trap isn't rated: the panel says why, at once (no duels)."""
 
@@ -652,6 +674,7 @@ def test_strength_panel_for_a_fixed_creature(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_highlighting_a_category_keeps_the_form(data):
     """Highlighting a category or a common file only says where New goes: the open creature (its pending
     rating) and the open action (its lint and tree place) stay on their own owner."""
@@ -682,6 +705,7 @@ def test_highlighting_a_category_keeps_the_form(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_tags_in_the_editor(data):
     """A fighter's tags are edited as a comma list; an action asking for a tag nobody carries gets a warning
     until someone does (unsaved edits count)."""
@@ -713,6 +737,7 @@ def test_tags_in_the_editor(data):
     assert R.tags(R.load(str(path))) == {"zz_welder", "zz_large"}
 
 
+@pytest.mark.tui_editor
 def test_a_long_narrator_text_warns_and_still_saves(data):
     """A description over 100 characters (no narration) is a warning: it shows, and the action saves."""
     long = "throws a quick, light punch with the lead hand, snapping it back before the other fighter can " \
@@ -736,6 +761,7 @@ def test_a_long_narrator_text_warns_and_still_saves(data):
     assert next(a for a in actions if a["id"] == "jab")["description"] == long
 
 
+@pytest.mark.tui_editor
 def test_positional_fields_in_the_editor(data):
     """self_near / target_near are comma lists of map feature tags (warned when no map has one), drag is an int and
     charge a bool; emptying them removes the key."""
@@ -772,6 +798,7 @@ def test_positional_fields_in_the_editor(data):
 # --------------------------------------------------------------------------- polish
 
 
+@pytest.mark.tui_editor
 def test_margin_only_where_a_roll_decides(data):
     """min_margin means nothing for on_miss_self, a hold's conditions and a self action's self_conditions: no box
     there (one already filled in stays, so it can be cleared)."""
@@ -796,6 +823,7 @@ def test_margin_only_where_a_roll_decides(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_new_takes_the_highlighted_category(data):
     from textual.widgets import Tree
 
@@ -816,6 +844,7 @@ def test_new_takes_the_highlighted_category(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_rename_updates_the_matchup_lists(data):
     fresh_sheet(data)
 
@@ -836,6 +865,7 @@ def test_rename_updates_the_matchup_lists(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_sheet_json_has_no_status(data):
     from textual.widgets import TextArea
 
@@ -861,6 +891,7 @@ def test_sheet_json_has_no_status(data):
 # --------------------------------------------------------------------------- grid fields
 
 
+@pytest.mark.tui_editor
 def test_move_and_push_fields(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "cross")
@@ -878,6 +909,7 @@ def test_move_and_push_fields(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_speed_left_to_the_formula(data):
     path = fresh_sheet(data)
 
@@ -948,6 +980,7 @@ def write_map(path: Path, rows, legend=None, name=None):
                                 "legend": legend if legend is not None else {}}, indent=2), encoding="utf-8")
 
 
+@pytest.mark.tui_editor
 def test_maps_in_the_tree(data):
     maps = data / "maps"
     write_map(maps / "bars" / "dive.json", ["....", "...."], name="The Dive")
@@ -968,6 +1001,7 @@ def test_maps_in_the_tree(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_opening_a_map_from_the_tree(data):
     async def test(app, pilot):
         tree = app.main.query_one(E.Tree)
@@ -993,9 +1027,11 @@ def test_opening_a_map_from_the_tree(data):
     drive(make_app(data, tiles="ascii"), test)  # "##": the drawing before tiles
 
 
-def test_browsing_every_map_changes_nothing(data):
+@pytest.mark.tui_editor
+def test_browsing_every_map_changes_nothing(data, full):
+    """Without --full, a sample: the first map of each file layout, and the first and the last."""
     async def test(app, pilot):
-        for doc in app.maps:
+        for doc in sample(app.maps, lambda d: d.source.layout, full):
             before = json.dumps(doc.data)
             app.map_form.select_map(doc)
             await settled(pilot)
@@ -1007,6 +1043,7 @@ def test_browsing_every_map_changes_nothing(data):
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+@pytest.mark.tui_editor
 def test_map_round_trip(data, newline):
     """The shipped maps saved untouched are byte for byte what they were (warehouse: indented JSON, the others
     compact), whatever the newline style; painting one cell changes only that row's line."""
@@ -1034,6 +1071,7 @@ def test_map_round_trip(data, newline):
     assert new[7] == '    "#...#....#",'
 
 
+@pytest.mark.tui_editor
 def test_painting_tools(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot)
@@ -1091,6 +1129,7 @@ def test_line_cells_follow_bresenham():
     assert E.outline_cells((0, 0), (2, 2)) == [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2), (2, 2)]
 
 
+@pytest.mark.tui_editor
 def test_the_warehouse_window_follows_the_cursor(data):
     async def test(app, pilot):
         await open_map(app, pilot, "Warehouse")
@@ -1107,6 +1146,7 @@ def test_the_warehouse_window_follows_the_cursor(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_legend_editing(data):
     async def test(app, pilot):
         seen = notes(app)
@@ -1143,6 +1183,7 @@ def test_legend_editing(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_legend_cost_and_sight(data):
     """A slow crowd: cost 2 and opaque; empty cost and sight "as blocks" remove the keys; the summary lists the
     terrain and counts the crowd's cells as walkable."""
@@ -1173,6 +1214,7 @@ def test_legend_cost_and_sight(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_giving_a_bench_cover(data):
     """The legend's cover: unset removes the key, low cover writes `"cover": 1` and nothing else; saved in the
     file's own layout. The summary and the cell's words say it."""
@@ -1200,6 +1242,7 @@ def test_giving_a_bench_cover(data):
         (x, y) for y, r in enumerate(after["rows"]) for x, g in enumerate(r) if g == "n")]) == " (climb 2, low cover)"
 
 
+@pytest.mark.tui_editor
 def test_terrain_fields_untouched_are_kept(data):
     """Opening the bar and browsing its legend writes nothing back: cost, opaque and effects stay as loaded."""
     async def test(app, pilot):
@@ -1218,6 +1261,7 @@ def test_terrain_fields_untouched_are_kept(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_removing_a_used_legend_entry(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot, "Warehouse")
@@ -1249,6 +1293,7 @@ def panel_widgets(panel) -> dict:
 
 
 @pytest.mark.parametrize("size", [(200, 50), (80, 24)], ids=["200x50", "80x24"])
+@pytest.mark.tui_editor
 def test_every_legend_field_is_visible(data, size):
     """The bar's table highlighted in the palette: the panel shows its whole name and every field inside the
     palette box, at 200x50 and at 80x24, and each can take the focus."""
@@ -1272,6 +1317,7 @@ def test_every_legend_field_is_visible(data, size):
     drive(make_app(data), test, size=size)
 
 
+@pytest.mark.tui_editor
 def test_the_eyedropper_shows_the_entry(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot, "The Bar")
@@ -1287,13 +1333,29 @@ def test_the_eyedropper_shows_the_entry(data):
     drive(make_app(data), test)
 
 
-def test_browsing_the_legend_changes_nothing(data):
-    """Every glyph of every shipped map highlighted in turn, without an edit: no map is unsaved or changed."""
+def legend_kind(entry: dict) -> str:
+    """The shape of a legend entry, as the legend browse samples them: a hidden trap, a feature with effects, a
+    blocking one, an exit, or the rest."""
+    if entry.get("hidden"):
+        return "hidden"
+    if entry.get("effects"):
+        return "effects"
+    if entry.get("blocks"):
+        return "blocks"
+    return "exit" if "exit" in (entry.get("tags") or []) else "other"
+
+
+@pytest.mark.tui_editor
+def test_browsing_the_legend_changes_nothing(data, full):
+    """Every glyph of every shipped map highlighted in turn, without an edit: no map is unsaved or changed.
+    Without --full, a sample per map: the floor, the first glyph of each kind, and the first and the last."""
     async def test(app, pilot):
         for doc in app.maps:
             before = json.dumps(doc.data)
             await open_map(app, pilot, doc.name)
-            for g in ["."] + [g for g in doc.data["legend"] if g != "."]:
+            legend = doc.data["legend"]
+            glyphs = sample([g for g in legend if g != "."], lambda g: legend_kind(legend[g]), full)
+            for g in ["."] + glyphs:
                 await legend_panel(app, pilot, g)
             await settled(pilot)
             assert json.dumps(doc.data) == before and not doc.source.dirty and not doc.undo, doc.name
@@ -1302,6 +1364,7 @@ def test_browsing_the_legend_changes_nothing(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_plain_floor(data):
     write_map(data / "maps" / "bare.json", ["###", "#.#", "###"], {"#": {"name": "the wall", "tags": ["wall"],
                                                                         "blocks": True}}, name="Bare")
@@ -1321,6 +1384,7 @@ def test_plain_floor(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_undo_drops_the_shown_entry(data):
     """A new feature, shown in the panel, undone: the palette and the panel fall back to the floor."""
     async def test(app, pilot):
@@ -1341,6 +1405,7 @@ def test_undo_drops_the_shown_entry(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_palette_hints(data):
     """Each palette line: the glyph, its name, then what it does, dimmed and cut to the box."""
     async def test(app, pilot):
@@ -1360,6 +1425,7 @@ def test_palette_hints(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_resize(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot)
@@ -1388,6 +1454,7 @@ def test_resize(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_new_map_saved(data):
     target = data / "maps" / "back_alley.json"
 
@@ -1419,6 +1486,7 @@ def test_new_map_saved(data):
     assert target.read_text(encoding="utf-8") == E.map_json_compact(data_) + "\n"
 
 
+@pytest.mark.tui_editor
 def test_new_map_not_saved_is_not_written(data):
     async def test(app, pilot):
         await open_map(app, pilot)
@@ -1433,6 +1501,7 @@ def test_new_map_not_saved_is_not_written(data):
     assert not (data / "maps" / "yard.json").exists()
 
 
+@pytest.mark.tui_editor
 def test_copy_map(data):
     async def test(app, pilot):
         arena = await open_map(app, pilot)
@@ -1452,6 +1521,7 @@ def test_copy_map(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_map_saves_refused_on_errors(data):
     async def test(app, pilot):
         seen = notes(app)
@@ -1484,6 +1554,7 @@ def test_map_saves_refused_on_errors(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_map_save_refused_for_a_numbered_feature(data):
     """A legend name with a digit would put a number in the narrator's summary: balance.lint_map() counts it as an
     error (map_name_errors()), so the editor won't save it."""
@@ -1505,6 +1576,7 @@ def test_map_save_refused_for_a_numbered_feature(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
     path = str(arena_file(data))
     sheet = data / "fighters" / "pete_rammer.json"
@@ -1528,6 +1600,7 @@ def test_map_warnings_dont_block_and_the_engine_sees_the_save(data):
     assert not list(mirror(data).iterdir()) and not list((data / "logs").iterdir())
 
 
+@pytest.mark.tui_editor
 def test_an_unsaved_map_tag_silences_the_action_lint(data):
     async def test(app, pilot):
         a = await pick(app, pilot, "jab")
@@ -1545,6 +1618,7 @@ def test_an_unsaved_map_tag_silences_the_action_lint(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_the_hidden_checkbox(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot)
@@ -1565,6 +1639,7 @@ def test_the_hidden_checkbox(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_the_author_sees_hidden_cells(data):
     async def test(app, pilot):
         await open_map(app, pilot, "The Bar")
@@ -1584,6 +1659,7 @@ def test_the_author_sees_hidden_cells(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_the_tile_picker_writes_and_removes_tile(data):
     """The warehouse's crates drawn as wooden tables: the picker writes `tile`, the painter draws it, the summary
     says so, ctrl+s saves it; back to "(default: crate)" removes the key (the warehouse names crate itself, so
@@ -1618,6 +1694,7 @@ def test_the_tile_picker_writes_and_removes_tile(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_a_missing_tile_is_a_warning(data):
     async def test(app, pilot):
         doc = await open_map(app, pilot, "Arena")
@@ -1630,6 +1707,7 @@ def test_a_missing_tile_is_a_warning(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_the_painter_follows_tiles(data):
     async def test(app, pilot):
         await open_map(app, pilot, "Arena")
@@ -1690,6 +1768,7 @@ def problems_text(app) -> str:
     return str(app.main.query_one("#problems", Static).render())
 
 
+@pytest.mark.tui_editor
 def test_scenarios_in_the_tree(data):
     scn = data / "scenarios"
     (scn / "broken.json").write_text(json.dumps({"name": "Broken", "map": "alley.json", "fighters": [{"at": [1, 1]}]}),
@@ -1745,13 +1824,24 @@ def test_scenarios_in_the_tree(data):
     drive(make_app(data), test)
 
 
-def test_browsing_every_scenario_changes_nothing(data):
+def entry_kind(doc, sel: tuple):
+    """The shape of a scenario entry, as the scenario browse samples them: its list, and an objective's type."""
+    if sel[0] == "objectives":
+        return sel[0], doc.data["objectives"][sel[1]].get("type")
+    return sel[0]
+
+
+@pytest.mark.tui_editor
+def test_browsing_every_scenario_changes_nothing(data, full):
+    """Without --full, a sample per scenario: the first entry of each list (each objective type), and the first and
+    the last."""
     async def test(app, pilot):
         for doc in app.scenarios:
             before = json.dumps(doc.data)
             app.scenario_form.select_scenario(doc)
             await settled(pilot)
-            for sel in app.scenario_form.entry_sels(doc):  # presets, slots, objects, objectives, waves and their fighters
+            sels = sample(app.scenario_form.entry_sels(doc), lambda sel: entry_kind(doc, sel), full)
+            for sel in sels:  # presets, slots, objects, objectives, waves and their fighters
                 await select_entry(app, pilot, *sel)
             assert json.dumps(doc.data) == before, doc.name
         assert not any(d.source.dirty for d in app.scenarios)
@@ -1759,6 +1849,7 @@ def test_browsing_every_scenario_changes_nothing(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_adding_a_preset_a_slot_and_an_object(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -1799,6 +1890,7 @@ def test_adding_a_preset_a_slot_and_an_object(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_moving_entries_and_refusals(data):
     async def test(app, pilot):
         seen = notes(app)
@@ -1835,6 +1927,7 @@ def copy_of(d):
     return json.loads(json.dumps(d))
 
 
+@pytest.mark.tui_editor
 def test_zones_clear_delete_and_undo(data):
     async def test(app, pilot):
         seen = notes(app)
@@ -1884,6 +1977,7 @@ def test_zones_clear_delete_and_undo(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_an_undone_edit_isnt_unsaved(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -1901,6 +1995,7 @@ def test_an_undone_edit_isnt_unsaved(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_entry_fields(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -1941,6 +2036,7 @@ def test_entry_fields(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_an_unsaved_map_edit_counts_and_errors_block_the_save(data):
     before = (data / "scenarios" / "dogs_in_the_alley.json").read_bytes()
     alley_before = (data / "maps" / "alley.json").read_bytes()
@@ -1966,6 +2062,7 @@ def test_an_unsaved_map_edit_counts_and_errors_block_the_save(data):
 
 
 @pytest.mark.parametrize("newline", ["\n", "\r\n"], ids=["lf", "crlf"])
+@pytest.mark.tui_editor
 def test_scenario_round_trip(data, newline):
     for f in (data / "scenarios").glob("*.json"):
         f.write_bytes(f.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", newline.encode()))
@@ -1982,6 +2079,7 @@ def test_scenario_round_trip(data, newline):
     assert {f.name: f.read_bytes() for f in (data / "scenarios").glob("*.json")} == before
 
 
+@pytest.mark.tui_editor
 def test_new_and_copied_scenarios(data):
     target = data / "scenarios" / "rooftop.json"
 
@@ -2038,6 +2136,7 @@ def test_new_and_copied_scenarios(data):
     assert not (data / "scenarios" / "dogs_in_the_alley_copy.json").exists()  # quit without saving the copies
 
 
+@pytest.mark.tui_editor
 def test_scenario_json_tab_and_quit_prompt(data):
     async def test(app, pilot):
         doc = await open_scenario(app, pilot)
@@ -2064,6 +2163,7 @@ def test_scenario_json_tab_and_quit_prompt(data):
     assert (data / "scenarios" / "dogs_in_the_alley.json").read_bytes() == before
 
 
+@pytest.mark.tui_editor
 def test_renamed_sheets_and_gone_creatures(data):
     """Scenarios name sheets by file and creatures by id: a rename in the editor keeps them working; an id that's
     gone is a lint error."""

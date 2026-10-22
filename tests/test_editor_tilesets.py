@@ -14,6 +14,8 @@ from fights.engine import tilesets as T
 from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
 from tui import click, press, settled, until
 
+pytestmark = pytest.mark.tui_editor
+
 
 def tsdoc(app, stem):
     return next(d for d in app.tilesets if d.source.path.stem == stem)
