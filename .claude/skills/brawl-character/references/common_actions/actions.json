@@ -28,6 +28,22 @@
       ]
     },
     {
+      "id": "sprint",
+      "name": "sprint",
+      "description": "a burst of speed, legs pumping, to cover ground fast",
+      "category": "movement",
+      "target": "self",
+      "cost": 2,
+      "self_conditions": [
+        "hastened"
+      ],
+      "requires": {
+        "self_not": [
+          "rooted"
+        ]
+      }
+    },
+    {
       "id": "flee",
       "name": "run for it",
       "description": "turns and runs: out the door, over the fence, gone",
@@ -242,6 +258,30 @@
         "min_stat": {
           "AGI": 4
         },
+        "self_type": [
+          "humanoid"
+        ]
+      }
+    },
+    {
+      "id": "leg_kick",
+      "name": "leg kick",
+      "description": "a low kick to the thigh that leaves the leg dead and slow",
+      "category": "strike",
+      "target": "opponent",
+      "range": [
+        "striking"
+      ],
+      "cost": 2,
+      "attack": "AGI",
+      "defense": "AGI",
+      "to_hit": 0,
+      "damage": "1d4",
+      "damage_stat": "STR",
+      "on_hit": [
+        "slowed"
+      ],
+      "requires": {
         "self_type": [
           "humanoid"
         ]
@@ -971,6 +1011,34 @@
         }
       ],
       "requires": {
+        "self_type": [
+          "humanoid"
+        ]
+      }
+    },
+    {
+      "id": "stamp_foot",
+      "name": "stamp on the foot",
+      "description": "a heel brought down hard on the other's foot, pinning it to the floor",
+      "category": "dirty",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "cost": 1,
+      "attack": "AGI",
+      "defense": "AGI",
+      "damage": "1d1",
+      "on_hit": [
+        {
+          "cond": "rooted",
+          "min_margin": 2
+        }
+      ],
+      "requires": {
+        "target_not": [
+          "prone"
+        ],
         "self_type": [
           "humanoid"
         ]

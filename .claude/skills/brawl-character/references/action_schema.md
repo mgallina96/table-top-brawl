@@ -73,6 +73,9 @@ Actions may inflict (`on_hit`, `on_crit`, `on_miss_self`, `self_conditions`) onl
 | guarding | +3 defense vs strike, improvised, dirty | | until absorbed or owner's next turn |
 | bracing | +3 defense vs grapple, movement | | until absorbed or owner's next turn |
 | bolstered | +2 | +1 | 2; egged on by allies. Give it to someone else with an opponent action (`auto`, category recovery; e.g. a rat's `swarm_bolstering`, `requires.target_type: ["beast"]`). Doesn't stack: applying it again restarts the timer |
+| slowed | 0 | 0 | 2; speed ×0.5 (rounded half up, at least 1), e.g. the common `leg_kick` |
+| rooted | 0 | 0 | 1; speed ×0: no movement of their own (no free move, dash, disengage, closing in, slipping away, move after the action or flee), but they can still act where they stand and still be shoved, dragged or thrown. E.g. the common `stamp_foot` on a margin of 2 |
+| hastened | 0 | 0 | 2; speed ×1.5 (rounded half up), e.g. the common `sprint` (a self condition) |
 | unconscious | 0 | −10 | 3 (`turns` sets it); knocked out cold: by an action (a knockout blow: `on_crit: [{"cond": "unconscious", "turns": 2}]`, or `on_hit` with a high `min_margin`) or by a submission's `pass_out`, both the same way (`<name>:unconscious`, drops what they hold, any hold on them ends). Can't act and counts as prone, but HP stays above 0 and there is no knockdown or wounded stack. Their pin outlasts it (the holder can follow up). The timer runs on their own skipped turns; when it ends, or a later hit of 4+ damage or a `remove_target_conditions: ["unconscious"]` action reaches them, they come to (`<name>:woke_up`) dazed. The blow's own damage doesn't wake them; going down or dying ends it. Strong: keep it behind a crit or a big margin and a high cost |
 
 ### Engine-managed states (requires only; `compelled` can also be removed with `remove_target_conditions`)
