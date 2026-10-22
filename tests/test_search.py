@@ -251,6 +251,7 @@ class TestRollouts:
         assert AI.turn_order(c, scene, order=[b, c]) == [0, 1, 2]  # A, not named, follows
 
 
+@pytest.mark.slow
 class TestCrowds:
     def test_rollouts_play_only_the_neighbourhood(self, tmp_path, monkeypatch):
         grid, chars = melee(tmp_path, n=24)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from textual.widgets import Input, Select, Static, Tree
 
 from fights.engine import balance as B
@@ -39,6 +40,7 @@ def problems_text(app) -> str:
 # --------------------------------------------------------------------------- the dispatch
 
 
+@pytest.mark.tui_editor
 def test_new_copy_delete_follow_the_highlight(data):
     """target_kind(): the node last highlighted (a group too), else the open form."""
 
@@ -58,6 +60,7 @@ def test_new_copy_delete_follow_the_highlight(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_an_owner_without_actions_has_a_place_for_new(data):
     """A character with no own actions still shows a node New can add an action from."""
 
@@ -79,6 +82,7 @@ def test_an_owner_without_actions_has_a_place_for_new(data):
 # --------------------------------------------------------------------------- matchup keys
 
 
+@pytest.mark.tui_editor
 def test_matchup_keys_are_stable(data):
     async def test(app, pilot):
         wolf = owner(app, "creature", "Wolf")
@@ -114,6 +118,7 @@ def ask_error(app) -> str:
     return str(app.screen.query_one("#ask-error", Static).render())
 
 
+@pytest.mark.tui_editor
 def test_new_fighter_saved(data):
     target = data / "fighters" / "dock_worker.json"
 
@@ -151,6 +156,7 @@ def test_new_fighter_without_the_skill(monkeypatch):
     assert B.lint_sheet(without)[0] == []
 
 
+@pytest.mark.tui_editor
 def test_a_new_fighter_not_saved_is_not_written(data):
     async def test(app, pilot):
         app.records.new_fighter()
@@ -164,6 +170,7 @@ def test_a_new_fighter_not_saved_is_not_written(data):
     assert not (data / "fighters" / "dock_worker.json").exists()
 
 
+@pytest.mark.tui_editor
 def test_copy_a_fighter(data):
     async def test(app, pilot):
         pete = owner(app, "sheet", "Pete Rammer")
@@ -184,6 +191,7 @@ def test_copy_a_fighter(data):
     assert R.load(str(data / "fighters" / "pete_rammer_copy.json"))["name"] == "Pete Rammer copy"
 
 
+@pytest.mark.tui_editor
 def test_new_creature_in_a_new_file(data, monkeypatch, tmp_path):
     async def test(app, pilot):
         await tree_to(app, pilot, app.groups["creature"])
@@ -211,6 +219,7 @@ def test_new_creature_in_a_new_file(data, monkeypatch, tmp_path):
     assert made["name"] == "Rat king"
 
 
+@pytest.mark.tui_editor
 def test_duplicate_a_creature(data):
     """Copy on a creature copies the creature (not one of its actions), next to it in its file."""
     path = data / "common_creatures" / "creatures.json"
@@ -233,6 +242,7 @@ def test_duplicate_a_creature(data):
     assert tpls[1]["stats"] == tpls[0]["stats"] and tpls[1]["actions"] == tpls[0]["actions"]
 
 
+@pytest.mark.tui_editor
 def test_a_sheet_deleted_on_save(data):
     pete_file = data / "fighters" / "pete_rammer.json"
     (data / "scenarios" / "pete.json").write_text(json.dumps({
@@ -260,6 +270,7 @@ def test_a_sheet_deleted_on_save(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_cancelled_delete(data):
     path = data / "common_creatures" / "creatures.json"
     before = path.read_bytes()
@@ -279,6 +290,7 @@ def test_cancelled_delete(data):
     assert path.read_bytes() == before
 
 
+@pytest.mark.tui_editor
 def test_the_last_creature_of_a_file(data):
     path = data / "common_creatures" / "machines.json"
 
@@ -298,6 +310,7 @@ def test_the_last_creature_of_a_file(data):
     assert json.loads(path.read_text(encoding="utf-8"))["creatures"] == []
 
 
+@pytest.mark.tui_editor
 def test_deleting_keeps_the_matchup_selection(data):
     """Delete keeps the other selection, and a deleted selection falls back to every stat 5."""
     import shutil
@@ -347,6 +360,7 @@ def obj_row(app, path):
     return app.char_rows["object"][path]
 
 
+@pytest.mark.tui_editor
 def test_objects_in_the_tree(data):
     async def test(app, pilot):
         group = app.groups["object"]
@@ -362,6 +376,7 @@ def test_objects_in_the_tree(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_a_new_throwable(data, monkeypatch):
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
     monkeypatch.setattr(R, "_COMMON_OBJECTS", None)
@@ -392,6 +407,7 @@ def test_a_new_throwable(data, monkeypatch):
     assert any(o["name"] == "glass ashtray" for o in R.common_objects())
 
 
+@pytest.mark.tui_editor
 def test_objects_round_trip(data):
     """Every object opened in turn without edits: nothing unsaved; saved anyway, the file is byte for byte."""
     before = objects_file(data).read_bytes()
@@ -409,6 +425,7 @@ def test_objects_round_trip(data):
     assert objects_file(data).read_bytes() == before
 
 
+@pytest.mark.tui_editor
 def test_renaming_an_object_a_scenario_uses(data):
     async def test(app, pilot):
         doc = await open_object(app, pilot, "iron pipe")
@@ -422,6 +439,7 @@ def test_renaming_an_object_a_scenario_uses(data):
     drive(make_app(data), test)
 
 
+@pytest.mark.tui_editor
 def test_a_taken_object_name_refused(data):
     before = objects_file(data).read_bytes()
 
@@ -437,6 +455,7 @@ def test_a_taken_object_name_refused(data):
     assert objects_file(data).read_bytes() == before
 
 
+@pytest.mark.tui_editor
 def test_duplicate_and_delete_objects(data):
     extra = data / "objects" / "extra.json"
     extra.write_text(json.dumps({"objects": [{"name": "rubber duck", "tags": ["light", "throwable"]}]}),
@@ -469,6 +488,7 @@ def test_duplicate_and_delete_objects(data):
 # --------------------------------------------------------------------------- deleting maps and scenarios
 
 
+@pytest.mark.tui_editor
 def test_a_map_a_scenario_uses(data):
     alley = data / "maps" / "alley.json"
     fight = data / "logs" / "2026-10-19_2300"
@@ -501,6 +521,7 @@ def test_a_map_a_scenario_uses(data):
     assert (fight / "fight.settings").read_bytes() == settings  # saved fights are never written
 
 
+@pytest.mark.tui_editor
 def test_deleting_a_scenario(data):
     death = data / "scenarios" / "death_match.json"
 
@@ -520,6 +541,7 @@ def test_deleting_a_scenario(data):
     assert not death.exists()
 
 
+@pytest.mark.tui_editor
 def test_quitting_without_saving_keeps_deleted_files(data):
     async def test(app, pilot):
         app.map_form.select_map(next(m for m in app.maps if m.name == "Arena"))

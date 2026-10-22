@@ -25,6 +25,7 @@ def sheet(stem: str) -> dict:
     return json.loads((paths.DATA / "fighters" / f"{stem}.json").read_text(encoding="utf-8"))
 
 
+@pytest.mark.slow
 def test_the_ladder_rates_itself():
     """A baseline with every stat at N rates about N, and a stronger one higher."""
     five, six = RT.rate(B.baseline(5), n=40), RT.rate(B.baseline(6), n=40)
@@ -43,6 +44,7 @@ def test_a_style_doesnt_move_the_rating():
     assert a["level"] == b["level"] == t["level"] and a["rungs"] == b["rungs"] == t["rungs"]
 
 
+@pytest.mark.slow
 def test_ratings_are_repeatable():
     c = sheet("aida_grassi")
     a, b = RT.rate(c, n=20), RT.rate(c, n=20)
