@@ -1,0 +1,26 @@
+{
+  "name": "The Spike Bridge",
+  "rows": [
+    "###############################",
+    "#PPPPPR___RPPPPPPPPPR___RPPPPP#",
+    "#PPPPPRRRRRPPPPPPPPPRRRRRPPPPP#",
+    "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPP#",
+    "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPP#",
+    "G......c..........PP....c.....G",
+    "G.........c.PP..c....c........G",
+    "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPP#",
+    "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPP#",
+    "#PPPPPRRRRRPPPPPPPPPRRRRRPPPPP#",
+    "#PPPPPR___RPPPPPPPPPR___RPPPPP#",
+    "###############################"
+  ],
+  "legend": {
+    "#": {"name": "the cliff wall", "tags": ["wall"], "blocks": true, "tile": "stone_wall"},
+    ".": {"name": "the bridge", "tags": [], "tile": "floor"},
+    "P": {"name": "the spiked pit", "tags": [], "cost": 2, "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 6}, "damage": "1d6", "conditions": [{"cond": "bleeding", "turns": 2}], "text": "slides down onto the spikes"}, {"when": "shoved", "damage": "2d6", "conditions": ["prone", {"cond": "bleeding", "turns": 3}], "text": "is thrown off the bridge onto the spikes"}, {"when": "stay", "check": {"stat": "AGI", "dc": 6}, "damage": "1d4", "text": "is cut struggling among the spikes"}], "tile": "spike_pit"},
+    "c": {"name": "a crate", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 2, "tile": "crate"},
+    "R": {"name": "an iron railing", "tags": ["wall"], "blocks": true, "opaque": false, "cover": 1, "tile": "fence"},
+    "_": {"name": "a turret ledge", "tags": [], "tile": "floor"},
+    "G": {"name": "the bridgehead", "tags": ["exit"], "tile": "doorway"}
+  }
+}
