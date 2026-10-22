@@ -75,8 +75,9 @@ table in `tests/select.py`, and `tests/test_select.py` SHALL check them.
 
 The CI workflow SHALL run, on every pull request, the selection `tests/select.py` makes for the PR's changed paths,
 with `-n auto --dist worksteal`; a PR labelled `full-tests` SHALL run the full suite instead. The full suite
-(`pytest -n auto --dist worksteal --full`, every marker) SHALL run on every push to `main`, nightly, and on manual
-dispatch. The lint job SHALL be unchanged.
+(`pytest -n auto --dist worksteal --full`, every marker) SHALL run nightly on `main`, but only when `main` has a
+commit the last scheduled full run didn't test (whatever that run's result), and on manual dispatch, always. A push to
+`main` SHALL start no test run. The lint job SHALL be unchanged.
 
 #### Scenario: A docs-only pull request
 
@@ -86,4 +87,14 @@ dispatch. The lint job SHALL be unchanged.
 #### Scenario: After the merge
 
 - **WHEN** that PR is merged into `main`
-- **THEN** the full suite runs on `main`
+- **THEN** no test run starts on `main` until the night
+
+#### Scenario: A night with changes
+
+- **WHEN** the nightly run starts and `main` has moved since the last scheduled full run
+- **THEN** the full suite runs on `main`'s head
+
+#### Scenario: A quiet night
+
+- **WHEN** the nightly run starts and `main`'s head is the commit the last scheduled full run tested
+- **THEN** the run ends at once without running tests, and says so

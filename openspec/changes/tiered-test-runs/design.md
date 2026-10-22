@@ -25,7 +25,7 @@
 **Goals:**
 
 - A PR runs the core, plus only the UI groups its paths can affect.
-- Every test still runs at least once a day on `main`, and right after each merge.
+- Every test still runs on `main` the night after anything changed, and never when nothing did.
 - The full run is cheaper: worksteal scheduling, and sampled browsing outside `--full`.
 
 **Non-Goals:**
@@ -85,11 +85,21 @@
      - `uv run python tests/select.py --base origin/${{ github.base_ref }} --run`;
      - or, when the PR has the `full-tests` label, `uv run pytest -n auto --dist worksteal --full`. Add the `labeled`
        event type so adding the label reruns it.
-   - A `full` job runs on `push` to `main`, on `schedule` (nightly, `cron: "17 3 * * *"`) and on `workflow_dispatch`,
-     with `uv run pytest -n auto --dist worksteal --full`.
+   - A `full` job runs on `schedule` (nightly, `cron: "17 3 * * *"`, which runs on the default branch) and on
+     `workflow_dispatch`, with `uv run pytest -n auto --dist worksteal --full`. Nothing runs on `push`.
+   - On `schedule`, the job's first step decides whether there is anything to test:
+     - it looks up the head commit of the last scheduled run of this workflow, with `gh run list --workflow tests.yml
+       --event schedule --limit 2 --json headSha,databaseId`, skipping the current run (`github.run_id`);
+     - if that's `github.sha`, it writes "nothing changed since <sha>" to the job summary and skips the test steps, so
+       the job ends green;
+     - with no earlier scheduled run, it tests.
+
+     Comparing against the last scheduled run whatever its result keeps a failed night red-but-quiet until something
+     changes. A manual dispatch always runs, which covers a flaky night. The job needs `permissions: actions: read` for
+     `gh` with `GITHUB_TOKEN`.
    - The lint job is unchanged.
-   - `concurrency` keeps cancelling superseded PR runs, but must not cancel the full runs on `main`, so they get their
-     own group.
+   - `concurrency` keeps cancelling superseded PR runs, but must not cancel the nightly run, so that gets its own
+     group.
 
 6. **The implementer and the docs.**
    - The implementer's steps 3 and 5 run `uv run python tests/select.py --run`, on its branch's diff. They add `--full`
@@ -103,15 +113,15 @@
 
 ## Risks / Trade-offs
 
-- **A PR's selection misses a break that a full run catches after the merge.** That's the trade. The post-merge run
-  finds it within the hour, the nightly run within a day, and the fix is a follow-up. The engine-to-fight rule makes
-  it unlikely for engine changes, the common case.
+- **A PR's selection misses a break that a full run catches after the merge.** That's the trade. The nightly run
+  finds it within a day, and the fix is a follow-up. Before merging something risky, the `full-tests` label runs
+  everything on the PR. The engine-to-fight rule makes a miss unlikely for engine changes, the common case.
 - **Wrong markers** are caught by the guard for UI tests. For `slow`, a wrong marker only moves a test between the core
   and the full run, and it still runs nightly.
 - **Sampled browsing can miss a shape that only one item has.** The sample takes one per category or shape, and
-  `--full` runs every item after each merge.
-- **Full runs on `main` use runner minutes** after every merge. Those runs replace the old full runs on every PR push,
-  so the total goes down.
+  `--full` runs every item in the nightly run.
+- **Runner minutes:** at most one full run a night, and none on quiet nights. That replaces the old full run on every
+  PR push, so the total goes down a lot.
 
 ## Open Questions
 

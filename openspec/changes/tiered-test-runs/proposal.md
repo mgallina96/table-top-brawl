@@ -45,12 +45,12 @@ the work moves to writing content, that's most PRs.
 
   Data-only and docs-only PRs run the core only.
 - **The full suite** (`pytest -n auto --dist worksteal --full`: every marker, every item) runs:
-  - on every push to `main`, which means after each merge;
-  - nightly;
+  - nightly on `main`, but only when `main` has a commit the last nightly run didn't test; a quiet night ends at once;
   - on manual dispatch;
   - on a PR labelled `full-tests`.
 
-  A failure there is seen within a day, even when the PR's selection didn't include the failing test.
+  Nothing runs on a push to `main`. A failure is seen the night after the change, even when the PR's selection didn't
+  include the failing test.
 - **The implementer** runs `tests/select.py` on its branch's diff instead of the whole suite. It adds `--full` when the
   change touches the engine's rules or the AI, or when its tasks ask for it.
 
@@ -72,7 +72,7 @@ None.
 - Test files: markers added (module-level `pytestmark` where a whole file is UI or slow, and per class or test
   elsewhere). The browse tests are sampled. Assertions are unchanged.
 - `tests/select.py` (new) and `tests/test_select.py` (new).
-- `.github/workflows/tests.yml`: the PR job runs the selection; a full-run job on push to `main`, nightly, on dispatch
-  and on the `full-tests` label; `--dist worksteal`. The lint job is unchanged.
+- `.github/workflows/tests.yml`: the PR job runs the selection, or the full suite with the `full-tests` label; a
+  nightly full-run job that skips when nothing changed, plus dispatch; `--dist worksteal`. The lint job is unchanged.
 - `.claude/agents/change-implementer.md`, CLAUDE.md, `docs/dev/testing.md`, `openspec/config.yaml`: how to run the
   tests.
