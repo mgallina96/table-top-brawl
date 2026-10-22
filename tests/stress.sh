@@ -15,7 +15,7 @@ trap 'rm -rf "$out"' EXIT
 for i in $(seq 1 "$N"); do
     start=$(date +%s)
     # -rf: one "FAILED <node id> - ..." line per failure (errors too, with -rE).
-    uv run pytest -n "$WORKERS" -q -p no:cacheprovider -rfE $FILES > "$out/run$i.txt" 2>&1
+    uv run pytest -n "$WORKERS" --dist worksteal -q -p no:cacheprovider -rfE $FILES > "$out/run$i.txt" 2>&1
     code=$?
     echo "run $i/$N: exit $code, $(( $(date +%s) - start )) s, $(tail -n 1 "$out/run$i.txt")"
 done

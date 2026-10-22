@@ -54,7 +54,8 @@ every key, ctrl+q quits; the fight is saved every turn and `--resume` goes on wi
   `src/fights/engine/` with no UI code, `src/fights/engine/paths.py` holding every default location, shared Textual
   code in `src/fights/ui/`), installed by `uv sync`; all the data (common actions, objects and creatures, fighters,
   maps, scenarios, tilesets, fight logs) under `data/`.
-- Tests: `uv run pytest -n auto` ([docs/dev/testing.md](docs/dev/testing.md)); lint: `uv run ruff format --check .`
-  and `uv run ruff check .`.
+- Tests: `uv run python tests/select.py --run` (what the branch's changes need), or
+  `uv run pytest -n auto --dist worksteal --full` (everything) ([docs/dev/testing.md](docs/dev/testing.md)); lint:
+  `uv run ruff format --check .` and `uv run ruff check .`.
 - The developer reference is in [docs/dev/](docs/dev/), the specs and planned changes in [openspec/](openspec/).
 - Start with [CLAUDE.md](CLAUDE.md): how the modules fit together and the rules that bite.

@@ -126,3 +126,40 @@
 ## Open Questions
 
 None.
+
+## Before (task 1.1)
+
+- `uv run pytest -n auto --durations=0` in the worktree at 4aba15a (16 workers, Windows, an idle machine): 2556
+  passed, 1 xfailed in 310 s wall, 2000 s of test time. By file: `test_editor.py` 696 s, `test_fight.py` 379 s,
+  `test_editor_records.py` 160 s, `test_editor_rules.py` 159 s, `test_ai_crowd.py` 120 s, `test_simulation.py` 113 s,
+  `test_editor_tilesets.py` 107 s, `test_rating.py` 85 s, `test_layout.py` 22 s, `test_search.py` 21 s; everything
+  else under 15 s per file.
+- The last five CI runs (`gh run list --workflow tests.yml`, created to updated): 21.7, 20.6, 13.9, 13.9 (failed) and
+  15.3 minutes.
+
+## What changed in practice
+
+- **The guard found more apps than the design listed:** `test_manual.py::test_a_screenshot_recipe_runs` starts the
+  fight screen's `ScenarioApp`, so it is `tui_fight`, and `tests/test_manual.py` selects `tui_fight` in the rules. The
+  manual's other checks stay in the core. `test_objectives.py` starts no app, so it isn't in the rules. `test_tui.py`'s
+  own small apps aren't `EditorApp`, so they are `tui_fight` by decision 2's rule ("any other app").
+- **`slow`, by the 5 s rule:** besides the design's list, `test_ratings_are_repeatable` (13 s), `test_a_big_brawl_...`
+  (6 s) and the deep case of `test_the_fight_profile_gives_the_same_picks_...` (11 s). Of `test_simulation.py`, the six
+  named brawl tests over 5 s; its seeded `test_random_*` tests take under a second each and stay in the core.
+  `test_frozen_ai.py` (7 s) is a reference check, not a statistical one, and stays in the core.
+- **The sample is about half, not a fifth.** The rule (per owner or file, the first item of each category or shape,
+  plus the first and the last) keeps most items of the fixture data's small owners: 13 creatures with one to five
+  actions, maps with five legend kinds among six to thirteen glyphs, scenarios of a dozen entries over six lists.
+  Default against `--full` (5 workers): actions 22 s / 44 s, legend 17 s / 25 s, scenarios 12 s / 18 s, characters
+  5 s / 8 s, maps 4 s / 6 s. The spec's coverage rule wins over the size aim.
+- **`tests/select.py` shadows the standard library's `select`** whenever `tests/` is first on `sys.path` (any script
+  in `tests/`, and pytest's rootdir insertion), and asyncio imports `select`. The file guards itself: imported as
+  `select`, it loads the real module into `sys.modules`; run as a script, it drops `tests/` from `sys.path` before
+  importing anything else. `tests/test_select.py` loads it under another name and checks that asyncio still works
+  with `tests/` on the path.
+- **The dispatch input** is `as_schedule`. On a schedule the step compares with the last scheduled run only; on a
+  dispatch with `as_schedule` it also counts the dispatched runs, so the skip can be seen right after a dispatched
+  full run without waiting for a night.
+- **Lint** keeps its steps; it now skips the nightly schedule and a label event (it ran on every `pull_request` event
+  and on dispatch before, and still does on those).
+- `tests/stress.sh` runs with `--dist worksteal` too, and `README.md`'s test line points at the selection.
