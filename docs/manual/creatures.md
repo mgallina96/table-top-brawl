@@ -1,8 +1,8 @@
 # Creatures
 
 Wolves, guard dogs, rats, a bear, a cyclops, an android, and traps that strike: creatures are templates in
-`data/common/creatures/`, and each one you bring into a fight becomes a fighter of its own ("Wolf", "Wolf 2"...).
-`uv run fights-resolve creatures` lists them with their stats and actions.
+`data/common/creatures/`, and each one you bring into a fight becomes a fighter of its own, numbered from 1 ("Wolf 1",
+"Wolf 2"...; a lone one is "Wolf 1" too). `uv run fights-resolve creatures` lists them with their stats and actions.
 
 ## Bringing them in
 
@@ -84,7 +84,7 @@ Generated from the editor's creature form by `uv run python docs/manual/generate
 | Field | Kind | What it does |
 | --- | --- | --- |
 | `id` | snake_case id | Unique snake_case id: what --creature and the roster's spawn use. |
-| `name` | text | The name each spawned instance gets (Wolf, Wolf 2, ...). |
+| `name` | text | The name each spawned instance gets, numbered from 1 (Wolf 1, Wolf 2, ...). |
 | `creature_type` | one of: humanoid, beast, construct | humanoid (default), beast or construct. Beasts lose the common hand, object and speech moves. |
 | `description` | text | What it is, for the narrator. |
 | willing to yield (`willing_to_yield`) | yes / no (default yes) | Unticked: never wants out (a pack animal that fights to the end). |

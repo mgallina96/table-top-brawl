@@ -76,7 +76,7 @@ uv run fights-resolve status data/fighters/a.json data/fighters/b.json --prose
 | `objects` / `pool` | the common objects / what lies on the ground |
 | `spawn NAME [-n N] [--at X,Y]` | put copies of a common object on the ground |
 | `creatures` | the common creatures |
-| `spawn-creature ID --out DIR [-n N]` | write new creature sheets ("Wolf", "Wolf 2") into a folder |
+| `spawn-creature ID --out DIR [-n N]` | write new creature sheets ("Wolf 1", "Wolf 2") into a folder |
 
 Options of `act`:
 

@@ -130,7 +130,7 @@ and ranged weapons.
 
 `f` opens the roster screen. Enter on a fighter makes them leave (only someone standing, not clinched, and not when it
 would leave fewer than two in the fight). Enter on a sheet brings it in: they roll initiative and are placed by an
-exit. Enter on a creature spawns a new one ("Wolf 2", "Wolf 3"...). `r` toggles whether a joiner comes back fresh or
+exit. Enter on a creature spawns a new one ("Wolf 1", "Wolf 2"...). `r` toggles whether a joiner comes back fresh or
 as they left.
 
 `g` opens the sides screen: each fighter's side (the same name means allies; empty means on their own), their
