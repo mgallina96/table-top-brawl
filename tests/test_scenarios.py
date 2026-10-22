@@ -166,7 +166,7 @@ class TestLint:
     def test_a_preset_on_the_wall(self):
         errors, _ = lint(dogs(fighters=[{"creature": "guard_dog", "at": [0, 0]},
                                         {"creature": "guard_dog", "at": [28, 5]}]))
-        assert errors == ["Guard dog: cell 0,0 blocks (the wall)"]
+        assert errors == ["Guard dog 1: cell 0,0 blocks (the wall)"]
 
     def test_off_the_map(self):
         errors, _ = lint(dogs(objects=[{"name": "brick", "at": [40, 2]}]))
@@ -179,7 +179,7 @@ class TestLint:
 
     def test_two_on_one_cell(self):
         errors, _ = lint(dogs(slots=[{"label": "Lead", "at": [29, 4]}]))
-        assert errors == ["Guard dog and slot 'Lead' share cell 29,4"]
+        assert errors == ["Guard dog 1 and slot 'Lead' share cell 29,4"]
 
     def test_two_zones_for_one_side(self):
         errors, _ = lint(dogs(slots=[{"label": "a", "side": "players", "zone": [1, 3, 4, 6]},
@@ -321,7 +321,7 @@ class TestObjectiveLint:
                                                                                    "at": [50, 1]}]}])
         errors, _ = lint(data)
         assert errors == ["wave 1: Guard dog 3: cell 0,0 blocks (the wall)",
-                          "wave 1: Wolf: cell 50,1 is off the map (32x12)"]
+                          "wave 1: Wolf 1: cell 50,1 is off the map (32x12)"]
 
     def test_unknown_object_in_take(self):
         errors, _ = lint(dogs(objectives=[{"type": "take", "side": "players", "object": "laser"}]))
@@ -379,18 +379,18 @@ class TestSetup:
     def test_dogs_in_the_alley(self, setup, tmp_path, _fight):
         a, b = sheet_file(tmp_path, "A"), sheet_file(tmp_path, "B")
         sc, grid, (chars, sides, lethal, auto, zones, env, map_path, intro, refs) = setup(dogs(), [a, b])
-        assert [c["name"] for c in chars] == ["Guard dog", "Guard dog 2", "A", "B"]
+        assert [c["name"] for c in chars] == ["Guard dog 1", "Guard dog 2", "A", "B"]
         cells = {c["name"]: R.position(c) for c in chars}
-        assert cells["Guard dog"] == (29, 4) and cells["Guard dog 2"] == (28, 5)
+        assert cells["Guard dog 1"] == (29, 4) and cells["Guard dog 2"] == (28, 5)
         assert all(F.in_zone(cells[n], (1, 3, 3, 5)) for n in "AB") and cells["A"] != cells["B"]
         assert cells["A"] == (2, 4)  # the zone's centre first
-        assert sides == {"Guard dog": "dogs", "Guard dog 2": "dogs", "A": "players", "B": "players"}
-        assert auto == {"Guard dog", "Guard dog 2"} and lethal == {}
+        assert sides == {"Guard dog 1": "dogs", "Guard dog 2": "dogs", "A": "players", "B": "players"}
+        assert auto == {"Guard dog 1", "Guard dog 2"} and lethal == {}
         assert zones == {"players": (1, 3, 3, 5)}
         assert sorted((o["name"], tuple(o["at"])) for o in R.POOL) == [("brick", (10, 9)), ("iron pipe", (6, 6))]
         assert map_path == str(ALLEY.resolve()) and env == ""
         assert intro == ["Scenario: Dogs", "Dogs off the chain."] and refs == {}
-        assert (_fight / "guard_dog.json").exists() and (_fight / "guard_dog_2.json").exists()
+        assert (_fight / "guard_dog_1.json").exists() and (_fight / "guard_dog_2.json").exists()
         state = state_of(_fight)
         assert state["status"]["A"]["position"] == [2, 4] and len(state["ground"]) == 2
         assert R.st(chars[2])["range"]["B"] == "striking"
@@ -406,12 +406,12 @@ class TestSetup:
         _, _, (chars, sides, lethal, auto, zones, env, _, intro, _) = setup(
             data, [a, b], sides={"B": "loners"}, lethal={"Aida": "down"}, auto={"B"}, env="wall, blinding")
         by = {c["name"]: c for c in chars}
-        assert list(by) == ["Aida", "Guard dog", "A", "B"]
+        assert list(by) == ["Aida", "Guard dog 1", "A", "B"]
         assert R.position(by["Aida"]) == (20, 6) and R.position(by["A"]) == (2, 8)
         assert R.needs_cell(by["B"])  # neither a cell nor a zone: the placement screen's
         assert sides == {"Aida": "dogs", "A": "players", "B": "loners"}
         assert lethal == {"Aida": "down", "A": "unconscious"}
-        assert auto == {"Guard dog", "A", "B"} and zones == {}
+        assert auto == {"Guard dog 1", "A", "B"} and zones == {}
         assert env == "blinding,wall"
 
     def test_creatures_avoid_the_slot_names(self, setup, tmp_path):
@@ -428,7 +428,7 @@ class TestSetup:
         data = dogs(fighters=[{"creature": "guard_dog", "at": [29, 4], "id": "rex"},
                               {"creature": "guard_dog", "at": [28, 5], "id": "fido"}])
         *_, refs = setup(data, [sheet_file(tmp_path, "A"), sheet_file(tmp_path, "B")])[2]
-        assert refs == {"rex": "Guard dog", "fido": "Guard dog 2"}
+        assert refs == {"rex": "Guard dog 1", "fido": "Guard dog 2"}
 
     def test_wave_sheets_resolve_like_presets(self, tmp_path):
         sheet_file(tmp_path / "scenarios", "Cop")
@@ -480,7 +480,7 @@ class TestHelpers:
         assert lines[lines.index("Goals") + 1:lines.index("Goals") + 3] == [
             "  dogs     be the last side standing", "  players  be the last side standing"]
         assert "Waves" not in lines  # none
-        assert "  dogs  Guard dog, Guard dog 2  AI" in lines
+        assert "  dogs  Guard dog 1, Guard dog 2  AI" in lines
         assert lines[-3:] == ["Slots", "  First in   players  zone 1,3 to 3,5", "  Second in  players  zone 1,3 to 3,5"]
 
     def test_briefing_of_wolves_in_the_park(self):
@@ -492,7 +492,7 @@ class TestHelpers:
         assert "  players  survive 8 rounds · they held out until the wardens came" in lines
         assert "  pack     be the last side standing · the park is theirs" in lines
         assert "  when players enter 2,14 to 15,22: Wolf ×2 (pack)" in lines
-        assert "  pack  Wolf Alpha, Wolf, Wolf 2, Wolf 3  AI" in lines
+        assert "  pack  Wolf Alpha 1, Wolf 1, Wolf 2, Wolf 3  AI" in lines
         assert [ln.split()[0] for ln in lines[lines.index("Slots") + 1:]] == ["Lead", "Second", "Third"]
         # each side in its colour, the same the map gives it
         players = text.plain.index("players  survive")

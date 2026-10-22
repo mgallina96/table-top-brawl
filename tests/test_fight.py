@@ -855,7 +855,7 @@ class TestFixedInTheApp:
             await choose(app, pilot, "finisher", "Dario")
             app.action_act()
             await settled(pilot)
-            assert app.over and F.standing(app.by_name("Blade trap"))
+            assert app.over and F.standing(app.by_name("Blade trap 1"))
             assert app.logged[-1].startswith("Fight over: Marco is the last one in the fight.")
 
         drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(6))
@@ -868,7 +868,7 @@ class TestFixedInTheApp:
         R.place(b, (2, 4), [trap, a, b])
 
         async def t(app, pilot):
-            assert "--- Turn 1: Blade trap is fixed with nothing in reach, and skips the turn ---" in app.logged
+            assert "--- Turn 1: Blade trap 1 is fixed with nothing in reach, and skips the turn ---" in app.logged
             assert app.actor["name"] in ("A", "B") and not app.over
 
         drive([a, b, trap], t, init=(1, 1, 10))
@@ -878,11 +878,11 @@ class TestFixedInTheApp:
         chars = [make_char("A", initiative=9), make_char("B"), make_char("C"), turret]
 
         async def t(app, pilot):
-            assert app.leave_blocker(app.by_name("Crossbow turret")) == "can't leave: fixed in place"
-            assert "fixed" in " ".join(roster_of(app)["Crossbow turret"][1:])
+            assert app.leave_blocker(app.by_name("Crossbow turret 1")) == "can't leave: fixed in place"
+            assert "fixed" in " ".join(roster_of(app)["Crossbow turret 1"][1:])
             await press(pilot, "f")
             ids = [o.id for o in app.screen.query_one("#rosterlist", OptionList).options]
-            assert "lA" in ids and "lCrossbow turret" not in ids
+            assert "lA" in ids and "lCrossbow turret 1" not in ids
 
         drive(chars, t, init=(1, 1, 1, 1))
 
@@ -1645,7 +1645,7 @@ class TestSettings:
         folder = tmp_path / "logs" / "2026-10-15_120000"
         (wolf,) = R.spawn_creature("wolf", folder)
         data = {"sheets": [c["_path"] for c in duo] + [wolf["_path"]], "sides": {"A": "bar", "B": "bar"},
-                "lethal": {"Wolf": "dead"}, "env": "open", **settings}
+                "lethal": {"Wolf 1": "dead"}, "env": "open", **settings}
         (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
         return folder
 
@@ -1654,8 +1654,8 @@ class TestSettings:
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         app = ran[0]
-        assert [c["name"] for c in app.chars] == ["A", "B", "Wolf"]
-        assert app.sides == {"A": "bar", "B": "bar"} and app.lethal == {"Wolf": "dead"} and app.env_text == "open"
+        assert [c["name"] for c in app.chars] == ["A", "B", "Wolf 1"]
+        assert app.sides == {"A": "bar", "B": "bar"} and app.lethal == {"Wolf 1": "dead"} and app.env_text == "open"
         assert app.creature_dir == folder and app.log_path == folder / "log.txt"
 
     def test_resume_goes_on_with_the_round(self, monkeypatch, ran, duo, tmp_path):
@@ -1700,16 +1700,16 @@ class TestSettings:
                                           "--env", "wall"])
         assert F.main() == 0
         app = ran[0]
-        assert [x["name"] for x in app.chars] == ["A", "B", "Wolf", "C"]
+        assert [x["name"] for x in app.chars] == ["A", "B", "Wolf 1", "C"]
         assert app.sides == {"A": "cops", "B": "bar"} and app.env_text == "wall"
 
     def test_resume_a_moved_folder(self, monkeypatch, ran, duo, tmp_path, capsys):
         """A sheet that's gone is left out (with a word on stderr); one found next to the settings is used."""
-        folder = self.resumable(duo, tmp_path, sheets=[duo[0]["_path"], str(tmp_path / "elsewhere" / "wolf.json"),
+        folder = self.resumable(duo, tmp_path, sheets=[duo[0]["_path"], str(tmp_path / "elsewhere" / "wolf_1.json"),
                                                       str(tmp_path / "gone.json")])
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
-        assert [c["name"] for c in ran[0].chars] == ["A", "Wolf"]
+        assert [c["name"] for c in ran[0].chars] == ["A", "Wolf 1"]
         assert "gone.json is gone" in capsys.readouterr().err
 
     @pytest.mark.parametrize("flag", [True, False], ids=["--fighters", "default"])
@@ -1741,10 +1741,10 @@ class TestSettings:
         assert "--auto 'Nobody'" in capsys.readouterr().err
 
     def test_resume_keeps_auto_and_adds_flags(self, monkeypatch, ran, duo, tmp_path):
-        folder = self.resumable(duo, tmp_path, auto=["Wolf", "Gone"])  # a name no longer in the fight is dropped
+        folder = self.resumable(duo, tmp_path, auto=["Wolf 1", "Gone"])  # a name no longer in the fight is dropped
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--auto", "A"])
         assert F.main() == 0
-        assert ran[0].auto == {"Wolf", "A"}
+        assert ran[0].auto == {"Wolf 1", "A"}
 
     def test_older_settings_have_no_auto(self, monkeypatch, ran, duo, tmp_path):
         folder = self.resumable(duo, tmp_path)  # written before `auto` was saved
@@ -3470,7 +3470,7 @@ class TestPlacement:
                 await settled(pilot)
                 assert isinstance(app.screen, F.PlacementScreen)
                 await press(pilot, "enter")
-            wolves = [app.by_name("Wolf"), app.by_name("Wolf 2")]
+            wolves = [app.by_name("Wolf 1"), app.by_name("Wolf 2")]
             assert all(R.position(w) for w in wolves) and R.position(wolves[0]) != R.position(wolves[1])
             assert all(on_disk(w)["position"] == list(R.position(w)) for w in wolves)
 
@@ -5931,12 +5931,12 @@ class TestScenarioMain:
         assert F.main() == 0
         app = ran[0]
         names = [c["name"] for c in app.chars]
-        assert names == ["Guard dog", "Guard dog 2", "Guard dog 3", "A", "B"]
+        assert names == ["Guard dog 1", "Guard dog 2", "Guard dog 3", "A", "B"]
         assert [R.position(c) for c in app.chars[:3]] == [(29, 4), (28, 5), (29, 6)]
         assert all(F.in_zone(R.position(c), (1, 3, 3, 5)) for c in app.chars[3:])
-        assert app.sides == {"Guard dog": "dogs", "Guard dog 2": "dogs", "Guard dog 3": "dogs",
+        assert app.sides == {"Guard dog 1": "dogs", "Guard dog 2": "dogs", "Guard dog 3": "dogs",
                              "A": "players", "B": "players"}
-        assert app.auto == {"Guard dog", "Guard dog 2", "Guard dog 3"}
+        assert app.auto == {"Guard dog 1", "Guard dog 2", "Guard dog 3"}
         assert app.grid["name"] == "Night Alley" and app.zones == {"players": (1, 3, 3, 5)}
         assert sorted((o["name"], tuple(o["at"])) for o in R.POOL) == [("brick", (10, 9)), ("iron pipe", (6, 6))]
         assert app.intro[0] == "Scenario: Dogs in the Alley"
@@ -5949,11 +5949,11 @@ class TestScenarioMain:
 
     def test_overrides_win(self, monkeypatch, ran, duo, tmp_path):
         self.argv(monkeypatch, "--scenario", "Dogs in the Alley", duo[0]["_path"], duo[1]["_path"],
-                  "--logs", tmp_path / "logs", "--side", "A=dogs", "--auto", "B", "--lethality", "Guard dog=dead",
+                  "--logs", tmp_path / "logs", "--side", "A=dogs", "--auto", "B", "--lethality", "Guard dog 1=dead",
                   "--env", "blinding")
         assert F.main() == 0
         app = ran[0]
-        assert app.sides["A"] == "dogs" and "B" in app.auto and app.lethal == {"Guard dog": "dead"}
+        assert app.sides["A"] == "dogs" and "B" in app.auto and app.lethal == {"Guard dog 1": "dead"}
         assert app.env_text == "blinding"
 
     def test_too_many_sheets(self, monkeypatch, ran, make_char, duo, tmp_path, capsys):
@@ -6023,7 +6023,7 @@ class TestScenarioMain:
                                                                     "Wolves in the Park"]
         app = ran[0]
         assert app.grid["name"] == "City Park"
-        assert [c["name"] for c in app.chars] == ["Wolf Alpha", "Wolf", "Wolf 2", "Wolf 3", "A", "B", "C"]
+        assert [c["name"] for c in app.chars] == ["Wolf Alpha 1", "Wolf 1", "Wolf 2", "Wolf 3", "A", "B", "C"]
         assert set(app.sides.values()) == {"pack", "players"}
 
     def test_no_sheets_no_scenarios(self, monkeypatch, ran, tmp_path, capsys):
@@ -6097,7 +6097,7 @@ class TestScenarioMain:
         back = ran[1]
         assert back.round_no == 5 and back.sc.waves_done == [0]
         assert back.objectives == objectives and back.waves == waves
-        assert back.sc.started == {"dogs": ["Guard dog", "Guard dog 2", "Guard dog 3"], "players": ["A", "B"]}
+        assert back.sc.started == {"dogs": ["Guard dog 1", "Guard dog 2", "Guard dog 3"], "players": ["A", "B"]}
         assert F.OB.due_waves(back.waves, back.chars, back.sides, back.sc, round_started=True) == []
 
 
@@ -6203,25 +6203,25 @@ class TestScenarioObjectives:
         async def t(app, pilot):
             assert "Round 1 · survive to round 8" in app.sub_title
             await self.wait(app, pilot)  # A
-            assert not any(c["name"] == "Guard dog" for c in app.chars)
+            assert not any(c["name"] == "Guard dog 1" for c in app.chars)
             await self.wait(app, pilot)  # B: the order wraps
             await until(pilot, lambda: any(c["name"] == "Guard dog 2" for c in app.chars), what="the wave")
-            dog, dog2 = app.by_name("Guard dog"), app.by_name("Guard dog 2")
+            dog, dog2 = app.by_name("Guard dog 1"), app.by_name("Guard dog 2")
             assert R.position(dog) == (4, 8)
             assert R.cell_dist(R.position(dog2), (4, 8)) == 1  # its cell was taken: the nearest free one
-            assert app.sides["Guard dog"] == app.sides["Guard dog 2"] == "dogs"
-            assert "Guard dog" in app.auto and "Guard dog 2" not in app.auto
+            assert app.sides["Guard dog 1"] == app.sides["Guard dog 2"] == "dogs"
+            assert "Guard dog 1" in app.auto and "Guard dog 2" not in app.auto
             assert app.lethal == {"Guard dog 2": "dead"}
             assert "[A guard dog slips in at the door.]" in app.logged
             assert "A guard dog slips in at the door." in [m for m, _ in app.notes]
             assert app.summaries[-1] == "[A guard dog slips in at the door.]"  # s copies it
             assert app.sc.waves_done == [0] and app.round_no == 2
             assert "Round 2 · survive to round 8" in app.sub_title
-            assert app.actor["name"] == "A" and set(app.order) == {"A", "B", "Guard dog", "Guard dog 2"}
+            assert app.actor["name"] == "A" and set(app.order) == {"A", "B", "Guard dog 1", "Guard dog 2"}
             assert not any(isinstance(s, F.PlacementScreen) for s in app.screen_stack)
             saved = F.load_settings(tmp_path / "fight")
             assert saved["scenario_state"]["round"] == 2 and saved["scenario_state"]["waves_done"] == [0]
-            assert state_of(tmp_path / "fight", "Guard dog")["position"] == [4, 8]
+            assert state_of(tmp_path / "fight", "Guard dog 1")["position"] == [4, 8]
 
         run_app(app, t)
 
@@ -6236,15 +6236,15 @@ class TestScenarioObjectives:
             app.dest = (3, 3)
             app.action_act()  # A moves into the zone and waits
             await settled(pilot)
-            await until(pilot, lambda: any(c["name"] == "Guard dog" for c in app.chars), what="the wave")
+            await until(pilot, lambda: any(c["name"] == "Guard dog 1" for c in app.chars), what="the wave")
             assert R.position(app.by_name("A")) == (3, 3)
-            assert F.in_zone(R.position(app.by_name("Guard dog")), (6, 1, 8, 2))
-            assert "Guard dog" not in app.auto  # nobody plays themselves while the test plays every turn
+            assert F.in_zone(R.position(app.by_name("Guard dog 1")), (6, 1, 8, 2))
+            assert "Guard dog 1" not in app.auto  # nobody plays themselves while the test plays every turn
             assert app.logged.count("[Two dogs hear the noise.]") == 1
             while app.actor["name"] != "A":
                 await self.wait(app, pilot)
             await self.wait(app, pilot)  # A ends another turn in the zone: no second wave
-            assert [c["name"] for c in app.chars].count("Guard dog") == 1
+            assert [c["name"] for c in app.chars].count("Guard dog 1") == 1
             assert not any(c["name"] == "Guard dog 2" for c in app.chars)
 
         run_app(app, t)
@@ -6453,7 +6453,7 @@ class TestScenarioApp:
             text = screen.shown.plain
             for words in ("A pack came down from the hills", "Goals", "players  survive 8 rounds",
                           "pack     be the last side standing", "when players enter 2,14 to 15,22: Wolf ×2 (pack)",
-                          "pack  Wolf Alpha, Wolf, Wolf 2, Wolf 3  AI", "Lead", "Second", "Third"):
+                          "pack  Wolf Alpha 1, Wolf 1, Wolf 2, Wolf 3  AI", "Lead", "Second", "Third"):
                 assert words in text
             brief = screen.query_one("#scnbrieftext", F.Static)
             assert brief.content is screen.shown

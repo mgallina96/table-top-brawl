@@ -1806,7 +1806,7 @@ def test_scenarios_in_the_tree(data):
         assert app.main.query_one("#scn-briefing", E.TextArea).text.startswith("Three guard dogs")
         ol = app.main.query_one("#entries", E.OptionList)
         assert [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)] == [
-            "Preset: Guard dog (dogs, AI) 29,4", "Preset: Guard dog 2 (dogs, AI) 28,5",
+            "Preset: Guard dog 1 (dogs, AI) 29,4", "Preset: Guard dog 2 (dogs, AI) 28,5",
             "Preset: Guard dog 3 (dogs, AI) 29,6", "Slot S1: First in (players) zone 1,3–3,5",
             "Slot S2: Second in (players) zone 1,3–3,5", "Object: iron pipe 6,6", "Object: brick 10,9",
             'Objective 1: players: escape, 1 out  "one of them got away"',
@@ -1816,7 +1816,7 @@ def test_scenarios_in_the_tree(data):
             "Wave 1: Guard dog 4 (dogs, AI) 11,10"]
         p = app.scenario_form.placer()
         await until(pilot, lambda: "G1" in str(p.render()) and "G3" in str(p.render()))
-        assert sorted(s["name"] for s in p.stubs) == ["Guard dog", "Guard dog 2", "Guard dog 3"]
+        assert sorted(s["name"] for s in p.stubs) == ["Guard dog 1", "Guard dog 2", "Guard dog 3"]
         assert p.zones == {(x, y) for x in range(1, 4) for y in range(3, 6)} - {(0, 0)}
         assert "no problems" in problems_text(app)
         summary = str(app.main.query_one("#stats", Static).render())
@@ -1827,7 +1827,7 @@ def test_scenarios_in_the_tree(data):
         assert 'round 4: guard_dog  "A fourth dog slips out of the back door."' in summary
         await open_scenario(app, pilot, "Death Match")
         assert {s["name"]: s["current_status"]["position"] for s in p.stubs} == {
-            "Blade trap": [12, 9], "Blade trap 2": [17, 10], "S1": [14, 1], "S2": [15, 18]}
+            "Blade trap 1": [12, 9], "Blade trap 2": [17, 10], "S1": [14, 1], "S2": [15, 18]}
         await open_scenario(app, pilot, "Broken")
         assert "an entry needs a 'sheet' or a 'creature'" in problems_text(app)
 
@@ -1910,10 +1910,10 @@ def test_moving_entries_and_refusals(data):
         await placer_at(app, pilot, (0, 0))
         await press(pilot, "enter")
         assert doc.data == before and not doc.source.dirty
-        assert any("Guard dog: cell 0,0 blocks (the wall)" in m for m in seen)
+        assert any("Guard dog 1: cell 0,0 blocks (the wall)" in m for m in seen)
         app.scenario_form.placer().cursor = (28, 5)  # Guard dog 2's cell
         await press(pilot, "enter")
-        assert doc.data == before and any("Guard dog 2 and Guard dog share cell 28,5" in m for m in seen)
+        assert doc.data == before and any("Guard dog 2 and Guard dog 1 share cell 28,5" in m for m in seen)
         app.scenario_form.placer().cursor = (25, 5)
         await press(pilot, "enter")
         assert doc.data["fighters"][0]["at"] == [25, 5] and doc.source.dirty

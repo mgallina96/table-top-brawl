@@ -216,7 +216,7 @@ def test_new_creature_in_a_new_file(data, monkeypatch, tmp_path):
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", data / "common_creatures")
     monkeypatch.setattr(R, "_COMMON_CREATURES", None)
     (made,) = R.spawn_creature("rat_king", tmp_path / "spawned")
-    assert made["name"] == "Rat king"
+    assert made["name"] == "Rat king 1"
 
 
 @pytest.mark.tui_editor

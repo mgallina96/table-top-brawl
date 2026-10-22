@@ -79,13 +79,26 @@ class TestTypes:
 class TestSpawn:
     def test_instances_are_separate_and_uniquely_named(self, den):
         w1, w2 = R.spawn_creature("wolf", den, count=2)
-        assert (w1["name"], w2["name"]) == ("Wolf", "Wolf 2")
-        assert w1["_path"] != w2["_path"] and {p.name for p in den.iterdir()} == {"wolf.json", "wolf_2.json"}
+        assert (w1["name"], w2["name"]) == ("Wolf 1", "Wolf 2")
+        assert w1["_path"] != w2["_path"] and {p.name for p in den.iterdir()} == {"wolf_1.json", "wolf_2.json"}
         R.st(w1)["hp"] -= 5
         R.st(w1)["conditions"]["dazed"] = 1
         assert R.st(w2)["hp"] == R.st(w2)["max_hp"] and R.st(w2)["conditions"] == {}
         assert w1["actions"] is not w2["actions"]
         assert R.creature_type(w1) == "beast" and w1["creature"] == "wolf"
+
+    def test_a_lone_instance_is_numbered(self, den):
+        (w,) = R.spawn_creature("wolf", den)
+        assert w["name"] == "Wolf 1" and w["_path"].endswith("wolf_1.json")
+
+    def test_more_instances_later_continue_the_numbers(self, den):
+        (w,) = R.spawn_creature("wolf", den, taken=["Wolf 1"])
+        assert w["name"] == "Wolf 2"
+
+    def test_an_old_fight_with_a_bare_name_continues_from_2(self, den):
+        """A fight from before numbering has a bare "Wolf": the next one is "Wolf 2", never "Wolf 1"."""
+        (w,) = R.spawn_creature("wolf", den, taken=["Wolf"])
+        assert w["name"] == "Wolf 2"
 
     def test_names_avoid_the_scene_and_the_folder(self, den):
         R.spawn_creature("wolf", den)
@@ -138,8 +151,8 @@ class TestSpawn:
         R.set_range(a, w2, "striking")
         R.resolve(w2, bite, a, None, ScriptedRNG(*HIT, 3), scene)
         R.resolve(w1, common("pin"), a, None, ScriptedRNG(*HIT), scene)
-        assert R.st(a)["pinned_by"] == "Wolf"
-        assert R.st(a)["range"] == {"Wolf": "clinch", "Wolf 2": "striking"}
+        assert R.st(a)["pinned_by"] == "Wolf 1"
+        assert R.st(a)["range"] == {"Wolf 1": "clinch", "Wolf 2": "striking"}
         assert R.st(w2)["range"] == {"A": "striking"}  # the wolves aren't in reach of each other
         for c in scene:
             R.save(c)
@@ -202,21 +215,21 @@ class TestFixed:
     def test_no_grapple(self, make_char, turret):
         a = make_char("A", stats={"STR": 8})
         scene = at((a, (3, 4)), (turret, (5, 4)))
-        assert R.why_not(common("tackle"), a, turret, set(), None, scene) == "Crossbow turret can't be grappled"
+        assert R.why_not(common("tackle"), a, turret, set(), None, scene) == "Crossbow turret 1 can't be grappled"
         R.place(a, (4, 4), scene)
-        assert R.why_not(common("grab"), a, turret, set(), None, scene) == "Crossbow turret can't be grappled"
+        assert R.why_not(common("grab"), a, turret, set(), None, scene) == "Crossbow turret 1 can't be grappled"
 
     def test_no_pin_drag_throw_or_compulsion(self, make_char, trap):
         a = make_char("A", stats={"STR": 8, "TEC": 6})
         scene = at((a, (3, 4)), (trap, (4, 4)))
         R.set_range(a, trap, "clinch")  # a setup only: no action gets there
         R.st(trap)["conditions"]["prone"] = None
-        assert R.why_not(common("pin"), a, trap, set(), None, scene) == "Blade trap can't be grappled"
-        assert R.why_not(common("drag"), a, trap, set(), None, scene) == "Blade trap can't be moved"
-        assert R.why_not(common("throw"), a, trap, set(), None, scene) == "Blade trap can't be moved"
-        assert R.why_not(common("fear"), a, trap, set(), None, scene) == "Blade trap can't be compelled"
+        assert R.why_not(common("pin"), a, trap, set(), None, scene) == "Blade trap 1 can't be grappled"
+        assert R.why_not(common("drag"), a, trap, set(), None, scene) == "Blade trap 1 can't be moved"
+        assert R.why_not(common("throw"), a, trap, set(), None, scene) == "Blade trap 1 can't be moved"
+        assert R.why_not(common("fear"), a, trap, set(), None, scene) == "Blade trap 1 can't be compelled"
         sub = action(submission=True, range=["clinch"])
-        assert R.why_not(sub, a, trap, set(), None, scene) == "Blade trap can't be grappled"
+        assert R.why_not(sub, a, trap, set(), None, scene) == "Blade trap 1 can't be grappled"
         assert R.why_not(common("arm_bar"), a, trap, set(), None, scene) == "defender is not humanoid"
 
     def test_never_pinned(self, trap):
@@ -234,7 +247,7 @@ class TestFixed:
     def test_no_flanking(self, make_char, trap):
         a, b = make_char("A", side="x"), make_char("B")
         scene = at((a, (3, 4)), (b, (4, 4)), (trap, (5, 4)))
-        sides = {"Blade trap": "x"}
+        sides = {"Blade trap 1": "x"}
         assert R.allied(a, trap, sides) and R.flank_ally(a, b, scene, sides) is None
         c = make_char("C", side="x")
         R.place(c, (5, 5), scene + [c])
@@ -302,12 +315,12 @@ class TestCLI:
     def test_wolf_cant_jab(self, capsys, den, make_char):
         b = make_char("B")
         run(capsys, "spawn-creature", "wolf", "--out", den)
-        w = str(den / "wolf.json")
+        w = str(den / "wolf_1.json")
         run(capsys, "range", w, b["_path"], "striking")
         with pytest.raises(SystemExit, match="no action 'jab'"):
             R.main(["act", w, "jab", b["_path"]])
         code, out = run(capsys, "act", w, "bite", b["_path"], "--seed", 1)
-        assert code == 0 and out["actor"] == "Wolf"
+        assert code == 0 and out["actor"] == "Wolf 1"
 
 
 # =========================================================================== TUI
@@ -335,14 +348,14 @@ class TestTUI:
 
         async def t(app, pilot):
             app.rng = ScriptedRNG(5, 5)
-            assert app.spawn_creature("wolf") == (None, "Wolf")
+            assert app.spawn_creature("wolf") == (None, "Wolf 1")
             assert app.spawn_creature("wolf") == (None, "Wolf 2")
-            assert {"Wolf", "Wolf 2"} <= set(app.order) and app.actor["name"] == "A"
+            assert {"Wolf 1", "Wolf 2"} <= set(app.order) and app.actor["name"] == "A"
             assert "+ spawned Wolf 2 (beast)" in app.logged
             from test_fight import roster_of
             rows = roster_of(app)
-            assert "beast · wolf pack" in rows["Wolf"][1] and "beast · wolf pack" in rows["Wolf 2"][1]  # one pack
-            assert {p.name for p in den.glob("*.json")} == {"wolf.json", "wolf_2.json"}  # + fight.settings
+            assert "beast · wolf pack" in rows["Wolf 1"][1] and "beast · wolf pack" in rows["Wolf 2"][1]  # one pack
+            assert {p.name for p in den.glob("*.json")} == {"wolf_1.json", "wolf_2.json"}  # + fight.settings
 
         drive([a, b], t, init=(1, 1), creature_dir=den)
 
@@ -365,9 +378,9 @@ class TestTUI:
             assert "Guard dog (beast)" in str(app.screen.query_one("#rosterdetail").render())
             app.rng = ScriptedRNG(4)
             await press(pilot, "enter")
-            assert "Guard dog" in app.order
+            assert "Guard dog 1" in app.order
             ids = [o.id for o in app.screen.query_one("#rosterlist", OptionList).options]
-            assert "lGuard dog" in ids  # in the fight now, so it can also leave
+            assert "lGuard dog 1" in ids  # in the fight now, so it can also leave
 
         drive([a, b], t, init=(1, 1), creature_dir=den)
 
@@ -379,7 +392,7 @@ class TestTUI:
             R.save(c)
 
         async def t(app, pilot):
-            assert app.actor["name"] == "Wolf"
+            assert app.actor["name"] == "Wolf 1"
             ol = app.query_one("#actions", OptionList)
             ids = {ol.get_option_at_index(i).id for i in range(ol.option_count)}
             assert "bite" in ids and "jab" not in ids
@@ -403,9 +416,9 @@ class TestMain:
         )
         assert F.main() == 0
         app = ran[0]
-        assert [c["name"] for c in app.chars] == ["A", "Wolf", "Wolf 2"]
+        assert [c["name"] for c in app.chars] == ["A", "Wolf 1", "Wolf 2"]
         assert app.creature_dir.parent == logs and app.log_path == app.creature_dir / "log.txt"
-        assert {p.name for p in app.creature_dir.iterdir()} == {"wolf.json", "wolf_2.json"}
+        assert {p.name for p in app.creature_dir.iterdir()} == {"wolf_1.json", "wolf_2.json"}
 
     def test_creatures_alone_count(self, monkeypatch, ran, tmp_path):
         monkeypatch.setattr(
@@ -413,7 +426,7 @@ class TestMain:
             ["fight.py", "--creature", "wolf", "--creature", "guard_dog", "--logs", str(tmp_path), "--no-log"],
         )
         assert F.main() == 0
-        assert [c["name"] for c in ran[0].chars] == ["Wolf", "Guard dog"]
+        assert [c["name"] for c in ran[0].chars] == ["Wolf 1", "Guard dog 1"]
 
     def test_unknown_creature(self, monkeypatch, ran, make_char, tmp_path):
         a = make_char("A")
