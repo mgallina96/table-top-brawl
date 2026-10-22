@@ -1,0 +1,138 @@
+{
+  "_doc": "Generic human enemies: humanoid creatures that get the common actions a person can use, plus their own.",
+  "creatures": [
+    {
+      "id": "thug",
+      "name": "Thug",
+      "creature_type": "humanoid",
+      "description": "a heavy-set bruiser in a cheap jacket, all shoulders and knuckles",
+      "stats": {
+        "STR": 6,
+        "AGI": 4,
+        "END": 6,
+        "TEC": 3,
+        "WIT": 2,
+        "NRV": 5
+      },
+      "tags": [
+        "male",
+        "medium"
+      ],
+      "actions": [
+        {
+          "id": "sucker_punch",
+          "name": "sucker punch",
+          "description": "a looping right thrown before they see it coming, everything behind it",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking"
+          ],
+          "cost": 3,
+          "attack": "STR",
+          "defense": "AGI",
+          "to_hit": -1,
+          "damage": "1d8",
+          "damage_stat": "STR",
+          "on_miss_self": [
+            "off_balance"
+          ],
+          "on_crit": [
+            "dazed"
+          ]
+        },
+        {
+          "id": "loom",
+          "name": "loom over",
+          "description": "steps in close, cracking his knuckles, and lets his size do the talking",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 1,
+          "attack": "STR",
+          "defense": "NRV",
+          "requires": {
+            "target_not": [
+              "rattled"
+            ]
+          },
+          "on_hit": [
+            "rattled"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vixen",
+      "name": "Vixen",
+      "creature_type": "humanoid",
+      "description": "a sharp-eyed woman with long nails and a smile that never reaches her eyes",
+      "stats": {
+        "STR": 4,
+        "AGI": 6,
+        "END": 5,
+        "TEC": 5,
+        "WIT": 6,
+        "NRV": 5
+      },
+      "tags": [
+        "female",
+        "medium"
+      ],
+      "actions": [
+        {
+          "id": "nail_rake",
+          "name": "nail rake",
+          "description": "rakes her long nails across the face, going for the eyes",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "attack": "AGI",
+          "defense": "AGI",
+          "damage": "1d4",
+          "on_hit": [
+            {
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            "blinded"
+          ]
+        },
+        {
+          "id": "sweet_talk",
+          "name": "sweet talk",
+          "description": "purrs something distracting, and strikes the moment their guard drops",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 1,
+          "attack": "WIT",
+          "defense": "WIT",
+          "requires": {
+            "target_type": [
+              "humanoid"
+            ],
+            "target_not": [
+              "off_balance"
+            ]
+          },
+          "on_hit": [
+            "off_balance"
+          ]
+        }
+      ]
+    }
+  ]
+}
