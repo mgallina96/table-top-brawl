@@ -27,7 +27,7 @@
 - [x] 5.1 `.github/workflows/tests.yml`: the PR job with the selection and the `full-tests` label, the nightly `full`
   job with its "anything changed?" step and dispatch, no `push` trigger, and the concurrency groups (decision 5). Lint
   is unchanged.
-- [ ] 5.2a Test the "anything changed?" step by dispatch where possible. A `workflow_dispatch` input such as
+- [x] 5.2a Test the "anything changed?" step by dispatch where possible. A `workflow_dispatch` input such as
   `as_schedule: true` takes the scheduled path, so the skip can be seen once without waiting for the night: run it on
   `main`'s head right after a full run of the same head, and see that it skips.
 - [x] 5.2 On the PR: check that the selection CI ran matches `tests/select.py --print` for the PR's paths. Then add the
