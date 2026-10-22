@@ -75,6 +75,17 @@ class TestIdle:
         assert AI.idle(move(act("wait"), (2, 3)), a, duo)  # sideways: no closer
         assert not AI.idle(move(act("guard"), (4, 4)), a, duo)  # covering up on the way in is progress
 
+    def test_a_march_is_not_idle_even_scored_without_its_enemy(self, duo):
+        """A big fight scores a far fighter's moves on their neighbourhood only: the enemy they march to can be
+        missing from that scene, and the march must still not count as idle (it used to get the stall pressure like
+        resting, so a far fighter on the bridge sprinted and caught breath for good instead of walking on)."""
+        a, _ = duo
+        alone = [a]  # the scene without B, as suggest_near() sees it when B is beyond the horizon
+        march = AI.Move(act("wait"), None, None, None, (4, 4), extra=((f"{AI.LATER}advancing on B", 1.0),))
+        assert not AI.idle(march, a, alone)
+        assert not AI.idle({"action": act("wait"), "target": None, "to": (4, 4), "parts": list(march.extra)}, a, alone)
+        assert AI.idle(move(act("wait"), (4, 4)), a, alone)  # the same step without the march: nobody to get closer to
+
     def test_walking_to_a_body_is_idle(self, duo):
         a, b = duo
         knock_out(b)

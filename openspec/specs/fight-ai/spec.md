@@ -583,12 +583,18 @@ dash towards a done-with enemy SHALL get no closing-in worth.
 The AI SHALL classify a move as idle when it is a self-targeted action with no move, flee, pick-up, heal or removal of
 a harmful condition (an action that gains stamina only while the actor's stamina is at least half its max), or a move
 whose destination isn't closer by path steps to the nearest live foe than the start; opponent actions SHALL never be
-idle.
+idle. A march (the move towards the nearest enemy, carrying its "advancing on" part) SHALL never be idle, even when it
+was scored on a neighbourhood that doesn't include that enemy.
 
 #### Scenario: Cover up variants
 
 - **WHEN** a sheet's own self action only gives `guarding`
 - **THEN** it is idle
+
+#### Scenario: A march to someone far away
+
+- **WHEN** a fighter in a big fight marches towards an enemy beyond their horizon
+- **THEN** the march is not idle, and the stall pressure doesn't lower it
 
 #### Scenario: Getting up is not idle
 

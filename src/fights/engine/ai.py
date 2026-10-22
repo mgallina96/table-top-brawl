@@ -286,6 +286,16 @@ def live_foes(actor: dict, scene: Sequence[dict], sides: dict | None = None, let
     ]
 
 
+def marches(m: Move | dict) -> bool:
+    """The move walks up to an enemy: it carries advance()'s "advancing on" part (_walker_goal()).
+
+    A big fight scores a far fighter's moves on their neighbourhood only (suggest_near()), so the enemy marched to
+    may not be in that scene: the part says it is a march wherever it was scored.
+    """
+    parts = m.get("parts") if isinstance(m, dict) else m.extra
+    return any(label.startswith(f"{LATER}advancing on") for label, _ in parts or ())
+
+
 def idle(
     m: Move | dict,
     actor: dict,
@@ -305,7 +315,8 @@ def idle(
     a, to = (m["action"], m.get("to")) if isinstance(m, dict) else (m.action, m.to)
     if a.get("target", "opponent") != "self":
         return False
-    if a.get("move") or a.get("flee") or a.get("picks_up") or a.get("heal"):
+    # walking up to an enemy (marches()) is progress, even one beyond the scene this move was scored in
+    if a.get("move") or a.get("flee") or a.get("picks_up") or a.get("heal") or marches(m):
         return False
     if any(harm_of(c) > 0 for c in a.get("remove_self_conditions", ())):
         return False

@@ -39,7 +39,8 @@
       ],
       "requires": {
         "self_not": [
-          "rooted"
+          "rooted",
+          "hastened"
         ]
       }
     },
