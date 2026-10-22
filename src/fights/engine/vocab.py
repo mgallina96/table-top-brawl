@@ -3,7 +3,8 @@
 stats, ranges, creature types, conditions, categories. A leaf module: it imports nothing from the project, so schema.py
 can use it without importing resolve.py (which is __main__ when run with python -m fights.engine.resolve).
 
-If you add a condition, update CONDITIONS here and BEAT_COND in resolve.py (and possibly STANCES) together.
+If you add a condition, update CONDITIONS here (and SPEED, if it changes speed) and BEAT_COND in resolve.py (and
+possibly STANCES) together.
 """
 
 STATS = ("STR", "AGI", "END", "TEC", "WIT", "NRV")
@@ -37,7 +38,13 @@ CONDITIONS = {
     "guarding": (0, 0, None),
     "bracing": (0, 0, None),
     "bolstered": (2, 1, 2),  # egged on by the pack (e.g. a rat's swarm_bolstering)
+    "slowed": (0, 0, 2),  # hobbled (a leg kick): speed x0.5 (SPEED)
+    "rooted": (0, 0, 1),  # held to the spot (a stamp on the foot): speed x0, no movement of one's own (SPEED)
+    "hastened": (0, 0, 2),  # a burst of speed (a sprint): speed x1.5 (SPEED)
 }
+# a condition's speed factor: a fighter's speed is multiplied by the factors of their conditions (none = x1);
+# a factor of 0 roots them (resolve.speed(), resolve._held_still())
+SPEED = {"slowed": 0.5, "rooted": 0.0, "hastened": 1.5}
 CATEGORIES = ("strike", "grapple", "movement", "defense", "dirty", "improvised", "recovery")
 LETHALITY = ("unconscious", "down", "dead")  # how far an AI-played fighter takes an enemy (ai.py)
 STYLES = ("brawler", "grappler", "dodger", "trickster", "tank")  # a sheet's `style` / `ai_style` (ai.STYLE_WEIGHTS)
