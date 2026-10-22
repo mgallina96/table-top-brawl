@@ -133,6 +133,78 @@
           ]
         }
       ]
+    },
+    {
+      "id": "hooker",
+      "name": "Hooker",
+      "creature_type": "humanoid",
+      "description": "a streetwise woman in a fake fur coat who fights with her wits, never fair",
+      "stats": {
+        "STR": 3,
+        "AGI": 6,
+        "END": 4,
+        "TEC": 5,
+        "WIT": 8,
+        "NRV": 5
+      },
+      "tags": [
+        "female",
+        "medium"
+      ],
+      "actions": [
+        {
+          "id": "pickpocket",
+          "name": "pickpocket",
+          "description": "slips whatever they hold out of their hand with a smile",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 1,
+          "attack": "WIT",
+          "defense": "WIT",
+          "disarm": true,
+          "requires": {
+            "target_holding": true
+          }
+        },
+        {
+          "id": "sweet_promise",
+          "name": "sweet promise",
+          "description": "whispers a promise that stops them in their tracks for a moment",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "attack": "WIT",
+          "defense": "NRV",
+          "compel": {
+            "actions": [
+              "wait"
+            ],
+            "target": "free",
+            "turns": 1,
+            "fallback": "skip",
+            "resist": {
+              "stat": "NRV",
+              "dc": 9
+            }
+          },
+          "requires": {
+            "target_type": [
+              "humanoid"
+            ],
+            "target_not": [
+              "compelled"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

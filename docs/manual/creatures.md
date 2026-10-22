@@ -1,6 +1,6 @@
 # Creatures
 
-Wolves, guard dogs, rats, a bear, a cyclops, an android, a thug and a vixen, and traps that strike: creatures are templates in
+Wolves, guard dogs, rats, a bear, a cyclops, an android, a thug, a vixen and a hooker, and traps that strike: creatures are templates in
 `data/common/creatures/`, and each one you bring into a fight becomes a fighter of its own, numbered from 1 ("Wolf 1",
 "Wolf 2"...; a lone one is "Wolf 1" too). `uv run fights-resolve creatures` lists them with their stats and actions.
 
@@ -50,7 +50,9 @@ needs a description.
 Every `.json` file in `data/common/creatures/` (subfolders too) is read, each with a `creatures` list; the shipped ones are
 split into `creatures.json`, `monsters.json`, `machines.json`, `people.json` (generic human enemies: the **thug**, a
 heavy bruiser with a sucker punch who looms over people to rattle them, and the **vixen**, quick and dirty, raking
-nails and sweet talk that throws you off balance; both use the common actions a person can, too) and `traps.json`.
+nails and sweet talk that throws you off balance, and the **hooker**, who fights with her wits: low blows, calling
+people out, a sweet promise that freezes them for a turn and a pickpocket's disarm; all three use the common actions a
+person can, too) and `traps.json`.
 
 In the editor, highlight Creatures (or one of its files) and press New: give an id (snake_case, what `--creature`
 uses, not taken), a name, a creature type and a file of the folder, or a new file name (created on save). The template
