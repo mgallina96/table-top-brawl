@@ -107,10 +107,12 @@ def test_a_big_brawl_keeps_the_invariants_and_every_pick_is_legal(tmp_path):
     assert len(log) > 100
 
 
-def test_twenty_wolves_against_six_people_do_not_stall(tmp_path):
+@pytest.mark.parametrize("seed", range(1, 9))
+def test_twenty_wolves_against_six_people_do_not_stall(tmp_path, seed):
     """Every AI turn moves or acts on someone: nobody waits or stands about while there is an enemy to walk
-    to or fight, and the two packs meet and hurt each other."""
-    rng = random.Random(3)
+    to or fight, and the two packs meet and hurt each other. Over several placements, so a standoff can't hide
+    behind one lucky seed."""
+    rng = random.Random(seed)
     grid = big_map(tmp_path)
     chars = crowd(6, 20, grid, rng, tmp_path)
     hp = {c["name"]: R.st(c)["hp"] for c in chars}
@@ -119,6 +121,36 @@ def test_twenty_wolves_against_six_people_do_not_stall(tmp_path):
     assert len(idle) <= 0.1 * len(log), Counter(t[1] for t in idle)  # a turn with nobody near is a march
     assert any(R.st(c)["hp"] < hp[c["name"]] for c in chars)  # blows landed
     assert any(t[4] for t in log if not t[3])  # fighters with nobody near moved
+
+
+def test_a_wolf_walking_towards_a_pack_marches_rather_than_rests(make_char, tmp_path):
+    """Six path steps from the nearest of six people, the rest behind them, at full stamina, no blow possible: the
+    march nets at least ADVANCE_FLOOR after its exposure and terrain, and beats catching breath, covering up and
+    waiting."""
+    grid = big_map(tmp_path)
+    people = [make_char(f"P{i}", side="red", file=f"p{i}.json") for i in range(6)]
+    wolf = R.spawn_creature("wolf", tmp_path / "den", [c["name"] for c in people], count=1)[0]
+    wolf["side"] = "blue"
+    R.st(wolf)["range"] = {}
+    chars = [*people, wolf]
+    cells = [(20, 4), (19, 3), (21, 3), (20, 2), (19, 1), (21, 1)]
+    for c, cell in zip(people, cells, strict=True):
+        R.st(c)["position"] = list(cell)
+    R.st(wolf)["position"] = [20, 10]
+    R.sync_ranges(chars)
+    assert R.steps_to(grid, (20, 10), (20, 4)) == 6 > R.speed(wolf) + 1  # no blow possible this turn
+    assert R.st(wolf)["stamina"] == R.st(wolf)["max_stamina"]
+    ranked = AI.suggest(wolf, chars, ENV, grid=grid, budget=AI.FIGHT, deep=False)
+    march = next(r for r in ranked if r["action"]["id"] == "wait" and r["to"] is not None
+                 and any(lab.endswith("advancing on P0") for lab, _ in r["parts"]))
+    risk = [x for lab, x in march["parts"] if lab in (f"{AI.LATER}exposure", "terrain")]
+    advancing = next(x for lab, x in march["parts"] if lab.endswith("advancing on P0"))
+    assert sum(risk) < 0  # walking towards the pack is exposed ...
+    assert advancing + sum(risk) >= AI.ADVANCE_FLOOR - 1e-9  # ... and still nets the floor
+    rest = {r["action"]["id"]: r["score"] for r in reversed(ranked)
+            if r["to"] is None and r["action"]["id"] in ("catch_breath", "guard", "wait")}
+    assert {"catch_breath", "guard", "wait"} <= set(rest)
+    assert all(march["score"] > s for s in rest.values()), (march["score"], rest)
 
 
 @pytest.mark.parametrize("deep", [False, True])

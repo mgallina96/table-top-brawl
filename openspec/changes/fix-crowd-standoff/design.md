@@ -68,3 +68,34 @@
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **Idle turns per seed** (the crowd test, six people against twenty wolves, 14 rounds, fixture sheets in
+  `tests/fixtures/data/`), idle turns out of checked turns:
+
+  | seed | main | branch |
+  |---|---|---|
+  | 1 | 4/316 | 0/351 |
+  | 2 | 33/349 | 0/302 |
+  | 3 | 5/340 | 0/270 |
+  | 4 | 54/357 (fails) | 0/341 |
+  | 5 | 1/324 | 0/332 |
+  | 6 | 0/322 | 0/319 |
+  | 7 | 0/232 | 0/336 |
+  | 8 | 74/353 (fails) | 0/337 |
+
+  Blows land in every run. The unit test's wolf (6 path steps from the pack) had exposure −2.25 against the floor's
+  1.0, so its march netted −1.25 before; now it reads "advancing on P0 +3.2, exposure −2.2", 1.0 net, top of its
+  ranking.
+- **The 8 seeds all stay in the default run.** Each takes 5–8 s alone (about 55 s serial), more than "a few
+  seconds", but the delta spec's scenario names every seed 1–8, the repository has no `slow` marker (adding one would
+  mean deselecting it by default and changing CI), and under `pytest -n auto` they run on separate workers, so the
+  suite's wall time is set by the editor tests (60+ s for one), not by them.
+- **`tests/frozen_ai.json`:** refrozen (`bench_grid.py --freeze`, fixtures); no scene moved, the file is unchanged.
+  The frozen scenes are within a blow's reach, or not pack marches.
+- **Roster ratings** (`fights-rating data/fighters/*.json --creature wolf --creature cyclops -n 30`, real data): every
+  level, interval, win rate and action share is identical on main and the branch (for example wolf 6.2 (6.0–6.4),
+  cyclops 11.6 (11.2–12.0), zoya_mitchell 6.6 (6.3–6.9), irina_prikhodko 3.6 (3.5–3.8)). Duels have no other enemy
+  to be exposed to, so the march's risk there is 0 and the floor already held.
+- **pyscn:** `src/` grades B (81) on main and on the branch, with the same sub-scores.
