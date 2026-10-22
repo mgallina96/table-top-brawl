@@ -75,6 +75,130 @@
           "damage": "2d4"
         }
       ]
+    },
+    {
+      "id": "spring_ram",
+      "name": "Spring ram",
+      "creature_type": "construct",
+      "fixed": true,
+      "description": "a battering ram on a coiled spring, set in a wall slot, that slams out at whoever stands in front",
+      "stats": {
+        "STR": 7,
+        "AGI": 5,
+        "END": 8,
+        "TEC": 0,
+        "WIT": 0,
+        "NRV": 10
+      },
+      "hp": 30,
+      "initiative": 4,
+      "willing_to_yield": false,
+      "side": "traps",
+      "actions": [
+        {
+          "id": "slam",
+          "name": "slam",
+          "description": "the ram bursts out of its slot and hurls the person back",
+          "category": "movement",
+          "target": "opponent",
+          "range": [
+            "striking"
+          ],
+          "cost": 0,
+          "attack": "AGI",
+          "defense": "STR|AGI",
+          "damage": "1d4",
+          "damage_stat": "STR",
+          "push": 2,
+          "on_hit": [
+            "off_balance"
+          ],
+          "on_crit": [
+            "prone"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "grasping_chains",
+      "name": "Grasping chains",
+      "creature_type": "construct",
+      "fixed": true,
+      "description": "a nest of hooked chains coiled in the floor that lash out, reel people in and pin them down",
+      "stats": {
+        "STR": 6,
+        "AGI": 6,
+        "END": 8,
+        "TEC": 4,
+        "WIT": 0,
+        "NRV": 10
+      },
+      "hp": 25,
+      "initiative": 5,
+      "willing_to_yield": false,
+      "side": "traps",
+      "actions": [
+        {
+          "id": "snare",
+          "name": "snare",
+          "description": "chains whip around an arm or a leg and reel the person in tight",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "striking"
+          ],
+          "cost": 0,
+          "attack": "AGI",
+          "defense": "AGI|TEC",
+          "set_range": "clinch"
+        },
+        {
+          "id": "haul_down",
+          "name": "haul down",
+          "description": "the chains snap taut and yank the person off their feet",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 0,
+          "attack": "STR",
+          "defense": "STR|AGI",
+          "requires": {
+            "target_not": [
+              "prone"
+            ]
+          },
+          "on_hit": [
+            "prone"
+          ]
+        },
+        {
+          "id": "bind",
+          "name": "bind",
+          "description": "the chains wind tight and pin the person to the floor",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 0,
+          "attack": "STR",
+          "defense": "STR|AGI",
+          "to_hit": 1,
+          "requires": {
+            "target_has": [
+              "prone"
+            ],
+            "target_not": [
+              "pinned"
+            ]
+          },
+          "on_hit": [
+            "pinned"
+          ]
+        }
+      ]
     }
   ]
 }
