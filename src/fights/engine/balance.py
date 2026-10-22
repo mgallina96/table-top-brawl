@@ -432,7 +432,7 @@ def _who_is(
         errors.append(f"{where}: unknown creature {f['creature']!r}")
         return f["creature"], False, None
     n = spawned[tpl["id"]] = spawned.get(tpl["id"], 0) + 1
-    return (tpl["name"] if n == 1 else f"{tpl['name']} {n}"), R.fixed(tpl), None
+    return f"{tpl['name']} {n}", R.fixed(tpl), None
 
 
 def _stand_presets(

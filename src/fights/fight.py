@@ -3251,7 +3251,7 @@ def scenario_stubs(sc: dict, creatures: list[dict] | None = None) -> list[dict]:
         else:
             tpl = by_id.get(f["creature"], {"name": f["creature"]})
             k = n[f["creature"]] = n.get(f["creature"], 0) + 1
-            name = tpl["name"] if k == 1 else f"{tpl['name']} {k}"
+            name = f"{tpl['name']} {k}"
         out.append(({"name": name, "side": f.get("side")}, f))
     for s in sc["slots"]:
         out.append(({"name": s["label"], "side": s.get("side")}, s))
