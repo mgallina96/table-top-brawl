@@ -552,9 +552,10 @@ def file_slug(name: str) -> str:
 def spawn_creature(cid: str, out_dir: str | Path, taken: Iterable[str] = (), count: int = 1) -> list[dict]:
     """Write `count` new instances of a creature template into out_dir and return them loaded.
 
-    Each instance is a separate character with a unique name ("Wolf", "Wolf 2", ...): unique against `taken` (the names
-    already in the fight) and the sheets already in out_dir, because names are identities everywhere (range map, pins,
-    holds, compulsions).
+    Each instance is a separate character with a unique, numbered name ("Wolf 1", "Wolf 2", ..., even a lone one):
+    unique against `taken` (the names already in the fight) and the sheets already in out_dir, because names are
+    identities everywhere (range map, pins, holds, compulsions). When the bare template name is already taken (a fight
+    from before numbering), the numbers start at 2, so "Wolf" and "Wolf 1" never meet.
     """
     tpl = creature_template(cid)
     out = Path(out_dir)
@@ -564,10 +565,10 @@ def spawn_creature(cid: str, out_dir: str | Path, taken: Iterable[str] = (), cou
         with suppress(OSError, ValueError, AttributeError):
             names.add(json.loads(p.read_text(encoding="utf-8")).get("name"))
     made = []
-    n = 1
+    n = 2 if tpl["name"] in names else 1
     for _ in range(count):
         while True:
-            name = tpl["name"] if n == 1 else f"{tpl['name']} {n}"
+            name = f"{tpl['name']} {n}"
             path = out / f"{file_slug(name)}.json"
             n += 1
             if name not in names and not path.exists():
