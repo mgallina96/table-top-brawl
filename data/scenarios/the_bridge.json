@@ -1,18 +1,20 @@
 {
   "name": "The Bridge",
-  "briefing": "A plank bridge over a spiked pit, crossbows on the ledges either side. Cross it, or stop the others crossing.",
+  "briefing": "A plank bridge over a spiked pit, crossbows on the ledges and spring rams by the broken planks. Cross it.",
   "map": "spike_bridge.json",
   "tags": [],
   "fighters": [
     {"creature": "crossbow_turret", "at": [8, 1]},
     {"creature": "crossbow_turret", "at": [22, 1]},
     {"creature": "crossbow_turret", "at": [8, 10]},
-    {"creature": "crossbow_turret", "at": [22, 10]}
+    {"creature": "crossbow_turret", "at": [22, 10]},
+    {"creature": "spring_ram", "at": [13, 4]},
+    {"creature": "spring_ram", "at": [17, 4]}
   ],
   "objects": [],
   "slots": [
     {"label": "West", "side": "west", "at": [1, 5]},
-    {"label": "East", "side": "east", "at": [29, 6]}
+    {"label": "East", "side": "east", "at": [29, 5]}
   ],
   "objectives": [
     {"type": "last_side", "side": "west", "text": "west holds the bridge"},

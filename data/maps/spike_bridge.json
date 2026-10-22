@@ -5,9 +5,9 @@
     "#PPPPPR___RPPPPPPPPPR___RPPPPP#",
     "#PPPPPRRRRRPPPPPPPPPRRRRRPPPPP#",
     "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPP#",
-    "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPP#",
-    "G......c..........PP....c.....G",
-    "G.........c.PP..c....c........G",
+    "#PPPPPPPPPPPPoPPPoPPPPPPPPPPPP#",
+    "G.....c.................c.....G",
+    "G........c..PP.c.PP..c........G",
     "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPP#",
     "#PPPPPPPPPPPPPPPPPPPPPPPPPPPPP#",
     "#PPPPPRRRRRPPPPPPPPPRRRRRPPPPP#",
@@ -21,6 +21,7 @@
     "c": {"name": "a crate", "tags": [], "blocks": true, "cost": 2, "opaque": false, "cover": 2, "tile": "crate"},
     "R": {"name": "an iron railing", "tags": ["wall"], "blocks": true, "opaque": false, "cover": 1, "tile": "fence"},
     "_": {"name": "a turret ledge", "tags": [], "tile": "floor"},
+    "o": {"name": "a stone pier", "tags": [], "tile": "floor"},
     "G": {"name": "the bridgehead", "tags": ["exit"], "tile": "doorway"}
   }
 }
