@@ -61,7 +61,7 @@ Changing, adding, renaming or removing files in `data/` SHALL never make a test 
 #### Scenario: Changing what a fighter holds
 
 - **WHEN** a sheet in `data/fighters/` sets `holding` to null
-- **THEN** `uv run pytest` passes, and `tests/test_frozen_ai.py` still matches `frozen_ai.json`
+- **THEN** `uv run pytest` passes, and `tests/test_frozen_ai.py` still matches its snapshots
 
 #### Scenario: The entry points in tests
 

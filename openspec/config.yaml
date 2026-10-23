@@ -41,7 +41,7 @@ context: |
     suite: slow tests, every browse item) only when the change's tasks ask for it (the nightly run and the PR's
     full-tests label cover the rest). A test that starts an app carries tui_editor or tui_fight (the conftest
     guard enforces it); a statistical or exhaustive test over 5 s carries slow. If the AI's decisions change
-    on purpose, refreeze `tests/frozen_ai.json` (`uv run python tests/bench_grid.py --freeze`) in that commit and say so in the PR, and
+    on purpose, refreeze the AI reference snapshots (`uv run pytest tests/test_frozen_ai.py --snapshot-update`, that file only, never under -n) in that commit and say so in the PR, and
     rerun `uv run fights-rating data/fighters/*.json --creature wolf --creature cyclops -n 30`,
     recording the new levels in the change. No strength gate or timing benchmark is required (they are on-demand
     tools: `tests/bench_quality.py --what versus`, `tests/bench_grid.py --check`); odd AI behaviour is fixed as it

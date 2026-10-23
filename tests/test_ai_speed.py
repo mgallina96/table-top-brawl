@@ -1,5 +1,5 @@
-"""The exact speed-ups of the grid AI: each must answer exactly as the slow way did (the frozen reference in
-test_frozen_ai.py covers the AI's choices as a whole)."""
+"""The exact speed-ups of the grid AI: each must answer exactly as the slow way did (the frozen reference, the
+syrupy snapshots of test_frozen_ai.py, covers the AI's choices as a whole)."""
 
 from __future__ import annotations
 

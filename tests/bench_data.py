@@ -1,4 +1,4 @@
-"""The benches' data: the test fixtures (tests/fixtures/data/, what frozen_ai.json was frozen on), or the real data/
+"""The benches' data: the test fixtures (tests/fixtures/data/, what the AI reference snapshots were frozen on), or the real data/
 with --shipped.
 
 Importing this module sets FIGHTS_DATA, so it must come before any `fights` import (paths.DATA reads the variable
