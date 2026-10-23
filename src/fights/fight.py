@@ -78,6 +78,7 @@ from fights.engine import balance as B
 from fights.engine import objectives as OB
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine import tournament as T
 from fights.engine.vocab import STATS
 from fights.ui.mapview import (  # re-exported: F.map_text, F.MapView ...
     terrain_mark,
@@ -1449,6 +1450,7 @@ class FightApp(App):
     """
     # declare a new key in KEY_GROUPS
     BINDINGS: ClassVar[list[BindingType]] = [b for _, group in KEY_GROUPS for b in group]
+    OUTCOME_HINT = "K keeps going."  # said after a scenario's outcome (a tournament match says how to go back)
 
     def __init__(
         self,
@@ -2385,7 +2387,7 @@ class FightApp(App):
         self.over = True
         self.log_strip.narration.write()
         self.next_up = next_up and not again  # resumed: the order was rolled again, its first fighter is up
-        msg = f"{outcome['text']}. K keeps going."
+        msg = f"{outcome['text']}. {self.OUTCOME_HINT}"
         self.log_line(msg, "bold green" if outcome["result"] == "win" else "bold red")
         self.notify(msg, timeout=10)
         self.query_one("#act", Button).disabled = True
@@ -4179,6 +4181,18 @@ def parser() -> argparse.ArgumentParser:
         help="the folder of scenarios (default: data/scenarios/); fight.py with no sheets opens a picker of them",
     )
     p.add_argument(
+        "--tournament",
+        metavar="PATH|NAME",
+        help="play a knockout tournament: a file, or the file stem or name of one in --tournaments DIR. Its "
+        "bracket screen comes first; --seed sets the draws, --auto NAME starts a participant on the AI",
+    )
+    p.add_argument(
+        "--tournaments",
+        metavar="DIR",
+        default=str(R.TOURNAMENTS_PATH),
+        help="the folder of tournaments (default: data/tournaments/)",
+    )
+    p.add_argument(
         "--fighters",
         metavar="DIR",
         default=str(FIGHTERS_PATH),
@@ -4402,6 +4416,10 @@ def main() -> int:
     p = parser()
     args = p.parse_args()
     _apply_paths(p, args)
+    if args.tournament or (args.resume and (Path(args.resume) / T.STATE_FILE).is_file()):
+        from fights.ui import fight_tournament as FT  # noqa: PLC0415  it builds on this module (FightApp)
+
+        return FT.run_tournament(p, args) if args.tournament else FT.resume_tournament(p, args)
     if args.scenario:
         return _main_scenario(p, args)
     if not args.files and not args.creature and not args.resume:

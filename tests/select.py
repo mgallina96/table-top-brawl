@@ -68,6 +68,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("tests/test_motion.py", frozenset({FIGHT})),
     ("tests/test_scramble.py", frozenset({FIGHT})),
     ("tests/test_summary.py", frozenset({FIGHT})),
+    ("tests/test_tournament_screens.py", frozenset({FIGHT})),
     ("tests/test_tui.py", frozenset({FIGHT})),
     ("tests/test_yield.py", frozenset({FIGHT})),
     # both: the engine modules both screens read, the shared test machinery, the dependencies
@@ -75,6 +76,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/vocab.py", BOTH),
     ("src/fights/engine/tilesets.py", BOTH),
     ("src/fights/engine/paths.py", BOTH),
+    ("src/fights/engine/tournament.py", BOTH),  # the bracket and the editor's tournament form
     ("tests/conftest.py", BOTH),
     ("tests/tui.py", BOTH),
     ("tests/fixtures/*", BOTH),
