@@ -185,3 +185,37 @@ like the other forms. New / Copy / Delete go through `dispatch()`.
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- **A match is a `MatchApp`, not a `match=` argument.** `FightApp` was already at its coupling bound (CBO 15), so a
+  match is `MatchApp(FightApp)` in `src/fights/ui/fight_tournament.py`, which overrides the hooks the design listed
+  (`update_subtitle()`, `scenario_tick()`, `finish()`, `finish_scenario()`, `action_keep_going()`,
+  `action_toggle_auto()`, `action_sides()`) and adds Enter (`action_bracket()`). `FightApp` itself only gained the
+  class attribute `OUTCOME_HINT` (what the outcome's log line ends with: "K keeps going." there, "Enter: back to the
+  bracket." in a match). The sides lock is `MatchSidesScreen(SidesScreen)`.
+- **Death Match is not eligible.** Its round-5 ghoul wave is on a third side (`ghoul`), which the eligibility rule
+  (every preset and wave fighter on a slot side or fixed) refuses: "wave 1: 'Ghoul 1' is on side 'ghoul'". The design's
+  "the death-match scenarios pass" holds for `death_match_copy.json` ("Death Match (no waves)"), so the shipped Back
+  Alley Cup is `death_match_copy` then `the_bridge` (which is eligible: its turrets, rams and chains are fixed).
+- **The generator's position.** Rather than replaying a count of draws through one `random.Random(seed)`, draw number
+  k uses `random.Random(f"{seed}:{k}")` (`TournamentState.rng()`), so the position is just the count (`draws`) and a
+  loaded state goes on exactly as one that never stopped; the guarantees (one seed, a fixed order, the same results
+  give the same draws) are the same. A round's shuffle and its slot coins share one draw; each referee's coin is the
+  next.
+- **The round limit** decides at the start of round `round_limit + 1` (so `round_limit` rounds are played).
+- **"Can never act again"** (`tournament.stalled()`) is: no fighter of the match who is not dead, not fixed and above
+  0 HP (the unconscious and the compelled have HP left, so they keep a match going; a fighter down below 0 HP has
+  none). `FightApp`'s own end checks (one fighter left, nobody above 0 HP) call `finish()`, which in a match is the
+  referee when there is no outcome yet, so a match always has a winner.
+- **Sheets for creatures and numbered copies.** A match loads sheet files, so a creature participant (and a second
+  copy of a sheet, renamed "Aida Grassi 2") gets a sheet written once into the tournament's `participants/` folder
+  under its tournament name; the source files are never written.
+- **An unattended match** goes back to the bracket three AI delays after its outcome (at least 0.01 s: Textual's
+  timers refuse 0). The bracket screen also shows the stages still to draw ("drawn after the semifinal") and says how
+  a match was won in words ("last one standing", "the referee's call").
+- **Fixtures.** The fixtures had no eligible scenario (their Death Match has the ghoul), so
+  `tests/fixtures/data/scenarios/tournament_duel.json` (red and blue on the 10x10 default arena) was added, with
+  `tests/fixtures/data/tournaments/back_alley_cup.json`; the four tests that list the fixtures' scenarios name it now.
+- **Editor.** Tournament files have a compact layout (a participant per line, like a scenario's entries). Each edit is
+  an undo step on the document (as for scenarios), but the form binds no ctrl+z / ctrl+y of its own.

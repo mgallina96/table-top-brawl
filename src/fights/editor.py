@@ -202,6 +202,7 @@ from fights.ui.editor_fields import (  # re-exported: editor.FIELDS, editor.Fiel
     holding_options,
     common_object,
 )
+from fights.ui.editor_tournaments import TournamentForm  # re-exported: editor.TournamentForm
 from fights.ui.editor_docs import (  # re-exported: editor.Source, editor.MapDoc, ...
     ConfirmScreen,
     Source,
@@ -233,6 +234,8 @@ from fights.ui.editor_docs import (  # re-exported: editor.Source, editor.MapDoc
     entry_in,
     ScenarioDoc,
     load_scenarios,
+    TournamentDoc,
+    load_tournaments,
     TilesetDoc,
     load_tilesets,
     _put_problems,
@@ -274,10 +277,11 @@ AREA_OF_KIND = {
     "object": "object_form",
     "map": "map_form",
     "scenario": "scenario_form",
+    "tournament": "tournament_form",
     "tileset": "tileset_form",
     "tile": "tileset_form.tile_list",
 }  # what New / Copy / Delete act on -> where the app reaches the area that makes, copies and deletes it
-FORM_MODES = ("object", "tileset", "map", "scenario")  # a record with its own form area (app.<mode>_form)
+FORM_MODES = ("object", "tileset", "map", "scenario", "tournament")  # a record with its own form area (app.<mode>_form)
 MODE_KIND = {
     "action": "action",
     "sheet": "fighter",
@@ -285,6 +289,7 @@ MODE_KIND = {
     "object": "object",
     "map": "map",
     "scenario": "scenario",
+    "tournament": "tournament",
     "tileset": "tileset",
 }  # the open form -> what New / Copy / Delete act on
 
@@ -386,6 +391,15 @@ class EditorApp(App):
     .lline Tick { width: 1fr; }
     .lline Button { min-width: 3; margin-right: 1; }
     #form-scenario { padding: 0 1; }
+    #form-tournament { padding: 0 1; }
+    .tnline { height: 1; margin-bottom: 1; }
+    .tnline Label { width: 14; }
+    .tnline Input { width: 1fr; }
+    .tnhead { text-style: bold; margin-top: 1; }
+    #tn-people { height: auto; max-height: 18; }
+    #tn-peoplebar, .tnround { height: 1; }
+    #tn-peoplebar Button, .tnround Button { margin-right: 1; min-width: 4; }
+    #tn-rounds { height: auto; }
     #form-tileset { padding: 0 1; }
     .tspreview { height: auto; max-height: 8; border: round $secondary; padding: 0 1; }
     #ts-body { height: 1fr; }
@@ -445,11 +459,16 @@ class EditorApp(App):
         objects: Path | None = None,
         tilesets: Path | None = None,
         logs: Path | None = paths.LOGS,
+        tournaments: Path | None = R.TOURNAMENTS_PATH,
     ) -> None:
         """Set up the editor on the folders it edits (`tiles`: the painter's tileset, None: by the theme)."""
         super().__init__()
         self._init_records(objects, tilesets, logs, tiles)
         self._init_maps_scenarios(maps, scenarios)
+        self.tournaments_root = None if tournaments is None else Path(tournaments)
+        self.tournaments, self.skipped_tournaments = load_tournaments(self.tournaments_root)
+        self.tournament: TournamentDoc | None = None  # the tournament the middle panel is editing (mode "tournament")
+        self._tournament_timer = None
         self._init_owners(common, creatures, fighters, mirror)
 
     def _init_records(self, objects: Path | None, tilesets: Path | None, logs: Path | None, tiles: str | None) -> None:
@@ -599,6 +618,11 @@ class EditorApp(App):
             doc.node = self.scenarios_node.add_leaf(doc.label, data={"scenario": doc})
         for rel in self.skipped_scenarios:
             self.notify(f"scenarios/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
+        self.groups["tournament"] = tree.root.add("Tournaments", data={"group": "tournament"}, expand=False)
+        for doc in self.tournaments:
+            doc.node = self.groups["tournament"].add_leaf(doc.label, data={"tournament": doc})
+        for rel in self.skipped_tournaments:
+            self.notify(f"tournaments/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
         self.groups["tileset"] = tree.root.add("Tilesets", data={"group": "tileset"}, expand=False)
         for doc in self.tilesets:
             doc.node = self.groups["tileset"].add_leaf(doc.label, data={"tileset": doc})
@@ -661,10 +685,8 @@ class EditorApp(App):
         """
         if self.mode == "action":
             return self.action
-        if self.mode == "map":
-            return self.map.data
-        if self.mode == "scenario":
-            return self.scenario.data
+        if self.mode in ("map", "scenario", "tournament"):
+            return getattr(self, self.mode).data
         if self.mode == "object":
             return self.object.obj
         if self.mode == "tileset":
@@ -728,8 +750,8 @@ class EditorApp(App):
         self.title = f"Brawl editor ({n} unsaved file{'s' if n != 1 else ''})" if n else "Brawl editor"
 
     def file_docs(self) -> list:
-        """Every live record that is a whole file of its own and has an undo history: maps, scenarios, tilesets."""
-        return [*self.maps, *self.scenarios, *self.tilesets]
+        """Every live record that is a whole file of its own: maps, scenarios, tournaments, tilesets."""
+        return [*self.maps, *self.scenarios, *self.tournaments, *self.tilesets]
 
     def entry_sources(self) -> list:
         """Every file of records kept in a list (common actions, creatures, objects), once each.
@@ -822,6 +844,11 @@ class EditorApp(App):
     def scenario_form(self) -> ScenarioForm:
         """The scenario area: the form, the placer, the entry list and the entry fields (editor_scenarios.py)."""
         return self.main.query_one(ScenarioForm)
+
+    @property
+    def tournament_form(self) -> TournamentForm:
+        """The tournament area: its fields, participants and rounds (editor_tournaments.py)."""
+        return self.main.query_one(TournamentForm)
 
     @property
     def map_form(self) -> MapForm:
@@ -967,9 +994,11 @@ class EditorApp(App):
         if doc.node is not None:
             doc.node.remove()
             doc.node = None
-        if doc in (self.map, self.scenario, self.tileset_doc):
+        if doc in (self.map, self.scenario, self.tournament, self.tileset_doc):
             if doc is self.scenario:
                 self.scenario = None
+            if doc is self.tournament:
+                self.tournament = None
             if doc is self.tileset_doc:
                 self.tileset_doc = None
             self.clear_panel()
@@ -1046,6 +1075,7 @@ class EditorApp(App):
             (self.tilesets, self.tileset_form.tileset_problems),
             (self.maps, self.map_form.map_problems),
             (self.scenarios, self.scenario_form.scenario_problems),
+            (self.tournaments, self.tournament_form.tournament_problems),
         ):
             for d in docs:
                 if d.source.dirty:
@@ -1105,12 +1135,7 @@ class EditorApp(App):
                 self.save_source(d.source)
                 d.source.dirty, d.new = False, False
                 saved.append(d.source.rel)
-        for d in self.scenarios:
-            if d.source.dirty:
-                self.save_source(d.source)
-                d.source.dirty, d.new, d.saved = False, False, copy.deepcopy(d.data)
-                saved.append(d.source.rel)
-        for d in self.tilesets:
+        for d in [*self.scenarios, *self.tournaments, *self.tilesets]:
             if d.source.dirty:
                 self.save_source(d.source)
                 d.source.dirty, d.new, d.saved = False, False, copy.deepcopy(d.data)
@@ -1185,6 +1210,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--scenarios", default=str(R.SCENARIOS_PATH), help="folder of scenario files (subfolders included)")
     p.add_argument("--tilesets", default=str(TILESETS_PATH), help="folder of tileset files the editor edits")
     p.add_argument(
+        "--tournaments", default=str(R.TOURNAMENTS_PATH), help="folder of tournament files (subfolders included)"
+    )
+    p.add_argument(
         "--tiles",
         metavar="NAME|PATH",
         help=f"how the painter draws maps: a tileset of data/tiles/ ({', '.join(MV.TILESETS)}) or a file "
@@ -1215,6 +1243,7 @@ def main(argv: list[str] | None = None) -> int:
         scenarios=Path(args.scenarios),
         objects=Path(args.objects),
         tilesets=Path(args.tilesets),
+        tournaments=Path(args.tournaments),
     ).run()
     return 0
 

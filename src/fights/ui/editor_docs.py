@@ -148,16 +148,22 @@ class Source:
         return src
 
     @classmethod
-    def read_scenario(cls, path: Path, rel: str = "") -> Source:
-        """A scenario file, with the layout it was written in.
+    def read_scenario(cls, path: Path, rel: str = "", kind: str = "scenario") -> Source:
+        """A scenario (or tournament) file, with the layout it was written in.
 
-        Compact when scenario_json_compact() gives back its text.
+        Compact when scenario_json_compact() gives back its text (with the lists COMPACT_LISTS gives `kind`).
         """
-        src = cls.read("scenario", path, rel)
+        src = cls.read(kind, path, rel)
         raw = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
-        if isinstance(src.data, dict) and raw.removesuffix("\n") == scenario_json_compact(src.data, src.indent):
+        lists = COMPACT_LISTS[kind]
+        if isinstance(src.data, dict) and raw.removesuffix("\n") == scenario_json_compact(src.data, src.indent, lists):
             src.layout = "compact"
         return src
+
+    @classmethod
+    def read_tournament(cls, path: Path, rel: str = "") -> Source:
+        """A tournament file, with the layout it was written in (compact: a participant per line)."""
+        return cls.read_scenario(path, rel, "tournament")
 
     @classmethod
     def read_tileset(cls, path: Path, rel: str = "") -> Source:
@@ -178,8 +184,8 @@ class Source:
             t = tileset_json_compact(data, self.indent)
         elif self.kind == "map" and self.layout == "compact":
             t = map_json_compact(data, self.indent)
-        elif self.kind == "scenario" and self.layout == "compact":
-            t = scenario_json_compact(data, self.indent)
+        elif self.kind in COMPACT_LISTS and self.layout == "compact":
+            t = scenario_json_compact(data, self.indent, COMPACT_LISTS[self.kind])
         else:
             t = json.dumps(data, indent=self.indent, ensure_ascii=False)
         t += "\n" if self.trailing else ""
@@ -506,13 +512,14 @@ def _load_docs(
 SCENARIO_LISTS = ("fighters", "slots", "objects")  # the entry lists, in the entry list's order
 
 SCENARIO_COMPACT = (*SCENARIO_LISTS, "objectives", "waves")  # lists written an entry per line
+COMPACT_LISTS = {"scenario": SCENARIO_COMPACT, "tournament": ("participants",)}  # by Source kind
 
 
-def scenario_json_compact(data: dict, indent: int = 2) -> str:
-    """A scenario as the shipped ones are written.
+def scenario_json_compact(data: dict, indent: int = 2, lists: tuple = SCENARIO_COMPACT) -> str:
+    """A scenario (or a tournament) as the shipped ones are written.
 
     A scenario as the shipped ones are written: each key on its line, each entry of `fighters`, `objects`,
-    `slots`, `objectives` and `waves` on one line, everything else inline.
+    `slots`, `objectives` and `waves` (`lists`; a tournament's `participants`) on one line, everything else inline.
     """
     pad = " " * indent
 
@@ -521,7 +528,7 @@ def scenario_json_compact(data: dict, indent: int = 2) -> str:
 
     parts = []
     for k, v in data.items():
-        if k in SCENARIO_COMPACT and isinstance(v, list) and v:
+        if k in lists and isinstance(v, list) and v:
             body = ",\n".join(f"{pad * 2}{dump(e)}" for e in v)
             parts.append(f"{pad}{dump(k)}: [\n{body}\n{pad}]")
         else:
@@ -623,6 +630,44 @@ def load_scenarios(root: Path | None) -> tuple[list[ScenarioDoc], list[str]]:
     schema rejects still opens when it is a JSON object (its lint shows why); the others are skipped.
     """
     return _load_docs(root, R.data_files, Source.read_scenario, ScenarioDoc)
+
+
+@dataclass
+class TournamentDoc(_WholeDocUndo):
+    """A tournament file being edited: its Source and undo stacks of whole-tournament snapshots (like ScenarioDoc)."""
+
+    source: Source
+    undo: list = field(default_factory=list)
+    redo: list = field(default_factory=list)
+    new: bool = False  # not written yet (New / Copy): saved on ctrl+s
+    node: object = None
+    saved: object = None
+    deleted: bool = False  # Delete: out of the tree and every list; the file is removed on ctrl+s
+
+    def __post_init__(self) -> None:
+        """Remember the record as on disk (a new tournament has none)."""
+        if self.saved is None and not self.new:
+            self.saved = copy.deepcopy(self.data)
+
+    @property
+    def label(self) -> str:
+        """What the tree shows: the name, with the file when it is in a subfolder."""
+        return self.name + (f" ({self.source.rel})" if "/" in self.source.rel else "")
+
+    def participants(self) -> list:
+        """The participant entries that are objects."""
+        v = self.data.get("participants")
+        return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
+
+    def rounds(self) -> list:
+        """The rounds as written (a list, else none)."""
+        v = self.data.get("rounds")
+        return list(v) if isinstance(v, list) else []
+
+
+def load_tournaments(root: Path | None) -> tuple[list[TournamentDoc], list[str]]:
+    """Every tournament file under `root`, read raw (like load_scenarios()); files that aren't an object skipped."""
+    return _load_docs(root, R.data_files, Source.read_tournament, TournamentDoc)
 
 
 @dataclass

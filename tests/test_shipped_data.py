@@ -135,6 +135,23 @@ def scenario_errors(root: Path) -> list[str]:
     return out
 
 
+def tournament_errors(root: Path) -> list[str]:
+    """Every shipped tournament lints clean, its rounds' scenarios read from `root` too (and eligible)."""
+    out = []
+    bases = dict(map_bases=(root / "maps", root, paths.ROOT), sheet_bases=(root, paths.ROOT))
+
+    def problems(path):
+        data = read(Path(path))
+        errors, _ = B.lint_scenario(data, path, creatures=R.common_creatures(), objects=R.common_objects(), **bases)
+        return B.scenario_tournament_problems(data, path, lint_errors=errors, sheet_bases=bases["sheet_bases"])
+
+    for f in files(root, "tournaments"):
+        errors = B.tournament_errors(read(f), f, creatures=R.common_creatures(), scenarios=root / "scenarios",
+                                     problems=problems, sheet_bases=bases["sheet_bases"])
+        out += [f"{f.name}: {m}" for m in errors]
+    return out
+
+
 def tileset_errors(root: Path) -> list[str]:
     out = []
     sets = {f: read(f) for f in files(root, "tiles")}
@@ -153,7 +170,8 @@ def data_errors(root: Path) -> list[str]:
     if out:
         return out
     pool = R.common_actions()
-    return out + sheet_errors(root, pool) + map_errors(root, pool) + scenario_errors(root) + tileset_errors(root)
+    out += sheet_errors(root, pool) + map_errors(root, pool) + scenario_errors(root) + tileset_errors(root)
+    return out or tournament_errors(root)  # a tournament is checked once the files it names are clean
 
 
 def tree(root: Path) -> dict:

@@ -17,6 +17,7 @@ from fights.ui.editor_objects import ObjectForm
 from fights.ui.editor_records import RecordForm
 from fights.ui.editor_scenarios import ScenarioForm
 from fights.ui.editor_tiles import TilesetForm
+from fights.ui.editor_tournaments import TournamentForm
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult
@@ -43,6 +44,7 @@ class CenterPane(Vertical):
                 yield MapForm(id="form-map")
                 yield TilesetForm(id="form-tileset")
                 yield ScenarioForm(id="form-scenario")
+                yield TournamentForm(id="form-tournament")
             with TabPane("JSON", id="jsontab"):
                 yield TextArea(id="json", tab_behavior="indent")
                 with Horizontal(id="jsonbar"):

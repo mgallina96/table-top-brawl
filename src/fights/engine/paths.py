@@ -19,5 +19,6 @@ FIGHTERS = DATA / "fighters"
 MAPS = DATA / "maps"
 SCENARIOS = DATA / "scenarios"
 TILES = DATA / "tiles"
+TOURNAMENTS = DATA / "tournaments"  # knockout tournaments (schema.Tournament): participants and one scenario per round
 LOGS = DATA / "logs"  # fight logs and fight folders (gitignored); the CLI's scratch fight is LOGS / "cli"
 SKILL = ROOT / ".claude" / "skills" / "brawl-character"

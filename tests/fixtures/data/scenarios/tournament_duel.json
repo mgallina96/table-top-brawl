@@ -1,0 +1,14 @@
+{
+  "name": "Tournament Duel",
+  "briefing": "Two fighters, one small arena: the tournament tests' round.",
+  "map": "arena.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [],
+  "slots": [
+    {"label": "Red", "side": "red", "at": [2, 2]},
+    {"label": "Blue", "side": "blue", "at": [7, 7]}
+  ],
+  "objectives": [],
+  "waves": []
+}

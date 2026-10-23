@@ -1,0 +1,12 @@
+{
+  "name": "Back Alley Cup",
+  "_note": "Four of the roster in the pit (no waves), then the last two on the spiked bridge.",
+  "seed": 7,
+  "participants": [
+    {"sheet": "fighters/aida_grassi.json"},
+    {"sheet": "fighters/zoie_ross.json", "auto": true},
+    {"sheet": "fighters/pete_rammer.json", "auto": true},
+    {"sheet": "fighters/lola_corredor.json", "auto": true}
+  ],
+  "rounds": ["death_match_copy", "the_bridge"]
+}

@@ -22,12 +22,22 @@ if TYPE_CHECKING:
     from fights.ui.editor_docs import Owner
 
 
+# a record node's data key (its kind) -> the app's attribute holding the open record of that kind
+DOC_NODES = {
+    "scenario": "scenario",
+    "tournament": "tournament",
+    "map": "map",
+    "object": "object",
+    "tileset": "tileset_doc",
+}
+GROUP_NODES = {"scenarios": "scenario", "maps": "map"}  # group nodes marked by a data key -> what New makes there
 GROUP_KIND = {
     "common": "action",
     "creature": "creature",
     "sheet": "fighter",
     "object": "object",
     "tileset": "tileset",
+    "tournament": "tournament",
 }  # a tree group node -> what New / Copy / Delete act on
 
 KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
@@ -153,29 +163,24 @@ class TreePane(Vertical):
         self._highlight_record(d)
 
     def _highlight_doc(self, d: dict) -> bool:
-        """A scenario, map, object or tileset node (or the Scenarios or Maps group) highlighted: True once handled."""
-        if d.get("scenario") is not None:
-            if d["scenario"] is not self.editor.scenario or self.editor.mode != "scenario":
-                self.editor.scenario_form.select_scenario(d["scenario"])
-            self.editor.new_kind = "scenario"
-        elif d.get("scenarios"):
-            self.editor.new_kind = "scenario"
-        elif d.get("map") is not None:
-            if d["map"] is not self.editor.map or self.editor.mode != "map":
-                self.editor.map_form.select_map(d["map"])
-            self.editor.new_kind = "map"
-        elif d.get("object") is not None:
-            if d["object"] is not self.editor.object or self.editor.mode != "object":
-                self.editor.object_form.select_object(d["object"])
-        elif d.get("tileset") is not None:
-            if d["tileset"] is not self.editor.tileset_doc or self.editor.mode != "tileset":
-                self.editor.tileset_form.select_tileset(d["tileset"])
-            self.editor.new_kind = "tileset"
-        elif d.get("maps"):
-            self.editor.new_kind = "map"
-        else:
-            return False
-        return True
+        """A scenario, tournament, map, object or tileset node (or the Scenarios or Maps group): True once handled.
+
+        The record opens in its form (`<kind>_form.select_<kind>()`) unless it is open already; New then makes one
+        of its kind (an object's form says where New puts one itself).
+        """
+        ed = self.editor
+        for kind, attr in DOC_NODES.items():
+            if d.get(kind) is not None:
+                if d[kind] is not getattr(ed, attr) or ed.mode != kind:
+                    getattr(getattr(ed, f"{kind}_form"), f"select_{kind}")(d[kind])
+                if kind != "object":
+                    ed.new_kind = kind
+                return True
+        for key, kind in GROUP_NODES.items():
+            if d.get(key):
+                ed.new_kind = kind
+                return True
+        return False
 
     def _highlight_record(self, d: dict) -> None:
         """An action, a sheet or creature, a category or a common file highlighted."""
