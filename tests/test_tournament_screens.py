@@ -121,7 +121,8 @@ def test_start(monkeypatch, tmp_path):
     folder = next((tmp_path / "logs").glob("*_tournament"))
     state = T.TournamentState.load(folder)
     first = state.match(0, 0)["slots"]
-    assert len(shown["stages"]) == 1 and shown["stages"][0].startswith("Semifinal")
+    assert len(shown["stages"]) == 2 and shown["stages"][0].startswith("Semifinal")
+    assert shown["stages"][1] == "Final\n\n  drawn after the semifinal"  # the round still to draw
     assert all(n in shown["stages"][0] for m in state.stages[0]["matches"] for n in m["slots"])
     assert shown["sub"] == f"Next: {first[0]} vs {first[1]}  (Semifinal)"
     assert sorted(shown["people"]) == sorted(p["name"] for p in state.record["participants"])
