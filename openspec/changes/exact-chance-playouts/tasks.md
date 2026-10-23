@@ -14,13 +14,14 @@
   sampled fallback; scores and ties per design Decision 4; `Budget.exact` (default off)
 - [ ] 1.5 Tests: weights sum to 1; jab hit weight equals `odds()`; exact vs 10 000 samples on every shipped action's
   `balance.scenario()` within tolerance; seed-independent; merging; the cap's fallback and its explanation; scene and
-  pool untouched; `frozen_ai.json` unchanged with the switch off
+  pool untouched; the AI reference snapshots (`tests/test_frozen_ai.py`) unchanged with the switch off
 - [ ] 1.6 `tests/bench_search.py --what exact`: E1 vs D1x10x3 and E2 vs D2x20x3 in mirror duels (≥ 400); ms per
   pick (2 and 4 fighters); branch counts; `bench_grid.py --check` with exact on
 - [ ] 1.7 Results into design.md, `uv run pytest -n auto` green, push, draft PR, **stop** for the author
 
 ## 2. After the checkpoint
 
-- [ ] 2.1 The chosen defaults (exact on or off, depth, cap); refreeze `frozen_ai.json` if behaviour changes
+- [ ] 2.1 The chosen defaults (exact on or off, depth, cap); refreeze the AI reference (`uv run pytest tests/test_frozen_ai.py --snapshot-update`) if behaviour
+  changes
 - [ ] 2.2 CLAUDE.md: AI (exact playouts, `BranchDice`, the thresholds list to extend with new mechanics), the tests
   paragraph

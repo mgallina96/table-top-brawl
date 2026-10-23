@@ -197,3 +197,56 @@ commit the last scheduled full run didn't test (whatever that run's result), and
 - **WHEN** the nightly run starts and `main`'s head is the commit the last scheduled full run tested
 - **THEN** the run ends at once without running tests, and says so
 
+### Requirement: Property-based fight tests are deterministic in CI
+
+The property-based fight tests (hypothesis) SHALL run in the core tier with a small number of examples per test (their
+heavier variants carrying `slow`), with no time deadline, and SHALL be deterministic in CI: a `ci` profile
+(derandomized, no example database, the reproduction blob printed on failure) selected by `HYPOTHESIS_PROFILE=ci` in
+the CI workflow, while local runs use a `dev` profile that explores new examples and remembers failing ones. They
+SHALL build their fighters in memory (never writing a sheet or a fight folder) and reset the module state they touch
+(`R.POOL`, `R.TRAPS`) for every example.
+
+#### Scenario: The same run twice in CI
+
+- **WHEN** CI runs the property tests twice on the same commit
+- **THEN** both runs play the same examples and give the same result
+
+#### Scenario: A failure is reproducible
+
+- **WHEN** a property test fails in CI
+- **THEN** its output carries the shrunk fight and a blob that replays it locally with `@reproduce_failure`
+
+### Requirement: A hung test fails in bounded time
+
+Every test SHALL run under a per-test timeout configured in `pyproject.toml` (pytest-timeout, the thread method),
+set from measured durations with a wide margin; a test that legitimately runs longer SHALL carry its own timeout
+marker with the reason. A test that exceeds its timeout SHALL fail, reporting the stacks of all threads; it SHALL NOT
+be retried. Every CI job SHALL have a time limit as a backstop for hangs outside a test.
+
+#### Scenario: A TUI wait that never ends
+
+- **WHEN** a TUI test waits with `until()` for a condition that never becomes true
+- **THEN** it fails after the timeout with the stacks of every thread, and the rest of the run goes on
+
+#### Scenario: A long statistical test
+
+- **WHEN** a `slow` test needs longer than the default timeout
+- **THEN** it carries `@pytest.mark.timeout(N)` with a comment saying why, and passes
+
+### Requirement: Snapshot tests use syrupy
+
+Tests that compare a computed value with a stored reference SHALL use syrupy snapshots (the JSON extension, stored
+under `tests/__snapshots__/`), and a snapshot SHALL be updated only on purpose, with `--snapshot-update` limited to the
+test file whose reference changes. Exact expected text that is itself specified (summaries, beats, messages) SHALL stay
+an explicit assertion.
+
+#### Scenario: A failing snapshot
+
+- **WHEN** a snapshot test's value differs from its snapshot
+- **THEN** it fails with a diff of the two values
+
+#### Scenario: An intended change
+
+- **WHEN** `uv run pytest tests/test_frozen_ai.py --snapshot-update` runs after an intended AI change
+- **THEN** only that test's snapshots are rewritten
+

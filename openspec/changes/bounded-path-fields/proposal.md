@@ -20,8 +20,8 @@ used.
   how far apart the cells asked about are (about the fighters' speeds when they are close), not on the map's size.
   Code that needs the whole field (iterating it, its size, comparing it, `balance.map_regions()`) still gets all of
   it: the search finishes first.
-- No behaviour change for players, creators or the AI: same distances, same choices, `tests/frozen_ai.json`
-  unchanged.
+- No behaviour change for players, creators or the AI: same distances, same choices, the AI reference
+  snapshots (`tests/test_frozen_ai.py`) unchanged.
 
 ## Capabilities
 

@@ -1109,7 +1109,7 @@ the drawing before tiles exactly (floor `· `, glyphs doubled, objects `∘`).
 #### Scenario: The frozen drawing
 
 - **WHEN** the frozen arena scene is drawn with the ascii tileset
-- **THEN** it equals `tests/frozen_arena_map.json`
+- **THEN** it equals the frozen arena snapshot of `tests/test_viewport.py` (syrupy, under `tests/__snapshots__/`)
 
 ### Requirement: Sides readable without colour
 

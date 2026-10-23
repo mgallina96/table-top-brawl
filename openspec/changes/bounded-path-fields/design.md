@@ -24,7 +24,8 @@ fields were 3.3 s of a 3.4 s shallow suggestion (6 fighters).
 
 - Memory held by the cache is bounded whatever the map's size.
 - The work of a field depends on how far the cells asked about are from the goal, not on the map's area.
-- Exactly the same distances as today, so every decision, rating and `frozen_ai.json` stays as it is.
+- Exactly the same distances as today, so every decision, rating and the AI reference snapshots
+  (`tests/test_frozen_ai.py`) stay as they are.
 - Callers unchanged.
 
 **Non-Goals:**
