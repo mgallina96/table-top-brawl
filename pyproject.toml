@@ -28,7 +28,8 @@ dev = [
     "pytest>=9.1.1",
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.0",
-    "pyscn>=1.32.5"
+    "pyscn>=1.32.5",
+    "hypothesis>=6.170.8",
 ]
 
 [tool.pytest.ini_options]

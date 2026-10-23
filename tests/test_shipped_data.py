@@ -6,7 +6,7 @@ nothing about what the content says (tests-independent-of-data).
 - the brawl-character skill's references/common_actions/ and common_objects/ mirror data/common/;
 - balance.scenario() makes every shipped action legal somewhere;
 - smoke fights: a few seeded random legal fights between shipped fighters on each shipped map, to the end or a round
-  cap, with nothing asserted about the outcome (only the software's own invariants, test_simulation.fight()).
+  cap, with nothing asserted about the outcome (only the software's own invariants, invariants.fight()).
 
 Every other test reads tests/fixtures/data/ (conftest sets FIGHTS_DATA).
 """
@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_simulation import fight, fresh
+from invariants import fight, fresh
 
 from fights.engine import balance as B
 from fights.engine import paths
