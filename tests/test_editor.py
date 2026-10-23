@@ -153,6 +153,8 @@ def test_set_path_prunes():
 # --------------------------------------------------------------------------- loading
 
 
+# every action with --full: about 80 s on 16 local workers, 5x that
+@pytest.mark.timeout(420)
 @pytest.mark.tui_editor
 def test_browsing_every_action_changes_nothing(data, full):
     """Loading an action into the form writes nothing back: every shape in the shipped data reads back as is.
@@ -1355,6 +1357,8 @@ def legend_kind(entry: dict) -> str:
     return "exit" if "exit" in (entry.get("tags") or []) else "other"
 
 
+# every legend entry with --full: about 40 s on 16 local workers, 5x that
+@pytest.mark.timeout(240)
 @pytest.mark.tui_editor
 def test_browsing_the_legend_changes_nothing(data, full):
     """Every glyph of every shipped map highlighted in turn, without an edit: no map is unsaved or changed.
@@ -1841,6 +1845,8 @@ def entry_kind(doc, sel: tuple):
     return sel[0]
 
 
+# every scenario with --full: about 27 s on 16 local workers, 5x that
+@pytest.mark.timeout(180)
 @pytest.mark.tui_editor
 def test_browsing_every_scenario_changes_nothing(data, full):
     """Without --full, a sample per scenario: the first entry of each list (each objective type), and the first and

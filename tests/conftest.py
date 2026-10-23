@@ -18,6 +18,7 @@ import pytest  # noqa: E402
 from hypothesis import settings  # noqa: E402
 
 from fights.engine import resolve as R  # noqa: E402
+from timeout_dump import pytest_configure  # noqa: E402, F401  (a timeout's stacks under xdist)
 
 # The property tests' profiles (test_properties.py), picked by HYPOTHESIS_PROFILE: `dev` (the default) explores new
 # examples on every run and remembers failing ones in .hypothesis/; `ci` (the CI workflow sets it) plays the same
