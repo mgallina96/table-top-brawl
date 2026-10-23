@@ -10,7 +10,7 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from test_simulation import SHEETS, check_invariants, fresh
+from invariants import SHEETS, check_invariants, fresh
 
 ENV: set = set()
 
