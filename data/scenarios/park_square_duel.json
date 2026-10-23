@@ -1,0 +1,69 @@
+{
+  "name": "Park Square Duel",
+  "_note": "Tournament round: mirror-symmetric map, the two slots and every object mirrored left-right.",
+  "briefing": "A square of grass round the old fountain, a pond on either side, gates north and south. Same ground for both: whoever is still standing by the fountain wins.",
+  "map": "park_square.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "small stone",
+      "at": [
+        4,
+        1
+      ]
+    },
+    {
+      "name": "small stone",
+      "at": [
+        20,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        8,
+        9
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        16,
+        9
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red",
+      "side": "red",
+      "at": [
+        2,
+        7
+      ]
+    },
+    {
+      "label": "Blue",
+      "side": "blue",
+      "at": [
+        22,
+        7
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red holds the square"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue holds the square"
+    }
+  ],
+  "waves": []
+}

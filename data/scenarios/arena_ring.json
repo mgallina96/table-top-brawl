@@ -1,0 +1,35 @@
+{
+  "name": "Arena ring",
+  "map": "arena.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [],
+  "slots": [
+    {
+      "label": "Red",
+      "at": [
+        1,
+        4
+      ],
+      "side": "Red"
+    },
+    {
+      "label": "Blue",
+      "at": [
+        8,
+        4
+      ],
+      "side": "Blue"
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "Red"
+    },
+    {
+      "type": "last_side",
+      "side": "Blue"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "name": "Alley Court Duel",
+  "_note": "Tournament round: mirror-symmetric map, the two slots and every object mirrored left-right.",
+  "briefing": "A walled court between two back doors, dumpsters for cover, glass and puddles underfoot. A loose manhole cover waits on each side.",
+  "map": "alley_court.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "brick",
+      "at": [
+        3,
+        2
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        21,
+        2
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        4,
+        9
+      ]
+    },
+    {
+      "name": "iron pipe",
+      "at": [
+        20,
+        9
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red",
+      "side": "red",
+      "at": [
+        2,
+        6
+      ]
+    },
+    {
+      "label": "Blue",
+      "side": "blue",
+      "at": [
+        22,
+        6
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red walks out of the court"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue walks out of the court"
+    }
+  ],
+  "waves": []
+}
