@@ -4,7 +4,7 @@
 
 The editor SHALL list the tournaments of `--tournaments DIR` (default `data/tournaments/`) in a Tournaments section and
 SHALL edit one in a form: its name, seed, round limit, the participants (added from the fighters folder and the common
-creatures, removed, reordered, each with an auto toggle) and one scenario per round, picked from the scenarios folder.
+creatures, removed, reordered, each with whether the AI controls them when the tournament starts) and one scenario per round, picked from the scenarios folder.
 The form SHALL show how many rounds the participants need, and the scenario picker SHALL list the eligible scenarios
 first and every ineligible one with its first problem, not pickable. Saving SHALL run the tournament lint, whose errors
 block the save. New, Copy and Delete SHALL work on tournaments as on the other records.

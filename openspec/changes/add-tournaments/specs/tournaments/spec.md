@@ -5,7 +5,8 @@
 The system SHALL read tournaments from `data/tournaments/*.json` (`_`-prefixed keys are notes): a `name`, an optional
 `seed` (integer), an optional `round_limit` (scenario rounds per match, at least 1), `participants` and `rounds`. Each
 participant SHALL be exactly one of a `sheet` (a path resolved like a scenario preset's sheet) or a `creature` (a
-common creature id), with an optional `auto` (default false). The number of participants SHALL be a power of 2 from 2
+common creature id), with an optional `auto` (default false: who controls them when the tournament starts, never
+locked; see "Control is never locked"). The number of participants SHALL be a power of 2 from 2
 to 32, and `rounds` SHALL list one scenario (a file name or path, resolved like `--scenario`) per knockout round:
 log2 of the number of participants, the first round first. Participants with the same name SHALL be numbered
 ("Wolf", "Wolf 2").
@@ -69,7 +70,7 @@ same draws.
 ### Requirement: A match and its winner
 
 A match SHALL be the round's scenario with its two participants in its slots (each slot's placement and lethality
-apply; the participant's `auto` decides whether the AI plays them), starting from the participant's tournament
+apply; the tournament's current control decides whether the AI plays them), starting from the participant's tournament
 status. The match's winner SHALL be the side the scenario's outcome names when its result is a win, and the other side
 when it is a loss. When no fighter of either side can act and none can become able to act again, or when the
 tournament's `round_limit` is reached without an outcome, the match SHALL be decided by a tiebreak: the larger share of
@@ -121,3 +122,26 @@ into the unfinished match from its fight folder.
 
 - **WHEN** the player quits during a match and resumes the tournament folder
 - **THEN** the match goes on from its fight folder, and its outcome is recorded in the tournament
+
+### Requirement: Control is never locked
+
+The tournament SHALL keep who controls each participant (the AI or the player), starting from the participant's
+`auto` and `--auto`, and SHALL let the player change it for any participant at any moment: in a match through the
+fight screen's controls, and between matches on the bracket screen. Every change SHALL be saved in the tournament's
+state at once and SHALL carry into the following matches and across a quit and resume. A participant's side in a match
+SHALL stay as the draw put it.
+
+#### Scenario: Taking over mid-match
+
+- **WHEN** both participants of a match start on the AI and the player takes one back halfway through
+- **THEN** the player plays that participant from their next turn, and still plays them in their next match
+
+#### Scenario: Handing over at the bracket
+
+- **WHEN** the player sets a participant they were playing to the AI on the bracket screen
+- **THEN** the AI plays that participant in their next match
+
+#### Scenario: Resumed with the latest control
+
+- **WHEN** the player changes a participant's control, quits, and resumes the tournament
+- **THEN** the participant's control is the one last chosen

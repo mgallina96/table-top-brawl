@@ -28,8 +28,11 @@ whoever the player doesn't.
   left.
 - **Playing it**: `uv run fight --tournament NAME|PATH [--seed N] [--auto NAME ...]` opens a bracket screen (the
   rounds so far, this round's matches, who plays whom); each match opens in the fight screen as a scenario fight;
-  after its outcome, back to the bracket. Participants marked auto are played by the AI, so a match between two of
-  them plays itself and a tournament of only AI participants runs unattended (the bracket moves on by itself after a
+  after its outcome, back to the bracket. Who is played by the AI is never locked: a participant's `auto` (and
+  `--auto`) is only how they start; in a match, `A` and the sides screen hand any fighter to the AI or take them back
+  at any moment (as in any fight), the bracket screen does the same for any participant between matches, and the
+  tournament remembers the latest choice for the next match. Sides, which the slots decide, stay locked in a match.
+  A match between two AI-played participants plays itself and a tournament of only AI participants runs unattended (the bracket moves on by itself after a
   delay). A tournament lives in its own folder under `data/logs/` (the tournament state plus each match's fight
   folder) and `--resume` goes on with it, mid-match included.
 - **The editor** gets a Tournaments section: list, new, copy, delete; a form for the name, the seed, the participants

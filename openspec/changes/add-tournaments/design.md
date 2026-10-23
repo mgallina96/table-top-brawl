@@ -86,7 +86,7 @@ Re-drawing every round (rather than a fixed bracket tree) is what was asked: opp
 ### 4. A match
 
 A match is a scenario fight built from the round's scenario with the two participants filling its slots (the slot's
-`at`/`zone`, `lethality` apply; `auto` comes from the participant, not the slot), started from the participant's
+`at`/`zone`, `lethality` apply; who the AI plays comes from the tournament, not the slot: see 4b), started from the participant's
 tournament status (see 5), in a fight folder of its own inside the tournament folder. `FightApp` gains a
 `match=` argument (a small record: tournament folder, round, match index, the two names): with it,
 
@@ -106,6 +106,22 @@ unconscious, nobody compelled with a timer) — then the tiebreak decides at onc
 `round_limit` (scenario turn rounds per match, optional, default none): at the start of that round without an
 outcome, the tiebreak decides. Tiebreak: the larger `hp / max_hp` (a dead participant counts lowest), then a coin from
 the tournament's RNG. The outcome text says so ("Red win: the referee calls it for them"; no digits).
+
+### 4b. Control is never locked
+
+The tournament state keeps `control` {participant name: "ai" | "player"}, started from each participant's `auto`
+(and `--auto NAME`, which sets "ai"). A match's `FightApp` starts with `auto` = the AI-controlled participants of
+that match (presets and wave fighters keep their scenario setting), and everything the fight screen already offers
+stays available in a match: `A` toggles the fighter whose turn it is, the sides screen (`g`) toggles anyone's AI,
+`p` pauses auto-play, `.` steps. In a match the sides screen locks each participant's side (the slots decide them:
+changing one would break the match's objectives), with "sides are set by the match" when one is tried; lethality and
+AI stay editable. Every toggle of a participant in a match is written to the tournament state at once (not only at
+the outcome), so it carries into the bracket and the next match, and survives a quit and resume. The bracket screen's
+`a` / `A` (see 7) change the same `control`. A match whose two participants are both on "ai" plays itself; taking
+one back mid-match hands the turn to the player when it comes, as in any fight.
+
+Why keep the file's `auto` at all: it is the starting point for a tournament played unattended or mostly by the AI;
+it locks nothing.
 
 ### 5. Between rounds
 
@@ -134,8 +150,13 @@ a column of matches (names, the winner marked, how it was won), the next match h
 HP going into it. Keys: Enter plays the next match, `q` quits (the state is saved; resume later). The match runs as a
 `FightApp` (one app at a time: `TournamentApp.run()` returns the next match to play, the match app runs, then the
 bracket app runs again; Textual apps can be run one after another in one process). When both participants of the next
-match are auto, the bracket starts it by itself after `--delay` (and the match app returns by itself after its
-outcome), so an all-AI tournament runs unattended; any key pauses that.
+match are on "ai", the bracket starts it by itself after `--delay` (and the match app returns by itself after its
+outcome, unless the player took control of either participant during the match), so an all-AI tournament runs
+unattended; any key pauses that.
+
+The bracket screen also lists every remaining participant with who controls them ("you" / "AI"); `a` toggles the
+selected participant (up/down selects), and `A` toggles everyone (all to the AI, else all back to you). Toggling stops
+or allows the automatic start at once.
 
 Why separate apps rather than a screen inside `FightApp`: `FightApp` is at its coupling bound, and a match must start
 from a clean `FightApp` (scenario setup, placement, log) exactly as a scenario fight does.
@@ -143,7 +164,7 @@ from a clean `FightApp` (scenario setup, placement, log) exactly as a scenario f
 ### 8. The editor
 
 `src/fights/ui/editor_tournaments.py`: `TournamentDoc` (in `editor_docs.py` like `ScenarioDoc`), a
-`TournamentForm` (name, seed, round limit, participants list with add/remove/move and an auto toggle, rounds list with
+`TournamentForm` (name, seed, round limit, participants list with add/remove/move and the starting control (AI or player), rounds list with
 a scenario picker per round), `--tournaments DIR`. The scenario picker lists every scenario with eligible ones first;
 an ineligible one shows its first problem and can't be picked. Adding or removing participants updates how many
 rounds are needed ("4 participants: 2 rounds"). The lint (`balance.tournament_errors()`) runs on save; errors block it

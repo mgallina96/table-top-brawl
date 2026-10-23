@@ -16,27 +16,33 @@
 - [ ] 2.3 `recover(status)` per the spec (the two spec scenarios as tests, plus every key cleared)
 - [ ] 2.4 `TournamentState`: to/from JSON, the generator position replayed on load, saved at match start, outcome and
   between rounds; the tournament folder and per-match fight folders under `paths.LOGS`
-- [ ] 2.5 An engine-level test that plays a 4-participant tournament with the AI to its winner (no TUI), checking the
+- [ ] 2.5 `control` in the state ({name: "ai" | "player"}, from `auto` and `--auto`), `set_control(name, who)`
+  saving at once; tests: starting control, a change carried to the next match, kept across save and load
+- [ ] 2.6 An engine-level test that plays a 4-participant tournament with the AI to its winner (no TUI), checking the
   invariants of `tests/invariants.py` in every match and the recovery between rounds
 
 ## 3. Fight screen
 
 - [ ] 3.1 `FightApp(match=...)`: sub-title stage and match, outcome recorded in the tournament state, "Enter: back to
   the bracket", `K` refused, the tiebreak as an outcome (stall check after each turn, `round_limit` at a round's start)
-- [ ] 3.2 `src/fights/ui/fight_tournament.py`: `TournamentApp` (bracket columns, the next match, HP), Enter / `q`,
+- [ ] 3.2 In a match: `A` and the sides screen keep working and write each participant's change to the tournament
+  state at once; the sides screen refuses a participant's side change ("sides are set by the match")
+- [ ] 3.3 `src/fights/ui/fight_tournament.py`: `TournamentApp` (bracket columns, the next match, HP, who controls each
+  participant), Enter / `a` (selected participant) / `A` (everyone) / `q`,
   the match loop (bracket app, then match app, then bracket), auto start after `--delay` when both are auto and
   return after the outcome, any key pauses
-- [ ] 3.3 `fight.py`: `--tournament NAME|PATH`, `--tournaments DIR`, `--seed`, `--auto` for participants; `--resume`
+- [ ] 3.4 `fight.py`: `--tournament NAME|PATH`, `--tournaments DIR`, `--seed`, `--auto` for participants; `--resume`
   on a tournament folder (bracket or the unfinished match)
-- [ ] 3.4 TUI tests (`tui_fight`): an all-auto 2-participant tournament runs to its winner; `K` refused in a match;
+- [ ] 3.5 TUI tests (`tui_fight`): an all-auto 2-participant tournament runs to its winner; `K` refused in a match;
+  taking control mid-match (carried to the next match); `a` at the bracket stops the automatic start; the side lock;
   quit and resume at the bracket and mid-match; `tests/stress.sh 3`
-- [ ] 3.5 Keep `FightApp` at CBO 15 or less (`test_class_coupling_bound`)
+- [ ] 3.6 Keep `FightApp` at CBO 15 or less (`test_class_coupling_bound`)
 
 ## 4. Editor
 
 - [ ] 4.1 `TournamentDoc` in `editor_docs.py`, `load_tournaments()`, `--tournaments DIR`
 - [ ] 4.2 `src/fights/ui/editor_tournaments.py`: `TournamentForm` (name, seed, round limit, participants with add /
-  remove / move / auto, rounds with the scenario picker: eligible first, ineligible with their problem, not pickable),
+  remove / move / starting control, rounds with the scenario picker: eligible first, ineligible with their problem, not pickable),
   the rounds-needed line, lint on save; New / Copy / Delete through `dispatch()`
 - [ ] 4.3 TUI tests (`tui_editor`) for the three editor scenarios; `EditorApp` at CBO 15 or less; `tests/stress.sh 3`
 
