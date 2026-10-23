@@ -33,6 +33,21 @@ from fights.engine import resolve as R
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
+# what each field of a tournament file does (the manual's generated field reference reads this)
+FIELD_HELP = {
+    "name": "The tournament's name (the bracket screen's title; --tournament finds it by name too).",
+    "seed": "The draws' seed: the same seed and the same results give the same pairs and slots. Without one, a "
+    "random seed is picked when the tournament starts and kept in its state.",
+    "round_limit": "Scenario rounds per match: a match with no outcome when the next round would begin is decided by "
+    "the referee (the larger share of max HP left, then a coin). Without one, a match goes on until its outcome.",
+    "participants": "The fighters: 2, 4, 8, 16 or 32 entries, each a sheet or a creature.",
+    "participants.sheet": "A fighter sheet, as a path: `fighters/aida_grassi.json` (like a scenario's presets).",
+    "participants.creature": "A common creature's id (`wolf`). Two with the same name are numbered: Wolf, Wolf 2.",
+    "participants.auto": "true: the AI plays them when the tournament starts (default false). Never locked: A, the "
+    "sides screen and the bracket screen change it.",
+    "rounds": "One scenario per knockout round, the first round first (2 participants: 1 round, 4: 2, 8: 3, ...), "
+    "by file name, name or path. Each must have two slots on two different sides.",
+}
 STATE_FILE = "tournament.json"  # in a tournament's folder, beside each match's fight folder
 SEED_MAX = 2**31  # a tournament without a seed gets a random one below this, recorded in its state
 AI, PLAYER = "ai", "player"  # who controls a participant (the state's `control`)
@@ -306,7 +321,7 @@ class TournamentState:
         if all(m["winner"] for m in last):
             winners = {m["winner"] for m in last}
             return [p["name"] for p in self.record["participants"] if p["name"] in winners]
-        return [n for m in last for n in m["slots"]]
+        return [n for m in last for n in m["slots"] if m["winner"] in (None, n)]  # a decided match's loser is out
 
     def draw_stage(self) -> dict:
         """The next stage: its scenario loaded, the remaining participants paired and each pair's slots tossed."""

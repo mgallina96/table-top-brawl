@@ -37,6 +37,16 @@ MIN_TIMER = 0.01  # seconds: Textual's timers refuse 0 (an AI delay of 0 still w
 RETURN_FACTOR = 3  # an unattended match goes back to the bracket this many AI delays after its outcome
 SIDES_LOCKED = "sides are set by the match"
 NO_KEEP_GOING = "A tournament match ends at its outcome"
+HOW_WON = {  # how a match was won (the objective's type, or the referee), in the bracket's words
+    "last_side": "last one standing",
+    "defeat": "beat every foe",
+    "survive": "held out",
+    "escape": "got away",
+    "reach": "got there",
+    "take": "took the prize",
+    "protect": "the other side lost its charge",
+    "tiebreak": "the referee's call",
+}
 
 
 @dataclass
@@ -207,7 +217,7 @@ def match_lines(state: T.TournamentState, si: int, mi: int, *, next_up: bool) ->
         text.append(("✓ " if won else "  ") + name, style)
         text.append("\n")
     if m["winner"]:
-        text.append("  " + ("the referee's call" if m["how"] == "tiebreak" else f"won: {m['how']}"), "dim italic")
+        text.append("  " + HOW_WON.get(m["how"], str(m["how"])), "dim italic")
     elif next_up:
         text.append("  next", "bold")
     return text
@@ -282,7 +292,12 @@ class TournamentApp(App):
         """The stages, the participants and the sub-title, from the state."""
         row = self.query_one("#stagerow", Horizontal)
         row.remove_children()
-        row.mount_all([Static(bracket_text(self.state, i), classes="stage") for i in range(len(self.state.stages))])
+        stages = [Static(bracket_text(self.state, i), classes="stage") for i in range(len(self.state.stages))]
+        for i in range(len(self.state.stages), len(self.state.record["rounds"])):  # the rounds still to draw
+            later = Text(self.state.stage_label(i), style="bold underline")
+            later.append(f"\n\n  drawn after the {self.state.stage_label(i - 1).lower()}", "dim italic")
+            stages.append(Static(later, classes="stage"))
+        row.mount_all(stages)
         people = self.query_one("#people", OptionList)
         keep = people.highlighted
         people.clear_options()
