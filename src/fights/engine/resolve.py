@@ -4393,6 +4393,7 @@ def _new_event(actor: dict, a: dict, target: dict | None, obj: dict | None, *, s
         "narration": a.get("narration"),  # the summary's words for the move, when they differ from description
         "source": a.get("source"),
         "category": a["category"],
+        "aimed": bool(a.get("damage") or a.get("held_damage")),  # meant to land on the target: a miss never touches
         "target": target["name"] if target else None,
         "object": (obj or {}).get("name") or (sa.get("holding") or {}).get("name")
         if a["category"] == "improvised"
@@ -5625,6 +5626,11 @@ def terrain_sentences(e: dict, say: Callable[..., str], during: str | None = Non
     return out
 
 
+def miss_word(e: dict) -> str:
+    """How a miss is said: "misses" for an action meant to land on the target (it never touches), else "fails"."""
+    return "misses" if e.get("aimed") else "fails"
+
+
 def _summary_head(e: dict, a: str, t: str | None, res: str) -> str:
     """summary(): the action said, with its object, its defender, the flanker and how it went."""
     what = (
@@ -5637,7 +5643,7 @@ def _summary_head(e: dict, a: str, t: str | None, res: str) -> str:
     if t and e.get("flanked_by"):
         head += f", with {e['flanked_by']} at {t}'s back"
     if res == "miss":
-        head += ", but it fails"
+        head += f", but it {miss_word(e)}"
     elif e.get("damage") and e.get("target_state"):
         head += f": {severity(e['damage'], e['target_state']['max_hp'])}" + (
             ", perfectly placed" if res == "crit" else ""
@@ -5785,7 +5791,7 @@ def _beat_action(e: dict, a: str, t: str | None, stop: dict | None) -> list:
         return [f"{a} stopped on {fmt_cell(stop['at'])} by {stop['feature']}; {e['action_name']} not taken"]
     return [
         f"{a} tries: {e['action_name']}" + (f" ({e['object']})" if e.get("object") else "") + (f" on {t}" if t else ""),
-        {"miss": "it fails", "crit": "it lands perfectly", "hit": "it works"}.get(e["result"], "done"),
+        {"miss": f"it {miss_word(e)}", "crit": "it lands perfectly", "hit": "it works"}.get(e["result"], "done"),
     ]
 
 

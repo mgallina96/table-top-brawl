@@ -53,7 +53,7 @@ class TestWording:
     def test_miss(self, pair):
         a, b = pair
         act = action(name="haymaker", damage="1d8", on_miss_self=["off_balance"])
-        assert run(a, act, b, ScriptedRNG(*MISS)) == "A: haymaker against B, but it fails. A is off balance."
+        assert run(a, act, b, ScriptedRNG(*MISS)) == "A: haymaker against B, but it misses. A is off balance."
 
     def test_description_follows_the_name(self, pair):
         a, b = pair

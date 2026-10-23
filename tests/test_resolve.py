@@ -1154,6 +1154,14 @@ class TestBeat:
     def test_result_words(self, result, word):
         assert R.beat(ev(result=result)) == f"A tries: jab on B; {word}."
 
+    def test_an_aimed_miss_misses(self):
+        assert R.beat(ev(result="miss", aimed=True)) == "A tries: jab on B; it misses."
+
+    def test_aimed_is_set_by_damage(self, pair):
+        a, b = pair
+        assert R.resolve(a, action(name="shove"), b, None, ScriptedRNG(1, 10))["aimed"] is False
+        assert R.resolve(a, action(name="jab", damage="1d4"), b, None, ScriptedRNG(1, 10))["aimed"] is True
+
     def test_full_sentence(self):
         s = R.beat(
             ev(

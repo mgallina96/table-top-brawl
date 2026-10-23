@@ -99,9 +99,9 @@ and writes nothing. So does a scene with someone not placed (`"not placed"`).
 `act` prints one JSON record per turn. The fields a narrator needs:
 
 - `summary`: the turn in plain words, for someone who knows nothing of the rules: no numbers, no "turn", no stats.
-  "Aida Grassi: jab against Zoie Ross, but it fails." It includes the move, the hit and how bad it was in words, what
+  "Aida Grassi: jab against Zoie Ross, but it misses." It includes the move, the hit and how bad it was in words, what
   happened to each side, and the flags in words. This is the line to turn into prose.
-- `beat`: one factual sentence for debugging ("Aida Grassi tries: jab on Zoie Ross; it fails.").
+- `beat`: one factual sentence for debugging ("Aida Grassi tries: jab on Zoie Ross; it misses.").
 - `result`: `hit`, `miss`, `crit`, `auto`, or `interrupted` when a cell stopped the fighter on the way and the action
   was never taken (no rolls, no damage); `attack_roll`, `defense_roll`, `margin`, `damage`.
 - `moved`, `moved_after`: the move before the action and the one after it (`from`, `to`, `how`, `place`, `path`);

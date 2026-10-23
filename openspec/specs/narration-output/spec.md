@@ -10,7 +10,8 @@ prints the whole record as JSON.
 ### Requirement: Outcome record of an action
 
 The system SHALL return, for every resolved action, a record with at least: `actor`, `action` (id),
-`action_name`, `description`, `narration`, `source`, `category`, `target` (name or null), `object` (for
+`action_name`, `description`, `narration`, `source`, `category`, `aimed` (the action deals damage, its own or the
+held object's: a miss of it is said "misses"), `target` (name or null), `object` (for
 improvised actions), `result` (`hit`, `crit`, `miss`, `auto` or `interrupted`, the last when a cell effect stopped
 the actor before the action), `attack_roll`, `defense_roll`, `margin`, `damage`, `target_conditions`,
 `actor_conditions`, `flags`, `actor_state`, `target_state` (when there is a target), `beat` and `summary`, plus
@@ -65,7 +66,12 @@ happens (`auto`, no target) SHALL be said through its effects only.
 
 #### Scenario: A miss
 
-- **WHEN** an action misses
+- **WHEN** an action that deals damage (its own `damage` or the held object's, like `shoot`) misses
+- **THEN** the head sentence ends with ", but it misses", so a narrator never has the blow land without effect
+
+#### Scenario: A miss with no damage
+
+- **WHEN** an action with no damage misses
 - **THEN** the head sentence ends with ", but it fails"
 
 ### Requirement: No numbers and no turns
