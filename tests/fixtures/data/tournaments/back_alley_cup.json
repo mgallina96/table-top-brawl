@@ -1,0 +1,11 @@
+{
+  "name": "Back Alley Cup",
+  "seed": 7,
+  "participants": [
+    {"sheet": "fighters/aida_grassi.json"},
+    {"sheet": "fighters/zoie_ross.json", "auto": true},
+    {"creature": "wolf", "auto": true},
+    {"sheet": "fighters/pete_rammer.json"}
+  ],
+  "rounds": ["tournament_duel", "tournament_duel"]
+}

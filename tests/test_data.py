@@ -307,8 +307,20 @@ def test_every_feature_resolves_to_a_tile(path):
 SCENARIOS = sorted((paths.DATA / "scenarios").glob("*.json"))
 
 
-def test_the_three_scenarios_ship():
-    assert [p.stem for p in SCENARIOS] == ["death_match", "dogs_in_the_alley", "wolves_in_the_park"]
+def test_the_fixture_scenarios():
+    assert [p.stem for p in SCENARIOS] == ["death_match", "dogs_in_the_alley", "tournament_duel", "wolves_in_the_park"]
+
+
+TOURNAMENTS = sorted((paths.DATA / "tournaments").glob("*.json"))
+
+
+@pytest.mark.parametrize("path", TOURNAMENTS, ids=lambda p: p.stem)
+def test_fixture_tournaments_lint_clean(path):
+    """Every fixture tournament lints clean and loads (its rounds eligible)."""
+    from fights.engine import tournament as T
+
+    assert B.tournament_errors(json.loads(path.read_text(encoding="utf-8")), path) == []
+    assert T.load_tournament(path)["name"]
 
 
 @pytest.mark.parametrize("path", SCENARIOS, ids=lambda p: p.stem)
@@ -317,4 +329,7 @@ def test_shipped_scenarios_lint_clean(path):
     data = json.loads(path.read_text(encoding="utf-8"))
     assert B.lint_scenario(data, path) == ([], [])
     sc = R.load_scenario(path)
-    assert sc["map_path"] and Path(sc["map_path"]).is_file()
+    if path.stem == "tournament_duel":  # the default arena on purpose (small: quick matches), map_path None
+        assert sc["map_path"] is None and R.DEFAULT_MAP.is_file()
+    else:
+        assert sc["map_path"] and Path(sc["map_path"]).is_file()

@@ -3091,18 +3091,7 @@ def scenario_entries(folder: str | Path) -> list[dict]:
 
 def find_scenario(arg: str, folder: str | Path) -> str | None:
     """--scenario PATH|NAME: a file, else a scenario of `folder` whose file stem or `name` matches (any case)."""
-    if Path(arg).is_file():
-        return str(Path(arg).resolve())
-    try:
-        found = R.scenario_catalog(folder)
-    except SystemExit:
-        return None
-    want = arg.lower()
-    for e in found:
-        name = (e["scenario"] or {}).get("name", "")
-        if Path(e["path"]).stem.lower() == want or name.lower() == want:
-            return str(Path(e["path"]).resolve())
-    return None
+    return R.find_scenario(arg, folder)
 
 
 def sheet_options(folder: str | Path) -> list[tuple[str, str]]:

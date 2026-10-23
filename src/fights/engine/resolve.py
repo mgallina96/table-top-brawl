@@ -1115,6 +1115,7 @@ def _catalog(folder: str | Path, key: str, load: Callable[[Path], dict]) -> list
 # --------------------------------------------------------------------------- scenarios
 
 SCENARIOS_PATH = paths.SCENARIOS  # scenario files (schema.Scenario): a map, presets, objects, slots
+TOURNAMENTS_PATH = paths.TOURNAMENTS  # tournament files (schema.Tournament, tournament.py)
 
 
 def resolve_scenario_path(
@@ -1204,6 +1205,27 @@ def scenario_catalog(folder: str | Path) -> list[dict]:
     `scenario` None and `error` its message. Never raises for a bad file.
     """
     return _catalog(folder, "scenario", load_scenario)
+
+
+def find_scenario(arg: str | Path, folder: str | Path, base: str | Path | None = None) -> str | None:
+    """A scenario named on a command line or in a tournament, as an absolute path, or None.
+
+    `arg` is a file (as given, then relative to `base`, a tournament's folder), else a scenario of `folder` whose
+    file stem or `name` matches, any case (a missing folder finds nothing).
+    """
+    for p in (Path(arg), *([Path(base) / arg] if base is not None else [])):
+        if p.is_file():
+            return str(p.resolve())
+    try:
+        found = scenario_catalog(folder)
+    except SystemExit:
+        return None
+    want = str(arg).lower()
+    for e in found:
+        name = (e["scenario"] or {}).get("name", "")
+        if Path(e["path"]).stem.lower() == want or name.lower() == want:
+            return str(Path(e["path"]).resolve())
+    return None
 
 
 def default_grid() -> dict:

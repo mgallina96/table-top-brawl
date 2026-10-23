@@ -1115,6 +1115,85 @@ def scenario_error(data: object) -> str | None:
     return found[0] if found else None
 
 
+# --------------------------------------------------------------------------- tournaments
+
+TOURNAMENT_SIZES = (2, 4, 8, 16, 32)  # how many participants a knockout tournament may have
+SIZES_TEXT = "2, 4, 8, 16 or 32"
+
+
+class TournamentParticipant(Strict):
+    """One fighter of a tournament: a sheet (a path) or a common creature (an id), and who controls them at first."""
+
+    sheet: Text | None = None
+    creature: Snake | None = None
+    auto: bool = False
+
+    @model_validator(mode="after")
+    def _one_source(self) -> Self:
+        if self.sheet and self.creature:
+            fail("give a sheet or a creature, not both", whole=True)
+        if not self.sheet and not self.creature:
+            fail("give a sheet or a creature", whole=True)
+        return self
+
+
+def rounds_needed(n: int) -> int:
+    """How many knockout rounds `n` participants need (log2 of n)."""
+    return max(n, 1).bit_length() - 1
+
+
+def size_problem(n: int) -> str | None:
+    """Why `n` participants can't make a knockout tournament, or None."""
+    if n in TOURNAMENT_SIZES:
+        return None
+    if n >= 1 and n & (n - 1) == 0:
+        return f"participants: {n} is not {SIZES_TEXT}"
+    return f"participants: {n} is not a power of 2 ({SIZES_TEXT})"
+
+
+class Tournament(Strict):
+    """A knockout tournament (data/tournaments/*.json; `_`-prefixed keys are notes).
+
+    Its participants (a power of 2 from 2 to 32) and one scenario per knockout round (log2 of the participants, the
+    first round first); an optional seed for the draws and an optional limit of scenario rounds per match.
+    """
+
+    name: Text
+    seed: int | None = None
+    round_limit: Annotated[int, _at_least(1)] | None = None
+    participants: list[dict]
+    rounds: list[Text]
+
+    @model_validator(mode="after")
+    def _sizes(self) -> Self:
+        n = len(self.participants)
+        if why := size_problem(n):
+            fail(why, whole=True)
+        if len(self.rounds) != rounds_needed(n):
+            fail(f"rounds: {n} participants need {rounds_needed(n)} rounds, got {len(self.rounds)}", whole=True)
+        return self
+
+
+def tournament_errors(data: object) -> list[str]:
+    """Every schema message for a tournament record (notes aside), each participant's prefixed with its number."""
+    if not isinstance(data, dict):
+        return ["a tournament must be a JSON object"]
+    data = {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))}
+    out = []
+    people = data.get("participants")
+    if isinstance(people, list):
+        for i, p in enumerate(people, 1):
+            out += [f"participants {i}: {m}" for m in errors(TournamentParticipant, p)]
+        data = {**data, "participants": [p if isinstance(p, dict) else {} for p in people]}
+    return out + errors(Tournament, data)
+
+
+def tournament_error(data: object) -> str | None:
+    """Why a tournament file is malformed (tournament.load_tournament()), or None."""
+    found = tournament_errors(data)
+    return found[0] if found else None
+
+
 ACTION_FIELDS = frozenset(Action.model_fields)
 REQUIRES_FIELDS = frozenset(Requires.model_fields)
 SUBMISSION_FIELDS = frozenset(Submission.model_fields)
@@ -1137,6 +1216,8 @@ OBJECTIVE_FIELDS = frozenset(Objective.model_fields)
 WAVE_FIELDS = frozenset(Wave.model_fields)
 TRIGGER_FIELDS = frozenset(Trigger.model_fields)
 WAVE_FIGHTER_FIELDS = frozenset(WaveFighter.model_fields)
+TOURNAMENT_FIELDS = frozenset(Tournament.model_fields)
+PARTICIPANT_FIELDS = frozenset(TournamentParticipant.model_fields)
 
 
 # --------------------------------------------------------------------------- messages
