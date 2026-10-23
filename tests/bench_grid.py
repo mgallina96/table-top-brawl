@@ -3,11 +3,12 @@
 
     uv run python tests/bench_grid.py                 # timings of the scenes (shallow and deep suggestions)
     uv run python tests/bench_grid.py --check         # the same, and fail when a target is missed
-    uv run python tests/bench_grid.py --freeze        # rewrite tests/frozen_ai.json (the reference test_frozen_ai.py compares)
+    uv run python tests/bench_grid.py --freeze        # retired: prints the refreeze command (FREEZE_CMD) and fails
     uv run python tests/bench_grid.py --quality       # the strength gates against the unpruned AI (slow: minutes)
 
 The scenes are synthetic maps (sparse walls, one exit) with the roster's sheets cycled into two sides; the timed
-actor is the first fighter. `frozen_cases()` is also what tests/test_frozen_ai.py recomputes.
+actor is the first fighter. `frozen_cases()` is what tests/test_frozen_ai.py compares with its syrupy snapshots
+(tests/__snapshots__/test_frozen_ai/), refrozen with `uv run pytest tests/test_frozen_ai.py --snapshot-update`.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from fights.engine import rating  # noqa: E402
 from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 
-FROZEN = ROOT / "tests" / "frozen_ai.json"
+FREEZE_CMD = "uv run pytest tests/test_frozen_ai.py --snapshot-update"  # this file only, never under -n
 OUT = Path(tempfile.gettempdir()) / "fights_bench_grid"
 SHEETS = sorted(paths.FIGHTERS.glob("*.json"))
 
@@ -203,9 +204,8 @@ def main(argv=None) -> int:
     p.add_argument("--counts", default="2,6,12,24,48")
     args, rest = p.parse_known_args(argv)
     if args.freeze:
-        FROZEN.write_text(json.dumps(frozen_cases(), indent=1) + "\n", encoding="utf-8")
-        print(f"wrote {FROZEN}")
-        return 0
+        print(f"--freeze is retired: the AI reference is a syrupy snapshot now. Refreeze it with\n    {FREEZE_CMD}")
+        return 2
     if args.quality:
         import bench_quality  # noqa: PLC0415  (kept apart: it needs the profile code)
         return bench_quality.run(rest)
