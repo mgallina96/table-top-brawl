@@ -30,11 +30,16 @@ dev = [
     "ruff>=0.17.0",
     "pyscn>=1.32.5",
     "hypothesis>=6.170.8",
+    "pytest-timeout>=2.4.0",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers"]
+# pytest-timeout (add-test-timeouts): a hung test fails after this many seconds with every thread's stack, about 5x
+# the slowest ordinary test (docs/dev/testing.md, "Timeouts"); a longer test carries @pytest.mark.timeout(N)
+timeout = 120
+timeout_method = "thread"
 markers = [
     "tui_editor: starts EditorApp (the editor's UI); run when the editor or what it shows changes",
     "tui_fight: starts FightApp or another app or screen of the fight screen; run when the fight screen or the engine behind it changes",
