@@ -1,50 +1,80 @@
 ## Context
 
-`tests/test_simulation.py` has `check_invariants(chars, ev)` (ranges symmetric, pins and holds only inside a clinch
-with a holder who can act, `down` iff HP <= 0, condition timers well-formed, bleeding a list of positive timers,
-compulsions carry their spec, held objects have the object shape, the summary has no digits and no "turn"), and
-`fight()` which plays seeded random legal fights, with preference tiers for grapple- and compel-heavy brawls and
-pack brawls with spawned wolves. Since 2026-10-15 it also asserts that nothing outside `current_status` changes
-(`R.fork()` relies on it), and odd seeds play in `{"wall", "blinding", "open"}` so `flee` comes up. `ScriptedRNG`
-in `conftest.py` feeds `randint` from a queue. Tests run in parallel with `pytest -n auto`.
+`tests/test_simulation.py` today:
+
+- `fight(chars, seed, max_turns, prefer, seen, grid, around)` clears `R.POOL` and drops two objects on floor cells,
+  places everyone (`place_everyone()`: random free cells out of reach, near `around` on big maps), rolls initiative,
+  then each turn: skips (upkeep) a fighter who can't act, is compel-stuck or is an idle fixture; otherwise half the
+  time moves first to a random reachable cell, lists the legal moves on copies (`legal_options()`), prefers hostile
+  ones (80%) and the first preference tier with something legal (90%), sometimes sends a dash to a cell of its own or
+  adds a move after the action (`R.splits()`, `R.then_reach()`), asserts `why_not()` agrees, resolves, checks the move
+  records, cleans up, removes a fled fighter, and runs the checks. Odd seeds play in `{"wall", "blinding", "open"}`.
+- The checks: `check_invariants()` (with `check_parts()`, `check_grid()`, `narrator_text()` which strips names, the
+  action's name and prose, and the map's feature names), `check_traps()` (traps only spent and revealed), and inside
+  the loop: sheets outside `current_status` unchanged, fixtures never moved, pinned or clinched.
+- Tests: duels and brawls on the fixture roster (`paths.DATA` is `tests/fixtures/data/`), synthetic duels, brawls on
+  the warehouse, the bar and the content maps, coverage tests (`slow`: terrain reached, the plate sprung, spikes, the
+  submission and compulsion rules reached, pack brawls), fights tend to finish, a blade trap.
+- `conftest.py`: an autouse, function-scoped `_fight` fixture opens a fight in `tmp_path`; `make_char` writes sheets
+  there; `sheet()` builds an in-memory sheet. The engine draws only `rng.randint()` and `rng.random()`.
+  `R.TRAPS` (spent/revealed) and `R.POOL` are module state.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- The invariants written down as requirements (`fight-invariants`), so they are a contract, not only test code.
-- Failures that shrink to a short fight with simple dice.
-- Same or better coverage than the seeded brawls; suite time about the same.
+- The invariants as requirements (`fight-invariants`), a contract rather than only test code.
+- Failures that shrink to a short fight with simple dice and few moves, reproducible from the printed blob.
+- Same coverage of the invariants as the plain seeded brawls; the core tier about as fast as now.
 
 **Non-Goals:**
 
-- Changing engine behaviour. If a property test finds a real bug, that fix is its own change.
-- Property tests for the TUI itself (the state machine stays at the engine/roster level).
+- Engine changes. A real bug found is fixed in its own change.
+- A `RuleBasedStateMachine` for the roster (leave / join): later, if wanted.
+- Replacing the coverage tests (they assert that rules are reached, which a property test doesn't).
+- TUI tests.
 
 ## Decisions
 
-- **Dice from hypothesis.** An RNG object whose `randint(a, b)` returns `data.draw(st.integers(a, b))` and `random()`
-  draws a float. Shrinking then minimizes both the choices and the rolls. Alternative: a seed drawn by hypothesis
-  — simpler, but a seed doesn't shrink meaningfully.
-- **Moves chosen among the legal ones.** Each turn, list the legal (action, target, object, compel target) as
-  `fight()` does, and draw an index with `st.integers(0, len - 1)`; preference tiers become weighted draws
-  (`st.sampled_from` over a tier first). Legality stays the engine's job.
-- **Sheets as dicts, not files.** `resolve()` doesn't need files; build sheets in memory (like `conftest.sheet()`)
-  so function-scoped fixtures (`tmp_path`, `make_char`) aren't reused across examples. Spawned wolves use
-  `R.creature_sheet()` directly.
-- **Reset module state per example:** `R.POOL`, `R._COMMON*` caches, in a context manager used inside the test body.
-- **Settings:** `deadline=None` (long fights), `max_examples` per test tuned so the file takes about as long as the
-  seeded one; a `ci` / `dev` profile is not needed yet.
-- **Proof it works:** a temporary test that breaks an invariant on purpose (e.g. monkeypatch `set_range` to skip
-  the symmetric write) must fail and shrink to a fight of a few turns; documented in the PR, not kept.
+- **Checks moved, not rewritten.** `tests/invariants.py` gets `check_invariants`, `check_parts`, `check_grid`,
+  `narrator_text`, `check_traps`, a `check_sheets_unchanged`/fixtures helper and `check_move_records(ev, actor,
+  start)` (today inline in `fight()`); `test_simulation.py` imports them. Same assertions, so the seeded tests prove
+  the move broke nothing.
+- **Dice from hypothesis.** `HypothesisRNG(data)`: `randint(a, b)` is `data.draw(st.integers(a, b))`, `random()` is
+  `data.draw(st.floats(0, 1, exclude_max=True))`. Shrinking then minimizes rolls (towards low dice) along with
+  choices. A drawn seed doesn't shrink meaningfully, so it isn't used.
+- **Moves drawn among the legal ones.** The turn loop is `fight()`'s with every `rng` choice replaced by a draw: move
+  first or not and to which reachable cell (sorted, `st.sampled_from`), which legal option (hostile first and the
+  preference tier as a drawn boolean, then `st.sampled_from`), a dash's own cell, a move after the action. Legality
+  stays the engine's: the loop asserts `why_not()` is None before resolving, as now. Shared code with `fight()`: the
+  option listing (`legal_options()` takes a chooser instead of an `rng` for the object and compel target).
+- **Scenes in memory.** 2 to 4 fighters: synthetic `conftest.sheet()` sheets with drawn stats (1-10) and the common
+  pool, or fixture roster sheets (read, never written; `fresh()`); maps drawn from the fixture maps (the arena most
+  often; big maps with an `around` cell as today). No `make_char` (it writes files and is function-scoped); pack
+  creatures through `R.creature_sheet()`, the blade trap as in `test_brawls_round_a_blade_trap`.
+- **Module state reset per example** inside the test body: `R.POOL`, `R.TRAPS` (a context manager in
+  `tests/invariants.py`). The autouse `_fight` fixture stays function-scoped: the property tests don't touch the
+  fight folder, so `HealthCheck.function_scoped_fixture` is suppressed for them, with that reason in a comment.
+- **Settings.** Profiles registered in `conftest.py`: `dev` (default: random, `deadline=None`) and `ci`
+  (`derandomize=True`, `database=None`, `print_blob=True`), selected by `HYPOTHESIS_PROFILE` (the CI workflow sets
+  `ci`), so CI runs are deterministic, per the house rule. `max_turns` 60 for property fights (shrinking needs short
+  fights); `max_examples` per test chosen so the file adds a few seconds to the core tier; the biased and big-map
+  variants carry `slow` with more examples.
+- **Proof it works.** Locally, break an invariant on purpose (skip the symmetric range write in `R.set_range`, or let
+  a held object keep an unknown field): the property tests must fail and shrink to a fight of a few turns. Reported in
+  the PR, not kept.
 
 ## Risks / Trade-offs
 
-- [Hypothesis examples are slower than seeded loops] → cap `max_examples`; keep the most valuable brawl variants.
-- [Flaky health checks with large draws] → bound fight length (`max_turns`) and fighters (2–4).
-- [Shrinking may produce sequences the seeded fights never reach, exposing real bugs] → that is the point; fix in
-  separate changes.
+- [Examples are slower than seeded loops] → short `max_turns`, small `max_examples` in the core tier, the heavy
+  variants under `slow`.
+- [Health checks on large draws (too much data)] → bounded fighters and turns; `HealthCheck.data_too_large` only if it
+  shows up, with a comment.
+- [Shrinking reaches states the seeded fights never did, exposing real bugs] → that is the point; each bug gets its
+  own change (the PR lists them; a test that finds one is marked `xfail` with the change's name until it lands).
+- [Two loops to maintain (`fight()` and the property loop)] → they share the option listing and the checks; once the
+  plain seeded brawls are dropped, `fight()` remains only for the coverage tests.
 
 ## Open Questions
 
-- Add the `RuleBasedStateMachine` for leave/join now, or after the engine-level properties land?
+None (the state machine is a non-goal for now).

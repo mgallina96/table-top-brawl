@@ -1,20 +1,27 @@
 ## ADDED Requirements
 
-### Requirement: Distances are symmetric
+### Requirement: Positions are the truth
 
-The engine SHALL keep ranges symmetric: after every resolved action or skipped turn, the range each character
-records toward every other character in the scene equals the range that other character records back.
+The engine SHALL keep, after every resolved action or skipped turn: every living fighter on a distinct, non-blocking
+cell; every recorded range equal to the range derived from the two cells, and symmetric; a clinched pair on adjacent
+cells; a dead fighter off the map with `died_at` on a non-blocking cell, and a living one without `died_at`; every
+object on the ground on a non-blocking cell.
 
 #### Scenario: A clinch on both sheets
 
 - **WHEN** an action sets the range between A and B to clinch
-- **THEN** A's range to B and B's range to A are both clinch
+- **THEN** A's range to B and B's range to A are both clinch, and A and B stand on adjacent cells
+
+#### Scenario: Killed
+
+- **WHEN** a fighter dies
+- **THEN** they have no cell and their `died_at` is the floor cell where they fell
 
 ### Requirement: Pins and holds live inside a clinch
 
 The engine SHALL keep pins and holds inside a clinch: a character pinned by someone has the `pinned` condition and
 is in a clinch with a holder who can act, and a submission hold on a character only exists while both are in a
-clinch, both can act, and the submission progress is at least 1.
+clinch, both can act, and the submission progress is at least 1 (never below 0 otherwise).
 
 #### Scenario: The holder goes down
 
@@ -46,12 +53,56 @@ forced target is nobody or a character in the scene.
 
 ### Requirement: Held objects keep the object shape
 
-The engine SHALL keep held objects in the object shape: a name, tags, and only the known object fields.
+The engine SHALL keep held objects in the object shape: a name, tags, and only the known object fields (`requires`,
+`damage`, `damage_stat`, `bleeds`, `range_mod`).
 
 #### Scenario: Picked up from the ground
 
-- **WHEN** a character picks up an object from the pool
+- **WHEN** a character picks up an object from the ground
 - **THEN** the object it holds has a name and tags and no unknown fields
+
+### Requirement: Rolls carry parts that add up
+
+The engine SHALL record, for every roll in an outcome (an action's or a contest's attack and defense, a check), its
+parts: the d10 first (1 to 10), then named non-zero terms, summing to the roll.
+
+#### Scenario: A flanked attack
+
+- **WHEN** an attack is made with an ally at the target's back
+- **THEN** its attack parts are the die, the stat, and a flanking term, and they sum to the attack roll
+
+### Requirement: Traps only get spent and revealed
+
+The engine SHALL only ever add to the spent effects and the revealed hidden cells of a fight (never make them live or
+unseen again, and reveal only hidden cells); each trap record of a turn (`sprung`) spends a new effect or reveals a new
+cell, and nothing is spent without a record.
+
+#### Scenario: A plate goes off once
+
+- **WHEN** a fighter steps on a pressure plate that springs once
+- **THEN** the turn's record says it was sprung, it is spent, and it never fires again in that fight
+
+### Requirement: Fixed creatures never move
+
+The engine SHALL keep a fixed creature (a trap, a turret) on its cell for the whole fight unless dead, never pinned
+and never in a clinch.
+
+#### Scenario: Shoved at a blade trap
+
+- **WHEN** a fighter tries to grapple or push a blade trap
+- **THEN** the trap is still on its cell, not pinned and not in a clinch
+
+### Requirement: Move records match where the actor ends
+
+The engine SHALL record moves faithfully: a move before the action starts on the actor's cell, a move after the
+action starts where the first move ended (or the actor's cell) and ends where the actor stands, a move before the
+action alone ends where the actor stands, an actor who didn't move (and didn't flee) is where they started, and a
+fled fighter has no cell, no `died_at`, and is apart from everyone.
+
+#### Scenario: Move, strike, step away
+
+- **WHEN** an actor moves next to a target, strikes and moves after the action
+- **THEN** `moved.from` is the start, `moved_after.from` is `moved.to`, and `moved_after.to` is the actor's cell
 
 ### Requirement: Only the fight state changes
 
@@ -66,19 +117,20 @@ cleaning up.
 ### Requirement: The narrator summary stays engine-free
 
 The engine SHALL keep every turn's summary engine-free: plain sentences ending with a period that, once character
-names, the action's name and its description or narration are removed, contain no digits and never mention turns;
-the outcome is serializable as JSON.
+names, the action's name, its description or narration and the map's feature names are removed, contain no digits
+and never mention turns; the beat ends with a period; the outcome is serializable as JSON.
 
 #### Scenario: A hit with damage
 
 - **WHEN** an action deals damage and inflicts conditions
 - **THEN** the summary describes it in words without any number
 
-### Requirement: Invariants are checked by shrinking property tests
+### Requirement: Invariants are checked after every turn of random fights
 
-The test suite SHALL check the invariants above after every turn of property-based random fights (two to four
-fighters, random stats, ranges and scene tags, moves drawn among the legal ones, dice drawn by the test framework),
-including grapple-, compulsion- and pack-biased fights, so that a violation is reported as a minimal fight.
+The test suite SHALL check every invariant above after every turn of random legal fights (moves before and after the
+action, dashes to cells of their own, skipped turns, fleeing), on the arena and on maps with terrain, traps and fixed
+creatures, including grapple-, compulsion- and pack-biased fights, and SHALL report a violation as a minimal fight
+(property-based tests that shrink the moves and the dice).
 
 #### Scenario: A broken invariant shrinks
 
