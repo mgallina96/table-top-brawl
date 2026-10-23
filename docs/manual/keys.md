@@ -166,6 +166,16 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `^q` | Quit |
 | `?` | Keys |
 
+### Bracket
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Play the next match |
+| `a` | AI or you |
+| `A` | Everyone to the AI, or back |
+| `q` `^q` | Quit |
+| `?` | Keys |
+
 ## The editor
 
 ### Everywhere

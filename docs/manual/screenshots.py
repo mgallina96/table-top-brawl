@@ -32,6 +32,8 @@ from fights import fight as F  # noqa: E402
 from fights.engine import objectives as OB  # noqa: E402
 from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
+from fights.engine import tournament as T  # noqa: E402
+from fights.ui import fight_tournament as FT  # noqa: E402
 from textual.widgets import OptionList, Select, Tree  # noqa: E402
 from tui import settled, start, until  # noqa: E402
 
@@ -217,6 +219,17 @@ def free_fight(
     return build
 
 
+def bracket(work: Path) -> FT.TournamentApp:
+    """The Back Alley Cup's bracket after its first match (won by the first slot, a third of their HP left)."""
+    state = T.TournamentState.start(work / "tournament", T.load_tournament(R.TOURNAMENTS_PATH / "back_alley_cup.json"))
+    winner, loser = state.match(0, 0)["slots"]
+    _, top = FT.participant_hp(state, winner)
+    status = R.fresh_status(R.read_json(Path(state.sheet_for(winner)), [])) | {"hp": top // 3}
+    outcome = {"type": "last_side", "text": "Red win: red walks out of the pit"}
+    state.record_result(0, 0, winner, outcome, {winner: status, loser: {**status, "hp": -5}})
+    return FT.TournamentApp(state, delay=3600)  # no automatic start while the shot is taken
+
+
 def scenario_picker(_work: Path) -> F.ScenarioApp:
     """The scenario picker on the shipped scenarios (fight.py with no sheets)."""
     return F.ScenarioApp(
@@ -227,7 +240,14 @@ def scenario_picker(_work: Path) -> F.ScenarioApp:
 def editor(_work: Path) -> E.EditorApp:
     """The editor on the project's own folders, mirror off. Nothing is saved: no recipe presses ctrl+s."""
     app = E.EditorApp(
-        R.COMMON_PATH, R.COMMON_CREATURES_PATH, SHEETS, None, R.MAPS_PATH, tiles="dark", scenarios=R.SCENARIOS_PATH
+        R.COMMON_PATH,
+        R.COMMON_CREATURES_PATH,
+        SHEETS,
+        None,
+        R.MAPS_PATH,
+        tiles="dark",
+        scenarios=R.SCENARIOS_PATH,
+        tournaments=R.TOURNAMENTS_PATH,
     )
     show = app.records.show_stats
 
@@ -327,6 +347,11 @@ def map_node(name: str) -> Callable[[dict], bool]:
 def scenario_node(name: str) -> Callable[[dict], bool]:
     """A tree test: the scenario named `name`."""
     return lambda d: d.get("scenario") is not None and d["scenario"].data.get("name") == name
+
+
+def tournament_node(name: str) -> Callable[[dict], bool]:
+    """A tree test: the tournament named `name`."""
+    return lambda d: d.get("tournament") is not None and d["tournament"].data.get("name") == name
 
 
 def object_node(name: str) -> Callable[[dict], bool]:
@@ -639,6 +664,20 @@ RECIPES += [
             Wait(lambda app: app.mode == "tileset" and app.tileset_doc.name == "dark", "the dark tileset"),
             Do(tile("wood_table")),
             Wait(lambda app: app.tile_sel == "wood_table", "the wooden table"),
+        ],
+    ),
+]
+RECIPES += [
+    Recipe("bracket", "the Back Alley Cup's bracket screen after its first match", bracket),
+    Recipe(
+        "editor-tournament",
+        "the editor's tournament form on the Back Alley Cup",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(tournament_node("Back Alley Cup"))),
+            Wait(lambda app: app.mode == "tournament" and app.tournament.name == "Back Alley Cup", "the cup"),
         ],
     ),
 ]

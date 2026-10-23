@@ -11,7 +11,9 @@ is rewritten. NAME is one of:
   and screens (their BINDINGS);
 - `action-fields` (actions.md), `sheet-fields` (characters.md), `creature-fields` (creatures.md), `object-fields`
   (objects.md): the editor's form sections (editor.SECTIONS, SHEET_SECTIONS, CREATURE_SECTIONS, OBJECT_SECTIONS),
-  each field's label, kind and help text.
+  each field's label, kind and help text;
+- `tournament-fields` (tournaments.md): a tournament file's fields (schema.Tournament, TournamentParticipant) with
+  tournament.FIELD_HELP.
 
 tests/test_manual.py calls expected() and fails when a page differs from it.
 """
@@ -30,7 +32,11 @@ from textual.app import App
 from fights import editor as E
 from fights import fight as F
 from fights.ui import editor_dialogs, editor_docs, editor_legend, editor_maps, editor_scenarios, editor_tiles
+from fights.engine import schema as S
+from fights.engine import tournament as T
+from fights.ui import editor_tournaments
 from fights.ui import fight_actions as FA
+from fights.ui import fight_tournament as FT
 from fights.ui import mapview as MV
 
 if TYPE_CHECKING:
@@ -47,6 +53,7 @@ PAGES = {
     "sheet-fields": "characters.md",
     "creature-fields": "creatures.md",
     "object-fields": "objects.md",
+    "tournament-fields": "tournaments.md",
 }
 BLOCK = re.compile(r"(<!-- generated: (?P<name>[a-z-]+) -->\n)(?P<body>.*?)(<!-- end generated -->)", re.S)
 
@@ -103,7 +110,7 @@ def defined(module: ModuleType, test: Callable[[type], object]) -> list:
 
 
 FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel target)"}
-FIGHT_MODULES = (F, FA)  # fight.py and the fight screen's widget modules with keys
+FIGHT_MODULES = (F, FA, FT)  # fight.py and the fight screen's widget modules with keys (the bracket too)
 FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manual's order
     "PlacementScreen",
     "SpawnScreen",
@@ -116,8 +123,18 @@ FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manua
     "ScenarioPickScreen",
     "SlotScreen",
     "ScenarioApp",
+    "TournamentApp",
 ]
-EDITOR_MODULES = (E, editor_docs, editor_maps, editor_scenarios, editor_tiles, editor_dialogs, editor_legend)
+EDITOR_MODULES = (
+    E,
+    editor_docs,
+    editor_maps,
+    editor_scenarios,
+    editor_tiles,
+    editor_dialogs,
+    editor_legend,
+    editor_tournaments,
+)
 EDITOR_SCREENS = [
     ("Everywhere", ["EditorApp"]),
     ("The map painter", ["MapPainter"]),
@@ -222,12 +239,23 @@ def fields_section(sections: Iterable[tuple[str, list[E.Field]]]) -> list[str]:
     return out[:-1]
 
 
+def tournament_fields_section() -> list[str]:
+    """The `tournament-fields` section: every field of a tournament file and of a participant, with what it does."""
+    names = [*S.TOURNAMENT_FIELDS, *(f"participants.{k}" for k in S.PARTICIPANT_FIELDS)]
+    if missing := sorted(n for n in names if n not in T.FIELD_HELP):
+        msg = f"generate.py: tournament fields with no help in tournament.FIELD_HELP: {missing}"
+        raise SystemExit(msg)
+    out = ["| Field | What it does |", "| --- | --- |"]
+    return out + [f"| `{n}` | {cell(help_text)} |" for n, help_text in T.FIELD_HELP.items() if n in names]
+
+
 SECTIONS = {
     "keys": keys_section,
     "action-fields": lambda: fields_section(E.SECTIONS),
     "sheet-fields": lambda: fields_section(E.SHEET_SECTIONS),
     "creature-fields": lambda: fields_section(E.CREATURE_SECTIONS),
     "object-fields": lambda: fields_section(E.OBJECT_SECTIONS),
+    "tournament-fields": tournament_fields_section,
 }
 
 
