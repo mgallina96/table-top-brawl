@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
   "name": "Britney Rogers",
-  "tier": "fit",
+  "tier": "average",
   "style": "dodger",
   "willing_to_yield": true,
   "stats": {
     "STR": 3,
     "AGI": 8,
-    "END": 6,
     "TEC": 3,
     "WIT": 7,
-    "NRV": 6
+    "END": 4,
+    "NRV": 5
   },
   "reasons": {
     "STR": "157 cm, 42 kg, narrow shoulders: very little power behind anything",
@@ -50,7 +50,10 @@
       "on_miss_self": [
         "off_balance"
       ],
-      "cost": 3
+      "cost": 3,
+      "narration": "scrambles up the opponent, hanging off their shoulders and yanking them around",
+      "damage": "1d4",
+      "to_hit": 1
     },
     {
       "id": "toe_touch_kick",
@@ -62,12 +65,9 @@
         "apart",
         "striking"
       ],
-      "cost": 3,
       "attack": "AGI",
       "defense": "AGI",
-      "to_hit": -1,
-      "damage": "1d6",
-      "damage_stat": "STR",
+      "damage": "1d8",
       "requires": {
         "min_stat": {
           "AGI": 7
@@ -81,8 +81,10 @@
       ],
       "set_range": "striking",
       "on_miss_self": [
-        "prone"
-      ]
+        "off_balance"
+      ],
+      "to_hit": 1,
+      "cost": 3
     },
     {
       "id": "cheer_shriek",
@@ -101,14 +103,17 @@
           "min_margin": 3
         }
       ],
-      "cost": 2
+      "cost": 2,
+      "on_crit": [
+        "rooted"
+      ]
     }
   ],
   "starting_status": {
-    "hp": 30,
-    "max_hp": 30,
-    "stamina": 16,
-    "max_stamina": 16,
+    "hp": 26,
+    "max_hp": 26,
+    "stamina": 14,
+    "max_stamina": 14,
     "conditions": {},
     "holding": null,
     "range": {},

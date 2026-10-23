@@ -34,14 +34,34 @@
         "striking",
         "clinch"
       ],
-      "cost": 3,
       "auto": true,
       "heal": "1d6",
       "requires": {
         "min_stat": {
           "WIT": 5
         }
-      }
+      },
+      "narration": "kneels in, goes flat and procedural, and packs and presses the worst wound",
+      "cost": 2
+    },
+    {
+      "id": "full_patch_up",
+      "name": "full patch-up",
+      "description": "stops everything, kneels at their side and does it properly: airway, clean, pack, wrap, while talking them through it in her flat triage voice",
+      "category": "recovery",
+      "target": "opponent",
+      "range": [
+        "clinch"
+      ],
+      "auto": true,
+      "heal": "2d6",
+      "requires": {
+        "min_stat": {
+          "WIT": 6
+        }
+      },
+      "narration": "kneels at their side and patches them up properly, talking them through it in a flat triage voice",
+      "cost": 4
     },
     {
       "id": "sternal_rub",
