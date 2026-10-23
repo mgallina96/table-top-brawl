@@ -44,3 +44,18 @@ expected text is the spec); TUI screenshot snapshots (pytest-textual-snapshot) f
 ## Open Questions
 
 None.
+
+## What changed in practice
+
+- A third test read `tests/frozen_arena_map.json`: `test_viewport.py`'s
+  `TestOverlays.test_off_by_default_the_frozen_drawing_holds` (`draw_arena() == frozen`). Its drawing is exactly the
+  one the snapshot test pins (`draw_arena()` with no overlay), so it now compares `draw_arena()` with
+  `draw_arena(tileset="ascii")` and keeps its `marks={}` and `overlay_for` checks; the snapshot stays one file.
+- The snapshot fixture is local to each test file (`snapshot_json` in `test_frozen_ai.py`, `use_extension` inline in
+  `test_viewport.py`), not in `conftest.py`, to keep the shared file untouched.
+- `bench_grid.py --freeze` exits 2 after printing `FREEZE_CMD`.
+- `tests/select.py` never routed the two JSON files, so it routes nothing for `tests/__snapshots__/` either.
+- Checked: the three snapshots load to the same data as the old files; `--snapshot-update` on `test_frozen_ai.py`
+  left `test_viewport.py`'s snapshot byte for byte (and the reverse); an edited snapshot fails with a diff.
+- The live specs outside this change's deltas that named the old files (`dev-tooling`, `test-suite`'s "Changing what
+  a fighter holds") now name the snapshots.
