@@ -15,8 +15,17 @@ FIXTURE_DATA = Path(__file__).resolve().parent / "fixtures" / "data"
 os.environ.setdefault("FIGHTS_DATA", str(FIXTURE_DATA))
 
 import pytest  # noqa: E402
+from hypothesis import settings  # noqa: E402
 
 from fights.engine import resolve as R  # noqa: E402
+
+# The property tests' profiles (test_properties.py), picked by HYPOTHESIS_PROFILE: `dev` (the default) explores new
+# examples on every run and remembers failing ones in .hypothesis/; `ci` (the CI workflow sets it) plays the same
+# examples on every run, keeps no database and prints the blob that replays a failure (@reproduce_failure). No
+# deadline in either: a fight's turns vary a lot in time, and the core tier's budget is set by max_examples.
+settings.register_profile("dev", deadline=None)
+settings.register_profile("ci", deadline=None, derandomize=True, database=None, print_blob=True)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "dev"))
 
 REAL_COMMON = R.COMMON_PATH
 REAL_OBJECTS = R.COMMON_OBJECTS_PATH

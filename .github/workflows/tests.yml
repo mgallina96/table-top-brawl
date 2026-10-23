@@ -25,6 +25,8 @@ jobs:
       github.event_name == 'pull_request' &&
       (github.event.action != 'labeled' || github.event.label.name == 'full-tests')
     runs-on: ubuntu-latest
+    env:
+      HYPOTHESIS_PROFILE: ci # the property tests play the same examples on every run (tests/conftest.py)
     concurrency:
       group: tests-${{ github.ref }}
       cancel-in-progress: true
@@ -56,6 +58,8 @@ jobs:
   full:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    env:
+      HYPOTHESIS_PROFILE: ci # the property tests play the same examples on every run (tests/conftest.py)
     concurrency:
       group: tests-full-${{ github.run_id }} # its own group: a PR run never cancels it
       cancel-in-progress: false
