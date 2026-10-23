@@ -18,10 +18,10 @@ from fights.ui import mapview as M
 from fights.engine import paths
 from fights.engine import resolve as R
 from conftest import sheet
+from syrupy.extensions.json import JSONSnapshotExtension
 
 ROOT = paths.ROOT
 WAREHOUSE = str(paths.DATA / "maps" / "warehouse.json")
-FROZEN = Path(__file__).resolve().parent / "frozen_arena_map.json"
 
 
 def at(c: dict, x: int, y: int) -> dict:
@@ -102,7 +102,7 @@ def scene():
 
 
 def draw_arena(window=None, tileset=None):
-    """The frozen scene of tests/frozen_arena_map.json, drawn now (with `tileset`: None is ascii)."""
+    """The frozen arena scene (its snapshot is in tests/__snapshots__/), drawn now (with `tileset`: None is ascii)."""
     grid = R.default_grid()
     chars = scene()
     colors: dict = {}
@@ -115,16 +115,15 @@ def draw_arena(window=None, tileset=None):
     return {"plain": t.plain, "spans": [[s.start, s.end, str(s.style)] for s in t.spans]}
 
 
-def test_the_arena_is_drawn_as_before_windows():
+def test_the_arena_is_drawn_as_before_windows(snapshot):
     """A map that fits looks exactly as it did before windows (frozen before the change), with or without one."""
-    frozen = json.loads(FROZEN.read_text(encoding="utf-8"))
-    assert draw_arena() == frozen
-    assert draw_arena(M.Viewport(3, 3).fit(R.default_grid(), 48, 19)) == frozen
+    assert draw_arena() == snapshot.use_extension(JSONSnapshotExtension)
+    assert draw_arena(M.Viewport(3, 3).fit(R.default_grid(), 48, 19)) == draw_arena()
 
 
 def test_the_ascii_tileset_is_the_drawing_before_tiles():
-    """The ascii tileset, named or by default, reproduces the frozen drawing exactly."""
-    frozen = json.loads(FROZEN.read_text(encoding="utf-8"))
+    """The ascii tileset, named or by default, reproduces the frozen drawing exactly (the default is the snapshot)."""
+    frozen = draw_arena()
     assert draw_arena(tileset="ascii") == frozen
     assert draw_arena(tileset=M.load_tileset("ascii")) == frozen
     assert draw_arena(M.Viewport(3, 3).fit(R.default_grid(), 48, 19), tileset="ascii") == frozen
@@ -646,8 +645,7 @@ def bg_of(style: str) -> str | None:
 class TestOverlays:
     def test_off_by_default_the_frozen_drawing_holds(self):
         """No overlay, no marks: the ascii drawing is the frozen one (also with an empty marks dict)."""
-        frozen = json.loads(FROZEN.read_text(encoding="utf-8"))
-        assert draw_arena() == frozen
+        assert draw_arena() == draw_arena(tileset="ascii")
         grid = R.default_grid()
         assert M.map_text(grid, scene(), marks={}) == M.map_text(grid, scene())
         assert M.overlay_for((), {(1, 1): 1}, lambda c: False) is None

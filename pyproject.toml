@@ -31,6 +31,7 @@ dev = [
     "pyscn>=1.32.5",
     "hypothesis>=6.170.8",
     "pytest-timeout>=2.4.0",
+    "syrupy>=6.1.1",
 ]
 
 [tool.pytest.ini_options]
