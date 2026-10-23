@@ -78,3 +78,26 @@
 ## Open Questions
 
 None (the state machine is a non-goal for now).
+
+## What changed in practice
+
+- **One loop, not two.** Besides the checks, the turn loop itself moved to `tests/invariants.py` as `play(chars, dice,
+  choose, ...)`: `dice` rolls (`randint`, `random`), `choose` makes every other decision (`choice`, `chance`,
+  `sample`). `fight()` is a thin wrapper (`RandomChooser` over the seed's `random.Random`, calling it in the same
+  order as before, so every seed plays the same fight and the coverage tests are unchanged); the property tests pass
+  `HypothesisRNG` and `DrawChooser`. The "two loops to maintain" risk is gone. `GRAPPLE`, `COMPELS` and
+  `COMPEL_FIRST` moved there too (both files use them); `test_ai_crowd.py` and `test_shipped_data.py` import
+  `fresh`, `fight` and `check_invariants` from there.
+- `check_invariants()`'s per-fighter part is `check_status()` (same assertions); the symmetric-range and held-object
+  asserts gained a message.
+- `HealthCheck.too_slow` and `HealthCheck.data_too_large` are suppressed with `function_scoped_fixture`: a whole
+  fight is one example, and a few big-map examples overran hypothesis's data budget (reported as invalid, not as
+  failures).
+- A choice is drawn as an index printed as what it picks (`Pick`, e.g. `close_in -> B`), so a shrunk failure reads
+  as a fight.
+- `tests/test_invariants.py` covers the spec's scenarios one turn each (and the profiles: the `ci` profile replays
+  the same examples, a failure carries the shrunk example and the `@reproduce_failure` blob). "A broken invariant
+  shrinks" is the local proof of task 4.1, not a kept test: with `relate()` skipping the symmetric write for clinches,
+  `test_fights_on_the_arena_keep_the_invariants` failed and shrank to a three-fighter fight of three turns
+  (`close_in`, `close_in`, `tackle`), every die at its lowest, within hypothesis's five-minute shrink budget.
+- No engine bug found (the property tests also ran with eight more `--hypothesis-seed` values locally).
