@@ -1,0 +1,14 @@
+{
+  "name": "Round Robin Cup",
+  "seed": 5,
+  "format": "round_robin",
+  "participants": [
+    {"sheet": "fighters/aida_grassi.json"},
+    {"sheet": "fighters/zoie_ross.json"},
+    {"sheet": "fighters/pete_rammer.json"},
+    {"sheet": "fighters/lola_corredor.json"}
+  ],
+  "rounds": ["tournament_duel", "tournament_duel", "tournament_duel"],
+  "playoff": 2,
+  "playoff_rounds": ["tournament_duel"]
+}

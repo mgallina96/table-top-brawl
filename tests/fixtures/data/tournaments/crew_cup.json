@@ -1,0 +1,11 @@
+{
+  "name": "Crew Cup",
+  "seed": 3,
+  "teams": [
+    {"name": "Night Shift", "members": [{"sheet": "fighters/aida_grassi.json"}, {"sheet": "fighters/zoie_ross.json"}]},
+    {"name": "The Pack", "members": [{"creature": "wolf", "auto": true}, {"creature": "wolf", "auto": true}]},
+    {"name": "Regulars", "members": [{"sheet": "fighters/pete_rammer.json"}, {"sheet": "fighters/luz_avalos.json"}]},
+    {"name": "Old Guard", "members": [{"sheet": "fighters/lola_corredor.json"}, {"sheet": "fighters/daisy_murray.json"}]}
+  ],
+  "rounds": ["tournament_teams", "tournament_teams"]
+}

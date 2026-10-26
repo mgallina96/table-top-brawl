@@ -308,7 +308,8 @@ SCENARIOS = sorted((paths.DATA / "scenarios").glob("*.json"))
 
 
 def test_the_fixture_scenarios():
-    assert [p.stem for p in SCENARIOS] == ["death_match", "dogs_in_the_alley", "tournament_duel", "wolves_in_the_park"]
+    assert [p.stem for p in SCENARIOS] == ["death_match", "dogs_in_the_alley", "tournament_duel", "tournament_teams",
+                                           "wolves_in_the_park"]
 
 
 TOURNAMENTS = sorted((paths.DATA / "tournaments").glob("*.json"))
@@ -329,7 +330,7 @@ def test_shipped_scenarios_lint_clean(path):
     data = json.loads(path.read_text(encoding="utf-8"))
     assert B.lint_scenario(data, path) == ([], [])
     sc = R.load_scenario(path)
-    if path.stem == "tournament_duel":  # the default arena on purpose (small: quick matches), map_path None
+    if path.stem in ("tournament_duel", "tournament_teams"):  # the default arena on purpose (small: quick matches), map_path None
         assert sc["map_path"] is None and R.DEFAULT_MAP.is_file()
     else:
         assert sc["map_path"] and Path(sc["map_path"]).is_file()

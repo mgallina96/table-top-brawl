@@ -84,10 +84,10 @@ def win_all(state: T.TournamentState, pick=lambda m: m["slots"][0]) -> None:
 class TestFiles:
     def test_four_participants_two_rounds(self, tmp_path):
         rec = T.load_tournament(tfile(tmp_path))
-        assert [p["name"] for p in rec["participants"]] == ["Aida Grassi", "Zoie Ross", "Wolf", "Pete Rammer"]
-        assert [p["auto"] for p in rec["participants"]] == [False, True, True, False]
+        assert [p["name"] for p in rec["fighters"]] == ["Aida Grassi", "Zoie Ross", "Wolf", "Pete Rammer"]
+        assert [p["auto"] for p in rec["fighters"]] == [False, True, True, False]
         assert all(Path(r).is_absolute() and Path(r).stem == DUEL for r in rec["rounds"])
-        assert Path(rec["participants"][0]["sheet"]).is_absolute()
+        assert Path(rec["fighters"][0]["sheet"]).is_absolute()
         state = T.TournamentState.start(tmp_path / "tour", rec)
         assert len(state.stages[0]["matches"]) == 2
         win_all(state)
@@ -121,7 +121,9 @@ class TestFiles:
         assert S.tournament_errors(cup(participants=FOUR[:1], rounds=[])) == [
             "participants: 1 is not 2, 4, 8, 16 or 32"]
         assert S.tournament_errors([]) == ["a tournament must be a JSON object"]
-        assert S.TOURNAMENT_FIELDS == {"name", "seed", "round_limit", "participants", "rounds"}
+        assert S.TOURNAMENT_FIELDS == {"name", "seed", "round_limit", "format", "full_recovery", "participants",
+                                       "teams", "rounds", "playoff", "playoff_rounds"}
+        assert S.TEAM_FIELDS == {"name", "members"}
         assert S.PARTICIPANT_FIELDS == {"sheet", "creature", "auto"}
 
     def test_two_participants_one_round(self, tmp_path):
@@ -131,7 +133,7 @@ class TestFiles:
     def test_names_are_numbered(self, tmp_path):
         people = [{"creature": "wolf"}, {"creature": "wolf"}, FOUR[0], FOUR[0]]
         rec = T.load_tournament(tfile(tmp_path, participants=people))
-        assert [p["name"] for p in rec["participants"]] == ["Wolf", "Wolf 2", "Aida Grassi", "Aida Grassi 2"]
+        assert [p["name"] for p in rec["fighters"]] == ["Wolf", "Wolf 2", "Aida Grassi", "Aida Grassi 2"]
         assert T.numbered(["A", "A", "A", "B"]) == ["A", "A 2", "A 3", "B"]
 
     def test_missing_files(self, tmp_path):
@@ -164,7 +166,7 @@ class TestFiles:
 
     def test_the_fixture_cup_loads(self):
         rec = T.load_tournament(T.find_tournament("back_alley_cup", R.TOURNAMENTS_PATH))
-        assert rec["name"] == "Back Alley Cup" and len(rec["participants"]) == 4
+        assert rec["name"] == "Back Alley Cup" and len(rec["fighters"]) == 4
 
 
 # =========================================================================== eligibility
@@ -506,28 +508,585 @@ def play_match(state: T.TournamentState, si: int, mi: int, rng: random.Random, l
         if outcome is None and sst.round > limit:
             outcome = "tiebreak"
     by = {c["name"]: c for c in [*chars, *order]}
-    a, b = (by[n] for n in m["names"])
+    a, b = ([by[n] for n in m["fighters"][e]] for e in m["entrants"])
     if outcome == "tiebreak":
         w = T.tiebreak(a, b, state.rng())
-        outcome = T.referee_outcome(m["sides"][w["name"]])
-    winner = T.winner_of(outcome, m["sides"])
+        outcome = T.referee_outcome(m["entrant_sides"][m["entrants"][0 if w is a else 1]])
+    winner = T.winner_of(outcome, m["entrant_sides"])
     state.record_result(si, mi, winner, outcome, {n: by[n]["current_status"] for n in m["names"]})
     return winner
 
 
-def test_a_four_participant_tournament_played_by_the_ai(tmp_path):
-    state = started(tmp_path)
-    rng = random.Random(11)
+def check_recovered(state: T.TournamentState) -> None:
+    """Between stages, without full recovery: every living fighter still in has half their HP or more, all their
+    stamina, no condition but a wound (with a knockdown) and no position."""
+    for name in state.fighters_in():
+        s = state.status.get(name)
+        if s is None:
+            continue
+        assert s["hp"] >= s["max_hp"] // 2 and s["stamina"] == s["max_stamina"]
+        assert set(s["conditions"]) <= {"wounded"} and "position" not in s
+        assert ("wounded" in s["conditions"]) == (s["knockdowns"] > 0)
+
+
+def play_all(state: T.TournamentState, seed: int) -> int:
+    """Every match played by the AI, the recovery checked whenever a stage ends; how many fights were played."""
+    rng = random.Random(seed)
     played = 0
     while (nxt := state.next_match()) is not None:
         stage_before = len(state.stages)
         winner = play_match(state, *nxt, rng)
         played += 1
-        if len(state.stages) > stage_before:  # a new round: its participants start recovered
-            for name in state.remaining():
-                s = state.status[name]
-                assert s["hp"] >= s["max_hp"] // 2 and s["stamina"] == s["max_stamina"] and s["conditions"] == {}
-                assert "position" not in s
         assert winner in state.match(*nxt)["slots"]
-    assert played == 3 and state.winner in {p["name"] for p in state.record["participants"]}
+        if len(state.stages) > stage_before:
+            check_recovered(state)
+    return played
+
+
+def test_a_four_participant_tournament_played_by_the_ai(tmp_path):
+    state = started(tmp_path)
+    assert play_all(state, 11) == 3 and state.winner in {p["name"] for p in state.record["fighters"]}
     assert state.winner == state.stages[1]["matches"][0]["winner"]
+
+
+def test_a_round_robin_with_a_playoff_played_by_the_ai(tmp_path):
+    state = started(tmp_path, rr(4, playoff=2, playoff_rounds=[DUEL]))
+    played = play_all(state, 5)
+    walkovers = sum(m["how"] == "walkover" for s in state.stages for m in s["matches"])
+    assert played + walkovers == 7 and [s["kind"] for s in state.stages] == ["matchday"] * 3 + ["playoff"]
+    assert state.winner == state.stages[-1]["matches"][0]["winner"]
+    assert set(state.stages[-1]["matches"][0]["slots"]) == set(state.seeds)
+
+
+def test_a_team_knockout_played_by_the_ai(tmp_path):
+    state = started(tmp_path, {"name": "Crews", "seed": 4, "teams": crews(4), "rounds": [TEAMS, TEAMS]})
+    played = play_all(state, 3)
+    walkovers = sum(m["how"] == "walkover" for s in state.stages for m in s["matches"])
+    assert played + walkovers == 3 and state.winner in state.entrant_names()
+    for m in (m for s in state.stages for m in s["matches"] if "sides" in m):  # each match played: two per side
+        sides = list(m["sides"].values())
+        assert len(set(sides)) == 2 and all(sides.count(x) <= 2 for x in sides)
+
+
+# =========================================================================== formats, teams and playoffs (files)
+
+TEAMS = "tournament_teams"
+SIX = [{"sheet": f"fighters/{n}.json"} for n in (
+    "aida_grassi", "aria_calder", "britney_rogers", "daisy_murray", "hatsumi_masane", "irina_prikhodko")]
+
+
+def team(name, *members) -> dict:
+    return {"name": name, "members": list(members)}
+
+
+def crews(n=4, size=2) -> list[dict]:
+    """`n` teams of `size`, each member a different fixture sheet (Night 1 is Aida Grassi and Aria Calder, ...)."""
+    sheets = [p["sheet"] for p in EIGHT]
+    return [team(f"Crew {i + 1}", *({"sheet": sheets[(i * size + j) % len(sheets)]} for j in range(size)))
+            for i in range(n)]
+
+
+def rr(n=4, **over) -> dict:
+    """A round robin of the first `n` of EIGHT, one duel per matchday."""
+    data = {"name": "RR Cup", "seed": 7, "format": "round_robin", "participants": EIGHT[:n],
+            "rounds": [DUEL] * S.matchdays_needed(n)}
+    data.update(over)
+    return data
+
+
+class TestFormatFiles:
+    def test_a_round_robin_of_five(self, tmp_path):
+        rec = T.load_tournament(tfile(tmp_path, **rr(5)))
+        assert rec["format"] == "round_robin" and len(rec["rounds"]) == 5
+        state = T.TournamentState.start(tmp_path / "tour", rec)
+        assert len(state.schedule) == 5
+        with pytest.raises(SystemExit, match=re.escape("rounds: 5 participants need 5 matchdays, got 4")):
+            T.load_tournament(tfile(tmp_path, **rr(5, rounds=[DUEL] * 4)))
+
+    def test_old_files_load_as_a_knockout_of_participants(self, tmp_path):
+        rec = T.load_tournament(tfile(tmp_path))
+        assert rec["format"] == "knockout" and rec["full_recovery"] is False and rec["team_size"] == 1
+        assert [e["members"] for e in rec["entrants"]] == [[f["name"]] for f in rec["fighters"]]
+        assert [e["name"] for e in rec["entrants"]] == ["Aida Grassi", "Zoie Ross", "Wolf", "Pete Rammer"]
+
+    def test_round_robin_sizes(self):
+        assert S.tournament_error(rr(2, rounds=[DUEL])) == "participants: a round robin needs 3 to 16, got 2"
+        assert S.tournament_errors(rr(4)) == [] and S.tournament_errors(rr(3)) == []
+        assert S.matchdays_needed(4) == 3 and S.matchdays_needed(5) == 5
+
+    def test_teams_of_different_sizes(self, tmp_path):
+        teams = [team("A", FOUR[0], FOUR[1]), team("B", FOUR[2], FOUR[3], EIGHT[4])]
+        with pytest.raises(SystemExit, match=re.escape("teams: every team needs the same number of members (2, 3)")):
+            T.load_tournament(tfile(tmp_path, participants=None, teams=teams, rounds=[TEAMS]))
+
+    def test_two_wolves_in_two_teams(self, tmp_path):
+        teams = [team("A", FOUR[0], {"creature": "wolf"}), team("B", {"creature": "wolf"}, FOUR[1])]
+        data = cup(teams=teams, rounds=[TEAMS])
+        del data["participants"]
+        rec = T.load_tournament(write(tmp_path / "t.json", data))
+        assert [f["name"] for f in rec["fighters"]] == ["Aida Grassi", "Wolf", "Wolf 2", "Zoie Ross"]
+        assert rec["entrants"] == [{"name": "A", "members": ["Aida Grassi", "Wolf"]},
+                                   {"name": "B", "members": ["Wolf 2", "Zoie Ross"]}]
+        assert rec["team_size"] == 2 and rec["fighters"][1]["team"] == "A"
+
+    def test_a_team_members_creature(self):
+        teams = [team("A", FOUR[0], {"creature": "dragon"}), team("B", FOUR[1], FOUR[3])]
+        data = {"name": "x", "teams": teams, "rounds": [TEAMS]}
+        assert "teams 1: members 2: unknown creature 'dragon'" in B.tournament_errors(data)
+        bad = [team("A", FOUR[0], {"sheet": "fighters/aida_grassi.json", "creature": "wolf"}), teams[1]]
+        assert S.tournament_error({**data, "teams": bad}) == "teams 1: members 2: give a sheet or a creature, not both"
+
+    def test_team_rules(self):
+        data = {"name": "x", "teams": [team("A", FOUR[0], FOUR[1]), team("A", FOUR[2], FOUR[3])], "rounds": [TEAMS]}
+        assert S.tournament_error(data) == "teams: two teams are named 'A'"
+        assert S.tournament_error({**data, "teams": [team("A", FOUR[0]), team("B", FOUR[1])]}) == (
+            "teams 1: members: a team needs at least 2 members")
+        named = [team("Wolf", FOUR[0], FOUR[1]), team("B", {"creature": "wolf"}, FOUR[3])]
+        assert B.tournament_errors({**data, "teams": named}) == ["teams: 'Wolf' is also a fighter's name"]
+        both = {**data, "teams": named, "participants": FOUR}
+        assert S.tournament_error(both) == "give participants or teams, not both"
+        assert S.tournament_error({"name": "x", "rounds": []}) == "give participants or teams"
+
+    def test_a_playoff_in_a_knockout(self):
+        assert S.tournament_error(cup(playoff=2, playoff_rounds=[DUEL])) == "playoff: only a round robin has a playoff"
+
+    def test_too_big_a_playoff(self):
+        assert "playoff: 4 is more than the 3 entrants" in B.tournament_errors(
+            rr(3, playoff=4, playoff_rounds=[DUEL, DUEL]))
+        assert S.tournament_error(rr(4, playoff=4, playoff_rounds=[DUEL])) == (
+            "playoff_rounds: a playoff of 4 needs 2 rounds, got 1")
+        assert S.tournament_error(rr(4, playoff=3)) == "playoff must be 2, 4 or 8"
+        assert S.tournament_error(rr(4, playoff_rounds=[DUEL])) == "playoff_rounds: only a playoff has playoff rounds"
+
+    def test_a_playoff_round_must_be_eligible(self):
+        assert B.tournament_errors(rr(4, playoff=2, playoff_rounds=["dogs_in_the_alley"])) == [
+            "playoff_rounds 1: dogs_in_the_alley: needs exactly two slots on two different sides"]
+
+    def test_the_fixture_tournaments_load(self):
+        for name in ("round_robin_cup", "crew_cup"):
+            assert T.load_tournament(T.find_tournament(name, R.TOURNAMENTS_PATH))["entrants"]
+
+
+class TestTeamEligibility:
+    def test_a_duel_in_a_team_tournament(self, tmp_path):
+        data = duel()
+        path = write(tmp_path / "scenarios" / "s.json", data)
+        assert B.scenario_tournament_problems(data, path, team_size=2) == ["needs 2 slots on each of two sides"]
+        with pytest.raises(SystemExit, match=re.escape("rounds 1: tournament_duel: needs 2 slots on each of two sides")):
+            T.load_tournament(write(tmp_path / "t.json", {"name": "x", "teams": crews(2), "rounds": [DUEL]}))
+
+    def test_a_team_sized_scenario(self):
+        path = R.SCENARIOS_PATH / f"{TEAMS}.json"
+        assert B.scenario_file_problems(path, 2) == []
+        assert B.scenario_file_problems(path) == [B.TWO_SLOTS]
+        assert B.scenario_file_problems(path, 3) == ["needs 3 slots on each of two sides"]
+
+    def test_slot_counts(self):
+        assert B.slots_problem(["red", "blue", "red", "blue"], 2) is None
+        assert B.slots_problem(["red", "red", "red", "blue"], 2) == "needs 2 slots on each of two sides"
+        assert B.slots_problem(["red", "blue", "green", "blue"], 2) == "needs 2 slots on each of two sides"
+        assert B.slots_problem(["red", "blue"]) is None
+
+
+# =========================================================================== the round robin
+
+
+def rr_state(tmp_path, n=4, **over) -> T.TournamentState:
+    return started(tmp_path, rr(n, **over))
+
+
+def decide(state: T.TournamentState, pick) -> None:
+    """Every match still to play of the current stage won by `pick(match)` (the entrant's name), statuses untouched."""
+    si = len(state.stages) - 1
+    for mi, m in enumerate(state.stages[si]["matches"]):
+        if not m["winner"]:
+            state.record_result(si, mi, pick(m), {"type": "last_side", "text": "Red win: x"}, {})
+
+
+def beats(order: list[str]):
+    """A pick: the entrant earlier in `order` wins."""
+    return lambda m: min(m["slots"], key=order.index)
+
+
+class TestRoundRobin:
+    def test_everyone_meets_everyone(self, tmp_path):
+        state = rr_state(tmp_path)
+        assert len(state.schedule) == 3
+        pairs = [frozenset(p) for day in state.schedule for p in day["pairs"]]
+        assert len(pairs) == 6 and len(set(pairs)) == 6
+        assert all(day["bye"] is None for day in state.schedule)
+        assert state.stages[0]["kind"] == "matchday" and len(state.stages[0]["matches"]) == 2
+
+    def test_a_bye_each(self, tmp_path):
+        state = rr_state(tmp_path, 5)
+        assert len(state.schedule) == 5
+        assert all(len(day["pairs"]) == 2 for day in state.schedule)
+        assert sorted(day["bye"] for day in state.schedule) == sorted(state.entrant_names())
+        pairs = [frozenset(p) for day in state.schedule for p in day["pairs"]]
+        assert len(set(pairs)) == 10
+        assert state.stages[0]["bye"] == state.schedule[0]["bye"]
+
+    def test_circle(self):
+        days = T.circle(["A", "B", "C", "D"])
+        assert days[0] == {"pairs": [["A", "D"], ["B", "C"]], "bye": None}
+        three = T.circle(["A", "B", "C"])
+        assert sorted(d["bye"] for d in three) == ["A", "B", "C"] and all(len(d["pairs"]) == 1 for d in three)
+
+    def test_replayed(self, tmp_path):
+        def run(folder):
+            state = T.TournamentState.start(folder, T.load_tournament(tfile(tmp_path, **rr(5))))
+            for _ in range(5):
+                decide(state, lambda m: m["slots"][0])
+            return state.schedule, [[m["slots"] for m in s["matches"]] for s in state.stages], state.winner
+
+        assert run(tmp_path / "one") == run(tmp_path / "two")
+
+    def test_the_schedule_is_drawn_from_the_seed(self, tmp_path):
+        rec = T.load_tournament(tfile(tmp_path, **rr(6)))
+        schedules = {json.dumps(T.TournamentState.start(tmp_path / f"t{s}", rec, seed=s).schedule) for s in range(6)}
+        assert len(schedules) > 1
+
+    def test_the_table(self, tmp_path):
+        state = rr_state(tmp_path)
+        names = state.entrant_names()
+        si = 0
+        m = state.match(si, 0)
+        state.record_result(si, 0, m["slots"][1], {"type": "last_side"}, {})
+        top = state.table()[0]
+        assert top == {"entrant": m["slots"][1], "played": 1, "won": 1, "lost": 0, "points": 1}
+        rest = [r["entrant"] for r in state.table()[1:]]
+        assert rest == sorted(n for n in names if n != m["slots"][1])  # level on none: by name while matchdays remain
+
+    def test_head_to_head(self, tmp_path):
+        state = rr_state(tmp_path, 3)
+        # A beats both, B beats C: A 2, B 1, C 0
+        a, b, c = state.entrant_names()
+        order = [a, b, c]
+        for _ in range(3):
+            decide(state, beats(order))
+        assert [r["entrant"] for r in state.table()] == [a, b, c]
+        assert state.winner == a
+
+    def test_head_to_head_breaks_a_tie(self, tmp_path):
+        state = rr_state(tmp_path, 4)
+        a, b, c, d = sorted(state.entrant_names())
+        # A and B both on two points, B beat A
+        wins = {frozenset((a, b)): b, frozenset((a, c)): a, frozenset((a, d)): a, frozenset((b, c)): c,
+                frozenset((b, d)): b, frozenset((c, d)): d}
+        for _ in range(3):
+            decide(state, lambda m: wins[frozenset(m["slots"])])
+        points = {r["entrant"]: r["points"] for r in state.table()}
+        assert points[a] == points[b] == 2
+        ranks = [r["entrant"] for r in state.table()]
+        assert ranks.index(b) < ranks.index(a)  # B beat A
+
+    def test_a_three_way_tie(self, tmp_path):
+        state = rr_state(tmp_path, 3)
+        a, b, c = state.entrant_names()
+        wins = {frozenset((a, b)): a, frozenset((b, c)): b, frozenset((a, c)): c}
+        for _ in range(3):
+            decide(state, lambda m: wins[frozenset(m["slots"])])
+        assert {r["points"] for r in state.table()} == {1}
+        order = [r["entrant"] for r in state.table()]
+        assert state.tiebreak is not None and order == [n for n in state.tiebreak]
+        assert [r["entrant"] for r in T.TournamentState.load(state.folder).table()] == order
+        assert state.winner == order[0]
+
+    def test_the_coin_is_drawn_once(self, tmp_path):
+        state = rr_state(tmp_path, 3)
+        for _ in range(2):
+            decide(state, lambda m: m["slots"][0])
+        assert state.tiebreak is None
+        decide(state, lambda m: m["slots"][0])
+        coin, draws = state.tiebreak, state.draws
+        state.settle_table()
+        assert state.tiebreak == coin and state.draws == draws
+
+    def test_stage_labels(self, tmp_path):
+        state = rr_state(tmp_path, 6, playoff=4, playoff_rounds=[DUEL, DUEL])
+        assert [state.stage_label(i) for i in range(7)] == [
+            "Matchday 1 of 5", "Matchday 2 of 5", "Matchday 3 of 5", "Matchday 4 of 5", "Matchday 5 of 5",
+            "Semifinal", "Final"]
+        assert state.stage_count() == 7
+
+
+class TestPlayoffs:
+    def test_bracket_order(self):
+        assert T.bracket_order(2) == [1, 2]
+        assert T.bracket_order(4) == [1, 4, 2, 3]
+        assert T.bracket_order(8) == [1, 8, 4, 5, 2, 7, 3, 6]
+
+    def test_top_four(self, tmp_path):
+        state = rr_state(tmp_path, 6, playoff=4, playoff_rounds=[DUEL, DUEL])
+        order = sorted(state.entrant_names())  # earlier in the alphabet beats later: the table is that order
+        for _ in range(5):
+            decide(state, beats(order))
+        assert [r["entrant"] for r in state.table()] == order
+        semi = state.stages[-1]
+        assert semi["kind"] == "playoff" and state.seeds == order[:4]
+        assert [m["slots"] for m in semi["matches"]] == [[order[0], order[3]], [order[1], order[2]]]
+        assert state.stage_label(len(state.stages) - 1) == "Semifinal"
+        decide(state, lambda m: m["slots"][1])  # the underdogs win both semifinals
+        final = state.stages[-1]
+        assert final["matches"][0]["slots"] == [order[2], order[3]]  # the better seed first
+        decide(state, lambda m: m["slots"][1])
+        assert state.winner == order[3] and state.next_match() is None
+
+    def test_eight_seeds(self, tmp_path):
+        state = rr_state(tmp_path, 8, playoff=8, playoff_rounds=[DUEL] * 3)
+        order = sorted(state.entrant_names())
+        for _ in range(7):
+            decide(state, beats(order))
+        seeds = [[order.index(n) + 1 for n in m["slots"]] for m in state.stages[-1]["matches"]]
+        assert seeds == [[1, 8], [4, 5], [2, 7], [3, 6]]
+
+    def test_without_a_playoff_the_top_wins(self, tmp_path):
+        state = rr_state(tmp_path, 4)
+        order = sorted(state.entrant_names(), reverse=True)
+        for _ in range(3):
+            decide(state, beats(order))
+        assert state.winner == order[0] and len(state.stages) == 3
+
+
+# =========================================================================== recovery, walkovers, teams
+
+
+def downed(s: dict) -> dict:
+    """`s` knocked down once more (as R.knock_down() leaves a status)."""
+    out = dict(s, knockdowns=s.get("knockdowns", 0) + 1)
+    out["conditions"] = {**s.get("conditions", {}), "down": None, "wounded": None}
+    return out
+
+
+def fight_status(state, si, mi, name):
+    """The status a fighter starts match (si, mi) with: the fight state open_match() wrote, else fresh."""
+    state.open_match(si, mi)
+    return (R.FIGHT or {}).get("status", {}).get(name)
+
+
+def play_out(state, si, mi, winner, statuses):
+    state.record_result(si, mi, winner, {"type": "last_side", "text": "Red win: x"}, statuses)
+
+
+def entrant_match(state, name):
+    """(si, mi) of the current stage's match of entrant `name`."""
+    si = len(state.stages) - 1
+    return si, next(j for j, m in enumerate(state.stages[si]["matches"]) if name in m["slots"])
+
+
+BASE = status(hp=20, stamina=10) | {"max_hp": 20, "max_stamina": 10}
+
+
+class TestRecoveryModes:
+    def test_a_hurt_winner(self):
+        s = status(hp=6, stamina=2) | {"max_hp": 30, "max_stamina": 16, "conditions": {"bleeding": 2}}
+        out = T.recover(s, downed=False)
+        assert (out["hp"], out["stamina"], out["conditions"], out["knockdowns"]) == (21, 16, {}, 0)
+
+    def test_a_winner_below_zero(self, tmp_path):
+        state = started(tmp_path)
+        m = state.match(0, 0)
+        winner = m["slots"][0]
+        state.open_match(0, 0)
+        left = downed(status(hp=-2) | {"max_hp": 30, "max_stamina": 10})
+        play_out(state, 0, 0, winner, {winner: left})
+        play_out(state, 0, 1, state.match(0, 1)["slots"][0], {})
+        s = state.status[winner]
+        assert s["hp"] == 15 and s["conditions"] == {"wounded": None} and s["knockdowns"] == 1
+
+    def test_a_wound_for_one_match(self, tmp_path):
+        state = rr_state(tmp_path)
+        name = state.match(0, 0)["slots"][0]
+        si, mi = entrant_match(state, name)
+        state.open_match(si, mi)
+        play_out(state, si, mi, name, {name: downed(BASE)})
+        decide(state, lambda m: m["slots"][0])
+        assert state.status[name]["conditions"] == {"wounded": None} and state.status[name]["knockdowns"] == 1
+        si, mi = entrant_match(state, name)
+        start = fight_status(state, si, mi, name)
+        assert start["conditions"] == {"wounded": None} and start["knockdowns"] == 1  # matchday 2: wounded
+        assert state.match(si, mi)["start_knockdowns"][name] == 1
+        play_out(state, si, mi, name, {name: start})  # won without going down
+        decide(state, lambda m: m["slots"][0])
+        s = state.status[name]
+        assert s["conditions"] == {} and s["knockdowns"] == 0  # matchday 3: neither
+
+    def test_knocked_down_again_stacks(self, tmp_path):
+        state = rr_state(tmp_path)
+        name = state.match(0, 0)["slots"][0]
+        state.open_match(*entrant_match(state, name))
+        play_out(state, *entrant_match(state, name), name, {name: downed(BASE)})
+        decide(state, lambda m: m["slots"][0])
+        si, mi = entrant_match(state, name)
+        start = fight_status(state, si, mi, name)
+        play_out(state, si, mi, name, {name: downed(start)})
+        decide(state, lambda m: m["slots"][0])
+        assert state.status[name]["knockdowns"] == 2 and "wounded" in state.status[name]["conditions"]
+
+    def test_out_cold_is_not_a_wound(self, tmp_path):
+        state = rr_state(tmp_path)
+        name = state.match(0, 0)["slots"][0]
+        state.open_match(0, 0)
+        play_out(state, 0, 0, name, {name: downed(BASE)})
+        decide(state, lambda m: m["slots"][0])
+        si, mi = entrant_match(state, name)
+        start = fight_status(state, si, mi, name)
+        cold = dict(start, hp=-3, conditions={**start["conditions"], "unconscious": 2})
+        other = next(n for n in state.match(si, mi)["slots"] if n != name)
+        play_out(state, si, mi, other, {name: cold})
+        decide(state, lambda m: m["slots"][0])
+        s = state.status[name]
+        assert s["conditions"] == {} and s["knockdowns"] == 0 and s["hp"] == 10
+
+    def test_the_bye_recovers_and_clears_a_wound(self, tmp_path):
+        state = rr_state(tmp_path, 5)
+        bye1 = state.schedule[1]["bye"]
+        si, mi = entrant_match(state, bye1)
+        state.open_match(si, mi)
+        play_out(state, si, mi, bye1, {bye1: downed(BASE | {"hp": 2, "stamina": 1})})
+        decide(state, lambda m: m["slots"][0])
+        assert state.status[bye1]["hp"] == 12 and state.status[bye1]["knockdowns"] == 1
+        decide(state, lambda m: m["slots"][0])  # matchday 2: their bye
+        s = state.status[bye1]
+        assert s["hp"] == 20 and s["conditions"] == {} and s["knockdowns"] == 0
+
+    def test_fresh_every_match(self, tmp_path):
+        state = rr_state(tmp_path, full_recovery=True)
+        name = state.match(0, 0)["slots"][0]
+        dead = downed(BASE | {"hp": -15, "stamina": 0, "conditions": {"bleeding": 1}})
+        play_out(state, 0, 0, next(n for n in state.match(0, 0)["slots"] if n != name), {name: dead})
+        decide(state, lambda m: m["slots"][0])
+        assert state.status[name]["hp"] == -15  # recorded as they left it, never carried
+        si, mi = entrant_match(state, name)
+        assert state.match(si, mi)["how"] is None  # no walkover: they play on
+        assert fight_status(state, si, mi, name) is None  # fresh: nothing carried into the fight
+        m = state.open_match(si, mi)
+        chars, *_ = F.scenario_setup(m["scenario"], m["files"], m["folder"], R.load_map(m["scenario"]["map_path"]))
+        c = next(x for x in chars if x["name"] == name)
+        assert R.st(c)["hp"] == R.st(c)["max_hp"] and R.st(c)["conditions"] == {}
+
+
+def dead_status():
+    return BASE | {"hp": -15, "conditions": {"down": None}}
+
+
+class TestDeadFighters:
+    def test_a_dead_participants_matchdays(self, tmp_path):
+        state = rr_state(tmp_path)
+        m = state.match(0, 0)
+        victim, killer = m["slots"]
+        play_out(state, 0, 0, killer, {victim: dead_status()})
+        decide(state, lambda m: m["slots"][0])
+        for si in (1, 2):
+            mi = next(j for j, x in enumerate(state.stages[si]["matches"]) if victim in x["slots"])
+            x = state.match(si, mi)
+            assert x["how"] == "walkover" and x["winner"] != victim
+            assert x["text"] == f"{x['winner']} win: the other side can't field anyone"
+            assert not re.search(r"\d", x["text"].replace(x["winner"], ""))
+            assert not state.match_folder(si, mi).exists()
+            decide(state, lambda m: m["slots"][0])
+        assert {r["entrant"]: r["lost"] for r in state.table()}[victim] == 3
+
+    def test_a_team_short_of_one(self, tmp_path):
+        data = {"name": "Crews", "seed": 3, "teams": crews(4), "rounds": [TEAMS, TEAMS]}
+        state = started(tmp_path, data)
+        m = state.match(0, 0)
+        team_a, team_b = m["slots"]
+        first, second = state.members(team_a)
+        play_out(state, 0, 0, team_a, {first: dead_status(), second: BASE})
+        decide(state, lambda m: m["slots"][0])
+        assert state.fielded(team_a) == [second]
+        si, mi = entrant_match(state, team_a)
+        opened = state.open_match(si, mi)
+        sides = state.entrant_sides(si, mi)
+        assert opened["fighters"][team_a] == [second]
+        slots = state.stages[si]["scenario"]["slots"]
+        first_slot = next(s for s in slots if s["side"] == sides[team_a])
+        kept = [s for s in opened["scenario"]["slots"] if s["side"] == sides[team_a]]
+        assert kept == [first_slot] and len(opened["names"]) == 3
+        assert opened["sides"][second] == sides[team_a]
+
+    def test_a_knockouts_dead_winner_forfeits(self, tmp_path):
+        state = started(tmp_path)
+        m = state.match(0, 0)
+        winner = m["slots"][0]
+        play_out(state, 0, 0, winner, {winner: dead_status()})
+        assert state.status[winner]["hp"] == -15  # the dead don't recover
+        play_out(state, 0, 1, state.match(0, 1)["slots"][0], {})
+        final = state.match(1, 0)
+        assert final["how"] == "walkover" and final["winner"] != winner
+        assert state.winner == final["winner"] and state.next_match() is None
+
+    def test_both_sides_empty(self, tmp_path):
+        state = started(tmp_path)
+        for mi in (0, 1):
+            m = state.match(0, mi)
+            play_out(state, 0, mi, m["slots"][0], {m["slots"][0]: dead_status()})
+        final = state.match(1, 0)
+        assert final["how"] == "walkover" and final["winner"] in final["slots"]
+        assert state.winner == final["winner"]
+
+    def test_no_walkover_with_full_recovery(self, tmp_path):
+        state = started(tmp_path, cup(full_recovery=True))
+        for mi in (0, 1):
+            m = state.match(0, mi)
+            play_out(state, 0, mi, m["slots"][0], {m["slots"][0]: dead_status()})
+        assert state.match(1, 0)["how"] is None and state.next_match() == (1, 0)
+
+
+class TestTeams:
+    def test_a_team_fight(self, tmp_path):
+        data = {"name": "Crews", "seed": 3, "teams": crews(2), "rounds": [TEAMS]}
+        state = started(tmp_path, data)
+        m = state.open_match(0, 0)
+        a, b = state.match(0, 0)["slots"]
+        assert m["entrant_sides"] == {a: "red", b: "blue"}
+        assert m["fighters"] == {a: state.members(a), b: state.members(b)}
+        grid = R.load_map(m["scenario"]["map_path"])
+        chars, sides, *_ = F.scenario_setup(m["scenario"], m["files"], m["folder"], grid)
+        by = {c["name"]: c for c in chars}
+        assert [R.position(by[n]) for n in state.members(a)] == [(2, 2), (2, 4)]
+        assert [R.position(by[n]) for n in state.members(b)] == [(7, 7), (7, 5)]
+        assert all(sides[n] == "red" for n in state.members(a)) and all(sides[n] == "blue" for n in state.members(b))
+        assert T.winner_of({"side": "blue", "result": "win"}, m["entrant_sides"]) == b
+
+    def test_the_team_tiebreak(self):
+        def c(hp, top=10):
+            return {"name": "x", "current_status": status(hp=hp) | {"max_hp": top}}
+
+        a, b = [c(10), c(0)], [c(4), c(4)]
+        assert T.side_share(a) == 0.5 and T.tiebreak(a, b, random.Random(0)) is a
+        assert T.tiebreak([c(10), c(-10)], [c(1)], random.Random(0))[0]["current_status"]["hp"] == 1  # dead: lowest
+
+    def test_one_member_of_a_team(self, tmp_path):
+        data = {"name": "Crews", "seed": 3, "teams": crews(2), "rounds": [TEAMS]}
+        state = started(tmp_path, data)
+        for n in state.fighters_in():
+            state.set_control(n, T.AI)
+        first = state.members(state.match(0, 0)["slots"][0])[0]
+        state.set_control(first, T.PLAYER)
+        assert state.open_match(0, 0)["auto"] == set(state.fighters_in()) - {first}
+
+
+# =========================================================================== old states
+
+
+def test_a_state_saved_before_formats(tmp_path):
+    state = started(tmp_path)
+    data = json.loads((state.folder / T.STATE_FILE).read_text(encoding="utf-8"))
+    rec = data["tournament"]
+    rec["participants"] = [{k: v for k, v in f.items() if k != "team"} for f in rec.pop("fighters")]
+    for key in ("entrants", "format", "full_recovery", "team_size", "playoff", "playoff_rounds"):
+        rec.pop(key)
+    for key in ("schedule", "tiebreak", "seeds"):
+        data.pop(key)
+    for stage in data["stages"]:
+        stage.pop("kind")
+    (state.folder / T.STATE_FILE).write_text(json.dumps(data), encoding="utf-8")
+    old = T.TournamentState.load(state.folder)
+    assert old.stages[0]["kind"] == "knockout" and old.record["format"] == "knockout"
+    assert old.remaining() == state.remaining() and old.next_match() == (0, 0)
+    assert old.stage_label(0) == "Semifinal"
+    win_all(old)
+    win_all(old)
+    assert old.winner in old.entrant_names()

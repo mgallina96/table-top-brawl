@@ -140,10 +140,11 @@ def tournament_errors(root: Path) -> list[str]:
     out = []
     bases = dict(map_bases=(root / "maps", root, paths.ROOT), sheet_bases=(root, paths.ROOT))
 
-    def problems(path):
+    def problems(path, team_size=1):
         data = read(Path(path))
         errors, _ = B.lint_scenario(data, path, creatures=R.common_creatures(), objects=R.common_objects(), **bases)
-        return B.scenario_tournament_problems(data, path, lint_errors=errors, sheet_bases=bases["sheet_bases"])
+        return B.scenario_tournament_problems(data, path, lint_errors=errors, sheet_bases=bases["sheet_bases"],
+                                              team_size=team_size)
 
     for f in files(root, "tournaments"):
         errors = B.tournament_errors(read(f), f, creatures=R.common_creatures(), scenarios=root / "scenarios",
