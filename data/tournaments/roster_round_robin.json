@@ -1,0 +1,16 @@
+{
+  "name": "Roster Round Robin",
+  "_note": "Six of the roster meet once each over five matchdays on the two mirrored duel maps; the top four go to a playoff (semifinals in the court, the final on the spiked bridge).",
+  "format": "round_robin",
+  "participants": [
+    {"sheet": "fighters/aida_grassi.json", "auto": true},
+    {"sheet": "fighters/hatsumi_masane.json", "auto": true},
+    {"sheet": "fighters/irina_prikhodko.json", "auto": true},
+    {"sheet": "fighters/luz_avalos.json", "auto": true},
+    {"sheet": "fighters/pete_rammer.json", "auto": true},
+    {"sheet": "fighters/zoya_mitchell.json", "auto": true}
+  ],
+  "rounds": ["alley_court_duel", "park_square_duel", "alley_court_duel", "park_square_duel", "alley_court_duel"],
+  "playoff": 4,
+  "playoff_rounds": ["alley_court_duel", "the_bridge"]
+}
