@@ -522,15 +522,18 @@ class NewScenarioScreen(ModalScreen[dict | None]):
         self.dismiss(None)
 
 
-def _resolve_in(doc: ScenarioDoc, raw: object, bases: Callable[[], list[Path]], at: Callable[[Path], object]) -> object:
+def _resolve_in(
+    doc: ScenarioDoc, raw: object, bases: Callable[[], list[Path]], at: Callable[[Path], object], *, own: bool = True
+) -> object:
     """What `at` finds at the path `raw` names in scenario `doc`, or None.
 
-    What `at` finds at the path `raw` names in scenario `doc` (R.resolve_scenario_path() over `bases()`), or None
-    (EditorApp.scenario_map, EditorApp.preset_owner).
+    What `at` finds at the path `raw` names in scenario `doc` (R.resolve_scenario_path() over the scenario's folder
+    when `own`, then `bases()`), or None (EditorApp.scenario_map, EditorApp.preset_owner).
     """
     if not isinstance(raw, str) or not raw:
         return None
-    p = R.resolve_scenario_path(raw, doc.source.path.resolve().parent, bases(), exists=lambda q: at(q) is not None)
+    folder = doc.source.path.resolve().parent if own else None
+    p = R.resolve_scenario_path(raw, folder, bases(), exists=lambda q: at(q) is not None)
     return None if p is None else at(p)
 
 
@@ -796,7 +799,7 @@ class ScenarioForm(Vertical):
                 id="scn-map",
                 compact=True,
                 tooltip="the map, one of the editor's: written relative to the maps "
-                "folder (else to the scenario's folder)",
+                "folder (else to the project, else absolute)",
             )
         yield TextArea(
             id="scn-briefing",
@@ -887,7 +890,7 @@ class ScenarioForm(Vertical):
         return self.editor.main.query_one("#placer", ScenarioPlacer)
 
     def scenario_map_bases(self) -> tuple:
-        """Where a scenario's map is looked for after its own folder: the editor's maps folder, then the project."""
+        """Where a scenario's map is looked for (not its own folder): the editor's maps folder, then the project."""
         return R.scenario_map_bases() if self.editor.maps_root is None else (self.editor.maps_root, paths.ROOT)
 
     def scenario_sheet_bases(self) -> tuple:
@@ -911,7 +914,7 @@ class ScenarioForm(Vertical):
     def scenario_map(self, doc: ScenarioDoc) -> MapDoc | None:
         """The editor's map a scenario names (R.resolve_scenario_path()'s order, with the editor's folders)."""
         raw = doc.data.get("map")
-        return _resolve_in(doc, raw, self.scenario_map_bases, self.map_doc_at)
+        return _resolve_in(doc, raw, self.scenario_map_bases, self.map_doc_at, own=False)
 
     def preset_owner(self, doc: ScenarioDoc, raw: object) -> Owner | None:
         """The fighter a preset's `sheet` names (the editor's), or None."""
@@ -928,9 +931,13 @@ class ScenarioForm(Vertical):
                 pass
         return Path(os.path.relpath(path, folder.resolve())).as_posix()
 
-    def map_ref(self, folder: Path, mdoc: MapDoc) -> str:
-        """How a scenario in `folder` names map `mdoc`."""
-        return self.ref_to(mdoc.source.path, self.editor.maps_root, folder)
+    def map_ref(self, mdoc: MapDoc) -> str:
+        """How a scenario names map `mdoc`: relative to the first of its map folders holding it, else absolute."""
+        path = mdoc.source.path.resolve()
+        for base in self.scenario_map_bases():  # a map is never found from the scenario's folder
+            if base is not None and path.is_relative_to(Path(base).resolve()):
+                return path.relative_to(Path(base).resolve()).as_posix()
+        return str(path)
 
     def sheet_ref(self, folder: Path, o: Owner) -> str:
         """How a scenario in `folder` names the sheet of `o`."""
@@ -1060,7 +1067,7 @@ class ScenarioForm(Vertical):
         raw = doc.data.get("map")
         cur = self.scenario_map(doc)
         folder = doc.source.path.resolve().parent
-        opts = [(m.label, raw if m is cur else self.map_ref(folder, m)) for m in self.editor.maps]
+        opts = [(m.label, raw if m is cur else self.map_ref(m)) for m in self.editor.maps]
         if isinstance(raw, str) and raw and cur is None:
             opts.append((f"{raw} (not one of the editor's maps)", raw))
         sel = self.editor.main.query_one("#scn-map", Select)
@@ -1997,7 +2004,7 @@ class ScenarioForm(Vertical):
                 path = self.editor.scenarios_root / f"{slug(r['name'])}.json"
                 data = {
                     "name": r["name"],
-                    "map": self.map_ref(path.parent, self.editor.maps[int(r["map"])]),
+                    "map": self.map_ref(self.editor.maps[int(r["map"])]),
                     "tags": [],
                     "fighters": [],
                     "objects": [],

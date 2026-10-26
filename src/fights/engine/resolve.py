@@ -1127,8 +1127,8 @@ def resolve_scenario_path(
     """The file a scenario names (`map`, a preset's `sheet`), or None.
 
     The file a scenario names (`map`, a preset's `sheet`): `raw` if absolute, else tried relative to the
-    scenario's `folder`, then each of `bases`; the first that `exists` (default: on disk) as an absolute path, or
-    None.
+    scenario's `folder` (None for a map: maps live in the maps folder), then each of `bases`; the first that
+    `exists` (default: on disk) as an absolute path, or None.
     """
     exists = exists or (lambda p: p.is_file())
     raw = Path(raw)
@@ -1137,7 +1137,7 @@ def resolve_scenario_path(
 
 
 def scenario_map_bases() -> tuple:
-    """The folders a scenario's `map` is looked up in after its own."""
+    """The folders a scenario's `map` is looked up in (never the scenario's own: a scenario isn't a map)."""
     return (MAPS_PATH, paths.DATA, paths.ROOT)  # a scenario says fighters/x.json, alley.json: under data/
 
 
@@ -1182,7 +1182,7 @@ def load_scenario(path: str | Path) -> dict:
     data = copy.deepcopy(data)
     for key in ("tags", "fighters", "objects", "slots", "objectives", "waves"):
         data.setdefault(key, [])
-    found = resolve_scenario_path(data["map"], path.parent, scenario_map_bases())
+    found = resolve_scenario_path(data["map"], None, scenario_map_bases())
     if found is None:
         msg = f"{path}: map {data['map']!r} not found"
         raise SystemExit(msg)

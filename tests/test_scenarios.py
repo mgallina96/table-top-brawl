@@ -107,6 +107,16 @@ class TestLoading:
         assert R.resolve_scenario_path(str(base / "m.json"), folder) == (base / "m.json").resolve()
         assert R.resolve_scenario_path("nope.json", folder, [base]) is None
 
+    def test_a_scenario_named_like_its_map(self, tmp_path):
+        """The map is looked for in the maps folders only, never as the scenario file itself."""
+        sc = write(tmp_path / "alley.json", dogs())
+        assert R.load_scenario(sc)["map_path"] == str((R.MAPS_PATH / "alley.json").resolve())
+        assert lint(dogs(), sc) == ([], [])
+        lone = write(tmp_path / "lone.json", dogs(map="lone.json"))
+        with pytest.raises(SystemExit, match="map 'lone.json' not found"):
+            R.load_scenario(lone)
+        assert "map 'lone.json' not found" in lint(dogs(map="lone.json"), lone)[0]
+
     def test_a_map_by_its_file_name(self, tmp_path):
         sc = R.load_scenario(write(tmp_path / "s.json", dogs()))
         assert sc["map_path"] == str(ALLEY.resolve())
@@ -116,10 +126,13 @@ class TestLoading:
     def test_the_default_arena_is_none(self, tmp_path):
         assert R.load_scenario(write(tmp_path / "s.json", dogs(map="maps/arena.json")))["map_path"] is None
 
-    def test_a_map_next_to_the_scenario_wins(self, tmp_path):
+    def test_maps_never_beside_the_scenario(self, tmp_path):
         write(tmp_path / "alley.json", ALLEY.read_text(encoding="utf-8"))
         sc = R.load_scenario(write(tmp_path / "s.json", dogs()))
-        assert sc["map_path"] == str((tmp_path / "alley.json").resolve())
+        assert sc["map_path"] == str((R.MAPS_PATH / "alley.json").resolve())
+        write(tmp_path / "yard.json", ALLEY.read_text(encoding="utf-8"))  # beside the scenario: not a maps folder
+        with pytest.raises(SystemExit, match="map 'yard.json' not found"):
+            R.load_scenario(write(tmp_path / "s.json", dogs(map="yard.json")))
 
     def test_sheets_relative_to_the_folder(self, tmp_path):
         sheet_file(tmp_path / "people", "Aida")
@@ -240,12 +253,12 @@ class TestLint:
         """The editor's way: the map, the sheets, the creatures and the objects it holds, none of them on disk."""
         room = {"name": "Room", "rows": ["#####", "#...#", "#...#", "#####"],
                 "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}}
-        maps = {(tmp_path / "room.json").resolve(): room}
+        maps = {(tmp_path / "maps" / "room.json").resolve(): room}
         sheets = {(tmp_path / "zed.json").resolve(): dict(sheet("Zed"), fixed=False)}
         data = {"name": "In memory", "map": "room.json",
                 "fighters": [{"sheet": "zed.json", "at": [1, 1]}, {"creature": "imp", "at": [2, 1]}],
                 "objects": [{"name": "rock", "at": [3, 2]}], "slots": [{"label": "you", "at": [1, 2]}]}
-        got = lint(data, tmp_path / "s.json", grid_for=lambda p: maps.get(p.resolve()),
+        got = lint(data, tmp_path / "s.json", grid_for=lambda p: maps.get(p.resolve()), map_bases=[tmp_path / "maps"],
                    sheet_for=lambda p: sheets.get(p.resolve()),
                    creatures=[{"id": "imp", "name": "Imp"}], objects=[{"name": "Rock"}])
         assert got == ([], ["map: no exit: flee can't be used here"])

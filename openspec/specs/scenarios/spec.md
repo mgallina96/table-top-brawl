@@ -11,13 +11,19 @@ The system SHALL read scenarios from JSON files (`schema.Scenario`) with a requi
 `briefing` and scene `tags`, and lists of `fighters` (each exactly one of `sheet` or `creature`, a required `at` cell,
 optional `side`, `auto` (default true) and `lethality`), `objects` (a common object `name` and an `at` cell) and
 `slots` (a required `label`, optional `side`, `auto` (default false), `lethality`, and at most one of `at` or `zone`).
-A scenario's `map` SHALL be found relative to the scenario's folder, then `data/maps/`, then `data/`, then the project folder, and a
-preset's `sheet` relative to the scenario's folder, then `data/`, then the project folder.
+A scenario's `map` SHALL be found relative to `data/maps/`, then `data/`, then the project folder (never the
+scenario's folder: maps live in the maps folder), and a preset's `sheet` relative to the scenario's folder, then
+`data/`, then the project folder.
 
 #### Scenario: A map by its file name
 
 - **WHEN** `data/scenarios/dogs_in_the_alley.json` says `"map": "alley.json"`
 - **THEN** `R.load_scenario()` resolves it to the absolute path of `data/maps/alley.json`
+
+#### Scenario: A scenario named like its map
+
+- **WHEN** `data/scenarios/alley.json` says `"map": "alley.json"`
+- **THEN** the map resolves to `data/maps/alley.json`, never to the scenario file
 
 #### Scenario: A preset with both a sheet and a creature
 

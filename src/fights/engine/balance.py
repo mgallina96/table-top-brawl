@@ -317,7 +317,8 @@ def lint_scenario(
     `sheet_for(path)` the loaded sheet, None when there is none, SystemExit when it is refused (default: R.load());
     `creatures` the creature templates (default R.common_creatures()); `objects` the object templates (default
     R.common_objects()); `map_bases` / `sheet_bases` the folders tried after the scenario's own (default
-    R.scenario_map_bases() / R.scenario_sheet_bases(); the editor passes its own maps and fighters folders).
+    R.scenario_map_bases() / R.scenario_sheet_bases(); the editor passes its own maps and fighters folders). A map
+    is looked up in `map_bases` only, never in the scenario's folder.
 
     Errors: the schema's messages; the map not found or with lint_map() errors; a sheet not found or refused; an
     unknown creature or object; a cell off the map or on a blocking cell; two fighters or slots on one cell; a zone
@@ -335,7 +336,7 @@ def lint_scenario(
     objects = R.common_objects() if objects is None else objects
     folder = Path(path).resolve().parent if path is not None else None
     warnings = []
-    grid = _scenario_map(data, folder, map_bases, grid_for, errors=errors, warnings=warnings)
+    grid = _scenario_map(data, map_bases, grid_for, errors=errors, warnings=warnings)
     by_id = {t.get("id"): t for t in creatures if isinstance(t, dict)}
     known_objects = {o.get("name", "").lower() for o in objects if isinstance(o, dict)}
     fighters = data.get("fighters", [])
@@ -377,7 +378,6 @@ def lint_scenario(
 
 def _scenario_map(
     data: dict,
-    folder: Path | None,
     map_bases: Iterable[Path | str | None] | None,
     grid_for: Callable[[Path], object],
     *,
@@ -389,7 +389,7 @@ def _scenario_map(
     lint_scenario()'s map: its errors and warnings (prefixed "map: ") added to the lists; the grid, None when the map is
     missing or has errors.
     """
-    mpath, mdata = _found(data["map"], folder, R.scenario_map_bases() if map_bases is None else map_bases, grid_for)
+    mpath, mdata = _found(data["map"], None, R.scenario_map_bases() if map_bases is None else map_bases, grid_for)
     grid = None
     if mpath is None:
         errors.append(f"map {data['map']!r} not found")
