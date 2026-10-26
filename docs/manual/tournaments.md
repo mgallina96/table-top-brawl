@@ -32,11 +32,15 @@ fighter left, with the HP they go into their next match with and who plays them:
 | ↑ / ↓ | Pick a fighter in the list |
 | `a` | Hand the picked fighter to the AI, or take them back |
 | `A` | Everyone to the AI (or, when they all are already, everyone back to you) |
+| `p` | Pause auto-play, or resume it |
 | `q` | Quit; the tournament is saved, `--resume` goes on with it |
 | `?` | The keys |
 
-When both fighters of the next match are played by the AI, the match starts by itself after the AI delay (`--delay`);
-any key pauses that, and Enter starts it. A tournament where everyone is on the AI plays itself to its winner.
+A tournament starts with **auto-play paused**: nothing plays by itself until you press `p`. Paused or not carries
+over from the bracket into each match and back, for the whole tournament (`p` switches it on the bracket and in a
+match alike). With auto-play on, when both fighters of the next match are played by the AI, the match starts by itself
+after the AI delay (`--delay`); any key but Enter pauses auto-play, and Enter starts the match now. A tournament where
+everyone is on the AI plays itself to its winner once you press `p`.
 
 ### A match
 
@@ -55,7 +59,8 @@ three differences:
 **Who plays whom is never locked.** In a match, `A` hands the fighter whose turn it is to the AI or takes them back,
 and the sides screen does it for anyone; on the bracket screen, `a` and `A` do it between matches. Every change is
 kept at once and holds for the next matches, and after a quit. A match between two AI fighters goes back to the
-bracket by itself after its outcome, unless you took one of them over during it.
+bracket by itself after its outcome, unless you took one of them over during it or auto-play is paused: then it waits
+for Enter.
 
 ### Between rounds
 

@@ -1651,15 +1651,34 @@ sides screen SHALL refuse to change a participant's side ("sides are set by the 
 
 ### Requirement: Unattended AI tournaments
 
-When both participants of the next match are played by the AI, the bracket screen SHALL start the match by itself
-after `--delay` seconds, and the match SHALL go back to the bracket by itself after its outcome unless the player took
-control of either participant during it, so a tournament of
-only AI participants runs to its winner without input; any key SHALL pause the automatic start.
+A tournament SHALL start with auto-play paused, and whether auto-play is paused SHALL carry over from the bracket into
+each match (`p` on the bracket, `p` in a match) and from the match back to the bracket, for the whole run. Unless
+auto-play is paused, when both participants of the next match are played by the AI, the bracket screen SHALL start the
+match by itself after `--delay` seconds, and the match SHALL go back to the bracket by itself after its outcome unless
+the player took control of either participant during it, so a tournament of only AI participants runs to its winner
+with one `p`; any key but Enter and `p` SHALL pause auto-play while the automatic start is armed. While auto-play is
+paused, a match SHALL start paused, and SHALL wait for Enter after its outcome before going back to the bracket.
 
 #### Scenario: All on auto
 
-- **WHEN** a two-participant tournament has both participants on auto
-- **THEN** it plays its only match and shows the winner with no key pressed
+- **WHEN** a two-participant tournament has both participants on auto and the player presses `p` on the bracket
+- **THEN** it plays its only match and shows the winner with no other key pressed, auto-play still running
+
+#### Scenario: A tournament starts paused
+
+- **WHEN** a tournament starts with every participant on the AI
+- **THEN** the bracket says "Auto-play paused: Enter plays the next match, p resumes" and nothing starts by itself
+
+#### Scenario: Paused carries into the match
+
+- **WHEN** auto-play is paused on the bracket and the player presses Enter
+- **THEN** the match starts with auto-play paused (the log says "Auto-play is paused: p resumes, . plays one turn"),
+  and after its outcome it waits for Enter, even with both participants on the AI; the bracket is paused again
+
+#### Scenario: Pausing in a match carries to the bracket
+
+- **WHEN** auto-play runs and the player presses `p` during a match
+- **THEN** after the match the bracket is paused and doesn't start the next match by itself
 
 #### Scenario: Taking control stops the automatic start
 

@@ -81,6 +81,11 @@ async def quit_app(app, pilot):
     await press(pilot, "ctrl+q")
 
 
+async def resume_auto(app, pilot):
+    """The bracket: `p` resumes auto-play (a tournament starts with it paused)."""
+    await press(pilot, "p")
+
+
 def down(app, name: str) -> None:
     """`name` goes down (0 HP, down): the other participant's objective is met at the next check."""
     c = app.by_name(name)
@@ -209,7 +214,7 @@ async def quit_bracket(app, pilot):
 
 def test_the_referee_decides_a_match_at_its_round_limit(tmp_path, monkeypatch):
     state = new_state(tmp_path, FOUR[:2], auto=["Aida Grassi", "Zoie Ross"], round_limit=1)
-    scripted(monkeypatch, [nothing, nothing, quit_bracket])
+    scripted(monkeypatch, [resume_auto, nothing, quit_bracket])
     FT.play(state, args_for(tmp_path))
     m = state.match(0, 0)
     assert m["how"] == "tiebreak" and m["text"].endswith("the referee calls it for them")
@@ -226,13 +231,87 @@ def test_all_on_auto(tmp_path, monkeypatch):
 
     async def look(app, pilot):
         final["sub"] = app.sub_title
+        final["paused"] = app.paused
         await press(pilot, "q")
 
-    apps = scripted(monkeypatch, [nothing, nothing, look])
+    apps = scripted(monkeypatch, [resume_auto, nothing, look])
     assert FT.play(state, args_for(tmp_path)) == 0
     assert [type(a).__name__ for a in apps] == ["TournamentApp", "MatchApp", "TournamentApp"]
     assert state.winner in ("Aida Grassi", "Zoie Ross")
     assert final["sub"] == f"{state.winner} wins the tournament"
+    assert final["paused"] is False  # resumed in the first bracket, still so after the match
+
+
+def test_a_tournament_starts_paused(tmp_path, monkeypatch):
+    state = new_state(tmp_path, FOUR[:2], auto=["Aida Grassi", "Zoie Ross"])
+    seen = {}
+
+    async def look(app, pilot):
+        seen["start"] = (app.paused, app.timer, str(app.query_one("#brmsg").render()))
+        await pilot.pause(0.2)
+        seen["still"] = not exited(app)
+        await press(pilot, "p")
+        seen["resumed"] = (app.paused, app.timer is not None)
+        await press(pilot, "p")
+        seen["again"] = (app.paused, app.timer)
+        await press(pilot, "q")
+
+    scripted(monkeypatch, [look])
+    app = FT.TournamentApp(state, delay=5)
+    monkeypatch.setattr(FT, "TournamentApp", lambda st, **kw: app)
+    FT.play(state, args_for(tmp_path))
+    assert seen["start"] == (True, None, "Auto-play paused: Enter plays the next match, p resumes")
+    assert seen["still"] and seen["resumed"] == (False, True) and seen["again"] == (True, None)
+
+
+def test_paused_carries_into_the_match_and_waits_for_enter(tmp_path, monkeypatch):
+    state = new_state(tmp_path, FOUR, auto=["Aida Grassi", "Zoie Ross", "Pete Rammer", "Lola Corredor"])
+    seen = {}
+
+    async def match(app, pilot):
+        seen["paused"] = app.auto_paused
+        down(app, app.match.names[1])
+        app.scenario_tick()
+        await until(pilot, lambda: app.over and app.sc.outcome)
+        await pilot.pause(0.2)
+        seen["stayed"] = not exited(app)  # all on the AI, but paused: Enter goes back
+        await press(pilot, "enter")
+
+    async def look(app, pilot):
+        seen["bracket"] = (app.paused, app.timer)
+        await press(pilot, "q")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), match, look])
+    FT.play(state, args_for(tmp_path))
+    assert seen["paused"] and seen["stayed"] and seen["bracket"] == (True, None)
+    log = (state.match_folder(0, 0) / F.LOG_FILE).read_text(encoding="utf-8")
+    assert FT.PAUSED_NOTE in log
+
+
+def test_pausing_in_a_match_carries_to_the_bracket(tmp_path, monkeypatch):
+    state = new_state(tmp_path, FOUR, auto=["Aida Grassi", "Zoie Ross", "Pete Rammer", "Lola Corredor"])
+    seen = {}
+
+    async def match(app, pilot):
+        await press(pilot, "p")
+        seen["paused"] = app.auto_paused
+        await win_match(0)(app, pilot)
+
+    async def look(app, pilot):
+        seen["bracket"] = (app.paused, app.timer)
+        await press(pilot, "q")
+
+    real = FT.match_app
+
+    def slow(st, si, mi, args, **kw):
+        app = real(st, si, mi, args, **kw)
+        app.delay = 30  # p lands before the AI plays
+        return app
+
+    monkeypatch.setattr(FT, "match_app", slow)
+    scripted(monkeypatch, [resume_auto, match, look])
+    FT.play(state, args_for(tmp_path))
+    assert seen["paused"] and seen["bracket"] == (True, None)
 
 
 def test_taking_control_stops_the_automatic_start(tmp_path, monkeypatch):
@@ -240,6 +319,8 @@ def test_taking_control_stops_the_automatic_start(tmp_path, monkeypatch):
     seen = {}
 
     async def take(app, pilot):
+        await press(pilot, "p")
+        seen["armed"] = app.timer is not None
         people = app.query_one("#people")
         people.highlighted = [people.get_option_at_index(i).id for i in range(people.option_count)].index("Zoie Ross")
         await press(pilot, "a")
@@ -254,10 +335,10 @@ def test_taking_control_stops_the_automatic_start(tmp_path, monkeypatch):
         await press(pilot, "ctrl+q")
 
     apps = scripted(monkeypatch, [take, match])
-    app = FT.TournamentApp(state, delay=0.1)
-    monkeypatch.setattr(FT, "TournamentApp", lambda st, delay: app)
+    app = FT.TournamentApp(state, delay=2)
+    monkeypatch.setattr(FT, "TournamentApp", lambda st, **kw: app)
     FT.play(state, args_for(tmp_path))
-    assert seen["timer"] is None and seen["control"] == "player" and seen["still"]
+    assert seen["armed"] and seen["timer"] is None and seen["control"] == "player" and seen["still"]
     assert seen["auto"] == {"Aida Grassi"}
     assert type(apps[1]).__name__ == "MatchApp"
 
@@ -268,8 +349,7 @@ def test_a_toggles_everyone(tmp_path, monkeypatch):
     async def script(app, pilot):
         await press(pilot, "A")
         assert all(v == "ai" for v in app.state.control.values())
-        app.timer.stop()  # no automatic start: the test looks at the toggle
-        app.timer = None
+        assert app.timer is None  # paused: no automatic start
         await press(pilot, "A")
         assert all(v == "player" for v in app.state.control.values())
         await press(pilot, "q")
@@ -302,12 +382,12 @@ def test_taking_over_mid_match(tmp_path, monkeypatch):
         seen["final_names"] = list(app.match.names)
         await press(pilot, "ctrl+q")
 
-    apps = scripted(monkeypatch, [nothing, take, nothing, nothing, lambda a, p: press(p, "enter"), final])
+    apps = scripted(monkeypatch, [resume_auto, take, nothing, nothing, lambda a, p: press(p, "enter"), final])
     # the first match: a long AI delay, so A lands on the first participant's turn before the AI plays it
     real = FT.match_app
 
-    def slow_first(st, si, mi, args):
-        app = real(st, si, mi, args)
+    def slow_first(st, si, mi, args, **kw):
+        app = real(st, si, mi, args, **kw)
         if (si, mi) == (0, 0):
             app.delay = 30
         return app

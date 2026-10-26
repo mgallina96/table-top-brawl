@@ -2,7 +2,8 @@
 
 `fight.py --tournament NAME|PATH` (and `--resume` on a tournament's folder) calls `run_tournament()`: the bracket app
 runs, returns the next match to play, the match runs as a `MatchApp` (the fight screen on the round's scenario with
-the two participants in its slots), then the bracket runs again, one app at a time. The tournament's state is the
+the two participants in its slots), then the bracket runs again, one app at a time. Auto-play's pause is one switch
+for the whole run: on at the start, carried from the bracket into each match and back. The tournament's state is the
 engine's `TournamentState` (src/fights/engine/tournament.py), saved in the tournament's folder.
 """
 
@@ -37,6 +38,7 @@ MIN_TIMER = 0.01  # seconds: Textual's timers refuse 0 (an AI delay of 0 still w
 RETURN_FACTOR = 3  # an unattended match goes back to the bracket this many AI delays after its outcome
 SIDES_LOCKED = "sides are set by the match"
 NO_KEEP_GOING = "A tournament match ends at its outcome"
+PAUSED_NOTE = "Auto-play is paused: p resumes, . plays one turn"
 HOW_WON = {  # how a match was won (the objective's type, or the referee), in the bracket's words
     "last_side": "last one standing",
     "defeat": "beat every foe",
@@ -91,8 +93,9 @@ class MatchApp(F.FightApp):
 
     The sub-title starts with the stage and the match; the outcome (or the referee's call when the match can't end,
     or reaches the tournament's round limit) is recorded in the tournament at once; Enter goes back to the bracket and
-    K is refused. Who plays a participant stays free (A, the sides screen) and every change is saved in the
-    tournament; their sides are locked.
+    K is refused; an unattended match (auto-play not paused) goes back by itself. Who plays a participant stays free
+    (A, the sides screen) and every change is saved in the tournament; their sides are locked. It starts with
+    auto-play paused when `paused` (the tournament's switch); `auto_paused` at its end is the switch the bracket gets.
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -101,11 +104,14 @@ class MatchApp(F.FightApp):
     ]
     OUTCOME_HINT = "Enter: back to the bracket."
 
-    def __init__(self, *args: object, match: Match, **kw: object) -> None:
-        """The fight of FightApp(*args, **kw) as the tournament match `match`."""
+    def __init__(self, *args: object, match: Match, paused: bool = False, **kw: object) -> None:
+        """The fight of FightApp(*args, **kw) as the tournament match `match`, auto-play paused when `paused`."""
         super().__init__(*args, **kw)
         self.match = match
         self.taken = False  # the player took a participant back from the AI during the match
+        self.auto_paused = paused
+        if paused and self.auto:
+            self.pending_log.append(PAUSED_NOTE)
 
     def update_subtitle(self) -> None:
         """The fight screen's sub-title, after the stage and the match."""
@@ -161,8 +167,8 @@ class MatchApp(F.FightApp):
             self.set_timer(max(self.delay * RETURN_FACTOR, MIN_TIMER), self.back_unattended)
 
     def unattended(self) -> bool:
-        """Both participants are on the AI and nobody took either back during the match."""
-        return not self.taken and all(n in self.auto for n in self.match.names)
+        """Both participants are on the AI, nobody took either back during the match and auto-play isn't paused."""
+        return not self.taken and not self.auto_paused and all(n in self.auto for n in self.match.names)
 
     def back_unattended(self) -> None:
         """Back to the bracket after an unattended match's outcome (unless the player took over since)."""
@@ -178,6 +184,12 @@ class MatchApp(F.FightApp):
     def action_keep_going(self) -> None:
         """K: refused, a tournament match ends at its outcome."""
         self.notify(NO_KEEP_GOING, severity="warning")
+
+    def action_pause_auto(self) -> None:
+        """`p`: as in any fight; resumed after an unattended match's outcome, back to the bracket by itself."""
+        super().action_pause_auto()
+        if self.over and self.sc.outcome and self.unattended():
+            self.set_timer(max(self.delay * RETURN_FACTOR, MIN_TIMER), self.back_unattended)
 
     def action_toggle_auto(self) -> None:
         """A: as in any fight, and a participant's new control saved in the tournament."""
@@ -237,8 +249,9 @@ class TournamentApp(App):
     """The bracket screen: each stage so far as a column, the next match highlighted, the participants still in.
 
     Enter plays the next match, `a` hands the selected participant to the AI or takes them back, `A` does it for
-    everyone, `q` quits (the state is saved). When both participants of the next match are on the AI, the match
-    starts by itself after the delay; any key pauses that. run() returns "play", or None when quit.
+    everyone, `p` pauses auto-play or resumes it, `q` quits (the state is saved). Unless auto-play is paused (`paused`,
+    the tournament's switch, which the next match gets), a next match with both participants on the AI starts by
+    itself after the delay; any other key but Enter pauses it. run() returns "play", or None when quit.
     """
 
     HELP_GROUP = "Bracket"
@@ -246,6 +259,7 @@ class TournamentApp(App):
         Binding("enter", "play", "Play the next match", priority=True),
         Binding("a", "toggle", "AI or you"),
         Binding("A", "toggle_all", "Everyone to the AI, or back"),
+        Binding("p", "pause", "Pause or resume auto-play"),
         Binding("q", "quit", "Quit"),
         Binding("ctrl+q", "quit", "Quit", show=False, priority=True),
         Binding("question_mark", "keys", "Keys"),
@@ -260,12 +274,12 @@ class TournamentApp(App):
     * { scrollbar-size-vertical: 1; }
     """
 
-    def __init__(self, state: T.TournamentState, *, delay: float = F.DELAY) -> None:
-        """The bracket of `state`; an all-AI next match starts after `delay` seconds."""
+    def __init__(self, state: T.TournamentState, *, delay: float = F.DELAY, paused: bool = True) -> None:
+        """The bracket of `state`; an all-AI next match starts after `delay` seconds unless auto-play is `paused`."""
         super().__init__()
         self.state = state
         self.delay = delay
-        self.paused = False  # a key was pressed: no automatic start until a toggle
+        self.paused = paused  # auto-play paused: no automatic start (p resumes it)
         self.timer = None
         self.ready = False  # True once the screen is up (for tests; the app never reads it)
 
@@ -336,19 +350,22 @@ class TournamentApp(App):
         if self.all_ai_next() and not self.paused:
             self.timer = self.set_timer(max(self.delay, MIN_TIMER), self.action_play)
             self.say("Both on the AI: the match starts by itself (any key pauses)")
-        elif self.all_ai_next():
-            self.say("Paused: Enter plays the next match")
+        elif self.paused:
+            self.say("Auto-play paused: Enter plays the next match, p resumes")
         else:
             self.say("")
 
     async def on_event(self, event: events.Event) -> None:
-        """Any key pauses the automatic start (a toggle then arms it again)."""
-        if isinstance(event, events.Key) and self.timer is not None:
-            self.timer.stop()
-            self.timer = None
+        """Any key but Enter and `p` pauses auto-play while the automatic start is armed."""
+        if isinstance(event, events.Key) and self.timer is not None and event.key not in {"enter", "p"}:
             self.paused = True
-            self.say("Paused: Enter plays the next match")
+            self.arm()
         await super().on_event(event)
+
+    def action_pause(self) -> None:
+        """`p`: pause auto-play, or resume it (the next match starts paused or not, and comes back to wait or not)."""
+        self.paused = not self.paused
+        self.arm()
 
     def action_play(self) -> None:
         """Enter: play the next match (the bracket closes with "play")."""
@@ -370,7 +387,6 @@ class TournamentApp(App):
         if name is None:
             return
         self.state.set_control(name, T.PLAYER if self.state.control.get(name) == T.AI else T.AI)
-        self.paused = False
         self.draw()
         self.arm()
 
@@ -380,7 +396,6 @@ class TournamentApp(App):
         who = T.PLAYER if all(self.state.control.get(n) == T.AI for n in names) else T.AI
         for n in names:
             self.state.set_control(n, who)
-        self.paused = False
         self.draw()
         self.arm()
 
@@ -399,8 +414,10 @@ def match_seed(state: T.TournamentState, si: int, mi: int) -> int:
     return (state.seed * 64 + si) * 64 + mi
 
 
-def match_app(state: T.TournamentState, si: int, mi: int, args: argparse.Namespace) -> MatchApp:
-    """Match (si, mi) set up as a scenario fight in its own folder (begun in the state)."""
+def match_app(
+    state: T.TournamentState, si: int, mi: int, args: argparse.Namespace, *, paused: bool = False
+) -> MatchApp:
+    """Match (si, mi) set up as a scenario fight in its own folder (begun in the state), auto-play `paused`."""
     state.begin(si, mi)
     m = state.open_match(si, mi)
     sc = m["scenario"]
@@ -428,6 +445,7 @@ def match_app(state: T.TournamentState, si: int, mi: int, args: argparse.Namespa
         waves=sc["waves"],
         scenario_state={"refs": refs},
         match=match,
+        paused=paused,
         **screen_options(args),
     )
 
@@ -444,8 +462,10 @@ def screen_options(args: argparse.Namespace) -> dict:
     }
 
 
-def resumed_match_app(state: T.TournamentState, si: int, mi: int, args: argparse.Namespace) -> MatchApp:
-    """The unfinished match (si, mi) going on from its fight folder (fight.settings and fight.state)."""
+def resumed_match_app(
+    state: T.TournamentState, si: int, mi: int, args: argparse.Namespace, *, paused: bool = False
+) -> MatchApp:
+    """The unfinished match (si, mi) going on from its fight folder (fight.settings and fight.state), `paused`."""
     folder = state.match_folder(si, mi)
     saved = F.load_settings(folder)
     R.open_fight(folder)
@@ -470,6 +490,7 @@ def resumed_match_app(state: T.TournamentState, si: int, mi: int, args: argparse
         waves=saved["waves"],
         scenario_state=saved["scenario_state"] or {"round": saved["round"]},
         match=Match(state, si, mi, names, sides),
+        paused=paused,
         **screen_options(args) | {"delay": saved["delay"] if args.delay is None else args.delay},
     )
 
@@ -485,18 +506,25 @@ def unfinished(state: T.TournamentState) -> tuple[int, int] | None:
 
 
 def play(state: T.TournamentState, args: argparse.Namespace) -> int:
-    """The loop: the bracket, then the match it hands over, then the bracket again, until quit."""
+    """The loop: the bracket, then the match it hands over, then the bracket again, until quit.
+
+    Auto-play starts paused; whether it is paused goes from each app to the next.
+    """
     delay = F.DELAY if args.delay is None else args.delay
+    paused = True
     while True:
         cur = unfinished(state)
         if cur is not None:
-            app = resumed_match_app(state, *cur, args)
+            app = resumed_match_app(state, *cur, args, paused=paused)
         else:
-            if TournamentApp(state, delay=delay).run() != "play":
+            bracket = TournamentApp(state, delay=delay, paused=paused)
+            if bracket.run() != "play":
                 return 0
-            app = match_app(state, *state.next_match(), args)
+            paused = bracket.paused
+            app = match_app(state, *state.next_match(), args, paused=paused)
         if app.run() != "bracket":
             return 0
+        paused = app.auto_paused
 
 
 def tournament_folder(logs: str | Path) -> Path:
