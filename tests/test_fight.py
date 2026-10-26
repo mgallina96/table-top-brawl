@@ -6020,7 +6020,8 @@ class TestScenarioMain:
         picker = slots_app.seen[0]
         assert picker.scenario is None
         assert [e["scenario"]["name"] for e in picker.entries] == ["Death Match", "Dogs in the Alley",
-                                                                    "Tournament Duel", "Wolves in the Park"]
+                                                                    "Tournament Duel", "Tournament Teams",
+                                                                    "Wolves in the Park"]
         app = ran[0]
         assert app.grid["name"] == "City Park"
         assert [c["name"] for c in app.chars] == ["Wolf Alpha 1", "Wolf 1", "Wolf 2", "Wolf 3", "A", "B", "C"]
@@ -6436,10 +6437,10 @@ class TestScenarioApp:
         async def t(app, pilot):
             screen = app.screen
             ol = screen.query_one("#scnlist", OptionList)
-            assert ol.option_count == 4
+            assert ol.option_count == 5
             region = ol.region
             assert region.y == 1 and region.bottom == 44  # under the header, down to the footer
-            assert str(ol.get_option_at_index(3).prompt) == "Wolves in the Park\npack · 3 slots"
+            assert str(ol.get_option_at_index(4).prompt) == "Wolves in the Park\npack · 3 slots"
 
         self.run_at(self.shipped(), (160, 45), t)
 

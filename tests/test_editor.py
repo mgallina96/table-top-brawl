@@ -1794,7 +1794,8 @@ def test_scenarios_in_the_tree(data):
 
     async def test(app, pilot):
         assert [str(n.label) for n in app.scenarios_node.children] == [
-            "Broken", "Death Match", "Dogs in the Alley", "Tournament Duel", "Wolves in the Park"]
+            "Broken", "Death Match", "Dogs in the Alley", "Tournament Duel", "Tournament Teams",
+            "Wolves in the Park"]
         assert app.skipped_scenarios == ["list.json"]
         assert app.scenario_form.scenario_problems(scndoc(app, "Broken"))[0] == ["fighters: an entry needs a 'sheet' or a 'creature'"]
         for name in ("Death Match", "Dogs in the Alley", "Wolves in the Park"):
