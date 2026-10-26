@@ -395,6 +395,8 @@ class EditorApp(App):
     .tnline { height: 1; margin-bottom: 1; }
     .tnline Label { width: 14; }
     .tnline Input { width: 1fr; }
+    .tnline Select { width: 1fr; }
+    #tn-need { height: auto; }
     .tnhead { text-style: bold; margin-top: 1; }
     #tn-people { height: auto; max-height: 18; }
     #tn-peoplebar, .tnround { height: 1; }

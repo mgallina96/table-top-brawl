@@ -223,7 +223,7 @@ def bracket(work: Path) -> FT.TournamentApp:
     """The Back Alley Cup's bracket after its first match (won by the first slot, a third of their HP left)."""
     state = T.TournamentState.start(work / "tournament", T.load_tournament(R.TOURNAMENTS_PATH / "back_alley_cup.json"))
     winner, loser = state.match(0, 0)["slots"]
-    _, top = FT.participant_hp(state, winner)
+    _, top = FT.fighter_hp(state, winner)
     status = R.fresh_status(R.read_json(Path(state.sheet_for(winner)), [])) | {"hp": top // 3}
     outcome = {"type": "last_side", "text": "Red win: red walks out of the pit"}
     state.record_result(0, 0, winner, outcome, {winner: status, loser: {**status, "hp": -5}})

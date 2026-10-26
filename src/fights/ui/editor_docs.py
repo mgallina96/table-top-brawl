@@ -659,10 +659,22 @@ class TournamentDoc(_WholeDocUndo):
         v = self.data.get("participants")
         return [e for e in v if isinstance(e, dict)] if isinstance(v, list) else []
 
-    def rounds(self) -> list:
-        """The rounds as written (a list, else none)."""
-        v = self.data.get("rounds")
+    def rounds(self, key: str = "rounds") -> list:
+        """The rounds (or, with `key`, the playoff rounds) as written (a list, else none)."""
+        v = self.data.get(key)
         return list(v) if isinstance(v, list) else []
+
+    def teams(self) -> list | None:
+        """The team entries that are objects, or None when the tournament lists participants."""
+        v = self.data.get("teams")
+        if v is None:
+            return None
+        return [t for t in v if isinstance(t, dict)] if isinstance(v, list) else []
+
+    def entrant_count(self) -> int:
+        """How many entrants the tournament has: its teams, else its participants."""
+        teams = self.teams()
+        return len(teams) if teams is not None else len(self.participants())
 
 
 def load_tournaments(root: Path | None) -> tuple[list[TournamentDoc], list[str]]:
