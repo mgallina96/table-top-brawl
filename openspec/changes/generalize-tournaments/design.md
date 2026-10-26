@@ -180,3 +180,22 @@ dropped). The rounds count follows the format; the scenario picker checks eligib
 - Should the knockout keep today's "clear every condition" recovery instead of the wound carry? The design applies
   the same partial rule everywhere (playoffs follow the tournament's setting and are knockouts); say so if the plain
   knockout should differ.
+
+## What changed in practice
+
+- The loaded record keeps the fighters under `fighters` (each with its `team`) and the entrants under `entrants`; there
+  is no `participants` key in it any more. `normalized()` turns a record saved before into that shape, so old states load.
+- `T.tiebreak(a, b, rng)` takes a fighter or a list of fighters per side and returns the side given (`side_share()` is
+  the mean share); single-fighter callers are unchanged.
+- The lint's eligibility hook is `problems(path, team_size)` (was `problems(path)`), and `B.slots_problem()` holds the
+  slot rule. A team named like a fighter is a lint error ("teams: 'Wolf' is also a fighter's name"): fighter names need
+  the sheets, so it can't be a schema rule.
+- The open question is settled as the user decided: the same partial recovery everywhere (plain knockouts too), and the
+  bye entrant of a round robin recovers with everyone (a wound carried into a bye clears).
+- An entrant with nobody to field is resolved when its stage is drawn and after every result of the stage
+  (`walkovers()` then `advance()`, which ends every stage walkovers decide entirely).
+- A playoff of 8's first round is "Round 1 of 3" (`stage_name()` over the playoff rounds), as a knockout's would be.
+- The editor shows teams and their members in the one entrants list (team rows, members indented), with `+ team` and
+  `rename` beside the participant buttons (`+ participant` reads `+ member` with teams).
+- Shipped examples: `roster_round_robin.json` (six, a playoff of 4) and `crew_clash.json` (four crews of two, a
+  knockout), with the crew scenarios `alley_court_crews.json` and `park_square_crews.json` (two slots a side).

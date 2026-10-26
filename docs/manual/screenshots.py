@@ -230,6 +230,15 @@ def bracket(work: Path) -> FT.TournamentApp:
     return FT.TournamentApp(state, delay=3600)  # no automatic start while the shot is taken
 
 
+def bracket_round_robin(work: Path) -> FT.TournamentApp:
+    """The Roster Round Robin's bracket after its first matchday (each match won by its first slot)."""
+    record = T.load_tournament(R.TOURNAMENTS_PATH / "roster_round_robin.json")
+    state = T.TournamentState.start(work / "tournament", record, seed=7)
+    for mi, m in enumerate(state.stages[0]["matches"]):
+        state.record_result(0, mi, m["slots"][0], {"type": "last_side", "text": "Red win: red walks out"}, {})
+    return FT.TournamentApp(state, delay=3600)  # no automatic start while the shot is taken
+
+
 def scenario_picker(_work: Path) -> F.ScenarioApp:
     """The scenario picker on the shipped scenarios (fight.py with no sheets)."""
     return F.ScenarioApp(
@@ -669,6 +678,9 @@ RECIPES += [
 ]
 RECIPES += [
     Recipe("bracket", "the Back Alley Cup's bracket screen after its first match", bracket),
+    Recipe(
+        "bracket-round-robin", "the Roster Round Robin's table and matchday 2 after matchday 1", bracket_round_robin
+    ),
     Recipe(
         "editor-tournament",
         "the editor's tournament form on the Back Alley Cup",

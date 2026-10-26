@@ -12,7 +12,8 @@ is rewritten. NAME is one of:
 - `action-fields` (actions.md), `sheet-fields` (characters.md), `creature-fields` (creatures.md), `object-fields`
   (objects.md): the editor's form sections (editor.SECTIONS, SHEET_SECTIONS, CREATURE_SECTIONS, OBJECT_SECTIONS),
   each field's label, kind and help text;
-- `tournament-fields` (tournaments.md): a tournament file's fields (schema.Tournament, TournamentParticipant) with
+- `tournament-fields` (tournaments.md): a tournament file's fields (schema.Tournament, TournamentParticipant,
+  TournamentTeam) with
   tournament.FIELD_HELP.
 
 tests/test_manual.py calls expected() and fails when a page differs from it.
@@ -240,8 +241,12 @@ def fields_section(sections: Iterable[tuple[str, list[E.Field]]]) -> list[str]:
 
 
 def tournament_fields_section() -> list[str]:
-    """The `tournament-fields` section: every field of a tournament file and of a participant, with what it does."""
-    names = [*S.TOURNAMENT_FIELDS, *(f"participants.{k}" for k in S.PARTICIPANT_FIELDS)]
+    """The `tournament-fields` section: the fields of a tournament file, a participant and a team, with what they do."""
+    names = [
+        *S.TOURNAMENT_FIELDS,
+        *(f"participants.{k}" for k in S.PARTICIPANT_FIELDS),
+        *(f"teams.{k}" for k in S.TEAM_FIELDS),
+    ]
     if missing := sorted(n for n in names if n not in T.FIELD_HELP):
         msg = f"generate.py: tournament fields with no help in tournament.FIELD_HELP: {missing}"
         raise SystemExit(msg)
