@@ -1,30 +1,50 @@
 # Tournaments
 
-A tournament is a knockout: a cast of fighters meet two at a time until one is left. Each round is played on a
+A tournament puts a cast of fighters (or of crews) through a series of matches. Each round is played on a
 [scenario](scenarios.md) (its map, objects, traps, objectives and waves), the same one for every match of that round.
-Before each round the fighters still in are paired at random, and who takes which of the scenario's two slots is
-random too. The losers are out; the winners rest a little and go on to the next round.
+There are two formats:
 
-Tournaments are JSON files in `data/tournaments/`. The one that ships, the Back Alley Cup, puts four of the roster in
-the pit (Death Match without its waves), then the last two on the spiked bridge.
+- a **knockout**: the entrants meet two at a time, the losers are out, the winners go on until one is left. Before
+  each round the entrants still in are paired at random, and who takes which side of the scenario is random too;
+- a **round robin**: everyone meets everyone once, over **matchdays**. A win is a point and a **table** ranks the
+  entrants; the top of the table wins, or the top 2, 4 or 8 go on to a knockout **playoff**.
+
+The entrants are single fighters (**participants**) or **teams** of fighters who fight together: a team match is one
+fight with both teams in the scenario.
+
+Tournaments are JSON files in `data/tournaments/`. Three ship: the Back Alley Cup (a knockout of sixteen, from the
+court to the death pit), the Roster Round Robin (six of the roster over five matchdays, then a playoff of four) and the
+Crew Clash (four crews of two in a knockout).
 
 ## Playing one
 
 ```bash
 uv run fight --tournament back_alley_cup
 uv run fight --tournament back_alley_cup --seed 3 --auto "Aida Grassi"
+uv run fight --tournament roster_round_robin
+uv run fight --tournament crew_clash
 ```
 
 (the name is the file's name without `.json`, or the tournament's `name`; `--tournaments DIR` looks in another
-folder). `--seed N` draws other pairs than the file's seed; `--auto NAME` starts a participant on the AI.
+folder). `--seed N` draws other pairs than the file's seed; `--auto NAME` starts a fighter (a participant, or a team's
+member) on the AI.
 
 ### The bracket screen
 
 ![The bracket screen of the Back Alley Cup after its first match](images/bracket.svg)
 
-The bracket shows each round so far as a column of matches: the two fighters, a tick by the winner and how they won
-(the scenario's objective, or the referee's call). The next match is highlighted. Beside it, **Still in** lists every
-fighter left, with the HP they go into their next match with and who plays them: **you** or the **AI**.
+For a knockout, the bracket shows each round so far as a column of matches: the two entrants, a tick by the winner and
+how they won (the scenario's objective, the referee's call, or a walkover). The next match is highlighted; the rounds
+still to draw are named. Beside it, **Still in** lists every fighter left, with the HP they go into their next match
+with and who plays them: **you** or the **AI**. In a team tournament each fighter is listed with their team: "Night
+Shift · Aida Grassi".
+
+![The Roster Round Robin's table after its first matchday](images/bracket-round-robin.svg)
+
+For a round robin, the bracket shows the **table** (rank, entrant, matches played, won, lost, points) beside the
+current matchday's matches and the entrant on a **bye** that matchday (with an odd number of entrants one of them sits
+out each matchday, each of them once). With a playoff, a line under the table marks the last place that goes through;
+the playoff's rounds follow as knockout columns ("seeded by the table" until the matchdays are over).
 
 | Key | What it does |
 | --- | --- |
@@ -38,42 +58,69 @@ fighter left, with the HP they go into their next match with and who plays them:
 
 A tournament starts with **auto-play paused**: nothing plays by itself until you press `p`. Paused or not carries
 over from the bracket into each match and back, for the whole tournament (`p` switches it on the bracket and in a
-match alike). With auto-play on, when both fighters of the next match are played by the AI, the match starts by itself
+match alike). With auto-play on, when every fighter of the next match is played by the AI, the match starts by itself
 after the AI delay (`--delay`); any key but Enter pauses auto-play, and Enter starts the match now. A tournament where
 everyone is on the AI plays itself to its winner once you press `p`.
 
 ### A match
 
-Each match opens on the fight screen as a scenario fight of that round's scenario, the two fighters in its slots. The
-sub-title starts with the round and the match: "Semifinal · Match 1 of 2". Everything works as in any fight, with
-three differences:
+Each match opens on the fight screen as a scenario fight of that round's scenario, the two entrants' fighters in its
+slots: a participant in their side's slot, a team's fighters in their side's slots in member order. The sub-title
+starts with the round and the match ("Semifinal · Match 1 of 2", "Matchday 2 of 5 · Match 1 of 3"), and the log opens
+naming the two entrants ("Night Shift vs Old Hands"). Everything works as in any fight, with three differences:
 
 - the match ends at its outcome: the log says who won and **Enter: back to the bracket**. `K` (keep going) is refused:
-  "A tournament match ends at its outcome";
-- a match always has a winner. When nobody on either side can act again (both dead, or both down for good), or the
-  tournament's round limit comes without an outcome, the **referee** calls it: the fighter with the larger share of
-  their HP left wins, and a coin decides a tie;
+  "A tournament match ends at its outcome". The side whose objective is met wins the match for its entrant;
+- a match always has a winner. When nobody on either side can act again (all dead, or all down for good), or the
+  tournament's round limit comes without an outcome, the **referee** calls it: the side with the larger share of its
+  HP left (the mean over a team's fighters, a dead one lowest) wins, and a coin decides a tie;
 - the sides are the match's: the sides screen (`g`) refuses to move a fighter to another side ("sides are set by the
   match"). Lethality and who the AI plays stay yours to change.
 
 **Who plays whom is never locked.** In a match, `A` hands the fighter whose turn it is to the AI or takes them back,
-and the sides screen does it for anyone; on the bracket screen, `a` and `A` do it between matches. Every change is
-kept at once and holds for the next matches, and after a quit. A match between two AI fighters goes back to the
-bracket by itself after its outcome, unless you took one of them over during it or auto-play is paused: then it waits
-for Enter.
+and the sides screen does it for anyone; on the bracket screen, `a` and `A` do it between matches, fighter by fighter
+(a team can have one member on you and the others on the AI). Every change is kept at once and holds for the next
+matches, and after a quit. A match where everyone is on the AI goes back to the bracket by itself after its outcome,
+unless you took one of them over during it or auto-play is paused: then it waits for Enter.
 
-### Between rounds
+### Between rounds: recovery
 
-The losers leave. Each winner gets back half their max HP (counted from 0 if they ended below it, never above the
-max), all their stamina, and loses every condition (down, wounded, bleeding, a compulsion, stances), their knockdowns,
-any hold and whatever they were holding. Then the next round is drawn among the winners. The character files are
-never changed: a tournament keeps its fighters' state in its own folder.
+With **`full_recovery`** on, every match starts everyone fresh: full HP and stamina, no condition, whatever happened
+before, a death included.
+
+Without it (the default), when a round or matchday ends, the losers of a knockout round leave, and every fighter still
+in (in a round robin everyone, the entrant on a bye too):
+
+- gets back half their max HP (counted from 0 if they ended below it, never above the max) and all their stamina;
+- loses every condition (down, bleeding, a compulsion, stances), any hold and whatever they were holding;
+- except that a fighter **knocked down** in the match they just played keeps `wounded` and their knockdowns into their
+  next match only. If they aren't knocked down again in it (they win, or lose some other way, out cold for instance),
+  the wound and the knockdowns are gone at the next recovery; knocked down again, they stack.
+
+**The dead forfeit.** Without full recovery a dead fighter never plays again. A team fields its living members (on its
+side's first slots) and plays on short-handed; an entrant with nobody left to field loses each of their remaining
+matches as a **walkover**, without a fight ("the other side can't field anyone"). A knockout winner who won by an
+objective while dead forfeits the next round the same way.
+
+The character files are never changed: a tournament keeps its fighters' state in its own folder.
+
+### The table and the playoff
+
+In a round robin each win is a point, a walkover included. Entrants level on points are ordered by their wins in the
+matches among themselves, then, once every matchday is played, by a coin drawn once and kept (the table doesn't move
+on a reload); while matchdays remain, by name. Without a playoff, the top of the table wins the tournament.
+
+With a `playoff` of 2, 4 or 8, the top of the table goes into a knockout seeded by the table: seed 1 meets the last
+seed, seed 2 the one before (for 4: 1 v 4 and 2 v 3; for 8: 1 v 8, 4 v 5, 2 v 7, 3 v 6, so 1 and 2 can only meet in
+the final), the better seed on the scenario's first side. The winners meet in the next round, with no new draw; the
+final's winner wins the tournament.
 
 ### Saving and resuming
 
-A tournament lives in its own folder, `data/logs/<date>_<time>_tournament/`: its state, and one fight folder per
-match (`stage1_match2/`, an ordinary fight folder). It is saved when a match starts, when its outcome comes, between
-rounds and whenever you change who plays a fighter.
+A tournament lives in its own folder, `data/logs/<date>_<time>_tournament/`: its state (with a round robin's whole
+schedule, its byes and its table's coin), and one fight folder per match played (`stage1_match2/`, an ordinary fight
+folder; a walkover has none). It is saved when a match starts, when its outcome comes, between rounds and whenever you
+change who plays a fighter.
 
 ```bash
 uv run fight --resume data/logs/<date>_<time>_tournament
@@ -83,7 +130,7 @@ goes back to the bracket, or straight into the match that was being played.
 
 ## Writing one
 
-The Back Alley Cup, `data/tournaments/back_alley_cup.json`:
+A knockout of participants:
 
 ```json
 {
@@ -93,9 +140,26 @@ The Back Alley Cup, `data/tournaments/back_alley_cup.json`:
     {"sheet": "fighters/aida_grassi.json"},
     {"sheet": "fighters/zoie_ross.json", "auto": true},
     {"sheet": "fighters/pete_rammer.json", "auto": true},
-    {"sheet": "fighters/lola_corredor.json", "auto": true}
+    {"creature": "wolf", "auto": true}
   ],
-  "rounds": ["death_match_copy", "the_bridge"]
+  "rounds": ["alley_court_duel", "the_bridge"]
+}
+```
+
+A round robin of teams with a playoff of two:
+
+```json
+{
+  "name": "Crew Cup",
+  "format": "round_robin",
+  "teams": [
+    {"name": "Night Shift", "members": [{"sheet": "fighters/aida_grassi.json"}, {"sheet": "fighters/zoie_ross.json"}]},
+    {"name": "The Pack", "members": [{"creature": "wolf", "auto": true}, {"creature": "wolf", "auto": true}]},
+    {"name": "Regulars", "members": [{"sheet": "fighters/pete_rammer.json"}, {"sheet": "fighters/luz_avalos.json"}]}
+  ],
+  "rounds": ["alley_court_crews", "park_square_crews", "alley_court_crews"],
+  "playoff": 2,
+  "playoff_rounds": ["park_square_crews"]
 }
 ```
 
@@ -108,28 +172,45 @@ Keys starting with `_` are notes. The fields:
 | `name` | The tournament's name (the bracket screen's title; --tournament finds it by name too). |
 | `seed` | The draws' seed: the same seed and the same results give the same pairs and slots. Without one, a random seed is picked when the tournament starts and kept in its state. |
 | `round_limit` | Scenario rounds per match: a match with no outcome when the next round would begin is decided by the referee (the larger share of max HP left, then a coin). Without one, a match goes on until its outcome. |
-| `participants` | The fighters: 2, 4, 8, 16 or 32 entries, each a sheet or a creature. |
+| `format` | `knockout` (the default: pairs drawn each round, the loser leaves) or `round_robin` (everyone meets everyone once over the matchdays; a win is a point; the table decides, or its top goes to a playoff). |
+| `full_recovery` | true: every match starts everyone fresh, a death included. false (the default): half max HP back between rounds, a wound kept for one match after a knockdown, and the dead forfeit. |
+| `participants` | The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, a round robin 3 to 16. |
 | `participants.sheet` | A fighter sheet, as a path: `fighters/aida_grassi.json` (like a scenario's presets). |
 | `participants.creature` | A common creature's id (`wolf`). Two with the same name are numbered: Wolf, Wolf 2. |
 | `participants.auto` | true: the AI plays them when the tournament starts (default false). Never locked: A, the sides screen and the bracket screen change it. |
-| `rounds` | One scenario per knockout round, the first round first (2 participants: 1 round, 4: 2, 8: 3, ...), by file name, name or path. Each must have two slots on two different sides. |
+| `teams` | The crews, one entrant each (instead of `participants`): every team the same size, at least 2. A team match is one fight with both teams in the scenario's slots. |
+| `teams.name` | The team's name (the bracket and the logs): unique, and not a fighter's name. |
+| `teams.members` | The team's fighters, each like a participant (`sheet` or `creature`, and `auto`), in the order they take their side's slots. |
+| `rounds` | One scenario per round, the first round first, by file name, name or path: a knockout has log2 of its entrants (2: 1 round, 4: 2, 8: 3, ...), a round robin one per matchday (the entrants less one when even, as many as the entrants when odd). Each must have its slots on two sides, a team's size on each. |
+| `playoff` | A round robin only: 2, 4 or 8 of the table's top go into a knockout seeded by the table (1 v 4, 2 v 3), whose final's winner wins the tournament. Without one, the table's top wins. |
+| `playoff_rounds` | One scenario per playoff round (log2 of the playoff: 2: 1, 4: 2, 8: 3). |
 
 <!-- end generated -->
 
-Two fighters with the same name (two wolves, the same sheet twice) are numbered: Wolf, Wolf 2.
+How many entrants and rounds:
+
+- a **knockout** has 2, 4, 8, 16 or 32 entrants and one round per knockout round (4 entrants: 2 rounds, 8: 3);
+- a **round robin** has 3 to 16 entrants and one round per matchday: one less than the entrants when they are even, as
+  many as the entrants when odd (5 entrants: 5 matchdays, each with a bye);
+- a **playoff** is at most the number of entrants and has its own `playoff_rounds`: 2: one round, 4: two, 8: three.
+
+Teams all have the same number of members, at least 2; team names are unique and differ from every fighter's name.
+Two fighters with the same name (two wolves, the same sheet twice, in one team or in two) are numbered: Wolf, Wolf 2.
 
 ### Which scenarios can be a round
 
-A match is one fighter against one other, so a round's scenario must:
+A match is one entrant against another, so a round's scenario must:
 
-- have exactly **two slots, on two different sides** (a scenario where the players fill slots on one side, like Dogs
-  in the Alley, can't make a match);
+- have its slots on **exactly two different sides**, with as many slots on each side as a team has members (one for
+  participants). A scenario where the players fill slots on one side, like Dogs in the Alley, can't make a match; a
+  duel can't hold teams of two: the Crew scenarios (`alley_court_crews`, `park_square_crews`) have two slots a side;
 - have every objective (or, without objectives, the default "last side standing" ones) for one of those two sides;
 - let **each side win**: an objective of its own, or a `protect` the other side can fail;
 - have every preset and wave fighter on one of the two sides, or fixed (a trap). A third side would stand in the way
   of "last side standing" for ever: Death Match's ghoul wave rules it out, its copy without waves is fine.
 
-The checks say which rule a scenario breaks; a tournament naming a scenario that breaks one doesn't load.
+The checks say which rule a scenario breaks ("needs exactly two slots on two different sides", "needs 2 slots on each
+of two sides"); a tournament naming a scenario that breaks one doesn't load.
 
 ### In the editor
 
@@ -140,12 +221,17 @@ ctrl+n (New) for a new one, or open one to edit it. Copy and Delete work as for 
 
 The form edits the name, the seed and the round limit, then:
 
+- **format**: knockout or round robin; **full recovery**: ticked, every match starts everyone fresh;
+- **entrants**: participants or teams. Switching with entrants in the list asks first, then drops them;
 - **Participants**: `+ participant` adds a fighter (from `data/fighters/`) or a creature; `remove`, `↑` and `↓`
-  remove or move the selected one; `AI / you` says whether the AI plays them when the tournament starts. The line
-  above says how many rounds the participants need ("4 participants: 2 rounds").
-- **Rounds**: one row per round. Press a row to pick its scenario: the scenarios that can be a round come first, the
-  others are dimmed with the reason they can't, and can't be picked. Going from four participants to eight offers a
-  third round to fill; `x` removes a round.
+  remove or move the selected one; `AI / you` says whether the AI plays them when the tournament starts;
+- **Teams**: `+ team` adds a team (its name asked), `rename` renames the selected one; `+ member` adds a fighter or a
+  creature to the selected team; `remove`, `↑` and `↓` work on the selected team or member, `AI / you` on a member.
+  The line above says how many rounds the entrants need ("4 participants: 2 rounds", "5 participants: 5 matchdays");
+- **Rounds** (or **Matchdays**): one row per round. Press a row to pick its scenario: the scenarios that can be a
+  round for the team size come first, the others are dimmed with the reason they can't, and can't be picked. Going
+  from four participants to eight offers a third round to fill; `x` removes a round;
+- **playoff** (a round robin's): none, 2, 4 or 8, then one row per playoff round, picked the same way.
 
-The checks run on ctrl+s, and an error (six participants, a round missing, a scenario that can't be a round) blocks
-the save, as for the other records.
+The checks run on ctrl+s, and an error (six participants in a knockout, a round missing, teams of different sizes, a
+scenario that can't be a round) blocks the save, as for the other records.

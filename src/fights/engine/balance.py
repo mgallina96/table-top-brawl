@@ -669,6 +669,16 @@ def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
 TWO_SLOTS = "needs exactly two slots on two different sides"
 
 
+def slots_problem(sides: list[str | None], team_size: int = 1) -> str | None:
+    """Why a scenario's slot sides (`sides`, in slot order) can't hold two entrants of `team_size`, or None."""
+    counts: dict[str | None, int] = {}
+    for s in sides:
+        counts[s] = counts.get(s, 0) + 1
+    if len(counts) == MIN_FIGHTERS and None not in counts and set(counts.values()) == {team_size}:
+        return None
+    return TWO_SLOTS if team_size == 1 else f"needs {team_size} slots on each of two sides"
+
+
 def scenario_tournament_problems(
     data: object,
     path: str | Path | None = None,
@@ -677,19 +687,21 @@ def scenario_tournament_problems(
     creatures: Iterable[object] | None = None,
     sheet_for: Callable[[Path], dict | None] | None = None,
     sheet_bases: Iterable[Path | str | None] | None = None,
+    team_size: int = 1,
 ) -> list[str]:
     """Why a scenario can't be a tournament round (empty: it can), the first reason first.
 
-    Its lint errors (`lint_errors`, else lint_scenario(data, path)), then: exactly two slots on two different sides;
-    every objective (or default last_side one) for one of those sides; each side able to win (an objective of its
-    own, or a `protect` of the other side); every preset and wave fighter on one of the two sides, or fixed.
+    Its lint errors (`lint_errors`, else lint_scenario(data, path)), then: slots on exactly two different sides,
+    `team_size` on each (slots_problem()); every objective (or default last_side one) for one of those sides; each
+    side able to win (an objective of its own, or a `protect` of the other side); every preset and wave fighter on
+    one of the two sides, or fixed.
     """
     errors = lint_scenario(data, path)[0] if lint_errors is None else lint_errors
     if errors:
         return list(errors)
     sides = [s.get("side") for s in data.get("slots", [])]
-    if len(sides) != MIN_FIGHTERS or None in sides or sides[0] == sides[1]:
-        return [TWO_SLOTS]
+    if why := slots_problem(sides, team_size):
+        return [why]
     out = []
     creatures = R.common_creatures() if creatures is None else creatures
     by_id = {t.get("id"): t for t in creatures if isinstance(t, dict)}
@@ -742,51 +754,88 @@ def tournament_errors(
     sheet_for: Callable[[Path], dict | None] | None = None,
     creatures: Iterable[object] | None = None,
     scenarios: str | Path | None = None,
-    problems: Callable[[str], list[str]] | None = None,
+    problems: Callable[[str, int], list[str]] | None = None,
     sheet_bases: Iterable[Path | str | None] | None = None,
 ) -> list[str]:
     """Every error of a tournament record (schema.Tournament) as written; `path`: its file.
 
-    The schema's messages; a participant's sheet not found or refused (resolved like a scenario preset's, from the
-    tournament's folder), an unknown creature; a round's scenario not found (R.find_scenario() in `scenarios`,
-    default R.SCENARIOS_PATH) or not eligible (`problems(scenario path)`, default scenario_file_problems(): its
-    first problem).
+    The schema's messages; a participant's or team member's sheet not found or refused (resolved like a scenario
+    preset's, from the tournament's folder), an unknown creature; a team named like a fighter; a round's or playoff
+    round's scenario not found (R.find_scenario() in `scenarios`, default R.SCENARIOS_PATH) or not eligible
+    (`problems(scenario path, team size)`, default scenario_file_problems(): its first problem).
     """
     errors = S.tournament_errors(data)
     if errors:
         return errors
     folder = Path(path).resolve().parent if path is not None else None
-    sheet_for = sheet_for or read_sheet_file
-    creatures = R.common_creatures() if creatures is None else creatures
-    ids = {t.get("id") for t in creatures if isinstance(t, dict)}
-    for i, p in enumerate(data["participants"], 1):
-        if p.get("creature"):
-            if p["creature"] not in ids:
-                errors.append(f"participants {i}: unknown creature {p['creature']!r}")
-            continue
-        bases = R.scenario_sheet_bases() if sheet_bases is None else sheet_bases
-        found, sheet = _found(p["sheet"], folder, bases, sheet_for)
-        if found is None:
-            errors.append(f"participants {i}: sheet {p['sheet']!r} not found")
-        elif isinstance(sheet, str):
-            errors.append(f"participants {i}: {p['sheet']!r}: {sheet}")
+    hooks = {
+        "folder": folder,
+        "sheet_for": sheet_for or read_sheet_file,
+        "creatures": {
+            t.get("id"): t for t in (R.common_creatures() if creatures is None else creatures) if isinstance(t, dict)
+        },
+        "bases": R.scenario_sheet_bases() if sheet_bases is None else sheet_bases,
+    }
+    names: list[str] = []
+    if data.get("teams") is None:
+        for i, p in enumerate(data["participants"], 1):
+            errors += _entrant_errors(p, f"participants {i}", hooks, names)
+    else:
+        for i, t in enumerate(data["teams"], 1):
+            for j, p in enumerate(t["members"], 1):
+                errors += _entrant_errors(p, f"teams {i}: members {j}", hooks, names)
+        fighters = set(numbered(names))
+        errors += [f"teams: {t['name']!r} is also a fighter's name" for t in data["teams"] if t["name"] in fighters]
+    team_size = len(data["teams"][0]["members"]) if data.get("teams") else 1
+    where = R.SCENARIOS_PATH if scenarios is None else scenarios
     problems = problems or scenario_file_problems
-    for i, raw in enumerate(data["rounds"], 1):
-        found = R.find_scenario(raw, R.SCENARIOS_PATH if scenarios is None else scenarios, folder)
-        if found is None:
-            errors.append(f"rounds {i}: no scenario {raw!r}")
-        elif why := problems(found):
-            errors.append(f"rounds {i}: {raw}: {why[0]}")
+    for key in ("rounds", "playoff_rounds"):
+        for i, raw in enumerate(data.get(key, []), 1):
+            found = R.find_scenario(raw, where, folder)
+            if found is None:
+                errors.append(f"{key} {i}: no scenario {raw!r}")
+            elif why := problems(found, team_size):
+                errors.append(f"{key} {i}: {raw}: {why[0]}")
     return errors
 
 
-def scenario_file_problems(path: str | Path) -> list[str]:
-    """scenario_tournament_problems() of a scenario file (its own message when it can't be read)."""
+def numbered(names: Iterable[str]) -> list[str]:
+    """`names` with the second and later copies of a name numbered ("Wolf", "Wolf 2", "Wolf 3")."""
+    out: list[str] = []
+    for name in names:
+        n, label = 1, name
+        while label in out:
+            n += 1
+            label = f"{name} {n}"
+        out.append(label)
+    return out
+
+
+def _entrant_errors(p: dict, label: str, hooks: dict, names: list[str]) -> list[str]:
+    """tournament_errors(): a participant's or member's sheet or creature (its name added to `names` when found)."""
+    if p.get("creature"):
+        tpl = hooks["creatures"].get(p["creature"])
+        if tpl is None:
+            return [f"{label}: unknown creature {p['creature']!r}"]
+        names.append(str(tpl.get("name", p["creature"])))
+        return []
+    found, sheet = _found(p["sheet"], hooks["folder"], hooks["bases"], hooks["sheet_for"])
+    if found is None:
+        return [f"{label}: sheet {p['sheet']!r} not found"]
+    if isinstance(sheet, str):
+        return [f"{label}: {p['sheet']!r}: {sheet}"]
+    if isinstance(sheet, dict) and sheet.get("name"):
+        names.append(str(sheet["name"]))
+    return []
+
+
+def scenario_file_problems(path: str | Path, team_size: int = 1) -> list[str]:
+    """scenario_tournament_problems() of a scenario file for `team_size` (its own message when it can't be read)."""
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         return [f"can't read the scenario ({e})"]
-    return scenario_tournament_problems(data, path)
+    return scenario_tournament_problems(data, path, team_size=team_size)
 
 
 def lint(

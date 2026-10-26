@@ -130,7 +130,7 @@ def test_start(monkeypatch, tmp_path):
     assert shown["stages"][1] == "Final\n\n  drawn after the semifinal"  # the round still to draw
     assert all(n in shown["stages"][0] for m in state.stages[0]["matches"] for n in m["slots"])
     assert shown["sub"] == f"Next: {first[0]} vs {first[1]}  (Semifinal)"
-    assert sorted(shown["people"]) == sorted(p["name"] for p in state.record["participants"])
+    assert sorted(shown["people"]) == sorted(p["name"] for p in state.record["fighters"])
 
 
 def test_the_next_match_is_highlighted(tmp_path, monkeypatch):
@@ -502,3 +502,160 @@ def test_unknown_auto_name(tmp_path, monkeypatch, capsys):
     with pytest.raises(SystemExit):
         F.main()
     assert "--auto 'Nobody': not the name of a participant" in capsys.readouterr().err
+
+
+# =========================================================================== round robins and teams
+
+TEAMS = "tournament_teams"
+CREWS = [
+    {"name": "Night Shift", "members": [{"sheet": "fighters/aida_grassi.json"}, {"sheet": "fighters/zoie_ross.json"}]},
+    {"name": "The Pack", "members": [{"creature": "wolf"}, {"creature": "wolf"}]},
+    {"name": "Regulars", "members": [{"sheet": "fighters/pete_rammer.json"}, {"sheet": "fighters/luz_avalos.json"}]},
+]
+
+
+def tournament(tmp_path, data, *, auto=()) -> T.TournamentState:
+    data = {"name": "Screen Cup", "seed": 7, **data}
+    path = tmp_path / "cup.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return T.TournamentState.start(tmp_path / "tour", T.load_tournament(path), auto=auto)
+
+
+def round_robin(tmp_path, people, **over) -> T.TournamentState:
+    days = len(people) - 1 if len(people) % 2 == 0 else len(people)
+    return tournament(tmp_path, {"format": "round_robin", "participants": people, "rounds": [DUEL] * days, **over})
+
+
+def table_rows(app) -> list[str]:
+    """The table's lines after its two heading lines."""
+    return str(app.query_one("#table").render()).split("\n")[3:]
+
+
+def test_a_round_robins_table(tmp_path, monkeypatch):
+    state = round_robin(tmp_path, FOUR)
+    seen = {}
+
+    async def look(app, pilot):
+        seen["table"] = table_rows(app)
+        seen["shown"] = app.query_one("#table").display
+        text = FT.bracket_text(app.state, 0)
+        seen["reverse"] = [text.plain[s.start:s.end] for s in text.spans if "reverse" in str(s.style)]
+        seen["columns"] = [str(s.render()).split("\n")[0] for s in app.query(".stage")]
+        seen["sub"] = app.sub_title
+        await press(pilot, "q")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), win_match(0), look])
+    FT.play(state, args_for(tmp_path))
+    first, second = state.match(0, 0), state.match(0, 1)
+    winner = first["winner"]
+    assert seen["shown"] and seen["table"][0].split()[:2] == ["1.", *winner.split()[:1]]
+    assert seen["table"][0].split()[-4:] == ["1", "1", "0", "1"]  # played, won, lost, points
+    assert len(seen["table"]) == 4
+    assert seen["reverse"] == ["  " + n for n in second["slots"]]
+    assert seen["columns"] == ["Matchday 1 of 3"]
+    assert seen["sub"] == f"Next: {second['slots'][0]} vs {second['slots'][1]}  (Matchday 1 of 3)"
+
+
+def test_the_playoff_line_and_columns(tmp_path, monkeypatch):
+    state = round_robin(tmp_path, FOUR, playoff=2, playoff_rounds=[DUEL])
+    seen = {}
+
+    async def look(app, pilot):
+        seen["table"] = table_rows(app)
+        seen["columns"] = [str(s.render()) for s in app.query(".stage")]
+        await press(pilot, "q")
+
+    scripted(monkeypatch, [look])
+    FT.play(state, args_for(tmp_path))
+    assert seen["table"][2].strip().startswith("─")  # under the second of the table
+    assert seen["columns"][-1] == "Final\n\n  seeded by the table"
+
+
+def test_teams_in_the_list(tmp_path, monkeypatch):
+    state = tournament(tmp_path, {"format": "round_robin", "teams": CREWS, "rounds": [TEAMS] * 3},
+                       auto=["Wolf", "Wolf 2"])
+    seen = {}
+
+    async def look(app, pilot):
+        people = app.query_one("#people")
+        seen["ids"] = [people.get_option_at_index(i).id for i in range(people.option_count)]
+        seen["lines"] = [str(people.get_option_at_index(i).prompt) for i in range(people.option_count)]
+        await press(pilot, "q")
+
+    scripted(monkeypatch, [look])
+    FT.play(state, args_for(tmp_path))
+    assert seen["ids"] == ["Aida Grassi", "Zoie Ross", "Wolf", "Wolf 2", "Pete Rammer", "Luz Avalos"]
+    assert seen["lines"][0].startswith("Night Shift · Aida Grassi") and seen["lines"][0].rstrip().endswith("you")
+    assert seen["lines"][2].startswith("The Pack · Wolf ") and seen["lines"][2].rstrip().endswith("AI")
+    assert all("HP " in line for line in seen["lines"])
+
+
+def test_a_team_match(tmp_path, monkeypatch):
+    state = tournament(tmp_path, {"format": "round_robin", "teams": CREWS, "rounds": [TEAMS] * 3})
+    seen = {}
+
+    async def look(app, pilot):
+        seen["sub"] = app.sub_title
+        seen["at"] = {c["name"]: (R.position(c), app.sides.get(c["name"])) for c in app.chars}
+        seen["entrants"] = list(app.match.entrants)
+        seen["fighters"] = dict(app.match.fighters)
+        await press(pilot, "ctrl+q")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), look])
+    FT.play(state, args_for(tmp_path))
+    a, b = seen["entrants"]
+    assert seen["sub"].startswith("Matchday 1 of 3 · Match 1 of 1  |  Scenario: Tournament Teams")
+    assert len(seen["at"]) == 4
+    assert [seen["at"][n] for n in seen["fighters"][a]] == [((2, 2), "red"), ((2, 4), "red")]
+    assert [seen["at"][n] for n in seen["fighters"][b]] == [((7, 7), "blue"), ((7, 5), "blue")]
+    log = (state.match_folder(0, 0) / F.LOG_FILE).read_text(encoding="utf-8")
+    assert f"Screen Cup: Matchday 1 of 3 · Match 1 of 1: {a} vs {b}" in log
+
+
+def test_an_all_ai_round_robin_with_a_playoff(tmp_path, monkeypatch):
+    names = ["Aida Grassi", "Zoie Ross", "Pete Rammer", "Lola Corredor"]
+    state = round_robin(tmp_path, FOUR, playoff=2, playoff_rounds=[DUEL], round_limit=2)
+    for n in names:
+        state.set_control(n, T.AI)
+    final = {}
+
+    async def go(app, pilot):
+        """The first bracket resumes auto-play; the last one (a winner) is looked at and quit; the rest run alone."""
+        if isinstance(app, FT.TournamentApp):
+            if app.state.winner:
+                final["sub"] = app.sub_title
+                await press(pilot, "q")
+            elif not final.get("resumed"):
+                final["resumed"] = True
+                await press(pilot, "p")
+
+    apps = scripted(monkeypatch, [go] * 40)
+    assert FT.play(state, args_for(tmp_path)) == 0
+    assert state.winner in names and final["sub"] == f"{state.winner} wins the tournament"
+    assert [s["kind"] for s in state.stages] == ["matchday"] * 3 + ["playoff"]
+    assert type(apps[-1]).__name__ == "TournamentApp"
+
+
+def test_quit_mid_round_robin_and_resume(tmp_path, monkeypatch):
+    people = [*FOUR, {"sheet": "fighters/luz_avalos.json"}]
+    state = round_robin(tmp_path, people)
+    seen = {}
+
+    async def look(app, pilot, key):
+        seen[key] = (table_rows(app), app.state.schedule, [s.get("bye") for s in app.state.stages],
+                     app.state.next_match())
+        await press(pilot, "q")
+
+    async def before(app, pilot):
+        await look(app, pilot, "before")
+
+    async def after(app, pilot):
+        await look(app, pilot, "after")
+
+    play_it = lambda app, pilot: press(pilot, "enter")  # noqa: E731
+    scripted(monkeypatch, [play_it, win_match(0), play_it, win_match(1), before, after])
+    FT.play(state, args_for(tmp_path))
+    assert seen["before"][3] == (1, 0)  # matchday 2 is next
+    monkeypatch.setattr(sys, "argv", ["fight", "--resume", str(state.folder), "--logs", str(tmp_path / "logs")])
+    assert F.main() == 0
+    assert seen["after"] == seen["before"]

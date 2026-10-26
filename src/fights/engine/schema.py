@@ -1117,8 +1117,13 @@ def scenario_error(data: object) -> str | None:
 
 # --------------------------------------------------------------------------- tournaments
 
-TOURNAMENT_SIZES = (2, 4, 8, 16, 32)  # how many participants a knockout tournament may have
+TOURNAMENT_SIZES = (2, 4, 8, 16, 32)  # how many entrants a knockout tournament may have
 SIZES_TEXT = "2, 4, 8, 16 or 32"
+KNOCKOUT, ROUND_ROBIN = "knockout", "round_robin"
+FORMATS = (KNOCKOUT, ROUND_ROBIN)  # a tournament's `format`
+ROUND_ROBIN_MIN, ROUND_ROBIN_MAX = 3, 16  # how many entrants a round robin may have
+PLAYOFF_SIZES = (2, 4, 8)  # a round robin's `playoff`: how many of the table go through
+TEAM_MIN = 2  # a team's fewest members
 
 
 class TournamentParticipant(Strict):
@@ -1137,45 +1142,129 @@ class TournamentParticipant(Strict):
         return self
 
 
+class TournamentTeam(Strict):
+    """A team of a tournament: its name and its members (TournamentParticipant entries, at least 2)."""
+
+    name: Text
+    members: list[dict]
+
+    @model_validator(mode="after")
+    def _enough(self) -> Self:
+        if len(self.members) < TEAM_MIN:
+            fail(f"members: a team needs at least {TEAM_MIN} members", whole=True)
+        return self
+
+
 def rounds_needed(n: int) -> int:
-    """How many knockout rounds `n` participants need (log2 of n)."""
+    """How many knockout rounds `n` entrants need (log2 of n)."""
     return max(n, 1).bit_length() - 1
 
 
-def size_problem(n: int) -> str | None:
-    """Why `n` participants can't make a knockout tournament, or None."""
+def matchdays_needed(n: int) -> int:
+    """How many matchdays a round robin of `n` entrants needs: n - 1 when even, n when odd (a bye each)."""
+    return n - 1 if n % 2 == 0 else n
+
+
+def stages_needed(fmt: str, n: int) -> int:
+    """How many `rounds` a tournament of format `fmt` with `n` entrants lists."""
+    return matchdays_needed(n) if fmt == ROUND_ROBIN else rounds_needed(n)
+
+
+def size_problem(n: int, what: str = "participants") -> str | None:
+    """Why `n` entrants (`what`: participants or teams) can't make a knockout tournament, or None."""
     if n in TOURNAMENT_SIZES:
         return None
     if n >= 1 and n & (n - 1) == 0:
-        return f"participants: {n} is not {SIZES_TEXT}"
-    return f"participants: {n} is not a power of 2 ({SIZES_TEXT})"
+        return f"{what}: {n} is not {SIZES_TEXT}"
+    return f"{what}: {n} is not a power of 2 ({SIZES_TEXT})"
+
+
+def entrant_problem(fmt: str, n: int, what: str = "participants") -> str | None:
+    """Why `n` entrants (`what`: participants or teams) can't make a tournament of format `fmt`, or None."""
+    if fmt != ROUND_ROBIN:
+        return size_problem(n, what)
+    if ROUND_ROBIN_MIN <= n <= ROUND_ROBIN_MAX:
+        return None
+    return f"{what}: a round robin needs {ROUND_ROBIN_MIN} to {ROUND_ROBIN_MAX}, got {n}"
+
+
+def rounds_problem(fmt: str, n: int, have: int, what: str = "participants") -> str | None:
+    """Why `have` rounds don't fit `n` entrants in format `fmt` ("rounds: 8 participants need 3 rounds, got 2")."""
+    need = stages_needed(fmt, n)
+    if have == need:
+        return None
+    unit = "matchday" if fmt == ROUND_ROBIN else "round"
+    return f"rounds: {n} {what} need {need} {unit}{'s' if need != 1 else ''}, got {have}"
 
 
 class Tournament(Strict):
-    """A knockout tournament (data/tournaments/*.json; `_`-prefixed keys are notes).
+    """A tournament (data/tournaments/*.json; `_`-prefixed keys are notes).
 
-    Its participants (a power of 2 from 2 to 32) and one scenario per knockout round (log2 of the participants, the
-    first round first); an optional seed for the draws and an optional limit of scenario rounds per match.
+    A knockout (a power of 2 from 2 to 32 entrants, log2 of them rounds, the first round first) or a round robin (3
+    to 16 entrants, one round per matchday, an optional playoff of 2, 4 or 8 with log2 of it playoff rounds). The
+    entrants are `participants` or `teams` (exactly one); an optional seed for the draws, an optional limit of
+    scenario rounds per match, and whether every match starts everyone fresh (`full_recovery`).
     """
 
     name: Text
     seed: int | None = None
     round_limit: Annotated[int, _at_least(1)] | None = None
-    participants: list[dict]
+    format: Literal[FORMATS] = KNOCKOUT
+    full_recovery: bool = False
+    participants: list[dict] | None = None
+    teams: list[dict] | None = None
     rounds: list[Text]
+    playoff: Literal[PLAYOFF_SIZES] | None = None
+    playoff_rounds: list[Text] = []
 
     @model_validator(mode="after")
     def _sizes(self) -> Self:
-        n = len(self.participants)
-        if why := size_problem(n):
+        if (self.participants is None) == (self.teams is None):
+            fail("give participants or teams" + (", not both" if self.teams is not None else ""), whole=True)
+        if self.playoff is not None and self.format != ROUND_ROBIN:
+            fail("playoff: only a round robin has a playoff", whole=True)
+        what = "teams" if self.teams is not None else "participants"
+        n = len(self.teams if self.teams is not None else self.participants)
+        if why := entrant_problem(self.format, n, what):
             fail(why, whole=True)
-        if len(self.rounds) != rounds_needed(n):
-            fail(f"rounds: {n} participants need {rounds_needed(n)} rounds, got {len(self.rounds)}", whole=True)
+        if why := rounds_problem(self.format, n, len(self.rounds), what):
+            fail(why, whole=True)
+        if self.teams is not None:
+            _check_teams(self.teams)
+        _check_playoff(self.playoff, len(self.playoff_rounds), n)
         return self
 
 
+def _check_teams(teams: list[dict]) -> None:
+    """Tournament: every team the same size, no two with one name."""
+    sizes = sorted({len(t.get("members") or []) for t in teams})
+    if len(sizes) > 1:
+        fail(f"teams: every team needs the same number of members ({', '.join(map(str, sizes))})", whole=True)
+    names = [t.get("name") for t in teams]
+    if dup := next((n for n in names if names.count(n) > 1), None):
+        fail(f"teams: two teams are named {dup!r}", whole=True)
+
+
+def _check_playoff(size: int | None, have: int, n: int) -> None:
+    """Tournament: a playoff no bigger than the entrants, with log2 of it playoff rounds; none without one."""
+    if size is None:
+        if have:
+            fail("playoff_rounds: only a playoff has playoff rounds", whole=True)
+        return
+    if size > n:
+        fail(f"playoff: {size} is more than the {n} entrants", whole=True)
+    need = rounds_needed(size)
+    if have != need:
+        fail(
+            f"playoff_rounds: a playoff of {size} needs {need} round{'s' if need != 1 else ''}, got {have}", whole=True
+        )
+
+
 def tournament_errors(data: object) -> list[str]:
-    """Every schema message for a tournament record (notes aside), each participant's prefixed with its number."""
+    """Every schema message for a tournament record (notes aside), each entrant's prefixed with its number.
+
+    "participants 2: ...", "teams 1: ..." and "teams 1: members 2: ...", each numbered from 1.
+    """
     if not isinstance(data, dict):
         return ["a tournament must be a JSON object"]
     data = {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))}
@@ -1185,7 +1274,23 @@ def tournament_errors(data: object) -> list[str]:
         for i, p in enumerate(people, 1):
             out += [f"participants {i}: {m}" for m in errors(TournamentParticipant, p)]
         data = {**data, "participants": [p if isinstance(p, dict) else {} for p in people]}
+    teams = data.get("teams")
+    if isinstance(teams, list):
+        out += _team_errors(teams)
+        data = {**data, "teams": [t if isinstance(t, dict) else {} for t in teams]}
     return out + errors(Tournament, data)
+
+
+def _team_errors(teams: list) -> list[str]:
+    """tournament_errors(): each team's and each member's messages ("teams 1: members 2: ...")."""
+    out = []
+    for i, t in enumerate(teams, 1):
+        out += [f"teams {i}: {m}" for m in errors(TournamentTeam, t)]
+        members = t.get("members") if isinstance(t, dict) else None
+        if isinstance(members, list):
+            for j, p in enumerate(members, 1):
+                out += [f"teams {i}: members {j}: {m}" for m in errors(TournamentParticipant, p)]
+    return out
 
 
 def tournament_error(data: object) -> str | None:
@@ -1218,6 +1323,7 @@ TRIGGER_FIELDS = frozenset(Trigger.model_fields)
 WAVE_FIGHTER_FIELDS = frozenset(WaveFighter.model_fields)
 TOURNAMENT_FIELDS = frozenset(Tournament.model_fields)
 PARTICIPANT_FIELDS = frozenset(TournamentParticipant.model_fields)
+TEAM_FIELDS = frozenset(TournamentTeam.model_fields)
 
 
 # --------------------------------------------------------------------------- messages

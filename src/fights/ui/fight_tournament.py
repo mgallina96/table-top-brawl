@@ -2,9 +2,9 @@
 
 `fight.py --tournament NAME|PATH` (and `--resume` on a tournament's folder) calls `run_tournament()`: the bracket app
 runs, returns the next match to play, the match runs as a `MatchApp` (the fight screen on the round's scenario with
-the two participants in its slots), then the bracket runs again, one app at a time. Auto-play's pause is one switch
-for the whole run: on at the start, carried from the bracket into each match and back. The tournament's state is the
-engine's `TournamentState` (src/fights/engine/tournament.py), saved in the tournament's folder.
+the two entrants' fighters in its slots), then the bracket runs again, one app at a time. Auto-play's pause is one
+switch for the whole run: on at the start, carried from the bracket into each match and back. The tournament's state
+is the engine's `TournamentState` (src/fights/engine/tournament.py), saved in the tournament's folder.
 """
 
 from __future__ import annotations
@@ -48,18 +48,26 @@ HOW_WON = {  # how a match was won (the objective's type, or the referee), in th
     "take": "took the prize",
     "protect": "the other side lost its charge",
     "tiebreak": "the referee's call",
+    T.WALKOVER: "walkover",
 }
 
 
 @dataclass
 class Match:
-    """The match a MatchApp plays: the tournament's state, the stage and match (from 0) and the two participants."""
+    """The match a MatchApp plays.
+
+    The tournament's state, the stage and match (from 0), its fighters in slot order (`names`) with their sides, the
+    two entrants with their fighters and their sides.
+    """
 
     state: T.TournamentState
     stage: int
     index: int
     names: list[str]
     sides: dict[str, str]
+    entrants: list[str]
+    fighters: dict[str, list[str]]
+    entrant_sides: dict[str, str]
 
     def title(self) -> str:
         """The stage and the match in words: "Semifinal · Match 1 of 2"."""
@@ -150,24 +158,25 @@ class MatchApp(F.FightApp):
             super().finish()
 
     def referee(self, *, next_up: bool = True) -> None:
-        """The tiebreak decides the match: the larger share of max HP left, then the tournament's coin."""
-        a, b = (self.participant(n) for n in self.match.names)
-        w = T.tiebreak(a, b, self.match.state.rng())
-        self.finish_scenario(T.referee_outcome(self.match.sides[w["name"]]), next_up=next_up)
+        """The tiebreak decides the match: the larger mean share of max HP left per side, then the tournament's coin."""
+        m = self.match
+        a, b = ([self.participant(n) for n in m.fighters[e]] for e in m.entrants)
+        w = T.tiebreak(a, b, m.state.rng())
+        self.finish_scenario(T.referee_outcome(m.entrant_sides[m.entrants[0 if w is a else 1]]), next_up=next_up)
 
     def finish_scenario(self, outcome: dict, *, next_up: bool = True, again: bool = False) -> None:
         """The outcome: logged as for a scenario, recorded in the tournament, and back by itself when unattended."""
         super().finish_scenario(outcome, next_up=next_up, again=again)
         m = self.match
         if m.state.match(m.stage, m.index)["winner"] is None:
-            winner = T.winner_of(outcome, m.sides) or m.names[0]
+            winner = T.winner_of(outcome, m.entrant_sides) or m.entrants[0]
             statuses = {n: self.participant(n)["current_status"] for n in m.names}
             m.state.record_result(m.stage, m.index, winner, outcome, statuses)
         if self.unattended():
             self.set_timer(max(self.delay * RETURN_FACTOR, MIN_TIMER), self.back_unattended)
 
     def unattended(self) -> bool:
-        """Both participants are on the AI, nobody took either back during the match and auto-play isn't paused."""
+        """Every fighter of the match is on the AI, nobody took one back during the match and auto-play isn't paused."""
         return not self.taken and not self.auto_paused and all(n in self.auto for n in self.match.names)
 
     def back_unattended(self) -> None:
@@ -201,7 +210,7 @@ class MatchApp(F.FightApp):
         self.push_screen(MatchSidesScreen(), lambda _: self.after_sides())
 
     def note_control(self) -> None:
-        """Each participant's control (the AI or the player) saved in the tournament when it changed."""
+        """Each fighter's control (the AI or the player) saved in the tournament when it changed."""
         for n in self.match.names:
             who = T.AI if n in self.auto else T.PLAYER
             if self.match.state.set_control(n, who) and who == T.PLAYER:
@@ -211,16 +220,16 @@ class MatchApp(F.FightApp):
 # ---------------------------------------------------------------------------- the bracket
 
 
-def participant_hp(state: T.TournamentState, name: str) -> tuple[int, int]:
-    """(HP, max HP) a participant goes into their next match with (fresh before their first)."""
-    s = state.status.get(name)
+def fighter_hp(state: T.TournamentState, name: str) -> tuple[int, int]:
+    """(HP, max HP) a fighter goes into their next match with (fresh before their first, and with full recovery)."""
+    s = None if state.record["full_recovery"] else state.status.get(name)
     if s is None:
         s = R.fresh_status(json.loads(Path(state.sheet_for(name)).read_text(encoding="utf-8")))
     return s["hp"], s["max_hp"]
 
 
 def match_lines(state: T.TournamentState, si: int, mi: int, *, next_up: bool) -> Text:
-    """A match in the bracket: the two names (the winner marked), how it was won; the next match highlighted."""
+    """A match in the bracket: the two entrants (the winner marked), how it was won; the next match highlighted."""
     m = state.match(si, mi)
     text = Text()
     for name in m["slots"]:
@@ -236,22 +245,65 @@ def match_lines(state: T.TournamentState, si: int, mi: int, *, next_up: bool) ->
 
 
 def bracket_text(state: T.TournamentState, si: int) -> Text:
-    """Stage `si` as a column: its name, then each match."""
+    """Stage `si` as a column: its name, then each match (and a matchday's bye)."""
     nxt = state.next_match()
     text = Text(state.stage_label(si), style="bold underline")
     for mi in range(len(state.stages[si]["matches"])):
         text.append("\n\n")
         text.append_text(match_lines(state, si, mi, next_up=nxt == (si, mi)))
+    if bye := state.stages[si].get("bye"):
+        text.append(f"\n\n  bye: {bye}", "dim italic")
     return text
 
 
-class TournamentApp(App):
-    """The bracket screen: each stage so far as a column, the next match highlighted, the participants still in.
+TABLE_NAME = 22  # the table's entrant column, at most
 
-    Enter plays the next match, `a` hands the selected participant to the AI or takes them back, `A` does it for
-    everyone, `p` pauses auto-play or resumes it, `q` quits (the state is saved). Unless auto-play is paused (`paused`,
-    the tournament's switch, which the next match gets), a next match with both participants on the AI starts by
-    itself after the delay; any other key but Enter pauses it. run() returns "play", or None when quit.
+
+def table_text(state: T.TournamentState) -> Text:
+    """A round robin's table: rank, entrant, played, won, lost, points; a line under the last seed of a playoff."""
+    rows = state.table()
+    width = min(max(len(r["entrant"]) for r in rows), TABLE_NAME)
+    text = Text("Table", style="bold underline")
+    text.append(f"\n\n{'':>2}  {'':<{width}}  {'P':>2} {'W':>2} {'L':>2} {'Pts':>3}", "dim")
+    cut = state.record["playoff"]
+    for rank, r in enumerate(rows, 1):
+        text.append(f"\n{rank:>2}. {r['entrant'][:width]:<{width}}  {r['played']:>2} {r['won']:>2} {r['lost']:>2} ")
+        text.append(f"{r['points']:>3}", "bold")
+        if rank == cut and rank < len(rows):
+            text.append("\n" + "─" * (width + 17), "dim")
+    return text
+
+
+def later_text(state: T.TournamentState, si: int) -> Text:
+    """A stage still to draw: its name and when it is drawn."""
+    text = Text(state.stage_label(si), style="bold underline")
+    if state.stage_kind(si) == T.PLAYOFF and state.stage_kind(si - 1) == T.MATCHDAY:
+        text.append("\n\n  seeded by the table", "dim italic")
+    else:
+        text.append(f"\n\n  drawn after the {state.stage_label(si - 1).lower()}", "dim italic")
+    return text
+
+
+def stage_columns(state: T.TournamentState) -> list[Text]:
+    """The bracket's columns: a knockout's (or a playoff's) stages, a round robin's current matchday, those to draw."""
+    drawn = range(len(state.stages))
+    if state.round_robin:
+        days = [i for i in drawn if state.stages[i]["kind"] == T.MATCHDAY]
+        drawn = [days[-1], *(i for i in drawn if i not in days)]
+    first_later = max(len(state.stages), len(state.record["rounds"]) if state.round_robin else 0)
+    return [bracket_text(state, i) for i in drawn] + [
+        later_text(state, i) for i in range(first_later, state.stage_count())
+    ]
+
+
+class TournamentApp(App):
+    """The bracket screen: each stage so far as a column, the next match highlighted, the fighters still in.
+
+    A round robin shows its table beside its current matchday, then its playoff's columns. Enter plays the next
+    match, `a` hands the selected fighter to the AI or takes them back, `A` does it for everyone, `p` pauses
+    auto-play or resumes it, `q` quits (the state is saved). Unless auto-play is paused (`paused`, the tournament's
+    switch, which the next match gets), a next match with all its fighters on the AI starts by itself after the
+    delay; any other key but Enter pauses it. run() returns "play", or None when quit.
     """
 
     HELP_GROUP = "Bracket"
@@ -268,7 +320,8 @@ class TournamentApp(App):
     #bracket { height: 1fr; }
     #stages { width: 1fr; height: 1fr; border: round $primary; padding: 0 1; }
     .stage { width: auto; min-width: 24; margin-right: 3; }
-    #people { width: 44; height: 1fr; border: round $secondary; }
+    #table { width: auto; margin-right: 4; }
+    #people { width: 50; height: 1fr; border: round $secondary; }
     #people:focus { border: round $warning; }
     #brmsg { height: 1; color: $warning; padding: 0 1; }
     * { scrollbar-size-vertical: 1; }
@@ -284,10 +337,10 @@ class TournamentApp(App):
         self.ready = False  # True once the screen is up (for tests; the app never reads it)
 
     def compose(self) -> ComposeResult:
-        """The header, the stages beside the participants, the message line and the footer."""
+        """The header, the table (a round robin's) and the stages beside the fighters, the message line, the footer."""
         yield Header()
         with Horizontal(id="bracket"):
-            yield VerticalScroll(Horizontal(id="stagerow"), id="stages")
+            yield VerticalScroll(Horizontal(Static("", id="table"), id="stagerow"), id="stages")
             yield OptionList(id="people")
         yield Static("", id="brmsg")
         yield Footer()
@@ -297,25 +350,23 @@ class TournamentApp(App):
         self.title = "Brawl"
         self.query_one("#stages").border_title = self.state.record["name"]
         self.query_one("#people", OptionList).border_title = "Still in"
+        self.query_one("#table").display = self.state.round_robin
         self.draw()
         self.query_one("#people").focus()
         self.arm()
         self.ready = True
 
     def draw(self) -> None:
-        """The stages, the participants and the sub-title, from the state."""
+        """The table, the stages, the fighters and the sub-title, from the state."""
+        if self.state.round_robin:
+            self.query_one("#table", Static).update(table_text(self.state))
         row = self.query_one("#stagerow", Horizontal)
-        row.remove_children()
-        stages = [Static(bracket_text(self.state, i), classes="stage") for i in range(len(self.state.stages))]
-        for i in range(len(self.state.stages), len(self.state.record["rounds"])):  # the rounds still to draw
-            later = Text(self.state.stage_label(i), style="bold underline")
-            later.append(f"\n\n  drawn after the {self.state.stage_label(i - 1).lower()}", "dim italic")
-            stages.append(Static(later, classes="stage"))
-        row.mount_all(stages)
+        row.query(".column").remove()
+        row.mount_all([Static(t, classes="stage column") for t in stage_columns(self.state)])
         people = self.query_one("#people", OptionList)
         keep = people.highlighted
         people.clear_options()
-        people.add_options([Option(self.person_line(n), id=n) for n in self.state.remaining()])
+        people.add_options([Option(self.person_line(n), id=n) for n in self.state.fighters_in()])
         people.highlighted = min(keep or 0, people.option_count - 1) if people.option_count else None
         nxt = self.state.next_match()
         if self.state.winner:
@@ -325,10 +376,12 @@ class TournamentApp(App):
             self.sub_title = f"Next: {a} vs {b}  ({self.state.stage_label(nxt[0])})"
 
     def person_line(self, name: str) -> Text:
-        """A participant still in: name, HP going into their next match, who controls them."""
-        hp, top = participant_hp(self.state, name)
+        """A fighter still in: ("<team> · ") name, HP going into their next match, who controls them."""
+        hp, top = fighter_hp(self.state, name)
         who = "AI" if self.state.control.get(name) == T.AI else "you"
-        text = Text(f"{name[:24]:<24} ")
+        team = self.state.team_of(name)
+        label = f"{team} · {name}" if team else name
+        text = Text(f"{label[:30]:<30} ")
         text.append(f"HP {hp}/{top}".ljust(11), "dim")
         text.append(who, "magenta" if who == "AI" else "bold")
         return text
@@ -338,18 +391,21 @@ class TournamentApp(App):
         self.query_one("#brmsg", Static).update(text)
 
     def all_ai_next(self) -> bool:
-        """Both participants of the next match are on the AI."""
+        """Every fighter of the next match is on the AI."""
         nxt = self.state.next_match()
-        return nxt is not None and all(self.state.control.get(n) == T.AI for n in self.state.match(*nxt)["slots"])
+        if nxt is None:
+            return False
+        names = [n for e in self.state.match(*nxt)["slots"] for n in self.state.fielded(e)]
+        return all(self.state.control.get(n) == T.AI for n in names)
 
     def arm(self) -> None:
-        """Start the next match after the delay when both its participants are on the AI (and no key paused it)."""
+        """Start the next match after the delay when all its fighters are on the AI (and no key paused it)."""
         if self.timer is not None:
             self.timer.stop()
             self.timer = None
         if self.all_ai_next() and not self.paused:
             self.timer = self.set_timer(max(self.delay, MIN_TIMER), self.action_play)
-            self.say("Both on the AI: the match starts by itself (any key pauses)")
+            self.say("All on the AI: the match starts by itself (any key pauses)")
         elif self.paused:
             self.say("Auto-play paused: Enter plays the next match, p resumes")
         else:
@@ -375,14 +431,14 @@ class TournamentApp(App):
         self.exit("play")
 
     def selected(self) -> str | None:
-        """The participant highlighted in the list."""
+        """The fighter highlighted in the list."""
         people = self.query_one("#people", OptionList)
         if people.highlighted is None:
             return None
         return people.get_option_at_index(people.highlighted).id
 
     def action_toggle(self) -> None:
-        """`a`: the selected participant to the AI, or back to the player (saved at once)."""
+        """`a`: the selected fighter to the AI, or back to the player (saved at once)."""
         name = self.selected()
         if name is None:
             return
@@ -392,7 +448,7 @@ class TournamentApp(App):
 
     def action_toggle_all(self) -> None:
         """`A`: everyone still in to the AI, or, when they all are already, everyone back to the player."""
-        names = self.state.remaining()
+        names = self.state.fighters_in()
         who = T.PLAYER if all(self.state.control.get(n) == T.AI for n in names) else T.AI
         for n in names:
             self.state.set_control(n, who)
@@ -425,8 +481,8 @@ def match_app(
     chars, sides, lethal, auto, zones, env, map_path, intro, refs = F.scenario_setup(
         sc, m["files"], m["folder"], grid, env=args.env
     )
-    match = Match(state, si, mi, m["names"], m["sides"])
-    intro = [f"{state.record['name']}: {match.title()}: {' vs '.join(m['names'])}", *intro]
+    match = Match(state, si, mi, m["names"], m["sides"], m["entrants"], m["fighters"], m["entrant_sides"])
+    intro = [f"{state.record['name']}: {match.title()}: {' vs '.join(m['entrants'])}", *intro]
     return MatchApp(
         chars,
         env,
@@ -462,6 +518,16 @@ def screen_options(args: argparse.Namespace) -> dict:
     }
 
 
+def saved_match(state: T.TournamentState, si: int, mi: int) -> Match:
+    """Match (si, mi) as open_match() recorded it (a state saved before teams: its two participants in slot order)."""
+    m = state.match(si, mi)
+    entrant_sides = state.entrant_sides(si, mi)
+    fighters = m.get("fighters") or {e: [e] for e in m["slots"]}
+    sides = m.get("sides") or {n: entrant_sides[e] for e, names in fighters.items() for n in names}
+    names = list(sides)
+    return Match(state, si, mi, names, sides, list(m["slots"]), fighters, entrant_sides)
+
+
 def resumed_match_app(
     state: T.TournamentState, si: int, mi: int, args: argparse.Namespace, *, paused: bool = False
 ) -> MatchApp:
@@ -470,9 +536,8 @@ def resumed_match_app(
     saved = F.load_settings(folder)
     R.open_fight(folder)
     chars = [R.load(f) for f in saved["sheets"] if Path(f).is_file()]
-    names = list(state.match(si, mi)["slots"])
-    sides = {n: state.stages[si]["scenario"]["slots"][k]["side"] for k, n in enumerate(names)}
-    auto = (set(saved["auto"]) - set(names)) | {n for n in names if state.control.get(n) == T.AI}
+    match = saved_match(state, si, mi)
+    auto = (set(saved["auto"]) - set(match.names)) | {n for n in match.names if state.control.get(n) == T.AI}
     return MatchApp(
         chars,
         saved["env"],
@@ -489,7 +554,7 @@ def resumed_match_app(
         objectives=saved["objectives"],
         waves=saved["waves"],
         scenario_state=saved["scenario_state"] or {"round": saved["round"]},
-        match=Match(state, si, mi, names, sides),
+        match=match,
         paused=paused,
         **screen_options(args) | {"delay": saved["delay"] if args.delay is None else args.delay},
     )
@@ -541,7 +606,7 @@ def run_tournament(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         record = T.load_tournament(path, args.scenarios)
     except SystemExit as e:
         p.error(f"--tournament: {e}")
-    names = {x["name"] for x in record["participants"]}
+    names = {x["name"] for x in record["fighters"]}
     for name in args.auto:
         if name not in names:
             p.error(f"--auto {name!r}: not the name of a participant")

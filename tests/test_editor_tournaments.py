@@ -8,10 +8,11 @@ import json
 import shutil
 
 import pytest
-from textual.widgets import OptionList, Static
+from textual.widgets import OptionList, Select, Static
 
 from fights.engine import paths
 from fights.ui import editor_tournaments as ET
+from fights.ui.editor_dialogs import Tick
 from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
 from tui import press, settled, until
 
@@ -40,7 +41,8 @@ def need(app) -> str:
 def test_the_tournaments_section(data):
     async def test(app, pilot):
         node = app.groups["tournament"]
-        assert str(node.label) == "Tournaments" and [str(n.label) for n in node.children] == ["Back Alley Cup"]
+        assert str(node.label) == "Tournaments" and [str(n.label) for n in node.children] == [
+            "Back Alley Cup", "Crew Cup", "Round Robin Cup"]
         doc = await open_cup(app, pilot)
         assert app.mode == "tournament" and app.main.query_one("#forms").current == "form-tournament"
         assert app.main.query_one("#tn-name").value == "Back Alley Cup"
@@ -196,3 +198,121 @@ def test_rounds_line():
     assert ET.rounds_line(8, 2) == "8 participants: 3 rounds (1 to fill)"
     assert ET.rounds_line(4, 3) == "4 participants: 2 rounds (1 too many)"
     assert ET.rounds_line(6, 2).startswith("6 is not a power of 2")
+
+
+# =========================================================================== formats, playoffs and teams (generalize-tournaments)
+
+
+def test_matchdays_follow_the_format(data):
+    async def test(app, pilot):
+        doc = await open_cup(app, pilot)
+        form = app.tournament_form
+        form.got_participant("creature:rat")
+        await settled(pilot)
+        assert need(app).startswith("5 is not a power of 2")
+        app.main.query_one("#tn-format", Select).value = "round_robin"
+        await until(pilot, lambda: doc.data.get("format") == "round_robin")
+        await settled(pilot)
+        assert need(app) == "5 participants: 5 matchdays (3 to fill)"
+        assert rows(app)[:3] == ["Matchday 1: Tournament Duel", "Matchday 2: Tournament Duel", "Matchday 3: (pick a scenario)"]
+        assert app.main.query_one("#tn-playoffline").display
+        app.main.query_one("#tn-playoff", Select).value = "4"
+        await until(pilot, lambda: doc.data.get("playoff") == 4)
+        await settled(pilot)
+        assert need(app).endswith("playoff of 4: 2 rounds (2 to fill)")
+        playoff_rows = [str(b.label) for b in app.main.query("#tn-playoffrounds Button")
+                        if (b.name or "").startswith("playoff:")]
+        assert playoff_rows == ["Playoff round 1: (pick a scenario)", "Playoff round 2: (pick a scenario)"]
+        app.main.query_one("#tn-format", Select).value = "knockout"
+        await until(pilot, lambda: "format" not in doc.data)
+        assert "playoff" not in doc.data and "playoff_rounds" not in doc.data
+
+    drive(make_app(data), test)
+
+
+def test_teams_pick_team_sized_scenarios(data):
+    async def test(app, pilot):
+        await open_cup(app, pilot, "Crew Cup")
+        assert need(app) == "4 teams: 2 rounds"
+        app.tournament_form.pick_round(0)
+        await until(pilot, lambda: isinstance(app.screen, ET.RoundPickScreen))
+        await settled(pilot)
+        ol = app.screen.query_one("#picklist", OptionList)
+        prompts = [(str(ol.get_option_at_index(i).prompt), ol.get_option_at_index(i).disabled)
+                   for i in range(ol.option_count)]
+        assert prompts[0] == ("Tournament Teams", False)
+        assert ("Tournament Duel  needs 2 slots on each of two sides", True) in prompts
+        await press(pilot, "escape")
+
+    drive(make_app(data), test)
+
+
+def test_teams_are_edited(data):
+    async def test(app, pilot):
+        doc = await open_cup(app, pilot)
+        form = app.tournament_form
+        app.main.query_one("#tn-mode", Select).value = "teams"
+        await until(pilot, lambda: isinstance(app.screen, ET.ConfirmScreen))
+        await press(pilot, "escape")  # cancelled: the participants stay
+        await until(pilot, lambda: app.main.query_one("#tn-mode", Select).value == "participants")
+        assert len(doc.data["participants"]) == 4
+        app.main.query_one("#tn-mode", Select).value = "teams"
+        await until(pilot, lambda: isinstance(app.screen, ET.ConfirmScreen))
+        await settled(pilot)
+        app.screen.dismiss(True)
+        await until(pilot, lambda: doc.data.get("teams") == [])
+        assert "participants" not in doc.data and app.main.query_one("#tn-team").display
+        for name in ("Night Shift", "The Pack"):
+            form.add_team()
+            await until(pilot, lambda: isinstance(app.screen, ET.AskScreen))
+            await settled(pilot)
+            app.screen.query_one("Input").value = name
+            await press(pilot, "enter")
+            await until(pilot, lambda name=name: any(t["name"] == name for t in doc.data["teams"]))
+            form.got_participant("creature:wolf")
+            form.got_participant("creature:rat")
+        await settled(pilot)
+        assert doc.data["teams"] == [
+            {"name": "Night Shift", "members": [{"creature": "wolf"}, {"creature": "rat"}]},
+            {"name": "The Pack", "members": [{"creature": "wolf"}, {"creature": "rat"}]},
+        ]
+        people = app.main.query_one("#tn-people", OptionList)
+        assert people.option_count == 6
+        people.highlighted = 5  # The Pack's rat
+        form.up_participant()
+        form.ai_participant()
+        assert doc.data["teams"][1]["members"] == [{"creature": "rat", "auto": True}, {"creature": "wolf"}]
+        people.highlighted = 3  # The Pack
+        form.rename_team()
+        await until(pilot, lambda: isinstance(app.screen, ET.AskScreen))
+        await settled(pilot)
+        app.screen.query_one("Input").value = "Night Shift"
+        await press(pilot, "enter")
+        assert "Another team is named 'Night Shift'." in str(app.screen.query_one("#ask-error").render())
+        app.screen.query_one("Input").value = "Strays"
+        await press(pilot, "enter")
+        await until(pilot, lambda: doc.data["teams"][1]["name"] == "Strays")
+        people.highlighted = 0
+        form.remove_participant()
+        await settled(pilot)
+        assert [t["name"] for t in doc.data["teams"]] == ["Strays"]
+
+    drive(make_app(data), test)
+
+
+def test_full_recovery_tick(data):
+    async def test(app, pilot):
+        doc = await open_cup(app, pilot)
+        app.main.query_one("#tn-full", Tick).value = True
+        await until(pilot, lambda: doc.data.get("full_recovery") is True)
+        app.main.query_one("#tn-full", Tick).value = False
+        await until(pilot, lambda: "full_recovery" not in doc.data)
+
+    drive(make_app(data), test)
+
+
+def test_lines():
+    assert ET.rounds_line(5, 4, "round_robin") == "5 participants: 5 matchdays (1 to fill)"
+    assert ET.rounds_line(4, 3, "round_robin", "teams") == "4 teams: 3 matchdays"
+    assert ET.rounds_line(2, 1, "round_robin") == "2 participants: a round robin needs 3 to 16"
+    assert ET.playoff_line(4, 1) == "playoff of 4: 2 rounds (1 to fill)"

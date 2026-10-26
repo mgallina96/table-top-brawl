@@ -1,0 +1,16 @@
+{
+  "name": "Tournament Teams",
+  "briefing": "Two teams of two, one small arena: the team tournament tests' round.",
+  "map": "arena.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [],
+  "slots": [
+    {"label": "Red 1", "side": "red", "at": [2, 2]},
+    {"label": "Blue 1", "side": "blue", "at": [7, 7]},
+    {"label": "Red 2", "side": "red", "at": [2, 4]},
+    {"label": "Blue 2", "side": "blue", "at": [7, 5]}
+  ],
+  "objectives": [],
+  "waves": []
+}

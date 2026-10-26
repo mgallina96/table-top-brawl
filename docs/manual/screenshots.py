@@ -223,10 +223,19 @@ def bracket(work: Path) -> FT.TournamentApp:
     """The Back Alley Cup's bracket after its first match (won by the first slot, a third of their HP left)."""
     state = T.TournamentState.start(work / "tournament", T.load_tournament(R.TOURNAMENTS_PATH / "back_alley_cup.json"))
     winner, loser = state.match(0, 0)["slots"]
-    _, top = FT.participant_hp(state, winner)
+    _, top = FT.fighter_hp(state, winner)
     status = R.fresh_status(R.read_json(Path(state.sheet_for(winner)), [])) | {"hp": top // 3}
     outcome = {"type": "last_side", "text": "Red win: red walks out of the pit"}
     state.record_result(0, 0, winner, outcome, {winner: status, loser: {**status, "hp": -5}})
+    return FT.TournamentApp(state, delay=3600)  # no automatic start while the shot is taken
+
+
+def bracket_round_robin(work: Path) -> FT.TournamentApp:
+    """The Roster Round Robin's bracket after its first matchday (each match won by its first slot)."""
+    record = T.load_tournament(R.TOURNAMENTS_PATH / "roster_round_robin.json")
+    state = T.TournamentState.start(work / "tournament", record, seed=7)
+    for mi, m in enumerate(state.stages[0]["matches"]):
+        state.record_result(0, mi, m["slots"][0], {"type": "last_side", "text": "Red win: red walks out"}, {})
     return FT.TournamentApp(state, delay=3600)  # no automatic start while the shot is taken
 
 
@@ -669,6 +678,9 @@ RECIPES += [
 ]
 RECIPES += [
     Recipe("bracket", "the Back Alley Cup's bracket screen after its first match", bracket),
+    Recipe(
+        "bracket-round-robin", "the Roster Round Robin's table and matchday 2 after matchday 1", bracket_round_robin
+    ),
     Recipe(
         "editor-tournament",
         "the editor's tournament form on the Back Alley Cup",
