@@ -402,6 +402,7 @@ class EditorApp(App):
     #tn-people { height: auto; max-height: 18; }
     #tn-peoplebar, .tnround { height: 1; }
     #tn-peoplebar Button, .tnround Button { margin-right: 1; min-width: 4; }
+    .tnround Tick { width: auto; margin-right: 1; }
     #tn-rounds, #tn-playoffrounds { height: auto; }
     #form-tileset { padding: 0 1; }
     .tspreview { height: auto; max-height: 8; border: round $secondary; padding: 0 1; }

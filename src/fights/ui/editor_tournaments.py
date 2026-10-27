@@ -3,7 +3,8 @@
 `TournamentForm` (`#form-tournament`, `app.tournament_form`) edits the name, the seed, the round limit, the format
 (knockout or round robin), full recovery, the entrants (participants, or teams of members: added from the editor's
 fighters and creatures, removed, moved, each with whether the AI controls them at the start), one scenario per round
-(or matchday) and, for a round robin, the playoff size and one scenario per playoff round, picked from the editor's
+(or matchday), each with a "high risk" switch, and, for a round robin, the playoff size and one scenario per playoff
+round (with the same switch), picked from the editor's
 scenarios (eligible ones for the team size first, the others with their first problem, not pickable); it says how
 many rounds the entrants and the playoff need. Its lint is balance.tournament_errors() on what the editor holds; New
 / Copy / Delete come through the app's dispatch().
@@ -59,6 +60,7 @@ FORMAT_OPTIONS = [("knockout", S.KNOCKOUT), ("round robin", S.ROUND_ROBIN)]
 MODE_OPTIONS = [("participants", "participants"), ("teams", "teams")]
 PLAYOFF_OPTIONS = [("none", "none"), *((str(n), str(n)) for n in S.PLAYOFF_SIZES)]
 ROUND_KEYS = {"round": "rounds", "playoff": "playoff_rounds"}  # a round row's button name -> its list
+RISK = "risk"  # a round row's high-risk switch: its name is "risk<kind>:<i>"
 
 
 class DimPickScreen(PickScreen):
@@ -325,16 +327,20 @@ class TournamentForm(VerticalScroll):
         )
 
     def _round_rows(self, box_id: str, kind: str, rounds: list, need: int, unit: str) -> None:
-        """refresh_rounds(): a box's rows, max(written, needed), each a pick button and an x."""
+        """refresh_rounds(): a box's rows, max(written, needed), each a pick button, the high-risk switch and an x."""
         box = self.query_one(box_id, Vertical)
         box.remove_children()
         rows = []
         for i in range(max(len(rounds), need)):
             raw = rounds[i] if i < len(rounds) else None
             label = f"{unit} {i + 1}: " + (self.round_name(raw) if raw is not None else "(pick a scenario)")
+            risk = Tick("high risk", S.round_high_risk(raw), name=f"{RISK}{kind}:{i}", compact=True)
+            risk.tooltip = "Everyone fights to the death, with one more turn each after the outcome"
+            risk.disabled = raw is None
             rows.append(
                 Horizontal(
                     Button(label, name=f"{kind}:{i}", compact=True, tooltip="Pick the round's scenario"),
+                    risk,
                     Button("x", name=f"drop{kind}:{i}", compact=True, tooltip="Remove this round"),
                     classes="tnround",
                 )
@@ -342,12 +348,13 @@ class TournamentForm(VerticalScroll):
         box.mount_all(rows)
 
     def round_name(self, raw: object) -> str:
-        """A round's scenario by name when the editor holds it, else as written."""
+        """A round's scenario by name when the editor holds it, else as written (a high-risk round: an object)."""
         sdoc = self.scenario_doc(raw)
-        return sdoc.name if sdoc is not None else repr(raw)
+        return sdoc.name if sdoc is not None else repr(S.round_scenario(raw))
 
     def scenario_doc(self, raw: object) -> ScenarioDoc | None:
         """The editor's scenario a round names: by file stem or name (any case), or by its path."""
+        raw = S.round_scenario(raw)
         if not isinstance(raw, str):
             return None
         want = raw.lower()
@@ -405,12 +412,28 @@ class TournamentForm(VerticalScroll):
             self.set_playoff(None if ev.value == "none" else int(ev.value))
 
     def on_checkbox_changed(self, ev: Tick.Changed) -> None:
-        """Full recovery ticked (true written) or not (the key removed)."""
+        """Full recovery ticked (true written) or not (the key removed); a round's high-risk switch."""
         ev.stop()
         if self.editor.tournament is None or ev.value != ev.checkbox.value:
             return
         on = bool(ev.value)
+        what, _, i = (ev.checkbox.name or "").partition(":")
+        if what.startswith(RISK) and what.removeprefix(RISK) in ROUND_KEYS:
+            self.set_high_risk(int(i), ROUND_KEYS[what.removeprefix(RISK)], on=on)
+            return
         self.edit(lambda d: d.update(full_recovery=True) if on else d.pop("full_recovery", None))
+
+    def set_high_risk(self, i: int, key: str, *, on: bool) -> None:
+        """Round `i` of `key` high risk (written as an object) or not (the plain scenario reference written back)."""
+
+        def change(d: dict) -> None:
+            rounds = d.get(key)
+            if not isinstance(rounds, list) or i >= len(rounds):
+                return
+            scenario = S.round_scenario(rounds[i])
+            rounds[i] = {"scenario": scenario, "high_risk": True} if on else scenario
+
+        self.edit(change)
 
     def set_format(self, fmt: str) -> None:
         """A knockout (the key removed, the playoff with it) or a round robin."""
@@ -663,10 +686,12 @@ class TournamentForm(VerticalScroll):
 
             def put(d: dict) -> None:
                 rounds = d.setdefault(key, [])
-                if i < len(rounds):
-                    rounds[i] = stem
-                else:
+                if i >= len(rounds):
                     rounds.append(stem)
+                elif isinstance(rounds[i], dict):  # a high-risk round stays high risk
+                    rounds[i] = {**rounds[i], "scenario": stem}
+                else:
+                    rounds[i] = stem
 
             self.edit(put)
 
@@ -727,7 +752,8 @@ class TournamentForm(VerticalScroll):
             if doc.rounds(key):
                 t.append(f"{head}\n", "bold")
                 for i, raw in enumerate(doc.rounds(key), 1):
-                    t.append(f"  {i}. {self.round_name(raw)}\n")
+                    t.append(f"  {i}. {self.round_name(raw)}" + ("  (high risk)" if S.round_high_risk(raw) else ""))
+                    t.append("\n")
         t.append(
             "\nEach round is a scenario with its slots on two sides (a team's size on each); every match of a round "
             "uses it. A knockout draws its pairs before each round; a round robin fixes its matchdays at the start.\n",
