@@ -290,19 +290,20 @@ def test_named_files_exist():
 
 
 def test_a_renamed_scenario_is_only_a_warning(tmp_path, monkeypatch):
-    """dogs_in_the_alley.json renamed in data/ while the manual still names it: the check passes, with a warning
-    naming the page and the missing file."""
+    """Dogs in the Alley renamed in data/ while the manual still names it: the check passes, with a warning
+    naming the page and the missing scenario (the manual names it by its `name`: file names are uuids)."""
     shipped = tmp_path / "data"
     for sub in ("scenarios", "maps", "fighters", "common/creatures"):
         shutil.copytree(paths.DATA / sub, shipped / sub)  # the fixtures: they keep dogs_in_the_alley
-    (shipped / "scenarios" / "dogs_in_the_alley.json").rename(shipped / "scenarios" / "dogs_renamed.json")
+    dogs = shipped / "scenarios" / "dogs_in_the_alley.json"
+    dogs.write_text(dogs.read_text(encoding="utf-8").replace('"Dogs in the Alley"', '"Dogs Renamed"'), encoding="utf-8")
     monkeypatch.setattr(paths, "SHIPPED", shipped)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         test_named_files_exist()
     said = [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
-    assert "the manual names a file data/ doesn't have: README.md: scenario dogs_in_the_alley" in said, said
-    assert all("dogs_in_the_alley" in m for m in said), said
+    assert "the manual names a file data/ doesn't have: README.md: scenario Dogs in the Alley" in said, said
+    assert all("Dogs in the Alley" in m for m in said), said
 
 
 # --------------------------------------------------------------------------- words
@@ -318,7 +319,7 @@ def test_the_readme_is_current():
     readme = text(README)
     assert "no distance tracking" not in readme
     assert all(w in readme.lower() for w in ("grid", "map", "scenario", "uv sync"))
-    assert "uv run fight --scenario dogs_in_the_alley" in readme
+    assert 'uv run fight --scenario "Dogs in the Alley"' in readme
     for target in ("docs/manual/README.md", "docs/dev/", "openspec/", "CLAUDE.md"):
         assert f"]({target})" in readme, target
 

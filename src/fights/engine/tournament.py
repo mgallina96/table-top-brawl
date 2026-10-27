@@ -49,7 +49,7 @@ FIELD_HELP = {
     "back between rounds, knockdowns healing one a round, and the dead forfeit.",
     "participants": "The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, "
     "a round robin 3 to 16.",
-    "participants.sheet": "A fighter sheet, as a path: `fighters/aida_grassi.json` (like a scenario's presets).",
+    "participants.sheet": "A fighter sheet, as a path under data/: `fighters/<file>.json` (like a scenario's presets).",
     "participants.creature": "A common creature's id (`wolf`). Two with the same name are numbered: Wolf, Wolf 2.",
     "participants.auto": "true: the AI plays them when the tournament starts (default false). Never locked: A, the "
     "sides screen and the bracket screen change it.",
