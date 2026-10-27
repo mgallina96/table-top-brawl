@@ -8,7 +8,7 @@ TBD - created by archiving change add-user-manual. Update Purpose after archive.
 
 #### Scenario: A new user plays a scenario from the README
 - **WHEN** a reader follows the README's commands on a fresh clone
-- **THEN** `uv sync` installs the dependencies and `uv run fight --scenario dogs_in_the_alley` (or `uv run fight` and the scenario picker) opens a playable fight
+- **THEN** `uv sync` installs the dependencies and `uv run fight --scenario dogs_in_the_alley` (or `uv run fight` and the start menu's "New scenario") opens a playable fight
 
 #### Scenario: No stale claims
 - **WHEN** the README is read after this change
@@ -144,4 +144,15 @@ the bracket screen of a knockout and of a round robin, and of the editor's tourn
 - **THEN** the tournaments page's generated fields block lists `name`, `seed`, `round_limit`, `format`,
   `full_recovery`, `participants` (`sheet`, `creature`, `auto`), `teams` (`name`, `members`), `rounds`, `playoff` and
   `playoff_rounds`, and `tests/test_manual.py` passes
+
+### Requirement: The manual covers the start menu
+
+The players' pages SHALL start from the start menu (`uv run fight`): resuming a saved fight, scenario or tournament,
+and starting a new fight, scenario or tournament from it, with the command-line options as the shortcut they remain.
+The page SHALL carry a screenshot of the start menu, and the generated keys reference SHALL list the start menu's keys.
+
+#### Scenario: The start menu's keys
+
+- **WHEN** `docs/manual/generate.py` runs
+- **THEN** the keys reference has a "Start" group with Enter, `q` and `?`, and `tests/test_manual.py` passes
 

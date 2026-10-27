@@ -103,8 +103,8 @@ slots, and a scenario with lint errors. The scenario's path SHALL be saved as `s
 
 ### Requirement: The scenario picker and the slot screen
 
-`fight.py` with no sheets, no `--creature` and no `--resume` SHALL open a scenario picker when the scenarios folder has
-a usable scenario (else exit with "need at least two characters"). After a pick, or with `--scenario` and fewer sheets
+The start menu's "New scenario" SHALL open a scenario picker when the scenarios folder has a usable scenario (else the
+menu SHALL say there is none and stay). After a pick, or with `--scenario` and fewer sheets
 than slots, a slot screen SHALL ask for a sheet per slot from the fighters folder, refuse a name already in the scene,
 start the fight once every slot is filled, and write nothing when quit. Both screens SHALL share the fight screen's
 frame: a header (`Brawl` and the screen's purpose), rounded titled panes whose border lights when focused, and a footer
@@ -124,7 +124,8 @@ slot first".
 
 #### Scenario: Picking and filling
 
-- **WHEN** `fight.py` runs with no arguments, the user picks "Wolves in the Park" and fills its three slots
+- **WHEN** `fight.py` runs with no arguments, the user picks "New scenario", then "Wolves in the Park", and fills its
+  three slots
 - **THEN** the fight starts on the park with the pack and the three chosen fighters
 
 #### Scenario: A name already there
