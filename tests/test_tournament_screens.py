@@ -743,3 +743,285 @@ def test_quit_mid_round_robin_and_resume(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["fight", "--resume", str(state.folder), "--logs", str(tmp_path / "logs")])
     assert F.main() == 0
     assert seen["after"] == seen["before"]
+
+
+# =========================================================================== high-risk rounds
+
+RISKY = {"scenario": DUEL, "high_risk": True}
+
+
+def risky_duel(tmp_path, *, auto=(), round_limit=None, **over) -> T.TournamentState:
+    """A one-match tournament (Aida Grassi and Zoie Ross, 30 max HP each) whose only round is high risk."""
+    data = {"participants": FOUR[:2], "rounds": [RISKY], **over}
+    if round_limit:
+        data["round_limit"] = round_limit
+    return tournament(tmp_path, data, auto=auto)
+
+
+def log_of(state, si=0, mi=0) -> str:
+    return (state.match_folder(si, mi) / F.LOG_FILE).read_text(encoding="utf-8")
+
+
+async def pass_turn(app, pilot) -> None:
+    """The actor (played by the player) does nothing this turn ("wait"), and the next turn begins."""
+    before = app.turn_no
+    app.action_id = "wait"
+    app.action_act()
+    await until(pilot, lambda: app.turn_no > before or app.over, what="the turn to pass")
+
+
+async def outcome_on_first_turn(app, pilot) -> tuple[str, str]:
+    """The fighter up first (red) puts the other (blue) down and passes: the outcome comes on red's turn."""
+    red = app.actor["name"]
+    blue = next(n for n in app.match.names if n != red)
+    down(app, blue)
+    await pass_turn(app, pilot)
+    return red, blue
+
+
+def test_a_high_risk_match_is_lethal(tmp_path, monkeypatch):
+    from fights.engine import ai as AI
+
+    state = risky_duel(tmp_path)
+    seen = {}
+
+    async def first(app, pilot):
+        seen["lethal"] = dict(app.lethal)
+        seen["sub"] = app.sub_title
+        c = app.by_name("Aida Grassi")
+        seen["ai"] = AI.lethality_of(c | {"lethality": "down"}, app.lethal)
+        app.lethal["Zoie Ross"] = "unconscious"  # as the sides screen sets it
+        app.save_settings()
+        await press(pilot, "ctrl+q")
+
+    async def resumed(app, pilot):
+        seen["resumed"] = dict(app.lethal)
+        await press(pilot, "ctrl+q")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), first, resumed])
+    FT.play(state, args_for(tmp_path))
+    FT.play(T.TournamentState.load(state.folder), args_for(tmp_path))
+    assert seen["lethal"] == {"Aida Grassi": "dead", "Zoie Ross": "dead"}
+    assert seen["ai"] == "dead"
+    assert seen["sub"].startswith("Final · high risk · Match 1 of 1  |  ")
+    assert seen["resumed"] == {"Aida Grassi": "dead", "Zoie Ross": "unconscious"}
+    assert FT.HIGH_RISK_INTRO in log_of(state)
+
+
+def test_the_extra_round(tmp_path, monkeypatch):
+    state = risky_duel(tmp_path)
+    seen = {}
+
+    async def script(app, pilot):
+        red, blue = await outcome_on_first_turn(app, pilot)
+        seen["red"], seen["blue"] = red, blue
+        await until(pilot, lambda: app.actor["name"] == red and not app.over, what="red's extra turn")
+        seen["during"] = (app.match.state.match(0, 0)["winner"], list(app.sc.aftermath), app.sc.done)
+        seen["act"] = app.query_one("#act").disabled
+        R.st(app.by_name(blue))["hp"] = -3  # what red's extra turn leaves blue with
+        R.save(app.by_name(blue))
+        await pass_turn(app, pilot)
+        await until(pilot, lambda: app.over)
+        seen["after"] = app.match.state.match(0, 0)["winner"]
+        await press(pilot, "enter")
+
+    apps = scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script, quit_bracket])
+    FT.play(state, args_for(tmp_path))
+    red, blue = seen["red"], seen["blue"]
+    assert seen["during"] == (None, [red], True) and seen["act"] is False
+    assert seen["after"] == red and state.winner == red
+    assert state.status[blue]["hp"] == -3  # the statuses as the extra round left them
+    log = log_of(state)
+    start = log.index(FT.AFTERMATH_START)
+    skip = log.index(f"{blue} is down and skips the turn", start)
+    extra = log.index(f"{red}'s turn", skip)
+    assert log.index(f"{FT.AFTERMATH_END} Enter: back to the bracket.", extra)
+    assert [type(a).__name__ for a in apps] == ["TournamentApp", "MatchApp", "TournamentApp"]
+
+
+def test_killed_in_the_extra_round(tmp_path, monkeypatch):
+    people = [*FOUR[:3], {"sheet": "fighters/luz_avalos.json"}]
+    state = round_robin(tmp_path, people, full_recovery=True)
+    state.record["high_risk_rounds"][0] = True
+    state.stages[0]["high_risk"] = True
+    state.save()
+    seen = {}
+
+    async def script(app, pilot):
+        red, blue = await outcome_on_first_turn(app, pilot)
+        seen["red"], seen["blue"] = red, blue
+        await until(pilot, lambda: app.actor["name"] == red and not app.over, what="red's extra turn")
+        R.st(app.by_name(blue))["hp"] = -16  # red's stomp: below -15 of 30
+        R.save(app.by_name(blue))
+        await pass_turn(app, pilot)
+        await until(pilot, lambda: app.over)
+        await press(pilot, "enter")
+
+    async def look(app, pilot):
+        people = app.query_one("#people")
+        seen["people"] = [people.get_option_at_index(i).id for i in range(people.option_count)]
+        await press(pilot, "q")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script, look])
+    FT.play(state, args_for(tmp_path))
+    red, blue = seen["red"], seen["blue"]
+    assert state.match(0, 0)["winner"] == red and state.killed == [blue]
+    assert blue not in seen["people"] and red in seen["people"]
+    while (nxt := state.next_match()) is not None:
+        state.record_result(*nxt, state.match(*nxt)["slots"][0], {"type": "last_side", "text": "Red win: x"}, {})
+    later = [m for st in state.stages[1:] for m in st["matches"] if blue in m["slots"]]
+    assert later and all(m["how"] == T.WALKOVER for m in later)
+
+
+def test_quit_during_the_extra_round(tmp_path, monkeypatch):
+    state = risky_duel(tmp_path)
+    seen = {}
+
+    async def first(app, pilot):
+        red, blue = await outcome_on_first_turn(app, pilot)
+        seen["red"] = red
+        await until(pilot, lambda: app.actor["name"] == red and not app.over, what="red's extra turn")
+        await press(pilot, "ctrl+q")
+
+    async def resumed(app, pilot):
+        seen["type"] = type(app).__name__
+        seen["left"] = list(app.sc.aftermath)
+        seen["actor"] = app.actor["name"]
+        seen["winner"] = app.match.state.match(0, 0)["winner"]
+        await pass_turn(app, pilot)
+        await until(pilot, lambda: app.over)
+        await press(pilot, "enter")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), first, resumed, quit_bracket])
+    FT.play(state, args_for(tmp_path))
+    assert T.TournamentState.load(state.folder).current == [0, 0]  # not recorded yet
+    FT.play(T.TournamentState.load(state.folder), args_for(tmp_path))
+    assert seen["type"] == "MatchApp" and seen["left"] == [seen["red"]] and seen["actor"] == seen["red"]
+    assert seen["winner"] is None
+    back = T.TournamentState.load(state.folder)
+    assert back.winner == seen["red"] and back.current is None
+
+
+@pytest.mark.parametrize(("hp", "dead"), [(-14, False), (-15, True)])
+def test_bleeding_in_the_extra_round(tmp_path, monkeypatch, hp, dead):
+    state = risky_duel(tmp_path)
+    seen = {}
+
+    async def script(app, pilot):
+        red = app.actor["name"]
+        blue = next(n for n in app.match.names if n != red)
+        seen["blue"] = blue
+        c = app.by_name(blue)
+        R.st(c)["hp"] = hp
+        R.st(c)["conditions"].update(down=None, bleeding=[3])
+        R.save(c)
+        await pass_turn(app, pilot)  # the outcome: blue is down; blue's skipped turn bleeds
+        await until(pilot, lambda: app.actor["name"] == red or app.over, what="blue's skipped turn")
+        seen["hp"] = R.st(c)["hp"]
+        seen["dead"] = R.dead(c)
+        if not app.over:
+            await pass_turn(app, pilot)
+        await until(pilot, lambda: app.over)
+        await press(pilot, "enter")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script, quit_bracket])
+    FT.play(state, args_for(tmp_path))
+    assert seen["hp"] == hp - 1 and seen["dead"] is dead
+    assert T.is_dead(state.status[seen["blue"]]) is dead
+
+
+def test_downed_by_bleeding_after_winning(tmp_path, monkeypatch):
+    people = [*FOUR[:3], {"sheet": "fighters/luz_avalos.json"}]
+    state = round_robin(tmp_path, people)
+    state.record["high_risk_rounds"][0] = True
+    state.stages[0]["high_risk"] = True
+    state.save()
+    seen = {}
+
+    async def script(app, pilot):
+        red, _ = await outcome_on_first_turn(app, pilot)
+        seen["red"] = red
+        await until(pilot, lambda: app.actor["name"] == red and not app.over, what="red's extra turn")
+        c = app.by_name(red)
+        R.st(c).update(hp=1, max_hp=30)  # the spec's fighter: 30 max HP
+        R.st(c)["conditions"]["bleeding"] = [3]
+        R.save(c)
+        await pass_turn(app, pilot)
+        await until(pilot, lambda: app.over)
+        await press(pilot, "enter")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script, quit_bracket])
+    FT.play(state, args_for(tmp_path))
+    red = seen["red"]
+    left = state.status[red]
+    assert state.match(0, 0)["winner"] == red
+    assert left["hp"] == 0 and "down" in left["conditions"] and "wounded" in left["conditions"]
+    assert left["knockdowns"] == 1
+    for mi, m in enumerate(state.stages[0]["matches"]):
+        if not m["winner"]:
+            state.record_result(0, mi, m["slots"][0], {"type": "last_side", "text": "Red win: x"}, {})
+    s = state.status[red]
+    assert s["hp"] == 15 and s["conditions"] == {"wounded": None} and s["knockdowns"] == 1
+
+
+def test_a_stalled_high_risk_match_has_no_extra_round(tmp_path, monkeypatch):
+    state = risky_duel(tmp_path)
+    seen = {}
+
+    async def script(app, pilot):
+        for n in app.match.names:
+            down(app, n)
+        app.scenario_tick()
+        await until(pilot, lambda: app.over and app.sc.outcome)
+        seen["aftermath"] = app.sc.aftermath
+        seen["winner"] = app.match.state.match(0, 0)["winner"]
+        await press(pilot, "enter")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script, quit_bracket])
+    FT.play(state, args_for(tmp_path))
+    assert seen["aftermath"] is None and seen["winner"] in ("Aida Grassi", "Zoie Ross")
+    assert state.match(0, 0)["how"] == "tiebreak" and FT.AFTERMATH_START not in log_of(state)
+
+
+def test_an_unattended_high_risk_match(tmp_path, monkeypatch):
+    state = risky_duel(tmp_path, auto=["Aida Grassi", "Zoie Ross"], round_limit=2)
+    apps = scripted(monkeypatch, [resume_auto, nothing, quit_bracket])
+    assert FT.play(state, args_for(tmp_path)) == 0
+    assert [type(a).__name__ for a in apps] == ["TournamentApp", "MatchApp", "TournamentApp"]
+    assert state.winner in ("Aida Grassi", "Zoie Ross")
+    log = log_of(state)
+    assert log.index(FT.AFTERMATH_START) < log.index(FT.AFTERMATH_END)
+
+
+def test_a_high_risk_final_on_the_bracket(tmp_path, monkeypatch):
+    state = tournament(tmp_path, {"participants": FOUR, "rounds": [DUEL, RISKY]})
+    seen = []
+
+    async def look(app, pilot):
+        seen.append([str(s.render()).split("\n")[0] for s in app.query(".stage")])
+        await press(pilot, "q")
+
+    scripted(monkeypatch, [look, look])
+    FT.play(state, args_for(tmp_path))
+    for mi, m in enumerate(state.stages[0]["matches"]):
+        state.record_result(0, mi, m["slots"][0], {"type": "last_side", "text": "Red win: x"}, {})
+    FT.play(state, args_for(tmp_path))
+    assert seen == [["Semifinal", "Final · high risk"], ["Semifinal", "Final · high risk"]]
+
+
+def test_a_normal_round_has_no_extra_round(tmp_path, monkeypatch):
+    state = new_state(tmp_path, FOUR[:2])
+    seen = {}
+
+    async def script(app, pilot):
+        await outcome_on_first_turn(app, pilot)
+        await until(pilot, lambda: app.over and app.sc.outcome)
+        seen["aftermath"] = app.sc.aftermath
+        seen["lethal"] = dict(app.lethal)
+        seen["winner"] = app.match.state.match(0, 0)["winner"]
+        await press(pilot, "enter")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script, quit_bracket])
+    FT.play(state, args_for(tmp_path))
+    assert seen["aftermath"] is None and seen["winner"] is not None and "dead" not in seen["lethal"].values()
+    assert FT.AFTERMATH_START not in log_of(state)

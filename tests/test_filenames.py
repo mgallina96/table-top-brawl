@@ -331,3 +331,14 @@ def test_the_map_picker_leaves_uuid_file_names_out(tmp_path):
     assert F.file_note(str(uuid_map), maps) == "" and F.file_note(str(maps / "warehouse.json"), maps) == "  warehouse.json"
     entry = next(m for m in R.map_catalog(maps) if m["path"] == str(uuid_map))
     assert F.map_preview(entry, [], 60, 20, maps).plain.split("\n")[0] == "Warehouse  50x50"
+
+
+def test_a_high_risk_rounds_stem_follows(data):
+    cup = data / "tournaments" / "back_alley_cup.json"
+    raw = json.loads(cup.read_text(encoding="utf-8"))
+    raw["rounds"] = ["tournament_duel", {"scenario": "tournament_duel", "high_risk": True}]
+    cup.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+    renames = FN.migrate(data)
+    duel = renamed(renames, data / "scenarios" / "tournament_duel.json")
+    got = json.loads(renamed(renames, cup).read_text(encoding="utf-8"))
+    assert got["rounds"] == [duel.stem, {"scenario": duel.stem, "high_risk": True}]

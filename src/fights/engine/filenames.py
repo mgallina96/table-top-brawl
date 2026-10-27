@@ -166,11 +166,18 @@ class Links:
         out = {}
         for k, v in value.items():
             if rounds and k in ROUND_KEYS and isinstance(v, list):
-                out[k] = [self.stems.get(r.lower(), r) if isinstance(r, str) else r for r in v]
-                out[k] = [self.rewrite(r, bases) for r in out[k]]
+                out[k] = [self.round_entry(r, bases) for r in v]
             else:
                 out[k] = self.rewrite(v, bases)
         return out
+
+    def round_entry(self, r: object, bases: list[Path]) -> object:
+        """A tournament's round entry with its scenario rewritten: by stem, else as a path (in an object too)."""
+        if isinstance(r, dict) and isinstance(r.get("scenario"), str):
+            return {**r, "scenario": self.round_entry(r["scenario"], bases)}
+        if isinstance(r, str):
+            r = self.stems.get(r.lower(), r)
+        return self.rewrite(r, bases)
 
 
 def _is_absolute(s: str) -> bool:

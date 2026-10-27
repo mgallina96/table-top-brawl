@@ -791,7 +791,7 @@ def tournament_errors(
     where = R.SCENARIOS_PATH if scenarios is None else scenarios
     problems = problems or scenario_file_problems
     for key in ("rounds", "playoff_rounds"):
-        for i, raw in enumerate(data.get(key, []), 1):
+        for i, raw in enumerate(map(S.round_scenario, data.get(key, [])), 1):
             found = R.find_scenario(raw, where, folder)
             if found is None:
                 errors.append(f"{key} {i}: no scenario {raw!r}")

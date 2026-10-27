@@ -233,6 +233,7 @@ class TestState:
         s.flee(by(chars, "A"), SIDES)
         s.outcome = {"side": "players", "result": "win", "type": "escape", "text": "Players win: they got away"}
         s.done = True
+        s.aftermath = ["B", "X"]
         data = s.to_json()
         back = OB.ScenarioState.from_json(data)
         assert back == s and back.to_json() == data
@@ -241,6 +242,7 @@ class TestState:
     def test_fresh_from_nothing(self):
         assert OB.ScenarioState.from_json(None) == OB.ScenarioState()
         assert OB.ScenarioState.from_json({"round": 0, "refs": {"a": "A"}}) == OB.ScenarioState(refs={"a": "A"})
+        assert OB.ScenarioState.from_json({"done": True}).aftermath is None  # saved before high-risk rounds
 
     def test_start_keeps_a_resumed_state(self):
         chars = scene()

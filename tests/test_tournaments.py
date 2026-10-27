@@ -1109,3 +1109,118 @@ def test_a_state_saved_before_formats(tmp_path):
     win_all(old)
     win_all(old)
     assert old.winner in old.entrant_names()
+
+
+# =========================================================================== high-risk rounds
+
+RISKY = {"scenario": DUEL, "high_risk": True}
+
+
+class TestHighRiskFiles:
+    def test_a_high_risk_final(self, tmp_path):
+        rec = T.load_tournament(tfile(tmp_path, rounds=[DUEL, RISKY]))
+        assert rec["rounds"][0] == rec["rounds"][1] and Path(rec["rounds"][1]).stem == DUEL
+        assert rec["high_risk_rounds"] == [False, True] and rec["high_risk_playoff_rounds"] == []
+
+    def test_playoff_rounds(self, tmp_path):
+        data = rr(4, playoff=2, playoff_rounds=[RISKY], rounds=[DUEL, RISKY, DUEL])
+        rec = T.load_tournament(write(tmp_path / "tournaments" / "t.json", data))
+        assert rec["high_risk_rounds"] == [False, True, False] and rec["high_risk_playoff_rounds"] == [True]
+        assert Path(rec["playoff_rounds"][0]).stem == DUEL
+
+    def test_a_round_object_without_a_scenario(self, tmp_path):
+        errors = S.tournament_errors(cup(rounds=[{"high_risk": True}, DUEL]))
+        assert errors and errors[0].startswith("rounds 1: ")
+        with pytest.raises(SystemExit, match=re.escape("rounds 1: ")):
+            T.load_tournament(tfile(tmp_path, rounds=[{"high_risk": True}, DUEL]))
+
+    def test_unknown_keys_and_bad_entries(self):
+        assert S.tournament_errors(cup(rounds=[DUEL, {"scenario": DUEL, "risk": True}])) == [
+            "rounds 2: unknown fields ['risk']"]
+        assert S.tournament_errors(cup(rounds=[DUEL, 3])) == ["rounds 2: must be a scenario reference or an object"]
+        assert S.tournament_errors(cup(rounds=[DUEL, {"scenario": DUEL, "high_risk": "yes"}]))[0].startswith(
+            "rounds 2: ")
+        assert S.ROUND_FIELDS == {"scenario", "high_risk"}
+
+    def test_an_objects_scenario_is_linted(self):
+        assert "rounds 2: no scenario 'nowhere'" in B.tournament_errors(cup(rounds=[DUEL, {"scenario": "nowhere"}]))
+
+    def test_round_helpers(self):
+        assert S.round_scenario(DUEL) == DUEL and S.round_scenario(RISKY) == DUEL
+        assert S.round_high_risk(RISKY) and not S.round_high_risk(DUEL)
+        assert not S.round_high_risk({"scenario": DUEL})
+
+
+class TestHighRiskState:
+    def test_the_stage_keeps_it(self, tmp_path):
+        state = started(tmp_path, cup(rounds=[RISKY, DUEL]))
+        assert state.stages[0]["high_risk"] is True and state.stage_high_risk(0)
+        assert not state.stage_high_risk(1)  # not drawn yet: the file says no
+        back = T.TournamentState.load(state.folder)
+        assert back.stage_high_risk(0) and back.killed == []
+        win_all(back)
+        assert back.stages[1]["high_risk"] is False
+
+    def test_open_match_lethal(self, tmp_path):
+        state = started(tmp_path, cup(rounds=[RISKY, DUEL]))
+        m = state.open_match(0, 0)
+        assert m["high_risk"] is True and m["lethal"] == dict.fromkeys(m["names"], "dead")
+        win_all(state)
+        m = state.open_match(1, 0)
+        assert m["high_risk"] is False and m["lethal"] == {}
+
+    def test_killed_with_full_recovery_forfeits(self, tmp_path):
+        state = started(tmp_path, cup(rounds=[RISKY, DUEL], full_recovery=True))
+        m = state.match(0, 0)
+        winner, loser = m["slots"]
+        play_out(state, 0, 0, winner, {loser: dead_status(), winner: BASE})
+        assert state.killed == [loser]
+        state.status[winner] = dead_status()  # dead without a high-risk match: still comes back fresh
+        play_out(state, 0, 1, state.match(0, 1)["slots"][0], {})
+        assert state.fielded(winner) == [winner] and state.match(1, 0)["how"] is None
+
+    def test_a_killed_round_robin_participant_forfeits(self, tmp_path):
+        state = rr_state(tmp_path, full_recovery=True, rounds=[RISKY, DUEL, DUEL])
+        m = state.match(0, 0)
+        victim, killer = m["slots"]
+        play_out(state, 0, 0, killer, {victim: dead_status()})
+        assert state.fielded(victim) == [] and victim not in state.fighters_in()
+        decide(state, lambda m: m["slots"][0])
+        for si in (1, 2):
+            x = next(x for x in state.stages[si]["matches"] if victim in x["slots"])
+            assert x["how"] == "walkover" and x["winner"] != victim
+            decide(state, lambda m: m["slots"][0])
+
+    def test_a_team_plays_short(self, tmp_path):
+        data = {"name": "Crews", "seed": 3, "teams": crews(4), "rounds": [{"scenario": TEAMS, "high_risk": True}, TEAMS],
+                "full_recovery": True}
+        state = started(tmp_path, data)
+        team_a = state.match(0, 0)["slots"][0]
+        first, second = state.members(team_a)
+        play_out(state, 0, 0, team_a, {first: dead_status(), second: BASE})
+        decide(state, lambda m: m["slots"][0])
+        assert state.killed == [first] and state.fielded(team_a) == [second]
+        si, mi = entrant_match(state, team_a)
+        assert state.open_match(si, mi)["fighters"][team_a] == [second]
+
+    def test_a_normal_round_with_full_recovery_brings_the_dead_back(self, tmp_path):
+        state = started(tmp_path, cup(full_recovery=True))
+        m = state.match(0, 0)
+        play_out(state, 0, 0, m["slots"][1], {m["slots"][0]: dead_status()})
+        assert state.killed == [] and state.fielded(m["slots"][0]) == [m["slots"][0]]
+
+    def test_an_old_state_loads_and_plays(self, tmp_path):
+        state = started(tmp_path)
+        data = json.loads((state.folder / T.STATE_FILE).read_text(encoding="utf-8"))
+        data.pop("killed")
+        for key in ("high_risk_rounds", "high_risk_playoff_rounds"):
+            data["tournament"].pop(key)
+        for stage in data["stages"]:
+            stage.pop("high_risk")
+        (state.folder / T.STATE_FILE).write_text(json.dumps(data), encoding="utf-8")
+        old = T.TournamentState.load(state.folder)
+        assert old.killed == [] and not old.stage_high_risk(0) and not old.stage_high_risk(1)
+        assert old.open_match(0, 0)["lethal"] == {}
+        win_all(old)
+        win_all(old)
+        assert old.winner in old.entrant_names()
