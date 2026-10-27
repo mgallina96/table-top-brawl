@@ -1155,6 +1155,23 @@ class TournamentTeam(Strict):
         return self
 
 
+class TournamentRound(Strict):
+    """A tournament round given as an object: its scenario reference and whether it is high risk."""
+
+    scenario: Text
+    high_risk: bool = False
+
+
+def round_scenario(item: object) -> object:
+    """A `rounds` / `playoff_rounds` entry's scenario reference: the string itself, or an object's `scenario`."""
+    return item.get("scenario") if isinstance(item, dict) else item
+
+
+def round_high_risk(item: object) -> bool:
+    """Whether a `rounds` / `playoff_rounds` entry is high risk (a string never is)."""
+    return isinstance(item, dict) and item.get("high_risk") is True
+
+
 def rounds_needed(n: int) -> int:
     """How many knockout rounds `n` entrants need (log2 of n)."""
     return max(n, 1).bit_length() - 1
@@ -1213,9 +1230,9 @@ class Tournament(Strict):
     full_recovery: bool = False
     participants: list[dict] | None = None
     teams: list[dict] | None = None
-    rounds: list[Text]
+    rounds: list[Text | TournamentRound]
     playoff: Literal[PLAYOFF_SIZES] | None = None
-    playoff_rounds: list[Text] = []
+    playoff_rounds: list[Text | TournamentRound] = []
 
     @model_validator(mode="after")
     def _sizes(self) -> Self:
@@ -1263,7 +1280,8 @@ def _check_playoff(size: int | None, have: int, n: int) -> None:
 def tournament_errors(data: object) -> list[str]:
     """Every schema message for a tournament record (notes aside), each entrant's prefixed with its number.
 
-    "participants 2: ...", "teams 1: ..." and "teams 1: members 2: ...", each numbered from 1.
+    "participants 2: ...", "teams 1: ...", "teams 1: members 2: ..." and a round object's "rounds 1: ...", each
+    numbered from 1.
     """
     if not isinstance(data, dict):
         return ["a tournament must be a JSON object"]
@@ -1278,7 +1296,26 @@ def tournament_errors(data: object) -> list[str]:
     if isinstance(teams, list):
         out += _team_errors(teams)
         data = {**data, "teams": [t if isinstance(t, dict) else {} for t in teams]}
+    for key in ("rounds", "playoff_rounds"):
+        items = data.get(key)
+        if isinstance(items, list):
+            out += _round_errors(key, items)
+            data = {**data, key: [r if isinstance(r, str) else ROUND_PLACEHOLDER for r in items]}
     return out + errors(Tournament, data)
+
+
+ROUND_PLACEHOLDER = "round"  # what a round object (or a bad entry) stands as once its own messages are given
+
+
+def _round_errors(key: str, items: list) -> list[str]:
+    """tournament_errors(): each round object's messages, and each entry that is neither ("rounds 2: ...")."""
+    out = []
+    for i, r in enumerate(items, 1):
+        if isinstance(r, dict):
+            out += [f"{key} {i}: {m}" for m in errors(TournamentRound, r)]
+        elif not isinstance(r, str):
+            out.append(f"{key} {i}: must be a scenario reference or an object")
+    return out
 
 
 def _team_errors(teams: list) -> list[str]:
@@ -1324,6 +1361,7 @@ WAVE_FIGHTER_FIELDS = frozenset(WaveFighter.model_fields)
 TOURNAMENT_FIELDS = frozenset(Tournament.model_fields)
 PARTICIPANT_FIELDS = frozenset(TournamentParticipant.model_fields)
 TEAM_FIELDS = frozenset(TournamentTeam.model_fields)
+ROUND_FIELDS = frozenset(TournamentRound.model_fields)
 
 
 # --------------------------------------------------------------------------- messages

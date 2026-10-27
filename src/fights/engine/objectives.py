@@ -44,7 +44,8 @@ class ScenarioState:
     Where a scenario fight stands: the round (from 1), preset ids -> names (`refs`), who fled, who each side
     had at the start (`started`), everyone who was ever in the fight (`seen`: name -> side, fixtures left out),
     the waves already in (indexes), the outcome ({side, result: win|lose, text}) and whether play went on after
-    it (`done`: no objective is checked again).
+    it (`done`: no objective is checked again); `aftermath`: a tournament's high-risk match's extra round after its
+    outcome, the fighters still to take their turn in it (None: no extra round, or none yet).
     """
 
     round: int = 1
@@ -55,6 +56,7 @@ class ScenarioState:
     waves_done: list = field(default_factory=list)
     outcome: dict | None = None
     done: bool = False
+    aftermath: list | None = None
 
     def to_json(self) -> dict:
         """The state as plain JSON values (from_json() reads it back)."""
@@ -67,6 +69,7 @@ class ScenarioState:
             "waves_done": list(self.waves_done),
             "outcome": dict(self.outcome) if self.outcome else None,
             "done": self.done,
+            "aftermath": list(self.aftermath) if self.aftermath is not None else None,
         }
 
     @classmethod
@@ -84,6 +87,8 @@ class ScenarioState:
         out.waves_done = [i for i in data.get("waves_done") or [] if isinstance(i, int)]
         out.outcome = dict(data["outcome"]) if isinstance(data.get("outcome"), dict) else None
         out.done = bool(data.get("done"))
+        if isinstance(data.get("aftermath"), list):
+            out.aftermath = [str(n) for n in data["aftermath"]]
         return out
 
     def note(self, chars: Sequence[dict], sides: dict | None = None) -> None:
