@@ -43,7 +43,8 @@ Shift · Aida Grassi".
 
 For a round robin, the bracket shows the **table** (rank, entrant, matches played, won, lost, points) beside the
 current matchday's matches and the entrant on a **bye** that matchday (with an odd number of entrants one of them sits
-out each matchday, each of them once). With a playoff, a line under the table marks the last place that goes through;
+out each matchday, each of them once). `←` and `→` step through the matchdays: the ones played with their results,
+the ones to come with their pairs and bye. With a playoff, a line under the table marks the last place that goes through;
 the playoff's rounds follow as knockout columns ("seeded by the table" until the matchdays are over).
 
 | Key | What it does |
@@ -53,13 +54,14 @@ the playoff's rounds follow as knockout columns ("seeded by the table" until the
 | `a` | Hand the picked fighter to the AI, or take them back |
 | `A` | Everyone to the AI (or, when they all are already, everyone back to you) |
 | `p` | Pause auto-play, or resume it |
+| `←` / `→` | A round robin's matchday before or after |
 | `q` | Quit; the tournament is saved, `--resume` goes on with it |
 | `?` | The keys |
 
 A tournament starts with **auto-play paused**: nothing plays by itself until you press `p`. Paused or not carries
 over from the bracket into each match and back, for the whole tournament (`p` switches it on the bracket and in a
-match alike). With auto-play on, when every fighter of the next match is played by the AI, the match starts by itself
-after the AI delay (`--delay`); any key but Enter pauses auto-play, and Enter starts the match now. A tournament where
+match alike). With auto-play on, when every fighter of the next match is played by the AI, the bracket counts down
+five seconds and the match starts by itself; any key but Enter pauses auto-play, and Enter starts the match now. A tournament where
 everyone is on the AI plays itself to its winner once you press `p`.
 
 ### A match
@@ -93,9 +95,10 @@ in (in a round robin everyone, the entrant on a bye too):
 
 - gets back half their max HP (counted from 0 if they ended below it, never above the max) and all their stamina;
 - loses every condition (down, bleeding, a compulsion, stances), any hold and whatever they were holding;
-- except that a fighter **knocked down** in the match they just played keeps `wounded` and their knockdowns into their
-  next match only. If they aren't knocked down again in it (they win, or lose some other way, out cold for instance),
-  the wound and the knockdowns are gone at the next recovery; knocked down again, they stack.
+- except **knockdowns**, which are wounds that heal one a round: each recovery takes one off the knockdowns a fighter
+  brought into the round and keeps every one they took in it. Knocked down twice in a match, they play the next one
+  with two knockdowns, then one, then none (if they don't go down again; out cold isn't a knockdown). While they
+  carry any, they stay `wounded`.
 
 **The dead forfeit.** Without full recovery a dead fighter never plays again. A team fields its living members (on its
 side's first slots) and plays on short-handed; an entrant with nobody left to field loses each of their remaining
@@ -173,7 +176,7 @@ Keys starting with `_` are notes. The fields:
 | `seed` | The draws' seed: the same seed and the same results give the same pairs and slots. Without one, a random seed is picked when the tournament starts and kept in its state. |
 | `round_limit` | Scenario rounds per match: a match with no outcome when the next round would begin is decided by the referee (the larger share of max HP left, then a coin). Without one, a match goes on until its outcome. |
 | `format` | `knockout` (the default: pairs drawn each round, the loser leaves) or `round_robin` (everyone meets everyone once over the matchdays; a win is a point; the table decides, or its top goes to a playoff). |
-| `full_recovery` | true: every match starts everyone fresh, a death included. false (the default): half max HP back between rounds, a wound kept for one match after a knockdown, and the dead forfeit. |
+| `full_recovery` | true: every match starts everyone fresh, a death included. false (the default): half max HP back between rounds, knockdowns healing one a round, and the dead forfeit. |
 | `participants` | The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, a round robin 3 to 16. |
 | `participants.sheet` | A fighter sheet, as a path: `fighters/aida_grassi.json` (like a scenario's presets). |
 | `participants.creature` | A common creature's id (`wolf`). Two with the same name are numbered: Wolf, Wolf 2. |
@@ -223,7 +226,8 @@ The form edits the name, the seed and the round limit, then:
 
 - **format**: knockout or round robin; **full recovery**: ticked, every match starts everyone fresh;
 - **entrants**: participants or teams. Switching with entrants in the list asks first, then drops them;
-- **Participants**: `+ participant` adds a fighter (from `data/fighters/`) or a creature; `remove`, `↑` and `↓`
+- **Participants**: `+ participant` adds a fighter (from `data/fighters/`) or a creature (a fighter already in is
+  dimmed: each enters once; a creature any number of times); `remove`, `↑` and `↓`
   remove or move the selected one; `AI / you` says whether the AI plays them when the tournament starts;
 - **Teams**: `+ team` adds a team (its name asked), `rename` renames the selected one; `+ member` adds a fighter or a
   creature to the selected team; `remove`, `↑` and `↓` work on the selected team or member, `AI / you` on a member.

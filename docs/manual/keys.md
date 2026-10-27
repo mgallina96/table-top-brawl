@@ -174,6 +174,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `a` | AI or you |
 | `A` | Everyone to the AI, or back |
 | `p` | Pause or resume auto-play |
+| `←` | Matchday before |
+| `→` | Matchday after |
 | `q` `^q` | Quit |
 | `?` | Keys |
 

@@ -30,6 +30,12 @@ FOUR = [
 SIZE = (160, 48)
 
 
+@pytest.fixture(autouse=True)
+def _no_countdown(monkeypatch):
+    """The bracket's countdown before an all-AI match is 0 here (tests that look at it set their own)."""
+    monkeypatch.setattr(FT, "COUNTDOWN", 0)
+
+
 def exited(app) -> bool:
     return bool(getattr(app, "_exit", False)) or not app.is_running
 
@@ -257,11 +263,35 @@ def test_a_tournament_starts_paused(tmp_path, monkeypatch):
         await press(pilot, "q")
 
     scripted(monkeypatch, [look])
-    app = FT.TournamentApp(state, delay=5)
+    app = FT.TournamentApp(state, countdown=5)
     monkeypatch.setattr(FT, "TournamentApp", lambda st, **kw: app)
     FT.play(state, args_for(tmp_path))
     assert seen["start"] == (True, None, "Auto-play paused: Enter plays the next match, p resumes")
     assert seen["still"] and seen["resumed"] == (False, True) and seen["again"] == (True, None)
+
+
+def test_the_countdown(tmp_path, monkeypatch):
+    state = new_state(tmp_path, FOUR[:2], auto=["Aida Grassi", "Zoie Ross"])
+    seen = {}
+
+    async def look(app, pilot):
+        await press(pilot, "p")
+        seen["line"] = str(app.query_one("#brmsg").render())
+        await pilot.pause(0.3)
+        seen["still"] = not exited(app)  # 5 s to go: time to pause it
+
+    async def match(app, pilot):
+        await press(pilot, "ctrl+q")
+
+    scripted(monkeypatch, [look, match])
+    monkeypatch.setattr(FT, "COUNTDOWN", 5)
+    app = FT.TournamentApp(state, countdown=0.6)  # short, so the test doesn't wait 5 s for the start
+    made = {}
+    monkeypatch.setattr(FT, "TournamentApp", lambda st, **kw: made.setdefault("kw", kw) and app)
+    FT.play(state, args_for(tmp_path))
+    assert made["kw"]["countdown"] == 5  # play() asks for the 5 s countdown
+    assert seen["line"] == "All on the AI: the next match starts in 1 s (any key pauses, Enter starts it now)"
+    assert seen["still"]
 
 
 def test_paused_carries_into_the_match_and_waits_for_enter(tmp_path, monkeypatch):
@@ -335,7 +365,7 @@ def test_taking_control_stops_the_automatic_start(tmp_path, monkeypatch):
         await press(pilot, "ctrl+q")
 
     apps = scripted(monkeypatch, [take, match])
-    app = FT.TournamentApp(state, delay=2)
+    app = FT.TournamentApp(state, countdown=2)
     monkeypatch.setattr(FT, "TournamentApp", lambda st, **kw: app)
     FT.play(state, args_for(tmp_path))
     assert seen["armed"] and seen["timer"] is None and seen["control"] == "player" and seen["still"]
@@ -554,6 +584,47 @@ def test_a_round_robins_table(tmp_path, monkeypatch):
     assert seen["reverse"] == ["  " + n for n in second["slots"]]
     assert seen["columns"] == ["Matchday 1 of 3"]
     assert seen["sub"] == f"Next: {second['slots'][0]} vs {second['slots'][1]}  (Matchday 1 of 3)"
+
+
+def test_browsing_matchdays(tmp_path, monkeypatch):
+    state = round_robin(tmp_path, FOUR)
+    seen = []
+
+    def column(app):
+        return str(app.query(".stage").first().render())
+
+    async def look(app, pilot):
+        for key in ("right", "right", "right", "left", "left", "left", "left"):
+            await press(pilot, key)
+            await until(pilot, lambda: app.query(".stage"))
+            seen.append(column(app))
+        await press(pilot, "q")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), win_match(0), look])
+    FT.play(state, args_for(tmp_path))
+    heads = [c.split("\n")[0] for c in seen]
+    assert heads == ["Matchday 2 of 3", "Matchday 3 of 3", "Matchday 3 of 3", "Matchday 2 of 3",
+                     "Matchday 1 of 3", "Matchday 1 of 3", "Matchday 1 of 3"]
+    first = state.match(0, 0)
+    assert "✓ " + first["winner"] in seen[4]  # a past matchday: its results
+    a, b = state.schedule[1]["pairs"][0]
+    assert f"  {a}\n  {b}" in seen[0]  # a matchday to come: its pairs
+
+
+def test_no_matchdays_in_a_knockout(tmp_path, monkeypatch):
+    state = new_state(tmp_path, FOUR)
+    seen = {}
+
+    async def look(app, pilot):
+        seen["allowed"] = app.check_action("day", (1,))
+        before = [str(s.render()) for s in app.query(".stage")]
+        await press(pilot, "right")
+        seen["same"] = [str(s.render()) for s in app.query(".stage")] == before and app.day is None
+        await press(pilot, "q")
+
+    scripted(monkeypatch, [look])
+    FT.play(state, args_for(tmp_path))
+    assert seen["allowed"] is False and seen["same"]
 
 
 def test_the_playoff_line_and_columns(tmp_path, monkeypatch):

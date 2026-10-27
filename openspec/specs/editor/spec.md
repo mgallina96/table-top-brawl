@@ -882,7 +882,8 @@ what the entry does in words (`terrain_words()`), cut to the width.
 The editor SHALL list the tournaments of `--tournaments DIR` (default `data/tournaments/`) in a Tournaments section and
 SHALL edit one in a form: its name, seed, round limit, format (knockout or round robin), full recovery, the entrants
 and the rounds. The entrants SHALL be participants (added from the fighters folder and the common creatures, removed,
-reordered, each with whether the AI controls them when the tournament starts) or teams (added, renamed, removed; each
+reordered, each with whether the AI controls them when the tournament starts; a fighter already in the tournament
+SHALL be shown dimmed and not pickable, while a creature MAY be added any number of times) or teams (added, renamed, removed; each
 team's members added, removed and reordered like participants); switching between participants and teams with
 entrants present SHALL ask first, then drop them. A round robin SHALL also offer a playoff size (none, 2, 4 or 8) and,
 with one, its playoff rounds. Each round and playoff round SHALL be a scenario picked from the scenarios folder. The

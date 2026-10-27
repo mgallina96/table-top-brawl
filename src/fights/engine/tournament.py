@@ -9,7 +9,7 @@ fight; this module decides everything that isn't a turn.
 - `draw(names, rng)`: a knockout round's pairs; `circle(names)`: a round robin's matchdays; `bracket_order(n)`: a
   playoff's seeds in bracket order.
 - `winner_of()`, `stalled()`, `tiebreak()`, `referee_outcome()`: how a match ends.
-- `recover(status, downed=)`: what a fighter keeps into their next match without full recovery.
+- `recover(status, start=)`: what a fighter keeps into their next match without full recovery.
 - `TournamentState`: the folder's `tournament.json` (the tournament as loaded, the seed and how many draws were made,
   a round robin's schedule and table coin, every stage's matches and results, the statuses between matches, who
   controls whom, the match being played).
@@ -45,7 +45,7 @@ FIELD_HELP = {
     "format": "`knockout` (the default: pairs drawn each round, the loser leaves) or `round_robin` (everyone meets "
     "everyone once over the matchdays; a win is a point; the table decides, or its top goes to a playoff).",
     "full_recovery": "true: every match starts everyone fresh, a death included. false (the default): half max HP "
-    "back between rounds, a wound kept for one match after a knockdown, and the dead forfeit.",
+    "back between rounds, knockdowns healing one a round, and the dead forfeit.",
     "participants": "The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, "
     "a round robin 3 to 16.",
     "participants.sheet": "A fighter sheet, as a path: `fighters/aida_grassi.json` (like a scenario's presets).",
@@ -289,7 +289,7 @@ def referee_outcome(side: str) -> dict:
 
 
 RESET_KEYS = ("submission_hold", "submission_by", "compelled", "let_go", "position", "died_at")
-KEPT_WOUND = "wounded"  # the condition a fighter knocked down in their last match keeps into the next one
+KEPT_WOUND = "wounded"  # the condition a fighter keeps while they carry knockdowns (wounds) into a match
 
 
 def is_dead(status: dict | None) -> bool:
@@ -297,18 +297,25 @@ def is_dead(status: dict | None) -> bool:
     return status is not None and R.dead({"current_status": status})
 
 
-def recover(status: dict, *, downed: bool = False) -> dict:
+def wounds_after(start: int, end: int) -> int:
+    """The knockdowns (wounds) a fighter carries on: one off the `start` they brought in, every new one kept."""
+    return max(start - 1, 0) + max(end - start, 0)
+
+
+def recover(status: dict, *, start: int | None = None) -> dict:
     """A fighter's status going into their next match, without full recovery.
 
     Half their max HP back (rounded down), counting from 0 when below it, never above the max; all their stamina;
-    no condition, knockdown, hold, pin, submission progress, held object, range, position or `died_at`. When
-    `downed` (knocked down in the match they just played), `wounded` and the knockdowns are kept.
+    no condition, hold, pin, submission progress, held object, range, position or `died_at`. Their knockdowns are
+    wounds_after(`start`, their knockdowns now): `start` is what they carried into the match they just played (None:
+    they played none, a bye or a walkover); `wounded` stays while any is left.
     """
     s = copy.deepcopy(status)
     s["hp"] = min(s["max_hp"], max(s["hp"], 0) + s["max_hp"] // 2)
     s["stamina"] = s["max_stamina"]
-    kept = {KEPT_WOUND: s["conditions"][KEPT_WOUND]} if downed and KEPT_WOUND in s.get("conditions", {}) else {}
-    knockdowns = s.get("knockdowns", 0) if downed else 0
+    end = s.get("knockdowns", 0)
+    knockdowns = wounds_after(end if start is None else start, end)
+    kept = {KEPT_WOUND: s.get("conditions", {}).get(KEPT_WOUND)} if knockdowns else {}
     s.update(conditions=kept, knockdowns=knockdowns, holding=None, pinned_by=None, submission_progress=0, range={})
     s["low_hp_checked"] = False
     for key in RESET_KEYS:
@@ -701,8 +708,8 @@ class TournamentState:
     def recover_stage(self, stage: dict) -> None:
         """Without full recovery, every living fighter of every entrant still in recovers (recover()).
 
-        `downed`: their knockdowns went up in their match of this stage (a bye, a walkover or a match they didn't
-        play: not downed, so a wound carried into it clears).
+        `start`: the knockdowns they carried into their match of this stage (a bye, a walkover or a match they didn't
+        play: None, so one wound comes off).
         """
         if self.record["full_recovery"]:
             return
@@ -716,8 +723,7 @@ class TournamentState:
                 s = self.status.get(n)
                 if s is None or is_dead(s):
                     continue
-                downed = n in start and s.get("knockdowns", 0) > start[n]
-                self.status[n] = recover(s, downed=downed)
+                self.status[n] = recover(s, start=start.get(n))
 
     def set_control(self, name: str, who: str) -> bool:
         """`name` is played by `who` ("ai" or "player") from now on, saved at once; True when it changed."""

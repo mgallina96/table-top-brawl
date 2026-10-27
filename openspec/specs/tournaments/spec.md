@@ -145,9 +145,9 @@ round or matchday ends, the losers of a knockout round SHALL leave the tournamen
 still in (in a round robin every entrant, a bye included) SHALL recover: HP raised by half their max HP (rounded down),
 counting from 0 when below it and never above the max; stamina to the max; every condition removed (`down`,
 bleeding, compulsions, stances included); holds, pins and the submission progress cleared; nothing held; no position,
-range or `died_at`. A fighter knocked down in the match they just played SHALL keep `wounded` and their knockdowns
-into their next match only: when that match ends without them being knocked down again, the wound and the knockdowns
-SHALL be cleared at the next recovery. Sheet files SHALL never be written: the statuses live in the tournament's
+range or `died_at`. Knockdowns are wounds that heal one a round: each recovery SHALL take one off the knockdowns a
+fighter carried into the round (none below 0) and SHALL keep every knockdown they took in it (a fighter with no match
+that round, a bye or a walkover, only loses one); a fighter left with any knockdown SHALL keep `wounded`. Sheet files SHALL never be written: the statuses live in the tournament's
 state. A knockout SHALL end when one entrant is left, the winner.
 
 #### Scenario: A hurt winner
@@ -165,6 +165,16 @@ state. A knockout SHALL end when one entrant is left, the winner.
 - **WHEN** in a round robin without full recovery a fighter is knocked down in matchday 1, then on matchday 2 wins
   without being knocked down
 - **THEN** they play matchday 2 `wounded` with one knockdown, and matchday 3 with neither
+
+#### Scenario: Knocked down again
+
+- **WHEN** a fighter carrying one knockdown into a match is knocked down once in it
+- **THEN** they carry one knockdown into the next match, not two
+
+#### Scenario: Old wounds heal one a round
+
+- **WHEN** a fighter is knocked down twice in one match, then plays a match without going down
+- **THEN** they play the next match with two knockdowns, the one after with one, then none
 
 #### Scenario: Out cold is not a wound
 

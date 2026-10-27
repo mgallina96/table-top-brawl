@@ -111,6 +111,37 @@ def test_rounds_follow_the_participants(data):
     drive(make_app(data), test)
 
 
+def test_a_fighter_enters_once(data):
+    async def test(app, pilot):
+        doc = await open_cup(app, pilot)
+        form = app.tournament_form
+
+        async def picker():
+            form.add_participant()
+            await until(pilot, lambda: isinstance(app.screen, ET.ParticipantPickScreen))
+            await settled(pilot)
+            ol = app.screen.query_one("#picklist", OptionList)
+            opts = {ol.get_option_at_index(i).id: ol.get_option_at_index(i) for i in range(ol.option_count)}
+            await press(pilot, "escape")
+            return opts
+
+        opts = await picker()
+        dimmed = {i for i, o in opts.items() if o.disabled}
+        assert dimmed and all(str(opts[i].prompt).endswith("(in already)") for i in dimmed)  # the cup's fighters
+        assert not any(o.disabled for i, o in opts.items() if i.startswith("creature:"))  # creatures: any number
+        out = next(i for i, p in enumerate(doc.data["participants"]) if form.sheet_owner(p.get("sheet")) is not None)
+        app.main.query_one("#tn-people", OptionList).highlighted = out
+        form.remove_participant()
+        await settled(pilot)
+        freed = {i for i, o in (await picker()).items() if not o.disabled} & dimmed
+        assert len(freed) == 1  # out of the cup: pickable again
+        form.got_participant(next(iter(freed)))
+        await settled(pilot)
+        assert {i for i, o in (await picker()).items() if o.disabled} == dimmed
+
+    drive(make_app(data), test)
+
+
 def test_participants_move_and_change_control(data):
     async def test(app, pilot):
         doc = await open_cup(app, pilot)
@@ -223,6 +254,7 @@ def test_matchdays_follow_the_format(data):
         playoff_rows = [str(b.label) for b in app.main.query("#tn-playoffrounds Button")
                         if (b.name or "").startswith("playoff:")]
         assert playoff_rows == ["Playoff round 1: (pick a scenario)", "Playoff round 2: (pick a scenario)"]
+        assert app.main.query_one("#tn-playoffrounds").size.height == 2  # both rows on screen, not one
         app.main.query_one("#tn-format", Select).value = "knockout"
         await until(pilot, lambda: "format" not in doc.data)
         assert "playoff" not in doc.data and "playoff_rounds" not in doc.data

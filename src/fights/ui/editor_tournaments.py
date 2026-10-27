@@ -60,27 +60,31 @@ PLAYOFF_OPTIONS = [("none", "none"), *((str(n), str(n)) for n in S.PLAYOFF_SIZES
 ROUND_KEYS = {"round": "rounds", "playoff": "playoff_rounds"}  # a round row's button name -> its list
 
 
-class ParticipantPickScreen(PickScreen):
-    """+ participant: the editor's fighters (`sheet:<path>`) and creatures (`creature:<id>`)."""
+class DimPickScreen(PickScreen):
+    """A PickScreen whose options can be shown dimmed and not pickable."""
 
-    TITLE_TEXT = "A fighter or a creature to add (Enter), Esc cancels"
-
-
-class RoundPickScreen(PickScreen):
-    """A round's scenario: the eligible ones first, then each other one with its first problem, not pickable."""
-
-    TITLE_TEXT = "The round's scenario (Enter); the dimmed ones can't be a round. Esc cancels"
-
-    def __init__(self, options: list[tuple[Text, str, bool]]) -> None:
+    def __init__(self, options: list[tuple[Text | str, str, bool]]) -> None:
         """Set up the list: (label, id, pickable) triples."""
         super().__init__([(str(label), oid) for label, oid, _ in options])
         self.rows = options
 
     def compose(self) -> ComposeResult:
-        """The title and the list, the ineligible scenarios disabled."""
+        """The title and the list, the options that can't be picked disabled."""
         with Vertical(id="pickbox"):
             yield Static(self.TITLE_TEXT)
             yield OptionList(*(Option(label, id=oid, disabled=not ok) for label, oid, ok in self.rows), id="picklist")
+
+
+class ParticipantPickScreen(DimPickScreen):
+    """+ participant: the editor's fighters (`sheet:<path>`; one in already dimmed) and creatures (`creature:<id>`)."""
+
+    TITLE_TEXT = "A fighter or a creature to add (Enter); the dimmed fighters are in already. Esc cancels"
+
+
+class RoundPickScreen(DimPickScreen):
+    """A round's scenario: the eligible ones first, then each other one with its first problem, not pickable."""
+
+    TITLE_TEXT = "The round's scenario (Enter); the dimmed ones can't be a round. Esc cancels"
 
 
 def _left(need: int, have: int) -> str:
@@ -490,12 +494,27 @@ class TournamentForm(VerticalScroll):
         if self.team_mode() and not self.editor.tournament.teams():
             self.editor.notify("Add a team first (+ team)", severity="warning")
             return
-        opts = [(f"fighter: {o.label}", f"sheet:{o.source.path}") for o in self.editor.sheet_owners()]
+        taken = self.taken_sheets()
+        opts: list[tuple[Text | str, str, bool]] = [
+            (
+                Text(f"fighter: {o.label}  (in already)", "dim") if id(o) in taken else f"fighter: {o.label}",
+                f"sheet:{o.source.path}",
+                id(o) not in taken,
+            )
+            for o in self.editor.sheet_owners()
+        ]
         opts += [
-            (f"creature: {o.creature.get('id')} ({o.label})", f"creature:{o.creature.get('id')}")
+            (f"creature: {o.creature.get('id')} ({o.label})", f"creature:{o.creature.get('id')}", True)
             for o in self.editor.creature_owners()
         ]
         self.editor.push_screen(ParticipantPickScreen(opts), self.got_participant)
+
+    def taken_sheets(self) -> set[int]:
+        """The ids of the editor's fighters a participant or a team member already names (a fighter enters once)."""
+        doc = self.editor.tournament
+        entries = [*doc.participants(), *(m for t in doc.teams() or [] for m in t.get("members") or [])]
+        owners = (self.sheet_owner(p.get("sheet")) for p in entries if isinstance(p, dict) and p.get("sheet"))
+        return {id(o) for o in owners if o is not None}
 
     def got_participant(self, oid: str | None) -> None:
         """The picker's answer: an entry at the end of the participants, or of the selected (else last) team."""

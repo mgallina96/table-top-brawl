@@ -227,7 +227,7 @@ def bracket(work: Path) -> FT.TournamentApp:
     status = R.fresh_status(R.read_json(Path(state.sheet_for(winner)), [])) | {"hp": top // 3}
     outcome = {"type": "last_side", "text": "Red win: red walks out of the pit"}
     state.record_result(0, 0, winner, outcome, {winner: status, loser: {**status, "hp": -5}})
-    return FT.TournamentApp(state, delay=3600)  # no automatic start while the shot is taken
+    return FT.TournamentApp(state, countdown=3600)  # no automatic start while the shot is taken
 
 
 def bracket_round_robin(work: Path) -> FT.TournamentApp:
@@ -236,7 +236,7 @@ def bracket_round_robin(work: Path) -> FT.TournamentApp:
     state = T.TournamentState.start(work / "tournament", record, seed=7)
     for mi, m in enumerate(state.stages[0]["matches"]):
         state.record_result(0, mi, m["slots"][0], {"type": "last_side", "text": "Red win: red walks out"}, {})
-    return FT.TournamentApp(state, delay=3600)  # no automatic start while the shot is taken
+    return FT.TournamentApp(state, countdown=3600)  # no automatic start while the shot is taken
 
 
 def scenario_picker(_work: Path) -> F.ScenarioApp:

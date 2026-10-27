@@ -379,7 +379,7 @@ class TestRecovery:
 
     def test_every_key_cleared(self):
         s = status(hp=4) | {"max_hp": 20}
-        s.update(conditions={"down": 1, "guarding": 1}, knockdowns=2, holding={"name": "brick", "tags": []},
+        s.update(conditions={"down": 1, "guarding": 1}, knockdowns=1, holding={"name": "brick", "tags": []},
                  pinned_by="B", submission_progress=2, submission_hold={"x": 1}, submission_by="B",
                  compelled={"by": "B"}, low_hp_checked=True, range={"B": "clinch"}, position=[1, 1],
                  died_at=[1, 1], let_go=True)
@@ -880,7 +880,7 @@ BASE = status(hp=20, stamina=10) | {"max_hp": 20, "max_stamina": 10}
 class TestRecoveryModes:
     def test_a_hurt_winner(self):
         s = status(hp=6, stamina=2) | {"max_hp": 30, "max_stamina": 16, "conditions": {"bleeding": 2}}
-        out = T.recover(s, downed=False)
+        out = T.recover(s, start=0)
         assert (out["hp"], out["stamina"], out["conditions"], out["knockdowns"]) == (21, 16, {}, 0)
 
     def test_a_winner_below_zero(self, tmp_path):
@@ -921,7 +921,24 @@ class TestRecoveryModes:
         start = fight_status(state, si, mi, name)
         play_out(state, si, mi, name, {name: downed(start)})
         decide(state, lambda m: m["slots"][0])
-        assert state.status[name]["knockdowns"] == 2 and "wounded" in state.status[name]["conditions"]
+        assert state.status[name]["knockdowns"] == 1 and "wounded" in state.status[name]["conditions"]  # 1 - 1 + 1
+
+    def test_old_wounds_heal_one_a_round(self, tmp_path):
+        state = rr_state(tmp_path)
+        name = state.match(0, 0)["slots"][0]
+        state.open_match(*entrant_match(state, name))
+        play_out(state, *entrant_match(state, name), name, {name: downed(downed(BASE))})  # down twice
+        decide(state, lambda m: m["slots"][0])
+        assert state.status[name]["knockdowns"] == 2  # new wounds kept whole
+        si, mi = entrant_match(state, name)
+        play_out(state, si, mi, name, {name: fight_status(state, si, mi, name)})  # a clean match
+        decide(state, lambda m: m["slots"][0])
+        s = state.status[name]
+        assert s["knockdowns"] == 1 and s["conditions"] == {"wounded": None}  # one off the old ones
+
+    def test_wounds_after(self):
+        assert [T.wounds_after(a, b) for a, b in [(0, 0), (0, 1), (1, 1), (1, 2), (2, 2), (0, 2), (2, 3)]] == [
+            0, 1, 0, 1, 1, 2, 2]
 
     def test_out_cold_is_not_a_wound(self, tmp_path):
         state = rr_state(tmp_path)

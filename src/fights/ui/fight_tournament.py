@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
@@ -36,6 +38,7 @@ if TYPE_CHECKING:
 
 MIN_TIMER = 0.01  # seconds: Textual's timers refuse 0 (an AI delay of 0 still waits this long)
 RETURN_FACTOR = 3  # an unattended match goes back to the bracket this many AI delays after its outcome
+COUNTDOWN = 5  # seconds the bracket counts down before an all-AI next match starts by itself
 SIDES_LOCKED = "sides are set by the match"
 NO_KEEP_GOING = "A tournament match ends at its outcome"
 PAUSED_NOTE = "Auto-play is paused: p resumes, . plays one turn"
@@ -284,14 +287,38 @@ def later_text(state: T.TournamentState, si: int) -> Text:
     return text
 
 
-def stage_columns(state: T.TournamentState) -> list[Text]:
-    """The bracket's columns: a knockout's (or a playoff's) stages, a round robin's current matchday, those to draw."""
+def future_text(state: T.TournamentState, day: int) -> Text:
+    """A round robin's matchday not drawn yet: its pairs as the schedule fixed them (sides to toss) and its bye."""
+    text = Text(state.stage_label(day), style="bold underline")
+    plan = state.schedule[day]
+    for a, b in plan["pairs"]:
+        text.append(f"\n\n  {a}\n  {b}", "dim")
+    if plan["bye"]:
+        text.append(f"\n\n  bye: {plan['bye']}", "dim italic")
+    return text
+
+
+def matchdays(state: T.TournamentState) -> list[int]:
+    """The stage indexes of a round robin's matchdays drawn so far."""
+    return [i for i in range(len(state.stages)) if state.stages[i]["kind"] == T.MATCHDAY]
+
+
+def stage_columns(state: T.TournamentState, day: int | None = None) -> list[Text]:
+    """The bracket's columns: a knockout's (or a playoff's) stages, those to draw.
+
+    A round robin shows one matchday: `day` (from 0: played with its results, or still to come with its pairs), the
+    current one when None.
+    """
     drawn = range(len(state.stages))
-    if state.round_robin:
-        days = [i for i in drawn if state.stages[i]["kind"] == T.MATCHDAY]
-        drawn = [days[-1], *(i for i in drawn if i not in days)]
-    first_later = max(len(state.stages), len(state.record["rounds"]) if state.round_robin else 0)
-    return [bracket_text(state, i) for i in drawn] + [
+    if not state.round_robin:
+        return [bracket_text(state, i) for i in drawn] + [
+            later_text(state, i) for i in range(len(state.stages), state.stage_count())
+        ]
+    days = matchdays(state)
+    day = days[-1] if day is None else day
+    shown = bracket_text(state, days[day]) if day < len(days) else future_text(state, day)
+    first_later = max(len(state.stages), len(state.record["rounds"]))
+    return [shown, *(bracket_text(state, i) for i in drawn if i not in days)] + [
         later_text(state, i) for i in range(first_later, state.stage_count())
     ]
 
@@ -299,11 +326,12 @@ def stage_columns(state: T.TournamentState) -> list[Text]:
 class TournamentApp(App):
     """The bracket screen: each stage so far as a column, the next match highlighted, the fighters still in.
 
-    A round robin shows its table beside its current matchday, then its playoff's columns. Enter plays the next
-    match, `a` hands the selected fighter to the AI or takes them back, `A` does it for everyone, `p` pauses
-    auto-play or resumes it, `q` quits (the state is saved). Unless auto-play is paused (`paused`, the tournament's
-    switch, which the next match gets), a next match with all its fighters on the AI starts by itself after the
-    delay; any other key but Enter pauses it. run() returns "play", or None when quit.
+    A round robin shows its table beside one matchday (the current one; left and right go to the ones before and
+    after), then its playoff's columns. Enter plays the next match, `a` hands the selected fighter to the AI or takes
+    them back, `A` does it for everyone, `p` pauses auto-play or resumes it, `q` quits (the state is saved). Unless
+    auto-play is paused (`paused`, the tournament's switch, which the next match gets), a next match with all its
+    fighters on the AI starts by itself at the end of a `countdown` shown under the bracket; any other key but Enter
+    pauses it. run() returns "play", or None when quit.
     """
 
     HELP_GROUP = "Bracket"
@@ -312,6 +340,8 @@ class TournamentApp(App):
         Binding("a", "toggle", "AI or you"),
         Binding("A", "toggle_all", "Everyone to the AI, or back"),
         Binding("p", "pause", "Pause or resume auto-play"),
+        Binding("left", "day(-1)", "Matchday before"),
+        Binding("right", "day(1)", "Matchday after"),
         Binding("q", "quit", "Quit"),
         Binding("ctrl+q", "quit", "Quit", show=False, priority=True),
         Binding("question_mark", "keys", "Keys"),
@@ -327,13 +357,16 @@ class TournamentApp(App):
     * { scrollbar-size-vertical: 1; }
     """
 
-    def __init__(self, state: T.TournamentState, *, delay: float = F.DELAY, paused: bool = True) -> None:
-        """The bracket of `state`; an all-AI next match starts after `delay` seconds unless auto-play is `paused`."""
+    def __init__(self, state: T.TournamentState, *, countdown: float = COUNTDOWN, paused: bool = True) -> None:
+        """The bracket of `state`; an all-AI next match starts after `countdown` seconds unless auto-play `paused`."""
         super().__init__()
         self.state = state
-        self.delay = delay
+        self.countdown = countdown
         self.paused = paused  # auto-play paused: no automatic start (p resumes it)
-        self.timer = None
+        self.timer = None  # the automatic start
+        self.ticker = None  # the countdown's seconds under the bracket
+        self.deadline = 0.0  # when the automatic start comes (time.monotonic())
+        self.day: int | None = None  # the round robin's matchday shown (from 0), None: the current one
         self.ready = False  # True once the screen is up (for tests; the app never reads it)
 
     def compose(self) -> ComposeResult:
@@ -362,7 +395,7 @@ class TournamentApp(App):
             self.query_one("#table", Static).update(table_text(self.state))
         row = self.query_one("#stagerow", Horizontal)
         row.query(".column").remove()
-        row.mount_all([Static(t, classes="stage column") for t in stage_columns(self.state)])
+        row.mount_all([Static(t, classes="stage column") for t in stage_columns(self.state, self.day)])
         people = self.query_one("#people", OptionList)
         keep = people.highlighted
         people.clear_options()
@@ -399,17 +432,37 @@ class TournamentApp(App):
         return all(self.state.control.get(n) == T.AI for n in names)
 
     def arm(self) -> None:
-        """Start the next match after the delay when all its fighters are on the AI (and no key paused it)."""
-        if self.timer is not None:
-            self.timer.stop()
-            self.timer = None
+        """Start the next match after the countdown when all its fighters are on the AI (and no key paused it)."""
+        for t in (self.timer, self.ticker):
+            if t is not None:
+                t.stop()
+        self.timer = self.ticker = None
         if self.all_ai_next() and not self.paused:
-            self.timer = self.set_timer(max(self.delay, MIN_TIMER), self.action_play)
-            self.say("All on the AI: the match starts by itself (any key pauses)")
+            self.deadline = time.monotonic() + self.countdown
+            self.timer = self.set_timer(max(self.countdown, MIN_TIMER), self.action_play)
+            self.ticker = self.set_interval(1, self.tick)
+            self.tick()
         elif self.paused:
             self.say("Auto-play paused: Enter plays the next match, p resumes")
         else:
             self.say("")
+
+    def tick(self) -> None:
+        """The countdown's line: the seconds left before the next match starts by itself."""
+        left = max(math.ceil(self.deadline - time.monotonic()), 0)
+        self.say(f"All on the AI: the next match starts in {left} s (any key pauses, Enter starts it now)")
+
+    def check_action(self, action: str, _parameters: tuple[object, ...]) -> bool | None:
+        """Left and right only for a round robin."""
+        return action != "day" or self.state.round_robin
+
+    def action_day(self, step: int) -> None:
+        """Left / right: the round robin's matchday before or after the one shown (results, or pairs to come)."""
+        last = len(self.state.record["rounds"]) - 1
+        current = len(matchdays(self.state)) - 1
+        day = min(max((current if self.day is None else self.day) + step, 0), last)
+        self.day = None if day == current else day
+        self.draw()
 
     async def on_event(self, event: events.Event) -> None:
         """Any key but Enter and `p` pauses auto-play while the automatic start is armed."""
@@ -575,14 +628,13 @@ def play(state: T.TournamentState, args: argparse.Namespace) -> int:
 
     Auto-play starts paused; whether it is paused goes from each app to the next.
     """
-    delay = F.DELAY if args.delay is None else args.delay
     paused = True
     while True:
         cur = unfinished(state)
         if cur is not None:
             app = resumed_match_app(state, *cur, args, paused=paused)
         else:
-            bracket = TournamentApp(state, delay=delay, paused=paused)
+            bracket = TournamentApp(state, countdown=COUNTDOWN, paused=paused)
             if bracket.run() != "play":
                 return 0
             paused = bracket.paused

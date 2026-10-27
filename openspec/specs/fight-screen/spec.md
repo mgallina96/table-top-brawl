@@ -1621,8 +1621,9 @@ file's seed and `--auto NAME` (repeatable, a participant's or a team member's na
 knockout, and for a round robin's playoff, the bracket screen SHALL show every round so far as a column of matches
 (the two entrants, the winner marked, how the match was won, a walkover said as such), the next match highlighted.
 For a round robin's matchdays it SHALL show the table (rank, entrant, played, won, lost, points; with a playoff, a
-line under the last entrant that goes through) beside the current matchday's matches (the next one highlighted) and
-its bye. Beside it SHALL be each fighter still in with their HP and who controls them (you or the AI), prefixed with
+line under the last entrant that goes through) beside one matchday: the current one's matches (the next one
+highlighted) and its bye; left and right SHALL step to the matchdays before (their results) and after (their pairs
+and bye as the schedule fixed them). Beside it SHALL be each fighter still in with their HP and who controls them (you or the AI), prefixed with
 their team in a team tournament. Enter SHALL play the next match, `a` SHALL hand the selected fighter to the AI or take
 them back, `A` SHALL do it for everyone (all to the AI, else all back to the player), `p` SHALL pause or resume
 auto-play, and `q` SHALL quit, the state saved. `--resume` with a tournament folder SHALL open its bracket, or its
@@ -1677,7 +1678,7 @@ by the match").
 A tournament SHALL start with auto-play paused, and whether auto-play is paused SHALL carry over from the bracket into
 each match (`p` on the bracket, `p` in a match) and from the match back to the bracket, for the whole run. Unless
 auto-play is paused, when both participants of the next match are played by the AI, the bracket screen SHALL start the
-match by itself after `--delay` seconds, and the match SHALL go back to the bracket by itself after its outcome unless
+match by itself at the end of a countdown of five seconds shown under the bracket, and the match SHALL go back to the bracket by itself after its outcome unless
 the player took control of either participant during it, so a tournament of only AI participants runs to its winner
 with one `p`; any key but Enter and `p` SHALL pause auto-play while the automatic start is armed. While auto-play is
 paused, a match SHALL start paused, and SHALL wait for Enter after its outcome before going back to the bracket.
@@ -1686,6 +1687,11 @@ paused, a match SHALL start paused, and SHALL wait for Enter after its outcome b
 
 - **WHEN** a two-participant tournament has both participants on auto and the player presses `p` on the bracket
 - **THEN** it plays its only match and shows the winner with no other key pressed, auto-play still running
+
+#### Scenario: A countdown before the match
+
+- **WHEN** auto-play runs and every fighter of the next match is on the AI
+- **THEN** the bracket counts down "the next match starts in 5 s" before it starts it, and any key but Enter pauses it
 
 #### Scenario: A tournament starts paused
 

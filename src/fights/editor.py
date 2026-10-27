@@ -401,7 +401,7 @@ class EditorApp(App):
     #tn-people { height: auto; max-height: 18; }
     #tn-peoplebar, .tnround { height: 1; }
     #tn-peoplebar Button, .tnround Button { margin-right: 1; min-width: 4; }
-    #tn-rounds { height: auto; }
+    #tn-rounds, #tn-playoffrounds { height: auto; }
     #form-tileset { padding: 0 1; }
     .tspreview { height: auto; max-height: 8; border: round $secondary; padding: 0 1; }
     #ts-body { height: 1fr; }
