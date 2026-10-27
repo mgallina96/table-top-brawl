@@ -6012,11 +6012,24 @@ class TestScenarioMain:
         assert F.main() == 0
         assert ran == [] and not (tmp_path / "logs").exists()
 
-    def test_no_sheets_opens_the_picker(self, monkeypatch, ran, slots_app, make_char, tmp_path):
+    @pytest.fixture
+    def menu(self, monkeypatch):
+        """The start menu's run() answers what the test queues (None: quit) instead of opening."""
+        from fights.ui import fight_start as FS
+
+        answers = []
+        monkeypatch.setattr(FS.StartApp, "run", lambda self: answers.pop(0))
+        return answers
+
+    def test_new_scenario_opens_the_picker(self, monkeypatch, ran, slots_app, menu, make_char, tmp_path):
+        from fights.ui import fight_start as FS
+
         files = [make_char(n)["_path"] for n in ("A", "B", "C")]
         slots_app.answers.append((str(SCENARIO_DIR / "wolves_in_the_park.json"), files))
+        menu.extend([FS.Choice(FS.SCENARIO), None])
         self.argv(monkeypatch, "--logs", tmp_path / "logs")
         assert F.main() == 0
+        assert menu == []  # the menu came back after the fight, then quit
         picker = slots_app.seen[0]
         assert picker.scenario is None
         assert [e["scenario"]["name"] for e in picker.entries] == ["Death Match", "Dogs in the Alley",
@@ -6027,11 +6040,11 @@ class TestScenarioMain:
         assert [c["name"] for c in app.chars] == ["Wolf Alpha 1", "Wolf 1", "Wolf 2", "Wolf 3", "A", "B", "C"]
         assert set(app.sides.values()) == {"pack", "players"}
 
-    def test_no_sheets_no_scenarios(self, monkeypatch, ran, tmp_path, capsys):
+    def test_no_sheets_opens_the_menu(self, monkeypatch, ran, slots_app, menu, tmp_path):
+        menu.append(None)
         self.argv(monkeypatch, "--scenarios", tmp_path / "none")
-        with pytest.raises(SystemExit):
-            F.main()
-        assert "need at least two characters" in capsys.readouterr().err
+        assert F.main() == 0
+        assert menu == [] and ran == [] and slots_app.seen == []
 
     @pytest.mark.tui_fight
     def test_starts_placed_with_the_intro_then_resumes(self, monkeypatch, ran, duo, tmp_path):
