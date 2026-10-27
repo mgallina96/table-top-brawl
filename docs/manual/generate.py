@@ -37,6 +37,7 @@ from fights.engine import schema as S
 from fights.engine import tournament as T
 from fights.ui import editor_tournaments
 from fights.ui import fight_actions as FA
+from fights.ui import fight_start as FS
 from fights.ui import fight_tournament as FT
 from fights.ui import mapview as MV
 
@@ -111,8 +112,11 @@ def defined(module: ModuleType, test: Callable[[type], object]) -> list:
 
 
 FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel target)"}
-FIGHT_MODULES = (F, FA, FT)  # fight.py and the fight screen's widget modules with keys (the bracket too)
+FIGHT_MODULES = (F, FA, FT, FS)  # fight.py and the fight screen's widget modules with keys (the bracket, the menu)
 FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manual's order
+    "StartApp",
+    "FighterPickScreen",
+    "TournamentPickScreen",
     "PlacementScreen",
     "SpawnScreen",
     "Selector",

@@ -9,8 +9,8 @@ New here? Start with [Getting started](getting-started.md).
 
 ## I want to play
 
-1. [Getting started](getting-started.md): install, your first scenario, your first free fight.
-2. [Playing a fight](playing.md): the scenario picker, slots, placement, the map picker, taking a turn, how a fight
+1. [Getting started](getting-started.md): install, the start menu, your first scenario, your first free fight.
+2. [Playing a fight](playing.md): the start menu, the scenario picker, slots, placement, the map picker, taking a turn, how a fight
    ends, saving and resuming.
 3. [The fight screen](fight-screen.md): the roster, the map pane, the turn panel, the details, the log.
 4. [The map in play](map.md): moving, previews, overlays, the overview, the big map, motion.

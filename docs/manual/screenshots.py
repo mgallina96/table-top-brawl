@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -33,6 +34,7 @@ from fights.engine import objectives as OB  # noqa: E402
 from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 from fights.engine import tournament as T  # noqa: E402
+from fights.ui import fight_start as FS  # noqa: E402
 from fights.ui import fight_tournament as FT  # noqa: E402
 from textual.widgets import OptionList, Select, Tree  # noqa: E402
 from tui import settled, start, until  # noqa: E402
@@ -237,6 +239,32 @@ def bracket_round_robin(work: Path) -> FT.TournamentApp:
     for mi, m in enumerate(state.stages[0]["matches"]):
         state.record_result(0, mi, m["slots"][0], {"type": "last_side", "text": "Red win: red walks out"}, {})
     return FT.TournamentApp(state, countdown=3600)  # no automatic start while the shot is taken
+
+
+def start_menu(work: Path) -> FS.StartApp:
+    """The start menu over a logs folder built for the shot: a tournament, a scenario fight and a free fight."""
+    logs = work / "logs"
+    T.TournamentState.start(
+        logs / "2026-10-27_095200_tournament", T.load_tournament(R.TOURNAMENTS_PATH / "back_alley_cup.json")
+    )
+    saved = {
+        "2026-10-26_213000": {
+            "sheets": [sheet("aida_grassi"), sheet("zoie_ross")],
+            "scenario": str(R.SCENARIOS_PATH / "dogs_in_the_alley.json"),
+            "scenario_name": "Dogs in the Alley",
+            "map": str(R.MAPS_PATH / "alley.json"),
+            "round": 4,
+        },
+        "2026-10-25_183000": {
+            "sheets": [sheet("pete_rammer"), sheet("lola_corredor")],
+            "map": str(R.MAPS_PATH / "bar.json"),
+            "round": 7,
+        },
+    }
+    for stamp, settings in saved.items():
+        (logs / stamp).mkdir(parents=True)
+        (logs / stamp / F.SETTINGS).write_text(json.dumps(settings), encoding="utf-8")
+    return FS.StartApp(logs=logs, fighters=SHEETS, scenarios=R.SCENARIOS_PATH, tournaments=R.TOURNAMENTS_PATH)
 
 
 def scenario_picker(_work: Path) -> F.ScenarioApp:
@@ -457,8 +485,14 @@ TWO_SIDES = {"Aida Grassi": "red", "Zoie Ross": "red", "Pete Rammer": "blue", "L
 
 RECIPES = [
     Recipe(
+        "start-menu",
+        "fight.py with nothing to play: the start menu, a saved scenario fight highlighted",
+        start_menu,
+        steps=[Do(highlight("#menu", lambda t: t.startswith("Dogs in the Alley")))],
+    ),
+    Recipe(
         "scenario-picker",
-        "fight.py with no sheets: the scenario picker, Wolves in the Park highlighted",
+        "the start menu's New scenario: the scenario picker, Wolves in the Park highlighted",
         scenario_picker,
         ready=F.ScenarioPickScreen,
         steps=[

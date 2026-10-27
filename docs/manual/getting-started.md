@@ -16,15 +16,28 @@ pull`), run `uv sync` again.
 The screens draw the map with box-drawing and braille characters. If your terminal font shows boxes or question marks
 instead, add `--tiles ascii` to the command (see [Maps](maps.md#tiles-and-tilesets)).
 
-## Your first scenario
+## The start menu
 
-A scenario is a ready-made fight: a map, some opponents already standing on it, and slots for your fighters. Three
-come with the project: **Dogs in the Alley**, **Wolves in the Park** and **Death Match**. Start the fight screen with
-no sheets and it shows them:
+Start the fight screen with nothing else and it opens the **start menu**:
 
 ```bash
 uv run fight
 ```
+
+![The start menu](images/start-menu.svg)
+
+The list on the left starts with **New fight**, **New scenario** and **New tournament**; under them come the fights
+and tournaments you can go on with, newest first, each with when it started and how far it got. The pane on the right
+says what the highlighted entry is. Move with the arrow keys, Enter opens or starts the entry, `q` quits and `?` lists
+the keys. Whatever you start from the menu, the menu comes back when it ends or you quit it.
+
+Every command-line option below is a shortcut that skips the menu and goes straight in.
+
+## Your first scenario
+
+A scenario is a ready-made fight: a map, some opponents already standing on it, and slots for your fighters. Three
+come with the project: **Dogs in the Alley**, **Wolves in the Park** and **Death Match**. Pick **New scenario** in the
+start menu and they are listed:
 
 ![The scenario picker](images/scenario-picker.svg)
 
@@ -48,12 +61,14 @@ In Dogs in the Alley the three guard dogs are played by the AI; Aida and Zoie ar
 Not sure what to do? Press `i`: the AI picks a move for you and shows why, and you still press `x` to play it.
 [Playing a fight](playing.md) goes through a turn in detail; `?` lists every key.
 
-`ctrl+q` quits. The fight is saved after every turn, so you can come back to it later
-([Resuming](playing.md#saving-and-resuming)).
+`ctrl+q` quits the fight, back to the start menu. The fight is saved after every turn, so you can come back to it
+later: it is at the top of the menu's list ([Resuming](playing.md#saving-and-resuming)).
 
 ## Your first free fight
 
-You don't need a scenario: give the fight screen two or more sheets and it sets up a fight between them.
+You don't need a scenario: **New fight** in the start menu lists the sheets in `data/fighters/` and the common
+creatures. Tick two or more fighters with Space, add creatures with `+` (and `-`), and press Enter. Or give the sheets
+on the command line:
 
 ```bash
 uv run fight data/fighters/aida_grassi.json data/fighters/pete_rammer.json
