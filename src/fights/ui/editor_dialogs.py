@@ -1,10 +1,11 @@
-"""The editor's small Textual pieces that don't need its app: the Tick checkbox, the condition rows, the dialogs.
+"""The editor's small Textual pieces that don't need its app: the condition rows and the dialogs.
 
-The editor's small Textual pieces that don't need its app: the Tick checkbox, the condition rows (CondRow, CondList) and
+The editor's small Textual pieces that don't need its app: the condition rows (CondRow, CondList) and
 the dialogs that ask for a few values before New makes a record (a fighter, a creature, an object, a tile, a tileset) or
 a rename.
 
-editor.py re-exports them (editor.Tick, editor.NewFighterScreen, ...). No engine rules here: every dialog takes a
+editor.py re-exports them (editor.NewFighterScreen, ...; editor.Tick is fights.ui.ticks's, re-exported
+here). No engine rules here: every dialog takes a
 `check(values)` that returns why the values are refused (None: fine), so the app keeps its own rules.
 """
 
@@ -20,18 +21,12 @@ from textual.message import Message
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Select, Static
 
+from fights.ui.ticks import Tick
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from textual.app import ComposeResult
-
-
-class Tick(Checkbox):
-    """A checkbox drawn as [x] / [ ], so off never looks ticked."""
-
-    @property
-    def _button(self) -> Content:
-        return Content.assemble(("[x]" if self.value else "[ ]", self.get_visual_style("toggle--button")))
 
 
 class CondRow(Horizontal):

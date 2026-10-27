@@ -230,6 +230,7 @@ from fights.ui.fight_layout import (  # re-exported: F.MAP_MIN, F.screen_layout,
 from fights.ui.fight_panes import (  # re-exported: F.RightPane
     RightPane,
 )
+from fights.ui.ticks import Tick  # re-exported: F.Tick (the sides screen's AI boxes)
 
 if TYPE_CHECKING:
     from textual import events
@@ -1082,14 +1083,6 @@ class RosterScreen(ModalScreen):
             self.finish(self.app.join(path, reset=self.reset), f"{path} joined the fight")
 
 
-class TickBox(Checkbox):
-    """A checkbox drawn as `[x]` / `[ ]`: Textual's always shows an X and only recolors it, which is hard to read."""
-
-    @property
-    def _button(self) -> Content:
-        return Content("[x]" if self.value else "[ ]")
-
-
 class SidesScreen(ModalScreen):
     """Who is on which side in this fight, how far each one goes (the AI's lethality) and who the AI plays.
 
@@ -1130,7 +1123,7 @@ class SidesScreen(ModalScreen):
                         name=c["name"],
                         compact=True,
                     )
-                    yield TickBox("AI", c["name"] in app.auto, name=c["name"], compact=True)
+                    yield Tick("AI", c["name"] in app.auto, name=c["name"], compact=True)
 
     def on_input_changed(self, ev: Input.Changed) -> None:
         """A side typed: kept for this fight."""

@@ -45,6 +45,17 @@ def test_engine_imports_no_textual():
     assert out.stdout.strip() == "[]"
 
 
+RAW_TICKS = ("Checkbox(", "SelectionList(", "SelectionList[", "RadioButton(", "RadioSet(")
+
+
+def test_ticks_are_drawn_as_brackets():
+    """Every checkbox and selection list is fights.ui.ticks's Tick / TickList ([x] / [ ]): Textual's own draw an X that
+    is always there, on or off, and only recolour it."""
+    raw = [f"{f.relative_to(PACKAGE)}: {s}" for f in sorted(PACKAGE.rglob("*.py")) if f.name != "ticks.py"
+           for s in RAW_TICKS if s in f.read_text(encoding="utf-8").replace("class Tick(Checkbox)", "")]
+    assert raw == []
+
+
 FOLDERS = ("DATA", "COMMON", "COMMON_ACTIONS", "COMMON_OBJECTS", "COMMON_CREATURES", "FIGHTERS", "MAPS", "SCENARIOS",
            "TILES", "SKILL")
 

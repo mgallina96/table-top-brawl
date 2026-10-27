@@ -38,6 +38,7 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from fights.ui.editor_dialogs import Tick
+from fights.ui.ticks import TickList
 from fights.ui.editor_docs import SCENARIO_LISTS, ScenarioDoc, Source, cell_of, slug, whole_file, zone_of
 from fights.ui.editor_maps import FittedMap, _mapline, _stop_and_create, paint_grid, rect_cells
 
@@ -375,7 +376,7 @@ def rule_fields() -> ComposeResult:
     )
     with Vertical(classes="ruleblock", id="ob-who-line"):
         yield Label("who")
-        yield SelectionList(id="ob-who", compact=True)
+        yield TickList(id="ob-who", compact=True)
     yield from line(
         "ob-rounds",
         "rounds",

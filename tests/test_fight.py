@@ -2366,7 +2366,7 @@ class TestAutoplay:
 
         async def t(app, pilot):
             await press(pilot, "g")
-            box = next(b for b in app.screen.query(F.TickBox) if b.name == "B")
+            box = next(b for b in app.screen.query(F.Tick) if b.name == "B")
             assert not box.value and str(box.render()).startswith("[ ]")
             box.value = True
             await settled(pilot)

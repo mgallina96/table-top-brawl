@@ -438,7 +438,7 @@ def test_side_locked_ai_free(tmp_path, monkeypatch):
         await press(pilot, "g")
         screen = app.screen
         assert isinstance(screen, FT.MatchSidesScreen)
-        box = next(b for b in screen.query(F.TickBox) if b.name == name)
+        box = next(b for b in screen.query(F.Tick) if b.name == name)
         box.value = True
         await settled(pilot)
         seen["control"] = T.TournamentState.load(app.match.state.folder).control[name]

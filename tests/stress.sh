@@ -9,7 +9,7 @@ WORKERS="${STRESS_WORKERS:-16}"
 cd "$(dirname "$0")/.."
 FILES="tests/test_tui.py tests/test_editor.py tests/test_fight.py tests/test_compel.py tests/test_yield.py tests/test_summary.py
 tests/test_creatures.py tests/test_scramble.py tests/test_callouts.py tests/test_editor_records.py tests/test_editor_rules.py
-tests/test_editor_tilesets.py tests/test_tournament_screens.py tests/test_editor_tournaments.py tests/test_start_menu.py"
+tests/test_editor_tilesets.py tests/test_tournament_screens.py tests/test_editor_tournaments.py tests/test_start_menu.py tests/test_ticks.py"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 for i in $(seq 1 "$N"); do
