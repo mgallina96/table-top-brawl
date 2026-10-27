@@ -573,6 +573,6 @@ class TestScreen:
         monkeypatch.setattr(F.FightApp, "run", lambda self: apps.append(self))
         for argv, want in (([], True), (["--motion", "off"], False), (["--motion", "on"], True)):
             monkeypatch.setattr("sys.argv", ["fight.py", *[c["_path"] for c in scene], "--no-log", "--auto-place",
-                                             "--map", str(R.DEFAULT_MAP), *argv])
+                                             "--map", str(R.default_map_path()), *argv])
             assert F.main() == 0
             assert apps[-1].motion is want

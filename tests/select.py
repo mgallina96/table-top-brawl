@@ -80,6 +80,7 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/engine/paths.py", BOTH),
     ("src/fights/ui/ticks.py", BOTH),  # the checkboxes and selection lists of both apps
     ("src/fights/engine/tournament.py", BOTH),  # the bracket and the editor's tournament form
+    ("src/fights/engine/filenames.py", BOTH),  # uuid names (the editor's New / Copy), lookups by name (the fight's)
     ("tests/conftest.py", BOTH),
     ("tests/tui.py", BOTH),
     ("tests/fixtures/*", BOTH),

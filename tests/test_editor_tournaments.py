@@ -10,6 +10,7 @@ import shutil
 import pytest
 from textual.widgets import OptionList, Select, Static
 
+from fights.engine import filenames as FN
 from fights.engine import paths
 from fights.ui import editor_tournaments as ET
 from fights.ui.editor_dialogs import Tick
@@ -191,7 +192,10 @@ def test_new_copy_delete_and_save(data):
         await open_cup(app, pilot)
         app.action_copy()
         await settled(pilot)
-        assert tdoc(app, "Back Alley Cup copy").source.path.name == "back_alley_cup_copy.json"
+        copied = tdoc(app, "Back Alley Cup copy").source.path
+        assert FN.is_uuid_name(copied) and copied.parent == data / "tournaments"
+        assert FN.is_uuid_name(new.source.path) and new.source.path.parent == data / "tournaments"
+        made.extend([new.source.path, copied])
         await open_cup(app, pilot)
         app.action_delete()
         await settled(pilot)
@@ -201,14 +205,16 @@ def test_new_copy_delete_and_save(data):
         await press(pilot, "ctrl+s")
         assert any(m.startswith("Saved") for m in said), said
 
+    made = []
     drive(make_app(data), test)
     folder = data / "tournaments"
     assert not (folder / "back_alley_cup.json").exists()
-    little = (folder / "little_cup.json").read_text(encoding="utf-8")
+    little = made[0].read_text(encoding="utf-8")
     assert json.loads(little) == {"name": "Little Cup", "participants": [{"creature": "rat"}, {"creature": "wolf"}],
                                   "rounds": ["tournament_duel"]}
     assert '\n    {"creature": "rat"},\n' in little.replace("\r\n", "\n")  # compact: a participant per line
-    assert json.loads((folder / "back_alley_cup_copy.json").read_text(encoding="utf-8"))["name"] == "Back Alley Cup copy"
+    assert json.loads(made[1].read_text(encoding="utf-8"))["name"] == "Back Alley Cup copy"  # "Duplicate a tournament"
+    assert not (folder / "back_alley_cup_copy.json").exists() and not (folder / "little_cup.json").exists()
 
 
 def test_json_apply(data):

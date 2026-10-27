@@ -13,6 +13,7 @@ import pytest
 from textual.widgets import Input, Select, Static, Tree
 
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights import editor as E
 from test_editor import data, drive, fewer_sims, make_app, mirror, notes, owner  # noqa: F401  (fixtures)
@@ -120,7 +121,8 @@ def ask_error(app) -> str:
 
 @pytest.mark.tui_editor
 def test_new_fighter_saved(data):
-    target = data / "fighters" / "dock_worker.json"
+    """editor, "New fighter saved": a data/fighters/<uuid4>.json."""
+    made = []
 
     async def test(app, pilot):
         await tree_to(app, pilot, app.groups["sheet"])
@@ -131,14 +133,18 @@ def test_new_fighter_saved(data):
         assert "Pete Rammer already has that name." in ask_error(app)  # "Taken name"
         await ask(app, pilot, name="Dock Worker", tier="fit", style="brawler")
         o = app.owner
+        made.append(o.source.path)
         assert app.mode == "sheet" and o.label == "Dock Worker" and o.new and o.source.dirty
-        assert not target.exists() and str(o.nodes["owner"].label) == "* Dock Worker"
+        assert o.source.path.parent == data / "fighters" and FN.is_uuid_name(o.source.path)
+        assert not o.source.path.exists() and str(o.nodes["owner"].label) == "* Dock Worker"
         assert "fighter: Dock Worker" in [str(label) for label, _ in app.records.matchup_options(attacker=False)]
         assert not app.records.char_problems(o)[0]
         await press(pilot, "ctrl+s")
         assert not o.source.dirty and not o.new
 
     drive(make_app(data), test)
+    target = made[0]
+    assert not (data / "fighters" / "dock_worker.json").exists()
     sheet = R.load(str(target))
     assert sheet["name"] == "Dock Worker" and sum(sheet["stats"].values()) == 33 and sheet["actions"] == []
     raw = json.loads(target.read_text(encoding="utf-8"))
@@ -163,11 +169,11 @@ def test_a_new_fighter_not_saved_is_not_written(data):
         await settled(pilot)
         await ask(app, pilot, name="Dock Worker")
         await press(pilot, "ctrl+q")
-        assert isinstance(app.screen, E.ConfirmScreen) and "dock_worker.json" in app.screen.question
+        assert isinstance(app.screen, E.ConfirmScreen) and app.owner.source.path.name in app.screen.question
         await click(pilot, "#yes")
 
     drive(make_app(data), test)
-    assert not (data / "fighters" / "dock_worker.json").exists()
+    assert [f.name for f in (data / "fighters").glob("*.json")] == ["pete_rammer.json"]
 
 
 @pytest.mark.tui_editor
@@ -178,17 +184,21 @@ def test_copy_a_fighter(data):
         await settled(pilot)
         await click(pilot, "#copy")
         cp = app.owner
-        assert cp is not pete and cp.label == "Pete Rammer copy" and cp.source.path.name == "pete_rammer_copy.json"
+        assert cp is not pete and cp.label == "Pete Rammer copy" and FN.is_uuid_name(cp.source.path)
+        made.append(cp.source.path)
         assert cp.source.data["stats"] == pete.source.data["stats"] and cp.actions == pete.actions
         assert cp.actions is not pete.actions and "current_status" not in cp.source.data
         app.select_char(pete)
         app.action_copy()
         await settled(pilot)
-        assert app.owner.label == "Pete Rammer copy 2" and app.owner.source.path.name == "pete_rammer_copy_2.json"
+        assert app.owner.label == "Pete Rammer copy 2" and FN.is_uuid_name(app.owner.source.path)
+        assert app.owner.source.path != made[0]
         await press(pilot, "ctrl+s")
 
+    made = []
     drive(make_app(data), test)
-    assert R.load(str(data / "fighters" / "pete_rammer_copy.json"))["name"] == "Pete Rammer copy"
+    assert R.load(str(made[0]))["name"] == "Pete Rammer copy"
+    assert not list((data / "fighters").glob("pete_rammer_copy*.json"))
 
 
 @pytest.mark.tui_editor
@@ -560,3 +570,75 @@ def test_quitting_without_saving_keeps_deleted_files(data):
 
     drive(make_app(data), test)
     assert (data / "maps" / "arena.json").exists() and (data / "scenarios" / "death_match.json").exists()
+
+
+@pytest.mark.tui_editor
+def test_export_a_fighter(data, monkeypatch):
+    """editor, "Export a fighter" (default folder, the sheet's JSON) and "Taken export name" (`_2`)."""
+    monkeypatch.setattr(E.paths, "EXPORTS", data / "exports")
+    out = data / "exports"
+
+    async def test(app, pilot):
+        seen = notes(app)
+        pete = owner(app, "sheet", "Pete Rammer")
+        app.select_char(pete)
+        await settled(pilot)
+        await press(pilot, "ctrl+e")
+        await until(pilot, lambda: isinstance(app.screen, E.AskScreen))
+        assert app.screen.query_one("#ask-folder", Input).value == str(out)
+        app.screen.query_one("#ask-create").press()
+        await until(pilot, lambda: (out / "pete_rammer.json").exists())
+        assert any(str(out / "pete_rammer.json") in m for m in seen)
+        pete.source.data["initiative"] += 1  # an unsaved edit goes with the export
+        await click(pilot, "#export")
+        await until(pilot, lambda: isinstance(app.screen, E.AskScreen))
+        app.screen.query_one("#ask-create").press()
+        await until(pilot, lambda: (out / "pete_rammer_2.json").exists())
+
+    drive(make_app(data), test)
+    sheet = data / "fighters" / "pete_rammer.json"
+    assert json.loads((out / "pete_rammer.json").read_text(encoding="utf-8")) == json.loads(
+        sheet.read_text(encoding="utf-8"))
+    assert (out / "pete_rammer.json").read_bytes() == sheet.read_bytes()  # its own layout and newline
+    second = json.loads((out / "pete_rammer_2.json").read_text(encoding="utf-8"))
+    assert second["initiative"] == json.loads(sheet.read_text(encoding="utf-8"))["initiative"] + 1
+
+
+@pytest.mark.tui_editor
+def test_export_to_another_folder_and_cancel(data, tmp_path):
+    out = tmp_path / "elsewhere" / "deep"
+
+    async def test(app, pilot):
+        app.map_form.select_map(next(d for d in app.maps if d.name == "The Bar"))
+        await settled(pilot)
+        await press(pilot, "ctrl+e")
+        await until(pilot, lambda: isinstance(app.screen, E.AskScreen))
+        await press(pilot, "escape")  # cancelled: nothing written
+        await until(pilot, lambda: not isinstance(app.screen, E.AskScreen))
+        await press(pilot, "ctrl+e")
+        await until(pilot, lambda: isinstance(app.screen, E.AskScreen))
+        app.screen.query_one("#ask-folder", Input).value = str(out)
+        app.screen.query_one("#ask-create").press()
+        await until(pilot, lambda: (out / "the_bar.json").exists())
+
+    drive(make_app(data), test)
+    assert [f.name for f in out.iterdir()] == ["the_bar.json"]
+    assert (out / "the_bar.json").read_bytes() == (data / "maps" / "bar.json").read_bytes()
+
+
+@pytest.mark.tui_editor
+def test_a_creature_does_not_export(data, monkeypatch):
+    """editor, "A creature does not export"."""
+    monkeypatch.setattr(E.paths, "EXPORTS", data / "exports")
+
+    async def test(app, pilot):
+        seen = notes(app)
+        app.select_char(owner(app, "creature", "Wolf"))
+        await settled(pilot)
+        await press(pilot, "ctrl+e")
+        await settled(pilot)
+        assert not isinstance(app.screen, E.AskScreen)
+        assert any("Only fighters, maps, scenarios, tournaments and tilesets export" in m for m in seen)
+
+    drive(make_app(data), test)
+    assert not (data / "exports").exists()
