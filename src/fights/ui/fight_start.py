@@ -218,11 +218,15 @@ def tournament_summary(rec: dict) -> Text:
     ai = [f["name"] for f in rec["fighters"] if f["auto"]]
     out.append("\nAI at the start: ", "bold")
     out.append(", ".join(ai) or "nobody (you play everyone)")
-    for title, rounds in (("Rounds", rec["rounds"]), ("Playoff rounds", rec["playoff_rounds"])):
+    lists = (
+        ("Rounds", rec["rounds"], rec["high_risk_rounds"]),
+        ("Playoff rounds", rec["playoff_rounds"], rec["high_risk_playoff_rounds"]),
+    )
+    for title, rounds, risky in lists:
         if rounds:
             out.append(f"\n{title}:", "bold")
-            for i, path in enumerate(rounds, 1):
-                out.append(f"\n  {i}. {_file_name(path)}")
+            for i, (path, high) in enumerate(zip(rounds, risky, strict=True), 1):
+                out.append(f"\n  {i}. {_file_name(path)}" + ("  (high risk)" if high else ""))
     out.append("\nRecovery: ", "bold")
     out.append("full between rounds" if rec["full_recovery"] else "wounds carry over, one heals between rounds")
     return out
