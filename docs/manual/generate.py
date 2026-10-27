@@ -115,6 +115,8 @@ FIGHT_SCREENS = {"Selector": "Choices in the turn panel (target, object, compel 
 FIGHT_MODULES = (F, FA, FT, FS)  # fight.py and the fight screen's widget modules with keys (the bracket, the menu)
 FIGHT_OTHER = [  # the fight's other screens and widgets with keys, in the manual's order
     "StartApp",
+    "HomeScreen",
+    "MenuScreen",
     "FighterPickScreen",
     "TournamentPickScreen",
     "PlacementScreen",

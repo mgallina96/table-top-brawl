@@ -154,5 +154,6 @@ The page SHALL carry a screenshot of the start menu, and the generated keys refe
 #### Scenario: The start menu's keys
 
 - **WHEN** `docs/manual/generate.py` runs
-- **THEN** the keys reference has a "Start" group with Enter, `q` and `?`, and `tests/test_manual.py` passes
+- **THEN** the keys reference has a "Start menu" group with `q` and `?`, a "Home" group with `n` and `r`, and a
+  "New and Resume" group with Enter and Esc, and `tests/test_manual.py` passes
 

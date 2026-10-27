@@ -18,7 +18,7 @@ Crew Clash (four crews of two in a knockout).
 
 ## Playing one
 
-The start menu's **New tournament** lists the tournaments of `data/tournaments/` (or `--tournaments DIR`), a summary
+The start menu's **New** → **New tournament** lists the tournaments of `data/tournaments/` (or `--tournaments DIR`), a summary
 of the highlighted one beside the list: its format, the entrants and who the AI plays at the start, the rounds with
 their scenarios, recovery and the playoff. One with a problem is dimmed with its first error and can't start. Enter
 starts the highlighted one, as `--tournament` does; Esc goes back to the menu. When you quit the bracket, the menu

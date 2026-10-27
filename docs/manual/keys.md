@@ -93,13 +93,28 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 
 ## The fight's other screens
 
-### Start
+### Start menu
+
+| Keys | What they do |
+| --- | --- |
+| `q` `^q` | Quit |
+| `?` | Keys |
+
+### Home
+
+| Keys | What they do |
+| --- | --- |
+| `n` | New |
+| `r` | Resume |
+| `←` | Previous button |
+| `→` | Next button |
+
+### New and Resume
 
 | Keys | What they do |
 | --- | --- |
 | `⏎` | Open or start |
-| `q` `^q` | Quit |
-| `?` | Keys |
+| `esc` | Back |
 
 ### New fight
 

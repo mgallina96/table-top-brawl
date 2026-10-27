@@ -11,15 +11,21 @@ lists them all).
 
 ![The start menu](images/start-menu.svg)
 
-- The **Start** pane lists **New fight**, **New scenario** and **New tournament**, then every fight and tournament
-  saved in `data/logs/` (or `--logs DIR`) that can be resumed, newest first: its name (the scenario's or tournament's,
-  else the fighters'), whether it is a fight, a scenario or a tournament, when it started and how far it got (the
-  round; a tournament's next match, or its winner). A folder that can't be read is marked "unusable", and Enter on it
-  says why.
-- The **Details** pane says what the highlighted entry is: who is in a saved fight, on which map, how far it got.
+It opens on its home: the **TTBrawl** title over two buttons, **New** and **Resume** (Enter presses the focused one,
+the arrow keys move between them, `n` and `r` press them from anywhere on the home).
 
-Enter opens the highlighted entry: a saved one goes on exactly as `--resume` on its folder would. `q` (or ctrl+q)
-quits. When a fight, a scenario or a tournament started from the menu ends or is quit, the menu comes back, its list
+- **New** lists **New fight**, **New scenario** and **New tournament**.
+- **Resume** lists every fight and tournament saved in `data/logs/` (or `--logs DIR`) that can be resumed, newest
+  first: its name (the scenario's or tournament's, else the fighters'), whether it is a fight, a scenario or a
+  tournament, when it started and how far it got (the round; a tournament's next match, or its winner). A folder that
+  can't be read is marked "unusable", and Enter on it says why. With nothing saved yet, Resume says so.
+- Beside either list, the **Details** pane says what the highlighted entry is: who is in a saved fight, on which map,
+  how far it got.
+
+![The start menu's Resume list](images/start-resume.svg)
+
+Enter opens the highlighted entry: a saved one goes on exactly as `--resume` on its folder would. Esc goes back to the
+home; `q` (or ctrl+q) quits. When a fight, a scenario or a tournament started from the menu ends or is quit, the menu comes back, its list
 read again (the fight you just left is at the top). Something that can't start (a fight already over, a sheet gone)
 says why on the menu's last line.
 
@@ -29,7 +35,7 @@ whatever it starts.
 
 ## Starting a scenario
 
-The start menu's **New scenario** opens the **scenario picker** (when `data/scenarios/` has no usable scenario, the
+The start menu's **New** → **New scenario** opens the **scenario picker** (when `data/scenarios/` has no usable scenario, the
 menu says so). It has the same frame.
 
 - The **Scenarios** pane on the left lists the scenarios in `data/scenarios/`, two lines each: the name, then the
@@ -69,7 +75,7 @@ the first objective with a count has got, for example "Round 2 · 0 of 1 out".
 
 ## Starting a free fight
 
-The start menu's **New fight** lists the sheets of `data/fighters/` (or `--fighters DIR`) under **Fighters**, the
+The start menu's **New** → **New fight** lists the sheets of `data/fighters/` (or `--fighters DIR`) under **Fighters**, the
 common creatures under **Creatures**, and the highlighted sheet under **Fighter**. Space ticks a sheet (a fighter can
 be ticked once: a second sheet with the same name is refused), `+` adds one of the highlighted creature and `-` takes
 one away. Enter starts the fight once two or more fighters are chosen (else it says "pick at least two fighters"):
@@ -211,7 +217,7 @@ fight's settings (who is in it, sides, lethality, AI players, scene tags, the ma
 scenario's progress). `--no-log` writes neither log file; `--logs DIR` puts the fights' folders in `DIR` instead.
 Character sheets in `data/fighters/` are never written by a fight.
 
-To go on with a fight, pick it in the start menu, or give its folder:
+To go on with a fight, pick it in the start menu's **Resume** list, or give its folder:
 
 ```bash
 uv run fight --resume data/logs/<date>_<time>

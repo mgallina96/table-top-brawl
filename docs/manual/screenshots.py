@@ -485,10 +485,17 @@ TWO_SIDES = {"Aida Grassi": "red", "Zoie Ross": "red", "Pete Rammer": "blue", "L
 
 RECIPES = [
     Recipe(
-        "start-menu",
-        "fight.py with nothing to play: the start menu, a saved scenario fight highlighted",
+        "start-menu", "fight.py with nothing to play: the start menu's home, its title over New and Resume", start_menu
+    ),
+    Recipe(
+        "start-resume",
+        "the start menu's Resume list, a saved scenario fight highlighted",
         start_menu,
-        steps=[Do(highlight("#menu", lambda t: t.startswith("Dogs in the Alley")))],
+        steps=[
+            Press("r"),
+            Wait(lambda app: isinstance(app.screen, FS.MenuScreen), "the Resume list"),
+            Do(highlight("#menu", lambda t: t.startswith("Dogs in the Alley"))),
+        ],
     ),
     Recipe(
         "scenario-picker",

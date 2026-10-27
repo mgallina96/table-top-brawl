@@ -26,18 +26,20 @@ uv run fight
 
 ![The start menu](images/start-menu.svg)
 
-The list on the left starts with **New fight**, **New scenario** and **New tournament**; under them come the fights
-and tournaments you can go on with, newest first, each with when it started and how far it got. The pane on the right
-says what the highlighted entry is. Move with the arrow keys, Enter opens or starts the entry, `q` quits and `?` lists
-the keys. Whatever you start from the menu, the menu comes back when it ends or you quit it.
+Under the **TTBrawl** title are two buttons. **New** lists what you can start: **New fight**, **New scenario** and
+**New tournament**. **Resume** lists the fights and tournaments you can go on with, newest first, each with when it
+started and how far it got. In either list the pane on the right says what the highlighted entry is, Enter opens or
+starts it and Esc goes back to the buttons. On the buttons, the arrow keys move between them and Enter presses one
+(`n` and `r` press them too); `q` quits and `?` lists the keys. Whatever you start from the menu, the menu comes back
+when it ends or you quit it.
 
 Every command-line option below is a shortcut that skips the menu and goes straight in.
 
 ## Your first scenario
 
 A scenario is a ready-made fight: a map, some opponents already standing on it, and slots for your fighters. Three
-come with the project: **Dogs in the Alley**, **Wolves in the Park** and **Death Match**. Pick **New scenario** in the
-start menu and they are listed:
+come with the project: **Dogs in the Alley**, **Wolves in the Park** and **Death Match**. Pick **New**, then **New
+scenario** in the start menu and they are listed:
 
 ![The scenario picker](images/scenario-picker.svg)
 
@@ -66,7 +68,7 @@ later: it is at the top of the menu's list ([Resuming](playing.md#saving-and-res
 
 ## Your first free fight
 
-You don't need a scenario: **New fight** in the start menu lists the sheets in `data/fighters/` and the common
+You don't need a scenario: **New**, then **New fight** in the start menu lists the sheets in `data/fighters/` and the common
 creatures. Tick two or more fighters with Space, add creatures with `+` (and `-`), and press Enter. Or give the sheets
 on the command line:
 

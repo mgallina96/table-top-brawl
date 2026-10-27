@@ -1724,15 +1724,28 @@ paused, a match SHALL start paused, and SHALL wait for Enter after its outcome b
 ### Requirement: The start menu
 
 `fight.py` with no sheets, no `--creature`, no `--resume`, no `--scenario` and no `--tournament` SHALL open a start
-menu in the fight screen's frame (the header `Brawl`, rounded titled panes lit when focused, the footer). Its list
-SHALL offer "New fight", "New scenario" and "New tournament", then every run that can be resumed; a pane beside it SHALL
-describe the highlighted entry. Enter SHALL open or start the highlighted entry, `q` and ctrl+q SHALL quit, and `?`
-SHALL list the keys. Any of those command-line arguments SHALL skip the menu and behave as before.
+menu in the fight screen's frame (the header `TTBrawl`, rounded titled panes lit when focused, the footer). It SHALL
+open on its home: the title "TTBrawl" in ASCII art above two buttons, New and Resume (New focused; Enter or a click
+presses the focused one, left and right move between them, `n` and `r` press them). New SHALL open a list of "New
+fight", "New scenario" and "New tournament"; Resume a list of every run that can be resumed, or, with none, say
+"nothing to resume yet" and stay on the home. Beside either list a pane SHALL describe the highlighted entry; Enter
+SHALL open or start the highlighted entry and Esc go back to the home. `q` and ctrl+q SHALL quit, and `?` SHALL list
+the keys. Any of those command-line arguments SHALL skip the menu and behave as before.
 
 #### Scenario: Bare fight
 
 - **WHEN** the player runs `uv run fight` with no arguments
-- **THEN** the start menu opens with "New fight", "New scenario" and "New tournament" first
+- **THEN** the start menu opens on its home: the TTBrawl title over the New and Resume buttons, New focused
+
+#### Scenario: New
+
+- **WHEN** the player presses Enter on New
+- **THEN** a list of "New fight", "New scenario" and "New tournament" opens, and Esc goes back to the home
+
+#### Scenario: Nothing to resume
+
+- **WHEN** the logs folder holds no fight or tournament and the player presses `r`
+- **THEN** the home says "nothing to resume yet" and stays
 
 #### Scenario: The command line skips it
 
@@ -1741,8 +1754,8 @@ SHALL list the keys. Any of those command-line arguments SHALL skip the menu and
 
 ### Requirement: Resuming from the start menu
 
-The start menu SHALL list the runs of the logs folder (`--logs`, default `data/logs/`) that can be resumed, newest
-first: each top-level folder holding a fight (`fight.settings`) or a tournament (`tournament.json`), except the
+The start menu's Resume list SHALL hold the runs of the logs folder (`--logs`, default `data/logs/`) that can be
+resumed, newest first: each top-level folder holding a fight (`fight.settings`) or a tournament (`tournament.json`), except the
 `fights-resolve` CLI's `cli` folder. Each entry SHALL show its kind (fight, scenario or tournament), its name (the
 tournament's or scenario's name, else the fighters' names), when it started, and how far it got (the round; for a
 tournament its next match, or its winner once it is over). Enter SHALL go on with it exactly as `--resume <folder>`

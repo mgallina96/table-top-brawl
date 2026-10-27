@@ -1,4 +1,4 @@
-"""The start menu: what bare `fight` opens (go on with a saved run, or a new fight, scenario or tournament).
+"""The start menu: what bare `fight` opens (the home: New, a fight, scenario or tournament; Resume, a saved run).
 
 `fight.main()` with nothing on the command line saying what to play runs `menu()`: the `StartApp` runs and returns
 a `Choice` (or None: quit), the choice is turned into the command line's arguments (`--resume`, sheets and
@@ -22,9 +22,9 @@ from rich.text import Text
 from textual.actions import SkipAction
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
-from textual.containers import Horizontal, VerticalScroll
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import Footer, Header, OptionList, SelectionList, Static
+from textual.widgets import Button, Footer, Header, OptionList, SelectionList, Static
 from textual.widgets.option_list import Option
 from textual.widgets.selection_list import Selection
 
@@ -32,11 +32,22 @@ from fights import fight as F
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import tournament as T
+from fights.ui.ticks import TickList
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
 RESUME, FIGHT, SCENARIO, TOURNAMENT = "resume", "fight", "scenario", "tournament"  # a Choice's kinds
+NEW_MENU, RESUME_MENU = "new", "resume"  # the home's two lists (MenuScreen)
+TITLE_ART = "\n".join(  # the home's title, "TTBrawl"
+    (
+        r" _____ _____ ____                     _",
+        r"|_   _|_   _| __ ) _ __ __ ___      _| |",
+        r"  | |   | | |  _ \| '__/ _` \ \ /\ / / |",
+        r"  | |   | | | |_) | | | (_| |\ V  V /| |",
+        r"  |_|   |_| |____/|_|  \__,_| \_/\_/ |_|",
+    )
+)
 CLI_FOLDER = "cli"  # the fights-resolve CLI's fight in the logs folder: never listed
 STAMP = "%Y-%m-%d_%H%M%S"  # how a fight's or tournament's folder name starts
 STAMP_LEN = 17  # the characters of STAMP's output
@@ -254,7 +265,7 @@ class PickFrame:
         self.query_one(f"#{self.MSG}", Static).update(text)
 
     def action_back(self) -> None:
-        """Esc: back to the menu."""
+        """Esc: back to the screen before (the home, or New's list)."""
         self.app.pop_screen()
 
 
@@ -301,7 +312,7 @@ class FighterPickScreen(PickFrame, Screen):
                 Selection(Text(n).append(f"  {Path(p).name}", "dim") if n in twice else Text(n), p)
                 for n, p in self.sheets
             ]
-            sheets = SelectionList[str](*options, id="picksheets", classes="pane")
+            sheets = TickList(*options, id="picksheets", classes="pane")
             sheets.border_title = "Fighters"
             yield sheets
             creatures = OptionList(
@@ -457,57 +468,116 @@ class TournamentPickScreen(PickFrame, Screen):
         self.app.exit(Choice(TOURNAMENT, path=e["path"]))
 
 
-class StartApp(App):
-    """The start menu, in the fight screen's frame: New fight, New scenario, New tournament, then the saved runs.
+class HomeScreen(PickFrame, Screen):
+    """The home: the title and two buttons, New (a fight, a scenario or a tournament) and Resume (a saved run).
 
-    The left pane (`#menu`) lists the new entries, then the logs folder's runs (saved_runs()); the right pane says
-    what the highlighted one is. Enter opens it: New fight and New tournament push their screens, New scenario and
-    a saved run end the app with their Choice (a run that can't be read says why and stays). run() returns the
-    Choice, or None when quit (q, ctrl+q). `note`: a line to show at the start (what went wrong last time).
+    Enter (or a click) presses the focused button, `n` and `r` press them from anywhere on the screen, left and right
+    move between them. Resume with nothing saved says so. `note` is shown on the message line (what went wrong last
+    time).
     """
 
-    HELP_GROUP = "Start"
+    HELP_GROUP = "Home"
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("n", "new", "New"),
+        Binding("r", "resume", "Resume"),
+        Binding("left", "app.focus_previous", "Previous button", show=False),
+        Binding("right", "app.focus_next", "Next button", show=False),
+    ]
+    MSG = "homemsg"
+    CSS = """
+    HomeScreen { align: center middle; }
+    #home { width: auto; height: auto; align-horizontal: center; }
+    #hometitle { width: auto; color: $warning; text-style: bold; }
+    #homebuttons { width: 100%; height: auto; margin-top: 2; align-horizontal: center; }
+    #homebuttons Button { margin: 0 2; min-width: 14; }
+    #homemsg { width: 100%; height: 1; margin-top: 1; color: $warning; text-align: center; }
+    """
+
+    def __init__(self, note: str = "") -> None:
+        """The home, `note` on its message line."""
+        super().__init__()
+        self.note = note
+
+    def compose(self) -> ComposeResult:
+        """The header, the title above the two buttons and the message line, the footer."""
+        yield Header()
+        with Vertical(id="home"):
+            yield Static(TITLE_ART, id="hometitle")
+            with Horizontal(id="homebuttons"):
+                yield Button("New", id="home-new", variant="primary")
+                yield Button("Resume", id="home-resume")
+            yield Static("", id="homemsg")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        """New focused, the note shown."""
+        self.query_one("#home-new", Button).focus()
+        self.say(self.note)
+        self.app.ready = True
+
+    def on_button_pressed(self, ev: Button.Pressed) -> None:
+        """New or Resume pressed."""
+        ev.stop()
+        if ev.button.id == "home-new":
+            self.action_new()
+        else:
+            self.action_resume()
+
+    def action_new(self) -> None:
+        """New: the list of what can be started."""
+        self.say("")
+        self.app.push_screen(MenuScreen(NEW_MENU))
+
+    def action_resume(self) -> None:
+        """Resume: the saved runs (none: says so)."""
+        if not self.app.runs:
+            self.say("nothing to resume yet")
+            return
+        self.say("")
+        self.app.push_screen(MenuScreen(RESUME_MENU))
+
+
+class MenuScreen(PickFrame, Screen):
+    """New's or Resume's list beside a pane that says what the highlighted entry is; Esc back to the home.
+
+    New lists New fight, New scenario and New tournament; Resume the logs folder's runs (saved_runs()). Enter (or a
+    click) opens the highlighted entry: New fight and New tournament push their screens, New scenario and a saved
+    run end the app with their Choice (a run that can't be read says why and stays).
+    """
+
+    HELP_GROUP = "New and Resume"
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("enter", "open", "Open or start"),
-        Binding("q", "quit", "Quit"),
-        Binding("ctrl+q", "quit", "Quit", show=False, priority=True),
-        Binding("question_mark", "keys", "Keys"),
+        Binding("escape", "back", "Back"),
     ]
+    MSG = "startmsg"
     CSS = """
-    .pane { border: round $secondary; padding: 0 1; }
-    .pane:focus, .pane:focus-within { border: round $warning; }
     #startpanes { height: 1fr; }
     #menu { width: 2fr; height: 1fr; }
     #detail { width: 3fr; height: 1fr; }
     #startmsg { height: 1; color: $warning; padding: 0 1; }
-    * { scrollbar-size-vertical: 1; }
     """
 
-    def __init__(
-        self, *, logs: str | Path, fighters: str | Path, scenarios: str | Path, tournaments: str | Path, note: str = ""
-    ) -> None:
-        """The menu over the folders given (--logs, --fighters, --scenarios, --tournaments), `note` shown."""
+    def __init__(self, kind: str) -> None:
+        """The list of `kind` (NEW_MENU or RESUME_MENU)."""
         super().__init__()
-        self.folders = {"logs": logs, "fighters": fighters, "scenarios": scenarios, "tournaments": tournaments}
-        self.runs = saved_runs(logs)
-        self.note = note
-        self.message = ""
+        self.kind = kind
         self.detail = Text("")
-        self.ready = False  # True once the menu is up (for tests; the app never reads it)
+        self.sub_title = "new" if kind == NEW_MENU else "resume"
 
     def compose(self) -> ComposeResult:
-        """The header, the menu beside the detail pane, the message line, the footer."""
+        """The header, the list beside the detail pane, the message line, the footer."""
         yield Header()
         with Horizontal(id="startpanes"):
-            options: list[Option | None] = [
-                Option(Text(label, style="bold").append(f"\n{line}", "dim"), id=key)
-                for key, (label, line, _) in NEW.items()
-            ]
-            if self.runs:
-                options.append(None)
-            options += [Option(run_label(r), id=f"run{i}") for i, r in enumerate(self.runs)]
+            if self.kind == NEW_MENU:
+                options = [
+                    Option(Text(label, style="bold").append(f"\n{line}", "dim"), id=key)
+                    for key, (label, line, _) in NEW.items()
+                ]
+            else:
+                options = [Option(run_label(r), id=f"run{i}") for i, r in enumerate(self.app.runs)]
             menu = OptionList(*options, id="menu", classes="pane")
-            menu.border_title = "Start"
+            menu.border_title = "New" if self.kind == NEW_MENU else "Resume"
             yield menu
             with VerticalScroll(id="detail", classes="pane") as pane:
                 pane.border_title = "Details"
@@ -516,25 +586,21 @@ class StartApp(App):
         yield Footer()
 
     def on_mount(self) -> None:
-        """The first entry highlighted, the menu focused, the note shown."""
-        self.title = "Brawl"
-        self.sub_title = "start"
+        """The first entry highlighted, the list focused."""
         menu = self.query_one("#menu", OptionList)
         menu.highlighted = 0
         menu.focus()
         self.show()
-        self.say(self.note)
-        self.ready = True
 
     def highlighted_id(self) -> str | None:
-        """The id of the highlighted menu entry."""
+        """The id of the highlighted entry."""
         option = self.query_one("#menu", OptionList).highlighted_option
         return option.id if option is not None else None
 
     def current_run(self) -> dict | None:
         """The highlighted saved run, or None (a new entry)."""
         key = self.highlighted_id() or ""
-        return self.runs[int(key[3:])] if key.startswith("run") else None
+        return self.app.runs[int(key[3:])] if key.startswith("run") else None
 
     def show(self) -> None:
         """The detail pane for the highlighted entry."""
@@ -549,38 +615,78 @@ class StartApp(App):
             self.detail = Text("")
         self.query_one("#detailtext", Static).update(self.detail)
 
-    def say(self, text: str) -> None:
-        """Show `text` on the message line."""
-        self.message = text
-        self.query_one("#startmsg", Static).update(text)
-
     def on_option_list_option_highlighted(self, ev: OptionList.OptionHighlighted) -> None:
         """Another entry highlighted: the detail pane follows."""
         if ev.option_list.id == "menu":
             self.show()
 
     def on_option_list_option_selected(self, ev: OptionList.OptionSelected) -> None:
-        """Enter (or a click) on a menu entry: open it."""
+        """Enter (or a click) on an entry: open it."""
         if ev.option_list.id == "menu":
             self.action_open()
 
     def action_open(self) -> None:
         """Enter: open or start the highlighted entry."""
-        if len(self.screen_stack) > 1:
-            raise SkipAction
         self.say("")
         key = self.highlighted_id()
+        app = self.app
         if key == "new_fight":
-            self.push_screen(FighterPickScreen(F.sheet_options(self.folders["fighters"]), R.common_creatures()))
+            app.push_screen(FighterPickScreen(F.sheet_options(app.folders["fighters"]), R.common_creatures()))
         elif key == "new_scenario":
-            self.open_scenario()
+            app.open_scenario()
         elif key == "new_tournament":
-            self.open_tournament()
+            app.open_tournament()
         elif (run := self.current_run()) is not None:
             if run["error"]:
                 self.say(f"can't read {Path(run['path']).name}: {run['error']}")
             else:
-                self.exit(Choice(RESUME, path=run["path"]))
+                app.exit(Choice(RESUME, path=run["path"]))
+
+
+class StartApp(App):
+    """The start menu, in the fight screen's frame: the home (HomeScreen: the title, New and Resume), then their lists.
+
+    run() returns the Choice made on one of its screens, or None when quit (q, ctrl+q). `note`: a line to show on the
+    home at the start (what went wrong last time).
+    """
+
+    HELP_GROUP = "Start menu"
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("q", "quit", "Quit"),
+        Binding("ctrl+q", "quit", "Quit", show=False, priority=True),
+        Binding("question_mark", "keys", "Keys"),
+    ]
+    CSS = """
+    .pane { border: round $secondary; padding: 0 1; }
+    .pane:focus, .pane:focus-within { border: round $warning; }
+    * { scrollbar-size-vertical: 1; }
+    """
+
+    def __init__(
+        self, *, logs: str | Path, fighters: str | Path, scenarios: str | Path, tournaments: str | Path, note: str = ""
+    ) -> None:
+        """The menu over the folders given (--logs, --fighters, --scenarios, --tournaments), `note` shown."""
+        super().__init__()
+        self.folders = {"logs": logs, "fighters": fighters, "scenarios": scenarios, "tournaments": tournaments}
+        self.runs = saved_runs(logs)
+        self.note = note
+        self.ready = False  # True once the home is up (for tests; the app never reads it)
+
+    def on_mount(self) -> None:
+        """The title, then the home."""
+        self.title = "TTBrawl"
+        self.sub_title = "start"
+        self.push_screen(HomeScreen(self.note))
+
+    @property
+    def message(self) -> str:
+        """The current screen's message line."""
+        return getattr(self.screen, "message", "")
+
+    def say(self, text: str) -> None:
+        """Show `text` on the current screen's message line."""
+        if isinstance(self.screen, PickFrame):
+            self.screen.say(text)
 
     def open_scenario(self) -> None:
         """New scenario: on to the picker, unless the scenarios folder has no usable scenario."""
@@ -607,7 +713,7 @@ class StartApp(App):
         self.push_screen(TournamentPickScreen(entries, folder))
 
     def action_keys(self) -> None:
-        """`?`: the keys screen, the pushed screen's keys first."""
+        """`?`: the keys screen, the current screen's keys first."""
         if isinstance(self.screen, F.KeysScreen):
             raise SkipAction
         groups = [(self.HELP_GROUP, F.binding_rows(self, self.BINDINGS))]

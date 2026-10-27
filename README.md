@@ -30,7 +30,7 @@ uv sync
 uv run fight
 ```
 
-opens the start menu: pick **New scenario**, then **Dogs in the Alley**, choose two fighters for its slots, and fight.
+opens the start menu: pick **New**, then **New scenario**, then **Dogs in the Alley**, choose two fighters for its slots, and fight.
 The same menu goes on with a saved fight or tournament, and starts a free fight or a tournament. Or go straight in:
 
 ```bash
