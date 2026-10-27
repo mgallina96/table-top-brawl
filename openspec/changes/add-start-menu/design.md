@@ -104,3 +104,21 @@ Nothing to migrate: saved fights and tournaments are read as they are. Rollback:
 ## Open Questions
 
 (none)
+
+## What changed in practice
+
+- `main()` is split: `has_target(args)` decides between the menu (`fight_start.menu()`) and `run_target()` (the old
+  dispatch: tournament, `--scenario`, then `_main_fight()`, the free fight or `--resume`). The menu's choices go
+  through `run_target()` and, for New scenario, `main_picker()` (the old `_main_picker()`, made public).
+- An error of the path a choice runs (`p.error()`, or a `SystemExit` with a message: a fight already over, a sheet
+  that doesn't load) comes back as a line on the menu instead of ending the program: while a choice runs,
+  `errors_raised(p)` makes `p.error()` raise instead of printing the usage and exiting.
+- Two new fights started from the menu within the same second would have shared a `<date>_<time>` folder (the second
+  resuming the first's state): `fight.new_fight_folder()` adds `_2`, `_3` ... when the folder exists (free fights and
+  scenario fights; tournaments keep their `_tournament` folder as before).
+- The New fight screen also shows the highlighted sheet's card (`sheet_card()`, as the slot screen does), and Space
+  in the creatures pane ticks the highlighted sheet; `+` / `-` act on the highlighted creature from either pane.
+- "At least two fighters" counts sheets plus creatures that aren't fixed (as `_main_chars()` does), so one sheet and
+  a wolf can start.
+- `fight_start.py` needs no change in `fight_tournament.py`: `run_tournament()` takes the tournament file's path in
+  `--tournament` already.
