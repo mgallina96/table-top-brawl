@@ -305,13 +305,14 @@ def wounds_after(start: int, end: int) -> int:
 def recover(status: dict, *, start: int | None = None) -> dict:
     """A fighter's status going into their next match, without full recovery.
 
-    Half their max HP back (rounded down), counting from 0 when below it, never above the max; all their stamina;
+    Half their max HP back (rounded down) on top of the HP they ended with, below 0 included, at least 1 and never above
+    the max; all their stamina;
     no condition, hold, pin, submission progress, held object, range, position or `died_at`. Their knockdowns are
     wounds_after(`start`, their knockdowns now): `start` is what they carried into the match they just played (None:
     they played none, a bye or a walkover); `wounded` stays while any is left.
     """
     s = copy.deepcopy(status)
-    s["hp"] = min(s["max_hp"], max(s["hp"], 0) + s["max_hp"] // 2)
+    s["hp"] = min(s["max_hp"], max(s["hp"] + s["max_hp"] // 2, 1))
     s["stamina"] = s["max_stamina"]
     end = s.get("knockdowns", 0)
     knockdowns = wounds_after(end if start is None else start, end)

@@ -142,8 +142,8 @@ tournament's generator; the outcome's text SHALL say the referee called it, with
 With `full_recovery`, every fighter SHALL start every match fresh (full HP and stamina, no condition, knockdown, hold
 or held object), whatever happened in their earlier matches, a death included. Without it (the default), when a
 round or matchday ends, the losers of a knockout round SHALL leave the tournament and every fighter of every entrant
-still in (in a round robin every entrant, a bye included) SHALL recover: HP raised by half their max HP (rounded down),
-counting from 0 when below it and never above the max; stamina to the max; every condition removed (`down`,
+still in (in a round robin every entrant, a bye included) SHALL recover: HP raised by half their max HP (rounded down)
+from the HP they ended the match with, below 0 included, never under 1 and never above the max; stamina to the max; every condition removed (`down`,
 bleeding, compulsions, stances included); holds, pins and the submission progress cleared; nothing held; no position,
 range or `died_at`. Knockdowns are wounds that heal one a round: each recovery SHALL take one off the knockdowns a
 fighter carried into the round (none below 0) and SHALL keep every knockdown they took in it (a fighter with no match
@@ -158,7 +158,12 @@ state. A knockout SHALL end when one entrant is left, the winner.
 #### Scenario: A winner below zero
 
 - **WHEN** a winner ends a match at -2 of 30 HP (won by an objective while down)
-- **THEN** the next round starts them with 15 HP, still `wounded` with their knockdown
+- **THEN** the next round starts them with 13 HP, still `wounded` with their knockdown
+
+#### Scenario: Badly downed
+
+- **WHEN** a fighter ends a match at -5 of 30 HP, and another at -15 of 30
+- **THEN** the next round starts the first with 10 HP and the second with 1
 
 #### Scenario: A wound for one match
 

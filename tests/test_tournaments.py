@@ -372,7 +372,9 @@ class TestRecovery:
         assert (out["hp"], out["stamina"], out["conditions"]) == (21, 16, {})
 
     def test_a_winner_below_zero(self):
-        assert T.recover(status(hp=-2) | {"max_hp": 30})["hp"] == 15
+        assert T.recover(status(hp=-2) | {"max_hp": 30})["hp"] == 13
+        assert T.recover(status(hp=-5) | {"max_hp": 30})["hp"] == 10  # how badly they went down counts
+        assert T.recover(status(hp=-15) | {"max_hp": 30})["hp"] == 1  # at least 1: able to fight
 
     def test_never_above_the_max(self):
         assert T.recover(status(hp=25) | {"max_hp": 30})["hp"] == 30
@@ -518,13 +520,13 @@ def play_match(state: T.TournamentState, si: int, mi: int, rng: random.Random, l
 
 
 def check_recovered(state: T.TournamentState) -> None:
-    """Between stages, without full recovery: every living fighter still in has half their HP or more, all their
-    stamina, no condition but a wound (with a knockdown) and no position."""
+    """Between stages, without full recovery: every living fighter still in has between 1 HP and their max, all
+    their stamina, no condition but a wound (with a knockdown) and no position."""
     for name in state.fighters_in():
         s = state.status.get(name)
         if s is None:
             continue
-        assert s["hp"] >= s["max_hp"] // 2 and s["stamina"] == s["max_stamina"]
+        assert 1 <= s["hp"] <= s["max_hp"] and s["stamina"] == s["max_stamina"]
         assert set(s["conditions"]) <= {"wounded"} and "position" not in s
         assert ("wounded" in s["conditions"]) == (s["knockdowns"] > 0)
 
@@ -892,7 +894,7 @@ class TestRecoveryModes:
         play_out(state, 0, 0, winner, {winner: left})
         play_out(state, 0, 1, state.match(0, 1)["slots"][0], {})
         s = state.status[winner]
-        assert s["hp"] == 15 and s["conditions"] == {"wounded": None} and s["knockdowns"] == 1
+        assert s["hp"] == 13 and s["conditions"] == {"wounded": None} and s["knockdowns"] == 1
 
     def test_a_wound_for_one_match(self, tmp_path):
         state = rr_state(tmp_path)
@@ -953,7 +955,7 @@ class TestRecoveryModes:
         play_out(state, si, mi, other, {name: cold})
         decide(state, lambda m: m["slots"][0])
         s = state.status[name]
-        assert s["conditions"] == {} and s["knockdowns"] == 0 and s["hp"] == 10
+        assert s["conditions"] == {} and s["knockdowns"] == 0 and s["hp"] == 7  # -3 of 20, then half back
 
     def test_the_bye_recovers_and_clears_a_wound(self, tmp_path):
         state = rr_state(tmp_path, 5)

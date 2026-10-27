@@ -93,7 +93,8 @@ before, a death included.
 Without it (the default), when a round or matchday ends, the losers of a knockout round leave, and every fighter still
 in (in a round robin everyone, the entrant on a bye too):
 
-- gets back half their max HP (counted from 0 if they ended below it, never above the max) and all their stamina;
+- gets back half their max HP on top of what they ended with, so how badly they went down counts (−5 of 30 comes
+  back as 10), at least 1 and never above the max; and all their stamina;
 - loses every condition (down, bleeding, a compulsion, stances), any hold and whatever they were holding;
 - except **knockdowns**, which are wounds that heal one a round: each recovery takes one off the knockdowns a fighter
   brought into the round and keeps every one they took in it. Knocked down twice in a match, they play the next one
