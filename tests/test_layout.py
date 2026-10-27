@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,16 @@ def test_engine_imports_no_textual():
     out = run("-c", code)
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip() == "[]"
+
+
+def test_no_test_waits_real_time():
+    """No test waits a set time (a pause with a number of seconds): an app's timers go through tests/tui.py's
+    ManualTimers, and "nothing happened" is asserted on the state that rules it out, so how fast the machine is
+    decides nothing."""
+    timed = re.compile(r"pilot\.pause\(\s*[0-9.]")
+    found = [f"{f.name}:{n}" for f in sorted((paths.ROOT / "tests").glob("*.py"))
+             for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1) if timed.search(line)]
+    assert found == []
 
 
 RAW_TICKS = ("Checkbox(", "SelectionList(", "SelectionList[", "RadioButton(", "RadioSet(")

@@ -126,9 +126,9 @@ uv run ruff check .
 
 Run the selection again: `uv run python tests/select.py --run`, with `--full` only when the tasks ask for it (as in
 step 3).
-Add `tests/stress.sh 3` when the change adds a TUI test or
-changes what one waits for or asserts. Skip it when TUI tests changed only in paths, call sites or names. Run it
-too whenever a TUI test fails in the full run or in CI but passes on its own (that's what it is for).
+Run `STRESS_WORKERS=8 tests/stress.sh 3` only when a TUI test fails in the full run or in CI but passes on its own
+(that's what it is for), or when the change touches `tests/tui.py`'s waiting helpers. A new or changed TUI test
+doesn't need it: tests never wait real time (an app's timers go through `ManualTimers`).
 
 - If anything fails, fix it (the code, or the test if the test is wrong about the spec), then **go back to step 4**:
   rerun pyscn and ruff, then the selection.

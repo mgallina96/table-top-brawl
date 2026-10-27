@@ -365,7 +365,8 @@ class TournamentApp(App):
         self.paused = paused  # auto-play paused: no automatic start (p resumes it)
         self.timer = None  # the automatic start
         self.ticker = None  # the countdown's seconds under the bracket
-        self.deadline = 0.0  # when the automatic start comes (time.monotonic())
+        self.clock = time.monotonic  # what "now" is (the tests' ManualTimers put a hand-moved one in)
+        self.deadline = 0.0  # when the automatic start comes (on `clock`)
         self.day: int | None = None  # the round robin's matchday shown (from 0), None: the current one
         self.ready = False  # True once the screen is up (for tests; the app never reads it)
 
@@ -438,7 +439,7 @@ class TournamentApp(App):
                 t.stop()
         self.timer = self.ticker = None
         if self.all_ai_next() and not self.paused:
-            self.deadline = time.monotonic() + self.countdown
+            self.deadline = self.clock() + self.countdown
             self.timer = self.set_timer(max(self.countdown, MIN_TIMER), self.action_play)
             self.ticker = self.set_interval(1, self.tick)
             self.tick()
@@ -449,7 +450,7 @@ class TournamentApp(App):
 
     def tick(self) -> None:
         """The countdown's line: the seconds left before the next match starts by itself."""
-        left = max(math.ceil(self.deadline - time.monotonic()), 0)
+        left = max(math.ceil(self.deadline - self.clock()), 0)
         self.say(f"All on the AI: the next match starts in {left} s (any key pauses, Enter starts it now)")
 
     def check_action(self, action: str, _parameters: tuple[object, ...]) -> bool | None:

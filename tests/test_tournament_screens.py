@@ -16,7 +16,7 @@ from fights import fight as F
 from fights.engine import resolve as R
 from fights.engine import tournament as T
 from fights.ui import fight_tournament as FT
-from tui import press, settled, until
+from tui import ManualTimers, press, settled, until
 
 pytestmark = pytest.mark.tui_fight
 
@@ -254,8 +254,7 @@ def test_a_tournament_starts_paused(tmp_path, monkeypatch):
 
     async def look(app, pilot):
         seen["start"] = (app.paused, app.timer, str(app.query_one("#brmsg").render()))
-        await pilot.pause(0.2)
-        seen["still"] = not exited(app)
+        seen["still"] = not exited(app)  # and with no timer armed, nothing can start it
         await press(pilot, "p")
         seen["resumed"] = (app.paused, app.timer is not None)
         await press(pilot, "p")
@@ -271,27 +270,44 @@ def test_a_tournament_starts_paused(tmp_path, monkeypatch):
 
 
 def test_the_countdown(tmp_path, monkeypatch):
+    """The bracket's clock and timers are the test's (ManualTimers): the countdown is checked second by second,
+    and the match starts at 5 s, with no real time waited."""
     state = new_state(tmp_path, FOUR[:2], auto=["Aida Grassi", "Zoie Ross"])
-    seen = {}
+    seen, made = {}, {}
+    real = FT.TournamentApp
+
+    def make(st, **kw):
+        app = real(st, **kw)
+        made.update(kw=kw, timers=ManualTimers(app, monkeypatch))
+        return app
+
+    def line(app) -> str:
+        return str(app.query_one("#brmsg").render())
 
     async def look(app, pilot):
+        timers = made["timers"]
         await press(pilot, "p")
-        seen["line"] = str(app.query_one("#brmsg").render())
-        await pilot.pause(0.3)
-        seen["still"] = not exited(app)  # 5 s to go: time to pause it
+        seen["start"] = (line(app), len(timers.armed()))  # the start and the seconds ticker
+        timers.advance(2.2)
+        await settled(pilot)
+        seen["later"] = (line(app), exited(app))
+        timers.advance(2.8)
+        await until(pilot, lambda: exited(app), what="the match starting at 5 s")
 
     async def match(app, pilot):
+        seen["match"] = app.match.names
         await press(pilot, "ctrl+q")
 
-    scripted(monkeypatch, [look, match])
+    apps = scripted(monkeypatch, [look, match])
     monkeypatch.setattr(FT, "COUNTDOWN", 5)
-    app = FT.TournamentApp(state, countdown=0.6)  # short, so the test doesn't wait 5 s for the start
-    made = {}
-    monkeypatch.setattr(FT, "TournamentApp", lambda st, **kw: made.setdefault("kw", kw) and app)
+    monkeypatch.setattr(FT, "TournamentApp", make)
     FT.play(state, args_for(tmp_path))
+    words = "All on the AI: the next match starts in {} s (any key pauses, Enter starts it now)"
     assert made["kw"]["countdown"] == 5  # play() asks for the 5 s countdown
-    assert seen["line"] == "All on the AI: the next match starts in 1 s (any key pauses, Enter starts it now)"
-    assert seen["still"]
+    assert seen["start"] == (words.format(5), 2)
+    assert seen["later"] == (words.format(3), False)  # 2.2 s in: 3 s to go, nothing started
+    assert [type(a).__name__ for a in apps] == ["TournamentApp", "MatchApp"]
+    assert sorted(seen["match"]) == ["Aida Grassi", "Zoie Ross"]
 
 
 def test_paused_carries_into_the_match_and_waits_for_enter(tmp_path, monkeypatch):
@@ -303,8 +319,7 @@ def test_paused_carries_into_the_match_and_waits_for_enter(tmp_path, monkeypatch
         down(app, app.match.names[1])
         app.scenario_tick()
         await until(pilot, lambda: app.over and app.sc.outcome)
-        await pilot.pause(0.2)
-        seen["stayed"] = not exited(app)  # all on the AI, but paused: Enter goes back
+        seen["stayed"] = not exited(app) and not app.unattended()  # all on the AI, but paused: no return armed
         await press(pilot, "enter")
 
     async def look(app, pilot):
@@ -356,8 +371,7 @@ def test_taking_control_stops_the_automatic_start(tmp_path, monkeypatch):
         await press(pilot, "a")
         seen["timer"] = app.timer
         seen["control"] = T.TournamentState.load(app.state.folder).control["Zoie Ross"]
-        await pilot.pause(0.2)
-        seen["still"] = not exited(app)
+        seen["still"] = not exited(app)  # and with the timer gone, nothing starts it
         await press(pilot, "enter")
 
     async def match(app, pilot):
@@ -403,8 +417,7 @@ def test_taking_over_mid_match(tmp_path, monkeypatch):
         down(app, app.match.names[1 - winner])
         app.scenario_tick()
         await until(pilot, lambda: app.over and app.sc.outcome)
-        await pilot.pause(0.1)
-        seen["stayed"] = not exited(app)  # taken back: no automatic return
+        seen["stayed"] = not exited(app) and not app.unattended()  # taken back: no automatic return armed
         await press(pilot, "enter")
 
     async def final(app, pilot):

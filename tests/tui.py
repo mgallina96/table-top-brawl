@@ -8,6 +8,11 @@ always cover it. Instead it awaits what it asserts:
 - `await settled(pilot)` pauses until nothing is pending, for "after this, everything has happened" places.
 
 Both fail after `timeout` seconds with a message naming what they waited for.
+
+Nor does a test wait real time for an app's timer (a countdown, a delay before something happens by itself), or wait
+a while to see that something did NOT happen: how long a machine takes would decide the result. `ManualTimers` puts
+an app's timers and clock in the test's hand (`advance()` runs what falls due); "it won't happen" is asserted on the
+state that rules it out (no timer armed, a condition false). `tests/test_layout.py` refuses a timed `pilot.pause()`.
 """
 
 from __future__ import annotations
@@ -17,6 +22,62 @@ import inspect
 import time
 
 TIMEOUT = 5.0
+
+
+class _ManualTimer:
+    """A timer ManualTimers holds: due at `when`, every `interval` seconds when repeating; stop() drops it."""
+
+    def __init__(self, when: float, interval: float | None, callback) -> None:
+        self.when, self.interval, self.callback, self.live = when, interval, callback, True
+
+    def stop(self) -> None:
+        self.live = False
+
+
+class ManualTimers:
+    """An app's set_timer / set_interval and its `clock` under the test's hand: nothing fires by itself.
+
+    Install it before the app runs (`ManualTimers(app, monkeypatch)`); `now` is the clock, `armed()` the timers still
+    pending, and `advance(seconds)` moves the clock, running each callback that falls due, in order."""
+
+    def __init__(self, app, monkeypatch, start: float = 1000.0) -> None:
+        self.now = start
+        self.timers: list[_ManualTimer] = []
+        monkeypatch.setattr(app, "set_timer", self.set_timer)
+        monkeypatch.setattr(app, "set_interval", self.set_interval)
+        if hasattr(app, "clock"):
+            monkeypatch.setattr(app, "clock", self.clock)
+
+    def clock(self) -> float:
+        return self.now
+
+    def set_timer(self, delay, callback=None, **_kw) -> _ManualTimer:
+        return self._add(delay, None, callback)
+
+    def set_interval(self, interval, callback=None, **_kw) -> _ManualTimer:
+        return self._add(interval, interval, callback)
+
+    def _add(self, delay, interval, callback) -> _ManualTimer:
+        timer = _ManualTimer(self.now + delay, interval, callback)
+        self.timers.append(timer)
+        return timer
+
+    def armed(self) -> list[_ManualTimer]:
+        return [t for t in self.timers if t.live]
+
+    def advance(self, seconds: float) -> None:
+        """Move the clock `seconds` on, running every callback due by then (a repeating one each time it is due)."""
+        target = self.now + seconds
+        while due := sorted((t for t in self.armed() if t.when <= target), key=lambda t: t.when):
+            timer = due[0]
+            self.now = timer.when
+            if timer.interval:
+                timer.when += timer.interval
+            else:
+                timer.live = False
+            if timer.callback is not None:
+                timer.callback()
+        self.now = target
 
 
 def _describe(cond) -> str:
