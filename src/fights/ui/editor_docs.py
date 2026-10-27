@@ -23,6 +23,7 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
+from fights.engine import filenames as FN
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
@@ -705,8 +706,9 @@ class TilesetDoc(_WholeDocUndo):
 
     @property
     def label(self) -> str:
-        """What the tree shows: the name, with the file when its stem differs."""
-        return self.name + ("" if self.source.path.stem == self.name else f" ({self.source.rel})")
+        """What the tree shows: the name, with the file when its stem differs (and isn't a uuid)."""
+        plain = self.source.path.stem == self.name or FN.is_uuid_name(self.source.path)
+        return self.name + ("" if plain else f" ({self.source.rel})")
 
     @property
     def tiles(self) -> dict:

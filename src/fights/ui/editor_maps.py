@@ -22,6 +22,7 @@ from textual.widgets import Button, Checkbox, ContentSwitcher, Input, Label, Opt
 from textual.widgets.option_list import Option
 
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from fights.ui.editor_dialogs import Tick
@@ -1289,11 +1290,6 @@ class MapForm(Vertical):
         """Whether another map than `doc` has `name` (case-insensitive)."""
         return any(d is not doc and d.name.lower() == name.lower() for d in self.editor.maps)
 
-    def map_file_taken(self, path: Path) -> bool:
-        """Whether a file `path` exists or a map the editor holds has it."""
-        key = path.resolve()
-        return path.exists() or any(d.source.path.resolve() == key for d in self.editor.maps)
-
     def check_new_map(self, name: str, w: int, h: int, *, walls: bool) -> str | None:
         """Why a new map's name or size won't do, or None."""
         if not name:
@@ -1304,9 +1300,6 @@ class MapForm(Vertical):
             return why
         if self.editor.maps_root is None:
             return "No maps folder (--maps)."
-        path = self.editor.maps_root / f"{slug(name)}.json"
-        if self.map_file_taken(path):
-            return f"{path.name} already exists."
         return None
 
     def new_map(self) -> None:
@@ -1315,7 +1308,7 @@ class MapForm(Vertical):
         def done(r: dict | None) -> None:
             if r:
                 data = new_map_data(r["name"], r["w"], r["h"], walls=r["walls"])
-                self.add_map(data, self.editor.maps_root / f"{slug(r['name'])}.json")
+                self.add_map(data, FN.new_path(self.editor.maps_root))
 
         self.editor.push_screen(NewMapScreen(self.check_new_map), done)
 
@@ -1324,7 +1317,7 @@ class MapForm(Vertical):
         src = self.editor.map
         if self.editor.maps_root is None:
             return self.editor.notify("No maps folder (--maps)", severity="error")
-        self.editor.copy_doc(src, self.editor.maps_root, self.map_name_taken, self.map_file_taken, self.add_map)
+        self.editor.copy_doc(src, self.editor.maps_root, self.map_name_taken, self.add_map)
         return None
 
     def add_map(self, data: dict, path: Path, like: Source | None = None) -> None:

@@ -71,6 +71,7 @@ from textual.widgets import (
 from textual.widgets.option_list import Option
 
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import paths
 from fights.engine import rating as RT
 from fights.engine import resolve as R
@@ -445,6 +446,7 @@ class EditorApp(App):
     BINDINGS: ClassVar[list[BindingType]] = [
         Binding("ctrl+s", "save", "Save", priority=True),
         Binding("ctrl+n", "new", "New", priority=True),
+        Binding("ctrl+e", "export", "Export", priority=True),
         Binding("ctrl+q", "quit_safely", "Quit", priority=True),
     ]
 
@@ -561,14 +563,14 @@ class EditorApp(App):
         """The editor's record of the tileset it draws with, if it holds it.
 
         The editor's record of the tileset it draws with (--tiles, else dark or light by the theme), if it holds
-        it: by file name for a name (`dark`), by path for a file.
+        it: by its `name` (or file stem) for a name (`dark`), by path for a file.
         """
         name = self.tiles or self.theme_tiles
         p = Path(name)
         if p.suffix == ".json" or p.exists():
             key = p.resolve()
             return next((d for d in self.tilesets if d.source.path.resolve() == key), None)
-        return next((d for d in self.tilesets if d.source.path.stem == name), None)
+        return next((d for d in self.tilesets if name in (d.name, d.source.path.stem)), None)
 
     def refresh_drawing_tileset(self, *, redraw: bool = True) -> None:
         """Set self.tileset: the editor's record of the drawing tileset when valid, else the file.
@@ -893,24 +895,16 @@ class EditorApp(App):
 
     @staticmethod
     def copy_doc(
-        src: MapDoc | ScenarioDoc,
-        root: Path,
-        name_taken: Callable[[str], bool],
-        file_taken: Callable[[Path], bool],
-        add: Callable[..., None],
+        src: MapDoc | ScenarioDoc, root: Path, name_taken: Callable[[str], bool], add: Callable[..., None]
     ) -> None:
-        """`src` as "<name> copy" (a free name), in a free file of `root`, added by `add` (copy_map, copy_scenario)."""
+        """`src` as "<name> copy" (a free name), in a new `<uuid4>.json` of `root`, added by `add` (copy_map, ...)."""
         base = f"{src.name} copy"
         name, n = base, 2
         while name_taken(name):
             name, n = f"{base} {n}", n + 1
-        stem = f"{slug(src.name)}_copy"
-        path, n = root / f"{stem}.json", 2
-        while file_taken(path):
-            path, n = root / f"{stem}_{n}.json", n + 1
         data = copy.deepcopy(src.data)
         data["name"] = name
-        add(data, path, like=src.source)
+        add(data, FN.new_path(root), like=src.source)
 
     def add_doc(
         self,
@@ -1053,6 +1047,10 @@ class EditorApp(App):
         a = copy.deepcopy(self.action)
         a["id"] = self.records.unique_id(self.owner, f"{a.get('id', 'action')}_copy")
         self.records.insert(self.owner, a)
+
+    def action_export(self) -> None:
+        """Export (ctrl+e): a readable copy of the open fighter, map, scenario, tournament or tileset."""
+        self.tree_pane.export()
 
     def action_delete(self) -> None:
         """Delete: the highlighted kind of record, else the open action."""
@@ -1217,7 +1215,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--tiles",
         metavar="NAME|PATH",
-        help=f"how the painter draws maps: a tileset of data/tiles/ ({', '.join(MV.TILESETS)}) or a file "
+        help=f"how the painter draws maps: a tileset's name ({', '.join(MV.TILESETS)}) or a file "
         "(default: dark or light, following the theme)",
     )
     return p

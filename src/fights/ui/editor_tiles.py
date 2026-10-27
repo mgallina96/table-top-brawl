@@ -32,6 +32,7 @@ from textual.widgets import (
 from textual.widgets.option_list import Option
 
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import tilesets as T
@@ -47,6 +48,7 @@ if TYPE_CHECKING:
     from fights.editor import EditorApp
     from fights.ui.editor_docs import MapDoc
 
+ASCII = "ascii"  # the tileset whose own few tiles the lint leaves aside (by name)
 GLYPH_LEN = 2  # a tile's glyph: the two characters of one cell
 TILE_KEYS = ("glyph", "fg", "bg", "variants", "checker", "join", "lines", "light", "light_color")  # the tile fields
 LINES_CHOICES = [("double", "double"), ("single", "single"), ("heavy", "heavy")]  # a joined tile's lines
@@ -860,10 +862,7 @@ class TilesetForm(Vertical):
 
     def tileset_problems(self, doc: TilesetDoc) -> tuple[list, list]:
         """balance.lint_tileset() against the other tilesets the editor holds, ascii aside (it has its own few)."""
-        if doc.source.path.stem == "ascii":
-            others = []
-        else:
-            others = [d.data for d in self.editor.tilesets if d is not doc and d.source.path.stem != "ascii"]
+        others = [] if doc.name == ASCII else [d.data for d in self.editor.tilesets if d is not doc and d.name != ASCII]
         return B.lint_tileset(doc.data, others)
 
     def tileset_changed(self, *, now: bool = False) -> None:
@@ -955,11 +954,6 @@ class TilesetForm(Vertical):
         """Whether a tileset the editor holds has `name` (case-insensitive)."""
         return any(d.name.lower() == name.lower() for d in self.editor.tilesets)
 
-    def tileset_file_taken(self, path: Path) -> bool:
-        """Whether a file `path` exists or a tileset the editor holds has it."""
-        key = path.resolve()
-        return path.exists() or any(d.source.path.resolve() == key for d in self.editor.tilesets)
-
     def new_tileset(self) -> None:
         """New tileset: a copy of the open one (else the first) under a new name, in `<slug>.json`."""
         base = (
@@ -975,13 +969,11 @@ class TilesetForm(Vertical):
                 return "A tileset needs a name."
             if self.tileset_name_taken(v["name"]):
                 return f"Another tileset is named {v['name']!r}."
-            if self.tileset_file_taken(self.editor.tilesets_root / f"{slug(v['name'])}.json"):
-                return f"{slug(v['name'])}.json already exists."
             return None
 
         def done(v: dict | None) -> None:
             if v:
-                self.add_tileset(base, v["name"], self.editor.tilesets_root / f"{slug(v['name'])}.json")
+                self.add_tileset(base, v["name"], FN.new_path(self.editor.tilesets_root))
 
         self.editor.push_screen(
             NewTilesetScreen(
@@ -994,15 +986,12 @@ class TilesetForm(Vertical):
         return None
 
     def copy_tileset(self) -> None:
-        """Copy the open tileset as "<name> copy" in a free file."""
+        """Copy the open tileset as "<name> copy" in a new `<uuid4>.json`."""
         src = self.editor.tileset_doc if self.editor.mode == "tileset" else None
         if src is None:
             return self.editor.notify("Open a tileset to copy it", severity="warning")
         name = numbered(f"{src.name} copy", self.tileset_name_taken)
-        stem = numbered(
-            f"{slug(src.name)}_copy", lambda s: self.tileset_file_taken(self.editor.tilesets_root / f"{s}.json"), "_"
-        )
-        self.add_tileset(src, name, self.editor.tilesets_root / f"{stem}.json")
+        self.add_tileset(src, name, FN.new_path(self.editor.tilesets_root))
         return None
 
     def add_tileset(self, like: TilesetDoc, name: str, path: Path) -> None:
@@ -1034,7 +1023,7 @@ class TilesetForm(Vertical):
         doc = self.editor.tileset_doc if self.editor.mode == "tileset" else None
         if doc is None:
             return self.editor.notify("Open a tileset to delete it", severity="warning")
-        if doc.source.path.stem in T.TILESETS:
+        if doc.name in T.TILESETS or doc.source.path.stem in T.TILESETS:
             return self.editor.notify(
                 f"The shipped tilesets ({', '.join(T.TILESETS)}) can't be deleted: the fight screen "
                 "and the editor pick them by theme",
