@@ -3,7 +3,8 @@
 
     uv run fight data/fighters/a.json data/fighters/b.json [--creature wolf ...] [--env wall,blinding] [--seed N]
     uv run fight --resume data/logs/<date>_<time> [--reset]
-    uv run fight --scenario dogs_in_the_alley [data/fighters/a.json ...]   (no sheets at all: a picker)
+    uv run fight --scenario dogs_in_the_alley [data/fighters/a.json ...]
+    uv run fight                                  (nothing to play: the start menu)
 
 Rolls initiative, then cycles through the fighters in order. Each turn: pick a target and an
 action (details shown while you browse), then Act (saves, next turn) or Dry run (shows the
@@ -26,8 +27,10 @@ there gives a side a deploy zone). A fresh fight started without --map, --place 
 picked; cells given with --place / --zone are cells of the default arena unless --map is given. A recorded cell
 that doesn't fit the fight's map (off it, on a wall, taken) is dropped and that fighter placed again.
 A scenario (data/scenarios/*.json: a map, fighters and creatures on their cells, objects, slots) starts with
---scenario PATH|NAME, the sheets given filling its slots (a slot screen asks for the rest); fight.py with no sheets
-opens a picker of --scenarios DIR (default data/scenarios/), the slot sheets coming from --fighters DIR.
+--scenario PATH|NAME, the sheets given filling its slots (a slot screen asks for the rest). fight.py with nothing to
+play (no sheets, --creature, --resume, --scenario or --tournament) opens the start menu: go on with a saved fight or
+tournament of --logs DIR, or a new fight (sheets of --fighters DIR, common creatures), scenario (a picker of
+--scenarios DIR) or tournament (--tournaments DIR); the menu comes back when it ends.
 """  # noqa: E501  --help prints this docstring as written
 
 from __future__ import annotations
@@ -3575,9 +3578,9 @@ class ScenarioPanes:
 
 
 class ScenarioPickScreen(ScenarioPanes, Screen):
-    """The scenario picker (fight.py with no sheets), in the fight screen's frame.
+    """The scenario picker (the start menu's New scenario), in the fight screen's frame.
 
-    The scenario picker (fight.py with no sheets), in the fight screen's frame: the `Scenarios` pane (an
+    The scenario picker (the start menu's New scenario), in the fight screen's frame: the `Scenarios` pane (an
     OptionList the height of the screen, two lines a scenario: the name, then the presets' sides and the slot count;
     broken ones dimmed "unusable"), and on the right the highlighted one's map (scenario_map(), its slots lit) over the
     `Briefing` pane (scenario_briefing(), scrolling). Enter (or a click) on a usable one opens the slot screen; on a
@@ -3979,8 +3982,7 @@ def run_scenario(p: argparse.ArgumentParser, args: argparse.Namespace, path: str
             return 0
         files = result[1]
     pairs = _scenario_pairs(p, args)
-    stamp = f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}"
-    creature_dir = Path(args.logs) / stamp
+    creature_dir = new_fight_folder(args.logs)
     R.open_fight(creature_dir)
     grid = R.load_map(sc["map_path"])
     try:
@@ -4178,7 +4180,7 @@ def parser() -> argparse.ArgumentParser:
         "--scenarios",
         metavar="DIR",
         default=str(R.SCENARIOS_PATH),
-        help="the folder of scenarios (default: data/scenarios/); fight.py with no sheets opens a picker of them",
+        help="the folder of scenarios (default: data/scenarios/); the start menu's New scenario lists them",
     )
     p.add_argument(
         "--tournament",
@@ -4231,8 +4233,8 @@ def _main_scenario(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     return run_scenario(p, args, path, list(args.files))
 
 
-def _main_picker(p: argparse.ArgumentParser, args: argparse.Namespace) -> int | None:
-    """main() with no sheets, creatures or --resume: the scenario picker's result (None: no picker, go on)."""
+def main_picker(p: argparse.ArgumentParser, args: argparse.Namespace) -> int | None:
+    """The start menu's New scenario: the scenario picker, then its fight (None: no usable scenario, no picker)."""
     try:
         args.entries = scenario_entries(args.scenarios)
     except SystemExit:
@@ -4296,10 +4298,22 @@ def fight_log_path(folder: Path) -> Path:
     return path
 
 
+def new_fight_folder(logs: str | Path) -> Path:
+    """A new fight's folder under `logs`: `<date>_<time>`, made unique.
+
+    `_2`, `_3` ... go after the name when that folder exists (two fights started from the start menu within a second).
+    """
+    stamp = f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}"
+    folder, n = Path(logs) / stamp, 2
+    while folder.exists():
+        folder, n = Path(logs) / f"{stamp}_{n}", n + 1
+    return folder
+
+
 def _open_main_fight(args: argparse.Namespace) -> Path:
     """main(): the fight's folder (a new one, or --resume's) opened, --reset applied; the folder."""
     # the fight's folder: its log, its state and its spawned creatures
-    creature_dir = Path(args.logs) / f"{dt.datetime.now().astimezone():%Y-%m-%d_%H%M%S}"
+    creature_dir = new_fight_folder(args.logs)
     if args.resume:  # the same folder, with its log
         creature_dir = Path(args.resume)
         args.logs = str(creature_dir.parent)
@@ -4411,21 +4425,39 @@ def _main_place(
         R.save_all(chars)
 
 
+def has_target(args: argparse.Namespace) -> bool:
+    """The command line says what to play: sheets, a creature, --resume, --scenario or --tournament."""
+    return bool(args.files or args.creature or args.resume or args.scenario or args.tournament)
+
+
 def main() -> int:
-    """The fight screen's command line: a scenario, the picker, or a fight of the sheets given."""
+    """The fight screen's command line: the start menu, or what the command line says to play (run_target())."""
     p = parser()
     args = p.parse_args()
     _apply_paths(p, args)
+    if not has_target(args):
+        from fights.ui import fight_start as FS  # noqa: PLC0415  it builds on this module (the paths below)
+
+        return FS.menu(p, args)
+    return run_target(p, args)
+
+
+def run_target(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """A tournament (--tournament, or --resume on a tournament's folder), a scenario, or a fight of the sheets.
+
+    What the command line says to play, and what the start menu chose (its Choice made into these arguments).
+    """
     if args.tournament or (args.resume and (Path(args.resume) / T.STATE_FILE).is_file()):
         from fights.ui import fight_tournament as FT  # noqa: PLC0415  it builds on this module (FightApp)
 
         return FT.run_tournament(p, args) if args.tournament else FT.resume_tournament(p, args)
     if args.scenario:
         return _main_scenario(p, args)
-    if not args.files and not args.creature and not args.resume:
-        picked = _main_picker(p, args)
-        if picked is not None:
-            return picked
+    return _main_fight(p, args)
+
+
+def _main_fight(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """A fight of the sheets and creatures given, or the fight in --resume's folder."""
     saved = _default_settings()
     if args.resume:
         saved = _resume_settings(args)

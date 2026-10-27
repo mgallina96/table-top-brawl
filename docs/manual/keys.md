@@ -93,6 +93,31 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 
 ## The fight's other screens
 
+### Start
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Open or start |
+| `q` `^q` | Quit |
+| `?` | Keys |
+
+### New fight
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Start the fight |
+| `space` | Tick or untick the sheet |
+| `+` | One more creature |
+| `-` | One fewer creature |
+| `esc` | Back |
+
+### New tournament
+
+| Keys | What they do |
+| --- | --- |
+| `⏎` | Start the tournament |
+| `esc` | Back |
+
 ### Placing
 
 | Keys | What they do |

@@ -18,6 +18,14 @@ Crew Clash (four crews of two in a knockout).
 
 ## Playing one
 
+The start menu's **New tournament** lists the tournaments of `data/tournaments/` (or `--tournaments DIR`), a summary
+of the highlighted one beside the list: its format, the entrants and who the AI plays at the start, the rounds with
+their scenarios, recovery and the playoff. One with a problem is dimmed with its first error and can't start. Enter
+starts the highlighted one, as `--tournament` does; Esc goes back to the menu. When you quit the bracket, the menu
+comes back with the tournament at the top of its list.
+
+On the command line:
+
 ```bash
 uv run fight --tournament back_alley_cup
 uv run fight --tournament back_alley_cup --seed 3 --auto "Aida Grassi"
@@ -130,7 +138,8 @@ change who plays a fighter.
 uv run fight --resume data/logs/<date>_<time>_tournament
 ```
 
-goes back to the bracket, or straight into the match that was being played.
+goes back to the bracket, or straight into the match that was being played (so does picking it in the start
+menu).
 
 ## Writing one
 
