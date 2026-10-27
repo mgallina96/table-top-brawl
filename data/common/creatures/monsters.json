@@ -112,6 +112,218 @@
                 "male",
                 "large"
             ]
+        },
+        {
+            "id": "devil",
+            "name": "Devil",
+            "creature_type": "humanoid",
+            "description": "a towering red-skinned fiend with curling horns, smoke rising from its shoulders and a grin full of sharp teeth",
+            "stats": {
+                "STR": 8,
+                "AGI": 6,
+                "END": 8,
+                "TEC": 5,
+                "WIT": 6,
+                "NRV": 9
+            },
+            "tags": [
+                "male",
+                "large"
+            ],
+            "actions": [
+                {
+                    "id": "hellfire_claw",
+                    "name": "hellfire claw",
+                    "description": "rakes smouldering claws across them, leaving burns that won't stop weeping",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 3,
+                    "attack": "STR",
+                    "defense": "AGI",
+                    "damage": "1d8",
+                    "damage_stat": "STR",
+                    "on_hit": [
+                        {
+                            "cond": "bleeding",
+                            "min_margin": 2
+                        }
+                    ],
+                    "on_crit": [
+                        "dazed"
+                    ]
+                },
+                {
+                    "id": "horn_gore",
+                    "name": "horn gore",
+                    "description": "drives its horns into them from up close and heaves them off their feet",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "clinch"
+                    ],
+                    "cost": 5,
+                    "attack": "STR",
+                    "defense": "END",
+                    "damage": "2d6",
+                    "damage_stat": "STR",
+                    "on_hit": [
+                        "off_balance"
+                    ],
+                    "on_crit": [
+                        "prone"
+                    ]
+                },
+                {
+                    "id": "infernal_dread",
+                    "name": "infernal dread",
+                    "description": "lets its true face show for an instant, and the terror of it sends them stumbling away",
+                    "category": "dirty",
+                    "target": "opponent",
+                    "range": [
+                        "apart",
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 3,
+                    "attack": "WIT",
+                    "defense": "NRV",
+                    "requires": {
+                        "target_type": [
+                            "humanoid"
+                        ],
+                        "target_not": [
+                            "compelled"
+                        ]
+                    },
+                    "compel": {
+                        "actions": [
+                            "back_off",
+                            "flee"
+                        ],
+                        "target": "actor",
+                        "turns": 2,
+                        "fallback": "free",
+                        "resist": {
+                            "stat": "NRV",
+                            "dc": 11
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "succubus",
+            "name": "Succubus",
+            "creature_type": "humanoid",
+            "description": "a beautiful horned woman with folded bat wings and a lazy smile, whose eyes linger a little too long",
+            "stats": {
+                "STR": 4,
+                "AGI": 8,
+                "END": 5,
+                "TEC": 6,
+                "WIT": 9,
+                "NRV": 7
+            },
+            "tags": [
+                "female",
+                "medium"
+            ],
+            "actions": [
+                {
+                    "id": "talon_rake",
+                    "name": "talon rake",
+                    "description": "flicks her long black talons across their skin, quick as a caress",
+                    "category": "strike",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 2,
+                    "attack": "AGI",
+                    "defense": "AGI",
+                    "damage": "1d6",
+                    "on_hit": [
+                        {
+                            "cond": "bleeding",
+                            "min_margin": 2
+                        }
+                    ],
+                    "on_crit": [
+                        "blinded"
+                    ]
+                },
+                {
+                    "id": "beckon",
+                    "name": "beckon",
+                    "description": "crooks a finger and murmurs their name, and they find themselves walking towards her",
+                    "category": "dirty",
+                    "target": "opponent",
+                    "range": [
+                        "apart"
+                    ],
+                    "cost": 1,
+                    "attack": "WIT",
+                    "defense": "NRV",
+                    "requires": {
+                        "target_type": [
+                            "humanoid"
+                        ],
+                        "target_not": [
+                            "compelled"
+                        ]
+                    },
+                    "compel": {
+                        "actions": [
+                            "close_in"
+                        ],
+                        "target": "actor",
+                        "turns": 1,
+                        "fallback": "free",
+                        "resist": {
+                            "stat": "NRV",
+                            "dc": 9
+                        }
+                    }
+                },
+                {
+                    "id": "enthrall",
+                    "name": "enthrall",
+                    "description": "holds their gaze and whispers whom to hurt, and for a while they are hers",
+                    "category": "dirty",
+                    "target": "opponent",
+                    "range": [
+                        "striking",
+                        "clinch"
+                    ],
+                    "cost": 4,
+                    "attack": "WIT",
+                    "defense": "NRV",
+                    "requires": {
+                        "target_type": [
+                            "humanoid"
+                        ],
+                        "target_not": [
+                            "compelled"
+                        ]
+                    },
+                    "compel": {
+                        "category": "strike",
+                        "target": "choose",
+                        "turns": 2,
+                        "fallback": "skip",
+                        "resist": {
+                            "stat": "NRV",
+                            "dc": 12
+                        },
+                        "broken_by_damage": 4
+                    }
+                }
+            ]
         }
     ]
 }
