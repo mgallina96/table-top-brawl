@@ -94,3 +94,17 @@ never touched keeps its strings).
 ## Migration Plan
 
 None: plain strings stay valid, saved states without `high_risk`, `killed` or `aftermath` load as normal rounds.
+
+## What changed in practice
+
+- `Tournament.rounds` / `playoff_rounds` are typed `list[Text | TournamentRound]`, but `S.tournament_errors()` checks
+  each object with `TournamentRound` itself ("rounds 1: missing 'scenario'") and hands `Tournament` the entries as
+  strings, so pydantic's union messages never reach the author; an entry that is neither a string nor an object is
+  "rounds N: must be a scenario reference or an object".
+- The aftermath list is kept robust to a resume (which rolls the initiative order again): `MatchApp.begin_turn()`
+  points the turn at the list's next fighter, and after each turn of the extra round the turn is set just before that
+  fighter, so the order on screen can differ from the list's without anyone playing twice.
+- When only one fighter is left alive (the other dead) the extra round ends at once (`MatchApp.finish()`): there is
+  no turn left to play against anyone.
+- The tournament form lives in `docs/manual/tournaments.md` ("In the editor"), not `docs/manual/editor.md`, so the
+  switch is documented there. The start menu's tournament summary also marks a high-risk round "(high risk)".
