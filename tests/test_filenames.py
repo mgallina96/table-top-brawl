@@ -320,3 +320,14 @@ def test_an_unfinished_migration_completes(data):
     assert all(new.exists() and not old.exists() for old, new in plan) and not (data / FN.PLAN_FILE).exists()
     sc = renamed(plan, data / "scenarios" / "dogs_in_the_alley.json")
     assert json.loads(sc.read_text(encoding="utf-8"))["map"] == renamed(plan, data / "maps" / "alley.json").name
+
+
+def test_the_map_picker_leaves_uuid_file_names_out(tmp_path):
+    maps = tmp_path / "maps"
+    maps.mkdir()
+    uuid_map = FN.new_path(maps)
+    shutil.copy(paths.DATA / "maps" / "warehouse.json", uuid_map)
+    shutil.copy(paths.DATA / "maps" / "warehouse.json", maps / "warehouse.json")
+    assert F.file_note(str(uuid_map), maps) == "" and F.file_note(str(maps / "warehouse.json"), maps) == "  warehouse.json"
+    entry = next(m for m in R.map_catalog(maps) if m["path"] == str(uuid_map))
+    assert F.map_preview(entry, [], 60, 20, maps).plain.split("\n")[0] == "Warehouse  50x50"

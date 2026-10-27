@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT / "tests"))  # tests/tui.py: the TUI test helpers
 
 from fights import editor as E  # noqa: E402
 from fights import fight as F  # noqa: E402
+from fights.engine import filenames as FN  # noqa: E402
 from fights.engine import objectives as OB  # noqa: E402
 from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
@@ -143,9 +144,18 @@ def users_turn(app: F.FightApp) -> bool:
 # --------------------------------------------------------------------------- apps
 
 
-def sheet(stem: str) -> str:
-    """The path of a sheet of fighters/ by its stem."""
-    return str(SHEETS / f"{stem}.json")
+def by_name(name: str, folder: Path) -> str:
+    """The path of the file of `folder` named `name` (files have uuid names: filenames.find_by_name())."""
+    found = FN.find_by_name(name, folder)
+    if found is None:
+        msg = f"no file named {name!r} in {folder}"
+        raise SystemExit(msg)
+    return str(found)
+
+
+def sheet(name: str) -> str:
+    """The path of the sheet of fighters/ named `name`."""
+    return by_name(name, SHEETS)
 
 
 def scenario_fight(name: str, *stems: str) -> Callable[[Path], F.FightApp]:
@@ -188,7 +198,7 @@ def scenario_fight(name: str, *stems: str) -> Callable[[Path], F.FightApp]:
 
 
 def free_fight(
-    map_file: str | None, *stems: str, placement: bool = False, pick_map: bool = False, sides: dict | None = None
+    map_name: str | None, *stems: str, placement: bool = False, pick_map: bool = False, sides: dict | None = None
 ) -> Callable[[Path], F.FightApp]:
     """The fight screen on sheets from fighters/ (a free fight, nobody AI-played).
 
@@ -208,7 +218,7 @@ def free_fight(
             folder,
             sides=sides,
             delay=0,
-            map_path=None if map_file is None else str(R.MAPS_PATH / map_file),
+            map_path=None if map_name is None else by_name(map_name, R.MAPS_PATH),
             placement=placement,
             maps=catalog,
             maps_folder=str(R.MAPS_PATH) if pick_map else None,
@@ -223,7 +233,9 @@ def free_fight(
 
 def bracket(work: Path) -> FT.TournamentApp:
     """The Back Alley Cup's bracket after its first match (won by the first slot, a third of their HP left)."""
-    state = T.TournamentState.start(work / "tournament", T.load_tournament(R.TOURNAMENTS_PATH / "back_alley_cup.json"))
+    state = T.TournamentState.start(
+        work / "tournament", T.load_tournament(by_name("Back Alley Cup", R.TOURNAMENTS_PATH))
+    )
     winner, loser = state.match(0, 0)["slots"]
     _, top = FT.fighter_hp(state, winner)
     status = R.fresh_status(R.read_json(Path(state.sheet_for(winner)), [])) | {"hp": top // 3}
@@ -234,7 +246,7 @@ def bracket(work: Path) -> FT.TournamentApp:
 
 def bracket_round_robin(work: Path) -> FT.TournamentApp:
     """The Roster Round Robin's bracket after its first matchday (each match won by its first slot)."""
-    record = T.load_tournament(R.TOURNAMENTS_PATH / "roster_round_robin.json")
+    record = T.load_tournament(by_name("Roster Round Robin", R.TOURNAMENTS_PATH))
     state = T.TournamentState.start(work / "tournament", record, seed=7)
     for mi, m in enumerate(state.stages[0]["matches"]):
         state.record_result(0, mi, m["slots"][0], {"type": "last_side", "text": "Red win: red walks out"}, {})
@@ -245,19 +257,19 @@ def start_menu(work: Path) -> FS.StartApp:
     """The start menu over a logs folder built for the shot: a tournament, a scenario fight and a free fight."""
     logs = work / "logs"
     T.TournamentState.start(
-        logs / "2026-10-27_095200_tournament", T.load_tournament(R.TOURNAMENTS_PATH / "back_alley_cup.json")
+        logs / "2026-10-27_095200_tournament", T.load_tournament(by_name("Back Alley Cup", R.TOURNAMENTS_PATH))
     )
     saved = {
         "2026-10-26_213000": {
-            "sheets": [sheet("aida_grassi"), sheet("zoie_ross")],
-            "scenario": str(R.SCENARIOS_PATH / "dogs_in_the_alley.json"),
+            "sheets": [sheet("Aida Grassi"), sheet("Zoie Ross")],
+            "scenario": by_name("Dogs in the Alley", R.SCENARIOS_PATH),
             "scenario_name": "Dogs in the Alley",
-            "map": str(R.MAPS_PATH / "alley.json"),
+            "map": by_name("Night Alley", R.MAPS_PATH),
             "round": 4,
         },
         "2026-10-25_183000": {
-            "sheets": [sheet("pete_rammer"), sheet("lola_corredor")],
-            "map": str(R.MAPS_PATH / "bar.json"),
+            "sheets": [sheet("Pete Rammer"), sheet("Lola Corredor")],
+            "map": by_name("The Bar", R.MAPS_PATH),
             "round": 7,
         },
     }
@@ -479,8 +491,8 @@ class Recipe:
     title: str = "fight.py"
 
 
-DOGS = scenario_fight("dogs_in_the_alley", "aida_grassi", "zoie_ross")
-BAR_FOUR = ("aida_grassi", "zoie_ross", "pete_rammer", "lola_corredor")
+DOGS = scenario_fight("Dogs in the Alley", "Aida Grassi", "Zoie Ross")
+BAR_FOUR = ("Aida Grassi", "Zoie Ross", "Pete Rammer", "Lola Corredor")
 TWO_SIDES = {"Aida Grassi": "red", "Zoie Ross": "red", "Pete Rammer": "blue", "Lola Corredor": "blue"}
 
 RECIPES = [
@@ -519,7 +531,7 @@ RECIPES = [
             Do(highlight("#scnlist", lambda t: t.startswith("Wolves in the Park"))),
             Press("enter"),
             Wait(lambda app: isinstance(app.screen, F.SlotScreen), "the slot screen"),
-            Do(fill_slots("aida_grassi", "zoie_ross")),
+            Do(fill_slots("Aida Grassi", "Zoie Ross")),
             Wait(
                 lambda app: str(app.screen.query_one("#slotcard").content).startswith("Aida Grassi"),
                 "the Fighter pane on the first slot",
@@ -529,7 +541,7 @@ RECIPES = [
     Recipe(
         "map-picker",
         "the map picker of a free fight, the warehouse highlighted",
-        free_fight(None, "aida_grassi", "zoie_ross", pick_map=True),
+        free_fight(None, "Aida Grassi", "Zoie Ross", pick_map=True),
         ready=F.MapPickScreen,
         steps=[
             Wait(lambda app: isinstance(app.screen, F.MapPickScreen), "the map picker"),
@@ -543,7 +555,7 @@ RECIPES = [
     Recipe(
         "placement",
         "the placement screen on the bar: the first fighter placed, the second on the cursor",
-        free_fight("bar.json", *BAR_FOUR, placement=True),
+        free_fight("The Bar", *BAR_FOUR, placement=True),
         ready=F.PlacementScreen,
         steps=[
             Wait(lambda app: isinstance(app.screen, F.PlacementScreen), "the placement screen"),
@@ -585,19 +597,19 @@ RECIPES = [
     Recipe(
         "big-map",
         "M: the expanded map of the warehouse with its log strip of narrator lines",
-        free_fight("warehouse.json", *BAR_FOUR, sides=TWO_SIDES),
+        free_fight("Warehouse", *BAR_FOUR, sides=TWO_SIDES),
         steps=[Turns(6), Press("M")],
     ),
     Recipe(
         "overview",
         "z on the focused map: the overview of the warehouse in the map pane",
-        free_fight("warehouse.json", *BAR_FOUR, sides=TWO_SIDES),
+        free_fight("Warehouse", *BAR_FOUR, sides=TWO_SIDES),
         steps=[Wait(users_turn, "the first turn"), Press("m"), Press("z")],
     ),
     Recipe(
         "threat-overlay",
         "O: the threat overlay on the bar",
-        free_fight("bar.json", *BAR_FOUR, sides=TWO_SIDES),
+        free_fight("The Bar", *BAR_FOUR, sides=TWO_SIDES),
         steps=[Wait(users_turn, "the first turn"), Press("O")],
     ),
     Recipe(

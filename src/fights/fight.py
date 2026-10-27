@@ -408,6 +408,11 @@ def map_file(path: str, folder: str | Path | None = None) -> str:
         return Path(path).name
 
 
+def file_note(path: str, folder: str | Path | None = None) -> str:
+    """The file after a map's name in the picker: two spaces and map_file(); nothing for a uuid name."""
+    return "" if FN.is_uuid_name(path) else f"  {map_file(path, folder)}"
+
+
 def text_lines(text: str, width: int) -> int:
     """How many rows `text` takes wrapped at `width` columns (one per line at least)."""
     return sum(max(1, math.ceil(len(line) / max(1, width))) for line in text.split("\n"))
@@ -435,7 +440,7 @@ def map_preview(
     stand = sum(not cell["blocks"] for cell in grid["cells"].values())
     exits = sum("exit" in cell["tags"] for cell in grid["cells"].values())
     info = [
-        f"{grid['name']}  {grid['w']}x{grid['h']}  {map_file(entry['path'], folder)}",
+        f"{grid['name']}  {grid['w']}x{grid['h']}{file_note(entry['path'], folder)}",
         f"{stand} cells to stand on, {exits} exit{'' if exits == 1 else 's'}",
         "scene tags: " + (", ".join(grid.get("tags") or []) or "none"),
     ]
@@ -1187,12 +1192,12 @@ class MapPickScreen(ModalScreen):
             yield Static(id="pickmsg")
 
     def label(self, m: dict) -> Text:
-        """A map's line in the list: name, size and file (a broken one: unusable)."""
+        """A map's line in the list: name, size and file (not a uuid one; a broken one: unusable)."""
         file = map_file(m["path"], self.folder)
         if m.get("grid") is None:
             return Text(f"{file}  unusable", style="dim")
         g = m["grid"]
-        return Text(f"{g['name']}  {g['w']}x{g['h']}  {file}")
+        return Text(f"{g['name']}  {g['w']}x{g['h']}{file_note(m['path'], self.folder)}")
 
     def on_mount(self) -> None:
         """The default map highlighted and the list focused; the preview once laid out."""
