@@ -64,7 +64,7 @@ With `--scenario NAME` you skip the picker; sheets given on the command line fil
 screen asks only for the ones left:
 
 ```bash
-uv run fight --scenario wolves_in_the_park data/fighters/aida_grassi.json
+uv run fight --scenario "Wolves in the Park" "Aida Grassi"
 ```
 
 A scenario sets the map, the cells and the creatures itself, so `--map`, `--place`, `--zone`, `--creature` and
@@ -81,10 +81,10 @@ be ticked once: a second sheet with the same name is refused), `+` adds one of t
 one away. Enter starts the fight once two or more fighters are chosen (else it says "pick at least two fighters"):
 the map picker, the placement and the fight follow as below. Esc goes back to the menu.
 
-Or give the sheets (and creatures) on the command line:
+Or give the sheets (and creatures) on the command line, by the fighters' names or by their files:
 
 ```bash
-uv run fight data/fighters/aida_grassi.json data/fighters/zoie_ross.json data/fighters/pete_rammer.json
+uv run fight "Aida Grassi" "Zoie Ross" "Pete Rammer"
 ```
 
 You need at least two fighters, with different names. A new fight always starts everyone fresh: full HP, full
@@ -93,7 +93,7 @@ stamina, no conditions, nothing on the ground, whatever happened to them in othe
 ### The map picker
 
 When `data/maps/` holds two or more maps and you didn't give `--map`, the map picker comes first. It lists each map with
-its size and file, and previews the highlighted one: the whole map, the cells you can stand on, its exits, scene tags
+its size (and its file, unless that is a uuid name), and previews the highlighted one: the whole map, the cells you can stand on, its exits, scene tags
 and features. Enter starts on the highlighted map; Esc takes the default arena. A broken map file is listed as
 unusable with the reason.
 
@@ -117,7 +117,7 @@ Cells count from 0,0 at the top-left corner, x to the right and y downward. With
 `--place` or `--zone` are the default arena's.
 
 ```bash
-uv run fight data/fighters/aida_grassi.json data/fighters/pete_rammer.json --map data/maps/bar.json --place "Aida Grassi=3,5" --auto-place
+uv run fight "Aida Grassi" "Pete Rammer" --map "The Bar" --place "Aida Grassi=3,5" --auto-place
 ```
 
 ## Turns
@@ -228,7 +228,7 @@ both logs go on in the same files and initiative is rolled again. A fight from b
 has its log beside it, as `data/logs/<date>_<time>.txt`: resuming it moves that file into the folder as `log.txt`
 and goes on there. If the folder already has a `log.txt`, the old file is left where it is and the log says so. Options given with `--resume` win over the saved ones (`--side`,
 `--lethality`, `--env`, `--delay`, `--map`, `--zone`), `--auto` adds to the AI players, and sheet files given join
-the fight. A sheet that has moved since is looked for in the fight's folder, then by file name in
+the fight (by name or file). A sheet that has moved since is looked for in the fight's folder, then by file name in
 `data/fighters/` (or `--fighters DIR`), so fights saved before the sheets moved to `data/fighters/` still resume.
 
 To start the same fight over, with everyone fresh and the ground empty:

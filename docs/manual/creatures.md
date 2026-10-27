@@ -9,7 +9,7 @@ Wolves, guard dogs, rats, a bear, a cyclops, an android, a thug, a vixen and a h
 - On the command line: `--creature ID`, once per creature.
 
   ```bash
-  uv run fight data/fighters/luz_avalos.json --creature wolf --creature wolf --creature wolf_alpha
+  uv run fight "Luz Avalos" --creature wolf --creature wolf --creature wolf_alpha
   ```
 
 - During a fight: `f`, then Enter on a creature's row: a new one joins by an exit.

@@ -1,7 +1,8 @@
 # Characters
 
 A character is a JSON sheet in `data/fighters/`, one file per character: who they are, their stats with a reason for each,
-and the moves that are theirs alone. A sheet is only a definition. Fights never write it: each fight keeps its own
+and the moves that are theirs alone. Its file has a uuid name (`9b2c4e1a-....json`); the character's `name` is what the
+screens show and what the command lines take (`uv run fight "Pete Rammer" "Aida Grassi"`). A sheet is only a definition. Fights never write it: each fight keeps its own
 record of everyone's HP and conditions in its folder, so the same character can be fresh in one fight and down in
 another.
 
@@ -10,17 +11,18 @@ another.
 - **The `brawl-character` skill** (in `.claude/skills/brawl-character/`) turns a character profile, any text about
   who they are, into a sheet: tier, stats with reasons, style, initiative, a few peculiar actions tied to their story.
   Ask Claude for "a fight sheet for this character" and paste the profile. The skill checks the sheet with its own
-  builder script before handing it over.
+  builder script before handing it over. It delivers `<name>.json`: drop it into `data/fighters/`, where it loads as it
+  is (and by its name on the command line); `uv run fights-uuid-names` then gives it a uuid name like the others.
 - **The editor** (`uv run editor`): highlight Fighters and press New (ctrl+n), give a name, a tier and a
   style, and the editor makes the sheet: every stat at the tier's average, initiative, HP and stamina as the builder
   computes them, no own actions yet. Then edit it in the form, with help on every field, checks as you type and their
-  strength rating; add their moves under them in the tree. Copy duplicates a fighter ("<name> copy", its own file),
+  strength rating; add their moves under them in the tree. Copy duplicates a fighter ("<name> copy", a file of its own),
   Delete removes the sheet on the next save. [The editor](editor.md) explains it.
-- **By hand**, following the fields below. `uv run pytest tests/test_data.py` checks every sheet in `data/fighters/`.
+- **By hand**, following the fields below (any file name in `data/fighters/` loads). `uv run pytest tests/test_data.py` checks every sheet in `data/fighters/`.
 
 ## What a sheet holds
 
-An excerpt of `data/fighters/pete_rammer.json`:
+An excerpt of Pete Rammer's sheet:
 
 ```json
 {
@@ -102,7 +104,7 @@ how they win and lose, and what they use most.
 From the command line:
 
 ```bash
-uv run fights-rating data/fighters/pete_rammer.json
+uv run fights-rating "Pete Rammer"
 uv run fights-rating data/fighters/*.json --creature wolf --report    # one line per sheet, with tier and stat sum
 uv run fights-rating --level 5 -n 30                             # a reference fighter, 30 duels a rung
 ```

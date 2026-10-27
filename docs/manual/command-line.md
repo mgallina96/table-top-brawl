@@ -4,18 +4,20 @@ The command line, `uv run fights-resolve`, resolves one action at a time, for na
 another program run it) and turn each outcome into prose. It rolls the dice, keeps everyone's state and prints the
 outcome as JSON. It never decides when a fight ends: it raises flags, and you decide.
 
-In the examples, `data/fighters/a.json`, `data/fighters/b.json` and `data/fighters/c.json` stand for any sheets.
+A sheet is given by its fighter's name (any case, quoted when it has a space) or by its file: `"Aida Grassi"`,
+`"aida grassi"` and `data/fighters/<file>.json` are the same sheet, and globs such as `data/fighters/*.json` work. Maps
+(`--map`) are found by name too. The examples use Aida Grassi and Zoie Ross; any sheets do.
 
 ## A fight on the command line
 
 ```bash
-uv run fights-resolve range data/fighters/a.json data/fighters/b.json striking   # place them next to each other
-uv run fights-resolve initiative data/fighters/a.json data/fighters/b.json       # d10 + initiative each, the turn order
-uv run fights-resolve options data/fighters/a.json data/fighters/b.json          # what A can do now, and why not the rest
-uv run fights-resolve act data/fighters/a.json jab data/fighters/b.json          # A's turn: a jab at B
-uv run fights-resolve act data/fighters/b.json grab data/fighters/a.json         # B's turn
-uv run fights-resolve status data/fighters/a.json data/fighters/b.json           # where everyone stands
-uv run fights-resolve reset data/fighters/a.json data/fighters/b.json            # fresh again, the ground emptied
+uv run fights-resolve range "Aida Grassi" "Zoie Ross" striking   # place them next to each other
+uv run fights-resolve initiative "Aida Grassi" "Zoie Ross"       # d10 + initiative each, the turn order
+uv run fights-resolve options "Aida Grassi" "Zoie Ross"          # what Aida can do now, and why not the rest
+uv run fights-resolve act "Aida Grassi" jab "Zoie Ross"          # Aida's turn: a jab at Zoie
+uv run fights-resolve act "Zoie Ross" grab "Aida Grassi"         # Zoie's turn
+uv run fights-resolve status "Aida Grassi" "Zoie Ross"           # where everyone stands
+uv run fights-resolve reset "Aida Grassi" "Zoie Ross"            # fresh again, the ground emptied
 ```
 
 Each `act` is the attacker's whole turn: their stances end and they get a stamina point back at the start, the action
@@ -27,17 +29,18 @@ live in the fight's state, `data/logs/cli/fight.state`. `--fight DIR`, before th
 a fight the fight screen saved in `data/logs/<date>_<time>/`, for example, so you can go on with it by hand.
 
 ```bash
-uv run fights-resolve --fight data/logs/<date>_<time> status data/fighters/a.json data/fighters/b.json
+uv run fights-resolve --fight data/logs/<date>_<time> status "Aida Grassi" "Zoie Ross"
 ```
 
 ## The grid
 
-Fighters stand on the cells of a map (the default arena, or `--map FILE` before the command). Before acting, every
+Fighters stand on the cells of a map (the default arena, or `--map NAME` before the command: a map's name or file). Before acting, every
 fighter has to be placed:
 
 ```bash
-uv run fights-resolve place data/fighters/a.json 3,4 --with data/fighters/b.json   # put A on 3,4
-uv run fights-resolve range data/fighters/a.json data/fighters/b.json apart        # or: place them to match a distance
+uv run fights-resolve place "Aida Grassi" 3,4 --with "Zoie Ross"   # put Aida on 3,4
+uv run fights-resolve --map "The Bar" place "Aida Grassi" 3,4 --with "Zoie Ross"   # the same on another map
+uv run fights-resolve range "Aida Grassi" "Zoie Ross" apart        # or: place them to match a distance
 ```
 
 `act` can move first: `--to X,Y` is the free move before the action, or where a dash or a back-off goes. `--then
@@ -46,17 +49,17 @@ carries the whole move (a dash, a back-off, a drag, a tackle), and dropped after
 closed (the outcome says why in `then_blocked`).
 
 ```bash
-uv run fights-resolve act data/fighters/a.json jab data/fighters/b.json --to 4,5
-uv run fights-resolve act data/fighters/a.json jab data/fighters/b.json --then 4,1         # jab, then step round them
-uv run fights-resolve act data/fighters/a.json back_off data/fighters/b.json --away 6,5   # where a slip-away ends
-uv run fights-resolve act data/fighters/a.json throw data/fighters/b.json --land 2,4      # where a thrown defender lands
+uv run fights-resolve act "Aida Grassi" jab "Zoie Ross" --to 4,5
+uv run fights-resolve act "Aida Grassi" jab "Zoie Ross" --then 4,1         # jab, then step round them
+uv run fights-resolve act "Aida Grassi" back_off "Zoie Ross" --away 6,5   # where a slip-away ends
+uv run fights-resolve act "Aida Grassi" throw "Zoie Ross" --land 2,4      # where a thrown defender lands
 ```
 
 `options` lists the cells the actor can reach. `status --prose` says where everyone is, in words; `--actor NAME`
 keeps it to those within 6 cells of that fighter:
 
 ```bash
-uv run fights-resolve status data/fighters/a.json data/fighters/b.json --prose
+uv run fights-resolve status "Aida Grassi" "Zoie Ross" --prose
 ```
 
 > Aida Grassi is near the wall, close to Zoie Ross; Zoie Ross is in the middle of the room, close to Aida Grassi.
@@ -80,7 +83,7 @@ uv run fights-resolve status data/fighters/a.json data/fighters/b.json --prose
 
 Options of `act`:
 
-- `--with FILE` (repeatable): other sheets in the scene the action may touch, such as whoever the defender is pinning.
+- `--with SHEET` (repeatable, a name or a file): other sheets in the scene the action may touch, such as whoever the defender is pinning.
   When an action needs someone you didn't pass, it is refused with `"more sheets needed"`.
 - `--env wall,blinding`: scene tags this action may need (the map's own tags count too).
 - `--object NAME` or `--object JSON`: what a pick-up takes, from the ground or new
@@ -88,7 +91,7 @@ Options of `act`:
 - `--compel-target NAME`: who a compulsion that lets the compeller choose sends the defender after.
 - `--seed N`: repeatable dice; `--dry-run`: print the outcome, save nothing; `--force`: skip the legality checks.
 
-Before the command: `--fight DIR`, `--map FILE`, `--common`, `--common-objects`, `--common-creatures` (other data
+Before the command: `--fight DIR`, `--map NAME` (or a file), `--common`, `--common-objects`, `--common-creatures` (other data
 folders, or single files).
 
 An action that isn't allowed now prints `{"error": "action not allowed", "reason": ..., "action": ...}`, exits with 1
@@ -133,6 +136,21 @@ and writes nothing. So does a scene with someone not placed (`"not placed"`).
 | `knockdown` | the defender ended up on the ground (prone) |
 
 Ending the fight, or letting someone yield, is up to you.
+
+## File names
+
+Sheets, maps, scenarios, tournaments and tilesets live in files named by a random id (a uuid, such as
+`9b2c4e1a-7f3d-4c8e-a1b2-3c4d5e6f7a8b.json`), so renaming one never moves its file or breaks a scenario that links to
+it. Use the names on the command line. To get a copy with a readable file name, use the editor's Export (ctrl+e; see
+[The editor](editor.md#file-names-and-export)).
+
+A file you drop into `data/` yourself (a sheet the `brawl-character` skill made, say) loads under any name. To give
+it a uuid name like the rest, run:
+
+```bash
+uv run fights-uuid-names --dry-run   # what would be renamed
+uv run fights-uuid-names             # rename, and fix the scenarios, tournaments and saved fights that link to them
+```
 
 ## Using it from Python
 

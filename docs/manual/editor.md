@@ -19,7 +19,7 @@ actions and a strength rating for characters. It never touches a running fight's
   at once (or the fields the form doesn't have).
 - **The right panel**: the checks (errors and warnings) and, depending on what is open, balance figures, the strength
   rating, or a map's or scenario's summary.
-- **New**, **Copy** and **Delete** under the tree; ctrl+s saves, ctrl+q quits (asking first when something isn't
+- **New**, **Copy**, **Export** and **Delete** under the tree; ctrl+s saves, ctrl+q quits (asking first when something isn't
   saved).
 
 ## New, Copy and Delete
@@ -29,13 +29,16 @@ The three buttons (and ctrl+n for New) act on what is highlighted in the tree, e
 | Highlighted | New | Copy | Delete |
 | --- | --- | --- | --- |
 | an action, or a category | an action in that file or character (that category) | the action, with a new id | the action |
-| a fighter, or Fighters | a fighter: a name, a tier and a style | "<name> copy", its own file | the sheet's file |
+| a fighter, or Fighters | a fighter: a name, a tier and a style | "<name> copy", a file of its own | the sheet's file |
 | a creature, or Creatures (or one of its files) | a creature: an id, a name, a type and a file | `<id>_copy`, next to it | the template |
 | an object, or Objects | an object: a name and a file | "<name> copy", next to it | the object |
 | a map, or Maps | a map: a name, a size, walls or not | "<name> copy" | the map's file |
 | a scenario, or Scenarios | a scenario: a name and a map | "<name> copy" | the scenario's file |
 | a tileset, or Tilesets | a tileset: a copy of the open one, renamed | "<name> copy" | the tileset's file |
 | a tile, in the tileset form's list | a tile | `<name>_copy` | the tile |
+
+A new or copied fighter, map, scenario, tournament or tileset gets a file of its own with a uuid name (see
+[File names and Export](#file-names-and-export)).
 
 Nothing is written before ctrl+s: a new record is marked unsaved (`*`) and its file appears on the first save; a
 deleted one leaves the tree and every list at once, and its file (or its entry in a file) goes on ctrl+s. Quit without
@@ -54,6 +57,22 @@ Saving a common actions file also copies it into the `brawl-character` skill's `
 mirror), and a common objects file into `references/common_objects/`, so the skill knows the new moves and objects.
 `--mirror DIR` sends the action copies elsewhere (the object copies go to its sibling `common_objects/`),
 `--no-mirror` turns both off.
+
+## File names and Export
+
+Fighters, maps, scenarios, tournaments and tilesets are each a file of their own, named by a random id (a uuid, such
+as `9b2c4e1a-7f3d-4c8e-a1b2-3c4d5e6f7a8b.json`). The name you see is the record's `name`: rename a fighter or a map
+and its file stays where it is, so the scenarios and tournaments that link to it keep working. The tree shows names,
+never the uuids. The command lines find these by name too (`uv run fight "Aida Grassi" "Zoie Ross" --map Arena`).
+
+**Export** (the button, or ctrl+e) writes a readable copy of the open fighter, map, scenario, tournament or tileset,
+to share or keep: it asks for a folder (`data/exports/` by default, created if needed; Esc cancels) and writes
+`<its name>.json` there (`aida_grassi.json`, then `aida_grassi_2.json` when that one is taken), as the editor has it,
+unsaved changes included, its links unchanged. Other records (actions, creatures, objects, tiles) live in shared files
+and don't export.
+
+A file you put in a data folder by hand loads whatever its name. `uv run fights-uuid-names` gives such files a uuid
+name and fixes the links to them (see [The command line](command-line.md#file-names)).
 
 ## Actions
 
@@ -86,7 +105,7 @@ Renaming a fighter warns you: a saved fight knows them by their old name.
 
 **A new fighter** (New with Fighters highlighted) asks for a name, a tier and a style: every stat starts at the
 tier's average, initiative, HP and stamina as the character builder computes them, no own actions yet. Its file is
-`data/fighters/<name>.json`; a name another sheet has (in any case) is refused. Write the reasons and the stats, then
+a new uuid file in `data/fighters/`; a name another sheet has (in any case) is refused. Write the reasons and the stats, then
 add their moves: highlight the "(no own actions)" line under them and press New. **A new creature** asks for an id
 (snake_case, not taken), a name, a creature type and a file of the creatures folder, or a new file name; it starts
 with every stat at 5 and no actions.
@@ -143,8 +162,8 @@ Apply is one undo step.
 ![The effects dialog](images/legend-effects.svg)
 
 New (with a map or the Maps group highlighted) asks for a name, a size and whether to put walls around: the new map
-has a wall border and a door in the middle of the bottom row. Copy duplicates the open map. A new map's file is written
-on the first save. [Maps](maps.md) explains every field and the checks.
+has a wall border and a door in the middle of the bottom row. Copy duplicates the open map. A new map's file (a uuid name) is
+written on the first save. [Maps](maps.md) explains every field and the checks.
 
 ## Scenarios
 

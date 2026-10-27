@@ -6,14 +6,15 @@ Scenarios are JSON files in `data/scenarios/`; the fight screen's scenario picke
 lists them, and you play one with
 
 ```bash
-uv run fight --scenario wolves_in_the_park
+uv run fight --scenario "Wolves in the Park"
 ```
 
-(the name is the file's name without `.json`, or the scenario's `name`).
+(the scenario's `name`, any case, or its file; the files themselves have uuid names).
 
 ## A worked example: Wolves in the Park
 
-`data/scenarios/wolves_in_the_park.json`, in full:
+The scenario, in full (its file is a uuid in `data/scenarios/`; the map link below is written with a readable file
+name for the example, where the shipped file names the park's uuid file):
 
 ```json
 {
@@ -76,7 +77,7 @@ player heads down towards the pond (the zone 2,14 to 15,22), two more wolves com
    on 38,11 and 38,12 to add its two wolves. Its fighters show in the list ("Wave 1: Wolf 4 (pack, AI) 38,11") and on
    the placer while the wave is selected; select one to give it a side or a zone (`z`), or `c` to bring it in by an
    exit.
-8. ctrl+s saves `data/scenarios/wolves_in_the_park.json`. The right panel's checks must show no errors first.
+8. ctrl+s saves it, in a new uuid file of `data/scenarios/`. The right panel's checks must show no errors first.
 
 ![The scenario placer on Dogs in the Alley](images/scenario-placer.svg)
 
@@ -86,10 +87,13 @@ take (ctrl+z brings them back).
 ## The fields
 
 - `name` (required), `briefing` (shown in the picker and logged at the start) and `tags` (scene tags).
-- `map` (required): a map file, found next to the scenario, then in `data/maps/`, then in `data/` and the project
-  folder (so `"alley.json"` is `data/maps/alley.json`).
+- `map` (required): a map's file, found in `data/maps/`, then in `data/` and the project folder (so `"alley.json"`
+  is `data/maps/alley.json`). The shipped and editor-made maps have uuid file names, so the link is one
+  (`"c9bd7732-....json"`); a link you write by hand may name any file, readable or not. The editor's map field picks
+  maps by name and writes the file for you.
 - `fighters`: the presets. Each has a `sheet` (a path such as `fighters/pete_rammer.json`, found next to the scenario,
-  then in `data/` and the project folder, so that one is `data/fighters/pete_rammer.json`) or a `creature` (an id
+  then in `data/` and the project folder, so that one is `data/fighters/pete_rammer.json`; shipped and editor-made
+  sheets are uuid files, `fighters/<uuid>.json`, which the editor writes when you pick a fighter by name) or a `creature` (an id
   from `data/common/creatures/`), an `at` cell, and optionally a `side`, `lethality`, `auto` (whether the AI plays them;
   default yes) and an `id` that objectives can refer to.
 - `objects`: a common object's `name` and an `at` cell.

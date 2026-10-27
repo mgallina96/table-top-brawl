@@ -109,3 +109,24 @@ root, as now.
 
 - None blocking. Whether to also uuid-name the CLI's scratch fight or log folders: no, they are dated folders, not
   items.
+
+## What changed in practice
+
+- `data_files()` moved from `resolve.py` to `filenames.py` (`R.data_files` re-exports it): `resolve.py` imports
+  `filenames` for `find_scenario()` and the name lookups, so `filenames` can't import `resolve`.
+- `find_scenario()` and `find_tournament()` now match a file's raw `name` (a scenario that doesn't load can be
+  found by name too, as a tournament already could), and two matches exit naming both, as the lookup requires.
+- The default map is cached per maps folder (`R._DEFAULT_MAP`, cleared by `R.forget_map()`): `default_grid()` is
+  in the AI's hot loops and must not scan the folder on every call.
+- The links of the fight and tournament folders are rewritten wherever they sit in the JSON (any string that is
+  an absolute path to a renamed file, or a relative one under the data folder's maps/ or the data folder), not only
+  under the named keys: a tournament's state copies scenarios and the tournament record into its stages.
+- A sheet path recorded before the sheets moved under `data/` (`<root>/fighters/x.json`) is outside the data folder
+  and left alone, as the spec says; such an old fight no longer finds the sheet by its file name in the fighters
+  folder after the migration.
+- Small display follow-ups so uuid names don't show where a name already says it: the map picker's line and preview
+  leave a uuid file name out (`fight.file_note()`), and a tileset's tree label adds its file only when the stem is
+  not a uuid. `fights-rating` labels a sheet by its `name` instead of its file stem.
+- ctrl+e is a priority binding like ctrl+n and ctrl+s, so it exports from inside a form field too (an Input's own
+  ctrl+e, end of line, gives way; End still works).
+- The editor's quit and save messages still list the files they write (uuid names for new items): unchanged.

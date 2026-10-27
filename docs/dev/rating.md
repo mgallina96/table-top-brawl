@@ -2,7 +2,7 @@
 
 Developer reference, moved from CLAUDE.md. Behaviour is specified in openspec/specs/strength-rating/spec.md; cross-references like "see **Grid**" may point to another file in `docs/dev/`.
 
-**Strength rating** (`src/fights/engine/rating.py`; `uv run fights-rating data/fighters/x.json --creature wolf --level 5 [-n N] [-j JOBS] [--report]`):
+**Strength rating** (`src/fights/engine/rating.py`; `uv run fights-rating "Aida Grassi" --creature wolf --level 5 [-n N] [-j JOBS] [--report]`; a sheet is a file or a fighter's name, `FN.lookup()` in `R.FIGHTERS_PATH`, and is printed under its `name`):
 - **How it's measured:** `rate(char, pool)` plays `DUELS` fixed-seed duels per rung against `balance.baseline(N)`, from `REFERENCE` along `LEVELS`, jumping `BIG_STEP` rungs while a rung is one-sided. (behaviour: strength-rating spec, "A ladder of baseline opponents", "Duels per rung with fixed seeds", "Walking the ladder from level 5")
 - **What it reports:** `level`, `low`/`high`, `beyond`; `stat_sum` and `tier_of()`; `breakdown()`. (behaviour: strength-rating spec, "An interpolated level with an uncertainty range", "Stat sum and tier", "A breakdown against level 5")
 - **When a duel ends** (`duel()`): `MAX_TURNS` without an end is a draw. It follows the fight loop's rules (`upkeep()` when a fighter can't act or `compel_stuck`, `cleanup()`: each turn is `ai.play_turn()`, the step rollouts share), and saves and restores `R.POOL`. (behaviour: strength-rating spec, "How a duel ends")

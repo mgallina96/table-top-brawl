@@ -27,13 +27,13 @@ comes back with the tournament at the top of its list.
 On the command line:
 
 ```bash
-uv run fight --tournament back_alley_cup
-uv run fight --tournament back_alley_cup --seed 3 --auto "Aida Grassi"
-uv run fight --tournament roster_round_robin
-uv run fight --tournament crew_clash
+uv run fight --tournament "Back Alley Cup"
+uv run fight --tournament "back alley cup" --seed 3 --auto "Aida Grassi"
+uv run fight --tournament "Roster Round Robin"
+uv run fight --tournament "Crew Clash"
 ```
 
-(the name is the file's name without `.json`, or the tournament's `name`; `--tournaments DIR` looks in another
+(the tournament's `name`, any case, or its file: the files have uuid names; `--tournaments DIR` looks in another
 folder). `--seed N` draws other pairs than the file's seed; `--auto NAME` starts a fighter (a participant, or a team's
 member) on the AI.
 
@@ -155,7 +155,7 @@ A knockout of participants:
     {"sheet": "fighters/pete_rammer.json", "auto": true},
     {"creature": "wolf", "auto": true}
   ],
-  "rounds": ["alley_court_duel", "the_bridge"]
+  "rounds": ["Alley Court Duel", "The Bridge"]
 }
 ```
 
@@ -170,11 +170,16 @@ A round robin of teams with a playoff of two:
     {"name": "The Pack", "members": [{"creature": "wolf", "auto": true}, {"creature": "wolf", "auto": true}]},
     {"name": "Regulars", "members": [{"sheet": "fighters/pete_rammer.json"}, {"sheet": "fighters/luz_avalos.json"}]}
   ],
-  "rounds": ["alley_court_crews", "park_square_crews", "alley_court_crews"],
+  "rounds": ["Alley Court Crews", "Park Square Crews", "Alley Court Crews"],
   "playoff": 2,
-  "playoff_rounds": ["park_square_crews"]
+  "playoff_rounds": ["Park Square Crews"]
 }
 ```
+
+A `sheet` is a file path, like a scenario's presets: the examples name readable files, but the shipped sheets and
+the ones the editor makes have uuid names (`fighters/9b2c4e1a-....json`), and the editor writes that path when you
+add a fighter by name. A round names its scenario by `name` (as above), by file name without `.json` (a uuid for
+the shipped ones, which is what the editor writes) or by path.
 
 Keys starting with `_` are notes. The fields:
 
@@ -188,7 +193,7 @@ Keys starting with `_` are notes. The fields:
 | `format` | `knockout` (the default: pairs drawn each round, the loser leaves) or `round_robin` (everyone meets everyone once over the matchdays; a win is a point; the table decides, or its top goes to a playoff). |
 | `full_recovery` | true: every match starts everyone fresh, a death included. false (the default): half max HP back between rounds, knockdowns healing one a round, and the dead forfeit. |
 | `participants` | The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, a round robin 3 to 16. |
-| `participants.sheet` | A fighter sheet, as a path: `fighters/aida_grassi.json` (like a scenario's presets). |
+| `participants.sheet` | A fighter sheet, as a path under data/: `fighters/<file>.json` (like a scenario's presets). |
 | `participants.creature` | A common creature's id (`wolf`). Two with the same name are numbered: Wolf, Wolf 2. |
 | `participants.auto` | true: the AI plays them when the tournament starts (default false). Never locked: A, the sides screen and the bracket screen change it. |
 | `teams` | The crews, one entrant each (instead of `participants`): every team the same size, at least 2. A team match is one fight with both teams in the scenario's slots. |

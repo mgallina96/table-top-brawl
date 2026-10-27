@@ -109,5 +109,5 @@ A sheet with no style, or one the AI doesn't know, plays neutral. The suggestion
 AI-played gives the same log. The AI has its own random numbers, separate from the dice.
 
 ```bash
-uv run fight --scenario dogs_in_the_alley data/fighters/aida_grassi.json data/fighters/zoie_ross.json --seed 7 --auto "Aida Grassi" --auto "Zoie Ross" --delay 0.4
+uv run fight --scenario "Dogs in the Alley" "Aida Grassi" "Zoie Ross" --seed 7 --auto "Aida Grassi" --auto "Zoie Ross" --delay 0.4
 ```
