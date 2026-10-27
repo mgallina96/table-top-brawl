@@ -3529,7 +3529,7 @@ class TestMapMain:
     def test_auto_place_with_the_dead(self, monkeypatch, ran, duo, make_char):
         dario = make_char("Dario", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 5]})
         self.argv(monkeypatch, "--resume", resumable_here(*duo, dario), "--auto-place", "--no-log",
-                  "--map", R.DEFAULT_MAP)
+                  "--map", R.default_map_path())
         assert F.main() == 0
         app = ran[0]
         app.rng = ScriptedRNG(5, 5, 5)
@@ -4866,7 +4866,7 @@ class TestKeys:
 
 # =========================================================================== the map picker and misfit cells
 
-ARENA = str(R.DEFAULT_MAP.resolve())
+ARENA = str(R.default_map_path().resolve())
 
 
 def picker_app(chars, folder=None, **kw):
@@ -4972,7 +4972,7 @@ class TestMapPicker:
     def test_broken_file(self, duo, tmp_path):
         maps = tmp_path / "maps"
         maps.mkdir()
-        (maps / "arena.json").write_bytes(R.DEFAULT_MAP.read_bytes())
+        (maps / "arena.json").write_bytes(R.default_map_path().read_bytes())
         (maps / "broken.json").write_text('{"name": "Bar"', encoding="utf-8")
         (maps / "warehouse.json").write_bytes(Path(WAREHOUSE).read_bytes())
         app = picker_app(duo, folder=maps)

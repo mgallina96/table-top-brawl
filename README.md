@@ -22,7 +22,7 @@ uv sync
 ```
 
 `uv sync` installs the project and its commands (`fight`, `editor`, `fights-resolve`, `fights-rating`,
-`fights-balance`); run it again after updating the checkout.
+`fights-balance`, `fights-uuid-names`); run it again after updating the checkout.
 
 ## Play
 
@@ -34,8 +34,11 @@ opens the start menu: pick **New**, then **New scenario**, then **Dogs in the Al
 The same menu goes on with a saved fight or tournament, and starts a free fight or a tournament. Or go straight in:
 
 ```bash
-uv run fight --scenario dogs_in_the_alley data/fighters/aida_grassi.json data/fighters/zoie_ross.json
+uv run fight --scenario "Dogs in the Alley" "Aida Grassi" "Zoie Ross"
 ```
+
+Scenarios, fighters and maps are named on the command line by their names (their files have uuid names; the editor's
+Export writes a readable copy).
 
 On your turn pick a target (`t`), an action (arrow keys), and press `x` to act. `i` asks the AI for a move, `?` lists
 every key, ctrl+q quits back to the menu; the fight is saved every turn and the menu (or `--resume`) goes on with it.

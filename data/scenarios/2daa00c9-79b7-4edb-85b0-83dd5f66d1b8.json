@@ -1,7 +1,7 @@
 {
   "name": "Dogs in the Alley",
   "briefing": "Three guard dogs, off the chain, between you and the avenue.",
-  "map": "alley.json",
+  "map": "19834d62-f0b3-4362-a574-29ce4f6f4711.json",
   "tags": [],
   "fighters": [
     {"creature": "guard_dog", "at": [29, 4], "side": "dogs"},

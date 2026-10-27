@@ -78,6 +78,7 @@ from textual.widgets.option_list import Option
 
 from fights.engine import ai as AI
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import objectives as OB
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -407,6 +408,11 @@ def map_file(path: str, folder: str | Path | None = None) -> str:
         return Path(path).name
 
 
+def file_note(path: str, folder: str | Path | None = None) -> str:
+    """The file after a map's name in the picker: two spaces and map_file(); nothing for a uuid name."""
+    return "" if FN.is_uuid_name(path) else f"  {map_file(path, folder)}"
+
+
 def text_lines(text: str, width: int) -> int:
     """How many rows `text` takes wrapped at `width` columns (one per line at least)."""
     return sum(max(1, math.ceil(len(line) / max(1, width))) for line in text.split("\n"))
@@ -434,7 +440,7 @@ def map_preview(
     stand = sum(not cell["blocks"] for cell in grid["cells"].values())
     exits = sum("exit" in cell["tags"] for cell in grid["cells"].values())
     info = [
-        f"{grid['name']}  {grid['w']}x{grid['h']}  {map_file(entry['path'], folder)}",
+        f"{grid['name']}  {grid['w']}x{grid['h']}{file_note(entry['path'], folder)}",
         f"{stand} cells to stand on, {exits} exit{'' if exits == 1 else 's'}",
         "scene tags: " + (", ".join(grid.get("tags") or []) or "none"),
     ]
@@ -1168,7 +1174,7 @@ class MapPickScreen(ModalScreen):
         super().__init__()
         self.maps = list(maps)
         self.folder = folder
-        default = str(R.DEFAULT_MAP.resolve())
+        default = str(R.default_map_path().resolve())
         usable = [i for i, m in enumerate(self.maps) if m.get("grid") is not None]
         self.default = next(
             (i for i in usable if str(Path(self.maps[i]["path"]).resolve()) == default), usable[0] if usable else None
@@ -1186,12 +1192,12 @@ class MapPickScreen(ModalScreen):
             yield Static(id="pickmsg")
 
     def label(self, m: dict) -> Text:
-        """A map's line in the list: name, size and file (a broken one: unusable)."""
+        """A map's line in the list: name, size and file (not a uuid one; a broken one: unusable)."""
         file = map_file(m["path"], self.folder)
         if m.get("grid") is None:
             return Text(f"{file}  unusable", style="dim")
         g = m["grid"]
-        return Text(f"{g['name']}  {g['w']}x{g['h']}  {file}")
+        return Text(f"{g['name']}  {g['w']}x{g['h']}{file_note(m['path'], self.folder)}")
 
     def on_mount(self) -> None:
         """The default map highlighted and the list focused; the preview once laid out."""
@@ -1690,7 +1696,7 @@ class FightApp(App):
         the ground objects fitted to it, every fighter's recorded cell and `died_at` cleared (they are all placed
         fresh; logged once start() opens the log) and the deploy zones that don't fit it dropped.
         """
-        default = path is None or os.path.abspath(path) == os.path.abspath(R.DEFAULT_MAP)  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
+        default = path is None or os.path.abspath(path) == os.path.abspath(R.default_map_path())  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         self.map_path = None if default else os.path.abspath(path)  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         self.grid = R.load_map(self.map_path)
         R.place_pool(self.grid, missing=False)
@@ -4047,7 +4053,9 @@ def unknown_entries(chars: list[dict], folder: str | Path) -> list[str]:
 def parser() -> argparse.ArgumentParser:
     """The command line's parser (built here so the manual's tests can read its options)."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("files", nargs="*", help="character sheets (with the creatures, at least 2)")
+    p.add_argument(
+        "files", nargs="*", help="character sheets: files or fighters' names (with the creatures, at least 2)"
+    )
     p.add_argument(
         "--creature",
         action="append",
@@ -4110,7 +4118,7 @@ def parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--map",
-        help="the map file (default: the map picker, else data/maps/arena.json; with --resume, the "
+        help="the map: a file or a map's name (default: the map picker, else the map named Arena; with --resume, the "
         "fight's own). Cells given with --place / --zone are this map's (without it, the "
         "default arena's)",
     )
@@ -4158,7 +4166,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--tiles",
         metavar="NAME|PATH",
-        help=f"how the map is drawn: a tileset of data/tiles/ ({', '.join(TILESETS)}) or a tileset file "
+        help=f"how the map is drawn: a tileset's name ({', '.join(TILESETS)}) or a tileset file "
         "(default: dark or light, following the theme; ascii for terminals and fonts without "
         "box-drawing or braille characters)",
     )
@@ -4197,7 +4205,13 @@ def parser() -> argparse.ArgumentParser:
 
 
 def _apply_paths(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    """main(): --tiles checked, --common and --common-creatures set."""
+    """main(): sheets and --map found by name too, --tiles checked, --common and --common-creatures set."""
+    try:
+        args.files = [FN.lookup(f, args.fighters) for f in args.files]
+        if args.map:
+            args.map = FN.lookup(args.map, args.maps)
+    except SystemExit as e:
+        p.error(str(e))
     if args.tiles:
         try:
             load_tileset(args.tiles)
@@ -4375,7 +4389,7 @@ def _main_map(p: argparse.ArgumentParser, args: argparse.Namespace, saved: dict)
             p.error(f"no usable map in {args.maps}" + "".join(f"\n  {m['error']}" for m in found))
         if len(usable) == 1:
             path = usable[0]["path"]
-            map_path = None if os.path.abspath(path) == os.path.abspath(R.DEFAULT_MAP) else os.path.abspath(path)  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
+            map_path = None if os.path.abspath(path) == os.path.abspath(R.default_map_path()) else os.path.abspath(path)  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         else:
             catalog = found
     return map_path, catalog

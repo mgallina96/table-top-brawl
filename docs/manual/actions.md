@@ -117,8 +117,8 @@ The same figures for the whole common pool, from the command line:
 
 ```bash
 uv run fights-balance                                            # every common action, every stat at 5
-uv run fights-balance --category grapple --attacker 7 --defender data/fighters/pete_rammer.json
-uv run fights-balance --sheet data/fighters/zoya_mitchell.json        # her own actions too
+uv run fights-balance --category grapple --attacker 7 --defender "Pete Rammer"
+uv run fights-balance --sheet "Zoya Mitchell"        # her own actions too
 ```
 
 The editor also lints actions: **errors** (an unknown field, a bad dice string, a duplicate id) block saving;

@@ -1,0 +1,23 @@
+{
+  "name": "Back Alley Cup",
+  "_note": "Four of the roster in the pit (no waves), then the last two on the spiked bridge.",
+  "participants": [
+    {"sheet": "fighters/9219d8d8-fefe-4ba6-918c-552076a0f531.json", "auto": true},
+    {"sheet": "fighters/c510728a-27fe-47b3-9c64-7f247ade8ce2.json", "auto": true},
+    {"sheet": "fighters/5ec37bd0-86c2-4c58-907d-1ff5b8d371c9.json", "auto": true},
+    {"sheet": "fighters/ed7f9d9d-c80e-4223-a27f-7480dcbd59aa.json", "auto": true},
+    {"sheet": "fighters/30e30eba-b7fe-42ae-9d84-e669c7a4de1a.json", "auto": true},
+    {"sheet": "fighters/a3c04a62-6664-467a-876f-7978c83e8579.json", "auto": true},
+    {"sheet": "fighters/75191854-f6c3-4796-be56-3f5c2135a72e.json", "auto": true},
+    {"sheet": "fighters/c8039639-2529-4419-be3c-d8ab7827f0ee.json", "auto": true},
+    {"sheet": "fighters/58d3baa6-91c4-4162-8923-774e5c0d4113.json", "auto": true},
+    {"sheet": "fighters/05e421f9-cdec-433c-8c2d-3867c8c80f32.json", "auto": true},
+    {"sheet": "fighters/17837161-d952-4768-9b5d-b8d16307dccf.json", "auto": true},
+    {"sheet": "fighters/7afac5d7-4a9d-4863-b8dc-6a780d593609.json", "auto": true},
+    {"sheet": "fighters/a88a0692-97b3-45c9-b5f8-c53d88aab8af.json", "auto": true},
+    {"creature": "vixen", "auto": true},
+    {"creature": "hooker", "auto": true},
+    {"creature": "thug", "auto": true}
+  ],
+  "rounds": ["f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "6471769e-4b15-4424-91b4-18dd5cca2da2", "e375981f-9401-407f-b0c9-f142ae771ace"]
+}

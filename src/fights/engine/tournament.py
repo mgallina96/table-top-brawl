@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.engine import schema as S
 
@@ -48,7 +49,7 @@ FIELD_HELP = {
     "back between rounds, knockdowns healing one a round, and the dead forfeit.",
     "participants": "The fighters, one entrant each (or give `teams`): a knockout has 2, 4, 8, 16 or 32 entrants, "
     "a round robin 3 to 16.",
-    "participants.sheet": "A fighter sheet, as a path: `fighters/aida_grassi.json` (like a scenario's presets).",
+    "participants.sheet": "A fighter sheet, as a path under data/: `fighters/<file>.json` (like a scenario's presets).",
     "participants.creature": "A common creature's id (`wolf`). Two with the same name are numbered: Wolf, Wolf 2.",
     "participants.auto": "true: the AI plays them when the tournament starts (default false). Never locked: A, the "
     "sides screen and the bracket screen change it.",
@@ -168,21 +169,8 @@ def tournament_catalog(folder: str | Path, scenarios: str | Path | None = None) 
 
 def find_tournament(arg: str, folder: str | Path) -> str | None:
     """--tournament PATH|NAME: a file, else a tournament of `folder` whose file stem or `name` matches (any case)."""
-    if Path(arg).is_file():
-        return str(Path(arg).resolve())
-    try:
-        files = R.data_files(folder)
-    except SystemExit:
-        return None
-    want = arg.lower()
-    for f in files:
-        try:
-            name = str(json.loads(f.read_text(encoding="utf-8")).get("name", ""))
-        except OSError, ValueError, AttributeError:
-            name = ""
-        if f.stem.lower() == want or name.lower() == want:
-            return str(f.resolve())
-    return None
+    found = FN.find_by_name(arg, folder)
+    return None if found is None else str(found)
 
 
 def draw(names: Sequence[str], rng: random.Random) -> list[tuple[str, str]]:

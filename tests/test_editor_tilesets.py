@@ -10,6 +10,7 @@ import pytest
 from textual.widgets import Input, Static
 
 from fights import editor as E
+from fights.engine import filenames as FN
 from fights.engine import tilesets as T
 from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
 from tui import click, press, settled, until
@@ -234,20 +235,25 @@ def test_new_copy_delete_tilesets(data):
         assert "Another tileset is named 'Dark'." in str(app.screen.query_one("#ask-error").render())
         await ask(app, pilot, name="Dusk")
         dusk = app.tileset_doc
-        assert dusk.name == "Dusk" and dusk.source.path.name == "dusk.json" and dusk.new
+        assert dusk.name == "Dusk" and FN.is_uuid_name(dusk.source.path) and dusk.new
+        assert dusk.source.path.parent == data / "tiles" and dusk.label == "Dusk"
         assert dusk.tiles == tsdoc(app, "light").tiles
         await click(pilot, "#copy")
-        assert app.tileset_doc.name == "Dusk copy" and app.tileset_doc.source.path.name == "dusk_copy.json"
+        copied = app.tileset_doc.source.path
+        assert app.tileset_doc.name == "Dusk copy" and FN.is_uuid_name(copied) and copied != dusk.source.path
         await press(pilot, "ctrl+s")
-        assert (data / "tiles" / "dusk.json").exists() and (data / "tiles" / "dusk_copy.json").exists()
+        assert dusk.source.path.exists() and copied.exists()
         app.action_delete()
         await settled(pilot)
         await click(pilot, "#yes")
         await press(pilot, "ctrl+s")
-        assert not (data / "tiles" / "dusk_copy.json").exists()
+        assert not copied.exists()
+        made.append(dusk.source.path)
 
+    made = []
     drive(make_app(data, tiles="dark"), test)
-    assert T.load_tileset(data / "tiles" / "dusk.json")["name"] == "Dusk"
+    assert T.load_tileset(made[0])["name"] == "Dusk"
+    assert not list((data / "tiles").glob("dusk*.json"))
 
 
 def test_rules_and_colours(data):

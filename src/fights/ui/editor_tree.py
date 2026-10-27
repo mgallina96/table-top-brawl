@@ -13,6 +13,7 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, Tree
 
 from fights.engine import resolve as R
+from fights.ui import editor_export as EX
 from fights.ui.editor_docs import sorted_actions
 
 if TYPE_CHECKING:
@@ -62,6 +63,7 @@ class TreePane(Vertical):
             "new": self.editor.action_new,
             "copy": self.editor.action_copy,
             "delete": self.editor.action_delete,
+            "export": self.export,
         }.get(ev.button.id)
         if press is not None:
             ev.stop()
@@ -79,12 +81,22 @@ class TreePane(Vertical):
             )
             yield Button("Copy", id="copy", compact=True, tooltip="duplicate the highlighted record")
             yield Button(
+                "Export",
+                id="export",
+                compact=True,
+                tooltip="a readable copy of the fighter, map, scenario, tournament or tileset, named after it (ctrl+e)",
+            )
+            yield Button(
                 "Delete",
                 id="delete",
                 compact=True,
                 variant="error",
                 tooltip="delete the highlighted record (after a confirmation; on ctrl+s)",
             )
+
+    def export(self) -> None:
+        """Export the open fighter, map, scenario, tournament or tileset (editor_export.py)."""
+        EX.export(self.editor)
 
     def add_owner_node(self, o: Owner, after: Owner | None = None) -> None:
         """An owner's node in its group (a creature under its file's node, made on first use), and its actions.

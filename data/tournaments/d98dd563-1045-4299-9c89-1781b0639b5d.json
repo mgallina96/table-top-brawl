@@ -1,0 +1,16 @@
+{
+  "name": "Roster Round Robin",
+  "_note": "Six of the roster meet once each over five matchdays on the two mirrored duel maps; the top four go to a playoff (semifinals in the court, the final on the spiked bridge).",
+  "format": "round_robin",
+  "participants": [
+    {"sheet": "fighters/9219d8d8-fefe-4ba6-918c-552076a0f531.json", "auto": true},
+    {"sheet": "fighters/30e30eba-b7fe-42ae-9d84-e669c7a4de1a.json", "auto": true},
+    {"sheet": "fighters/a3c04a62-6664-467a-876f-7978c83e8579.json", "auto": true},
+    {"sheet": "fighters/58d3baa6-91c4-4162-8923-774e5c0d4113.json", "auto": true},
+    {"sheet": "fighters/17837161-d952-4768-9b5d-b8d16307dccf.json", "auto": true},
+    {"sheet": "fighters/a88a0692-97b3-45c9-b5f8-c53d88aab8af.json", "auto": true}
+  ],
+  "rounds": ["f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca"],
+  "playoff": 4,
+  "playoff_rounds": ["f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "6471769e-4b15-4424-91b4-18dd5cca2da2"]
+}

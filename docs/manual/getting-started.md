@@ -48,10 +48,11 @@ its briefing: the story, each side's goals, the waves of reinforcements, who is 
 with the arrow keys and Enter. The slot screen asks you for a fighter per slot, from the sheets in `data/fighters/`
 (Space opens a slot's list), and shows the one you chose; press Enter again and the fight begins.
 
-To skip the picker, name the scenario and the fighters for its slots:
+To skip the picker, name the scenario and the fighters for its slots (by their names, any case; quote a name with a
+space):
 
 ```bash
-uv run fight --scenario dogs_in_the_alley data/fighters/aida_grassi.json data/fighters/zoie_ross.json
+uv run fight --scenario "Dogs in the Alley" "Aida Grassi" "Zoie Ross"
 ```
 
 In Dogs in the Alley the three guard dogs are played by the AI; Aida and Zoie are yours. On your turn:
@@ -73,7 +74,7 @@ creatures. Tick two or more fighters with Space, add creatures with `+` (and `-`
 on the command line:
 
 ```bash
-uv run fight data/fighters/aida_grassi.json data/fighters/pete_rammer.json
+uv run fight "Aida Grassi" "Pete Rammer"
 ```
 
 First comes the map picker (the maps in `data/maps/`): pick a room with Enter, or Esc for the plain arena. Then the
@@ -83,13 +84,13 @@ fights everyone.
 Some variations:
 
 ```bash
-uv run fight data/fighters/luz_avalos.json --creature wolf --creature wolf    # Luz against two wolves
-uv run fight data/fighters/aida_grassi.json data/fighters/pete_rammer.json --map data/maps/bar.json --auto-place
-uv run fight data/fighters/aida_grassi.json data/fighters/pete_rammer.json --auto "Pete Rammer"   # the AI plays Pete
+uv run fight "Luz Avalos" --creature wolf --creature wolf    # Luz against two wolves
+uv run fight "Aida Grassi" "Pete Rammer" --map "The Bar" --auto-place
+uv run fight "Aida Grassi" "Pete Rammer" --auto "Pete Rammer"   # the AI plays Pete
 ```
 
-`--creature ID` brings in a creature from `data/common/creatures/` (`uv run fights-resolve creatures` lists them),
-`--map` skips the map picker, `--auto-place` skips the placement screen and `--auto NAME` lets the AI play a fighter.
+A sheet's file works as well as its name. `--creature ID` brings in a creature from `data/common/creatures/` (`uv run fights-resolve creatures` lists them),
+`--map NAME` (a map's name or file) skips the map picker, `--auto-place` skips the placement screen and `--auto NAME` lets the AI play a fighter.
 
 ## Where things are
 
@@ -103,5 +104,11 @@ uv run fight data/fighters/aida_grassi.json data/fighters/pete_rammer.json --aut
 | `data/common/creatures/` | wolves, dogs, traps and other creatures |
 | `data/tiles/` | how maps are drawn: the `dark`, `light` and `ascii` tilesets |
 | `data/logs/` | every fight's folder: its log and narration log, statuses, settings, spawned creatures |
+| `data/exports/` | readable copies the editor's Export writes |
+
+The sheets, scenarios, maps, tournaments and tilesets are named by a random id (`9b2c4e1a-....json`), not by what they
+are: a name can change without breaking what links to it. Use their names on the command line, the editor's Export
+for a copy with a readable file name, and `uv run fights-uuid-names` to rename a file you added by hand
+([File names](command-line.md#file-names)).
 
 Next: [Playing a fight](playing.md), or [Characters](characters.md) to make your own fighters.

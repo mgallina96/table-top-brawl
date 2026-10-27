@@ -15,7 +15,6 @@ import json
 import os
 import re
 import threading
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rich.text import Text
@@ -23,6 +22,7 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.widgets import Collapsible, Label, Select, Static, Tree
 
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import rating as RT
 from fights.engine import resolve as R
 from fights.ui.editor_dialogs import Ask, CondList, NewCreatureScreen, NewFighterScreen
@@ -30,6 +30,7 @@ from fights.ui.editor_docs import Owner, Source, _new_file_problem, get_path, nu
 from fights.ui.editor_fields import FORMS, SECTIONS, FieldRow
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from collections.abc import Callable
 
     from textual.app import ComposeResult
@@ -787,22 +788,14 @@ class Records:
             return f"{taken.label} already has that name."
         if self.editor.fighters_root is None:
             return "No fighters folder (--fighters)."
-        path = Path(self.editor.fighters_root) / f"{R.file_slug(name)}.json"
-        if self.sheet_file_taken(path):
-            return f"{path.name} already exists."
         return None
-
-    def sheet_file_taken(self, path: Path) -> bool:
-        """Whether a file `path` exists or a sheet the editor holds has it."""
-        key = path.resolve()
-        return path.exists() or any(o.source.path.resolve() == key for o in self.editor.sheet_owners())
 
     def new_fighter(self) -> None:
         """New fighter: ask its name, tier and style, then add its sheet."""
 
         def done(v: dict | None) -> None:
             if v:
-                path = Path(self.editor.fighters_root) / f"{R.file_slug(v['name'])}.json"
+                path = FN.new_path(self.editor.fighters_root)
                 self.add_sheet(new_sheet_data(v["name"], v["tier"], v["style"]), path)
 
         self.editor.push_screen(
@@ -841,11 +834,9 @@ class Records:
         names = {str(o.source.data.get("name", "")).lower() for o in self.editor.sheet_owners()}
         base = f"{src.source.data.get('name') or src.label} copy"
         name = numbered(base, lambda n: n.lower() in names, " ")
-        stem = R.file_slug(name)
-        path = numbered(stem, lambda s: self.sheet_file_taken(Path(self.editor.fighters_root) / f"{s}.json"), "_")
         data = {k: copy.deepcopy(v) for k, v in src.source.data.items() if k not in ("current_status", "_path")}
         data["name"] = name
-        self.add_sheet(data, Path(self.editor.fighters_root) / f"{path}.json", like=src.source)
+        self.add_sheet(data, FN.new_path(self.editor.fighters_root), like=src.source)
         return None
 
     def delete_fighter(self) -> None:

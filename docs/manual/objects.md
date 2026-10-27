@@ -50,11 +50,11 @@ On the command line ([The command line](command-line.md)):
 ```bash
 uv run fights-resolve spawn "baseball bat" -n 2 --at 4,4      # two bats on the ground of the CLI fight
 uv run fights-resolve pool                                     # what lies on the ground
-uv run fights-resolve act data/fighters/a.json pick_up --object "baseball bat"
-uv run fights-resolve act data/fighters/a.json pick_up --object '{"name": "beer bottle", "tags": ["light", "throwable", "swingable", "breakable"]}'
+uv run fights-resolve act "Aida Grassi" pick_up --object "baseball bat"
+uv run fights-resolve act "Aida Grassi" pick_up --object '{"name": "beer bottle", "tags": ["light", "throwable", "swingable", "breakable"]}'
 ```
 
-(`data/fighters/a.json` stands for any sheet.) `--object` takes a name from the ground, or a new object as JSON.
+(Any fighter does, by name or by sheet file.) `--object` takes a name from the ground, or a new object as JSON.
 
 ## Field reference
 

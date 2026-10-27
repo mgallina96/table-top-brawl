@@ -227,6 +227,7 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | --- | --- |
 | `^s` | Save |
 | `^n` | New |
+| `^e` | Export |
 | `^q` | Quit |
 
 ### The map painter

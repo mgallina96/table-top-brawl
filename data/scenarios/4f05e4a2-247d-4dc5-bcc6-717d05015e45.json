@@ -1,7 +1,7 @@
 {
   "name": "Death Match",
   "briefing": "Two gates, one pit, blades turning by the spikes. A katana and a frying pan lie in the sand. Only one walks out.",
-  "map": "pit_arena.json",
+  "map": "29365e32-5dbd-424f-8eff-fe5558470687.json",
   "tags": [],
   "fighters": [
     {"creature": "blade_trap", "at": [12, 9]},

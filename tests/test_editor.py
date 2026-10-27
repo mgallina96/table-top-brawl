@@ -15,6 +15,7 @@ import pytest
 from textual.widgets import Checkbox, Input, Select, Static
 
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights import editor as E
 from fights.ui import editor_maps as EM
 from fights.ui import editor_records as ER
@@ -1472,7 +1473,8 @@ def test_resize(data):
 
 @pytest.mark.tui_editor
 def test_new_map_saved(data):
-    target = data / "maps" / "back_alley.json"
+    """editor, "New walled map": saved as data/maps/<uuid4>.json."""
+    made = []
 
     async def test(app, pilot):
         await open_map(app, pilot)
@@ -1487,12 +1489,16 @@ def test_new_map_saved(data):
         app.screen.query_one("#newmap-create", E.Button).press()  # (a second click right away is a double click)
         await settled(pilot)
         doc = app.map
-        assert doc.name == "Back Alley" and doc.new and doc.source.dirty and not target.exists()
+        made.append(doc.source.path)
+        assert doc.name == "Back Alley" and doc.new and doc.source.dirty and not doc.source.path.exists()
+        assert doc.source.path.parent == data / "maps" and FN.is_uuid_name(doc.source.path)
         assert str(doc.node.label) == "* Back Alley"
         await press(pilot, "ctrl+s")
         assert not doc.source.dirty and not doc.new
 
     drive(make_app(data), test)
+    target = made[0]
+    assert not (data / "maps" / "back_alley.json").exists()
     grid = R.load_map(str(target))
     assert (grid["w"], grid["h"]) == (12, 8)
     assert all(grid["cells"][(x, y)]["blocks"] for x in range(12) for y in (0,))
@@ -1524,14 +1530,15 @@ def test_copy_map(data):
         await click(pilot, "#copy")
         doc = app.map
         assert doc is not arena and doc.name == "Arena copy" and doc.source.dirty
-        assert doc.source.path == data / "maps" / "arena_copy.json"
+        assert doc.source.path.parent == data / "maps" and FN.is_uuid_name(doc.source.path)
         assert doc.data["rows"] == arena.data["rows"] and doc.data["legend"] == arena.data["legend"]
         assert doc.data["legend"] is not arena.data["legend"]
         assert "* Arena copy" in [str(n.label) for n in app.maps_node.children]
         app.map_form.select_map(arena)
-        app.action_copy()  # the name and the file are taken now: numbered
+        app.action_copy()  # the name is taken now: numbered; the file is another uuid
         await settled(pilot)
-        assert app.map.name == "Arena copy 2" and app.map.source.path.name == "arena_copy_2.json"
+        assert app.map.name == "Arena copy 2" and FN.is_uuid_name(app.map.source.path)
+        assert app.map.source.path != doc.source.path
         assert app.map.source.layout == "compact"
 
     drive(make_app(data), test)
@@ -2101,7 +2108,8 @@ def test_scenario_round_trip(data, newline):
 
 @pytest.mark.tui_editor
 def test_new_and_copied_scenarios(data):
-    target = data / "scenarios" / "rooftop.json"
+    """editor, "A new scenario": ctrl+s writes data/scenarios/<uuid4>.json; a copy gets its own uuid file."""
+    made = []
 
     async def test(app, pilot):
         seen = notes(app)
@@ -2121,6 +2129,9 @@ def test_new_and_copied_scenarios(data):
         app.screen.query_one("#newscn-create", E.Button).press()
         await settled(pilot)
         doc = app.scenario
+        target = doc.source.path
+        made.append(target)
+        assert target.parent == data / "scenarios" and FN.is_uuid_name(target)
         assert doc.name == "Rooftop" and doc.new and doc.source.dirty and not target.exists()
         assert doc.data == {"name": "Rooftop", "map": "bar.json", "tags": [], "fighters": [], "objects": [],
                             "slots": []}
@@ -2139,21 +2150,23 @@ def test_new_and_copied_scenarios(data):
         await click(pilot, "#copy")
         cp = app.scenario
         assert cp is not dogs and cp.name == "Dogs in the Alley copy" and cp.source.dirty
-        assert cp.source.path == data / "scenarios" / "dogs_in_the_alley_copy.json" and cp.source.layout == "compact"
+        assert FN.is_uuid_name(cp.source.path) and cp.source.path != target and cp.source.layout == "compact"
+        made.append(cp.source.path)
         assert cp.data["fighters"] == dogs.data["fighters"] and cp.data["fighters"] is not dogs.data["fighters"]
         app.scenario_form.select_scenario(dogs)
         app.action_copy()
         await settled(pilot)
         assert app.scenario.name == "Dogs in the Alley copy 2"
-        assert app.scenario.source.path.name == "dogs_in_the_alley_copy_2.json"
+        assert FN.is_uuid_name(app.scenario.source.path) and app.scenario.source.path not in made
 
     drive(make_app(data), test)
+    target = made[0]
     saved = json.loads(target.read_text(encoding="utf-8"))
     assert saved == {"name": "Rooftop", "map": "bar.json", "tags": [], "fighters": [], "objects": [],
                      "slots": [{"label": "Slot 1", "at": [4, 8]}, {"label": "Slot 2", "at": [8, 8]}]}
     assert target.read_text(encoding="utf-8") == E.scenario_json_compact(saved) + "\n"
     assert B.lint_scenario(saved, target) == ([], [])
-    assert not (data / "scenarios" / "dogs_in_the_alley_copy.json").exists()  # quit without saving the copies
+    assert not made[1].exists()  # quit without saving the copies
 
 
 @pytest.mark.tui_editor

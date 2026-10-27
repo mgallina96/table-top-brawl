@@ -1,0 +1,11 @@
+{
+  "name": "Crew Clash",
+  "_note": "Four crews of two in a knockout: the court, then the square. Partial recovery: a crew plays on short of a dead member.",
+  "teams": [
+    {"name": "Night Shift", "members": [{"sheet": "fighters/9219d8d8-fefe-4ba6-918c-552076a0f531.json", "auto": true}, {"sheet": "fighters/7afac5d7-4a9d-4863-b8dc-6a780d593609.json", "auto": true}]},
+    {"name": "Old Hands", "members": [{"sheet": "fighters/17837161-d952-4768-9b5d-b8d16307dccf.json", "auto": true}, {"sheet": "fighters/58d3baa6-91c4-4162-8923-774e5c0d4113.json", "auto": true}]},
+    {"name": "Fast Company", "members": [{"sheet": "fighters/5ec37bd0-86c2-4c58-907d-1ff5b8d371c9.json", "auto": true}, {"sheet": "fighters/ed7f9d9d-c80e-4223-a27f-7480dcbd59aa.json", "auto": true}]},
+    {"name": "Street Hire", "members": [{"creature": "thug", "auto": true}, {"creature": "hooker", "auto": true}]}
+  ],
+  "rounds": ["404aa0e9-1811-47d9-96c5-6b2604d7d498", "32b7e11c-9822-4174-b5a8-c9cece1d560e"]
+}

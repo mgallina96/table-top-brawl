@@ -21,6 +21,7 @@ from textual.widgets import Button, ContentSwitcher, Input, Label, OptionList, S
 from textual.widgets.option_list import Option
 
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import schema as S
 from fights.ui.editor_dialogs import Ask, AskScreen, Tick
 from fights.ui.editor_docs import ConfirmScreen, TournamentDoc, slug
@@ -739,11 +740,6 @@ class TournamentForm(VerticalScroll):
         """Whether another tournament than `doc` has `name` (case-insensitive)."""
         return any(d is not doc and d.name.lower() == name.lower() for d in self.editor.tournaments)
 
-    def file_taken(self, path: Path) -> bool:
-        """Whether a file `path` exists or a tournament the editor holds has it."""
-        key = path.resolve()
-        return path.exists() or any(d.source.path.resolve() == key for d in self.editor.tournaments)
-
     def check_new(self, values: dict) -> str | None:
         """Why a new tournament's name won't do, or None."""
         name = values["name"]
@@ -753,8 +749,6 @@ class TournamentForm(VerticalScroll):
             return f"Another tournament is named {name!r}."
         if self.editor.tournaments_root is None:
             return "No tournaments folder (--tournaments)."
-        if self.file_taken(self.editor.tournaments_root / f"{slug(name)}.json"):
-            return f"{slug(name)}.json already exists."
         return None
 
     def new_tournament(self) -> None:
@@ -762,7 +756,7 @@ class TournamentForm(VerticalScroll):
 
         def done(r: dict | None) -> None:
             if r:
-                path = self.editor.tournaments_root / f"{slug(r['name'])}.json"
+                path = FN.new_path(self.editor.tournaments_root)
                 self.add_tournament({"name": r["name"], "participants": [], "rounds": []}, path)
 
         self.editor.push_screen(
@@ -770,12 +764,10 @@ class TournamentForm(VerticalScroll):
         )
 
     def copy_tournament(self) -> None:
-        """The open tournament as "<name> copy", in a free file of the tournaments folder; written on save."""
+        """The open tournament as "<name> copy", in a new `<uuid4>.json` of the tournaments folder; written on save."""
         if self.editor.tournaments_root is None or self.editor.tournament is None:
             return self.editor.notify("Open a tournament to copy it (--tournaments)", severity="warning")
-        self.editor.copy_doc(
-            self.editor.tournament, self.editor.tournaments_root, self.name_taken, self.file_taken, self.add_tournament
-        )
+        self.editor.copy_doc(self.editor.tournament, self.editor.tournaments_root, self.name_taken, self.add_tournament)
         return None
 
     def add_tournament(self, data: dict, path: Path, like: Source | None = None) -> None:

@@ -34,6 +34,7 @@ from textual.widgets import (
 from textual.widgets.option_list import Option
 
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
@@ -1976,11 +1977,6 @@ class ScenarioForm(Vertical):
         """Whether another scenario than `doc` has `name` (case-insensitive)."""
         return any(d is not doc and d.name.lower() == name.lower() for d in self.editor.scenarios)
 
-    def scenario_file_taken(self, path: Path) -> bool:
-        """Whether a file `path` exists or a scenario the editor holds has it."""
-        key = path.resolve()
-        return path.exists() or any(d.source.path.resolve() == key for d in self.editor.scenarios)
-
     def check_new_scenario(self, name: str) -> str | None:
         """Why a new scenario's name won't do, or None."""
         if not name:
@@ -1989,9 +1985,6 @@ class ScenarioForm(Vertical):
             return f"Another scenario is named {name!r}."
         if self.editor.scenarios_root is None:
             return "No scenarios folder (--scenarios)."
-        path = self.editor.scenarios_root / f"{slug(name)}.json"
-        if self.scenario_file_taken(path):
-            return f"{path.name} already exists."
         return None
 
     def new_scenario(self) -> None:
@@ -2002,7 +1995,7 @@ class ScenarioForm(Vertical):
 
         def done(r: dict | None) -> None:
             if r:
-                path = self.editor.scenarios_root / f"{slug(r['name'])}.json"
+                path = FN.new_path(self.editor.scenarios_root)
                 data = {
                     "name": r["name"],
                     "map": self.map_ref(self.editor.maps[int(r["map"])]),
@@ -2021,9 +2014,7 @@ class ScenarioForm(Vertical):
         src = self.editor.scenario
         if self.editor.scenarios_root is None:
             return self.editor.notify("No scenarios folder (--scenarios)", severity="error")
-        self.editor.copy_doc(
-            src, self.editor.scenarios_root, self.scenario_name_taken, self.scenario_file_taken, self.add_scenario
-        )
+        self.editor.copy_doc(src, self.editor.scenarios_root, self.scenario_name_taken, self.add_scenario)
         return None
 
     def add_scenario(self, data: dict, path: Path, like: Source | None = None) -> None:

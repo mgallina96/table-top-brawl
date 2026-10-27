@@ -1,19 +1,22 @@
 # Maps
 
 Every fight happens on a map: a grid of cells, drawn two characters wide, with walls, furniture, doors and hazards.
-Maps are JSON files in `data/maps/` (subfolders too). Six come with the project:
+Maps are JSON files in `data/maps/` (subfolders too), each named by a uuid (`9b2c4e1a-....json`); a map is known by its
+`name`. Some of those that come with the project:
 
-| File | Name | Size | What is in it |
-| --- | --- | --- | --- |
-| `arena.json` | Arena | 10×10 | walls and one door: the default |
-| `bar.json` | The Bar | 24×16 | every kind of terrain: the bar, tables, chairs, broken glass, a crowd, a window, a fireplace, a hidden plate |
-| `warehouse.json` | Warehouse | 50×50 | a hall ringed by pillars, four store rooms, crates, loading doors |
-| `alley.json` | Night Alley | 32×12 | dumpsters, trash bags, puddles, a chain-link fence, lamps and neon, a loose manhole cover |
-| `park.json` | City Park | 40×24 | paths, trees, bushes, hedges, a fountain, a pond, four gates |
-| `pit_arena.json` | The Pit | 30×20 | sand, spiked pits, braziers, loose flagstones, two gates |
+| Name | Size | What is in it |
+| --- | --- | --- |
+| Arena | 10×10 | walls and one door: the default |
+| The Bar | 24×16 | every kind of terrain: the bar, tables, chairs, broken glass, a crowd, a window, a fireplace, a hidden plate |
+| Warehouse | 50×50 | a hall ringed by pillars, four store rooms, crates, loading doors |
+| Night Alley | 32×12 | dumpsters, trash bags, puddles, a chain-link fence, lamps and neon, a loose manhole cover |
+| City Park | 40×24 | paths, trees, bushes, hedges, a fountain, a pond, four gates |
+| The Pit | 30×20 | sand, spiked pits, braziers, loose flagstones, two gates |
 
-The fight screen's map picker lists them; `--map FILE` picks one. The easiest way to make one is the editor's map
-painter ([The editor](editor.md#maps)).
+The fight screen's map picker lists them; `--map NAME` picks one (`--map "The Bar"`, any case; a file works too). The
+editor's Export writes a copy with a readable file name ([The editor](editor.md#file-names-and-export)).
+
+The easiest way to make one is the editor's map painter ([The editor](editor.md#maps)).
 
 ![The map painter on Night Alley](images/map-painter.svg)
 
@@ -127,14 +130,15 @@ The editor draws hidden cells dimmed, so you can see where you put them.
 
 ## Tiles and tilesets
 
-How a cell looks comes from the **tileset**, not from the map file. Three ship in `data/tiles/`:
+How a cell looks comes from the **tileset**, not from the map file. Three ship in `data/tiles/` (uuid files, known by
+name):
 
 - `dark` and `light`: coloured tiles, joined walls, floor textures; the fight screen and the editor pick the one that
   matches the terminal's theme. [The bar in the light tileset](../screenshots/map-look/bar_light.svg).
 - `ascii`: the map's own characters, doubled, for terminals and fonts without box-drawing or braille characters.
 
 ```bash
-uv run fight data/fighters/aida_grassi.json data/fighters/zoie_ross.json --map data/maps/bar.json --tiles light
+uv run fight "Aida Grassi" "Zoie Ross" --map "The Bar" --tiles light
 uv run editor --tiles ascii
 ```
 
@@ -142,10 +146,10 @@ A tileset picks a tile for each legend entry from its tags (a `wall` gets a wall
 looks right without naming any tile. To choose one yourself, give the entry a `tile` (`"tile": "wood_table"`); the
 editor's legend panel lists every tile of the tileset. A tile the tileset doesn't have is drawn as its default.
 
-A tileset is a JSON file too: `--tiles PATH` loads your own. It has a `name`, `tiles` (each with a two-character
+A tileset is a JSON file too: `--tiles NAME` loads your own by its `name`, `--tiles PATH` by its file. It has a `name`, `tiles` (each with a two-character
 `glyph`, `fg` and `bg` colours, and optional `variants`, a `checker` background, `join` for walls that connect, a
 `light`), `defaults` (which tile a legend entry gets from its tags, in order), the `floor` tile, `objects` (how ground
-objects are drawn, by tag), and optional side colours. `data/tiles/dark.json` is the reference.
+objects are drawn, by tag), and optional side colours. The `dark` tileset is the reference.
 
 The editor's **Tilesets** group edits them: every tile drawn in its own look with its fields, the rules, the colours
 and a preview. A new tile can go into every tileset at once (a pool table needs a look in dark and in light), and a

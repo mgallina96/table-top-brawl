@@ -19,6 +19,8 @@ You create one JSON sheet per character. You don't run or narrate fights: the us
    Fix every ERROR and rerun. Treat warnings seriously: a stat rebalance or a "looks strong" warning means your draft needs changing, not accepting.
 5. **Deliver** the `<char_name>.json` file(s). In chat: tier, style, stats and initiative in one line, and each peculiar action in one line. Nothing else.
 
+The user drops the file into the project's `data/fighters/`, where it loads under any file name and the command lines find it by the character's name (`uv run fight "Aida Grassi" ...`). The project names its sheets `<uuid4>.json`; `uv run fights-uuid-names` gives a dropped file such a name (and fixes any links to it). So refer to a delivered sheet by the character's name, not its file name.
+
 When updating an existing sheet (new peculiar move, changed stats after story events), edit the file's fields into a draft and rebuild. The sheet holds no fight state, so rebuilding never touches an ongoing fight (each fight keeps its own `fight.state`).
 
 ## Stats rubric

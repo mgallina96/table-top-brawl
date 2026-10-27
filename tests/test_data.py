@@ -187,7 +187,7 @@ def test_map_feature_names_have_no_digits(path):
 
 
 def test_default_map_is_shipped():
-    assert str(R.DEFAULT_MAP) in MAPS
+    assert str(R.default_map_path()) in MAPS
 
 
 WAREHOUSE = paths.DATA / "maps" / "warehouse.json"
@@ -331,6 +331,6 @@ def test_shipped_scenarios_lint_clean(path):
     assert B.lint_scenario(data, path) == ([], [])
     sc = R.load_scenario(path)
     if path.stem in ("tournament_duel", "tournament_teams"):  # the default arena on purpose (small: quick matches), map_path None
-        assert sc["map_path"] is None and R.DEFAULT_MAP.is_file()
+        assert sc["map_path"] is None and R.default_map_path().is_file()
     else:
         assert sc["map_path"] and Path(sc["map_path"]).is_file()
