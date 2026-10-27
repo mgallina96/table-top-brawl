@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fights.engine import objectives as OB
+from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset
 from fights.engine import paths
@@ -1726,10 +1727,10 @@ def verdicts(a: dict, rep: dict, peer_list: Iterable[tuple[dict, dict]]) -> list
 
 
 def matchup_arg(v: str) -> dict:
-    """--attacker / --defender: every stat at N, or a sheet's path."""
+    """--attacker / --defender: every stat at N, or a sheet (a file or a fighter's name)."""
     if v.isdigit():
         return baseline(int(v))
-    return R.load(v)
+    return R.load(FN.lookup(v, R.FIGHTERS_PATH))
 
 
 def fmt_pct(x: float | None) -> str:
@@ -1758,7 +1759,7 @@ def main(argv: list[str] | None = None) -> int:
     att, dfn = matchup_arg(args.attacker), matchup_arg(args.defender)
     rows = [("common", a) for a in R.common_actions()]
     for f in args.sheet:
-        c = R.load(f)
+        c = R.load(FN.lookup(f, R.FIGHTERS_PATH))
         rows += [(c["name"], a) for a in c["actions"]]
     if args.category:
         rows = [r for r in rows if r[1].get("category") == args.category]

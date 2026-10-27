@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.engine import schema as S
 
@@ -168,21 +169,8 @@ def tournament_catalog(folder: str | Path, scenarios: str | Path | None = None) 
 
 def find_tournament(arg: str, folder: str | Path) -> str | None:
     """--tournament PATH|NAME: a file, else a tournament of `folder` whose file stem or `name` matches (any case)."""
-    if Path(arg).is_file():
-        return str(Path(arg).resolve())
-    try:
-        files = R.data_files(folder)
-    except SystemExit:
-        return None
-    want = arg.lower()
-    for f in files:
-        try:
-            name = str(json.loads(f.read_text(encoding="utf-8")).get("name", ""))
-        except OSError, ValueError, AttributeError:
-            name = ""
-        if f.stem.lower() == want or name.lower() == want:
-            return str(f.resolve())
-    return None
+    found = FN.find_by_name(arg, folder)
+    return None if found is None else str(found)
 
 
 def draw(names: Sequence[str], rng: random.Random) -> list[tuple[str, str]]:

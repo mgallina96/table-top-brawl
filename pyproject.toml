@@ -14,6 +14,7 @@ editor = "fights.editor:main"
 fights-resolve = "fights.engine.resolve:main"
 fights-rating = "fights.engine.rating:main"
 fights-balance = "fights.engine.balance:main"
+fights-uuid-names = "fights.engine.filenames:main"
 
 [build-system]
 requires = ["uv_build>=0.8.22,<2"]

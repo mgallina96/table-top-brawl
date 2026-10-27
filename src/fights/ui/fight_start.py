@@ -132,7 +132,7 @@ def fight_run(folder: Path) -> dict:
     round_no = state.get("round") if isinstance(state.get("round"), int) else saved["round"]
     kind = SCENARIO if saved["scenario"] else FIGHT
     name = saved["scenario_name"] or ", ".join(names) or folder.name
-    where = _file_name(saved["map"] or str(R.DEFAULT_MAP))  # the map's name
+    where = _file_name(saved["map"] or str(R.default_map_path()))  # the map's name
     return _run(folder, kind, name, progress=f"round {round_no}", fighters=names, map=where)
 
 

@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 
 from fights.engine import ai as AI
 from fights.engine import balance as B
+from fights.engine import filenames as FN
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
@@ -439,7 +440,7 @@ def report_line(name: str, c: dict, r: dict) -> str:
 def parser() -> argparse.ArgumentParser:
     """The command line's parser (built here so the manual's tests can read its options)."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("files", nargs="*", help="character sheets")
+    p.add_argument("files", nargs="*", help="character sheets: files or fighters' names")
     p.add_argument("--creature", action="append", default=[], metavar="ID", help="rate a common creature")
     p.add_argument("--level", type=int, action="append", default=[], help="rate a baseline with every stat at N")
     p.add_argument("-n", type=int, default=DUELS, help=f"duels per rung (default {DUELS})")
@@ -462,7 +463,8 @@ def main(argv: list[str] | None = None) -> int:
     """The command line: rate every sheet, creature and baseline given, and print each."""
     p = parser()
     args = p.parse_args(argv)
-    chars = [(Path(f).stem, json.loads(Path(f).read_text(encoding="utf-8"))) for f in args.files]
+    sheets = [json.loads(Path(FN.lookup(f, R.FIGHTERS_PATH)).read_text(encoding="utf-8")) for f in args.files]
+    chars = [(str(c.get("name") or Path(f).stem), c) for f, c in zip(args.files, sheets, strict=True)]
     chars += [(cid, R.creature_sheet(R.creature_template(cid), cid)) for cid in args.creature]
     chars += [(f"baseline {lv}", B.baseline(lv)) for lv in args.level]
     jobs = max(1, args.jobs)

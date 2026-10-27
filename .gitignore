@@ -1,5 +1,7 @@
 ### Project
 data/logs/
+data/exports/
+data/.uuid-migration.json
 tests/fixtures/data/logs/
 
 ### JetBrains template

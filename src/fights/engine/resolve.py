@@ -58,6 +58,7 @@ from functools import lru_cache, cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fights.engine import filenames as FN
 from fights.engine import paths, schema
 from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     CATEGORIES,
@@ -311,26 +312,7 @@ def forget_status(names: Iterable[str]) -> None:
     _write_fight()
 
 
-def data_files(root: str | Path) -> list[Path]:
-    """Every .json file under `root`, recursively, in path order.
-
-    Every .json file under `root`, recursively, in path order (so the merged list is stable); hidden files
-    and folders are skipped. A file `root` is just itself.
-    """
-    root = Path(root)
-    if root.is_file():
-        return [root]
-    if not root.is_dir():
-        msg = f"{root}: no such folder"
-        raise SystemExit(msg)
-    return sorted(
-        (
-            f
-            for f in root.rglob("*.json")
-            if f.is_file() and not any(p.startswith(".") for p in f.relative_to(root).parts)
-        ),
-        key=lambda f: f.relative_to(root).as_posix(),
-    )
+data_files = FN.data_files  # every .json file under a folder, path order, hidden ones skipped (filenames.py)
 
 
 def load_entries(root: str | Path, key: str, ident: Callable[[dict], object]) -> list[tuple[Path, dict]]:
@@ -963,7 +945,9 @@ def set_range(a: dict, b: dict, r: str, others: Sequence[dict] = (), grid: dict 
 # --------------------------------------------------------------------------- the grid
 
 MAPS_PATH = paths.MAPS
-DEFAULT_MAP = MAPS_PATH / "arena.json"  # used whenever no map is given
+FIGHTERS_PATH = paths.FIGHTERS  # the sheets a command line finds by name (FN.lookup())
+DEFAULT_MAP_NAME = "Arena"  # the map used whenever no map is given: the one of MAPS_PATH with this name
+_DEFAULT_MAP: dict = {}  # str(MAPS_PATH) -> its default map's path (default_map_path())
 FLOOR = {"name": "the floor", "tags": [], "blocks": False}  # `.` when the legend doesn't define it
 APART_SETUP = 3  # set_range(..., "apart") puts the second fighter this many cells away
 _GRIDS: dict = {}  # resolved path -> loaded map
@@ -1056,8 +1040,8 @@ def _cell_index(cells: dict) -> dict:
 
 
 def load_map(path: str | Path | None = None) -> dict:
-    """A map file (schema.Map) as a plain dict (grid_of()). Cached by path; None = DEFAULT_MAP."""
-    raw = path or DEFAULT_MAP
+    """A map file (schema.Map) as a plain dict (grid_of()). Cached by path; None = the default map."""
+    raw = path or default_map_path()
     if (hit := _GRIDS_BY_ARG.get(raw)) is not None:  # resolving the path is slow (the hot loops ask every time)
         return hit
     path = Path(raw)
@@ -1085,6 +1069,7 @@ def forget_common() -> None:
 def forget_map(path: str | Path) -> None:
     """Drop a map file from the cache (it was saved): the next load_map() of it reads the file again."""
     key = str(Path(path).resolve())
+    _DEFAULT_MAP.clear()  # its name may have changed
     old = _GRIDS.pop(key, None)
     for arg in [a for a, g in _GRIDS_BY_ARG.items() if g is old or str(Path(a).resolve()) == key]:
         del _GRIDS_BY_ARG[arg]
@@ -1187,7 +1172,7 @@ def load_scenario(path: str | Path) -> dict:
         msg = f"{path}: map {data['map']!r} not found"
         raise SystemExit(msg)
     data["path"] = str(path)
-    data["map_path"] = None if found == DEFAULT_MAP.resolve() else str(found)
+    data["map_path"] = None if found == default_map_path().resolve() else str(found)
     for f in [*data["fighters"], *(f for w in data["waves"] for f in w["fighters"])]:
         f.setdefault("auto", True)
         if f.get("sheet") and (sheet := resolve_scenario_path(f["sheet"], path.parent, scenario_sheet_bases())):
@@ -1211,26 +1196,36 @@ def find_scenario(arg: str | Path, folder: str | Path, base: str | Path | None =
     """A scenario named on a command line or in a tournament, as an absolute path, or None.
 
     `arg` is a file (as given, then relative to `base`, a tournament's folder), else a scenario of `folder` whose
-    file stem or `name` matches, any case (a missing folder finds nothing).
+    file stem or `name` matches, any case (FN.find_by_name(): a missing folder finds nothing, two matches exit).
     """
-    for p in (Path(arg), *([Path(base) / arg] if base is not None else [])):
-        if p.is_file():
-            return str(p.resolve())
-    try:
-        found = scenario_catalog(folder)
-    except SystemExit:
-        return None
-    want = str(arg).lower()
-    for e in found:
-        name = (e["scenario"] or {}).get("name", "")
-        if Path(e["path"]).stem.lower() == want or name.lower() == want:
-            return str(Path(e["path"]).resolve())
-    return None
+    if base is not None and (Path(base) / arg).is_file():
+        return str((Path(base) / arg).resolve())
+    found = FN.find_by_name(arg, folder)
+    return None if found is None else str(found)
+
+
+def default_map_path() -> Path:
+    """The default map's file: the map of MAPS_PATH named DEFAULT_MAP_NAME, else MAPS_PATH / "arena.json".
+
+    Cached per maps folder (forget_map() clears it: a saved map may have been renamed).
+    """
+    folder = str(MAPS_PATH)
+    hit = _DEFAULT_MAP.get(folder)
+    if hit is None:
+        try:
+            files = FN.data_files(MAPS_PATH)
+        except SystemExit:
+            files = []
+        hit = next(
+            (f for f in files if FN.name_of(f).lower() == DEFAULT_MAP_NAME.lower()), Path(MAPS_PATH) / "arena.json"
+        )
+        _DEFAULT_MAP[folder] = hit
+    return hit
 
 
 def default_grid() -> dict:
-    """The default map (DEFAULT_MAP)."""
-    return load_map(DEFAULT_MAP)
+    """The default map (default_map_path())."""
+    return load_map(default_map_path())
 
 
 def position(c: dict | None) -> tuple | None:
@@ -6368,7 +6363,7 @@ def parser() -> argparse.ArgumentParser:
     _add_pool_commands(sub)
     _add_scene_commands(sub)
     p.add_argument("--common", help="folder (or one file) of common actions (default: data/common/actions/)")
-    p.add_argument("--map", help="the map file (default: data/maps/arena.json)")
+    p.add_argument("--map", help="the map: a file or a map's name (default: the map named Arena)")
     p.add_argument(
         "--fight",
         metavar="DIR",
@@ -6493,10 +6488,27 @@ def _add_scene_commands(sub: argparse._SubParsersAction) -> None:
     s.set_defaults(fn=cmd_status)
 
 
+SHEET_ARGS = ("attacker", "defender", "a", "b", "file")  # the commands' arguments that are one sheet
+SHEET_LISTS = ("extra", "files")  # and those that are a list of sheets
+
+
+def by_name(args: argparse.Namespace) -> None:
+    """main(): every sheet argument found by name too (FN.lookup() in FIGHTERS_PATH), and --map in MAPS_PATH."""
+    for attr in SHEET_ARGS:
+        if getattr(args, attr, None):
+            setattr(args, attr, FN.lookup(getattr(args, attr), FIGHTERS_PATH))
+    for attr in SHEET_LISTS:
+        if getattr(args, attr, None):
+            setattr(args, attr, [FN.lookup(f, FIGHTERS_PATH) for f in getattr(args, attr)])
+    if args.map:
+        args.map = FN.lookup(args.map, MAPS_PATH)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command line: open the fight, run the command, return its exit code."""
     p = parser()
     args = p.parse_args(argv)
+    by_name(args)
     if args.common_objects:
         global COMMON_OBJECTS_PATH  # noqa: PLW0603  default path the command line overrides
         COMMON_OBJECTS_PATH = Path(args.common_objects)
