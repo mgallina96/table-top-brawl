@@ -1,7 +1,7 @@
 {
   "name": "The Bridge",
   "briefing": "A long plank bridge over a spiked pit: crossbows on the ledges, rams by the broken planks, chains in the middle.",
-  "map": "spike_bridge.json",
+  "map": "aa5dc74f-daa8-487d-b0be-cda486e63c33.json",
   "tags": [],
   "fighters": [
     {"creature": "crossbow_turret", "at": [10, 1]},

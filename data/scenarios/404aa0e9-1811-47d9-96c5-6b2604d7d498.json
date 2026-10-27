@@ -1,36 +1,36 @@
 {
-  "name": "Park Square Crews",
-  "_note": "Team tournament round (two a side): the Park Square Duel with two slots per side, mirrored left-right.",
-  "briefing": "Two crews on the square of grass round the old fountain, a pond on either side. The last crew standing holds the square.",
-  "map": "park_square.json",
+  "name": "Alley Court Crews",
+  "_note": "Team tournament round (two a side): the Alley Court Duel with two slots per side, mirrored left-right.",
+  "briefing": "Two crews meet in the walled court between two back doors, dumpsters for cover, glass and puddles underfoot.",
+  "map": "4ce2ccde-9ade-441d-bc38-86ca62661cdc.json",
   "tags": [],
   "fighters": [],
   "objects": [
     {
-      "name": "small stone",
+      "name": "brick",
+      "at": [
+        3,
+        2
+      ]
+    },
+    {
+      "name": "brick",
+      "at": [
+        21,
+        2
+      ]
+    },
+    {
+      "name": "iron pipe",
       "at": [
         4,
-        1
-      ]
-    },
-    {
-      "name": "small stone",
-      "at": [
-        20,
-        1
-      ]
-    },
-    {
-      "name": "beer bottle",
-      "at": [
-        8,
         9
       ]
     },
     {
-      "name": "beer bottle",
+      "name": "iron pipe",
       "at": [
-        16,
+        20,
         9
       ]
     }
@@ -41,7 +41,7 @@
       "side": "red",
       "at": [
         2,
-        6
+        5
       ]
     },
     {
@@ -49,7 +49,7 @@
       "side": "red",
       "at": [
         2,
-        8
+        7
       ]
     },
     {
@@ -57,7 +57,7 @@
       "side": "blue",
       "at": [
         22,
-        6
+        5
       ]
     },
     {
@@ -65,7 +65,7 @@
       "side": "blue",
       "at": [
         22,
-        8
+        7
       ]
     }
   ],
@@ -73,12 +73,12 @@
     {
       "type": "last_side",
       "side": "red",
-      "text": "red holds the square"
+      "text": "red walks out of the court"
     },
     {
       "type": "last_side",
       "side": "blue",
-      "text": "blue holds the square"
+      "text": "blue walks out of the court"
     }
   ],
   "waves": []

@@ -2,7 +2,7 @@
   "name": "Park Square Duel",
   "_note": "Tournament round: mirror-symmetric map, the two slots and every object mirrored left-right.",
   "briefing": "A square of grass round the old fountain, a pond on either side, gates north and south. Same ground for both: whoever is still standing by the fountain wins.",
-  "map": "park_square.json",
+  "map": "47e4da4d-4d47-40d5-a71f-02af83c1e383.json",
   "tags": [],
   "fighters": [],
   "objects": [

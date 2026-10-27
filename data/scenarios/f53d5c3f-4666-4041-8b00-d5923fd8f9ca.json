@@ -1,8 +1,8 @@
 {
-  "name": "Alley Court Crews",
-  "_note": "Team tournament round (two a side): the Alley Court Duel with two slots per side, mirrored left-right.",
-  "briefing": "Two crews meet in the walled court between two back doors, dumpsters for cover, glass and puddles underfoot.",
-  "map": "alley_court.json",
+  "name": "Alley Court Duel",
+  "_note": "Tournament round: mirror-symmetric map, the two slots and every object mirrored left-right.",
+  "briefing": "A walled court between two back doors, dumpsters for cover, glass and puddles underfoot. A loose manhole cover waits on each side.",
+  "map": "4ce2ccde-9ade-441d-bc38-86ca62661cdc.json",
   "tags": [],
   "fighters": [],
   "objects": [
@@ -37,35 +37,19 @@
   ],
   "slots": [
     {
-      "label": "Red 1",
+      "label": "Red",
       "side": "red",
       "at": [
         2,
-        5
+        6
       ]
     },
     {
-      "label": "Red 2",
-      "side": "red",
-      "at": [
-        2,
-        7
-      ]
-    },
-    {
-      "label": "Blue 1",
+      "label": "Blue",
       "side": "blue",
       "at": [
         22,
-        5
-      ]
-    },
-    {
-      "label": "Blue 2",
-      "side": "blue",
-      "at": [
-        22,
-        7
+        6
       ]
     }
   ],
