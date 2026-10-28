@@ -276,7 +276,8 @@ The form edits the name, the seed and the round limit, then:
 - **entrants**: participants or teams. Switching with entrants in the list asks first, then drops them;
 - **Participants**: `+ participant` adds a fighter (from `data/fighters/`) or a creature (a fighter already in is
   dimmed: each enters once; a creature any number of times); `remove`, `↑` and `↓`
-  remove or move the selected one; `AI / you` says whether the AI plays them when the tournament starts;
+  remove or move the selected one; `AI / you` says whether the AI plays them when the tournament starts (the
+  column after the number). Hover a row to see its sheet file, or its creature id;
 - **Teams**: `+ team` adds a team (its name asked), `rename` renames the selected one; `+ member` adds a fighter or a
   creature to the selected team; `remove`, `↑` and `↓` work on the selected team or member, `AI / you` on a member.
   The line above says how many rounds the entrants need ("4 participants: 2 rounds", "5 participants: 5 matchdays");

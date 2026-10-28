@@ -327,8 +327,8 @@ class EditorApp(App):
     #main { height: 1fr; }
     #left { width: 42; }
     #tree { height: 1fr; border: round $primary; }
-    #tools { height: 1; }
-    #tools Button { margin-right: 1; min-width: 6; }
+    #tools { height: 2; grid-size: 4; grid-columns: 1fr; grid-gutter: 0 1; }
+    #tools Button { width: 100%; min-width: 6; }
     #center { width: 1fr; }
     #tabs { height: 1fr; }
     #form, #form-sheet, #form-creature { padding: 0 1; }
@@ -402,9 +402,12 @@ class EditorApp(App):
     .tnhead { text-style: bold; margin-top: 1; }
     #tn-people { height: auto; max-height: 18; }
     #tn-peoplebar, .tnround { height: 1; }
-    #tn-peoplebar Button, .tnround Button { margin-right: 1; min-width: 4; }
-    .tnround .tnrisk { width: auto; color: $text-muted; }
-    .tnround Input { width: 4; margin-right: 1; }
+    #tn-peoplebar Button { margin-right: 1; min-width: 4; }
+    .tnround { layout: grid; grid-size: 3; grid-columns: 1fr 11 3; grid-gutter: 0 1; }
+    .tnround Button { min-width: 3; }
+    .tnround Button.tnpick { width: 100%; content-align: left middle; text-align: left; }
+    .tnround Input { width: 100%; }
+    .tnroundhead Label { color: $text-muted; }
     #tn-rounds, #tn-playoffrounds { height: auto; }
     #form-tileset { padding: 0 1; }
     .tspreview { height: auto; max-height: 8; border: round $secondary; padding: 0 1; }

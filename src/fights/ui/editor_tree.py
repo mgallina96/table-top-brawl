@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, ClassVar
 
 from textual.binding import Binding, BindingType
-from textual.containers import Horizontal, Vertical
+from textual.containers import Grid, Horizontal, Vertical
 from textual.widgets import Button, Tree
 
 from fights.engine import resolve as R
@@ -97,8 +97,8 @@ class TreePane(Vertical):
             press()
 
     def _compose_tools(self) -> ComposeResult:
-        """The New, Copy and Delete buttons under the tree."""
-        with Horizontal(id="tools"):
+        """The record and folder buttons under the tree, in a grid of equal columns."""
+        with Grid(id="tools"):
             yield Button(
                 "New",
                 id="new",
@@ -121,7 +121,6 @@ class TreePane(Vertical):
                 tooltip="delete the highlighted record, or folder: its records move up (after a confirmation; "
                 "on ctrl+s)",
             )
-        with Horizontal(id="folder-tools"):
             yield Button(
                 "Folder",
                 id="folder",

@@ -65,6 +65,19 @@ RISK = "risk"  # a round row's "extra turns" field: its name is "risk<kind>:<i>"
 RISK_TIP = "Extra turns each after the outcome: everyone fights to the death (0: a normal round)"
 
 
+class PeopleList(OptionList):
+    """The entrants list: the row under the mouse shows its file (or creature id) as the tooltip."""
+
+    def __init__(self, *args: object, **kw: object) -> None:
+        """An OptionList with one tooltip per row in `tips` (None: no tooltip)."""
+        super().__init__(*args, **kw)
+        self.tips: list[str | None] = []
+
+    def watch__mouse_hovering_over(self, index: int | None) -> None:
+        """The hovered row's tooltip, none off the rows."""
+        self.tooltip = self.tips[index] if index is not None and index < len(self.tips) else None
+
+
 class DimPickScreen(PickScreen):
     """A PickScreen whose options can be shown dimmed and not pickable."""
 
@@ -157,7 +170,7 @@ class TournamentForm(VerticalScroll):
             yield Select(MODE_OPTIONS, id="tn-mode", allow_blank=False, compact=True)
         yield Static("", id="tn-need")
         yield Label("Participants", id="tn-peoplehead", classes="tnhead")
-        yield OptionList(id="tn-people")
+        yield PeopleList(id="tn-people")
         with Horizontal(id="tn-peoplebar"):
             for wid, label, hint in PEOPLE_BUTTONS:
                 yield Button(label, id=wid, compact=True, tooltip=hint)
@@ -269,11 +282,12 @@ class TournamentForm(VerticalScroll):
 
     def refresh_people(self, keep: tuple | None = None) -> None:
         """The entrants list (keeping the highlight, or on the row `keep`) and the rounds-needed line."""
-        people = self.query_one("#tn-people", OptionList)
+        people = self.query_one("#tn-people", PeopleList)
         rows = self.rows()
         at = people.highlighted if keep is None else (rows.index(keep) if keep in rows else len(rows) - 1)
         people.clear_options()
         people.add_options([Option(self.row_label(i, row)) for i, row in enumerate(rows, 1)])
+        people.tips = [self.row_tip(row) for row in rows]
         if people.option_count:
             people.highlighted = min(max(at or 0, 0), people.option_count - 1)
         self.query_one("#tn-need", Static).update(self.need_text())
@@ -290,16 +304,27 @@ class TournamentForm(VerticalScroll):
         return Text("    ").append_text(self.person_label(j + 1, members[j] if isinstance(members[j], dict) else {}))
 
     def person_label(self, i: int, p: dict) -> Text:
-        """A participant's line: number, who (sheet name or creature), the file or id, AI or you."""
-        t = Text(f"{i:>2}. ")
+        """A participant's line: number, AI or you (a fixed column), who (sheet name, or creature)."""
+        t = Text(f"{i:>2}. ").append(f"{'AI' if p.get('auto') else 'you':<5}", "magenta" if p.get("auto") else "")
         if p.get("creature"):
-            t.append(str(p["creature"]), "bold").append("  creature", "dim")
-        else:
-            o = self.sheet_owner(p.get("sheet"))
-            t.append(o.label if o is not None else str(p.get("sheet")), "bold")
-            t.append(f"  {p.get('sheet')}", "dim")
-        t.append("  AI" if p.get("auto") else "  you", "magenta" if p.get("auto") else "")
-        return t
+            return t.append(str(p["creature"]), "bold").append("  creature", "dim")
+        o = self.sheet_owner(p.get("sheet"))
+        return t.append(o.label if o is not None else str(p.get("sheet")), "bold")
+
+    @staticmethod
+    def person_tip(p: object) -> str | None:
+        """A participant's hover tooltip: their sheet file, or their creature id."""
+        if not isinstance(p, dict):
+            return None
+        return f"creature: {p['creature']}" if p.get("creature") else f"sheet: {p.get('sheet')}"
+
+    def row_tip(self, row: tuple[int | None, int | None]) -> str | None:
+        """The hover tooltip of a row of the entrants list (a team's own row: none)."""
+        t, j = row
+        if t is None:
+            return self.person_tip(self.editor.tournament.participants()[j])
+        members = self.editor.tournament.teams()[t].get("members")
+        return self.person_tip(members[j]) if j is not None and isinstance(members, list) else None
 
     def sheet_owner(self, raw: object) -> object:
         """The editor's fighter a participant's `sheet` names (resolved like a preset's), or None."""
@@ -332,7 +357,8 @@ class TournamentForm(VerticalScroll):
         """refresh_rounds(): a box's rows, max(written, needed), each a pick button, the extra turns and an x."""
         box = self.query_one(box_id, Vertical)
         box.remove_children()
-        rows = []
+        head = Horizontal(Label(""), Label("extra turns"), Label(""), classes="tnround tnroundhead")
+        rows = [head] if max(len(rounds), need) else []
         for i in range(max(len(rounds), need)):
             raw = rounds[i] if i < len(rounds) else None
             label = f"{unit} {i + 1}: " + (self.round_name(raw) if raw is not None else "(pick a scenario)")
@@ -348,8 +374,9 @@ class TournamentForm(VerticalScroll):
             )
             rows.append(
                 Horizontal(
-                    Button(label, name=f"{kind}:{i}", compact=True, tooltip="Pick the round's scenario"),
-                    Label("extra turns", classes="tnrisk"),
+                    Button(
+                        label, name=f"{kind}:{i}", compact=True, tooltip="Pick the round's scenario", classes="tnpick"
+                    ),
                     risk,
                     Button("x", name=f"drop{kind}:{i}", compact=True, tooltip="Remove this round"),
                     classes="tnround",

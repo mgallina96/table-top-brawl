@@ -260,7 +260,7 @@ def test_matchdays_follow_the_format(data):
         playoff_rows = [str(b.label) for b in app.main.query("#tn-playoffrounds Button")
                         if (b.name or "").startswith("playoff:")]
         assert playoff_rows == ["Playoff round 1: (pick a scenario)", "Playoff round 2: (pick a scenario)"]
-        assert app.main.query_one("#tn-playoffrounds").size.height == 2  # both rows on screen, not one
+        assert app.main.query_one("#tn-playoffrounds").size.height == 3  # the header and both rows on screen
         app.main.query_one("#tn-format", Select).value = "knockout"
         await until(pilot, lambda: "format" not in doc.data)
         assert "playoff" not in doc.data and "playoff_rounds" not in doc.data
@@ -430,3 +430,20 @@ def test_the_summary_notes():
 
     assert S.high_risk_note(0) == "" and S.high_risk_note(1) == "  (high risk)"
     assert S.high_risk_note(3) == "  (high risk, 3 extra turns)"
+
+
+def test_participant_rows_and_their_tooltips(data):
+    async def test(app, pilot):
+        await open_cup(app, pilot)
+        people = app.main.query_one("#tn-people", ET.PeopleList)
+        lines = [str(people.get_option_at_index(i).prompt) for i in range(people.option_count)]
+        assert [line[:9] for line in lines] == [" 1. you  ", " 2. AI   ", " 3. AI   ", " 4. you  "]  # a fixed column
+        assert lines[2:] == [" 3. AI   wolf  creature", " 4. you  Pete Rammer"]
+        assert people.tips == ["sheet: fighters/aida_grassi.json", "sheet: fighters/zoie_ross.json",
+                               "creature: wolf", "sheet: fighters/pete_rammer.json"]
+        people._mouse_hovering_over = 1
+        assert people.tooltip == "sheet: fighters/zoie_ross.json"
+        people._mouse_hovering_over = None
+        assert people.tooltip is None
+
+    drive(make_app(data), test)
