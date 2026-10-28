@@ -132,12 +132,13 @@ def map_size(data: dict) -> tuple | None:
 def paint_grid(data: dict) -> dict | None:
     """The grid to draw a map being edited with, or None when its rows or legend can't make one.
 
-    (Fix it in the JSON tab.)
+    (Fix it in the JSON tab.) Only the ground level: the editor draws and paints `rows` (a map's `levels` are kept
+    as they are, edited in the JSON tab).
     """
     if map_size(data) is None or not isinstance(data.get("legend"), dict):
         return None
     try:
-        return R.grid_of({**data, "name": str(data.get("name"))})
+        return R.grid_of({**data, "name": str(data.get("name")), "levels": []})
     except KeyError, TypeError, AttributeError:
         return None
 

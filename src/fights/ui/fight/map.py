@@ -265,7 +265,7 @@ class Board:
 
     def _map_overview(self, view: MapView, chars: list, actor: dict | None, win: Viewport | None) -> Text:
         """refresh_map(): the overview of the whole map (its scale kept on the view)."""
-        cols, rows = view.budget or (2 * self.fight.grid["w"], self.fight.grid["h"])
+        cols, rows = view.budget or (2 * self.fight.grid["w"], R.tall(self.fight.grid))
         text, view.ov_scale = overview_text(
             self.fight.grid,
             chars,
