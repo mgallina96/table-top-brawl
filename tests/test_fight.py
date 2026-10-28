@@ -22,8 +22,8 @@ from textual.widgets import Button, DataTable, Input, OptionList, Select, Static
 
 from fights.engine import ai as AI
 from fights import fight as F
-from fights.ui import fight_auto as AP
-from fights.ui import fight_log as FL
+from fights.ui.fight import auto as AP
+from fights.ui.fight import log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, saved_status, sheet, state_of
@@ -6015,14 +6015,14 @@ class TestScenarioMain:
     @pytest.fixture
     def menu(self, monkeypatch):
         """The start menu's run() answers what the test queues (None: quit) instead of opening."""
-        from fights.ui import fight_start as FS
+        from fights.ui.fight import start as FS
 
         answers = []
         monkeypatch.setattr(FS.StartApp, "run", lambda self: answers.pop(0))
         return answers
 
     def test_new_scenario_opens_the_picker(self, monkeypatch, ran, slots_app, menu, make_char, tmp_path):
-        from fights.ui import fight_start as FS
+        from fights.ui.fight import start as FS
 
         files = [make_char(n)["_path"] for n in ("A", "B", "C")]
         slots_app.answers.append((str(SCENARIO_DIR / "wolves_in_the_park.json"), files))

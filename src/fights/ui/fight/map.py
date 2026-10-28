@@ -17,7 +17,7 @@ from textual.widgets import OptionList
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from fights.ui.fight_text import is_self, out_label, risk_text
+from fights.ui.fight.text import is_self, out_label, risk_text
 from fights.ui.mapview import (
     OVERLAYS,
     MapView,

@@ -2,7 +2,7 @@
 the fight-screen spec's tournament scenarios.
 
 Every app the loop opens runs through `scripted()`: App.run() becomes a headless run_test() driven by the next script
-of the test's list, so the loop (fight_tournament.play(), fight.main()) runs as it does for a player."""
+of the test's list, so the loop (fight.tournament.play(), fight.main()) runs as it does for a player."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from fights import fight as F
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import tournament as T
-from fights.ui import fight_tournament as FT
+from fights.ui.fight import tournament as FT
 from tui import ManualTimers, press, settled, until
 
 pytestmark = pytest.mark.tui_fight

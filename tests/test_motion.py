@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from fights import fight as F
-from fights.ui import fight_map as FM
+from fights.ui.fight import map as FM
 from fights.ui import mapview as M
 from fights.engine import paths
 from fights.engine import resolve as R

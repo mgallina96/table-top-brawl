@@ -32,13 +32,19 @@ from textual.app import App
 
 from fights import editor as E
 from fights import fight as F
-from fights.ui import editor_dialogs, editor_docs, editor_legend, editor_maps, editor_scenarios, editor_tiles
+from fights.ui.editor import dialogs as editor_dialogs
+from fights.ui.editor import docs as editor_docs
+from fights.ui.editor import legend as editor_legend
+from fights.ui.editor import maps as editor_maps
+from fights.ui.editor import scenarios as editor_scenarios
+from fights.ui.editor import tiles as editor_tiles
+from fights.ui.editor import tournaments as editor_tournaments
+from fights.ui.editor import tree as editor_tree
 from fights.engine import schema as S
 from fights.engine import tournament as T
-from fights.ui import editor_tournaments, editor_tree
-from fights.ui import fight_actions as FA
-from fights.ui import fight_start as FS
-from fights.ui import fight_tournament as FT
+from fights.ui.fight import actions as FA
+from fights.ui.fight import start as FS
+from fights.ui.fight import tournament as FT
 from fights.ui import mapview as MV
 
 if TYPE_CHECKING:

@@ -4,6 +4,7 @@ every default location from fights/engine/paths.py, under data/ and never under 
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -44,6 +45,37 @@ def test_engine_imports_no_textual():
     out = run("-c", code)
     assert out.returncode == 0, out.stderr
     assert out.stdout.strip() == "[]"
+
+
+def imported_names(path: Path) -> set[str]:
+    """Every module name an import in the file can bind, fully qualified: `import a.b` gives a.b, `from a.b import c`
+    gives a.b and a.b.c (c may be a module), a relative import is resolved against the file's package."""
+    package = ".".join(path.relative_to(PACKAGE.parent).with_suffix("").parts[:-1])
+    names = set()
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            names.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                parent = package.rsplit(".", node.level - 1)[0] if node.level > 1 else package
+                base = f"{parent}.{base}" if base else parent
+            names.add(base)
+            names.update(f"{base}.{a.name}" for a in node.names)
+    return names
+
+
+@pytest.mark.parametrize(("area", "other"), [("editor", "fight"), ("fight", "editor")])
+def test_the_apps_areas_do_not_import_each_other(area, other):
+    """No module under src/fights/ui/<area>/ imports the other app's areas (fights.ui.<other> or anything under it) or
+    the other app (fights.<other>). Every import counts wherever it is: at the top, inside a function (a lazy import)
+    or under `if TYPE_CHECKING:` (a type-only import still ties the packages together); `from fights.ui import fight`
+    and relative imports are resolved to the module they name. Shared code goes in fights.ui (mapview, ticks) or the
+    engine."""
+    banned = (f"fights.ui.{other}", f"fights.{other}")
+    found = sorted(f"{f.relative_to(PACKAGE)}: {name}" for f in (PACKAGE / "ui" / area).rglob("*.py")
+                   for name in imported_names(f) if any(name == b or name.startswith(b + ".") for b in banned))
+    assert found == []
 
 
 def test_no_test_waits_real_time():
@@ -133,6 +165,7 @@ def test_nothing_left_at_the_root():
     assert (PACKAGE / "__init__.py").is_file()
     assert (PACKAGE / "fight.py").is_file() and (PACKAGE / "editor.py").is_file()
     assert (PACKAGE / "engine" / "__init__.py").is_file() and (PACKAGE / "ui" / "__init__.py").is_file()
+    assert (PACKAGE / "ui" / "editor" / "__init__.py").is_file() and (PACKAGE / "ui" / "fight" / "__init__.py").is_file()
     assert {f"{m}.py" for m in ENGINE} <= {p.name for p in (PACKAGE / "engine").glob("*.py")}
     assert not (paths.ROOT / "engine").exists() and not (paths.ROOT / "ui").exists()
 

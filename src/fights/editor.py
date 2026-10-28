@@ -77,8 +77,8 @@ from fights.engine import rating as RT
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
 from fights.engine import tilesets as T
-from fights.ui.editor_legend import LegendDetailScreen  # re-exported
-from fights.ui.editor_maps import (  # re-exported: editor.MapPainter, editor.LegendPanel, ...
+from fights.ui.editor.legend import LegendDetailScreen  # re-exported
+from fights.ui.editor.maps import (  # re-exported: editor.MapPainter, editor.LegendPanel, ...
     FIGHT_SETTINGS,
     MAX_SIDE,
     MIN_WALLED,
@@ -118,7 +118,7 @@ from fights.ui.editor_maps import (  # re-exported: editor.MapPainter, editor.Le
     _new_map_size_problem,
     _set_legend_key,
 )
-from fights.ui.editor_scenarios import (  # re-exported: editor.ScenarioPlacer, editor.wave_lines, ...
+from fights.ui.editor.scenarios import (  # re-exported: editor.ScenarioPlacer, editor.wave_lines, ...
     KIND_WORD,
     NO_OBJECTIVES,
     ENTRIES_W,
@@ -151,10 +151,10 @@ from fights.ui.editor_scenarios import (  # re-exported: editor.ScenarioPlacer, 
     _summary_who,
     _summary_zones,
 )
-from fights.ui.editor_folders import Folders
-from fights.ui.editor_objects import ObjectForm, object_words  # re-exported
-from fights.ui.editor_panes import CenterPane
-from fights.ui.editor_records import (  # re-exported: editor.render_stats, ...
+from fights.ui.editor.folders import Folders
+from fights.ui.editor.objects import ObjectForm, object_words  # re-exported
+from fights.ui.editor.panes import CenterPane
+from fights.ui.editor.records import (  # re-exported: editor.render_stats, ...
     NEW_ACTION,
     RATING_JOBS,
     TIER_SLACK,
@@ -171,8 +171,8 @@ from fights.ui.editor_records import (  # re-exported: editor.render_stats, ...
     render_stats,
     start_rating_tracker,
 )
-from fights.ui.editor_tree import GROUP_KIND, KIND_OF_SCOPE, TreePane  # re-exported
-from fights.ui.editor_tiles import (  # re-exported: editor.TilesetForm, ...
+from fights.ui.editor.tree import GROUP_KIND, KIND_OF_SCOPE, TreePane  # re-exported
+from fights.ui.editor.tiles import (  # re-exported: editor.TilesetForm, ...
     TILE_KEYS,
     RuleRow,
     TilesetForm,
@@ -183,7 +183,7 @@ from fights.ui.editor_tiles import (  # re-exported: editor.TilesetForm, ...
     _tile_field_value,
     _tile_variants,
 )
-from fights.ui.editor_fields import (  # re-exported: editor.FIELDS, editor.FieldRow, ...
+from fights.ui.editor.fields import (  # re-exported: editor.FIELDS, editor.FieldRow, ...
     OBJECT_TAGS,
     RANGE_KEYS,
     STAT_SPECS,
@@ -204,8 +204,8 @@ from fights.ui.editor_fields import (  # re-exported: editor.FIELDS, editor.Fiel
     holding_options,
     common_object,
 )
-from fights.ui.editor_tournaments import TournamentForm  # re-exported: editor.TournamentForm
-from fights.ui.editor_docs import (  # re-exported: editor.Source, editor.MapDoc, ...
+from fights.ui.editor.tournaments import TournamentForm  # re-exported: editor.TournamentForm
+from fights.ui.editor.docs import (  # re-exported: editor.Source, editor.MapDoc, ...
     ConfirmScreen,
     Source,
     Owner,
@@ -248,7 +248,7 @@ from fights.ui.editor_docs import (  # re-exported: editor.Source, editor.MapDoc
     TILESET_COMPACT,
     tileset_json_compact,
 )
-from fights.ui.editor_dialogs import (  # re-exported: editor.Tick, editor.NewFighterScreen, ...
+from fights.ui.editor.dialogs import (  # re-exported: editor.Tick, editor.NewFighterScreen, ...
     Ask,
     AskScreen,
     CondList,
@@ -480,7 +480,7 @@ class EditorApp(App):
         self.tournament: TournamentDoc | None = None  # the tournament the middle panel is editing (mode "tournament")
         self._tournament_timer = None
         self._init_owners(common, creatures, fighters, mirror)
-        self.folders = Folders(self)  # the one-file kinds' folders, the marks and the moves (editor_folders.py)
+        self.folders = Folders(self)  # the one-file kinds' folders, the marks and the moves (editor/folders.py)
 
     def _init_records(self, objects: Path | None, tilesets: Path | None, logs: Path | None, tiles: str | None) -> None:
         """__init__(): the objects, tilesets, the tree's bookkeeping and the tileset drawn with."""
@@ -544,7 +544,7 @@ class EditorApp(App):
         self.gen = 0  # stats generation: results of an older edit are dropped
         self.peer_cache: dict = {}
         self.last_stats: dict | None = None
-        self.records = Records(self)  # the action, fighter and creature forms' logic (editor_records.py)
+        self.records = Records(self)  # the action, fighter and creature forms' logic (editor/records.py)
 
     # ------------------------------------------------------------------ layout
     def compose(self) -> ComposeResult:
@@ -835,32 +835,32 @@ class EditorApp(App):
 
     @property
     def object_form(self) -> ObjectForm:
-        """The object area: the common object's form (editor_objects.py)."""
+        """The object area: the common object's form (editor/objects.py)."""
         return self.main.query_one(ObjectForm)
 
     @property
     def tileset_form(self) -> TilesetForm:
-        """The tileset area: its tiles, rules, colours and preview (editor_tiles.py)."""
+        """The tileset area: its tiles, rules, colours and preview (editor/tiles.py)."""
         return self.main.query_one(TilesetForm)
 
     @property
     def scenario_form(self) -> ScenarioForm:
-        """The scenario area: the form, the placer, the entry list and the entry fields (editor_scenarios.py)."""
+        """The scenario area: the form, the placer, the entry list and the entry fields (editor/scenarios.py)."""
         return self.main.query_one(ScenarioForm)
 
     @property
     def tournament_form(self) -> TournamentForm:
-        """The tournament area: its fields, participants and rounds (editor_tournaments.py)."""
+        """The tournament area: its fields, participants and rounds (editor/tournaments.py)."""
         return self.main.query_one(TournamentForm)
 
     @property
     def map_form(self) -> MapForm:
-        """The map area: the form, the painter, the palette and the legend (editor_maps.py)."""
+        """The map area: the form, the painter, the palette and the legend (editor/maps.py)."""
         return self.main.query_one(MapForm)
 
     @property
     def tree_pane(self) -> TreePane:
-        """The tree and the New, Copy and Delete buttons (editor_tree.py)."""
+        """The tree and the New, Copy and Delete buttons (editor/tree.py)."""
         return self.main.query_one(TreePane)
 
     # ------------------------------------------------------------------ maps

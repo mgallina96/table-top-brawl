@@ -1171,7 +1171,7 @@ class TestHighRiskFiles:
         assert S.tournament_errors(cup(rounds=[{"scenario": DUEL, "high_risk": S.HIGH_RISK_MAX}, DUEL])) == []
 
     def test_the_start_menus_summary(self, tmp_path):
-        from fights.ui import fight_start as FS
+        from fights.ui.fight import start as FS
 
         rec = T.load_tournament(tfile(tmp_path, rounds=[RISKY, {"scenario": DUEL, "high_risk": 2}]))
         lines = [ln for ln in FS.tournament_summary(rec).plain.splitlines() if ln.startswith("  ")]

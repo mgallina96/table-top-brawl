@@ -137,10 +137,10 @@ item of each category or shape present. With the pytest option `--full`, they SH
 `tests/select.py` SHALL turn a list of changed paths (by default the diff of the current branch against `origin/main`)
 into a pytest selection, and with `--run` SHALL run it with `-n auto --dist worksteal`:
 - always the core (`not tui_editor and not tui_fight and not slow`);
-- plus `tui_editor` when a path is `src/fights/editor.py`, `src/fights/ui/editor_*`, one of the engine modules
+- plus `tui_editor` when a path is `src/fights/editor.py`, `src/fights/ui/editor/*`, one of the engine modules
   `schema`, `balance`, `tilesets`, `vocab` or `paths`, a `tests/test_editor*` file, or shared test machinery
   (`tests/conftest.py`, `tests/tui.py`, `tests/fixtures/`);
-- plus `tui_fight` when a path is `src/fights/fight.py`, `src/fights/ui/fight_*`, `src/fights/ui/mapview.py`, one of
+- plus `tui_fight` when a path is `src/fights/fight.py`, `src/fights/ui/fight/*`, `src/fights/ui/mapview.py`, one of
   the engine modules `resolve`, `ai`, `objectives`, `schema`, `vocab`, `tilesets` or `paths`, a test file whose tests
   carry `tui_fight`, or shared test machinery;
 - plus both for any other path under `src/`, and for `pyproject.toml` or `uv.lock`;
@@ -156,7 +156,7 @@ table in `tests/select.py`, and `tests/test_select.py` SHALL check them.
 
 #### Scenario: An editor form change
 
-- **WHEN** the changed path is `src/fights/ui/editor_maps.py`
+- **WHEN** the changed path is `src/fights/ui/editor/maps.py`
 - **THEN** the selection is the core plus `tui_editor`
 
 #### Scenario: An engine change

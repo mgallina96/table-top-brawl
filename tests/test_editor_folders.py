@@ -17,7 +17,7 @@ from textual.widgets import Tree
 from fights import editor as E
 from fights.engine import filenames as FN
 from fights.engine import paths
-from fights.ui import editor_folders as EF
+from fights.ui.editor import folders as EF
 from test_editor import data, drive, fewer_sims, make_app, notes, owner  # noqa: F401  (fixtures)
 from test_editor_records import ask, ask_error, tree_to
 from tui import click, press, settled, until

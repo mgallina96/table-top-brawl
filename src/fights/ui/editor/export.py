@@ -11,12 +11,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fights.engine import paths
-from fights.ui.editor_dialogs import Ask, AskScreen
-from fights.ui.editor_docs import numbered, slug, write_atomic
+from fights.ui.editor.dialogs import Ask, AskScreen
+from fights.ui.editor.docs import numbered, slug, write_atomic
 
 if TYPE_CHECKING:
     from fights.editor import EditorApp
-    from fights.ui.editor_docs import Source
+    from fights.ui.editor.docs import Source
 
 DOC_OF_KIND = {
     "map": "map",

@@ -7,7 +7,7 @@ map's height and the rulers. The app applies them (FightApp.fit_map(), fit_log()
 
 from __future__ import annotations
 
-from fights.ui.fight_map import LEGEND_LINES
+from fights.ui.fight.map import LEGEND_LINES
 
 
 # the layout's shares (of the space between header and footer) and their bounds

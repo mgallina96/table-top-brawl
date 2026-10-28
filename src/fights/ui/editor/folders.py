@@ -20,9 +20,9 @@ from textual.widgets import Tree
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.engine import tilesets as T
-from fights.ui.editor_dialogs import Ask, AskScreen
-from fights.ui.editor_docs import ConfirmScreen
-from fights.ui.editor_tournaments import DimPickScreen
+from fights.ui.editor.dialogs import Ask, AskScreen
+from fights.ui.editor.docs import ConfirmScreen
+from fights.ui.editor.tournaments import DimPickScreen
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

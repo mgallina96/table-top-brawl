@@ -16,7 +16,7 @@ from textual.widgets import Checkbox, Input, Label, Select
 
 from fights.engine import balance as B
 from fights.engine import resolve as R
-from fights.ui.editor_dialogs import CondList, Tick
+from fights.ui.editor.dialogs import CondList, Tick
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult

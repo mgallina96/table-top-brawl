@@ -2,7 +2,7 @@
 
 RightPane (#right) composes the map (MapView, #map), the log strip (#strip) and its note (#stripnote), and the work
 row (#work): the turn panel (TurnPanel, made with the pane: the app reaches it as app.actions) and the details
-(#detailbox). The log under everything is the app's (fight_log.log_pane()).
+(#detailbox). The log under everything is the app's (fight.log.log_pane()).
 """
 
 from __future__ import annotations
@@ -12,8 +12,8 @@ from typing import TYPE_CHECKING
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Static
 
-from fights.ui.fight_actions import TurnPanel
-from fights.ui.fight_log import STRIP_KEEP, StripLog
+from fights.ui.fight.actions import TurnPanel
+from fights.ui.fight.log import STRIP_KEEP, StripLog
 from fights.ui.mapview import MapView
 
 if TYPE_CHECKING:

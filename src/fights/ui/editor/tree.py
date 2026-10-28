@@ -14,14 +14,14 @@ from textual.containers import Grid, Horizontal, Vertical
 from textual.widgets import Button, Tree
 
 from fights.engine import resolve as R
-from fights.ui import editor_export as EX
-from fights.ui.editor_docs import sorted_actions
+from fights.ui.editor import export as EX
+from fights.ui.editor.docs import sorted_actions
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult
 
     from fights.editor import EditorApp
-    from fights.ui.editor_docs import Owner
+    from fights.ui.editor.docs import Owner
 
 
 # a record node's data key (its kind) -> the app's attribute holding the open record of that kind
@@ -64,7 +64,7 @@ class TreePane(Vertical):
     ]
 
     def action_mark(self) -> None:
-        """m: mark or unmark the highlighted record (editor_folders.py)."""
+        """m: mark or unmark the highlighted record (editor/folders.py)."""
         self.editor.folders.toggle_mark()
 
     def action_clear_marks(self) -> None:
@@ -137,7 +137,7 @@ class TreePane(Vertical):
             )
 
     def export(self) -> None:
-        """Export the open fighter, map, scenario, tournament or tileset (editor_export.py)."""
+        """Export the open fighter, map, scenario, tournament or tileset (editor/export.py)."""
         EX.export(self.editor)
 
     def add_owner_node(self, o: Owner, after: Owner | None = None) -> None:
@@ -146,7 +146,7 @@ class TreePane(Vertical):
         `after`: an owner whose node the new one goes right after (a copy next to its original).
         """
         parent = self.editor.groups[o.scope]
-        if o.scope == "sheet":  # in its folder's node (editor_folders.py)
+        if o.scope == "sheet":  # in its folder's node (editor/folders.py)
             parent = self.editor.folders.parent_node("fighter", o)
         if o.scope == "creature":
             key = o.source.path

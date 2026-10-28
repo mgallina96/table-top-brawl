@@ -1,7 +1,7 @@
 """The editor's record area (editor.py, modes "action", "sheet" and "creature"): actions, fighters and creatures.
 
 The record forms (RecordForm: an action's, a sheet's, a creature's) edit the open record field by field (FieldRow,
-editor_fields.py); the right column (SidePane) holds the matchup an action's figures are for, the lint and the
+editor/fields.py); the right column (SidePane) holds the matchup an action's figures are for, the lint and the
 figures. Records is the area's logic: the lint, the action's balance figures and the character's strength rating
 (in worker threads), New, Copy and Delete of an action, a fighter or a creature. The open record and the selection
 are the app's.
@@ -25,9 +25,9 @@ from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import rating as RT
 from fights.engine import resolve as R
-from fights.ui.editor_dialogs import Ask, CondList, NewCreatureScreen, NewFighterScreen
-from fights.ui.editor_docs import Owner, Source, _new_file_problem, get_path, numbered, set_path, sorted_actions
-from fights.ui.editor_fields import FORMS, SECTIONS, FieldRow
+from fights.ui.editor.dialogs import Ask, CondList, NewCreatureScreen, NewFighterScreen
+from fights.ui.editor.docs import Owner, Source, _new_file_problem, get_path, numbered, set_path, sorted_actions
+from fights.ui.editor.fields import FORMS, SECTIONS, FieldRow
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from textual.app import ComposeResult
 
     from fights.editor import EditorApp
-    from fights.ui.editor_docs import ScenarioDoc
+    from fights.ui.editor.docs import ScenarioDoc
 
 
 RATING_JOBS = max(

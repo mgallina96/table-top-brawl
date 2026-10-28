@@ -2,7 +2,7 @@
 
 A tileset (data/tiles/*.json, schema.Tileset) says how map cells are drawn: its tiles by name, the default rules
 (legend tags -> tile), the floor tile, the object rules, the side colours and the overview colours. The editor
-loads every file raw into a TilesetDoc (editor_docs.py) and edits it through TilesetForm, which handles its own
+loads every file raw into a TilesetDoc (editor/docs.py) and edits it through TilesetForm, which handles its own
 fields and buttons; New, Copy, Rename and Delete of a tile or a tileset are here too.
 """
 
@@ -37,8 +37,8 @@ from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import tilesets as T
 from fights.ui import mapview as MV
-from fights.ui.editor_dialogs import Ask, NewTileScreen, NewTilesetScreen, RenameScreen, Tick
-from fights.ui.editor_docs import ConfirmScreen, Source, TilesetDoc, _put_problems, numbered, slug
+from fights.ui.editor.dialogs import Ask, NewTileScreen, NewTilesetScreen, RenameScreen, Tick
+from fights.ui.editor.docs import ConfirmScreen, Source, TilesetDoc, _put_problems, numbered, slug
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from textual.widget import Widget
 
     from fights.editor import EditorApp
-    from fights.ui.editor_docs import MapDoc
+    from fights.ui.editor.docs import MapDoc
 
 ASCII = "ascii"  # the tileset whose own few tiles the lint leaves aside (by name)
 GLYPH_LEN = 2  # a tile's glyph: the two characters of one cell
