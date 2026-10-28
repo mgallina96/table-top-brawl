@@ -81,11 +81,31 @@ The window centres on the fighter whose turn it is at the start of each of your 
 following. Panning or jumping stops it following AI turns; `c` turns it back on. While the actor is outside the window
 the pane says so.
 
+### Levels
+
+A map with [levels](maps.md#levels) (a mezzanine over a bar, a balcony) is drawn one level at a time, the one the
+fighter whose turn it is stands on while the map follows the turn; the pane's title names it. With the map focused,
+`<` shows the level above and `>` the level below (on a map without levels they say so); `[`, `]` and the overview go
+to the level of the fighter or the place they show. The cursor, the keys and the mouse stay on the level shown, the
+ruler counts its rows, and the legend lists its features. The other levels aren't hidden:
+
+- through open air (the railing gap) you see the level below, dimmed: its floor, fighters, bodies and objects;
+- cells with floor above them have a faint ceiling shade, so you can tell where the mezzanine runs overhead;
+- a fighter on a level above is marked `↑` on the cell under them, in their side's colour;
+- the line under the map counts the fighters on other levels: "2 above ■ ■", "1 below ■".
+
+The roster names everyone's level, and the turn panel says when a target is on another level ("· on the bar floor").
+A fall shows on the level it starts from: the faller goes onto the open air, "falls" is called out there, and their
+landing flashes on the level below.
+
+![The mezzanine of the Mezzanine Bar, the bar floor seen through the railing gap](images/levels.svg)
+
 ### The overview
 
 `z` on the focused map shows the whole map shrunk into the pane: fighters in their side's colours, the window you are
 looking at outlined. The arrows move the window; Enter or a click jumps there; `z` or Esc comes back. Very big maps are
-drawn in braille dots.
+drawn in braille dots. A map with levels shows them side by side, each named above it; Enter or a click on one shows
+that level.
 
 ![The overview of the warehouse](images/overview.svg)
 
