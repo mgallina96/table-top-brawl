@@ -1,0 +1,80 @@
+{
+  "name": "Up on the Mezzanine",
+  "briefing": "Two of them hold the mezzanine over the bar floor; a third waits by the bar. The stairs are in the far corner, and the railing is long gone.",
+  "map": "51f2f3a5-f14f-4b8f-a8e2-1e5e527b4bd3.json",
+  "tags": [],
+  "fighters": [
+    {
+      "creature": "thug",
+      "at": [
+        12,
+        1,
+        1
+      ],
+      "side": "thugs"
+    },
+    {
+      "creature": "vixen",
+      "at": [
+        4,
+        5,
+        1
+      ],
+      "side": "thugs"
+    },
+    {
+      "creature": "thug",
+      "at": [
+        9,
+        2
+      ],
+      "side": "thugs"
+    }
+  ],
+  "objects": [
+    {
+      "name": "beer bottle",
+      "at": [
+        5,
+        8,
+        1
+      ]
+    },
+    {
+      "name": "pool cue",
+      "at": [
+        16,
+        6
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Slot 1",
+      "zone": [
+        16,
+        3,
+        18,
+        5
+      ],
+      "side": "players"
+    },
+    {
+      "label": "Slot 2",
+      "zone": [
+        16,
+        3,
+        18,
+        5
+      ],
+      "side": "players"
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "players",
+      "text": "the bar is yours"
+    }
+  ]
+}
