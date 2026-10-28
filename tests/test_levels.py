@@ -498,6 +498,12 @@ class TestFallLandings:
         assert "cell 4,2,1: open air above the wall, which nobody can stand on" in B.lint_map(data)[1]
         assert B.lint_map(loft_data()) == ([], [])
 
+    def test_no_lint_over_a_table(self):
+        data = loft_data()
+        data["legend"]["t"] = {"name": "a table", "tags": [], "blocks": True, "cost": 2}
+        data["rows"][2] = "#...t...b#"  # a table (crossable) under the open air at 4,2,1: a fall onto it, on purpose
+        assert not [w for w in B.lint_map(data)[1] if "open air above" in w]
+
 
 # =========================================================================== sight, range, high ground, cover
 

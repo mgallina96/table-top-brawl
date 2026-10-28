@@ -103,7 +103,8 @@ level fallen (lowered by soft ground) and make them prone unless they pass an AG
 the first, with the same roll as cell checks. A forced movement SHALL stop at the first open-air cell it enters. The
 outcome SHALL record the fall (from, to, levels, damage, prone, and the obstacle when there is one) and the narration
 SHALL say who fell and where they landed, with no number. A fall SHALL knock down or kill like any damage. The map
-lint SHALL warn about open air above a cell that can't be stood on.
+lint SHALL warn about open air above a wall (a cell nobody can stand on or cross); open air above a table or a
+counter is a fall onto it, on purpose, and SHALL not be warned about.
 
 #### Scenario: Shoved off the mezzanine
 
@@ -145,6 +146,11 @@ lint SHALL warn about open air above a cell that can't be stood on.
 
 - **WHEN** a map has open air directly above a wall
 - **THEN** the lint warns about it, naming the cell
+
+#### Scenario: No warning over a table
+
+- **WHEN** a map has open air directly above a table (blocking, with a cost)
+- **THEN** the lint doesn't warn about it
 
 ### Requirement: Levels in words
 

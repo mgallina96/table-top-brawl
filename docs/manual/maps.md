@@ -92,7 +92,7 @@ Each character's entry describes a feature:
 - `soft`: `1` or `2` for soft ground (padded ropes 1, a mat 2). A hit that throws, drags or pushes someone onto it,
   or knocks them down on it, deals that much less damage (never below 0), and a soft cell's own `shoved` effects
   hurt that much less too. A blow to someone who only stands on it is not softened. The narrator says it takes the
-  sting out; the legend has it as "(soft 2)". Iron Gym's canvas is soft 2 and its ring ropes soft 1.
+  sting out; the legend has it as "(soft 2)". Iron Gym's canvas is soft 2.
 
 ### Cells that do things
 

@@ -54,8 +54,7 @@
           "text": "is thrown into the ropes and bounces off"
         }
       ],
-      "tile": "ring_ropes",
-      "soft": 1
+      "tile": "ring_ropes"
     },
     "W": {
       "name": "a weight rack",

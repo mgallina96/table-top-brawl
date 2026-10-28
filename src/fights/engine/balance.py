@@ -236,8 +236,9 @@ def _map_layout_warnings(data: dict, grid: dict, warnings: list[str]) -> set[str
 def _level_warnings(grid: dict) -> list[str]:
     """lint_map()'s warnings for the levels' layout.
 
-    A level no stairs reach (a fighter can only be placed there, never walk there), and open air above a cell nobody
-    can stand on that isn't open air either (a fall there lands beside it: R.landing_cell()).
+    A level no stairs reach (a fighter can only be placed there, never walk there), and open air above a wall: a
+    cell nobody can stand on or cross that isn't open air either (a fall there lands beside it: R.landing_cell()).
+    Open air above a table or a counter (crossable) is a fall onto it, on purpose, so it isn't warned about.
     """
     if not R.leveled(grid):
         return []
@@ -248,7 +249,7 @@ def _level_warnings(grid: dict) -> list[str]:
     air, step = grid["open_cells"], grid["h"] + 1
     for cell in sorted(air, key=lambda c: (c[1], c[0])):
         below = (cell[0], cell[1] - step)
-        if below not in air and R.blocking(grid, below):
+        if below not in air and R.blocking(grid, below) and not R.crossable(grid, below):
             name = R.shown_entry(grid, below)["name"]
             out.append(f"cell {R.fmt_cell(cell, grid)}: open air above {name}, which nobody can stand on")
     return out
