@@ -87,6 +87,13 @@ against the enemy:
 - it stays away from standing with its back to a hazard an enemy next to it could shove it into ("later: terrain:
   could be shoved into a tall window").
 
+On a map with levels (see [Maps](maps.md#levels)) it plays the high ground: a fighter who can't reach the enemy this
+turn and holds something to throw or shoot (a bottle, a sling), or finds one lying on its way, looks for a **perch**,
+a cell on a higher level that sees the enemy within throw range. When the nearest perch is about as close as the
+enemy (at most three steps farther), it heads there instead of walking straight at them ("later: up to the
+mezzanine to throw at Bo"), to throw down from above (+1 to hit). A fighter with nothing to throw doesn't climb for
+it.
+
 Shoving someone who is already as far gone as its lethality allows is no gain, and an ally is never shoved into
 anything on purpose.
 

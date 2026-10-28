@@ -1415,7 +1415,7 @@ def options(
                         skip_base=skip_base,
                     ):
                         out.append((a, None, obj, None))
-                    seen.add(key)
+                        seen.add(key)  # one of each kind in reach (not the first of the name anywhere)
             elif legal(
                 a, actor, None, env, None, scene=scene, ct=None, free=free, sides=sides, grid=grid, skip_base=skip_base
             ):
@@ -2648,8 +2648,8 @@ def _add_intents(
         sides=sides,
     )
     if walker is not None:
-        _perch_goal(goal, walker, actor, foes, threats, scene=scene, start=start, reach=reach, engaged=engaged,
-                    grid=grid, exposed=exposed)  # fmt: skip
+        _perch_goal(goal, walker, actor, foes, threats, out=out, scene=scene, start=start, reach=reach,
+                    engaged=engaged, grid=grid, exposed=exposed)  # fmt: skip
         _walker_goal(goal, walker, foes, threats, start=start, engaged=engaged, grid=grid, exposed=exposed)
     if loose:
         _object_goal(goal, actor, everything, start=start, reach=reach, grid=grid, exposed=exposed)
@@ -2755,20 +2755,24 @@ def throws(actor: dict) -> bool:
     return bool(THROWN & set((R.st(actor).get("holding") or {}).get("tags", ())))
 
 
-def throwable_on_way(actor: dict, grid: dict, start: tuple[int, int], perch: tuple[int, int]) -> bool:
-    """Something to throw lies on the ground on the way to `perch`: the detour to it is PERCH_SLACK steps at most."""
+def throwable_on_way(actor: dict, grid: dict, start: tuple[int, int], perch: tuple[int, int]) -> tuple[int, int] | None:
+    """Where something to throw lies on the way to `perch` (None: nowhere): a detour of PERCH_SLACK steps at most.
+
+    The cell of the throwable (a THROWN tag) on the ground with the shortest way from `start` through it to `perch`,
+    then the nearest to `start`, row, column.
+    """
     field = R.path_steps(grid, perch)
     direct = field.get(start, R.UNREACHABLE)
+    best = None
     for o in R.POOL:
-        at = o.get("at")
-        if (
-            at
-            and THROWN & set(o.get("tags", ()))
-            and not R.obj_unmet(actor, o)
-            and R.steps_to(grid, start, tuple(at)) + field.get(tuple(at), R.UNREACHABLE) <= direct + PERCH_SLACK
-        ):
-            return True
-    return False
+        at = tuple(o["at"]) if o.get("at") else None
+        if at is None or not THROWN & set(o.get("tags", ())) or R.obj_unmet(actor, o):
+            continue
+        there = R.steps_to(grid, start, at)
+        key = (there + field.get(at, R.UNREACHABLE), there, at[1], at[0])
+        if key[0] <= direct + PERCH_SLACK and (best is None or key < best[0]):
+            best = (key, at)
+    return None if best is None else best[1]
 
 
 def _perch_goal(
@@ -2778,6 +2782,7 @@ def _perch_goal(
     foes: list[dict],
     threats: dict[int, float],
     *,
+    out: list[Move],
     scene: Sequence[dict],
     start: tuple[int, int],
     reach: dict[tuple[int, int], int],
@@ -2789,8 +2794,9 @@ def _perch_goal(
 
     Only on a map with levels, for a march (advance(): no blow possible this turn) on a fighter, by an actor who
     holds something to throw or finds it on the way (throwable_on_way()), and when the perch is at most PERCH_SLACK
-    path steps farther than the enemy. The goal is the reachable cell nearest the perch, worth the march's advancing
-    part plus PERCH_WORTH (_walker_goal(), the part "up to <level> to throw at <name>").
+    path steps farther than the enemy. The goal is the reachable cell nearest the perch (empty-handed: nearest the
+    throwable on the way, to pick it up first), worth the march's advancing part plus PERCH_WORTH (_walker_goal(),
+    the part "up to <level> to throw at <name>"); the moves of `out` that pick that throwable up get the same part.
     """
     _, name, worth, marching, e = walker
     if not marching or not R.leveled(grid) or R.fixed(e):
@@ -2801,17 +2807,25 @@ def _perch_goal(
     if not spots:
         return
     p = min(spots, key=lambda p: (mine[p], R.shot_dist(p, ep, grid), p[1], p[0]))
-    if mine[p] > mine.get(ep, R.UNREACHABLE) + PERCH_SLACK or not (
-        throws(actor) or throwable_on_way(actor, grid, start, p)
-    ):
+    if mine[p] > mine.get(ep, R.UNREACHABLE) + PERCH_SLACK:
         return
-    to = nearest_by_path(grid, reach, p, reach)
-    if progress(grid, start, to, p) <= 0:
+    aim = p if throws(actor) else throwable_on_way(actor, grid, start, p)  # empty-handed: the throwable first
+    if aim is None:
         return
-    where = R.level_name(R.level_of(p, grid), grid)
+    label = f"up to {R.level_name(R.level_of(p, grid), grid)} to throw at {name}"
+    if aim != p:  # the pick-up is the first step of the climb
+        part = (f"{LATER}{label}", worth + PERCH_WORTH)
+        out[:] = [
+            m._replace(extra=(*m.extra, part))
+            if m.action.get("picks_up") and m.object is not None and tuple(m.object.get("at") or ()) == aim
+            else m
+            for m in out
+        ]
+    to = nearest_by_path(grid, reach, aim, reach)
+    if progress(grid, start, to, aim) <= 0:
+        return
     walk = (to, name, worth + PERCH_WORTH, True, e)
-    _walker_goal(goal, walk, foes, threats, start=start, engaged=engaged, grid=grid, exposed=exposed,
-                 label=f"up to {where} to throw at {name}")  # fmt: skip
+    _walker_goal(goal, walk, foes, threats, start=start, engaged=engaged, grid=grid, exposed=exposed, label=label)
 
 
 def _object_goal(
