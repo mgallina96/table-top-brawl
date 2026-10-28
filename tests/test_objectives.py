@@ -234,6 +234,8 @@ class TestState:
         s.outcome = {"side": "players", "result": "win", "type": "escape", "text": "Players win: they got away"}
         s.done = True
         s.aftermath = ["B", "X"]
+        s.aftermath_cycle = ["Y", "A", "B", "X"]
+        s.aftermath_left = 2
         data = s.to_json()
         back = OB.ScenarioState.from_json(data)
         assert back == s and back.to_json() == data
@@ -243,6 +245,8 @@ class TestState:
         assert OB.ScenarioState.from_json(None) == OB.ScenarioState()
         assert OB.ScenarioState.from_json({"round": 0, "refs": {"a": "A"}}) == OB.ScenarioState(refs={"a": "A"})
         assert OB.ScenarioState.from_json({"done": True}).aftermath is None  # saved before high-risk rounds
+        old = OB.ScenarioState.from_json({"aftermath": ["B"]})  # saved before extra turns were a number
+        assert old.aftermath == ["B"] and old.aftermath_cycle is None and old.aftermath_left == 0
 
     def test_start_keeps_a_resumed_state(self):
         chars = scene()

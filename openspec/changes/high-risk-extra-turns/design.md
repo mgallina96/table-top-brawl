@@ -85,3 +85,19 @@ multi-round path.
 
 None needed: bools read as 1/0 everywhere (file, record, stage); fight folders without the new `ScenarioState`
 fields finish the extra round they are in.
+
+## What changed in practice
+
+- **The validator** is a `PlainValidator` (`S.ExtraTurns`, `_extra_turns()`) rather than a `mode="before"` one: it
+  reads `true` / `false` as 1 / 0 and refuses anything else that isn't a whole number from 0 to 10 (a float
+  included), with "must be a whole number from 0 to 10 (extra turns per fighter; true is 1)". Same behaviour.
+- **The refill needs two fighters alive.** `aftermath_head()` starts the next extra round only while more than one
+  fighter is alive, so a death in an extra round ends the match without first logging the next round's start line
+  (the turn hook runs before the one-fighter-left check).
+- **The editor's field keeps its focus.** The round rows are remounted on every edit; typing in the field would lose
+  the focus after the first digit. `set_high_risk()` edits with `rounds=False` (no remount); undo, redo and every
+  other edit still redraw the rows. A "extra turns" label sits beside the field.
+- **An old `true` is written as 1 at the next edit**, not at opening: every `edit()` runs `numbered_high_risk()`, so
+  opening a file doesn't make it dirty, and the first save after any edit writes `"high_risk": 1`.
+- **One summary mark for both screens**: `S.high_risk_note(n)` ("(high risk)", "(high risk, N extra turns)") is used
+  by the start menu and the editor's preview.

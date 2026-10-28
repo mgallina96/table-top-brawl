@@ -8,7 +8,7 @@ import json
 import shutil
 
 import pytest
-from textual.widgets import OptionList, Select, Static
+from textual.widgets import Input, OptionList, Select, Static
 
 from fights.engine import filenames as FN
 from fights.engine import paths
@@ -356,51 +356,77 @@ def test_lines():
     assert ET.playoff_line(4, 1) == "playoff of 4: 2 rounds (1 to fill)"
 
 
-def risk_tick(app, i: int, kind: str = "round") -> Tick:
-    return next(t for t in app.main.query(Tick) if t.name == f"{ET.RISK}{kind}:{i}")
+def risk_field(app, i: int, kind: str = "round") -> Input:
+    return next(t for t in app.main.query(Input) if t.name == f"{ET.RISK}{kind}:{i}")
 
 
-def test_the_high_risk_switch(data):
+def cup_with_sheets(data):
     for f in (paths.DATA / "fighters").glob("*.json"):  # the cup's sheets, so it saves clean
         shutil.copy(f, data / "fighters" / f.name)
-    cup = data / "tournaments" / "back_alley_cup.json"
+    return data / "tournaments" / "back_alley_cup.json"
+
+
+def test_the_extra_turns_field(data):
+    cup = cup_with_sheets(data)
     saved = []
+
+    async def save(app, pilot, doc):
+        await press(pilot, "ctrl+s")
+        await until(pilot, lambda: not doc.source.dirty)
+        saved.append(json.loads(cup.read_text(encoding="utf-8"))["rounds"])
 
     async def test(app, pilot):
         doc = await open_cup(app, pilot)
-        assert not risk_tick(app, 0).value and not risk_tick(app, 1).value
-        risk_tick(app, 1).value = True  # the final
+        assert risk_field(app, 0).value == "0" and risk_field(app, 1).value == "0"
+        risk_field(app, 1).value = "2"  # the final
         await until(pilot, lambda: isinstance(doc.data["rounds"][1], dict))
-        await press(pilot, "ctrl+s")
-        await until(pilot, lambda: not doc.source.dirty)
-        saved.append(json.loads(cup.read_text(encoding="utf-8"))["rounds"])
-        await until(pilot, lambda: risk_tick(app, 1).value)
+        assert doc.data["rounds"][1] == {"scenario": "tournament_duel", "high_risk": 2}
+        await save(app, pilot, doc)
         form = app.tournament_form
-        form.pick_round(1)  # another pick keeps the switch
+        form.pick_round(1)  # another pick keeps the number
         await until(pilot, lambda: isinstance(app.screen, ET.RoundPickScreen))
         await settled(pilot)
         await press(pilot, "enter")
-        assert doc.data["rounds"][1] == {"scenario": "tournament_duel", "high_risk": True}
-        risk_tick(app, 1).value = False
+        await settled(pilot)
+        assert doc.data["rounds"][1] == {"scenario": "tournament_duel", "high_risk": 2}
+        assert risk_field(app, 1).value == "2"
+        risk_field(app, 1).value = "12"  # past the cap: not written, marked invalid
+        await settled(pilot)
+        assert doc.data["rounds"][1] == {"scenario": "tournament_duel", "high_risk": 2}
+        assert risk_field(app, 1).has_class("-invalid")
+        risk_field(app, 1).value = "0"
         await until(pilot, lambda: doc.data["rounds"][1] == "tournament_duel")
-        await press(pilot, "ctrl+s")
-        await until(pilot, lambda: not doc.source.dirty)
-        saved.append(json.loads(cup.read_text(encoding="utf-8"))["rounds"])
+        await save(app, pilot, doc)
 
     drive(make_app(data), test)
-    assert saved == [["tournament_duel", {"scenario": "tournament_duel", "high_risk": True}],
+    assert saved == [["tournament_duel", {"scenario": "tournament_duel", "high_risk": 2}],
                      ["tournament_duel", "tournament_duel"]]
 
 
-def test_a_high_risk_round_opens_with_the_switch_on(data):
-    cup = data / "tournaments" / "back_alley_cup.json"
+def test_an_old_switch_opens_as_one(data):
+    cup = cup_with_sheets(data)
     raw = json.loads(cup.read_text(encoding="utf-8"))
     raw["rounds"][1] = {"scenario": "tournament_duel", "high_risk": True}
     cup.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+    seen = {}
 
     async def test(app, pilot):
-        await open_cup(app, pilot)
-        assert risk_tick(app, 1).value and not risk_tick(app, 0).value
+        doc = await open_cup(app, pilot)
+        seen["fields"] = (risk_field(app, 0).value, risk_field(app, 1).value)
+        seen["dirty"] = doc.source.dirty
         assert rows(app) == ["Round 1: Tournament Duel", "Round 2: Tournament Duel"]
+        app.main.query_one("#tn-seed").value = "8"  # any edit: the old switch is written as its number
+        await until(pilot, lambda: doc.data.get("seed") == 8)
+        await press(pilot, "ctrl+s")
+        await until(pilot, lambda: not doc.source.dirty)
 
     drive(make_app(data), test)
+    assert seen == {"fields": ("0", "1"), "dirty": False}
+    assert json.loads(cup.read_text(encoding="utf-8"))["rounds"][1] == {"scenario": "tournament_duel", "high_risk": 1}
+
+
+def test_the_summary_notes():
+    from fights.engine import schema as S
+
+    assert S.high_risk_note(0) == "" and S.high_risk_note(1) == "  (high risk)"
+    assert S.high_risk_note(3) == "  (high risk, 3 extra turns)"

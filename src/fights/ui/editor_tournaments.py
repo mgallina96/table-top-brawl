@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from rich.text import Text
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.validation import Integer
 from textual.widgets import Button, ContentSwitcher, Input, Label, OptionList, Select, Static
 from textual.widgets.option_list import Option
 
@@ -60,7 +61,8 @@ FORMAT_OPTIONS = [("knockout", S.KNOCKOUT), ("round robin", S.ROUND_ROBIN)]
 MODE_OPTIONS = [("participants", "participants"), ("teams", "teams")]
 PLAYOFF_OPTIONS = [("none", "none"), *((str(n), str(n)) for n in S.PLAYOFF_SIZES)]
 ROUND_KEYS = {"round": "rounds", "playoff": "playoff_rounds"}  # a round row's button name -> its list
-RISK = "risk"  # a round row's high-risk switch: its name is "risk<kind>:<i>"
+RISK = "risk"  # a round row's "extra turns" field: its name is "risk<kind>:<i>"
+RISK_TIP = "Extra turns each after the outcome: everyone fights to the death (0: a normal round)"
 
 
 class DimPickScreen(PickScreen):
@@ -327,19 +329,27 @@ class TournamentForm(VerticalScroll):
         )
 
     def _round_rows(self, box_id: str, kind: str, rounds: list, need: int, unit: str) -> None:
-        """refresh_rounds(): a box's rows, max(written, needed), each a pick button, the high-risk switch and an x."""
+        """refresh_rounds(): a box's rows, max(written, needed), each a pick button, the extra turns and an x."""
         box = self.query_one(box_id, Vertical)
         box.remove_children()
         rows = []
         for i in range(max(len(rounds), need)):
             raw = rounds[i] if i < len(rounds) else None
             label = f"{unit} {i + 1}: " + (self.round_name(raw) if raw is not None else "(pick a scenario)")
-            risk = Tick("high risk", S.round_high_risk(raw), name=f"{RISK}{kind}:{i}", compact=True)
-            risk.tooltip = "Everyone fights to the death, with one more turn each after the outcome"
-            risk.disabled = raw is None
+            risk = Input(
+                str(S.round_high_risk(raw)),
+                placeholder="0",
+                type="integer",
+                validators=[Integer(0, S.HIGH_RISK_MAX)],
+                name=f"{RISK}{kind}:{i}",
+                compact=True,
+                tooltip=RISK_TIP,
+                disabled=raw is None,
+            )
             rows.append(
                 Horizontal(
                     Button(label, name=f"{kind}:{i}", compact=True, tooltip="Pick the round's scenario"),
+                    Label("extra turns", classes="tnrisk"),
                     risk,
                     Button("x", name=f"drop{kind}:{i}", compact=True, tooltip="Remove this round"),
                     classes="tnround",
@@ -364,35 +374,45 @@ class TournamentForm(VerticalScroll):
         return None
 
     # ------------------------------------------------------------------ editing
-    def edit(self, change: Callable[[dict], None], *, people: tuple | None = None) -> None:
-        """Apply `change` to the open tournament's data as one undo step, then redraw and lint."""
+    def edit(self, change: Callable[[dict], None], *, people: tuple | None = None, rounds: bool = True) -> None:
+        """Apply `change` to the open tournament's data as one undo step, then redraw and lint.
+
+        A round's `high_risk` written as true/false by hand is written as its number (1, or the plain reference).
+        `rounds`: redraw the round rows (not while their extra turns field is being typed in).
+        """
         doc = self.editor.tournament
         trial = copy.deepcopy(doc.data)
         change(trial)
+        numbered_high_risk(trial)
         if trial == doc.data:
             return
         doc.snapshot()
         doc.restore(trial)
-        self.edited(people=people)
+        self.edited(people=people, rounds=rounds)
 
-    def edited(self, *, people: tuple | None = None) -> None:
+    def edited(self, *, people: tuple | None = None, rounds: bool = True) -> None:
         """After an edit, an undo or a redo: unsaved state, the widgets, the JSON tab and the lint."""
         doc = self.editor.tournament
         doc.source.dirty = doc.touched()
         self.editor.show_dirty()
         self.refresh_choices()
         self.refresh_people(keep=people)
-        self.refresh_rounds()
+        if rounds:
+            self.refresh_rounds()
         self.editor.show_json()
         self.tournament_changed()
 
     def on_input_changed(self, ev: Input.Changed) -> None:
-        """The name, the seed or the round limit typed."""
+        """The name, the seed, the round limit or a round's extra turns typed."""
         ev.stop()
         if self.editor.tournament is None or ev.value != ev.input.value:
             return
         wid, text = ev.input.id, ev.value.strip()
-        if wid == "tn-name":
+        what, _, i = (ev.input.name or "").partition(":")
+        if what.startswith(RISK) and what.removeprefix(RISK) in ROUND_KEYS:
+            if ev.validation_result is None or ev.validation_result.is_valid or not text:
+                self.set_high_risk(int(i), ROUND_KEYS[what.removeprefix(RISK)], int(text or 0))
+        elif wid == "tn-name":
             self.edit(lambda d: d.__setitem__("name", ev.value))
         elif wid in NUMBER_FIELDS:
             key = NUMBER_FIELDS[wid]
@@ -412,28 +432,27 @@ class TournamentForm(VerticalScroll):
             self.set_playoff(None if ev.value == "none" else int(ev.value))
 
     def on_checkbox_changed(self, ev: Tick.Changed) -> None:
-        """Full recovery ticked (true written) or not (the key removed); a round's high-risk switch."""
+        """Full recovery ticked (true written) or not (the key removed)."""
         ev.stop()
         if self.editor.tournament is None or ev.value != ev.checkbox.value:
             return
         on = bool(ev.value)
-        what, _, i = (ev.checkbox.name or "").partition(":")
-        if what.startswith(RISK) and what.removeprefix(RISK) in ROUND_KEYS:
-            self.set_high_risk(int(i), ROUND_KEYS[what.removeprefix(RISK)], on=on)
-            return
         self.edit(lambda d: d.update(full_recovery=True) if on else d.pop("full_recovery", None))
 
-    def set_high_risk(self, i: int, key: str, *, on: bool) -> None:
-        """Round `i` of `key` high risk (written as an object) or not (the plain scenario reference written back)."""
+    def set_high_risk(self, i: int, key: str, extra: int) -> None:
+        """Round `i` of `key` with `extra` turns each (written as an object), or 0 (the plain reference written back).
+
+        The round rows aren't redrawn: the field being typed in keeps its focus.
+        """
 
         def change(d: dict) -> None:
             rounds = d.get(key)
-            if not isinstance(rounds, list) or i >= len(rounds):
+            if not isinstance(rounds, list) or i >= len(rounds) or S.round_high_risk(rounds[i]) == extra:
                 return
             scenario = S.round_scenario(rounds[i])
-            rounds[i] = {"scenario": scenario, "high_risk": True} if on else scenario
+            rounds[i] = {"scenario": scenario, "high_risk": extra} if extra else scenario
 
-        self.edit(change)
+        self.edit(change, rounds=False)
 
     def set_format(self, fmt: str) -> None:
         """A knockout (the key removed, the playoff with it) or a round robin."""
@@ -752,7 +771,7 @@ class TournamentForm(VerticalScroll):
             if doc.rounds(key):
                 t.append(f"{head}\n", "bold")
                 for i, raw in enumerate(doc.rounds(key), 1):
-                    t.append(f"  {i}. {self.round_name(raw)}" + ("  (high risk)" if S.round_high_risk(raw) else ""))
+                    t.append(f"  {i}. {self.round_name(raw)}" + S.high_risk_note(S.round_high_risk(raw)))
                     t.append("\n")
         t.append(
             "\nEach round is a scenario with its slots on two sides (a team's size on each); every match of a round "
@@ -835,3 +854,12 @@ class TournamentForm(VerticalScroll):
             lambda: self.editor.drop_doc(doc, self.editor.tournaments),
         )
         return None
+
+
+def numbered_high_risk(data: dict) -> None:
+    """Every round's `high_risk` written as true/false made its number: 1, or false the plain scenario reference."""
+    for key in ROUND_KEYS.values():
+        rounds = data.get(key)
+        for i, r in enumerate(rounds if isinstance(rounds, list) else []):
+            if isinstance(r, dict) and isinstance(r.get("high_risk"), bool):
+                rounds[i] = {**r, "high_risk": 1} if r["high_risk"] else r.get("scenario", r)

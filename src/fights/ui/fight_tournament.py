@@ -43,9 +43,34 @@ SIDES_LOCKED = "sides are set by the match"
 NO_KEEP_GOING = "A tournament match ends at its outcome"
 PAUSED_NOTE = "Auto-play is paused: p resumes, . plays one turn"
 HIGH_RISK_MARK = " · high risk"  # after a high-risk stage's title (the bracket, a match's sub-title)
-HIGH_RISK_INTRO = "High risk: everyone fights to the death, and each fighter has one more turn after the outcome."
-AFTERMATH_START = "High risk: one more turn each before the match ends."
-AFTERMATH_END = "The extra round is over."
+HIGH_RISK_INTRO = "High risk: everyone fights to the death, and each fighter has {turns} after the outcome."
+AFTERMATH_START = "High risk: {turns} each before the match ends."  # at the start of each extra round, those left
+AFTERMATH_END = "The extra round is over."  # one extra turn each
+AFTERMATH_END_MANY = "The extra rounds are over."  # more
+NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+
+
+def turns_words(n: int) -> str:
+    """`n` more turns in words: "one more turn", "two more turns" (a number past the words table in digits)."""
+    word = NUMBER_WORDS[n] if 0 <= n < len(NUMBER_WORDS) else str(n)
+    return f"{word} more turn" + ("" if n == 1 else "s")
+
+
+def high_risk_intro(n: int) -> str:
+    """A high-risk match's intro line, with its `n` extra turns per fighter in words."""
+    return HIGH_RISK_INTRO.format(turns=turns_words(n))
+
+
+def aftermath_start(n: int) -> str:
+    """The line at the start of an extra round, `n` the extra rounds left (this one included)."""
+    return AFTERMATH_START.format(turns=turns_words(n))
+
+
+def aftermath_end(n: int) -> str:
+    """The line when the last of a match's `n` extra rounds is over."""
+    return AFTERMATH_END if n <= 1 else AFTERMATH_END_MANY
+
+
 HOW_WON = {  # how a match was won (the objective's type, or the referee), in the bracket's words
     "last_side": "last one standing",
     "defeat": "beat every foe",
@@ -64,7 +89,8 @@ class Match:
     """The match a MatchApp plays.
 
     The tournament's state, the stage and match (from 0), its fighters in slot order (`names`) with their sides, the
-    two entrants with their fighters and their sides, and whether it is a high-risk match.
+    two entrants with their fighters and their sides, and its extra turns per fighter (`high_risk`; 0: not a
+    high-risk match).
     """
 
     state: T.TournamentState
@@ -75,7 +101,7 @@ class Match:
     entrants: list[str]
     fighters: dict[str, list[str]]
     entrant_sides: dict[str, str]
-    high_risk: bool = False
+    high_risk: int = 0
 
     def title(self) -> str:
         """The stage and the match in words: "Semifinal · Match 1 of 2" ("Final · high risk · Match 1 of 1")."""
@@ -118,9 +144,10 @@ class MatchApp(F.FightApp):
     (A, the sides screen) and every change is saved in the tournament; their sides are locked. It starts with
     auto-play paused when `paused` (the tournament's switch); `auto_paused` at its end is the switch the bracket gets.
 
-    A high-risk match plays an extra round after its outcome (not after a referee's call because nobody can act):
-    `sc.aftermath` holds the fighters still to take their turn, in turn order; each turn taken or skipped takes its
-    fighter off, the dead and those gone are dropped, and when nobody is left the match ends and is recorded.
+    A high-risk match plays its extra rounds after its outcome (not after a referee's call because nobody can act):
+    `sc.aftermath` holds the fighters still to take their turn in the current one, in turn order; each turn taken or
+    skipped takes its fighter off, the dead and those gone are dropped; when nobody is left, the next extra round
+    starts from `sc.aftermath_cycle` while `sc.aftermath_left` says there is one, else the match ends and is recorded.
     """
 
     BINDINGS: ClassVar[list[BindingType]] = [
@@ -208,12 +235,14 @@ class MatchApp(F.FightApp):
 
     # ------------------------------------------------------------------ a high-risk match's extra round
     def start_aftermath(self, outcome: dict, *, next_up: bool, again: bool) -> None:
-        """The outcome logged, then one more turn each: from the next fighter up to the one who just acted."""
-        self.OUTCOME_HINT = AFTERMATH_START
+        """The outcome logged, then the extra rounds: each from the next fighter up to the one who just acted."""
+        self.OUTCOME_HINT = aftermath_start(self.match.high_risk)
         super().finish_scenario(outcome, next_up=next_up, again=again)
         del self.OUTCOME_HINT
         start = self.turn + (1 if self.next_up else 0)
         self.sc.aftermath = [self.order[(start + k) % len(self.order)] for k in range(len(self.order))]
+        self.sc.aftermath_cycle = list(self.sc.aftermath)
+        self.sc.aftermath_left = self.match.high_risk - 1
         self.sc.done = True  # no objective is checked again
         self.over = False
         self.query_one("#act", Button).disabled = False
@@ -222,10 +251,27 @@ class MatchApp(F.FightApp):
         self.begin_turn()
 
     def aftermath_head(self) -> int | None:
-        """The extra round's next fighter's place in the order (the dead and those gone dropped), None when done."""
-        left = [n for n in self.sc.aftermath if n in self.order and not R.dead(self.by_name(n))]
+        """The extra round's next fighter's place in the order (the dead and those gone dropped), None when done.
+
+        The current extra round over with more to play, and someone left to play them with: the next one starts.
+        """
+        left = self.still_in(self.sc.aftermath)
+        if not left and self.sc.aftermath_left > 0 and len(self.alive_chars()) > 1:
+            left = self.next_extra_round()
         self.sc.aftermath[:] = left
         return self.order.index(left[0]) if left else None
+
+    def still_in(self, names: list[str]) -> list[str]:
+        """`names` less the dead and those no longer in the fight."""
+        return [n for n in names if n in self.order and not R.dead(self.by_name(n))]
+
+    def next_extra_round(self) -> list[str]:
+        """Another extra round starts, in the order of the first (logged with the rounds left); its fighters."""
+        self.sc.aftermath_left -= 1
+        left = self.still_in(self.sc.aftermath_cycle or [])
+        if left:
+            self.log_line(aftermath_start(self.sc.aftermath_left + 1), "bold green")
+        return left
 
     def aftermath_tick(self, ended_turn: dict | None) -> bool:
         """A turn of the extra round ended (or someone left): its fighter off the list; True when the match ended."""
@@ -260,7 +306,7 @@ class MatchApp(F.FightApp):
         self.over = True
         self.next_up = True
         self.log_strip.narration.write()
-        msg = f"{AFTERMATH_END} {self.OUTCOME_HINT}"
+        msg = f"{aftermath_end(self.match.high_risk)} {self.OUTCOME_HINT}"
         self.log_line(msg, "bold green")
         self.notify(msg, timeout=10)
         self.query_one("#act", Button).disabled = True
@@ -641,7 +687,7 @@ def match_app(
         state, si, mi, m["names"], m["sides"], m["entrants"], m["fighters"], m["entrant_sides"], m["high_risk"]
     )
     head = [f"{state.record['name']}: {match.title()}: {' vs '.join(m['entrants'])}"]
-    intro = [*head, *([HIGH_RISK_INTRO] if m["high_risk"] else []), *intro]
+    intro = [*head, *([high_risk_intro(m["high_risk"])] if m["high_risk"] else []), *intro]
     return MatchApp(
         chars,
         env,

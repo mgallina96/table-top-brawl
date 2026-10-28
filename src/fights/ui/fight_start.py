@@ -226,7 +226,7 @@ def tournament_summary(rec: dict) -> Text:
         if rounds:
             out.append(f"\n{title}:", "bold")
             for i, (path, high) in enumerate(zip(rounds, risky, strict=True), 1):
-                out.append(f"\n  {i}. {_file_name(path)}" + ("  (high risk)" if high else ""))
+                out.append(f"\n  {i}. {_file_name(path)}" + S.high_risk_note(int(high)))
     out.append("\nRecovery: ", "bold")
     out.append("full between rounds" if rec["full_recovery"] else "wounds carry over, one heals between rounds")
     return out
