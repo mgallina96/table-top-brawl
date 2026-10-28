@@ -311,6 +311,8 @@ SIGHT_OF = {True: "opaque", False: "clear"}
 
 COVER_CHOICES = [("low cover", 1), ("high cover", 2)]  # a legend entry's `cover` (unset: none)
 
+SOFT_CHOICES = [("soft 1", 1), ("soft 2", 2)]  # a legend entry's `soft` (unset: hard ground)
+
 
 def default_tile(tileset: dict, glyph: str, e: dict) -> str:
     """The tile a legend entry gets from the tileset's defaults (its tags and blocks; `.` the floor's)."""
@@ -347,9 +349,9 @@ PALETTE_TEXT = 38  # a palette line's width: the 44-column box less its border, 
 class LegendPanel(Vertical):
     """The legend entry panel (`#legend-entry`): the entry of the glyph the palette has highlighted.
 
-    Glyph and name, tags, cost and sight, cover, blocks and hidden, tile, then more… (effects, spent name, light:
-    LegendDetailScreen) and remove, as labelled lines under the palette. One panel, rebound by show() to a map and a
-    glyph (the key it edits; None when it shows no entry: the plain floor, or nothing).
+    Glyph and name, tags, cost and sight, cover and soft, blocks, hidden and slide, tile, then more… (effects, spent
+    name, light: LegendDetailScreen) and remove, as labelled lines under the palette. One panel, rebound by show() to a
+    map and a glyph (the key it edits; None when it shows no entry: the plain floor, or nothing).
     """
 
     def __init__(self) -> None:
@@ -407,7 +409,22 @@ class LegendPanel(Vertical):
             "hidden",
             compact=True,
             tooltip="a trap: drawn and named as floor in a fight until one of its effects goes off "
-            "on the cell (it must look like floor: no blocks, cost, opaque or cover)",
+            "on the cell (it must look like floor: no blocks, cost, opaque, cover, slide or soft)",
+        )
+        self.slide = Tick(
+            "slide",
+            compact=True,
+            tooltip="sliding ground (a polished floor, ice): a fighter pushed onto it skids on the same way, "
+            "up to 3 more cells, until ground that doesn't slide, a wall (slammed into it) or someone. "
+            "Walking is unchanged",
+        )
+        self.soft = Select(
+            SOFT_CHOICES,
+            prompt="hard",
+            compact=True,
+            classes="lsoft",
+            tooltip="soft ground (a mat 2, padded ropes 1): a hit that throws, drags or pushes someone onto it, or "
+            "knocks them down on it, deals this much less damage; its own shoved effects too",
         )
         self.tile_opts: list = tile_options(self.tileset, None)
         self.tile = Select(
@@ -434,10 +451,15 @@ class LegendPanel(Vertical):
                 yield self.cost_in
                 yield Label("sight", classes="lgap")
                 yield self.opaque
-            yield from _lline("cover", self.cover)
+            with Horizontal(classes="lline"):
+                yield Label("cover")
+                yield self.cover
+                yield Label("ground", classes="lgap")
+                yield self.soft
             with Horizontal(classes="lline"):
                 yield self.blocks
                 yield self.hidden
+                yield self.slide
             yield from _lline("tile", self.tile)
             with Horizontal(classes="lline"):
                 yield self.more
@@ -482,12 +504,14 @@ class LegendPanel(Vertical):
         self.cost_in.value = str(cost) if cost is not None else ""
 
     def load_picks(self, e: dict) -> None:
-        """The picks and ticks from entry `e`: sight, cover, blocks, hidden, tile, and the more… button."""
+        """The picks and ticks from entry `e`: sight, cover, soft, blocks, hidden, slide, tile, and the more… button."""
         op, cov, own = e.get("opaque"), e.get("cover"), e.get("tile")
         self.opaque.value = Select.NULL if op is None else SIGHT_OF[bool(op)]
         self.cover.value = cov if cov in (1, 2) else Select.NULL
+        self.soft.value = e["soft"] if e.get("soft") in (1, 2) else Select.NULL
         self.blocks.value = bool(e.get("blocks"))
         self.hidden.value = bool(e.get("hidden"))
+        self.slide.value = e.get("slide") is True
         self.tile.prompt = self.default_prompt()
         opts = tile_options(self.tileset, own)
         if opts != self.tile_opts:
@@ -522,6 +546,19 @@ HIDDEN_RULE = "a hidden entry must look like floor (no blocks, cost or opaque)" 
 
 HIDDEN_COVER = "a hidden entry must look like floor (no cover)"  # ... and its cover's
 
+HIDDEN_GROUND = "a hidden entry must look like floor (no slide or soft)"  # ... and its slide's and soft's
+
+
+def _not_floor_like(e: dict) -> str | None:
+    """Why entry `e` can't be hidden (schema.LegendEntry's message), or None when it looks like floor."""
+    if e.get("blocks") or (isinstance(e.get("cost"), int) and e["cost"] > 1) or e.get("opaque"):
+        return HIDDEN_RULE
+    if e.get("cover"):
+        return HIDDEN_COVER
+    if e.get("slide") or e.get("soft"):
+        return HIDDEN_GROUND
+    return None
+
 
 def terrain_words(e: dict) -> str:
     """A legend entry's terrain in one line for the summary (empty when it has none).
@@ -539,6 +576,10 @@ def terrain_words(e: dict) -> str:
         out.append("see-through")
     if e.get("cover") in (1, 2):
         out.append({1: "low cover", 2: "high cover"}[e["cover"]])
+    if e.get("slide") is True:
+        out.append("slides")
+    if e.get("soft") in (1, 2):
+        out.append(f"soft {e['soft']}")
     for x in e.get("effects", []) if isinstance(e.get("effects"), list) else []:
         if not isinstance(x, dict):
             continue
@@ -651,13 +692,14 @@ class NewMapScreen(ModalScreen[dict | None]):
         self.dismiss(None)
 
 
-def _mapline(first: str, first_input: dict, second: str, second_input: dict) -> ComposeResult:
-    """A form line of two labelled inputs (EditorApp.compose: the map's and the scenario's)."""
+def _mapline(first: str, first_input: dict, second: str, second_input: dict, *extra: Widget) -> ComposeResult:
+    """A form line of two labelled inputs (EditorApp.compose: the map's and the scenario's), then `extra` widgets."""
     with Horizontal(classes="mapline"):
         yield Label(first)
         yield Input(**first_input)
         yield Label(second)
         yield Input(**second_input)
+        yield from extra
 
 
 def _new_map_size_problem(w: int, h: int, *, walls: bool) -> str | None:
@@ -741,10 +783,14 @@ class MapForm(Vertical):
             self.legend_changed(lr, ev.select)
 
     def on_checkbox_changed(self, ev: Checkbox.Changed) -> None:
-        """A legend panel's tick."""
+        """A legend panel's tick, or the map's dark."""
         ev.stop()
-        if (lr := self.legend_panel_of(ev.checkbox)) is not None and ev.value == ev.checkbox.value:
+        if ev.value != ev.checkbox.value:
+            return
+        if (lr := self.legend_panel_of(ev.checkbox)) is not None:
             self.legend_changed(lr, ev.checkbox)
+        elif ev.checkbox.id == "map-dark":
+            self.map_dark_changed(dark=ev.value)
 
     def on_button_pressed(self, ev: Button.Pressed) -> None:
         """+ add feature, and the legend panel's remove and more..."""
@@ -791,6 +837,13 @@ class MapForm(Vertical):
                 "classes": "small",
                 "tooltip": f"1-{MAX_SIDE}, applied on Enter: rows are added (floor) or cropped at the bottom",
             },
+            Tick(
+                "dark",
+                id="map-dark",
+                compact=True,
+                tooltip="a dark map: only the legend's lights light it (their cells within reach and in sight); a "
+                "throw or a shot from 2 or more cells at someone on an unlit cell is harder (+2 to the defense)",
+            ),
         )
         yield Static(id="map-status")
         with Horizontal(id="map-body"):
@@ -834,6 +887,7 @@ class MapForm(Vertical):
         main.query_one("#map-name", Input).value = data.get("name") if isinstance(data.get("name"), str) else ""
         tags = data.get("tags")
         main.query_one("#map-tags", Input).value = ", ".join(map(str, tags)) if isinstance(tags, list) else ""
+        main.query_one("#map-dark", Checkbox).value = data.get("dark") is True
         self.show_size()
         self.rebuild_palette()
         if legend:
@@ -941,6 +995,21 @@ class MapForm(Vertical):
         self.editor.show_json()
         self.map_changed()
 
+    def map_dark_changed(self, *, dark: bool) -> None:
+        """The map's dark tick: `"dark": true`, or no key (one undo step; the same value writes nothing)."""
+        doc = self.editor.map if self.editor.mode == "map" else None
+        if doc is None or dark == (doc.data.get("dark") is True):
+            return
+        doc.snapshot()
+        if dark:
+            doc.data["dark"] = True
+        else:
+            doc.data.pop("dark", None)
+        self.mark_map_dirty()
+        self.editor.show_json()
+        self.painter().show(doc.data)
+        self.map_changed()
+
     def legend_changed(self, row: LegendPanel, w: Input | Select | Checkbox) -> None:
         """A legend panel's field changed: write it into its entry, then redraw and lint."""
         doc = self.editor.map
@@ -971,6 +1040,8 @@ class MapForm(Vertical):
             (row.tile, self._legend_tile),
             (row.opaque, self._legend_opaque),
             (row.cover, self._legend_cover),
+            (row.slide, self._legend_slide),
+            (row.soft, self._legend_soft),
         ):
             if w is field_w:
                 return edit
@@ -1007,11 +1078,9 @@ class MapForm(Vertical):
     def _legend_hidden(self, row: LegendPanel, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
         if w.value == bool(e.get("hidden")):
             return False
-        if w.value and (
-            e.get("blocks") or (isinstance(e.get("cost"), int) and e["cost"] > 1) or e.get("opaque") or e.get("cover")
-        ):
+        if w.value and (hidden_rule := _not_floor_like(e)):
             w.value = False
-            rule = HIDDEN_COVER if e.get("cover") else HIDDEN_RULE
+            rule = hidden_rule
             self.editor.notify(f"legend {row.glyph!r}: {rule}", severity="error")
             return False
         doc.snapshot()
@@ -1058,6 +1127,23 @@ class MapForm(Vertical):
         else:
             e["cover"] = new
         return True
+
+    def _legend_slide(self, row: LegendPanel, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
+        if w.value == (e.get("slide") is True):
+            return False
+        if w.value and e.get("hidden"):
+            w.value = False
+            self.editor.notify(f"legend {row.glyph!r}: {HIDDEN_GROUND}", severity="error")
+            return False
+        return _set_legend_key(doc, e, "slide", True if w.value else None)  # unticked: no key (the default)
+
+    def _legend_soft(self, row: LegendPanel, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
+        new = None if w.value is Select.NULL else int(w.value)
+        if new and e.get("hidden"):
+            w.value = Select.NULL
+            self.editor.notify(f"legend {row.glyph!r}: {HIDDEN_GROUND}", severity="error")
+            return False
+        return _set_legend_key(doc, e, "soft", new)  # unset: hard ground
 
     def open_legend_detail(self, row: LegendPanel) -> None:
         """more… on the legend panel: the entry's effects, spent name and light in LegendDetailScreen (one undo)."""

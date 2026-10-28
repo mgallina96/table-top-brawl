@@ -1,0 +1,19 @@
+{
+  "name": "Dark Room",
+  "dark": true,
+  "rows": [
+    "##########",
+    "#........#",
+    "#..b.....#",
+    "#..C.....#",
+    "#........#",
+    "#........#",
+    "##########"
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
+    ".": {"name": "the floor", "tags": []},
+    "b": {"name": "a hanging bulb", "tags": [], "light": 2},
+    "C": {"name": "the chimney", "tags": ["wall"], "blocks": true}
+  }
+}

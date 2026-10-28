@@ -34,7 +34,8 @@
     "m": {
       "name": "the canvas",
       "tags": [],
-      "tile": "mat"
+      "tile": "mat",
+      "soft": 2
     },
     "R": {
       "name": "the ring ropes",
@@ -53,7 +54,8 @@
           "text": "is thrown into the ropes and bounces off"
         }
       ],
-      "tile": "ring_ropes"
+      "tile": "ring_ropes",
+      "soft": 1
     },
     "W": {
       "name": "a weight rack",

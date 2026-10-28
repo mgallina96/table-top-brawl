@@ -51,6 +51,7 @@ The arena:
   the right and y downward.
 - `legend`: what each character means. `.` is floor when the legend doesn't say otherwise.
 - `name`: what the screens call it. `tags` (optional): scene tags the whole map has, added to the fight's own (`--env`).
+- `dark` (optional): `true` for a dark map, where only the legend's lights light anything ([Darkness](#darkness)).
 
 ## Legend entries
 
@@ -82,6 +83,16 @@ Each character's entry describes a feature:
 
   The bar's tables (1) and its counter (2), the park's benches, fountain and railings (1) and the alley's dumpsters
   (2) give cover; walls, pillars, crates, hedges, bushes and crowds stay opaque.
+- `slide`: `true` for sliding ground (a polished court, ice). A fighter **pushed** onto it skids on the same way, one
+  cell after another while the ground slides, at most 3 cells beyond the push, and stops on the first cell that doesn't
+  slide, against a wall (slammed into it, as a push that hits a wall: its `shoved` effects, backed against it) or
+  before someone. Every cell they skid across does to them what a push onto it does. Walking, a drag and a throw's
+  landing never slide. The narrator says they skid across it; the legend has it as "(slides)". Rec Center Court's
+  floor slides: the benches, ball carts and hoop stanchions are what stops a slide there.
+- `soft`: `1` or `2` for soft ground (padded ropes 1, a mat 2). A hit that throws, drags or pushes someone onto it,
+  or knocks them down on it, deals that much less damage (never below 0), and a soft cell's own `shoved` effects
+  hurt that much less too. A blow to someone who only stands on it is not softened. The narrator says it takes the
+  sting out; the legend has it as "(soft 2)". Iron Gym's canvas is soft 2 and its ring ropes soft 1.
 
 ### Cells that do things
 
@@ -125,8 +136,19 @@ The editor draws hidden cells dimmed, so you can see where you put them.
 ### Lights
 
 `light: N` (1 to 8) makes a feature brighten the cells it sees within N, fading with distance; `light_color`
-(`#rrggbb`) tints it. Lights are only drawn: they change no rule. The bar's fireplace is `"light": 4, "light_color":
-"#ffb347"`.
+(`#rrggbb`) tints it. On a map that isn't dark, lights are only drawn: they change no rule. The bar's fireplace is
+`"light": 4, "light_color": "#ffb347"`.
+
+### Darkness
+
+A map with `"dark": true` is lit only by its legend's lights: a cell is lit when it is within a light's `N` cells
+and the light's cell sees it (a wall or a chimney in the way leaves it dark). A tileset's lights never count. On a dark
+map, a throw or a shot from 2 or more cells away (the actions cover counts against) at someone standing on an unlit
+cell gives them **+2 on the defense** ("in the dark" in the log), on top of any cover; in melee the dark changes
+nothing, and it never hides anyone. The fight screen draws the unlit cells dimmer, and the legend shows an "unlit"
+sample. The AI keeps to the dark against a thrower and would rather throw at someone under a light. Club Nocturne and
+Old Attic are dark: the strobes, the DJ booth, the neon signs, the chimney's lamp and the dormer windows light them.
+A dark map with no light gets a warning in the editor's checks.
 
 ## Tiles and tilesets
 

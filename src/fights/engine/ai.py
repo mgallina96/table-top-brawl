@@ -678,7 +678,22 @@ def body(
     harm = []  # (label, amount): bad for the target when positive
     conds = []  # the entries of `harm` that are conditions (a buff on an ally is worth more when they can use it)
     knobs = {}  # index in `harm` -> its knob (an enemy's harm only: support is never styled)
-    _harm_damage(a, actor, target, harm, knobs, s=s, ts=ts, p=p, crit=crit, charged=charged, friend=friend, level=level)
+    soft = soft_landing(a, actor, target, scene, grid, land=land, drag_to=drag_to)
+    _harm_damage(
+        a,
+        actor,
+        target,
+        harm,
+        knobs,
+        s=s,
+        ts=ts,
+        p=p,
+        crit=crit,
+        charged=charged,
+        friend=friend,
+        level=level,
+        soft=soft,
+    )
     _harm_conditions(a, target, harm, conds, knobs, ts=ts, p=p, ms=ms, crit=crit)
     _harm_hold_compel(
         a,
@@ -768,6 +783,7 @@ def _engage(
                 if R.flank_ally(actor, target, scene, sides):
                     bonus += 1
                 cover = R.shot_cover(a, actor, target, grid)[0]  # behind a table: harder to hit from afar
+                cover += R.shot_dark(a, actor, target, grid)  # on an unlit cell of a dark map: the same
             charged = bool(a.get("charge") and R.charge_run(run_from, end, grid or R.default_grid()))
             bonus += charged
     return bonus, charged, cover
@@ -787,6 +803,7 @@ def _harm_damage(
     charged: bool,
     friend: bool,
     level: str,
+    soft: int = 0,
 ) -> None:
     dice = a.get("damage")
     if a.get("held_damage") and s.get("holding"):
@@ -796,6 +813,7 @@ def _harm_damage(
         if a.get("held_damage") and s.get("holding"):
             stat_spec = s["holding"].get("damage_stat") or stat_spec
         per_hit = max(1.0, mean_dice(dice) + ((R.stat(actor, stat_spec) - 4) // 2 if stat_spec else 0)) + charged
+        per_hit = max(0.0, per_hit - soft)  # landing on a mat: it takes the sting out
         knobs[len(harm)] = "damage"
         harm.append((f"{p:.0%} x {per_hit:.1f} damage", p * per_hit + crit * 2))
         if not friend and ts["hp"] - per_hit <= goal_hp(target, level) < ts["hp"]:
@@ -878,6 +896,31 @@ def _harm_hold_compel(
             if ct is not None and turns:
                 who = "actor" if ct is actor else "ally" if allied(actor, ct, sides) else "enemy"
                 add(f"sends them after {ct['name']}", p * turns * TURNED[who], "debuff")
+
+
+def soft_landing(
+    a: dict,
+    actor: dict,
+    target: dict,
+    scene: Sequence[dict],
+    grid: dict | None,
+    *,
+    land: tuple[int, int] | None = None,
+    drag_to: tuple[int, int] | None = None,
+) -> int:
+    """The `soft` of the cell a hit of `a` leaves `target` on, when it moves them or knocks them down; else 0.
+
+    For a throw, a drag or a push, the last cell R.shove_cells() puts them on (where they stand when nothing moves
+    them); for an action with `prone` on a hit, the cell they end on. 0 on a map with no soft ground.
+    """
+    if not grid or not grid.get("soft_cells") or R.position(target) is None:
+        return 0
+    moves = bool(a.get("push") or a.get("drag") or R.landing_action(a))
+    if not moves and all(c != "prone" for c, _ in R.cond_entries(a.get("on_hit", []))):
+        return 0
+    chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
+    cells = [c for c, slammed in R.shove_cells(actor, target, a, chars, grid, land=land, to=drag_to) if not slammed]
+    return R.soft_at(cells[-1] if cells else R.position(target), grid)
 
 
 def _harm_shoved(
@@ -1614,8 +1657,8 @@ def exposure(
     Beyond that, an enemy with a ranged weapon threatens every cell they can see (R.sees() on `grid`): on an open
     map that is every cell alike, so it is left out, and a cell within THROW_RANGE of them but out of their sight
     (behind a crowd, round a wall) counts REACH_SHARE of a shot less: cover (farther off, a shot is a long one); one in
-    their sight with cover against them (R.cover_of(): a table, the bar) counts COVER_SHARE of a shot less a point. On a
-    map where nothing blocks sight (the arena) nothing changes.
+    their sight with cover against them (R.cover_of(): a table, the bar; and R.dark_at(): an unlit cell of a dark map)
+    counts COVER_SHARE of a shot less a point. On a map where nothing blocks sight (the arena) nothing changes.
     A fixed enemy (a trap) never moves, so it threatens only the cells next to it, and one whose own action reaches
     from afar (a turret) is a shooter: out of its sight is cover.
     `rows` (foe_rows()) saves looking at the enemies again for every cell.
@@ -1633,8 +1676,8 @@ def exposure(
         elif shot and d <= R.THROW_RANGE:
             if not R.sees((x, y), cell, grid):
                 total -= REACH_SHARE * shot  # out of the shooter's sight
-            elif cover := R.cover_of((x, y), cell, grid):
-                total -= COVER_SHARE * cover * shot  # in sight, but behind a table: a share of the shot
+            elif cover := R.cover_of((x, y), cell, grid) + R.dark_at(cell, grid):
+                total -= COVER_SHARE * cover * shot  # in sight, but behind a table or in the dark: a share of the shot
     return EXPOSURE_WEIGHT * total
 
 
@@ -1751,10 +1794,14 @@ def push_harm(
 
 
 def shoved_near(grid: dict | None, cell: Sequence[int] | None, n: int) -> bool:
-    """A cell with a `shoved` effect within `n` cells of `cell` (a push of `n` from next to it reaches no farther)."""
+    """A cell with a `shoved` effect within reach of a push of `n` from next to `cell`.
+
+    Within `n` cells, or `n` + R.SLIDE_MAX on a map with sliding ground (a slide carries them on).
+    """
     if not grid or not grid.get("hazards") or cell is None:
         return False
-    return any(R.cell_dist(cell, s) <= n for s in grid.get("shoved_cells", ()))
+    reach = n + (R.SLIDE_MAX if grid.get("slide_cells") else 0)
+    return any(R.cell_dist(cell, s) <= reach for s in grid.get("shoved_cells", ()))
 
 
 def pushers(foes: Sequence[dict], scene: Sequence[dict], grid: dict | None) -> list[tuple[dict, list[dict]]]:
@@ -2136,12 +2183,13 @@ def shove_cells_chosen(
 ) -> list[Move]:
     """`out` with each throw's `land` and each drag's `to` chosen by the hazards they put the target in.
 
-    On a map with cell effects, a throw's landing cells (R.land_cells()) and a drag's end cells (R.drag_paths()) are
-    scored by shoved_harm() of what R.shove_cells() puts the target on (a cost for an ally), less, for a drag, the
-    actor's own hazard() on the way they walk; when the cells differ, the move takes the best (the engine's default
-    on a tie, else the first), one move per action and target; when they don't, it is left to the engine (None).
+    On a map with cell effects or soft ground, a throw's landing cells (R.land_cells()) and a drag's end cells
+    (R.drag_paths()) are scored by shoved_harm() of what R.shove_cells() puts the target on less the soft ground they
+    end on (R.soft_at(); both a cost for an ally), less, for a drag, the actor's own hazard() on the way they walk;
+    when the cells differ, the move takes the best (the engine's default on a tie, else the first), one move per
+    action and target; when they don't, it is left to the engine (None).
     """
-    if not grid or not grid.get("hazards"):
+    if not grid or not (grid.get("hazards") or grid.get("soft_cells")):
         return out
     chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
     return [_shove_cell(m, actor, chars, sides, grid) for m in out]
@@ -2174,9 +2222,11 @@ def _best_shove_cell(m: Move, actor: dict, chars: list[dict], sides: dict | None
         ways = {c: R.path_to(prev, c) for c in cands}
     worth = {}
     for c in cands:
-        cells = [x for x, _ in R.shove_cells(actor, t, a, chars, grid, **{field: c})]
+        put = R.shove_cells(actor, t, a, chars, grid, **{field: c})
+        cells = [x for x, _ in put]
+        end = next((x for x, slammed in reversed(put) if not slammed), R.position(t))
         own = sum(hazard(actor, x, grid) for x in ways.get(c, ()))  # a drag: the actor walks the way first
-        worth[c] = round(sign * shoved_harm(t, cells, grid)[0] - own, 6)
+        worth[c] = round(sign * (shoved_harm(t, cells, grid)[0] - R.soft_at(end, grid)) - own, 6)
     if len(set(worth.values())) <= 1:
         return m
     top = max(worth.values())

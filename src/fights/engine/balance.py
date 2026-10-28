@@ -653,7 +653,8 @@ def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
     A crossable cell with no way across (nothing walkable or crossable on two opposite sides), a `stay` effect on a
     blocking cell (nobody ends a turn there), an `enter` effect on a cell nobody can enter (blocking and not crossable),
     a `once` effect on `stay` (it fires once ever on a cell, the first time anyone ends a turn there), cover on an
-    opaque cell (no shot flies over it).
+    opaque cell (no shot flies over it), `slide` on a blocking cell, `soft` on a blocking cell with no `shoved` effect,
+    and a dark map with no light.
     """
     out = []
     cells = grid["cells"]
@@ -690,6 +691,19 @@ def terrain_warnings(data: dict, grid: dict, used: set) -> list[str]:
             out.append(f"{name}: a once effect on stay fires once ever on each cell (the first turn ended there)")
         if k["cover"] and k["opaque"]:  # a shot never flies over it (flight_line() stops before it)
             out.append(f"{name}: cover on an opaque cell never applies")
+        out += _ground_warnings(name, k)
+    if data.get("dark") and not grid.get("light_cells"):
+        out.append("a dark map with no light: nothing is lit (give a legend entry a light)")
+    return out
+
+
+def _ground_warnings(name: str, k: dict) -> list[str]:
+    """terrain_warnings() for one legend entry's slide and soft (R.cell_kind() `k`): ground nothing can be on."""
+    out = []
+    if k["slide"] and k["blocks"]:
+        out.append(f"{name}: slide on a blocking cell (nobody is ever pushed onto it)")
+    if k["soft"] and k["blocks"] and not any(x["when"] == "shoved" for x in k["effects"]):
+        out.append(f"{name}: soft on a blocking cell with no shoved effect (nothing lands on it)")
     return out
 
 
