@@ -313,7 +313,8 @@ def map_text(
     ground pool, drawn by the tileset's object rules). `window` (a Viewport): only its cells are drawn (None: the whole
     map). `rows` (the glyph rows of a map being edited) are drawn instead of the file's (map_layout()). The fight's map
     (no `rows`) shows unrevealed hidden cells as floor (shown_rows(), R.shown_entry()); the editor's (`rows`) draws them
-    dimmed (HIDDEN_STYLE). The fight's map also draws: the map's lights (light_map(), over the tile, under the overlay);
+    dimmed (HIDDEN_STYLE). The fight's map also draws: the map's lights (light_map(), over the tile, under the overlay)
+    and, on a dark map, the cells no light reaches (R.lit_cells()) darker by UNLIT_SHARE;
     a living fighter's label faded toward grey as their HP falls (fade()) and, on a cell no selection is on, a marker
     background for one bleeding or held (marker()); `marks` ({cell: (text, style)}: a path, a line, a push's arrow,
     preview_marks()) on cells with no content. `frame` (a Frame of an Animation, while it plays): the fighters it names
@@ -336,6 +337,7 @@ def map_text(
     flying = frame.glyphs if frame is not None else {}
     flash = frame.flash if frame is not None else {}
     lights = {} if author else light_map(grid, ts)
+    lit = R.lit_cells(grid) if grid.get("dark") and not author else grid["cells"]  # a dark map: the rest is dimmer
     marks = marks or {}
     over = callout_cells(callouts) if callouts else {}
     tiles: dict = {}
@@ -382,6 +384,7 @@ def map_text(
                 hidden=author and grid["cells"][cell].get("hidden"),
                 light=lights.get(cell),
                 mark_bg=mark_bg,
+                unlit=cell not in lit,
             )
             if cell in over:
                 text, style = over[cell]
@@ -498,6 +501,7 @@ def draw_cell(
     hidden: bool = False,
     light: tuple[str, float] | None = None,
     mark_bg: str | None = None,
+    unlit: bool = False,
 ) -> tuple[str, str]:
     """(text, style) of one cell, composed in order from the tile to the content.
 
@@ -506,11 +510,14 @@ def draw_cell(
     whose background replaces the cell's and whose `dim` dims it), a fighter's condition marker (`mark_bg`), the
     selection background `sel` ("on #..."), then `content` ((text, style): an object, a body, a fighter, a marker, a
     path mark), whose glyph and foreground win while the background stays the composed one (a dimming Look dims the
-    content too). `hidden`: the editor's look of a hidden cell (HIDDEN_STYLE).
+    content too). `hidden`: the editor's look of a hidden cell (HIDDEN_STYLE). `unlit`: a cell of a dark map no light
+    reaches, its tile darker by UNLIT_SHARE (unlit_look()).
     """
     text, fg, bg = tile_look(grid, cell, tile_at(cell), glyph, tile_at)
     if light is not None and bg is not None:
         bg = _mix(bg, light[0], light[1])
+    if unlit:
+        fg, bg = unlit_look(fg, bg)
     style = HIDDEN_STYLE if hidden else fg or ""
     dim = 0.0
     if overlay is not None and (o := overlay(cell)):
@@ -537,6 +544,13 @@ def draw_cell(
     return text, f"{style} {back}".strip()
 
 
+def unlit_look(fg: str | None, bg: str | None) -> tuple[str | None, str | None]:
+    """A tile's (fg, bg) on a cell of a dark map no light reaches: each colour UNLIT_SHARE darker ("dim" otherwise)."""
+    bg = _mix(bg, DARK, UNLIT_SHARE) if bg else bg
+    fg = _mix(fg, DARK, UNLIT_SHARE) if fg and fg.startswith("#") else f"dim {fg or ''}".strip()
+    return fg, bg
+
+
 # ---------------------------------------------------------------------------- overlays
 
 BASE_BG = "#141414"  # what a tint or a light mixes with on a tile with no background (the ascii tileset)
@@ -545,6 +559,7 @@ THREAT_BG = "#e03a3a"  # the threat tint: mixed into the cell's background by TH
 THREAT_SHARES = (0.25, 0.45)
 THREAT_MANY = 2  # this many enemies threaten a cell: THREAT_SHARES[1]
 DIM_SHARE = 0.6  # a cell the actor can't see: its colours this much darker
+UNLIT_SHARE = 0.35  # a cell of a dark map no light reaches: its colours this much darker
 LIGHT_COLOR = "#ffcc66"  # a light's colour when its entry or tile names none
 LIGHT_SHARE = 0.35  # the most a light brightens a background (on its own cell), fading to nothing past its reach
 FADE_GREY = "#9e9e9e"  # a hurt fighter's label fades toward it
@@ -740,10 +755,11 @@ COVER_WORDS = {1: "low cover", 2: "high cover"}
 
 
 def terrain_mark(kind: dict) -> str:
-    """What a legend item says of a feature's cost and cover (" (climb 3)", " (slow 2)", " (low cover)").
+    """What a legend item says of a feature's cost, cover and ground (" (climb 3)", " (low cover)", " (slides)").
 
-    What a legend item says of a feature's cost and cover: " (climb 3)" for a crossable one, " (slow 2)" for a slow one,
-    " (low cover)" / " (high cover)" with cover, both in one bracket ("climb 2, low cover").
+    What a legend item says of a feature's cost, cover and ground: " (climb 3)" for a crossable one, " (slow 2)" for a
+    slow one, " (low cover)" / " (high cover)" with cover, " (slides)" for sliding ground, " (soft 2)" for soft ground,
+    all in one bracket ("climb 2, low cover").
     """
     bits = []
     if kind.get("cross"):
@@ -752,6 +768,10 @@ def terrain_mark(kind: dict) -> str:
         bits.append(f"slow {kind['cost']}")
     if kind.get("cover") in COVER_WORDS:
         bits.append(COVER_WORDS[kind["cover"]])
+    if kind.get("slide"):
+        bits.append("slides")
+    if kind.get("soft"):
+        bits.append(f"soft {kind['soft']}")
     return f" ({', '.join(bits)})" if bits else ""
 
 
@@ -774,7 +794,8 @@ def legend_text(
     Under the map: the features it has (their tile's sample, tile_sample(), and name; a slow or crossable one with its
     cost: terrain_mark()), the objects on the ground (one item per object rule in use), the sides (a sample label in the
     side's color, or a square with the ascii tileset's `side_sample`) and, last, `dead` when a body is drawn somewhere
-    on the map (bodies()), wrapped to `width`. `rows` and `names` ({glyph: name}, a map being edited) replace the file's
+    on the map (bodies()), wrapped to `width`. A dark map adds an `unlit` sample after the features, and a floor that
+    slides or is soft is listed with them. `rows` and `names` ({glyph: name}, a map being edited) replace the file's
     (map_layout()). `max_lines`: at most that many lines, the last one ending with `…` when items were left out (the
     items keep their order, so the last ones are the ones cut). The fight's legend (no `rows`) has no item for a glyph
     whose cells are all unrevealed hidden ones (shown_rows()), and names a spent trap by its spent name
@@ -792,6 +813,8 @@ def legend_text(
     seen = {g for row in rows for g in row}
     items = _overlay_items(ts, overlays)
     _feature_items(items, grid, legend, seen, rows, fight=fight, ts=ts)
+    if grid.get("dark"):
+        items.append(_dark_item(ts))
     _object_items(items, objects, ts)
     _side_items(items, chars, sides, colors, palette=palette, ts=ts)
     if bodies(grid, chars):
@@ -823,10 +846,18 @@ def _overlay_items(ts: dict, overlays: Collection[str]) -> list:
     return items
 
 
+def _dark_item(ts: dict) -> Text:
+    """legend_text()'s item for a dark map: an unlit floor sample, " unlit"."""
+    floor = ts["tiles"][ts["floor"]]
+    glyph = floor.get("glyph") or (floor.get("variants") or ["· "])[0]
+    fg, bg = unlit_look(_colour(floor.get("fg")), _colour(floor.get("bg")))
+    return Text.assemble((glyph, " ".join(x for x in (fg, f"on {bg}" if bg else None) if x)), " unlit (dark map)")
+
+
 def _feature_items(items: list, grid: dict, legend: dict, seen: set, rows: list[str], *, fight: bool, ts: dict) -> None:
     """legend_text()'s items of the features the map shows, appended to `items`."""
     for g, name in legend.items():
-        if g != "." and g in seen:
+        if g in seen and (g != "." or _ground_floor(grid)):
             cell = next((x, y) for y, row in enumerate(rows) for x, h in enumerate(row) if h == g)
             kind = grid["cells"][cell]
             shown = name
@@ -834,6 +865,12 @@ def _feature_items(items: list, grid: dict, legend: dict, seen: set, rows: list[
                 shown = R.shown_entry(grid, cell)["name"]
             tile = tile_of(grid, cell, ts, g, shown=fight)[1]
             items.append(Text.assemble(tile_sample(tile, g), " " + shown + terrain_mark(kind)))
+
+
+def _ground_floor(grid: dict) -> bool:
+    """The map's floor slides or is soft: the legend lists it too (it says so)."""
+    floor = grid.get("floor_kind") or {}
+    return bool(floor.get("slide") or floor.get("soft"))
 
 
 def _object_items(items: list, objects: Iterable[dict], ts: dict) -> None:
