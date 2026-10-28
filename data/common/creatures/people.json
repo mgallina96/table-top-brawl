@@ -205,6 +205,312 @@
           }
         }
       ]
+    },
+    {
+      "id": "shinobi",
+      "name": "Shinobi",
+      "creature_type": "humanoid",
+      "description": "a lean man in dark wrappings with only his eyes showing, a short straight blade across his back",
+      "stats": {
+        "STR": 6,
+        "AGI": 8,
+        "END": 5,
+        "TEC": 7,
+        "WIT": 6,
+        "NRV": 7
+      },
+      "speed": 5,
+      "tags": [
+        "male",
+        "medium"
+      ],
+      "actions": [
+        {
+          "id": "shuriken",
+          "name": "shuriken",
+          "description": "flicks a throwing star from his sleeve at whoever he can see",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 2,
+          "attack": "TEC",
+          "defense": "AGI",
+          "damage": "1d4",
+          "on_hit": [
+            {
+              "cond": "bleeding",
+              "min_margin": 3
+            }
+          ],
+          "requires": {
+            "holding_tag": "shuriken"
+          }
+        },
+        {
+          "id": "ninjato_slash",
+          "name": "ninjato slash",
+          "description": "draws and cuts in one motion, the blade back over his shoulder before they feel it",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 3,
+          "attack": "TEC",
+          "defense": "AGI",
+          "damage": "1d8",
+          "damage_stat": "AGI",
+          "on_hit": [
+            {
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            "bleeding",
+            "bleeding"
+          ],
+          "requires": {
+            "holding_tag": "sharp"
+          }
+        },
+        {
+          "id": "smoke_bomb",
+          "name": "smoke bomb",
+          "description": "dashes a clay pellet at their feet and vanishes into the choking cloud",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "attack": "TEC",
+          "defense": "WIT",
+          "requires": {
+            "target_not": [
+              "blinded"
+            ],
+            "holding_tag": "smoke"
+          },
+          "on_hit": [
+            "blinded"
+          ],
+          "on_crit": [
+            "winded"
+          ]
+        },
+        {
+          "id": "knife_hand",
+          "name": "knife hand",
+          "description": "a stiff-fingered chop to the neck that buckles their stance",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "attack": "TEC",
+          "defense": "AGI",
+          "damage": "1d6",
+          "damage_stat": "AGI",
+          "on_hit": [
+            {
+              "cond": "off_balance",
+              "min_margin": 2
+            }
+          ],
+          "on_crit": [
+            "dazed"
+          ]
+        },
+        {
+          "id": "shadow_step",
+          "name": "shadow step",
+          "description": "seems to be right in front of them, then isn't: a step back into the shadows, already moving",
+          "category": "movement",
+          "target": "opponent",
+          "range": [
+            "striking"
+          ],
+          "cost": 1,
+          "attack": "AGI",
+          "defense": "WIT",
+          "to_hit": 1,
+          "move": "disengage",
+          "self_conditions": [
+            "hastened"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "kunoichi",
+      "name": "Kunoichi",
+      "creature_type": "humanoid",
+      "description": "a slight woman in dark silk who moves without a sound, needles in her hair and a cord at her wrist",
+      "stats": {
+        "STR": 4,
+        "AGI": 9,
+        "END": 5,
+        "TEC": 7,
+        "WIT": 7,
+        "NRV": 6
+      },
+      "speed": 5,
+      "tags": [
+        "female",
+        "medium"
+      ],
+      "actions": [
+        {
+          "id": "poison_needle",
+          "name": "poison needle",
+          "description": "spits a needle from a hidden tube; the poison turns their limbs heavy",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "apart",
+            "striking"
+          ],
+          "cost": 2,
+          "attack": "TEC",
+          "defense": "AGI",
+          "damage": "1d2",
+          "requires": {
+            "target_not": [
+              "slowed"
+            ],
+            "holding_tag": "blowgun"
+          },
+          "on_hit": [
+            "slowed"
+          ],
+          "on_crit": [
+            "dazed"
+          ]
+        },
+        {
+          "id": "kunai_flurry",
+          "name": "kunai flurry",
+          "description": "a blur of short stabs with a pair of hidden kunai, in and out before they can answer",
+          "category": "strike",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 3,
+          "attack": "AGI",
+          "defense": "AGI",
+          "damage": "2d4",
+          "on_hit": [
+            {
+              "cond": "bleeding",
+              "min_margin": 2
+            }
+          ],
+          "narration": "a blur of short stabs with a pair of hidden kunai"
+        },
+        {
+          "id": "garrote",
+          "name": "garrote",
+          "description": "slips behind them and loops the cord around their throat; a second pull locks it, and holding on puts them out",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 3,
+          "attack": "TEC",
+          "defense": "AGI",
+          "requires": {
+            "target_type": [
+              "humanoid"
+            ],
+            "holding_tag": "cord"
+          },
+          "on_hit": [
+            "winded"
+          ],
+          "submission": {
+            "lock_at": 2,
+            "escape_penalty": 2,
+            "hold": {
+              "stamina": 1
+            },
+            "pass_out": {
+              "at": 3,
+              "turns": 3,
+              "check": "END",
+              "dc": 11
+            },
+            "yield_check": true
+          },
+          "narration": "slips behind them and loops the cord around their throat"
+        },
+        {
+          "id": "pressure_point",
+          "name": "pressure point",
+          "description": "two fingers driven into a nerve under the ribs, and the breath goes out of them",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 2,
+          "attack": "TEC",
+          "defense": "END",
+          "damage": "1d4",
+          "requires": {
+            "target_type": [
+              "humanoid"
+            ]
+          },
+          "on_hit": [
+            "winded"
+          ],
+          "on_crit": [
+            "dazed"
+          ],
+          "damage_stat": "TEC"
+        },
+        {
+          "id": "flying_scissors",
+          "name": "flying scissors",
+          "description": "leaps, wraps her legs around them and twists them to the floor",
+          "category": "movement",
+          "target": "opponent",
+          "range": [
+            "striking",
+            "clinch"
+          ],
+          "cost": 3,
+          "attack": "AGI",
+          "defense": "AGI",
+          "to_hit": 0,
+          "requires": {
+            "target_not": [
+              "prone"
+            ],
+            "target_type": [
+              "humanoid"
+            ]
+          },
+          "on_hit": [
+            "prone"
+          ],
+          "on_miss_self": [
+            "off_balance"
+          ]
+        }
+      ]
     }
   ]
 }

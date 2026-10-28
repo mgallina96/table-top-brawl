@@ -178,6 +178,62 @@
         "striking": -1,
         "clinch": -4
       }
+    },
+    {
+      "name": "shuriken",
+      "tags": [
+        "light",
+        "throwable",
+        "sharp",
+        "shuriken"
+      ],
+      "damage": "1d4"
+    },
+    {
+      "name": "ninjato",
+      "tags": [
+        "sharp",
+        "swingable"
+      ],
+      "requires": {
+        "TEC": 5
+      },
+      "damage": "1d10",
+      "damage_stat": "STR|TEC"
+    },
+    {
+      "name": "kunai",
+      "tags": [
+        "light",
+        "sharp",
+        "throwable",
+        "swingable",
+        "kunai"
+      ],
+      "damage": "1d4"
+    },
+    {
+      "name": "smoke bomb",
+      "tags": [
+        "light",
+        "throwable",
+        "breakable",
+        "smoke"
+      ]
+    },
+    {
+      "name": "blowgun",
+      "tags": [
+        "light",
+        "blowgun"
+      ]
+    },
+    {
+      "name": "garrote wire",
+      "tags": [
+        "light",
+        "cord"
+      ]
     }
   ]
 }

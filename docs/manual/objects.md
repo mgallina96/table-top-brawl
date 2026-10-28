@@ -1,6 +1,6 @@
 # Objects
 
-Bottles, chairs, pipes, knives, a katana, a pistol: anything a fighter can pick up, swing, throw or shoot. The
+Bottles, chairs, pipes, knives, a katana, ninja tools (shuriken, kunai, a smoke bomb, a blowgun, a garrote wire), a pistol: anything a fighter can pick up, swing, throw or shoot. The
 ready-made ones live in `data/common/objects/`; `uv run fights-resolve objects` lists them.
 
 ## An object

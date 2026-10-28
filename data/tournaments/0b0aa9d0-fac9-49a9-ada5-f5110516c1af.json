@@ -15,9 +15,11 @@
     {"sheet": "fighters/7afac5d7-4a9d-4863-b8dc-6a780d593609.json", "auto": true},
     {"sheet": "fighters/a88a0692-97b3-45c9-b5f8-c53d88aab8af.json", "auto": true},
     {"creature": "vixen", "auto": true},
-    {"creature": "hooker", "auto": true}
+    {"creature": "hooker", "auto": true},
+    {"creature": "succubus", "auto": true},
+    {"creature": "kunoichi", "auto": true}
   ],
-  "rounds": ["f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "6471769e-4b15-4424-91b4-18dd5cca2da2", "0d69dfaf-b46b-4433-8ea5-800563955f97", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "e375981f-9401-407f-b0c9-f142ae771ace", "6471769e-4b15-4424-91b4-18dd5cca2da2", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "6471769e-4b15-4424-91b4-18dd5cca2da2", "0d69dfaf-b46b-4433-8ea5-800563955f97", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca"],
+  "rounds": ["f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "6471769e-4b15-4424-91b4-18dd5cca2da2", "0d69dfaf-b46b-4433-8ea5-800563955f97", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "6471769e-4b15-4424-91b4-18dd5cca2da2", "e375981f-9401-407f-b0c9-f142ae771ace", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "6471769e-4b15-4424-91b4-18dd5cca2da2", "0d69dfaf-b46b-4433-8ea5-800563955f97", "f53d5c3f-4666-4041-8b00-d5923fd8f9ca", "0df19910-0156-47f6-a54f-70b8b995ca7e", "6471769e-4b15-4424-91b4-18dd5cca2da2"],
   "format": "round_robin",
   "playoff": 4,
   "playoff_rounds": ["e375981f-9401-407f-b0c9-f142ae771ace", "e375981f-9401-407f-b0c9-f142ae771ace"]
