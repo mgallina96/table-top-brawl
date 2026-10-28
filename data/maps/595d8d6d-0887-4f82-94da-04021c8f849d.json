@@ -1,0 +1,162 @@
+{
+  "name": "Dive Bar",
+  "rows": [
+    "#####L######JJ######L#####",
+    "#TT....h..........h....TT#",
+    "#TT..~..............~..TT#",
+    "#......h====..====h......#",
+    "#.......=________=.......#",
+    "#..PP..h=________=h..PP..#",
+    "#..PP~..=__g__g__=..~PP..#",
+    "#..PP...=________=...PP..#",
+    "#..PP..h=________=h..PP..#",
+    "#.......=________=.......#",
+    "#......h====..====h......#",
+    "#TT......~......~......TT#",
+    "#TT....................TT#",
+    "#####L######DD######L#####"
+  ],
+  "legend": {
+    "#": {
+      "name": "the wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "brick_wall"
+    },
+    ".": {
+      "name": "the sticky floor",
+      "tags": []
+    },
+    "_": {
+      "name": "the floor behind the bar",
+      "tags": [],
+      "tile": "floor"
+    },
+    "=": {
+      "name": "the bar",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "cost": 3,
+      "opaque": false,
+      "cover": 2,
+      "effects": [
+        {
+          "when": "shoved",
+          "damage": "1d4",
+          "text": "is slammed against the bar top"
+        }
+      ],
+      "tile": "bar_counter"
+    },
+    "P": {
+      "name": "a pool table",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "effects": [
+        {
+          "when": "shoved",
+          "conditions": [
+            "off_balance"
+          ],
+          "text": "is bent backwards over the pool table"
+        }
+      ],
+      "tile": "pool_table"
+    },
+    "T": {
+      "name": "a booth table",
+      "tags": [],
+      "blocks": true,
+      "opaque": false,
+      "cover": 1,
+      "tile": "wood_table"
+    },
+    "h": {
+      "name": "a bar stool",
+      "tags": [],
+      "cost": 2,
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 9
+          },
+          "conditions": [
+            "prone"
+          ],
+          "text": "trips over a bar stool"
+        }
+      ],
+      "tile": "chairs"
+    },
+    "~": {
+      "name": "spilled beer",
+      "tags": [],
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 10
+          },
+          "conditions": [
+            "prone"
+          ],
+          "text": "slips in spilled beer"
+        }
+      ],
+      "tile": "puddle"
+    },
+    "g": {
+      "name": "broken glass",
+      "tags": [],
+      "effects": [
+        {
+          "when": "enter",
+          "conditions": [
+            {
+              "cond": "bleeding",
+              "turns": 2
+            }
+          ],
+          "text": "steps on broken glass"
+        }
+      ],
+      "tile": "broken_glass"
+    },
+    "J": {
+      "name": "the jukebox",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "neon_sign",
+      "light": 4,
+      "light_color": "#ff9a3c"
+    },
+    "L": {
+      "name": "a wall lamp",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "lamp_post",
+      "light": 5,
+      "light_color": "#ffd27a"
+    },
+    "D": {
+      "name": "the front door",
+      "tags": [
+        "exit"
+      ]
+    }
+  }
+}

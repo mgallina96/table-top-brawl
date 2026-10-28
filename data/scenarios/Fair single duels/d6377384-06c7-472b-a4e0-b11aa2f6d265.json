@@ -1,0 +1,139 @@
+{
+  "name": "Dive Bar Duel",
+  "_note": "Tournament round, mirror-symmetric left-right. Rewards the improviser and the dirty brawler: bottles, stools, a pool cue and ashtrays everywhere, more bottles behind the island bar for whoever climbs over, cover behind the counter against throws, and a bar top to slam heads on. Stools and spilled beer trip the careless (AGI 9-10).",
+  "briefing": "Last call, and the regulars have cleared a space. An island bar in the middle, a pool table on either side, glasses and bottles within reach of every hand, beer on the floor. Fight dirty or fight with what's lying around: the house won't mind.",
+  "map": "595d8d6d-0887-4f82-94da-04021c8f849d.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "beer bottle",
+      "at": [
+        10,
+        5
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        15,
+        5
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        10,
+        8
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        15,
+        8
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        6,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        19,
+        1
+      ]
+    },
+    {
+      "name": "pool cue",
+      "at": [
+        2,
+        5
+      ]
+    },
+    {
+      "name": "pool cue",
+      "at": [
+        23,
+        5
+      ]
+    },
+    {
+      "name": "ashtray",
+      "at": [
+        3,
+        2
+      ]
+    },
+    {
+      "name": "ashtray",
+      "at": [
+        22,
+        2
+      ]
+    },
+    {
+      "name": "bar stool",
+      "at": [
+        5,
+        12
+      ]
+    },
+    {
+      "name": "bar stool",
+      "at": [
+        20,
+        12
+      ]
+    },
+    {
+      "name": "ashtray",
+      "at": [
+        4,
+        11
+      ]
+    },
+    {
+      "name": "ashtray",
+      "at": [
+        21,
+        11
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red",
+      "side": "red",
+      "at": [
+        1,
+        7
+      ]
+    },
+    {
+      "label": "Blue",
+      "side": "blue",
+      "at": [
+        24,
+        7
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red is the last one standing at the bar"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue is the last one standing at the bar"
+    }
+  ],
+  "waves": []
+}

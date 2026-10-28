@@ -1,0 +1,166 @@
+{
+  "name": "Riverside Loft",
+  "rows": [
+    "##WWW##WWW##EE##WWW##WWW##",
+    "#........................#",
+    "#.ss..................ss.#",
+    "#.ss..t............t..ss.#",
+    "#........................#",
+    "#....I....rrrrrr....I....#",
+    "#..........vvvv..........#",
+    "W..........vvvv..........W",
+    "W..........vvvv..........W",
+    "#..........vvvv..........#",
+    "#....I....rrrrrr....I....#",
+    "#........................#",
+    "#.KKK.....t....t.....KKK.#",
+    "#.KKK................KKK.#",
+    "#........................#",
+    "##WWW##WWW######WWW##WWW##"
+  ],
+  "legend": {
+    "#": {
+      "name": "the wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "brick_wall"
+    },
+    ".": {
+      "name": "the concrete floor",
+      "tags": []
+    },
+    "W": {
+      "name": "a tall window",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "spent_name": "a shattered window",
+      "effects": [
+        {
+          "when": "shoved",
+          "conditions": [
+            {
+              "cond": "bleeding",
+              "turns": 2
+            }
+          ],
+          "damage": "1d6",
+          "text": "is driven into a tall window and the glass bursts",
+          "once": true
+        }
+      ],
+      "tile": "window"
+    },
+    "v": {
+      "name": "the open stairwell",
+      "tags": [],
+      "cost": 3,
+      "tile": "stairwell",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 9
+          },
+          "conditions": [
+            "prone"
+          ],
+          "damage": "1d4",
+          "text": "misses a step and tumbles down the stairwell"
+        },
+        {
+          "when": "shoved",
+          "conditions": [
+            "prone"
+          ],
+          "damage": "2d6",
+          "text": "is shoved over the edge and drops down the stairwell"
+        },
+        {
+          "when": "stay",
+          "check": {
+            "stat": "AGI",
+            "dc": 8
+          },
+          "conditions": [
+            "off_balance"
+          ],
+          "text": "loses their footing on the steep steps"
+        }
+      ]
+    },
+    "r": {
+      "name": "the stairwell railing",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "cover": 1,
+      "tile": "fence"
+    },
+    "s": {
+      "name": "a sofa",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "sofa"
+    },
+    "t": {
+      "name": "a glass coffee table",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "spent_name": "a smashed coffee table",
+      "effects": [
+        {
+          "when": "shoved",
+          "conditions": [
+            {
+              "cond": "bleeding",
+              "turns": 2
+            }
+          ],
+          "damage": "1d4",
+          "text": "crashes through the glass coffee table",
+          "once": true
+        }
+      ],
+      "tile": "glass_table"
+    },
+    "K": {
+      "name": "the kitchen island",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "cost": 3,
+      "opaque": false,
+      "cover": 2,
+      "tile": "bar_counter"
+    },
+    "I": {
+      "name": "a concrete pillar",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "pillar"
+    },
+    "E": {
+      "name": "the freight lift",
+      "tags": [
+        "exit"
+      ]
+    }
+  }
+}

@@ -1,0 +1,139 @@
+{
+  "name": "Club Nocturne",
+  "rows": [
+    "####N#####N######N#####N####",
+    "#...ff.....BBBBBB.....ff...#",
+    "#..fff.......BB.......fff..#",
+    "#..SS......*....*......SS..#",
+    "#..SS..::::::::::::::..SS..#",
+    "#......:cc::::::::cc:......#",
+    "#......:::::c::c:::::......#",
+    "#......::::::cc::::::......#",
+    "#......:::c::::::c:::......#",
+    "#......:cc::::::::cc:......#",
+    "#..SS..::::::::::::::..SS..#",
+    "#..SS......*....*......SS..#",
+    "#..fff................fff..#",
+    "#...ff...==========...ff...#",
+    "#.......############.......#",
+    "######D##############D######"
+  ],
+  "legend": {
+    "#": {
+      "name": "the wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "brick_wall"
+    },
+    ".": {
+      "name": "the dark floor",
+      "tags": [],
+      "tile": "asphalt"
+    },
+    ":": {
+      "name": "the dance floor",
+      "tags": [],
+      "tile": "dance_floor",
+      "effects": [
+        {
+          "when": "stay",
+          "check": {
+            "stat": "NRV",
+            "dc": 10
+          },
+          "conditions": [
+            {
+              "cond": "off_balance",
+              "turns": 1
+            }
+          ],
+          "text": "is dazzled by the strobes"
+        }
+      ]
+    },
+    "c": {
+      "name": "the dancers",
+      "tags": [],
+      "cost": 2,
+      "opaque": true,
+      "tile": "crowd"
+    },
+    "f": {
+      "name": "the fog",
+      "tags": [],
+      "opaque": true,
+      "tile": "fog"
+    },
+    "S": {
+      "name": "a speaker stack",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "effects": [
+        {
+          "when": "shoved",
+          "conditions": [
+            {
+              "cond": "rattled",
+              "turns": 1
+            }
+          ],
+          "damage": "1d4",
+          "text": "is slammed into a booming speaker stack"
+        }
+      ],
+      "tile": "speaker"
+    },
+    "B": {
+      "name": "the DJ booth",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "cover": 2,
+      "tile": "dj_booth",
+      "light": 3,
+      "light_color": "#b060ff"
+    },
+    "*": {
+      "name": "a strobe stand",
+      "tags": [],
+      "blocks": true,
+      "opaque": false,
+      "tile": "strobe",
+      "light": 5,
+      "light_color": "#f0f0ff"
+    },
+    "=": {
+      "name": "the bar rail",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "cost": 3,
+      "opaque": false,
+      "cover": 2,
+      "tile": "bar_counter"
+    },
+    "N": {
+      "name": "a neon sign",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "neon_sign",
+      "light": 3,
+      "light_color": "#ff4fd8"
+    },
+    "D": {
+      "name": "a fire exit",
+      "tags": [
+        "exit"
+      ]
+    }
+  }
+}

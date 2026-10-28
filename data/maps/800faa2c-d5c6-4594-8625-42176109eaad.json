@@ -1,0 +1,107 @@
+{
+  "name": "Rec Center Court",
+  "rows": [
+    "#######L######DD######L#######",
+    "#............................#",
+    "#..nnnnn..............nnnnn..#",
+    "#.......K............K.......#",
+    "#..........~......~..........#",
+    "#............................#",
+    "#............................#",
+    "#H..........................H#",
+    "#H............~~............H#",
+    "#............................#",
+    "#............................#",
+    "#..........~......~..........#",
+    "#.......K............K.......#",
+    "#..nnnnn..............nnnnn..#",
+    "#............................#",
+    "#######L######DD######L#######"
+  ],
+  "legend": {
+    "#": {
+      "name": "the wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "brick_wall"
+    },
+    ".": {
+      "name": "the polished court",
+      "tags": [],
+      "tile": "court_floor"
+    },
+    "n": {
+      "name": "a team bench",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "bench"
+    },
+    "K": {
+      "name": "a ball cart",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "ball_rack"
+    },
+    "H": {
+      "name": "a hoop stanchion",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "cover": 1,
+      "effects": [
+        {
+          "when": "shoved",
+          "conditions": [
+            "off_balance"
+          ],
+          "text": "is driven into the padded hoop stanchion"
+        }
+      ],
+      "tile": "hoop"
+    },
+    "~": {
+      "name": "a wet patch",
+      "tags": [],
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 10
+          },
+          "conditions": [
+            "prone"
+          ],
+          "text": "skids on a wet patch of polished floor"
+        }
+      ],
+      "tile": "puddle"
+    },
+    "L": {
+      "name": "a floodlight",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "lamp_post",
+      "light": 8,
+      "light_color": "#fff4d8"
+    },
+    "D": {
+      "name": "a gym door",
+      "tags": [
+        "exit"
+      ]
+    }
+  }
+}

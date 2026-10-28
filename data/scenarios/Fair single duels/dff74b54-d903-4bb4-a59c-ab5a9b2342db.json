@@ -1,0 +1,111 @@
+{
+  "name": "Iron Gym Duel",
+  "_note": "Tournament round, mirror-symmetric left-right. Rewards the grappler: the ring's ropes count as a wall (wall slams and pressing anywhere along them, and a body thrown into them is off balance), weight racks hurt whoever is shoved or dragged into them, the mirror wall cracks once on a shoved body, and the dumbbells and plates are heavy throwables for the strong.",
+  "briefing": "After hours at the gym. A wrestling ring in the middle, racks of iron along the walls, a mirror that has seen too many grimaces. Get hold of them and put them somewhere that hurts.",
+  "map": "43887a33-cb7e-4347-a8f7-9f6dba0b4bf3.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "dumbbell",
+      "at": [
+        5,
+        2
+      ]
+    },
+    {
+      "name": "dumbbell",
+      "at": [
+        20,
+        2
+      ]
+    },
+    {
+      "name": "dumbbell",
+      "at": [
+        6,
+        13
+      ]
+    },
+    {
+      "name": "dumbbell",
+      "at": [
+        19,
+        13
+      ]
+    },
+    {
+      "name": "weight plate",
+      "at": [
+        2,
+        9
+      ]
+    },
+    {
+      "name": "weight plate",
+      "at": [
+        23,
+        9
+      ]
+    },
+    {
+      "name": "weight plate",
+      "at": [
+        4,
+        14
+      ]
+    },
+    {
+      "name": "weight plate",
+      "at": [
+        21,
+        14
+      ]
+    },
+    {
+      "name": "weight plate",
+      "at": [
+        6,
+        6
+      ]
+    },
+    {
+      "name": "weight plate",
+      "at": [
+        19,
+        6
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red",
+      "side": "red",
+      "at": [
+        2,
+        7
+      ]
+    },
+    {
+      "label": "Blue",
+      "side": "blue",
+      "at": [
+        23,
+        7
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red walks out of the gym"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue walks out of the gym"
+    }
+  ],
+  "waves": []
+}

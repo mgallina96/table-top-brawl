@@ -1,0 +1,97 @@
+{
+  "name": "Riverside Loft Duel",
+  "_note": "Tournament round, mirror-symmetric left-right. Rewards the shover and the positional fighter: an open stairwell in the middle (2d6 and prone for whoever is shoved, dragged or thrown in, walking it is slow and risky), tall windows behind each fighter that burst once on a shoved body, glass coffee tables that smash once, and a kitchen island for cover.",
+  "briefing": "A converted loft above the river: tall windows, bare concrete, a stairwell that drops away in the middle with half its railing gone. Mind your back, and mind where you are standing.",
+  "map": "d059a700-a6fb-4cda-ad82-c8c89e2c8b8d.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "frying pan",
+      "at": [
+        5,
+        12
+      ]
+    },
+    {
+      "name": "frying pan",
+      "at": [
+        20,
+        12
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        5,
+        3
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        20,
+        3
+      ]
+    },
+    {
+      "name": "chair",
+      "at": [
+        8,
+        13
+      ]
+    },
+    {
+      "name": "chair",
+      "at": [
+        17,
+        13
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        9,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        16,
+        1
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red",
+      "side": "red",
+      "at": [
+        2,
+        7
+      ]
+    },
+    {
+      "label": "Blue",
+      "side": "blue",
+      "at": [
+        23,
+        7
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red is the one still standing in the loft"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue is the one still standing in the loft"
+    }
+  ],
+  "waves": []
+}

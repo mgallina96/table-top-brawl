@@ -1,0 +1,131 @@
+{
+  "name": "Iron Gym",
+  "rows": [
+    "#####MMM##########MMM#####",
+    "#WWW..................WWW#",
+    "#........................#",
+    "#...nn..............nn...#",
+    "#.......RRRRRRRRRR.......#",
+    "#B......RmmmmmmmmR......B#",
+    "#.......RmmmmmmmmR.......#",
+    "#.......RmmmmmmmmR.......#",
+    "#.......RmmmmmmmmR.......#",
+    "#.......RmmmmmmmmR.......#",
+    "#B......RmmmmmmmmR......B#",
+    "#.......RRRRRRRRRR.......#",
+    "#...nn..............nn...#",
+    "#........................#",
+    "#WWW..................WWW#",
+    "#####L######DD######L#####"
+  ],
+  "legend": {
+    "#": {
+      "name": "the wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "brick_wall"
+    },
+    ".": {
+      "name": "the rubber floor",
+      "tags": []
+    },
+    "m": {
+      "name": "the canvas",
+      "tags": [],
+      "tile": "mat"
+    },
+    "R": {
+      "name": "the ring ropes",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "effects": [
+        {
+          "when": "shoved",
+          "conditions": [
+            "off_balance"
+          ],
+          "text": "is thrown into the ropes and bounces off"
+        }
+      ],
+      "tile": "ring_ropes"
+    },
+    "W": {
+      "name": "a weight rack",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "cover": 1,
+      "effects": [
+        {
+          "when": "shoved",
+          "damage": "1d6",
+          "text": "is slammed into the weight rack"
+        }
+      ],
+      "tile": "weight_rack"
+    },
+    "n": {
+      "name": "a weight bench",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "bench"
+    },
+    "B": {
+      "name": "a heavy bag",
+      "tags": [],
+      "blocks": true,
+      "opaque": false,
+      "tile": "heavy_bag"
+    },
+    "M": {
+      "name": "the mirror wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "spent_name": "a cracked mirror",
+      "effects": [
+        {
+          "when": "shoved",
+          "conditions": [
+            {
+              "cond": "bleeding",
+              "turns": 2
+            }
+          ],
+          "damage": "1d4",
+          "text": "is slammed into the mirror wall, glass cracking",
+          "once": true
+        }
+      ],
+      "tile": "mirror"
+    },
+    "L": {
+      "name": "a wall lamp",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "lamp_post",
+      "light": 6,
+      "light_color": "#e8f0ff"
+    },
+    "D": {
+      "name": "the locker-room door",
+      "tags": [
+        "exit"
+      ]
+    }
+  }
+}

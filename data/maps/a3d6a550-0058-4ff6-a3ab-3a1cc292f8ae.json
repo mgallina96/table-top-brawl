@@ -1,0 +1,136 @@
+{
+  "name": "Old Attic",
+  "rows": [
+    "####O###################",
+    "#eeeeeee=eeeeee=eeeeeee#",
+    "#.bb....=....t.=......H#",
+    "#.bb.....x.....=..WW...#",
+    "O.......=..b...=.......#",
+    "#...x...=..CC..=.bb....#",
+    "#....bb.=..CC..=...x...#",
+    "#.......=...b..=.......O",
+    "#...WW..=.....x.....bb.#",
+    "#H......=.t....=....bb.#",
+    "#eeeeeee=eeeeee=eeeeeee#",
+    "###################O####"
+  ],
+  "legend": {
+    "#": {
+      "name": "the wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true
+    },
+    ".": {
+      "name": "the floorboards",
+      "tags": [],
+      "tile": "attic_floor"
+    },
+    "e": {
+      "name": "the low eaves",
+      "tags": [],
+      "cost": 2,
+      "tile": "eaves"
+    },
+    "=": {
+      "name": "a low beam",
+      "tags": [],
+      "cost": 2,
+      "tile": "low_beam",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 9
+          },
+          "conditions": [
+            {
+              "cond": "dazed",
+              "turns": 1
+            }
+          ],
+          "text": "cracks their head on a low beam"
+        }
+      ]
+    },
+    "x": {
+      "name": "a creaky board",
+      "tags": [],
+      "hidden": true,
+      "spent_name": "a broken board",
+      "tile": "attic_floor",
+      "effects": [
+        {
+          "when": "enter",
+          "check": {
+            "stat": "AGI",
+            "dc": 9
+          },
+          "conditions": [
+            {
+              "cond": "rooted",
+              "turns": 1
+            }
+          ],
+          "damage": "1d4",
+          "text": "puts a foot through a rotten board",
+          "once": true,
+          "avoid_text": "feels the board give and steps clear"
+        }
+      ]
+    },
+    "b": {
+      "name": "a stack of boxes",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "crate"
+    },
+    "t": {
+      "name": "an old trunk",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "wood_table"
+    },
+    "W": {
+      "name": "a wardrobe",
+      "tags": [],
+      "blocks": true
+    },
+    "C": {
+      "name": "the chimney stack",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "pillar",
+      "light": 3,
+      "light_color": "#ffcf7a"
+    },
+    "O": {
+      "name": "a dormer window",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "tile": "window",
+      "light": 2,
+      "light_color": "#a8c8e8"
+    },
+    "H": {
+      "name": "a trapdoor",
+      "tags": [
+        "exit"
+      ],
+      "tile": "hatch"
+    }
+  }
+}

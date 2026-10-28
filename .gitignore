@@ -256,3 +256,4 @@ cython_debug/
 
 ### Throwaway scripts and outputs (one-off checks, generators, profiles): never committed
 .scratch/
+.claude/worktrees/

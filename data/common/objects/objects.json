@@ -234,6 +234,59 @@
         "light",
         "cord"
       ]
+    },
+    {
+      "name": "pool cue",
+      "tags": [
+        "swingable",
+        "breakable"
+      ],
+      "requires": {
+        "STR": 2
+      },
+      "damage": "1d6"
+    },
+    {
+      "name": "ashtray",
+      "tags": [
+        "light",
+        "throwable",
+        "swingable",
+        "breakable"
+      ],
+      "damage": "1d4"
+    },
+    {
+      "name": "dumbbell",
+      "tags": [
+        "heavy",
+        "throwable",
+        "swingable"
+      ],
+      "requires": {
+        "STR": 5
+      },
+      "damage": "1d8"
+    },
+    {
+      "name": "weight plate",
+      "tags": [
+        "heavy",
+        "throwable",
+        "swingable"
+      ],
+      "requires": {
+        "STR": 4
+      },
+      "damage": "1d6"
+    },
+    {
+      "name": "basketball",
+      "tags": [
+        "light",
+        "throwable"
+      ],
+      "damage": "1d8"
     }
   ]
 }

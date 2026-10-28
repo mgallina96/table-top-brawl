@@ -1,0 +1,125 @@
+{
+  "name": "Rec Court Duel",
+  "_note": "Tournament round, mirror-symmetric left-right. Rewards the mobile hit-and-run fighter: a big open floor with almost nothing in the way, a dozen basketballs to throw from range, team benches and ball carts as low cover to duck behind, and a few wet patches (AGI 10) that punish careless running.",
+  "briefing": "The rec center after closing: a whole court of polished floor, balls scattered from practice, benches along the sides. Plenty of room to run, plenty to throw. Keep moving.",
+  "map": "800faa2c-d5c6-4594-8625-42176109eaad.json",
+  "tags": [],
+  "fighters": [],
+  "objects": [
+    {
+      "name": "basketball",
+      "at": [
+        4,
+        6
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        25,
+        6
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        8,
+        1
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        21,
+        1
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        9,
+        3
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        20,
+        3
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        8,
+        14
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        21,
+        14
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        9,
+        12
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        20,
+        12
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        12,
+        7
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        17,
+        7
+      ]
+    }
+  ],
+  "slots": [
+    {
+      "label": "Red",
+      "side": "red",
+      "at": [
+        3,
+        7
+      ]
+    },
+    {
+      "label": "Blue",
+      "side": "blue",
+      "at": [
+        26,
+        7
+      ]
+    }
+  ],
+  "objectives": [
+    {
+      "type": "last_side",
+      "side": "red",
+      "text": "red has the court to themselves"
+    },
+    {
+      "type": "last_side",
+      "side": "blue",
+      "text": "blue has the court to themselves"
+    }
+  ],
+  "waves": []
+}

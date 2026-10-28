@@ -199,6 +199,46 @@
           ]
         }
       ]
+    },
+    {
+      "id": "fog_machine",
+      "name": "Fog machine",
+      "creature_type": "construct",
+      "fixed": true,
+      "description": "a smoke machine on the floor that hisses out banks of thick, sweet fog",
+      "stats": {
+        "STR": 1,
+        "AGI": 6,
+        "END": 5,
+        "TEC": 0,
+        "WIT": 0,
+        "NRV": 10
+      },
+      "hp": 16,
+      "initiative": 3,
+      "willing_to_yield": false,
+      "side": "traps",
+      "actions": [
+        {
+          "id": "fog_blast",
+          "name": "fog blast",
+          "description": "the machine coughs a blast of fog full in the face of whoever stands beside it",
+          "category": "dirty",
+          "target": "opponent",
+          "range": [
+            "striking"
+          ],
+          "cost": 0,
+          "attack": "AGI",
+          "defense": "AGI",
+          "on_hit": [
+            {
+              "cond": "blinded",
+              "turns": 1
+            }
+          ]
+        }
+      ]
     }
   ]
 }

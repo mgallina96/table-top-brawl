@@ -70,10 +70,12 @@ A creature with `fixed: true` is a fixture: it takes turns and attacks, but neve
 pinned or compelled. It uses only its own actions, has no zone of control, doesn't flank, never loses its nerve, and
 isn't rated. It doesn't keep a fight going: once only one person is left, the fight is over, traps or not.
 
-Four come with the project in `traps.json`: the **blade trap** (a pendulum that sweeps the cell beside it), the
+Five come with the project in `traps.json`: the **blade trap** (a pendulum that sweeps the cell beside it), the
 **crossbow turret** (a bolt at any distance it can see), the **spring ram** (slams whoever stands in front of it two
-cells back, knocking them off balance, or flat on a perfect hit) and the **grasping chains** (they snare whoever is
-beside them into a clinch, haul them to the ground, then pin them; breaking free gets out). Death Match puts two blade traps by its central pit. A fixed
+cells back, knocking them off balance, or flat on a perfect hit), the **grasping chains** (they snare whoever is
+beside them into a clinch, haul them to the ground, then pin them; breaking free gets out) and the **fog machine**
+(blasts fog in the face of whoever stands beside it, blinding them for a moment). Death Match puts two blade traps by
+its central pit, Club Nocturne Duel two fog machines in its fog banks. A fixed
 creature with nobody in reach skips its turn.
 
 The AI treats a fixture as part of the ground, not as an enemy to beat: its fighters walk around traps and keep out
