@@ -122,17 +122,24 @@ The character files are never changed: a tournament keeps its fighters' state in
 
 ### High-risk rounds
 
-A round (or matchday, or playoff round) written `{"scenario": "...", "high_risk": true}` is **high risk**: a blood
-round. In each of its matches:
+A round (or matchday, or playoff round) written `{"scenario": "...", "high_risk": N}`, with N from 1 to 10, is
+**high risk**: a blood round, where each fighter gets N **extra turns** after the outcome. `"high_risk": true` (how
+older files say it) is the same as 1, and 0 or `false` is a normal round. In each of its matches:
 
 - every fighter starts on lethality **dead**, whatever their sheet or the scenario's slot says: the AI keeps hitting a
   downed enemy instead of leaving them be. The sides screen still changes it fighter by fighter during the match;
+- the match's intro says how many: "each fighter has two more turns after the outcome";
 - when the outcome comes (an objective met, or the referee's call at the round limit), the winner is decided, then the
-  log says "High risk: one more turn each before the match ends." and every fighter gets **one more turn**, in turn
-  order from the next one up to the one whose turn brought the outcome. A downed or out-cold fighter skips theirs as
-  usual, bleeding and timers included (bleeding can kill there). No objective is checked and no wave comes in. When
-  everyone has had their turn, the log says "The extra round is over." and **Enter** goes back to the bracket; the
-  fighters' state is kept as that round left it;
+  match plays N **extra rounds**, one after the other. At the start of each the log says how many are left, this one
+  included ("High risk: two more turns each before the match ends.", then "High risk: one more turn each before the
+  match ends."), and every fighter gets one more turn, in turn order from the next one up to the one whose turn
+  brought the outcome (the same order in every extra round). A downed or out-cold fighter skips theirs as usual,
+  bleeding and timers included (bleeding can kill there). No objective is checked and no wave comes in. When the last
+  extra round is over, the log says "The extra round is over." (or "The extra rounds are over.") and **Enter** goes
+  back to the bracket; the fighters' state is kept as that round left it. If only one fighter is left alive, the
+  match ends at once, without the rounds still to play;
+- quitting during the extra rounds is safe: the tournament resumes in the same extra round, with the same fighters
+  still to play and the same rounds left;
 - a match the referee calls because nobody can act any more ends at once, with no extra round.
 
 There is no new rule for dying: a fighter dies when their HP drops below minus half their max, so a hit on a downed
@@ -179,7 +186,7 @@ A knockout of participants:
     {"sheet": "fighters/pete_rammer.json", "auto": true},
     {"creature": "wolf", "auto": true}
   ],
-  "rounds": ["Alley Court Duel", {"scenario": "The Bridge", "high_risk": true}]
+  "rounds": ["Alley Court Duel", {"scenario": "The Bridge", "high_risk": 1}]
 }
 ```
 
@@ -204,7 +211,8 @@ A `sheet` is a file path, like a scenario's presets: the examples name readable 
 the ones the editor makes have uuid names (`fighters/9b2c4e1a-....json`), and the editor writes that path when you
 add a fighter by name. A round names its scenario by `name` (as above), by file name without `.json` (a uuid for
 the shipped ones, which is what the editor writes) or by path. A round written as an object, `{"scenario": "The
-Bridge", "high_risk": true}`, is a [high-risk round](#high-risk-rounds); a plain string is a normal one.
+Bridge", "high_risk": 1}`, is a [high-risk round](#high-risk-rounds) with that many extra turns per fighter; a plain
+string is a normal one.
 
 Keys starting with `_` are notes. The fields:
 
@@ -224,9 +232,9 @@ Keys starting with `_` are notes. The fields:
 | `teams` | The crews, one entrant each (instead of `participants`): every team the same size, at least 2. A team match is one fight with both teams in the scenario's slots. |
 | `teams.name` | The team's name (the bracket and the logs): unique, and not a fighter's name. |
 | `teams.members` | The team's fighters, each like a participant (`sheet` or `creature`, and `auto`), in the order they take their side's slots. |
-| `rounds` | One scenario per round, the first round first, by file name, name or path: a knockout has log2 of its entrants (2: 1 round, 4: 2, 8: 3, ...), a round robin one per matchday (the entrants less one when even, as many as the entrants when odd). Each must have its slots on two sides, a team's size on each. An entry may be `{"scenario": ..., "high_risk": true}`: a high-risk round, where everyone fights to the death and each fighter has one more turn after the outcome; a death there sticks, full recovery or not. |
+| `rounds` | One scenario per round, the first round first, by file name, name or path: a knockout has log2 of its entrants (2: 1 round, 4: 2, 8: 3, ...), a round robin one per matchday (the entrants less one when even, as many as the entrants when odd). Each must have its slots on two sides, a team's size on each. An entry may be `{"scenario": ..., "high_risk": N}`: a high-risk round, where everyone fights to the death and each fighter has N more turns after the outcome (N from 1 to 10; `true` is 1, 0 a normal round); a death there sticks, full recovery or not. |
 | `playoff` | A round robin only: 2, 4 or 8 of the table's top go into a knockout seeded by the table (1 v 4, 2 v 3), whose final's winner wins the tournament. Without one, the table's top wins. |
-| `playoff_rounds` | One scenario per playoff round (log2 of the playoff: 2: 1, 4: 2, 8: 3), each a string or `{"scenario": ..., "high_risk": true}` like a round. |
+| `playoff_rounds` | One scenario per playoff round (log2 of the playoff: 2: 1, 4: 2, 8: 3), each a string or `{"scenario": ..., "high_risk": N}` like a round. |
 
 <!-- end generated -->
 
@@ -274,11 +282,12 @@ The form edits the name, the seed and the round limit, then:
   The line above says how many rounds the entrants need ("4 participants: 2 rounds", "5 participants: 5 matchdays");
 - **Rounds** (or **Matchdays**): one row per round. Press a row to pick its scenario: the scenarios that can be a
   round for the team size come first, the others are dimmed with the reason they can't, and can't be picked. Going
-  from four participants to eight offers a third round to fill; `x` removes a round. **high risk**, ticked, makes
-  the round a [high-risk round](#high-risk-rounds) (saved as `{"scenario": ..., "high_risk": true}`; unticked, the
-  plain scenario again); picking another scenario keeps it;
+  from four participants to eight offers a third round to fill; `x` removes a round. **extra turns** (0 to 10)
+  makes the round a [high-risk round](#high-risk-rounds) with that many extra turns per fighter (saved as
+  `{"scenario": ..., "high_risk": N}`; 0, the plain scenario again; a round written `true` shows 1). A value that
+  isn't a whole number from 0 to 10 is marked and not saved; picking another scenario keeps the number;
 - **playoff** (a round robin's): none, 2, 4 or 8, then one row per playoff round, picked the same way, with the same
-  switch.
+  field.
 
 The checks run on ctrl+s, and an error (six participants in a knockout, a round missing, teams of different sizes, a
 scenario that can't be a round) blocks the save, as for the other records.
