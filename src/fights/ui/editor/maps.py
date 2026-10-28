@@ -25,7 +25,7 @@ from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
-from fights.ui.editor.dialogs import Tick
+from fights.ui.editor.dialogs import Ask, AskScreen, Tick
 from fights.ui.editor.docs import ConfirmScreen, MapDoc, Source, slug
 from fights.ui.editor.legend import LegendDetailScreen
 
@@ -51,7 +51,8 @@ EXITS_SHOWN = 8  # exits the map summary lists by cell
 PAINTER_HELP = (
     "Arrows / hjkl move the cursor, H J K L pan, z overview, c recentre. Space, Enter or a click paint "
     "the selected glyph; r fill, o outline, - line: press at one corner, move, press again (Esc drops "
-    "it); e takes the glyph under the cursor; ctrl+z / ctrl+y undo and redo."
+    "it); e takes the glyph under the cursor; < / > paint the level above / below (the level bar too); "
+    "ctrl+z / ctrl+y undo and redo."
 )
 
 NEW_GLYPHS = "#CDTPBW+=*" + "ABEFGHIJKLMNOQRSUVXYZ"  # what Add offers first, in order
@@ -129,18 +130,66 @@ def map_size(data: dict) -> tuple | None:
     return len(rows[0]), len(rows)
 
 
-def paint_grid(data: dict) -> dict | None:
-    """The grid to draw a map being edited with, or None when its rows or legend can't make one.
-
-    (Fix it in the JSON tab.) Only the ground level: the editor draws and paints `rows` (a map's `levels` are kept
-    as they are, edited in the JSON tab).
-    """
-    if map_size(data) is None or not isinstance(data.get("legend"), dict):
+def map_levels(data: dict) -> list | None:
+    """The map's levels above the ground ([] without any), or None when one isn't the ground's size in strings."""
+    levels = data.get("levels") or []
+    size = map_size(data)
+    if not isinstance(levels, list) or size is None:
         return None
+    for lv in levels:
+        rows = lv.get("rows") if isinstance(lv, dict) else None
+        if not isinstance(rows, list) or len(rows) != size[1]:
+            return None
+        if not all(isinstance(r, str) and len(r) == size[0] for r in rows):
+            return None
+    return levels
+
+
+def paint_grid(data: dict) -> dict | None:
+    """The grid to draw a map being edited with (every level), or None when its rows or legend can't make one.
+
+    (Fix it in the JSON tab.) The levels are stacked as the engine keeps them (R.grid_of()): level z's row y is row
+    y + z * (h + 1) of the grid, and stacked_rows() gives the glyphs in the same places.
+    """
+    if map_size(data) is None or not isinstance(data.get("legend"), dict) or (levels := map_levels(data)) is None:
+        return None
+    named = [{**lv, "name": str(lv.get("name"))} for lv in levels]
     try:
-        return R.grid_of({**data, "name": str(data.get("name")), "levels": []})
+        return R.grid_of({**data, "name": str(data.get("name")), "levels": named})
     except KeyError, TypeError, AttributeError:
         return None
+
+
+def stacked_rows(data: dict) -> list:
+    """The glyph rows of every level, one under the other, a separator row between two (paint_grid()'s places)."""
+    rows = list(data["rows"])
+    for lv in data.get("levels") or []:
+        rows += [MV.SEPARATOR * len(rows[0]), *lv["rows"]]
+    return rows
+
+
+def each_rows(data: dict, change: Callable[[list], list]) -> None:
+    """Replace the rows of the ground and of every level by `change(rows)` (whole-map edits: rename, remove, resize)."""
+    if isinstance(data.get("rows"), list):
+        data["rows"] = change(data["rows"])
+    for lv in data.get("levels") or [] if isinstance(data.get("levels"), list) else []:
+        if isinstance(lv, dict) and isinstance(lv.get("rows"), list):
+            lv["rows"] = change(lv["rows"])
+
+
+def level_names(data: dict) -> list[str]:
+    """The names of the map's levels, the ground's first (its `ground_name`, else the engine's default)."""
+    ground = data.get("ground_name")
+    levels = data.get("levels") if isinstance(data.get("levels"), list) else []
+    return [
+        ground if isinstance(ground, str) and ground else R.DEFAULT_GROUND_NAME,
+        *(str(lv.get("name")) if isinstance(lv, dict) else "?" for lv in levels),
+    ]
+
+
+def open_glyphs(legend: dict) -> set:
+    """The glyphs of the legend's open-air entries."""
+    return {g for g, e in legend.items() if isinstance(e, dict) and e.get("open") is True}
 
 
 class FittedMap(MV.MapView):
@@ -155,9 +204,17 @@ class FittedMap(MV.MapView):
         super().__init__(*args, **kw)
         self.window = MV.Viewport()
         self.redraw = self.draw
+        self.anchor: tuple | None = None  # where a shape or a zone being drawn starts
 
     def draw(self) -> None:
         """Draw the map (each subclass draws its own)."""
+
+    def show_level(self, z: int) -> bool:
+        """MapView.show_level(), dropping a shape or zone begun on the level left. True when the level changed."""
+        changed = super().show_level(z)
+        if changed:
+            self.anchor = None
+        return changed
 
     def fit(self) -> None:
         """Fit the window to the content size and keep the cursor in view (once laid out)."""
@@ -211,8 +268,8 @@ class MapPainter(FittedMap):
         """Set up the painter: the floor glyph, no anchor or tool, and callbacks that do nothing yet."""
         super().__init__(*args, **kw)
         self.data: dict | None = None
+        self.rows: list = []  # the glyph rows of every level, stacked as the grid is (stacked_rows())
         self.glyph = "."
-        self.anchor: tuple | None = None
         self.tool: str | None = None
         self.stroke = lambda _cells: None
         self.picked = lambda _glyph: None
@@ -225,9 +282,10 @@ class MapPainter(FittedMap):
         self.data = data
         self.grid = None if data is None else paint_grid(data)
         if self.grid is None:
-            self.shade, self.anchor, self.tool = set(), None, None
+            self.shade, self.anchor, self.tool, self.rows = set(), None, None, []
         else:
             self.shade = set(self.grid["cells"])
+            self.rows = stacked_rows(data)
             if self.cursor is not None and self.cursor not in self.shade:
                 self.cursor = (min(self.cursor[0], self.grid["w"] - 1), min(self.cursor[1], self.grid["h"] - 1))
             if self.anchor not in self.shade:
@@ -254,7 +312,7 @@ class MapPainter(FittedMap):
                 cursor=self.ov_cursor,
                 cols=size.width or None,
                 rows=size.height or None,
-                glyph_rows=self.data["rows"],
+                glyph_rows=self.rows,
                 tileset=self.app.tileset,
             )
             self.update(t)
@@ -267,7 +325,7 @@ class MapPainter(FittedMap):
                     cursor=self.cursor,
                     anchor=self.anchor,
                     window=self.window,
-                    rows=self.data["rows"],
+                    rows=self.rows,
                     tileset=self.app.tileset,
                 )
             )
@@ -301,7 +359,7 @@ class MapPainter(FittedMap):
         if self.grid is None or self.cursor is None:
             return
         x, y = self.cursor
-        self.glyph = self.data["rows"][y][x]
+        self.glyph = self.rows[y][x]
         self.picked(self.glyph)
         self.draw()
 
@@ -313,6 +371,8 @@ SIGHT_OF = {True: "opaque", False: "clear"}
 COVER_CHOICES = [("low cover", 1), ("high cover", 2)]  # a legend entry's `cover` (unset: none)
 
 SOFT_CHOICES = [("soft 1", 1), ("soft 2", 2)]  # a legend entry's `soft` (unset: hard ground)
+
+BETWEEN_CHOICES = [("open air", "open"), ("stair up", "up")]  # a legend entry's `open` / `up` (unset: neither)
 
 
 def default_tile(tileset: dict, glyph: str, e: dict) -> str:
@@ -351,7 +411,8 @@ class LegendPanel(Vertical):
     """The legend entry panel (`#legend-entry`): the entry of the glyph the palette has highlighted.
 
     Glyph and name, tags, cost and sight, cover and soft, blocks, hidden and slide, tile, then more… (effects, spent
-    name, light: LegendDetailScreen) and remove, as labelled lines under the palette. One panel, rebound by show() to a
+    name, light: LegendDetailScreen), remove and between levels (open air, stair up), as labelled lines under the
+    palette. One panel, rebound by show() to a
     map and a glyph (the key it edits; None when it shows no entry: the plain floor, or nothing).
     """
 
@@ -436,6 +497,15 @@ class LegendPanel(Vertical):
             tooltip="how it is drawn (display only): a tile of the tileset, or the default its tags pick",
         )
         self.more = Button("more…", classes="lmore", compact=True)
+        self.between = Select(
+            BETWEEN_CHOICES,
+            prompt="levels: none",
+            compact=True,
+            classes="lbetween",
+            tooltip="between levels: open air (nothing to stand on: whoever is put there falls to the level below; "
+            "never on the ground level, and nothing else: no blocks, cost, effects, cover, slide, soft or hidden) or "
+            "a stair up (linked to the cell right above it, on the next level; not on the top level)",
+        )
         self.note = Static(id="legend-note")
 
     def compose(self) -> ComposeResult:
@@ -467,6 +537,7 @@ class LegendPanel(Vertical):
                 yield Button(
                     "remove", classes="ldel", compact=True, tooltip="remove this entry (its cells become floor)"
                 )
+                yield self.between
         yield self.note
 
     def entry(self) -> dict | None:
@@ -505,7 +576,7 @@ class LegendPanel(Vertical):
         self.cost_in.value = str(cost) if cost is not None else ""
 
     def load_picks(self, e: dict) -> None:
-        """The picks and ticks from entry `e`: sight, cover, soft, blocks, hidden, slide, tile, and the more… button."""
+        """The picks and ticks from entry `e`: sight, cover, soft, blocks, hidden, slide, tile, more…, levels."""
         op, cov, own = e.get("opaque"), e.get("cover"), e.get("tile")
         self.opaque.value = Select.NULL if op is None else SIGHT_OF[bool(op)]
         self.cover.value = cov if cov in (1, 2) else Select.NULL
@@ -513,6 +584,7 @@ class LegendPanel(Vertical):
         self.blocks.value = bool(e.get("blocks"))
         self.hidden.value = bool(e.get("hidden"))
         self.slide.value = e.get("slide") is True
+        self.between.value = between_of(e) or Select.NULL
         self.tile.prompt = self.default_prompt()
         opts = tile_options(self.tileset, own)
         if opts != self.tile_opts:
@@ -561,13 +633,60 @@ def _not_floor_like(e: dict) -> str | None:
     return None
 
 
+BETWEEN_WORDS = {"open": "open air", "up": "stair up"}
+
+
+def between_of(e: dict) -> str | None:
+    """A legend entry's place between levels: "open" (open air), "up" (a stair up), or None."""
+    return "open" if e.get("open") is True else "up" if e.get("up") is True else None
+
+
+OPEN_REFUSALS = (  # why open air is refused on an entry (schema.LegendEntry: open air is only open air)
+    ("blocks", "open air can't block"),
+    ("cost", "open air has no cost"),
+    ("effects", "open air has no effects"),
+    ("hidden", "open air can't be hidden"),
+    ("cover", "open air can't give cover"),
+    ("slide", "open air can't slide"),
+    ("soft", "open air can't be soft"),
+)
+
+STAIR_RULE = "a stair (up) must be a cell to stand on (no blocks or hidden)"  # schema.LegendEntry's message
+
+
+def between_problem(new: str | None, glyph: str, e: dict, data: dict) -> str | None:
+    """Why entry `glyph` (`e`) of map `data` can't be `new` between levels (the map file's rules), or None."""
+    if new == "open":
+        if why := next((w for k, w in OPEN_REFUSALS if e.get(k)), None):
+            return why
+        if any(glyph in r for r in level_rows_of(data, 0) if isinstance(r, str)):
+            return "open air can't be on the ground level (nothing below it): it has cells there"
+    if new == "up":
+        if e.get("blocks") or e.get("hidden"):
+            return STAIR_RULE
+        top = level_rows_of(data, len(level_names(data)) - 1)
+        if any(glyph in r for r in top if isinstance(r, str)):
+            return "a stair up can't be on the top level (nothing above it): it has cells there"
+    return None
+
+
+def level_rows_of(data: dict, z: int) -> list:
+    """The rows of level `z` of a map (0: the ground's), [] when it has none."""
+    if z == 0:
+        rows = data.get("rows")
+    else:
+        lv = data["levels"][z - 1] if isinstance(data.get("levels"), list) and len(data["levels"]) >= z else None
+        rows = lv.get("rows") if isinstance(lv, dict) else None
+    return rows if isinstance(rows, list) else []
+
+
 def terrain_words(e: dict) -> str:
     """A legend entry's terrain in one line for the summary (empty when it has none).
 
     A legend entry's terrain in one line for the summary: cost (slow, or crossable on a blocking cell), sight,
     and each effect ("enter: AGI 6 or prone"); "" when it has none.
     """
-    out = []
+    out = [BETWEEN_WORDS[b]] if (b := between_of(e)) else []
     cost = e.get("cost")
     if isinstance(cost, int) and not isinstance(cost, bool):
         out.append(f"crossable, cost {cost}" if e.get("blocks") else f"slow, cost {cost}")
@@ -724,6 +843,211 @@ def _set_legend_key(doc: MapDoc, e: dict, key: str, new: object) -> bool:
     return True
 
 
+OPEN_AIR = {"name": "open air", "tags": [], "open": True}  # the legend entry a new level is made of
+
+OPEN_GLYPHS = "o_~" + NEW_GLYPHS + "abcdefghijklmnpqrstuvwxyz"  # the glyphs a new open-air entry may take, in order
+
+OPEN_TILES = ("open_air", "open")  # a tileset's tile for open air, if it has one
+
+LEVEL_LABEL = 18  # a level's button shows at most this many characters of its name
+
+LEVEL_MOVES = [
+    ("stays where it is", "stay"),
+    ("goes up a level", "up"),
+    ("goes down a level", "down"),
+    ("is removed (asks first)", "remove"),
+]
+
+
+def open_air_entry(tileset: dict) -> dict:
+    """A new open-air legend entry (OPEN_AIR), with the tileset's open-air tile when it has one."""
+    tile = next((t for t in OPEN_TILES if t in tileset.get("tiles", {})), None)
+    return {**copy.deepcopy(OPEN_AIR), **({"tile": tile} if tile else {})}
+
+
+def lost_cells(data: dict, w: int, h: int) -> int:
+    """The cells a crop to `w` x `h` loses that aren't floor (or open air, above the ground), on every level."""
+    keep = {".", *open_glyphs(data.get("legend") if isinstance(data.get("legend"), dict) else {})}
+    stack = [(data["rows"], {"."}), *((lv["rows"], keep) for lv in map_levels(data) or [])]
+    return sum(
+        g not in plain for rows, plain in stack for y, r in enumerate(rows) for x, g in enumerate(r) if x >= w or y >= h
+    )
+
+
+class LevelBar(Horizontal):
+    """The map form's level bar (`#level-bar`, above the painter): a button per level, `+` and `level…`.
+
+    One button per level, the ground first (named by the map's `ground_name`): it paints that level (the painter's
+    band, MapView.level; `<` / `>` on the painter too). `+` adds a level on top, all open air (the legend's open-air
+    entry, made as "open air" on a free glyph when there is none); `level…` renames the level painted (the ground's
+    name is `ground_name`), moves it up or down among the levels above the ground, or removes it once confirmed. Each
+    change is one undo step of the map (MapDoc.state() keeps the levels).
+    """
+
+    DEFAULT_CSS = """
+    LevelBar { height: 1; }
+    LevelBar Button { min-width: 3; margin-right: 1; }
+    LevelBar Button.-shown { text-style: bold reverse; }
+    """
+
+    def __init__(self) -> None:
+        """Set up the bar: no level buttons until sync() is given a map."""
+        super().__init__(id="level-bar")
+        self.names: list[str] = []
+        self.level = 0  # the level painted
+        self.picks: list[Button] = []
+
+    @property
+    def form(self) -> MapForm:
+        """The map form (the open map, the painter, after_map_edit())."""
+        return self.app.map_form
+
+    def compose(self) -> ComposeResult:
+        """`+` and `level…` (the levels' buttons are mounted before them)."""
+        yield Button("+", classes="lvadd", compact=True, tooltip="add a level on top: all open air, the map's size")
+        yield Button(
+            "level…", classes="lvedit", compact=True, tooltip="rename the level painted, move it up or down, remove it"
+        )
+
+    def sync(self, data: dict | None, level: int | None) -> None:
+        """A button per level of `data` (rebuilt when the names changed), the one painted (`level`; None: 0) marked."""
+        names = level_names(data) if data is not None else []
+        if names != self.names:
+            self.names = names
+            for b in self.picks:
+                b.remove()
+            self.picks = [
+                Button(
+                    n if len(n) <= LEVEL_LABEL else n[: LEVEL_LABEL - 1] + "…",
+                    name=f"level:{z}",
+                    classes="lvpick",
+                    compact=True,
+                    tooltip=f"paint {n} (< / > on the map: the level above / below)",
+                )
+                for z, n in enumerate(names)
+            ]
+            self.mount(*self.picks, before=self.query_one(".lvadd"))
+        self.level = level or 0
+        for z, b in enumerate(self.picks):
+            b.set_class(z == self.level, "-shown")
+
+    def on_button_pressed(self, ev: Button.Pressed) -> None:
+        """A level's button paints it; `+` adds a level; `level…` edits the level painted."""
+        ev.stop()
+        if ev.button.has_class("lvpick"):
+            self.select_level(int(str(ev.button.name).partition(":")[2]))
+            self.form.painter().focus()
+        elif ev.button.has_class("lvadd"):
+            self.add_level()
+        elif ev.button.has_class("lvedit"):
+            self.edit_level()
+
+    def select_level(self, z: int) -> None:
+        """Paint level `z` (the painter shows it)."""
+        p = self.form.painter()
+        if p.grid is not None and p.show_level(z):
+            p.follow, p.overview = False, False
+        p.draw()
+
+    def doc(self) -> MapDoc | None:
+        """The open map (None when the map form isn't showing one)."""
+        return self.app.map if self.app.mode == "map" else None
+
+    def add_level(self) -> None:
+        """`+`: a level on top, all open air (the legend's open-air entry, made when missing); the painter on it."""
+        doc = self.doc()
+        if doc is None:
+            return None
+        data, size = doc.data, map_size(doc.data)
+        levels = map_levels(data)
+        if size is None or levels is None or not isinstance(data.get("legend"), dict):
+            return self.app.notify("Fix the rows in the JSON tab first", severity="error")
+        lg = data["legend"]
+        g = next((x for x in lg if x in open_glyphs(lg)), None)
+        new = None if g is not None else next((c for c in OPEN_GLYPHS if c not in lg), None)
+        if g is None and new is None:
+            return self.app.notify("No free glyph left for open air", severity="warning")
+        doc.snapshot()
+        if g is None:
+            g, lg[new] = new, open_air_entry(self.app.tileset)
+        names = set(level_names(data))
+        n = len(levels) + 1
+        while f"Level {n}" in names:
+            n += 1
+        data["levels"] = [*levels, {"name": f"Level {n}", "rows": [g * size[0]] * size[1]}]
+        self.form.after_map_edit(legend=new is not None)
+        self.select_level(len(levels) + 1)
+        return None
+
+    def edit_level(self) -> None:
+        """`level…`: rename the level painted, move it up or down or remove it (AskScreen; the ground stays first)."""
+        doc = self.doc()
+        if doc is None or self.form.painter().grid is None:
+            return
+        z, names = self.form.painter().level or 0, level_names(doc.data)
+        asks = [Ask("name", label="name", default=names[z])]
+        if z:
+            asks.append(Ask("move", "select", "this level", default="stay", options=LEVEL_MOVES))
+
+        def check(values: dict) -> str | None:
+            move = values.get("move")
+            if not values["name"]:
+                return "A level needs a name."
+            if move == "up" and z == len(names) - 1:
+                return "It is the top level already."
+            if move == "down" and z == 1:
+                return "The ground level stays at the bottom: level 1 can't go below it."
+            return None
+
+        def done(values: dict | None) -> None:
+            if values is None or self.app.map is not doc:
+                return None
+            if values.get("move") == "remove":
+                return self.remove_level(doc, z)
+            return self.change_level(doc, z, values["name"], {"up": 1, "down": -1}.get(values.get("move"), 0))
+
+        heading = f"Level {z}: {names[z]}" if z else f"The ground level: {names[0]}"
+        self.app.push_screen(AskScreen(check, asks, heading, "Apply"), done)
+
+    def change_level(self, doc: MapDoc, z: int, name: str, step: int) -> None:
+        """Level `z` renamed `name` (the ground: `ground_name`) and moved `step` levels (one undo step)."""
+        data = doc.data
+        renamed = name != level_names(data)[z]
+        if not renamed and not step:
+            return
+        doc.snapshot()
+        if renamed and z == 0:
+            data["ground_name"] = name
+        elif renamed:
+            data["levels"][z - 1]["name"] = name
+        if step:
+            lv = data["levels"]
+            lv[z - 1], lv[z - 1 + step] = lv[z - 1 + step], lv[z - 1]
+        self.form.after_map_edit()
+        self.select_level(z + step)
+
+    def remove_level(self, doc: MapDoc, z: int) -> None:
+        """Level `z` (never the ground) removed, once confirmed (one undo step); the painter on the level below."""
+        name = level_names(doc.data)[z]
+
+        def go(yes: bool | None = True) -> None:  # noqa: FBT001, FBT002  Textual passes a screen result positionally
+            if not yes or self.app.map is not doc:
+                return
+            doc.snapshot()
+            del doc.data["levels"][z - 1]
+            if not doc.data["levels"]:
+                doc.data.pop("levels")
+            self.form.after_map_edit()
+            self.select_level(z - 1)
+
+        self.app.push_screen(
+            ConfirmScreen(
+                f"Remove the level {name!r} and everything painted on it? (Not saved until ctrl+s)", "Remove"
+            ),
+            go,
+        )
+
+
 class MapForm(Vertical):
     """The map form (the map area): name, tags, size, the painter, the palette and the legend panel.
 
@@ -848,7 +1172,9 @@ class MapForm(Vertical):
         )
         yield Static(id="map-status")
         with Horizontal(id="map-body"):
-            yield MapPainter(id="painter")
+            with Vertical(id="paint-col"):
+                yield LevelBar()
+                yield MapPainter(id="painter")
             with Vertical(id="palette-box"):
                 yield OptionList(id="palette")
                 yield LegendPanel()
@@ -859,6 +1185,10 @@ class MapForm(Vertical):
     def painter(self) -> MapPainter:
         """The map painter."""
         return self.editor.main.query_one("#painter", MapPainter)
+
+    def level_bar(self) -> LevelBar:
+        """The level bar above the painter."""
+        return self.editor.main.query_one("#level-bar", LevelBar)
 
     def panel(self) -> LegendPanel:
         """The legend entry panel."""
@@ -933,7 +1263,7 @@ class MapForm(Vertical):
         self.editor.show_dirty()
 
     def after_map_edit(self, *, rows: bool = True, legend: bool = False) -> None:
-        """A change to the map's rows or legend: redraw, mark unsaved, lint."""
+        """A change to the map's rows, legend or levels (an undo too): redraw, mark unsaved, lint."""
         self.mark_map_dirty()
         if legend:
             self.rebuild_palette()
@@ -941,14 +1271,22 @@ class MapForm(Vertical):
         if rows or legend:
             self.painter().show(self.editor.map.data)
         self.show_size()
+        self.editor.main.query_one("#map-dark", Checkbox).value = self.editor.map.data.get("dark") is True
         self.editor.show_json()
         self.map_changed()
 
     def map_stroke(self, cells: list[tuple[int, int]]) -> None:
         """A paint stroke on `cells`: one undo step, then redraw and lint."""
-        if self.editor.map is None or self.painter().grid is None:
+        p = self.painter()
+        if self.editor.map is None or p.grid is None:
             return
-        if self.editor.map.paint(cells, self.painter().glyph):
+        on_ground = any(y < p.grid["h"] for _x, y in cells)
+        if self.editor.map.paint(cells, p.glyph):
+            if on_ground and p.glyph in open_glyphs(self.legend()):
+                self.editor.notify(
+                    f"`{p.glyph}` is open air on the ground level: nothing is below it (the map can't be saved so)",
+                    severity="warning",
+                )
             self.after_map_edit()
 
     def map_picked(self, glyph: str) -> None:
@@ -1043,6 +1381,7 @@ class MapForm(Vertical):
             (row.cover, self._legend_cover),
             (row.slide, self._legend_slide),
             (row.soft, self._legend_soft),
+            (row.between, self._legend_between),
         ):
             if w is field_w:
                 return edit
@@ -1146,6 +1485,23 @@ class MapForm(Vertical):
             return False
         return _set_legend_key(doc, e, "soft", new)  # unset: hard ground
 
+    def _legend_between(self, row: LegendPanel, w: Input | Select | Checkbox, doc: MapDoc, e: dict) -> bool:
+        new = None if w.value is Select.NULL else w.value
+        cur = between_of(e)
+        if new == cur:
+            return False
+        if why := between_problem(new, row.glyph, e, doc.data):
+            w.value = cur or Select.NULL
+            self.editor.notify(f"legend {row.glyph!r}: {why}", severity="error")
+            return False
+        doc.snapshot()
+        e.pop("open", None)
+        e.pop("up", None)
+        if new is not None:
+            e[new] = True
+        self.painter().show(doc.data)
+        return True
+
     def open_legend_detail(self, row: LegendPanel) -> None:
         """more… on the legend panel: the entry's effects, spent name and light in LegendDetailScreen (one undo)."""
         doc, g = self.editor.map, row.glyph
@@ -1180,8 +1536,7 @@ class MapForm(Vertical):
         doc = self.editor.map
         doc.snapshot()
         doc.data["legend"] = {(new if g == old else g): e for g, e in lg.items()}
-        if isinstance(doc.data.get("rows"), list):
-            doc.data["rows"] = [r.replace(old, new) if isinstance(r, str) else r for r in doc.data["rows"]]
+        each_rows(doc.data, lambda rows: [r.replace(old, new) if isinstance(r, str) else r for r in rows])
         row.glyph = new
         self.painter().glyph = new  # the panel stays on the renamed entry
         self.after_map_edit()
@@ -1203,7 +1558,7 @@ class MapForm(Vertical):
         return None
 
     def remove_legend(self, row: LegendPanel) -> None:
-        """Remove the panel's entry; one whose glyph is on the map asks first and turns those cells into floor."""
+        """Remove the panel's entry; one whose glyph is on the map (any level) asks first, its cells turned to floor."""
         doc, g = self.editor.map, row.glyph
         if row.doc is not doc or g not in self.legend():
             return None
@@ -1212,12 +1567,11 @@ class MapForm(Vertical):
             if not yes or g not in self.legend():
                 return
             doc.snapshot()
-            if isinstance(doc.data.get("rows"), list):
-                doc.data["rows"] = [r.replace(g, ".") if isinstance(r, str) else r for r in doc.data["rows"]]
+            each_rows(doc.data, lambda rows: [r.replace(g, ".") if isinstance(r, str) else r for r in rows])
             del doc.data["legend"][g]
             self.after_map_edit(legend=True)
 
-        rows = doc.data.get("rows") if isinstance(doc.data.get("rows"), list) else []
+        rows = [r for z in range(len(level_names(doc.data))) for r in level_rows_of(doc.data, z)]
         if g != "." and any(isinstance(r, str) and g in r for r in rows):
             name = self.legend()[g].get("name", "?")
             return self.editor.push_screen(
@@ -1263,13 +1617,11 @@ class MapForm(Vertical):
             if not yes or self.editor.map is not doc:
                 return self.show_size() if self.editor.map is doc else None
             doc.snapshot()
-            doc.data["rows"] = resize_rows(doc.data["rows"], w, h)
+            each_rows(doc.data, lambda rows: resize_rows(rows, w, h))
             self.after_map_edit()
             return None
 
-        rows = data["rows"]
-        lost = sum(g != "." for y, r in enumerate(rows) for x, g in enumerate(r) if x >= w or y >= h)
-        if lost:
+        if lost := lost_cells(data, w, h):
             self.editor.size_pending = True
             return self.editor.push_screen(
                 ConfirmScreen(
@@ -1316,6 +1668,8 @@ class MapForm(Vertical):
         ]
         regions = B.map_regions(grid)
         t.append("Size ", "bold").append(f"{grid['w']}x{grid['h']}\n")
+        if R.leveled(grid):
+            t.append("Levels ", "bold").append(", ".join(level_names(doc.data)) + "\n")
         t.append("Cells ", "bold").append(f"{stand} to stand on, {len(grid['cells']) - stand} blocking")
         if hidden := len(grid.get("hidden_cells", ())):
             t.append(f", {hidden} hidden (traps the fight sees as floor)")
@@ -1361,9 +1715,10 @@ class MapForm(Vertical):
         except NoMatches:
             return
         p = self.painter()
+        self.level_bar().sync(self.editor.map.data if self.editor.map is not None else None, p.level)
         t = Text()
         if p.grid is not None and p.cursor is not None and p.cursor in p.grid["cells"]:
-            t.append(f"{R.fmt_cell(p.cursor)} ", "bold").append(f"{p.grid['cells'][p.cursor]['name']}   ")
+            t.append(f"{R.fmt_cell(p.cursor, p.grid)} ", "bold").append(f"{p.grid['cells'][p.cursor]['name']}   ")
         t.append("painting ", "dim").append(p.glyph, "bold")
         if p.anchor is not None:
             t.append(
