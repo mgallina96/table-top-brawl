@@ -178,13 +178,17 @@ The painter draws the map with the app's tileset, hidden cells dimmed. Click it 
 | `-` | a straight line, the same way |
 | Esc | drop the corner you started from |
 | `e` | pick the glyph under the cursor |
+| `<`, `>` | paint the level above, below (a map with levels) |
 | ctrl+z, ctrl+y | undo, redo |
 
 Pick the glyph to paint in the palette (a click, the arrows, or `e` on the map). Each palette line shows the
 glyph, its name and, dimmed, what it does (blocks, slow or crossable and its cost, sight, cover, its effects, hidden),
 cut to the width. The **legend panel** under the palette edits the feature you picked: its glyph (changing it rewrites
 its cells), name, tags, cost, sight (as blocks, opaque, see-through), cover, ground (hard, soft 1, soft 2), blocks,
-hidden, slide, and its tile ([Maps](maps.md#legend-entries)). With the
+hidden, slide, its tile and, on the last line, its place **between levels**: none, open air or stair up
+([Maps](maps.md#legend-entries), [Levels](maps.md#levels)). The panel refuses what a map file can't hold, saying why:
+open air with blocks, a cost, effects, cover, slide, soft or hidden ("open air can't give cover"), or with cells on the
+ground level; a stair up that blocks or is hidden, or with cells on the top level. With the
 floor `.` picked on a map whose legend has no `.`, the panel says it is plain floor (add a `.` entry in the JSON tab
 to name or tag it). `+ add feature` adds one and picks it; `remove` in the panel removes the picked feature, asking
 first when it is in use (its cells turn into floor). Width and height are 1 to 120; shrinking asks before cropping
@@ -201,6 +205,22 @@ Apply is one undo step.
 
 ![The effects dialog](images/legend-effects.svg)
 
+### Levels
+
+The **level bar** above the painter has a button per level, the ground first (named by its `ground_name`); the one
+marked is the level you paint. Click another, or press `<` / `>` on the painter, to paint the level above or below.
+The level painted shows the level below it faintly through its open-air cells (the onion skin), so a balcony's edge
+and the stairs line up with what is under them.
+
+![A map's levels in the painter](images/map-levels.svg)
+
+`+` adds a level on top, all open air, the map's size: it uses the legend's open-air entry, and makes one ("open air",
+`open: true`, a free glyph) when the map has none. Paint its floor where there is one. `level…` opens the level
+painted: rename it (the ground's name is the map's `ground_name`), move it up or down among the levels above the
+ground (the ground stays first), or remove it, after a confirmation. Every change is one undo step, as are a renamed
+glyph, a removed feature and a new size, which apply to every level. Painting open air on the ground level warns you
+(nothing is below it): the map's checks refuse it until it's gone.
+
 New (with a map or the Maps group highlighted) asks for a name, a size and whether to put walls around: the new map
 has a wall border and a door in the middle of the bottom row. Copy duplicates the open map. A new map's file (a uuid name) is
 written on the first save. [Maps](maps.md) explains every field and the checks.
@@ -210,7 +230,9 @@ written on the first save. [Maps](maps.md) explains every field and the checks.
 Select a scenario under Scenarios: its name, scene tags, map and briefing, then the **placer** (the map with the
 presets, slots `S1`, `S2`... and objects drawn on it, slot zones shaded) and the list of its entries: presets, slots,
 objects, objectives, waves and each wave's fighters. The placer shows the whole map whenever it fits: beside the list,
-or above it when the map is too wide for both. The keys of the placer:
+or above it when the map is too wide for both. On a map with levels the placer shows one level at a time, its name
+on the line above it: `<` and `>` go up and down, and an entry placed on a level above the ground is written with its
+level (`[x, y, 1]`, a zone with a fifth number). The keys of the placer:
 
 | Key | Does |
 | --- | --- |
@@ -221,6 +243,7 @@ or above it when the map is too wide for both. The keys of the placer:
 | `z` | mark the zone of the selected slot (every slot of its side), reach objective, wave trigger or wave fighter: Enter on two corners |
 | `c` | clear a slot's or a wave fighter's cell and zone |
 | Delete | remove the selected entry |
+| `<`, `>` | the level above, below (a map with levels) |
 | `v` | the overview |
 
 A wall or a taken cell is refused with the reason. Select an entry and its fields show under the list: a preset's

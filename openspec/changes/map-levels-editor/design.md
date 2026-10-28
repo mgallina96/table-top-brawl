@@ -70,3 +70,20 @@ the full leveled grid instead of `paint_grid`'s ground-only one.
 ## Migration Plan
 
 None.
+
+## What changed in practice
+
+- The level bar sits in a column with the painter (`#paint-col`: the bar, then `#painter`) inside `#map-body`, so its
+  line comes from the painter's height only, never from the palette box (the 80x24 layout test holds as it was).
+- `level…` is one `AskScreen`: the name and, above the ground, a "this level" choice (stays, up, down, removed); a
+  removal then asks through a `ConfirmScreen`. The ground's dialog has the name only.
+- A removed legend entry's cells become floor `.` on every level (the design's "open air's replacement" read as the
+  same floor everywhere); a resize grows every level with floor `.` and counts what a crop loses as cells that aren't
+  floor (or open air, above the ground).
+- The "between levels" choice also refuses open air whose glyph has cells on the ground level, as the map file does,
+  besides the attributes the design lists and a stair on the top level.
+- `cell_of()` / `zone_of()` without a grid return the cell or zone as written (with its level: `(x, y, z)`), which the
+  entry list and the summary say as the file writes it; with the placer's grid they return engine cells.
+- An undo of the `dark` tick now also puts the tick back (`after_map_edit()` sets it from the data).
+- The scenario form sets the cursor on its first entry after the placer has the map's grid, so an entry upstairs opens
+  on its level.
