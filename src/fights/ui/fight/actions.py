@@ -394,12 +394,15 @@ class TurnPanel(Vertical):
         return sorted(self.fight.opponents(), key=key)
 
     def target_label(self, c: dict) -> Text:
-        """A target in the selector and the T list: name, state, steps away."""
+        """A target in the selector and the T list: name, state, steps away, the level when not the actor's."""
         t = Text(c["name"] + out_label(c), style="" if standing(c) else "dim")
         here, p = R.position(self.fight.actor), R.position(c)
         if here is not None and p is not None and not R.dead(c):
-            steps = R.steps_to(self.fight.grid, p, here)
+            grid = self.fight.grid
+            steps = R.steps_to(grid, p, here)
             t.append(f" · {steps if steps < R.UNREACHABLE else '∞'}", style="dim")
+            if (z := R.level_of(p, grid)) != R.level_of(here, grid):
+                t.append(f" · on {R.level_name(z, grid)}", style="dim")
         return t
 
     def target_items(self) -> list:
