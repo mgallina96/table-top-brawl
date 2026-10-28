@@ -694,6 +694,7 @@ class TournamentForm(VerticalScroll):
             creatures=form.creature_templates(),
             sheet_bases=form.scenario_sheet_bases(),
             team_size=self.team_size() if team_size is None else team_size,
+            sheet_root=self.editor.fighters_root,
         )
 
     def pick_round(self, i: int, key: str = "rounds") -> None:
@@ -745,6 +746,7 @@ class TournamentForm(VerticalScroll):
             scenarios=self.editor.scenarios_root,
             problems=problems,
             sheet_bases=form.scenario_sheet_bases(),
+            sheet_root=self.editor.fighters_root,
         )
         return errors, []
 
@@ -801,7 +803,7 @@ class TournamentForm(VerticalScroll):
 
         def done(r: dict | None) -> None:
             if r:
-                path = FN.new_path(self.editor.tournaments_root)
+                path = self.editor.folders.new_path("tournament")  # in the folder highlighted
                 self.add_tournament({"name": r["name"], "participants": [], "rounds": []}, path)
 
         self.editor.push_screen(
@@ -809,10 +811,10 @@ class TournamentForm(VerticalScroll):
         )
 
     def copy_tournament(self) -> None:
-        """The open tournament as "<name> copy", in a new `<uuid4>.json` of the tournaments folder; written on save."""
+        """The open tournament as "<name> copy", in a new `<uuid4>.json` next to it; written on save."""
         if self.editor.tournaments_root is None or self.editor.tournament is None:
             return self.editor.notify("Open a tournament to copy it (--tournaments)", severity="warning")
-        self.editor.copy_doc(self.editor.tournament, self.editor.tournaments_root, self.name_taken, self.add_tournament)
+        self.editor.copy_doc(self.editor.tournament, self.name_taken, self.add_tournament)
         return None
 
     def add_tournament(self, data: dict, path: Path, like: Source | None = None) -> None:
@@ -825,7 +827,6 @@ class TournamentForm(VerticalScroll):
             root=self.editor.tournaments_root,
             make=TournamentDoc,
             docs=self.editor.tournaments,
-            node=self.editor.groups["tournament"],
             select=self.select_tournament,
         )
 

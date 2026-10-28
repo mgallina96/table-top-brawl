@@ -7,8 +7,9 @@ tells New / Copy / Delete what they act on. Selection itself (select(), select_c
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
+from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, Tree
 
@@ -47,6 +48,29 @@ KIND_OF_SCOPE = {"common": "action", "creature": "creature", "sheet": "fighter"}
 class TreePane(Vertical):
     """The left column: the tree of records and the New, Copy and Delete buttons."""
 
+    DEFAULT_CSS = """
+    TreePane #folder-tools { height: 1; }
+    TreePane #folder-tools Button { margin-right: 1; min-width: 6; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding(
+            "m",
+            "mark",
+            "Mark",
+            tooltip="mark or unmark the highlighted fighter, map, scenario, tournament or "
+            "tileset (Move moves the marked ones)",
+        ),
+        Binding("escape", "clear_marks", "Clear marks", tooltip="clear every mark"),
+    ]
+
+    def action_mark(self) -> None:
+        """m: mark or unmark the highlighted record (editor_folders.py)."""
+        self.editor.folders.toggle_mark()
+
+    def action_clear_marks(self) -> None:
+        """Escape: no record marked."""
+        self.editor.folders.clear_marks()
+
     @property
     def editor(self) -> EditorApp:
         """The editor app: its records, the selection and the other areas."""
@@ -64,6 +88,9 @@ class TreePane(Vertical):
             "copy": self.editor.action_copy,
             "delete": self.editor.action_delete,
             "export": self.export,
+            "folder": self.editor.folders.new_folder,
+            "rename": self.editor.folders.rename_folder,
+            "move": self.editor.folders.move,
         }.get(ev.button.id)
         if press is not None:
             ev.stop()
@@ -91,7 +118,23 @@ class TreePane(Vertical):
                 id="delete",
                 compact=True,
                 variant="error",
-                tooltip="delete the highlighted record (after a confirmation; on ctrl+s)",
+                tooltip="delete the highlighted record, or folder: its records move up (after a confirmation; "
+                "on ctrl+s)",
+            )
+        with Horizontal(id="folder-tools"):
+            yield Button(
+                "Folder",
+                id="folder",
+                compact=True,
+                tooltip="a new folder in the highlighted one (fighters, maps, scenarios, tournaments, tilesets; "
+                "made on ctrl+s)",
+            )
+            yield Button("Rename", id="rename", compact=True, tooltip="rename the highlighted folder")
+            yield Button(
+                "Move",
+                id="move",
+                compact=True,
+                tooltip="move the marked records (m marks, Esc clears), or the highlighted one, into another folder",
             )
 
     def export(self) -> None:
@@ -104,6 +147,8 @@ class TreePane(Vertical):
         `after`: an owner whose node the new one goes right after (a copy next to its original).
         """
         parent = self.editor.groups[o.scope]
+        if o.scope == "sheet":  # in its folder's node (editor_folders.py)
+            parent = self.editor.folders.parent_node("fighter", o)
         if o.scope == "creature":
             key = o.source.path
             if key not in self.editor.creature_files:
@@ -166,6 +211,8 @@ class TreePane(Vertical):
         if not ev.control.has_focus:  # the cursor moved because the tree was rebuilt, not by the user
             return
         d = ev.node.data or {}
+        if self.editor.folders.highlighted(ev.node):  # a folder node: New makes a record of its kind in it
+            return
         if self._highlight_doc(d):
             return
         if (g := d.get("group")) is not None:  # Common actions, Creatures (or a creatures file), Fighters, ...

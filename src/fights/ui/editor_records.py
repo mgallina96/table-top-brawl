@@ -795,7 +795,7 @@ class Records:
 
         def done(v: dict | None) -> None:
             if v:
-                path = FN.new_path(self.editor.fighters_root)
+                path = self.editor.folders.new_path("fighter")  # in the folder highlighted
                 self.add_sheet(new_sheet_data(v["name"], v["tier"], v["style"]), path)
 
         self.editor.push_screen(
@@ -812,13 +812,15 @@ class Records:
 
     def add_sheet(self, data: dict, path: Path, like: Source | None = None) -> None:
         """A new fighter in the tree, unsaved (its file is written on ctrl+s), and open it."""
-        src = Source("sheet", path, data, dirty=True, trailing=True, rel=path.name)
+        rel = path.relative_to(self.editor.fighters_root).as_posix()
+        src = Source("sheet", path, data, dirty=True, trailing=True, rel=rel)
         if like is not None:
             src.indent, src.newline, src.trailing = like.indent, like.newline, like.trailing
         o = Owner(src, data.setdefault("actions", []), "sheet", str(data.get("name") or path.stem), new=True)
         o.orig_name = o.label
         self.editor.owners.append(o)
         self.editor.tree_pane.add_owner_node(o)
+        self.editor.folders.parent_node("fighter", o).expand()
         self.editor.groups["sheet"].expand()
         self.open_owner(o)
 
@@ -836,7 +838,7 @@ class Records:
         name = numbered(base, lambda n: n.lower() in names, " ")
         data = {k: copy.deepcopy(v) for k, v in src.source.data.items() if k not in ("current_status", "_path")}
         data["name"] = name
-        self.add_sheet(data, FN.new_path(self.editor.fighters_root), like=src.source)
+        self.add_sheet(data, FN.new_path(src.source.path.parent), like=src.source)  # next to the original
         return None
 
     def delete_fighter(self) -> None:

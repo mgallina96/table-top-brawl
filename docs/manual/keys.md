@@ -230,6 +230,13 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `^e` | Export |
 | `^q` | Quit |
 
+### The tree
+
+| Keys | What they do |
+| --- | --- |
+| `m` | mark or unmark the highlighted fighter, map, scenario, tournament or tileset (Move moves the marked ones) |
+| `esc` | clear every mark |
+
 ### The map painter
 
 | Keys | What they do |

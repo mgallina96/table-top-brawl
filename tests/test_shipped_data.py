@@ -55,7 +55,7 @@ def shipped(monkeypatch):
 
 
 def files(root: Path, sub: str) -> list[Path]:
-    return sorted((root / sub).glob("*.json"))
+    return R.data_files(root / sub) if (root / sub).is_dir() else []  # subfolders too, hidden ones skipped
 
 
 def read(path: Path) -> object:

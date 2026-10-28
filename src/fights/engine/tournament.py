@@ -100,7 +100,7 @@ def _fighter(raw: dict, path: Path) -> dict:
     if raw.get("creature"):
         name = R.creature_template(raw["creature"])["name"]
         return {"name": name, "sheet": None, "creature": raw["creature"], "auto": bool(raw.get("auto"))}
-    sheet = R.resolve_scenario_path(raw["sheet"], path.parent, R.scenario_sheet_bases())
+    sheet = R.resolve_scenario_path(raw["sheet"], path.parent, R.scenario_sheet_bases(), search=R.FIGHTERS_PATH)
     name = json.loads(Path(sheet).read_text(encoding="utf-8"))["name"]
     return {"name": name, "sheet": str(sheet), "creature": None, "auto": bool(raw.get("auto"))}
 
@@ -409,7 +409,27 @@ class TournamentState:
         state.current = data.get("current")
         state.winner = data.get("winner")
         state.killed = list(data.get("killed") or [])
+        state.follow_moves()
         return state
+
+    def follow_moves(self) -> None:
+        """The absolute sheet and map paths the state keeps, followed to a uuid-named file's new subfolder.
+
+        A sheet or map moved since the tournament was saved (FN.find_moved() under R.FIGHTERS_PATH / R.MAPS_PATH)
+        is read from its new place; tournament.json itself is not rewritten.
+        """
+        for f in self.record.get("fighters", []):
+            if isinstance(f, dict) and f.get("sheet"):
+                f["sheet"] = str(FN.find_moved(f["sheet"], R.FIGHTERS_PATH) or f["sheet"])
+        for stage in self.stages:
+            sc = stage.get("scenario") if isinstance(stage, dict) else None
+            if not isinstance(sc, dict):
+                continue
+            if sc.get("map_path"):
+                sc["map_path"] = str(FN.find_moved(sc["map_path"], R.MAPS_PATH) or sc["map_path"])
+            for f in [*sc.get("fighters", []), *(f for w in sc.get("waves", []) for f in w.get("fighters", []))]:
+                if isinstance(f, dict) and f.get("sheet") and Path(f["sheet"]).is_absolute():
+                    f["sheet"] = str(FN.find_moved(f["sheet"], R.FIGHTERS_PATH) or f["sheet"])
 
     def to_json(self) -> dict:
         """The state as plain JSON values (load() reads it back)."""

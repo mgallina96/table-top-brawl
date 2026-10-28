@@ -35,7 +35,7 @@ from fights import fight as F
 from fights.ui import editor_dialogs, editor_docs, editor_legend, editor_maps, editor_scenarios, editor_tiles
 from fights.engine import schema as S
 from fights.engine import tournament as T
-from fights.ui import editor_tournaments
+from fights.ui import editor_tournaments, editor_tree
 from fights.ui import fight_actions as FA
 from fights.ui import fight_start as FS
 from fights.ui import fight_tournament as FT
@@ -141,9 +141,11 @@ EDITOR_MODULES = (
     editor_dialogs,
     editor_legend,
     editor_tournaments,
+    editor_tree,
 )
 EDITOR_SCREENS = [
     ("Everywhere", ["EditorApp"]),
+    ("The tree", ["TreePane"]),
     ("The map painter", ["MapPainter"]),
     ("The map form", ["MapForm"]),
     ("The scenario placer", ["ScenarioPlacer"]),

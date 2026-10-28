@@ -973,7 +973,7 @@ class TilesetForm(Vertical):
 
         def done(v: dict | None) -> None:
             if v:
-                self.add_tileset(base, v["name"], FN.new_path(self.editor.tilesets_root))
+                self.add_tileset(base, v["name"], self.editor.folders.new_path("tileset"))
 
         self.editor.push_screen(
             NewTilesetScreen(
@@ -991,7 +991,7 @@ class TilesetForm(Vertical):
         if src is None:
             return self.editor.notify("Open a tileset to copy it", severity="warning")
         name = numbered(f"{src.name} copy", self.tileset_name_taken)
-        self.add_tileset(src, name, FN.new_path(self.editor.tilesets_root))
+        self.add_tileset(src, name, FN.new_path(src.source.path.parent))  # next to the original
         return None
 
     def add_tileset(self, like: TilesetDoc, name: str, path: Path) -> None:
@@ -1006,12 +1006,14 @@ class TilesetForm(Vertical):
             like.source.newline,
             like.source.trailing,
             dirty=True,
-            rel=path.name,
+            rel=path.relative_to(self.editor.tilesets_root).as_posix(),
             layout=like.source.layout,
         )
         doc = TilesetDoc(src, new=True)
         self.editor.tilesets.append(doc)
-        doc.node = self.editor.groups["tileset"].add_leaf(doc.label, data={"tileset": doc})
+        parent = self.editor.folders.node_for_path("tileset", path)
+        doc.node = parent.add_leaf(doc.label, data={"tileset": doc})
+        parent.expand()
         self.editor.groups["tileset"].expand()
         self.editor.show_dirty()
         self.select_tileset(doc)

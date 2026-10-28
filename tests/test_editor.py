@@ -1004,9 +1004,9 @@ def test_maps_in_the_tree(data):
     (maps / "list.json").write_text("[1, 2]", encoding="utf-8")  # not a map at all
 
     async def test(app, pilot):
-        assert [str(n.label) for n in app.maps_node.children] == [
-            "Night Alley", "Arena", "The Bar", "The Dive (bars/dive.json)", "Broken", "City Park", "The Pit",
-            "Warehouse"]
+        assert [str(n.label) for n in app.maps_node.children] == [  # editor-folders: a subfolder is a folder node
+            "bars (1)", "Night Alley", "Arena", "The Bar", "Broken", "City Park", "The Pit", "Warehouse"]
+        assert [str(n.label) for n in app.maps_node.children[0].children] == ["The Dive"]
         assert app.skipped_maps == ["list.json"]
         broken = mapdoc(app, "Broken")
         assert app.map_form.map_problems(broken)[0] == ["rows must all have the same length"]

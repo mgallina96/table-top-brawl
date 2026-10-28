@@ -64,6 +64,29 @@ def data_files(root: str | Path) -> list[Path]:
     )
 
 
+def files_named(name: str, root: str | Path | None) -> list[Path]:
+    """Every file called `name` under `root` (data_files(): subfolders, hidden ones skipped); [] without the folder."""
+    if root is None or not Path(root).is_dir():
+        return []
+    return [f for f in data_files(root) if f.name == name]
+
+
+def find_moved(path: str | Path, root: str | Path | None) -> Path | None:
+    """The file `path` names, followed when it moved to another subfolder of `root`.
+
+    `path` itself when it is a file; else, when its name is a uuid name (`<uuid4>.json`, unique by construction), the
+    single file of that name under `root` (resolved); None when there is none, or several (a botched copy), or the
+    name is a readable one (two `alley.json` may coexist, so it is never searched).
+    """
+    p = Path(path)
+    if p.is_file():
+        return p
+    if not is_uuid_name(p):
+        return None
+    hits = files_named(p.name, root)
+    return hits[0].resolve() if len(hits) == 1 else None
+
+
 def name_of(path: Path, key: str = "name") -> str:
     """The `key` field of a JSON file ("" when it can't be read or has none)."""
     try:

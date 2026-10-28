@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import shutil
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -298,6 +299,11 @@ def editor(_work: Path) -> E.EditorApp:
         scenarios=R.SCENARIOS_PATH,
         tournaments=R.TOURNAMENTS_PATH,
     )
+    return instrumented(app)
+
+
+def instrumented(app: E.EditorApp) -> E.EditorApp:
+    """The editor app, telling which edit the figures and the rating on screen are for (stats_gen, rating_gen)."""
     show = app.records.show_stats
 
     def shown(
@@ -317,6 +323,58 @@ def editor(_work: Path) -> E.EditorApp:
     app.stats_gen, app.records.show_stats = None, shown
     app.rating_gen, app.records.show_rating = None, rated
     return app
+
+
+def editor_folders(work: Path) -> E.EditorApp:
+    """The editor on a copy of the data with folders.
+
+    Three fighters in fighters/act_one/ (one of them in act_one/extras/), two maps in maps/city/; the scenarios and
+    tournaments follow the moved files by their uuid names. Mirror off, nothing saved.
+    """
+    data = work / "data"
+    for sub in ("fighters", "maps", "scenarios", "tournaments", "tiles"):
+        shutil.copytree(paths.DATA / sub, data / sub)
+    for name, folder in (("Aida Grassi", "act_one"), ("Zoie Ross", "act_one"), ("Lola Corredor", "act_one/extras")):
+        moved_into(Path(by_name(name, data / "fighters")), data / "fighters" / folder)
+    for name in ("Night Alley", "The Bar"):
+        moved_into(Path(by_name(name, data / "maps")), data / "maps" / "city")
+    app = E.EditorApp(
+        R.COMMON_PATH,
+        R.COMMON_CREATURES_PATH,
+        data / "fighters",
+        None,
+        data / "maps",
+        tiles="dark",
+        scenarios=data / "scenarios",
+        tournaments=data / "tournaments",
+        tilesets=data / "tiles",
+        logs=None,
+    )
+    return instrumented(app)
+
+
+def moved_into(path: Path, folder: Path) -> None:
+    """Move a file into `folder` (made first), its name kept."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path.replace(folder / path.name)
+
+
+def mark_fighters(*names: str) -> Callable[[E.EditorApp], None]:
+    """Fold the common actions, open the Fighters' folders, mark these fighters (as m does), cursor on act_one."""
+
+    def fn(app: E.EditorApp) -> None:
+        app.groups["common"].collapse()
+        for node in app.folders.nodes["fighter"].values():
+            node.expand()
+        for name in names:
+            o = next(x for x in app.sheet_owners() if x.label == name)
+            app.folders.marks.append(o)
+            o.nodes["owner"].set_label(app.folders.label(o))
+        tree = app.main.query_one(Tree)
+        tree.focus()
+        tree.call_after_refresh(tree.move_cursor, app.folders.node("fighter", "act_one"))
+
+    return fn
 
 
 # --------------------------------------------------------------------------- step helpers
@@ -745,6 +803,21 @@ RECIPES += [
             Wait(lambda app: app.mode == "tournament" and app.tournament.name == "Back Alley Cup", "the cup"),
         ],
     ),
+]
+RECIPES += [
+    Recipe(
+        "editor-folders",
+        "the editor's tree with folders: fighters in act_one (two marked to move), maps in city",
+        editor_folders,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Wait(lambda app: app.stats_gen == app.gen, "the first action's figures", timeout=300),
+            Do(open_node(lambda d: d.get("folder") == ("map", "city"))),
+            Do(mark_fighters("Aida Grassi", "Zoie Ross")),
+            Wait(lambda app: app.folders.folder_at == ("fighter", "act_one"), "the cursor on act_one"),
+        ],
+    )
 ]
 BY_NAME = {r.name: r for r in RECIPES}
 
