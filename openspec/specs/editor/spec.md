@@ -891,7 +891,10 @@ reordered, each with whether the AI controls them when the tournament starts; a 
 SHALL be shown dimmed and not pickable, while a creature MAY be added any number of times) or teams (added, renamed, removed; each
 team's members added, removed and reordered like participants); switching between participants and teams with
 entrants present SHALL ask first, then drop them. A round robin SHALL also offer a playoff size (none, 2, 4 or 8) and,
-with one, its playoff rounds. Each round and playoff round SHALL be a scenario picked from the scenarios folder. The
+with one, its playoff rounds. Each round and playoff round SHALL be a scenario picked from the scenarios folder, with a "high risk" switch
+(off by default): saved, a round with the switch on SHALL be written `{"scenario": ..., "high_risk": true}` and one
+with it off as the plain scenario reference; a high-risk round read from the file SHALL show the switch on, and
+picking another scenario SHALL keep the switch. The
 form SHALL show how many rounds (or matchdays) the entrants need and how many playoff rounds the playoff needs, and the
 scenario picker SHALL list the eligible scenarios for the tournament's team size first and every ineligible one with
 its first problem, not pickable. Saving SHALL run the tournament lint, whose errors block the save. New, Copy and
@@ -922,6 +925,16 @@ Delete SHALL work on tournaments as on the other records.
 - **WHEN** the author edits a tournament of teams of two and opens the scenario picker
 - **THEN** the duel scenarios are listed as not pickable with "needs 2 slots on each of two sides"
 
+#### Scenario: A high-risk final in the form
+
+- **WHEN** the author turns on "high risk" on a knockout's second round and saves
+- **THEN** the file's `rounds` holds the first round as a string and the second as `{"scenario": "<its stem>", "high_risk": true}`
+
+#### Scenario: Switched off again
+
+- **WHEN** the author turns the switch off on that round and saves
+- **THEN** the round is written back as the plain scenario reference
+
 ### Requirement: Export a record
 With a fighter, map, scenario, tournament or tileset open or highlighted, Export (ctrl+e or the tree's `export` button) SHALL ask for a folder, prefilled with `data/exports/` (`paths.EXPORTS`), and SHALL write the record as it stands in the editor (unsaved edits included) to `<slug of its name>.json` in that folder, numbered `_2`, `_3`, ... when the file exists, in the item's own layout and newline, with the links inside unchanged. It SHALL create the folder when missing and SHALL name the written file in a notification. On any other record (creature, object, action, tile) it SHALL say that only files export and write nothing. Cancelling SHALL write nothing.
 
@@ -936,4 +949,3 @@ With a fighter, map, scenario, tournament or tileset open or highlighted, Export
 #### Scenario: A creature does not export
 - **WHEN** the wolf is open and ctrl+e is pressed
 - **THEN** a notification says only files export, and nothing is written
-

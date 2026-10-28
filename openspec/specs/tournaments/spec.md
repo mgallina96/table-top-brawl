@@ -1,14 +1,20 @@
 # tournaments Specification
 
 ## Purpose
+
 TBD - created by archiving change add-tournaments. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Tournament files
 
 The system SHALL read tournaments from `data/tournaments/*.json` (`_`-prefixed keys are notes): a `name`, an optional
 `seed` (integer), an optional `round_limit` (scenario rounds per match, at least 1), an optional `format`
 (`knockout`, the default, or `round_robin`), an optional `full_recovery` (default false), either `participants` or
-`teams` (exactly one), and `rounds`; a round robin MAY add `playoff` (2, 4 or 8) and `playoff_rounds`. Each
+`teams` (exactly one), and `rounds`; a round robin MAY add `playoff` (2, 4 or 8) and `playoff_rounds`. Each entry of
+`rounds` and `playoff_rounds` SHALL be either a scenario reference (a string) or an object with a `scenario` (that
+reference) and an optional `high_risk` (default false; see "High-risk rounds"); a string SHALL be a round that is not
+high risk. Each
 participant (and each team member) SHALL be exactly one of a `sheet` (a path resolved like a scenario preset's sheet)
 or a `creature` (a common creature id), with an optional `auto` (default false: who controls them when the tournament
 starts, never locked; see "Control is never locked"). A team SHALL have a `name` and at least 2 `members`, and every
@@ -17,7 +23,7 @@ a power of 2 from 2 to 32 entrants and `rounds` SHALL list one scenario (a file 
 `--scenario`) per knockout round: log2 of the entrants, the first round first. A round robin SHALL have 3 to 16
 entrants and `rounds` SHALL list one scenario per matchday: one less than the entrants when they are even, as many as
 the entrants when odd. `playoff` SHALL be at most the number of entrants and `playoff_rounds` SHALL list log2 of
-`playoff` scenarios. Fighters with the same name SHALL be numbered across the whole tournament ("Wolf", "Wolf 2"),
+`playoff` scenarios. Fighters with the same name SHALL be numbered across the whole tournament ("Wolf 1", "Wolf 2"),
 and team names SHALL be unique and differ from every fighter's name.
 
 #### Scenario: Four participants, two rounds
@@ -48,7 +54,17 @@ and team names SHALL be unique and differ from every fighter's name.
 #### Scenario: Two wolves in two teams
 
 - **WHEN** two teams each list the creature `wolf`
-- **THEN** the fighters are "Wolf" and "Wolf 2"
+- **THEN** the fighters are "Wolf 1" and "Wolf 2"
+
+#### Scenario: A high-risk final
+
+- **WHEN** a knockout of four lists `rounds` as `["Alley Court Duel", {"scenario": "Death Match (no waves)", "high_risk": true}]`
+- **THEN** it loads with two rounds, the second one high risk
+
+#### Scenario: A round object without a scenario
+
+- **WHEN** a round entry is `{"high_risk": true}`
+- **THEN** loading the tournament fails with a message starting "rounds 1: "
 
 ### Requirement: Eligible scenarios
 
@@ -140,7 +156,8 @@ tournament's generator; the outcome's text SHALL say the referee called it, with
 ### Requirement: Recovery between rounds
 
 With `full_recovery`, every fighter SHALL start every match fresh (full HP and stamina, no condition, knockdown, hold
-or held object), whatever happened in their earlier matches, a death included. Without it (the default), when a
+or held object), whatever happened in their earlier matches, a death included, except a fighter killed in a high-risk match (see
+"High-risk rounds"), who stays dead. Without it (the default), when a
 round or matchday ends, the losers of a knockout round SHALL leave the tournament and every fighter of every entrant
 still in (in a round robin every entrant, a bye included) SHALL recover: HP raised by half their max HP (rounded down)
 from the HP they ended the match with, below 0 included, never under 1 and never above the max; stamina to the max; every condition removed (`down`,
@@ -190,6 +207,11 @@ state. A knockout SHALL end when one entrant is left, the winner.
 
 - **WHEN** in a tournament with full recovery a fighter ends a match dead
 - **THEN** their next match starts them at full HP and stamina with no condition
+
+#### Scenario: Killed in a high-risk round with full recovery
+
+- **WHEN** in a tournament with full recovery a fighter ends a high-risk match dead
+- **THEN** they never play again, and their entrant fields its other members or forfeits by walkover
 
 ### Requirement: Tournament state and resume
 
@@ -245,7 +267,8 @@ SHALL stay as the draw put it.
 
 ### Requirement: Dead fighters forfeit
 
-Without full recovery, a dead fighter SHALL never play again. A team SHALL field its living members only, in member
+Without full recovery, a dead fighter SHALL never play again; with it, a fighter killed in a high-risk match SHALL
+never play again. A team SHALL field its living members only, in member
 order on its side's first slots; an entrant with no living fighter SHALL forfeit each of their remaining matches: the
 match is a walkover, recorded without a fight, won by the other entrant, its text saying the other side can't field
 anyone (no digits); when both entrants can field no one, the tournament's coin SHALL pick the winner. A walkover
@@ -293,3 +316,62 @@ during the playoff SHALL follow the tournament's `full_recovery`. The playoff fi
 - **THEN** its playoff semifinals are seed 1 against seed 4 and seed 2 against seed 3, and the two winners meet in the
   final
 
+### Requirement: High-risk rounds
+
+A round, matchday or playoff round whose entry has `high_risk: true` SHALL be high risk, and every match of it SHALL
+be a high-risk match. A high-risk match SHALL start every fighter in it on lethality `dead` (over their sheet's and
+the scenario slot's lethality), which the fight's sides screen MAY still change per fighter during the match. When a
+high-risk match has its outcome (an objective met, or the referee's call at the round limit), the outcome SHALL decide
+the winner, and then every fighter in the match SHALL have one more turn, in turn order from the next fighter up to
+and including the one whose turn produced the outcome. Each of those turns SHALL run as any turn, played or skipped
+(a fighter who can't act skips it): bleeding, condition timers and hold effects SHALL apply as usual, and can kill.
+No objective SHALL be checked and no wave SHALL come in during it, and the round limit SHALL not
+apply. The match SHALL end when that extra round is over, and the statuses recorded in the tournament SHALL be those
+at its end. A match the referee calls because no fighter can act, nor become able to act, SHALL have no extra round.
+Death SHALL follow the usual rule (HP below -(max HP / 2)): any action that takes a downed fighter there kills them.
+Whether the high-risk switch is on SHALL be recorded with the round when it is drawn, so a saved tournament goes on
+the same.
+
+#### Scenario: Lethal by default
+
+- **WHEN** a high-risk match opens with a fighter whose sheet says `lethality: down`
+- **THEN** the AI plays them on lethality `dead`: harming a downed enemy gets no "already down" penalty
+
+#### Scenario: Changed in the sides screen
+
+- **WHEN** in a high-risk match the player sets a fighter's lethality to `unconscious` in the sides screen
+- **THEN** the AI plays that fighter on `unconscious` for the rest of the match, a resume included
+
+#### Scenario: One more turn each
+
+- **WHEN** in a high-risk duel red's attack puts blue down, which meets red's `last_side` objective
+- **THEN** red wins the match, blue's turn is skipped (down), red has one more turn, and only then is the match
+  recorded, with blue's status as red's extra turn left it
+
+#### Scenario: Killed after the outcome
+
+- **WHEN** in that extra turn red stomps blue from -3 to -16 of 30 HP
+- **THEN** blue is dead, red still wins the match, and blue never plays again in the tournament
+
+#### Scenario: Bleeding in the extra round
+
+- **WHEN** blue is down at -14 of 30 HP with one bleeding instance when a high-risk match's outcome comes
+- **THEN** blue's skipped turn in the extra round costs them 1 HP, and at -15 they are still alive (below -15 they
+  would be dead)
+
+#### Scenario: Downed by bleeding after winning
+
+- **WHEN** in a round robin without full recovery a fighter with 30 max HP wins a high-risk match at 1 HP with one
+  bleeding instance, and bleeding takes them to 0 HP in the extra round
+- **THEN** they still win the match, they go down with `wounded` and one more knockdown, and they play the next
+  matchday at 15 HP, still `wounded`, with that knockdown and no bleeding
+
+#### Scenario: A normal round
+
+- **WHEN** a round's entry is a plain string
+- **THEN** its matches use the fighters' own lethality and end at the outcome, as before
+
+#### Scenario: Nobody can act
+
+- **WHEN** a high-risk match is called by the referee because both fighters are down for good
+- **THEN** the match ends at once, with no extra round
