@@ -1005,7 +1005,8 @@ def test_maps_in_the_tree(data):
 
     async def test(app, pilot):
         assert [str(n.label) for n in app.maps_node.children] == [  # editor-folders: a subfolder is a folder node
-            "bars (1)", "Night Alley", "Arena", "The Bar", "Broken", "City Park", "The Pit", "Warehouse"]
+            "bars (1)", "Night Alley", "Arena", "The Bar", "Broken", "City Park", "The Pit", "Shove Hazards",
+            "Warehouse"]
         assert [str(n.label) for n in app.maps_node.children[0].children] == ["The Dive"]
         assert app.skipped_maps == ["list.json"]
         broken = mapdoc(app, "Broken")
@@ -1070,7 +1071,8 @@ def test_map_round_trip(data, newline):
     async def test(app, pilot):
         assert {d.name: d.source.layout for d in app.maps} == {"Arena": "compact", "The Bar": "compact",
                                                                "Warehouse": "json", "Night Alley": "compact",
-                                                               "City Park": "compact", "The Pit": "compact"}
+                                                               "City Park": "compact", "The Pit": "compact",
+                                                               "Shove Hazards": "compact"}
         for d in app.maps:
             d.source.dirty = True
         await press(pilot, "ctrl+s")

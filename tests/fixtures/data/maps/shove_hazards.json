@@ -1,0 +1,22 @@
+{
+  "name": "Shove Hazards",
+  "rows": [
+    "##########WW##",
+    "#............#",
+    "#............#",
+    "#..vv........#",
+    "#..vv........#",
+    "#............#",
+    "#......g...h.#",
+    "#............#",
+    "##############"
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
+    ".": {"name": "the floor", "tags": []},
+    "W": {"name": "a tall window", "tags": ["wall"], "blocks": true, "opaque": false, "spent_name": "a shattered window", "effects": [{"when": "shoved", "conditions": [{"cond": "bleeding", "turns": 2}], "damage": "1d6", "once": true, "text": "is driven into a tall window and the glass bursts"}]},
+    "v": {"name": "the open stairwell", "tags": [], "cost": 3, "effects": [{"when": "enter", "check": {"stat": "AGI", "dc": 9}, "conditions": ["prone"], "damage": "1d4", "text": "misses a step and tumbles down the stairwell"}, {"when": "shoved", "conditions": ["prone"], "damage": "2d6", "text": "is shoved over the edge and drops down the stairwell"}, {"when": "stay", "check": {"stat": "AGI", "dc": 8}, "conditions": ["off_balance"], "text": "loses their footing on the steep steps"}]},
+    "g": {"name": "a low glass table", "tags": [], "cost": 2, "spent_name": "a smashed glass table", "effects": [{"when": "shoved", "conditions": [{"cond": "bleeding", "turns": 2}], "damage": "1d4", "once": true, "text": "crashes through the low glass table"}]},
+    "h": {"name": "a loose board", "tags": [], "hidden": true, "spent_name": "a gap in the boards", "effects": [{"when": "shoved", "conditions": ["prone"], "damage": "1d6", "text": "goes through a loose board"}]}
+  }
+}
