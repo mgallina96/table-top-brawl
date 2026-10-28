@@ -123,6 +123,7 @@ class Source:
     layout: str = (
         "json"  # maps and scenarios: compact (rows, legend entries, a scenario's entries one per line) or json
     )
+    moved_from: Path | None = None  # Move (editor_folders.py): the file on disk until ctrl+s moves it to `path`
 
     @classmethod
     def read(cls, kind: str, path: Path, rel: str = "") -> Source:
@@ -311,9 +312,9 @@ def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Ow
         for t in src.data.get("creatures", []):
             owners.append(Owner(src, t.setdefault("actions", []), "creature", t.get("name", t.get("id", "?")), t))
     if fighters and fighters.is_dir():
-        for f in sorted(fighters.glob("*.json")):
+        for f in R.data_files(fighters):  # subfolders too (editor_folders.py), hidden ones skipped
             try:
-                src = Source.read("sheet", f)
+                src = Source.read("sheet", f, f.relative_to(fighters).as_posix())
             except OSError, ValueError:
                 continue
             if isinstance(src.data, dict) and isinstance(src.data.get("actions"), list):
@@ -424,8 +425,8 @@ class MapDoc(_SourceDoc):
 
     @property
     def label(self) -> str:
-        """The tree label: the name, plus the path for a map in a subfolder."""
-        return self.name + (f" ({self.source.rel})" if "/" in self.source.rel else "")
+        """The tree label: the name (a map in a subfolder is under its folder's node)."""
+        return self.name
 
     def state(self) -> tuple:
         """What an undo step keeps: copies of the rows and the legend."""
@@ -597,8 +598,8 @@ class ScenarioDoc(_WholeDocUndo):
 
     @property
     def label(self) -> str:
-        """What the tree shows: the name, with the file when it is in a subfolder."""
-        return self.name + (f" ({self.source.rel})" if "/" in self.source.rel else "")
+        """What the tree shows: the name (a scenario in a subfolder is under its folder's node)."""
+        return self.name
 
     def entries(self, kind: str) -> list:
         """The entries of list `kind` that are objects."""
@@ -652,8 +653,8 @@ class TournamentDoc(_WholeDocUndo):
 
     @property
     def label(self) -> str:
-        """What the tree shows: the name, with the file when it is in a subfolder."""
-        return self.name + (f" ({self.source.rel})" if "/" in self.source.rel else "")
+        """What the tree shows: the name (a tournament in a subfolder is under its folder's node)."""
+        return self.name
 
     def participants(self) -> list:
         """The participant entries that are objects."""
@@ -708,7 +709,7 @@ class TilesetDoc(_WholeDocUndo):
     def label(self) -> str:
         """What the tree shows: the name, with the file when its stem differs (and isn't a uuid)."""
         plain = self.source.path.stem == self.name or FN.is_uuid_name(self.source.path)
-        return self.name + ("" if plain else f" ({self.source.rel})")
+        return self.name + ("" if plain else f" ({self.source.path.name})")
 
     @property
     def tiles(self) -> dict:
@@ -718,25 +719,14 @@ class TilesetDoc(_WholeDocUndo):
 
 
 def load_tilesets(root: Path | None) -> tuple[list[TilesetDoc], list[str]]:
-    """Every tileset file of `root` (*.json), read raw; the files that aren't a JSON object are skipped.
+    """Every tileset file under `root` (subfolders too), read raw; the files that aren't a JSON object are skipped.
 
-    Every tileset file of `root` (*.json), read raw: a file the schema refuses still opens when it is a JSON object
-    (its lint says why); the others are skipped.
+    Every tileset file under `root` (R.data_files()), read raw: a file the schema refuses still opens when it is a
+    JSON object (its lint says why); the others are skipped.
     """
     if root is None or not Path(root).is_dir():
         return [], []
-    docs, skipped = [], []
-    for f in sorted(Path(root).glob("*.json")):
-        try:
-            src = Source.read_tileset(f, f.name)
-        except OSError, ValueError:
-            skipped.append(f.name)
-            continue
-        if not isinstance(src.data, dict):
-            skipped.append(f.name)
-            continue
-        docs.append(TilesetDoc(src))
-    return docs, skipped
+    return _load_docs(root, R.data_files, Source.read_tileset, TilesetDoc)
 
 
 def _new_file_problem(v: dict, root: Path, sources: Callable[[], Iterable[Source]], example: str) -> str | None:

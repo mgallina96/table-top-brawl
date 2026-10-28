@@ -151,6 +151,7 @@ from fights.ui.editor_scenarios import (  # re-exported: editor.ScenarioPlacer, 
     _summary_who,
     _summary_zones,
 )
+from fights.ui.editor_folders import Folders
 from fights.ui.editor_objects import ObjectForm, object_words  # re-exported
 from fights.ui.editor_panes import CenterPane
 from fights.ui.editor_records import (  # re-exported: editor.render_stats, ...
@@ -476,6 +477,7 @@ class EditorApp(App):
         self.tournament: TournamentDoc | None = None  # the tournament the middle panel is editing (mode "tournament")
         self._tournament_timer = None
         self._init_owners(common, creatures, fighters, mirror)
+        self.folders = Folders(self)  # the one-file kinds' folders, the marks and the moves (editor_folders.py)
 
     def _init_records(self, objects: Path | None, tilesets: Path | None, logs: Path | None, tiles: str | None) -> None:
         """__init__(): the objects, tilesets, the tree's bookkeeping and the tileset drawn with."""
@@ -605,35 +607,27 @@ class EditorApp(App):
             self.theme_changed_signal.subscribe(self, self.pick_tiles)
         tree = self.main.query_one(Tree)
         tree.show_root = False
-        groups = self.groups = {
+        self.groups = {
             "common": tree.root.add("Common actions", data={"group": "common"}, expand=True),
             "creature": tree.root.add("Creatures", data={"group": "creature"}, expand=False),
             "sheet": tree.root.add("Fighters", data={"group": "sheet"}, expand=False),
             "object": tree.root.add("Objects", data={"group": "object"}, expand=False),
         }
         self.tree_pane.fill_objects()
-        for rel in self.skipped_objects:
-            self.notify(f"objects/{rel} has no 'objects' list: skipped", severity="warning", timeout=8)
         self.maps_node = tree.root.add("Maps", data={"maps": True}, expand=False)
-        for doc in self.maps:
-            doc.node = self.maps_node.add_leaf(doc.label, data={"map": doc})
-        for rel in self.skipped_maps:
-            self.notify(f"maps/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
         self.scenarios_node = tree.root.add("Scenarios", data={"scenarios": True}, expand=False)
-        for doc in self.scenarios:
-            doc.node = self.scenarios_node.add_leaf(doc.label, data={"scenario": doc})
-        for rel in self.skipped_scenarios:
-            self.notify(f"scenarios/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
         self.groups["tournament"] = tree.root.add("Tournaments", data={"group": "tournament"}, expand=False)
-        for doc in self.tournaments:
-            doc.node = self.groups["tournament"].add_leaf(doc.label, data={"tournament": doc})
-        for rel in self.skipped_tournaments:
-            self.notify(f"tournaments/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
         self.groups["tileset"] = tree.root.add("Tilesets", data={"group": "tileset"}, expand=False)
-        for doc in self.tilesets:
-            doc.node = self.groups["tileset"].add_leaf(doc.label, data={"tileset": doc})
-        for rel in self.skipped_tilesets:
-            self.notify(f"tiles/{rel} is not a JSON object: skipped", severity="warning", timeout=8)
+        self.folders.fill_all()  # each one-file kind's folders, then its records (the fighters' with their actions)
+        for what, skipped, why in (
+            ("objects", self.skipped_objects, "has no 'objects' list"),
+            ("maps", self.skipped_maps, "is not a JSON object"),
+            ("scenarios", self.skipped_scenarios, "is not a JSON object"),
+            ("tournaments", self.skipped_tournaments, "is not a JSON object"),
+            ("tiles", self.skipped_tilesets, "is not a JSON object"),
+        ):
+            for rel in skipped:
+                self.notify(f"{what}/{rel} {why}: skipped", severity="warning", timeout=8)
         self.scenario_form.placer().moved = self.scenario_form.show_scenario_status
         painter = self.main.query_one("#painter", MapPainter)
         painter.stroke, painter.picked, painter.moved = (
@@ -642,7 +636,8 @@ class EditorApp(App):
             self.map_form.show_map_status,
         )
         for o in self.owners:
-            self.tree_pane.add_owner_node(o)
+            if o.scope != "sheet":  # the fighters are in (fill_all())
+                self.tree_pane.add_owner_node(o)
         self.main.query_one("#help", Static).can_focus = False
         first = next((o for o in self.owners if o.actions), None)
         if first:
@@ -745,13 +740,11 @@ class EditorApp(App):
 
     def show_dirty(self) -> None:
         """The tree's unsaved marks and the title's count of unsaved files."""
-        for x in self.owners:
-            node = x.nodes.get("owner")
-            if node:
-                node.set_label(("* " if x.source.dirty else "") + x.label)
-        for d in [*self.objects, *self.file_docs()]:
-            if d.node is not None:
-                d.node.set_label(("* " if d.source.dirty else "") + d.label)
+        for x in [*self.owners, *self.objects, *self.file_docs()]:
+            node = x.nodes.get("owner") if isinstance(x, Owner) else x.node
+            if node is not None:
+                node.set_label(self.folders.label(x))  # marked, unsaved (written or moved)
+        self.folders.relabel()  # the folders' counts
         n = len(self.unsaved())
         self.title = f"Brawl editor ({n} unsaved file{'s' if n != 1 else ''})" if n else "Brawl editor"
 
@@ -779,6 +772,7 @@ class EditorApp(App):
         out = {s.rel for s in self.entry_sources() if s.dirty}
         out |= {o.source.rel for o in self.owners if o.scope == "sheet" and o.source.dirty}
         out |= {d.source.rel for d in self.file_docs() if d.source.dirty}
+        out |= self.folders.unsaved()  # moved files, folders made or removed
         return out | {r.source.rel for r in self.pending_deletes()}
 
     def on_descendant_focus(self, ev: events.DescendantFocus) -> None:
@@ -896,17 +890,15 @@ class EditorApp(App):
         summary()
 
     @staticmethod
-    def copy_doc(
-        src: MapDoc | ScenarioDoc, root: Path, name_taken: Callable[[str], bool], add: Callable[..., None]
-    ) -> None:
-        """`src` as "<name> copy" (a free name), in a new `<uuid4>.json` of `root`, added by `add` (copy_map, ...)."""
+    def copy_doc(src: MapDoc | ScenarioDoc, name_taken: Callable[[str], bool], add: Callable[..., None]) -> None:
+        """`src` as "<name> copy" (a free name), in a new `<uuid4>.json` next to it, added by `add` (copy_map, ...)."""
         base = f"{src.name} copy"
         name, n = base, 2
         while name_taken(name):
             name, n = f"{base} {n}", n + 1
         data = copy.deepcopy(src.data)
         data["name"] = name
-        add(data, FN.new_path(root), like=src.source)
+        add(data, FN.new_path(src.source.path.parent), like=src.source)
 
     def add_doc(
         self,
@@ -918,10 +910,10 @@ class EditorApp(App):
         root: Path,
         make: Callable[..., MapDoc | ScenarioDoc],
         docs: list,
-        node: TreeNode,
         select: Callable[..., None],
     ) -> None:
-        """A new `kind` document under `node`, unsaved, and open it with `select` (add_map, add_scenario)."""
+        """A new `kind` document in its folder's node, unsaved, and open it with `select` (add_map, add_scenario)."""
+        node = self.folders.node_for_path(kind, path)
         src = Source(
             kind, path, data, dirty=True, trailing=True, rel=path.relative_to(root).as_posix(), layout="compact"
         )
@@ -1055,7 +1047,9 @@ class EditorApp(App):
         self.tree_pane.export()
 
     def action_delete(self) -> None:
-        """Delete: the highlighted kind of record, else the open action."""
+        """Delete: the highlighted folder (its records move up), else the highlighted kind of record or the action."""
+        if self.folders.delete_folder():
+            return
         if not self.dispatch("delete"):
             self.records.delete_action()
 
@@ -1111,6 +1105,7 @@ class EditorApp(App):
             saved.append(f"{r.source.rel} (deleted)")
         sources = [*self.entry_sources(), *(o.source for o in self.owners if o.scope == "sheet")]
         self.trash.clear()
+        self.folders.before_save(saved)  # new folders, links to moved files rewritten, moved files copied
         for src in sources:
             if not src.dirty:
                 continue
@@ -1120,6 +1115,7 @@ class EditorApp(App):
         for o in self.owners:
             o.new = False
         self._save_docs(saved)
+        self.folders.after_save(saved)  # the moved files' old copies and the emptied folders go
         if not saved:
             return self.notify("Nothing to save")
         R.forget_common()  # the engine rereads the folders
@@ -1174,6 +1170,8 @@ class EditorApp(App):
         """ctrl+s on a deleted sheet, map, scenario or tileset: its file goes, and so do the caches that know it."""
         src = r.source
         src.path.unlink(missing_ok=True)
+        if src.moved_from is not None:  # moved, then deleted: the file is still where it was
+            src.moved_from.unlink(missing_ok=True)
         if isinstance(r, MapDoc):
             self.map_form.forget_map_file(src.path)
         if isinstance(r, TilesetDoc):

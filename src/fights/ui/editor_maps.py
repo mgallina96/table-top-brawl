@@ -1308,16 +1308,16 @@ class MapForm(Vertical):
         def done(r: dict | None) -> None:
             if r:
                 data = new_map_data(r["name"], r["w"], r["h"], walls=r["walls"])
-                self.add_map(data, FN.new_path(self.editor.maps_root))
+                self.add_map(data, self.editor.folders.new_path("map"))  # in the folder highlighted
 
         self.editor.push_screen(NewMapScreen(self.check_new_map), done)
 
     def copy_map(self) -> None:
-        """The open map as "<name> copy", in a free file of the top-level maps folder; written on save."""
+        """The open map as "<name> copy", in a new file next to it; written on save."""
         src = self.editor.map
         if self.editor.maps_root is None:
             return self.editor.notify("No maps folder (--maps)", severity="error")
-        self.editor.copy_doc(src, self.editor.maps_root, self.map_name_taken, self.add_map)
+        self.editor.copy_doc(src, self.map_name_taken, self.add_map)
         return None
 
     def add_map(self, data: dict, path: Path, like: Source | None = None) -> None:
@@ -1330,7 +1330,6 @@ class MapForm(Vertical):
             root=self.editor.maps_root,
             make=MapDoc,
             docs=self.editor.maps,
-            node=self.editor.maps_node,
             select=self.select_map,
         )
 

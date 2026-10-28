@@ -525,7 +525,13 @@ class NewScenarioScreen(ModalScreen[dict | None]):
 
 
 def _resolve_in(
-    doc: ScenarioDoc, raw: object, bases: Callable[[], list[Path]], at: Callable[[Path], object], *, own: bool = True
+    doc: ScenarioDoc,
+    raw: object,
+    bases: Callable[[], list[Path]],
+    at: Callable[[Path], object],
+    *,
+    own: bool = True,
+    search: Path | None = None,
 ) -> object:
     """What `at` finds at the path `raw` names in scenario `doc`, or None.
 
@@ -535,8 +541,13 @@ def _resolve_in(
     if not isinstance(raw, str) or not raw:
         return None
     folder = doc.source.path.resolve().parent if own else None
-    p = R.resolve_scenario_path(raw, folder, bases(), exists=lambda q: at(q) is not None)
+    p = R.resolve_scenario_path(raw, folder, bases(), exists=lambda q: at(q) is not None, search=search)
     return None if p is None else at(p)
+
+
+def _at(src: Source, key: Path) -> bool:
+    """Whether a record's file is `key` (resolved), or was until a move that ctrl+s hasn't made yet."""
+    return src.path.resolve() == key or (src.moved_from is not None and src.moved_from.resolve() == key)
 
 
 def _entry_lines(e: dict, kind: str, *, people: bool) -> tuple[dict, object, dict | None, str | None]:
@@ -904,23 +915,23 @@ class ScenarioForm(Vertical):
         )
 
     def map_doc_at(self, p: str | Path) -> MapDoc | None:
-        """The map the editor holds at file `p`, or None."""
+        """The map the editor holds at file `p` (or that a move not saved yet takes from there), or None."""
         key = Path(p).resolve()
-        return next((d for d in self.editor.maps if d.source.path.resolve() == key), None)
+        return next((d for d in self.editor.maps if _at(d.source, key)), None)
 
     def sheet_owner_at(self, p: str | Path) -> Owner | None:
-        """The sheet the editor holds at file `p`, or None."""
+        """The sheet the editor holds at file `p` (or that a move not saved yet takes from there), or None."""
         key = Path(p).resolve()
-        return next((o for o in self.editor.owners if o.scope == "sheet" and o.source.path.resolve() == key), None)
+        return next((o for o in self.editor.owners if o.scope == "sheet" and _at(o.source, key)), None)
 
     def scenario_map(self, doc: ScenarioDoc) -> MapDoc | None:
         """The editor's map a scenario names (R.resolve_scenario_path()'s order, with the editor's folders)."""
         raw = doc.data.get("map")
-        return _resolve_in(doc, raw, self.scenario_map_bases, self.map_doc_at, own=False)
+        return _resolve_in(doc, raw, self.scenario_map_bases, self.map_doc_at, own=False, search=self.editor.maps_root)
 
     def preset_owner(self, doc: ScenarioDoc, raw: object) -> Owner | None:
         """The fighter a preset's `sheet` names (the editor's), or None."""
-        return _resolve_in(doc, raw, self.scenario_sheet_bases, self.sheet_owner_at)
+        return _resolve_in(doc, raw, self.scenario_sheet_bases, self.sheet_owner_at, search=self.editor.fighters_root)
 
     @staticmethod
     def ref_to(path: Path, base: Path | None, folder: Path) -> str:
@@ -1900,6 +1911,8 @@ class ScenarioForm(Vertical):
             objects=self.editor.object_templates(),
             map_bases=self.scenario_map_bases(),
             sheet_bases=self.scenario_sheet_bases(),
+            map_root=self.editor.maps_root,
+            sheet_root=self.editor.fighters_root,
         )
 
     def scenario_changed(self, *, now: bool = False) -> None:
@@ -1995,7 +2008,7 @@ class ScenarioForm(Vertical):
 
         def done(r: dict | None) -> None:
             if r:
-                path = FN.new_path(self.editor.scenarios_root)
+                path = self.editor.folders.new_path("scenario")  # in the folder highlighted
                 data = {
                     "name": r["name"],
                     "map": self.map_ref(self.editor.maps[int(r["map"])]),
@@ -2010,11 +2023,11 @@ class ScenarioForm(Vertical):
         return None
 
     def copy_scenario(self) -> None:
-        """The open scenario as "<name> copy", in a free file of the top-level scenarios folder; written on save."""
+        """The open scenario as "<name> copy", in a new file next to it; written on save."""
         src = self.editor.scenario
         if self.editor.scenarios_root is None:
             return self.editor.notify("No scenarios folder (--scenarios)", severity="error")
-        self.editor.copy_doc(src, self.editor.scenarios_root, self.scenario_name_taken, self.add_scenario)
+        self.editor.copy_doc(src, self.scenario_name_taken, self.add_scenario)
         return None
 
     def add_scenario(self, data: dict, path: Path, like: Source | None = None) -> None:
@@ -2027,7 +2040,6 @@ class ScenarioForm(Vertical):
             root=self.editor.scenarios_root,
             make=ScenarioDoc,
             docs=self.editor.scenarios,
-            node=self.editor.scenarios_node,
             select=self.select_scenario,
         )
 
