@@ -376,6 +376,7 @@ class EditorApp(App):
     .mapline Input.small { width: 8; margin-right: 2; }
     #map-status { height: 1; color: $text-muted; }
     #map-body { height: 1fr; }
+    #paint-col { width: 1fr; height: 1fr; }
     #painter { width: 1fr; height: 1fr; border: round $primary; }
     #painter:focus { border: round $accent; }
     #palette-box { width: 44; }

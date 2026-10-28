@@ -330,18 +330,42 @@ ZONE = 4  # a zone: [x1, y1, x2, y2]
 
 UNDO_MAX = 100  # strokes, resizes and legend changes kept for ctrl+z
 
+UNDO_KEYS = ("rows", "legend", "levels", "ground_name", "dark")  # what a map's undo step keeps (MapDoc.state())
+
+XYZ = 3  # a cell with its level: [x, y, z]
+
+LEVELED_ZONE = 5  # a zone with its level: [x1, y1, x2, y2, z]
+
 
 def map_json_compact(data: dict, indent: int = 2) -> str:
-    """A map as arena.json is written: the rows one per line, each legend entry on one line, other keys inline."""
+    """A map as arena.json is written: the rows one per line, each legend entry on one line, other keys inline.
+
+    A map with levels writes each level as an object on its lines: its keys one per line, its rows one per line.
+    """
     pad = " " * indent
 
     def dump(v: object) -> str:
         return json.dumps(v, ensure_ascii=False)
 
+    def rows(v: list, depth: int) -> str:
+        body = ",\n".join(f"{pad * (depth + 1)}{dump(r)}" for r in v)
+        return f"[\n{body}\n{pad * depth}]"
+
+    def level(lv: object) -> str:
+        if not isinstance(lv, dict) or not lv:
+            return f"{pad * 2}{dump(lv)}"
+        keys = [
+            f"{pad * 3}{dump(k)}: " + (rows(v, 3) if k == "rows" and isinstance(v, list) and v else dump(v))
+            for k, v in lv.items()
+        ]
+        return f"{pad * 2}{{\n" + ",\n".join(keys) + f"\n{pad * 2}}}"
+
     parts = []
     for k, v in data.items():
         if k == "rows" and isinstance(v, list) and v:
-            body = ",\n".join(f"{pad * 2}{dump(r)}" for r in v)
+            parts.append(f"{pad}{dump(k)}: {rows(v, 1)}")
+        elif k == "levels" and isinstance(v, list) and v:
+            body = ",\n".join(level(lv) for lv in v)
             parts.append(f"{pad}{dump(k)}: [\n{body}\n{pad}]")
         elif k == "legend" and isinstance(v, dict) and v:
             body = ",\n".join(f"{pad * 2}{dump(g)}: {dump(e)}" for g, e in v.items())
@@ -429,12 +453,12 @@ class MapDoc(_SourceDoc):
         return self.name
 
     def state(self) -> tuple:
-        """What an undo step keeps: copies of the rows and the legend."""
-        return copy.deepcopy(self.data.get("rows")), copy.deepcopy(self.data.get("legend"))
+        """What an undo step keeps: copies of the rows, the legend, the levels, the ground's name and dark."""
+        return tuple(copy.deepcopy(self.data.get(k)) for k in UNDO_KEYS)
 
     def restore(self, st: tuple) -> None:
-        """Put back the rows and legend of an undo step (None: the key is removed)."""
-        for key, v in zip(("rows", "legend"), st, strict=False):
+        """Put back the rows, legend, levels, ground name and dark of an undo step (None: the key is removed)."""
+        for key, v in zip(UNDO_KEYS, st, strict=False):
             if v is None:
                 self.data.pop(key, None)
             else:
@@ -462,14 +486,36 @@ class MapDoc(_SourceDoc):
         self.restore(self.redo.pop())
         return True
 
+    def level_rows(self, z: int) -> list | None:
+        """The rows of level `z` (0: the ground's `rows`), or None when the map has no such level."""
+        if z == 0:
+            return self.data.get("rows")
+        levels = self.data.get("levels")
+        lv = levels[z - 1] if isinstance(levels, list) and 0 < z <= len(levels) else None
+        return lv.get("rows") if isinstance(lv, dict) and isinstance(lv.get("rows"), list) else None
+
     def paint(self, cells: Iterable[tuple[int, int]], glyph: str) -> bool:
-        """Put `glyph` on `cells` (one undo step); False when nothing changed."""
-        rows = self.data["rows"]
-        new = paint_rows(rows, cells, glyph)
-        if new == rows:
+        """Put `glyph` on `cells` (one undo step); False when nothing changed.
+
+        The cells are the engine's (every level stacked: level z's row y is row y + z * (h + 1)), so a stroke paints
+        the level it is on; a cell of the row between two levels is no cell and is left out.
+        """
+        h = len(self.data["rows"])
+        by_level: dict = {}
+        for x, y in cells:
+            z, row = divmod(y, h + 1)
+            if row < h:
+                by_level.setdefault(z, []).append((x, row))
+        new = {z: paint_rows(rows, cs, glyph) for z, cs in by_level.items() if (rows := self.level_rows(z)) is not None}
+        new = {z: rows for z, rows in new.items() if rows != self.level_rows(z)}
+        if not new:
             return False
         self.snapshot()
-        self.data["rows"] = new
+        for z, rows in new.items():
+            if z == 0:
+                self.data["rows"] = rows
+            else:
+                self.data["levels"][z - 1]["rows"] = rows
         return True
 
 
@@ -538,20 +584,46 @@ def scenario_json_compact(data: dict, indent: int = 2, lists: tuple = SCENARIO_C
     return "{\n" + ",\n".join(parts) + "\n}" if parts else "{}"
 
 
-def zone_of(e: dict) -> tuple | None:
-    """A slot's zone as (x1, y1, x2, y2), corners sorted; None without a well-formed one."""
+def _ints(v: object, *lengths: int) -> bool:
+    """`v` is a list of `lengths` integers (no bools)."""
+    return isinstance(v, list) and len(v) in lengths and all(isinstance(n, int) and not isinstance(n, bool) for n in v)
+
+
+def zone_of(e: dict, grid: dict | None = None) -> tuple | None:
+    """A slot's zone as (x1, y1, x2, y2), corners sorted; None without a well-formed one.
+
+    A zone with its level (a 5th number) is an engine zone on `grid` (the map's, every level: R.zone_to_cells();
+    None for a level it lacks); without a grid it stays as written, its level last: (x1, y1, x2, y2, z).
+    """
     z = e.get("zone") if isinstance(e, dict) else None
-    if not (isinstance(z, list) and len(z) == ZONE and all(isinstance(v, int) and not isinstance(v, bool) for v in z)):
+    if not _ints(z, ZONE, LEVELED_ZONE):
         return None
-    return min(z[0], z[2]), min(z[1], z[3]), max(z[0], z[2]), max(z[1], z[3])
+    out = (min(z[0], z[2]), min(z[1], z[3]), max(z[0], z[2]), max(z[1], z[3]))
+    if len(z) == ZONE:
+        return out
+    if grid is None:
+        return (*out, z[4])
+    try:
+        return R.zone_to_cells([*out, z[4]], grid)
+    except ValueError:
+        return None
 
 
-def cell_of(e: dict) -> tuple | None:
-    """An entry's `at` as a cell; None without a well-formed one."""
+def cell_of(e: dict, grid: dict | None = None) -> tuple | None:
+    """An entry's `at` as a cell; None without a well-formed one.
+
+    A cell with its level ([x, y, z]) is an engine cell on `grid` (R.to_cell(); None for a level it lacks); without
+    a grid it stays as written, (x, y, z).
+    """
     at = e.get("at") if isinstance(e, dict) else None
-    if isinstance(at, list) and len(at) == XY and all(isinstance(v, int) and not isinstance(v, bool) for v in at):
+    if not _ints(at, XY, XYZ):
+        return None
+    if len(at) == XY or grid is None:
         return tuple(at)
-    return None
+    try:
+        return R.to_cell(at, grid)
+    except ValueError:
+        return None
 
 
 def entry_list_in(data: dict, sel: tuple | None) -> list | None:

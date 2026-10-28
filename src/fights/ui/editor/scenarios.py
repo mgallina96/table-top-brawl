@@ -41,7 +41,7 @@ from fights.ui import mapview as MV
 from fights.ui.editor.dialogs import Tick
 from fights.ui.ticks import TickList
 from fights.ui.editor.docs import SCENARIO_LISTS, ScenarioDoc, Source, cell_of, slug, whole_file, zone_of
-from fights.ui.editor.maps import FittedMap, _mapline, _stop_and_create, paint_grid, rect_cells
+from fights.ui.editor.maps import FittedMap, _mapline, _stop_and_create, paint_grid, rect_cells, stacked_rows
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -135,11 +135,12 @@ def wave_lines(data: dict) -> list[str]:
 
 
 def where_text(e: dict) -> str:
-    """Where an entry stands in words: its cell, its zone, or "no cell"."""
+    """Where an entry stands in words, as the file writes it: its cell, its zone ("1,1,1" on level 1), or "no cell"."""
     if (c := cell_of(e)) is not None:
         return R.fmt_cell(c)
     if (z := zone_of(e)) is not None:
-        return f"zone {R.fmt_cell(z[:2])}–{R.fmt_cell(z[2:])}"
+        level = z[4:]
+        return f"zone {R.fmt_cell((*z[:2], *level))}–{R.fmt_cell((*z[2:4], *level))}"
     return "no cell"
 
 
@@ -161,10 +162,12 @@ class ScenarioPlacer(FittedMap):
 
     The scenario's map (the editor's record of it, unsaved edits included) with its presets as fighter labels in
     side colours, its slots as S1, S2..., its objects by the tileset's object rules and its slot zones shaded; the
-    selected entry's cell or zone on SELECT_BG. The owner (the app) fills `grid`, `rows`, `stubs`, `objects`,
-    `zones` and `selected` and answers the keys: f / s / o add a preset, a slot or an object on the cursor, Enter or
-    a click move the selected entry there, z marks the selected slot's zone (Enter on two corners, Esc cancels),
-    c clears the slot's cell and zone, Delete removes the entry. `v` is MapView's overview (`z` is the zone here).
+    selected entry's cell or zone on SELECT_BG. On a map with levels it shows one level (`<` / `>`, MapView's): its
+    cells are the engine's (every level stacked), written as the files write them (written(), written_zone()). The
+    owner (the app) fills `grid`, `rows`, `stubs`, `objects`, `zones` and `selected` and answers the keys: f / s / o
+    add a preset, a slot or an object on the cursor, Enter or a click move the selected entry there, z marks the
+    selected slot's zone (Enter on two corners, Esc cancels), c clears the slot's cell and zone, Delete removes the
+    entry. `v` is MapView's overview (`z` is the zone here).
     """
 
     HELP_GROUP = "Scenario"
@@ -197,6 +200,14 @@ class ScenarioPlacer(FittedMap):
         self.moved = lambda: None
         self.pick = lambda cell: self.app.scenario_form.scenario_pick(cell)  # noqa: PLW0108  late binding: self.app at call time
         self.clear = lambda: self.app.scenario_form.scenario_escape()  # noqa: PLW0108  late binding: self.app at call time
+
+    def written(self, cell: tuple[int, int]) -> list:
+        """A cell of the placer as the scenario file writes it: [x, y], or [x, y, level] above the ground."""
+        return R.from_cell(cell, self.grid)
+
+    def written_zone(self, a: tuple[int, int], b: tuple[int, int]) -> list:
+        """The zone with corners `a` and `b` as the file writes it: corners sorted, the level 5th above the ground."""
+        return R.zone_from_cells([min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])], self.grid)
 
     def zone_preview(self) -> list:
         """The cells of the zone being marked (from its first corner to the cursor)."""
@@ -687,11 +698,11 @@ def _summary_zones(t: Text, doc: ScenarioDoc, names: dict, grid: dict | None) ->
     """show_scenario_summary(): each slot zone's free cells against its slots."""
     zones: dict = {}
     for i, e in enumerate(doc.data.get("slots") or []):
-        if isinstance(e, dict) and (z := zone_of(e)) is not None:
+        if isinstance(e, dict) and (z := zone_of(e, grid)) is not None:
             zones.setdefault((e.get("side"), z), []).append(names[("slots", i)])
     if zones:
         t.append("\nZones\n", "bold")
-        held = {cell_of(e) for k in ("fighters", "slots") for e in doc.entries(k)} - {None}
+        held = {cell_of(e, grid) for k in ("fighters", "slots") for e in doc.entries(k)} - {None}
         for (side, z), slots in zones.items():
             cells = rect_cells(z[:2], z[2:])
             free = (
@@ -699,7 +710,8 @@ def _summary_zones(t: Text, doc: ScenarioDoc, names: dict, grid: dict | None) ->
                 if grid is not None
                 else "?"
             )
-            t.append(f"  {side or '(no side)'} {where_text({'zone': list(z)})[5:]}: ")
+            shown = R.zone_from_cells(z, grid) if grid is not None else list(z)
+            t.append(f"  {side or '(no side)'} {where_text({'zone': shown})[5:]}: ")
             t.append(
                 f"{free} free cells for {len(slots)} slot{'s' if len(slots) != 1 else ''} ({', '.join(slots)})\n",
                 "red" if isinstance(free, int) and free < len(slots) else "",
@@ -1019,16 +1031,17 @@ class ScenarioForm(Vertical):
             return "the map can't be drawn: fix it first"
         names = self.entry_names(doc, data)
         label = self.lint_label(names, data, sel)
+        where = R.fmt_cell(cell, grid)
         if cell not in grid["cells"]:
-            return f"{label}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})"
+            return f"{label}: cell {where} is off the map ({grid['w']}x{grid['h']})"
         if grid["cells"][cell]["blocks"]:
-            return f"{label}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})"
+            return f"{label}: cell {where} blocks ({grid['cells'][cell]['name']})"
         if sel[0] in ("objects", "wave_fighters"):
             return None
         for kind in ("fighters", "slots"):
             for i, e in enumerate(data.get(kind) or []):
-                if (kind, i) != sel and cell_of(e) == cell:
-                    return f"{self.lint_label(names, data, (kind, i))} and {label} share cell {R.fmt_cell(cell)}"
+                if (kind, i) != sel and cell_of(e, grid) == cell:
+                    return f"{self.lint_label(names, data, (kind, i))} and {label} share cell {where}"
         return None
 
     def select_scenario(self, doc: ScenarioDoc) -> None:
@@ -1062,11 +1075,14 @@ class ScenarioForm(Vertical):
         self.show_map_select()
         if self.editor.entry is not None and doc.entry(self.editor.entry) is None:
             self.editor.entry = None
-        if self.editor.entry is None:
+        fresh = self.editor.entry is None
+        if fresh:
             self.editor.entry = next(((k, 0) for k in SCENARIO_LISTS if doc.entries(k)), None)
-            if (cell := self.entry_cell(self.editor.entry)) is not None:
-                self.placer().cursor = cell
         self.refresh_placer(refit=True)
+        if fresh and (cell := self.entry_cell(self.editor.entry)) is not None:  # on the map's grid, its level too
+            self.placer().cursor = cell
+            self.placer().reveal(cell)
+            self.placer().draw()
         self.rebuild_entries()
         self.show_entry_fields()
 
@@ -1096,18 +1112,19 @@ class ScenarioForm(Vertical):
         e = self.editor.scenario.entry(sel) if self.editor.scenario is not None else None
         if e is None:
             return None
+        grid = self.placer().grid
         if sel[0] == "waves":
             when = e.get("when") if isinstance(e.get("when"), dict) else {}
-            return zone_of({"zone": when.get("entered")})
-        return zone_of(e)
+            return zone_of({"zone": when.get("entered")}, grid)
+        return zone_of(e, grid)
 
     def entry_cell(self, sel: tuple | None) -> tuple | None:
-        """The cell an entry stands on (a zone's first corner), or None."""
+        """The cell an entry stands on (a zone's first corner) on the placer's grid, or None (no grid: None)."""
         e = self.editor.scenario.entry(sel) if self.editor.scenario is not None else None
-        if e is None:
+        if e is None or self.placer().grid is None:
             return None
         z = self.entry_zone(sel)
-        return cell_of(e) or (z[:2] if z else None)
+        return cell_of(e, self.placer().grid) or (z[:2] if z else None)
 
     def selected_wave(self) -> int | None:
         """The wave the selection is in (the wave itself or one of its fighters), else None."""
@@ -1139,7 +1156,7 @@ class ScenarioForm(Vertical):
         )
         old = placer.grid
         placer.grid = grid
-        placer.rows = mdoc.data["rows"] if grid is not None else None
+        placer.rows = stacked_rows(mdoc.data) if grid is not None else None
         placer.shade = set(grid["cells"]) if grid is not None else set()
         if grid is None:
             placer.stubs, placer.objects, placer.zones, placer.selected = [], [], set(), set()
@@ -1156,7 +1173,7 @@ class ScenarioForm(Vertical):
             sels += [("wave_fighters", wave, i) for i in range(len(doc.waves()[wave].get("fighters") or []))]
         for sel in sels:
             e = doc.entry(sel)
-            cell = cell_of(e) if e is not None else None
+            cell = cell_of(e, grid) if e is not None else None
             if cell is None or cell not in grid["cells"]:
                 continue
             side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
@@ -1175,10 +1192,10 @@ class ScenarioForm(Vertical):
             {
                 "name": e.get("name"),
                 "tags": (kinds.get(str(e.get("name")).lower()) or {}).get("tags", []),
-                "at": list(cell_of(e)),
+                "at": list(cell_of(e, grid)),
             }
             for e in doc.entries("objects")
-            if cell_of(e) is not None
+            if cell_of(e, grid) is not None
         ]
 
         def cells(z: tuple | None) -> set:
@@ -1186,7 +1203,7 @@ class ScenarioForm(Vertical):
 
         zones = set()
         for e in doc.entries("slots"):
-            zones |= cells(zone_of(e))
+            zones |= cells(zone_of(e, grid))
         sel = self.editor.entry
         if sel is not None and sel[0] in ("objectives", "waves"):
             zones |= cells(self.entry_zone(sel))  # a reach objective's or an entered trigger's, while selected
@@ -1195,9 +1212,9 @@ class ScenarioForm(Vertical):
         placer.selected = (
             set()
             if e is None or (sel and sel[0] in ("objectives", "waves"))
-            else {cell_of(e)}
-            if cell_of(e) is not None
-            else cells(zone_of(e))
+            else {cell_of(e, grid)}
+            if cell_of(e, grid) is not None
+            else cells(zone_of(e, grid))
         )
         if refit or old is None or (old["w"], old["h"]) != (grid["w"], grid["h"]):
             self.fit_scenario_body()
@@ -1569,7 +1586,7 @@ class ScenarioForm(Vertical):
         e["when"] = (
             {"round": 1}
             if k == "round"
-            else {"entered": [cell[0], cell[1], cell[0], cell[1]], "side": side}
+            else {"entered": self.placer().written_zone(cell, cell), "side": side}
             if k == "entered"
             else {"down": side, "count": 1}
         )
@@ -1599,7 +1616,7 @@ class ScenarioForm(Vertical):
                 and cur["side"]
             ):
                 e["side"] = cur["side"]
-            e["at"] = list(cell)
+            e["at"] = self.placer().written(cell)
             return self.add_entry("slots", e)
         if kind == "objects":
             opts = [
@@ -1610,7 +1627,7 @@ class ScenarioForm(Vertical):
 
             def got_object(oid: str | None) -> None:
                 if oid:
-                    self.add_entry("objects", {"name": oid.partition(":")[2], "at": list(cell)})
+                    self.add_entry("objects", {"name": oid.partition(":")[2], "at": self.placer().written(cell)})
 
             return self.editor.push_screen(ObjectPickScreen(opts), got_object)
         opts = [(f"fighter: {o.label}", f"sheet:{o.source.path}") for o in self.editor.sheet_owners()]
@@ -1625,12 +1642,12 @@ class ScenarioForm(Vertical):
                 return None
             what, _, rest = oid.partition(":")
             if what == "creature":
-                e = {"creature": rest, "at": list(cell)}
+                e = {"creature": rest, "at": self.placer().written(cell)}
             else:
                 o = self.sheet_owner_at(rest)
                 if o is None:
                     return None
-                e = {"sheet": self.sheet_ref(folder, o), "at": list(cell)}
+                e = {"sheet": self.sheet_ref(folder, o), "at": self.placer().written(cell)}
             if wave is not None:
                 return self.add_wave_fighter(wave, e)
             self.add_entry("fighters", e)
@@ -1672,7 +1689,7 @@ class ScenarioForm(Vertical):
             w["fighters"] = []
         w["fighters"].append(e)
         sel = ("wave_fighters", wave, len(w["fighters"]) - 1)
-        if why := self.cell_problem(doc, trial, sel, tuple(e["at"])):
+        if why := self.cell_problem(doc, trial, sel, cell_of(e, self.placer().grid)):
             return self.editor.notify(why, severity="error")
         doc.snapshot()
         live = doc.data["waves"][wave]
@@ -1733,13 +1750,13 @@ class ScenarioForm(Vertical):
             return self.editor.notify(
                 "Select a fighter, a slot or an object first (or add one: f, s, o)", severity="warning"
             )
-        if cell_of(e) == cell:
+        if cell_of(e, placer.grid) == cell:
             return None
         if why := self.cell_problem(doc, doc.data, self.editor.entry, cell):
             return self.editor.notify(why, severity="error")
         doc.snapshot()
         e.pop("zone", None)
-        e["at"] = list(cell)
+        e["at"] = placer.written(cell)
         self.scenario_edited()
         return None
 
@@ -1784,7 +1801,7 @@ class ScenarioForm(Vertical):
         e = doc.entry(sel) if doc is not None else None
         if e is None:
             return placer.draw()
-        rect = [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
+        rect = placer.written_zone(a, b)
         doc.snapshot()
         if sel[0] == "slots":
             for s in doc.entries("slots"):
@@ -1964,11 +1981,13 @@ class ScenarioForm(Vertical):
             return
         p = self.placer()
         t = Text()
+        if p.level is not None:
+            t.append(f"{R.level_name(p.level, p.grid)} ", "bold").append("(< > levels)   ", "dim")
         if p.grid is not None and p.cursor is not None and p.cursor in p.grid["cells"]:
-            t.append(f"{R.fmt_cell(p.cursor)} ", "bold").append(f"{p.grid['cells'][p.cursor]['name']}   ")
+            t.append(f"{R.fmt_cell(p.cursor, p.grid)} ", "bold").append(f"{p.grid['cells'][p.cursor]['name']}   ")
         if p.zoning:
             t.append(
-                f"zone from {R.fmt_cell(p.anchor)}: Enter on the opposite corner"
+                f"zone from {R.fmt_cell(p.anchor, p.grid)}: Enter on the opposite corner"
                 if p.anchor is not None
                 else "zone: Enter on a corner",
                 "cyan",

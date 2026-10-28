@@ -1360,7 +1360,8 @@ def panel_widgets(panel) -> dict:
     """Every field of the legend panel, by what it edits."""
     return {"glyph": panel.g, "name": panel.name_in, "tags": panel.tags_in, "cost": panel.cost_in,
             "sight": panel.opaque, "cover": panel.cover, "blocks": panel.blocks, "hidden": panel.hidden,
-            "tile": panel.tile, "effects": panel.more, "remove": panel.query_one(".ldel")}
+            "tile": panel.tile, "effects": panel.more, "remove": panel.query_one(".ldel"),
+            "between levels": panel.between}
 
 
 @pytest.mark.parametrize("size", [(200, 50), (80, 24)], ids=["200x50", "80x24"])

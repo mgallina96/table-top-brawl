@@ -722,6 +722,19 @@ RECIPES = [
         ],
     ),
     Recipe(
+        "map-levels",
+        "the editor's map painter on the Mezzanine Bar's mezzanine: the level bar, the bar floor faint through the gap",
+        editor,
+        EDITOR_SIZE,
+        title="editor.py",
+        steps=[
+            Do(open_node(map_node("Mezzanine Bar"))),
+            Wait(lambda app: app.mode == "map" and app.map.data.get("name") == "Mezzanine Bar", "the bar's map"),
+            Do(lambda app: app.map_form.level_bar().select_level(1)),
+            Wait(lambda app: app.map_form.level_bar().level == 1, "the mezzanine"),
+        ],
+    ),
+    Recipe(
         "scenario-placer",
         "the editor's scenario placer on Dogs in the Alley, a slot selected",
         editor,

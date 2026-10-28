@@ -213,7 +213,8 @@ What levels change in a fight:
 - The lint warns about open air above a cell nobody can stand on (a wall, a table): a fall there lands beside it.
 
 The fight screen draws one level at a time and hints at the others ([Levels on the map](map.md#levels)). The editor
-paints the ground level; edit `levels` in the map's JSON tab. The Mezzanine Bar (and its scenario, Up on the
+paints every level: its level bar adds, renames, moves and removes them, and the legend panel's "between levels" sets
+open air and stairs ([Levels in the editor](editor.md#levels)). The Mezzanine Bar (and its scenario, Up on the
 Mezzanine) is a small map with a mezzanine to try them on.
 
 ## Tiles and tilesets
