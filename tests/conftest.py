@@ -78,7 +78,9 @@ class ScriptedRNG:
     the move after the action; then the end-of-turn cell effects (each shoved fighter's `shoved` effects, the
     actor's `stay` effects); per effect its check d10, then its damage dice and the nerve d10 the damage may call
     for; last, in end_turn, a hold's damage dice and nerve d10, then a compulsion's resist d10. upkeep() draws its
-    `stay` effects first, then end_turn's. Movement itself (free, dash, disengage, push, the move after the action)
+    `stay` effects first, then end_turn's. A fall off a level (pushed or thrown onto open air) draws its AGI d10,
+    its d6s and their nerve d10 right after the hit's moves: after the damage dice, before the hit's nerve d10.
+    Movement itself (free, dash, disengage, push, the move after the action)
     draws nothing."""
 
     def __init__(self, *values, random_values=()):

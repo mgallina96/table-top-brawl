@@ -81,8 +81,9 @@ class TestSchema:
 
     def test_shapes(self):
         bad = dogs(slots=[{"label": "L", "zone": [1, 3]}], objects=[{"name": "brick", "at": [1, -1]}])
-        assert S.scenario_errors(bad) == ["objects.at: must be [x, y], two integers >= 0",
-                                          "slots.zone: must be [x1, y1, x2, y2], four integers >= 0"]
+        assert S.scenario_errors(bad) == ["objects.at: must be [x, y] or [x, y, level], integers >= 0",
+                                          "slots.zone: must be [x1, y1, x2, y2] or [x1, y1, x2, y2, level], "
+                                          "integers >= 0"]
 
     def test_required_and_unknown(self):
         assert S.scenario_errors({"map": "alley.json", "zap": 1}) == ["missing 'name'", "unknown fields ['zap']"]

@@ -600,7 +600,8 @@ class TestStatusOrder:
 class TestZones:
     def test_parse(self):
         assert F.parse_zone("red=11,29,2,20") == ("red", (2, 20, 11, 29))  # any corner order
-        for bad in ("red", "=1,2,3,4", "red=1,2,3", "red=a,b,c,d", "red=1,2,3,4,5"):
+        assert F.parse_zone("red=11,29,2,20,1") == ("red", (2, 20, 11, 29, 1))  # map-levels-core: on level 1
+        for bad in ("red", "=1,2,3,4", "red=1,2,3", "red=a,b,c,d", "red=1,2,3,4,5,6"):
             with pytest.raises(ValueError):
                 F.parse_zone(bad)
 
