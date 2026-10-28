@@ -1,0 +1,88 @@
+{
+  "name": "Mezzanine Bar",
+  "rows": [
+    "####################",
+    "#______B.......TT..#",
+    "#______B...........#",
+    "#BBBBBBB.....TT....D",
+    "#..................#",
+    "#..TT.........TT...#",
+    "#..TT..............#",
+    "#..............TT..#",
+    "#S.................#",
+    "####################"
+  ],
+  "ground_name": "the bar floor",
+  "levels": [
+    {
+      "name": "the mezzanine",
+      "rows": [
+        "####################",
+        "#..T....T..T.......#",
+        "#..T...............#",
+        "#.......oooooooooo.#",
+        "#.......oooooooooo.#",
+        "#.......oooooooooo.#",
+        "#.......oooooooooo.#",
+        "#.......oooooooooo.#",
+        "#..................#",
+        "####################"
+      ]
+    }
+  ],
+  "legend": {
+    "#": {
+      "name": "the wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "tile": "brick_wall"
+    },
+    ".": {
+      "name": "the floor",
+      "tags": []
+    },
+    "_": {
+      "name": "the floor behind the bar",
+      "tags": [],
+      "tile": "floor"
+    },
+    "B": {
+      "name": "the bar",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "cost": 3,
+      "opaque": false,
+      "cover": 2,
+      "tile": "bar_counter"
+    },
+    "T": {
+      "name": "a table",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "wood_table"
+    },
+    "D": {
+      "name": "the door",
+      "tags": [
+        "exit"
+      ]
+    },
+    "S": {
+      "name": "the stairs",
+      "tags": [],
+      "up": true
+    },
+    "o": {
+      "name": "the railing gap",
+      "tags": [],
+      "open": true
+    }
+  }
+}

@@ -202,8 +202,9 @@ What levels change in a fight:
   can shove someone off.
 - The narrator names the level of every place: "by the bar on the bar floor", "near the open edge on the mezzanine".
 
-The fight screen draws the levels one under the other for now, a blank row between them. The editor paints the
-ground level; edit `levels` in the map's JSON tab.
+The fight screen draws one level at a time and hints at the others ([Levels on the map](map.md#levels)). The editor
+paints the ground level; edit `levels` in the map's JSON tab. The Mezzanine Bar (and its scenario, Up on the
+Mezzanine) is a small map with a mezzanine to try them on.
 
 ## Tiles and tilesets
 

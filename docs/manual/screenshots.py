@@ -665,6 +665,12 @@ RECIPES = [
         steps=[Wait(users_turn, "the first turn"), Press("m"), Press("z")],
     ),
     Recipe(
+        "levels",
+        "a map with levels: < on the focused map shows the mezzanine, the bar floor seen through the railing gap",
+        scenario_fight("Up on the Mezzanine", "Aida Grassi", "Zoie Ross"),
+        steps=[Turns(1), Press("m"), Press("less_than_sign")],
+    ),
+    Recipe(
         "threat-overlay",
         "O: the threat overlay on the bar",
         free_fight("The Bar", *BAR_FOUR, sides=TWO_SIDES),

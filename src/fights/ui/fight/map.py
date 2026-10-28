@@ -244,11 +244,16 @@ class Board:
             px, py = (0, 0) if overview else view.pad
             text = framed(text, px, py, frame[1])
         width = 2 * frame[0] if frame else max(2 * (win.cols if win else self.fight.grid["w"]), 24)
-        self._map_legend(text, chars, actor, width, frame)
+        self._map_legend(text, chars, actor, width, frame, level=view.level)
         self._map_offscreen(text, view, chars, actor, win=win, frame=frame, overview=overview, hint=hint, width=width)
         view.update(text)
-        view.border_title = self.fight.grid["name"]  # the frame's title: the map's name (m shows and hides it)
+        view.border_title = self.map_title(view)  # the frame's title: the map's name (m shows and hides it)
         view.border_subtitle = self._map_subtitle(view, actor, win, note)
+
+    def map_title(self, view: MapView) -> str:
+        """The map pane's title: the map's name, and on a map with levels the level shown ("Loft · the mezzanine")."""
+        name = self.fight.grid["name"]
+        return name if view.level is None else f"{name} · {R.level_name(view.level, self.fight.grid)}"
 
     def _map_home(self, view: MapView, actor: dict | None, scene: list | None) -> None:
         """refresh_map(): the shaded cells, the cell the map's cursor comes home to, and the cursor."""
@@ -260,8 +265,9 @@ class Board:
             view.home = self.away_cells()[0]
         if self.fight.then_mode and actor is not None:
             view.home = self.fight.then or self.action_cell(self.fight.selected_action())
-        if self.fight.focused is view and view.cursor not in view.shade:
-            view.cursor = view.home if view.home in view.shade else None
+        if self.fight.focused is view and view.cursor not in view.shade:  # back home, if home is on the level shown
+            shown = view.window is None or view.window.level_of(view.home or (0, 0)) == view.window.level
+            view.cursor = view.home if view.home in view.shade and shown else None
 
     def _map_overview(self, view: MapView, chars: list, actor: dict | None, win: Viewport | None) -> Text:
         """refresh_map(): the overview of the whole map (its scale kept on the view)."""
@@ -316,8 +322,10 @@ class Board:
             text = ruled(text, win)
         return text
 
-    def _map_legend(self, text: Text, chars: list, actor: dict | None, width: int, frame: tuple | None) -> None:
-        """refresh_map(): the legend after the map."""
+    def _map_legend(
+        self, text: Text, chars: list, actor: dict | None, width: int, frame: tuple | None, *, level: int | None
+    ) -> None:
+        """refresh_map(): the legend after the map (the features of the `level` shown)."""
         if frame is None or LEGEND_LINES:  # the legend after the map: the map gives the sides' colors out first
             text.append("\n")
             legend = legend_text(
@@ -330,6 +338,7 @@ class Board:
                 max_lines=LEGEND_LINES if frame else None,
                 tileset=self.fight.tileset,
                 overlays=self.fight.overlays if actor is not None else (),
+                level=level,
             )
             if frame is not None:  # exactly LEGEND_LINES lines
                 legend.append("\n" * (LEGEND_LINES - 1 - legend.plain.count("\n")))
@@ -687,6 +696,7 @@ class Board:
                 objects=R.POOL,
                 tileset=self.fight.tileset,
                 overlays=self.fight.overlays,
+                level=view.level,
             ).plain
             spare = lines.count("\n") + 1 + 1  # the legend, and a line for the fighters off screen
             view.window.fit(self.fight.grid, max(1, cols - rw), max(1, rows - spare - rw))

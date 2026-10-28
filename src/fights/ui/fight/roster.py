@@ -217,7 +217,7 @@ class RosterPane(VerticalScroll):
         """One fighter's lines of the roster (refresh_roster_text()).
 
         refresh_roster_text(): one fighter's lines: the mark, the label, the name, the bars, the distance to the
-        actor, then their kind, side and conditions.
+        actor, then their kind, side, level (a map with levels) and conditions.
         """
         name = c["name"]
         b = R.band(c)
@@ -259,10 +259,17 @@ class RosterPane(VerticalScroll):
             out.append_text(bars)
         side = [self.fight.side_label(c)] if AI.side_of(c, self.fight.sides) is not None else []
         kind = [R.creature_type(c)] if R.creature_type(c) != "humanoid" else []
-        items = kind + side + (["fixed"] if R.fixed(c) else []) + self.full_conditions(c)
+        items = kind + side + self.level_item(c) + (["fixed"] if R.fixed(c) else []) + self.full_conditions(c)
         for line in pack(items, inner - 4):
             out.append("\n    " + line, style="dim")
         return out
+
+    def level_item(self, c: dict) -> list[str]:
+        """[the level `c` stands on] on a map with levels ("the mezzanine"); [] otherwise or off the map."""
+        grid = self.fight.grid
+        if not R.leveled(grid) or not R.on_grid(c):
+            return []
+        return [R.level_name(R.level_of(R.position(c), grid), grid)]
 
     def full_conditions(self, c: dict) -> list[str]:
         """Every condition of a fighter for the roster.

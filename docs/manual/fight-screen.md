@@ -23,8 +23,9 @@ One block per fighter, in initiative order:
   `AI` when the AI plays them.
 - HP and stamina as bars, with "value/max" written on them; the HP bar turns from green to red as they get hurt.
 - The distance to the fighter whose turn it is, in steps ("—" for them, "off" for someone with no cell).
-- Under the name: the creature type (when not a person), the side, "fixed" for a trap, every condition with the turns
-  it has left (`prone (1) · bleeding ×2 (2, 3)`), a hold or a compulsion, and what they hold.
+- Under the name: the creature type (when not a person), the side, the level they stand on (on a map with
+  [levels](maps.md#levels): "the mezzanine"), "fixed" for a trap, every condition with the turns it has left
+  (`prone (1) · bleeding ×2 (2, 3)`), a hold or a compulsion, and what they hold.
 
 A click on an opponent's lines makes them the target. With more than 12 fighters the roster puts the fighter whose
 turn it is first, then the others ordered by distance (or initiative, or side: `v` changes it), the dead last.
@@ -36,13 +37,13 @@ is is drawn reversed, AI-played ones underlined; the down and the out cold are d
 fell, struck through in grey. A fighter's label greys as they lose HP; a bleeding or held fighter's cell gets a
 coloured background.
 
-- The border title is the map's name; the bottom border names the cell under the cursor and the destination you
-  picked ("go to 5,3").
+- The border title is the map's name (and the level shown, on a map with levels: "Mezzanine Bar · the mezzanine");
+  the bottom border names the cell under the cursor and the destination you picked ("go to 5,3").
 - Hovering a cell shows what is there: the feature and what it does ("a table (climb 2)", "the fireplace (blocks) —
   shoved: 1d6 damage"), who stands there, a body, objects.
 - The line under the map counts the fighters outside the window, by direction and side colour ("← 2 ■").
 
-Big maps scroll; [The map in play](map.md) explains moving around, the overview and the big map. Under 100 columns or
+Big maps scroll; [The map in play](map.md) explains moving around, the levels, the overview and the big map. Under 100 columns or
 30 rows the map pane starts hidden: `m` shows it.
 
 ## The turn panel

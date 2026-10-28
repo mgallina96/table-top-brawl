@@ -76,3 +76,33 @@ switches `level`.
 ## Migration Plan
 
 None.
+
+## What changed in practice
+
+- **Keys.** `<` (up) and `>` (down), as the design says (the proposal's `[` / `]` stay previous / next fighter). On a
+  map without levels they notify "This map has one level"; at the top or the bottom, "No level above / below <name>".
+- **The level follows through the window, not through `refresh_map()`.** `Viewport.centre_on()` and `reveal()` go to
+  the cell's level, so `follow_actor()` at a turn's start, `[` / `]`, the overview, `c` and the map's focus switch level
+  with no code of their own. Setting the level in `refresh_map()` while following would have pulled the view back to
+  the actor's level every time the player moved the cursor up the stairs (the cursor doesn't turn following off); so the
+  map changes level at a turn's start, not in the middle of an AI turn's walk up the stairs.
+- **The cursor and the levels.** `<` / `>` move the cursor to the nearest shaded cell of the level shown, else none;
+  the map's cursor comes back home only when home is on the level shown (`Board._map_home()`).
+- **No window, no band.** `map_text()` without a window still draws every level one under the other (with the
+  see-through and ceiling layers): the scenario screens' full-size map uses it, so their slots upstairs stay visible.
+- **Off-screen counts.** Fighters on other levels are counted only as "N above" / "N below" (with a square per side),
+  never by compass direction; the actor counts too when the player looks at another level. The `↑` mark is drawn for
+  fighters on any level above (the nearest wins a cell), and only on a cell with nothing else on it (the marks layer).
+- **The fall step** moves the faller onto `fell.from` only when the push's slide didn't end there already, then onto
+  `fell.to` with a `FALL_BG` flash; the "falls" callout is its own kind (`fall`), shown from that flash on. A landing
+  right under the open air flashes through it.
+- **Auto-placement.** `ground_first()` became `level_first(cells, grid, z)`; `FightApp.start_level(c)` is the level of
+  the side's zone (a scenario slot's zone is one), else the ground. A slot with a cell is placed on it, as before.
+- **Targeting** across levels is unchanged (the engine already refuses what can't reach); the panel only names the
+  level.
+- **Content.** A new small map, the Mezzanine Bar (data/maps/51f2f3a5-….json: a 20x10 bar floor, a mezzanine ring
+  round a railing gap, stairs in the south-west corner), and a scenario at the root of data/scenarios, "Up on the
+  Mezzanine" (two player slots by the door, two thugs and a vixen, one on the mezzanine), rather than reshaping the
+  mirrored Riverside Loft duel. The manual's `levels` screenshot is that scenario a turn in, `<` on the focused map.
+  The map-picker and scenario-picker screenshots (single-level) were not shot again, so their lists don't show the new
+  map and scenario yet.

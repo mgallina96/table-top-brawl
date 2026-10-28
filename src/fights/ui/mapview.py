@@ -327,7 +327,11 @@ def map_text(
     drawn on its cells instead of their own (living, even one the turn killed: their body waits for the end), their own
     cells showing what lies under them, its flying glyphs over everything and its flashes as the cell's background, over
     the selection. `callouts` (placed Callouts, place_callouts()): the top layer, their characters replacing whatever
-    the cells they cover show, on CALLOUT_BG.
+    the cells they cover show, on CALLOUT_BG. On a map with levels (and only there): an open-air cell with nothing of
+    its own shows the level below through it, dimmed (seen_below(), BELOW_SHARE); a cell with solid floor above it
+    has a faint ceiling shade where no overlay says otherwise (with_ceiling()); with a `window` (one level shown) a
+    fighter on a level above marks the cell under them with ↑ (overhead()). `window` None on such a map draws every
+    level, one under the other.
     """
     ts = load_tileset(tileset)
     palette = palette_of(ts)
@@ -346,7 +350,7 @@ def map_text(
     lit = R.lit_cells(grid) if grid.get("dark") and not author else grid["cells"]  # a dark map: the rest is dimmer
     marks = marks or {}
     over = callout_cells(callouts) if callouts else {}
-    tiles: dict = {}
+    tiles: dict = {}  # cell -> its tile (None off the map), as the joins look them up
 
     def tile_at(cell: tuple[int, int]) -> dict | None:
         if cell not in tiles:
@@ -357,9 +361,28 @@ def map_text(
 
     out = Text(no_wrap=True, end="")
     xs, ys = (range(grid["w"]), range(R.tall(grid))) if window is None else window.spans()
-    picks = (cursor, dest, anchor, away, zone, shade)
-    spots = (cursor, ghost, dest, away, dead_at, lying, marks, ts, names)
     look = (sides, colors, palette, moved, actor, auto, names)
+    leveled = R.leveled(grid)
+    if leveled:  # the levels round the one shown: the ↑ marks under the marks, the ceiling under the overlay
+        if window is not None:
+            marks = {**overhead(grid, chars, window.level, look=look), **marks}
+        overlay = with_ceiling(overlay, grid)
+    ctx = _Cells(
+        grid=grid,
+        rows=rows,
+        tile_at=tile_at,
+        at=at,
+        picks=(cursor, dest, anchor, away, zone, shade),
+        spots=(cursor, ghost, dest, away, dead_at, lying, marks, ts, names),
+        look=look,
+        flash=flash,
+        flying=flying,
+        overlay=overlay,
+        author=author,
+        lights=lights,
+        lit=lit,
+        leveled=leveled,
+    )
     for y in ys:
         if y != ys.start:
             out.append("\n")
@@ -368,36 +391,86 @@ def map_text(
             if cell not in grid["cells"]:  # the row between two levels: nothing there
                 out.append(SEPARATOR * 2)
                 continue
-            sel = _selection(cell, picks)
-            if cell in flash:
-                sel = f"on {flash[cell]}"
-            c = at.get(cell)
-            mark_bg = None
-            if c is not None:
-                content = _fighter_content(c, look)
-                if not sel:
-                    mark_bg = marker(c)
-            else:
-                content = _ground_content(cell, spots)
-            if cell in flying:
-                content = flying[cell]
-            text, style = draw_cell(
-                grid,
-                cell,
-                rows[y][x],
-                tile_at,
-                sel=sel,
-                content=content,
-                overlay=overlay,
-                hidden=author and grid["cells"][cell].get("hidden"),
-                light=lights.get(cell),
-                mark_bg=mark_bg,
-                unlit=cell not in lit,
-            )
-            if cell in over:
-                text, style = over[cell]
+            text, style = over[cell] if cell in over else _cell_look(ctx, cell)
             out.append(text, style=style)
     return out
+
+
+class _Cells(NamedTuple):
+    """What map_text() draws each cell from (_cell_look())."""
+
+    grid: dict
+    rows: list
+    tile_at: Callable
+    at: dict
+    picks: tuple
+    spots: tuple
+    look: tuple
+    flash: dict
+    flying: dict
+    overlay: Callable | None
+    author: bool
+    lights: dict
+    lit: Collection
+    leveled: bool
+
+
+def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
+    """map_text()'s (text, style) of one cell: its selection, its content, then draw_cell().
+
+    An open-air cell with nothing of its own on it shows the level below through it, dimmed (_through()).
+    """
+    sel = _selection(cell, ctx.picks)
+    if cell in ctx.flash:
+        sel = f"on {ctx.flash[cell]}"
+    c = ctx.at.get(cell)
+    mark_bg = None
+    if c is not None:
+        content = _fighter_content(c, ctx.look)
+        if not sel:
+            mark_bg = marker(c)
+    else:
+        content = _ground_content(cell, ctx.spots)
+    if cell in ctx.flying:
+        content = ctx.flying[cell]
+    if ctx.leveled and content is None and (below := seen_below(cell, ctx.grid)) is not None:
+        return _through(ctx, below, sel)
+    return draw_cell(
+        ctx.grid,
+        cell,
+        ctx.rows[cell[1]][cell[0]],
+        ctx.tile_at,
+        sel=sel,
+        content=content,
+        overlay=ctx.overlay,
+        hidden=ctx.author and ctx.grid["cells"][cell].get("hidden"),
+        light=ctx.lights.get(cell),
+        mark_bg=mark_bg,
+        unlit=cell not in ctx.lit,
+    )
+
+
+def _through(ctx: _Cells, below: tuple[int, int], sel: str) -> tuple[str, str]:
+    """map_text()'s open-air cell: the cell `below` it (seen_below()) drawn dimmed by BELOW_SHARE, with its content.
+
+    Its tile, the fighter, the body or the object on it, its light and a flash on it (a landing); the open cell's own
+    selection `sel` on top.
+    """
+    c = ctx.at.get(below)
+    content = _fighter_content(c, ctx.look) if c is not None else _ground_content(below, ctx.spots)
+    if not sel and below in ctx.flash:
+        sel = f"on {ctx.flash[below]}"
+    return draw_cell(
+        ctx.grid,
+        below,
+        ctx.rows[below[1]][below[0]],
+        ctx.tile_at,
+        sel=sel,
+        content=content,
+        overlay=_below_look,
+        light=ctx.lights.get(below),
+        unlit=below not in ctx.lit,
+    )
 
 
 def _frame_moves(chars: Iterable[dict], frame: Frame | None, at: dict) -> set:
@@ -557,6 +630,109 @@ def unlit_look(fg: str | None, bg: str | None) -> tuple[str | None, str | None]:
     bg = _mix(bg, DARK, UNLIT_SHARE) if bg else bg
     fg = _mix(fg, DARK, UNLIT_SHARE) if fg and fg.startswith("#") else f"dim {fg or ''}".strip()
     return fg, bg
+
+
+# ---------------------------------------------------------------------------- levels (the editor's onion skin too)
+
+BELOW_SHARE = 0.5  # the level below seen through open air: its colours and content this much darker
+CEILING_SHARE = 0.18  # a cell with solid floor above it: its background this much darker
+OVERHEAD = "↑ "  # the mark on a cell a fighter stands above (on a level higher up)
+
+
+def level_rows(grid: dict, z: int) -> range:
+    """The internal rows of level `z` (its band of the stacked grid; the whole map without levels)."""
+    start = z * (grid["h"] + 1)
+    return range(start, start + grid["h"])
+
+
+def seen_below(cell: Sequence[int], grid: dict) -> tuple | None:
+    """What shows through `cell` when it is open air: the first cell below it, same x and y, that isn't open air.
+
+    None when `cell` isn't open air (or nothing is below it). Pure: the fight's map and the editor's onion skin draw
+    that cell, dimmed (BELOW_SHARE), in the open cell's place.
+    """
+    opened = grid.get("open_cells") or ()
+    if tuple(cell) not in opened:
+        return None
+    step = grid["h"] + 1
+    below = (cell[0], cell[1] - step)
+    while below in opened:
+        below = (below[0], below[1] - step)
+    return below if below in grid["cells"] else None
+
+
+def under_ceiling(cell: Sequence[int], grid: dict) -> bool:
+    """`cell` has solid floor over it: the cell right above it (the next level up) is on the map and not open air."""
+    if not R.leveled(grid):
+        return False
+    above = (cell[0], cell[1] + grid["h"] + 1)
+    return above in grid["cells"] and above not in grid["open_cells"]
+
+
+def _below_look(_cell: tuple[int, int]) -> Look:
+    """The overlay of a cell seen through open air: dimmed by BELOW_SHARE."""
+    return Look(None, 0.0, BELOW_SHARE)
+
+
+def with_ceiling(
+    overlay: Callable[[tuple[int, int]], Look | Style | str | None] | None, grid: dict
+) -> Callable[[tuple[int, int]], Look | Style | str | None]:
+    """`overlay` with a faint ceiling shade (DARK by CEILING_SHARE) on the cells under solid floor (under_ceiling()).
+
+    The overlay's own look wins on a cell it says something about (the threat, the sight).
+    """
+
+    def look(cell: tuple[int, int]) -> Look | Style | str | None:
+        o = overlay(cell) if overlay is not None else None
+        if not o and under_ceiling(cell, grid):
+            return Look(DARK, CEILING_SHARE)
+        return o
+
+    return look
+
+
+def overhead(grid: dict, chars: Iterable[dict], level: int, *, look: tuple | None = None) -> dict:
+    """{cell of `level`: (OVERHEAD, style)}: the cell under each living fighter on a level above it.
+
+    The fighter's side colour (`look` as map_text() has it: (sides, colors, palette, ...); else the no-side grey), the
+    nearest level winning a cell. Drawn as a mark: only on a cell with nothing else on it.
+    """
+    step = grid["h"] + 1
+    out: dict = {}
+    nearest: dict = {}
+    for c in chars:
+        if R.dead(c) or not R.on_grid(c):
+            continue
+        x, y = R.position(c)
+        z = y // step
+        if z <= level:
+            continue
+        cell = (x, y - (z - level) * step)
+        if cell in grid["cells"] and z < nearest.get(cell, z + 1):
+            nearest[cell] = z
+            col = side_color(c, look[0], look[1], look[2]) if look else NO_SIDE_COLOR
+            out[cell] = (OVERHEAD, f"bold {col}")
+    return out
+
+
+def level_counts(window: Viewport | None, chars: Iterable[dict], sides: dict | None = None) -> dict:
+    """{"above": {side: n}, "below": {side: n}}: the living fighters on the levels above and below the one shown.
+
+    Only the non-empty ones, the sides in order of appearance; {} on a map without levels or without a window.
+    """
+    out: dict = {}
+    if window is None or window.levels <= 1:
+        return out
+    for c in chars:
+        if R.dead(c) or not R.on_grid(c):
+            continue
+        z = window.level_of(R.position(c))
+        if z != window.level:
+            where = "above" if z > window.level else "below"
+            side = AI.side_of(c, sides)
+            out.setdefault(where, {}).setdefault(side, 0)
+            out[where][side] += 1
+    return {k: out[k] for k in ("above", "below") if k in out}
 
 
 # ---------------------------------------------------------------------------- overlays
@@ -743,7 +919,8 @@ def ruled(text: Text, window: Viewport) -> Text:
     """`text` (the map's lines, a window's worth) with coordinate rulers.
 
     `text` (the map's lines, a window's worth) with coordinate rulers: a top line with x mod 10 over each cell (every
-    fifth bold, the others dim) and y right-aligned in 2 columns before each line (y mod 100).
+    fifth bold, the others dim) and y right-aligned in 2 columns before each line (y mod 100; on a map with levels, the
+    row within the level shown).
     """
     xs, ys = window.spans()
     top = Text("  ", end="")
@@ -751,7 +928,7 @@ def ruled(text: Text, window: Viewport) -> Text:
         top.append(f"{x % 10} ", style="bold" if x % 5 == 0 else "dim")
     lines = list(text.split("\n", allow_blank=True)) if text.plain else []
     out = [top]
-    for y, line in zip(ys, lines, strict=False):
+    for y, line in zip((y - window.y_min for y in ys), lines, strict=False):
         row = Text(end="")
         row.append(f"{y % 100:>2}", style="bold" if y % 5 == 0 else "dim")
         row.append_text(line)
@@ -796,6 +973,7 @@ def legend_text(
     max_lines: int | None = None,
     tileset: str | dict | None = None,
     overlays: Collection[str] = (),
+    level: int | None = None,
 ) -> Text:
     """Under the map: the legend of the features, objects, sides and bodies it shows, wrapped to `width`.
 
@@ -808,7 +986,7 @@ def legend_text(
     items keep their order, so the last ones are the ones cut). The fight's legend (no `rows`) has no item for a glyph
     whose cells are all unrevealed hidden ones (shown_rows()), and names a spent trap by its spent name
     (R.shown_entry()). `overlays` (the active ones, OVERLAYS) come first: a `threat` sample (the tint at its stronger
-    share) and an `unseen` one (a dimmed floor).
+    share) and an `unseen` one (a dimmed floor). `level` (a map with levels): the features of that level only.
     """
     ts = load_tileset(tileset)
     palette = palette_of(ts)
@@ -818,9 +996,10 @@ def legend_text(
         rows = shown_rows(grid) if rows is None else rows
         names = file_names if names is None else names
     legend = names
-    seen = {g for row in rows for g in row}
+    band = level_rows(grid, level) if level is not None and R.leveled(grid) else range(len(rows))
+    seen = {g for y in band for g in rows[y]}
     items = _overlay_items(ts, overlays)
-    _feature_items(items, grid, legend, seen, rows, fight=fight, ts=ts)
+    _feature_items(items, grid, legend, seen, rows, fight=fight, ts=ts, band=band)
     if grid.get("dark"):
         items.append(_dark_item(ts))
     _object_items(items, objects, ts)
@@ -862,11 +1041,13 @@ def _dark_item(ts: dict) -> Text:
     return Text.assemble((glyph, " ".join(x for x in (fg, f"on {bg}" if bg else None) if x)), " unlit (dark map)")
 
 
-def _feature_items(items: list, grid: dict, legend: dict, seen: set, rows: list[str], *, fight: bool, ts: dict) -> None:
-    """legend_text()'s items of the features the map shows, appended to `items`."""
+def _feature_items(
+    items: list, grid: dict, legend: dict, seen: set, rows: list[str], *, fight: bool, ts: dict, band: range
+) -> None:
+    """legend_text()'s items of the features the map shows (in the rows of `band`), appended to `items`."""
     for g, name in legend.items():
         if g in seen and (g != "." or _ground_floor(grid)):
-            cell = next((x, y) for y, row in enumerate(rows) for x, h in enumerate(row) if h == g)
+            cell = next((x, y) for y in band for x, h in enumerate(rows[y]) if h == g)
             kind = grid["cells"][cell]
             shown = name
             if fight and grid.get("traps"):
@@ -972,6 +1153,7 @@ FLASH = 0.15  # seconds a hit's or a cell effect's flash lasts
 HIT_BG = "#9b2226"  # a hit's flash on the target's cell
 CRIT_BG = "#ff7b54"  # ... a crit's, brighter
 TRAP_BG = "#d4a017"  # a cell whose effect applied (a trap that sprang, glass stepped on)
+FALL_BG = "#c0603a"  # where a faller lands (a level below the open air they went over)
 SHOT_GLYPH = ("• ", "bold #ffe08a")  # what flies along a shot's line
 FRAME_MIN = 0.001  # Textual timers can't take 0
 
@@ -1021,10 +1203,11 @@ def build_animation(
     stepping along `moved.path` (a dragged defender one cell behind them; MOVE_STEP per cell, faster when the path would
     take more than MOVE_MAX), a throw's or a shot's flight along `line` (FLY_STEP per cell: the object's glyph from the
     tileset's object rules, SHOT_GLYPH for a shot), a flash on the target for a hit or a crit (none for a miss), a
-    pushed or thrown defender sliding to their end cell, the actor stepping along `moved_after.path` (the move after the
-    action), then a flash on every cell whose effect applied (`terrain` records' `at`). A move a cell stopped ends on
-    that cell (the path ends there). Only the outcome and the two states are read, never the live scene beyond `after`;
-    an empty Animation when nothing shows.
+    pushed or thrown defender sliding to their end cell, a fall (`fell`: the faller on the open-air cell, then on the
+    cell they landed on, a level or more below, with a FALL_BG flash there), the actor stepping along
+    `moved_after.path` (the move after the action), then a flash on every cell whose effect applied (`terrain` records'
+    `at`). A move a cell stopped ends on that cell (the path ends there). Only the outcome and the two states are read,
+    never the live scene beyond `after`; an empty Animation when nothing shows.
     """
     start = _start_cells(before)
     actor, target = ev.get("actor"), ev.get("target")
@@ -1047,6 +1230,7 @@ def build_animation(
             for cell in straight(a, b):
                 cur[target] = cell
                 add(MOVE_STEP)
+    _fall(ev, cur, add)
     _walk_after(ev, cur, actor, add)
     hits = {tuple(r["at"]) for r in ev.get("terrain", ()) if r.get("at")}
     if hits:
@@ -1098,6 +1282,19 @@ def _slides(ev: dict) -> list:
     return slides
 
 
+def _fall(ev: dict, cur: dict, add: Callable[..., None]) -> None:
+    """build_animation()'s frames of a fall: the faller on the open-air cell, then landed below it (a flash there)."""
+    f = ev.get("fell")
+    who = f.get("name") if f else None
+    if who not in cur or not f.get("from") or not f.get("to"):
+        return
+    if cur[who] != tuple(f["from"]):
+        cur[who] = tuple(f["from"])
+        add(MOVE_STEP)
+    cur[who] = tuple(f["to"])
+    add(FLASH, flash={cur[who]: FALL_BG})
+
+
 def _walk_after(ev: dict, cur: dict, actor: str | None, add: Callable[[float], None]) -> None:
     """build_animation()'s frames of the actor's move after the action."""
     after_path = [tuple(c) for c in ((ev.get("moved_after") or {}).get("path") or ())]
@@ -1121,6 +1318,7 @@ CALLOUT_CRIT = "bold #ffd54f"  # "crit!", bright
 CALLOUT_OUT = "bold #ff6b6b"  # "dead", "down!", "out cold"
 CALLOUT_COND = "bold #d7a8ff"  # one condition word
 CALLOUT_TRAP = "bold #ffb000"  # "trap!"
+CALLOUT_FALL = "falls"  # on the open-air cell a fighter went over (in CALLOUT_OUT)
 # a condition the hit gave, in a word (the ones not listed are said as their name, underscores as spaces)
 COND_WORDS = {"off_balance": "off balance", "blinded": "blinded", "cornered": "cornered"}
 OUT_FLAGS = (("dead", "dead"), ("down", "down!"), ("unconscious", "out cold"))  # the first that applies wins
@@ -1176,7 +1374,8 @@ def callout_specs(
     given). The target's: the first of "dead", "down!", "out cold" (their flags), the one condition the turn gave them,
     "crit!", "hit" (in `hit_color`, the actor's side), "miss"; none for a self action or an automatic one that gave
     nothing. "trap!" on each cell of a terrain record that sprang (revealed by then: an unrevealed plate is never
-    named). No numbers; a skipped turn (no action) calls out nothing but its traps.
+    named), "falls" on the open-air cell a fighter went over (`fell`). No numbers; a skipped turn (no action) calls out
+    nothing but its traps and a fall.
     """
     out = []
     target = ev.get("target")
@@ -1197,6 +1396,8 @@ def callout_specs(
                 }.get(ev.get("result"))
             if said is not None:
                 out.append(("target", tuple(target_cell), said[0], said[1]))
+    if (f := ev.get("fell")) and f.get("from"):
+        out.append(("fall", tuple(f["from"]), CALLOUT_FALL, CALLOUT_OUT))
     seen = set()
     for r in ev.get("terrain", ()):
         if r.get("sprung") and r.get("at") and tuple(r["at"]) not in seen:
@@ -1272,14 +1473,15 @@ def callout_frames(anim: list[Frame], specs: Sequence[tuple]) -> None:
     """Time the callouts (callout_specs()) with an Animation, in place.
 
     Time the callouts (callout_specs()) with an Animation, in place: the actor's from the first frame, the target's from
-    the hit's flash (a miss: the last frame), the traps' from their flash (the last frame); each frame gets the specs it
-    shows as `calls`.
+    the hit's flash (a miss: the last frame), a fall's from the landing's flash, the traps' from their flash (the last
+    frame); each frame gets the specs it shows as `calls`.
     """
     if not anim:
         return
     last = len(anim) - 1
     hit = next((i for i, f in enumerate(anim) if set(f.flash.values()) & {HIT_BG, CRIT_BG}), last)
-    start = {"actor": 0, "target": hit, "trap": last}
+    fall = next((i for i, f in enumerate(anim) if FALL_BG in f.flash.values()), last)
+    start = {"actor": 0, "target": hit, "fall": fall, "trap": last}
     for i, f in enumerate(anim):
         anim[i] = f._replace(calls=tuple(s for s in specs if start[s[0]] <= i))
 
@@ -1290,24 +1492,42 @@ WHEEL = 3  # rows (shift: columns) a mouse wheel notch moves it
 
 
 class Viewport:
-    """A window of whole cells on a map, always inside the `w` x `h` map.
+    """A window of whole cells on a map, always inside the `w` x `h` map (on a map with levels: one level's band).
 
     A window of whole cells on a map: the top-left cell `x0, y0`, `cols` x `rows` cells, always inside the `w` x `h`
-    map. No Textual here: the map pane (MapView) keeps one and draws only its cells.
+    map. On a map with levels (`levels` > 1) the window stays inside one level's band of the stacked grid: rows `y_min`
+    to `y_min + h - 1` (`h` one level's height, level z's band starting at z * (h + 1)); centre_on() and reveal() go to
+    the cell's level, show_level() to another one. No Textual here: the map pane (MapView) keeps one and draws only its
+    cells.
     """
 
     def __init__(
-        self, x0: int = 0, y0: int = 0, cols: int = 1, rows: int = 1, *, w: int | None = None, h: int | None = None
+        self,
+        x0: int = 0,
+        y0: int = 0,
+        cols: int = 1,
+        rows: int = 1,
+        *,
+        w: int | None = None,
+        h: int | None = None,
+        levels: int = 1,
+        y_min: int = 0,
     ) -> None:
-        """Set up the window: top-left `x0, y0`, `cols` x `rows` cells, on a `w` x `h` map (default: its size)."""
+        """Set up the window: top-left `x0, y0`, `cols` x `rows` cells, on a `w` x `h` map (default: its size).
+
+        `levels`: the map's levels (one band of `h` rows each, a separator row between two); `y_min`: the first row of
+        the band shown.
+        """
         self.x0, self.y0, self.cols, self.rows = x0, y0, cols, rows
         self.w = cols if w is None else w
         self.h = rows if h is None else h
+        self.levels, self.y_min = levels, y_min
         self.clamp()
 
     def __repr__(self) -> str:
-        """The window as Viewport(x0, y0, cols, rows, w=, h=)."""
-        return f"Viewport({self.x0}, {self.y0}, {self.cols}, {self.rows}, w={self.w}, h={self.h})"
+        """The window as Viewport(x0, y0, cols, rows, w=, h=) (and levels=, y_min= on a map with levels)."""
+        band = f", levels={self.levels}, y_min={self.y_min}" if self.levels > 1 else ""
+        return f"Viewport({self.x0}, {self.y0}, {self.cols}, {self.rows}, w={self.w}, h={self.h}{band})"
 
     def __eq__(self, other: object) -> bool:
         """Two windows are equal when they show the same cells of maps of the same size."""
@@ -1316,33 +1536,53 @@ class Viewport:
     __hash__ = None
 
     def key(self) -> tuple:
-        """(x0, y0, cols, rows, w, h): what makes two windows the same."""
+        """(x0, y0, cols, rows, w, h): what makes two windows the same (the level is in y0)."""
         return (self.x0, self.y0, self.cols, self.rows, self.w, self.h)
 
     @classmethod
     def whole(cls, grid: dict) -> Viewport:
-        """A window on the whole map."""
-        return cls(0, 0, grid["w"], R.tall(grid), w=grid["w"], h=R.tall(grid))
+        """A window on the whole map (on a map with levels: the whole ground level)."""
+        return cls(0, 0, grid["w"], grid["h"], w=grid["w"], h=grid["h"], levels=grid.get("levels", 1))
 
     def fit(self, grid: dict, cols: int, rows: int) -> Viewport:
         """At most `cols` x `rows` cells of the map, keeping the top-left corner where it can.
 
-        At most `cols` x `rows` cells of the map (a map that fits is shown whole, from 0,0), keeping the top-left corner
-        where it can.
+        At most `cols` x `rows` cells of the map (a map that fits is shown whole, from 0,0; on a map with levels, the
+        level shown whole), keeping the top-left corner where it can.
         """
-        self.w, self.h = grid["w"], R.tall(grid)
+        self.w, self.h, self.levels = grid["w"], grid["h"], grid.get("levels", 1)
+        if self.y_min >= self.levels * (self.h + 1):
+            self.y_min = 0
         self.cols, self.rows = max(1, min(cols, self.w)), max(1, min(rows, self.h))
         return self.clamp()
 
     @property
+    def level(self) -> int:
+        """The level shown (0: the ground level, and on a map without levels)."""
+        return self.y_min // (self.h + 1)
+
+    def level_of(self, cell: Sequence[int]) -> int:
+        """The level of an internal cell of this window's map (its band)."""
+        return max(0, min(self.levels - 1, cell[1] // (self.h + 1))) if self.levels > 1 else 0
+
+    def show_level(self, z: int) -> bool:
+        """Show level `z` (clamped to the map's), the same part of it as on the level shown. True when it changed."""
+        z = max(0, min(self.levels - 1, z))
+        dy = z * (self.h + 1) - self.y_min
+        self.y_min += dy
+        self.y0 += dy
+        self.clamp()
+        return dy != 0
+
+    @property
     def is_whole(self) -> bool:
-        """The window shows the whole map."""
+        """The window shows the whole map (on a map with levels: the whole level)."""
         return self.cols >= self.w and self.rows >= self.h
 
     def clamp(self) -> Viewport:
-        """Keep the window inside the map; returns it."""
+        """Keep the window inside the map (the level's band); returns it."""
         self.x0 = max(0, min(self.x0, self.w - self.cols))
-        self.y0 = max(0, min(self.y0, self.h - self.rows))
+        self.y0 = max(self.y_min, min(self.y0, self.y_min + self.h - self.rows))
         return self
 
     def centre(self) -> tuple:
@@ -1350,7 +1590,8 @@ class Viewport:
         return (self.x0 + self.cols // 2, self.y0 + self.rows // 2)
 
     def centre_on(self, cell: Sequence[int]) -> Viewport:
-        """Centre the window on `cell` (clamped to the map); returns it."""
+        """Centre the window on `cell` (on its level; clamped to the map); returns it."""
+        self.show_level(self.level_of(cell))
         self.x0, self.y0 = cell[0] - self.cols // 2, cell[1] - self.rows // 2
         return self.clamp()
 
@@ -1358,9 +1599,10 @@ class Viewport:
         """The smallest scroll that leaves at least `margin` cells between `cell` and every edge.
 
         The smallest scroll that leaves at least `margin` cells between `cell` and every edge (less when the window is
-        too small for it; the map's edges stop it). True when the window moved.
+        too small for it; the map's edges stop it), on the cell's level. True when the window moved.
         """
         before = (self.x0, self.y0)
+        self.show_level(self.level_of(cell))
         for axis, size in ((0, self.cols), (1, self.rows)):
             m = max(0, min(margin, (size - 1) // 2))
             v, o = cell[axis], self.x0 if axis == 0 else self.y0
@@ -1410,6 +1652,7 @@ class Viewport:
 # ---------------------------------------------------------------------------- off screen
 
 ARROWS = {(-1, 0): "←", (-1, -1): "↖", (0, -1): "↑", (1, -1): "↗", (1, 0): "→", (1, 1): "↘", (0, 1): "↓", (-1, 1): "↙"}
+LEVEL_WORDS = ("above", "below")  # offscreen()'s keys for the fighters on other levels
 
 
 def offscreen(
@@ -1419,14 +1662,15 @@ def offscreen(
 
     The living fighters outside the window (the actor left out: the pane's subtitle names them), by direction: {arrow:
     {side: count}}, the arrows in compass order from west, the sides in order of appearance. Empty when everyone is
-    inside.
+    inside. On a map with levels the fighters on other levels are counted as "above" and "below" after the arrows
+    (level_counts()), the actor too.
     """
     out: dict = {}
     if window is None:
         return out
     x1, y1 = window.x0 + window.cols, window.y0 + window.rows
     for c in chars:
-        if c is actor or R.dead(c) or not R.on_grid(c):
+        if c is actor or R.dead(c) or not R.on_grid(c) or window.level_of(R.position(c)) != window.level:
             continue
         x, y = R.position(c)
         d = (-1 if x < window.x0 else 1 if x >= x1 else 0, -1 if y < window.y0 else 1 if y >= y1 else 0)
@@ -1436,7 +1680,7 @@ def offscreen(
         out.setdefault(ARROWS[d], {}).setdefault(side, 0)
         out[ARROWS[d]][side] += 1
     order = list(ARROWS.values())
-    return {a: out[a] for a in sorted(out, key=order.index)}
+    return {**{a: out[a] for a in sorted(out, key=order.index)}, **level_counts(window, chars, sides)}
 
 
 def offscreen_text(counts: dict, colors: dict, width: int | None = None) -> Text:
@@ -1450,6 +1694,11 @@ def offscreen_text(counts: dict, colors: dict, width: int | None = None) -> Text
         return out
     out.append("off screen:", style="dim")
     for arrow, by_side in counts.items():
+        if arrow in LEVEL_WORDS:  # another level: "2 above ■ ■", a square per side
+            out.append(f"  {sum(by_side.values())} {arrow}", style="bold")
+            for side in by_side:
+                out.append(" ■", style=NO_SIDE_COLOR if side is None else colors.get(side, NO_SIDE_COLOR))
+            continue
         out.append(f"  {arrow}", style="bold")
         for side, n in by_side.items():
             out.append(f" {n} ")
@@ -1482,6 +1731,33 @@ OV_FIGHTER = 2  # a block's paint priority: 1 terrain, 2 a fighter, 3 the actor
 OV_TOP = "▀"
 BRAILLE = 0x2800  # the blank braille character; a dot at (col, row) of its 2 x 4 adds BRAILLE_DOTS[row][col]
 BRAILLE_DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
+OV_GAP = 2  # cells between two levels drawn side by side in the overview
+
+
+def ov_size(grid: dict) -> tuple[int, int]:
+    """(w, h) of the overview's plane in cells: the map, or its levels side by side, OV_GAP cells apart."""
+    if not R.leveled(grid):
+        return grid["w"], R.tall(grid)
+    n = grid["levels"]
+    return n * grid["w"] + (n - 1) * OV_GAP, grid["h"]
+
+
+def ov_spot(cell: Sequence[int], grid: dict) -> tuple:
+    """Where an internal cell is in the overview's plane: level z's cells moved z x (w + OV_GAP) to the right."""
+    if not R.leveled(grid):
+        return tuple(cell)
+    z = R.level_of(cell, grid)
+    return (cell[0] + z * (grid["w"] + OV_GAP), cell[1] - z * (grid["h"] + 1))
+
+
+def ov_unspot(spot: Sequence[int], grid: dict) -> tuple | None:
+    """The internal cell at a spot of the overview's plane (ov_spot()'s inverse); None between two levels."""
+    if not R.leveled(grid):
+        return tuple(spot)
+    z, x = divmod(spot[0], grid["w"] + OV_GAP)
+    if x >= grid["w"] or not 0 <= z < grid["levels"]:
+        return None
+    return (x, spot[1] + z * (grid["h"] + 1))
 
 
 class OvScale(int):
@@ -1505,20 +1781,18 @@ def overview_scale(grid: dict, cols: int, rows: int) -> int:
     The smallest s with the whole map in `cols` x `rows` characters, one character standing for s cells across and 2s
     down (s = 1: one cell per column, two per row).
     """
+    w, h = ov_size(grid)
     s = 1
-    while (math.ceil(grid["w"] / s) > cols or math.ceil(R.tall(grid) / (2 * s)) > rows) and s < max(
-        grid["w"], R.tall(grid)
-    ):
+    while (math.ceil(w / s) > cols or math.ceil(h / (2 * s)) > rows) and s < max(w, h):
         s += 1
     return s
 
 
 def braille_scale(grid: dict, cols: int, rows: int) -> int:
     """The smallest s with the whole map in `cols` x `rows` braille characters (2 x 4 dots, a dot s x s cells)."""
+    w, h = ov_size(grid)
     s = 1
-    while (math.ceil(grid["w"] / (2 * s)) > cols or math.ceil(R.tall(grid) / (4 * s)) > rows) and s < max(
-        grid["w"], R.tall(grid)
-    ):
+    while (math.ceil(w / (2 * s)) > cols or math.ceil(h / (4 * s)) > rows) and s < max(w, h):
         s += 1
     return s
 
@@ -1566,12 +1840,16 @@ def overview_text(
     block and the tileset allows it (`braille`), the map is drawn in braille instead (`mode="braille"`, or "half" to
     force half blocks): 2 x 4 dots per character, a dot on for a feature or a fighter, the character colored by the most
     important thing in it. The window's border cells are drawn lighter, the character holding `cursor` as a yellow ◆.
-    `glyph_rows`: the rows of a map being edited instead of the file's. Returns (text, s), s an OvScale.
+    `glyph_rows`: the rows of a map being edited instead of the file's. A map with levels is drawn with its levels side
+    by side (ov_spot(), OV_GAP cells apart) under a line naming them; `cursor` and the cells overview_cell() gives are
+    then spots of that plane (ov_unspot() makes them cells). Returns (text, s), s an OvScale.
     """
     ts = load_tileset(tileset)
     colors = {} if colors is None else colors
-    w, h = grid["w"], R.tall(grid)
-    cols, rows = cols or w, rows or math.ceil(h / 2)
+    w, h = ov_size(grid)
+    leveled = R.leveled(grid)
+    cols, rows = cols or w, rows or math.ceil(h / 2) + leveled
+    rows = max(1, rows - leveled)  # the levels' names take a line
     s, mode = _ov_scale(grid, ts, cols, rows, mode)
     scale = OvScale(s, mode)
     ov = overview_colours(ts)
@@ -1583,6 +1861,9 @@ def overview_text(
     palette = palette_of(ts)
     _paint_fighters(paint, chars, actor, sides, colors=colors, palette=palette, floor_col=floor_col)
     border = _border_cells(window)
+    if leveled:
+        paint = {ov_spot(c, grid): p for c, p in paint.items()}
+        border = {ov_spot(c, grid) for c in border}
 
     def block(bx: int, by: int, n: int = s) -> tuple[int, str, bool] | None:
         """(priority, color, edge) of the n x n block whose top-left cell is (bx, by); None when it is off the map."""
@@ -1599,11 +1880,26 @@ def overview_text(
 
     cur = None if cursor is None else (cursor[0] // scale.cw, cursor[1] // scale.ch)
     out = Text(no_wrap=True, end="")
+    if leveled:
+        out.append(level_names_line(grid, scale.cw) + "\n", style="bold")
     if mode == "braille":
         _braille_rows(out, block, (w, h), s=s, scale=scale, cur=cur, floor_col=floor_col)
         return out, scale
     _half_rows(out, block, (w, h), s=s, cur=cur)
     return out, scale
+
+
+def level_names_line(grid: dict, cw: int) -> str:
+    """The overview's first line on a map with levels: each level's name over its part (cut to fit).
+
+    `cw`: the cells one character of the overview stands for.
+    """
+    width = math.ceil(grid["w"] / cw)
+    line = ""
+    for z in range(grid["levels"]):
+        at = z * (grid["w"] + OV_GAP) // cw
+        line = line[:at].ljust(at) + cut(R.level_name(z, grid), max(1, width))
+    return line
 
 
 def _ov_scale(grid: dict, ts: dict, cols: int, rows: int, mode: str | None) -> tuple:
@@ -1749,7 +2045,9 @@ class MapView(Static, can_focus=True):
     initiative order) and `on_z` (None: `z` toggles the overview). The widget moves the window itself: the cursor keeps
     it around it (Viewport.reveal()), H J K L / shift+arrows pan, PgUp/PgDn page, the wheel scrolls, and any of those
     (and the jumps) turn `follow` off; `c` turns it on. In the overview (`overview`) the arrows move `ov_cursor`, Enter
-    or a click centre the detail view there, `z` or Esc come back.
+    or a click centre the detail view there, `z` or Esc come back. On a map with levels the window shows one level
+    (`level`): `<` / `>` go up / down (following off), and centring on a cell (the jumps, the overview, the owner's
+    recentring) goes to its level.
     """
 
     HELP_GROUP = "Map"  # the fight screen's keys screen lists these under Map, "on the focused map"
@@ -1782,6 +2080,8 @@ class MapView(Static, can_focus=True):
         Binding("c", "recentre", "Recentre"),
         Binding("left_square_bracket", "jump(-1)", "Previous fighter", show=False),
         Binding("right_square_bracket", "jump(1)", "Next fighter", show=False),
+        Binding("less_than_sign", "level(1)", "Level up", show=False),
+        Binding("greater_than_sign", "level(-1)", "Level down", show=False),
         Binding("z", "z", "Overview"),
     ]
 
@@ -1821,6 +2121,40 @@ class MapView(Static, can_focus=True):
         self.anim_done = None
         self.held: tuple = ()  # callouts (callout_specs() entries) held over the real state after a turn
         self.hold_timer = None
+
+    @property
+    def level(self) -> int | None:
+        """The level shown (None on a map without levels)."""
+        if self.grid is None or self.window is None or not R.leveled(self.grid):
+            return None
+        return self.window.level
+
+    def show_level(self, z: int) -> bool:
+        """Show level `z`: the cursor to the shaded cell of that level nearest it (None: none). True when it changed."""
+        if self.window is None or not self.window.show_level(z):
+            return False
+        z = self.window.level
+        if self.cursor is not None and self.window.level_of(self.cursor) != z:
+            x, y = self.cursor[0], self.cursor[1] + (z - self.window.level_of(self.cursor)) * (self.grid["h"] + 1)
+            band = level_rows(self.grid, z)
+            here = [c for c in self.shade if c[1] in band]
+            self.cursor = min(here, key=lambda c: (max(abs(c[0] - x), abs(c[1] - y)), c[1], c[0]), default=None)
+        return True
+
+    def action_level(self, step: int) -> None:
+        """`<` / `>`: the level above / below (following off); a map without levels says it has one."""
+        if self.grid is None or self.window is None:
+            return
+        if not R.leveled(self.grid):
+            self.notify("This map has one level", severity="warning")
+            return
+        z = self.window.level + step
+        if not 0 <= z < self.grid["levels"]:
+            self.notify(f"No level {'above' if step > 0 else 'below'} {R.level_name(self.window.level, self.grid)}")
+            return
+        self.show_level(z)
+        self.follow, self.overview = False, False
+        self.redraw()
 
     def shown_callouts(self) -> tuple:
         """The callouts to draw now: the playing frame's, else the ones held after the turn."""
@@ -1929,17 +2263,16 @@ class MapView(Static, can_focus=True):
             x, y = self.ov_cursor or (0, 0)
             s = self.ov_scale
             cw, ch = getattr(s, "cw", s), getattr(s, "ch", 2 * s)  # the cells one character stands for
-            self.ov_cursor = (
-                max(0, min(self.grid["w"] - 1, x + dx * cw)),
-                max(0, min(R.tall(self.grid) - 1, y + dy * ch)),
-            )
-            if self.window is not None:  # the window moves with it (Esc or z puts it back)
-                self.window.centre_on(self.ov_cursor)
+            w, h = ov_size(self.grid)
+            self.ov_cursor = (max(0, min(w - 1, x + dx * cw)), max(0, min(h - 1, y + dy * ch)))
+            cell = ov_unspot(self.ov_cursor, self.grid)
+            if self.window is not None and cell is not None:  # the window moves with it (Esc or z puts it back)
+                self.window.centre_on(cell)
             return self.redraw()
         if self.cursor is None:
             return None
         x, y = self.cursor
-        for i in range(1, max(self.grid["w"], R.tall(self.grid))):
+        for i in range(1, max(self.grid["w"], R.tall(self.grid))):  # a separator row (not a cell) stops it
             n = (x + dx * i, y + dy * i)
             if n not in self.grid["cells"]:
                 break
@@ -1991,16 +2324,16 @@ class MapView(Static, can_focus=True):
         if self.overview:
             return self.leave_overview()
         self.overview = True
-        self.ov_saved = None if self.window is None else (self.window.x0, self.window.y0)
-        self.ov_cursor = self.window.centre() if self.window is not None else (0, 0)
+        self.ov_saved = None if self.window is None else (self.window.x0, self.window.y0, self.window.y_min)
+        self.ov_cursor = ov_spot(self.window.centre(), self.grid) if self.window is not None else (0, 0)
         self.redraw()
         return None
 
     def leave_overview(self) -> None:
-        """`z` or Esc in the overview: back to the detail view, the window where it was before."""
+        """`z` or Esc in the overview: back to the detail view, the window where it was before (its level too)."""
         self.overview = False
         if self.window is not None and self.ov_saved is not None:
-            self.window.x0, self.window.y0 = self.ov_saved
+            self.window.x0, self.window.y0, self.window.y_min = self.ov_saved
             self.window.clamp()
         self.redraw()
 
@@ -2014,7 +2347,8 @@ class MapView(Static, can_focus=True):
     def action_pick(self) -> None:
         """Enter: pick() the cursor's shaded cell; in the overview, centre the detail view there."""
         if self.overview:
-            return self.jump_to(self.ov_cursor or (0, 0))
+            cell = ov_unspot(self.ov_cursor or (0, 0), self.grid)
+            return None if cell is None else self.jump_to(cell)
         if self.cursor in self.shade:
             self.pick(self.cursor)
         return None
@@ -2035,8 +2369,11 @@ class MapView(Static, can_focus=True):
         off = ev.get_content_offset(self)
         if off is None or self.grid is None:
             return None
-        if self.overview:
-            cell = overview_cell(self.ov_scale, off.x, off.y)
+        if self.overview:  # a map with levels: their names take the first line
+            leveled = R.leveled(self.grid)
+            if off.y < leveled:
+                return None
+            cell = ov_unspot(overview_cell(self.ov_scale, off.x, off.y - leveled), self.grid)
         elif self.window is not None:
             x, y = off.x - self.pad[0] - self.ruler[0], off.y - self.pad[1] - self.ruler[1]
             if x < 0 or y < 0 or x // 2 >= self.window.cols or y >= self.window.rows:

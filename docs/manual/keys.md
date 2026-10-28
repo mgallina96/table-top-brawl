@@ -77,6 +77,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `c` | Recentre |
 | `[` | Previous fighter |
 | `]` | Next fighter |
+| `<` | Level up |
+| `>` | Level down |
 | `z` | Overview |
 
 ### Fight
@@ -254,6 +256,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `c` | Recentre |
 | `[` | Previous fighter |
 | `]` | Next fighter |
+| `<` | Level up |
+| `>` | Level down |
 | `z` | Overview |
 
 ### The map form
@@ -283,6 +287,8 @@ This reference is generated from the apps by `uv run python docs/manual/generate
 | `pgdn` | Page down |
 | `[` | Previous fighter |
 | `]` | Next fighter |
+| `<` | Level up |
+| `>` | Level down |
 
 ### The scenario form
 

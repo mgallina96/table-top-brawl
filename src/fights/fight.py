@@ -301,10 +301,10 @@ def zone_rect(a: Sequence[int], b: Sequence[int]) -> tuple:
     return (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
 
 
-def ground_first(cells: Iterable[tuple[int, int]], grid: dict) -> list:
-    """The cells of the ground level among `cells` (auto-placement starts everyone there), else all of them."""
+def level_first(cells: Iterable[tuple[int, int]], grid: dict, z: int = 0) -> list:
+    """The cells of level `z` among `cells` (auto-placement starts there: FightApp.start_level()), else all of them."""
     cells = list(cells)
-    return [x for x in cells if R.level_of(x, grid) == 0] or cells
+    return [x for x in cells if R.level_of(x, grid) == z] or cells
 
 
 def pairs(rect: Sequence[int]) -> tuple:
@@ -478,8 +478,9 @@ class PlacementScreen(ModalScreen):
     Put fighters on the map one by one: the cursor moves over the free cells, Enter (or a click) places the
     current one, `a` auto-places the rest, `u` undoes the last one, Esc auto-places the rest. `z` starts a deploy
     zone: Enter on one corner and on the opposite one places every unplaced fighter of the current one's side in
-    that rectangle (the app keeps it as the side's zone), `u` undoes the group, Esc cancels the zone. The map is a
-    window like the fight screen's. `entry`: joiners, the cursor starts by an exit (or in their side's zone).
+    that rectangle (the app keeps it as the side's zone; both corners on one level), `u` undoes the group, Esc cancels
+    the zone. The map is a window like the fight screen's (one level of a map with levels: `<` / `>`, its title
+    naming it). `entry`: joiners, the cursor starts by an exit (or in their side's zone).
     Dismissed with the names placed by hand.
     """
 
@@ -574,6 +575,8 @@ class PlacementScreen(ModalScreen):
         """The cells drawn as a zone: the rectangle being marked, else the current fighter's side's zone."""
         view = self.query_one("#placemap", MapView)
         if self.zone_mode and self.corner is not None and view.cursor is not None:
+            if R.level_of(self.corner, self.app.grid) != R.level_of(view.cursor, self.app.grid):
+                return {self.corner}  # a zone stays on one level: the corner alone
             rect = zone_rect(self.corner, view.cursor)
         else:
             side = AI.side_of(c, self.app.sides)
@@ -605,6 +608,8 @@ class PlacementScreen(ModalScreen):
                 "Enter or a click places, z zone for the side, a auto-places the rest, u undoes the last one, "
                 "Esc = auto-place the rest"
             )
+        if R.leveled(app.grid):
+            head += ", < / > a level up / down"
         self.query_one("#placehead", Static).update(Text(head))
         win = view.window  # (z is the zone here, not the overview)
         text = map_text(
@@ -631,13 +636,16 @@ class PlacementScreen(ModalScreen):
                 max(2 * win.cols, 24),
                 objects=R.POOL,
                 tileset=app.tileset,
+                level=view.level,
             )
         )
         if counts := offscreen(win, app.chars, app.sides):
             text.append("\n")
             text.append_text(offscreen_text(counts, app.side_colors))
         view.update(text)
-        view.border_title = app.grid["name"] + (f"  {R.fmt_cell(view.cursor)}" if view.cursor else "")
+        view.border_title = app.board.map_title(view) + (
+            f"  {R.fmt_cell(view.cursor, app.grid)}" if view.cursor else ""
+        )
 
     def say(self, text: str = "", style: str = "red") -> None:
         """Show `text` on the message line (empty: clear it)."""
@@ -684,6 +692,10 @@ class PlacementScreen(ModalScreen):
             self.corner = cell
             return self.redraw()
         c, app = self.current, self.app
+        if R.level_of(cell, app.grid) != R.level_of(self.corner, app.grid):
+            first = R.level_name(R.level_of(self.corner, app.grid), app.grid)
+            self.say(f"a zone stays on one level: its first corner is on {first}")
+            return self.redraw()
         side = AI.side_of(c, app.sides)
         rect = zone_rect(self.corner, cell)
         group = [n for n in self.names if n not in self.placed() and AI.side_of(app.by_name(n), app.sides) == side]
@@ -1813,14 +1825,16 @@ class FightApp(App):
         """
         if cell := self.zone_cell(c, free or ()):  # their side has a deploy zone: it starts there
             return cell
-        free = ground_first(free or (), self.grid)
+        z = self.start_level(c)
+        free = level_first(free or (), self.grid, z)
         exits = [x for x, cell in self.grid["cells"].items() if "exit" in cell["tags"]]
         others = [R.position(o) for o in self.chars if o is not c and R.on_grid(o)]
         w, h = self.grid["w"], self.grid["h"]
+        top = z * (h + 1)  # the level's first row
 
         def key(x: tuple[int, int]) -> tuple:
             near = min((R.cell_dist(x, e) for e in exits), default=None)
-            edge = min(x[0], x[1], w - 1 - x[0], h - 1 - x[1])
+            edge = min(x[0], x[1] - top, w - 1 - x[0], h - 1 - (x[1] - top))
             return (any(R.cell_dist(x, o) < APART_CELLS for o in others), edge if near is None else near, x[1], x[0])
 
         return min(free, key=key) if free else None
@@ -1831,7 +1845,8 @@ class FightApp(App):
         Someone their sheet says they are in reach of (a fight saved before the grid) puts them next to that one,
         keeping the other recorded distances as far as possible; otherwise they go to the half (west or east) where
         their side already stands, else the emptier one (west first), near its home column and the middle row, out of
-        everyone's reach when there is room. Returns their name.
+        everyone's reach when there is room; on their side's zone's level (start_level()), else the ground level.
+        Returns their name.
         """
         others = [o for o in self.chars if o is not c and R.on_grid(o)]
         w, h = self.grid["w"], self.grid["h"]
@@ -1839,7 +1854,9 @@ class FightApp(App):
         if cell := self.zone_cell(c, free):  # their side has a deploy zone with room left
             R.st(c)["position"] = list(cell)
             return c["name"]
-        free = ground_first(free, self.grid)
+        z = self.start_level(c)
+        free = level_first(free, self.grid, z)
+        mid = z * (h + 1) + (h - 1) / 2  # the level's middle row
 
         def miss(x: tuple[int, int]) -> int:  # recorded distances the cell would contradict
             return sum((R.get_range(c, o) == "apart") != (R.cell_dist(x, R.position(o)) >= APART_CELLS) for o in others)
@@ -1865,13 +1882,19 @@ class FightApp(App):
                     miss(x),
                     (x[0] < w / 2) != (half == "west"),
                     abs(x[0] - col),
-                    abs(x[1] - (h - 1) / 2),
+                    abs(x[1] - mid),
                     x[1],
                     x[0],
                 ),
             )
         R.st(c)["position"] = list(cell)
         return c["name"]
+
+    def start_level(self, c: dict) -> int:
+        """The level auto-placement puts `c` on: their side's deploy zone's (a scenario slot's), else the ground (0)."""
+        side = AI.side_of(c, self.sides)
+        rect = self.zones.get(side) if side is not None else None
+        return R.level_of(rect[:2], self.grid) if rect else 0
 
     def zone_cell(self, c: dict, free: Iterable[tuple[int, int]]) -> tuple | None:
         """The free cell of c's side's deploy zone nearest its centre.
@@ -2012,7 +2035,7 @@ class FightApp(App):
         map window (cells). Shares are of the space between header and footer.
         """
         w, h = self.size
-        return screen_layout(w, h, pane=self.pane_shown(), grid_h=R.tall(self.grid), rulers=self.rulers)
+        return screen_layout(w, h, pane=self.pane_shown(), grid_h=self.grid["h"], rulers=self.rulers)  # one level shown
 
     def fit_map(self) -> None:
         """Lay the screen out for the terminal (layout()).

@@ -107,7 +107,10 @@ Fighters without a cell are placed on the **placement screen**, one at a time, i
 - `a` (or Esc) places everyone left automatically, each side on its own half of the map;
 - `u` undoes the last placement;
 - `z` marks a zone for the current fighter's side: Enter on one corner, Enter on the opposite corner, and every
-  unplaced fighter of that side is placed inside it, from its centre out.
+  unplaced fighter of that side is placed inside it, from its centre out;
+- on a map with [levels](maps.md#levels) the screen shows one level at a time (its name in the title): `<` goes up a
+  level, `>` down. A zone stays on one level: a second corner on another level is refused. Placed automatically, a
+  fighter goes to their side's zone, else to the ground level.
 
 ![The placement screen](images/placement.svg)
 
