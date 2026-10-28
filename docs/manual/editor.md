@@ -183,11 +183,14 @@ The painter draws the map with the app's tileset, hidden cells dimmed. Click it 
 Pick the glyph to paint in the palette (a click, the arrows, or `e` on the map). Each palette line shows the
 glyph, its name and, dimmed, what it does (blocks, slow or crossable and its cost, sight, cover, its effects, hidden),
 cut to the width. The **legend panel** under the palette edits the feature you picked: its glyph (changing it rewrites
-its cells), name, tags, cost, sight (as blocks, opaque, see-through), cover, blocks, hidden, and its tile. With the
+its cells), name, tags, cost, sight (as blocks, opaque, see-through), cover, ground (hard, soft 1, soft 2), blocks,
+hidden, slide, and its tile ([Maps](maps.md#legend-entries)). With the
 floor `.` picked on a map whose legend has no `.`, the panel says it is plain floor (add a `.` entry in the JSON tab
 to name or tag it). `+ add feature` adds one and picks it; `remove` in the panel removes the picked feature, asking
 first when it is in use (its cells turn into floor). Width and height are 1 to 120; shrinking asks before cropping
-anything that isn't floor.
+anything that isn't floor. The `dark` tick next to them makes the map dark ([Maps](maps.md#darkness)); unticked, the
+file has no `dark` key, and a slide or soft left at its default writes nothing either. The checks warn about a slide on
+a blocking cell, soft ground on a blocking cell with no `shoved` effect, and a dark map with no light.
 
 The panel's button before `remove` (`more…`, or `effects (2)`, or `light`) opens the feature's **effects and
 light**: each effect as a row (when, an optional check stat and DC, conditions, damage, the narrator's text, once,
