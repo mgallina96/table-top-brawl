@@ -110,7 +110,7 @@ THEN_PER_ACTION = 2  # moves after the action kept for each (action, target, obj
 MAX_CELLS = 10  # candidate cells (near a target or an object) tried per turn, before the legality check
 POTENTIAL_CELLS = 2  # ... and when a potential() looks for the best cell to act from
 FLANK_WORTH = 1.0  # place_score(): an ally on the far side of the target (+1 to hit, through the odds in value())
-WALL_WORTH = 0.5  # place_score(): a shove from here ends against a wall
+WALL_WORTH = 0.5  # place_score(): a shove from here ends against a wall (plus what that wall does: shoved_harm())
 CHARGE_WORTH = 1.0  # place_score(): a charge with a straight run-up (+1 to hit, +1 damage)
 EXPOSURE_WEIGHT = 0.5  # what each enemy who can reach the end cell costs, times their threat()
 REACH_SHARE = 0.5  # ... for one who has to move to get next to it (one already adjacent counts in full)
@@ -531,6 +531,7 @@ def value(
     grid: dict | None = None,
     style: str | None = None,
     memo: dict | None = None,
+    land: Sequence[int] | None = None,
 ) -> float:
     """What using `a` on `target` is worth to `actor` right now, roughly in HP of damage dealt.
 
@@ -538,7 +539,8 @@ def value(
     roughly in HP of damage dealt. `why`, if a list, gets (label, amount) parts that add up to the result.
     `shallow` values a compulsion at a flat rate instead of looking at the defender's options (used for the
     defender's own moves inside compel_worth()). `to` is the cell the actor moves to first: the move is judged
-    from there (the range, a flank, a charge's run-up); `extra` are the parts that cell adds (Move.extra).
+    from there (the range, a flank, a charge's run-up); for a drag it is where the drag goes. `land` is where a
+    throw lands (None: the engine's pick). `extra` are the parts that cell adds (Move.extra).
     `style` is the fighting style the parts are scaled by (STYLE_WEIGHTS; None: the actor's, style_of(), or
     NEUTRAL inside neutral_styles(); NEUTRAL: unscaled). `memo` (a dict one caller keeps for one scene: choose(),
     rank_moves()) reuses the parts of a move that differs from one scored before only by its `extra` (a move after
@@ -550,7 +552,16 @@ def value(
     style = style_for(actor, style)
     key = None
     if memo is not None:
-        key = (id(a), id(target), id(obj), id(ct), tuple(to) if to is not None else None, shallow, style)
+        key = (
+            id(a),
+            id(target),
+            id(obj),
+            id(ct),
+            tuple(to) if to is not None else None,
+            shallow,
+            style,
+            tuple(land) if land is not None else None,
+        )
         if key in memo:
             parts.extend(memo[key])
             for label, x in extra:
@@ -561,6 +572,10 @@ def value(
     weights = STYLE_WEIGHTS.get(style)
     start = R.position(actor)
     moving = to is not None and start is not None and tuple(to) != start and not a.get("move") and not a.get("drag")
+    moved = {
+        "land": tuple(land) if land is not None else None,
+        "drag_to": tuple(to) if to is not None and a.get("drag") else None,
+    }
     if moving and a.get("target", "opponent") != "self":
         with at(actor, to, scene):
             body(
@@ -577,6 +592,7 @@ def value(
                 run_from=start,
                 grid=grid,
                 weights=weights,
+                **moved,
             )
     else:
         body(
@@ -593,6 +609,7 @@ def value(
             run_from=start,
             grid=grid,
             weights=weights,
+            **moved,
         )
     if moving and grid is not None and grid.get("hazards"):
         worth = sum(x for _, x in own)
@@ -622,11 +639,14 @@ def body(
     run_from: tuple[int, int] | None,
     grid: dict | None,
     weights: dict | None = None,
+    land: tuple[int, int] | None = None,
+    drag_to: tuple[int, int] | None = None,
 ) -> None:
     """value()'s parts for `a` with the actor where they will use it.
 
-    value()'s parts for `a` with the actor where they will use it (`run_from`: the cell they started on). Each
-    part may name its knob (KNOBS): `weights` (the style's) scale it (styled()).
+    value()'s parts for `a` with the actor where they will use it (`run_from`: the cell they started on; `land`
+    and `drag_to`: where a throw lands and a drag goes, None for the engine's pick). Each part may name its knob
+    (KNOBS): `weights` (the style's) scale it (styled()).
     """
 
     def add(label: str, x: float, knob: str | None = None) -> None:
@@ -675,6 +695,8 @@ def body(
         lethal=lethal,
         add=add,
     )
+    if friend or not done_with(target, level):  # done with them: the hazard is no gain either
+        _harm_shoved(a, actor, target, harm, knobs, scene=scene, grid=grid, p=p, land=land, drag_to=drag_to)
     total = sum(x for _, x in harm)
     if friend:
         _add_support(target, harm, conds, scene, sides, add=add)
@@ -858,6 +880,35 @@ def _harm_hold_compel(
                 add(f"sends them after {ct['name']}", p * turns * TURNED[who], "debuff")
 
 
+def _harm_shoved(
+    a: dict,
+    actor: dict,
+    target: dict,
+    harm: list[tuple[str, float]],
+    knobs: dict[int, str],
+    *,
+    scene: Sequence[dict],
+    grid: dict | None,
+    p: float,
+    land: tuple[int, int] | None,
+    drag_to: tuple[int, int] | None,
+) -> None:
+    """body()'s part for the `shoved` hazards a push, drag or throw puts the target into (SHOVED_INTO).
+
+    The chance to hit times shoved_harm() of the cells R.shove_cells() says the target is put on, counted as damage
+    (the same harm path: signed by side, lethality and done-with, the style's damage knob). Nothing on a map
+    without cell effects.
+    """
+    if not grid or not grid.get("hazards") or not (a.get("push") or a.get("drag") or R.landing_action(a)):
+        return
+    chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
+    cells = [c for c, _ in R.shove_cells(actor, target, a, chars, grid, land=land, to=drag_to)]
+    h, name = shoved_harm(target, cells, grid)
+    if h > EPS:
+        knobs[len(harm)] = "damage"
+        harm.append((f"{SHOVED_INTO} {name}", p * h))
+
+
 def _add_support(
     target: dict,
     harm: list[tuple[str, float]],
@@ -922,6 +973,8 @@ def _add_self_costs(a: dict, actor: dict, scene: Sequence[dict], p: float, add: 
 def _add_range(a: dict, actor: dict, target: dict | None, *, friend: bool, p: float, add: Callable[..., None]) -> None:
     r = R.get_range(actor, target)
     after = range_after(a)
+    if a.get("push") and not a.get("set_range"):
+        after = None  # the target is moved, the actor stays put: whatever range is left, it isn't backing off
     if not friend:
         if after == "clinch" and r != "clinch":
             add("into a clinch", p * 0.5, "grapple")  # a step towards a pin
@@ -1009,6 +1062,8 @@ def styled(x: float, knob: str | None, weights: dict | None) -> float:
 
 
 MAY_NOT = "terrain: may not get there"  # value()'s part for a way that may trip the actor before the action
+SHOVED_INTO = "terrain: shoved into"  # value()'s part for the hazards a push, drag or throw puts the target into
+SHOVE_RISK = LATER + "terrain: could be shoved into"  # a cell's part for the hazards an enemy's push could put them in
 STOPS = ("prone", "pinned", "unconscious")  # conditions that end a move (and the turn, before the action)
 
 
@@ -1042,9 +1097,7 @@ def stop_chance(actor: dict, to: Sequence[int], scene: Sequence[dict], sides: di
             seen.add(id(eff))
             if not any(c in STOPS for c, _ in R.cond_entries(eff.get("conditions", []))):
                 continue
-            chk = eff.get("check")
-            fail = 1.0 if not chk else min(1.0, max(0.0, (chk["dc"] - R.stat(actor, chk["stat"]) - 1) / 10))
-            keep *= 1 - fail
+            keep *= 1 - fail_chance(actor, eff)
     chance = 1 - keep
     if key is not None:
         _CACHE["stop"][key] = chance
@@ -1602,7 +1655,8 @@ def place_score(
     """How good it is to use `a` on `t` from where `me` stands (cell lookups only, no dice).
 
     How good it is to use `a` on `t` from where `me` stands (cell lookups only, no dice): a flank, a charge's
-    run-up, a wall behind the target of a shove, less exposure.
+    run-up, a wall behind the target of a shove (WALL_WORTH) and the harm of the cells the shove puts them on
+    (push_harm()), less exposure and the risk of being shoved into a hazard (shove_exposure()).
     """
     cell = R.position(me)
     score = -exposure(cell, foes, threats, engaged, rows, grid=grid) - hazard(me, cell, grid, entering=cell != run_from)
@@ -1615,10 +1669,10 @@ def place_score(
             if a.get("charge") and R.charge_run(run_from, end, grid):
                 score += CHARGE_WORTH
         if a.get("push"):
-            tp = R.position(t)
-            dx, dy = R.snap(tp[0] - cell[0], tp[1] - cell[1])
-            if R.blocking(grid, (tp[0] + dx, tp[1] + dy)):
-                score += WALL_WORTH
+            h, slammed, _ = push_harm(cell, t, a["push"], scene, grid)
+            score += h + (WALL_WORTH if slammed else 0.0)
+    if grid.get("hazards") and (risk := pushers(foes, scene, grid)):
+        score -= shove_exposure(me, cell, risk, scene, grid)[0]
     return score
 
 
@@ -1636,11 +1690,147 @@ def hazard(c: dict, cell: tuple[int, int], grid: dict | None, *, entering: bool 
     total = 0.0
     for _, eff in R.live_effects(grid, cell, known=True):
         if eff["when"] == "stay" or (entering and eff["when"] == "enter"):
-            chk = eff.get("check")
-            fail = 1.0 if not chk else min(1.0, max(0.0, (chk["dc"] - R.stat(c, chk["stat"]) - 1) / 10))
-            harm = sum(HARM.get(cond, 1.0) for cond, _ in R.cond_entries(eff.get("conditions", [])))
-            total += fail * (harm + mean_dice(eff.get("damage")))
+            total += effect_cost(c, eff)
     return HAZARD_WEIGHT * total
+
+
+def fail_chance(c: dict, eff: dict) -> float:
+    """The chance `c` fails a cell effect's check (d10 + the stat against its dc): 1 for an effect without one."""
+    chk = eff.get("check")
+    return 1.0 if not chk else min(1.0, max(0.0, (chk["dc"] - R.stat(c, chk["stat"]) - 1) / 10))
+
+
+def effect_cost(c: dict, eff: dict) -> float:
+    """The expected cost of one cell effect for `c`: the chance of failing its check times its HARM and mean damage.
+
+    The one per-effect cost hazard() (the actor's own `enter` and `stay` cells) and shoved_harm() (a target's
+    `shoved` cells) share: the HARM of its conditions (1 for one not listed) plus its mean damage, times
+    fail_chance().
+    """
+    harm = sum(HARM.get(cond, 1.0) for cond, _ in R.cond_entries(eff.get("conditions", [])))
+    return fail_chance(c, eff) * (harm + mean_dice(eff.get("damage")))
+
+
+def shoved_harm(c: dict, cells: Sequence[Sequence[int]], grid: dict | None) -> tuple[float, str | None]:
+    """The expected harm to `c` of being put on `cells` by someone else, and the worst cell's name.
+
+    The `shoved` effects of `cells` (R.shove_cells(): pushed, dragged or thrown onto, the wall a push ends
+    against), each effect once as resolve() applies them, by effect_cost(), times HAZARD_WEIGHT; and the name of
+    the cell that costs the most (None when nothing does). Only what a fighter can know counts: an unrevealed
+    hidden cell is plain ground, a spent effect is gone (R.live_effects(known=True)).
+    """
+    if not grid or not grid.get("hazards") or not HAZARD_WEIGHT:
+        return 0.0, None
+    total, worst, name, seen = 0.0, 0.0, None, set()
+    for raw in cells:
+        cell, here = tuple(raw), 0.0
+        for _, eff in R.live_effects(grid, cell, known=True):
+            if eff["when"] == "shoved" and id(eff) not in seen:
+                seen.add(id(eff))
+                here += effect_cost(c, eff)
+        if here > worst:
+            worst, name = here, R.shown_entry(grid, cell)["name"]
+        total += here
+    return HAZARD_WEIGHT * total, name
+
+
+def push_harm(
+    pusher_cell: tuple[int, int], target: dict, n: int, scene: Sequence[dict], grid: dict
+) -> tuple[float, bool, str | None]:
+    """What a push of `n` from `pusher_cell` would do to `target` where they stand, by the cells alone.
+
+    (shoved_harm() of the cells R.push_way() puts them on and the blocking cell they end against, whether they end
+    against one, the worst cell's name). No dice: the chance to hit is the caller's.
+    """
+    way = R.push_way(pusher_cell, target, n, scene, grid)
+    if not shoved_near(grid, R.position(target), n):
+        return 0.0, way.slam is not None, None
+    cells = [*way.cells, way.slam] if way.slam is not None else way.cells
+    h, name = shoved_harm(target, cells, grid)
+    return h, way.slam is not None, name
+
+
+def shoved_near(grid: dict | None, cell: Sequence[int] | None, n: int) -> bool:
+    """A cell with a `shoved` effect within `n` cells of `cell` (a push of `n` from next to it reaches no farther)."""
+    if not grid or not grid.get("hazards") or cell is None:
+        return False
+    return any(R.cell_dist(cell, s) <= n for s in grid.get("shoved_cells", ()))
+
+
+def pushers(foes: Sequence[dict], scene: Sequence[dict], grid: dict | None) -> list[tuple[dict, list[dict]]]:
+    """The enemies who could push someone next turn, with their push actions (usable(): stamina, stances ...).
+
+    Cached per suggestion on each enemy's name, cell, stamina and conditions.
+    """
+    key = tuple(
+        (id(o), o["name"], R.position(o), R.st(o)["stamina"], tuple(sorted(R.st(o)["conditions"])), R.can_act(o))
+        for o in foes
+    )
+    if _CACHE is not None and key in (hit := _CACHE.setdefault("pushers", {})):
+        return hit[key]
+    out = []
+    for o in foes:
+        if not R.can_act(o) or R.position(o) is None:
+            continue
+        acts = [
+            a
+            for a in R.all_actions(o)
+            if a.get("push") and a.get("target", "opponent") != "self" and usable(a, o, set(), scene, grid)
+        ]
+        if acts:
+            out.append((o, acts))
+    if _CACHE is not None:
+        _CACHE["pushers"][key] = out
+    return out
+
+
+def shove_exposure(
+    me: dict, cell: tuple[int, int], rows: Sequence[tuple[dict, list[dict]]], scene: Sequence[dict], grid: dict | None
+) -> tuple[float, str | None]:
+    """What standing on `cell` risks from the enemies' pushes: the worst enemy's chance to hit times the harm.
+
+    For each enemy of `rows` (pushers()) next to `cell` (pushing from where they stand), or who could step next to it
+    on their move (enemy_reach(): from any free cell round it, REACH_SHARE), their best push's chance to hit `me`
+    times push_harm() of pushing `me` from there; the worst enemy counts, with the worst cell's name. 0 on a map
+    without cell effects.
+    """
+    if not rows or not shoved_near(grid, cell, max(a["push"] for _, acts in rows for a in acts)):
+        return 0.0, None
+    key = None
+    if _CACHE is not None:
+        key = (
+            id(me),
+            tuple(cell),
+            tuple(sorted(R.st(me)["conditions"])),
+            tuple((id(c), R.position(c)) for c in scene if c is not me),
+            id(rows),
+        )
+        if key in (hit := _CACHE.setdefault("shove_risk", {})):
+            return hit[key]
+    best, name = 0.0, None
+    chars = list(scene) if any(c is me for c in scene) else [me, *scene]
+    with placed(me, cell):
+        for o, acts in rows:
+            here, share, froms = R.position(o), 1.0, None
+            d = R.cell_dist(here, cell)
+            if d <= 1:
+                froms = [here]
+            elif d <= enemy_reach(o, scene):
+                share = REACH_SHARE
+                froms = [
+                    (cell[0] + dx, cell[1] + dy)
+                    for dx, dy in R.DIRECTIONS.values()
+                    if not R.blocking(grid, (cell[0] + dx, cell[1] + dy))
+                    and not R.occupant((cell[0] + dx, cell[1] + dy), chars, o)
+                ]
+            for f in froms or ():
+                for a in acts:
+                    h, _, where = push_harm(f, me, a["push"], chars, grid)
+                    if (worth := share * hit_odds(a, o, me)[0] * h) > best:
+                        best, name = worth, where
+    if key is not None:
+        _CACHE["shove_risk"][key] = (best, name)
+    return best, name
 
 
 def drag_worth(
@@ -1766,15 +1956,16 @@ def moves(
     ]
     start = R.position(actor)
     if free or start is None or R.move_block(actor, scene):
-        return out
+        return shove_cells_chosen(out, actor, scene, sides, grid)
     grid = grid or R.default_grid()
     scene = list(scene) if any(c is actor for c in scene) else [actor, *scene]
     reach = R.reachable(actor, scene, grid, sides)
     if len(reach) <= 1:
-        return out
+        return shove_cells_chosen(out, actor, scene, sides, grid)
     foes, level, alive = _moves_foes(actor, scene, grid, sides, lethal=lethal, march=march)
     threats, engaged, rows, e_here = _foe_view(foes, start, grid)
     live, tcells, loose, exits = _moves_goals(actor, targets, grid)
+    shoves = ShoveView(actor, acts, foes, scene, grid)
 
     def rough(d: tuple[int, int]) -> float:
         """What a cell is worth whatever the action: a flank, a run-up, a wall behind the target, exposure."""
@@ -1793,7 +1984,8 @@ def moves(
                 dx, dy = R.snap(tp[0] - d[0], tp[1] - d[1])
                 if R.blocking(grid, (tp[0] + dx, tp[1] + dy)):
                     score += WALL_WORTH / 2
-        return score
+                score += shoves.harm(d, t) / 2
+        return score - shoves.risk(d)[0]
 
     near = _near_cells(reach, start, tcells, loose, exits, grid=grid, rough=rough)
     idx = {id(c): i for i, c in enumerate(scene)}
@@ -1810,7 +2002,7 @@ def moves(
         parts = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
         if h := hazard(actor, d, grid):  # this turn's: the playouts see it happen (no LATER)
             parts += (("terrain", -h),)
-        return parts
+        return parts + shoves.risk_part(d, start)
 
     here_score = _here_scores(
         out, actor, scene, sides, grid, start=start, foes=foes, threats=threats, engaged=engaged, rows=rows
@@ -1834,6 +2026,7 @@ def moves(
         rows=rows,
     )
     _add_kept(out, found, here_score, exposed, exit_part)
+    out = shove_cells_chosen(out, actor, scene, sides, grid)
     if THEN_PER_ACTION:
         out += then_moves(
             actor,
@@ -1899,6 +2092,96 @@ def moves(
             exit_part=exit_part,
         )
     return out
+
+
+class ShoveView:
+    """moves()'s view of the shoves on a map with cell effects, each cell worked out once.
+
+    `harm(d, t)`: what the actor's longest push from `d` would put `t` into (push_harm(), no dice); `risk(d)`: the
+    enemies' pushes against the actor standing on `d` (shove_exposure()); `risk_part(d, start)`: the SHOVE_RISK part
+    of a move to `d`, the risk taken off (or added to) the one where they stand. All 0 on a map without effects.
+    """
+
+    def __init__(self, actor: dict, acts: list[dict], foes: list[dict], scene: Sequence[dict], grid: dict) -> None:
+        """The actor's pushes and the enemies who push, on `grid`."""
+        self.actor, self.scene, self.grid = actor, scene, grid
+        on = bool(grid.get("hazards"))
+        self.push_n = max((a["push"] for a in acts if a.get("push")), default=0) if on else 0
+        self.rows = pushers(foes, scene, grid) if on else []
+        self.risks: dict = {}
+
+    def harm(self, d: tuple[int, int], t: dict) -> float:
+        """What the actor's longest push from `d` would put `t` into (0 without a push or a map with effects)."""
+        return push_harm(d, t, self.push_n, self.scene, self.grid)[0] if self.push_n else 0.0
+
+    def risk(self, d: tuple[int, int]) -> tuple[float, str | None]:
+        """shove_exposure() of the actor on `d`, once per cell."""
+        if not self.rows:
+            return 0.0, None
+        if d not in self.risks:
+            self.risks[d] = shove_exposure(self.actor, d, self.rows, self.scene, self.grid)
+        return self.risks[d]
+
+    def risk_part(self, d: tuple[int, int], start: tuple[int, int]) -> tuple:
+        """The SHOVE_RISK part of a move to `d`: the risk where they stand less the risk there (when it changes)."""
+        if not self.rows:
+            return ()
+        (here, here_name), (there, there_name) = self.risk(start), self.risk(d)
+        delta = here - there
+        return ((f"{SHOVE_RISK} {there_name or here_name}", delta),) if abs(delta) > EPS else ()
+
+
+def shove_cells_chosen(
+    out: list[Move], actor: dict, scene: Sequence[dict], sides: dict | None, grid: dict | None
+) -> list[Move]:
+    """`out` with each throw's `land` and each drag's `to` chosen by the hazards they put the target in.
+
+    On a map with cell effects, a throw's landing cells (R.land_cells()) and a drag's end cells (R.drag_paths()) are
+    scored by shoved_harm() of what R.shove_cells() puts the target on (a cost for an ally), less, for a drag, the
+    actor's own hazard() on the way they walk; when the cells differ, the move takes the best (the engine's default
+    on a tie, else the first), one move per action and target; when they don't, it is left to the engine (None).
+    """
+    if not grid or not grid.get("hazards"):
+        return out
+    chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
+    return [_shove_cell(m, actor, chars, sides, grid) for m in out]
+
+
+def _shove_cell(m: Move, actor: dict, chars: list[dict], sides: dict | None, grid: dict) -> Move:
+    a, t = m.action, m.target
+    throw = R.landing_action(a)
+    if t is None or R.position(t) is None or R.position(actor) is None or not (throw or a.get("drag")):
+        return m
+    if (throw and m.land is not None) or (a.get("drag") and m.to is not None):
+        return m
+    if throw and m.to is not None and tuple(m.to) != R.position(actor):
+        with at(actor, m.to, chars):
+            return _best_shove_cell(m, actor, chars, sides, grid)
+    return _best_shove_cell(m, actor, chars, sides, grid)
+
+
+def _best_shove_cell(m: Move, actor: dict, chars: list[dict], sides: dict | None, grid: dict) -> Move:
+    a, t = m.action, m.target
+    sign = -1.0 if allied(actor, t, sides) else 1.0
+    if R.landing_action(a):
+        field, cands = "land", R.land_cells(actor, t, chars, grid)
+        default = cands[0] if cands else None
+        ways = {}
+    else:
+        prev = R.drag_paths(actor, t, chars, grid, a["drag"])
+        field, cands = "to", list(prev)
+        default = R.default_drag(actor, t, chars, grid, a["drag"])
+        ways = {c: R.path_to(prev, c) for c in cands}
+    worth = {}
+    for c in cands:
+        cells = [x for x, _ in R.shove_cells(actor, t, a, chars, grid, **{field: c})]
+        own = sum(hazard(actor, x, grid) for x in ways.get(c, ()))  # a drag: the actor walks the way first
+        worth[c] = round(sign * shoved_harm(t, cells, grid)[0] - own, 6)
+    if len(set(worth.values())) <= 1:
+        return m
+    top = max(worth.values())
+    best = default if worth.get(default) == top else next(c for c in cands if worth[c] == top)
+    return m._replace(**{field: best})
 
 
 def _moves_foes(
@@ -2567,6 +2850,7 @@ def choose(
                     grid=grid,
                     style=style,
                     memo=memo,
+                    land=m.land,
                 ),
                 i,
                 m,
@@ -3199,6 +3483,7 @@ def _rank_moves(
             extra=m.extra,
             grid=grid,
             memo=memo,
+            land=m.land,
         )
         ranked.append(
             {
@@ -3369,6 +3654,7 @@ def _style_delta(
             extra=m.extra,
             grid=grid,
             style=NEUTRAL,
+            land=m.land,
         )
 
 
