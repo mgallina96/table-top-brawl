@@ -45,7 +45,9 @@ class ScenarioState:
     had at the start (`started`), everyone who was ever in the fight (`seen`: name -> side, fixtures left out),
     the waves already in (indexes), the outcome ({side, result: win|lose, text}) and whether play went on after
     it (`done`: no objective is checked again); `aftermath`: a tournament's high-risk match's extra round after its
-    outcome, the fighters still to take their turn in it (None: no extra round, or none yet).
+    outcome, the fighters still to take their turn in it (None: no extra round, or none yet); `aftermath_cycle`: the
+    full turn order of an extra round, set at the outcome (each further extra round starts from it again);
+    `aftermath_left`: the extra rounds still to start after the current one.
     """
 
     round: int = 1
@@ -57,6 +59,8 @@ class ScenarioState:
     outcome: dict | None = None
     done: bool = False
     aftermath: list | None = None
+    aftermath_cycle: list | None = None
+    aftermath_left: int = 0
 
     def to_json(self) -> dict:
         """The state as plain JSON values (from_json() reads it back)."""
@@ -70,6 +74,8 @@ class ScenarioState:
             "outcome": dict(self.outcome) if self.outcome else None,
             "done": self.done,
             "aftermath": list(self.aftermath) if self.aftermath is not None else None,
+            "aftermath_cycle": list(self.aftermath_cycle) if self.aftermath_cycle is not None else None,
+            "aftermath_left": self.aftermath_left,
         }
 
     @classmethod
@@ -89,6 +95,10 @@ class ScenarioState:
         out.done = bool(data.get("done"))
         if isinstance(data.get("aftermath"), list):
             out.aftermath = [str(n) for n in data["aftermath"]]
+        if isinstance(data.get("aftermath_cycle"), list):
+            out.aftermath_cycle = [str(n) for n in data["aftermath_cycle"]]
+        left = data.get("aftermath_left")
+        out.aftermath_left = left if isinstance(left, int) and not isinstance(left, bool) and left > 0 else 0
         return out
 
     def note(self, chars: Sequence[dict], sides: dict | None = None) -> None:

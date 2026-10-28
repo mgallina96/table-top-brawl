@@ -1155,11 +1155,26 @@ class TournamentTeam(Strict):
         return self
 
 
+HIGH_RISK_MAX = 10  # the most extra turns per fighter a high-risk round may give
+
+
+def _extra_turns(v: object) -> int:
+    """A round's `high_risk`: a whole number of extra turns from 0 to HIGH_RISK_MAX, `true` read as 1, `false` as 0."""
+    if isinstance(v, bool):
+        return int(v)
+    if not isinstance(v, int) or not 0 <= v <= HIGH_RISK_MAX:
+        fail(f"must be a whole number from 0 to {HIGH_RISK_MAX} (extra turns per fighter; true is 1)")
+    return v
+
+
+ExtraTurns = Annotated[int, PlainValidator(_extra_turns)]
+
+
 class TournamentRound(Strict):
-    """A tournament round given as an object: its scenario reference and whether it is high risk."""
+    """A tournament round given as an object: its scenario reference and its extra turns (high risk when 1 or more)."""
 
     scenario: Text
-    high_risk: bool = False
+    high_risk: ExtraTurns = 0
 
 
 def round_scenario(item: object) -> object:
@@ -1167,9 +1182,24 @@ def round_scenario(item: object) -> object:
     return item.get("scenario") if isinstance(item, dict) else item
 
 
-def round_high_risk(item: object) -> bool:
-    """Whether a `rounds` / `playoff_rounds` entry is high risk (a string never is)."""
-    return isinstance(item, dict) and item.get("high_risk") is True
+def round_high_risk(item: object) -> int:
+    """A `rounds` / `playoff_rounds` entry's extra turns per fighter (0: not high risk; a string never is).
+
+    `true` is 1 and `false` 0; anything that isn't a whole number from 0 to HIGH_RISK_MAX is 0 (the lint reports it).
+    """
+    if not isinstance(item, dict):
+        return 0
+    value = item.get("high_risk")
+    if isinstance(value, bool):
+        return int(value)
+    return value if isinstance(value, int) and 0 <= value <= HIGH_RISK_MAX else 0
+
+
+def high_risk_note(extra: int) -> str:
+    """A round's mark in a summary: nothing, "  (high risk)" for one extra turn, "  (high risk, N extra turns)"."""
+    if not extra:
+        return ""
+    return "  (high risk)" if extra == 1 else f"  (high risk, {extra} extra turns)"
 
 
 def rounds_needed(n: int) -> int:

@@ -61,12 +61,13 @@ FIELD_HELP = {
     "rounds": "One scenario per round, the first round first, by file name, name or path: a knockout has log2 of its "
     "entrants (2: 1 round, 4: 2, 8: 3, ...), a round robin one per matchday (the entrants less one when even, as "
     "many as the entrants when odd). Each must have its slots on two sides, a team's size on each. An entry may be "
-    '`{"scenario": ..., "high_risk": true}`: a high-risk round, where everyone fights to the death and each '
-    "fighter has one more turn after the outcome; a death there sticks, full recovery or not.",
+    '`{"scenario": ..., "high_risk": N}`: a high-risk round, where everyone fights to the death and each '
+    "fighter has N more turns after the outcome (N from 1 to 10; `true` is 1, 0 a normal round); a death there "
+    "sticks, full recovery or not.",
     "playoff": "A round robin only: 2, 4 or 8 of the table's top go into a knockout seeded by the table (1 v 4, "
     "2 v 3), whose final's winner wins the tournament. Without one, the table's top wins.",
     "playoff_rounds": "One scenario per playoff round (log2 of the playoff: 2: 1, 4: 2, 8: 3), each a string or "
-    '`{"scenario": ..., "high_risk": true}` like a round.',
+    '`{"scenario": ..., "high_risk": N}` like a round.',
 }
 STATE_FILE = "tournament.json"  # in a tournament's folder, beside each match's fight folder
 SEED_MAX = 2**31  # a tournament without a seed gets a random one below this, recorded in its state
@@ -109,7 +110,7 @@ def load_tournament(path: str | Path, scenarios: str | Path | None = None) -> di
 
     {name, path, seed, round_limit, format, full_recovery, team_size, playoff, fighters: [{name, sheet, creature,
     auto, team}], entrants: [{name, members: [fighter names]}], rounds, playoff_rounds, high_risk_rounds,
-    high_risk_playoff_rounds (a bool per round)}: each sheet absolute (resolved
+    high_risk_playoff_rounds (the extra turns per round, 0: not high risk)}: each sheet absolute (resolved
     like a scenario preset's), the fighters numbered across the whole tournament, each round's scenario found like
     --scenario (a file, then relative to the tournament's folder, then by file stem or name in `scenarios`, default
     R.SCENARIOS_PATH). Any error of balance.tournament_errors() is a SystemExit naming the file.
@@ -162,8 +163,8 @@ def normalized(record: dict) -> dict:
     defaults = {"format": S.KNOCKOUT, "full_recovery": False, "team_size": 1, "playoff": None, "playoff_rounds": []}
     for key, value in defaults.items():
         out.setdefault(key, value)
-    out.setdefault("high_risk_rounds", [False] * len(out["rounds"]))
-    out.setdefault("high_risk_playoff_rounds", [False] * len(out["playoff_rounds"]))
+    for key, rounds in (("high_risk_rounds", "rounds"), ("high_risk_playoff_rounds", "playoff_rounds")):
+        out[key] = [int(n) for n in out.get(key, [0] * len(out[rounds]))]  # a bool saved by an older version: 1/0
     return out
 
 
@@ -342,7 +343,7 @@ class TournamentState:
     [{slots: [first side's entrant, second's], winner, how, text, folder, fighters, sides, start_knockdowns}], bye}),
     `status` ({fighter: status as they left their last match, recovered between stages}), `control` ({fighter: "ai"
     | "player"}), `current` (the match being played: [stage, match], or None), `winner` (an entrant) and `killed`
-    (the fighters killed in a high-risk match). A stage drawn from a high-risk round has `high_risk` true.
+    (the fighters killed in a high-risk match). A stage drawn from a high-risk round has `high_risk` its extra turns.
     """
 
     def __init__(self, folder: str | Path, record: dict, seed: int) -> None:
@@ -775,18 +776,18 @@ class TournamentState:
             return KNOCKOUT
         return MATCHDAY if si < len(self.record["rounds"]) else PLAYOFF
 
-    def round_high_risk(self, si: int) -> bool:
-        """Whether the file makes stage `si` (a round, matchday or playoff round, drawn or not) high risk."""
+    def round_high_risk(self, si: int) -> int:
+        """The extra turns the file gives stage `si` (a round, matchday or playoff round, drawn or not; 0: none)."""
         days = len(self.record["rounds"])
         if si < days:
-            return bool(self.record["high_risk_rounds"][si])
+            return int(self.record["high_risk_rounds"][si])
         playoff = self.record["high_risk_playoff_rounds"]
-        return si - days < len(playoff) and bool(playoff[si - days])
+        return int(playoff[si - days]) if si - days < len(playoff) else 0
 
-    def stage_high_risk(self, si: int) -> bool:
-        """Whether stage `si` is high risk: as recorded at its draw, else (not drawn yet) as the file says."""
+    def stage_high_risk(self, si: int) -> int:
+        """Stage `si`'s extra turns: as recorded at its draw (true from an older version: 1), else as the file says."""
         if si < len(self.stages):
-            return bool(self.stages[si].get("high_risk"))
+            return int(self.stages[si].get("high_risk") or 0)
         return self.round_high_risk(si)
 
     def stage_label(self, si: int) -> str:
