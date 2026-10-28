@@ -89,3 +89,33 @@ under the tree beside New / Copy / Delete / Export: **Folder** (new folder), **R
 ## Migration Plan
 
 None: today's flat folders are a tree with no subfolders; existing links stay valid.
+
+## What changed in practice
+
+- **The search root is passed, not guessed.** `R.resolve_scenario_path()` takes `search=` (the kind's folder) and
+  `balance._found()` a `search` argument; `lint_scenario()` gained `map_root=` / `sheet_root=`, and
+  `scenario_tournament_problems()` / `tournament_errors()` `sheet_root=` (defaults `R.MAPS_PATH` / `R.FIGHTERS_PATH`),
+  so the editor passes its own folders. `FN.files_named()` sits beside `FN.find_moved()` for the callers that filter
+  the hits through a hook.
+- **Before the save, the editor finds a moved record at its old path too.** `ScenarioForm.map_doc_at()` and
+  `sheet_owner_at()` match `Source.moved_from` as well as `Source.path`, so a scenario or tournament whose map or sheet
+  was just moved lints clean at once; the links are rewritten on save, resolved from the referring record's old folder
+  (a moved scenario's own relative links are rewritten too when they would no longer find their file).
+- **A moved file that isn't otherwise edited is copied byte for byte** to its new place (then the old one unlinked
+  after the writes), instead of being rewritten through its layout, so a hand-formatted file keeps its text.
+- **Labels.** A map's, scenario's and tournament's tree label is now its name only (the folder node shows where it
+  is; `test_maps_in_the_tree` updated to the folder node); a tileset whose stem isn't a uuid shows its file name, not
+  its relative path. The New / Copy table and `show_dirty()` go through `Folders.label()` (mark, unsaved, name).
+- **Rename and Move are always enabled**; with no folder highlighted Rename says so, and Move with nothing marked and no
+  record highlighted says so. Folder names are compared without case (two folders differing only in case would be one
+  folder on Windows).
+- **The roster reads subfolders only inside the fighters folder** (`fight.sheet_files()`: recursive within
+  `R.FIGHTERS_PATH`, flat elsewhere), so a sheet kept in some other folder never makes the roster walk a whole tree;
+  `unknown_entries()` reads the same way.
+- **A saved tournament follows more than its participants**: `TournamentState.follow_moves()` also follows each drawn
+  stage's scenario `map_path` and its absolute preset and wave sheets.
+- **The folder delete asks through its own `ConfirmScreen`** ("... move up into ...; no record is deleted. (Nothing
+  changes on disk until ctrl+s.)"), not `confirm_delete()`, whose wording says something is deleted.
+- The tree keys (`m`, `escape`) are `TreePane` bindings; the generated keys reference has a "The tree" table
+  (`docs/manual/generate.py` lists `editor_tree`). The screenshot is the new `editor-folders` recipe, on a scratch copy
+  of the data with fighters and maps moved into folders.

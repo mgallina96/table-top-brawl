@@ -13,14 +13,15 @@ actions and a strength rating for characters. It never touches a running fight's
 ## The layout
 
 - **The tree** (left): Common actions (each file, its actions by category), Creatures, Fighters (each with their own
-  actions under them), Objects, Maps, Scenarios, Tilesets. Highlighting a node opens it in the middle.
+  actions under them), Objects, Maps, Scenarios, Tournaments, Tilesets. Fighters, maps, scenarios, tournaments and
+  tilesets can be grouped in folders (see [Folders](#folders)). Highlighting a node opens it in the middle.
 - **The form** (middle): a row per field, grouped in sections. Hover or focus a field and the help line under the form
   says what it does. The **JSON** tab shows the same record as JSON; edit it there and apply to change several things
   at once (or the fields the form doesn't have).
 - **The right panel**: the checks (errors and warnings) and, depending on what is open, balance figures, the strength
   rating, or a map's or scenario's summary.
-- **New**, **Copy**, **Export** and **Delete** under the tree; ctrl+s saves, ctrl+q quits (asking first when something isn't
-  saved).
+- **New**, **Copy**, **Export** and **Delete** under the tree, and under them **Folder**, **Rename** and **Move**;
+  ctrl+s saves, ctrl+q quits (asking first when something isn't saved).
 
 ## New, Copy and Delete
 
@@ -29,16 +30,19 @@ The three buttons (and ctrl+n for New) act on what is highlighted in the tree, e
 | Highlighted | New | Copy | Delete |
 | --- | --- | --- | --- |
 | an action, or a category | an action in that file or character (that category) | the action, with a new id | the action |
-| a fighter, or Fighters | a fighter: a name, a tier and a style | "<name> copy", a file of its own | the sheet's file |
+| a fighter, Fighters, or one of its folders | a fighter: a name, a tier and a style | "<name> copy", a file of its own | the sheet's file |
 | a creature, or Creatures (or one of its files) | a creature: an id, a name, a type and a file | `<id>_copy`, next to it | the template |
 | an object, or Objects | an object: a name and a file | "<name> copy", next to it | the object |
-| a map, or Maps | a map: a name, a size, walls or not | "<name> copy" | the map's file |
-| a scenario, or Scenarios | a scenario: a name and a map | "<name> copy" | the scenario's file |
-| a tileset, or Tilesets | a tileset: a copy of the open one, renamed | "<name> copy" | the tileset's file |
+| a map, Maps, or one of its folders | a map: a name, a size, walls or not | "<name> copy" | the map's file |
+| a scenario, Scenarios, or one of its folders | a scenario: a name and a map | "<name> copy" | the scenario's file |
+| a tournament, Tournaments, or one of its folders | a tournament: a name | "<name> copy" | the tournament's file |
+| a tileset, Tilesets, or one of its folders | a tileset: a copy of the open one, renamed | "<name> copy" | the tileset's file |
+| a folder (any of the above) | a record of its kind, in that folder | | the folder: its records move up |
 | a tile, in the tileset form's list | a tile | `<name>_copy` | the tile |
 
 A new or copied fighter, map, scenario, tournament or tileset gets a file of its own with a uuid name (see
-[File names and Export](#file-names-and-export)).
+[File names and Export](#file-names-and-export)). New puts it in the folder highlighted (on a record, that record's
+folder; on the group, the kind's own folder); Copy puts the copy next to the original.
 
 Nothing is written before ctrl+s: a new record is marked unsaved (`*`) and its file appears on the first save; a
 deleted one leaves the tree and every list at once, and its file (or its entry in a file) goes on ctrl+s. Quit without
@@ -46,6 +50,39 @@ saving and the disk is as it was. Delete always asks first, and says what still 
 name a sheet, a creature, an object or a map, the saved fights on a map, the maps that name a tile. Those scenarios
 then show the error in their checks. The shipped tilesets (dark, light, ascii), a tileset's floor tile and a tile a
 default rule names can't be deleted. A creatures or objects file whose last entry is deleted stays, empty.
+
+## Folders
+
+![The editor's tree with folders](images/editor-folders.svg)
+
+Fighters, maps, scenarios, tournaments and tilesets each live in a folder of their own (`data/fighters/`,
+`data/maps/`, ...), and those folders can hold subfolders: a cast per story, maps per setting. The tree shows each
+subfolder as a node under its group, nested as on disk, folders first (by name), then the records; a folder says how
+many records it holds, its subfolders included (`city (3)`). An empty folder is shown too. Common actions, creatures
+and objects are files of lists and keep their tree as it is.
+
+- **Folder** makes a new folder in the folder highlighted (on the group or on a record at the top, in the kind's own
+  folder). It asks for a name; a name that is empty, holds a `/` or `\`, starts with a dot, or is already taken there
+  is refused, saying why.
+- **Rename** renames the highlighted folder; its records move with it.
+- **Delete** on a folder asks first, saying how many records it holds, then moves every record and subfolder it holds
+  up into its parent and removes it: no record is deleted. A subfolder meeting one of the same name in the parent is
+  merged into it; a record whose file name is already taken there makes the delete refused, naming it.
+- **m** marks (or unmarks) the highlighted record, shown `●` before its name; marks hold one kind at a time (marking
+  a map clears the marked fighters), and **Esc** clears them all.
+- **Move** asks for the target folder (the kind's own folder, `(root)`, and every folder by path, `city/harbour`) and
+  moves the marked records there, or the highlighted one when nothing is marked. A move is refused, naming the record,
+  when a file of the same name is already in the target. A moved record keeps its file name and its content.
+
+Like every edit these happen on disk only on ctrl+s (a new folder, even empty, is made then; a folder a rename or a
+delete leaves is removed once empty, and kept, with a warning, when it still holds files the editor doesn't know).
+Quit without saving and nothing moved.
+
+Links follow: on save the editor rewrites every link it holds to a moved file (a scenario's map, its presets' and
+waves' sheets, a tournament's participants and team members), and the records whose links changed are saved with
+it. A tournament's rounds name scenarios by file name and need nothing. A file moved by hand into another subfolder
+is still found by its uuid name, by the scenarios, the tournaments and the fights and tournaments saved before the
+move (a readable name such as `alley.json` is not searched for: two of those may coexist).
 
 ## Saving
 
