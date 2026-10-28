@@ -1662,10 +1662,13 @@ A tournament match SHALL play as a scenario fight of the round's scenario with t
 with the sub-title starting with the stage ("Round 1 of 3", "Semifinal", "Final", "Matchday 2 of 5") and the match
 ("Match 2 of 4"), and the intro naming the two entrants ("Night Shift vs The Pack"). A high-risk match's sub-title SHALL
 add " · high risk" after the stage, and its intro SHALL say "High risk: everyone fights to the death, and each fighter
-has one more turn after the outcome." At its outcome the fight screen SHALL log it as for a scenario; in a high-risk
-match it SHALL then log "High risk: one more turn each before the match ends.", play the extra round (see the
-tournaments spec, "High-risk rounds"; Act and Dry run stay enabled, `K` stays refused) and, when it is over, log "The
-extra round is over." and end the match. At the end of a match the fight screen SHALL offer "Enter: back to the
+has <N> more turn(s) after the outcome." with N its extra turns in words ("one more turn", "two more turns"). At its
+outcome the fight screen SHALL log it as for a scenario; in a high-risk match it SHALL then, at the start of each
+extra round, log "High risk: <N> more turn(s) each before the match ends." with N the extra rounds left, this one
+included, in words ("High risk: one more turn each before the match ends.", "High risk: two more turns each before
+the match ends."), and play it (see the tournaments spec, "High-risk rounds"; Act and Dry run stay enabled, `K` stays
+refused); when the last is over it SHALL log "The extra round is over." (one extra turn) or "The extra rounds are
+over." (more) and end the match. At the end of a match the fight screen SHALL offer "Enter: back to the
 bracket"; `K` (keep going) SHALL be refused with "A
 tournament match ends at its outcome". A match decided by the tiebreak SHALL log the referee's call as its outcome. A
 walkover SHALL never open the fight screen. Control SHALL stay free in a match: `A` and the sides screen hand any
@@ -1686,22 +1689,30 @@ by the match").
 
 #### Scenario: The extra round in the fight screen
 
-- **WHEN** a high-risk duel's outcome comes on red's turn, with blue down
+- **WHEN** a high-risk duel with one extra turn has its outcome on red's turn, with blue down
 - **THEN** the log says "High risk: one more turn each before the match ends.", blue's turn is skipped, red plays one
   more turn, then the log says "The extra round is over." and Enter goes back to the bracket
 
+#### Scenario: Two extra rounds in the fight screen
+
+- **WHEN** a high-risk duel with two extra turns has its outcome on red's turn, with blue down
+- **THEN** the intro said "each fighter has two more turns after the outcome", the log says "High risk: two more turns
+  each before the match ends.", blue is skipped and red plays, the log says "High risk: one more turn each before the
+  match ends.", blue is skipped and red plays, then the log says "The extra rounds are over."
+
 #### Scenario: Quit during the extra round
 
-- **WHEN** the player quits a high-risk match during its extra round and resumes the tournament
-- **THEN** the match reopens in its extra round with the same fighters still to play, and its result is recorded only
-  when that round is over
+- **WHEN** the player quits a high-risk match with two extra turns during its first extra round and resumes the
+  tournament
+- **THEN** the match reopens in that extra round with the same fighters still to play, then plays the second, and its
+  result is recorded only when the second is over
 
 ### Requirement: Unattended AI tournaments
 
 A tournament SHALL start with auto-play paused, and whether auto-play is paused SHALL carry over from the bracket into
 each match (`p` on the bracket, `p` in a match) and from the match back to the bracket, for the whole run. Unless
 auto-play is paused, when both participants of the next match are played by the AI, the bracket screen SHALL start the
-match by itself at the end of a countdown of five seconds shown under the bracket, and the match SHALL go back to the bracket by itself after its outcome (after its extra round in a high-risk match) unless
+match by itself at the end of a countdown of five seconds shown under the bracket, and the match SHALL go back to the bracket by itself after its outcome (after its last extra round in a high-risk match) unless
 the player took control of either participant during it, so a tournament of only AI participants runs to its winner
 with one `p`; any key but Enter and `p` SHALL pause auto-play while the automatic start is armed. While auto-play is
 paused, a match SHALL start paused, and SHALL wait for Enter after its outcome before going back to the bracket.
@@ -1743,6 +1754,11 @@ paused, a match SHALL start paused, and SHALL wait for Enter after its outcome b
   other side
 - **THEN** the AI toggle is kept and saved in the tournament, and the side change is refused with "sides are set by the
   match"
+
+#### Scenario: Unattended through the extra rounds
+
+- **WHEN** auto-play runs and a high-risk match with two extra turns between two AI participants has its outcome
+- **THEN** both extra rounds play by themselves and only then does the match go back to the bracket
 
 ### Requirement: The start menu
 
