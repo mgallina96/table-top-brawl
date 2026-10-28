@@ -54,6 +54,7 @@ import sys
 import tempfile
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
+from fractions import Fraction
 from functools import lru_cache, cache
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -1625,12 +1626,15 @@ def _line_clear(a: tuple[int, int], b: tuple[int, int], op: Collection[tuple[int
             return False
 
 
-def line_cells(a: tuple[int, int], b: tuple[int, int]) -> list:
+def line_cells(a: tuple[int, int], b: tuple[int, int], grid: dict | None = None) -> list:
     """The cells of the Bresenham line from a to b that sees() walks, strictly between them.
 
     The cells of the Bresenham line from a to b that sees() walks (_line_clear()), strictly between them, in
-    order (the fight screen draws a throw's line with them).
+    order (the fight screen draws a throw's line with them). With `grid`, two cells on two of its levels give the
+    3-D line's cells, each on the level the line is in there (_across_walk()).
     """
+    if grid is not None and across(a, b, grid):
+        return _across_walk(tuple(a), tuple(b), grid)[0]
     x, y = tuple(a)
     b = tuple(b)
     dx, dy = abs(b[0] - x), -abs(b[1] - y)
@@ -1658,6 +1662,8 @@ def flight_line(a: tuple[int, int], b: tuple[int, int], grid: dict) -> list:
     map pane draws it, and the outcome's `line` records it).
     """
     a, b = tuple(a), tuple(b)
+    if across(a, b, grid):
+        return _across_flight(a, b, grid)
     op = grid["opaque"]
     there = line_cells(a, b)
     if sees(a, b, grid):
@@ -1671,6 +1677,95 @@ def flight_line(a: tuple[int, int], b: tuple[int, int], grid: dict) -> list:
     return out
 
 
+def across(a: Sequence[int], b: Sequence[int], grid: dict | None) -> bool:
+    """`a` and `b` are on two levels of a map with levels."""
+    return leveled(grid) and level_of(a, grid) != level_of(b, grid)
+
+
+def unfold(cell: Sequence[int], grid: dict) -> tuple[int, int, int]:
+    """An internal cell as (x, y on its own level, level)."""
+    z = level_of(cell, grid)
+    return cell[0], cell[1] - z * (grid["h"] + 1), z
+
+
+def shot_dist(a: Sequence[int], b: Sequence[int], grid: dict | None = None) -> int:
+    """The distance a throw or a shot from `a` to `b` covers: the larger of the x and y gaps, plus 1 per level.
+
+    cell_dist() on one level (and on any map without levels); across levels the gaps are taken on the levels' own
+    rows. The throw range and an object's `far` use it; melee and the range bands keep cell_dist().
+    """
+    if not leveled(grid):
+        return cell_dist(a, b)
+    ax, ay, az = unfold(a, grid)
+    bx, by, bz = unfold(b, grid)
+    return max(abs(ax - bx), abs(ay - by)) + abs(az - bz)
+
+
+HALF = Fraction(1, 2)  # an eye is half a level above its floor (the 3-D sight across levels)
+
+
+def _floor_steps(k: int, az: int, dz: int, n: int) -> list[int]:
+    """The steps of a 3-D line whose cell on level `k` is where it crosses that level's floor.
+
+    The line rises (or falls) from az + 1/2 by `dz` levels over `n` steps; it crosses height k at step s: the cell
+    of the step nearest s, or both when s falls halfway between two steps (either one open lets it through).
+    """
+    if not n:
+        return [0]
+    s = Fraction(2 * (k - az) - 1, 2 * dz) * n
+    if s.denominator == 2:  # noqa: PLR2004  halfway between two steps
+        return [math.floor(s), math.ceil(s)]
+    return [math.floor(s + HALF)]
+
+
+def _across_walk(a: tuple[int, int], b: tuple[int, int], grid: dict) -> tuple[list, int | None]:
+    """The 3-D line of sight from `a` to `b` on two levels: (its cells strictly between them, the first blocked step).
+
+    The 2-D Bresenham steps from a to b on the levels' own rows, each at a height going from a's level + 1/2 to b's
+    level + 1/2; a step's cell is on the level that height is in. Where the height crosses a floor, the cell there
+    (_floor_steps()) must be open air on that floor's level; a step strictly between them must not be opaque (nor
+    squeeze diagonally between two opaque cells) on its level. The step index is that of the first step that blocks
+    (None when nothing does): the cells before it are cells[:index - 1].
+    """
+    (ax, ay, az), (bx, by, bz) = unfold(a, grid), unfold(b, grid)
+    pts = [(ax, ay), *line_cells((ax, ay), (bx, by)), (bx, by)] if (ax, ay) != (bx, by) else [(ax, ay)]
+    n, dz, stride = len(pts) - 1, bz - az, grid["h"] + 1
+    op, air = grid["opaque"], grid.get("open_cells") or ()
+
+    def at(x: int, y: int, z: int) -> tuple[int, int]:
+        return x, y + z * stride
+
+    zs = [math.floor(az + HALF + Fraction(dz * i, n)) if n else az for i in range(n + 1)]
+    cells = [at(*pts[i], zs[i]) for i in range(1, n)]
+    stops = [
+        i
+        for i in range(1, n)
+        if cells[i - 1] in op
+        or (at(pts[i][0], pts[i - 1][1], zs[i]) in op and at(pts[i - 1][0], pts[i][1], zs[i]) in op)
+    ]
+    for k in range(min(az, bz) + 1, max(az, bz) + 1):
+        idx = _floor_steps(k, az, dz, n)
+        if not any(at(*pts[i], k) in air for i in idx):
+            stops.append(min(idx))
+    return cells, min(stops, default=None)
+
+
+def _sees_across(a: tuple[int, int], b: tuple[int, int], grid: dict) -> bool:
+    """sees() for two cells on two levels: the 3-D line one way or the other is clear (_across_walk())."""
+    return _across_walk(a, b, grid)[1] is None or _across_walk(b, a, grid)[1] is None
+
+
+def _across_flight(a: tuple[int, int], b: tuple[int, int], grid: dict) -> list:
+    """flight_line() across levels: the clear 3-D line (a to b first), else the one from a up to where it is blocked."""
+    there, stop = _across_walk(a, b, grid)
+    if stop is None:
+        return there
+    back, stop_b = _across_walk(b, a, grid)
+    if stop_b is None:
+        return back[::-1]
+    return there[: max(0, stop - 1)]
+
+
 COVER_PAIRS = 200_000  # (attacker, defender) cells kept per map in the cover cache (emptied when full)
 _COVER: dict = {}  # id(grid) -> (grid, {(a, b): (value, cell)})
 
@@ -1680,7 +1775,8 @@ def cover_at(a: tuple[int, int], b: tuple[int, int], grid: dict | None = None) -
 
     The cover a defender on `b` has against a shot or a throw from `a`: (value, the cell giving it) for the
     highest `cover` among the cells of flight_line() that are next to `b` and not next to `a`, (0, None) when there
-    is none or the two are neighbours. Cached per map.
+    is none or the two are neighbours. Across levels only the line's cells on b's level count, and "next to `a`" is
+    next to a's x, y on that level. Cached per map.
     """
     grid = grid or default_grid()
     cc = grid.get("cover_cells")
@@ -1694,9 +1790,10 @@ def cover_at(a: tuple[int, int], b: tuple[int, int], grid: dict | None = None) -
     key = (a, b)
     if key not in memo:
         best = (0, None)
+        a_there = a if not across(a, b, grid) else (a[0], unfold(a, grid)[1] + level_of(b, grid) * (grid["h"] + 1))
         for c in flight_line(a, b, grid):
             v = cc.get(c, 0)
-            if v > best[0] and cell_dist(c, b) == 1 and cell_dist(c, a) > 1:
+            if v > best[0] and cell_dist(c, b) == 1 and cell_dist(c, a_there) > 1:
                 best = (v, c)
         if len(memo) >= COVER_PAIRS:
             memo.clear()
@@ -1730,18 +1827,24 @@ def lit_cells(grid: dict) -> frozenset:
     """The cells the map's legend lights light: within a light's radius of its cell and in its sight (sees()).
 
     The cells the map's legend lights light: every cell within Chebyshev distance `light` of a cell whose entry has
-    one, that the light's cell sees (its own cell too). Tilesets' lights never count (they are drawing only); a
-    light's cell keeps its light under a spent name, and a hidden entry can't have one, so the trap state never
-    changes it. Cached per map.
+    one, on its own level, that the light's cell sees (its own cell too). Tilesets' lights never count (they are
+    drawing only); a light's cell keeps its light under a spent name, and a hidden entry can't have one, so the trap
+    state never changes it. Cached per map.
     """
     hit = _LIT.get(id(grid))
     if hit is not None and hit[0] is grid:
         return hit[1]
     cells, out = grid["cells"], set()
     for (x0, y0), n in (grid.get("light_cells") or {}).items():
+        z = level_of((x0, y0), grid)
         for y in range(y0 - n, y0 + n + 1):
             for x in range(x0 - n, x0 + n + 1):
-                if (x, y) in cells and (x, y) not in out and sees((x0, y0), (x, y), grid):
+                if (
+                    (x, y) in cells
+                    and (x, y) not in out
+                    and level_of((x, y), grid) == z
+                    and sees((x0, y0), (x, y), grid)
+                ):
                     out.add((x, y))
     if len(_LIT) >= LIT_MAPS:
         _LIT.clear()
@@ -1773,6 +1876,32 @@ def shot_dark(a: dict, actor: dict, target: dict, grid: dict | None = None) -> i
     if not grid.get("dark") or not _shot(a, actor, target):
         return 0
     return dark_at(position(target), grid)
+
+
+HIGH_GROUND = 1  # to hit: an action used across levels, from above (+) or from below (-): "from above" / "from below"
+
+
+def high_ground_at(a: Sequence[int], b: Sequence[int], grid: dict | None) -> int:
+    """HIGH_GROUND when `a` is on a higher level of `grid` than `b`, minus it on a lower one, 0 on the same level."""
+    if not across(a, b, grid):
+        return 0
+    return HIGH_GROUND if level_of(a, grid) > level_of(b, grid) else -HIGH_GROUND
+
+
+def high_ground(a: dict, actor: dict, target: dict, grid: dict | None) -> str | None:
+    """Where a shot is aimed from: "above" or "below" for `a` used by `actor` on `target` across levels, else None.
+
+    Only for what _shot() covers (an opponent action from afar, not a move, not closing in) on a map with levels.
+    """
+    if not leveled(grid) or not _shot(a, actor, target):
+        return None
+    m = high_ground_at(position(actor), position(target), grid)
+    return None if not m else "above" if m > 0 else "below"
+
+
+def high_ground_mod(a: dict, actor: dict, target: dict, grid: dict | None) -> int:
+    """The attack part high_ground() gives: HIGH_GROUND from above, minus it from below, else 0."""
+    return {"above": HIGH_GROUND, "below": -HIGH_GROUND}.get(high_ground(a, actor, target, grid) or "", 0)
 
 
 def _shot(a: dict, actor: dict, target: dict) -> bool:
@@ -1813,11 +1942,29 @@ def sees(a: tuple[int, int], b: tuple[int, int], grid: dict | None = None) -> bo
     seen = hit[1]
     got = seen.get(key)
     if got is None:
-        got = _line_clear(a, b, op) or _line_clear(b, a, op)
+        got = _sees_across(a, b, grid) if across(a, b, grid) else _line_clear(a, b, op) or _line_clear(b, a, op)
         if len(seen) >= SIGHT_PAIRS:
             seen.clear()
         seen[key] = got
     return got
+
+
+def shot_window(cell: Sequence[int], r: int, grid: dict) -> list:
+    """The cells of `grid` within shot_dist() `r` of `cell`: a square per level, the nearer levels' squares wider.
+
+    Row by row from the top-left of each square, the lowest level first; on a map without levels the plain square.
+    """
+    cells = grid["cells"]
+    if not leveled(grid):
+        x0, y0 = cell
+        return [(x, y) for y in range(y0 - r, y0 + r + 1) for x in range(x0 - r, x0 + r + 1) if (x, y) in cells]
+    x0, y0, z0 = unfold(cell, grid)
+    h, out = grid["h"], []
+    for z in range(max(0, z0 - r), min(grid["levels"], z0 + r + 1)):
+        k = r - abs(z - z0)
+        for y in range(max(0, y0 - k), min(h, y0 + k + 1)):
+            out += [c for x in range(x0 - k, x0 + k + 1) if (c := (x, y + z * (h + 1))) in cells]
+    return out
 
 
 def near_cell(cell: tuple[int, int], tag: str, grid: dict) -> bool:
@@ -2921,17 +3068,19 @@ FALL_DC = 8  # the AGI check (d10 + AGI) that keeps a faller on their feet, one 
 FALL_DC_STEP = 2  # ... and this much harder per level beyond the first
 
 
-def fall_drop(cell: Sequence[int], grid: dict) -> tuple[tuple[int, int], int]:
-    """Where a fighter in open air on `cell` comes down, at the same x and y, and how many levels they fall.
+def fall_drop(cell: Sequence[int], grid: dict) -> tuple[tuple[int, int], int, bool]:
+    """Where a fighter in open air on `cell` comes down, at the same x and y: (that cell, levels fallen, obstacle).
 
-    The first cell below that someone can stand on (open air and blocking cells are passed), else the ground
-    level's cell (fall() then finds the nearest free one).
+    Straight down while the cell below is open air; the first cell below that isn't stops the fall (the ground
+    level's at the latest). `obstacle`: that cell blocks (a table, a counter, a wall): they hit it and land beside
+    it (landing_cell()).
     """
     step = grid["h"] + 1
+    air = grid.get("open_cells") or ()
     cur, n = (cell[0], cell[1] - step), 1
-    while blocking(grid, cur) and level_of(cur, grid) > 0:
+    while cur in air and level_of(cur, grid) > 0:
         cur, n = (cur[0], cur[1] - step), n + 1
-    return cur, n
+    return cur, n, blocking(grid, cur)
 
 
 def fall_dc(levels: int) -> int:
@@ -2939,13 +3088,64 @@ def fall_dc(levels: int) -> int:
     return FALL_DC + FALL_DC_STEP * (levels - 1)
 
 
+LANDINGS = 256  # landing orders kept (_landing_order(), per map and cell); emptied when full
+_LANDING: dict = {}  # (id(grid), cell) -> (grid, the standable cells of its level, nearest first)
+
+
+def _landing_order(cell: tuple[int, int], grid: dict) -> list:
+    """The cells of `cell`'s level one can stand on, nearest first, as a fall lands: by walking steps, distance, y, x.
+
+    Walking steps from `cell` (0 for it) when it can be stood on, else from its standable neighbours (1 for them);
+    8 directions, no corner cut between two blocking cells, no stairs (the separator rows keep it on the level).
+    Cells that no walk reaches are left out: a fall never lands in the next room. Cached per map and cell.
+    """
+    hit = _LANDING.get((id(grid), cell))
+    if hit is not None and hit[0] is grid:
+        return hit[1]
+    seeds = [cell] if not blocking(grid, cell) else [n for n in _neighbours(cell) if not blocking(grid, n)]
+    steps = {s: 0 if s == cell else 1 for s in seeds}
+    queue = list(seeds)
+    for cur in queue:
+        for nxt in _neighbours(cur):
+            if nxt in steps or blocking(grid, nxt) or _corner_cut(grid, cur, nxt):
+                continue
+            steps[nxt] = steps[cur] + 1
+            queue.append(nxt)
+    order = sorted(steps, key=lambda x: (steps[x], cell_dist(x, cell), x[1], x[0]))
+    if len(_LANDING) >= LANDINGS:
+        _LANDING.clear()
+    _LANDING[(id(grid), cell)] = (grid, order)
+    return order
+
+
+def _neighbours(cell: tuple[int, int]) -> list:
+    """The 8 cells round `cell`."""
+    return [(cell[0] + dx, cell[1] + dy) for dx, dy in _STEPS]
+
+
+def _corner_cut(grid: dict, a: tuple[int, int], b: tuple[int, int]) -> bool:
+    """A diagonal step from `a` to `b` squeezes between two blocking cells."""
+    return a[0] != b[0] and a[1] != b[1] and blocking(grid, (b[0], a[1])) and blocking(grid, (a[0], b[1]))
+
+
 def landing_cell(cell: tuple[int, int], c: dict, chars: Sequence[dict], grid: dict) -> tuple[int, int] | None:
-    """`cell` when `c` can stand there, else the nearest free cell of its level to stand on (reading order)."""
-    if not blocking(grid, cell) and not occupant(cell, chars, c):
-        return cell
-    z = level_of(cell, grid)
-    free = (x for x in grid["cells"] if level_of(x, grid) == z and not blocking(grid, x) and not occupant(x, chars, c))
-    return min(free, key=lambda x: (cell_dist(x, cell), x[1], x[0]), default=None)
+    """Where `c` lands when a fall stops on `cell`: the first free cell of _landing_order() (None: nowhere).
+
+    `cell` itself when `c` can stand there and nobody else does; else the nearest free standable cell of its level by
+    walking steps from it (from beside it when it blocks), then distance, then top-left first.
+    """
+    cell = tuple(cell)
+    return next((x for x in _landing_order(cell, grid) if not occupant(x, chars, c)), None)
+
+
+def fall_landing(cell: Sequence[int], c: dict, chars: Sequence[dict], grid: dict) -> tuple:
+    """A fall from the open air on `cell`: (the cell it stops on, levels fallen, obstacle, where `c` lands).
+
+    fall_drop() then landing_cell() (the stop cell itself when no cell is free); fall() and the AI's fall_cost()
+    share it.
+    """
+    below, n, obstacle = fall_drop(cell, grid)
+    return below, n, obstacle, landing_cell(below, c, chars, grid) or below
 
 
 def fall(
@@ -2955,17 +3155,17 @@ def fall(
 
     The AGI check first (d10 + AGI against fall_dc(); missed: prone), then FALL_DIE damage dice per level, less the
     landing cell's `soft`, through hurt() (which may draw a nerve d10). `ev["fell"]`: {name, from, to, levels,
-    damage, prone, check, edge (the open air's name), level (the landing level's name), place}; the landing cell
-    goes in the trail (its `shoved` effects apply at the end of the turn).
+    damage, prone, check, edge (the open air's name), level (the landing level's name), place, onto (the obstacle's
+    name, when the fall hit one)}; the obstacle and the landing cell go in the trail (their `shoved` effects apply at
+    the end of the turn, as for a slam).
     """
     start = position(c)
     if start is None or start not in (grid.get("open_cells") or ()):
         return
-    below, n = fall_drop(start, grid)
-    dest = landing_cell(below, c, scene, grid) or below
+    below, n, obstacle, dest = fall_landing(start, c, scene, grid)
     edge = shown_entry(grid, start)["name"]
     move_to(c, dest, scene)
-    shoved_onto(trail, c, [dest])
+    shoved_onto(trail, c, [below, dest] if obstacle else [dest])
     ck = Roll().die(rng.randint(1, 10)).stat(c, "AGI")
     check = {"roll": ck.total, "need": fall_dc(n), "ok": ck.total >= fall_dc(n), "parts": ck.parts}
     if not check["ok"]:
@@ -2976,6 +3176,8 @@ def fall(
     rec = {"name": c["name"], "from": list(start), "to": list(dest), "levels": n, "damage": dmg}
     rec |= {"prone": not check["ok"], "check": check, "edge": edge, "level": level_name(level_of(dest, grid), grid)}
     rec["place"] = place_of(dest, grid)
+    if obstacle:
+        rec["onto"] = shown_entry(grid, below)["name"]
     if soft_at(dest, grid):
         rec["cushioned"] = shown_entry(grid, dest)["name"]
     ev["fell"] = rec
@@ -3223,13 +3425,19 @@ def land_cells(actor: dict, target: dict, chars: Sequence[dict], grid: dict | No
     return [c for c in cells if (not blocking(grid, c) or c in air) and not occupant(c, chars, target)]
 
 
-def range_mod(weapon: dict, actor: dict, target: dict) -> int:
+def throw_dist(actor: dict, target: dict, grid: dict | None = None) -> int | None:
+    """shot_dist() between where `actor` and `target` stand (None when one has no cell)."""
+    pa, pt = position(actor), position(target)
+    return None if pa is None or pt is None else shot_dist(pa, pt, grid)
+
+
+def range_mod(weapon: dict, actor: dict, target: dict, grid: dict | None = None) -> int:
     """An object's to-hit modifier at the current distance.
 
     An object's to-hit modifier at the current distance: its `far` key from THROW_RANGE cells (taking
-    precedence), else the one for the range word.
+    precedence; across levels by shot_dist() on `grid`), else the one for the range word.
     """
-    mods, d = weapon.get("range_mod", {}), dist(actor, target)
+    mods, d = weapon.get("range_mod", {}), throw_dist(actor, target, grid)
     if "far" in mods and d is not None and d >= THROW_RANGE:
         return mods["far"]
     return mods.get(get_range(actor, target), 0)
@@ -3680,7 +3888,7 @@ def _target_problem(
 
 def _range_problem(a: dict, actor: dict, target: dict, others: Sequence[dict], grid: dict) -> str | None:
     """why_not_free(): the throw's range, the action's ranges, closing in, line of sight."""
-    if a.get("held_after") == "drop" and (d := dist(actor, target)) is not None and d > THROW_RANGE:
+    if a.get("held_after") == "drop" and (d := throw_dist(actor, target, grid)) is not None and d > THROW_RANGE:
         return "too far to throw"
     r = get_range(actor, target)
     if r not in a.get("range", RANGES):
@@ -5020,6 +5228,7 @@ def _attack_side(
     charged: bool,
     scene: Sequence[dict],
     sides: dict | None,
+    grid: dict,
     rng: random.Random,
     ev: dict,
 ) -> Roll:
@@ -5033,8 +5242,12 @@ def _attack_side(
     )
     wep = sa.get("holding")
     if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
-        ev["range_mod"] = range_mod(wep, actor, target)  # a bow is poor in a clinch, a sling in the far field
+        ev["range_mod"] = range_mod(wep, actor, target, grid)  # a bow is poor in a clinch, a sling in the far field
         ar.add("range", ev["range_mod"])
+    if hg := high_ground(a, actor, target, grid):  # thrown down from the mezzanine, or up at it
+        ar.add(f"from {hg}", high_ground_mod(a, actor, target, grid))
+        ev["high_ground"] = hg
+        ev["high_ground_level"] = level_name(max(level_of(position(c), grid) for c in (actor, target)), grid)
     if charged:
         ar.add("charge", 1)
     if ally := flank_ally(actor, target, scene, sides):
@@ -5084,7 +5297,7 @@ def _contest(
     """The attack against the defense (or an automatic hit): (hit, crit, margin)."""
     if a.get("auto"):
         return True, False, None
-    ar = _attack_side(actor, a, target, sa=sa, charged=charged, scene=scene, sides=sides, rng=rng, ev=ev)
+    ar = _attack_side(actor, a, target, sa=sa, charged=charged, scene=scene, sides=sides, grid=grid, rng=rng, ev=ev)
     dr = _defense_side(actor, a, target, grid=grid, rng=rng, flags=flags, ev=ev)
     atk, dfn = ar.total, dr.total
     margin = atk - dfn
@@ -5650,14 +5863,15 @@ def _inst_key(inst: dict, d: int) -> tuple:
 
 
 def features_within(cell: tuple[int, int], grid: dict, r: int) -> dict:
-    """{instance index: its distance from `cell`} for every feature instance within `r` cells."""
+    """{instance index: its distance from `cell`} for every feature instance within `r` cells, on `cell`'s level."""
     f = features(grid)
     found: dict = {}
     x0, y0 = cell
+    z = level_of(cell, grid)
     for y in range(y0 - r, y0 + r + 1):
         for x in range(x0 - r, x0 + r + 1):
             k = f["cell"].get((x, y))
-            if k is not None:
+            if k is not None and level_of((x, y), grid) == z:
                 d = max(abs(x - x0), abs(y - y0))
                 if d < found.get(k, r + 1):
                     found[k] = d
@@ -5670,8 +5884,12 @@ def inst_dist(inst: dict, cell: tuple[int, int]) -> int:
 
 
 def inst_seen(inst: dict, cell: tuple[int, int], grid: dict) -> bool:
-    """A feature instance `cell` can see: one of its cells is the cell itself, a neighbour, or in sight (sees())."""
-    return any(cell_dist(c, cell) <= 1 or sees(cell, c, grid) for c in inst["cells"])
+    """A feature instance on `cell`'s level that `cell` can see: one of its cells is the cell, a neighbour, or in sight.
+
+    In sight: sees(). Only the cell's own level counts: the map in words names nothing on another level.
+    """
+    z = level_of(cell, grid)
+    return any(level_of(c, grid) == z and (cell_dist(c, cell) <= 1 or sees(cell, c, grid)) for c in inst["cells"])
 
 
 def _place(rel: str, inst: dict | None) -> dict:
@@ -6057,7 +6275,7 @@ def positions_prose(chars: Iterable[dict], grid: dict | None = None, actor: dict
         actor = next((c for c in chars if c["name"] == actor), None)
     alive = [c for c in chars if not dead(c) and position(c) is not None]
     ac = position(actor)
-    listed = [c for c in alive if cell_dist(position(c), ac) <= THROW_RANGE] if ac is not None else alive
+    listed = [c for c in alive if shot_dist(position(c), ac, grid) <= THROW_RANGE] if ac is not None else alive
     if not listed:
         return ""
     names = {c["name"] for c in listed}
@@ -6225,6 +6443,16 @@ def miss_word(e: dict) -> str:
     return "misses" if e.get("aimed") else "fails"
 
 
+def _aimed_at(e: dict, t: str, prep: str) -> str:
+    """_summary_head()'s defender: "against B", or across levels "down from the mezzanine at B" / "up at B on it"."""
+    hg, lvl = e.get("high_ground"), e.get("high_ground_level")
+    if hg == "above":
+        return f" down from {lvl} at {t}"
+    if hg == "below":
+        return f" up at {t} on {lvl}"
+    return f" {prep} {t}"
+
+
 def _summary_head(e: dict, a: str, t: str | None, res: str) -> str:
     """summary(): the action said, with its object, its defender, the flanker and how it went."""
     what = (
@@ -6233,7 +6461,7 @@ def _summary_head(e: dict, a: str, t: str | None, res: str) -> str:
         + (f" with the {e['object']}" if e.get("object") else "")
     )
     prep = {"movement": "facing", "recovery": "on"}.get(e.get("category"), "against")
-    head = f"{a}: {what}" + (f" {prep} {t}" if t else "")
+    head = f"{a}: {what}" + (_aimed_at(e, t, prep) if t else "")
     if t and e.get("flanked_by"):
         head += f", with {e['flanked_by']} at {t}'s back"
     if res == "miss":
@@ -6297,7 +6525,9 @@ def _ground_effects(e: dict, t: str | None, say: Callable[..., str], res: str, *
         out.append(f"{t} is hard to make out in the dark")
     if f := e.get("fell"):  # over the edge: who, from what, down to where (no number)
         out.append(
-            f"{f['name']} goes over {say(f['edge'])} and crashes down to {f['level']}"
+            f"{f['name']} goes over {say(f['edge'])} and crashes down"
+            + (f" onto {say(f['onto'])}" if f.get("onto") else "")
+            + f" to {f['level']}"
             + (", landing in a heap" if f["prone"] else ", landing on their feet")
         )
     return out
@@ -6416,6 +6646,8 @@ def _beat_effects(e: dict, a: str, t: str | None) -> list:
         parts.append(f"{t} is caught between {a} and {e['flanked_by']}")
     if e.get("charged"):
         parts.append(f"{a} charges")
+    if e.get("high_ground"):
+        parts.append(f"{a} from {e['high_ground']}")
     if e.get("damage"):
         parts.append(f"{e['damage']} damage")
     if e.get("landed") and e.get("target_state"):

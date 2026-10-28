@@ -795,8 +795,8 @@ def light_map(grid: dict, tileset: str | dict | None = None) -> dict:
 
     A cell gives light when its entry as the fight sees it (R.shown_entry(): an unrevealed hidden cell never does) or
     else its tile has `light: N`; it brightens the cells it sees (R.sees()) within N by (1 - d / (N + 1)) x LIGHT_SHARE
-    in its `light_color` (LIGHT_COLOR), the brightest light winning a cell. Drawn only. Cached per map, tileset and trap
-    state.
+    in its `light_color` (LIGHT_COLOR), the brightest light winning a cell, on its own level only. Drawn only. Cached
+    per map, tileset and trap state.
     """
     ts = load_tileset(tileset)
     key = (id(grid), ts.get("name"), R.trap_key(grid))
@@ -815,9 +815,10 @@ def light_map(grid: dict, tileset: str | dict | None = None) -> dict:
             continue
         col = col or LIGHT_COLOR
         x0, y0 = cell
+        z = R.level_of(cell, grid)
         for y in range(y0 - n, y0 + n + 1):
             for x in range(x0 - n, x0 + n + 1):
-                if (x, y) not in cells:
+                if (x, y) not in cells or R.level_of((x, y), grid) != z:  # a light lights its own level only
                     continue
                 d = max(abs(x - x0), abs(y - y0))
                 share = (1 - d / (n + 1)) * LIGHT_SHARE
