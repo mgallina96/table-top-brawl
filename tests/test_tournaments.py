@@ -1147,27 +1147,75 @@ class TestHighRiskFiles:
 
     def test_round_helpers(self):
         assert S.round_scenario(DUEL) == DUEL and S.round_scenario(RISKY) == DUEL
-        assert S.round_high_risk(RISKY) and not S.round_high_risk(DUEL)
-        assert not S.round_high_risk({"scenario": DUEL})
+        assert S.round_high_risk(RISKY) == 1 and S.round_high_risk(DUEL) == 0
+        assert S.round_high_risk({"scenario": DUEL}) == 0
+        assert S.round_high_risk({"scenario": DUEL, "high_risk": 2}) == 2
+        assert S.round_high_risk({"scenario": DUEL, "high_risk": False}) == 0
+        assert S.round_high_risk({"scenario": DUEL, "high_risk": 11}) == 0  # the lint reports it
+
+    def test_two_extra_turns(self, tmp_path):
+        rec = T.load_tournament(tfile(tmp_path, rounds=[DUEL, {"scenario": DUEL, "high_risk": 2}]))
+        assert rec["high_risk_rounds"] == [0, 2]
+
+    def test_true_is_one_false_and_zero_normal(self, tmp_path):
+        for value, want in ((True, 1), (False, 0), (0, 0)):
+            rec = T.load_tournament(tfile(tmp_path, rounds=[DUEL, {"scenario": DUEL, "high_risk": value}]))
+            assert rec["high_risk_rounds"] == [0, want] and type(rec["high_risk_rounds"][1]) is int
+
+    def test_too_many_or_negative_extra_turns(self, tmp_path):
+        for value in (11, -1, 2.5):
+            errors = S.tournament_errors(cup(rounds=[{"scenario": DUEL, "high_risk": value}, DUEL]))
+            assert errors and errors[0].startswith("rounds 1: "), value
+            with pytest.raises(SystemExit, match=re.escape("rounds 1: ")):
+                T.load_tournament(tfile(tmp_path, rounds=[{"scenario": DUEL, "high_risk": value}, DUEL]))
+        assert S.tournament_errors(cup(rounds=[{"scenario": DUEL, "high_risk": S.HIGH_RISK_MAX}, DUEL])) == []
+
+    def test_the_start_menus_summary(self, tmp_path):
+        from fights.ui import fight_start as FS
+
+        rec = T.load_tournament(tfile(tmp_path, rounds=[RISKY, {"scenario": DUEL, "high_risk": 2}]))
+        lines = [ln for ln in FS.tournament_summary(rec).plain.splitlines() if ln.startswith("  ")]
+        assert lines[-2].endswith("Duel  (high risk)") and lines[-1].endswith("  (high risk, 2 extra turns)")
+
+    def test_a_round_object_with_only_a_number(self):
+        errors = S.tournament_errors(cup(rounds=[{"high_risk": 1}, DUEL]))
+        assert errors and errors[0].startswith("rounds 1: ")
 
 
 class TestHighRiskState:
     def test_the_stage_keeps_it(self, tmp_path):
         state = started(tmp_path, cup(rounds=[RISKY, DUEL]))
-        assert state.stages[0]["high_risk"] is True and state.stage_high_risk(0)
-        assert not state.stage_high_risk(1)  # not drawn yet: the file says no
+        assert state.stages[0]["high_risk"] == 1 and state.stage_high_risk(0) == 1
+        assert state.stage_high_risk(1) == 0  # not drawn yet: the file says no
         back = T.TournamentState.load(state.folder)
         assert back.stage_high_risk(0) and back.killed == []
         win_all(back)
-        assert back.stages[1]["high_risk"] is False
+        assert back.stages[1]["high_risk"] == 0
+
+    def test_two_extra_turns_through_a_save(self, tmp_path):
+        state = started(tmp_path, cup(rounds=[{"scenario": DUEL, "high_risk": 2}, DUEL]))
+        assert state.stages[0]["high_risk"] == 2 and state.open_match(0, 0)["high_risk"] == 2
+        back = T.TournamentState.load(state.folder)
+        assert back.stage_high_risk(0) == 2 and back.record["high_risk_rounds"] == [2, 0]
+
+    def test_an_old_true_reads_one(self, tmp_path):
+        state = started(tmp_path, cup(rounds=[RISKY, DUEL]))
+        data = json.loads((state.folder / T.STATE_FILE).read_text(encoding="utf-8"))
+        data["stages"][0]["high_risk"] = True
+        data["tournament"]["high_risk_rounds"] = [True, False]
+        (state.folder / T.STATE_FILE).write_text(json.dumps(data), encoding="utf-8")
+        old = T.TournamentState.load(state.folder)
+        assert old.stage_high_risk(0) == 1 and old.round_high_risk(0) == 1 and old.record["high_risk_rounds"] == [1, 0]
+        m = old.open_match(0, 0)
+        assert m["high_risk"] == 1 and m["lethal"] == dict.fromkeys(m["names"], "dead")
 
     def test_open_match_lethal(self, tmp_path):
         state = started(tmp_path, cup(rounds=[RISKY, DUEL]))
         m = state.open_match(0, 0)
-        assert m["high_risk"] is True and m["lethal"] == dict.fromkeys(m["names"], "dead")
+        assert m["high_risk"] == 1 and m["lethal"] == dict.fromkeys(m["names"], "dead")
         win_all(state)
         m = state.open_match(1, 0)
-        assert m["high_risk"] is False and m["lethal"] == {}
+        assert m["high_risk"] == 0 and m["lethal"] == {}
 
     def test_killed_with_full_recovery_forfeits(self, tmp_path):
         state = started(tmp_path, cup(rounds=[RISKY, DUEL], full_recovery=True))
