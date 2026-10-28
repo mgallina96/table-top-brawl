@@ -191,7 +191,12 @@ the command line (`3,2,1`) and saved fights write cells that way ([Scenarios](sc
 
 What levels change in a fight:
 
-- Fighters on two levels are always apart: no melee, no flanking, no reach across levels.
+- Fighters on two levels are always apart: no melee, no flanking, no reach across levels. The one exception is a
+  **fight on the stairs**: the two ends of a stair (the `up` cell and the cell straight above it) are next to each
+  other, so fighters standing on them are in striking range (or clinch), see each other and can trade blows; the
+  narrator says "jabs B on the stairs". Flanking and zone of control don't reach across a stair, and a shove, a drag
+  or a throw from one end to the other moves nobody: the target braces on the stair, the action's other effects (off
+  balance, prone) still apply. So a one-wide stair is a place to fight, not a door two fighters block for each other.
 - **Sight across levels**: you see someone on another level when the line between your eyes (each at the middle of
   its level's height) goes through open air wherever it crosses a floor, and nothing opaque on the level it passes
   through blocks it. Under a solid floor you are out of sight from above, unless the line comes in past the floor's

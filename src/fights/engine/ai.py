@@ -120,6 +120,11 @@ THREAT_HIT = 0.6  # the chance threat() assumes for an enemy's best blow
 STEP_TIE = 0.01  # place_score(): fewer steps win a tie
 HIGH_GROUND_WORTH = 0.5  # place_score(): a shot from a level above the target ("from above": +1 to hit, in the odds)
 SHOT_CELLS = 2  # moves(): cells on another level than a target, in its sight and throw range, tried on top of `cells`
+PERCH_SLACK = 3  # steps: a march heads for a perch (high ground to throw from) no more than this farther than the enemy
+PERCH_WORTH = 1.0  # ... and that march is worth this much more than advancing on the enemy (a throw from above)
+PERCH_MAPS = 4  # maps whose perches are kept (perches()); emptied when full
+_PERCHES: dict = {}  # id(grid) -> (grid, {enemy cell: [perches]})
+THROWN = frozenset(("throwable", "ranged"))  # an object with one of these tags can be thrown or shot from a perch
 HAZARD_WEIGHT = 1.0  # place_score(): times the expected cost of the destination's cell effects (0 = ignore terrain)
 EXIT_WORTH = 2.0  # per speed's worth of ground gained towards an exit, for someone who wants to yield
 OBJECT_DISCOUNT = 0.5  # an object that is a turn or more away is worth this share of its weapon_worth() per turn
@@ -295,7 +300,12 @@ def marches(m: Move | dict) -> bool:
     may not be in that scene: the part says it is a march wherever it was scored.
     """
     parts = m.get("parts") if isinstance(m, dict) else m.extra
-    return any(label.startswith(f"{LATER}advancing on") for label, _ in parts or ())
+    return any(label.startswith(f"{LATER}advancing on") or perching(label) for label, _ in parts or ())
+
+
+def perching(label: str) -> bool:
+    """`label` is the part of a march to a perch (_perch_goal()): "later: up to the mezzanine to throw at B"."""
+    return label.startswith(f"{LATER}up to ") and " to throw at " in label
 
 
 def idle(
@@ -579,7 +589,7 @@ def value(
         "drag_to": tuple(to) if to is not None and a.get("drag") else None,
     }
     if moving and a.get("target", "opponent") != "self":
-        with at(actor, to, scene):
+        with at(actor, to, scene, grid):
             body(
                 a,
                 actor,
@@ -1405,7 +1415,7 @@ def options(
                         skip_base=skip_base,
                     ):
                         out.append((a, None, obj, None))
-                    seen.add(key)
+                        seen.add(key)  # one of each kind in reach (not the first of the name anywhere)
             elif legal(
                 a, actor, None, env, None, scene=scene, ct=None, free=free, sides=sides, grid=grid, skip_base=skip_base
             ):
@@ -1457,19 +1467,20 @@ _ABSENT = object()
 
 
 @contextmanager
-def at(actor: dict, cell: Sequence[int], scene: Sequence[dict]) -> Iterator[None]:
+def at(actor: dict, cell: Sequence[int], scene: Sequence[dict], grid: dict | None = None) -> Iterator[None]:
     """The actor standing on `cell` for a while, the scene's distances updated to match.
 
     The actor standing on `cell` for a while, the scene's distances updated to match (what the actor would see
-    after moving there); positions and distances are put back as they were. Only the actor's own range entries and
-    everyone's entry for the actor change (move_to() touches nothing else), so that is all that is saved.
+    after moving there, on `grid`: the ends of a stair are adjacent); positions and distances are put back as they
+    were. Only the actor's own range entries and everyone's entry for the actor change (move_to() touches nothing
+    else), so that is all that is saved.
     """
     chars = list(scene) if any(c is actor for c in scene) else [actor, *scene]
     sa, name = R.st(actor), actor["name"]
     pos = sa.get("position", _ABSENT)
     mine = dict(sa.get("range", {}))
     theirs = [(c, R.st(c)["range"].get(name, _ABSENT)) for c in chars if c is not actor]
-    R.move_to(actor, cell, chars)
+    R.move_to(actor, cell, chars, grid)
     try:
         yield
     finally:
@@ -1505,7 +1516,7 @@ def engage_cell(a: dict, actor: dict, target: dict, scene: Sequence[dict], grid:
     The cell the actor makes the roll from: where they stand, or for a closing action from 2 cells away the
     cell it steps into (None when there is no room).
     """
-    d = R.dist(actor, target)
+    d = R.dist(actor, target, grid)
     if d == STEP_IN_DIST and R.closing(a) and R.get_range(actor, target) == "apart":
         return R.step_in_cell(actor, target, scene, grid)
     return R.position(actor)
@@ -2231,7 +2242,7 @@ def _shove_cell(m: Move, actor: dict, chars: list[dict], sides: dict | None, gri
     if (throw and m.land is not None) or (a.get("drag") and m.to is not None):
         return m
     if throw and m.to is not None and tuple(m.to) != R.position(actor):
-        with at(actor, m.to, chars):
+        with at(actor, m.to, chars, grid):
             return _best_shove_cell(m, actor, chars, sides, grid)
     return _best_shove_cell(m, actor, chars, sides, grid)
 
@@ -2280,7 +2291,7 @@ def _foe_view(
     foes: list[dict], start: tuple[int, int], grid: dict
 ) -> tuple[dict[int, float], set[int], list[tuple], float]:
     threats = {id(o): threat(o) for o in foes}
-    engaged = {id(o) for o in foes if R.cell_dist(R.position(o), start) <= 1}
+    engaged = {id(o) for o in foes if R.reach_dist(R.position(o), start, grid) <= 1}
     rows = foe_rows(foes, threats, engaged)
     e_here = exposure(start, foes, threats, engaged, rows, grid=grid)
     return threats, engaged, rows, e_here
@@ -2311,7 +2322,7 @@ def _near_cells(
         for d in reach
         if d != start
         and (
-            any(R.cell_dist(d, tp) <= NEAR_TARGET for tp in tcells)
+            any(R.reach_dist(d, tp, grid) <= NEAR_TARGET for tp in tcells)
             or any(R.cell_dist(d, o) <= 1 for o in loose)
             or (exits and R.near_cell(d, "exit", grid))
         )
@@ -2321,7 +2332,7 @@ def _near_cells(
     def kind_of(d: tuple[int, int]) -> tuple:
         return (
             round(rough(d), 6),
-            tuple(min(R.cell_dist(d, tp), 3) for tp in tcells),
+            tuple(min(R.reach_dist(d, tp, grid), 3) for tp in tcells),
             tuple(R.cell_dist(d, o) <= 1 for o in loose),
             R.near_cell(d, "exit", grid),
         )
@@ -2426,7 +2437,7 @@ def _found_from_cells(
 ) -> dict[tuple, list[tuple]]:
     found: dict = {}
     for d in cells:
-        with at(actor, d, scene):  # the actor on that cell for a moment: what they would see from there
+        with at(actor, d, scene, grid):  # the actor on that cell for a moment: what they would see from there
             tgt = [t for t in targets if id(t) in idx]
             fits = [
                 a
@@ -2637,6 +2648,8 @@ def _add_intents(
         sides=sides,
     )
     if walker is not None:
+        _perch_goal(goal, walker, actor, foes, threats, out=out, scene=scene, start=start, reach=reach,
+                    engaged=engaged, grid=grid, exposed=exposed)  # fmt: skip
         _walker_goal(goal, walker, foes, threats, start=start, engaged=engaged, grid=grid, exposed=exposed)
     if loose:
         _object_goal(goal, actor, everything, start=start, reach=reach, grid=grid, exposed=exposed)
@@ -2686,6 +2699,7 @@ def _walker_goal(
     engaged: Collection[int],
     grid: dict,
     exposed: Callable[[tuple[int, int]], tuple],
+    label: str | None = None,
 ) -> None:
     """advance()'s walk as a goal: its cell, with its risk parts and its advancing part.
 
@@ -2693,7 +2707,8 @@ def _walker_goal(
     turn, the risk is the exposure and terrain of the cell (exposed()). A march (no blow possible this turn): the
     risk is the change in exposure to the other enemies (the one walked up to is why they walk, not a danger of it)
     plus the cell's terrain, and the advancing part is raised so that the march nets at least ADVANCE_FLOOR after
-    that risk: a free move beats waiting, even towards a pack. The risk parts stay in the explanation.
+    that risk: a free move beats waiting, even towards a pack. The risk parts stay in the explanation. `label` names
+    the advancing part (default: "advancing on <name>").
     """
     d, name, worth, marching, e = walker
     risk = exposed(d)
@@ -2705,7 +2720,112 @@ def _walker_goal(
         risk = ((f"{LATER}exposure", delta),) if abs(delta) > EPS else ()
         risk += tuple(p for p in exposed(d) if p[0] == "terrain")
         worth = max(worth, ADVANCE_FLOOR - sum(x for _, x in risk))  # the floor is net of the march's risk
-    goal(d, (*risk, (f"{LATER}advancing on {name}", worth)))
+    goal(d, (*risk, (f"{LATER}{label or f'advancing on {name}'}", worth)))
+
+
+def perches(grid: dict, cell: Sequence[int]) -> list:
+    """The cells to throw at someone on `cell` from above: [] on a map without levels.
+
+    The cells of `grid` one can stand on (not blocking) on a level above `cell`'s, from which `cell` is within
+    R.THROW_RANGE (R.shot_dist()) and in sight (R.sees()), in R.shot_window() order. Cached per map and cell.
+    """
+    if not R.leveled(grid):
+        return []
+    hit = _PERCHES.get(id(grid))
+    if hit is None or hit[0] is not grid:
+        if len(_PERCHES) >= PERCH_MAPS:
+            _PERCHES.clear()
+        hit = _PERCHES[id(grid)] = (grid, {})
+    cell = tuple(cell)
+    if cell not in hit[1]:
+        z = R.level_of(cell, grid)
+        hit[1][cell] = [
+            p
+            for p in R.shot_window(cell, R.THROW_RANGE, grid)
+            if R.level_of(p, grid) > z
+            and not R.blocking(grid, p)
+            and R.shot_dist(p, cell, grid) <= R.THROW_RANGE
+            and R.sees(p, cell, grid)
+        ]
+    return hit[1][cell]
+
+
+def throws(actor: dict) -> bool:
+    """The actor holds something to throw or shoot (a THROWN tag)."""
+    return bool(THROWN & set((R.st(actor).get("holding") or {}).get("tags", ())))
+
+
+def throwable_on_way(actor: dict, grid: dict, start: tuple[int, int], perch: tuple[int, int]) -> tuple[int, int] | None:
+    """Where something to throw lies on the way to `perch` (None: nowhere): a detour of PERCH_SLACK steps at most.
+
+    The cell of the throwable (a THROWN tag) on the ground with the shortest way from `start` through it to `perch`,
+    then the nearest to `start`, row, column.
+    """
+    field = R.path_steps(grid, perch)
+    direct = field.get(start, R.UNREACHABLE)
+    best = None
+    for o in R.POOL:
+        at = tuple(o["at"]) if o.get("at") else None
+        if at is None or not THROWN & set(o.get("tags", ())) or R.obj_unmet(actor, o):
+            continue
+        there = R.steps_to(grid, start, at)
+        key = (there + field.get(at, R.UNREACHABLE), there, at[1], at[0])
+        if key[0] <= direct + PERCH_SLACK and (best is None or key < best[0]):
+            best = (key, at)
+    return None if best is None else best[1]
+
+
+def _perch_goal(
+    goal: Callable[[tuple[int, int], tuple], None],
+    walker: tuple,
+    actor: dict,
+    foes: list[dict],
+    threats: dict[int, float],
+    *,
+    out: list[Move],
+    scene: Sequence[dict],
+    start: tuple[int, int],
+    reach: dict[tuple[int, int], int],
+    engaged: Collection[int],
+    grid: dict,
+    exposed: Callable[[tuple[int, int]], tuple],
+) -> None:
+    """A march to high ground: the perch (perches()) nearest the actor, for an enemy they can't reach this turn.
+
+    Only on a map with levels, for a march (advance(): no blow possible this turn) on a fighter, by an actor who
+    holds something to throw or finds it on the way (throwable_on_way()), and when the perch is at most PERCH_SLACK
+    path steps farther than the enemy. The goal is the reachable cell nearest the perch (empty-handed: nearest the
+    throwable on the way, to pick it up first), worth the march's advancing part plus PERCH_WORTH (_walker_goal(),
+    the part "up to <level> to throw at <name>"); the moves of `out` that pick that throwable up get the same part.
+    """
+    _, name, worth, marching, e = walker
+    if not marching or not R.leveled(grid) or R.fixed(e):
+        return
+    mine, ep = R.path_steps(grid, start), R.position(e)
+    taken = {R.position(o) for o in scene if o is not actor and R.on_grid(o)}
+    spots = [p for p in perches(grid, ep) if p in mine and p not in taken]
+    if not spots:
+        return
+    p = min(spots, key=lambda p: (mine[p], R.shot_dist(p, ep, grid), p[1], p[0]))
+    if mine[p] > mine.get(ep, R.UNREACHABLE) + PERCH_SLACK:
+        return
+    aim = p if throws(actor) else throwable_on_way(actor, grid, start, p)  # empty-handed: the throwable first
+    if aim is None:
+        return
+    label = f"up to {R.level_name(R.level_of(p, grid), grid)} to throw at {name}"
+    if aim != p:  # the pick-up is the first step of the climb
+        part = (f"{LATER}{label}", worth + PERCH_WORTH)
+        out[:] = [
+            m._replace(extra=(*m.extra, part))
+            if m.action.get("picks_up") and m.object is not None and tuple(m.object.get("at") or ()) == aim
+            else m
+            for m in out
+        ]
+    to = nearest_by_path(grid, reach, aim, reach)
+    if progress(grid, start, to, aim) <= 0:
+        return
+    walk = (to, name, worth + PERCH_WORTH, True, e)
+    _walker_goal(goal, walk, foes, threats, start=start, engaged=engaged, grid=grid, exposed=exposed, label=label)
 
 
 def _object_goal(
@@ -2795,7 +2915,7 @@ def then_moves(
             if d != start and caught:
                 per_cell[d] = []
             else:
-                with at(actor, d, scene):
+                with at(actor, d, scene, grid):
                     cells = R.then_cells(actor, scene, grid, sides, speed - reach.get(d, 0), one=caught)
                 ed = exposure(d, foes, threats, engaged, rows, grid=grid)
                 got = [

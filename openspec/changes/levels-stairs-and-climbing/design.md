@@ -56,3 +56,36 @@ both in "What changed in practice".
 ## Migration Plan
 
 None.
+
+## What changed in practice
+
+- **Distance takes the grid.** `dist()`, `sync_ranges()`, `derived_range()` and `move_to()` gained an optional
+  `grid` (default `shown_map()`: the map `resolve()` is saying, else the open fight's), and every engine, screen,
+  balance and AI caller passes its own grid; the measure is `reach_dist()` (`cell_dist()` but 1 between linked
+  cells). `enemies_adjacent()` (zone of control) moved to `cell_dist()` explicitly, so it never crosses a stair.
+- **A drag across a stair is legal and moves nobody** (`drag_problem()` passes without `to`; with a `to` it says
+  "they brace on the stairs"), like the push and the throw, so the action's other effects apply as the spec says.
+- **Empty-handed perch marches go for the throwable first.** With only "a throwable on the way", both fighters of a
+  mirrored duel climbed and then walked past the bottles: the goal is now the throwable's cell, and the pick-up of that
+  throwable carries the perch part too (otherwise a pick-up, about +2.5, lost to the march, +2.5 with
+  `PERCH_WORTH`).
+- **A pre-existing AI bug blocked every pick-up of a second object with the same name**: `options()` marked a name
+  as seen even when the first object of that name was out of reach, so on Riverside Loft (two ground bottles listed
+  before the four upstairs) nobody upstairs could ever pick up a bottle. Fixed (a name is seen once one of its objects
+  is offered); the frozen AI snapshots didn't move, so no refreeze and no ratings rerun.
+- `PERCH_WORTH` (1.0) was added: a perch march is worth the advance's worth plus this, so it beats the plain march.
+
+Smoke (`.scratch/levels/compare.py`: 3 pairs, Aida Grassi / Zoie Ross, Zoya Mitchell / Pete Rammer, Luz Avalos /
+Hatsumi Masane, × 3 seeds × both sides = 18 fights per map, FIGHT budget with the stall clock, 60-round cap):
+
+| Run | Riverside Loft, ground starts | Rec Center Court |
+| --- | --- | --- |
+| before (main, aa3f2b3) | climb 3/18, throw from above 0/18, any attack from above 0, round cap 0 | climb 4/18, throw from above 0/18, attack from above 0, cap 0 |
+| perches, slack 3, before the pick-up fixes | climb 18/18, throw from above 0/18, attack from above 2 (taunts) | climb 6/18, throw 0/18 |
+| after (slack 3, pick-up fixes) | climb 18/18, throw from above 2/18 (4 throws), attack from above 4, cap 0 | climb 6/18, throw 0/18, attack from above 2, cap 0 |
+| slack 1 | as slack 3 on the loft | climb 7/18, throw 0/18 |
+| slack 6 | as slack 3 on the loft (one win differs) | climb 4/18, throw 0/18 |
+
+Wins stay spread (no side or pair dominates more than before). In mirrored duels both fighters climb, so once both
+are upstairs the fight goes on hand to hand there; throws from above happen when one is still below. `PERCH_SLACK`
+barely matters on these maps (their perches are nearer than the enemy): it stays at 3.

@@ -1489,10 +1489,27 @@ def cell_dist(p: tuple[int, int], q: tuple[int, int]) -> int:
     return max(abs(p[0] - q[0]), abs(p[1] - q[1]))
 
 
-def dist(a: dict, b: dict) -> int | None:
-    """Cells between a and b, or None when one of them isn't placed."""
+def link_adjacent(p: Sequence[int], q: Sequence[int], grid: dict | None) -> bool:
+    """`p` and `q` are the two ends of a stair of `grid`: an `up` cell and its landing, the cell right above it."""
+    return bool(grid) and tuple(q) in grid.get("links", {}).get(tuple(p), ())
+
+
+def reach_dist(p: tuple[int, int], q: tuple[int, int], grid: dict | None) -> int:
+    """cell_dist(), except that the two ends of a stair are 1 apart (link_adjacent()): melee and the range bands.
+
+    Flanking, zone of control, pushes and the AI's crowd checks keep cell_dist(): they never reach across a stair.
+    """
+    if grid and (links := grid.get("links")) and tuple(q) in links.get(tuple(p), ()):
+        return 1
+    return cell_dist(p, q)
+
+
+def dist(a: dict, b: dict, grid: dict | None = None) -> int | None:
+    """Cells between a and b by reach_dist() on `grid` (default: shown_map()), or None when one isn't placed."""
     pa, pb = position(a), position(b)
-    return None if pa is None or pb is None else cell_dist(pa, pb)
+    if pa is None or pb is None:
+        return None
+    return reach_dist(pa, pb, grid if grid is not None else shown_map())
 
 
 def fmt_cell(cell: Sequence[int], grid: dict | None = None) -> str:
@@ -1781,7 +1798,7 @@ def cover_at(a: tuple[int, int], b: tuple[int, int], grid: dict | None = None) -
     grid = grid or default_grid()
     cc = grid.get("cover_cells")
     a, b = tuple(a), tuple(b)
-    if not cc or cell_dist(a, b) < APART:
+    if not cc or reach_dist(a, b, grid) < APART:
         return 0, None
     hit = _COVER.get(id(grid))
     if hit is None or hit[0] is not grid:
@@ -1813,7 +1830,7 @@ def shot_cover(a: dict, actor: dict, target: dict, grid: dict | None = None) -> 
     (an opponent action from 2 or more cells away, not a movement action, not a closing one), cover_at(); else
     (0, None).
     """
-    if not _shot(a, actor, target):
+    if not _shot(a, actor, target, grid):
         return 0, None
     return cover_at(position(actor), position(target), grid)
 
@@ -1873,7 +1890,7 @@ def shot_dark(a: dict, actor: dict, target: dict, grid: dict | None = None) -> i
     dark_at() of the target's cell for the actions cover applies to (_shot()), else 0.
     """
     grid = grid or default_grid()
-    if not grid.get("dark") or not _shot(a, actor, target):
+    if not grid.get("dark") or not _shot(a, actor, target, grid):
         return 0
     return dark_at(position(target), grid)
 
@@ -1893,7 +1910,7 @@ def high_ground(a: dict, actor: dict, target: dict, grid: dict | None) -> str | 
 
     Only for what _shot() covers (an opponent action from afar, not a move, not closing in) on a map with levels.
     """
-    if not leveled(grid) or not _shot(a, actor, target):
+    if not leveled(grid) or not _shot(a, actor, target, grid):
         return None
     m = high_ground_at(position(actor), position(target), grid)
     return None if not m else "above" if m > 0 else "below"
@@ -1904,10 +1921,11 @@ def high_ground_mod(a: dict, actor: dict, target: dict, grid: dict | None) -> in
     return {"above": HIGH_GROUND, "below": -HIGH_GROUND}.get(high_ground(a, actor, target, grid) or "", 0)
 
 
-def _shot(a: dict, actor: dict, target: dict) -> bool:
+def _shot(a: dict, actor: dict, target: dict, grid: dict | None = None) -> bool:
     """`a` used by `actor` on `target` as they stand is a shot or a throw from afar (what cover and darkness apply to).
 
-    An opponent action from 2 or more cells away, not a movement action, not a closing one.
+    An opponent action from 2 or more cells away (reach_dist() on `grid`: the ends of a stair are next to each
+    other), not a movement action, not a closing one.
     """
     pa, pt = position(actor), position(target)
     return not (
@@ -1916,7 +1934,7 @@ def _shot(a: dict, actor: dict, target: dict) -> bool:
         or a.get("target", "opponent") == "self"
         or a.get("move")
         or closing(a)
-        or cell_dist(pa, pt) < APART
+        or reach_dist(pa, pt, grid) < APART
     )
 
 
@@ -1925,12 +1943,15 @@ def sees(a: tuple[int, int], b: tuple[int, int], grid: dict | None = None) -> bo
 
     Line of sight between two cells: clear when the Bresenham line from a to b, or the one from b to a, crosses
     no opaque cell strictly between them (a diagonal step between two opaque cells counts as crossing). Symmetric;
-    fighters and objects never block it; neighbours always see each other. Cached per map.
+    fighters and objects never block it; neighbours always see each other, and so do the two ends of a stair
+    (link_adjacent()). Cached per map.
     """
     a, b = tuple(a), tuple(b)
     if max(abs(a[0] - b[0]), abs(a[1] - b[1])) <= 1:
         return True
     grid = grid or default_grid()
+    if link_adjacent(a, b, grid):
+        return True
     op = grid["opaque"]
     key = (a, b) if a <= b else (b, a)
     hit = _SIGHT.get(id(grid))
@@ -2029,13 +2050,13 @@ def place(c: dict, cell: tuple[int, int], chars: Sequence[dict] = (), grid: dict
         raise ValueError(why)
     st(c)["position"] = list(cell)
     _PLACED[c["name"]] = st(c)
-    sync_ranges([c, *(o for o in chars if o is not c)])
+    sync_ranges([c, *(o for o in chars if o is not c)], grid=grid)
 
 
-def move_to(c: dict, cell: tuple[int, int], chars: Sequence[dict]) -> None:
-    """The engine moving `c` (its legality is the caller's): new cell, distances updated for everyone."""
+def move_to(c: dict, cell: tuple[int, int], chars: Sequence[dict], grid: dict | None = None) -> None:
+    """The engine moving `c` (its legality is the caller's): new cell, distances updated for everyone (on `grid`)."""
     st(c)["position"] = list(cell)
-    sync_ranges(chars, mover=c)
+    sync_ranges(chars, mover=c, grid=grid)
 
 
 def leave_grid(c: dict, others: Sequence[dict]) -> None:
@@ -2046,14 +2067,16 @@ def leave_grid(c: dict, others: Sequence[dict]) -> None:
     st(c).pop("position", None)
 
 
-def sync_ranges(chars: Iterable[dict], mover: dict | None = None) -> None:
+def sync_ranges(chars: Iterable[dict], mover: dict | None = None, grid: dict | None = None) -> None:
     """Rewrite the `range` cache of every placed pair from their cells.
 
     Rewrite the `range` cache of every placed pair from their cells: clinch stays clinch while they are adjacent,
     otherwise striking at distance 1 and apart beyond; a clinch whose pair is no longer adjacent ends through
     relate() (pins and holds are released). Pairs where someone isn't placed keep what they have. With `mover`
-    (the one who just moved) only that fighter's pairs are rewritten: the others haven't changed.
+    (the one who just moved) only that fighter's pairs are rewritten: the others haven't changed. Distances are
+    reach_dist() on `grid` (default: shown_map()): the two ends of a stair are adjacent.
     """
+    grid = grid if grid is not None else shown_map()
     live, seen = [], set()
     for c in chars:
         if id(c) not in seen and on_grid(c):
@@ -2066,16 +2089,16 @@ def sync_ranges(chars: Iterable[dict], mover: dict | None = None) -> None:
     else:
         pairs = [(a, b) for i, a in enumerate(live) for b in live[i + 1 :]]
     for a, b in pairs:
-        d = cell_dist(position(a), position(b))
+        d = reach_dist(position(a), position(b), grid)
         old = get_range(a, b)
         new = "clinch" if old == "clinch" and d == 1 else "striking" if d == 1 else "apart"
         if new != old or b["name"] not in st(a)["range"]:
             relate(a, b, new)
 
 
-def derived_range(a: dict, b: dict) -> str | None:
-    """What the cache should say about a and b given their cells (None when one of them isn't on the grid)."""
-    d = dist(a, b)
+def derived_range(a: dict, b: dict, grid: dict | None = None) -> str | None:
+    """What the cache should say about a and b given their cells on `grid` (None when one isn't on the grid)."""
+    d = dist(a, b, grid)
     if d is None or dead(a) or dead(b):
         return None
     return ("clinch" if get_range(a, b) == "clinch" else "striking") if d == 1 else "apart"
@@ -2168,7 +2191,13 @@ def enemies_adjacent(c: dict, chars: Sequence[dict], sides: dict | None = None) 
     return [
         o
         for o in chars
-        if o is not c and on_grid(o) and can_act(o) and not fixed(o) and not allied(c, o, sides) and dist(c, o) == 1
+        if o is not c
+        and on_grid(o)
+        and can_act(o)
+        and not fixed(o)
+        and not allied(c, o, sides)
+        and (p := position(c)) is not None
+        and cell_dist(p, position(o)) == 1  # never across a stair (reach_dist())
     ]
 
 
@@ -2953,7 +2982,8 @@ def slip_cells(
     """The free cells one step from `c` and 2 from `target` (getting out of reach), best first.
 
     The free cells one step from `c` and 2 from `target` (getting out of reach), best first: farthest from
-    every enemy, then clockwise from north.
+    every enemy, then clockwise from north. From the end of a stair the other end is `target`'s: every free
+    neighbour on `c`'s own level is out of reach.
     """
     grid = grid or default_grid()
     a, t = position(c), position(target)
@@ -2961,7 +2991,7 @@ def slip_cells(
     cells = [
         (a[0] + dx, a[1] + dy)
         for dx, dy in DIRECTIONS.values()
-        if cell_dist((a[0] + dx, a[1] + dy), t) == APART
+        if reach_dist((a[0] + dx, a[1] + dy), t, grid) >= APART
         and not blocking(grid, (a[0] + dx, a[1] + dy))
         and not occupant((a[0] + dx, a[1] + dy), chars, c)
     ]
@@ -3008,7 +3038,7 @@ def push(
         info["slid"] = way.cells[-way.slid :]
         info["slid_on"] = shown_entry(grid, way.cells[-way.slid - 1])["name"]  # the ground they skid on
     if way.cells:
-        move_to(target, way.cells[-1], chars)
+        move_to(target, way.cells[-1], chars, grid)
     return max(0, n - len(way.cells))
 
 
@@ -3037,10 +3067,10 @@ def push_way(actor_cell: tuple[int, int] | None, target: dict, n: int, chars: Se
     that covers its `n` cells and ends on sliding ground goes on the same way while each cell it reaches slides, at
     most SLIDE_MAX cells more, with the same stops (`slid`: how many; a cell that doesn't slide ends it, on it).
     Open air (a level's edge) stops nothing but ends the push on it: the first open cell entered is the last (they
-    fall from there: fall()).
+    fall from there: fall()). A push from the other end of a stair moves nobody: they brace on the stair.
     """
     t = position(target)
-    if actor_cell is None or t is None or fixed(target):
+    if actor_cell is None or t is None or fixed(target) or link_adjacent(actor_cell, t, grid):
         return PushWay([], None)
     dx, dy = snap(t[0] - actor_cell[0], t[1] - actor_cell[1])
     slides = grid.get("slide_cells") or ()
@@ -3164,7 +3194,7 @@ def fall(
         return
     below, n, obstacle, dest = fall_landing(start, c, scene, grid)
     edge = shown_entry(grid, start)["name"]
-    move_to(c, dest, scene)
+    move_to(c, dest, scene, grid)
     shoved_onto(trail, c, [below, dest] if obstacle else [dest])
     ck = Roll().die(rng.randint(1, 10)).stat(c, "AGI")
     check = {"roll": ck.total, "need": fall_dc(n), "ok": ck.total >= fall_dc(n), "parts": ck.parts}
@@ -3313,12 +3343,13 @@ def drag_paths(actor: dict, target: dict, chars: Sequence[dict], grid: dict | No
     no cutting a corner between two blocking cells. The actor ends on the cell, the defender on the one before.
     Each cell's way is, among the ways of fewest steps, the straightest (the least sum of deviation() over the
     cells entered), then the one through the cells nearest the line, then reading order (the result's `ways`).
+    Nowhere across a stair: the defender on the other end braces (link_adjacent()).
     """
     grid = grid or default_grid()
     start = position(actor)
     out = DragPaths()
     out.ways = {}
-    if start is None:
+    if start is None or ((t := position(target)) is not None and link_adjacent(start, t, grid)):
         return out
     taken = {position(o) for o in chars if o is not actor and o is not target and on_grid(o)}
     level, parents, frontier = {start: 0}, {}, [start]
@@ -3381,18 +3412,27 @@ def default_drag(
 def drag_problem(
     a: dict, actor: dict, target: dict | None, to: tuple[int, int] | None, others: Sequence[dict], *, grid: dict | None
 ) -> str | None:
-    """A drag needs a free cell to go to: the one given (`to`), or any."""
+    """A drag needs a free cell to go to: the one given (`to`), or any (none across a stair: it moves nobody)."""
     if not a.get("drag") or target is None or position(actor) is None or position(target) is None:
         return None
     grid = grid or default_grid()
+    across = link_adjacent(position(actor), position(target), grid)
     scene = full_scene(actor, target, others)
     prev = drag_paths(actor, target, scene, grid, a["drag"])
     if to is None:
-        return None if prev else "nowhere to drag them"
-    to = tuple(to)
-    if to in prev:
+        return None if prev or across else "nowhere to drag them"
+    if tuple(to) in prev:
         return None
+    return _drag_miss(tuple(to), actor, target, scene, grid, across=across)
+
+
+def _drag_miss(
+    to: tuple[int, int], actor: dict, target: dict, scene: Sequence[dict], grid: dict, *, across: bool
+) -> str:
+    """drag_problem()'s reason a drag can't end on `to`."""
     pre = f"can't drag to {fmt_cell(to, grid)}"
+    if across:
+        return f"{pre}: they brace on the stairs"
     if blocking(grid, to):
         return f"{pre}: blocked"
     if (o := occupant(to, scene, target)) and o is not actor:
@@ -3413,11 +3453,11 @@ def land_cells(actor: dict, target: dict, chars: Sequence[dict], grid: dict | No
     """The free cells a thrown defender can land on.
 
     The free cells a thrown defender can land on: next to the actor, first the one behind them (opposite the
-    defender), then clockwise.
+    defender), then clockwise. None across a stair: the defender on the other end braces (link_adjacent()).
     """
     grid = grid or default_grid()
     a, t = position(actor), position(target)
-    if a is None or t is None:
+    if a is None or t is None or link_adjacent(a, t, grid):
         return []
     k = ring_index(a[0] - t[0], a[1] - t[1])
     cells = [(a[0] + _RING[(k + i) % 8][0], a[1] + _RING[(k + i) % 8][1]) for i in range(8)]
@@ -3661,7 +3701,7 @@ def why_not(  # noqa: PLR0917  the engine's API: the apps, the docs' library use
         copies = fork(scene)
         mirror = {id(c): x for c, x in zip(scene, copies, strict=True)}
         me = mirror[id(actor)]
-        move_to(me, to, copies)
+        move_to(me, to, copies, grid)
         return why_not(
             a,
             me,
@@ -3896,7 +3936,7 @@ def _range_problem(a: dict, actor: dict, target: dict, others: Sequence[dict], g
     if (
         r == "apart"
         and closing(a)
-        and (d := dist(actor, target)) is not None
+        and (d := dist(actor, target, grid)) is not None
         and (why := _close_in_problem(actor, target, others, grid, d))
     ):
         return why
@@ -3982,7 +4022,7 @@ def sight_problem(a: dict, actor: dict, target: dict, grid: dict) -> str | None:
     is a movement action (it goes there) or a closing one (it steps in first).
     """
     pa, pt = position(actor), position(target)
-    if pa is None or pt is None or cell_dist(pa, pt) < APART or a.get("move") or closing(a):
+    if pa is None or pt is None or reach_dist(pa, pt, grid) < APART or a.get("move") or closing(a):
         return None
     return None if sees(pa, pt, grid) else f"can't see {target['name']}"
 
@@ -4777,7 +4817,7 @@ def enter_cell(
     """
     cell = tuple(cell)
     entered(trail, [cell])
-    move_to(c, cell, scene)
+    move_to(c, cell, scene, grid)
     if not grid.get("hazards") or dead(c):
         return None
     stop = None
@@ -4793,7 +4833,15 @@ def enter_cell(
     return stop
 
 
-def step_back(c: dict, cell: tuple[int, int], way: list, start: tuple[int, int] | None, scene: Sequence[dict]) -> None:
+def step_back(
+    c: dict,
+    cell: tuple[int, int],
+    way: list,
+    start: tuple[int, int] | None,
+    scene: Sequence[dict],
+    *,
+    grid: dict | None = None,
+) -> None:
     """A mover stopped on a cell where someone else stands steps back to the last free cell.
 
     A mover stopped on `cell` where someone else stands (an ally, someone down: passed, never stood on) ends on the
@@ -4803,7 +4851,7 @@ def step_back(c: dict, cell: tuple[int, int], way: list, start: tuple[int, int] 
         return
     k = way.index(tuple(cell)) if tuple(cell) in way else len(way)
     back = next((x for x in reversed(way[:k]) if not occupant(x, scene, c)), start)
-    move_to(c, back, scene)
+    move_to(c, back, scene, grid)
 
 
 def terrain_effects(
@@ -4996,13 +5044,13 @@ def apply_set_range(
             if cells:
                 dest = tuple(away) if away is not None and tuple(away) in cells else cells[0]
                 if trail is None:
-                    move_to(actor, dest, scene)
+                    move_to(actor, dest, scene, grid)
                 else:
                     return enter_cell(actor, dest, scene, grid, trail, rng=rng or random, flags=flags, during="action")
             else:
                 relate(actor, target, "striking")
                 flags.append(f"{actor['name']} has nowhere to go")
-    elif dist(actor, target) == 1:
+    elif dist(actor, target, grid) == 1:
         relate(actor, target, r)
     return None
 
@@ -5032,13 +5080,13 @@ def walk(
     way = way if way is not None else [tuple(dest)]
     if not grid.get("hazards"):  # nothing happens on the way: straight there
         entered(trail, way)
-        move_to(c, dest, scene)
+        move_to(c, dest, scene, grid)
         return None
     for cell in way:
         if stop := enter_cell(
             c, cell, scene, grid, trail, rng=rng or random, flags=flags if flags is not None else [], during=during
         ):
-            step_back(c, cell, way, start, scene)
+            step_back(c, cell, way, start, scene, grid=grid)
             return stop
     return None
 
@@ -5131,7 +5179,7 @@ def _approach(
         and target is not None
         and closing(a)
         and get_range(actor, target) == "apart"
-        and dist(actor, target) == CLOSE_IN
+        and dist(actor, target, grid) == CLOSE_IN
         and (cell := step_in_cell(actor, target, scene, grid))
     ):
         stop = enter_cell(
@@ -5248,6 +5296,9 @@ def _attack_side(
         ar.add(f"from {hg}", high_ground_mod(a, actor, target, grid))
         ev["high_ground"] = hg
         ev["high_ground_level"] = level_name(max(level_of(position(c), grid) for c in (actor, target)), grid)
+    if (pt := position(target)) is not None and link_adjacent(position(actor), pt, grid):
+        low = min(position(actor), pt, key=lambda c: level_of(c, grid))
+        ev["on_stairs"] = stair_name(grid, low, level_of(low, grid))  # a fight between the two ends of a stair
     if charged:
         ar.add("charge", 1)
     if ally := flank_ally(actor, target, scene, sides):
@@ -5322,7 +5373,7 @@ def _let_fly(actor: dict, a: dict, target: dict | None, *, sa: dict, grid: dict,
         and position(actor) is not None
         and position(target) is not None
         and (a.get("held_after") == "drop" or (a.get("held_damage") and "ranged" in held.get("tags", [])))
-        and cell_dist(position(actor), position(target)) >= APART
+        and reach_dist(position(actor), position(target), grid) >= APART
     ):
         ev["line"] = [list(x) for x in flight_line(position(actor), position(target), grid)]  # what flies, where
     if a.get("held_after") == "drop" and held:  # thrown: leaves the hand hit or miss
@@ -5383,7 +5434,7 @@ def _land(
         ev["landed_from"] = list(position(target))
         if dest != position(target):
             shoved_onto(trail, target, [dest])
-            move_to(target, dest, scene)
+            move_to(target, dest, scene, grid)
         ev["landed"] = list(dest)
         ev["landed_place"] = place_of(dest, grid)
 
@@ -5419,7 +5470,7 @@ def _drag(
                 if stop := enter_cell(actor, cell, scene, grid, trail, rng=rng, flags=flags, during="action"):
                     ev["interrupted"] = stop
                     break
-        sync_ranges(scene)
+        sync_ranges(scene, grid=grid)
         ev["dragged"] = {"to": list(position(actor)), "place": place_of(position(actor), grid)}  # the actor's end
 
 
@@ -5552,8 +5603,8 @@ def _break_holds(
     end = a["interrupt"].get("range", "striking")
     for v in held_by(target, others):
         release_pin(v)  # the hold is over whatever the distance becomes
-        if end == "apart" and dist(target, v) == 1 and (cells := slip_cells(v, target, scene, grid, sides)):
-            move_to(v, cells[0], scene)
+        if end == "apart" and dist(target, v, grid) == 1 and (cells := slip_cells(v, target, scene, grid, sides)):
+            move_to(v, cells[0], scene, grid)
         else:
             relate(target, v, end if end != "apart" or dist(target, v) is None else "striking")
         ev.setdefault("released", []).append(v["name"])
@@ -5614,7 +5665,7 @@ def _resolve(
     charged = bool(
         a.get("charge")
         and target is not None
-        and dist(actor, target) == 1
+        and dist(actor, target, grid) == 1
         and charge_run(run_from, position(actor), grid)
     )  # a straight run of 2+ cells that ended next to the defender
     ev = _new_event(actor, a, target, obj, sa=sa, flags=flags)
@@ -6298,7 +6349,7 @@ def positions_prose(chars: Iterable[dict], grid: dict | None = None, actor: dict
             near_ = [
                 o["name"]
                 for o in listed
-                if o is not c and dist(c, o) == 1 and get_range(c, o) != "clinch" and o["name"] != pin
+                if o is not c and dist(c, o, grid) == 1 and get_range(c, o) != "clinch" and o["name"] != pin
             ]
             if near_:
                 out.append("close to " + names_list(near_))
@@ -6444,12 +6495,17 @@ def miss_word(e: dict) -> str:
 
 
 def _aimed_at(e: dict, t: str, prep: str) -> str:
-    """_summary_head()'s defender: "against B", or across levels "down from the mezzanine at B" / "up at B on it"."""
+    """_summary_head()'s defender: "against B", across levels "down from the mezzanine at B" / "up at B on it".
+
+    Between the two ends of a stair: "against B on the stairs".
+    """
     hg, lvl = e.get("high_ground"), e.get("high_ground_level")
     if hg == "above":
         return f" down from {lvl} at {t}"
     if hg == "below":
         return f" up at {t} on {lvl}"
+    if stairs := e.get("on_stairs"):
+        return f" {prep} {t} on {stairs}"
     return f" {prep} {t}"
 
 
@@ -7101,7 +7157,7 @@ def cmd_range(args: argparse.Namespace) -> int:
     except ValueError as e:
         out({"error": "can't place", "reason": str(e)})
         return 1
-    sync_ranges([a, b, *extra])
+    sync_ranges([a, b, *extra], grid=grid)
     save_all([a, b, *extra])
     out(
         {
