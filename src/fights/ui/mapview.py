@@ -686,25 +686,11 @@ def sight_line(a: tuple[int, int], b: tuple[int, int], grid: dict) -> list:
 def push_cells(actor_cell: tuple[int, int] | None, target: dict, chars: list[dict], grid: dict, n: int) -> list:
     """Where a push of `n` cells from `actor_cell` moves `target`, without moving them.
 
-    Where a push of `n` cells from `actor_cell` moves `target` (R.push()'s rule: straight away from the actor, stopping
-    before a blocking cell or anyone), without moving them; [] for a fixed target or none to cover.
+    Where a push of `n` cells from `actor_cell` moves `target` (R.push_way(), the engine's own stepping: straight away
+    from the actor, stopping before a blocking cell or anyone), without moving them; [] for a fixed target or none
+    to cover.
     """
-    t = R.position(target)
-    if actor_cell is None or t is None or R.fixed(target):
-        return []
-    dx, dy = R.snap(t[0] - actor_cell[0], t[1] - actor_cell[1])
-    out, cur = [], t
-    for _ in range(n):
-        nxt = (cur[0] + dx, cur[1] + dy)
-        if (
-            R.blocking(grid, nxt)
-            or R.occupant(nxt, chars, target)
-            or (dx and dy and R.blocking(grid, (cur[0] + dx, cur[1])) and R.blocking(grid, (cur[0], cur[1] + dy)))
-        ):
-            break
-        out.append(nxt)
-        cur = nxt
-    return out
+    return R.push_way(actor_cell, target, n, chars, grid).cells
 
 
 def preview_marks(
