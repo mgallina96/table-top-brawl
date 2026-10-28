@@ -118,6 +118,8 @@ COVER_SHARE = 0.2  # exposure(): a shot's threat taken off per point of the cell
 #                    REACH_SHARE / 2: out of sight stays safer than high cover)
 THREAT_HIT = 0.6  # the chance threat() assumes for an enemy's best blow
 STEP_TIE = 0.01  # place_score(): fewer steps win a tie
+HIGH_GROUND_WORTH = 0.5  # place_score(): a shot from a level above the target ("from above": +1 to hit, in the odds)
+SHOT_CELLS = 2  # moves(): cells on another level than a target, in its sight and throw range, tried on top of `cells`
 HAZARD_WEIGHT = 1.0  # place_score(): times the expected cost of the destination's cell effects (0 = ignore terrain)
 EXIT_WORTH = 2.0  # per speed's worth of ground gained towards an exit, for someone who wants to yield
 OBJECT_DISCOUNT = 0.5  # an object that is a turn or more away is worth this share of its weapon_worth() per turn
@@ -784,6 +786,7 @@ def _engage(
                     bonus += 1
                 cover = R.shot_cover(a, actor, target, grid)[0]  # behind a table: harder to hit from afar
                 cover += R.shot_dark(a, actor, target, grid)  # on an unlit cell of a dark map: the same
+                bonus += R.high_ground_mod(a, actor, target, grid)  # thrown down from a level above, or up at it
             charged = bool(a.get("charge") and R.charge_run(run_from, end, grid or R.default_grid()))
             bonus += charged
     return bonus, charged, cover
@@ -1191,7 +1194,7 @@ def menace(
         d = R.cell_dist(here, pos)
         if d <= 1:
             total += max(threat(fx), shot)
-        elif shot and d <= R.THROW_RANGE and R.sees(here, pos, grid):
+        elif shot and R.shot_dist(here, pos, grid) <= R.THROW_RANGE and R.sees(here, pos, grid):
             total += shot
     return total
 
@@ -1566,8 +1569,8 @@ def threat_cells(actor: dict, chars: Sequence[dict], grid: dict | None = None, s
     tint), with the reach exposure() weighs (enemy_reach()): an enemy who can move, every cell they can reach
     (R.reachable(), walls, crowds and zones of control included) and the ring round each; one who can't (fixed,
     clinched, down), the ring round their own cell; and one who shoots (shot_threat(): a ranged weapon in hand, a
-    turret), the cells within THROW_RANGE they can see (R.sees()). Only cells one can stand on; an enemy's own cell
-    isn't theirs.
+    turret), the cells within THROW_RANGE they can see (R.sees(); across levels too, by R.shot_dist(): R.shot_window()).
+    Only cells one can stand on; an enemy's own cell isn't theirs.
     """
     grid = grid or R.default_grid()
     cells = grid["cells"]
@@ -1586,12 +1589,9 @@ def threat_cells(actor: dict, chars: Sequence[dict], grid: dict | None = None, s
                     if e is not None and not e["blocks"]:
                         hit.add(n)
         if shot_threat(o) > 0:
-            x0, y0 = here
-            for y in range(y0 - R.THROW_RANGE, y0 + R.THROW_RANGE + 1):
-                for x in range(x0 - R.THROW_RANGE, x0 + R.THROW_RANGE + 1):
-                    e = cells.get((x, y))
-                    if e is not None and not e["blocks"] and (x, y) not in hit and R.sees(here, (x, y), grid):
-                        hit.add((x, y))
+            for n in R.shot_window(here, R.THROW_RANGE, grid):
+                if not cells[n]["blocks"] and n not in hit and R.sees(here, n, grid):
+                    hit.add(n)
         hit.discard(here)
         for n in hit:
             out[n] = out.get(n, 0) + 1
@@ -1658,7 +1658,9 @@ def exposure(
     map that is every cell alike, so it is left out, and a cell within THROW_RANGE of them but out of their sight
     (behind a crowd, round a wall) counts REACH_SHARE of a shot less: cover (farther off, a shot is a long one); one in
     their sight with cover against them (R.cover_of(): a table, the bar; and R.dark_at(): an unlit cell of a dark map)
-    counts COVER_SHARE of a shot less a point. On a map where nothing blocks sight (the arena) nothing changes.
+    counts COVER_SHARE of a shot less a point. On a map with levels the shot's reach is R.shot_dist(), and a shooter
+    above the cell is one point the worse (R.high_ground_at(): COVER_SHARE of a shot more), one below it one point
+    the better. On a map where nothing blocks sight (the arena) nothing changes.
     A fixed enemy (a trap) never moves, so it threatens only the cells next to it, and one whose own action reaches
     from afar (a turret) is a shooter: out of its sight is cover.
     `rows` (foe_rows()) saves looking at the enemies again for every cell.
@@ -1667,16 +1669,17 @@ def exposure(
         rows = foe_rows(foes, threats, engaged)
     cx, cy = cell
     total = 0.0
+    lv = R.leveled(grid)
     for x, y, reach, t, eng, shot in rows:
         d = max(abs(x - cx), abs(y - cy))
         if d <= 1 or (d <= reach and eng):
             total += t
         elif d <= reach:
             total += REACH_SHARE * t
-        elif shot and d <= R.THROW_RANGE:
+        elif shot and (R.shot_dist((x, y), cell, grid) if lv else d) <= R.THROW_RANGE:
             if not R.sees((x, y), cell, grid):
                 total -= REACH_SHARE * shot  # out of the shooter's sight
-            elif cover := R.cover_of((x, y), cell, grid) + R.dark_at(cell, grid):
+            elif cover := R.cover_of((x, y), cell, grid) + R.dark_at(cell, grid) - R.high_ground_at((x, y), cell, grid):
                 total -= COVER_SHARE * cover * shot  # in sight, but behind a table or in the dark: a share of the shot
     return EXPOSURE_WEIGHT * total
 
@@ -1699,7 +1702,8 @@ def place_score(
 
     How good it is to use `a` on `t` from where `me` stands (cell lookups only, no dice): a flank, a charge's
     run-up, a wall behind the target of a shove (WALL_WORTH) and the harm of the cells the shove puts them on
-    (push_harm()), less exposure and the risk of being shoved into a hazard (shove_exposure()).
+    (push_harm()), a shot from a level above the target (HIGH_GROUND_WORTH), less exposure and the risk of being
+    shoved into a hazard (shove_exposure()).
     """
     cell = R.position(me)
     score = -exposure(cell, foes, threats, engaged, rows, grid=grid) - hazard(me, cell, grid, entering=cell != run_from)
@@ -1714,6 +1718,8 @@ def place_score(
         if a.get("push"):
             h, slammed, _ = push_harm(cell, t, a["push"], scene, grid)
             score += h + (WALL_WORTH if slammed else 0.0)
+        if R.high_ground(a, me, t, grid) == "above":
+            score += HIGH_GROUND_WORTH
     if grid.get("hazards") and (risk := pushers(foes, scene, grid)):
         score -= shove_exposure(me, cell, risk, scene, grid)[0]
     return score
@@ -1785,11 +1791,17 @@ def fall_cost(c: dict, cell: Sequence[int], grid: dict) -> float:
     """The expected cost to `c` of falling from the open air on `cell` (R.fall()), before HAZARD_WEIGHT.
 
     The mean of its damage dice less the landing cell's `soft` (never below 0), plus the chance of failing its AGI
-    check times the HARM of being prone.
+    check times the HARM of being prone, plus the `shoved` effects of an obstacle that stops the fall (R.fall_landing(),
+    the engine's own landing).
     """
-    below, n = R.fall_drop(cell, grid)
-    dmg = max(0.0, n * (R.FALL_DIE + 1) / 2 - R.soft_at(below, grid))
-    return dmg + fail_chance(c, {"check": {"stat": "AGI", "dc": R.fall_dc(n)}}) * HARM.get("prone", 1.0)
+    below, n, obstacle, dest = R.fall_landing(cell, c, (), grid)
+    dmg = max(0.0, n * (R.FALL_DIE + 1) / 2 - R.soft_at(dest, grid))
+    cost = dmg + fail_chance(c, {"check": {"stat": "AGI", "dc": R.fall_dc(n)}}) * HARM.get("prone", 1.0)
+    if obstacle:
+        cost += sum(
+            effect_cost(c, eff) for _, eff in R.live_effects(grid, below, known=True) if eff["when"] == "shoved"
+        )
+    return cost
 
 
 def push_harm(
@@ -2049,7 +2061,8 @@ def moves(
                 score += shoves.harm(d, t) / 2
         return score - shoves.risk(d)[0]
 
-    near = _near_cells(reach, start, tcells, loose, exits, grid=grid, rough=rough)
+    near = _near_cells(reach, start, tcells, loose, exits, grid=grid, rough=rough)[:cells]
+    near += [d for d in _shooting_cells(actor, reach, start, tcells, grid=grid, rough=rough) if d not in near]
     idx = {id(c): i for i, c in enumerate(scene)}
     plain = _plain_acts(acts)
 
@@ -2072,7 +2085,7 @@ def moves(
     found = _found_from_cells(
         actor,
         targets,
-        near[:cells],
+        near,
         plain,
         env,
         scene=scene,
@@ -2319,6 +2332,35 @@ def _near_cells(
             kinds.add(kind)
             picked.append(d)
     return picked
+
+
+def _shooting_cells(
+    actor: dict,
+    reach: dict[tuple[int, int], int],
+    start: tuple[int, int],
+    tcells: list[tuple[int, int]],
+    *,
+    grid: dict,
+    rough: Callable[[tuple[int, int]], float],
+) -> list[tuple[int, int]]:
+    """moves()'s cells to throw or shoot from across levels: up to SHOT_CELLS, the best by `rough`.
+
+    On a map with levels, for an actor holding something to throw or shoot: the cells they can reach on another level
+    than a target, from which that target is within THROW_RANGE (R.shot_dist()) and in sight. [] otherwise.
+    """
+    held = R.st(actor).get("holding") or {}
+    if not R.leveled(grid) or not {"throwable", "ranged"} & set(held.get("tags", ())):
+        return []
+    spots = [
+        d
+        for d in reach
+        if d != start
+        and any(
+            R.across(d, tp, grid) and R.shot_dist(d, tp, grid) <= R.THROW_RANGE and R.sees(d, tp, grid) for tp in tcells
+        )
+    ]
+    spots.sort(key=lambda d: (-rough(d), reach[d], d[1], d[0]))
+    return spots[:SHOT_CELLS]
 
 
 def _plain_acts(acts: list[dict]) -> list[dict]:
@@ -3375,7 +3417,7 @@ def neighbourhood(
     ke = budget.k_enemies if ke is None else ke
     ka = budget.k_allies if ka is None else ka
     h = horizon(actor, budget)
-    near, beyond, loose = _split_by_horizon(actor, scene, start, h, sides)
+    near, beyond, loose = _split_by_horizon(actor, scene, start, h, sides, grid=grid)
     must = _must_targets(actor, scene)
     if len(near) + 1 <= budget.small:
         keep = {id(c) for c in near} | {id(c) for c in loose} | {id(actor)} | must
@@ -3396,7 +3438,7 @@ def neighbourhood(
 
 
 def _split_by_horizon(
-    actor: dict, scene: Sequence[dict], start: tuple[int, int], h: int, sides: dict | None
+    actor: dict, scene: Sequence[dict], start: tuple[int, int], h: int, sides: dict | None, *, grid: dict | None
 ) -> tuple[list[dict], list[dict], list[dict]]:
     near, beyond, loose = [], [], []
     for c in scene:
@@ -3404,7 +3446,7 @@ def _split_by_horizon(
             continue
         if not R.on_grid(c):
             loose.append(c)  # alive but not on the map: acts from wherever its sheet says
-        elif R.cell_dist(R.position(c), start) <= h:
+        elif R.shot_dist(R.position(c), start, grid) <= h:  # across levels: horizontal, plus 1 per level
             near.append(c)
         elif not allied(actor, c, sides):
             beyond.append(c)

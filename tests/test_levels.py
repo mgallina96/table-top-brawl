@@ -307,7 +307,26 @@ class TestSameLevel:
         scene = put(g, (a, up(g, 3, 4)), (b, (3, 4)))
         assert R.get_range(a, b) == "apart" and R.dist(a, b) > 1
         assert R.why_not(common("jab"), a, b, set(), None, scene, grid=g) is not None
+        # sight across levels goes through open air only: the mezzanine's solid floor hides what is right below it
         assert not R.sees((3, 4), up(g, 3, 4), g) and not R.sees((3, 5), up(g, 3, 0), g)
+        assert R.sees(up(g, 3, 2), (6, 2), g)  # down through the open edge
+
+    def test_a_lamp_by_the_floors_edge(self, tmp_path):
+        data = loft_data()
+        data["dark"] = True
+        data["rows"][4] = "#S....L..#"  # a lamp on the bar floor, under the open air's far side
+        data["legend"]["L"] = {"name": "a lamp", "tags": [], "blocks": True, "opaque": False, "light": 4}
+        lit = write_map(tmp_path, data, "lamp_loft")
+        lamp = (6, 4)
+        assert any(R.sees(lamp, c, lit) for c in lit["cells"] if R.level_of(c, lit) == 1)  # it could see up there
+        assert R.lit_cells(lit) and all(R.level_of(c, lit) == 0 for c in R.lit_cells(lit))
+        assert all(R.level_of(c, lit) == 0 for c in MV.light_map(lit))
+
+    def test_the_map_in_words_keeps_to_a_level(self, g):
+        edge = next(i for i in R.features(g)["instances"] if i["name"] == "the open edge")
+        assert any(R.sees((6, 2), c, g) for c in edge["cells"])  # seen from the bar floor ...
+        assert not R.inst_seen(edge, (6, 2), g)  # ... but not a place down there
+        assert R.place_of((6, 2), g)["name"] != "the open edge"
 
     def test_no_flanking_from_upstairs(self, g, make_char):
         a, b, c = make_char("A"), make_char("B"), make_char("C")
@@ -413,6 +432,189 @@ class TestFalls:
         assert edge_score > along_score
         assert [c for c, _ in R.shove_cells(a, b, common("shove"), edge, g)] == [up(g, 4, 2)]
         assert MV.push_cells(up(g, 2, 2), b, edge, g, 1) == [up(g, 4, 2)]
+
+
+class TestFallLandings:
+    def test_onto_the_counter(self, tmp_path, make_char):
+        data = loft_data()
+        data["rows"][2] = "#...c...b#"  # a counter under the open air at 4,2
+        data["legend"]["c"] = {"name": "the counter", "tags": [], "blocks": True, "cost": 3, "opaque": False,
+                               "effects": [{"when": "shoved", "damage": "1d4", "text": "crashes across the counter"}]}
+        bar = write_map(tmp_path, data, "counter_loft")
+        a, b = make_char("A"), make_char("Bo")
+        scene = put(bar, (a, R.to_cell([2, 2, 1], bar)), (b, R.to_cell([3, 2, 1], bar)))
+        rng = ScriptedRNG(6, 5, 9, 2, 3)  # the shove, the fall's AGI (kept their feet) and 1d6, the counter's 1d4
+        ev = R.resolve(a, common("shove"), b, None, rng, scene, grid=bar)
+        assert rng.exhausted()
+        f = ev["fell"]
+        assert (f["onto"], f["levels"], f["damage"], f["to"]) == ("the counter", 1, 2, [3, 1])
+        assert R.position(b) == (3, 1)  # beside the counter, on the edge's side
+        assert R.st(b)["hp"] == R.st(b)["max_hp"] - 2 - 3
+        assert "Bo crashes across the counter" in ev["summary"] and "onto the counter" in ev["summary"]
+        assert not re.search(r"\d", ev["summary"])
+
+    def test_the_ai_counts_the_counter(self, tmp_path, make_char):
+        data = loft_data()
+        plain = write_map(tmp_path, data, "plain_loft")
+        data["rows"][2] = "#...c...b#"
+        data["legend"]["c"] = {"name": "the counter", "tags": [], "blocks": True, "opaque": False,
+                               "effects": [{"when": "shoved", "damage": "1d4", "text": "crashes across the counter"}]}
+        bar = write_map(tmp_path, data, "counter_loft")
+        b = make_char("Bo")
+        assert AI.fall_cost(b, R.to_cell([4, 2, 1], bar), bar) > AI.fall_cost(b, R.to_cell([4, 2, 1], plain), plain)
+
+    def test_not_into_the_next_room(self, tmp_path, make_char):
+        data = loft_data()
+        data["rows"] = ["##########", "#........#", "##########", "##########", "#S.......D", "##########"]
+        rooms = write_map(tmp_path, data, "two_rooms")
+        a, b, c, d, e = (make_char(n) for n in ("A", "Bo", "Cy", "Di", "Ed"))
+        scene = put(rooms, (a, R.to_cell([2, 3, 1], rooms)), (b, R.to_cell([3, 3, 1], rooms)),
+                    (c, (3, 4)), (d, (4, 4)), (e, (5, 4)))  # beside the wall under the edge: taken
+        ev = R.resolve(a, common("shove"), b, None, ScriptedRNG(6, 5, 9, 2), scene, grid=rooms)
+        assert ev["fell"]["onto"] == "the wall"
+        assert R.position(b) == (2, 4)  # the room below, two steps from the wall: never the room beyond it (2,1)
+        assert R.cell_dist((2, 1), (4, 3)) == R.cell_dist((2, 4), (4, 3))
+
+    def test_stopped_on_the_middle_level(self, tmp_path, make_char):
+        data = loft_data()
+        data["levels"][0]["rows"] = ["##########", "#...oo...#", "#...ot...#", "#...oo...#", "#S.......#",
+                                     "##########"]
+        data["legend"]["t"] = {"name": "a table", "tags": [], "blocks": True, "cost": 2, "opaque": False}
+        data["levels"].append({"name": "the gallery", "rows": [
+            "##########", "#........#", "#....oo..#", "#........#", "#........#", "##########"]})
+        g3 = write_map(tmp_path, data, "table_gallery")
+        a, b = make_char("A"), make_char("Bo")
+        scene = put(g3, (a, R.to_cell([3, 2, 2], g3)), (b, R.to_cell([4, 2, 2], g3)))
+        rng = ScriptedRNG(6, 5, 9, 2)
+        ev = R.resolve(a, common("shove"), b, None, rng, scene, grid=g3)
+        assert rng.exhausted()
+        f = ev["fell"]
+        assert (f["levels"], f["check"]["need"], f["onto"], f["level"]) == (1, R.FALL_DC, "a table", "the mezzanine")
+        assert R.level_of(R.position(b), g3) == 1 and R.cell_dist(R.position(b), R.to_cell([5, 2, 1], g3)) == 1
+
+    def test_lint(self):
+        data = loft_data()
+        data["rows"][2] = "#...#...b#"  # a wall under the open air at 4,2,1
+        assert "cell 4,2,1: open air above the wall, which nobody can stand on" in B.lint_map(data)[1]
+        assert B.lint_map(loft_data()) == ([], [])
+
+
+# =========================================================================== sight, range, high ground, cover
+
+
+BOTTLE = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
+SLING = {"name": "sling", "tags": ["ranged"], "damage": "1d6"}
+
+
+def throw_of(c):
+    return next(x for x in R.all_actions(c) if x["id"] == "throw_object")
+
+
+def railing_loft(tmp_path) -> dict:
+    data = loft_data()
+    mezz = data["levels"][0]["rows"]
+    mezz[1] = "#..roooo.#"  # a railing on the mezzanine at 3,1,1, by the open edge
+    data["legend"]["r"] = {"name": "the railing", "tags": [], "blocks": True, "opaque": False, "cover": 1}
+    return write_map(tmp_path, data, "railing_loft")
+
+
+class TestSightAcross:
+    def test_a_bottle_down_from_the_mezzanine(self, g, make_char):
+        a, b = make_char("A", current={"holding": dict(BOTTLE)}), make_char("B")
+        scene = put(g, (a, up(g, 3, 2)), (b, (6, 2)))
+        assert R.why_not(throw_of(a), a, b, set(), None, scene, grid=g) is None
+        assert R.shot_dist(up(g, 3, 2), (6, 2), g) == 4 and R.cell_dist(up(g, 3, 2), (6, 2)) == 7
+        line = R.flight_line(up(g, 3, 2), (6, 2), g)
+        assert line and {R.level_of(c, g) for c in line} == {0, 1}  # it flies down through the open air
+
+    def test_under_the_balcony(self, g, make_char):
+        a, b = make_char("A", current={"holding": dict(BOTTLE)}), make_char("B")
+        scene = put(g, (a, up(g, 3, 2)), (b, (2, 1)))
+        assert not R.sees(up(g, 3, 2), (2, 1), g)
+        assert R.why_not(throw_of(a), a, b, set(), None, scene, grid=g) == "can't see B"
+
+    def test_too_far(self, g, make_char):
+        a, b = make_char("A", current={"holding": dict(BOTTLE)}), make_char("B")
+        scene = put(g, (a, up(g, 1, 1)), (b, (7, 1)))
+        assert R.sees(up(g, 1, 1), (7, 1), g) and R.shot_dist(up(g, 1, 1), (7, 1), g) == 7
+        assert R.why_not(throw_of(a), a, b, set(), None, scene, grid=g) == "too far to throw"
+
+    def test_one_level_is_cell_dist(self, g):
+        assert R.shot_dist((2, 2), (6, 4), g) == R.cell_dist((2, 2), (6, 4)) == 4
+        assert R.shot_dist((2, 2), (6, 4), R.default_grid()) == 4
+
+
+def thrown(g, make_char, a_at, b_at, rng=None):
+    a, b = make_char("A", current={"holding": dict(BOTTLE)}), make_char("B")
+    scene = put(g, (a, a_at), (b, b_at))
+    return R.resolve(a, throw_of(a), b, None, rng or ScriptedRNG(*[5] * 10), scene, grid=g)
+
+
+class TestHighGround:
+    def test_throwing_down(self, g, make_char):
+        ev = thrown(g, make_char, up(g, 3, 2), (6, 2))
+        assert ["from above", 1] in ev["attack_parts"] and ev["high_ground"] == "above"
+        assert "A: throw held object with the beer bottle down from the mezzanine at B" in ev["summary"]
+        assert not re.search(r"\d", ev["summary"]) and "A from above" in ev["beat"]
+
+    def test_throwing_up(self, g, make_char):
+        ev = thrown(g, make_char, (6, 2), up(g, 3, 2))
+        assert ["from below", -1] in ev["attack_parts"] and ev["high_ground"] == "below"
+        assert "up at B on the mezzanine" in ev["summary"]
+
+    def test_same_level(self, g, make_char):
+        ev = thrown(g, make_char, (2, 2), (6, 2))
+        assert not [p for p in ev["attack_parts"] if p[0].startswith("from ")] and "high_ground" not in ev
+
+    def test_balance_mirrors_it(self, g, make_char):
+        a, b = make_char("A", current={"holding": dict(BOTTLE)}), make_char("B")
+        put(g, (a, up(g, 3, 2)), (b, (6, 2)))
+        sc = {"actor": a, "defender": b}
+        assert B.roll_bonuses(throw_of(a), {**sc, "grid": g})[0] == B.roll_bonuses(throw_of(a), sc)[0] + 1
+
+
+class TestCoverAcross:
+    def test_behind_the_railing(self, tmp_path, make_char):
+        rl = railing_loft(tmp_path)
+        ev = thrown(rl, make_char, (7, 1), R.to_cell([2, 1, 1], rl))
+        assert ["behind the railing", 1] in ev["defense_parts"] and ["from below", -1] in ev["attack_parts"]
+        assert ev["cover"]["cell"] == list(R.to_cell([3, 1, 1], rl))
+
+    def test_not_next_to_the_attacker(self, tmp_path):
+        rl = railing_loft(tmp_path)
+        assert R.cover_at((7, 1), R.to_cell([2, 1, 1], rl), rl)[0] == 1
+        assert R.cover_at(R.to_cell([2, 1, 1], rl), (7, 1), rl) == (0, None)  # the railing is by the thrower
+
+
+class TestAIAcross:
+    def test_up_to_the_mezzanine(self, g, make_char):
+        a = make_char("A", speed=6, current={"holding": dict(BOTTLE)})
+        z = make_char("Z")
+        scene = put(g, (a, (2, 4)), (z, (6, 1)))
+        assert R.sees(up(g, 3, 1), (6, 1), g)
+        ranked = AI.suggest(a, scene, set(), deep=False, grid=g)
+        ups = [r for r in ranked if r["action"]["id"] == "throw_object" and r["to"] is not None
+               and R.level_of(r["to"], g) == 1]
+        assert ups and all(r["target"] is z for r in ups)
+        with AI.placed(a, tuple(ups[0]["to"])):
+            assert AI._engage(throw_of(a), a, z, scene, None, grid=g, run_from=(2, 4))[0] == 1  # "from above"
+            assert R.high_ground(throw_of(a), a, z, g) == "above"
+
+    def test_exposed_from_above(self, g, make_char):
+        s = make_char("S", speed=1, current={"holding": dict(SLING)})
+        put(g, (s, up(g, 3, 2)))
+        foes, threats = [s], {id(s): AI.threat(s)}
+        seen, hidden = (6, 2), (2, 1)  # both on the bar floor; only the first in sight through the open air
+        assert R.sees(up(g, 3, 2), seen, g) and not R.sees(up(g, 3, 2), hidden, g)
+        assert AI.exposure(seen, foes, threats, grid=g) > AI.exposure(hidden, foes, threats, grid=g)
+        cells = AI.threat_cells(make_char("Me"), [s], g)
+        assert seen in cells and hidden not in cells
+
+    def test_the_horizon_counts_levels(self, g, make_char):
+        a, b = make_char("A"), make_char("B")
+        put(g, (a, up(g, 3, 2)), (b, (6, 2)))
+        near, beyond, _ = AI._split_by_horizon(a, [a, b], up(g, 3, 2), 4, None, grid=g)
+        assert near == [b] and not beyond
 
 
 def value_parts(a, actor, target, scene, g):

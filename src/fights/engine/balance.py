@@ -234,13 +234,24 @@ def _map_layout_warnings(data: dict, grid: dict, warnings: list[str]) -> set[str
 
 
 def _level_warnings(grid: dict) -> list[str]:
-    """lint_map()'s warnings for the levels no stairs reach (a fighter can only be placed there, never walk there)."""
+    """lint_map()'s warnings for the levels' layout.
+
+    A level no stairs reach (a fighter can only be placed there, never walk there), and open air above a cell nobody
+    can stand on that isn't open air either (a fall there lands beside it: R.landing_cell()).
+    """
     if not R.leveled(grid):
         return []
     reached = {R.level_of(c, grid) for c in grid.get("links", ())}
-    return [
+    out = [
         f"level {z} ({R.level_name(z, grid)}): no stairs reach it" for z in range(1, grid["levels"]) if z not in reached
     ]
+    air, step = grid["open_cells"], grid["h"] + 1
+    for cell in sorted(air, key=lambda c: (c[1], c[0])):
+        below = (cell[0], cell[1] - step)
+        if below not in air and R.blocking(grid, below):
+            name = R.shown_entry(grid, below)["name"]
+            out.append(f"cell {R.fmt_cell(cell, grid)}: open air above {name}, which nobody can stand on")
+    return out
 
 
 def _tileset_warnings(data: dict, tileset: dict | str) -> list[str]:
@@ -1547,8 +1558,9 @@ def roll_bonuses(a: dict, sc: dict, vs: dict | None = None, *, flanked: bool = F
     atk = R.stat(actor, a["attack"]) + a.get("to_hit", 0) + R.mods(actor)[0] - R.escape_penalty(actor, a)
     wep = R.st(actor).get("holding")
     if a.get("held_damage") and wep and "ranged" in wep.get("tags", []):
-        atk += R.range_mod(wep, actor, target)
+        atk += R.range_mod(wep, actor, target, sc.get("grid"))
     atk += (1 if flanked else 0) + (1 if a.get("charge") and sc.get("to") else 0)
+    atk += R.high_ground_mod(a, actor, target, sc.get("grid"))  # thrown down from a level above, or up at it
     dfn = R.stat(target, a["defense"]) + R.mods(target)[1]
     if R.has(target, "cornered") and "AGI" in a["defense"].split("|"):
         dfn -= 2
