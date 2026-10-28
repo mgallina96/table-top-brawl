@@ -56,7 +56,7 @@ from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from functools import lru_cache, cache
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from fights.engine import filenames as FN
 from fights.engine import paths, schema
@@ -1033,6 +1033,7 @@ def _cell_index(cells: dict) -> dict:
         "terrain": any(e["cost"] != 1 or e["cross"] for e in cells.values()),
         "hazards": any(e["effects"] for e in cells.values()),
         "enter_cells": frozenset(c for c, e in cells.items() if any(x["when"] == "enter" for x in e["effects"])),
+        "shoved_cells": frozenset(c for c, e in cells.items() if any(x["when"] == "shoved" for x in e["effects"])),
         "opaque": frozenset(c for c, e in cells.items() if e["opaque"]),
         "cover_cells": {c: e["cover"] for c, e in cells.items() if e["cover"]},  # cover_at()
         "solid": frozenset(c for c, e in cells.items() if e["blocks"]),
@@ -2489,28 +2490,94 @@ def push(
     blocking cell that stopped them (shoved effects).
     """
     grid = grid or default_grid()
-    a, t = position(actor), position(target)
-    if a is None or t is None or fixed(target):  # a fixture doesn't budge (and isn't driven back)
+    if position(target) is None or fixed(target):  # a fixture doesn't budge (and isn't driven back)
         return n
-    dx, dy = snap(t[0] - a[0], t[1] - a[1])
-    cur, moved = t, 0
-    while moved < n:
+    way = push_way(position(actor), target, n, chars, grid)
+    shoved_onto(trail, target, way.cells)
+    if way.slam is not None:
+        shoved_onto(trail, target, [way.slam])  # slammed into it
+        if info is not None and "wall" in grid["cells"][way.slam].get("tags", ()):
+            info["against"] = grid["cells"][way.slam]["name"]
+    if way.cells:
+        move_to(target, way.cells[-1], chars)
+    return n - len(way.cells)
+
+
+class PushWay(NamedTuple):
+    """push_way()'s answer: the cells moved onto, in order, and the blocking cell hit (None when none was)."""
+
+    cells: list
+    slam: tuple[int, int] | None
+
+
+def push_way(actor_cell: tuple[int, int] | None, target: dict, n: int, chars: Sequence[dict], grid: dict) -> PushWay:
+    """Where a push of up to `n` cells from `actor_cell` moves `target`, without moving them.
+
+    The one stepping every push uses (push(), shove_cells(), the fight screen's preview): straight away from the
+    actor (snap() to the 8 directions), one cell at a time, stopping before a blocking cell, anyone else, or a
+    corner cut between two blocking cells. `cells` are the cells moved onto in order ([] when none, or for a fixed
+    target or one off the map), `slam` the blocking cell that stopped them (None when nothing blocking did).
+    """
+    t = position(target)
+    if actor_cell is None or t is None or fixed(target):
+        return PushWay([], None)
+    dx, dy = snap(t[0] - actor_cell[0], t[1] - actor_cell[1])
+    cur, cells = t, []
+    while len(cells) < n:
         nxt = (cur[0] + dx, cur[1] + dy)
-        if info is not None and blocking(grid, nxt) and "wall" in grid["cells"].get(nxt, {}).get("tags", ()):
-            info["against"] = grid["cells"][nxt]["name"]
-        if (
-            blocking(grid, nxt)
-            or occupant(nxt, chars, target)
-            or (dx and dy and blocking(grid, (cur[0] + dx, cur[1])) and blocking(grid, (cur[0], cur[1] + dy)))
+        if blocking(grid, nxt):
+            return PushWay(cells, nxt)
+        if occupant(nxt, chars, target) or (
+            dx and dy and blocking(grid, (cur[0] + dx, cur[1])) and blocking(grid, (cur[0], cur[1] + dy))
         ):
-            if blocking(grid, nxt):
-                shoved_onto(trail, target, [nxt])  # slammed into it
             break
-        cur, moved = nxt, moved + 1
-        shoved_onto(trail, target, [cur])
-    if moved:
-        move_to(target, cur, chars)
-    return n - moved
+        cur = nxt
+        cells.append(cur)
+    return PushWay(cells, None)
+
+
+def shove_cells(
+    actor: dict,
+    target: dict,
+    a: dict,
+    chars: Sequence[dict],
+    grid: dict | None = None,
+    *,
+    land: tuple[int, int] | None = None,
+    to: tuple[int, int] | None = None,
+) -> list[tuple[tuple[int, int], bool]]:
+    """The cells a hit of `a` would put `target` on, as (cell, slammed), without changing anything.
+
+    What resolve() records as the target's `shoved` cells for the action's throw landing (on `land` when it is one
+    of land_cells(), else the first), drag (to `to` when drag_paths() has it, else default_drag(): the cells the
+    actor leaves, the actor's start first) and push (push_way(); the blocking cell it ends against with slammed
+    True), from where everyone stands now. [] for an action that moves nobody, a fixed target or one off the map.
+    The cell-by-cell drag over hazards that stop the actor on the way is not foreseen (the full way is given).
+    """
+    grid = grid or default_grid()
+    a_at, t_at = position(actor), position(target)
+    if a_at is None or t_at is None or fixed(target):
+        return []
+    out: list = []
+    if landing_action(a):
+        cells = land_cells(actor, target, chars, grid)
+        dest = tuple(land) if land is not None and tuple(land) in cells else (cells[0] if cells else None)
+        if dest is not None and dest != t_at:
+            out.append((dest, False))
+    if a.get("drag"):
+        prev = drag_paths(actor, target, chars, grid, a["drag"])
+        dest = (
+            tuple(to) if to is not None and tuple(to) in prev else default_drag(actor, target, chars, grid, a["drag"])
+        )
+        if dest is not None:
+            way = path_to(prev, dest)
+            out += [(c, False) for c in [a_at, *way[:-1]]]
+    if a.get("push"):
+        way = push_way(a_at, target, a["push"], chars, grid)
+        out += [(c, False) for c in way.cells]
+        if way.slam is not None:
+            out.append((way.slam, True))
+    return out
 
 
 _RING = list(DIRECTIONS.values())  # the 8 neighbours, clockwise from north

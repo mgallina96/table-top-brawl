@@ -74,6 +74,22 @@ cells a trap hits. It attacks a trap only for the danger that takes away: one th
 where they stand, or one that blocks the only way to the enemy (then it walks up to it and breaks it, and goes on).
 The reasons call that "later: breaks the trap's threat".
 
+## The room
+
+The AI reads the map's hazards (see [Maps](maps.md#legend-entries)) from what a fighter can know: a hidden trap counts only once it
+has gone off. It keeps its own fighter off cells that hurt to enter or to stand on ("terrain"), and it uses the room
+against the enemy:
+
+- a shove, a drag or a throw is worth what the cells it puts the enemy on do to them: shoved down a stairwell,
+  through a window, onto a glass table ("terrain: shoved into the open stairwell"), times the chance to land it;
+- it chooses where a throw lands and where a drag ends when one of the cells is worse for the enemy than the others
+  (on plain floor it leaves that to the rules);
+- it stays away from standing with its back to a hazard an enemy next to it could shove it into ("later: terrain:
+  could be shoved into a tall window").
+
+Shoving someone who is already as far gone as its lethality allows is no gain, and an ally is never shoved into
+anything on purpose.
+
 ## Lethality
 
 How far the AI goes against an enemy who is losing, per fighter:

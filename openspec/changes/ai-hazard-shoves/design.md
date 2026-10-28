@@ -71,3 +71,41 @@ like the other exposure terms (`HAZARD_WEIGHT`).
 ## Migration Plan
 
 None: no data or rule change.
+
+## What changed in practice
+
+- `R.shove_cells(actor, target, a, chars, grid=None, *, land=None, to=None)` takes the scene (`chars`) as well: the
+  occupants decide where a push stops and which landing and drag cells are free. The push stepping is
+  `R.push_way(actor_cell, target, n, chars, grid)` (a `PushWay(cells, slam)`), which `push()`, `shove_cells()` and the
+  fight screen's preview (`mapview.push_cells()`, until now a copy of the loop) all use, so terrain-slide-dark-soft
+  extends one function. A drag over a cell whose `enter` effect stops the actor is not foreseen (the whole way is
+  given). `grid["shoved_cells"]` indexes the cells with a `shoved` effect (for a quick "anything near?" check).
+- A push gets no range part at all: striking or apart after it, neither is a part for the one who pushes (the
+  design's "range from the target's cell after the push" comes to that). `range_after()` still says `apart`, which
+  `potential()` reads.
+- `place_score()` adds the harm of every cell the push puts the target on (not only the slammed wall's) plus
+  `WALL_WORTH` when it slams; `rough()` does the same with the actor's longest push, halved. Both only rank the cells a
+  move is tried from; the scored part is body()'s.
+- The exposure term is a part of a move's place like the exposure delta: "later: terrain: could be shoved into X"
+  (`SHOVE_RISK`, LATER like the exposure part), the risk where the actor stands less the risk at the move's cell; it is
+  also taken off `rough()` and `place_score()` so the cell search avoids those cells. An enemy who must step next to
+  the cell first counts `REACH_SHARE` (from any free cell round it), as in `exposure()`; no `EXPOSURE_WEIGHT`.
+- A drag's end is chosen by the target's harm less the actor's own `hazard()` on the cells they walk (the actor goes
+  first through the same cells).
+- Speed: `pushers()` and `shove_exposure()` are cached per suggestion and skipped unless a `shoved` cell is within
+  the longest push. `tests/bench_grid.py --only bar`: shallow 24 / 57 ms (main 31 / 53 ms), deep 1.7 / 2.6 s (main
+  1.1 / 2.1 s), the deep difference being different moves played out; the 50x50 and camps timings miss the same
+  targets on main as on the branch on this machine.
+- The fixture map is `tests/fixtures/data/maps/shove_hazards.json` (an open stairwell, a tall window in the wall, a
+  low glass table one can land on, a hidden loose board), in the editor's compact layout; the editor's tests that list
+  the fixture maps (`test_maps_in_the_tree`, `test_map_round_trip`) name it too.
+- AI snapshots: `tests/test_frozen_ai.py` still passes unchanged (its cases are on the arena, which has no cell
+  effects, and dropping "backing off" changed none of its picks), so nothing was refrozen.
+- Ratings (`uv run fights-rating data/fighters/*.json --creature wolf --creature cyclops -n 30`, on the arena), before
+  and after, identical: Marie-Claire Girardot 3.8, Pete Rammer 8.7, Hatsumi Masane 5.2, Luz Avalos 5.9, Britney Rogers
+  4.8, Julia Hartman 5.5, Zoie Ross 5.5, Aida Grassi 4.9, Irina Prikhodko 3.6, Zoya Mitchell 6.8, Aria Calder 5.0,
+  Lola Corredor 4.8, Daisy Murray 4.9, wolf 6.2, cyclops 11.5.
+- In play (Riverside Loft, 20 seeded AI-vs-AI duels of random roster pairs, the fight screen's AI, up to 40 rounds):
+  main played out no push, drag or throw at all in 632 turns; the branch played out 11 shoves (9 of them towards a
+  hazard), picked 6 (all towards a hazard) in 596 turns, and 2 landed someone in a tall window. Nobody went down the
+  stairwell in those duels: the fighters seldom stand next to it.
