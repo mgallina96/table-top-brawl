@@ -1,0 +1,18 @@
+{
+  "name": "Slide Floor",
+  "rows": [
+    "############",
+    "#..........#",
+    "#...sss....#",
+    "#...ssssss.#",
+    "#...ssR....#",
+    "#..........#",
+    "############"
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
+    ".": {"name": "the floor", "tags": []},
+    "s": {"name": "the polished court", "tags": [], "slide": true},
+    "R": {"name": "the ropes", "tags": ["wall"], "blocks": true, "opaque": false, "effects": [{"when": "shoved", "damage": "1d4", "text": "bounces off the ropes"}]}
+  }
+}

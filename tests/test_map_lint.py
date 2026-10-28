@@ -230,3 +230,23 @@ def test_cover_on_an_opaque_cell_never_applies():
     assert "legend 'P' (a pillar): cover on an opaque cell never applies" in B.lint_map(data)[1]
     data["legend"]["P"]["opaque"] = False
     assert not any("cover" in w for w in B.lint_map(data)[1])
+
+
+def test_slide_soft_and_dark_warnings():
+    """terrain-slide-dark-soft: slide on a blocking cell, soft where nothing lands, a dark map with no light."""
+    data = {"name": "R", "rows": ["#####", "#.P.#", "#mDs#", "#####"], "legend": {
+        "#": {"name": "the wall", "tags": ["wall"], "blocks": True, "slide": True},
+        "P": {"name": "a padded pillar", "tags": [], "blocks": True, "soft": 1},
+        "m": {"name": "the mat", "tags": [], "soft": 2},
+        "s": {"name": "the polished floor", "tags": [], "slide": True},
+        "D": {"name": "the door", "tags": ["exit"]}}, "dark": True}
+    warnings = B.lint_map(data)[1]
+    assert "legend '#' (the wall): slide on a blocking cell (nobody is ever pushed onto it)" in warnings
+    assert "legend 'P' (a padded pillar): soft on a blocking cell with no shoved effect (nothing lands on it)" in warnings
+    assert "a dark map with no light: nothing is lit (give a legend entry a light)" in warnings
+    assert not any("'m'" in w or "'s'" in w for w in warnings)
+    data["legend"]["P"]["effects"] = [{"when": "shoved", "damage": "1d4"}]
+    data["legend"]["m"]["light"] = 2
+    del data["legend"]["#"]["slide"]
+    warnings = B.lint_map(data)[1]
+    assert not any("slide" in w or "soft" in w or "dark" in w for w in warnings)

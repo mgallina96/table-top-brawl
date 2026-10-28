@@ -1005,8 +1005,8 @@ def test_maps_in_the_tree(data):
 
     async def test(app, pilot):
         assert [str(n.label) for n in app.maps_node.children] == [  # editor-folders: a subfolder is a folder node
-            "bars (1)", "Night Alley", "Arena", "The Bar", "Broken", "City Park", "The Pit", "Shove Hazards",
-            "Warehouse"]
+            "bars (1)", "Night Alley", "Arena", "The Bar", "Broken", "Dark Room", "City Park", "The Pit",
+            "Shove Hazards", "Slide Floor", "Soft Mat", "Warehouse"]
         assert [str(n.label) for n in app.maps_node.children[0].children] == ["The Dive"]
         assert app.skipped_maps == ["list.json"]
         broken = mapdoc(app, "Broken")
@@ -1072,7 +1072,8 @@ def test_map_round_trip(data, newline):
         assert {d.name: d.source.layout for d in app.maps} == {"Arena": "compact", "The Bar": "compact",
                                                                "Warehouse": "json", "Night Alley": "compact",
                                                                "City Park": "compact", "The Pit": "compact",
-                                                               "Shove Hazards": "compact"}
+                                                               "Shove Hazards": "compact", "Dark Room": "compact",
+                                                               "Slide Floor": "compact", "Soft Mat": "compact"}
         for d in app.maps:
             d.source.dirty = True
         await press(pilot, "ctrl+s")
@@ -1257,6 +1258,58 @@ def test_giving_a_bench_cover(data):
     assert after["legend"]["n"]["cover"] == 1 and after == json.loads(before)
     assert MV.terrain_mark(R.load_map(str(path))["cells"][next(
         (x, y) for y, r in enumerate(after["rows"]) for x, g in enumerate(r) if g == "n")]) == " (climb 2, low cover)"
+
+
+@pytest.mark.tui_editor
+def test_a_dark_attic(data):
+    """terrain-slide-dark-soft: the map form's dark tick writes `"dark": true`, unticking removes the key; a dark
+    map with no light gets the lint's warning."""
+    path = data / "maps" / "arena.json"
+
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "Arena")
+        dark = app.main.query_one("#map-dark", Checkbox)
+        assert dark.value is False and "dark" not in doc.data
+        dark.value = True
+        await settled(pilot)
+        assert doc.data["dark"] is True and doc.source.dirty
+        await until(pilot, lambda: "nothing is lit" in str(app.main.query_one("#problems", Static).render()))
+        await press(pilot, "ctrl+s")
+        assert json.loads(path.read_text(encoding="utf-8"))["dark"] is True
+        dark.value = False
+        await settled(pilot)
+        assert "dark" not in doc.data
+        await press(pilot, "ctrl+s")
+        assert "dark" not in json.loads(path.read_text(encoding="utf-8"))
+
+    drive(make_app(data), test)
+
+
+@pytest.mark.tui_editor
+def test_a_sliding_floor(data):
+    """The legend's slide tick writes `"slide": true` (unticked: no key); soft picks 1 or 2 (unset: no key)."""
+    path = data / "maps" / "park.json"
+
+    async def test(app, pilot):
+        doc = await open_map(app, pilot, "City Park")
+        row = await legend_panel(app, pilot, "n")
+        before = dict(doc.data["legend"]["n"])
+        assert row.slide.value is False and row.soft.value is E.Select.NULL
+        row.slide.value = True
+        await settled(pilot)
+        assert doc.data["legend"]["n"] == {**before, "slide": True}
+        row.soft.value = 2
+        await settled(pilot)
+        assert doc.data["legend"]["n"] == {**before, "slide": True, "soft": 2}
+        await press(pilot, "ctrl+s")
+        saved = json.loads(path.read_text(encoding="utf-8"))["legend"]["n"]
+        assert saved["slide"] is True and saved["soft"] == 2
+        row.slide.value = False
+        row.soft.value = E.Select.NULL
+        await settled(pilot)
+        assert doc.data["legend"]["n"] == before
+
+    drive(make_app(data), test)
 
 
 @pytest.mark.tui_editor

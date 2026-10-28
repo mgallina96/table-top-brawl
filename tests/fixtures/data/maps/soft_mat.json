@@ -1,0 +1,17 @@
+{
+  "name": "Soft Mat",
+  "rows": [
+    "##########",
+    "#........#",
+    "#..mmm...#",
+    "#..mmm..R#",
+    "#........#",
+    "##########"
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
+    ".": {"name": "the floor", "tags": []},
+    "m": {"name": "the mat", "tags": [], "soft": 2},
+    "R": {"name": "the ring ropes", "tags": ["wall"], "blocks": true, "opaque": false, "soft": 1, "effects": [{"when": "shoved", "damage": "1d4", "text": "is thrown into the ring ropes"}]}
+  }
+}
