@@ -111,7 +111,7 @@ def feature_tags() -> set:
     global _FEATURE_TAGS  # noqa: PLW0603  the lazy cache of the maps' feature tags
     if _FEATURE_TAGS is None:
         _FEATURE_TAGS = set()
-        for f in sorted(R.MAPS_PATH.glob("*.json")):
+        for f in R.data_files(R.MAPS_PATH) if Path(R.MAPS_PATH).is_dir() else []:
             try:
                 data = json.loads(f.read_text(encoding="utf-8"))
                 _FEATURE_TAGS |= {t for e in data.get("legend", {}).values() for t in e.get("tags", [])}
@@ -281,15 +281,29 @@ def read_sheet_file(path: Path) -> dict | None:
 
 
 def _found(
-    raw: str | Path, folder: Path | None, bases: Iterable[Path | str | None], hook: Callable[[Path], object]
+    raw: str | Path,
+    folder: Path | None,
+    bases: Iterable[Path | str | None],
+    hook: Callable[[Path], object],
+    search: Path | str | None = None,
 ) -> tuple[Path | None, object]:
     """The first candidate path of `raw` the hook knows: (path, record), or (None, None).
 
     The first candidate path of `raw` (R.resolve_scenario_path()'s order) the hook knows: (path, record), or (None,
-    None). A SystemExit from the hook is (path, the message).
+    None). A SystemExit from the hook is (path, the message). A uuid name none of them gives is looked for under
+    `search` (the kind's folder: a file that moved to a subfolder; the single one the hook knows).
     """
     raw = Path(raw)
     tries = [raw] if raw.is_absolute() else [Path(b) / raw for b in [folder, *bases] if b is not None]
+    found = _first_known(tries, hook)
+    if found[0] is None and search is not None and FN.is_uuid_name(raw):
+        hits = [h for h in (_first_known([p], hook) for p in FN.files_named(raw.name, search)) if h[0] is not None]
+        found = hits[0] if len(hits) == 1 else (None, None)
+    return found
+
+
+def _first_known(tries: Iterable[Path], hook: Callable[[Path], object]) -> tuple[Path | None, object]:
+    """_found(): the first of `tries` the hook knows, (path, record or the hook's SystemExit message)."""
     for p in tries:
         try:
             rec = hook(p)
@@ -310,6 +324,8 @@ def lint_scenario(
     objects: Iterable[object] | None = None,
     map_bases: Iterable[Path | str | None] | None = None,
     sheet_bases: Iterable[Path | str | None] | None = None,
+    map_root: Path | str | None = None,
+    sheet_root: Path | str | None = None,
 ) -> tuple[list[str], list[str]]:
     """(errors, warnings) for a scenario record (schema.Scenario).
 
@@ -319,7 +335,8 @@ def lint_scenario(
     `creatures` the creature templates (default R.common_creatures()); `objects` the object templates (default
     R.common_objects()); `map_bases` / `sheet_bases` the folders tried after the scenario's own (default
     R.scenario_map_bases() / R.scenario_sheet_bases(); the editor passes its own maps and fighters folders). A map
-    is looked up in `map_bases` only, never in the scenario's folder.
+    is looked up in `map_bases` only, never in the scenario's folder. A uuid-named map or sheet that isn't where the
+    link says is looked for under `map_root` / `sheet_root` (default R.MAPS_PATH / R.FIGHTERS_PATH).
 
     Errors: the schema's messages; the map not found or with lint_map() errors; a sheet not found or refused; an
     unknown creature or object; a cell off the map or on a blocking cell; two fighters or slots on one cell; a zone
@@ -337,7 +354,7 @@ def lint_scenario(
     objects = R.common_objects() if objects is None else objects
     folder = Path(path).resolve().parent if path is not None else None
     warnings = []
-    grid = _scenario_map(data, map_bases, grid_for, errors=errors, warnings=warnings)
+    grid = _scenario_map(data, map_bases, grid_for, errors=errors, warnings=warnings, root=map_root)
     by_id = {t.get("id"): t for t in creatures if isinstance(t, dict)}
     known_objects = {o.get("name", "").lower() for o in objects if isinstance(o, dict)}
     fighters = data.get("fighters", [])
@@ -346,11 +363,19 @@ def lint_scenario(
     spawned: dict[str, int] = {}
     standing = []  # (label, cell) of presets and slots with a cell
     s_bases = R.scenario_sheet_bases() if sheet_bases is None else sheet_bases
+    s_root = R.FIGHTERS_PATH if sheet_root is None else sheet_root
 
     def who_is(f: dict, where: str) -> tuple[str, bool, str | None]:
         """(label, fixed, sheet name or None) of a preset or a wave fighter; errors for one that doesn't resolve."""
         return _who_is(
-            f, where, folder=folder, s_bases=s_bases, sheet_for=sheet_for, by_id=by_id, spawned=spawned, errors=errors
+            f,
+            where,
+            folder=folder,
+            s_bases=(s_bases, s_root),
+            sheet_for=sheet_for,
+            by_id=by_id,
+            spawned=spawned,
+            errors=errors,
         )
 
     movable, acting_sides = _stand_presets(fighters, who_is, standing, errors)
@@ -384,13 +409,15 @@ def _scenario_map(
     *,
     errors: list[str],
     warnings: list[str],
+    root: Path | str | None = None,
 ) -> dict | None:
     """lint_scenario()'s map: the grid, None when the map is missing or has errors.
 
     lint_scenario()'s map: its errors and warnings (prefixed "map: ") added to the lists; the grid, None when the map is
     missing or has errors.
     """
-    mpath, mdata = _found(data["map"], None, R.scenario_map_bases() if map_bases is None else map_bases, grid_for)
+    bases = R.scenario_map_bases() if map_bases is None else map_bases
+    mpath, mdata = _found(data["map"], None, bases, grid_for, R.MAPS_PATH if root is None else root)
     grid = None
     if mpath is None:
         errors.append(f"map {data['map']!r} not found")
@@ -410,7 +437,7 @@ def _who_is(
     where: str,
     *,
     folder: Path | None,
-    s_bases: Iterable[Path | str | None],
+    s_bases: tuple[Iterable[Path | str | None], Path | str | None],
     sheet_for: Callable[[Path], dict | None],
     by_id: dict[str, dict],
     spawned: dict[str, int],
@@ -418,10 +445,11 @@ def _who_is(
 ) -> tuple[str, bool, str | None]:
     """lint_scenario()'s who_is(): (label, fixed, sheet name or None).
 
-    Errors added to `errors`, `spawned` counting each creature's copies.
+    Errors added to `errors`, `spawned` counting each creature's copies; `s_bases` is (the sheet bases, the
+    fighters folder a moved sheet is looked for in).
     """
     if f.get("sheet"):
-        spath, sheet = _found(f["sheet"], folder, s_bases, sheet_for)
+        spath, sheet = _found(f["sheet"], folder, s_bases[0], sheet_for, s_bases[1])
         if spath is None:
             errors.append(f"{where}: sheet {f['sheet']!r} not found")
         elif isinstance(sheet, str):
@@ -689,6 +717,7 @@ def scenario_tournament_problems(
     sheet_for: Callable[[Path], dict | None] | None = None,
     sheet_bases: Iterable[Path | str | None] | None = None,
     team_size: int = 1,
+    sheet_root: Path | str | None = None,
 ) -> list[str]:
     """Why a scenario can't be a tournament round (empty: it can), the first reason first.
 
@@ -713,7 +742,9 @@ def scenario_tournament_problems(
     entries += [(f"wave {i}:", f) for i, w in enumerate(data.get("waves", []), 1) for f in w["fighters"]]
     spawned: dict[str, int] = {}
     for kind, f in entries:
-        label, is_fixed, side = _entry_side(f, by_id, spawned, lambda raw: _found(raw, folder, bases, sheet_for))
+        label, is_fixed, side = _entry_side(
+            f, by_id, spawned, lambda raw: _found(raw, folder, bases, sheet_for, sheet_root or R.FIGHTERS_PATH)
+        )
         if is_fixed or side in sides:
             continue
         out.append(f"{kind} {label!r} is " + (f"on side {side!r}" if side else "on their own"))
@@ -757,6 +788,7 @@ def tournament_errors(
     scenarios: str | Path | None = None,
     problems: Callable[[str, int], list[str]] | None = None,
     sheet_bases: Iterable[Path | str | None] | None = None,
+    sheet_root: Path | str | None = None,
 ) -> list[str]:
     """Every error of a tournament record (schema.Tournament) as written; `path`: its file.
 
@@ -776,6 +808,7 @@ def tournament_errors(
             t.get("id"): t for t in (R.common_creatures() if creatures is None else creatures) if isinstance(t, dict)
         },
         "bases": R.scenario_sheet_bases() if sheet_bases is None else sheet_bases,
+        "search": R.FIGHTERS_PATH if sheet_root is None else sheet_root,
     }
     names: list[str] = []
     if data.get("teams") is None:
@@ -820,7 +853,7 @@ def _entrant_errors(p: dict, label: str, hooks: dict, names: list[str]) -> list[
             return [f"{label}: unknown creature {p['creature']!r}"]
         names.append(str(tpl.get("name", p["creature"])))
         return []
-    found, sheet = _found(p["sheet"], hooks["folder"], hooks["bases"], hooks["sheet_for"])
+    found, sheet = _found(p["sheet"], hooks["folder"], hooks["bases"], hooks["sheet_for"], hooks["search"])
     if found is None:
         return [f"{label}: sheet {p['sheet']!r} not found"]
     if isinstance(sheet, str):

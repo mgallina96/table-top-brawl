@@ -1108,17 +1108,24 @@ def resolve_scenario_path(
     folder: str | Path,
     bases: Sequence[str | Path | None] = (),
     exists: Callable[[Path], bool] | None = None,
+    *,
+    search: str | Path | None = None,
 ) -> Path | None:
     """The file a scenario names (`map`, a preset's `sheet`), or None.
 
     The file a scenario names (`map`, a preset's `sheet`): `raw` if absolute, else tried relative to the
     scenario's `folder` (None for a map: maps live in the maps folder), then each of `bases`; the first that
-    `exists` (default: on disk) as an absolute path, or None.
+    `exists` (default: on disk) as an absolute path. When none does and `raw` is a uuid name, the file moved: the
+    single file of that name under `search` (the kind's folder: MAPS_PATH, FIGHTERS_PATH) that `exists`. Else None.
     """
     exists = exists or (lambda p: p.is_file())
     raw = Path(raw)
     tries = [raw] if raw.is_absolute() else [Path(b) / raw for b in [folder, *bases] if b is not None]
-    return next((p.resolve() for p in tries if exists(p)), None)
+    found = next((p.resolve() for p in tries if exists(p)), None)
+    if found is None and search is not None and FN.is_uuid_name(raw):
+        hits = [p for p in FN.files_named(raw.name, search) if exists(p)]
+        found = hits[0].resolve() if len(hits) == 1 else None
+    return found
 
 
 def scenario_map_bases() -> tuple:
@@ -1167,7 +1174,7 @@ def load_scenario(path: str | Path) -> dict:
     data = copy.deepcopy(data)
     for key in ("tags", "fighters", "objects", "slots", "objectives", "waves"):
         data.setdefault(key, [])
-    found = resolve_scenario_path(data["map"], None, scenario_map_bases())
+    found = resolve_scenario_path(data["map"], None, scenario_map_bases(), search=MAPS_PATH)
     if found is None:
         msg = f"{path}: map {data['map']!r} not found"
         raise SystemExit(msg)
@@ -1175,7 +1182,10 @@ def load_scenario(path: str | Path) -> dict:
     data["map_path"] = None if found == default_map_path().resolve() else str(found)
     for f in [*data["fighters"], *(f for w in data["waves"] for f in w["fighters"])]:
         f.setdefault("auto", True)
-        if f.get("sheet") and (sheet := resolve_scenario_path(f["sheet"], path.parent, scenario_sheet_bases())):
+        sheet = f.get("sheet") and resolve_scenario_path(
+            f["sheet"], path.parent, scenario_sheet_bases(), search=FIGHTERS_PATH
+        )
+        if sheet:
             f["sheet"] = str(sheet)
     for s in data["slots"]:
         s.setdefault("auto", False)

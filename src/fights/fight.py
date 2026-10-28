@@ -957,10 +957,11 @@ class RosterScreen(ModalScreen):
         here = {os.path.abspath(c["_path"]) for c in self.app.chars}  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         out = []
         for folder in self.app.roster_dirs():
-            # dot files skipped, as glob.glob() did
-            for p in sorted(str(f) for f in Path(folder).glob("*.json") if not f.name.startswith(".")):
+            # dot files skipped, as glob.glob() did; the fighters folder's subfolders read too
+            for p in (str(f) for f in sheet_files(folder)):
                 if p in here:
                     continue
+                here.add(p)  # a subfolder's sheet is offered once (its folder may be a roster folder too)
                 with contextlib.suppress(SystemExit, OSError, ValueError):  # not a character sheet: skipped
                     out.append((R.load(p), p))
         return out
@@ -4044,10 +4045,24 @@ def unknown_entries(chars: list[dict], folder: str | Path) -> list[str]:
     names = {c["name"] for c in chars}
     dirs = {Path(c["_path"]).resolve().parent for c in chars} | {Path(folder).resolve()}
     for d in dirs:
-        for f in d.glob("*.json"):
+        for f in sheet_files(d):
             with contextlib.suppress(OSError, ValueError, AttributeError):
                 names.add(json.loads(f.read_text(encoding="utf-8")).get("name"))
     return sorted(n for n in R.FIGHT["status"] if n not in names)
+
+
+def sheet_files(folder: str | Path) -> list[Path]:
+    """The .json files of a folder the roster offers sheets from, path order, hidden ones skipped.
+
+    The fighters folder (R.FIGHTERS_PATH) and its subfolders are read with their subfolders (R.data_files()), so a
+    sheet the editor moved into a folder is still offered; any other folder (a fight's own) only its own files.
+    """
+    folder = Path(folder)
+    if not folder.is_dir():
+        return []
+    if folder.resolve().is_relative_to(Path(R.FIGHTERS_PATH).resolve()):
+        return R.data_files(folder)
+    return sorted(f for f in folder.glob("*.json") if not f.name.startswith("."))
 
 
 def parser() -> argparse.ArgumentParser:
@@ -4277,11 +4292,12 @@ def _resume_settings(args: argparse.Namespace) -> dict:
     found = []
     for f in saved["sheets"]:
         # the folder may have moved: try the sheet next to the settings, then by name in the fighters folder
-        # (a fight recorded before the sheets moved to data/fighters/ finds them there)
+        # (a fight recorded before the sheets moved to data/fighters/ finds them there), then a uuid-named sheet
+        # anywhere under it (moved into a subfolder)
         alt = next(
             (str(a) for a in (Path(args.resume) / Path(f).name, Path(args.fighters) / Path(f).name) if a.is_file()),
             None,
-        )
+        ) or (str(moved) if (moved := FN.find_moved(f, args.fighters)) else None)
         if Path(f).exists() or alt:
             found.append(f if Path(f).exists() else alt)
         else:
@@ -4375,6 +4391,8 @@ def _main_pairs(
 def _main_map(p: argparse.ArgumentParser, args: argparse.Namespace, saved: dict) -> tuple[str | None, list | None]:
     """main(): the map's path (None: the default arena) and the map picker's catalog (None: no picker)."""
     map_path = os.path.abspath(args.map) if args.map else saved["map"]  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
+    if map_path and not args.map and (moved := FN.find_moved(map_path, args.maps)) is not None:
+        map_path = str(moved)  # itself, or a uuid-named map moved into a subfolder of the maps folder
     if map_path and not args.map and not Path(map_path).exists():
         print(f"--resume: the map {map_path} is gone, going on in the default arena", file=sys.stderr)
         map_path = None
