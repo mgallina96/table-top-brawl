@@ -101,6 +101,11 @@ take (ctrl+z brings them back).
   `at` cell or a `zone` `[x1, y1, x2, y2]` (two opposite corners, both included). A slot with neither goes through
   the placement screen. All the slots of one side share one zone.
 
+On a map with [levels](maps.md#levels), a cell above the ground level has a third number, its level (`"at": [7, 4,
+1]`: 7,4 on level 1), and a zone a fifth (`"zone": [1, 1, 3, 3, 1]`); that goes for presets, objects, slots, wave
+fighters, `reach` zones and `entered` triggers. Without it a cell or a zone is on the ground level, so a scenario on a
+map without levels reads as before. A level the map doesn't have is an error in the checks.
+
 ## Objectives
 
 Each objective has a `type`, the `side` it is for, an optional `text` (how the outcome is told: "Players win: they

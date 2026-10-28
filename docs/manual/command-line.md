@@ -43,6 +43,17 @@ uv run fights-resolve --map "The Bar" place "Aida Grassi" 3,4 --with "Zoie Ross"
 uv run fights-resolve range "Aida Grassi" "Zoie Ross" apart        # or: place them to match a distance
 ```
 
+On a map with [levels](maps.md#levels) a cell above the ground level takes a third number, its level: `3,2,1` is 3,2
+on level 1 (`3,2` and `3,2,0` are on the ground level). Every cell option (`place`, `--to`, `--then`, `--away`,
+`--land`, `spawn --at`) takes it, and every cell the outcome and `status` give above the ground level has it
+(`"position": [3, 2, 1]`). Once a fight has been saved on such a map, its state remembers the map: the next commands
+use it without `--map`.
+
+```bash
+uv run fights-resolve --map "Two Level Loft" place "Aida Grassi" 3,2,1   # Aida up on the mezzanine
+uv run fights-resolve act "Aida Grassi" shove "Zoie Ross"                # over the edge: `fell` says where she landed
+```
+
 `act` can move first: `--to X,Y` is the free move before the action, or where a dash or a back-off goes. `--then
 X,Y` is the move after the action, within what the first move left of the speed; it is refused for an action that
 carries the whole move (a dash, a back-off, a drag, a tackle), and dropped after the roll when the action left the way
@@ -109,7 +120,9 @@ and writes nothing. So does a scene with someone not placed (`"not placed"`).
   was never taken (no rolls, no damage); `attack_roll`, `defense_roll`, `margin`, `damage`.
 - `moved`, `moved_after`: the move before the action and the one after it (`from`, `to`, `how`, `place`, `path`);
   `then_blocked`: why a move after the action was dropped; `interrupted`: `{at, feature, text, during}` when a cell's
-  effect stopped a move (`during`: `move`, `action` or `then`).
+  effect stopped a move (`during`: `move`, `action` or `then`). A move up or down a stair has `how` `stairs`.
+- `fell`: someone pushed or thrown onto open air fell to the level below: `{name, from, to, levels, damage, prone,
+  check, edge, level, place}` (`check` the AGI roll that kept them on their feet, or not).
 - `attack_parts`, `defense_parts`: how each roll was made, as `[label, value]` pairs that add up to the total:
   `[["d10", 5], ["AGI", 5], ["dazed", -2]]`. The die first, then the stat that counted (for `STR|AGI`, the higher),
   then every other term by name (`to hit`, each condition, `knocked down xN`, `out of stamina`, `range`, `charge`,
