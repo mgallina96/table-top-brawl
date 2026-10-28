@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import random
 import re
 from types import SimpleNamespace
 
@@ -352,6 +353,88 @@ class TestSameLevel:
         assert R.position(b) == up(g, 3, 4) and "fell" not in ev
 
 
+# =========================================================================== fights on the stairs
+
+
+def on_the_stairs(g, make_char, **kw):
+    """A on the landing of the loft's one-wide stair, B on the stair below it."""
+    a, b = make_char("A", **kw), make_char("B")
+    return a, b, put(g, (a, up(g, *STAIRS)), (b, STAIRS))
+
+
+class TestStairFights:
+    def test_a_fight_on_the_stairs(self, g, make_char):
+        a, b, scene = on_the_stairs(g, make_char)
+        assert R.link_adjacent(up(g, *STAIRS), STAIRS, g) and R.link_adjacent(STAIRS, up(g, *STAIRS), g)
+        assert not R.link_adjacent(up(g, 2, 4), (2, 4), g)  # right above, but no stair
+        assert R.get_range(a, b) == "striking" and R.dist(a, b, g) == 1 and R.derived_range(a, b, g) == "striking"
+        assert R.sees(up(g, *STAIRS), STAIRS, g) and R.sees(STAIRS, up(g, *STAIRS), g)
+        assert R.why_not(common("jab"), a, b, set(), None, scene, grid=g) is None
+        assert R.why_not(common("jab"), b, a, set(), None, scene, grid=g) is None
+        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(6, 5, *[1] * 6), scene, grid=g)
+        assert "high_ground" not in ev and not [p for p in ev["attack_parts"] if p[0].startswith("from ")]
+        assert "against B on the stairs" in ev["summary"] and not re.search(r"\d", ev["summary"])
+
+    def test_the_range_follows_a_move_onto_the_stair(self, g, make_char):
+        a, b = make_char("A", speed=4), make_char("B")
+        scene = put(g, (a, up(g, *STAIRS)), (b, (2, 3)))
+        assert R.get_range(a, b) == "apart"
+        R.resolve(b, common("wait"), None, None, ScriptedRNG(), scene, to=STAIRS, grid=g)
+        assert R.get_range(a, b) == "striking"
+
+    def test_a_clinch_on_the_stairs(self, g, make_char):
+        a, b, scene = on_the_stairs(g, make_char)
+        R.resolve(a, common("grab"), b, None, ScriptedRNG(10, 1, *[1] * 6), scene, grid=g)
+        assert R.get_range(a, b) == "clinch"
+        R.sync_ranges(scene, grid=g)
+        assert R.get_range(a, b) == "clinch"  # still adjacent: the clinch holds
+
+    def test_no_flanking_or_zone_of_control_across(self, g, make_char):
+        a, b, c = make_char("A"), make_char("B"), make_char("C")
+        scene = put(g, (a, up(g, *STAIRS)), (b, STAIRS), (c, (1, 3)))  # C beside B, on the bar floor
+        sides = {"A": "red", "C": "red", "B": "blue"}
+        assert R.flank_ally(a, b, scene, sides) is None
+        assert R.enemies_adjacent(a, scene, sides) == [] and R.enemies_adjacent(b, scene, sides) == [c]
+
+    def test_braced_on_the_stair(self, g, make_char):
+        a, b, scene = on_the_stairs(g, make_char)
+        assert R.push_way(up(g, *STAIRS), b, 1, scene, g).cells == []
+        ev = R.resolve(a, common("shove"), b, None, ScriptedRNG(10, 1), scene, grid=g)
+        assert ev["result"] in ("hit", "crit") and R.position(b) == STAIRS and "fell" not in ev
+        assert R.has(b, "off_balance") and "pushed_to" not in ev
+
+    def test_no_drag_or_throw_across(self, g, make_char):
+        a, b, scene = on_the_stairs(g, make_char)
+        R.relate(a, b, "clinch")
+        assert R.drag_paths(a, b, scene, g, 2) == {} and R.land_cells(a, b, scene, g) == []
+        assert R.why_not(common("drag"), a, b, set(), None, scene, grid=g) is None
+        R.resolve(a, common("drag"), b, None, ScriptedRNG(10, 1, *[1] * 6), scene, grid=g)
+        assert (R.position(a), R.position(b)) == (up(g, *STAIRS), STAIRS)
+        throw = next(x for x in R.common_actions() if R.landing_action(x))
+        ev = R.resolve(a, throw, b, None, ScriptedRNG(10, 1, *[1] * 8), scene, grid=g)
+        assert R.position(b) == STAIRS and R.has(b, "prone") and "landed" not in ev
+
+    def test_no_deadlock(self, g, make_char):
+        a = make_char("A", stats={"STR": 7, "AGI": 6})
+        b = make_char("B", stats={"STR": 7, "AGI": 6})
+        scene = put(g, (a, up(g, *STAIRS)), (b, STAIRS))
+        rng = random.Random(3)
+        hits = 0
+        for _ in range(40):
+            for actor in (a, b):
+                if not R.can_act(actor):
+                    continue
+                best = AI.suggest(actor, scene, set(), deep=False, grid=g)[0]
+                ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, scene,
+                               best["compel_target"], to=best.get("to"), away=best.get("away"), grid=g,
+                               land=best.get("land"), then=best.get("then"))
+                R.cleanup(scene)
+                hits += ev.get("result") in ("hit", "crit") and best["target"] is not None
+            if not (R.can_act(a) and R.can_act(b)):
+                break
+        assert hits and not (R.can_act(a) and R.can_act(b))  # they fought it out
+
+
 # =========================================================================== falls
 
 
@@ -631,6 +714,84 @@ class TestAIAcross:
         put(g, (a, up(g, 3, 2)), (b, (6, 2)))
         near, beyond, _ = AI._split_by_horizon(a, [a, b], up(g, 3, 2), 4, None, grid=g)
         assert near == [b] and not beyond
+
+
+def perch_loft(tmp_path) -> dict:
+    """A 16x10 hall: the stairs at 5,4 (their top 5,4,1); the mezzanine's open air over x 9..14, y 4..8.
+
+    From 5,8 the stairs are four steps north and the enemy at 13,8 eight steps east, under the open air: the
+    mezzanine's edge (x 8, y 3..8) sees them within throw range.
+    """
+    wall, room = "#" * 16, "#" + "." * 14 + "#"
+    ground = [wall, room, room, room, "#....S" + "." * 9 + "#", room, room, room, room, wall]
+    mezz = [wall, room, room, room, *["#" + "." * 8 + "o" * 6 + "#"] * 5, wall]
+    data = {
+        "name": "Perch Loft",
+        "rows": ground,
+        "levels": [{"name": "the mezzanine", "rows": mezz}],
+        "legend": {
+            "#": {"name": "the wall", "tags": ["wall"], "blocks": True},
+            ".": {"name": "the floor", "tags": []},
+            "S": {"name": "the stairs", "tags": [], "up": True},
+            "o": {"name": "the open edge", "tags": [], "open": True},
+        },
+    }
+    assert B.lint_map(data)[0] == []
+    return write_map(tmp_path, data, "perch_loft")
+
+
+START, FOE = (5, 8), (13, 8)  # on perch_loft's ground level
+
+
+def perch_parts(r) -> list:
+    return [label for label, _ in r["parts"] if "to throw at" in label]
+
+
+class TestPerches:
+    def scene(self, pg, make_char, *, holding=None, foe=FOE):
+        a = make_char("A", speed=1, current={"holding": dict(holding)} if holding else None)
+        z = make_char("Z")
+        return a, z, put(pg, (a, START), (z, foe))
+
+    def test_perches_see_the_enemy_from_above(self, tmp_path):
+        pg = perch_loft(tmp_path)
+        perches = AI.perches(pg, FOE)
+        assert perches and all(R.level_of(p, pg) == 1 and not R.blocking(pg, p) for p in perches)
+        assert all(R.sees(p, FOE, pg) and R.shot_dist(p, FOE, pg) <= R.THROW_RANGE for p in perches)
+        assert R.to_cell([8, 8, 1], pg) in perches and R.to_cell([5, 4, 1], pg) not in perches
+        assert AI.perches(pg, FOE) is perches  # cached per map and enemy cell
+        assert AI.perches(R.default_grid(), (3, 3)) == []  # no levels, no perches
+
+    def test_up_to_throw(self, tmp_path, make_char):
+        pg = perch_loft(tmp_path)
+        a, z, scene = self.scene(pg, make_char, holding=BOTTLE)
+        landing = R.to_cell([5, 4, 1], pg)
+        assert R.steps_to(pg, START, (5, 4)) == 4 and R.steps_to(pg, START, FOE) == 8
+        best = AI.suggest(a, scene, set(), deep=False, grid=pg)[0]
+        assert best["to"] is not None and perch_parts(best) == ["later: up to the mezzanine to throw at Z"]
+        assert R.steps_to(pg, best["to"], landing) < R.steps_to(pg, START, landing)  # heads for the stairs
+        assert tuple(best["to"]) != (6, 8)  # not straight at the enemy (advance()'s cell)
+
+    def test_a_throwable_on_the_way(self, tmp_path, make_char):
+        pg = perch_loft(tmp_path)
+        a, z, scene = self.scene(pg, make_char)
+        R.spawn_object("beer bottle", at=R.to_cell([6, 4, 1], pg), grid=pg)
+        ranked = AI.suggest(a, scene, set(), deep=False, grid=pg)
+        assert any(perch_parts(r) for r in ranked)
+
+    def test_nothing_to_throw(self, tmp_path, make_char):
+        pg = perch_loft(tmp_path)
+        a, z, scene = self.scene(pg, make_char)
+        ranked = AI.suggest(a, scene, set(), deep=False, grid=pg)
+        assert not any(perch_parts(r) for r in ranked)
+        best = ranked[0]
+        assert best["to"] is not None and R.steps_to(pg, best["to"], FOE) < R.steps_to(pg, START, FOE)
+
+    def test_close_enough_to_hit(self, tmp_path, make_char):
+        pg = perch_loft(tmp_path)
+        a, z, scene = self.scene(pg, make_char, holding=BOTTLE, foe=(7, 8))
+        ranked = AI.suggest(a, scene, set(), deep=False, grid=pg)
+        assert not any(perch_parts(r) for r in ranked)
 
 
 def value_parts(a, actor, target, scene, g):

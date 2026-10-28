@@ -169,10 +169,10 @@ def check_grid(chars: list[dict], grid: dict | None = None):
         cells[p] = c["name"]
         for o in chars:
             if o is not c and not R.dead(o):
-                assert R.get_range(c, o) == R.derived_range(c, o), (c["name"], o["name"], R.get_range(c, o), p,
-                                                                    R.position(o))
+                assert R.get_range(c, o) == R.derived_range(c, o, grid), (c["name"], o["name"], R.get_range(c, o),
+                                                                          p, R.position(o))
                 if R.get_range(c, o) == "clinch":
-                    assert R.dist(c, o) == 1
+                    assert R.dist(c, o, grid) == 1
 
 
 def narrator_text(ev: dict, chars: list[dict], grid: dict | None = None) -> str:
