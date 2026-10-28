@@ -30,7 +30,8 @@
     ".": {
       "name": "the polished court",
       "tags": [],
-      "tile": "court_floor"
+      "tile": "court_floor",
+      "slide": true
     },
     "n": {
       "name": "a team bench",
