@@ -964,7 +964,8 @@ def cell_kind(e: dict) -> dict:
     (schema.CellEffect); `hidden`: floor to the eye until set off (shown_entry()); `spent_name` its name once every
     `once` effect is spent there; `tile` (only when the entry names one) how it is drawn, and `light` /
     `light_color` (only when given) what it lights (display only: mapview.tile_of(), mapview.light_map()); `cover`
-    (0 when absent) the defense it gives against a shot or a throw over it (cover_at()).
+    (0 when absent) the defense it gives against a shot or a throw over it (cover_at()); `slide` a pushed fighter
+    skids on across it (push_way()); `soft` (0 when absent) how much less a landing on it hurts (_cushion()).
     """
     blocks = bool(e.get("blocks", False))
     opaque = e.get("opaque")
@@ -979,6 +980,8 @@ def cell_kind(e: dict) -> dict:
         "hidden": bool(e.get("hidden", False)),
         "spent_name": e.get("spent_name"),
         "cover": e.get("cover") or 0,
+        "slide": bool(e.get("slide", False)),
+        "soft": e.get("soft") or 0,
         **({"tile": e["tile"]} if e.get("tile") else {}),
         **{k: e[k] for k in ("light", "light_color") if e.get(k)},
     }
@@ -1009,6 +1012,7 @@ def grid_of(data: dict, path: str | Path | None = None) -> dict:
         "floor": legend["."]["name"],  # the floor's name: every other cell is a feature (features())
         "legend_names": _legend_names(legend),
         "floor_kind": kinds["."],  # what an unrevealed hidden cell looks like (shown_entry())
+        "dark": bool(data.get("dark", False)),  # only the legend's lights light it (lit_cells(), in_the_dark())
         **_cell_index(cells),
     }
 
@@ -1027,6 +1031,21 @@ def _legend_names(legend: dict) -> list:
 
 def _cell_index(cells: dict) -> dict:
     """grid_of(): what the search, sight and the traps look up about the cells, computed once."""
+    return {**_effect_index(cells), **_ground_index(cells)}
+
+
+def _ground_index(cells: dict) -> dict:
+    """_cell_index()'s ground: cover, sliding and soft cells, lights."""
+    return {
+        "cover_cells": {c: e["cover"] for c, e in cells.items() if e["cover"]},  # cover_at()
+        "slide_cells": frozenset(c for c, e in cells.items() if e["slide"]),  # push_way()
+        "soft_cells": {c: e["soft"] for c, e in cells.items() if e["soft"]},  # soft_at()
+        "light_cells": {c: e["light"] for c, e in cells.items() if e.get("light")},  # lit_cells()
+    }
+
+
+def _effect_index(cells: dict) -> dict:
+    """_cell_index()'s hidden cells, traps, costs, effects, sight and blocking."""
     return {
         "hidden_cells": (hidden := frozenset(c for c, e in cells.items() if e["hidden"])),
         "traps": bool(hidden) or any(x.get("once") for e in cells.values() for x in e["effects"]),
@@ -1035,7 +1054,6 @@ def _cell_index(cells: dict) -> dict:
         "enter_cells": frozenset(c for c, e in cells.items() if any(x["when"] == "enter" for x in e["effects"])),
         "shoved_cells": frozenset(c for c, e in cells.items() if any(x["when"] == "shoved" for x in e["effects"])),
         "opaque": frozenset(c for c, e in cells.items() if e["opaque"]),
-        "cover_cells": {c: e["cover"] for c, e in cells.items() if e["cover"]},  # cover_at()
         "solid": frozenset(c for c, e in cells.items() if e["blocks"]),
     }  # blocking cells (crossable ones too)
 
@@ -1424,17 +1442,79 @@ def shot_cover(a: dict, actor: dict, target: dict, grid: dict | None = None) -> 
     (an opponent action from 2 or more cells away, not a movement action, not a closing one), cover_at(); else
     (0, None).
     """
+    if not _shot(a, actor, target):
+        return 0, None
+    return cover_at(position(actor), position(target), grid)
+
+
+DARK_DEFENSE = 2  # "in the dark": + to the defense against a shot or a throw at someone on an unlit cell of a dark map
+_LIT: dict = {}  # id(grid) -> (grid, lit_cells())
+LIT_MAPS = 32  # _LIT is emptied when it holds more maps than this
+
+
+def lit_cells(grid: dict) -> frozenset:
+    """The cells the map's legend lights light: within a light's radius of its cell and in its sight (sees()).
+
+    The cells the map's legend lights light: every cell within Chebyshev distance `light` of a cell whose entry has
+    one, that the light's cell sees (its own cell too). Tilesets' lights never count (they are drawing only); a
+    light's cell keeps its light under a spent name, and a hidden entry can't have one, so the trap state never
+    changes it. Cached per map.
+    """
+    hit = _LIT.get(id(grid))
+    if hit is not None and hit[0] is grid:
+        return hit[1]
+    cells, out = grid["cells"], set()
+    for (x0, y0), n in (grid.get("light_cells") or {}).items():
+        for y in range(y0 - n, y0 + n + 1):
+            for x in range(x0 - n, x0 + n + 1):
+                if (x, y) in cells and (x, y) not in out and sees((x0, y0), (x, y), grid):
+                    out.add((x, y))
+    if len(_LIT) >= LIT_MAPS:
+        _LIT.clear()
+    lit = frozenset(out)
+    _LIT[id(grid)] = (grid, lit)
+    return lit
+
+
+def soft_at(cell: Sequence[int] | None, grid: dict | None) -> int:
+    """The cell's `soft` (how much less a landing on it hurts), 0 for none or off the map."""
+    if cell is None or not grid or not grid.get("soft_cells"):
+        return 0
+    return grid["soft_cells"].get(tuple(cell), 0)
+
+
+def dark_at(cell: Sequence[int], grid: dict | None) -> int:
+    """DARK_DEFENSE for a cell no light reaches on a dark map, else 0."""
+    if not grid or not grid.get("dark"):
+        return 0
+    return 0 if tuple(cell) in lit_cells(grid) else DARK_DEFENSE
+
+
+def shot_dark(a: dict, actor: dict, target: dict, grid: dict | None = None) -> int:
+    """The darkness `target` has against `a` used by `actor` as they stand.
+
+    dark_at() of the target's cell for the actions cover applies to (_shot()), else 0.
+    """
+    grid = grid or default_grid()
+    if not grid.get("dark") or not _shot(a, actor, target):
+        return 0
+    return dark_at(position(target), grid)
+
+
+def _shot(a: dict, actor: dict, target: dict) -> bool:
+    """`a` used by `actor` on `target` as they stand is a shot or a throw from afar (what cover and darkness apply to).
+
+    An opponent action from 2 or more cells away, not a movement action, not a closing one.
+    """
     pa, pt = position(actor), position(target)
-    if (
+    return not (
         pa is None
         or pt is None
         or a.get("target", "opponent") == "self"
         or a.get("move")
         or closing(a)
         or cell_dist(pa, pt) < APART
-    ):
-        return 0, None
-    return cover_at(pa, pt, grid)
+    )
 
 
 def sees(a: tuple[int, int], b: tuple[int, int], grid: dict | None = None) -> bool:
@@ -2485,8 +2565,9 @@ def push(
 ) -> int:
     """Push `target` up to n cells straight away from `actor`, stopping before a blocking cell or anyone else.
 
-    Returns the cells not covered (0 = all of them). When a wall stops it, `info["against"]` gets the feature's
-    name (a blocking cell tagged `wall`). `trail` (new_trail()) gets the cells they were pushed onto, and the
+    Returns the cells not covered (0 = all of them; a slide beyond them counts nothing). When a wall stops it,
+    `info["against"]` gets the feature's name (a blocking cell tagged `wall`), and `info["slid"]` the cells skidded
+    across past the push's own (sliding ground). `trail` (new_trail()) gets the cells they were pushed onto, and the
     blocking cell that stopped them (shoved effects).
     """
     grid = grid or default_grid()
@@ -2498,16 +2579,27 @@ def push(
         shoved_onto(trail, target, [way.slam])  # slammed into it
         if info is not None and "wall" in grid["cells"][way.slam].get("tags", ()):
             info["against"] = grid["cells"][way.slam]["name"]
+    if info is not None and way.slid:
+        info["slid"] = way.cells[-way.slid :]
+        info["slid_on"] = shown_entry(grid, way.cells[-way.slid - 1])["name"]  # the ground they skid on
     if way.cells:
         move_to(target, way.cells[-1], chars)
-    return n - len(way.cells)
+    return max(0, n - len(way.cells))
 
 
 class PushWay(NamedTuple):
-    """push_way()'s answer: the cells moved onto, in order, and the blocking cell hit (None when none was)."""
+    """push_way()'s answer: the cells moved onto, the blocking cell hit, the slide.
+
+    `cells` in order, `slam` the blocking cell hit (None when none was), `slid` how many of the cells (the last ones)
+    were a slide beyond the push.
+    """
 
     cells: list
     slam: tuple[int, int] | None
+    slid: int = 0
+
+
+SLIDE_MAX = 3  # the most cells a pushed fighter skids on across sliding ground beyond the push's own
 
 
 def push_way(actor_cell: tuple[int, int] | None, target: dict, n: int, chars: Sequence[dict], grid: dict) -> PushWay:
@@ -2516,24 +2608,28 @@ def push_way(actor_cell: tuple[int, int] | None, target: dict, n: int, chars: Se
     The one stepping every push uses (push(), shove_cells(), the fight screen's preview): straight away from the
     actor (snap() to the 8 directions), one cell at a time, stopping before a blocking cell, anyone else, or a
     corner cut between two blocking cells. `cells` are the cells moved onto in order ([] when none, or for a fixed
-    target or one off the map), `slam` the blocking cell that stopped them (None when nothing blocking did).
+    target or one off the map), `slam` the blocking cell that stopped them (None when nothing blocking did). A push
+    that covers its `n` cells and ends on sliding ground goes on the same way while each cell it reaches slides, at
+    most SLIDE_MAX cells more, with the same stops (`slid`: how many; a cell that doesn't slide ends it, on it).
     """
     t = position(target)
     if actor_cell is None or t is None or fixed(target):
         return PushWay([], None)
     dx, dy = snap(t[0] - actor_cell[0], t[1] - actor_cell[1])
-    cur, cells = t, []
-    while len(cells) < n:
+    slides = grid.get("slide_cells") or ()
+    cur, cells, slam = t, [], None
+    while len(cells) < n or (cells and len(cells) < n + SLIDE_MAX and cur in slides):
         nxt = (cur[0] + dx, cur[1] + dy)
         if blocking(grid, nxt):
-            return PushWay(cells, nxt)
+            slam = nxt
+            break
         if occupant(nxt, chars, target) or (
             dx and dy and blocking(grid, (cur[0] + dx, cur[1])) and blocking(grid, (cur[0], cur[1] + dy))
         ):
             break
         cur = nxt
         cells.append(cur)
-    return PushWay(cells, None)
+    return PushWay(cells, slam, max(0, len(cells) - n))
 
 
 def shove_cells(
@@ -4052,8 +4148,9 @@ def apply_effect(
     """One cell effect on `c`; the record for ev["terrain"].
 
     One cell effect on `c`: the check d10 first (d10 + stat meeting dc avoids it), then the conditions and the
-    damage dice (through hurt(), which may draw a nerve d10). A trap (`once`, or a hidden cell on `grid`) springs
-    either way (spring()). The record for ev["terrain"].
+    damage dice (through hurt(), which may draw a nerve d10), less the cell's `soft` for a `shoved` one (soft_at();
+    `cushioned`, and no hurt at 0). A trap (`once`, or a hidden cell on `grid`) springs either way (spring()). The
+    record for ev["terrain"].
     """
     rec = {
         "name": c["name"],
@@ -4077,9 +4174,13 @@ def apply_effect(
     if fresh is not None:
         fresh += rec["conditions"]
     if eff.get("damage"):
-        rec["damage"] = roll(eff["damage"], rng)
-        rec["severity"] = severity(rec["damage"], st(c)["max_hp"])
-        hurt(c, rec["damage"], rng, flags)
+        soft = soft_at(cell, grid) if when == "shoved" else 0  # padded: its own blow is softer too
+        rec["damage"] = max(0, roll(eff["damage"], rng) - soft)
+        if soft:
+            rec["cushioned"] = True
+        if rec["damage"]:
+            rec["severity"] = severity(rec["damage"], st(c)["max_hp"])
+            hurt(c, rec["damage"], rng, flags)
     return rec
 
 
@@ -4590,7 +4691,7 @@ def _attack_side(
 
 
 def _defense_side(actor: dict, a: dict, target: dict, *, grid: dict, rng: random.Random, flags: list, ev: dict) -> Roll:
-    """The defender's roll: the die, the stat, cornered, cover and the stance it spends."""
+    """The defender's roll: the die, the stat, cornered, cover, the dark and the stance it spends."""
     dr = Roll().die(rng.randint(1, 10)).stat(target, a["defense"]).extend(mod_parts(target, "defense"))
     if has(target, "cornered") and "AGI" in a["defense"].split("|"):
         dr.add("cornered", -2)
@@ -4599,6 +4700,9 @@ def _defense_side(actor: dict, a: dict, target: dict, *, grid: dict, rng: random
         name = shown_entry(grid, cell)["name"]
         dr.add(f"behind {name}", value)
         ev["cover"] = {"cell": list(cell), "name": name, "value": value}
+    if dark := shot_dark(a, actor, target, grid):  # an unlit cell of a dark map: hard to make out from afar
+        dr.add("in the dark", dark)
+        ev["dark"] = True
     for stance, cats in STANCES.items():
         if has(target, stance) and a["category"] in cats:
             dr.add(stance, 3)
@@ -4793,14 +4897,17 @@ def _push_back(
     left = push(target, actor, a["push"], scene, grid, info=info, trail=trail)
     if p0 is not None and position(target) != p0:
         ev["pushed_from"], ev["pushed_to"] = list(p0), list(position(target))
+    if info.get("slid"):  # skidded on across sliding ground
+        ev["slid"] = [list(c) for c in info["slid"]]
+        ev["slid_on"] = info["slid_on"]
     if left:
         ev["push_blocked"] = left
         ev["pushed"] -= left
-        if info.get("against"):  # driven into a wall: backed against it
-            ev["against"] = info["against"]
-            apply(target, "cornered", flags)
-            ev["target_conditions"].append("cornered")
-            flags.append(f"{target['name']}:driven_back")
+    if info.get("against"):  # driven into a wall (at the end of a push or of a slide): backed against it
+        ev["against"] = info["against"]
+        apply(target, "cornered", flags)
+        ev["target_conditions"].append("cornered")
+        flags.append(f"{target['name']}:driven_back")
 
 
 def _hit_moves(
@@ -4998,6 +5105,7 @@ def _resolve(
     _hit_self(actor, a, sa, margin, flags=flags, ev=ev)
     if "prone" in ev["target_conditions"]:
         flags.append("knockdown")
+    dmg = _cushion(target, dmg, grid=grid, ev=ev)
     ev["damage"] = dmg
     _blow_lands(
         actor,
@@ -5016,6 +5124,20 @@ def _resolve(
     close()
     ev["actor_state"], ev["target_state"] = band(actor), band(target)
     return ev
+
+
+def _cushion(target: dict, dmg: int, *, grid: dict, ev: dict) -> int:
+    """The hit's damage once soft ground has taken its share (`cushioned`: the cell's name).
+
+    When the hit threw, dragged or pushed the target, or left them prone, and they end on a soft cell, its `soft`
+    comes off the damage (never below 0); else the damage as it was.
+    """
+    moved = "landed" in ev or "dragged" in ev or "pushed_to" in ev
+    soft = soft_at(position(target), grid) if dmg and (moved or "prone" in ev["target_conditions"]) else 0
+    if not soft:
+        return dmg
+    ev["cushioned"] = shown_entry(grid, position(target))["name"]
+    return max(0, dmg - soft)
 
 
 def _blow_lands(
@@ -5776,11 +5898,26 @@ def _scene_effects(e: dict, a: str, t: str | None, say: Callable[..., str], res:
         )
     if t and t_band != "dead" and e.get("landed_place"):
         effects.append(f"{t} lands {where(e['landed_place'], say)}")
+    effects += _ground_effects(e, t, say, res, t_band=t_band)
     if e.get("healed"):
         effects.append(f"{t} gets some help and recovers a little")
     if e.get("stamina_gained"):
         effects.append(f"{a} catches their breath")
     return effects
+
+
+def _ground_effects(e: dict, t: str | None, say: Callable[..., str], res: str, *, t_band: str | None) -> list:
+    """summary(): the slide, the soft ground and the dark, in words (names only)."""
+    if not t:
+        return []
+    out = []
+    if t_band != "dead" and e.get("slid_on"):
+        out.append(f"{t} skids across {say(e['slid_on'])}")
+    if e.get("cushioned"):
+        out.append(f"{say(e['cushioned'])} takes the sting out of it for {t}")
+    if e.get("dark") and res == "miss":
+        out.append(f"{t} is hard to make out in the dark")
+    return out
 
 
 def _action_sentences(e: dict, a: str, t: str | None, say: Callable[..., str]) -> list:
@@ -5904,6 +6041,12 @@ def _beat_effects(e: dict, a: str, t: str | None) -> list:
         parts.append(f"{t} is pushed {e['pushed']} cell{'s' if e['pushed'] != 1 else ''}")
     if e.get("push_blocked"):
         parts.append(f"{e['push_blocked']} cell{'s' if e['push_blocked'] != 1 else ''} of the push blocked")
+    if e.get("slid"):
+        parts.append(f"{t} slides {len(e['slid'])} more cell{'s' if len(e['slid']) != 1 else ''}")
+    if e.get("cushioned"):
+        parts.append(f"cushioned by {e['cushioned']}")
+    if e.get("dark"):
+        parts.append(f"{t} in the dark")
     if e.get("healed"):
         parts.append(f"{t} recovers {e['healed']} HP")
     parts += [f"{t} {BEAT_COND[c]}" for c in e.get("target_conditions", [])]

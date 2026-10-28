@@ -751,6 +751,8 @@ class LegendEntry(Strict):
     light: LightRadius | None = None  # it lights the cells it sees within this many cells (drawn only, no rule)
     light_color: LightColour | None = None  # the light's colour (default mapview.LIGHT_COLOR)
     cover: Literal[1, 2] | None = None  # low (1) or high (2) cover: + to the defense against a shot or throw over it
+    slide: bool = False  # a pushed fighter keeps skidding across it (resolve.push_way(), at most SLIDE_MAX cells)
+    soft: Literal[1, 2] | None = None  # padding: thrown, pushed or knocked down onto it hurts this much less
 
     @model_validator(mode="after")
     def _hidden_looks_like_floor(self) -> Self:
@@ -759,6 +761,8 @@ class LegendEntry(Strict):
                 fail("a hidden entry must look like floor (no blocks, cost or opaque)", whole=True)
             if self.cover:
                 fail("a hidden entry must look like floor (no cover)", whole=True)
+            if self.slide or self.soft:
+                fail("a hidden entry must look like floor (no slide or soft)", whole=True)
             if not self.effects:
                 fail("a hidden entry needs an effect (else it is only floor)", whole=True)
             if self.light:
@@ -792,6 +796,7 @@ class Map(Strict):
     rows: Annotated[list[str], AfterValidator(_not_empty)]
     legend: Annotated[dict, PlainValidator(_glyph_legend)]
     tags: Tags = []  # scene tags of the whole map (merged with --env)
+    dark: bool = False  # only the legend's lights light it: a shot at someone on an unlit cell is harder (resolve)
 
     @model_validator(mode="after")
     def _grid(self) -> Self:
