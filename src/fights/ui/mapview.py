@@ -81,6 +81,9 @@ def label_of(name: str, names: Iterable[str]) -> str:
     return name[0] + (str(i) if i < LABEL_DIGITS else chr(ord("a") + i - LABEL_DIGITS) if i < LABEL_MAX else "+")
 
 
+SEPARATOR = " "  # the glyph of the row between two levels (no cell: drawn as the space outside the map)
+
+
 def map_layout(grid: dict) -> tuple[list, dict]:
     """The rows (glyphs) and the legend's names of a loaded map, read from its file.
 
@@ -90,7 +93,10 @@ def map_layout(grid: dict) -> tuple[list, dict]:
     path = grid["path"]
     if path not in _LAYOUTS:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
-        _LAYOUTS[path] = (list(data["rows"]), {g: e["name"] for g, e in data["legend"].items()})
+        rows = list(data["rows"])
+        for lv in data.get("levels") or []:  # the levels drawn one under the other (the engine's stacked bands)
+            rows += [SEPARATOR * len(rows[0]), *lv["rows"]]
+        _LAYOUTS[path] = (rows, {g: e["name"] for g, e in data["legend"].items()})
     return _LAYOUTS[path]
 
 
@@ -350,7 +356,7 @@ def map_text(
         return tiles[cell]
 
     out = Text(no_wrap=True, end="")
-    xs, ys = (range(grid["w"]), range(grid["h"])) if window is None else window.spans()
+    xs, ys = (range(grid["w"]), range(R.tall(grid))) if window is None else window.spans()
     picks = (cursor, dest, anchor, away, zone, shade)
     spots = (cursor, ghost, dest, away, dead_at, lying, marks, ts, names)
     look = (sides, colors, palette, moved, actor, auto, names)
@@ -359,11 +365,13 @@ def map_text(
             out.append("\n")
         for x in xs:
             cell = (x, y)
+            if cell not in grid["cells"]:  # the row between two levels: nothing there
+                out.append(SEPARATOR * 2)
+                continue
             sel = _selection(cell, picks)
             if cell in flash:
                 sel = f"on {flash[cell]}"
             c = at.get(cell)
-            content = None
             mark_bg = None
             if c is not None:
                 content = _fighter_content(c, look)
@@ -1207,7 +1215,7 @@ def place_callouts(specs: Sequence[tuple], grid: dict, window: Viewport | None =
     whose anchor is off the window.
     """
     if window is None:
-        x0, y0, cols, rows = 0, 0, grid["w"], grid["h"]
+        x0, y0, cols, rows = 0, 0, grid["w"], R.tall(grid)
     else:
         x0, y0, cols, rows = window.x0, window.y0, window.cols, window.rows
     anchors = {tuple(s[1]) for s in specs}
@@ -1314,7 +1322,7 @@ class Viewport:
     @classmethod
     def whole(cls, grid: dict) -> Viewport:
         """A window on the whole map."""
-        return cls(0, 0, grid["w"], grid["h"], w=grid["w"], h=grid["h"])
+        return cls(0, 0, grid["w"], R.tall(grid), w=grid["w"], h=R.tall(grid))
 
     def fit(self, grid: dict, cols: int, rows: int) -> Viewport:
         """At most `cols` x `rows` cells of the map, keeping the top-left corner where it can.
@@ -1322,7 +1330,7 @@ class Viewport:
         At most `cols` x `rows` cells of the map (a map that fits is shown whole, from 0,0), keeping the top-left corner
         where it can.
         """
-        self.w, self.h = grid["w"], grid["h"]
+        self.w, self.h = grid["w"], R.tall(grid)
         self.cols, self.rows = max(1, min(cols, self.w)), max(1, min(rows, self.h))
         return self.clamp()
 
@@ -1498,7 +1506,9 @@ def overview_scale(grid: dict, cols: int, rows: int) -> int:
     down (s = 1: one cell per column, two per row).
     """
     s = 1
-    while (math.ceil(grid["w"] / s) > cols or math.ceil(grid["h"] / (2 * s)) > rows) and s < max(grid["w"], grid["h"]):
+    while (math.ceil(grid["w"] / s) > cols or math.ceil(R.tall(grid) / (2 * s)) > rows) and s < max(
+        grid["w"], R.tall(grid)
+    ):
         s += 1
     return s
 
@@ -1506,8 +1516,8 @@ def overview_scale(grid: dict, cols: int, rows: int) -> int:
 def braille_scale(grid: dict, cols: int, rows: int) -> int:
     """The smallest s with the whole map in `cols` x `rows` braille characters (2 x 4 dots, a dot s x s cells)."""
     s = 1
-    while (math.ceil(grid["w"] / (2 * s)) > cols or math.ceil(grid["h"] / (4 * s)) > rows) and s < max(
-        grid["w"], grid["h"]
+    while (math.ceil(grid["w"] / (2 * s)) > cols or math.ceil(R.tall(grid) / (4 * s)) > rows) and s < max(
+        grid["w"], R.tall(grid)
     ):
         s += 1
     return s
@@ -1560,7 +1570,7 @@ def overview_text(
     """
     ts = load_tileset(tileset)
     colors = {} if colors is None else colors
-    w, h = grid["w"], grid["h"]
+    w, h = grid["w"], R.tall(grid)
     cols, rows = cols or w, rows or math.ceil(h / 2)
     s, mode = _ov_scale(grid, ts, cols, rows, mode)
     scale = OvScale(s, mode)
@@ -1921,7 +1931,7 @@ class MapView(Static, can_focus=True):
             cw, ch = getattr(s, "cw", s), getattr(s, "ch", 2 * s)  # the cells one character stands for
             self.ov_cursor = (
                 max(0, min(self.grid["w"] - 1, x + dx * cw)),
-                max(0, min(self.grid["h"] - 1, y + dy * ch)),
+                max(0, min(R.tall(self.grid) - 1, y + dy * ch)),
             )
             if self.window is not None:  # the window moves with it (Esc or z puts it back)
                 self.window.centre_on(self.ov_cursor)
@@ -1929,7 +1939,7 @@ class MapView(Static, can_focus=True):
         if self.cursor is None:
             return None
         x, y = self.cursor
-        for i in range(1, max(self.grid["w"], self.grid["h"])):
+        for i in range(1, max(self.grid["w"], R.tall(self.grid))):
             n = (x + dx * i, y + dy * i)
             if n not in self.grid["cells"]:
                 break

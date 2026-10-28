@@ -739,7 +739,8 @@ def resumed_match_app(
     """The unfinished match (si, mi) going on from its fight folder (fight.settings and fight.state), `paused`."""
     folder = state.match_folder(si, mi)
     saved = F.load_settings(folder)
-    R.open_fight(folder)
+    grid = R.load_map(saved["map"])
+    R.open_fight(folder, grid)  # the cells it saved are on its map
     chars = [R.load(f) for f in saved["sheets"] if Path(f).is_file()]
     match = saved_match(state, si, mi)
     auto = (set(saved["auto"]) - set(match.names)) | {n for n in match.names if state.control.get(n) == T.AI}
@@ -752,7 +753,7 @@ def resumed_match_app(
         sides=saved["sides"],
         lethal=saved["lethal"],
         auto=auto,
-        zones=saved["zones"],
+        zones={s: r for s, w in saved["zones"].items() if (r := F.zone_on(w, grid)) is not None},
         map_path=saved["map"],
         scenario=saved["scenario"],
         scenario_name=saved["scenario_name"],

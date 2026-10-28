@@ -911,7 +911,7 @@ class TestSchema:
         cur = dict(sheet["current_status"])
         assert R.schema.sheet_errors({**sheet, "current_status": {**cur, "position": [1, 2]}}) == []
         assert R.schema.sheet_errors({**sheet, "current_status": {**cur, "position": [1]}}) == \
-            ["current_status.position must be [x, y], two integers >= 0"]
+            ["current_status.position must be [x, y] or [x, y, level], integers >= 0"]
 
 
 # =========================================================================== paths (map-overlays)
@@ -1167,3 +1167,14 @@ class TestStraightPaths:
             assert straightness(start, cell, way) == best
         assert R.path_to(prev, (5, 1)) == [(2, 1), (3, 1), (4, 1), (5, 1)]
         assert R.path_to(prev, (5, 5)) == [(2, 2), (3, 3), (4, 4), (5, 5)]
+
+
+def test_a_push_out_through_the_door_stops_at_the_edge(make_char):
+    """The arena's door is on its edge: a shove from inside slams into nothing (off the map), no wall named."""
+    g = R.default_grid()
+    a, b = make_char("A"), make_char("B")
+    scene = [a, b]
+    R.place(a, (4, 8), scene, g)
+    R.place(b, (4, 9), scene, g)
+    info: dict = {}
+    assert R.push(b, a, 1, scene, g, info=info) == 1 and R.position(b) == (4, 9) and "against" not in info

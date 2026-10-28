@@ -1760,21 +1760,36 @@ def shoved_harm(c: dict, cells: Sequence[Sequence[int]], grid: dict | None) -> t
     The `shoved` effects of `cells` (R.shove_cells(): pushed, dragged or thrown onto, the wall a push ends
     against), each effect once as resolve() applies them, by effect_cost(), times HAZARD_WEIGHT; and the name of
     the cell that costs the most (None when nothing does). Only what a fighter can know counts: an unrevealed
-    hidden cell is plain ground, a spent effect is gone (R.live_effects(known=True)).
+    hidden cell is plain ground, a spent effect is gone (R.live_effects(known=True)). Open air (a level's edge) costs
+    the fall from it (fall_cost()).
     """
     if not grid or not grid.get("hazards") or not HAZARD_WEIGHT:
         return 0.0, None
     total, worst, name, seen = 0.0, 0.0, None, set()
+    air = grid.get("open_cells") or ()
     for raw in cells:
         cell, here = tuple(raw), 0.0
         for _, eff in R.live_effects(grid, cell, known=True):
             if eff["when"] == "shoved" and id(eff) not in seen:
                 seen.add(id(eff))
                 here += effect_cost(c, eff)
+        if cell in air:
+            here += fall_cost(c, cell, grid)
         if here > worst:
             worst, name = here, R.shown_entry(grid, cell)["name"]
         total += here
     return HAZARD_WEIGHT * total, name
+
+
+def fall_cost(c: dict, cell: Sequence[int], grid: dict) -> float:
+    """The expected cost to `c` of falling from the open air on `cell` (R.fall()), before HAZARD_WEIGHT.
+
+    The mean of its damage dice less the landing cell's `soft` (never below 0), plus the chance of failing its AGI
+    check times the HARM of being prone.
+    """
+    below, n = R.fall_drop(cell, grid)
+    dmg = max(0.0, n * (R.FALL_DIE + 1) / 2 - R.soft_at(below, grid))
+    return dmg + fail_chance(c, {"check": {"stat": "AGI", "dc": R.fall_dc(n)}}) * HARM.get("prone", 1.0)
 
 
 def push_harm(

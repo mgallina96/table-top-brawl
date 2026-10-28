@@ -112,3 +112,38 @@ the railing"); flood fills (features) work per level for free.
 ## Migration Plan
 
 None: single-level maps and every existing file read and write exactly as before.
+
+## What changed in practice
+
+- **Separator rows are not cells.** They are off the map (`blocking()`), and `_level_index()` adds them to the grid's
+  `opaque` and `solid` sets (sight, lights, cover and corner cuts read those sets, not the cells). As cells they would
+  have been features ("by the ceiling") for the narrator.
+- **Open air blocks.** `cell_kind()` makes an `open` entry `blocks: true` (not opaque unless it says so), so every
+  standable-cell helper (`spots()`, `place_pool()`, `start_cell()`, the searches, placement) leaves it out with no new
+  code; `push_way()` and `land_cells()` let a push or a throw into it. `open` / `up` are only in a cell's record when
+  set, so a map without levels has the very same cells. Links are followed through `grid["steps"]` (a linked cell's
+  8 directions plus its links as offsets: no corner rule for a link); a map with stairs is `terrain`, so `_bfs()`
+  never runs on it, and one with open air is `hazards` with its open cells in `shoved_cells` (the AI's hazard checks).
+- **`ground_name`.** The spec names the ground level in words ("the bar floor"); the map file gained `ground_name`
+  (default "the ground floor") for it.
+- **The fight's map is part of the fight state.** `open_fight(folder, grid)` / `set_fight_map(grid)` say which map the
+  saved cells are on (`fight_map()`), and a state saved on a map with levels names it (`"map"`), so the command line
+  without `--map` (the spec's `status A`) and `open_fight()` without a grid read it right; the command line then uses
+  that map. `fight.py` loads the map before opening the fight (`_main_fight()`, `run_scenario()`), `scenario_setup()`,
+  `FightApp` and `use_map()` set it, and a resumed tournament match opens on its map.
+- **What converts where.** `load_scenario()` converts the presets', slots' and objects' cells and zones (only when one
+  names a level); objective zones, `entered` triggers and the waves stay as written (they are saved in
+  `fight.settings` as they are): `R.cell_in_zone()` reads a zone's level (`objectives.in_rect(cell, zone, grid)`,
+  `due_waves(..., grid=)`) and `FightApp.wave_cell()` converts a wave's `at` / `zone` on arrival. Deploy zones are
+  kept as written by `load_settings()` / `parse_zone()` (4 or 5 numbers) and become cells in `_main_zones()`
+  (`zone_on()`). An outcome stays in engine cells in memory (the fight screen animates them); the command line
+  prints it through `cells_out()`, and `fmt_cell()` says cells as files write them (the beat through `_SHOWN`).
+- **The fall's dice** come right after the hit's moves (after the damage dice, before the hit's nerve d10): the AGI
+  d10, then the d6s, then their nerve d10. The landing cell joins the trail (its `shoved` effects apply at the end of
+  the turn). A wall below open air is fallen through to the next level down (the first cell one can stand on).
+- **Screens until map-levels-screen.** The fight screen draws the stacked grid (`mapview.map_layout()` stacks the
+  levels with a blank row, the drawing uses `R.tall(grid)`); auto-placement starts everyone on the ground level. The
+  editor paints the ground level only (`paint_grid()` drops `levels`) and keeps a map's `levels` untouched on save; its
+  compact map layout doesn't know `levels`, so the fixture loft is written as plain indented JSON.
+- AI snapshots did not move. `bench_grid.py --check` misses the same targets as on main, by the same margins (the
+  timings are within noise of main's).

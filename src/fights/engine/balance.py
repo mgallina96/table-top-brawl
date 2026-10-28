@@ -38,7 +38,7 @@ from fights.engine import paths
 from fights.engine import schema as S
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable
+    from collections.abc import Callable, Collection, Iterable, Sequence
     from types import ModuleType
 
     WhoIs = Callable[[dict, str], tuple[str, bool, str | None]]
@@ -223,13 +223,24 @@ def _map_layout_warnings(data: dict, grid: dict, warnings: list[str]) -> set[str
             f"{len(cut)} floor cell{'s' if len(cut) != 1 else ''} can't be reached from the rest "
             f"(first at {R.fmt_cell(cut[0])})"
         )
-    used = {g for row in data["rows"] for g in row}
+    used = {g for rows in [data["rows"], *(lv["rows"] for lv in data.get("levels", []))] for row in rows for g in row}
+    warnings += _level_warnings(grid)
     for g, e in data["legend"].items():
         if g != "." and g not in used:
             warnings.append(f"legend {g!r} ({e['name']}) is used by no cell")
     if data["legend"].get(".", {}).get("blocks"):
         warnings.append("floor '.' blocks: most of the map is wall")
     return used
+
+
+def _level_warnings(grid: dict) -> list[str]:
+    """lint_map()'s warnings for the levels no stairs reach (a fighter can only be placed there, never walk there)."""
+    if not R.leveled(grid):
+        return []
+    reached = {R.level_of(c, grid) for c in grid.get("links", ())}
+    return [
+        f"level {z} ({R.level_name(z, grid)}): no stairs reach it" for z in range(1, grid["levels"]) if z not in reached
+    ]
 
 
 def _tileset_warnings(data: dict, tileset: dict | str) -> list[str]:
@@ -490,13 +501,38 @@ def _stand_presets(
     return movable, acting_sides
 
 
+def lint_cell(cell: Sequence[int], grid: dict) -> tuple:
+    """A cell as a scenario writes it ([x, y] or [x, y, level]) as a cell of `grid` (R.to_cell()).
+
+    As written (so off the map: its level is missing) when the map has no such level.
+    """
+    try:
+        return R.to_cell(cell, grid)
+    except ValueError:
+        return tuple(cell)
+
+
+def lint_zone(zone: Sequence[int], grid: dict) -> tuple | None:
+    """A zone as a scenario writes it as cells of `grid`, corners in order (R.zone_to_cells()); None off the map.
+
+    None when the map has no such level, or a corner isn't one of its cells.
+    """
+    try:
+        x1, y1, x2, y2 = R.zone_to_cells(zone, grid)
+    except ValueError:
+        return None
+    rect = (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
+    return rect if (rect[0], rect[1]) in grid["cells"] and (rect[2], rect[3]) in grid["cells"] else None
+
+
 def _standing_cell_errors(placed: list[tuple[str, tuple]], grid: dict, errors: list[str]) -> None:
     """lint_scenario()'s cells off the map or blocking, for each (label, cell) of `placed`."""
-    for label, cell in placed:
+    for label, written in placed:
+        cell = lint_cell(written, grid)
         if cell not in grid["cells"]:
-            errors.append(f"{label}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})")
+            errors.append(f"{label}: cell {R.fmt_cell(cell, grid)} is off the map ({grid['w']}x{grid['h']})")
         elif grid["cells"][cell]["blocks"]:
-            errors.append(f"{label}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})")
+            errors.append(f"{label}: cell {R.fmt_cell(cell, grid)} blocks ({grid['cells'][cell]['name']})")
 
 
 def _held_cells(standing: list[tuple[str, tuple]], errors: list[str]) -> dict[tuple, str]:
@@ -521,6 +557,7 @@ def _slot_zones(slots: list[dict], errors: list[str]) -> dict[str, list]:
             min(s["zone"][1], s["zone"][3]),
             max(s["zone"][0], s["zone"][2]),
             max(s["zone"][1], s["zone"][3]),
+            *s["zone"][4:],  # its level
         )
         if not s.get("side"):
             errors.append(f"slot {s['label']!r}: a zone needs a side")
@@ -540,17 +577,18 @@ def _slot_zone_errors(slots: list[dict], grid: dict | None, held: dict[tuple, st
         if len(set(rects)) > 1:
             errors.append(f"slots of {side} use two zones")
             continue
-        rect = rects[0]
         if grid is None:
             continue
-        if not (rect[2] < grid["w"] and rect[3] < grid["h"]):
+        rect = lint_zone(rects[0], grid)
+        if rect is None:
             errors.append(f"the {side} zone is outside the map ({grid['w']}x{grid['h']})")
             continue
+        taken = {lint_cell(c, grid) for c in held}
         free = [
             (x, y)
             for y in range(rect[1], rect[3] + 1)
             for x in range(rect[0], rect[2] + 1)
-            if not grid["cells"][(x, y)]["blocks"] and (x, y) not in held
+            if (x, y) in grid["cells"] and not grid["cells"][(x, y)]["blocks"] and (x, y) not in taken
         ]
         if len(free) < len(rects):
             errors.append(f"the {side} zone holds {len(free)} free cells for {len(rects)} slots")
@@ -571,15 +609,13 @@ def zone_errors(label: str, zone: list[int], grid: dict | None) -> list[str]:
     if grid is None:
         return []
     x1, y1, x2, y2 = min(zone[0], zone[2]), min(zone[1], zone[3]), max(zone[0], zone[2]), max(zone[1], zone[3])
-    if not (x2 < grid["w"] and y2 < grid["h"]):
-        return [
-            (
-                f"{label}: zone {R.fmt_cell((x1, y1))} to {R.fmt_cell((x2, y2))} is outside the map "
-                f"({grid['w']}x{grid['h']})"
-            )
-        ]
-    if all(grid["cells"][(x, y)]["blocks"] for y in range(y1, y2 + 1) for x in range(x1, x2 + 1)):
-        return [f"{label}: zone {R.fmt_cell((x1, y1))} to {R.fmt_cell((x2, y2))} has no cell to stand on"]
+    words = f"zone {R.fmt_cell((x1, y1, *zone[4:]))} to {R.fmt_cell((x2, y2, *zone[4:]))}"
+    rect = lint_zone(zone, grid)
+    if rect is None:
+        return [f"{label}: {words} is outside the map ({grid['w']}x{grid['h']})"]
+    x1, y1, x2, y2 = rect
+    if all(grid["cells"].get((x, y), {"blocks": True})["blocks"] for y in range(y1, y2 + 1) for x in range(x1, x2 + 1)):
+        return [f"{label}: {words} has no cell to stand on"]
     return []
 
 
@@ -636,11 +672,7 @@ def _wave_errors(label: str, w: dict, sides: set[str], grid: dict | None, who_is
         if f.get("zone") is not None:
             errors += zone_errors(f"{label}: {name}", f["zone"], grid)
         if f.get("at") is not None and grid is not None:
-            cell = tuple(f["at"])
-            if cell not in grid["cells"]:
-                errors.append(f"{label}: {name}: cell {R.fmt_cell(cell)} is off the map ({grid['w']}x{grid['h']})")
-            elif grid["cells"][cell]["blocks"]:
-                errors.append(f"{label}: {name}: cell {R.fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})")
+            _standing_cell_errors([(f"{label}: {name}", tuple(f["at"]))], grid, errors)
     return errors
 
 

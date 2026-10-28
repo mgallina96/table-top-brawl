@@ -1,0 +1,62 @@
+{
+  "name": "Two Level Loft",
+  "rows": [
+    "##########",
+    "#.......b#",
+    "#.......b#",
+    "#........D",
+    "#S.......#",
+    "##########"
+  ],
+  "ground_name": "the bar floor",
+  "levels": [
+    {
+      "name": "the mezzanine",
+      "rows": [
+        "##########",
+        "#...oooo.#",
+        "#...oooo.#",
+        "#...oooo.#",
+        "#........#",
+        "##########"
+      ]
+    }
+  ],
+  "legend": {
+    "#": {
+      "name": "the wall",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true
+    },
+    ".": {
+      "name": "the floor",
+      "tags": []
+    },
+    "b": {
+      "name": "the bar",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true
+    },
+    "D": {
+      "name": "the door",
+      "tags": [
+        "exit"
+      ],
+      "blocks": false
+    },
+    "S": {
+      "name": "the stairs",
+      "tags": [],
+      "up": true
+    },
+    "o": {
+      "name": "the open edge",
+      "tags": [],
+      "open": true
+    }
+  }
+}

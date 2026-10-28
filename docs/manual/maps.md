@@ -150,6 +150,61 @@ sample. The AI keeps to the dark against a thrower and would rather throw at som
 Old Attic are dark: the strobes, the DJ booth, the neon signs, the chimney's lamp and the dormer windows light them.
 A dark map with no light gets a warning in the editor's checks.
 
+## Levels
+
+A map can have floors above its `rows` (the **ground level**, level 0): a loft's mezzanine, a gym's balcony, an attic
+over the bar. `levels` lists them, level 1 first, each with a `name` and `rows` of the same size as the ground's, all
+using the map's legend; `ground_name` names the ground level (default "the ground floor"):
+
+```json
+{
+  "name": "Two Level Loft",
+  "rows": ["##########", "#.......b#", "#.......b#", "#........D", "#S.......#", "##########"],
+  "ground_name": "the bar floor",
+  "levels": [
+    {"name": "the mezzanine",
+     "rows": ["##########", "#...oooo.#", "#...oooo.#", "#...oooo.#", "#........#", "##########"]}
+  ],
+  "legend": {
+    "#": {"name": "the wall", "tags": ["wall"], "blocks": true},
+    "b": {"name": "the bar", "tags": ["wall"], "blocks": true},
+    "D": {"name": "the door", "tags": ["exit"]},
+    "S": {"name": "the stairs", "tags": [], "up": true},
+    "o": {"name": "the open edge", "tags": [], "open": true}
+  }
+}
+```
+
+Two legend fields make levels work:
+
+- `open: true`: **open air**, nothing to stand on (the drop over the bar floor). Nobody walks onto it or is placed on
+  it, but you see across it. It can't be on the ground level, and it is only open air (no `blocks`, `cost`,
+  `effects`, cover, slide or soft).
+- `up: true`: a **stair** (a stair top, a ladder, a hatch): it links its cell to the cell straight above it, on the
+  next level, which must be a cell to stand on. Walking through a stair costs the cell entered, as any step; both ways
+  work. It can't be on the top level.
+
+Name levels as the narrator says them after "on": "the mezzanine", "the gallery". A cell on a level is written with a
+third number, its level: `[3, 2, 1]` is 3,2 on the mezzanine, `[3, 2]` (or `[3, 2, 0]`) on the ground level. Scenarios,
+the command line (`3,2,1`) and saved fights write cells that way ([Scenarios](scenarios.md),
+[The command line](command-line.md)).
+
+What levels change in a fight:
+
+- Fighters on two levels are always apart: no melee, no flanking, no reach across levels, and a throw or a shot at
+  someone on another level isn't possible yet (they can't be seen).
+- A move goes up or down through the stairs only; the narrator says "goes up the stairs to the mezzanine".
+- **Falls**: a push (its slide too) or a throw that puts someone onto open air drops them to the first cell below
+  they can stand on, at the same spot (the nearest free cell of that level when someone or something is there). A
+  push stops on the first open-air cell. The fall deals 1d6 per level and knocks them prone unless they pass an AGI
+  check (d10 + AGI against 8, plus 2 per level beyond the first); soft ground where they land takes its `soft` off.
+  The narrator says "goes over the open edge and crashes down to the bar floor". The AI sees a ledge as a hazard it
+  can shove someone off.
+- The narrator names the level of every place: "by the bar on the bar floor", "near the open edge on the mezzanine".
+
+The fight screen draws the levels one under the other for now, a blank row between them. The editor paints the
+ground level; edit `levels` in the map's JSON tab.
+
 ## Tiles and tilesets
 
 How a cell looks comes from the **tileset**, not from the map file. Three ship in `data/tiles/` (uuid files, known by
@@ -181,7 +236,8 @@ a new name; the shipped three can't be deleted ([The editor](editor.md#tilesets)
 ## Checks
 
 The editor checks a map as you paint it. **Errors** stop it from being saved: rows of different lengths, a character
-missing from the legend, no cell to stand on, a hidden entry that blocks. **Warnings** don't: no exit (nobody can run
-for it), floor cells that can't be reached from the rest, a legend entry no cell uses, a tile the tileset lacks, a tag
-no action asks for. The right panel also sums the map up: its size, the cells to stand on and the blocking ones, its
+missing from the legend, no cell to stand on, a hidden entry that blocks, a level of another size than the ground,
+open air on the ground level, a stair on the top level or under a cell nobody can stand on. **Warnings** don't: no
+exit (nobody can run for it), floor cells that can't be reached from the rest, a level no stairs reach, a legend entry
+no cell uses, a tile the tileset lacks, a tag no action asks for. The right panel also sums the map up: its size, the cells to stand on and the blocking ones, its
 exits, and which tile each entry is drawn with.

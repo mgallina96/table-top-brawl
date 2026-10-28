@@ -285,10 +285,10 @@ def load_settings(folder: str | Path) -> dict:
         "waves": list(data.get("waves") or []) if isinstance(data.get("waves"), list) else [],
         "scenario_state": data.get("scenario_state") if isinstance(data.get("scenario_state"), dict) else None,
         "round": data["round"] if isinstance(data.get("round"), int) and data["round"] >= 1 else 1,
-        "zones": {
-            str(s): zone_rect(r[:2], r[2:])
+        "zones": {  # as written: a 5th number is the zone's level (the map turns them into cells: _main_zones())
+            str(s): (*zone_rect(r[:2], r[2:4]), *r[4:])
             for s, r in dict(data.get("zones") or {}).items()
-            if isinstance(r, list) and len(r) == ZONE_NUMS and all(isinstance(v, int) for v in r)
+            if isinstance(r, list) and len(r) in {ZONE_NUMS, ZONE_NUMS + 1} and all(isinstance(v, int) for v in r)
         },
     }
 
@@ -299,6 +299,17 @@ def load_settings(folder: str | Path) -> dict:
 def zone_rect(a: Sequence[int], b: Sequence[int]) -> tuple:
     """The rectangle (x1, y1, x2, y2) with corners `a` and `b`, any order, x1 <= x2 and y1 <= y2."""
     return (min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1]))
+
+
+def ground_first(cells: Iterable[tuple[int, int]], grid: dict) -> list:
+    """The cells of the ground level among `cells` (auto-placement starts everyone there), else all of them."""
+    cells = list(cells)
+    return [x for x in cells if R.level_of(x, grid) == 0] or cells
+
+
+def pairs(rect: Sequence[int]) -> tuple:
+    """A zone's two corners: (x1, y1), (x2, y2)."""
+    return tuple(rect[:2]), tuple(rect[2:4])
 
 
 def in_zone(cell: tuple[int, int], rect: tuple) -> bool:
@@ -332,7 +343,7 @@ def nearest_zone_cell(rect: tuple, free: Iterable[tuple[int, int]]) -> tuple | N
 
 
 def parse_zone(text: str) -> tuple[str, tuple]:
-    """--zone SIDE=X1,Y1,X2,Y2 -> (side, rectangle); ValueError with the reason."""
+    """--zone SIDE=X1,Y1,X2,Y2[,LEVEL] -> (side, rectangle as written: R.zone_to_cells() makes it cells); ValueError."""
     side, eq, rest = text.partition("=")
     side = side.strip()
     if not eq or not side:
@@ -342,10 +353,10 @@ def parse_zone(text: str) -> tuple[str, tuple]:
         nums = [int(v) for v in rest.split(",")]
     except ValueError:
         nums = []
-    if len(nums) != ZONE_NUMS:
-        msg = "expected SIDE=X1,Y1,X2,Y2 (four whole numbers, two opposite corners)"
+    if len(nums) not in {ZONE_NUMS, ZONE_NUMS + 1}:
+        msg = "expected SIDE=X1,Y1,X2,Y2 (four whole numbers, two opposite corners; a fifth: the level)"
         raise ValueError(msg)
-    return side, zone_rect(nums[:2], nums[2:])
+    return side, (*zone_rect(nums[:2], nums[2:4]), *nums[4:])
 
 
 def zone_problem(side: str, rect: tuple, grid: dict, chars: list[dict], sides: dict | None = None) -> str | None:
@@ -354,7 +365,8 @@ def zone_problem(side: str, rect: tuple, grid: dict, chars: list[dict], sides: d
     Why the zone can't take its side: a corner off the map, or fewer cells to stand on than the side has living
     fighters.
     """
-    if not all(0 <= rect[i] < (grid["w"] if i % 2 == 0 else grid["h"]) for i in range(4)):
+    a, b = pairs(rect)
+    if a not in grid["cells"] or b not in grid["cells"] or R.level_of(a, grid) != R.level_of(b, grid):
         return f"outside the map ({grid['w']}x{grid['h']}, cells 0,0 to {grid['w'] - 1},{grid['h'] - 1})"
     n = sum(AI.side_of(c, sides) == side and not R.dead(c) for c in chars)
     k = len(zone_cells(rect, grid))
@@ -1492,6 +1504,7 @@ class FightApp(App):
         self.tileset = load_tileset(tiles or "dark")
         self.map_path = str(map_path) if map_path else None  # None = the default arena
         self.grid = R.load_map(map_path)
+        R.set_fight_map(self.grid)  # the fight's cells are saved for its map
         # a catalog (R.map_catalog()): the map picker comes first (use_map() fits the objects to the picked map)
         self.maps = maps
         self.maps_folder = maps_folder
@@ -1624,7 +1637,7 @@ class FightApp(App):
             "auto": sorted(self.auto),
             "delay": self.delay,
             "map": self.map_path,
-            "zones": {s: list(r) for s, r in sorted(self.zones.items())},
+            "zones": {s: R.zone_from_cells(r, self.grid) for s, r in sorted(self.zones.items())},
             "scenario": self.scenario,
             "scenario_name": self.scenario_name,
             "objectives": copy.deepcopy(self.objectives),
@@ -1700,6 +1713,7 @@ class FightApp(App):
         default = path is None or os.path.abspath(path) == os.path.abspath(R.default_map_path())  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         self.map_path = None if default else os.path.abspath(path)  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
         self.grid = R.load_map(self.map_path)
+        R.set_fight_map(self.grid)
         R.place_pool(self.grid, missing=False)
         R.clear_traps()  # the traps sprung or seen were another map's
         had = [(c, R.position(c)) for c in self.chars if R.position(c) is not None]
@@ -1799,6 +1813,7 @@ class FightApp(App):
         """
         if cell := self.zone_cell(c, free or ()):  # their side has a deploy zone: it starts there
             return cell
+        free = ground_first(free or (), self.grid)
         exits = [x for x, cell in self.grid["cells"].items() if "exit" in cell["tags"]]
         others = [R.position(o) for o in self.chars if o is not c and R.on_grid(o)]
         w, h = self.grid["w"], self.grid["h"]
@@ -1824,6 +1839,7 @@ class FightApp(App):
         if cell := self.zone_cell(c, free):  # their side has a deploy zone with room left
             R.st(c)["position"] = list(cell)
             return c["name"]
+        free = ground_first(free, self.grid)
 
         def miss(x: tuple[int, int]) -> int:  # recorded distances the cell would contradict
             return sum((R.get_range(c, o) == "apart") != (R.cell_dist(x, R.position(o)) >= APART_CELLS) for o in others)
@@ -1996,7 +2012,7 @@ class FightApp(App):
         map window (cells). Shares are of the space between header and footer.
         """
         w, h = self.size
-        return screen_layout(w, h, pane=self.pane_shown(), grid_h=self.grid["h"], rulers=self.rulers)
+        return screen_layout(w, h, pane=self.pane_shown(), grid_h=R.tall(self.grid), rulers=self.rulers)
 
     def fit_map(self) -> None:
         """Lay the screen out for the terminal (layout()).
@@ -2313,7 +2329,13 @@ class FightApp(App):
         if self.objectives is None or self.over:
             return False
         for i in OB.due_waves(
-            self.waves, self.chars, self.sides, self.sc, ended_turn=ended_turn, round_started=round_started
+            self.waves,
+            self.chars,
+            self.sides,
+            self.sc,
+            ended_turn=ended_turn,
+            round_started=round_started,
+            grid=self.grid,
         ):
             self.bring_wave(i)
         if self.sc.done:
@@ -2335,11 +2357,21 @@ class FightApp(App):
         if not free:
             return None
         if entry.get("at") is not None:
-            at = tuple(entry["at"])
+            at = R.to_cell(entry["at"], self.grid)  # a wave is kept as the scenario writes it
             cx, cy = (self.grid["w"] - 1) / 2, (self.grid["h"] - 1) / 2  # R.spots()' order on a tie
-            return min(free, key=lambda x: (R.cell_dist(x, at), (x[0] - cx) ** 2 + (x[1] - cy) ** 2, x[1], x[0]))
+            z = R.level_of(at, self.grid)  # its own level first
+            return min(
+                free,
+                key=lambda x: (
+                    R.level_of(x, self.grid) != z,
+                    R.cell_dist(x, at),
+                    (x[0] - cx) ** 2 + (x[1] - cy) ** 2,
+                    x[1],
+                    x[0],
+                ),
+            )
         if entry.get("zone") is not None and (
-            cell := nearest_zone_cell(zone_rect(entry["zone"][:2], entry["zone"][2:]), free)
+            cell := nearest_zone_cell(zone_rect(*pairs(R.zone_to_cells(entry["zone"], self.grid))), free)
         ):
             return cell
         return self.entry_cell(c, free)
@@ -3156,6 +3188,7 @@ def scenario_setup(
     presets' ids -> the names they got (objectives call them by id). ValueError when a cell can't be used or two
     fighters share a name.
     """
+    R.set_fight_map(grid)  # the fight's cells are saved for the scenario's map
     slot_chars = [R.load(f) for f in slot_files]
     taken = [c["name"] for c in slot_chars] + preset_names(sc)
     zones = {}
@@ -3329,7 +3362,7 @@ def scenario_map(
     """
     stubs = scenario_stubs(sc) if stubs is None else stubs
     colors = scenario_colors(sc, tileset) if colors is None else colors
-    if 2 * grid["w"] > cols or grid["h"] > rows:
+    if 2 * grid["w"] > cols or R.tall(grid) > rows:
         text, _ = overview_text(grid, stubs, colors=colors, cols=max(1, cols), rows=max(1, rows), tileset=tileset)
         return text, False
     tint = {}
@@ -3502,7 +3535,7 @@ def bottom_rows(height: int, width: int, need: int, grid: dict | None) -> int:
     """
     need = max(3, need)
     if grid is not None and 2 * grid["w"] + 4 <= width:
-        left = height - (grid["h"] + 2)
+        left = height - (R.tall(grid) + 2)
         if left >= min(need, BRIEF_MIN):
             return min(need, left)
     return max(3, min(need, height // 2))
@@ -3983,8 +4016,8 @@ def run_scenario(p: argparse.ArgumentParser, args: argparse.Namespace, path: str
         files = result[1]
     pairs = _scenario_pairs(p, args)
     creature_dir = new_fight_folder(args.logs)
-    R.open_fight(creature_dir)
     grid = R.load_map(sc["map_path"])
+    R.open_fight(creature_dir, grid)
     try:
         chars, sides, lethal, auto, zones, env, map_path, intro, refs = scenario_setup(
             sc, files, creature_dir, grid, pairs["sides"], lethal=pairs["lethal"], auto=args.auto, env=args.env
@@ -4333,14 +4366,14 @@ def new_fight_folder(logs: str | Path) -> Path:
     return folder
 
 
-def _open_main_fight(args: argparse.Namespace) -> Path:
-    """main(): the fight's folder (a new one, or --resume's) opened, --reset applied; the folder."""
+def _open_main_fight(args: argparse.Namespace, grid: dict | None = None) -> Path:
+    """main(): the fight's folder (a new one, or --resume's) opened on `grid`, --reset applied; the folder."""
     # the fight's folder: its log, its state and its spawned creatures
     creature_dir = new_fight_folder(args.logs)
     if args.resume:  # the same folder, with its log
         creature_dir = Path(args.resume)
         args.logs = str(creature_dir.parent)
-    R.open_fight(creature_dir)  # a new folder has no state: a new fight is fresh
+    R.open_fight(creature_dir, grid)  # a new folder has no state: a new fight is fresh
     if args.reset and args.resume:  # everyone back to their starting status, nothing on the ground
         R.FIGHT["status"].clear()
         R.FIGHT["legacy"] = False  # an old fight's leftovers don't count either
@@ -4418,20 +4451,30 @@ def _main_zones(
 ) -> dict:
     """main(): the deploy zones, the resumed fight's that still fit, then --zone's."""
     zones = {}
-    for side, rect in saved["zones"].items():  # a resumed fight's zones, unless the map changed under them
-        if zone_problem(side, rect, grid, [], sides) is None:
+    for side, written in saved["zones"].items():  # a resumed fight's zones, unless the map changed under them
+        rect = zone_on(written, grid)
+        if rect is not None and zone_problem(side, rect, grid, [], sides) is None:
             zones[side] = rect
         else:
             print(f"--resume: the {side} zone doesn't fit {grid['name']}, going on without it", file=sys.stderr)
     for item in args.zone:  # given ones win, side by side
         try:
             side, rect = parse_zone(item)
+            rect = R.zone_to_cells(rect, grid)
         except ValueError as e:
             p.error(f"--zone {item!r}: {e}")
         if why := zone_problem(side, rect, grid, chars, sides):
             p.error(f"--zone {item!r}: {why}")
         zones[side] = rect
     return zones
+
+
+def zone_on(rect: Sequence[int], grid: dict) -> tuple | None:
+    """A zone as written (a 5th number its level) as cells of `grid` (R.zone_to_cells()); None for a missing level."""
+    try:
+        return R.zone_to_cells(rect, grid)
+    except ValueError:
+        return None
 
 
 def _main_place(
@@ -4443,7 +4486,7 @@ def _main_place(
         if not _ or name not in names:
             p.error(f"--place {item!r}: expected NAME=X,Y with the name of a fighter in this fight")
         try:
-            R.place(next(c for c in chars if c["name"] == name), R.parse_cell(cell), chars, grid)
+            R.place(next(c for c in chars if c["name"] == name), R.parse_cell(cell, grid), chars, grid)
         except (SystemExit, ValueError) as e:
             p.error(f"--place {item!r}: {e}")
     if args.place:
@@ -4488,7 +4531,9 @@ def _main_fight(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         saved = _resume_settings(args)
     if len(args.files) + len(args.creature) < MIN_FIGHTERS:
         p.error("need at least two characters")
-    creature_dir = _open_main_fight(args)
+    map_path, catalog = _main_map(p, args, saved)
+    grid = R.load_map(map_path)
+    creature_dir = _open_main_fight(args, grid)
     chars = _main_chars(p, args, creature_dir)
     log_path = None if args.no_log else fight_log_path(creature_dir)
     sides, lethal = _main_pairs(p, args, saved, chars)
@@ -4497,8 +4542,6 @@ def _main_fight(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         if name not in names:
             p.error(f"--auto {name!r}: not the name of a fighter in this fight")
     auto = {n for n in saved["auto"] if n in names} | set(args.auto)  # a saved name no longer here is dropped
-    map_path, catalog = _main_map(p, args, saved)
-    grid = R.load_map(map_path)
     zones = _main_zones(p, args, saved, grid, chars=chars, sides=sides)
     _main_place(p, args, chars, names, grid)
     FightApp(
