@@ -100,3 +100,26 @@ gets `onto` (its name). `ai.fall_cost` and `shove_cells` follow the same functio
 ## Migration Plan
 
 None: single-level maps unchanged; `test_right_above`'s sight assertion changes on purpose (seen through open air).
+
+## What changed in practice
+
+- **Halfway crossings are lenient.** When the 3-D line crosses a floor exactly halfway between two steps
+  (`_floor_steps()`), either of the two cells being open air lets it through (a fighter at the edge sees someone right
+  below the first open cell). Heights are exact (`fractions.Fraction`).
+- **Cross-level shooting cells** (`ai._shooting_cells()`): instead of a "within NEAR_TARGET by path steps" test,
+  `moves()` adds up to `SHOT_CELLS` (2) cells on top of `_near_cells()`'s `cells` cap: reachable cells on another level
+  than a target, from which it is within throw range by `shot_dist()` and in sight, best by `rough()`; only for an
+  actor holding something throwable or ranged on a leveled map. Adding them inside the cap would let quiet upstairs
+  cells crowd out the cells next to a target.
+- **The "from above" part in the AI** is in its chance to hit (`_engage()`'s bonus, so `hit_table()`), not a labelled
+  part of `value()`: `value()`'s parts add up to the score, and a separate part would count the bonus twice.
+- **Exposure and high ground**: a shooter above a cell counts like one point less of cover on it (COVER_SHARE of the
+  shot more), one below like one point more.
+- **Narration** carries `ev["high_ground_level"]` (the higher level's name) besides `high_ground`; the beat says
+  "A from above" / "A from below".
+- **`R.shove_cells()` is unchanged** (the open-air cell, as before); the AI's `fall_cost()` and the engine's `fall()`
+  share `R.fall_landing()` (`fall_drop()` then `landing_cell()`), so the AI counts an obstacle's `shoved` effects.
+  `landing_cell()`'s order is cached per map and cell (`_landing_order()`).
+- **Lint on shipped data**: the warning fires for every open-air cell over a table too, as specified, so the shipped
+  Mezzanine Bar now lints with 6 warnings (its tables under the mezzanine's open air: falls there land beside them).
+- The AI snapshots (`tests/test_frozen_ai.py`) didn't move: everything new is gated on leveled grids.

@@ -191,16 +191,26 @@ the command line (`3,2,1`) and saved fights write cells that way ([Scenarios](sc
 
 What levels change in a fight:
 
-- Fighters on two levels are always apart: no melee, no flanking, no reach across levels, and a throw or a shot at
-  someone on another level isn't possible yet (they can't be seen).
+- Fighters on two levels are always apart: no melee, no flanking, no reach across levels.
+- **Sight across levels**: you see someone on another level when the line between your eyes (each at the middle of
+  its level's height) goes through open air wherever it crosses a floor, and nothing opaque on the level it passes
+  through blocks it. Under a solid floor you are out of sight from above, unless the line comes in past the floor's
+  edge. So a throw, a shot or a taunt reaches another level when its target is seen; for range, each level of
+  difference counts one cell more (a bottle thrown 3 cells across and one level down flies 4). A throw or a shot from
+  above gets +1 to attack ("from above"), one from below -1 ("from below"); cover next to the defender, on their
+  level, counts as usual. The narrator says "throws the bottle down from the mezzanine at B" or "up at A on the
+  mezzanine". A light lights its own level only, and the narrator names only places on a fighter's own level.
 - A move goes up or down through the stairs only; the narrator says "goes up the stairs to the mezzanine".
-- **Falls**: a push (its slide too) or a throw that puts someone onto open air drops them to the first cell below
-  they can stand on, at the same spot (the nearest free cell of that level when someone or something is there). A
-  push stops on the first open-air cell. The fall deals 1d6 per level and knocks them prone unless they pass an AGI
+- **Falls**: a push (its slide too) or a throw that puts someone onto open air drops them straight down to the first
+  cell below that isn't open air, and they land there when they can stand on it and nobody does. Otherwise they land
+  on the nearest free cell of that level by walking steps from it (from beside it when it is a table, a counter or a
+  wall), so never in the room behind a wall: a table or a counter they crash onto stops the fall on its level, and
+  its `shoved` effects hit them as if they were slammed into it. A push stops on the first open-air cell. The fall deals 1d6 per level and knocks them prone unless they pass an AGI
   check (d10 + AGI against 8, plus 2 per level beyond the first); soft ground where they land takes its `soft` off.
   The narrator says "goes over the open edge and crashes down to the bar floor". The AI sees a ledge as a hazard it
   can shove someone off.
 - The narrator names the level of every place: "by the bar on the bar floor", "near the open edge on the mezzanine".
+- The lint warns about open air above a cell nobody can stand on (a wall, a table): a fall there lands beside it.
 
 The fight screen draws one level at a time and hints at the others ([Levels on the map](map.md#levels)). The editor
 paints the ground level; edit `levels` in the map's JSON tab. The Mezzanine Bar (and its scenario, Up on the
