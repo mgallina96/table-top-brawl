@@ -142,10 +142,12 @@ def side_name(side: str) -> str:
     return side[:1].upper() + side[1:]
 
 
-def in_rect(cell: Sequence[int] | None, zone: Sequence[int]) -> bool:
-    """Whether `cell` lies in `zone` (x1, y1, x2, y2, corners in any order)."""
-    x1, y1, x2, y2 = min(zone[0], zone[2]), min(zone[1], zone[3]), max(zone[0], zone[2]), max(zone[1], zone[3])
-    return cell is not None and x1 <= cell[0] <= x2 and y1 <= cell[1] <= y2
+def in_rect(cell: Sequence[int] | None, zone: Sequence[int], grid: dict | None = None) -> bool:
+    """Whether the engine cell `cell` lies in `zone` as the scenario writes it.
+
+    (x1, y1, x2, y2, corners in any order; a 5th number is its level, on `grid`: R.cell_in_zone()).
+    """
+    return R.cell_in_zone(cell, zone, grid)
 
 
 def outcome_of(o: dict, result: str = "win", name: str | None = None) -> dict:
@@ -186,13 +188,19 @@ def _met_defeat(o: dict, side: str, by_name: dict[str, dict], state: ScenarioSta
 
 
 def _met_reach_take(
-    o: dict, kind: str, by_name: dict[str, dict], mine: Callable[[dict], bool], ended_turn: dict | None
+    o: dict,
+    kind: str,
+    by_name: dict[str, dict],
+    mine: Callable[[dict], bool],
+    ended_turn: dict | None,
+    *,
+    grid: dict | None = None,
 ) -> dict | None:
     c = ended_turn
     if c is None or c["name"] not in by_name or not mine(c):
         return None
     if kind == "reach":
-        return outcome_of(o) if able(c) and in_rect(R.position(c), o["zone"]) else None
+        return outcome_of(o) if able(c) and in_rect(R.position(c), o["zone"], grid) else None
     held = R.st(c).get("holding")
     ok = isinstance(held, dict) and str(held.get("name", "")).lower() == o["object"].lower()
     return outcome_of(o) if ok else None
@@ -208,9 +216,15 @@ def _met_protect(o: dict, by_name: dict[str, dict], state: ScenarioState) -> dic
 
 
 def met(
-    o: dict, chars: Sequence[dict], sides: dict | None, state: ScenarioState, ended_turn: dict | None = None
+    o: dict,
+    chars: Sequence[dict],
+    sides: dict | None,
+    state: ScenarioState,
+    ended_turn: dict | None = None,
+    *,
+    grid: dict | None = None,
 ) -> dict | None:
-    """Objective `o`'s outcome when it holds now, else None."""
+    """Objective `o`'s outcome when it holds now, else None (`grid`: the map a zone's level is on)."""
     side, kind = o["side"], o["type"]
     by_name = {c["name"]: c for c in chars}
     mine = lambda c: R.side_of(c, sides) == side  # noqa: E731
@@ -222,7 +236,7 @@ def met(
         need = o.get("count") or len(state.started.get(side, ()))
         return outcome_of(o) if need and len(fled_of(side, state)) >= need else None
     if kind in ("reach", "take"):
-        return _met_reach_take(o, kind, by_name, mine, ended_turn)
+        return _met_reach_take(o, kind, by_name, mine, ended_turn, grid=grid)
     if kind == "protect":
         return _met_protect(o, by_name, state)
     return None
@@ -231,7 +245,7 @@ def met(
 def check_outcome(
     objectives: list[dict],
     chars: Sequence[dict],
-    _grid: dict | None,
+    grid: dict | None,
     sides: dict | None,
     state: ScenarioState,
     *,
@@ -244,7 +258,7 @@ def check_outcome(
     """
     state.note(chars, sides)
     for o in objectives:
-        if out := met(o, chars, sides, state, ended_turn):
+        if out := met(o, chars, sides, state, ended_turn, grid=grid):
             return out
     return None
 
@@ -257,6 +271,7 @@ def due_waves(
     *,
     ended_turn: dict | None = None,
     round_started: bool = False,
+    grid: dict | None = None,
 ) -> list[int]:
     """The indexes of the waves to bring in now (none already in).
 
@@ -279,7 +294,7 @@ def due_waves(
                 and any(o is c for o in chars)
                 and R.side_of(c, sides) == when["side"]
                 and not R.dead(c)
-                and in_rect(R.position(c), when["entered"])
+                and in_rect(R.position(c), when["entered"], grid)
             ):
                 out.append(i)
         elif when.get("down") is not None:

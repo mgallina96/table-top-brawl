@@ -149,7 +149,7 @@ def load(path: str) -> dict:
     leftover = data.pop("current_status", None)
     entry = FIGHT["status"].get(data["name"]) if FIGHT else None
     if entry is not None:
-        data["current_status"] = copy.deepcopy(entry)
+        data["current_status"] = status_cells(copy.deepcopy(entry), to_cell, path)
     elif FIGHT and FIGHT["legacy"] and leftover is not None:
         data["current_status"] = leftover
     else:
@@ -164,6 +164,10 @@ def open_fight(folder: str | Path, grid: dict | None = None) -> dict:
     Open the fight whose state lives in `folder` (`fight.state`): its statuses are what load() gives, its ground
     becomes POOL. A missing file or folder is an empty fight, written on the first save. A folder with a
     `fight.settings` but no state is a fight from before fight states (`legacy`: the sheets' leftovers count).
+    `grid` is the map its saved cells are on (fight_map(); when None, the map the file names, else the default
+    arena): a cell on a level is written [x, y, level] in the file and kept as the engine's cell in memory
+    (to_cell(), from_cell()). A state saved on a map with levels names that map (`map`), so a later open without one
+    reads its cells right.
     """
     global FIGHT  # noqa: PLW0603  the open fight
     folder = Path(folder)
@@ -181,16 +185,45 @@ def open_fight(folder: str | Path, grid: dict | None = None) -> dict:
             msg = f'{path}: expected an object with "status" (an object) and "ground" (a list)'
             raise SystemExit(msg)
         status, ground, terrain = data["status"], data["ground"], data.get("terrain") or {}
+        if grid is None and isinstance(data.get("map"), str) and Path(data["map"]).is_file():
+            grid = load_map(data["map"])  # a fight on a map with levels names it: its cells need it
     FIGHT = {
         "dir": folder,
         "status": status,
         "ground": ground,
         "legacy": not path.exists() and (folder / "fight.settings").exists(),
+        "grid": grid,
     }
-    POOL[:] = copy.deepcopy(ground)
+    POOL[:] = [_object_cells(o, to_cell, path) for o in copy.deepcopy(ground)]
     traps_from(terrain)
     place_pool(grid)
     return FIGHT
+
+
+def status_cells(s: dict, conv: Callable[..., object], where: object = None) -> dict:
+    """A status with its `position` and `died_at` through `conv` (to_cell() or from_cell(), with the fight's map).
+
+    A level the map doesn't have is a SystemExit naming `where` (the file).
+    """
+    for key in ("position", "died_at"):
+        if s.get(key):
+            s[key] = list(_convert(conv, s[key], where))
+    return s
+
+
+def _object_cells(o: dict, conv: Callable[..., object], where: object = None) -> dict:
+    """A ground object with its `at` through `conv` (status_cells())."""
+    if o.get("at"):
+        o["at"] = list(_convert(conv, o["at"], where))
+    return o
+
+
+def _convert(conv: Callable[..., object], cell: Sequence[int], where: object) -> object:
+    try:
+        return conv(cell, fight_map())
+    except ValueError as e:
+        msg = f"{where}: {e}"
+        raise SystemExit(msg) from e
 
 
 def close_fight() -> None:
@@ -202,16 +235,26 @@ def close_fight() -> None:
 
 
 def traps_from(terrain: dict) -> None:
-    """TRAPS from a fight state's `terrain` ({"spent": [[x, y, i]], "revealed": [[x, y]]}; absent = none)."""
-    TRAPS["spent"] = {tuple(x) for x in terrain.get("spent", [])}
-    TRAPS["revealed"] = {tuple(x) for x in terrain.get("revealed", [])}
+    """TRAPS from a fight state's `terrain` ({"spent": [[x, y, i]], "revealed": [[x, y]]}; absent = none).
+
+    On a map with levels (fight_map()) a spent effect is [x, y, level, i] and a revealed cell [x, y, level].
+    """
+    up = leveled(fight_map())
+    TRAPS["spent"] = {(*to_cell(x[:-1], fight_map()), x[-1]) if up else tuple(x) for x in terrain.get("spent", [])}
+    TRAPS["revealed"] = {to_cell(x, fight_map()) if up else tuple(x) for x in terrain.get("revealed", [])}
 
 
 def traps_record() -> dict:
-    """TRAPS as the fight state keeps them (sorted lists)."""
+    """TRAPS as the fight state keeps them (sorted lists; with the level on a map with levels: traps_from())."""
+    grid = fight_map()
+    if not leveled(grid):
+        return {
+            "spent": [list(x) for x in sorted(TRAPS["spent"])],
+            "revealed": [list(x) for x in sorted(TRAPS["revealed"])],
+        }
     return {
-        "spent": [list(x) for x in sorted(TRAPS["spent"])],
-        "revealed": [list(x) for x in sorted(TRAPS["revealed"])],
+        "spent": [[*from_cell(x[:2], grid)[:2], level_of(x, grid), x[2]] for x in sorted(TRAPS["spent"])],
+        "revealed": [[*from_cell(x, grid)[:2], level_of(x, grid)] for x in sorted(TRAPS["revealed"])],
     }
 
 
@@ -274,8 +317,14 @@ def _write_fight() -> None:
     fd, tmp = tempfile.mkstemp(dir=f["dir"], suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            grid = fight_map()
             json.dump(
-                {"status": f["status"], "ground": f["ground"], "terrain": traps_record()},
+                {
+                    "status": f["status"],
+                    "ground": f["ground"],
+                    "terrain": traps_record(),
+                    **({"map": grid["path"]} if leveled(grid) and grid.get("path") else {}),
+                },
                 fh,
                 indent=2,
                 ensure_ascii=False,
@@ -298,9 +347,9 @@ def save_all(chars: Iterable[dict], *, pool: bool = False) -> None:
     """
     f = _fight()
     for c in chars:
-        f["status"][c["name"]] = copy.deepcopy(c["current_status"])
+        f["status"][c["name"]] = status_cells(copy.deepcopy(c["current_status"]), from_cell)
     if pool:
-        f["ground"] = copy.deepcopy(POOL)
+        f["ground"] = ground_record()
     _write_fight()
 
 
@@ -404,7 +453,7 @@ def spawn_object(name: str, count: int = 1, at: tuple[int, int] | None = None, g
     if at is not None:
         at = tuple(at)
         if at not in grid["cells"] or grid["cells"][at]["blocks"]:
-            msg = f"can't put {name} on {fmt_cell(at)}: not a floor cell of the map"
+            msg = f"can't put {name} on {fmt_cell(at, grid)}: not a floor cell of the map"
             raise SystemExit(msg)
         cells = [at] * count
     else:
@@ -602,8 +651,13 @@ def place_pool(grid: dict | None = None, *, missing: bool = True) -> None:
 def save_pool() -> None:
     """Store the ground (POOL) and the traps (TRAPS) in the open fight's state."""
     f = _fight()
-    f["ground"] = copy.deepcopy(POOL)
+    f["ground"] = ground_record()
     _write_fight()
+
+
+def ground_record() -> list:
+    """POOL as the fight state keeps it: each object's `at` as files write a cell (from_cell())."""
+    return [_object_cells(o, from_cell) for o in copy.deepcopy(POOL)]
 
 
 def drop_held(c: dict, at: tuple[int, int] | None = None) -> None:
@@ -748,8 +802,8 @@ def _all_actions(c: dict) -> list:
 
 
 def out(obj: object) -> None:
-    """Print `obj` as indented JSON."""
-    print(json.dumps(obj, indent=2, ensure_ascii=False))
+    """Print `obj` as indented JSON, its cells as files write them (cells_out(): with the level above the ground)."""
+    print(json.dumps(cells_out(obj), indent=2, ensure_ascii=False))
 
 
 # --------------------------------------------------------------------------- helpers
@@ -950,6 +1004,8 @@ DEFAULT_MAP_NAME = "Arena"  # the map used whenever no map is given: the one of 
 _DEFAULT_MAP: dict = {}  # str(MAPS_PATH) -> its default map's path (default_map_path())
 FLOOR = {"name": "the floor", "tags": [], "blocks": False}  # `.` when the legend doesn't define it
 APART_SETUP = 3  # set_range(..., "apart") puts the second fighter this many cells away
+XY_LEN = 2  # a cell on the ground level: [x, y] (a third number is its level)
+RECT_LEN = 4  # a zone on the ground level: [x1, y1, x2, y2] (a fifth number is its level)
 _GRIDS: dict = {}  # resolved path -> loaded map
 _GRIDS_BY_ARG: dict = {}  # the path as given -> loaded map (a shortcut to _GRIDS)
 _PLACED: dict = {}  # name -> current_status of whoever set_range()/place() last put on the grid (set_range's hint)
@@ -965,10 +1021,15 @@ def cell_kind(e: dict) -> dict:
     `once` effect is spent there; `tile` (only when the entry names one) how it is drawn, and `light` /
     `light_color` (only when given) what it lights (display only: mapview.tile_of(), mapview.light_map()); `cover`
     (0 when absent) the defense it gives against a shot or a throw over it (cover_at()); `slide` a pushed fighter
-    skids on across it (push_way()); `soft` (0 when absent) how much less a landing on it hurts (_cushion()).
+    skids on across it (push_way()); `soft` (0 when absent) how much less a landing on it hurts (_cushion()); `open`
+    open air (nobody stands on it: it blocks, without blocking sight, and a fighter forced onto it falls: fall());
+    `up` a stair linked to the cell above (grid_of()'s `links`).
     """
-    blocks = bool(e.get("blocks", False))
+    is_open = bool(e.get("open", False))
+    blocks = bool(e.get("blocks", False)) or is_open
     opaque = e.get("opaque")
+    if opaque is None and is_open:
+        opaque = False
     return {
         "name": e["name"],
         "tags": list(e.get("tags", [])),
@@ -982,6 +1043,8 @@ def cell_kind(e: dict) -> dict:
         "cover": e.get("cover") or 0,
         "slide": bool(e.get("slide", False)),
         "soft": e.get("soft") or 0,
+        **({"open": True} if is_open else {}),  # only when set: a map without levels has the same cells as before
+        **({"up": True} if e.get("up") else {}),
         **({"tile": e["tile"]} if e.get("tile") else {}),
         **{k: e[k] for k in ("light", "light_color") if e.get(k)},
     }
@@ -997,15 +1060,18 @@ def grid_of(data: dict, path: str | Path | None = None) -> dict:
     """
     legend = {".": FLOOR, **data["legend"]}
     kinds = {g: cell_kind(e) for g, e in legend.items()}
+    h = len(data["rows"])
+    stack = [data["rows"], *(lv["rows"] for lv in data.get("levels") or [])]
     cells = {
-        (x, y): {**kinds[g], "tags": list(kinds[g]["tags"])}  # the effects list is shared by a glyph's cells
-        for y, row in enumerate(data["rows"])
+        (x, y + z * (h + 1)): {**kinds[g], "tags": list(kinds[g]["tags"])}  # a glyph's cells share its effects list
+        for z, rows in enumerate(stack)
+        for y, row in enumerate(rows)
         for x, g in enumerate(row)
     }
     return {
         "name": data["name"],
         "w": len(data["rows"][0]),
-        "h": len(data["rows"]),
+        "h": h,
         "cells": cells,
         "tags": list(data.get("tags", [])),
         "path": None if path is None else str(path),
@@ -1013,8 +1079,133 @@ def grid_of(data: dict, path: str | Path | None = None) -> dict:
         "legend_names": _legend_names(legend),
         "floor_kind": kinds["."],  # what an unrevealed hidden cell looks like (shown_entry())
         "dark": bool(data.get("dark", False)),  # only the legend's lights light it (lit_cells(), in_the_dark())
-        **_cell_index(cells),
+        **(index := _cell_index(cells)),
+        **_level_index(data, cells, index),
     }
+
+
+DEFAULT_GROUND_NAME = "the ground floor"  # a map with levels whose file names no `ground_name`
+
+
+def _level_index(data: dict, cells: dict, index: dict) -> dict:
+    """grid_of()'s levels: their count, names and full height, open air, stair links, the separator rows.
+
+    `levels` (1 on a map without them), `level_names` (the ground's first), `tall` (the rows of the stacked grid:
+    every level and the separator row between two), `open_cells` and `links` ({cell: (linked cells,)}, both ways;
+    `steps`: a stair cell's steps for the searches, the 8 directions then its links as offsets).
+    On a map with levels the separator rows (not cells: off the map) are added to `opaque` and `solid`; stairs make
+    it `terrain` (the searches that follow links) and open air `hazards` (a push can drop someone: the AI looks).
+    """
+    h, n = len(data["rows"]), 1 + len(data.get("levels") or [])
+    out = {
+        "levels": n,
+        "level_names": [data.get("ground_name") or DEFAULT_GROUND_NAME, *(lv["name"] for lv in data.get("levels", []))],
+        "tall": n * (h + 1) - 1,
+        "open_cells": frozenset(c for c, e in cells.items() if e.get("open")),
+        "links": {},
+    }
+    if n == 1:
+        return out
+    links: dict = {}
+    for (x, y), e in cells.items():
+        if e.get("up"):
+            above = (x, y + h + 1)
+            links.setdefault((x, y), []).append(above)
+            links.setdefault(above, []).append((x, y))
+    out["links"] = {c: tuple(v) for c, v in links.items()}
+    out["steps"] = {c: _STEPS + tuple((x - c[0], y - c[1]) for x, y in v) for c, v in links.items()}
+    seps = frozenset((x, z * (h + 1) - 1) for z in range(1, n) for x in range(len(data["rows"][0])))
+    out["opaque"], out["solid"] = index["opaque"] | seps, index["solid"] | seps
+    out["terrain"] = index["terrain"] or bool(links)
+    if out["open_cells"]:
+        out["hazards"] = True
+        out["shoved_cells"] = index["shoved_cells"] | out["open_cells"]
+    return out
+
+
+def tall(grid: dict) -> int:
+    """The rows of the grid as it is stacked in memory: every level and the separator rows (`h` on one level)."""
+    return grid.get("tall", grid["h"])
+
+
+def level_of(cell: Sequence[int], grid: dict | None) -> int:
+    """The level an internal cell is on (0: the ground level, and on any map without levels)."""
+    if not grid or grid.get("levels", 1) <= 1:
+        return 0
+    return max(0, cell[1]) // (grid["h"] + 1)
+
+
+def level_name(z: int, grid: dict) -> str:
+    """The name of level `z` of `grid` (the ground's `ground_name` for 0)."""
+    names = grid.get("level_names") or [DEFAULT_GROUND_NAME]
+    return names[z] if z < len(names) else names[-1]
+
+
+def leveled(grid: dict | None) -> bool:
+    """`grid` has levels above the ground."""
+    return bool(grid) and grid.get("levels", 1) > 1
+
+
+def fight_map() -> dict | None:
+    """The map the open fight's saved cells are on (set_fight_map(), open_fight()), or None."""
+    return FIGHT.get("grid") if FIGHT else None
+
+
+def set_fight_map(grid: dict | None) -> None:
+    """The open fight is on `grid`: its saved cells (fight.state) are read and written for that map from now on.
+
+    Set it before a sheet with a cell on a level is loaded (R.load()) and before a save; open_fight() takes it too.
+    """
+    if FIGHT is not None:
+        FIGHT["grid"] = grid
+
+
+def to_cell(xyz: Sequence[int], grid: dict | None = None) -> tuple:
+    """A cell as files and the command line write it ([x, y] or [x, y, level]) as the engine keeps it.
+
+    The engine keeps every level in one grid of stacked bands: level z's row y is row y + z * (h + 1). `grid`
+    defaults to the open fight's map (fight_map()). ValueError for a level the map doesn't have.
+    """
+    x, y = int(xyz[0]), int(xyz[1])
+    z = int(xyz[2]) if len(xyz) > XY_LEN else 0
+    if not z:
+        return x, y
+    grid = grid if grid is not None else fight_map()
+    if grid is None or not 0 < z < grid.get("levels", 1):
+        msg = f"cell {x},{y},{z}: the map has no level {z}"
+        raise ValueError(msg)
+    return x, y + z * (grid["h"] + 1)
+
+
+def from_cell(cell: Sequence[int], grid: dict | None = None) -> list:
+    """An engine cell as files and the outcome write it: [x, y] on the ground level, [x, y, level] above it."""
+    grid = grid if grid is not None else fight_map()
+    x, y = int(cell[0]), int(cell[1])
+    if not leveled(grid) or y < grid["h"]:
+        return [x, y]
+    z, y = divmod(y, grid["h"] + 1)
+    return [x, y, z]
+
+
+def zone_to_cells(zone: Sequence[int], grid: dict | None = None) -> tuple:
+    """A zone as files write it ([x1, y1, x2, y2] or with a 5th number, its level) as engine cells (x1, y1, x2, y2)."""
+    a, b = to_cell([zone[0], zone[1], *zone[4:5]], grid), to_cell([zone[2], zone[3], *zone[4:5]], grid)
+    return (*a, *b)
+
+
+def zone_from_cells(rect: Sequence[int], grid: dict | None = None) -> list:
+    """An engine zone (x1, y1, x2, y2) as files write it: with its level as a 5th number above the ground."""
+    a, b = from_cell(rect[:2], grid), from_cell(rect[2:4], grid)
+    return [*a[:2], *b[:2], *a[2:]]
+
+
+def cell_in_zone(cell: Sequence[int] | None, zone: Sequence[int], grid: dict | None = None) -> bool:
+    """Whether the engine cell `cell` lies in `zone` as files write it (corners in any order; a 5th number: level)."""
+    if cell is None:
+        return False
+    x, y, *z = from_cell(cell, grid)
+    x1, y1, x2, y2 = min(zone[0], zone[2]), min(zone[1], zone[3]), max(zone[0], zone[2]), max(zone[1], zone[3])
+    return (z[0] if z else 0) == (zone[4] if len(zone) > RECT_LEN else 0) and x1 <= x <= x2 and y1 <= y <= y2
 
 
 def _legend_names(legend: dict) -> list:
@@ -1208,7 +1399,30 @@ def load_scenario(path: str | Path) -> dict:
             f["sheet"] = str(sheet)
     for s in data["slots"]:
         s.setdefault("auto", False)
+    _scenario_cells(data, found, path)
     return data
+
+
+def _scenario_cells(data: dict, map_path: Path, path: Path) -> None:
+    """load_scenario(): every `at` and placement `zone` as engine cells on the scenario's map (to_cell()).
+
+    The presets', slots' and objects' cells; the waves (saved with the fight's settings as written) are placed with
+    to_cell() when they come in, and an objective's zone and a wave's `entered` stay as written (cell_in_zone()
+    reads their level). Nothing to do (and the map isn't read) when no cell names a level.
+    """
+    entries = [*data["fighters"], *data["slots"], *data["objects"]]
+    if not any(len(e.get("at") or ()) > XY_LEN or len(e.get("zone") or ()) > RECT_LEN for e in entries):
+        return
+    grid = load_map(map_path)
+    try:
+        for e in entries:
+            if e.get("at") is not None:
+                e["at"] = list(to_cell(e["at"], grid))
+            if e.get("zone") is not None:
+                e["zone"] = list(zone_to_cells(e["zone"], grid))
+    except ValueError as err:
+        msg = f"{path}: {err}"
+        raise SystemExit(msg) from err
 
 
 def scenario_catalog(folder: str | Path) -> list[dict]:
@@ -1280,19 +1494,79 @@ def dist(a: dict, b: dict) -> int | None:
     return None if pa is None or pb is None else cell_dist(pa, pb)
 
 
-def fmt_cell(cell: tuple[int, int]) -> str:
-    """A cell as `X,Y`."""
-    return f"{cell[0]},{cell[1]}"
+def fmt_cell(cell: Sequence[int], grid: dict | None = None) -> str:
+    """A cell as `X,Y`, or `X,Y,LEVEL` above the ground level.
+
+    An engine cell is said as files write it (from_cell(), on `grid`, else the one shown_map() or the open fight
+    gives); a cell already written with its level ([x, y, z]) as it is.
+    """
+    if len(cell) > XY_LEN:
+        return ",".join(str(v) for v in cell)
+    return ",".join(str(v) for v in from_cell(cell, grid if grid is not None else shown_map()))
 
 
-def parse_cell(text: str) -> tuple:
-    """`X,Y` as a cell (SystemExit when it isn't two integers)."""
+def parse_cell(text: str, grid: dict | None = None) -> tuple:
+    """`X,Y` or `X,Y,LEVEL` as an engine cell on `grid` (default: the open fight's map).
+
+    SystemExit when it isn't two or three integers, or names a level the map doesn't have.
+    """
     try:
-        x, y = (int(v) for v in text.split(","))
+        nums = [int(v) for v in text.split(",")]
+    except ValueError:
+        nums = []
+    if len(nums) not in {XY_LEN, XY_LEN + 1}:
+        msg = f"{text!r}: a cell is X,Y or X,Y,LEVEL (integers)"
+        raise SystemExit(msg)
+    try:
+        return to_cell(nums, grid)
     except ValueError as err:
-        msg = f"{text!r}: a cell is X,Y (two integers)"
-        raise SystemExit(msg) from err
-    return x, y
+        raise SystemExit(str(err)) from err
+
+
+_SHOWN: ContextVar[dict | None] = ContextVar("_SHOWN", default=None)  # the map fmt_cell() says cells on (resolve())
+
+
+def shown_map() -> dict | None:
+    """The map whose cells fmt_cell() says by default: the one resolve() is playing on, else the open fight's."""
+    return _SHOWN.get() or fight_map()
+
+
+CELL_KEYS = frozenset(  # the outcome's and the status's fields that hold one cell (cells_out())
+    ("position", "died_at", "at", "from", "to", "landed", "landed_from", "pushed_from", "pushed_to", "cell")
+)
+CELL_LISTS = frozenset(("path", "slid", "line", "fled_path"))  # and those that hold a list of cells
+
+
+def cells_out(obj: object, grid: dict | None = None) -> object:
+    """A copy of an outcome, a status or a ground list with every cell as files write it (from_cell()).
+
+    The fields of CELL_KEYS (a cell) and CELL_LISTS (a list of cells), at any depth; anything else as it is. The
+    same object on a map without levels (`grid`, default the open fight's map).
+    """
+    grid = grid if grid is not None else fight_map()
+    if not leveled(grid):
+        return obj
+    return _cells_out(obj, grid)
+
+
+def _is_cell(v: object) -> bool:
+    return isinstance(v, (list, tuple)) and len(v) == XY_LEN and all(type(n) is int for n in v)
+
+
+def _cells_out(obj: object, grid: dict) -> object:
+    if isinstance(obj, list):
+        return [_cells_out(v, grid) for v in obj]
+    if not isinstance(obj, dict):
+        return obj
+    out = {}
+    for k, v in obj.items():
+        if k in CELL_KEYS and _is_cell(v):
+            out[k] = from_cell(v, grid)
+        elif k in CELL_LISTS and isinstance(v, list) and all(_is_cell(c) for c in v):
+            out[k] = [from_cell(c, grid) for c in v]
+        else:
+            out[k] = _cells_out(v, grid)
+    return out
 
 
 def blocking(grid: dict, cell: tuple[int, int]) -> bool:
@@ -1594,11 +1868,11 @@ def place_problem(c: dict, cell: tuple[int, int], chars: Sequence[dict] = (), gr
     grid = grid or default_grid()
     cell = tuple(cell)
     if cell not in grid["cells"]:
-        return f"cell {fmt_cell(cell)} is off the map"
+        return f"cell {fmt_cell(cell, grid)} is off the map"
     if grid["cells"][cell]["blocks"]:
-        return f"cell {fmt_cell(cell)} blocks ({grid['cells'][cell]['name']})"
+        return f"cell {fmt_cell(cell, grid)} blocks ({grid['cells'][cell]['name']})"
     if o := occupant(cell, chars, c):
-        return f"cell {fmt_cell(cell)} is taken by {o['name']}"
+        return f"cell {fmt_cell(cell, grid)} is taken by {o['name']}"
     return None
 
 
@@ -1909,6 +2183,7 @@ def _straightest_way(
     cells = grid["cells"]
     hot = known_enter_cells(grid) if grid.get("hazards") else frozenset()
     solid = grid["solid"]
+    steps = grid.get("steps") or {}  # a stair's cells: the 8 directions, then its links (no corner to cut)
     sx, sy = start
     vx, vy = cell[0] - sx, cell[1] - sy
     best = {start: (0, 0, 0)}
@@ -1924,7 +2199,7 @@ def _straightest_way(
         if cur != start and (one or cur in zone):
             continue  # entering an enemy's reach ends the move
         x, y = cur
-        for dx, dy in _STEPS:
+        for dx, dy in steps.get(cur, _STEPS):
             n = (x + dx, y + dy)
             e = cells.get(n)
             if e is None or n in walls or (e["blocks"] and not e["cross"]):
@@ -2039,6 +2314,7 @@ def _cheapest_first(
     cells = grid["cells"]
     hot = known_enter_cells(grid)  # cells with known `enter` effects: the tie-break between equally cheap ways
     solid = grid["solid"]
+    steps = grid.get("steps") or {}  # a stair's cells: the 8 directions, then its links
     spent, haz, parent = {start: 0}, {start: 0}, {start: None}
     buckets = [[start]]
     k = 0
@@ -2050,7 +2326,7 @@ def _cheapest_first(
                 continue  # entering an enemy's reach ends the move
             x, y = cur
             h0 = haz[cur]
-            for dx, dy in _STEPS:
+            for dx, dy in steps.get(cur, _STEPS):
                 n = (x + dx, y + dy)
                 e = cells.get(n)
                 if e is None or n in walls or (e["blocks"] and not e["cross"]):
@@ -2103,6 +2379,7 @@ def path_steps(grid: dict, goal: tuple[int, int]) -> dict:
         return hit[1]
     path_searches += 1
     cells = grid["cells"]
+    steps = grid.get("steps") or {}  # a stair's cells: the 8 directions, then its links
     seen: dict = {}
     if not blocking(grid, goal):
         seen[goal] = 0
@@ -2113,7 +2390,7 @@ def path_steps(grid: dict, goal: tuple[int, int]) -> dict:
                     continue
                 x, y = cur
                 step = k + cells[cur]["cost"]  # from a neighbour into `cur`
-                for dx, dy in DIRECTIONS.values():
+                for dx, dy in steps.get(cur, _STEPS):
                     n = (x + dx, y + dy)
                     c = cells.get(n)
                     if c is None or (c["blocks"] and not c["cross"]):
@@ -2165,7 +2442,7 @@ def reach_problem(
         return why if why == "not placed" else f"can't move: {why}"
     if cell in reachable(c, chars, grid, sides, budget, zoc=zoc, ignore=ignore):
         return None
-    pre = f"can't reach {fmt_cell(cell)}" + (" after the action" if after else "")
+    pre = f"can't reach {fmt_cell(cell, grid)}" + (" after the action" if after else "")
     return _unreachable_why(c, cell, chars, grid, sides, budget=budget, zoc=zoc, ignore=ignore, pre=pre)
 
 
@@ -2402,7 +2679,7 @@ def _then_cell_problem(
         return None
     if caught and moved:
         return f"can't move after the action: next to {caught}, one step only"
-    pre = f"can't reach {fmt_cell(then)} after the action"
+    pre = f"can't reach {fmt_cell(then, grid)} after the action"
     e = grid["cells"].get(then)
     if e is None or e["blocks"]:
         return f"{pre}: blocked"
@@ -2471,7 +2748,7 @@ def then_block(
     cell = tuple(cell)
     if cell in then_cells(actor, scene, grid, sides, budget, one=bool(caught)):
         return None
-    pre = f"can't reach {fmt_cell(cell)} after the action"
+    pre = f"can't reach {fmt_cell(cell, grid)} after the action"
     return _then_reach_block(actor, cell, scene, grid, sides, budget=budget, caught=caught, pre=pre)
 
 
@@ -2577,8 +2854,9 @@ def push(
     shoved_onto(trail, target, way.cells)
     if way.slam is not None:
         shoved_onto(trail, target, [way.slam])  # slammed into it
-        if info is not None and "wall" in grid["cells"][way.slam].get("tags", ()):
-            info["against"] = grid["cells"][way.slam]["name"]
+        wall = grid["cells"].get(way.slam)  # None off the map (a door in the edge)
+        if info is not None and wall is not None and "wall" in wall.get("tags", ()):
+            info["against"] = wall["name"]
     if info is not None and way.slid:
         info["slid"] = way.cells[-way.slid :]
         info["slid_on"] = shown_entry(grid, way.cells[-way.slid - 1])["name"]  # the ground they skid on
@@ -2611,15 +2889,21 @@ def push_way(actor_cell: tuple[int, int] | None, target: dict, n: int, chars: Se
     target or one off the map), `slam` the blocking cell that stopped them (None when nothing blocking did). A push
     that covers its `n` cells and ends on sliding ground goes on the same way while each cell it reaches slides, at
     most SLIDE_MAX cells more, with the same stops (`slid`: how many; a cell that doesn't slide ends it, on it).
+    Open air (a level's edge) stops nothing but ends the push on it: the first open cell entered is the last (they
+    fall from there: fall()).
     """
     t = position(target)
     if actor_cell is None or t is None or fixed(target):
         return PushWay([], None)
     dx, dy = snap(t[0] - actor_cell[0], t[1] - actor_cell[1])
     slides = grid.get("slide_cells") or ()
+    air = grid.get("open_cells") or ()
     cur, cells, slam = t, [], None
     while len(cells) < n or (cells and len(cells) < n + SLIDE_MAX and cur in slides):
         nxt = (cur[0] + dx, cur[1] + dy)
+        if nxt in air and not occupant(nxt, chars, target):
+            cells.append(nxt)
+            break
         if blocking(grid, nxt):
             slam = nxt
             break
@@ -2630,6 +2914,73 @@ def push_way(actor_cell: tuple[int, int] | None, target: dict, n: int, chars: Se
         cur = nxt
         cells.append(cur)
     return PushWay(cells, slam, max(0, len(cells) - n))
+
+
+FALL_DIE = 6  # a fall deals 1 die of this many sides per level fallen
+FALL_DC = 8  # the AGI check (d10 + AGI) that keeps a faller on their feet, one level down
+FALL_DC_STEP = 2  # ... and this much harder per level beyond the first
+
+
+def fall_drop(cell: Sequence[int], grid: dict) -> tuple[tuple[int, int], int]:
+    """Where a fighter in open air on `cell` comes down, at the same x and y, and how many levels they fall.
+
+    The first cell below that someone can stand on (open air and blocking cells are passed), else the ground
+    level's cell (fall() then finds the nearest free one).
+    """
+    step = grid["h"] + 1
+    cur, n = (cell[0], cell[1] - step), 1
+    while blocking(grid, cur) and level_of(cur, grid) > 0:
+        cur, n = (cur[0], cur[1] - step), n + 1
+    return cur, n
+
+
+def fall_dc(levels: int) -> int:
+    """The AGI check a fall of `levels` asks for to stay on one's feet."""
+    return FALL_DC + FALL_DC_STEP * (levels - 1)
+
+
+def landing_cell(cell: tuple[int, int], c: dict, chars: Sequence[dict], grid: dict) -> tuple[int, int] | None:
+    """`cell` when `c` can stand there, else the nearest free cell of its level to stand on (reading order)."""
+    if not blocking(grid, cell) and not occupant(cell, chars, c):
+        return cell
+    z = level_of(cell, grid)
+    free = (x for x in grid["cells"] if level_of(x, grid) == z and not blocking(grid, x) and not occupant(x, chars, c))
+    return min(free, key=lambda x: (cell_dist(x, cell), x[1], x[0]), default=None)
+
+
+def fall(
+    c: dict, *, scene: Sequence[dict], grid: dict, trail: dict | None, rng: random.Random, flags: list, ev: dict
+) -> None:
+    """`c`, forced onto open air, falls: down to fall_drop()'s cell (or the nearest free one), hurt and maybe prone.
+
+    The AGI check first (d10 + AGI against fall_dc(); missed: prone), then FALL_DIE damage dice per level, less the
+    landing cell's `soft`, through hurt() (which may draw a nerve d10). `ev["fell"]`: {name, from, to, levels,
+    damage, prone, check, edge (the open air's name), level (the landing level's name), place}; the landing cell
+    goes in the trail (its `shoved` effects apply at the end of the turn).
+    """
+    start = position(c)
+    if start is None or start not in (grid.get("open_cells") or ()):
+        return
+    below, n = fall_drop(start, grid)
+    dest = landing_cell(below, c, scene, grid) or below
+    edge = shown_entry(grid, start)["name"]
+    move_to(c, dest, scene)
+    shoved_onto(trail, c, [dest])
+    ck = Roll().die(rng.randint(1, 10)).stat(c, "AGI")
+    check = {"roll": ck.total, "need": fall_dc(n), "ok": ck.total >= fall_dc(n), "parts": ck.parts}
+    if not check["ok"]:
+        apply(c, "prone", flags)
+        if "prone" not in ev.get("target_conditions", ["prone"]):
+            ev["target_conditions"].append("prone")
+    dmg = max(0, roll(f"{n}d{FALL_DIE}", rng) - soft_at(dest, grid))
+    rec = {"name": c["name"], "from": list(start), "to": list(dest), "levels": n, "damage": dmg}
+    rec |= {"prone": not check["ok"], "check": check, "edge": edge, "level": level_name(level_of(dest, grid), grid)}
+    rec["place"] = place_of(dest, grid)
+    if soft_at(dest, grid):
+        rec["cushioned"] = shown_entry(grid, dest)["name"]
+    ev["fell"] = rec
+    if dmg:
+        hurt(c, dmg, rng, flags)
 
 
 def shove_cells(
@@ -2839,7 +3190,7 @@ def drag_problem(
     to = tuple(to)
     if to in prev:
         return None
-    pre = f"can't drag to {fmt_cell(to)}"
+    pre = f"can't drag to {fmt_cell(to, grid)}"
     if blocking(grid, to):
         return f"{pre}: blocked"
     if (o := occupant(to, scene, target)) and o is not actor:
@@ -2868,7 +3219,8 @@ def land_cells(actor: dict, target: dict, chars: Sequence[dict], grid: dict | No
         return []
     k = ring_index(a[0] - t[0], a[1] - t[1])
     cells = [(a[0] + _RING[(k + i) % 8][0], a[1] + _RING[(k + i) % 8][1]) for i in range(8)]
-    return [c for c in cells if not blocking(grid, c) and not occupant(c, chars, target)]
+    air = grid.get("open_cells") or ()  # thrown over the edge: they fall (fall())
+    return [c for c in cells if (not blocking(grid, c) or c in air) and not occupant(c, chars, target)]
 
 
 def range_mod(weapon: dict, actor: dict, target: dict) -> int:
@@ -4399,7 +4751,11 @@ def resolve(  # noqa: PLR0917  the engine's API: the apps, the docs' library use
         if after:
             after["path"] = path[split:]
             ev["moved_after"] = after
-    ev["beat"], ev["summary"] = beat(ev), summary(ev)
+    token = _SHOWN.set(grid)  # the beat says cells as files write them
+    try:
+        ev["beat"], ev["summary"] = beat(ev), summary(ev)
+    finally:
+        _SHOWN.reset(token)
     return ev
 
 
@@ -4943,6 +5299,8 @@ def _hit_moves(
         )
     if a.get("push"):
         _push_back(actor, a, target, scene=scene, grid=grid, trail=trail, flags=flags, ev=ev)
+    if grid.get("open_cells"):  # thrown or pushed over the edge: down they go
+        fall(target, scene=scene, grid=grid, trail=trail, rng=rng, flags=flags, ev=ev)
 
 
 def _hit_target(
@@ -5328,7 +5686,8 @@ def place_of(cell: tuple[int, int], grid: dict | None = None) -> dict:
     the nearest feature that isn't a wall, else the nearest one) or "open" (a map with no features); `name` the
     feature's legend name and `at` its instance's anchor (None for middle and open). Only the instances the cell
     can see count (inst_seen(): never a crate through a wall); a cell that sees none is "open". A map with no
-    features is "open" everywhere, its centre included. Cached per cell.
+    features is "open" everywhere, its centre included. On a map with levels the record has the cell's `level` (its
+    name) too, and the middle is its own level's. Cached per cell.
     """
     grid = grid or default_grid()
     f = features(grid)
@@ -5345,7 +5704,8 @@ def place_of(cell: tuple[int, int], grid: dict | None = None) -> dict:
     else:
         w, h = grid["w"], grid["h"]
         r = max(1, min(w, h) // 10)
-        xs, ys = {(w - 1) // 2, w // 2}, {(h - 1) // 2, h // 2}
+        off = level_of(cell, grid) * (h + 1)
+        xs, ys = {(w - 1) // 2, w // 2}, {(h - 1) // 2 + off, h // 2 + off}
         seen = [i for i in insts if inst_seen(i, cell, grid)]
         if any(cell_dist(cell, (x, y)) <= r for x in xs for y in ys):
             p = _place("middle", None)
@@ -5354,6 +5714,8 @@ def place_of(cell: tuple[int, int], grid: dict | None = None) -> dict:
         else:
             soft = [i for i in seen if not i["wall"]] or seen
             p = _place("across", min(soft, key=lambda i: _inst_key(i, inst_dist(i, cell))))
+    if leveled(grid):
+        p["level"] = level_name(level_of(cell, grid), grid)
     f["places"][cell] = p
     return copy.deepcopy(p)
 
@@ -5387,15 +5749,16 @@ def where(p: dict, say: Callable[..., str] | None = None) -> str:
     """A place record (place_of()) in words.
 
     A place record (place_of()) in words: "by X", "near X", "in the middle of the room", "across the room from
-    X", "in the open". `say` words the feature's name (a Namer).
+    X", "in the open", then " on <level>" when it has one. `say` words the feature's name (a Namer).
     """
     rel = p["rel"]
+    on = f" on {p['level']}" if p.get("level") else ""  # a map with levels: which one
     if rel == "middle":
-        return "in the middle of the room"
+        return "in the middle of the room" + on
     if rel == "open" or not p.get("name"):
-        return "in the open"
+        return "in the open" + on
     name = say(p["name"], p.get("at")) if say else p["name"]
-    return {"by": "by", "near": "near", "across": "across the room from"}[rel] + " " + name
+    return {"by": "by", "near": "near", "across": "across the room from"}[rel] + " " + name + on
 
 
 def exit_near(cell: tuple[int, int], grid: dict, r: int) -> tuple:
@@ -5507,6 +5870,8 @@ def _move_how(
     sides: dict | None,
 ) -> tuple[str, dict]:
     """describe_move(): the first row that applies, as (how, its fields)."""
+    if leveled(grid) and (z0 := level_of(start, grid)) != (z1 := level_of(end, grid)):
+        return "stairs", {"feature": stair_name(grid, start, min(z0, z1)), "up": z1 > z0, "level": level_name(z1, grid)}
     door, _ = exit_near(end, grid, 1)
     if door and not any(
         o is not actor and on_grid(o) and can_act(o) and cell_dist(position(o), end) == 1 for o in chars
@@ -5521,6 +5886,16 @@ def _move_how(
     if t is not None and d1 > d0:
         return _how_back_off(grid, start, end)
     return "over", {}
+
+
+def stair_name(grid: dict, near: Sequence[int], z: int) -> str:
+    """The name of the stair (an `up` cell) of level `z` nearest `near` (in x and y), "the stairs" when none is."""
+    off = (grid["h"] + 1) * (z - level_of(near, grid))
+    ups = [c for c in grid.get("links", ()) if level_of(c, grid) == z and grid["cells"][c].get("up")]
+    if not ups:
+        return "the stairs"
+    best = min(ups, key=lambda c: (cell_dist(c, (near[0], near[1] + off)), c[1], c[0]))
+    return grid["cells"][best]["name"]
 
 
 def _how_at_target(
@@ -5604,6 +5979,8 @@ def move_sentence(mv: dict, a: str, target: str | None, say: Callable[..., str])
             if mv.get("away")
             else f"{a} moves"
         )
+    if how == "stairs":  # up or down to another level
+        return f"{a} goes {'up' if mv.get('up') else 'down'} {say(mv['feature'])} to {mv['level']}"
     target = target or mv.get("toward") or mv.get("away")
     if (text := _chase_sentence(how, mv, a, target, say)) is not None:
         return text
@@ -5651,11 +6028,12 @@ def _shift_sentence(how: str, mv: dict, a: str, target: str | None, say: Callabl
 
 def _place_sentence(a: str, p: dict, say: Callable[..., str]) -> str:
     """move_sentence() for any other move: where it ended."""
+    on = f" on {p['level']}" if p.get("level") else ""  # a map with levels: which one
     if p.get("rel") in ("by", "near"):
-        return f"{a} moves over {p['rel']} {say(p['name'], p.get('at'))}"
+        return f"{a} moves over {p['rel']} {say(p['name'], p.get('at'))}{on}"
     if p.get("rel") == "middle":
-        return f"{a} moves into the middle of the room"
-    return f"{a} moves"
+        return f"{a} moves into the middle of the room{on}"
+    return f"{a} moves{on}"
 
 
 def names_list(names: Iterable[str]) -> str:
@@ -5917,6 +6295,11 @@ def _ground_effects(e: dict, t: str | None, say: Callable[..., str], res: str, *
         out.append(f"{say(e['cushioned'])} takes the sting out of it for {t}")
     if e.get("dark") and res == "miss":
         out.append(f"{t} is hard to make out in the dark")
+    if f := e.get("fell"):  # over the edge: who, from what, down to where (no number)
+        out.append(
+            f"{f['name']} goes over {say(f['edge'])} and crashes down to {f['level']}"
+            + (", landing in a heap" if f["prone"] else ", landing on their feet")
+        )
     return out
 
 
@@ -6043,6 +6426,12 @@ def _beat_effects(e: dict, a: str, t: str | None) -> list:
         parts.append(f"{e['push_blocked']} cell{'s' if e['push_blocked'] != 1 else ''} of the push blocked")
     if e.get("slid"):
         parts.append(f"{t} slides {len(e['slid'])} more cell{'s' if len(e['slid']) != 1 else ''}")
+    if f := e.get("fell"):
+        n = f["levels"]
+        parts.append(
+            f"{f['name']} falls {n} level{'s' if n != 1 else ''} to {fmt_cell(f['to'])} "
+            f"({f['damage']} damage, AGI {f['check']['roll']} vs {f['check']['need']}{', prone' if f['prone'] else ''})"
+        )
     if e.get("cushioned"):
         parts.append(f"cushioned by {e['cushioned']}")
     if e.get("dark"):
@@ -6300,9 +6689,9 @@ def cmd_act(args: argparse.Namespace) -> int:
     grid = load_map(args.map)
     if _report_unplaced(scene):
         return 1
-    to = parse_cell(args.to) if args.to else None
-    then = parse_cell(args.then) if args.then else None
-    away = parse_cell(args.away) if args.away else None
+    to = parse_cell(args.to, grid) if args.to else None
+    then = parse_cell(args.then, grid) if args.then else None
+    away = parse_cell(args.away, grid) if args.away else None
     if err := _held_sheets_error(a, actor, target, scene):
         out(err)
         return 1
@@ -6311,7 +6700,7 @@ def cmd_act(args: argparse.Namespace) -> int:
     if err:
         out(err)
         return 1
-    land = parse_cell(args.land) if args.land else None
+    land = parse_cell(args.land, grid) if args.land else None
     reason = why_not(a, actor, target, env, obj, scene, compel_t, to=to, then=then, grid=grid)
     if reason and not args.force:
         out({"error": "action not allowed", "reason": reason, "action": a["id"]})
@@ -6366,7 +6755,8 @@ def cmd_objects(_args: argparse.Namespace) -> int:
 
 def cmd_spawn(args: argparse.Namespace) -> int:
     """The `spawn` command: common objects added to the pool."""
-    new = spawn_object(args.name, args.count, parse_cell(args.at) if args.at else None, load_map(args.map))
+    grid = load_map(args.map)
+    new = spawn_object(args.name, args.count, parse_cell(args.at, grid) if args.at else None, grid)
     save_pool()
     out({"added": [o["name"] for o in new], "pool": POOL})
     return 0
@@ -6499,7 +6889,8 @@ def cmd_place(args: argparse.Namespace) -> int:
         msg = "the same character was given twice"
         raise SystemExit(msg)
     try:
-        place(c, parse_cell(args.cell), extra, load_map(args.map))
+        grid = load_map(args.map)
+        place(c, parse_cell(args.cell, grid), extra, grid)
     except ValueError as e:
         out({"error": "can't place", "reason": str(e)})
         return 1
@@ -6685,7 +7076,7 @@ def _add_scene_commands(sub: argparse._SubParsersAction) -> None:
     s.set_defaults(fn=cmd_range)
     s = sub.add_parser("place")
     s.add_argument("file")
-    s.add_argument("cell", metavar="X,Y")
+    s.add_argument("cell", metavar="X,Y", help="the cell: X,Y, or X,Y,LEVEL on a map with levels (0 = the ground)")
     s.add_argument(
         "--with",
         dest="extra",
@@ -6736,6 +7127,8 @@ def main(argv: list[str] | None = None) -> int:
         global COMMON_CREATURES_PATH  # noqa: PLW0603  default path the command line overrides
         COMMON_CREATURES_PATH = Path(args.common_creatures)
     open_fight(Path(args.fight) if args.fight else CLI_FIGHT, load_map(args.map) if args.map else None)
+    if not args.map and fight_map() is not None:  # a fight on a map with levels goes on on it
+        args.map = fight_map()["path"]
     if args.common:
         global COMMON_PATH  # noqa: PLW0603  default path the command line overrides
         COMMON_PATH = Path(args.common)

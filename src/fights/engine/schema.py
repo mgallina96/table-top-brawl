@@ -65,7 +65,9 @@ DICE = re.compile(r"^\d*d\d+$")
 OBJ_DICE = re.compile(r"^\d*d(4|6|8|10|12)$")  # an object's own damage: the ladder thrown objects step down
 COND_ENTRY_KEYS = {"cond", "min_margin", "turns"}
 XY = 2  # a cell: [x, y]
+XYZ = 3  # a cell on a level: [x, y, z]
 RECT = 4  # a zone: [x1, y1, x2, y2]
+RECT_Z = 5  # a zone on a level: [x1, y1, x2, y2, z]
 CELL_WIDTH = 2  # a cell glyph's characters: a cell is two columns
 OBJ_STAT_MIN, OBJ_STAT_MAX = 1, 10  # an object's stat requirement
 RANGE_MOD_MIN, RANGE_MOD_MAX = -10, 3  # a ranged object's to-hit modifier at a range
@@ -196,8 +198,8 @@ def _move(v: object) -> str:
 
 
 def _position(v: object) -> object:
-    if not (isinstance(v, list) and len(v) == XY and all(type(n) is int and n >= 0 for n in v)):
-        fail("must be [x, y], two integers >= 0")
+    if not (isinstance(v, list) and len(v) in {XY, XYZ} and all(type(n) is int and n >= 0 for n in v)):
+        fail("must be [x, y] or [x, y, level], integers >= 0")
     return v
 
 
@@ -753,6 +755,18 @@ class LegendEntry(Strict):
     cover: Literal[1, 2] | None = None  # low (1) or high (2) cover: + to the defense against a shot or throw over it
     slide: bool = False  # a pushed fighter keeps skidding across it (resolve.push_way(), at most SLIDE_MAX cells)
     soft: Literal[1, 2] | None = None  # padding: thrown, pushed or knocked down onto it hurts this much less
+    open: bool = False  # open air: nothing to stand on (a level above the ground only); a fighter put there falls
+    up: bool = False  # a stair top, ladder or hatch: linked to the cell directly above it, on the next level
+
+    @model_validator(mode="after")
+    def _open_or_up(self) -> Self:
+        if self.open and (self.up or self.blocks or self.cost or self.effects or self.hidden or self.cover):
+            fail("open air is only open air (no up, blocks, cost, effects, hidden or cover)", whole=True)
+        if self.open and (self.slide or self.soft):
+            fail("open air is only open air (no slide or soft)", whole=True)
+        if self.up and (self.blocks or self.hidden):
+            fail("a stair (up) must be a cell to stand on (no blocks or hidden)", whole=True)
+        return self
 
     @model_validator(mode="after")
     def _hidden_looks_like_floor(self) -> Self:
@@ -785,6 +799,40 @@ def _glyph_legend(v: object) -> object:
     return v
 
 
+class Level(Strict):
+    """A floor above a map's ground level: its name (said as written: "on the mezzanine") and its rows."""
+
+    name: Text
+    rows: Annotated[list[str], AfterValidator(_not_empty)]
+
+
+def _level_errors(m: Map) -> None:
+    """Map._grid()'s rules for `levels`: their size and glyphs, open air and stairs (the first one broken fails)."""
+    h, w = len(m.rows), len(m.rows[0])
+    stack = [m.rows, *(lv.rows for lv in m.levels)]
+    for z, lv in enumerate(m.levels, 1):
+        if len(lv.rows) != h or any(len(r) != w for r in lv.rows):
+            fail(f"levels[{z - 1}] ({lv.name}): must be {h} rows of {w} cells, like the ground level", whole=True)
+        if bad := next((g for r in lv.rows for g in r if g != "." and g not in m.legend), None):
+            fail(f"levels[{z - 1}] ({lv.name}): unknown glyph {bad!r}", whole=True)
+
+    def entry(z: int, x: int, y: int) -> dict:
+        return m.legend.get(stack[z][y][x], {}) if stack[z][y][x] in m.legend else {}
+
+    for z, rows in enumerate(stack):
+        for y in range(len(rows)):
+            for x in range(w):
+                e = entry(z, x, y)
+                if e.get("open") and z == 0:
+                    fail(f"cell {x},{y}: open air on the ground level (nothing below it)", whole=True)
+                if e.get("up") and z == len(stack) - 1:
+                    fail(f"cell {x},{y}{f',{z}' if z else ''}: a stair (up) on the top level", whole=True)
+                if e.get("up") and (entry(z + 1, x, y).get("blocks") or entry(z + 1, x, y).get("open")):
+                    fail(
+                        f"cell {x},{y}{f',{z}' if z else ''}: a stair (up) under a cell nobody can stand on", whole=True
+                    )
+
+
 class Map(Strict):
     """A map: `rows` of ASCII cells, every glyph named in `legend`.
 
@@ -797,6 +845,8 @@ class Map(Strict):
     legend: Annotated[dict, PlainValidator(_glyph_legend)]
     tags: Tags = []  # scene tags of the whole map (merged with --env)
     dark: bool = False  # only the legend's lights light it: a shot at someone on an unlit cell is harder (resolve)
+    levels: list[Level] = []  # the floors above `rows` (the ground level, 0), level 1 first, each the same size
+    ground_name: Text | None = None  # the ground level's name when the map has levels (default "the ground floor")
 
     @model_validator(mode="after")
     def _grid(self) -> Self:
@@ -809,6 +859,7 @@ class Map(Strict):
         blocks = {g: bool(e.get("blocks", False)) for g, e in self.legend.items()}
         if all(blocks.get(g, False) for row in self.rows for g in row):  # `.` is floor unless the legend says so
             fail("the map has no cell to stand on", whole=True)
+        _level_errors(self)
         floor_tags = set(self.legend.get(".", {}).get("tags", []))
         for g, e in self.legend.items():
             if e.get("hidden") and set(e.get("tags", [])) != floor_tags:  # near() reads tags: others would show
@@ -933,8 +984,8 @@ def tileset_error(data: object) -> str | None:
 
 
 def _zone(v: object) -> object:
-    if not (isinstance(v, list) and len(v) == RECT and all(type(n) is int and n >= 0 for n in v)):
-        fail("must be [x1, y1, x2, y2], four integers >= 0")
+    if not (isinstance(v, list) and len(v) in {RECT, RECT_Z} and all(type(n) is int and n >= 0 for n in v)):
+        fail("must be [x1, y1, x2, y2] or [x1, y1, x2, y2, level], integers >= 0")
     return v
 
 
