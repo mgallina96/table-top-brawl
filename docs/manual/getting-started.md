@@ -10,8 +10,15 @@ uv sync
 
 That installs the project, everything the fight screen and the editor need, and the commands this manual uses:
 `fight` (the fight screen), `editor`, and `fights-resolve`, `fights-rating` and `fights-balance` for the command
-line. Every command starts with `uv run`, which runs it with those packages. After updating the project (a `git
-pull`), run `uv sync` again.
+line. Every command starts with `uv run`, which runs it with those packages. After updating the project:
+
+```bash
+git pull
+uv sync                    # the new version's commands and packages
+uv run fights-uuid-names   # uuid file names for anything you added by hand, and the links to them fixed
+```
+
+`fights-uuid-names` is explained under [File names](command-line.md#file-names); `--dry-run` shows what it would do.
 
 The screens draw the map with box-drawing and braille characters. If your terminal font shows boxes or question marks
 instead, add `--tiles ascii` to the command (see [Maps](maps.md#tiles-and-tilesets)).

@@ -1,0 +1,47 @@
+# data-file-names Specification
+
+## Purpose
+TBD - created by archiving change uuid-file-names. Update Purpose after archive.
+## Requirements
+### Requirement: One-file items are named by a uuid4
+Fighter sheets, maps, scenarios, tournaments and tilesets created by the editor SHALL be saved as `<uuid4>.json` (lowercase, with dashes, from `uuid.uuid4()`) in the item's top-level folder, and a file SHALL never be renamed afterwards. Loading SHALL NOT depend on the file name: a file with any name in those folders SHALL load as before.
+
+#### Scenario: A new map gets a uuid name
+- **WHEN** the editor creates the map "Back Alley" and saves
+- **THEN** a file `data/maps/<uuid4>.json` exists whose stem matches `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$` and whose `name` is "Back Alley"
+
+#### Scenario: A readable name still loads
+- **WHEN** a sheet `data/fighters/new_guy.json` is dropped in by hand
+- **THEN** the editor and `uv run fight data/fighters/*.json` load it
+
+### Requirement: Finding an item by name
+Wherever a command line takes a fighter sheet, a map, a scenario, a tournament or a tileset, it SHALL first try the argument as a path and otherwise SHALL use the file of the item's folder whose stem or `name` equals the argument, ignoring case. When two files match by name, it SHALL fail and name both files. When none matches, it SHALL fail with the usual not-found error.
+
+#### Scenario: A sheet by name
+- **WHEN** `uv run fights-resolve initiative "aida grassi" "Zoya Mitchell"` runs
+- **THEN** it uses the sheets whose `name` is "Aida Grassi" and "Zoya Mitchell"
+
+#### Scenario: Ambiguous name
+- **WHEN** two sheets of `data/fighters/` are both named "Rex" and `uv run fight Rex "Zoya Mitchell"` runs
+- **THEN** it exits with an error naming both files
+
+### Requirement: The uuid migration
+`uv run fights-uuid-names [--data DIR] [--logs DIR] [--dry-run]` SHALL give every file of `fighters/`, `maps/`, `scenarios/`, `tournaments/` and `tiles/` under `--data` (default `data/`) whose stem is not a uuid4 a new uuid4 name. It SHALL rewrite every link to a renamed file:
+- a scenario's `map` and its presets' `sheet`;
+- a tournament's participants' `sheet`, and its `rounds` entries that name a scenario by file stem;
+- the sheet, map and scenario paths in each `fight.settings` and tournament state under `--logs` (default `data/logs/`), absolute or relative.
+
+It SHALL keep each rewritten file's indent and newline (CRLF included), print each old name with its new one, and change nothing with `--dry-run`. A rerun with nothing left to rename SHALL change nothing. Rounds that name a scenario by its `name` and links outside the data folder SHALL be left as they are.
+
+#### Scenario: A scenario's links follow the rename
+- **WHEN** the migration runs on a copy of the fixtures where `dogs_in_the_alley.json` has `"map": "alley.json"` and a preset `"sheet": "fighters/aida_grassi.json"`
+- **THEN** both files are renamed to uuid4 names, and the scenario's `map` and `sheet` name the new files, which `R.load_scenario` resolves
+
+#### Scenario: Resuming a migrated fight
+- **WHEN** a fight folder whose `fight.settings` lists `.../fighters/aida_grassi.json` is migrated
+- **THEN** its `sheets` list the sheet's new path, and `uv run fight --resume` on it loads
+
+#### Scenario: Idempotent
+- **WHEN** the migration runs twice
+- **THEN** the second run renames nothing and every file is byte for byte what the first run left
+

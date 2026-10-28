@@ -22,7 +22,14 @@ uv sync
 ```
 
 `uv sync` installs the project and its commands (`fight`, `editor`, `fights-resolve`, `fights-rating`,
-`fights-balance`, `fights-uuid-names`); run it again after updating the checkout.
+`fights-balance`, `fights-uuid-names`). After updating the checkout:
+
+```bash
+git pull
+uv sync                              # the commands and packages of the new version
+uv run fights-uuid-names --dry-run   # what would get a uuid file name (sheets you added by hand, say)
+uv run fights-uuid-names             # rename them, and fix the scenarios, tournaments and saved fights that link to them
+```
 
 ## Play
 
