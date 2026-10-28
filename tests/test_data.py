@@ -7,7 +7,6 @@ The sheets are only read here, never saved. The real data/ is checked for validi
 
 from __future__ import annotations
 
-import glob
 import json
 from pathlib import Path
 
@@ -19,7 +18,7 @@ from fights.engine import resolve as R
 from fights.engine import schema as S
 
 ROOT = paths.ROOT
-SHEETS = sorted(glob.glob(str(paths.DATA / "fighters" / "*.json")))
+SHEETS = [str(f) for f in R.data_files(paths.DATA / "fighters")]
 
 def check_action(a: dict):
     """The action schema (schema.Action: fields, types, conditions, stats, dice, the cross-field rules)."""
@@ -160,7 +159,7 @@ class TestSheets:
 
 # --------------------------------------------------------------------------- maps
 
-MAPS = sorted(glob.glob(str(paths.DATA / "maps" / "*.json")))
+MAPS = [str(f) for f in R.data_files(paths.DATA / "maps")]
 
 
 @pytest.mark.parametrize("path", MAPS, ids=lambda p: Path(p).stem)
@@ -263,7 +262,7 @@ def test_the_pit_hurts_whoever_is_shoved_in():
 
 # --------------------------------------------------------------------------- tilesets
 
-TILESETS = sorted(glob.glob(str(paths.DATA / "tiles" / "*.json")))
+TILESETS = [str(f) for f in R.data_files(paths.DATA / "tiles")]
 
 
 def test_the_shipped_tilesets():
@@ -304,7 +303,7 @@ def test_every_feature_resolves_to_a_tile(path):
             assert not [w for w in B.lint_map(data, tileset=ts)[1] if "tileset" in w]
 
 
-SCENARIOS = sorted((paths.DATA / "scenarios").glob("*.json"))
+SCENARIOS = R.data_files(paths.DATA / "scenarios")
 
 
 def test_the_fixture_scenarios():
@@ -312,7 +311,7 @@ def test_the_fixture_scenarios():
                                            "wolves_in_the_park"]
 
 
-TOURNAMENTS = sorted((paths.DATA / "tournaments").glob("*.json"))
+TOURNAMENTS = R.data_files(paths.DATA / "tournaments")
 
 
 @pytest.mark.parametrize("path", TOURNAMENTS, ids=lambda p: p.stem)
