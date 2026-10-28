@@ -25,9 +25,9 @@ from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
-from fights.ui.editor_dialogs import Tick
-from fights.ui.editor_docs import ConfirmScreen, MapDoc, Source, slug
-from fights.ui.editor_legend import LegendDetailScreen
+from fights.ui.editor.dialogs import Tick
+from fights.ui.editor.docs import ConfirmScreen, MapDoc, Source, slug
+from fights.ui.editor.legend import LegendDetailScreen
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from textual.widget import Widget
 
     from fights.editor import EditorApp
-    from fights.ui.editor_scenarios import NewScenarioScreen
+    from fights.ui.editor.scenarios import NewScenarioScreen
 
 
 FIGHT_SETTINGS = "fight.settings"  # a saved fight's settings in its folder (fight.SETTINGS; the editor reads it only)

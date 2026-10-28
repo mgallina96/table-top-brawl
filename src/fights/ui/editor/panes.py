@@ -1,7 +1,7 @@
 """The editor's middle column (editor.py): the form and JSON tabs and the help line under them.
 
-The Form tab switches between the record forms (editor_records.py), the object form (editor_objects.py), the map
-form (editor_maps.py), the tileset form (editor_tiles.py) and the scenario form (editor_scenarios.py) as the app
+The Form tab switches between the record forms (editor/records.py), the object form (editor/objects.py), the map
+form (editor/maps.py), the tileset form (editor/tiles.py) and the scenario form (editor/scenarios.py) as the app
 selects a record; the JSON tab shows the open record's JSON (the app's json_view()) and applies an edited one.
 """
 
@@ -12,12 +12,12 @@ from typing import TYPE_CHECKING
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, ContentSwitcher, Static, TabbedContent, TabPane, TextArea
 
-from fights.ui.editor_maps import MapForm
-from fights.ui.editor_objects import ObjectForm
-from fights.ui.editor_records import RecordForm
-from fights.ui.editor_scenarios import ScenarioForm
-from fights.ui.editor_tiles import TilesetForm
-from fights.ui.editor_tournaments import TournamentForm
+from fights.ui.editor.maps import MapForm
+from fights.ui.editor.objects import ObjectForm
+from fights.ui.editor.records import RecordForm
+from fights.ui.editor.scenarios import ScenarioForm
+from fights.ui.editor.tiles import TilesetForm
+from fights.ui.editor.tournaments import TournamentForm
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult

@@ -38,10 +38,10 @@ from fights.engine import filenames as FN
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.ui import mapview as MV
-from fights.ui.editor_dialogs import Tick
+from fights.ui.editor.dialogs import Tick
 from fights.ui.ticks import TickList
-from fights.ui.editor_docs import SCENARIO_LISTS, ScenarioDoc, Source, cell_of, slug, whole_file, zone_of
-from fights.ui.editor_maps import FittedMap, _mapline, _stop_and_create, paint_grid, rect_cells
+from fights.ui.editor.docs import SCENARIO_LISTS, ScenarioDoc, Source, cell_of, slug, whole_file, zone_of
+from fights.ui.editor.maps import FittedMap, _mapline, _stop_and_create, paint_grid, rect_cells
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
     from textual.widget import Widget
 
     from fights.editor import EditorApp
-    from fights.ui.editor_docs import MapDoc, Owner
+    from fights.ui.editor.docs import MapDoc, Owner
 
 
 KIND_WORD = {

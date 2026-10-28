@@ -1,4 +1,4 @@
-"""The start menu (src/fights/ui/fight_start.py): what bare `fight` opens, from the fight-screen spec's start-menu
+"""The start menu (src/fights/ui/fight/start.py): what bare `fight` opens, from the fight-screen spec's start-menu
 requirements and the scenarios spec's "Picking and filling" through "New scenario".
 
 `saved_runs()` is tested on logs folders built in tmp_path (no committed fight logs). The TUI tests run fight.main()
@@ -21,8 +21,8 @@ from fights import fight as F
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import tournament as T
-from fights.ui import fight_start as FS
-from fights.ui import fight_tournament as FT
+from fights.ui.fight import start as FS
+from fights.ui.fight import tournament as FT
 from tui import press, settled, until
 
 SIZE = (160, 48)

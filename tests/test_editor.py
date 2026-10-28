@@ -17,8 +17,8 @@ from textual.widgets import Checkbox, Input, Select, Static
 from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights import editor as E
-from fights.ui import editor_maps as EM
-from fights.ui import editor_records as ER
+from fights.ui.editor import maps as EM
+from fights.ui.editor import records as ER
 from fights.ui import mapview as MV
 from fights.engine import rating as RT
 from fights.engine import paths

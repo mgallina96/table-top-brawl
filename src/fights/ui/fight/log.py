@@ -19,7 +19,7 @@ from textual.strip import Strip
 from textual.widgets import RichLog, Static
 
 from fights.engine import resolve as R
-from fights.ui.fight_text import SUMMARY_STYLE, fmt_roll
+from fights.ui.fight.text import SUMMARY_STYLE, fmt_roll
 
 if TYPE_CHECKING:
     from pathlib import Path

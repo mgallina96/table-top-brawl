@@ -135,7 +135,7 @@ from fights.ui.mapview import (  # re-exported: F.map_text, F.MapView ...
     standing,
 )
 
-from fights.ui.fight_text import (  # re-exported: F.fmt_roll, F.out_label, ...
+from fights.ui.fight.text import (  # re-exported: F.fmt_roll, F.out_label, ...
     SELF,
     SUMMARY_STYLE,
     fmt_parts,
@@ -154,7 +154,7 @@ from fights.ui.fight_text import (  # re-exported: F.fmt_roll, F.out_label, ...
     obj_details,
 )
 
-from fights.ui.fight_map import (  # re-exported: F.LEGEND_LINES, ...
+from fights.ui.fight.map import (  # re-exported: F.LEGEND_LINES, ...
     APART_CELLS,
     LEGEND_LINES,
     RULER_MIN,
@@ -162,7 +162,7 @@ from fights.ui.fight_map import (  # re-exported: F.LEGEND_LINES, ...
     Board,
 )
 
-from fights.ui.fight_log import (
+from fights.ui.fight.log import (
     log_pane,  # re-exported: F.StripLog, F.STRIP_ROWS, ...
     LOG_FILE,
     NARRATION_FILE,
@@ -175,7 +175,7 @@ from fights.ui.fight_log import (
     StripLog,
 )
 
-from fights.ui.fight_roster import (  # re-exported: F.Roster, F.meter, ...
+from fights.ui.fight.roster import (  # re-exported: F.Roster, F.meter, ...
     BIG_FIGHT,
     HP_COLORS,
     METER_BG,
@@ -190,7 +190,7 @@ from fights.ui.fight_roster import (  # re-exported: F.Roster, F.meter, ...
     status_order,
 )
 
-from fights.ui.fight_actions import (  # re-exported: F.Selector, F.TurnPanel, ...
+from fights.ui.fight.actions import (  # re-exported: F.Selector, F.TurnPanel, ...
     Selector,
     TurnPanel,
     _detail_head,
@@ -202,7 +202,7 @@ from fights.ui.fight_actions import (  # re-exported: F.Selector, F.TurnPanel, .
     _detail_compel,
 )
 
-from fights.ui.fight_auto import (  # re-exported: F.AUTO_ROUNDS, ...
+from fights.ui.fight.auto import (  # re-exported: F.AUTO_ROUNDS, ...
     AUTO_ROUNDS,
     DELAYS,
     MIN_DELAY,
@@ -210,7 +210,7 @@ from fights.ui.fight_auto import (  # re-exported: F.AUTO_ROUNDS, ...
     AutoPlay,
 )
 
-from fights.ui.fight_layout import (  # re-exported: F.MAP_MIN, F.screen_layout, ...
+from fights.ui.fight.layout import (  # re-exported: F.MAP_MIN, F.screen_layout, ...
     DETAIL_MIN_W,
     DETAIL_STACKED,
     LOG_MAX,
@@ -228,7 +228,7 @@ from fights.ui.fight_layout import (  # re-exported: F.MAP_MIN, F.screen_layout,
     screen_layout,
 )
 
-from fights.ui.fight_panes import (  # re-exported: F.RightPane
+from fights.ui.fight.panes import (  # re-exported: F.RightPane
     RightPane,
 )
 from fights.ui.ticks import Tick  # re-exported: F.Tick (the sides screen's AI boxes)
@@ -1532,11 +1532,11 @@ class FightApp(App):
         self._init_turn_state(placement=placement)
         # deploy zones: side -> (x1, y1, x2, y2), cells inclusive; auto-placement puts the side's fighters in it
         self.zones: dict[str, tuple] = {s: tuple(r) for s, r in (zones or {}).items()}
-        self.autoplay = AutoPlay(self)  # auto-play and the AI's pick (fight_auto.py)
-        self.roster = RosterPane(self, id="side")  # the sidebar and its roster (fight_roster.py)
-        self.right = RightPane(self, id="right")  # the map, the log strip, the turn panel (fight_panes.py)
-        self.log_strip = LogStrip(self)  # the log file and the big map's log strip (fight_log.py)
-        self.board = Board(self)  # the map pane's logic (fight_map.py)
+        self.autoplay = AutoPlay(self)  # auto-play and the AI's pick (fight/auto.py)
+        self.roster = RosterPane(self, id="side")  # the sidebar and its roster (fight/roster.py)
+        self.right = RightPane(self, id="right")  # the map, the log strip, the turn panel (fight/panes.py)
+        self.log_strip = LogStrip(self)  # the log file and the big map's log strip (fight/log.py)
+        self.board = Board(self)  # the map pane's logic (fight/map.py)
 
     def _init_ai_state(self) -> None:
         """__init__(): auto-play, the AI's thinking, its memory of the fight and the stall clock."""
@@ -1879,7 +1879,7 @@ class FightApp(App):
 
     @property
     def actions(self) -> TurnPanel:
-        """The turn panel (fight_actions.py), in the right column."""
+        """The turn panel (fight/actions.py), in the right column."""
         return self.right.turn
 
     # ------------------------------------------------------------------ helpers
@@ -4461,7 +4461,7 @@ def main() -> int:
     args = p.parse_args()
     _apply_paths(p, args)
     if not has_target(args):
-        from fights.ui import fight_start as FS  # noqa: PLC0415  it builds on this module (the paths below)
+        from fights.ui.fight import start as FS  # noqa: PLC0415  it builds on this module (the paths below)
 
         return FS.menu(p, args)
     return run_target(p, args)
@@ -4473,7 +4473,7 @@ def run_target(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     What the command line says to play, and what the start menu chose (its Choice made into these arguments).
     """
     if args.tournament or (args.resume and (Path(args.resume) / T.STATE_FILE).is_file()):
-        from fights.ui import fight_tournament as FT  # noqa: PLC0415  it builds on this module (FightApp)
+        from fights.ui.fight import tournament as FT  # noqa: PLC0415  it builds on this module (FightApp)
 
         return FT.run_tournament(p, args) if args.tournament else FT.resume_tournament(p, args)
     if args.scenario:

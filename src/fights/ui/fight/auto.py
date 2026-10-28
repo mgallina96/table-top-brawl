@@ -15,8 +15,8 @@ from textual.widgets import Button
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from fights.ui.fight_actions import Selector
-from fights.ui.fight_text import SELF
+from fights.ui.fight.actions import Selector
+from fights.ui.fight.text import SELF
 from fights.ui.mapview import standing
 
 if TYPE_CHECKING:

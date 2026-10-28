@@ -32,7 +32,7 @@ def test_a_data_only_change_runs_the_core():
 
 
 def test_an_editor_form_change_adds_the_editor_group():
-    assert S.select(["src/fights/ui/editor_maps.py"]) == {"tui_editor"}
+    assert S.select(["src/fights/ui/editor/maps.py"]) == {"tui_editor"}
 
 
 def test_an_engine_change_adds_the_fight_group():
@@ -69,7 +69,7 @@ def test_shared_paths_add_both_groups(path):
     ("tests/test_editor_records.py", {"tui_editor"}),
     ("src/fights/fight.py", {"tui_fight"}),
     ("src/fights/ui/mapview.py", {"tui_fight"}),
-    ("src/fights/ui/fight_roster.py", {"tui_fight"}),
+    ("src/fights/ui/fight/roster.py", {"tui_fight"}),
     ("src/fights/engine/ai.py", {"tui_fight"}),
     ("src/fights/engine/objectives.py", {"tui_fight"}),
     ("tests/test_fight.py", {"tui_fight"}),
@@ -79,7 +79,7 @@ def test_the_rules(path, groups):
 
 
 def test_paths_are_read_as_posix():
-    assert S.select(["src\\fights\\ui\\editor_maps.py"]) == {"tui_editor"}
+    assert S.select(["src\\fights\\ui\\editor\\maps.py"]) == {"tui_editor"}
     assert S.select(["./src/fights/fight.py"]) == {"tui_fight"}
 
 

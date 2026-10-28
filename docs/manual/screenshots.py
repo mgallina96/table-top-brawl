@@ -36,8 +36,8 @@ from fights.engine import objectives as OB  # noqa: E402
 from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 from fights.engine import tournament as T  # noqa: E402
-from fights.ui import fight_start as FS  # noqa: E402
-from fights.ui import fight_tournament as FT  # noqa: E402
+from fights.ui.fight import start as FS  # noqa: E402
+from fights.ui.fight import tournament as FT  # noqa: E402
 from textual.widgets import OptionList, Select, Tree  # noqa: E402
 from tui import settled, start, until  # noqa: E402
 

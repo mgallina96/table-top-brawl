@@ -6,7 +6,8 @@ context: |
   scenarios, ai, rating, balance, editor, cli, testing).
   - Layout: all the Python is the package `fights` under src/, installed by `uv sync`: the apps src/fights/fight.py
     and src/fights/editor.py; the engine package src/fights/engine/ (imports are package-qualified:
-    `from fights.engine import resolve as R`); the UI package src/fights/ui/ (mapview.py, the fight screen's map); every
+    `from fights.engine import resolve as R`); the UI package src/fights/ui/ (mapview.py, the fight screen's map; the
+    editor's areas in ui/editor/, the fight screen's in ui/fight/, neither importing the other); every
     data folder under data/ (common/{actions,objects,creatures}, fighters, maps, scenarios, tiles, logs). The programs
     are entry points: `uv run fight`, `uv run editor`, `uv run fights-resolve|rating|balance` (also
     `python -m fights.engine.resolve`, ...).

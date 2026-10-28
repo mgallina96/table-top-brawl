@@ -17,7 +17,7 @@ from textual.widgets import Button, OptionList, Static
 from textual.widgets.option_list import Option
 
 from fights.engine import resolve as R
-from fights.ui.fight_text import SELF, is_self, obj_label, out_label, requires_text, terrain_risks
+from fights.ui.fight.text import SELF, is_self, obj_label, out_label, requires_text, terrain_risks
 from fights.ui.mapview import standing
 
 if TYPE_CHECKING:

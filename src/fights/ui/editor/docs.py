@@ -3,7 +3,7 @@
 A Source is one JSON file read raw (its indent, newline style and layout kept); an Owner is whoever an action list
 belongs to (a common file, a creature template, a fighter sheet); ObjectDoc, MapDoc, ScenarioDoc and TilesetDoc are
 the records the forms edit, with their undo history. The compact writers give maps, scenarios and tilesets the
-shipped files' layout. The forms (editor_maps.py, editor_scenarios.py, ...) and the app share them.
+shipped files' layout. The forms (editor/maps.py, editor/scenarios.py, ...) and the app share them.
 """
 
 from __future__ import annotations
@@ -123,7 +123,7 @@ class Source:
     layout: str = (
         "json"  # maps and scenarios: compact (rows, legend entries, a scenario's entries one per line) or json
     )
-    moved_from: Path | None = None  # Move (editor_folders.py): the file on disk until ctrl+s moves it to `path`
+    moved_from: Path | None = None  # Move (editor/folders.py): the file on disk until ctrl+s moves it to `path`
 
     @classmethod
     def read(cls, kind: str, path: Path, rel: str = "") -> Source:
@@ -312,7 +312,7 @@ def load_owners(common: Path, creatures: Path, fighters: Path | None) -> list[Ow
         for t in src.data.get("creatures", []):
             owners.append(Owner(src, t.setdefault("actions", []), "creature", t.get("name", t.get("id", "?")), t))
     if fighters and fighters.is_dir():
-        for f in R.data_files(fighters):  # subfolders too (editor_folders.py), hidden ones skipped
+        for f in R.data_files(fighters):  # subfolders too (editor/folders.py), hidden ones skipped
             try:
                 src = Source.read("sheet", f, f.relative_to(fighters).as_posix())
             except OSError, ValueError:

@@ -18,7 +18,7 @@ from textual.widgets import Button, Checkbox, Input, Label, Select, Static
 
 from fights.engine import schema as S
 from fights.engine.vocab import CONDITIONS, EFFECT_WHEN, STATS
-from fights.ui.editor_dialogs import CondList, Tick
+from fights.ui.editor.dialogs import CondList, Tick
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult

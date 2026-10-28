@@ -25,9 +25,9 @@ from textual.widgets.option_list import Option
 from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import schema as S
-from fights.ui.editor_dialogs import Ask, AskScreen, Tick
-from fights.ui.editor_docs import ConfirmScreen, TournamentDoc, slug
-from fights.ui.editor_scenarios import PickScreen
+from fights.ui.editor.dialogs import Ask, AskScreen, Tick
+from fights.ui.editor.docs import ConfirmScreen, TournamentDoc, slug
+from fights.ui.editor.scenarios import PickScreen
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from textual.app import ComposeResult
 
     from fights.editor import EditorApp
-    from fights.ui.editor_docs import ScenarioDoc, Source
+    from fights.ui.editor.docs import ScenarioDoc, Source
 
 PEOPLE_BUTTONS = (
     ("tn-add", "+ participant", "Add a fighter or a creature (to the selected team, with teams)"),

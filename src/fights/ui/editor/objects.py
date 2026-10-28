@@ -1,7 +1,7 @@
 """The editor's object area (editor.py, mode "object"): the common objects' form, lint and summary.
 
 A common object (data/common/objects/*.json, an entry of a file's `objects` list) is what a fighter can pick up,
-swing or throw. The form edits its fields (FieldRow, editor_fields.py); the lint and the summary say what it does in
+swing or throw. The form edits its fields (FieldRow, editor/fields.py); the lint and the summary say what it does in
 a fight and which scenarios and sheets use it. New, Copy and Delete of an object, and its JSON, are here too.
 """
 
@@ -15,9 +15,9 @@ from textual.containers import VerticalScroll
 from textual.widgets import Collapsible, ContentSwitcher, Static, Tree
 
 from fights.engine import balance as B
-from fights.ui.editor_dialogs import Ask, NewObjectScreen
-from fights.ui.editor_docs import ObjectDoc, Source, _new_file_problem, get_path, numbered, set_path
-from fights.ui.editor_fields import FORMS, FieldRow
+from fights.ui.editor.dialogs import Ask, NewObjectScreen
+from fights.ui.editor.docs import ObjectDoc, Source, _new_file_problem, get_path, numbered, set_path
+from fights.ui.editor.fields import FORMS, FieldRow
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult

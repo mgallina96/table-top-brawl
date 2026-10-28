@@ -1,7 +1,7 @@
 """The fight screen's words (fight.py): rolls, labels, risks and requirements as the log and the panels write them.
 
-Shared by the fight screen's areas: the log (fight_log.py), the map pane (fight_map.py), the roster
-(fight_roster.py), the turn panel and its details (fight_actions.py) and the app itself.
+Shared by the fight screen's areas: the log (fight/log.py), the map pane (fight/map.py), the roster
+(fight/roster.py), the turn panel and its details (fight/actions.py) and the app itself.
 """
 
 from __future__ import annotations

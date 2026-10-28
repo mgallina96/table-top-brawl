@@ -1,7 +1,7 @@
 """Which tests a change needs, from the paths it changes: the core always, plus the UI groups those paths can affect.
 
     uv run python tests/select.py                      # what this branch needs (its diff against origin/main)
-    uv run python tests/select.py --paths src/fights/ui/editor_maps.py data/maps/bar.json
+    uv run python tests/select.py --paths src/fights/ui/editor/maps.py data/maps/bar.json
     uv run python tests/select.py --base origin/main --print   # the pytest arguments, for CI
     uv run python tests/select.py --run [--full ...]   # run them: pytest -n auto --dist worksteal, plus the extras
 
@@ -49,12 +49,12 @@ RUNNER = ["-n", "auto", "--dist", "worksteal"]
 RULES: list[tuple[str, frozenset[str]]] = [
     # the editor and what it shows
     ("src/fights/editor.py", frozenset({EDITOR})),
-    ("src/fights/ui/editor_*", frozenset({EDITOR})),
+    ("src/fights/ui/editor/*", frozenset({EDITOR})),
     ("src/fights/engine/balance.py", frozenset({EDITOR})),
     ("tests/test_editor*", frozenset({EDITOR})),
     # the fight screen and the engine behind it
     ("src/fights/fight.py", frozenset({FIGHT})),
-    ("src/fights/ui/fight_*", frozenset({FIGHT})),
+    ("src/fights/ui/fight/*", frozenset({FIGHT})),
     ("src/fights/ui/mapview.py", frozenset({FIGHT})),
     ("src/fights/engine/resolve.py", frozenset({FIGHT})),
     ("src/fights/engine/ai.py", frozenset({FIGHT})),

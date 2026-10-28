@@ -12,8 +12,8 @@ from textual.widgets import Input, OptionList, Select, Static
 
 from fights.engine import filenames as FN
 from fights.engine import paths
-from fights.ui import editor_tournaments as ET
-from fights.ui.editor_dialogs import Tick
+from fights.ui.editor import tournaments as ET
+from fights.ui.editor.dialogs import Tick
 from test_editor import data, drive, fewer_sims, make_app, notes  # noqa: F401  (fixtures)
 from tui import press, settled, until
 
