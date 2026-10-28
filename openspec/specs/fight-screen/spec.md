@@ -1889,7 +1889,9 @@ and mouse SHALL only reach cells of the level shown; the legend SHALL list the f
 ### Requirement: The levels around the one shown
 
 Open-air cells of the level shown SHALL show, dimmed, the level below as seen through them (its tiles, fighters,
-objects and known traps). Cells of the level shown with solid floor above them SHALL have a faint ceiling shade.
+objects and known traps). Cells of the level shown with solid floor above them SHALL have a faint ceiling shade. A
+stair's landing (the cell above a stair, drawn as plain floor) SHALL be drawn as the stair, so a stair shows on both
+levels.
 A fighter on the level above SHALL be marked (↑) over the cell they stand above when that cell is on screen; the
 count of fighters on other levels SHALL be shown with the off-screen count ("2 above", "1 below").
 

@@ -435,11 +435,14 @@ def _cell_look(ctx: _Cells, cell: tuple[int, int]) -> tuple[str, str]:
         content = ctx.flying[cell]
     if ctx.leveled and content is None and (below := seen_below(cell, ctx.grid)) is not None:
         return _through(ctx, below, sel)
+    stair = stair_below(cell, ctx.grid, ctx.rows) if ctx.leveled else None
+    shown = stair or cell
     return draw_cell(
         ctx.grid,
         cell,
-        ctx.rows[cell[1]][cell[0]],
+        ctx.rows[shown[1]][shown[0]],
         ctx.tile_at,
+        tile_cell=stair,
         sel=sel,
         content=content,
         overlay=ctx.overlay,
@@ -583,6 +586,7 @@ def draw_cell(
     light: tuple[str, float] | None = None,
     mark_bg: str | None = None,
     unlit: bool = False,
+    tile_cell: tuple[int, int] | None = None,
 ) -> tuple[str, str]:
     """(text, style) of one cell, composed in order from the tile to the content.
 
@@ -592,9 +596,11 @@ def draw_cell(
     selection background `sel` ("on #..."), then `content` ((text, style): an object, a body, a fighter, a marker, a
     path mark), whose glyph and foreground win while the background stays the composed one (a dimming Look dims the
     content too). `hidden`: the editor's look of a hidden cell (HIDDEN_STYLE). `unlit`: a cell of a dark map no light
-    reaches, its tile darker by UNLIT_SHARE (unlit_look()).
+    reaches, its tile darker by UNLIT_SHARE (unlit_look()). `tile_cell`: the cell whose tile is drawn (default `cell`;
+    a stair's landing draws the stair below it: stair_below()).
     """
-    text, fg, bg = tile_look(grid, cell, tile_at(cell), glyph, tile_at)
+    tc = tile_cell or cell
+    text, fg, bg = tile_look(grid, tc, tile_at(tc), glyph, tile_at)
     if light is not None and bg is not None:
         bg = _mix(bg, light[0], light[1])
     if unlit:
@@ -634,8 +640,8 @@ def unlit_look(fg: str | None, bg: str | None) -> tuple[str | None, str | None]:
 
 # ---------------------------------------------------------------------------- levels (the editor's onion skin too)
 
-BELOW_SHARE = 0.5  # the level below seen through open air: its colours and content this much darker
-CEILING_SHARE = 0.18  # a cell with solid floor above it: its background this much darker
+BELOW_SHARE = 0.6  # the level below seen through open air: its colours and content this much darker
+CEILING_SHARE = 0.28  # a cell with solid floor above it: its background this much darker
 OVERHEAD = "↑ "  # the mark on a cell a fighter stands above (on a level higher up)
 
 
@@ -659,6 +665,22 @@ def seen_below(cell: Sequence[int], grid: dict) -> tuple | None:
     while below in opened:
         below = (below[0], below[1] - step)
     return below if below in grid["cells"] else None
+
+
+FLOOR_GLYPH = "."  # the floor's glyph in a map's rows
+
+
+def stair_below(cell: Sequence[int], grid: dict, rows: Sequence[str]) -> tuple | None:
+    """The stair (an `up` cell) right below `cell` when `cell` is its landing drawn as plain floor, else None.
+
+    The landing of a stair is the cell above it, on the next level up; drawn with the stair's own tile and glyph, the
+    stair shows on both levels (the fight's map, the editor's painter). A landing the author drew as something other
+    than the floor (`.`) keeps its own look.
+    """
+    below = (cell[0], cell[1] - grid["h"] - 1)
+    if below[1] < 0 or rows[cell[1]][cell[0]] != FLOOR_GLYPH or not grid["cells"].get(below, {}).get("up"):
+        return None
+    return below
 
 
 def under_ceiling(cell: Sequence[int], grid: dict) -> bool:
@@ -2242,9 +2264,21 @@ class MapView(Static, can_focus=True):
     def on_focus(self) -> None:
         """The map gets the focus: the cursor on a shaded cell (the home one first), the window around it."""
         if self.cursor not in self.shade:
-            self.cursor = self.home if self.home in self.shade else next(iter(sorted(self.shade)), None)
+            self.cursor = self.focus_cell()
         self.reveal(self.cursor)
         self.redraw()
+
+    def focus_cell(self) -> tuple | None:
+        """Where the cursor goes on focus: the home cell, else the first shaded cell, on the level shown if it has one.
+
+        On a map with levels the level shown wins (a level picked from outside the map, e.g. the editor's level bar,
+        must not be left for the ground's home cell).
+        """
+        cells = self.shade
+        if self.window is not None and self.grid is not None and R.leveled(self.grid):
+            band = level_rows(self.grid, self.window.level)
+            cells = [c for c in self.shade if c[1] in band] or self.shade
+        return self.home if self.home in cells else next(iter(sorted(cells)), None)
 
     def on_blur(self) -> None:
         """The map loses the focus: no cursor, out of the overview, the owner told (blurred())."""

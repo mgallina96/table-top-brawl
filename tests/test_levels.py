@@ -145,6 +145,16 @@ class TestMapFile:
         lines = MV.map_text(g, [c], tileset="ascii").plain.splitlines()
         assert len(lines) == R.tall(g) and lines[6].strip() == "" and "A " in lines[9]
 
+    def test_a_stair_shows_on_its_landing(self, g):
+        """The stair (`up`, the ground's 1,4) is drawn on its landing too (the mezzanine's 1,4, a plain floor cell)."""
+        win = MV.Viewport.whole(g)
+        ground = MV.map_text(g, [], tileset="ascii", window=win).plain.splitlines()
+        win.show_level(1)
+        mezz = MV.map_text(g, [], tileset="ascii", window=win).plain.splitlines()
+        assert ground[4][2] == "S" and mezz[4][2] == "S" and mezz[4][4] == ground[4][4] != "S"  # only the landing
+        assert MV.stair_below(up(g, 1, 4), g, MV.map_layout(g)[0]) == (1, 4)
+        assert MV.stair_below(up(g, 2, 4), g, MV.map_layout(g)[0]) is None
+
     def test_no_separator_cell_is_ever_offered(self, g, make_char):
         seps = {(x, 6) for x in range(10)}  # the row between the bar floor and the mezzanine
         assert not seps & set(g["cells"])

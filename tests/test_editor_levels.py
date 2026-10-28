@@ -123,6 +123,23 @@ def test_the_bar_and_the_painted_level(data):
 
 
 @pytest.mark.tui_editor
+def test_clicking_a_level_button_keeps_that_level(data):
+    """A click on a level's button paints that level: the painter, focused again, keeps it (its cursor goes to a cell
+    of the level shown, not to the ground's home cell)."""
+
+    async def test(app, pilot):
+        await open_map(app, pilot, LOFT)
+        bar, p = app.map_form.level_bar(), app.map_form.painter()
+        await click(pilot, bar.picks[1])
+        assert p.has_focus and p.level == 1 and bar.level == 1
+        assert p.cursor is not None and R.level_of(p.cursor, p.grid) == 1
+        await click(pilot, bar.picks[0])
+        assert p.level == 0 and R.level_of(p.cursor, p.grid) == 0
+
+    drive(make_app(data), test)
+
+
+@pytest.mark.tui_editor
 def test_renaming_levels(data):
     """level… renames a level; the ground's name is `ground_name`. One undo step each."""
     path = loft_path(data)
