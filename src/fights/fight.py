@@ -709,7 +709,7 @@ class PlacementScreen(ModalScreen):
         app.zones[side] = rect
         for n in group:
             app.place_fighter(app.by_name(n))
-        R.sync_ranges(app.chars)
+        R.sync_ranges(app.chars, grid=app.grid)
         self.done.append((group, snap, zones_before))
         app.log_line(
             f"{side} zone {R.fmt_cell(rect[:2])} to {R.fmt_cell(rect[2:])}: "
@@ -1798,7 +1798,7 @@ class FightApp(App):
         self.placing = False
         auto = [self.place_fighter(self.by_name(n)) for n in unplaced if R.needs_cell(self.by_name(n))]
         if unplaced:
-            R.sync_ranges(self.chars)
+            R.sync_ranges(self.chars, grid=self.grid)
             R.save_all(self.chars)
             self.log_line(
                 f"On {self.grid['name']}: "
@@ -2840,7 +2840,7 @@ class FightApp(App):
         if R.position(c) is None:
             self.place_fighter(c)
             self.log_line(f"{c['name']} arrives at {R.fmt_cell(R.position(c))}")
-        R.sync_ranges(self.chars)
+        R.sync_ranges(self.chars, grid=self.grid)
         R.save_all(self.chars)
         if self.over:  # reinforcements arrive after the end: the fight resumes with the next fighter in line
             self.over = False
@@ -2861,7 +2861,7 @@ class FightApp(App):
             R.set_range(self.actor, t, nxt, [o for o in self.chars if o is not self.actor and o is not t], self.grid)
         except ValueError as e:
             return self.notify(str(e), severity="warning")
-        R.sync_ranges(self.chars)
+        R.sync_ranges(self.chars, grid=self.grid)
         R.save_all(self.chars)
         self.log_line(f"Range {self.actor['name']} / {t['name']} set to {nxt}")
         self.actions.rebuild_actions()

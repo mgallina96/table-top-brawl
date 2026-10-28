@@ -1360,7 +1360,7 @@ def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list
         return
     tpos, apos = pairs[0]
     R.st(target)["position"], R.st(actor)["position"] = list(tpos), list(apos)
-    R.sync_ranges([actor, target])
+    R.sync_ranges([actor, target], grid=grid)
     for who, tags in want.items():
         for tag in tags:
             notes.append(f"{'attacker' if who == 'actor' else who} next to {feature_name(grid, tag)}")
@@ -1491,7 +1491,7 @@ def _charge_run_up(a: dict, actor: dict, target: dict, grid: dict, notes: list[s
         R.st(target)["position"] = [ax + 3 * step[0], ay + 3 * step[1]]
         R.st(target)["range"] = {}
         R.st(actor)["range"] = {}
-        R.sync_ranges([actor, target])
+        R.sync_ranges([actor, target], grid=grid)
         to = (ax + (1 if R.closing(a) else 2) * step[0], ay + (1 if R.closing(a) else 2) * step[1])
         notes.append("a straight run-up of 2 cells")
     return to
