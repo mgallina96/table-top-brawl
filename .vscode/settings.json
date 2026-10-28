@@ -21,6 +21,7 @@
     "data": "Resource",
     ".github": "Github",
     ".vscode": "Vscode",
-    ".claude": "Claude"
+    ".claude": "Claude",
+    "openspec": "Scripts"
   }
 }
