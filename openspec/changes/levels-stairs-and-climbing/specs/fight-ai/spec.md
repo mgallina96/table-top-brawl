@@ -2,8 +2,8 @@
 
 ### Requirement: Perches as goals
 
-On a map with levels, an AI fighter who can't reach an enemy this turn and holds a throwable or ranged object, or can
-pick one up on its way, SHALL consider perches as goals beside the enemy: cells on a higher level than the enemy, from
+The AI SHALL consider perches as goals on a map with levels: an AI fighter who can't reach an enemy this turn and
+holds a throwable or ranged object, or can pick one up on its way, SHALL weigh perches beside the enemy as goals: cells on a higher level than the enemy, from
 which the fighter would see the enemy within throw range (cross-level distance). A perch's goal score SHALL weigh the
 path steps to reach it against the steps to close in, plus the worth of throwing from above (the "from above" bonus and
 the lower exposure to an enemy below); when a perch is no farther than closing in, or only a little farther, a
