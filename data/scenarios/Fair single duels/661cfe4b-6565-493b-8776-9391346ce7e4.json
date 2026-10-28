@@ -1,7 +1,7 @@
 {
   "name": "Rec Court Duel",
-  "_note": "Tournament round, mirror-symmetric left-right. Rewards the mobile hit-and-run fighter: a big open floor with almost nothing in the way, a dozen basketballs to throw from range, team benches and ball carts as low cover to duck behind, and a few wet patches (AGI 10) that punish careless running.",
-  "briefing": "The rec center after closing: a whole court of polished floor, balls scattered from practice, benches along the sides. Plenty of room to run, plenty to throw. Keep moving.",
+  "_note": "Tournament round, mirror-symmetric left-right. Rewards the mobile hit-and-run fighter: a big open floor with almost nothing in the way, a dozen basketballs to throw from range, team benches and ball carts as low cover to duck behind, and a few wet patches (AGI 10) that punish careless running. The spectator stands along the north wall (stairs at each end, two more balls up there) are a perch to throw down from (+1 from above, the railing for cover), with gaps in the railing where a shove sends someone back down to the court.",
+  "briefing": "The rec center after closing: a whole court of polished floor, balls scattered from practice, benches along the sides, the stands empty above. Plenty of room to run, plenty to throw. Keep moving, or take the high seats.",
   "map": "800faa2c-d5c6-4594-8625-42176109eaad.json",
   "tags": [],
   "fighters": [],
@@ -88,6 +88,22 @@
       "at": [
         17,
         7
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        10,
+        2,
+        1
+      ]
+    },
+    {
+      "name": "basketball",
+      "at": [
+        19,
+        2,
+        1
       ]
     }
   ],

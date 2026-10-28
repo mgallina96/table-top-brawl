@@ -1,11 +1,10 @@
 {
   "name": "Club Nocturne",
-  "dark": true,
   "rows": [
     "####N#####N######N#####N####",
     "#...ff.....BBBBBB.....ff...#",
-    "#..fff.......BB.......fff..#",
-    "#..SS......*....*......SS..#",
+    "#U.fff.......BB.......fff.U#",
+    "#U.SS......*....*......SS.U#",
     "#..SS..::::::::::::::..SS..#",
     "#......:cc::::::::cc:......#",
     "#......:::::c::c:::::......#",
@@ -18,6 +17,30 @@
     "#...ff...==========...ff...#",
     "#.......############.......#",
     "######D##############D######"
+  ],
+  "ground_name": "the club floor",
+  "levels": [
+    {
+      "name": "the VIP gallery",
+      "rows": [
+        "####N#####N######N#####N####",
+        "#.......vv........vv.......#",
+        "#..........................#",
+        "#.rrrooroorroooorrooroorrr.#",
+        "#ooSSooooooooooooooooooSSoo#",
+        "#oooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooo#",
+        "#ooSSooooooooooooooooooSSoo#",
+        "#ooSSooooootooootooooooSSoo#",
+        "#oooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooo#",
+        "#ooooooo############ooooooo#",
+        "############################"
+      ]
+    }
   ],
   "legend": {
     "#": {
@@ -135,6 +158,46 @@
       "tags": [
         "exit"
       ]
+    },
+    "U": {
+      "name": "the gallery stairs",
+      "tags": [],
+      "up": true,
+      "tile": "stairwell"
+    },
+    "v": {
+      "name": "a VIP sofa",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "sofa"
+    },
+    "r": {
+      "name": "the gallery rail",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "cover": 1,
+      "tile": "fence"
+    },
+    "o": {
+      "name": "the gallery edge",
+      "tags": [],
+      "open": true
+    },
+    "t": {
+      "name": "the lighting rig",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "tile": "fence"
     }
-  }
+  },
+  "dark": true
 }

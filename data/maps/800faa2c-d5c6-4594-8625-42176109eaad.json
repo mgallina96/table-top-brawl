@@ -3,8 +3,8 @@
   "rows": [
     "#######L######DD######L#######",
     "#............................#",
-    "#..nnnnn..............nnnnn..#",
-    "#.......K............K.......#",
+    "#S.nnnnn..............nnnnn.S#",
+    "#S......K............K......S#",
     "#..........~......~..........#",
     "#............................#",
     "#............................#",
@@ -17,6 +17,30 @@
     "#..nnnnn..............nnnnn..#",
     "#............................#",
     "#######L######DD######L#######"
+  ],
+  "ground_name": "the court",
+  "levels": [
+    {
+      "name": "the stands",
+      "rows": [
+        "#######L##############L#######",
+        "#ssssssssssssssssssssssssssss#",
+        "#............................#",
+        "#.rrrrrrorrrroooorrrrorrrrrr.#",
+        "#oooooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooooo#",
+        "#hooooooooooooooooooooooooooh#",
+        "#hooooooooooooooooooooooooooh#",
+        "#oooooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooooooo#",
+        "#######L##############L#######"
+      ]
+    }
   ],
   "legend": {
     "#": {
@@ -103,6 +127,42 @@
       "tags": [
         "exit"
       ]
+    },
+    "S": {
+      "name": "the bleacher stairs",
+      "tags": [],
+      "up": true,
+      "tile": "stairwell"
+    },
+    "s": {
+      "name": "the bleacher seats",
+      "tags": [],
+      "cost": 2,
+      "tile": "bench"
+    },
+    "r": {
+      "name": "the stand railing",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "cover": 1,
+      "tile": "fence"
+    },
+    "o": {
+      "name": "the front of the stands",
+      "tags": [],
+      "open": true
+    },
+    "h": {
+      "name": "a backboard",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "tile": "hoop"
     }
   }
 }

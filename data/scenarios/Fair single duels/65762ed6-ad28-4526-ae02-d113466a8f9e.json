@@ -1,7 +1,7 @@
 {
   "name": "Club Nocturne Duel",
-  "_note": "Tournament round, mirror-symmetric left-right, the two fog machines (fixed constructs) mirrored. Rewards the ambusher and the positional fighter: fog banks and knots of dancers block sight, so nobody can be thrown at from where they can't be seen; the strobe-lit dance floor puts whoever ends a turn on it off balance unless their nerve holds (NRV 10); speaker stacks punish being shoved into them; the fog machines blind whoever stands beside them.",
-  "briefing": "The bass is loud enough to hide a scream. Fog rolls off the machines by the speakers, the strobes flicker over the dancers, and the bar rail glows at the back. Strike from the dark and don't linger in the light.",
+  "_note": "Tournament round, mirror-symmetric left-right, the two fog machines (fixed constructs) mirrored. Rewards the ambusher and the positional fighter: fog banks and knots of dancers block sight, so nobody can be thrown at from where they can't be seen; the strobe-lit dance floor puts whoever ends a turn on it off balance unless their nerve holds (NRV 10); speaker stacks punish being shoved into them; the fog machines blind whoever stands beside them. A VIP gallery runs over the north side (stairs in both corners, bottles on the tables): throw down from above (+1) through the gaps in its rail, and mind being shoved through one.",
+  "briefing": "The bass is loud enough to hide a scream. Fog rolls off the machines by the speakers, the strobes flicker over the dancers, the bar rail glows at the back and the VIP gallery looks down on all of it. Strike from the dark and don't linger in the light.",
   "map": "7c6b9e9b-52e4-43fb-9d1f-574532c7c7e0.json",
   "tags": [],
   "fighters": [
@@ -75,6 +75,22 @@
       "at": [
         25,
         6
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        7,
+        1,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        20,
+        1,
+        1
       ]
     }
   ],

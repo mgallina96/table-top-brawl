@@ -1,21 +1,24 @@
 {
   "name": "The Bridge",
-  "briefing": "A long plank bridge over a spiked pit: crossbows on the ledges, rams by the broken planks, chains in the middle.",
+  "briefing": "A plank bridge high over a gorge: crossbows on the ledges, rams by the broken planks, chains in the middle, gaps in the hoarding. Below, spiked rocks and a cold stream; rope ladders at either end are the only way back up.",
   "map": "aa5dc74f-daa8-487d-b0be-cda486e63c33.json",
   "tags": [],
   "fighters": [
-    {"creature": "crossbow_turret", "at": [10, 1]},
-    {"creature": "crossbow_turret", "at": [30, 1]},
-    {"creature": "crossbow_turret", "at": [10, 11]},
-    {"creature": "crossbow_turret", "at": [30, 11]},
-    {"creature": "spring_ram", "at": [17, 4]},
-    {"creature": "spring_ram", "at": [23, 4]},
-    {"creature": "grasping_chains", "at": [20, 6]}
+    {"creature": "crossbow_turret", "at": [10, 1, 1]},
+    {"creature": "crossbow_turret", "at": [30, 1, 1]},
+    {"creature": "crossbow_turret", "at": [10, 11, 1]},
+    {"creature": "crossbow_turret", "at": [30, 11, 1]},
+    {"creature": "spring_ram", "at": [17, 4, 1]},
+    {"creature": "spring_ram", "at": [23, 4, 1]},
+    {"creature": "grasping_chains", "at": [20, 6, 1]}
   ],
-  "objects": [],
+  "objects": [
+    {"name": "brick", "at": [12, 6]},
+    {"name": "brick", "at": [28, 6]}
+  ],
   "slots": [
-    {"label": "West", "side": "west", "at": [1, 6]},
-    {"label": "East", "side": "east", "at": [39, 6]}
+    {"label": "West", "side": "west", "at": [1, 6, 1]},
+    {"label": "East", "side": "east", "at": [39, 6, 1]}
   ],
   "objectives": [
     {"type": "last_side", "side": "west", "text": "west holds the bridge"},

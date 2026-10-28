@@ -1,7 +1,7 @@
 {
   "name": "Riverside Loft Duel",
-  "_note": "Tournament round, mirror-symmetric left-right. Rewards the shover and the positional fighter: an open stairwell in the middle (2d6 and prone for whoever is shoved, dragged or thrown in, walking it is slow and risky), tall windows behind each fighter that burst once on a shoved body, glass coffee tables that smash once, and a kitchen island for cover.",
-  "briefing": "A converted loft above the river: tall windows, bare concrete, a stairwell that drops away in the middle with half its railing gone. Mind your back, and mind where you are standing.",
+  "_note": "Tournament round, mirror-symmetric left-right. Rewards the shover and the positional fighter: a mezzanine over the north half of the loft, a spiral stair up to it at each end; its glass balustrade has gaps, and a shove, drag or throw through one is a fall to the floor below (onto a glass coffee table under two of them). Bottles upstairs to throw down (+1 from above), nowhere to hide under the mezzanine from someone who comes down. Tall windows on both floors burst once on a shoved body, glass coffee tables smash once, the kitchen island and the dining table give cover.",
+  "briefing": "A converted loft above the river: tall windows, bare concrete, a mezzanine bedroom over half the room with a spiral stair at each end and a glass balustrade with whole panes missing. Mind your back, and mind the edge.",
   "map": "d059a700-a6fb-4cda-ad82-c8c89e2c8b8d.json",
   "tags": [],
   "fighters": [],
@@ -51,14 +51,32 @@
     {
       "name": "beer bottle",
       "at": [
-        9,
+        7,
+        3,
         1
       ]
     },
     {
       "name": "beer bottle",
       "at": [
-        16,
+        18,
+        3,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        11,
+        4,
+        1
+      ]
+    },
+    {
+      "name": "beer bottle",
+      "at": [
+        14,
+        4,
         1
       ]
     }
@@ -69,7 +87,8 @@
       "side": "red",
       "at": [
         2,
-        7
+        2,
+        1
       ]
     },
     {
@@ -77,7 +96,8 @@
       "side": "blue",
       "at": [
         23,
-        7
+        2,
+        1
       ]
     }
   ],

@@ -4,19 +4,43 @@
     "##WWW##WWW##EE##WWW##WWW##",
     "#........................#",
     "#.ss..................ss.#",
-    "#.ss..t............t..ss.#",
+    "#.ss..................ss.#",
+    "#S......................S#",
+    "#S...I..t........t..I...S#",
     "#........................#",
-    "#....I....rrrrrr....I....#",
-    "#..........vvvv..........#",
-    "W..........vvvv..........W",
-    "W..........vvvv..........W",
-    "#..........vvvv..........#",
-    "#....I....rrrrrr....I....#",
+    "W..........dddd..........W",
+    "W..........dddd..........W",
+    "#........................#",
+    "#....I..............I....#",
     "#........................#",
     "#.KKK.....t....t.....KKK.#",
     "#.KKK................KKK.#",
     "#........................#",
     "##WWW##WWW######WWW##WWW##"
+  ],
+  "ground_name": "the loft floor",
+  "levels": [
+    {
+      "name": "the mezzanine",
+      "rows": [
+        "##WWW##WWW######WWW##WWW##",
+        "#..........bbbb..........#",
+        "#..........bbbb..........#",
+        "#........................#",
+        "#........................#",
+        "#.googooogoooooogooogoog.#",
+        "#oooooooooooooooooooooooo#",
+        "WooooooooooooooooooooooooW",
+        "WooooooooooooooooooooooooW",
+        "#oooooooooooooooooooooooo#",
+        "#oooo#oooooooooooooo#oooo#",
+        "#oooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooo#",
+        "#oooooooooooooooooooooooo#",
+        "##WWW##WWW######WWW##WWW##"
+      ]
+    }
   ],
   "legend": {
     "#": {
@@ -54,55 +78,6 @@
         }
       ],
       "tile": "window"
-    },
-    "v": {
-      "name": "the open stairwell",
-      "tags": [],
-      "cost": 3,
-      "tile": "stairwell",
-      "effects": [
-        {
-          "when": "enter",
-          "check": {
-            "stat": "AGI",
-            "dc": 9
-          },
-          "conditions": [
-            "prone"
-          ],
-          "damage": "1d4",
-          "text": "misses a step and tumbles down the stairwell"
-        },
-        {
-          "when": "shoved",
-          "conditions": [
-            "prone"
-          ],
-          "damage": "2d6",
-          "text": "is shoved over the edge and drops down the stairwell"
-        },
-        {
-          "when": "stay",
-          "check": {
-            "stat": "AGI",
-            "dc": 8
-          },
-          "conditions": [
-            "off_balance"
-          ],
-          "text": "loses their footing on the steep steps"
-        }
-      ]
-    },
-    "r": {
-      "name": "the stairwell railing",
-      "tags": [
-        "wall"
-      ],
-      "blocks": true,
-      "opaque": false,
-      "cover": 1,
-      "tile": "fence"
     },
     "s": {
       "name": "a sofa",
@@ -161,6 +136,45 @@
       "tags": [
         "exit"
       ]
+    },
+    "S": {
+      "name": "the spiral stairs",
+      "tags": [],
+      "up": true,
+      "tile": "stairwell"
+    },
+    "g": {
+      "name": "the glass balustrade",
+      "tags": [
+        "wall"
+      ],
+      "blocks": true,
+      "opaque": false,
+      "cover": 1,
+      "tile": "fence"
+    },
+    "o": {
+      "name": "the mezzanine edge",
+      "tags": [],
+      "open": true
+    },
+    "b": {
+      "name": "the bed",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "sofa"
+    },
+    "d": {
+      "name": "the dining table",
+      "tags": [],
+      "blocks": true,
+      "cost": 2,
+      "opaque": false,
+      "cover": 1,
+      "tile": "wood_table"
     }
   }
 }

@@ -215,7 +215,9 @@ What levels change in a fight:
 The fight screen draws one level at a time and hints at the others ([Levels on the map](map.md#levels)). The editor
 paints every level: its level bar adds, renames, moves and removes them, and the legend panel's "between levels" sets
 open air and stairs ([Levels in the editor](editor.md#levels)). The Mezzanine Bar (and its scenario, Up on the
-Mezzanine) is a small map with a mezzanine to try them on.
+Mezzanine) is a small map with a mezzanine to try them on. The Spike Bridge (The Bridge) is a deck over a gorge of
+spiked rocks, with rope ladders back up at either end; three duel maps have a floor above too: Riverside Loft's
+mezzanine (the duel starts up there), Club Nocturne's VIP gallery and Rec Center Court's stands.
 
 ## Tiles and tilesets
 
