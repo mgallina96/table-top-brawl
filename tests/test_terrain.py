@@ -13,9 +13,10 @@ from pathlib import Path
 
 import pytest
 
+from fights.engine import events as EV
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import use_grid, ScriptedDice, common, trap_dict, spring_trap
+from conftest import use_grid, ScriptedDice, common, trap_dict, spring_trap, rec
 
 ROOT = paths.ROOT
 BAR = paths.DATA / "maps" / "bar.json"
@@ -83,8 +84,8 @@ class TestCost:
         assert R.reachable(a, [a], g)[(4, 1)] == 3  # the table 2, the cell beyond 1
         assert R.move_path(a, (4, 1), [a], g) == [(3, 1), (4, 1)]
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(4, 1)), ScriptedDice())
-        assert R.position(a) == (4, 1) and ev["crossed"] == "a table"
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(4, 1)), ScriptedDice()))
+        assert R.position(a) == (4, 1) and (ev.out.first(EV.Moved).how, ev.out.first(EV.Moved).feature) == ("climb", "a table")
         assert ev["summary"].startswith("A climbs over a table.")
 
     def test_no_corner_cut_between_a_table_and_a_wall(self, make_char, tmp_path):
@@ -150,7 +151,7 @@ class TestCost:
         a, b = make_char("A"), make_char("B")
         put(g, (a, (1, 1)), (b, (2, 1)))
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5})))
         assert R.position(b) == (2, 1) and ev["push_blocked"] == 1 and "against" not in ev  # no wall tag
 
 
@@ -254,7 +255,7 @@ class TestEffects:
         assert R.why_not(a.session.state, R.Command(actor=a, action=jab, target=b, others=[a, b], to=(4, 1), env=set())) is None  # judged standing there
         rng = ScriptedDice({"cell_check": 1})  # the chair's check d10, as she steps on it: no jab dice
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=jab, target=b, others=[a, b], to=(4, 1)), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=jab, target=b, others=[a, b], to=(4, 1)), rng))
         assert rng.names() == ["cell_check"]
         assert ev["result"] == "interrupted" and ev["attack_roll"] is None and ev["damage"] == 0
         assert R.st(b)["hp"] == 20 and R.has(a, "prone") and R.position(a) == (2, 1)
@@ -274,7 +275,7 @@ class TestEffects:
         a, b = make_char("Aida", speed=4), make_char("B")
         put(g, (a, (1, 1)), (b, (4, 1)))
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(3, 1)), ScriptedDice({"cell_check": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(3, 1)), ScriptedDice({"cell_check": 1})))
         assert not R.has(a, "prone") and ev["terrain"][0]["check"] == {"roll": 6, "need": 6, "ok": True, "parts": [["d10", 1], ["AGI", 5]]}
         assert "trips" not in ev["summary"]
 
@@ -285,7 +286,7 @@ class TestEffects:
         put(g, (a, (1, 1)), (b, (5, 1)))
         rng = ScriptedDice({"cell_check": 10, "attack": 9, "defense": 2, "damage": 3})  # the chair's check d10 as it is entered, then the jab's dice
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), rng))
         assert rng.names() == ["cell_check", "attack", "defense", "damage"]
         assert ev["result"] in ("hit", "crit") and R.position(a) == (4, 1)
 
@@ -294,7 +295,7 @@ class TestEffects:
         a = make_char("A", speed=5)
         put(g, (a, (1, 1)))
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(5, 1)), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(5, 1)), ScriptedDice()))
         assert R.move_path(make_char("Z"), (1, 1), [], g) is None  # (not placed)
         assert len(ev["terrain"]) == 1 and ev["terrain"][0]["check"] is None
         assert R.bleeds(a) and len(R.bleeds(a)) == 1  # one instance for three cells
@@ -315,7 +316,7 @@ class TestEffects:
         put(g, (b, (1, 1)), (a, (2, 1)))
         rng = ScriptedDice({"attack": 6, "defense": 5, "cell_damage": 4})  # the shove's attack and defense, then the fireplace's 1d6
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), rng))
         assert rng.asked[-1][:3] == ("cell_damage", "Bo", "1d6")
         assert R.st(b)["hp"] == 16 and ev["against"] == "the fireplace"
         assert ev["terrain"][0] | {} == {"name": "Bo", "feature": "the fireplace", "when": "shoved", "check": None,
@@ -329,7 +330,7 @@ class TestEffects:
         a, b = make_char("A"), make_char("Bo")
         put(g, (b, (2, 1)), (a, (3, 1)))
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5})))
         assert R.position(b) == (1, 1) and R.bleeds(b)
         assert "Bo is bleeding" in ev["summary"]
 
@@ -339,21 +340,21 @@ class TestEffects:
         put(g, (a, (1, 1)))
         rng = ScriptedDice({"cell_damage": 3})
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(2, 1)), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(2, 1)), rng))
         assert R.st(a)["hp"] == 17 and ev["terrain"][0]["when"] == "stay"
         assert "A is hurt by the embers" in ev["summary"]
         R.st(a)["hp"] = 0
         R.st(a)["conditions"]["down"] = None
-        up = R.upkeep_scene(a, ScriptedDice({"cell_damage": 2}), g)
+        up = rec(R.upkeep_scene(a, ScriptedDice({"cell_damage": 2}), g))
         assert R.st(a)["hp"] == -2 and up["terrain"][0]["damage"] == 2  # downed in the fire, still burning
-        assert R.upkeep_scene(a, ScriptedDice()) .get("terrain") is None  # no map given: the arena, no embers
+        assert not R.upkeep_scene(a, ScriptedDice()).of(EV.TerrainEffect)  # no map given: the arena, no embers
 
     def test_walking_off_a_stay_cell_is_fine(self, make_char, tmp_path):
         g = room(tmp_path, ["#####", "#.e.#", "#####"], e=EMBERS)
         a = make_char("A")
         put(g, (a, (2, 1)))
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(3, 1)), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(3, 1)), ScriptedDice()))
         assert "terrain" not in ev and R.st(a)["hp"] == 20
 
     def test_the_dead_are_skipped(self, make_char, tmp_path):
@@ -364,7 +365,7 @@ class TestEffects:
         put(g, (a, (1, 1)))
         rng = ScriptedDice({"cell_damage": 12})  # the enter damage kills them: no stay die
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(2, 1)), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(2, 1)), rng))
         assert R.dead(a) and rng.exhausted() and len(ev["terrain"]) == 1
 
     def test_maps_without_effects_draw_nothing(self, make_char, tmp_path):
@@ -373,7 +374,7 @@ class TestEffects:
         put(g, (a, (1, 1)), (b, (5, 1)))
         rng = ScriptedDice({"attack": 9, "defense": 2, "damage": 3})
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), rng))
         assert "terrain" not in ev
 
     def test_glass_on_the_way_bleeds_and_walks_on(self, make_char, tmp_path):
@@ -381,7 +382,7 @@ class TestEffects:
         a, b = make_char("A", speed=4), make_char("B")
         put(g, (a, (1, 1)), (b, (5, 1)))
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), ScriptedDice({"attack": 9, "defense": 2, "damage": 3}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), ScriptedDice({"attack": 9, "defense": 2, "damage": 3})))
         assert R.position(a) == (4, 1) and R.bleeds(a) and ev["result"] in ("hit", "crit")
         assert "interrupted" not in ev and ev["terrain"][0]["during"] == "move"
         s = ev["summary"]
@@ -392,7 +393,7 @@ class TestEffects:
         a, b = make_char("A", speed=4), make_char("B")
         put(g, (a, (1, 1)), (b, (5, 1)))
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), ScriptedDice({"cell_check": 6, "attack": 9, "defense": 2, "damage": 3}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), ScriptedDice({"cell_check": 6, "attack": 9, "defense": 2, "damage": 3})))
         assert R.position(a) == (4, 1) and not R.has(a, "prone") and ev["result"] in ("hit", "crit")
 
     def test_a_dash_cut_short(self, make_char, tmp_path):
@@ -401,7 +402,7 @@ class TestEffects:
         b = make_char("B")
         put(g, (a, (1, 1)), (b, (7, 1)))
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("close_in"), target=b, others=[a, b]), ScriptedDice({"cell_check": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("close_in"), target=b, others=[a, b]), ScriptedDice({"cell_check": 1})))
         assert R.position(a) == (2, 1) and R.has(a, "prone")
         assert ev["interrupted"]["during"] == "action" and ev["result"] == "auto"
         assert R.st(a)["stamina"] == 5  # the dash was taken: paid (5 + 1 - 1)
@@ -413,7 +414,7 @@ class TestEffects:
         bottle = {"name": "beer bottle", "tags": ["throwable"], "at": [2, 6]}
         fight.set_ground([*fight.state.ground, bottle])
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("pick_up"), object=bottle, others=[a, z], then=(3, 5)), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("pick_up"), object=bottle, others=[a, z], then=(3, 5)), ScriptedDice()))
         assert R.position(a) == (3, 5) and ev["terrain"][0]["feature"] == "broken glass"
         assert ev["terrain"][0]["during"] == "then"
         assert "Aida Grassi loses 1 HP to bleeding" in ev["flags"]
@@ -426,7 +427,7 @@ class TestEffects:
         put(g, (a, (5, 8)), (z, (6, 8)))
         rng = ScriptedDice({"attack": 9, "defense": 2, "damage": 3, "cell_check": 1})  # the jab's dice, then the chair's check (1 + AGI 5: met)
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=z, others=[a, z], then=(5, 9)), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=z, others=[a, z], then=(5, 9)), rng))
         assert rng.names() == ["attack", "defense", "damage", "cell_check"]
         assert R.position(a) == (5, 9) and ev["terrain"][0]["check"]["ok"]
 
@@ -436,7 +437,7 @@ class TestEffects:
         put(g, (a, (1, 2)), (b, (2, 2)))
         rng = ScriptedDice({"attack": 9, "defense": 2, "damage": 3, "cell_damage": 2})  # the jab's dice, then the embers' 1d4 at the end of the turn
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], then=(2, 1)), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], then=(2, 1)), rng))
         assert rng.asked[-1][:3] == ("cell_damage", "A", "1d4")
         assert R.position(a) == (2, 1) and R.st(a)["hp"] == 18 and ev["terrain"][0]["when"] == "stay"
 
@@ -445,7 +446,7 @@ class TestEffects:
         a = make_char("A", speed=5)
         put(g, (a, (1, 1)))
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("guard"), others=[a], to=(3, 1), then=(5, 1)), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("guard"), others=[a], to=(3, 1), then=(5, 1)), ScriptedDice()))
         assert R.position(a) == (5, 1) and len(R.bleeds(a)) == 1 and len(ev["terrain"]) == 1
 
     def test_the_plate_stops_the_second_move(self, make_char, fight):
@@ -457,7 +458,7 @@ class TestEffects:
         fight.set_ground([*fight.state.ground, bottle])
         rng = ScriptedDice({"cell_check": 1, "cell_damage": 3})  # the plate's check d10 (failed), then its 1d6
         use_grid(p.session, g)
-        ev = p.session.resolve(R.Command(actor=p, action=common("pick_up"), object=bottle, others=[p, z], then=(20, 0)), rng)
+        ev = rec(p.session.resolve(R.Command(actor=p, action=common("pick_up"), object=bottle, others=[p, z], then=(20, 0)), rng))
         assert "Pete Rammer drops beer bottle" in ev["flags"]  # picked up, dropped in the fall
         assert R.position(p) == (20, 1) and R.has(p, "prone") and R.st(p)["hp"] == 17
         assert ev["interrupted"]["during"] == "then" and ev["moved_after"]["to"] == [20, 1]
@@ -471,7 +472,7 @@ class TestEffects:
         z = make_char("Zoie Ross")
         put(g, (p, (4, 8)), (z, (6, 8)))
         use_grid(p.session, g)
-        ev = p.session.resolve(R.Command(actor=p, action=common("jab"), target=z, others=[p, z], to=(5, 9)), ScriptedDice({"cell_check": 1}))
+        ev = rec(p.session.resolve(R.Command(actor=p, action=common("jab"), target=z, others=[p, z], to=(5, 9)), ScriptedDice({"cell_check": 1})))
         assert R.has(p, "prone") and R.position(p) == (5, 9) and R.st(z)["hp"] == 20
         assert ev["result"] == "interrupted" and R.st(p)["stamina"] == 7
         assert ev["interrupted"] == {"at": [5, 9], "feature": "the chairs", "text": "trips over a chair",
@@ -487,7 +488,7 @@ class TestEffects:
         R.set_range_scene(a, b, "clinch", [a, b], g)
         drag = common("drag")
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=drag, target=b, others=[a, b], to=(4, 1)), ScriptedDice({"attack": 9, "defense": 2}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=drag, target=b, others=[a, b], to=(4, 1)), ScriptedDice({"attack": 9, "defense": 2})))
         assert R.position(a) == (4, 1) and R.position(b) == (3, 1)
         assert [r["name"] for r in ev["terrain"]] == ["A"]  # the dragger walked onto it; the glass hurts on `enter`
 
@@ -505,7 +506,7 @@ def walk_to(c, cell, scene, g, *dice):
     """`c` waits after a free move to `cell`; the dice are the cell effects'."""
     rng = ScriptedDice(dict(zip(("cell_check", "cell_damage"), dice)))
     use_grid(c.session, g)
-    ev = c.session.resolve(R.Command(actor=c, action=common("wait"), others=scene, to=cell), rng)
+    ev = rec(c.session.resolve(R.Command(actor=c, action=common("wait"), others=scene, to=cell), rng))
     return ev
 
 
@@ -609,8 +610,8 @@ class TestTraps:
         me = work.by_id["A"]
         assert work.hide_unrevealed
         with R.seen_traps(work.traps):
-            ev = R.resolve_scene(me, common("wait"), None, None, ScriptedDice({"cell_check": 1, "cell_damage": 2}), [me],
-                                 to=(5, 1), grid=g)  # only the revealed plate fires, in the private copy
+            ev = rec(R.resolve_scene(me, common("wait"), None, None, ScriptedDice({"cell_check": 1, "cell_damage": 2}), [me],
+                                 to=(5, 1), grid=g))  # only the revealed plate fires, in the private copy
         assert [r["feature"] for r in ev["terrain"]] == ["a pressure plate"]
         assert work.traps["spent"] == {(4, 1, 0)}
         assert trap_dict(fight) == {"spent": set(), "revealed": {(4, 1)}}  # nothing stuck
@@ -699,7 +700,7 @@ class TestCover:
         use_grid(a.session, g)
         assert R.sees((14, 11), (14, 14), g) and R.why_not(a.session.state, R.Command(actor=a, action=throw, target=b, others=[a, b], env=set())) is None
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=throw, target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=throw, target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
         assert ["behind a table", 1] in ev["defense_parts"]
         assert sum(x for _, x in ev["defense_parts"]) == ev["defense_roll"]
         assert ev["cover"] == {"cell": [14, 13], "name": "a table", "value": 1}
@@ -709,7 +710,7 @@ class TestCover:
         g = R.load_map(BAR)
         a, b = thrower(make_char, g, (5, 7), (5, 3))
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
         assert ["behind the bar", 2] in ev["defense_parts"] and ev["cover"]["value"] == 2
 
     def test_cover_next_to_the_shooter(self, make_char):
@@ -717,7 +718,7 @@ class TestCover:
         a, b = thrower(make_char, g, (11, 9), (11, 12))  # the table on 11,10 is next to Aida, not to Bo
         assert R.cover_at((11, 9), (11, 12), g) == (0, None)
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
         assert "cover" not in ev and not any(lab.startswith("behind") for lab, _ in ev["defense_parts"])
 
     def test_not_in_melee(self, make_char):
@@ -725,14 +726,14 @@ class TestCover:
         a, b = make_char("Aida"), make_char("Bo")
         put(g, (a, (14, 12)), (b, (15, 12)))  # Bo next to the table on 14,13
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 1, "defense": 10})))
         assert "cover" not in ev and R.cover_of((14, 12), (15, 12), g) == 0
 
     def test_open_ground(self, make_char):
         g = R.default_grid()
         a, b = thrower(make_char, g, (2, 4), (6, 4))
         use_grid(a.session, g)
-        ev = a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 5})))
         assert "cover" not in ev and [lab for lab, _ in ev["defense_parts"]] == ["d10", "AGI"]
 
     def test_the_highest_counts(self, tmp_path):

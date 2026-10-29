@@ -16,7 +16,7 @@ from textual.widgets import OptionList
 from fights import fight as F
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, saved_status, spawn_creature
+from conftest import ScriptedDice, action, common, initiative, saved_status, spawn_creature, rec, Events
 from tui import press, settled, start
 
 HIT = {"attack": 6, "defense": 5}
@@ -222,7 +222,7 @@ class TestFixed:
     def test_a_shove_does_nothing(self, make_char, trap):
         a = make_char("A")
         scene = at((a, (3, 4)), (trap, (4, 4)))
-        ev = a.session.resolve(R.Command(actor=a, action=common("shove"), target=trap, others=scene), ScriptedDice({"attack": 10, "defense": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=trap, others=scene), ScriptedDice({"attack": 10, "defense": 1})))
         assert ev["result"] in ("hit", "crit") and R.position(trap) == (4, 4)
         assert ev["push_blocked"] == 1 and ev["pushed"] == 0
         assert not any("driven_back" in f for f in ev["flags"]) and "cornered" not in R.st(trap)["conditions"]
@@ -248,9 +248,9 @@ class TestFixed:
         assert R.why_not(a.session.state, R.Command(actor=a, action=common("arm_bar"), target=trap, others=scene, env=set())) == "defender is not humanoid"
 
     def test_never_pinned(self, trap):
-        flags = []
-        assert R.apply_all(trap, [("pinned", None), ("dazed", None)], flags) == ["dazed"]
-        R.apply(trap, "pinned", flags)
+        ev = Events()
+        assert R.apply_all(trap, [("pinned", None), ("dazed", None)], ev) == ["dazed"]
+        R.apply(trap, "pinned", ev)
         assert "pinned" not in R.st(trap)["conditions"] and R.st(trap)["pinned_by"] is None
 
     def test_walking_past(self, make_char, trap):
@@ -273,7 +273,7 @@ class TestFixed:
         scene = at((a, (3, 4)), (trap, (4, 4)))
         R.st(trap)["hp"] = 10
         rng = ScriptedDice(HIT | {"damage": 3})  # attack, defense, damage: no nerve d10 after
-        ev = a.session.resolve(R.Command(actor=a, action=action(damage="1d4"), target=trap, others=scene), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(damage="1d4"), target=trap, others=scene), rng))
         assert R.st(trap)["hp"] <= 0.3 * R.st(trap)["max_hp"]
         assert ev["nerve_check"] is None and not any("wants_to_yield" in f for f in ev["flags"])
         assert R.compulsion(trap) is None and not R.st(trap)["low_hp_checked"]

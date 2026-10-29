@@ -79,10 +79,12 @@ from textual.widgets.option_list import Option
 from fights.engine import ai as AI
 from fights.engine import balance as B
 from fights.engine import dice as D
+from fights.engine import events as EV
 from fights.engine import filenames as FN
 from fights.engine import objectives as OB
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine import narration as N
 from fights.engine import tournament as T
 from fights.engine.state import copy_status
 from fights.engine.vocab import STATS
@@ -236,6 +238,7 @@ from fights.ui.fight.panes import (  # re-exported: F.RightPane
 from fights.ui.ticks import Tick  # re-exported: F.Tick (the sides screen's AI boxes)
 
 if TYPE_CHECKING:
+    from fights.engine.events import Outcome
     from textual import events
     from collections.abc import Callable, Iterable, Sequence
 
@@ -2300,7 +2303,7 @@ class FightApp(App):
         self.turn_no += 1
         self.log_line(f"--- Turn {self.turn_no}: {c['name']} is {why} and skips the turn ---", "dim")
         self.log_strip.log_checks(ev)
-        for f in ev["flags"]:
+        for f in N.flags(ev):
             self.log_line(f"   ! {f}", "red")
         self.log_strip.log_summary(ev)
         self.autoplay.note_stall(before)
@@ -3028,7 +3031,6 @@ class FightApp(App):
         )
         if dry:  # a plain step on the state: its result is shown and dropped, nothing to put back
             after, ev = R.step(state, command, self.dice)
-            ev.pop("cleanup", None)
             self._log_action(ev, actor, dry=True)
             return self.board.refresh_map(after.view().fighters, "dry run: where they would end up")
         ev = self.session.act(command, self.dice)
@@ -3036,35 +3038,35 @@ class FightApp(App):
         self._log_action(ev, actor, dry=False)
         return self._finish_action(ev, actor, a, fp, before)
 
-    def _log_action(self, ev: dict, actor: dict, *, dry: bool) -> None:
+    def _log_action(self, ev: Outcome, actor: dict, *, dry: bool) -> None:
         """do_action(): the turn in the log: the beat, the moves, the rolls, the checks and the flags."""
         tag = "DRY RUN (nothing changed; a real act re-rolls)" if dry else "ACT"
-        self.log_line(f"[{tag}] {ev['beat']}", "yellow" if dry else "bold cyan")
-        if mv := ev.get("moved"):
-            self.log_line(f"   {actor['name']} moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
-        for k in ev.get("contests", []):
-            vs = ev.get("names", {}).get(k["vs"], k["vs"])
+        self.log_line(f"[{tag}] {N.beat(ev, self.grid)}", "yellow" if dry else "bold cyan")
+        if mv := ev.first(EV.Moved, phase="before"):
+            self.log_line(f"   {actor['name']} moves {R.fmt_cell(mv.frm)} -> {R.fmt_cell(mv.to)}")
+        for k in ev.of(EV.Contested):
+            vs = ev.names.get(k.vs, k.vs)
             self.log_line(
-                f"   vs {vs}: attack {fmt_roll(k['attack_roll'], k.get('attack_parts'))} "
-                f"vs defense {fmt_roll(k['defense_roll'], k.get('defense_parts'))} "
-                f"-> {'beaten' if k['margin'] > 0 else 'keeps them down'}"
+                f"   vs {vs}: attack {fmt_roll(k.attack.total, k.attack.parts)} "
+                f"vs defense {fmt_roll(k.defense.total, k.defense.parts)} "
+                f"-> {'beaten' if k.margin > 0 else 'keeps them down'}"
             )
-        if ev["result"] not in ("auto", "interrupted") and "contests" not in ev:
+        if (roll := ev.first(EV.Attacked)) is not None:
             self.log_line(
-                f"   attack {fmt_roll(ev['attack_roll'], ev.get('attack_parts'))} "
-                f"vs defense {fmt_roll(ev['defense_roll'], ev.get('defense_parts'))}"
+                f"   attack {fmt_roll(roll.attack.total, roll.attack.parts)} "
+                f"vs defense {fmt_roll(roll.defense.total, roll.defense.parts)}"
             )
-            dmg = "" if ev["result"] == "miss" else f", damage {ev['damage']}"
-            self.log_line(f"   margin {ev['margin']} -> {ev['result']}{dmg}")
-        if mv := ev.get("moved_after"):
-            self.log_line(f"   {actor['name']} then moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
-        elif ev.get("then_blocked"):
-            self.log_line(f"   no move after: {ev['then_blocked']}")
+            dmg = "" if ev.result == "miss" else f", damage {sum(e.amount for e in ev.of(EV.Damaged, cause='hit'))}"
+            self.log_line(f"   margin {roll.margin} -> {ev.result}{dmg}")
+        if mv := ev.first(EV.Moved, phase="after"):
+            self.log_line(f"   {actor['name']} then moves {R.fmt_cell(mv.frm)} -> {R.fmt_cell(mv.to)}")
+        elif blocked := ev.first(EV.ThenBlocked):
+            self.log_line(f"   no move after: {blocked.reason}")
         self.log_strip.log_checks(ev)
-        for f in ev["flags"]:
+        for f in N.flags(ev):
             self.log_line(f"   ! {f}", "red")
 
-    def _finish_action(self, ev: dict, actor: dict, a: dict, fp: tuple | None, before: list[dict] | None) -> None:
+    def _finish_action(self, ev: Outcome, actor: dict, a: dict, fp: tuple | None, before: list[dict] | None) -> None:
         """do_action(), a real act: the turn recorded and saved, then animated (when it is) before after_turn()."""
         self.memory.record(R.fid(actor), a["id"], fp)
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
@@ -3072,7 +3074,7 @@ class FightApp(App):
         self.summary_actor = R.fid(actor)
         self.log_strip.log_summary(ev)
         self.last_target[R.fid(actor)] = self.target_id  # the selection they acted with
-        for _i, note in ev.pop("cleanup", []):
+        for _i, note in ev.cleanup:
             self.log_line(note, "dim")
         anim = (
             build_animation(ev, before, self.chars, self.grid, tileset=self.tileset, objects=self.session.state.ground)
@@ -3098,7 +3100,7 @@ class FightApp(App):
         view.play(anim, done)
         return None
 
-    def after_turn(self, ev: dict, actor: dict) -> None:
+    def after_turn(self, ev: Outcome, actor: dict) -> None:
         """The rest of a played turn, once its animation (if any) is over.
 
         The rest of a played turn, once its animation (if any) is over: one who fled leaves, the fight may end,
@@ -3107,11 +3109,11 @@ class FightApp(App):
         if self.stall_before is not None:
             self.autoplay.note_stall(self.stall_before)
             self.stall_before = None
-        if ev.get("action"):
-            self.recent.note(R.fid(actor), ev["action"])  # a real turn: recency for the AI's next pick
+        if ev.action:
+            self.recent.note(R.fid(actor), ev.action)  # a real turn: recency for the AI's next pick
         if not self.panes_up():
             return None
-        if ev.get("fled"):  # got away: out of the fight, and begin_turn ends it if that was the last rival
+        if ev.has(EV.Fled):  # got away: out of the fight, and begin_turn ends it if that was the last rival
             self.notify(f"{actor['name']} fled")
             self.remove_fighter(actor)
             if self.scenario_tick(next_up=False):  # the turn already points at the next fighter
@@ -3165,14 +3167,14 @@ class FightApp(App):
         )
 
     def positions_line(self) -> str:
-        """Where the fighters are, in words (R.positions_prose()).
+        """Where the fighters are, in words (N.positions_prose()).
 
         In turn order, around the last played turn's actor.
         """
         by = {R.fid(c): c for c in self.chars}
         chars = [by[n] for n in self.order if n in by]
         actor = by.get(self.summary_actor)
-        return R.positions_prose(chars, self.grid, actor)
+        return N.positions_prose(chars, self.grid, actor)
 
     def action_toggle_positions(self) -> None:
         """`P`: copy the positions line with the summaries (`s`), or not."""

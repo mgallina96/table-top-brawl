@@ -14,7 +14,7 @@ import json
 import pytest
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, spawn_creature
+from conftest import ScriptedDice, action, spawn_creature, rec, Events
 
 HIT, CRIT, MISS = {"attack": 6, "defense": 5}, {"attack": 10, "defense": 1}, {"attack": 1, "defense": 10}
 
@@ -42,7 +42,7 @@ class TestTurns:
         """The bear's tear: {"cond": "bleeding"} in on_crit used to crash."""
         a, b = pair
         act = action(on_hit=["bleeding"], on_crit=[{"cond": "bleeding", "turns": 2}, {"cond": "dazed", "min_margin": 9}])
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice(CRIT))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice(CRIT)))
         assert sorted(R.bleeds(b)) == [2, R.CONDITIONS["bleeding"][2]]
         assert "dazed" in conds(b) and ev["target_conditions"] == ["dazed", "bleeding"]
 
@@ -62,7 +62,7 @@ class TestTurns:
     def test_untimed_conditions_ignore_turns(self, pair):
         a, b = pair
         act = action(on_hit=[{"cond": "prone", "turns": 2}])
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice(HIT))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice(HIT)))
         assert conds(b)["prone"] is None and "knockdown" in ev["flags"]
 
     def test_on_miss_self(self, pair):
@@ -74,7 +74,7 @@ class TestTurns:
     def test_self_conditions_on_a_self_action(self, pair):
         a, b = pair
         act = action(target="self", self_conditions=[{"cond": "guarding"}, {"cond": "winded", "turns": 1}])
-        ev = a.session.resolve(R.Command(actor=a, action=act, others=[a, b]), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, others=[a, b]), ScriptedDice()))
         assert "guarding" in conds(a) and ev["actor_conditions"] == ["guarding", "winded"]
         assert "winded" in conds(a)  # gained this turn: doesn't tick yet
 
@@ -154,7 +154,7 @@ def test_bear_tear_crits(tmp_path, make_char, fight):
     conds(luz)["prone"] = None
     tear = next(a for a in R.all_actions(bear) if a["id"] == "tear")
     rng = ScriptedDice(CRIT, otherwise=3)  # then 3s for the damage dice and any nerve check
-    ev = bear.session.resolve(R.Command(actor=bear, action=tear, target=luz, others=[bear, luz]), rng)
+    ev = rec(bear.session.resolve(R.Command(actor=bear, action=tear, target=luz, others=[bear, luz]), rng))
     assert ev["result"] == "crit" and "bleeding" in ev["target_conditions"]
 
 
@@ -168,7 +168,7 @@ class TestKnockout:
         R.st(b)["holding"] = {"name": "bottle", "tags": ["light"]}
         R.st(b)["submission_hold"] = {"by": "A", "action": "x", "name": "x", "escape_penalty": 0, "hold": {}}
         act = action(damage="1d6", on_crit=[self.KO])
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1, "damage": 6}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1, "damage": 6})))
         assert conds(b)["unconscious"] == 2 and "B:unconscious" in ev["flags"]
         assert R.st(b)["holding"] is None and fight.state.ground[-1]["name"] == "bottle"
         assert R.st(b)["submission_hold"] is None
@@ -178,7 +178,7 @@ class TestKnockout:
 
     def test_plain_hit_doesnt(self, pair):
         a, b = pair
-        ev = a.session.resolve(R.Command(actor=a, action=action(damage="1d6", on_crit=[self.KO]), target=b, others=[a, b]), ScriptedDice(HIT | {"damage": 3}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(damage="1d6", on_crit=[self.KO]), target=b, others=[a, b]), ScriptedDice(HIT | {"damage": 3})))
         assert "unconscious" not in conds(b) and "B:unconscious" not in ev["flags"]
 
     def test_wears_off(self, pair):
@@ -186,14 +186,14 @@ class TestKnockout:
         a.session.resolve(R.Command(actor=a, action=action(on_hit=[self.KO]), target=b, others=[a, b]), ScriptedDice(HIT))
         R.upkeep_scene(b, ScriptedDice())
         assert conds(b)["unconscious"] == 1
-        ev = R.upkeep_scene(b, ScriptedDice())
+        ev = rec(R.upkeep_scene(b, ScriptedDice()))
         assert "B:woke_up" in ev["flags"] and "unconscious" not in conds(b) and "dazed" in conds(b)
 
     def test_a_down_target_isnt_knocked_out(self, pair):
         a, b = pair
         R.st(b)["hp"] = 0
-        R.settle(b, [], was_down=False, was_dead=False)
-        ev = a.session.resolve(R.Command(actor=a, action=action(on_hit=[self.KO]), target=b, others=[a, b]), ScriptedDice(HIT))
+        R.settle(b, Events(), was_down=False, was_dead=False)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(on_hit=[self.KO]), target=b, others=[a, b]), ScriptedDice(HIT)))
         assert "unconscious" not in conds(b) and "B:unconscious" not in ev["flags"]
 
     def test_trample(self, tmp_path, fight):
@@ -203,6 +203,6 @@ class TestKnockout:
         R.set_range_scene(cy, wolf, "striking")
         trample = next(a for a in R.all_actions(cy) if a["id"] == "trample")
         rng = ScriptedDice(CRIT, otherwise=1)  # crit, smallest damage dice, then any nerve check
-        ev = cy.session.resolve(R.Command(actor=cy, action=trample, target=wolf, others=[cy, wolf]), rng)
+        ev = rec(cy.session.resolve(R.Command(actor=cy, action=trample, target=wolf, others=[cy, wolf]), rng))
         assert ev["result"] == "crit" and f"{R.fid(wolf)}:unconscious" in ev["flags"]
         assert conds(wolf)["unconscious"] == 2 or "down" in conds(wolf)

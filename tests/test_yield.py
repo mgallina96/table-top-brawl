@@ -14,7 +14,7 @@ import pytest
 from textual.widgets import OptionList
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, sheet, spawn_creature
+from conftest import ScriptedDice, action, common, initiative, sheet, spawn_creature, rec
 from tui import settled, start
 
 HIT = (6, 5)
@@ -40,7 +40,7 @@ def legal(c, aid, t, scene):
 def break_nerve(a, b, scene):
     """A jabs B from 7 HP down to 4 (<= 30% of 20) and B fails the nerve check (1 + NRV 5 < 7)."""
     R.st(b)["hp"] = 7
-    return a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5, "damage": 3, "nerve": 1}))
+    return rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5, "damage": 3, "nerve": 1})))
 
 
 # =========================================================================== wanting to yield
@@ -92,7 +92,7 @@ class TestWantsToYield:
             id="lock", category="grapple", range=["clinch"], defense="STR",
             requires={"target_pinned_by_self": True}, submission={"lock_at": 2, "yield_check": True},
         )
-        ev = a.session.resolve(R.Command(actor=a, action=lock, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5, "yield": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=lock, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5, "yield": 1})))
         assert "B:wants_to_yield" in ev["flags"] and comp(b)["name"] == "wants to yield"
         assert legal(b, "break_free", a, [a, b]) is None
 
@@ -105,14 +105,14 @@ class TestWantsToYield:
             "by": "A", "action": "lock", "name": "lock", "escape_penalty": 0, "hold": {"damage": "1d4"},
         }
         rng = ScriptedDice({"hold_damage": 3, "nerve": 1})  # hold damage 3 (7 -> 4), nerve 1 + 5 < 7; then no resist d10
-        ev = b.session.resolve(R.Command(actor=b, action=common("wait"), others=[a, b]), rng)
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("wait"), others=[a, b]), rng))
         assert "B:wants_to_yield" in ev["flags"]
         assert "resist_check" not in ev and R.st(b)["conditions"]["compelled"] == R.YIELD_COMPEL["turns"]
 
     def test_resist_check_lets_them_steady(self, pair):
         a, b = pair
         break_nerve(a, b, [a, b])
-        ev = b.session.resolve(R.Command(actor=b, action=common("back_off"), target=a, others=[a, b]), ScriptedDice(MISS | {"resist": 4}))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("back_off"), target=a, others=[a, b]), ScriptedDice(MISS | {"resist": 4})))
         assert ev["resist_check"] == {"roll": 9, "needed": 9, "passed": True, "yield": True,
                                      "parts": [["d10", 4], ["NRV", 5]]}
         assert comp(b) is None and "B:steadied" in ev["flags"] and "B:shook_off" not in ev["flags"]
@@ -123,10 +123,10 @@ class TestWantsToYield:
         break_nerve(a, b, [a, b])
         flags = []
         for _ in range(R.YIELD_COMPEL["turns"] - 1):  # every resist roll fails (1 + NRV 5 < 9)
-            ev = b.session.resolve(R.Command(actor=b, action=common("back_off"), target=a, others=[a, b]), ScriptedDice(MISS | {"resist": 1}))
+            ev = rec(b.session.resolve(R.Command(actor=b, action=common("back_off"), target=a, others=[a, b]), ScriptedDice(MISS | {"resist": 1})))
             flags += ev["flags"]
         assert "B:steadied" not in flags and comp(b)
-        ev = b.session.resolve(R.Command(actor=b, action=common("back_off"), target=a, others=[a, b]), ScriptedDice(MISS))  # last turn: no roll
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("back_off"), target=a, others=[a, b]), ScriptedDice(MISS)))  # last turn: no roll
         assert comp(b) is None and "B:steadied" in ev["flags"]
         assert "B is no longer compelled" not in ev["flags"]
         assert "B steadies themselves and stays in the fight" in ev["beat"]
@@ -136,7 +136,7 @@ class TestWantsToYield:
         goad = action(id="goad", category="dirty", attack="WIT", defense="NRV",
                       compel={"category": "strike", "turns": 1, "resist": {"stat": "NRV", "dc": 8}})
         a.session.resolve(R.Command(actor=a, action=goad, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5}))
-        ev = b.session.resolve(R.Command(actor=b, action=common("jab"), target=a, others=[a, b]), ScriptedDice(MISS))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("jab"), target=a, others=[a, b]), ScriptedDice(MISS)))
         assert "B is no longer compelled" in ev["flags"] and "B:steadied" not in ev["flags"]
 
 
@@ -197,7 +197,7 @@ class TestFlee:
                                 "target": "B", "fallback": "skip", "resist": {"stat": "NRV", "dc": 8},
                                 "broken_by_damage": None}
         R.st(c)["conditions"]["compelled"] = 2
-        ev = b.session.resolve(R.Command(actor=b, action=common("flee"), target=a, others=trio_apart), ScriptedDice({"attack": 6, "defense": 5}))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("flee"), target=a, others=trio_apart), ScriptedDice({"attack": 6, "defense": 5})))
         assert ev["fled"] and "B:fled" in ev["flags"]
         assert "B gets away and leaves the fight" in ev["beat"]
         assert comp(b) is None and "compelled" not in R.st(b)
@@ -206,7 +206,7 @@ class TestFlee:
 
     def test_miss_keeps_them_in(self, trio_apart):
         a, b, c = trio_apart
-        ev = b.session.resolve(R.Command(actor=b, action=common("flee"), target=a, others=trio_apart), ScriptedDice(MISS))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("flee"), target=a, others=trio_apart), ScriptedDice(MISS)))
         assert not ev.get("fled") and "B:fled" not in ev["flags"]
 
     def test_cli(self, capsys, pair):

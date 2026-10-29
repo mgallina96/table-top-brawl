@@ -19,6 +19,7 @@ from textual.binding import Binding, BindingType
 from textual.widgets import Static
 
 from fights.engine import ai as AI
+from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine.tilesets import TILES_PATH, TILESETS, load_tileset, tile_name  # re-exported
 
@@ -1211,7 +1212,7 @@ def straight(a: Sequence[int], b: Sequence[int]) -> list:
 
 
 def build_animation(
-    ev: dict,
+    ev: EV.Outcome,
     before: dict | Iterable[dict],
     after: list[dict],  # noqa: ARG001  public signature: fight.py and the tests pass it
     grid: dict,  # noqa: ARG001  public signature: fight.py and the tests pass it
@@ -1223,17 +1224,17 @@ def build_animation(
 
     The frames of a resolved turn (`ev`, resolve()'s outcome) from `before` (the scene's sheets, or {name: cell}, just
     before resolve(): a fork() is enough) to `after` (the real sheets, as the map draws them), in order: the actor
-    stepping along `moved.path` (a dragged defender one cell behind them; MOVE_STEP per cell, faster when the path would
-    take more than MOVE_MAX), a throw's or a shot's flight along `line` (FLY_STEP per cell: the object's glyph from the
-    tileset's object rules, SHOT_GLYPH for a shot), a flash on the target for a hit or a crit (none for a miss), a
-    pushed or thrown defender sliding to their end cell, a fall (`fell`: the faller on the open-air cell, then on the
-    cell they landed on, a level or more below, with a FALL_BG flash there), the actor stepping along
-    `moved_after.path` (the move after the action), then a flash on every cell whose effect applied (`terrain` records'
-    `at`). A move a cell stopped ends on that cell (the path ends there). Only the outcome and the two states are read,
-    never the live scene beyond `after`; an empty Animation when nothing shows.
+    stepping along the `Moved` path (a dragged defender one cell behind them; MOVE_STEP per cell, faster when the path
+    would take more than MOVE_MAX), a throw's or a shot's flight along a `Flew` (FLY_STEP per cell: the object's glyph
+    from the tileset's object rules, SHOT_GLYPH for a shot), a flash on the target for a hit or a crit (none for a
+    miss), a pushed or thrown defender sliding to their end cell, a fall (`Fell`: the faller on the open-air cell, then
+    on the cell they landed on, a level or more below, with a FALL_BG flash there), the actor stepping along the move
+    after the action, then a flash on every cell whose effect applied (`TerrainEffect.at`). A move a cell stopped ends
+    on that cell (the path ends there). Only the outcome and the two states are read, never the live scene beyond
+    `after`; an empty Animation when nothing shows.
     """
     start = _start_cells(before)
-    actor, target = ev.get("actor"), ev.get("target")
+    actor, target = ev.actor, ev.target
     cur = {n: start[n] for n in (actor, target) if n in start}
     frames = Animation()
 
@@ -1241,12 +1242,12 @@ def build_animation(
         frames.append(Frame(duration, dict(cur), **kw))
 
     _walk(ev, cur, actor, add)
-    if line := ev.get("line"):
+    if flew := ev.first(EV.Flew):
         glyph = _flight_glyph(ev, tileset, objects)
-        for cell in line:
+        for cell in flew.cells:
             add(FLY_STEP, glyphs={tuple(cell): glyph})
-    if target in cur and ev.get("result") in ("hit", "crit"):
-        add(FLASH, flash={cur[target]: CRIT_BG if ev["result"] == "crit" else HIT_BG})
+    if target in cur and ev.result in ("hit", "crit"):
+        add(FLASH, flash={cur[target]: CRIT_BG if ev.result == "crit" else HIT_BG})
     slides = _slides(ev)
     if target in cur:
         for a, b in slides:
@@ -1255,7 +1256,7 @@ def build_animation(
                 add(MOVE_STEP)
     _fall(ev, cur, add)
     _walk_after(ev, cur, actor, add)
-    hits = {tuple(r["at"]) for r in ev.get("terrain", ()) if r.get("at")}
+    hits = {tuple(e.at) for e in ev.of(EV.TerrainEffect) if e.at}
     if hits:
         add(FLASH, flash=dict.fromkeys(hits, TRAP_BG))
     return frames
@@ -1270,13 +1271,13 @@ def _start_cells(before: dict | Iterable[dict]) -> dict:
     return start
 
 
-def _walk(ev: dict, cur: dict, actor: str | None, add: Callable[[float], None]) -> None:
+def _walk(ev: EV.Outcome, cur: dict, actor: str | None, add: Callable[[float], None]) -> None:
     """build_animation()'s frames of the actor's move (a dragged defender one cell behind)."""
-    mv = ev.get("moved") or {}
-    path = [tuple(c) for c in (mv.get("path") or ev.get("fled_path") or ())]
+    mv, fled = ev.first(EV.Moved, phase="before"), ev.first(EV.Fled)
+    path = [tuple(c) for c in ((mv and mv.path) or (fled and fled.path) or ())]
     if path and actor in cur:
         step = min(MOVE_STEP, MOVE_MAX / len(path))
-        dragging = mv.get("dragging") if mv.get("dragging") in cur else None
+        dragging = mv.dragging if mv and mv.dragging in cur else None
         for cell in path:
             if dragging:
                 cur[dragging] = cur[actor]  # the defender follows into the cell the actor left
@@ -1284,49 +1285,49 @@ def _walk(ev: dict, cur: dict, actor: str | None, add: Callable[[float], None]) 
             add(step)
 
 
-def _flight_glyph(ev: dict, tileset: str | dict | None, objects: Iterable[dict]) -> tuple:
+def _flight_glyph(ev: EV.Outcome, tileset: str | dict | None, objects: Iterable[dict]) -> tuple:
     """build_animation()'s glyph flying along a throw's or a shot's line."""
-    if "range_mod" in ev:  # a ranged weapon's shot
+    attack = ev.first(EV.Attacked)
+    if attack is not None and attack.range_mod is not None:  # a ranged weapon's shot
         glyph = SHOT_GLYPH
     else:
-        obj = next((o for o in objects if o.get("name") == ev.get("object")), {"name": ev.get("object"), "tags": []})
+        obj = next((o for o in objects if o.get("name") == ev.object), {"name": ev.object, "tags": []})
         r = object_rule(tileset, obj)
         glyph = (r["glyph"], f"bold {_colour(r.get('fg')) or OBJECT_COLOR}")
     return glyph
 
 
-def _slides(ev: dict) -> list:
+def _slides(ev: EV.Outcome) -> list:
     """build_animation()'s slides of the target: a push's, then a landing's ((from, to) each)."""
     slides = []
-    if ev.get("pushed_from") and ev.get("pushed_to"):
-        slides.append((ev["pushed_from"], ev["pushed_to"]))
-    if ev.get("landed_from") and ev.get("landed"):
-        slides.append((ev["landed_from"], ev["landed"]))
+    for push in ev.of(EV.Pushed):
+        if push.frm and push.to:
+            slides.append((push.frm, push.to))
+    for landed in ev.of(EV.Landed):
+        slides.append((landed.frm, landed.to))
     return slides
 
 
-def _fall(ev: dict, cur: dict, add: Callable[..., None]) -> None:
+def _fall(ev: EV.Outcome, cur: dict, add: Callable[..., None]) -> None:
     """build_animation()'s frames of a fall: the faller on the open-air cell, then landed below it (a flash there)."""
-    f = ev.get("fell")
-    who = (f.get("id") or f.get("name")) if f else None  # a record from before ids: the name
-    if who not in cur or not f.get("from") or not f.get("to"):
+    f = ev.first(EV.Fell)
+    if f is None or f.who not in cur:
         return
-    if cur[who] != tuple(f["from"]):
-        cur[who] = tuple(f["from"])
+    if cur[f.who] != tuple(f.frm):
+        cur[f.who] = tuple(f.frm)
         add(MOVE_STEP)
-    cur[who] = tuple(f["to"])
-    add(FLASH, flash={cur[who]: FALL_BG})
+    cur[f.who] = tuple(f.to)
+    add(FLASH, flash={cur[f.who]: FALL_BG})
 
 
-def _walk_after(ev: dict, cur: dict, actor: str | None, add: Callable[[float], None]) -> None:
+def _walk_after(ev: EV.Outcome, cur: dict, actor: str | None, add: Callable[[float], None]) -> None:
     """build_animation()'s frames of the actor's move after the action."""
-    after_path = [tuple(c) for c in ((ev.get("moved_after") or {}).get("path") or ())]
-    if after_path and actor in cur:  # the move after the action, from where the action left them
-        if ev.get("moved_after", {}).get("from"):
-            cur[actor] = tuple(ev["moved_after"]["from"])
-        step = min(MOVE_STEP, MOVE_MAX / len(after_path))
-        for cell in after_path:
-            cur[actor] = cell
+    mv = ev.first(EV.Moved, phase="after")
+    if mv and mv.path and actor in cur:  # the move after the action, from where the action left them
+        cur[actor] = tuple(mv.frm)
+        step = min(MOVE_STEP, MOVE_MAX / len(mv.path))
+        for cell in mv.path:
+            cur[actor] = tuple(cell)
             add(step)
 
 
@@ -1344,7 +1345,7 @@ CALLOUT_TRAP = "bold #ffb000"  # "trap!"
 CALLOUT_FALL = "falls"  # on the open-air cell a fighter went over (in CALLOUT_OUT)
 # a condition the hit gave, in a word (the ones not listed are said as their name, underscores as spaces)
 COND_WORDS = {"off_balance": "off balance", "blinded": "blinded", "cornered": "cornered"}
-OUT_FLAGS = (("dead", "dead"), ("down", "down!"), ("unconscious", "out cold"))  # the first that applies wins
+OUT_EVENTS = ((EV.Died, "dead"), (EV.Down, "down!"), (EV.PassedOut, "out cold"))  # the first that applies wins
 
 
 class Callout(NamedTuple):
@@ -1368,23 +1369,23 @@ def cut(text: str, n: int = CALLOUT_MAX) -> str:
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
-def pure_move(ev: dict, action: dict | None = None) -> bool:
+def pure_move(ev: EV.Outcome, action: dict | None = None) -> bool:
     """The turn was only a move (the motion shows it).
 
     The turn was only a move (the motion shows it): a wait, or an action that moves (`move`, `flee`) and does nothing to
     the target (no damage, `on_hit` or push). Without the action: an automatic movement that did no damage (a dash).
     """
-    if ev.get("action") == "wait":
+    if ev.action == "wait":
         return True
     if action is not None:
         return bool(action.get("move") or action.get("flee")) and not (
             action.get("damage") or action.get("on_hit") or action.get("push")
         )
-    return ev.get("category") == "movement" and ev.get("result") == "auto" and not ev.get("damage")
+    return ev.category == "movement" and ev.result == "auto" and not ev.has(EV.Damaged, cause="hit")
 
 
 def callout_specs(
-    ev: dict,
+    ev: EV.Outcome,
     actor_cell: Sequence[int] | None,
     target_cell: Sequence[int] | None,
     hit_color: str | None = None,
@@ -1394,21 +1395,24 @@ def callout_specs(
 
     What a resolved turn (`ev`, resolve()'s outcome) calls out, not yet placed: [(kind, anchor cell, text, style)]. The
     actor's: the action's name (cut to CALLOUT_MAX), none for a wait or a pure move (pure_move(), with the `action` when
-    given). The target's: the first of "dead", "down!", "out cold" (their flags), the one condition the turn gave them,
-    "crit!", "hit" (in `hit_color`, the actor's side), "miss"; none for a self action or an automatic one that gave
-    nothing. "trap!" on each cell of a terrain record that sprang (revealed by then: an unrevealed plate is never
-    named), "falls" on the open-air cell a fighter went over (`fell`). No numbers; a skipped turn (no action) calls out
-    nothing but its traps and a fall.
+    given). The target's: the first of "dead", "down!", "out cold" (what happened to them), the one condition the turn
+    gave them, "crit!", "hit" (in `hit_color`, the actor's side), "miss"; none for a self action or an automatic one
+    that gave nothing. "trap!" on each cell of a terrain effect that sprang (revealed by then: an unrevealed plate is
+    never named), "falls" on the open-air cell a fighter went over (`Fell`). No numbers; a skipped turn (no action)
+    calls out nothing but its traps and a fall.
     """
     out = []
-    target = ev.get("target")
-    conds = [c for c in ev.get("target_conditions") or () if c not in ("down", "wounded", "unconscious")]
-    if ev.get("action") and not pure_move(ev, action) and ev.get("result") != "interrupted":  # not one never taken
+    target = ev.target
+    conds = [
+        e.condition
+        for e in ev.of(EV.ConditionApplied, who=target, cause="action")
+        if e.condition not in ("down", "wounded", "unconscious")
+    ]
+    if ev.action and not pure_move(ev, action) and ev.result != "interrupted":  # not one never taken
         if actor_cell is not None:
-            out.append(("actor", tuple(actor_cell), cut(ev.get("action_name") or ev["action"]), CALLOUT_ACTOR))
+            out.append(("actor", tuple(actor_cell), cut(ev.action_name or ev.action), CALLOUT_ACTOR))
         if target and target_cell is not None:
-            flags = set(ev.get("flags", ()))
-            said = next(((w, CALLOUT_OUT) for f, w in OUT_FLAGS if f"{target}:{f}" in flags), None)
+            said = next(((w, CALLOUT_OUT) for kind, w in OUT_EVENTS if ev.has(kind, who=target)), None)
             if said is None and len(conds) == 1:
                 said = (cut(COND_WORDS.get(conds[0], conds[0].replace("_", " "))), CALLOUT_COND)
             if said is None:
@@ -1416,16 +1420,16 @@ def callout_specs(
                     "crit": ("crit!", CALLOUT_CRIT),
                     "hit": ("hit", f"bold {hit_color or CALLOUT_ACTOR}"),
                     "miss": ("miss", CALLOUT_MISS),
-                }.get(ev.get("result"))
+                }.get(ev.result)
             if said is not None:
                 out.append(("target", tuple(target_cell), said[0], said[1]))
-    if (f := ev.get("fell")) and f.get("from"):
-        out.append(("fall", tuple(f["from"]), CALLOUT_FALL, CALLOUT_OUT))
+    if f := ev.first(EV.Fell):
+        out.append(("fall", tuple(f.frm), CALLOUT_FALL, CALLOUT_OUT))
     seen = set()
-    for r in ev.get("terrain", ()):
-        if r.get("sprung") and r.get("at") and tuple(r["at"]) not in seen:
-            seen.add(tuple(r["at"]))
-            out.append(("trap", tuple(r["at"]), "trap!", CALLOUT_TRAP))
+    for r in ev.of(EV.TerrainEffect):
+        if r.sprung and r.at and tuple(r.at) not in seen:
+            seen.add(tuple(r.at))
+            out.append(("trap", tuple(r.at), "trap!", CALLOUT_TRAP))
     return out
 
 

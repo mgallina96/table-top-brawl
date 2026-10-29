@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import ScriptedDice, action, common, sheet, state_of
+from conftest import ScriptedDice, action, common, sheet, state_of, rec
 
 from fights.engine import dice as D
 from fights.engine import resolve as R
@@ -54,6 +54,7 @@ class TestValue:
         session.set_range(a, b, "striking")
         before = session.state
         after, ev = R.resolve(before, jab(a, b), ScriptedDice(HIT))
+        ev = rec(ev)
         assert ev["damage"] == 3
         assert after.fighters["b"]["hp"] == 17 and before.fighters["b"]["hp"] == 20
         assert after.defs.sheets["b"] is before.defs.sheets["b"]  # both share B's sheet
@@ -75,6 +76,7 @@ class TestValue:
         new, ev = R.resolve(
             state, R.Command(actor=a, action=common("swing_object"), target=b, others=()), ScriptedDice(HIT)
         )
+        ev = rec(ev)
         assert state.snapshot() == snap  # nothing the call was given changed
         assert new.fighters["a"]["holding"] is None and state.fighters["a"]["holding"] == BOTTLE
 

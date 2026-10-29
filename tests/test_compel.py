@@ -16,7 +16,7 @@ import pytest
 from textual.widgets import OptionList
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, saved_status
+from conftest import ScriptedDice, action, common, initiative, saved_status, rec
 from tui import settled, start
 
 HIT = {"attack": 6, "defense": 5}
@@ -67,7 +67,7 @@ def legal(c, aid, t, scene, env=()):
 class TestLanding:
     def test_hit_compels(self, trio):
         a, b, c = trio
-        ev = a.session.resolve(R.Command(actor=a, action=compel_action(turns=2), target=b, others=trio), ScriptedDice(HIT))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=compel_action(turns=2), target=b, others=trio), ScriptedDice(HIT)))
         assert "B:compelled" in ev["flags"]
         assert ev["compelled"] == {"what": "a strike action", "target": None, "turns": 2}
         assert R.st(b)["conditions"]["compelled"] == 2
@@ -78,7 +78,7 @@ class TestLanding:
 
     def test_miss_does_nothing(self, trio):
         a, b, c = trio
-        ev = a.session.resolve(R.Command(actor=a, action=compel_action(), target=b, others=trio), ScriptedDice(MISS))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=compel_action(), target=b, others=trio), ScriptedDice(MISS)))
         assert comp(b) is None and "compelled" not in R.st(b)["conditions"]
         assert "compelled" not in ev
 
@@ -173,7 +173,7 @@ class TestFallback:
         assert legal(b, "guard", None, trio).endswith("the turn is lost (upkeep)")
         assert legal(b, "jab", c, trio).endswith("the turn is lost (upkeep)")
         R.st(b)["conditions"]["guarding"] = None
-        ev = R.upkeep_scene(b, ScriptedDice({"resist": HOLDS}))
+        ev = rec(R.upkeep_scene(b, ScriptedDice({"resist": HOLDS})))
         assert ev["skipped"] and R.st(b)["conditions"]["compelled"] == 1
         assert "guarding" not in R.st(b)["conditions"]  # a lost turn still ends the stance
         R.upkeep_scene(b, ScriptedDice())
@@ -211,7 +211,7 @@ class TestEnding:
         a.session.resolve(R.Command(actor=a, action=compel_action(turns=2), target=b, others=trio), ScriptedDice(HIT))
         b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), ScriptedDice(MISS | {"resist": HOLDS}))
         assert R.st(b)["conditions"]["compelled"] == 1
-        ev = b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), ScriptedDice(MISS))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), ScriptedDice(MISS)))
         assert comp(b) is None and "compelled" not in R.st(b)
         assert "B is no longer compelled" in ev["flags"]
         assert legal(b, "guard", None, trio) is None
@@ -221,11 +221,11 @@ class TestEnding:
         act = compel_action(turns=3, resist={"stat": "NRV", "dc": 12})
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=trio), ScriptedDice(HIT))
         rng = ScriptedDice({"attack": 1, "defense": 10, "resist": 6})  # 6 + NRV 5 = 11 < 12
-        ev = b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), rng)
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), rng))
         assert ev["resist_check"] == {"roll": 11, "needed": 12, "passed": False,
                                                           "parts": [["d10", 6], ["NRV", 5]]}
         assert comp(b)
-        ev = b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), ScriptedDice({"attack": 1, "defense": 10, "resist": 7}))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), ScriptedDice({"attack": 1, "defense": 10, "resist": 7})))
         assert ev["resist_check"]["passed"] and "B:shook_off" in ev["flags"]
         assert comp(b) is None and "compelled" not in R.st(b)["conditions"]
         assert "B shakes off the compulsion" in ev["beat"]
@@ -236,7 +236,7 @@ class TestEnding:
         del act["compel"]["resist"]
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=trio), ScriptedDice(HIT))
         assert comp(b)["resist"] == {"stat": "NRV", "dc": 8}
-        ev = R.upkeep_scene(b, ScriptedDice({"resist": 3}))
+        ev = rec(R.upkeep_scene(b, ScriptedDice({"resist": 3})))
         assert ev["resist_check"] == {"roll": 8, "needed": 8, "passed": True, "parts": [["d10", 3], ["NRV", 5]]}
 
     def test_no_resist_roll_on_the_last_turn(self, trio):
@@ -244,14 +244,14 @@ class TestEnding:
         act = compel_action(turns=1, resist={"stat": "NRV", "dc": 8})
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=trio), ScriptedDice(HIT))
         rng = ScriptedDice(MISS)  # no resist d10: the timer ran out first
-        ev = b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), rng)
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("jab"), target=c, others=trio), rng))
         assert "resist_check" not in ev and comp(b) is None
 
     def test_resist_also_rolls_on_skipped_turns(self, trio):
         a, b, c = trio
         act = compel_action(turns=3, resist={"stat": "WIT|NRV", "dc": 8})
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=trio), ScriptedDice(HIT))
-        ev = R.upkeep_scene(b, ScriptedDice({"resist": 3}))
+        ev = rec(R.upkeep_scene(b, ScriptedDice({"resist": 3})))
         assert ev["resist_check"] == {"roll": 8, "needed": 8, "passed": True, "parts": [["d10", 3], ["WIT", 5]]}
         assert comp(b) is None
 
@@ -260,7 +260,7 @@ class TestEnding:
         a.session.resolve(R.Command(actor=a, action=compel_action(turns=3, broken_by_damage=4), target=b, others=trio), ScriptedDice(HIT))
         c.session.resolve(R.Command(actor=c, action=common("jab"), target=b, others=trio), ScriptedDice({"attack": 6, "defense": 5, "damage": 3}))  # 3 damage
         assert comp(b)
-        ev = c.session.resolve(R.Command(actor=c, action=common("jab"), target=b, others=trio), ScriptedDice({"attack": 6, "defense": 5, "damage": 4}))
+        ev = rec(c.session.resolve(R.Command(actor=c, action=common("jab"), target=b, others=trio), ScriptedDice({"attack": 6, "defense": 5, "damage": 4})))
         assert comp(b) is None and "B:shook_off" in ev["flags"]
 
     def test_damage_of_the_compel_hit_itself_doesnt_break_it(self, trio):
@@ -274,7 +274,7 @@ class TestEnding:
         a, b, c = trio
         a.session.resolve(R.Command(actor=a, action=compel_action(turns=3), target=b, others=trio), ScriptedDice(HIT))
         snap = action(id="snap", category="recovery", auto=True, remove_target_conditions=["compelled"])
-        ev = c.session.resolve(R.Command(actor=c, action=snap, target=b, others=trio), ScriptedDice())
+        ev = rec(c.session.resolve(R.Command(actor=c, action=snap, target=b, others=trio), ScriptedDice()))
         assert comp(b) is None and "compelled" not in R.st(b)
         assert ev["removed_target_conditions"] == ["compelled"]
 
@@ -317,7 +317,7 @@ class TestCompelDuel:
         a, b, c = trio
         R.set_range_scene(a, b, "apart")
         R.set_range_scene(b, c, "apart")
-        ev = a.session.resolve(R.Command(actor=a, action=common("compel_duel"), target=b, others=trio), ScriptedDice(HIT))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("compel_duel"), target=b, others=trio), ScriptedDice(HIT)))
         assert ev["compelled"] == {"what": "close_in", "target": "A", "turns": 1}
         assert legal(b, "close_in", a, trio) is None
         assert legal(b, "close_in", c, trio).endswith("against A")

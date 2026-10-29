@@ -18,6 +18,8 @@ import pytest  # noqa: E402
 from hypothesis import settings  # noqa: E402
 
 from fights.engine import dice as D  # noqa: E402
+from fights.engine import events as EV  # noqa: E402
+from fights.engine import narration as N  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 from timeout_dump import pytest_configure  # noqa: E402, F401  (a timeout's stacks under xdist)
 
@@ -73,6 +75,27 @@ def stub(name="A", stats=None, actions=None, **extra):
     from fighters (R.Fighter.stub())."""
     data = sheet(name, stats, actions, **extra)
     return R.Fighter.stub(data, copy.deepcopy(data["starting_status"]))
+
+
+Events = EV.Events
+
+
+def flags_of(events: Events) -> list[str]:
+    """The legacy flags the events of one call of the rules (an `Events`) stand for."""
+    return N.flags(EV.Outcome(actor="", events=tuple(events)))
+
+
+class Rec(dict):
+    """An outcome as the command line prints it (N.record()), with the `Outcome` it was made from in `.out`."""
+
+    out: EV.Outcome
+
+
+def rec(out: EV.Outcome) -> Rec:
+    """An outcome as the command line prints it (N.record()): the narrator's keys, for tests that read the record."""
+    r = Rec(N.record(out))
+    r.out = out
+    return r
 
 
 ScriptedDice = D.Scripted
@@ -373,3 +396,149 @@ def action(**kw) -> dict:
     }
     base.update(kw)
     return base
+
+
+# --------------------------------------------------------------------------- hand-made outcomes
+
+_ROLL = EV.RollTotal(total=5, parts=(("d10", 5),))
+
+
+def _flag_event(f: str, d: dict) -> EV.Event:
+    """The event a legacy flag string stands for (a hand-written record's `flags`)."""
+    target = d.get("target")
+    if f == "knockdown":
+        return EV.Knockdown(who=target)
+    who, sep, tag = f.rpartition(":")
+    if sep:
+        by = d.get("actor")
+        comp = d.get("compelled") or {}
+        return {
+            "down": lambda: EV.Down(who=who),
+            "dead": lambda: EV.Died(who=who),
+            "back_up": lambda: EV.BackUp(who=who),
+            "wants_to_yield": lambda: EV.WantsToYield(who=who),
+            "unconscious": lambda: EV.PassedOut(who=who, turns=2),
+            "woke_up": lambda: EV.WokeUp(who=who),
+            "released": lambda: EV.Released(who=who, by=by),
+            "submission_locked": lambda: EV.Locked(who=who, by=by, hold="hold"),
+            "shook_off": lambda: EV.ShookOff(who=who, cause="resist"),
+            "steadied": lambda: EV.Steadied(who=who, cause="resist"),
+            "fled": lambda: EV.Fled(who=who),
+            "compelled": lambda: EV.Compelled(
+                who=who, by=by, what=comp.get("what", "something"), target=comp.get("target"), turns=comp.get("turns", 2)
+            ),
+            "driven_back": lambda: EV.Pushed(who=who, by=by, cells=0, blocked=1, against=d.get("against", "the wall")),
+        }[tag]()
+    if " drops " in f:
+        name, _, item = f.partition(" drops ")
+        return EV.Dropped(who=name, item=item)
+    raise AssertionError(f"made(): no event for the flag {f!r}")
+
+
+def made(**d: object) -> EV.Outcome:
+    """An `Outcome` from the fields of a hand-written legacy record (tests of what narration says, not of the rules).
+
+    The header keys (`actor`, `target`, `action`, `action_name`, `category`, `result`, `object`, `aimed`, the states),
+    `damage`, `healed`, `target_conditions` / `actor_conditions`, `flags` (their events), `moved` / `moved_after`,
+    `terrain`, `fell`, `pushed` / `against` / `push_blocked`, `landed_place`, `flanked_by`, `cover`, `dark` and the
+    other roll context, `charged`, `interrupted`, `then_blocked`, `skipped` / `why`: each becomes its event(s).
+    """
+    actor, target = d.get("actor"), d.get("target")
+    events: list = []
+    if d.get("skipped"):
+        events.append(EV.Skipped(who=actor, why=d.get("why", "does nothing")))
+    max_hp = (d.get("target_state") or {}).get("max_hp", 20)
+    if mv := d.get("moved"):
+        events.append(_moved(actor, "before", mv))
+    ctx = {k: d[k] for k in ("flanked_by", "high_ground", "high_ground_level", "on_stairs", "range_mod", "cover") if k in d}
+    if ctx or d.get("dark") or d.get("escape_penalty") or d.get("attack_roll") is not None:
+        events.append(
+            EV.Attacked(
+                actor=actor,
+                target=target,
+                attack=_ROLL,
+                defense=_ROLL,
+                margin=d.get("margin", 1),
+                result=d.get("result", "hit"),
+                dark=bool(d.get("dark")),
+                escape_penalty=d.get("escape_penalty"),
+                **ctx,
+            )
+        )
+    if d.get("charged"):
+        events.append(EV.Charged(who=actor, target=target))
+    for c in d.get("target_conditions", []):
+        events.append(EV.ConditionApplied(who=target, condition=c))
+    for c in d.get("actor_conditions", []):
+        events.append(EV.ConditionApplied(who=actor, condition=c))
+    for c in d.get("removed_target_conditions", []):
+        events.append(EV.ConditionRemoved(who=target, condition=c))
+    for c in d.get("removed_self_conditions", []):
+        events.append(EV.ConditionRemoved(who=actor, condition=c))
+    if d.get("damage"):
+        events.append(EV.Damaged(who=target, amount=d["damage"], cause="hit", max_hp=max_hp))
+    if d.get("healed"):
+        events.append(EV.Healed(who=target, amount=d["healed"]))
+    if d.get("stamina_gained"):
+        events.append(EV.CaughtBreath(who=actor, stamina=d["stamina_gained"], exposed=False))
+    if d.get("cushioned"):
+        events.append(EV.Cushioned(who=target, feature=d["cushioned"]))
+    if d.get("pushed") is not None or d.get("against"):
+        events.append(
+            EV.Pushed(who=target, by=actor, cells=d.get("pushed") or 0, blocked=d.get("push_blocked", 0), against=d.get("against"))
+        )
+    if d.get("slid_on"):
+        events.append(EV.Slid(who=target, cells=tuple(map(tuple, d.get("slid", ()))), on=d["slid_on"]))
+    if d.get("landed_place"):
+        events.append(
+            EV.Landed(who=target, frm=tuple(d.get("landed_from", (0, 0))), to=tuple(d.get("landed", (0, 0))), place=d["landed_place"])
+        )
+    if f := d.get("fell"):
+        events.append(
+            EV.Fell(
+                who=f.get("id", f["name"]), frm=tuple(f["from"]), to=tuple(f["to"]), levels=f["levels"], damage=f["damage"],
+                prone=f["prone"], check=f["check"], edge=f["edge"], level=f["level"], place=f.get("place", {}),
+                onto=f.get("onto"), cushioned=f.get("cushioned"),
+            )
+        )
+    for r in d.get("terrain", []):
+        events.append(
+            EV.TerrainEffect(
+                who=r.get("id", r["name"]), feature=r["feature"], at=tuple(r["at"]) if r.get("at") else None, when=r["when"],
+                during=r.get("during"), check=r.get("check"), conditions=tuple(r.get("conditions", ())),
+                damage=r.get("damage", 0), severity=r.get("severity"), text=r.get("text"), sprung=bool(r.get("sprung")),
+                avoid_text=r.get("avoid_text"), cushioned=bool(r.get("cushioned")),
+            )
+        )
+    if s := d.get("interrupted"):
+        events.append(EV.Interrupted(who=actor, at=tuple(s["at"]), feature=s["feature"], text=s["text"], during=s["during"]))
+    if mv := d.get("moved_after"):
+        events.append(_moved(actor, "after", mv))
+    if d.get("then_blocked"):
+        events.append(EV.ThenBlocked(who=actor, reason=d["then_blocked"]))
+    for f in d.get("flags", []):
+        if f.endswith(":driven_back") and "against" in d:
+            continue  # the push says it
+        events.append(_flag_event(f, d))
+    return EV.Outcome(
+        actor=actor,
+        action=None if d.get("skipped") else d.get("action", d.get("action_name")),
+        action_name=d.get("action_name"),
+        description=d.get("description"),
+        narration=d.get("narration"),
+        source=d.get("source"),
+        category=d.get("category"),
+        aimed=bool(d.get("aimed")),
+        target=target,
+        object=d.get("object"),
+        result=None if d.get("skipped") else d.get("result", "hit"),
+        events=tuple(events),
+        actor_state=d.get("actor_state"),
+        target_state=d.get("target_state"),
+        names=dict(d.get("names") or {}),
+    )
+
+
+def _moved(actor: str, phase: str, mv: dict) -> EV.Moved:
+    keep = {k: mv[k] for k in ("how", "place", "toward", "away", "feature", "ally", "object", "dragging", "up", "level") if k in mv}
+    return EV.Moved(who=actor, phase=phase, frm=tuple(mv["from"]), to=tuple(mv["to"]), path=tuple(map(tuple, mv.get("path", ()))), **keep)

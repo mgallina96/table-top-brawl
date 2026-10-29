@@ -16,6 +16,7 @@ import pytest
 from fights import fight as F
 from fights.engine import ai as AI
 from fights.engine import balance as B
+from fights.engine import events as EV
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
 from fights.engine import schema as S
@@ -506,7 +507,7 @@ def play_match(state: T.TournamentState, si: int, mi: int, rng: Dice, limit: int
                 continue
             session.state, ev = AI.play_turn(session.state, R.fid(actor), rng, lethal)
             if ev is not None:
-                if ev.get("fled"):
+                if ev.has(EV.Fled):
                     chars.remove(actor)
                     session.leave(actor)
                     sst.flee(actor, sides)

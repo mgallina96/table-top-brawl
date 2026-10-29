@@ -26,7 +26,7 @@ from fights.ui.fight import auto as AP
 from fights.ui.fight import log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import Dice, ScriptedDice, action, always, initiative, saved_status, sheet, spring_trap, state_of, trap_dict, use_library
+from conftest import Dice, ScriptedDice, action, always, initiative, saved_status, sheet, spring_trap, state_of, trap_dict, use_library, Events, made
 from tui import click, press, settled, start, until
 
 
@@ -2131,7 +2131,7 @@ class TestStall:
 
         async def t(app, pilot):
             R.st(app.by_name("C"))["hp"] = 0
-            R.knock_down(app.by_name("C"), [])
+            R.knock_down(app.by_name("C"), Events())
             await self.cover(app, pilot, 2)  # C skips each round: three turns a round, all quiet
             assert app.stall.quiet == 2 and app.stall.run == 6
 
@@ -5879,7 +5879,7 @@ class TestToasts:
             assert app.join(third["_path"], reset=False) is None
             assert app.leave("C") is None  # leaving through the roster is fleeing
             assert app.notes[-1] == ("C fled", "information")
-            app.after_turn({"actor": "A", "action": "flee", "fled": True, "flags": []}, app.by_name("A"))
+            app.after_turn(made(actor="A", action="flee", flags=["A:fled"]), app.by_name("A"))
             await settled(pilot)
             assert app.notes[-1] == ("A fled", "information")
             assert [m for m, _ in app.notes].count("A fled") == 1

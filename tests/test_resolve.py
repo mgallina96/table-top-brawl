@@ -13,8 +13,10 @@ import random
 import pytest
 
 from fights.engine import resolve as R
-from conftest import Dice, ScriptedDice, action, common
+from fights.engine import narration as N
+from conftest import Dice, ScriptedDice, action, common, flags_of, made, rec, Events, Events
 from fights.engine import dice as D
+from fights.engine import events as EV
 
 
 def conds(c):
@@ -201,23 +203,23 @@ class TestHelpers:
     def test_apply_sets_default_duration(self, make_char):
         a = make_char("A")
         for c in ("dazed", "blinded", "prone"):
-            R.apply(a, c, [])
+            R.apply(a, c, Events())
             assert conds(a)[c] == R.CONDITIONS[c][2]
 
     def test_apply_winded_costs_stamina_floored(self, make_char):
         a = make_char("A", current={"stamina": 5})
-        R.apply(a, "winded", [])
+        R.apply(a, "winded", Events())
         assert R.st(a)["stamina"] == 3
         put(a, stamina=1)
-        R.apply(a, "winded", [])
+        R.apply(a, "winded", Events())
         assert R.st(a)["stamina"] == 0
 
     def test_apply_prone_drops_held_object(self, make_char):
         a = make_char("A", current={"holding": {"name": "chair", "tags": ["heavy"]}})
-        flags = []
-        R.apply(a, "prone", flags)
+        ev = Events()
+        R.apply(a, "prone", ev)
         assert R.st(a)["holding"] is None
-        assert flags == ["A drops chair"]
+        assert ev.has(EV.Dropped, who="A", item="chair") and flags_of(ev) == ["A drops chair"]
 
     @pytest.mark.parametrize(
         "spec,lo,hi", [("1d4", 1, 4), ("2d6", 2, 12), ("d8", 1, 8), ("2D4", 2, 8)]
@@ -477,30 +479,30 @@ class TestTurn:
         a = make_char(
             "A", current={"conditions": {"dazed": 1, "rattled": 2, "prone": None}}
         )
-        R.end_turn(a, [])
+        R.end_turn(a, Events())
         assert conds(a) == {"rattled": 1, "prone": None}
-        R.end_turn(a, [])
+        R.end_turn(a, Events())
         assert conds(a) == {"prone": None}
 
     def test_end_turn_fresh_conditions_dont_tick(self, make_char):
         a = make_char("A", current={"conditions": {"dazed": 1, "off_balance": 1}})
-        R.end_turn(a, [], fresh=["off_balance"])
+        R.end_turn(a, Events(), fresh=["off_balance"])
         assert conds(a) == {"off_balance": 1}
 
     def test_bleeding(self, make_char):
         a = make_char("A", current={"hp": 5, "conditions": {"bleeding": [3]}})
-        flags = []
-        R.end_turn(a, flags)
+        ev = Events()
+        R.end_turn(a, ev)
         assert R.st(a)["hp"] == 4
         assert conds(a)["bleeding"] == [2]
-        assert flags == ["A loses 1 HP to bleeding"]
+        assert ev.has(EV.Damaged, who="A", amount=1, cause="bleeding") and flags_of(ev) == ["A loses 1 HP to bleeding"]
 
     def test_bleeding_can_knock_down(self, make_char):
         a = make_char("A", current={"hp": 1, "conditions": {"bleeding": [2]}})
-        flags = []
-        R.end_turn(a, flags)
+        ev = Events()
+        R.end_turn(a, ev)
         assert R.st(a)["hp"] == 0
-        assert "A:down" in flags
+        assert ev.has(EV.Down, who="A")
         assert {"down", "wounded"} <= set(conds(a))
         assert R.st(a)["knockdowns"] == 1
 
@@ -508,9 +510,9 @@ class TestTurn:
         a = make_char(
             "A", current={"hp": 0, "conditions": {"bleeding": [2], "down": None}}
         )
-        flags = []
-        R.end_turn(a, flags)
-        assert R.st(a)["hp"] == -1 and flags == ["A loses 1 HP to bleeding"]
+        ev = Events()
+        R.end_turn(a, ev)
+        assert R.st(a)["hp"] == -1 and flags_of(ev) == ["A loses 1 HP to bleeding"]
         assert R.st(a).get("knockdowns", 0) == 0  # already down: no second knockdown
 
 
@@ -521,7 +523,7 @@ class TestRolls:
     def test_hit(self, pair):
         a, b = pair
         rng = ScriptedDice({"attack": 9, "defense": 5})
-        ev = a.session.resolve(R.Command(actor=a, action=action(), target=b, others=()), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(), target=b, others=()), rng))
         assert (ev["result"], ev["attack_roll"], ev["defense_roll"], ev["margin"]) == (
             "hit",
             14,
@@ -532,7 +534,7 @@ class TestRolls:
 
     def test_margin_zero_misses(self, pair):
         a, b = pair
-        ev = a.session.resolve(R.Command(actor=a, action=action(on_miss_self=["off_balance"]), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(on_miss_self=["off_balance"]), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5})))
         assert ev["result"] == "miss" and ev["damage"] == 0
         assert ev["actor_conditions"] == ["off_balance"]
         assert conds(a)["off_balance"] == 1  # fresh: not ticked this turn
@@ -540,7 +542,7 @@ class TestRolls:
 
     def test_crit(self, pair):
         a, b = pair
-        ev = a.session.resolve(R.Command(actor=a, action=action(damage="1d4", on_crit=["dazed"]), target=b, others=()), ScriptedDice({"attack": 10, "defense": 5, "damage": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(damage="1d4", on_crit=["dazed"]), target=b, others=()), ScriptedDice({"attack": 10, "defense": 5, "damage": 1})))
         assert ev["result"] == "crit" and ev["margin"] == 5
         assert ev["damage"] == 1 + 2
         assert ev["target_conditions"] == ["dazed"]
@@ -548,27 +550,23 @@ class TestRolls:
 
     def test_to_hit(self, pair):
         a, b = pair
-        assert (
-            a.session.resolve(R.Command(actor=a, action=action(to_hit=-2), target=b, others=()), ScriptedDice({"attack": 6, "defense": 5}))["result"]
-            == "miss"
-        )
-        assert (
-            a.session.resolve(R.Command(actor=a, action=action(to_hit=2), target=b, others=()), ScriptedDice({"attack": 4, "defense": 5}))["result"]
-            == "hit"
-        )
+        out = a.session.resolve(R.Command(actor=a, action=action(to_hit=-2), target=b, others=()), ScriptedDice({"attack": 6, "defense": 5}))
+        assert out.result == "miss"
+        out = a.session.resolve(R.Command(actor=a, action=action(to_hit=2), target=b, others=()), ScriptedDice({"attack": 4, "defense": 5}))
+        assert out.result == "hit"
 
     def test_attack_and_defense_alternatives(self, make_char):
         a = make_char("A", stats={"STR": 2, "TEC": 9})
         b = make_char("B", stats={"AGI": 1, "TEC": 1, "END": 9})
         R.set_range_scene(a, b, "striking")
-        ev = a.session.resolve(R.Command(actor=a, action=action(attack="STR|TEC", defense="AGI|TEC"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(attack="STR|TEC", defense="AGI|TEC"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 1})))
         assert (ev["attack_roll"], ev["defense_roll"]) == (10, 2)
 
     def test_condition_mods_apply(self, pair):
         a, b = pair
         conds(a)["dazed"] = 1  # -2 attack
         conds(b)["off_balance"] = 1  # -2 defense
-        ev = a.session.resolve(R.Command(actor=a, action=action(), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5})))
         assert (ev["attack_roll"], ev["defense_roll"]) == (8, 8)
 
     @pytest.mark.parametrize(
@@ -577,13 +575,13 @@ class TestRolls:
     def test_cornered_only_vs_agi(self, pair, defense, hits):
         a, b = pair
         conds(b)["cornered"] = None
-        ev = a.session.resolve(R.Command(actor=a, action=action(defense=defense), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(defense=defense), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5})))
         assert (ev["result"] == "hit") is hits
 
     def test_guarding_absorbs_strike_and_is_consumed(self, pair):
         a, b = pair
         conds(b)["guarding"] = None
-        ev = a.session.resolve(R.Command(actor=a, action=action(), target=b, others=()), ScriptedDice({"attack": 8, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(), target=b, others=()), ScriptedDice({"attack": 8, "defense": 5})))
         assert ev["defense_roll"] == 13 and ev["result"] == "miss"
         assert "guarding" not in conds(b)
         assert "B's guarding absorbs part of it" in ev["flags"]
@@ -591,14 +589,14 @@ class TestRolls:
     def test_guarding_ignores_grapple(self, pair):
         a, b = pair
         conds(b)["guarding"] = None
-        ev = a.session.resolve(R.Command(actor=a, action=action(category="grapple"), target=b, others=()), ScriptedDice({"attack": 8, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(category="grapple"), target=b, others=()), ScriptedDice({"attack": 8, "defense": 5})))
         assert ev["result"] == "hit" and "guarding" in conds(b)
 
     @pytest.mark.parametrize("cat", ["grapple", "movement"])
     def test_bracing_absorbs_grapple_and_movement(self, pair, cat):
         a, b = pair
         conds(b)["bracing"] = None
-        ev = a.session.resolve(R.Command(actor=a, action=action(category=cat), target=b, others=()), ScriptedDice({"attack": 8, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(category=cat), target=b, others=()), ScriptedDice({"attack": 8, "defense": 5})))
         assert ev["defense_roll"] == 13 and "bracing" not in conds(b)
 
     def test_bracing_ignores_strike(self, pair):
@@ -610,7 +608,7 @@ class TestRolls:
     def test_auto_skips_rolls(self, pair):
         a, b = pair
         rng = ScriptedDice()
-        ev = a.session.resolve(R.Command(actor=a, action=action(auto=True, on_hit=[{"cond": "dazed", "min_margin": 9}]), target=b, others=()), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(auto=True, on_hit=[{"cond": "dazed", "min_margin": 9}]), target=b, others=()), rng))
         assert (
             ev["result"] == "auto"
             and ev["margin"] is None
@@ -624,13 +622,13 @@ class TestRolls:
     @pytest.mark.parametrize("die,dazed", [(7, False), (8, True)])
     def test_on_hit_min_margin(self, pair, die, dazed):
         a, b = pair
-        ev = a.session.resolve(R.Command(actor=a, action=action(on_hit=[{"cond": "dazed", "min_margin": 3}]), target=b, others=()), ScriptedDice({"attack": die, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(on_hit=[{"cond": "dazed", "min_margin": 3}]), target=b, others=()), ScriptedDice({"attack": die, "defense": 5})))
         assert ev["result"] == "hit"
         assert ("dazed" in conds(b)) is dazed
 
     def test_on_hit_conditions_deduplicated(self, pair):
         a, b = pair
-        ev = a.session.resolve(R.Command(actor=a, action=action(on_hit=["dazed"], on_crit=["dazed"]), target=b, others=()), ScriptedDice({"attack": 10, "defense": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(on_hit=["dazed"], on_crit=["dazed"]), target=b, others=()), ScriptedDice({"attack": 10, "defense": 1})))
         assert ev["target_conditions"] == ["dazed"]
 
     def test_cost_paid_after_regen(self, pair):
@@ -659,31 +657,31 @@ class TestDamage:
     def test_damage_stat_bonus(self, make_char):
         a, b = make_char("A", stats={"STR": 9}), make_char("B", stats={"AGI": 9})
         R.set_range_scene(a, b, "striking")
-        ev = a.session.resolve(R.Command(actor=a, action=action(attack="TEC", damage="1d4", damage_stat="STR"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 1, "damage": 3}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(attack="TEC", damage="1d4", damage_stat="STR"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 1, "damage": 3})))
         assert ev["damage"] == 3 + (9 - 4) // 2
         assert R.st(b)["hp"] == 20 - 5
 
     def test_damage_floor_is_one(self, make_char):
         a, b = make_char("A", stats={"STR": 1}), make_char("B")
         R.set_range_scene(a, b, "striking")
-        ev = a.session.resolve(R.Command(actor=a, action=action(attack="TEC", damage="1d4", damage_stat="STR"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(attack="TEC", damage="1d4", damage_stat="STR"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 1})))
         assert ev["damage"] == 1
 
     def test_damage_dice_bounds(self, pair):
         a, b = pair
         rng = ScriptedDice({"attack": 9, "defense": 5, "damage": 12})
-        ev = a.session.resolve(R.Command(actor=a, action=action(damage="2d6"), target=b, others=()), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(damage="2d6"), target=b, others=()), rng))
         assert ev["damage"] == 12 and rng.asked[2][:3] == ("damage", "B", "2d6")
 
     def test_no_damage_without_dice(self, pair):
         a, b = pair
-        ev = a.session.resolve(R.Command(actor=a, action=action(), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5})))
         assert ev["damage"] == 0 and R.st(b)["hp"] == 20 and ev["nerve_check"] is None
 
     def test_self_damage(self, pair):
         a, b = pair
         R.set_range_scene(a, b, "clinch")
-        ev = a.session.resolve(R.Command(actor=a, action=common("headbutt"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("headbutt"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 1})))
         assert R.st(a)["hp"] == 19
         assert ev["target_conditions"] == ["dazed"]
 
@@ -698,7 +696,7 @@ class TestDamage:
 
 class TestNerve:
     def hit(self, a, b, *dice):
-        return a.session.resolve(R.Command(actor=a, action=action(damage="1d4"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 1} | dict(zip(("nerve",), dice))))
+        return rec(a.session.resolve(R.Command(actor=a, action=action(damage="1d4"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 1} | dict(zip(("nerve",), dice)))))
 
     def test_no_check_above_threshold(self, pair):
         a, b = pair
@@ -748,7 +746,7 @@ class TestDownAndDead:
     def test_knockdown_at_zero(self, pair):
         a, b = pair
         put(b, hp=3, holding={"name": "chair", "tags": []})
-        ev = a.session.resolve(R.Command(actor=a, action=action(damage="1d4"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 3}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(damage="1d4"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 3})))
         assert R.st(b)["hp"] == 0
         assert {"down", "wounded"} <= set(conds(b))
         assert R.st(b)["knockdowns"] == 1 and R.st(b)["holding"] is None
@@ -761,7 +759,7 @@ class TestDownAndDead:
         a, b = pair
         put(b, hp=0, knockdowns=1)
         conds(b).update(down=None, wounded=None)
-        ev = a.session.resolve(R.Command(actor=a, action=action(damage="1d4"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10, "damage": 2}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(damage="1d4"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10, "damage": 2})))
         assert ev["defense_roll"] == 10 + 5 - 10 - 1
         assert R.st(b)["hp"] == -2
         assert R.st(b)["knockdowns"] == 1
@@ -771,7 +769,7 @@ class TestDownAndDead:
         a, b = pair
         put(b, hp=0, knockdowns=1)
         conds(b).update(down=None, wounded=None)
-        ev = a.session.resolve(R.Command(actor=a, action=action(auto=True, damage="2d6"), target=b, others=()), ScriptedDice({"damage": 11}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(auto=True, damage="2d6"), target=b, others=()), ScriptedDice({"damage": 11})))
         assert R.st(b)["hp"] == -11 and R.dead(b)
         assert ev["flags"] == ["B:dead"]
         assert (
@@ -784,13 +782,13 @@ class TestDownAndDead:
         a, b = pair
         put(b, hp=-15)
         conds(b)["down"] = None
-        ev = a.session.resolve(R.Command(actor=a, action=action(auto=True, damage="1d4"), target=b, others=()), ScriptedDice({"damage": 4}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(auto=True, damage="1d4"), target=b, others=()), ScriptedDice({"damage": 4})))
         assert not any(f.endswith(":dead") for f in ev["flags"])
 
     def test_straight_from_standing_to_dead(self, pair):
         a, b = pair
         put(b, hp=5)
-        ev = a.session.resolve(R.Command(actor=a, action=action(auto=True, damage="2d10"), target=b, others=()), ScriptedDice({"damage": 20}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(auto=True, damage="2d10"), target=b, others=()), ScriptedDice({"damage": 20})))
         assert R.st(b)["hp"] == -15
         assert ev["flags"] == ["B:dead"]
         assert "down" in conds(b)
@@ -812,7 +810,7 @@ class TestHelp:
     def test_help_brings_back_up(self, pair):
         a, b = pair
         self.downed(b)
-        ev = a.session.resolve(R.Command(actor=a, action=common("help"), target=b, others=()), ScriptedDice({"heal": 3}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("help"), target=b, others=()), ScriptedDice({"heal": 3})))
         assert ev["healed"] == 3 and R.st(b)["hp"] == 3
         assert "down" not in conds(b) and "wounded" in conds(b)
         assert R.st(b)["knockdowns"] == 1
@@ -826,14 +824,14 @@ class TestHelp:
     def test_help_not_enough(self, pair):
         a, b = pair
         self.downed(b, hp=-5)
-        ev = a.session.resolve(R.Command(actor=a, action=common("help"), target=b, others=()), ScriptedDice({"heal": 3}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("help"), target=b, others=()), ScriptedDice({"heal": 3})))
         assert R.st(b)["hp"] == -2 and "down" in conds(b)
         assert "B:back_up" not in ev["flags"]
 
     def test_heal_capped_at_max(self, pair):
         a, b = pair
         put(b, hp=19)
-        ev = a.session.resolve(R.Command(actor=a, action=action(auto=True, heal="1d4"), target=b, others=()), ScriptedDice({"heal": 4}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(auto=True, heal="1d4"), target=b, others=()), ScriptedDice({"heal": 4})))
         assert R.st(b)["hp"] == 20 and ev["healed"] == 4
         assert not any(f.endswith(":back_up") for f in ev["flags"])
 
@@ -841,7 +839,7 @@ class TestHelp:
         a, b = pair
         put(b, hp=-12)
         assert R.why_not(a.session.state, R.Command(actor=a, action=common("help"), target=b, others=(), env=set())) == "defender is dead"
-        ev = a.session.resolve(R.Command(actor=a, action=action(auto=True, heal="1d4"), target=b, others=()), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(auto=True, heal="1d4"), target=b, others=()), ScriptedDice()))
         assert "healed" not in ev and R.st(b)["hp"] == -12
 
     def test_help_costs_stamina(self, pair):
@@ -858,7 +856,7 @@ class TestHelp:
 class TestSelfActions:
     def test_guard(self, pair):
         a, _ = pair
-        ev = a.session.resolve(R.Command(actor=a, action=common("guard"), others=()), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("guard"), others=()), ScriptedDice()))
         assert ev["result"] == "auto" and ev["target"] is None
         assert conds(a) == {"guarding": None}
         assert "target_state" not in ev
@@ -868,7 +866,7 @@ class TestSelfActions:
 
     def test_catch_breath_apart(self, make_char):
         a = make_char("A", current={"stamina": 2})
-        ev = a.session.resolve(R.Command(actor=a, action=common("catch_breath"), others=()), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("catch_breath"), others=()), ScriptedDice()))
         assert ev["stamina_gained"] == 4 + 5 // 4
         assert R.st(a)["stamina"] == 2 + 1 + 5
         assert conds(a) == {}
@@ -876,7 +874,7 @@ class TestSelfActions:
     def test_catch_breath_near_opponent_drops_guard(self, pair):
         a, _ = pair
         put(a, stamina=2)
-        ev = a.session.resolve(R.Command(actor=a, action=common("catch_breath"), others=()), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("catch_breath"), others=()), ScriptedDice()))
         assert conds(a) == {"off_balance": 1}
         assert "A drops their guard to breathe" in ev["flags"]
 
@@ -887,13 +885,13 @@ class TestSelfActions:
 
     def test_get_up(self, make_char):
         a = make_char("A", current={"conditions": {"prone": None}})
-        ev = a.session.resolve(R.Command(actor=a, action=common("get_up"), others=()), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("get_up"), others=()), ScriptedDice()))
         assert conds(a) == {} and ev["removed_self_conditions"] == ["prone"]
 
     def test_pick_up_copies_tags(self, make_char):
         a = make_char("A")
         obj = {"name": "beer bottle", "tags": ["light", "throwable"]}
-        ev = a.session.resolve(R.Command(actor=a, action=common("pick_up"), object=obj, others=()), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("pick_up"), object=obj, others=()), ScriptedDice()))
         obj["tags"].append("mutated")
         assert R.st(a)["holding"] == {
             "name": "beer bottle",
@@ -914,7 +912,7 @@ class TestSelfActions:
 class TestGrapple:
     def test_grab_sets_clinch(self, pair):
         a, b = pair
-        ev = a.session.resolve(R.Command(actor=a, action=common("grab"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("grab"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5})))
         assert R.get_range(a, b) == R.get_range(b, a) == "clinch"
         assert ev["beat"].endswith("they are locked together.")
 
@@ -926,27 +924,27 @@ class TestGrapple:
     def test_close_in(self, make_char):
         a, b = make_char("A"), make_char("B")
         R.set_range_scene(a, b, "apart")  # on the arena, 3 cells apart: a dash covers it
-        ev = a.session.resolve(R.Command(actor=a, action=common("close_in"), target=b, others=()), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("close_in"), target=b, others=()), ScriptedDice()))
         assert R.get_range(b, a) == "striking" and R.dist(a, b) == 1
         assert ev["beat"].endswith("they are within arm's reach.")
 
     def test_back_off_removes_cornered(self, pair):
         a, b = pair
         conds(a)["cornered"] = None
-        ev = a.session.resolve(R.Command(actor=a, action=common("back_off"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("back_off"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5})))
         assert "cornered" not in conds(a)
         assert ev["beat"].endswith("they are apart.")
 
     def test_tackle_hit(self, pair):
         a, b = pair
-        ev = a.session.resolve(R.Command(actor=a, action=common("tackle"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("tackle"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 1})))
         assert "prone" in conds(b) and "knockdown" in ev["flags"]
         assert R.get_range(a, b) == "clinch"
         assert "knockdown" not in ev["beat"]
 
     def test_tackle_miss_puts_actor_down(self, pair):
         a, b = pair
-        ev = a.session.resolve(R.Command(actor=a, action=common("tackle"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("tackle"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10})))
         assert "prone" in conds(a) and "prone" not in conds(b)
         assert R.get_range(a, b) == "striking"
         assert "A is on the ground" in ev["beat"]
@@ -955,16 +953,16 @@ class TestGrapple:
         a, b = pair
         R.set_range_scene(a, b, "clinch")
         conds(b)["prone"] = None
-        ev = a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5})))
         assert ev["result"] in ("hit", "crit")
         assert "pinned" in conds(b) and R.st(b)["pinned_by"] == "A"
 
-        ev = a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5})))
         assert ev["submission_progress"] == 1 and "winded" in conds(b)
         assert "B:submission_locked" not in ev["flags"]
 
         # attack, defense, then the one-time yield check (d10 + NRV 5 vs 8)
-        ev = a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5, "yield": 9}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5, "yield": 9})))
         assert ev["submission_progress"] == 2
         assert ev["yield_check"] == {"roll": 14, "needed": 8, "passed": True, "parts": [["d10", 9], ["NRV", 5]]}
         assert "B:submission_locked" in ev["flags"]
@@ -974,7 +972,7 @@ class TestGrapple:
         a, b = pair
         R.set_range_scene(a, b, "clinch")
         put(b, pinned_by="A")
-        ev = a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10})))
         assert ev["result"] == "miss" and R.st(b)["submission_progress"] == 0
 
     def test_submission_stops_when_target_down(self, pair):
@@ -983,7 +981,7 @@ class TestGrapple:
         put(b, pinned_by="A", hp=1)
         conds(b)["pinned"] = None
         act = dict(common("choke"), damage="1d4")
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice({"attack": 5, "defense": 5, "damage": 4}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice({"attack": 5, "defense": 5, "damage": 4})))
         assert "submission_progress" not in ev and R.st(b)["submission_progress"] == 0
 
     def test_break_free(self, pair):
@@ -1033,7 +1031,7 @@ class TestHeldObjects:
         a, b = pair
         self.hold(a, BOTTLE)
         rng = ScriptedDice({"attack": 9, "defense": 5, "damage": 4})
-        ev = a.session.resolve(R.Command(actor=a, action=common("swing_object"), target=b, others=()), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("swing_object"), target=b, others=()), rng))
         assert rng.asked[2][:3] == ("damage", "B", "1d6")
         assert ev["damage"] == 4 and ev["object"] == "beer bottle"
         assert R.st(a)["holding"] is None
@@ -1050,7 +1048,7 @@ class TestHeldObjects:
         a, b = pair
         self.hold(a, CHAIR)
         rng = ScriptedDice({"attack": die, "defense": 5, "damage": 10})
-        ev = a.session.resolve(R.Command(actor=a, action=common("swing_object"), target=b, others=()), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("swing_object"), target=b, others=()), rng))
         assert rng.asked[2][:3] == ("damage", "B", "1d10")
         assert ("dazed" in ev["target_conditions"]) is dazed
         assert R.st(a)["holding"]["name"] == "chair"
@@ -1058,7 +1056,7 @@ class TestHeldObjects:
     def test_sharp_causes_bleeding(self, pair):
         a, b = pair
         self.hold(a, KNIFE)
-        ev = a.session.resolve(R.Command(actor=a, action=common("swing_object"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 2}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("swing_object"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 2})))
         assert "bleeding" in ev["target_conditions"] and conds(b)["bleeding"] == [
             R.CONDITIONS["bleeding"][2]
         ]
@@ -1067,7 +1065,7 @@ class TestHeldObjects:
         a, b = pair
         self.hold(a, CHAIR)
         rng = ScriptedDice({"attack": 9, "defense": 5, "damage": 8})
-        ev = a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=()), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=()), rng))
         assert rng.asked[2][:3] == ("damage", "B", "1d8")
         assert ev["damage"] == 8 and R.st(a)["holding"] is None
         assert "chair is thrown" in ev["flags"]
@@ -1075,7 +1073,7 @@ class TestHeldObjects:
     def test_throw_drops_on_miss(self, pair):
         a, b = pair
         self.hold(a, BOTTLE)
-        ev = a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw_object"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10})))
         assert ev["result"] == "miss" and R.st(a)["holding"] is None
         assert "beer bottle is thrown" in ev["flags"]
 
@@ -1105,7 +1103,7 @@ def ev(**kw):
         "target_state": {"hp_band": "fresh", "range": {"A": "striking"}},
     }
     base.update(kw)
-    return base
+    return made(**base)
 
 
 class TestBeat:
@@ -1119,18 +1117,18 @@ class TestBeat:
         ],
     )
     def test_result_words(self, result, word):
-        assert R.beat(ev(result=result)) == f"A tries: jab on B; {word}."
+        assert N.beat(ev(result=result)) == f"A tries: jab on B; {word}."
 
     def test_an_aimed_miss_misses(self):
-        assert R.beat(ev(result="miss", aimed=True)) == "A tries: jab on B; it misses."
+        assert N.beat(ev(result="miss", aimed=True)) == "A tries: jab on B; it misses."
 
     def test_aimed_is_set_by_damage(self, pair):
         a, b = pair
-        assert a.session.resolve(R.Command(actor=a, action=action(name="shove"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10}))["aimed"] is False
-        assert a.session.resolve(R.Command(actor=a, action=action(name="jab", damage="1d4"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10}))["aimed"] is True
+        assert a.session.resolve(R.Command(actor=a, action=action(name="shove"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10})).aimed is False
+        assert a.session.resolve(R.Command(actor=a, action=action(name="jab", damage="1d4"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10})).aimed is True
 
     def test_full_sentence(self):
-        s = R.beat(
+        s = N.beat(
             ev(
                 damage=3,
                 object="chair",
@@ -1156,25 +1154,25 @@ class TestBeat:
         ],
     )
     def test_flags(self, flag, text):
-        assert R.beat(ev(flags=[flag])) == f"A tries: jab on B; it works; {text}."
+        assert N.beat(ev(flags=[flag])) == f"A tries: jab on B; it works; {text}."
 
     def test_knockdown_flag_silent(self):
-        assert R.beat(ev(flags=["knockdown"])) == "A tries: jab on B; it works."
+        assert N.beat(ev(flags=["knockdown"])) == "A tries: jab on B; it works."
 
     @pytest.mark.parametrize("band", ["fresh", "down", "dead"])
     def test_no_looks_for_fresh_down_dead(self, band):
-        assert "looks" not in R.beat(ev(target_state={"hp_band": band, "range": {}}))
+        assert "looks" not in N.beat(ev(target_state={"hp_band": band, "range": {}}))
 
     @pytest.mark.parametrize("cat", ["grapple", "movement"])
     def test_range_sentence(self, cat):
-        assert R.beat(ev(category=cat)).endswith("they are within arm's reach.")
+        assert N.beat(ev(category=cat)).endswith("they are within arm's reach.")
 
     def test_heal(self):
-        assert "B recovers 2 HP" in R.beat(ev(healed=2))
+        assert "B recovers 2 HP" in N.beat(ev(healed=2))
 
     @pytest.mark.parametrize("cond", sorted(R.CONDITIONS))
     def test_every_condition_has_prose(self, cond):
-        assert R.beat(ev(target_conditions=[cond])).count(R.BEAT_COND[cond]) == 1
+        assert N.beat(ev(target_conditions=[cond])).count(R.BEAT_COND[cond]) == 1
 
 
 # =========================================================================== output contract
@@ -1183,7 +1181,7 @@ class TestBeat:
 class TestContract:
     def test_event_keys_and_json(self, pair):
         a, b = pair
-        e = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 2}))
+        e = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 2})))
         for k in (
             "actor",
             "action",
@@ -1216,9 +1214,8 @@ class TestContract:
     def test_non_improvised_has_no_object(self, pair):
         a, b = pair
         put(a, holding={"name": "chair", "tags": []})
-        assert (
-            a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 2}))["object"] is None
-        )
+        out = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 2}))
+        assert out.object is None
 
 
 class TestTargetHasAny:

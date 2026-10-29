@@ -454,3 +454,33 @@ class TestFightState:
         with pytest.raises(SystemExit):
             R.main(["status", str(a), "--pool", "objects.json"])
         assert "unrecognized arguments" in capsys.readouterr().err
+
+
+class TestEvents:
+    """resolve-cli: the outcome JSON carries the events beside every key it always printed."""
+
+    def test_a_seeded_jab(self, capsys, files):
+        a, b = files
+        run(capsys, "range", a, b, "striking")
+        _, ev = run(capsys, "act", a, "jab", b, "--seed", 3)
+        attacked = next(e for e in ev["events"] if e["type"] == "Attacked")
+        assert attacked["result"] == ev["result"] and attacked["attack"]["total"] == ev["attack_roll"]
+        assert ev["names"] == {"A": "A", "B": "B"} and ev["summary"] and ev["beat"]
+
+    def test_forced_is_the_last_event_and_flag(self, capsys, files):
+        a, b = files
+        _, ev = run(capsys, "act", a, "jab", b, "--force", "--seed", 3)
+        note = "forced: wrong range (apart; needs striking/clinch)"
+        assert ev["flags"][-1] == note
+        assert ev["events"][-1] == {"type": "Note", "kind": "forced", "text": note}
+        assert note not in ev["summary"] and note not in ev["beat"]
+
+    def test_a_skipped_turn(self, capsys, make_char, files):
+        a, _ = files
+        d = make_char("D", current={"hp": 3, "conditions": {"down": None, "bleeding": [1]}})
+        d.session.save()
+        R.st(d)["hp"] = 0
+        d.session.save()
+        _, ev = run(capsys, "upkeep", a.parent / "D.json")
+        assert ev["skipped"] is True and ev["events"][0]["type"] == "Skipped"
+        assert ev["events"][0]["why"] == "is down" and "D loses 1 HP to bleeding" in ev["flags"]

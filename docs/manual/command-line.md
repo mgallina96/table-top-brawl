@@ -117,7 +117,9 @@ and writes nothing. So does a scene with someone not placed (`"not placed"`).
 `act` prints one JSON record per turn. Fighters in it are named by their **id**, the stem of their sheet file
 (`aida_grassi` for `aida_grassi.json`, a uuid for the editor's sheets): `actor`, `target`, the ids in `moved`,
 `flanked_by`, `released`, `contests`, the `range` keys in the states and the flags. `names` maps each id to the
-fighter's name (`{"aida_grassi": "Aida Grassi"}`). The other commands do the same (`range`, `options`, `initiative`,
+fighter's name (`{"aida_grassi": "Aida Grassi"}`). `events` lists, in the order they happened, what the turn did
+as typed facts (`{"type": "Damaged", "who": "zoie_ross", "amount": 3, "cause": "hit", ...}`, fighters by id): the
+other keys below are read off them. The other commands do the same (`range`, `options`, `initiative`,
 `status`, `spawn-creature` all print ids with `names`); their arguments still take a name, a stem or a path, and
 `--compel-target` and `status --actor` a name or an id. The `summary` and the `beat` still say names.
 The fields a narrator needs:

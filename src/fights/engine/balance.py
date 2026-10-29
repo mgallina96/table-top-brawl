@@ -32,6 +32,8 @@ from typing import TYPE_CHECKING
 from fights.engine import objectives as OB
 from fights.engine import filenames as FN
 from fights.engine import dice as D
+from fights.engine import events as EV
+from fights.engine import narration as N
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset
 from fights.engine import paths
@@ -1621,23 +1623,21 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
     }
     command = scenario_command(a, sc)
     for _ in range(n):
-        _, ev = R.resolve(sc["state"], command, dice)  # the scenario's state is never changed: nothing to restore
-        t["hits"] += ev["result"] in ("hit", "crit", "auto")
-        t["crits"] += ev["result"] == "crit"
-        t["damage"].append(ev["damage"])
-        t["healed"] += ev.get("healed", 0)
-        t["stamina"] += ev.get("stamina_gained", 0)
-        for c in ev["target_conditions"]:
-            t["target_conds"][c] = t["target_conds"].get(c, 0) + 1
-        for c in ev["actor_conditions"]:
-            t["self_conds"][c] = t["self_conds"].get(c, 0) + 1
-        for f in ev["flags"]:
-            if ":" in f:
-                who, tag = f.split(":", 1)  # the copies' ids: attacker, defender, bystander
-                key = f"{who.lower()} {tag}"
-                t["flags"][key] = t["flags"].get(key, 0) + 1
-            elif f == "knockdown":
-                t["flags"]["knockdown"] = t["flags"].get("knockdown", 0) + 1
+        _, out = R.resolve(sc["state"], command, dice)  # the scenario's state is never changed: nothing to restore
+        t["hits"] += out.result in ("hit", "crit", "auto")
+        t["crits"] += out.result == "crit"
+        t["damage"].append(sum(e.amount for e in out.of(EV.Damaged, cause="hit", who=out.target)))
+        t["healed"] += sum(e.amount for e in out.of(EV.Healed))
+        t["stamina"] += sum(e.stamina for e in out.of(EV.CaughtBreath))
+        for e in out.of(EV.ConditionApplied, who=out.target, cause="action"):
+            t["target_conds"][e.condition] = t["target_conds"].get(e.condition, 0) + 1
+        for e in out.of(EV.ConditionApplied, who=out.actor, cause="action"):
+            t["self_conds"][e.condition] = t["self_conds"].get(e.condition, 0) + 1
+        for who, tag in N.tags(out):  # the copies' ids: attacker, defender, bystander
+            key = f"{who.lower()} {tag}"
+            t["flags"][key] = t["flags"].get(key, 0) + 1
+        if out.has(EV.Knockdown):
+            t["flags"]["knockdown"] = t["flags"].get("knockdown", 0) + 1
     return t
 
 

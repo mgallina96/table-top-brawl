@@ -330,3 +330,45 @@ None left.
   reader.
 - **Events for facts not reported today** (a pick-up, a wave's arrival, initiative): Decided (2026-10-29): not here; each is added
   by the change that first needs it (the fight-screen undo follow-up may want initiative).
+
+## What changed in practice
+
+Written after the implementation (v2-fighter-ids, v2-named-rolls and v2-fight-state-value landed first: the names are
+theirs, `resolve(state, command, dice)` / `step()` / `upkeep()` and the scene-level `resolve_scene()` /
+`upkeep_scene()` all return an `Outcome`).
+
+- **One container, `Events`.** The 45 `flags` and 33 `ev` parameters became one `ev: Events` (a list with `emit()`,
+  `of()`, `has()`, `first()`, and two non-fact slots: `.result`, the action's result so far, and `.scratch`, for the
+  cells walked, where the move after the action started, the object the header names, the two states). The rules read
+  back what they used to read from `ev` through it (`ev.has(EV.Charged)`, the conditions given so far for `fresh`).
+  `describe_move()` takes a `facts` dict (`charged`, `dragged`, `crossed`) instead of the record.
+- **The summary's sections read the record derived from the events, not the events.** Decision 5 had every section
+  select its events by type. Instead `narration._core(out)` derives the legacy record (the header, the states and each
+  event's `record` hook) and the existing sections (`_summary_head()`, `_condition_effects()`, `beat()`'s effects,
+  `terrain_sentences()`, ...) read it unchanged through `said()`; the notices and the beat's flag part read the events
+  through `TELL` (no string is parsed anywhere). That kept the words identical by construction: the golden snapshot
+  passed on its first run. `record()` is `_core()` plus `flags`, `summary`, `beat`, `events` and `names`.
+- **Differences in the printed record.** `crossed` is gone (the climb is `Moved.how` "climb" with its `feature`);
+  `contests` is `[]` for a scramble with nobody to beat, as before (a rule on `_core()`: a self action that hit or missed
+  without an `Attacked`). The record's `names` holds every id the outcome mentions, not only some. `cleanup` is the
+  outcome's `cleanup` field (the CLI prints none). `Note.text` is the whole line ("forced: wrong range ..."), which is
+  also the flag.
+- **Which events carry what.** `ConditionApplied` is emitted only for `cause` "action" (the sites that filled
+  `target_conditions` / `actor_conditions`), with `turns` None: terrain, holds and waking report nothing new today.
+  `Checked` with `check` "nerve" is emitted only for a hit's damage (`hurt(cause="hit")`), the one the record reported;
+  the same roll for a hold, a cell or a fall is still drawn and still reported by nobody. `hurt()` returns nothing now.
+  `Fled` is replaced in the list when `close_turn()` knows the path. `Pushed` is emitted for every push (its `cells` the
+  net distance, `blocked` the rest). `Dragged.who` is the dragged fighter, `by` the dragger.
+- **Digits.** The plain notices keep the old guard: a prose flag whose text still has a digit once the actor's and the
+  defender's names are out says nothing (`_plain()`), so a third fighter named "C0" is not told in a summary, exactly as
+  before. Bleeding and the hold's damage still say "keeps bleeding" / "is hurt by the hold".
+- **Small moves.** `SEVERITY` and `severity()` live in `vocab.py` (the rules store the word on a `TerrainEffect`);
+  `MOVED_FIGHTERS` is in `narration.py`; `upkeep_scene()` takes the `scene` so the outcome names everyone; `apply_all()`
+  emits nothing, the caller reports what the action gave with `given()`; `narration.tags()` gives the `(id, tag)` pairs
+  (`balance.simulate()`, the coverage tests); `CELL_LISTS` has `cells` for the events' JSON on a map with levels.
+- **Tests.** Reading the record is the narrator's public contract, so most tests keep asserting on `conftest.rec(out)`
+  (the command line's record, the `Outcome` in `.out`): an AST pass wrapped the calls. The flag assertions of
+  `test_resolve.py` become events; the others still read `flags` of the record, which the command line prints.
+  Hand-written records for narration tests are built with `made(**fields)`. `tests/invariants.py` reads events.
+- **Measurements.** The golden snapshot and `tests/test_frozen_ai.py` pass untouched (no refreeze, no rating rerun: the
+  draw order is the same). pyscn on `src/`: grade B (82) on the branch.

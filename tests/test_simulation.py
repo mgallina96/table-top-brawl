@@ -14,7 +14,7 @@ import pytest
 from fights.engine import paths
 from fights.engine import resolve as R
 from invariants import COMPEL_FIRST, COMPELS, GRAPPLE, fight, narrator_text
-from conftest import use_grid
+from conftest import use_grid, rec
 
 ROOT = paths.ROOT
 
@@ -78,7 +78,7 @@ def test_feature_names_are_removed_before_the_check(make_char, tmp_path):
     R.place_scene(b, (5, 1), [a], grid)
     wait = next(x for x in R.all_actions(a) if x["id"] == "wait")
     use_grid(a.session, grid)
-    ev = a.session.resolve(R.Command(actor=a, action=wait, others=[a, b], to=(3, 2)), random.Random(1))
+    ev = rec(a.session.resolve(R.Command(actor=a, action=wait, others=[a, b], to=(3, 2)), random.Random(1)))
     assert ev["summary"].startswith("Marco makes for the turn.")
     assert not re.search(r"\bturns?\b", narrator_text(ev, [a, b], grid))
 

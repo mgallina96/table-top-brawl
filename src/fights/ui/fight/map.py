@@ -44,6 +44,8 @@ from fights.ui.mapview import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from fights.engine.events import Outcome
+
     from fights.fight import FightApp
     from fights.ui.mapview import Frame, Look
 
@@ -616,7 +618,7 @@ class Board:
         if R.fid(self.fight.actor) not in self.fight.auto or view.follow:
             view.window.centre_on(R.position(self.fight.actor))
 
-    def turn_callouts(self, ev: dict, actor: dict, a: dict | None = None) -> list:
+    def turn_callouts(self, ev: Outcome, actor: dict, a: dict | None = None) -> list:
         """The callouts of a played turn (mapview.callout_specs(), not yet placed).
 
         The callouts of a played turn (mapview.callout_specs(), not yet placed): with callouts on and the map
@@ -639,7 +641,7 @@ class Board:
             return R.position(c) or (tuple(R.st(c)["died_at"]) if R.st(c).get("died_at") else None)
 
         colour = side_color(actor, self.fight.sides, self.fight.side_colors, palette_of(self.fight.tileset))
-        return callout_specs(ev, cell(R.fid(actor)), cell(ev.get("target")), colour, a)
+        return callout_specs(ev, cell(R.fid(actor)), cell(ev.target), colour, a)
 
     def animates(self) -> bool:
         """A played turn is animated: motion on (Z, --motion) and the map pane showing."""

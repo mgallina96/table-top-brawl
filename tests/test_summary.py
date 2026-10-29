@@ -12,8 +12,9 @@ import pytest
 from textual.widgets import OptionList
 
 from fights import fight as F
+from fights.engine import narration as N
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative
+from conftest import ScriptedDice, action, common, initiative, rec
 from tui import press, settled, start
 
 HIT, CRIT, MISS = {"attack": 6, "defense": 5}, {"attack": 10, "defense": 1}, {"attack": 1, "defense": 10}
@@ -29,7 +30,7 @@ def is_summary(line: str) -> bool:
 
 
 def run(a, act, b, rng, scene=None):
-    return a.session.resolve(R.Command(actor=a, action=act, target=b, others=scene or [a, b]), rng)["summary"]
+    return N.summary(a.session.resolve(R.Command(actor=a, action=act, target=b, others=scene or [a, b]), rng))
 
 
 class TestWording:
@@ -101,7 +102,7 @@ class TestWording:
         R.st(b)["submission_hold"] = {
             "by": "A", "action": "lock", "name": "lock", "escape_penalty": 0, "hold": {"damage": "1d4"},
         }
-        ev = R.upkeep_scene(b, ScriptedDice({"hold_damage": 2}))
+        ev = rec(R.upkeep_scene(b, ScriptedDice({"hold_damage": 2})))
         assert "B loses 2 HP to bleeding" in ev["flags"] and "B takes 2 damage from the hold" in ev["flags"]
         assert ev["summary"] == (
             "B does nothing. B keeps bleeding. B is held in a lock. B is hurt by the hold."
@@ -111,9 +112,9 @@ class TestWording:
         a, b = pair
         R.st(b)["hp"] = 0
         R.st(b)["conditions"]["down"] = None
-        assert R.upkeep_scene(b, ScriptedDice())["summary"].startswith("B is down.")
+        assert N.summary(R.upkeep_scene(b, ScriptedDice())).startswith("B is down.")
         R.st(a)["conditions"]["unconscious"] = 2
-        assert R.upkeep_scene(a, ScriptedDice())["summary"] == "A is out cold."
+        assert N.summary(R.upkeep_scene(a, ScriptedDice())) == "A is out cold."
 
     def test_events(self, pair):
         a, b = pair
