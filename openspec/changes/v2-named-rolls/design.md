@@ -214,5 +214,7 @@ log or `fight.state` changes, so nothing to migrate on read. Rollback is reverti
 
 ## Open Questions
 
+- Decided (author, 2026-10-29): an unscripted roll fails the test (`UnscriptedRoll`) unless the script passes
+  `otherwise=`. No default value.
 - Should `Scripted` fail at the end of a test when values are left over (an autouse check), instead of the opt-in
   `exhausted()`? Proposed: no for now; the rewrite reports leftovers once, and the 45 explicit checks stay.
