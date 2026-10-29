@@ -50,7 +50,6 @@ lookahead bought no strength in duels at 8x the cost).
 from __future__ import annotations
 
 import math
-import random
 from collections import namedtuple
 from contextlib import contextmanager
 from functools import lru_cache, cache
@@ -61,6 +60,7 @@ from fights.engine import dice as D
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
+    import random
     from collections.abc import Callable, Collection, Iterator, Sequence
 
 LETHALITY = R.LETHALITY
