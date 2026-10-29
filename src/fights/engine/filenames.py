@@ -267,13 +267,96 @@ def link_files(data: Path, logs: Path) -> list[tuple[Path, bool]]:
     return out
 
 
+ID_FILES = ("fight.state", "fight.settings")  # a fight folder's files that name fighters by id (with "version")
+
+
+def _stem_of(s: str) -> str:
+    """The stem of a path as written (either separator)."""
+    return s.replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".json")
+
+
+def _sheet_ids(sheets: object, links: Links, bases: list[Path]) -> dict[str, str]:
+    """Old id -> new id of each sheet path in `sheets` that the migration renames (an id is a sheet's stem)."""
+    out = {}
+    for s in sheets if isinstance(sheets, list) else []:
+        if isinstance(s, str) and (new := links.path(s, bases)) is not None:
+            out[_stem_of(s)] = _stem_of(new)
+    return out
+
+
+def _read_json(path: Path) -> object:
+    """A JSON file's value (None when it can't be read)."""
+    try:
+        return json.loads(path.read_bytes().decode("utf-8"))
+    except OSError, ValueError:
+        return None
+
+
+def _replace_ids(path: Path, ids: dict[str, str], *, dry_run: bool) -> bool:
+    """Every JSON string equal to an old id in `path` (keys and values) replaced by the new one, the text kept.
+
+    Only a file written with `"version"` (by fighter id) is touched: one without holds names, which the migration on
+    read resolves through the rewritten sheet paths. Returns whether it changed.
+    """
+    data = _read_json(path)
+    if not ids or not isinstance(data, dict) or "version" not in data:
+        return False
+    raw = path.read_bytes().decode("utf-8")
+    text = raw
+    for old, new in ids.items():
+        text = text.replace(json.dumps(old), json.dumps(new))
+    if text == raw:
+        return False
+    json.loads(text)  # still JSON: the ids are plain stems
+    if not dry_run:
+        _write_atomic(path, text)
+    return True
+
+
+def _tournament_ids(path: Path, links: Links) -> dict[str, str]:
+    """Old id -> new id of a tournament state's fighters whose own sheet the migration renames."""
+    data = _read_json(path)
+    record = data.get("tournament") if isinstance(data, dict) else None
+    out = {}
+    for f in (record or {}).get("fighters", []) if isinstance(record, dict) else []:
+        if isinstance(f, dict) and isinstance(f.get("id"), str) and isinstance(f.get("sheet"), str):
+            new = links.path(f["sheet"], [path.parent])
+            if new is not None and f["id"] == _stem_of(f["sheet"]):
+                out[f["id"]] = _stem_of(new)
+    return out
+
+
+def rewrite_ids(
+    data: Path, logs: Path, links: Links, renames: list[tuple[Path, Path]], *, dry_run: bool = False
+) -> None:
+    """The renamed sheets' ids (their old stems) rewritten in the fight and tournament folders under `logs`.
+
+    A fight folder's `fight.settings` and `fight.state` by the sheets its settings list (a folder without settings,
+    the CLI's: every renamed fighter's id); a `tournament.json` by its fighters' own sheets. Files without `version`
+    hold names and are left to the migration on read. Run before the links are rewritten (the old paths say which).
+    """
+    if not logs.is_dir():
+        return
+    every = {old.stem: new.stem for old, new in renames if old.is_relative_to(data / "fighters")}
+    for state in sorted(logs.rglob(LOG_FILES[1])):
+        _replace_ids(state, _tournament_ids(state, links), dry_run=dry_run)
+    folders = {p.parent for name in ID_FILES for p in logs.rglob(name) if p.is_file()}
+    for folder in sorted(folders):
+        settings = _read_json(folder / ID_FILES[1])
+        bases = [folder, data / "maps", data, data.parent]
+        ids = _sheet_ids(settings.get("sheets"), links, bases) if isinstance(settings, dict) else every
+        for name in ID_FILES:
+            if (folder / name).is_file():
+                _replace_ids(folder / name, ids, dry_run=dry_run)
+
+
 def migrate(data: str | Path, logs: str | Path | None = None, *, dry_run: bool = False) -> list[tuple[Path, Path]]:
     """Give every non-uuid file of the item folders a uuid4 name and rewrite every link to it.
 
-    Links (scenarios, tournaments, and the fight and tournament folders under `logs`, default `data/logs`) are
-    written first, with the plan kept in `data/.uuid-migration.json`, then the files are renamed and the plan
-    removed: a rerun after a crash takes the same plan and finishes. `dry_run` writes nothing. Returns the
-    (old, new) renames.
+    Links (scenarios, tournaments, and the fight and tournament folders under `logs`, default `data/logs`), and a
+    renamed sheet's fighter id in the fight and tournament states written by id (rewrite_ids()), are written first,
+    with the plan kept in `data/.uuid-migration.json`, then the files are renamed and the plan removed: a rerun after
+    a crash takes the same plan and finishes. `dry_run` writes nothing. Returns the (old, new) renames.
     """
     data = Path(data).resolve()
     logs = data / "logs" if logs is None else Path(logs).resolve()
@@ -283,6 +366,7 @@ def migrate(data: str | Path, logs: str | Path | None = None, *, dry_run: bool =
     links = Links(data, renames)
     if not dry_run:
         _save_plan(data, renames)
+    rewrite_ids(data, logs, links, renames, dry_run=dry_run)
     for f, rounds in link_files(data, logs):
         rewrite_file(f, links, rounds=rounds, dry_run=dry_run)
     if dry_run:
