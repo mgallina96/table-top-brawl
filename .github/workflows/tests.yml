@@ -1,8 +1,9 @@
 name: Tests
 
 # Tiered runs (tiered-test-runs; docs/dev/testing.md, "Markers and selection"):
-# - a pull request runs the selection tests/select.py makes for its changed paths (the core, plus the UI groups they
-#   can affect), or the full suite when it carries the `full-tests` label;
+# - a pull request runs no tests by default (the project has one author, and the local selection is the gate: see
+#   docs/dev/testing.md, "CI"); the `ci` label runs the selection tests/select.py makes for its changed paths (the
+#   core, plus the UI groups they can affect), the `full-tests` label the full suite. The lint job runs on every PR;
 # - the full suite (every marker, every item: --full) runs nightly on main when main moved since the last nightly
 #   run, and on manual dispatch, always;
 # - nothing runs on a push to main.
@@ -20,10 +21,12 @@ on:
 
 jobs:
   pytest:
-    # a label other than full-tests changes nothing: no rerun
+    # opt-in: only a PR carrying `ci` or `full-tests` runs the tests (adding another label changes nothing)
     if: >-
       github.event_name == 'pull_request' &&
-      (github.event.action != 'labeled' || github.event.label.name == 'full-tests')
+      (contains(github.event.pull_request.labels.*.name, 'ci') ||
+       contains(github.event.pull_request.labels.*.name, 'full-tests')) &&
+      (github.event.action != 'labeled' || github.event.label.name == 'ci' || github.event.label.name == 'full-tests')
     runs-on: ubuntu-latest
     timeout-minutes: 45 # a backstop (add-test-timeouts): the full-tests label runs the full suite, 18 min today
     env:

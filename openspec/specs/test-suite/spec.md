@@ -171,16 +171,22 @@ table in `tests/select.py`, and `tests/test_select.py` SHALL check them.
 
 ### Requirement: Pull requests run the selection, full runs catch the rest
 
-The CI workflow SHALL run, on every pull request, the selection `tests/select.py` makes for the PR's changed paths,
-with `-n auto --dist worksteal`; a PR labelled `full-tests` SHALL run the full suite instead. The full suite
+The CI workflow SHALL run, on a pull request labelled `ci`, the selection `tests/select.py` makes for the PR's changed
+paths, with `-n auto --dist worksteal`; a PR labelled `full-tests` SHALL run the full suite instead, and a PR with
+neither label SHALL run no tests (the local selection is the gate while the project has one author). The full suite
 (`pytest -n auto --dist worksteal --full`, every marker) SHALL run nightly on `main`, but only when `main` has a
 commit the last scheduled full run didn't test (whatever that run's result), and on manual dispatch, always. A push to
 `main` SHALL start no test run. The lint job SHALL be unchanged.
 
 #### Scenario: A docs-only pull request
 
-- **WHEN** a PR changes only `docs/manual/playing.md`
+- **WHEN** a PR labelled `ci` changes only `docs/manual/playing.md`
 - **THEN** its test job runs the core only, and none of the UI or slow tests
+
+#### Scenario: A pull request without a label
+
+- **WHEN** a PR is opened without the `ci` or `full-tests` label
+- **THEN** only the lint job runs
 
 #### Scenario: After the merge
 
