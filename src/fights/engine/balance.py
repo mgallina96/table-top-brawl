@@ -1844,7 +1844,7 @@ def main(argv: list[str] | None = None) -> int:
     p = parser()
     args = p.parse_args(argv)
     if args.common:
-        R.COMMON_PATH = Path(args.common)
+        R.use_library(R.library(args.common))
     att, dfn = matchup_arg(args.attacker), matchup_arg(args.defender)
     rows = [("common", a) for a in R.common_actions()]
     for f in args.sheet:

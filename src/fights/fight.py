@@ -4389,10 +4389,8 @@ def _apply_paths(p: argparse.ArgumentParser, args: argparse.Namespace) -> None:
             load_tileset(args.tiles)
         except SystemExit as e:
             p.error(f"--tiles: {e}")
-    if args.common:
-        R.COMMON_PATH = R.Path(args.common)
-    if args.common_creatures:
-        R.COMMON_CREATURES_PATH = R.Path(args.common_creatures)
+    if args.common or args.common_creatures:
+        R.use_library(R.library(args.common, None, args.common_creatures))
 
 
 def _main_scenario(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:

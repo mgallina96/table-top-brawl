@@ -1234,9 +1234,7 @@ def main(argv: list[str] | None = None) -> int:
             MV.load_tileset(args.tiles)
         except SystemExit as e:
             p.error(f"--tiles: {e}")
-    R.COMMON_PATH = Path(args.common)
-    R.COMMON_CREATURES_PATH = Path(args.creatures)
-    R.COMMON_OBJECTS_PATH = Path(args.objects)
+    R.use_library(R.library(args.common, args.objects, args.creatures))
     EditorApp(
         Path(args.common),
         Path(args.creatures),

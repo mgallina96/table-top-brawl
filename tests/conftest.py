@@ -186,12 +186,14 @@ def _app_marker_guard(request, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _clean_globals(monkeypatch):
-    """main(['--common', ...]) and fight.main rebind the COMMON_*PATH folders; what they load is cached."""
+    """main(['--common', ...]) and fight.main set the app's library (R.use_library()); what it loads is cached."""
     monkeypatch.setattr(R, "COMMON_PATH", REAL_COMMON)
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", REAL_OBJECTS)
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", REAL_CREATURES)
+    R.use_library(None)
     R.reload_library()
     yield
+    R.use_library(None)
     R.reload_library()
 
 

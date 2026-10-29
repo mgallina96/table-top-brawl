@@ -1055,7 +1055,7 @@ class TestMain:
         pool.write_text(json.dumps({"actions": []}))
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--common", pool)
         F.main()
-        assert R.COMMON_PATH == pool
+        assert R.library().paths[0] == pool
         assert R.all_actions(ran[0].chars[0]) == []
 
     def test_missing_key(self, monkeypatch, ran, duo, tmp_path):

@@ -436,6 +436,7 @@ def checked_entries(
 
 
 _LIBRARIES: dict[tuple, Library] = {}  # the libraries library() handed out, by their folders
+_DEFAULT: list[Library] = []  # the app's own library (use_library()): what library() gives by default
 
 
 def library(
@@ -444,8 +445,10 @@ def library(
     """The `Library` of these folders (default: COMMON_PATH, COMMON_OBJECTS_PATH, COMMON_CREATURES_PATH).
 
     One per set of folders: asking again gives the same library, with its pools read already (reload_library()
-    forgets them).
+    forgets them). With no folders and an app's own library set (use_library()), that one.
     """
+    if _DEFAULT and common is None and objects is None and creatures is None:
+        return _DEFAULT[0]
     key = (
         Path(COMMON_PATH if common is None else common),
         Path(COMMON_OBJECTS_PATH if objects is None else objects),
@@ -456,9 +459,18 @@ def library(
     return _LIBRARIES[key]
 
 
+def use_library(lib: Library | None) -> None:
+    """Make `lib` (built from an app's folder options) what library() gives by default; None goes back to the defaults."""
+    _DEFAULT.clear()
+    if lib is not None:
+        _DEFAULT.append(lib)
+
+
 def reload_library() -> None:
     """Forget every library read so far: the next one reads the folders again (a file was edited or saved)."""
     _LIBRARIES.clear()
+    if _DEFAULT:
+        _DEFAULT[0] = Library(*_DEFAULT[0].paths)
 
 
 def common_objects() -> list:

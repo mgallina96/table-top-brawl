@@ -480,7 +480,7 @@ def test_main_parses_paths(monkeypatch, data):
                    "--objects", str(data / "objects"), "--tilesets", str(data / "tiles")]) == 0
     assert seen == {"common": data / "common_actions", "mirror": None, "maps": data / "maps",
                     "objects": data / "objects", "tilesets": data / "tiles", "objects_mirror": None}
-    assert R.COMMON_OBJECTS_PATH == data / "objects"  # the engine reads the editor's objects
+    assert R.library().paths[1] == data / "objects"  # the engine reads the editor's objects
     seen.clear()
     E.main(["--mirror", str(mirror(data))])
     assert seen["mirror"] == mirror(data) and seen["objects_mirror"] == data / "refs" / "common_objects"
