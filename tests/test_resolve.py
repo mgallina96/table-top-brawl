@@ -13,6 +13,7 @@ import random
 import pytest
 
 from fights.engine import resolve as R
+from fights.engine import narration as N
 from conftest import Dice, ScriptedDice, action, common
 from fights.engine import dice as D
 
@@ -1119,10 +1120,10 @@ class TestBeat:
         ],
     )
     def test_result_words(self, result, word):
-        assert R.beat(ev(result=result)) == f"A tries: jab on B; {word}."
+        assert N.beat(ev(result=result)) == f"A tries: jab on B; {word}."
 
     def test_an_aimed_miss_misses(self):
-        assert R.beat(ev(result="miss", aimed=True)) == "A tries: jab on B; it misses."
+        assert N.beat(ev(result="miss", aimed=True)) == "A tries: jab on B; it misses."
 
     def test_aimed_is_set_by_damage(self, pair):
         a, b = pair
@@ -1130,7 +1131,7 @@ class TestBeat:
         assert a.session.resolve(R.Command(actor=a, action=action(name="jab", damage="1d4"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10}))["aimed"] is True
 
     def test_full_sentence(self):
-        s = R.beat(
+        s = N.beat(
             ev(
                 damage=3,
                 object="chair",
@@ -1156,25 +1157,25 @@ class TestBeat:
         ],
     )
     def test_flags(self, flag, text):
-        assert R.beat(ev(flags=[flag])) == f"A tries: jab on B; it works; {text}."
+        assert N.beat(ev(flags=[flag])) == f"A tries: jab on B; it works; {text}."
 
     def test_knockdown_flag_silent(self):
-        assert R.beat(ev(flags=["knockdown"])) == "A tries: jab on B; it works."
+        assert N.beat(ev(flags=["knockdown"])) == "A tries: jab on B; it works."
 
     @pytest.mark.parametrize("band", ["fresh", "down", "dead"])
     def test_no_looks_for_fresh_down_dead(self, band):
-        assert "looks" not in R.beat(ev(target_state={"hp_band": band, "range": {}}))
+        assert "looks" not in N.beat(ev(target_state={"hp_band": band, "range": {}}))
 
     @pytest.mark.parametrize("cat", ["grapple", "movement"])
     def test_range_sentence(self, cat):
-        assert R.beat(ev(category=cat)).endswith("they are within arm's reach.")
+        assert N.beat(ev(category=cat)).endswith("they are within arm's reach.")
 
     def test_heal(self):
-        assert "B recovers 2 HP" in R.beat(ev(healed=2))
+        assert "B recovers 2 HP" in N.beat(ev(healed=2))
 
     @pytest.mark.parametrize("cond", sorted(R.CONDITIONS))
     def test_every_condition_has_prose(self, cond):
-        assert R.beat(ev(target_conditions=[cond])).count(R.BEAT_COND[cond]) == 1
+        assert N.beat(ev(target_conditions=[cond])).count(R.BEAT_COND[cond]) == 1
 
 
 # =========================================================================== output contract

@@ -83,6 +83,7 @@ from fights.engine import filenames as FN
 from fights.engine import objectives as OB
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine import narration as N
 from fights.engine import tournament as T
 from fights.engine.state import copy_status
 from fights.engine.vocab import STATS
@@ -3165,14 +3166,14 @@ class FightApp(App):
         )
 
     def positions_line(self) -> str:
-        """Where the fighters are, in words (R.positions_prose()).
+        """Where the fighters are, in words (N.positions_prose()).
 
         In turn order, around the last played turn's actor.
         """
         by = {R.fid(c): c for c in self.chars}
         chars = [by[n] for n in self.order if n in by]
         actor = by.get(self.summary_actor)
-        return R.positions_prose(chars, self.grid, actor)
+        return N.positions_prose(chars, self.grid, actor)
 
     def action_toggle_positions(self) -> None:
         """`P`: copy the positions line with the summaries (`s`), or not."""

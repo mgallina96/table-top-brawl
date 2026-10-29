@@ -23,6 +23,7 @@ from textual.strip import Strip
 from textual.widgets import RichLog, Static
 
 from fights.engine import resolve as R
+from fights.engine import narration as N
 from fights.ui.fight.text import SUMMARY_STYLE, fmt_roll
 from fights.ui.fight.undo import Undo
 
@@ -55,7 +56,7 @@ def old_log(log_path: Path) -> Path:
 
 
 class NarrationLog:
-    """narration.txt: the narrator lines kept (R.narration_line()), one paragraph per round under `Round N`.
+    """narration.txt: the narrator lines kept (N.narration_line()), one paragraph per round under `Round N`.
 
     The round's lines are held until write(): at the round change, when the fight finishes and when the app quits.
     It appends, so a resumed fight goes on in the same file; a round resumed partway gets its heading again. A round
@@ -337,11 +338,11 @@ class LogStrip:
     def log_summary(self, ev: dict) -> None:
         """The turn in plain words, without rolls or numbers: the line meant for the narrator.
 
-        Into the narration log too, without the part that does nothing (R.narration_line()).
+        Into the narration log too, without the part that does nothing (N.narration_line()).
         """
         self.fight.summaries.append(f"[{ev['summary']}]")
         self.fight.log_line(self.fight.summaries[-1], SUMMARY_STYLE)
-        self.keep_narration(R.narration_line(ev))
+        self.keep_narration(N.narration_line(ev))
 
     def log_news(self, text: str) -> None:
         """A narrator line that isn't a turn's (a wave arriving): logged, copied with `s`, into the narration log."""

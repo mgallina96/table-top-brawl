@@ -17,6 +17,7 @@ import pytest
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine import narration as N
 from conftest import use_grid, Dice, ScriptedDice, action, common, spring_trap, Ground
 
 WAREHOUSE = str(paths.MAPS / "warehouse.json")
@@ -39,7 +40,7 @@ def put(chars, cells, grid=None):
 
 
 def words(cell, grid=None) -> str:
-    return R.where(R.place_of(cell, grid))
+    return N.where(R.place_of(cell, grid))
 
 
 def write_map(tmp_path, rows, legend, name="Room", file="room.json"):
@@ -103,12 +104,12 @@ class TestPlaces:
 
 class TestNamer:
     def test_a_pillar_then_the_pillar(self):
-        say = R.Namer()
+        say = N.Namer()
         assert [say("a pillar"), say("a pillar"), say("the wall"), say("the wall"), say("an alcove"),
                 say("an alcove")] == ["a pillar", "the pillar", "the wall", "the wall", "an alcove", "the alcove"]
 
     def test_another_instance(self):
-        say = R.Namer(instances=True)
+        say = N.Namer(instances=True)
         assert [say("a pillar", (1, 1)), say("a pillar", (1, 1)), say("a pillar", (5, 5)),
                 say("the wall", (0, 0))] == ["a pillar", "the pillar", "another pillar", "the wall"]
 
@@ -284,13 +285,13 @@ class TestMoveRows:
 
 
 class TestNarrationLine:
-    """R.narration_line(): the narrator line for narration.txt, without the turns that do nothing."""
+    """N.narration_line(): the narrator line for narration.txt, without the turns that do nothing."""
 
     def test_waiting_without_moving_is_left_out(self, make_char, ground):
         a, b = make_char("Aida"), make_char("Julia")
         put([a, b], [(2, 2), (6, 6)])
         ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b]), ScriptedDice())
-        assert "do nothing" in ev["summary"] and R.narration_line(ev) is None
+        assert "do nothing" in ev["summary"] and N.narration_line(ev) is None
 
     def test_moving_then_waiting_keeps_the_move(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
@@ -298,29 +299,29 @@ class TestNarrationLine:
         use_grid(a.session, wh)
         ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(24, 1)), ScriptedDice())
         assert "do nothing" in ev["summary"]
-        assert R.narration_line(ev) == "Marco moves over by the loading door."
+        assert N.narration_line(ev) == "Marco moves over by the loading door."
 
     def test_a_played_turn_is_its_summary(self, make_char, ground):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(1, 1), (4, 4)])
         ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(3, 3)), jab_rng())
-        assert R.narration_line(ev) == ev["summary"]
+        assert N.narration_line(ev) == ev["summary"]
 
     def test_a_plain_skip_is_left_out(self, make_char):
         a = make_char("Blade trap")
         ev = R.upkeep_scene(a, ScriptedDice())
-        assert ev["summary"] == "Blade trap does nothing." and R.narration_line(ev) is None
+        assert ev["summary"] == "Blade trap does nothing." and N.narration_line(ev) is None
 
     def test_a_skip_with_news_keeps_the_news(self, make_char):
         b = make_char("B")
         R.st(b)["conditions"]["bleeding"] = [3, 3]
         ev = R.upkeep_scene(b, ScriptedDice())
-        assert R.narration_line(ev) == "B keeps bleeding."
+        assert N.narration_line(ev) == "B keeps bleeding."
 
     def test_down_and_out_cold_are_kept(self, make_char):
         a = make_char("A", current={"conditions": {"unconscious": 2}})
         ev = R.upkeep_scene(a, ScriptedDice())
-        assert R.narration_line(ev) == ev["summary"] == "A is out cold."
+        assert N.narration_line(ev) == ev["summary"] == "A is out cold."
 
 
 # =========================================================================== pushes, landings, flanking
@@ -355,7 +356,7 @@ class TestEffects:
 
     def test_flanked_clause(self):
         e = record(flanked_by="Lucia", action_name="jab", result="hit", damage=0)
-        assert R.summary(e).startswith("Marco: jab against Dario, with Lucia at Dario's back: it works.")
+        assert N.summary(e).startswith("Marco: jab against Dario, with Lucia at Dario's back: it works.")
 
 
 def record(**kw) -> dict:
@@ -377,7 +378,7 @@ class TestArticles:
                           "place": {"rel": "by", "name": "a pillar", "at": [3, 3]}},
                    pushed=0, push_blocked=1, against="a pillar", flags=["Dario:driven_back"],
                    target_conditions=["cornered"])
-        text = R.summary(e)
+        text = N.summary(e)
         assert text.startswith("Marco backs off toward a pillar. ")
         assert "Marco drives Dario back against the pillar" in text
         assert text.count("pillar") == 2 and "driven back" not in text
@@ -386,13 +387,13 @@ class TestArticles:
         e = record(moved={"from": [1, 1], "to": [2, 2], "away": "Dario", "how": "back_off", "feature": "the wall",
                           "place": {"rel": "by", "name": "the wall", "at": [0, 0]}},
                    pushed=0, push_blocked=1, against="the wall", flags=["Dario:driven_back"])
-        text = R.summary(e)
+        text = N.summary(e)
         assert "backs off toward the wall" in text and "against the wall" in text
 
     def test_an_old_record_without_how(self):
-        assert R.summary(record(moved={"from": [1, 1], "to": [3, 3], "toward": "Dario"})).startswith(
+        assert N.summary(record(moved={"from": [1, 1], "to": [3, 3], "toward": "Dario"})).startswith(
             "Marco closes in on Dario.")
-        assert R.summary(record(moved={"from": [1, 1], "to": [3, 3], "dragging": "Dario"})).startswith(
+        assert N.summary(record(moved={"from": [1, 1], "to": [3, 3], "dragging": "Dario"})).startswith(
             "Marco drags Dario along.")
 
 
@@ -405,8 +406,8 @@ class TestPurity:
         saved = copy.deepcopy(ev)
         R.move_to(a, (10, 20), [a, b])  # everyone moves on
         R.move_to(b, (40, 40), [a, b])
-        assert R.summary(saved) == ev["summary"]
-        assert R.summary(json.loads(json.dumps(saved))) == ev["summary"]  # through JSON too (cells as lists)
+        assert N.summary(saved) == ev["summary"]
+        assert N.summary(json.loads(json.dumps(saved))) == ev["summary"]  # through JSON too (cells as lists)
 
     def test_upkeep_records_no_movement(self, make_char):
         a = make_char("Marco", current={"conditions": {"unconscious": 2}})
@@ -422,18 +423,18 @@ class TestPositions:
     def test_small(self, make_char, wh):
         m, d, lu = make_char("Marco"), make_char("Dario"), make_char("Lucia")
         put([m, d, lu], [(24, 1), (25, 1), (17, 12)], wh)
-        assert R.positions_prose([m, d, lu], wh) == (
+        assert N.positions_prose([m, d, lu], wh) == (
             "Marco is by the loading door, close to Dario; Dario is by the loading door, close to Marco; "
             "Lucia is near a pillar.")
 
     def test_the_actors_horizon(self, make_char, wh):
         m, d, lu = make_char("Marco"), make_char("Dario"), make_char("Lucia")
         put([m, d, lu], [(24, 1), (25, 1), (17, 12)], wh)
-        line = R.positions_prose([m, d, lu], wh, actor=m)
+        line = N.positions_prose([m, d, lu], wh, actor=m)
         assert "Lucia" not in line and line.startswith("Marco is by the loading door")
-        assert R.positions_prose([m, d, lu], wh, actor="Marco") == line  # by name too
+        assert N.positions_prose([m, d, lu], wh, actor="Marco") == line  # by name too
         R.leave_grid(m, [d, lu])  # an actor with no cell: everyone
-        assert "Lucia" in R.positions_prose([m, d, lu], wh, actor=m)
+        assert "Lucia" in N.positions_prose([m, d, lu], wh, actor=m)
 
     def test_states_and_holds(self, make_char):
         m, d, lu, ana = make_char("Marco"), make_char("Dario"), make_char("Lucia"), make_char("Ana")
@@ -444,14 +445,14 @@ class TestPositions:
         R.st(lu).update(hp=0)
         R.st(lu)["conditions"]["down"] = None
         R.st(ana)["conditions"]["unconscious"] = 2
-        assert R.positions_prose([m, d, lu, ana]) == (
+        assert N.positions_prose([m, d, lu, ana]) == (
             "Marco is in the middle of the room, locked up with Dario; Dario is in the middle of the room, "
             "pinned under Marco; Lucia is by the wall, down; Ana is by the wall, out cold.")
 
     def test_close_to(self, make_char):
         m, d, lu = make_char("Marco"), make_char("Dario"), make_char("Lucia")
         put([m, d, lu], [(4, 4), (5, 4), (3, 3)])
-        assert R.positions_prose([m, d, lu]).startswith(
+        assert N.positions_prose([m, d, lu]).startswith(
             "Marco is in the middle of the room, close to Dario and Lucia; ")
 
     def test_unplaced_and_dead_left_out(self, make_char):
@@ -459,16 +460,16 @@ class TestPositions:
         put([m, d, lu], [(4, 4), (1, 1), (8, 8)])
         R.st(lu).update(hp=-30, max_hp=20)
         R.bury(lu, [m, d])
-        assert R.positions_prose([m, d, lu, ghost]) == (
+        assert N.positions_prose([m, d, lu, ghost]) == (
             "Marco is in the middle of the room; Dario is by the wall.")
-        assert R.positions_prose([ghost]) == ""
+        assert N.positions_prose([ghost]) == ""
 
     def test_a_crowd_grouped_by_place(self, make_char, wh):
         names = ["Marco", "Dario", "Lucia", "Ana", "Bo", "Cy", "Ed"]
         cs = [make_char(n) for n in names]
         put(cs, [(24, 1), (25, 1), (23, 1), (17, 12), (30, 12), (31, 12), (40, 24)], wh)
         R.relate_scene(cs[0], cs[1], "clinch")
-        line = R.positions_prose(cs, wh)
+        line = N.positions_prose(cs, wh)
         assert line == (
             "By the loading door: Marco (locked up with Dario), Dario (locked up with Marco) and Lucia; "
             "near a pillar: Ana; near another pillar: Bo and Cy; across the room from a doorway: Ed.")
@@ -660,8 +661,8 @@ class TestTraps:
         # places and the positions line
         for cell in g["cells"]:
             assert R.place_of(cell, g) == R.place_of(cell, plain), cell
-        assert R.positions_prose(chars, g) == R.positions_prose(chars, plain)
-        assert R.positions_prose(chars, g, actor="Aida") == R.positions_prose(chars, plain, actor="Aida")
+        assert N.positions_prose(chars, g) == N.positions_prose(chars, plain)
+        assert N.positions_prose(chars, g, actor="Aida") == N.positions_prose(chars, plain, actor="Aida")
         assert "a pressure plate" not in [i["name"] for i in R.features(g)["instances"]]
         # the details of a move onto it
         wait = common("wait")

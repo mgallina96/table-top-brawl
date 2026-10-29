@@ -21,6 +21,7 @@ from fights.ui.fight import map as FM
 from fights.ui import mapview as M
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine import narration as N
 from conftest import use_grid, Dice, ScriptedDice, common, initiative, Ground
 from tui import press, settled, start, until
 
@@ -61,8 +62,8 @@ def walked(ev: dict, start, end, n: int) -> list:
 
 
 def same_summary(ev: dict) -> None:
-    assert R.summary(without_cells(ev)) == R.summary(ev) == ev["summary"]
-    assert R.beat(without_cells(ev)) == ev["beat"]
+    assert N.summary(without_cells(ev)) == N.summary(ev) == ev["summary"]
+    assert N.beat(without_cells(ev)) == ev["beat"]
 
 
 @pytest.fixture

@@ -25,6 +25,7 @@ from fights.engine import balance as B
 from fights.engine import objectives as OB
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine import narration as N
 from fights.engine import schema as S
 from fights.ui import mapview as MV
 from tui import click, press, settled, start
@@ -841,7 +842,7 @@ class TestWords:
         assert R.place_of(up(g, 8, 4), g)["level"] == "the mezzanine"
         assert R.place_of((2, 3), g)["level"] == "the bar floor"
         assert "level" not in R.place_of((4, 4), R.default_grid())
-        assert R.where(R.place_of(up(g, 3, 2), g)).endswith(" on the mezzanine")
+        assert N.where(R.place_of(up(g, 3, 2), g)).endswith(" on the mezzanine")
 
     def test_features_per_level(self, g):
         f = R.features(g)

@@ -64,3 +64,17 @@ DIRECTIONS = {
 }
 COND_LISTS = ("on_hit", "on_crit", "on_miss_self", "self_conditions")  # entries: name or {cond, min_margin, turns}
 EFFECT_WHEN = ("enter", "stay", "shoved")  # when a map cell's effect applies (grid-movement: cell effects)
+
+
+SEVERITY = (  # damage as a share of the target's max HP -> how the narrator should hear it
+    (0.1, "a glancing blow"),
+    (0.2, "a solid hit"),
+    (0.35, "a heavy hit"),
+    (None, "a brutal hit"),
+)
+
+
+def severity(dmg: int, max_hp: int) -> str:
+    """How the narrator should hear `dmg` damage to a fighter of `max_hp` (SEVERITY)."""
+    share = dmg / max(1, max_hp)
+    return next(w for limit, w in SEVERITY if limit is None or share < limit)

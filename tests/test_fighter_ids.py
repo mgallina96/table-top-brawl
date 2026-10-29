@@ -22,6 +22,7 @@ from fights.engine import filenames as FN
 from fights.engine import objectives as OB
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine import narration as N
 from fights.engine import tournament as TN
 
 HIT = {"attack": 6, "defense": 5}
@@ -197,7 +198,7 @@ class TestTheOutcome:
         """narration-output, "A tag flag by id"."""
         e = {"actor": "x", "target": ZOIE, "names": {"x": "Aida", ZOIE: "Zoie Ross"}, "action_name": "jab",
              "category": "strike", "result": "hit", "flags": [f"{ZOIE}:down"]}
-        assert "Zoie Ross goes down" in R.summary(e) and "Zoie Ross goes down" in R.beat(e)
+        assert "Zoie Ross goes down" in N.summary(e) and "Zoie Ross goes down" in N.beat(e)
 
     @pytest.mark.parametrize("aid", ["jab", "compel_duel", "pin"])
     def test_same_words_as_before(self, tmp_path, aid, fight):
