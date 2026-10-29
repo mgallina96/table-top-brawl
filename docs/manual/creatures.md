@@ -73,7 +73,8 @@ isn't rated. It doesn't keep a fight going: once only one person is left, the fi
 Five come with the project in `traps.json`: the **blade trap** (a pendulum that sweeps the cell beside it), the
 **crossbow turret** (a bolt at any distance it can see), the **spring ram** (slams whoever stands in front of it two
 cells back, knocking them off balance, or flat on a perfect hit), the **grasping chains** (they snare whoever is
-beside them into a clinch, haul them to the ground, then pin them; breaking free gets out) and the **fog machine**
+beside them into a clinch, haul them to the ground, pin them, then crush whoever stays pinned a little more each turn; breaking free gets
+out) and the **fog machine**
 (blasts fog in the face of whoever stands beside it, blinding them for a moment). Death Match puts two blade traps by
 its central pit, Club Nocturne Duel two fog machines in its fog banks. A fixed
 creature with nobody in reach skips its turn.

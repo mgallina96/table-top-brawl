@@ -197,6 +197,26 @@
           "on_hit": [
             "pinned"
           ]
+        },
+        {
+          "id": "tighten",
+          "name": "tighten",
+          "description": "the chains crush tighter around someone already pinned to the floor",
+          "category": "grapple",
+          "target": "opponent",
+          "range": [
+            "clinch"
+          ],
+          "cost": 0,
+          "attack": "STR",
+          "defense": "END",
+          "requires": {
+            "target_has": [
+              "pinned"
+            ]
+          },
+          "damage": "1d4",
+          "damage_stat": "STR"
         }
       ]
     },
