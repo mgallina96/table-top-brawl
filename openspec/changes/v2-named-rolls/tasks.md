@@ -12,14 +12,16 @@
 - [ ] 1.2 `Scripted(script, *, ties=None, otherwise=None)`: values, lists, `always()`, qualified `"name:who"` keys
   (matched by the fighter's name, or id when the sheet has one), unknown keys refused at construction, totals checked
   against the spec's range, `UnscriptedRoll` with the message of Decision 3, `otherwise` as a `Dice` or an int face,
-  `exhausted()`, `names()`
+  `exhausted()`, `names()`, `spare=`; the registry of scripts built in a test and the autouse teardown check
+  (`LeftoverRolls`, only on a passed test), switched on in task 3.4
 - [ ] 1.3 `Scripted.sequence(*values, random_values=())`, the temporary positional mode (die by die, bounds checked,
   `random()` default 0.5), and its `FIGHTS_RECORD_ROLLS` recording (design Decision 5, steps 1-2)
 - [ ] 1.4 `tests/test_dice.py`: a seeded `Dice` draws exactly what `random.Random(seed)` draws for the same specs
   (`roll("damage", c, "2d6")` equals two `randint(1, 6)`), `tiebreak()` equals `random()`, `draws` counts dice,
   unknown name refused; `Scripted`: a value, a list in order, `always()`, a qualified key before the plain one, a
   total outside `2..12` for `2d6` refused, an unknown key refused, an unscripted roll's message, `otherwise` as a
-  `Dice` and as an int (clamped), ties, `exhausted()`, `asked`
+  `Dice` and as an int (clamped), ties, `exhausted()`, `asked`; a leftover fails a passing test with its
+  message, `always()` / `otherwise=` / `spare=True` don't
 
 ## 2. The engine and its callers on `Dice`
 
@@ -49,7 +51,9 @@
   `app.rng =` (design Decision 5, step 3), keeping each file's newline; run it, review the diff, read its report
 - [ ] 3.3 By hand: the sites the report lists, the 7 stubs (design Decision 5, step 4), the `.calls` / `exhausted()`
   assertions that now read `asked` / `names()`; `conftest.py` re-exports `ScriptedDice`, `always`, `Dice`
-- [ ] 3.4 Delete `Scripted.sequence`, the recording and `ScriptedRNG`; `grep -rn "ScriptedRNG\|randint" tests src`
+- [ ] 3.4 Delete `Scripted.sequence`, the recording and `ScriptedRNG`; switch on the leftover check and fix
+  what it finds (a stale value goes; a test that stops early on purpose gets `spare=True` with its reason); the
+  explicit `exhausted()` assertions go; `grep -rn "ScriptedRNG\|randint" tests src`
   finds only `dice.py`, `tests/test_dice.py` and the not-dice uses (`tournament.py`, `ai.pick_varied()`, the
   invariants' chooser)
 - [ ] 3.5 `uv run pytest -n auto --dist worksteal --full` green; `uv run pytest tests/test_frozen_ai.py` still

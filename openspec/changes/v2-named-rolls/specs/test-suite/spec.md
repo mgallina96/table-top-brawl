@@ -11,12 +11,18 @@ script doesn't cover SHALL fail the test with `UnscriptedRoll`, naming the roll,
 scripted names, unless the script was given `otherwise=` (a `Dice` the uncovered rolls come from, or a face every
 uncovered die shows, clamped to the die). Tie-breaks SHALL come from `ties=`, else be 0.5. The script SHALL record
 every roll it served (`asked`: name, who, spec, value) and report whether every scripted value was used
-(`exhausted()`). `ScriptedRNG` and the draw-order description SHALL no longer exist.
+(`exhausted()`). A script with a value or list entry never rolled SHALL fail the test at its end with `LeftoverRolls`
+naming them, unless the script was built with `spare=True`; `always()` and `otherwise=` SHALL never count as left over. `ScriptedRNG` and the draw-order description SHALL no longer exist.
 
 #### Scenario: A jab that hits for 3
 
 - **WHEN** A jabs B (every stat 5) with `ScriptedDice({"attack": 6, "defense": 5, "damage": 3})`
 - **THEN** the attack total is 12 against 10, the jab hits for 3, and `exhausted()` is true
+
+#### Scenario: A die scripted and never rolled
+
+- **WHEN** a test jabs with `ScriptedDice({"attack": 2, "defense": 9, "damage": 3})` and the jab misses
+- **THEN** the test fails at its end with "never rolled: damage 3"
 
 #### Scenario: Two defenders told apart
 

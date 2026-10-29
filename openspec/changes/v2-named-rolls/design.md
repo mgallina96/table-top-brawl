@@ -121,6 +121,12 @@ Scripted({"attack": always(10)}, otherwise=1)                            # every
   `random()` default: tie-breaks rarely matter and a strict default would burden every fight screen test.
 - **`exhausted()`** is true when every list and value has been used (`always()` aside); `asked` lists every roll;
   `names()` the names asked, for "no attack was rolled" (`assert "attack" not in dice.names()`).
+- **Leftovers fail** (author's decision, 2026-10-29): every `Scripted` built during a test registers itself, and an
+  autouse fixture in `tests/conftest.py` checks them at teardown: a value or list entry never rolled fails the test
+  with `LeftoverRolls` naming them (`never rolled: defense:C 6, nerve 2`). `always()` and `otherwise=` never count.
+  `spare=True` on a script opts out, for the rare test that stops before its dice are reached on purpose (a fight
+  screen test that quits mid-turn); each use says why in a comment. A failing test already reports its own error,
+  so the check runs only on a test that passed.
 
 Several draws of one roll in one turn (the question the old order answered): `contest_clinchers()` (attack and
 defense per clincher, in scene order), `nerve` (the target's after the damage, a faller's, a cell effect's victim's),
@@ -216,5 +222,5 @@ log or `fight.state` changes, so nothing to migrate on read. Rollback is reverti
 
 - Decided (author, 2026-10-29): an unscripted roll fails the test (`UnscriptedRoll`) unless the script passes
   `otherwise=`. No default value.
-- Should `Scripted` fail at the end of a test when values are left over (an autouse check), instead of the opt-in
-  `exhausted()`? Proposed: no for now; the rewrite reports leftovers once, and the 45 explicit checks stay.
+- Decided (author, 2026-10-29): leftover scripted values fail the test too (Decision 3, "Leftovers fail"); the
+  explicit `exhausted()` checks become redundant and go in the rewrite.
