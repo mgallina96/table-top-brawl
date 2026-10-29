@@ -1,0 +1,248 @@
+{
+  "board": {
+    "after": {
+      "fighters": {
+        "A": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            12,
+            6
+          ],
+          "stamina": 8
+        },
+        "B": {
+          "conditions": {
+            "prone": null
+          },
+          "holding": null,
+          "hp": 17,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            11,
+            6
+          ],
+          "stamina": 10
+        }
+      },
+      "grapples": [
+        {
+          "held": "B",
+          "holder": "A",
+          "kind": "clinch",
+          "while_out": []
+        }
+      ],
+      "ground": [],
+      "present": [
+        "A",
+        "B"
+      ],
+      "traps": {
+        "revealed": [
+          [
+            11,
+            6
+          ]
+        ],
+        "spent": []
+      }
+    },
+    "outcome": {
+      "action": "drag",
+      "action_name": "drag along",
+      "actor": "A",
+      "actor_state": {
+        "bleeding_stacks": 0,
+        "conditions": [],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          12,
+          6
+        ],
+        "range": {
+          "B": "clinch"
+        },
+        "stamina": 8,
+        "stamina_band": "fresh"
+      },
+      "aimed": false,
+      "category": "grapple",
+      "cleanup": [],
+      "description": "hauls the other along by the collar, two steps and not letting go",
+      "events": [
+        {
+          "actor": "A",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                9
+              ],
+              [
+                "STR",
+                5
+              ]
+            ],
+            "total": 14
+          },
+          "cover": null,
+          "dark": false,
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                2
+              ],
+              [
+                "STR",
+                5
+              ]
+            ],
+            "total": 7
+          },
+          "escape_penalty": null,
+          "flanked_by": null,
+          "high_ground": null,
+          "high_ground_level": null,
+          "margin": 7,
+          "on_stairs": null,
+          "range_mod": null,
+          "result": "crit",
+          "target": "B",
+          "type": "Attacked"
+        },
+        {
+          "by": "A",
+          "place": {
+            "at": [
+              0,
+              0
+            ],
+            "name": "the wall",
+            "rel": "by"
+          },
+          "to": [
+            12,
+            6
+          ],
+          "type": "Dragged",
+          "who": "B"
+        },
+        {
+          "amount": 3,
+          "cause": "terrain",
+          "max_hp": 20,
+          "type": "Damaged",
+          "who": "B"
+        },
+        {
+          "at": [
+            11,
+            6
+          ],
+          "avoid_text": null,
+          "check": null,
+          "conditions": [
+            "prone"
+          ],
+          "cushioned": false,
+          "damage": 3,
+          "during": null,
+          "feature": "a loose board",
+          "severity": "a solid hit",
+          "sprung": true,
+          "text": "goes through a loose board",
+          "type": "TerrainEffect",
+          "when": "shoved",
+          "who": "B"
+        },
+        {
+          "ally": null,
+          "away": null,
+          "dragging": "B",
+          "feature": "the wall",
+          "from": [
+            11,
+            6
+          ],
+          "how": "drag",
+          "level": null,
+          "object": null,
+          "path": [
+            [
+              12,
+              6
+            ]
+          ],
+          "phase": "before",
+          "place": {
+            "at": [
+              0,
+              0
+            ],
+            "name": "the wall",
+            "rel": "by"
+          },
+          "to": [
+            12,
+            6
+          ],
+          "toward": null,
+          "type": "Moved",
+          "up": null,
+          "who": "A"
+        }
+      ],
+      "names": {
+        "A": "A",
+        "B": "B"
+      },
+      "narration": null,
+      "object": null,
+      "result": "crit",
+      "source": "common",
+      "target": "B",
+      "target_state": {
+        "bleeding_stacks": 0,
+        "conditions": [
+          "prone"
+        ],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 17,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          11,
+          6
+        ],
+        "range": {
+          "A": "clinch"
+        },
+        "stamina": 10,
+        "stamina_band": "fresh"
+      }
+    }
+  }
+}

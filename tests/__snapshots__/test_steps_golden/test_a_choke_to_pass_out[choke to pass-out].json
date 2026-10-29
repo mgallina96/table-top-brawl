@@ -1,0 +1,652 @@
+{
+  "first": {
+    "after": {
+      "fighters": {
+        "A": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            3,
+            4
+          ],
+          "stamina": 7
+        },
+        "B": {
+          "conditions": {
+            "prone": null,
+            "winded": 2
+          },
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            4,
+            4
+          ],
+          "stamina": 8
+        }
+      },
+      "grapples": [
+        {
+          "held": "B",
+          "holder": "A",
+          "kind": "clinch",
+          "while_out": []
+        },
+        {
+          "held": "B",
+          "holder": "A",
+          "kind": "pin"
+        },
+        {
+          "held": "B",
+          "holder": "A",
+          "kind": "hold",
+          "lock": null,
+          "progress": 1
+        }
+      ],
+      "ground": [],
+      "present": [
+        "A",
+        "B"
+      ],
+      "traps": {
+        "revealed": [],
+        "spent": []
+      }
+    },
+    "outcome": {
+      "action": "choke",
+      "action_name": "choke hold",
+      "actor": "A",
+      "actor_state": {
+        "bleeding_stacks": 0,
+        "conditions": [],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          3,
+          4
+        ],
+        "range": {
+          "B": "clinch"
+        },
+        "stamina": 7,
+        "stamina_band": "fresh"
+      },
+      "aimed": false,
+      "category": "grapple",
+      "cleanup": [],
+      "description": "forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out",
+      "events": [
+        {
+          "actor": "A",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                9
+              ],
+              [
+                "TEC",
+                6
+              ]
+            ],
+            "total": 15
+          },
+          "cover": null,
+          "dark": false,
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                2
+              ],
+              [
+                "END",
+                5
+              ],
+              [
+                "prone",
+                -2
+              ],
+              [
+                "pinned",
+                -3
+              ]
+            ],
+            "total": 2
+          },
+          "escape_penalty": null,
+          "flanked_by": null,
+          "high_ground": null,
+          "high_ground_level": null,
+          "margin": 13,
+          "on_stairs": null,
+          "range_mod": null,
+          "result": "crit",
+          "target": "B",
+          "type": "Attacked"
+        },
+        {
+          "by": null,
+          "cause": "action",
+          "condition": "winded",
+          "turns": null,
+          "type": "ConditionApplied",
+          "who": "B"
+        },
+        {
+          "by": "A",
+          "progress": 1,
+          "type": "SubmissionProgress",
+          "who": "B"
+        }
+      ],
+      "names": {
+        "A": "A",
+        "B": "B"
+      },
+      "narration": null,
+      "object": null,
+      "result": "crit",
+      "source": "common",
+      "target": "B",
+      "target_state": {
+        "bleeding_stacks": 0,
+        "conditions": [
+          "pinned",
+          "prone",
+          "winded"
+        ],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": "A",
+        "position": [
+          4,
+          4
+        ],
+        "range": {
+          "A": "clinch"
+        },
+        "stamina": 8,
+        "stamina_band": "fresh"
+      }
+    }
+  },
+  "second": {
+    "after": {
+      "fighters": {
+        "A": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            3,
+            4
+          ],
+          "stamina": 5
+        },
+        "B": {
+          "conditions": {
+            "prone": null,
+            "winded": 2
+          },
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            4,
+            4
+          ],
+          "stamina": 6
+        }
+      },
+      "grapples": [
+        {
+          "held": "B",
+          "holder": "A",
+          "kind": "clinch",
+          "while_out": []
+        },
+        {
+          "held": "B",
+          "holder": "A",
+          "kind": "pin"
+        },
+        {
+          "held": "B",
+          "holder": "A",
+          "kind": "hold",
+          "lock": {
+            "action": "choke",
+            "escape_penalty": 3,
+            "hold": {
+              "stamina": 1
+            },
+            "name": "choke hold"
+          },
+          "progress": 2
+        }
+      ],
+      "ground": [],
+      "present": [
+        "A",
+        "B"
+      ],
+      "traps": {
+        "revealed": [],
+        "spent": []
+      }
+    },
+    "outcome": {
+      "action": "choke",
+      "action_name": "choke hold",
+      "actor": "A",
+      "actor_state": {
+        "bleeding_stacks": 0,
+        "conditions": [],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          3,
+          4
+        ],
+        "range": {
+          "B": "clinch"
+        },
+        "stamina": 5,
+        "stamina_band": "tiring"
+      },
+      "aimed": false,
+      "category": "grapple",
+      "cleanup": [],
+      "description": "forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out",
+      "events": [
+        {
+          "actor": "A",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                9
+              ],
+              [
+                "TEC",
+                6
+              ]
+            ],
+            "total": 15
+          },
+          "cover": null,
+          "dark": false,
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                2
+              ],
+              [
+                "END",
+                5
+              ],
+              [
+                "prone",
+                -2
+              ],
+              [
+                "pinned",
+                -3
+              ]
+            ],
+            "total": 2
+          },
+          "escape_penalty": null,
+          "flanked_by": null,
+          "high_ground": null,
+          "high_ground_level": null,
+          "margin": 13,
+          "on_stairs": null,
+          "range_mod": null,
+          "result": "crit",
+          "target": "B",
+          "type": "Attacked"
+        },
+        {
+          "by": null,
+          "cause": "action",
+          "condition": "winded",
+          "turns": null,
+          "type": "ConditionApplied",
+          "who": "B"
+        },
+        {
+          "by": "A",
+          "progress": 2,
+          "type": "SubmissionProgress",
+          "who": "B"
+        },
+        {
+          "by": "A",
+          "hold": "choke hold",
+          "type": "Locked",
+          "who": "B"
+        },
+        {
+          "check": "yield",
+          "needed": 8,
+          "passed": true,
+          "roll": {
+            "parts": [
+              [
+                "d10",
+                9
+              ],
+              [
+                "NRV",
+                5
+              ]
+            ],
+            "total": 14
+          },
+          "type": "Checked",
+          "who": "B"
+        }
+      ],
+      "names": {
+        "A": "A",
+        "B": "B"
+      },
+      "narration": null,
+      "object": null,
+      "result": "crit",
+      "source": "common",
+      "target": "B",
+      "target_state": {
+        "bleeding_stacks": 0,
+        "conditions": [
+          "pinned",
+          "prone",
+          "winded"
+        ],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": "A",
+        "position": [
+          4,
+          4
+        ],
+        "range": {
+          "A": "clinch"
+        },
+        "stamina": 6,
+        "stamina_band": "tiring"
+      }
+    }
+  },
+  "third": {
+    "after": {
+      "fighters": {
+        "A": {
+          "conditions": {},
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            3,
+            4
+          ],
+          "stamina": 3
+        },
+        "B": {
+          "conditions": {
+            "prone": null,
+            "unconscious": 3,
+            "winded": 2
+          },
+          "holding": null,
+          "hp": 20,
+          "knockdowns": 0,
+          "low_hp_checked": false,
+          "max_hp": 20,
+          "max_stamina": 10,
+          "position": [
+            4,
+            4
+          ],
+          "stamina": 4
+        }
+      },
+      "grapples": [
+        {
+          "held": "B",
+          "holder": "A",
+          "kind": "clinch",
+          "while_out": []
+        },
+        {
+          "held": "B",
+          "holder": "A",
+          "kind": "pin"
+        }
+      ],
+      "ground": [],
+      "present": [
+        "A",
+        "B"
+      ],
+      "traps": {
+        "revealed": [],
+        "spent": []
+      }
+    },
+    "outcome": {
+      "action": "choke",
+      "action_name": "choke hold",
+      "actor": "A",
+      "actor_state": {
+        "bleeding_stacks": 0,
+        "conditions": [],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": null,
+        "position": [
+          3,
+          4
+        ],
+        "range": {
+          "B": "clinch"
+        },
+        "stamina": 3,
+        "stamina_band": "tiring"
+      },
+      "aimed": false,
+      "category": "grapple",
+      "cleanup": [],
+      "description": "forearm across the throat from behind a pin; a second hit locks it, and holding on long enough puts them out",
+      "events": [
+        {
+          "actor": "A",
+          "attack": {
+            "parts": [
+              [
+                "d10",
+                9
+              ],
+              [
+                "TEC",
+                6
+              ]
+            ],
+            "total": 15
+          },
+          "cover": null,
+          "dark": false,
+          "defense": {
+            "parts": [
+              [
+                "d10",
+                2
+              ],
+              [
+                "END",
+                5
+              ],
+              [
+                "prone",
+                -2
+              ],
+              [
+                "pinned",
+                -3
+              ]
+            ],
+            "total": 2
+          },
+          "escape_penalty": null,
+          "flanked_by": null,
+          "high_ground": null,
+          "high_ground_level": null,
+          "margin": 13,
+          "on_stairs": null,
+          "range_mod": null,
+          "result": "crit",
+          "target": "B",
+          "type": "Attacked"
+        },
+        {
+          "by": null,
+          "cause": "action",
+          "condition": "winded",
+          "turns": null,
+          "type": "ConditionApplied",
+          "who": "B"
+        },
+        {
+          "by": "A",
+          "progress": 3,
+          "type": "SubmissionProgress",
+          "who": "B"
+        },
+        {
+          "by": "A",
+          "hold": "choke hold",
+          "type": "Locked",
+          "who": "B"
+        },
+        {
+          "check": "pass_out",
+          "needed": 10,
+          "passed": false,
+          "roll": {
+            "parts": [
+              [
+                "d10",
+                2
+              ],
+              [
+                "END",
+                5
+              ]
+            ],
+            "total": 7
+          },
+          "type": "Checked",
+          "who": "B"
+        },
+        {
+          "turns": 3,
+          "type": "PassedOut",
+          "who": "B"
+        }
+      ],
+      "names": {
+        "A": "A",
+        "B": "B"
+      },
+      "narration": null,
+      "object": null,
+      "result": "crit",
+      "source": "common",
+      "target": "B",
+      "target_state": {
+        "bleeding_stacks": 0,
+        "conditions": [
+          "pinned",
+          "prone",
+          "unconscious",
+          "winded"
+        ],
+        "dead": false,
+        "died_at": null,
+        "holding": null,
+        "hp": 20,
+        "hp_band": "fresh",
+        "knockdowns": 0,
+        "max_hp": 20,
+        "max_stamina": 10,
+        "pinned_by": "A",
+        "position": [
+          4,
+          4
+        ],
+        "range": {
+          "A": "clinch"
+        },
+        "stamina": 4,
+        "stamina_band": "tiring"
+      }
+    }
+  }
+}

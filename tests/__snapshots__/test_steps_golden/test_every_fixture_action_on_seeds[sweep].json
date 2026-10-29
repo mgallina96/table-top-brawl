@@ -1,0 +1,3649 @@
+{
+  "Aida Grassi: already_clocked_it": {
+    "events of seed 0": [],
+    "seeds": [
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea",
+      "36a524dc15ea"
+    ]
+  },
+  "Aida Grassi: book_corner": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "2d0af053b01b",
+      "df9e6aed63dd",
+      "09c8b33be51b",
+      "cb90ab5190dc",
+      "d781731a7c86",
+      "4bd6091cf14f",
+      "c7be4193a79e",
+      "db6ee4c76a70",
+      "47a4fd00a59a",
+      "2395a59cca3e",
+      "24d0abc73692",
+      "602869f04632",
+      "d4bd60e02b1b",
+      "3553bded4e06",
+      "ea8802a7b565",
+      "d69d6eb2f03e",
+      "fe939141ad9f",
+      "49e5df800d37",
+      "092a7d012cee",
+      "493fa30441a3"
+    ]
+  },
+  "Aida Grassi: keep_score": {
+    "events of seed 0": [
+      "ConditionRemoved"
+    ],
+    "seeds": [
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f",
+      "d8d9d54a614f"
+    ]
+  },
+  "Aida Grassi: portico_stride": {
+    "events of seed 0": [
+      "Attacked",
+      "Moved"
+    ],
+    "seeds": [
+      "bcce611a34b4",
+      "afd659678a4d",
+      "892589511862",
+      "60bbcfaa70eb",
+      "050de2a13e1f",
+      "53f499f9de02",
+      "d8cc1dcb7f55",
+      "be4ab47dbca7",
+      "5b77bdfb4ebf",
+      "6daec4fb9872",
+      "023deed1ae5c",
+      "9eabce5c36e8",
+      "a7772b6a91b3",
+      "640d8211402c",
+      "7e222989b829",
+      "ff3018f578b3",
+      "ba88bef0c669",
+      "2cd860528ca0",
+      "b7afbdeb4e49",
+      "6a63b2649787"
+    ]
+  },
+  "Aria Calder: camp_gossip": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "9ef81d0e7f4f",
+      "92e37349f773",
+      "acc8e5e4dbd8",
+      "fcaa258b912c",
+      "62b77635b5c9",
+      "975ae6f53abd",
+      "80ca8e45ec45",
+      "e03fa973de6c",
+      "597fc1ca2ea5",
+      "2fc9c7b1de82",
+      "20b56dec3aa1",
+      "21725c24828d",
+      "82cabf9efc56",
+      "f4f3c0a0a4b2",
+      "cd9b9aba900f",
+      "8a60afe18539",
+      "c19ccf66c052",
+      "64259208a9ff",
+      "00cab995eff2",
+      "5e3739de22a9"
+    ]
+  },
+  "Aria Calder: field_dressing": {
+    "events of seed 0": [
+      "Healed"
+    ],
+    "seeds": [
+      "a302397a0b1f",
+      "d505e3602d8c",
+      "0b18a407223a",
+      "d505e3602d8c",
+      "d505e3602d8c",
+      "a10289b0e641",
+      "a10289b0e641",
+      "7aa7b2154b42",
+      "d505e3602d8c",
+      "a302397a0b1f",
+      "a10289b0e641",
+      "a302397a0b1f",
+      "a302397a0b1f",
+      "7aa7b2154b42",
+      "0b18a407223a",
+      "d505e3602d8c",
+      "7aa7b2154b42",
+      "a10289b0e641",
+      "d505e3602d8c",
+      "2d7756639fa0"
+    ]
+  },
+  "Aria Calder: sternal_rub": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "d84e66b062eb",
+      "bdb8e88abe4a",
+      "57d356444f13",
+      "b0c89e18c7c8",
+      "f5db2e9b974b",
+      "dc31a88fafeb",
+      "094b3e845c68",
+      "573f53207460",
+      "4132fe9fc77b",
+      "26a8d5f5fd1c",
+      "bd7f023e6008",
+      "fb0d54fe5431",
+      "8bf95d7fe637",
+      "2309e6ac7a75",
+      "cbeae4600615",
+      "a17198cdfbc0",
+      "c3aa60f05bea",
+      "83057d18aa3c",
+      "2f430b2306c7",
+      "7e4149c58bd7"
+    ]
+  },
+  "Britney Rogers: cheer_shriek": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "9a1aeaec0e79",
+      "0170731bbd40",
+      "a898a3058cb5",
+      "6c6b44a760e2",
+      "9cbef0381510",
+      "6648ef5c8f01",
+      "ecdb1ed3c1be",
+      "144987add23b",
+      "b958e23e7bd9",
+      "d4f4c424ee42",
+      "41c3338dee21",
+      "91381e198291",
+      "7c1e7bd0411a",
+      "e0687e4da1c3",
+      "9e8fa958788b",
+      "3a755fd1856f",
+      "1d8c353f8faa",
+      "43a34e5898e0",
+      "1c86e3663dd7",
+      "b74073811f27"
+    ]
+  },
+  "Britney Rogers: flyer_climb": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "681b183b133c",
+      "b97bc2fb6309",
+      "5a35b853e2f6",
+      "7ed622f05a6b",
+      "da235d1b7a6c",
+      "35a60da57e56",
+      "80a9c199e8cc",
+      "0bce046a2dee",
+      "1fd782f751fa",
+      "a18455cb9585",
+      "faec860dfc08",
+      "4a05c62ea665",
+      "3a480a54747a",
+      "b415a29e2a21",
+      "3929bd0cd2ad",
+      "c8040c912a94",
+      "71db49e6e0f8",
+      "3880bcb27859",
+      "97cf26fea904",
+      "66dfee12d6a1"
+    ]
+  },
+  "Britney Rogers: toe_touch_kick": {
+    "events of seed 0": [
+      "Attacked",
+      "Damaged",
+      "Moved"
+    ],
+    "seeds": [
+      "b85583a0ab70",
+      "029c1b244fd6",
+      "f2402860c3f6",
+      "a75145eb7b6f",
+      "ef7bf8c3ca6a",
+      "196b52a29a34",
+      "18b25a90787e",
+      "be4dc0ac57b2",
+      "405e1d548e0d",
+      "d06a2539510f",
+      "53c30071f677",
+      "c999e5343dc2",
+      "2f2ee9b04668",
+      "226627389846",
+      "830626b90f85",
+      "2c07d1ff0cb0",
+      "655594e65d31",
+      "f21d021ce313",
+      "c462bfce9444",
+      "0887293ed925"
+    ]
+  },
+  "Daisy Murray: key_fist": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "610b5cc88285",
+      "531cd7ab2f11",
+      "b77d2782a708",
+      "e358ea222067",
+      "e142c89736b0",
+      "aa1ce0900234",
+      "699311131b38",
+      "57ccb12ff6c6",
+      "d45f42114a02",
+      "b58dab8ae345",
+      "296fa588e0e2",
+      "2d2e9e7f6b55",
+      "7b9932d9345d",
+      "f10a22efc232",
+      "c7eb50e098f5",
+      "40f0a35cbb65",
+      "60df98fc9f04",
+      "93afd5631a02",
+      "78b2c919de04",
+      "4d2722172a23"
+    ]
+  },
+  "Daisy Murray: snap": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "ff09c87109fa",
+      "36967f895c55",
+      "29c333ad8e6f",
+      "ecaf9c08327d",
+      "409092a0a027",
+      "f632c09d2c3c",
+      "0df48bbfe160",
+      "38ffe42da92d",
+      "f9b7dfea14f0",
+      "47963ac34008",
+      "0ec312bdb85b",
+      "351f3b14897a",
+      "e0af00b9b9ce",
+      "dbe5d7486788",
+      "54948a5ee418",
+      "fced5a4c8d3f",
+      "4aac883412cd",
+      "0fe7ff74de4d",
+      "25d676f42b14",
+      "ec0806b08d7d"
+    ]
+  },
+  "Daisy Murray: that_wont_work": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "9989d7a26342",
+      "dcbb5d061ee2",
+      "69bee209c450",
+      "89e64ff21ab7",
+      "934ba8a99ef8",
+      "8c6aa8a77b4b",
+      "ceccc7991cf3",
+      "57975ae6426d",
+      "d7633aeedd76",
+      "8327fc8b453e",
+      "411ffe145b41",
+      "513de08fa669",
+      "d23ac5872f55",
+      "d2e4c8f47400",
+      "8e872d15f3b6",
+      "8d2fd577b125",
+      "03e97047e309",
+      "0f3d072383d6",
+      "6c3247921e5b",
+      "faf0eac006b9"
+    ]
+  },
+  "Hatsumi Masane: dance_floor_spin": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "6b211c118ef6",
+      "112222d158e0",
+      "019c16bc5129",
+      "4e1692a9c809",
+      "ecb1015224f1",
+      "195aecaeb03f",
+      "e85f23a47d80",
+      "09e0fb562f30",
+      "a25cb3e09ac1",
+      "485c9101dbc8",
+      "596974b91f3f",
+      "ba3a0a5c22e7",
+      "c44e74f81957",
+      "7b8561a869fe",
+      "622b74ccb322",
+      "53ed73f1e06e",
+      "ba9b02110081",
+      "827a51eccf1f",
+      "240da1b828fe",
+      "717aad564009"
+    ]
+  },
+  "Hatsumi Masane: serve_throw": {
+    "events of seed 0": [
+      "Attacked",
+      "Flew",
+      "ObjectThrown",
+      "Damaged"
+    ],
+    "seeds": [
+      "c51da7f647fc",
+      "f36482a9037e",
+      "fb0a96e1eac6",
+      "c49b6a5f78b5",
+      "d9d294ffd846",
+      "2accb4c0b51a",
+      "49e04b2f6084",
+      "7267390344ee",
+      "e3a89a07e6f8",
+      "f2a909b04cbe",
+      "e611745684b1",
+      "d7c9bddf7a02",
+      "2874f7a81637",
+      "2f162804e2c3",
+      "a325e7e96a73",
+      "22ed57cd49d9",
+      "773ad1bcb232",
+      "a31222bc8935",
+      "550d5e3c2025",
+      "f70c52e24bf6"
+    ]
+  },
+  "Hatsumi Masane: spike_slap": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "b4413283c1cb",
+      "958aa3bb3d9c",
+      "abb93516f63d",
+      "f32423406ccf",
+      "d8c7daf5ca83",
+      "b60239baf367",
+      "ab9a78136f3e",
+      "fdbeeafe61d2",
+      "7c154d2a46f1",
+      "99007517af68",
+      "3b0ef5d846da",
+      "3fcc0a1adcfa",
+      "05e8ec665393",
+      "2fc300fae7a5",
+      "cfdab38f9c31",
+      "c2e4d95f27dc",
+      "c0a64f41b958",
+      "e03d462b2754",
+      "597df6db2151",
+      "1f952e405a36"
+    ]
+  },
+  "Hatsumi Masane: stuff_block": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "7c3c0c302068",
+      "3825ed3c4331",
+      "fe03a4c25a9b",
+      "5689edcd2091",
+      "a576fa858ef2",
+      "4996bf5835d7",
+      "7593b76e92ba",
+      "50d22c871cdd",
+      "47074de9bc01",
+      "c7e85db8c2d3",
+      "e6a8ce0a511c",
+      "779e4f4dece2",
+      "048556530a81",
+      "25e492ef82a4",
+      "75af2ccec6ce",
+      "6da143d7b1dc",
+      "1ec4da0c9a28",
+      "d6a98e91ee15",
+      "5f04915d8c24",
+      "18afd68d34da"
+    ]
+  },
+  "Irina Prikhodko: hair_yank": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "d6c6a5953b36",
+      "a211a5bf15c6",
+      "f3220479631d",
+      "378e3bd1ac1d",
+      "aec902a29493",
+      "b4f8d7f65eaf",
+      "dcc290f06eca",
+      "c41f416cfc30",
+      "4455ce569a52",
+      "57c8c4a134e1",
+      "f91f3764b77c",
+      "2ad666ab1419",
+      "39128b5cc26f",
+      "e1f99f5905c6",
+      "1ff65459aa2d",
+      "bad13ca0d592",
+      "58c67f7bb007",
+      "a73c29e119fa",
+      "f3413efba4e2",
+      "869bfbbda780"
+    ]
+  },
+  "Irina Prikhodko: sneaker_trip": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "d8c76f3689f5",
+      "91ffeac58127",
+      "e63d4b97d3fd",
+      "e6e90f4e9c90",
+      "782001d11029",
+      "0bd24b46cd84",
+      "029b44b1ed55",
+      "944bcccbb38f",
+      "2401fbb3a91c",
+      "cb5012109fd9",
+      "16108d5006b1",
+      "59e8e04c5c82",
+      "2db02673d72a",
+      "6d3942d5a2f7",
+      "a2b2ceb66a15",
+      "757e7609ebdd",
+      "32b786241c77",
+      "3a695019c4e5",
+      "10c620a8b2fa",
+      "3e8314aae147"
+    ]
+  },
+  "Irina Prikhodko: wait_it_out": {
+    "events of seed 0": [
+      "ConditionApplied",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae",
+      "b2f3ef9a1bae"
+    ]
+  },
+  "Julia Hartman: arms_length": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "8e098d8ead38",
+      "792bd40b908b",
+      "a1fea3c71c9e",
+      "3c740338ca1f",
+      "b55d4acc55ce",
+      "b2962f386a79",
+      "6e50227dcd61",
+      "2a680bed4352",
+      "0bb698252aec",
+      "60ddaaea9531",
+      "e6052110b0de",
+      "360eaf382524",
+      "608e578c3c29",
+      "4817f18b3d1d",
+      "9a12ec2c37ec",
+      "292adfafcff4",
+      "11f25fbe0b7e",
+      "dd158d87bec2",
+      "ba8c54947c7f",
+      "398b20d55140"
+    ]
+  },
+  "Julia Hartman: classroom_voice": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "2fdcabea63d8",
+      "b9b710c679aa",
+      "b38f51ac2f18",
+      "e701227a1dc9",
+      "a81ec45f5b0a",
+      "3704f855c08b",
+      "9c5dd1f53019",
+      "a1d06eb4ac74",
+      "51c2ae7b4ff6",
+      "8a2f46f37958",
+      "66187cfe0c90",
+      "ab2c05b4a829",
+      "be5334a508fd",
+      "c41345210c79",
+      "39ffb4808444",
+      "38670234f336",
+      "c1b4f13a143e",
+      "5fb607b7d004",
+      "84968c994fdd",
+      "3df4dcd7debe"
+    ]
+  },
+  "Julia Hartman: tantrum_hold": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "60b87c361f57",
+      "8fe34457032c",
+      "fb400ca415d7",
+      "267916d44d61",
+      "9d9909a280e4",
+      "c8e74761a354",
+      "77dca1de6eac",
+      "86993b24bcf8",
+      "28e1a7ca93b2",
+      "3b161c6f253e",
+      "247b58dd4b59",
+      "dffbeee00ad4",
+      "dff7927e5649",
+      "f180079063b4",
+      "5c2d880819c2",
+      "9a06677584d8",
+      "7e73b167ed61",
+      "ae2ae4f17612",
+      "ebbc798bb167",
+      "11bbcb1b5590"
+    ]
+  },
+  "Lola Corredor: hotel_voice": {
+    "events of seed 0": [
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8",
+      "158dd6d5d1a8"
+    ]
+  },
+  "Lola Corredor: play_hurt": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "707adb4dcaa7",
+      "afcee148d3bf",
+      "11958ba1c03d",
+      "47caa2825252",
+      "dc68600fcad6",
+      "d5af1f566ef7",
+      "725c97259e78",
+      "fc3bc01d33dc",
+      "d525f25ae1fd",
+      "d25ea0fc92f9",
+      "6d387d82fd57",
+      "270bb82e8870",
+      "fca0f8e8f5d5",
+      "575299142d99",
+      "48b9c164981c",
+      "5e244d57e2cb",
+      "0c325dc8a9f2",
+      "710584304ef6",
+      "e6de32a88b0c",
+      "b5e44743cb35"
+    ]
+  },
+  "Lola Corredor: stiletto_stamp": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "98daaf69fae9",
+      "f3174db7cda8",
+      "a2936c0eccd9",
+      "4fe51ec611da",
+      "6c627b02b0e3",
+      "020f3e531807",
+      "370605cf5de7",
+      "f694486656ca",
+      "0619c66ed5aa",
+      "1ba32481c787",
+      "916afb9ca59a",
+      "5c2697171508",
+      "5e1194fe551a",
+      "fd48264ba6cf",
+      "bb34b8a3956e",
+      "fb0f7cce3315",
+      "45516b2825a2",
+      "cbcf11fabd3b",
+      "f1ee6aecba63",
+      "c1765149774b"
+    ]
+  },
+  "Luz Avalos: heel_stab": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "94752996f2b0",
+      "858551d6ed68",
+      "173de226b751",
+      "d1ddf379e2a8",
+      "6d43dd0aa983",
+      "00edd1221b5d",
+      "61e9c6075143",
+      "95ef9ca4f317",
+      "6d64ad9429ca",
+      "7f61eb7949cd",
+      "bc591bd5c9db",
+      "6fc78da84286",
+      "740b0aa715d2",
+      "2482ab78fc0b",
+      "34beb9a33d8b",
+      "6ba3e21ce0bb",
+      "b9140a7d93e7",
+      "098dd0dea832",
+      "da61498e8875",
+      "8d1dce38081b"
+    ]
+  },
+  "Luz Avalos: nail_rake": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "0ab3d9232681",
+      "827fc13cc259",
+      "610512dde386",
+      "32159dcc2401",
+      "6f7b29e17188",
+      "4433c6154205",
+      "b27043616cd8",
+      "27e0d9a0a984",
+      "f82c75f24ef7",
+      "7b8b3a485ca0",
+      "ff3a3e55ce23",
+      "3635cccf60d3",
+      "e39ecc69254a",
+      "8c9478572f9e",
+      "76a36b8acfa5",
+      "708c6172e024",
+      "215b3fe9abc8",
+      "9c6ca861375a",
+      "a70601539e3b",
+      "068b1f7f1376"
+    ]
+  },
+  "Luz Avalos: pirouette_out": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "33d92ea600e4",
+      "f77dbb66cb5a",
+      "9536753b2b68",
+      "260e601c36da",
+      "64f320445a27",
+      "45484001be09",
+      "366949c72294",
+      "9b902b1616cc",
+      "dfd7f05bd3bf",
+      "997e0de03394",
+      "3576626a676a",
+      "fc80d932790c",
+      "2e48304b5684",
+      "3ba3562fedd6",
+      "fc220dd099e1",
+      "589d25c416e1",
+      "f2ad62792ca4",
+      "00e43111cad6",
+      "b0de77530a36",
+      "b959c5829b8c"
+    ]
+  },
+  "Luz Avalos: showline_kick": {
+    "events of seed 0": [
+      "Attacked",
+      "Damaged"
+    ],
+    "seeds": [
+      "359881824b7b",
+      "42f2fc6da875",
+      "88b35cf943cb",
+      "81a788ea3f19",
+      "6b30d9eb1451",
+      "fd13aa0de278",
+      "d83a3ca116e9",
+      "4f1bec05d2e9",
+      "39b9c7ee5cac",
+      "d04fa1b1a1a2",
+      "86172bd80bac",
+      "e4e4e01b94b8",
+      "05570437159d",
+      "a19f22197e88",
+      "472f5603b646",
+      "69967ed39076",
+      "a00726710d76",
+      "843e699bd4ca",
+      "c932ecb127cd",
+      "074e302d0f31"
+    ]
+  },
+  "Marie-Claire Girardot: en_un_sens": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "4c42c8d3a917",
+      "2a93449efbe7",
+      "28cfd7ac08a0",
+      "f96e14af8231",
+      "ad546c05a47e",
+      "0d4ac022f10e",
+      "20bcb921b16d",
+      "86ab829e6dba",
+      "afb0e419db9b",
+      "c3d69fce702d",
+      "b5daf73b53a3",
+      "2273d57fa7b1",
+      "8301c83da6e5",
+      "ccfa426b3167",
+      "d02721d35587",
+      "4f565dee2525",
+      "4971d2550d7a",
+      "b47931031d61",
+      "f4d20ae3be02",
+      "31bdc84c42f3"
+    ]
+  },
+  "Marie-Claire Girardot: go_silent": {
+    "events of seed 0": [
+      "ConditionRemoved"
+    ],
+    "seeds": [
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784",
+      "4701ddbc8784"
+    ]
+  },
+  "Marie-Claire Girardot: step_back_first": {
+    "events of seed 0": [
+      "Attacked",
+      "Moved"
+    ],
+    "seeds": [
+      "a5a3e347ac5c",
+      "d8c2e814971e",
+      "b4c73b9d5f4e",
+      "ad10e50eb921",
+      "8f01b4d1f2e1",
+      "5bb110f50a1b",
+      "502595137ad0",
+      "de3174f6de32",
+      "09db6cc15b3b",
+      "e9150ff8030a",
+      "265ae6e5eeab",
+      "d3b8bfbe0f44",
+      "d4766f69ca9a",
+      "f3be424a1650",
+      "5ecf2b9f9651",
+      "7d3946fb0590",
+      "32f5a06deb5f",
+      "81f09e7607bb",
+      "d6bb6fc32fc3",
+      "8d1b2dc15688"
+    ]
+  },
+  "Pete Rammer: hammer_down": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "baf3fdf02f30",
+      "217ed0285458",
+      "473297210eec",
+      "c56d37374d9a",
+      "7eb82276b9e1",
+      "23b895685289",
+      "02c69d69d4aa",
+      "70f3b71637ef",
+      "512ad8c2326f",
+      "91537d736f47",
+      "f0ecf1b81534",
+      "9b0b86e62030",
+      "f98338e8287c",
+      "94e2238d1d2c",
+      "fb84ad44eb9b",
+      "1542b111a092",
+      "7ec972648b54",
+      "a3d8e044b014",
+      "9c31325a5477",
+      "70b52bfc585d"
+    ]
+  },
+  "Pete Rammer: plant_like_a_post": {
+    "events of seed 0": [
+      "ConditionApplied",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94",
+      "9a05c7597c94"
+    ]
+  },
+  "Pete Rammer: ram": {
+    "events of seed 0": [
+      "Charged",
+      "Attacked",
+      "ConditionApplied",
+      "ConditionApplied",
+      "Moved"
+    ],
+    "seeds": [
+      "8299f5369a60",
+      "f6a326d4bea9",
+      "f4ac1552cbc7",
+      "f82638dd8408",
+      "fa99d5c6c0b1",
+      "8fd92e4cbc99",
+      "65b975a7fd16",
+      "d320b33aeea6",
+      "1883f9f9aa7d",
+      "5c5b585feecc",
+      "f0ffc116933e",
+      "236e0de66580",
+      "3f2f027bdd60",
+      "52f3e8955f5e",
+      "aa2b27b45428",
+      "492ce2eda6c6",
+      "cd9c98dc2ccb",
+      "c05b619d6699",
+      "c2f43057faab",
+      "1201491a7d0d"
+    ]
+  },
+  "Pete Rammer: silent_loom": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "4964381c833c",
+      "8e2acd2b84c7",
+      "75758224a722",
+      "1d000c53372c",
+      "3a8c02036d6e",
+      "2d9ce1682845",
+      "a40963cf814e",
+      "a9c2333aa865",
+      "a7b3f8b723e0",
+      "768bdafcd14e",
+      "6816bff4c4be",
+      "591501ce1324",
+      "e934f2c32724",
+      "91331705c6ad",
+      "cb410dd3eaeb",
+      "5099525e35f4",
+      "8bfa5b490ef7",
+      "33dad3ee06bd",
+      "c39461e8610c",
+      "90746f824321"
+    ]
+  },
+  "Pete Rammer: sledgehammer": {
+    "events of seed 0": [
+      "Attacked",
+      "Damaged"
+    ],
+    "seeds": [
+      "17a3441d7148",
+      "d0c7364794cb",
+      "cb4d86187dc9",
+      "d1fdeb3f9cbd",
+      "f25146e5ccae",
+      "f592a3e698e0",
+      "2c7d3fb05ca2",
+      "edc0e4468778",
+      "37dadb0837b5",
+      "a4da94d77f66",
+      "ddb883486a1e",
+      "946ac2462322",
+      "9af7887df18d",
+      "d85fa8dd9cfc",
+      "62e871de39bb",
+      "1f2255727347",
+      "b1940aa68a57",
+      "4384132ff2ec",
+      "e53e0e2ea106",
+      "ff60f3f4fb8b"
+    ]
+  },
+  "Pete Rammer: welders_grip": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "399affd713ee",
+      "a718cb51f2e7",
+      "1947b389735a",
+      "988dfa0f3bfb",
+      "4ec2ad26bf8b",
+      "4e5c2703f70e",
+      "5267fb013f17",
+      "5c70fddc291a",
+      "f68b3c793e52",
+      "1327edfe37a8",
+      "3aa9c8e8ce33",
+      "bc950608782b",
+      "26a26a725473",
+      "f56570802f36",
+      "fa6b5cfc2956",
+      "02b7f7f18560",
+      "35a8ccadd755",
+      "3f275a15de96",
+      "bdb2bde52f6d",
+      "6f6944c7ef67"
+    ]
+  },
+  "Zoie Ross: creeper_slide": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "eeeda1001698",
+      "d247a3e24ef2",
+      "f6f55dcdcf17",
+      "a4c3ab5da19a",
+      "c2b2816b4116",
+      "46f16d50cee9",
+      "39c9093f3ede",
+      "e1d8842f6c6f",
+      "7db845e69f6a",
+      "7e10f81711d0",
+      "821cf51bb96c",
+      "2eb1eccf62fa",
+      "08af358d341b",
+      "f0f66649bcfd",
+      "74818e41b806",
+      "c8544a189cc8",
+      "8b45aaf043c8",
+      "dea2fcd82351",
+      "c5df9ee6864e",
+      "b821eab27384"
+    ]
+  },
+  "Zoie Ross: loose_part": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "7b996c7a3ca5",
+      "0df42a319682",
+      "041e227558e2",
+      "0c29ffa1682c",
+      "769c7605022b",
+      "c8c0b614f316",
+      "018eb94dba0f",
+      "bb1f955a120f",
+      "ea970be19187",
+      "0db118eb2fbc",
+      "7d52acf01140",
+      "6cd7094233fa",
+      "3b6d5813f904",
+      "1e8d22fef931",
+      "338b8a3bca01",
+      "3677e9260a62",
+      "b7395a6b8be3",
+      "2748162ac33b",
+      "cb04fd60946d",
+      "6651520e3c40"
+    ]
+  },
+  "Zoie Ross: wrist_rap": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "2e9c61a4babd",
+      "dbbc29a3ca57",
+      "ddc1eb321d00",
+      "d8004bd1c9a5",
+      "f5b154e3222e",
+      "a203e4208db0",
+      "607f07b67448",
+      "a7719ab227ae",
+      "9c9a75fe5d78",
+      "40e7a198e5ac",
+      "1cf9ad3cf3a7",
+      "df63561c65af",
+      "d645ba58697e",
+      "1d5b13fb3b76",
+      "0585e5e4e98e",
+      "0c912b4328a9",
+      "76be273a9c4c",
+      "5d5bb558d853",
+      "b5204e64829f",
+      "6d6e4f9f856f"
+    ]
+  },
+  "Zoya Mitchell: chain_wrestle": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "Knockdown",
+      "Damaged"
+    ],
+    "seeds": [
+      "54d16cbc35d5",
+      "1a0d39d01d96",
+      "85e5ae7c0aa0",
+      "35534f359b6a",
+      "5466a4210f4a",
+      "9f2e21b7c262",
+      "4c3de40dee68",
+      "4fe04a972bcf",
+      "8f32bfb556d5",
+      "36cfe3615c57",
+      "044170932bd0",
+      "11270d5a286e",
+      "0192f15e4830",
+      "dd5dd29c16a6",
+      "589597abc6ac",
+      "7946c684c9d3",
+      "01c13ba9ebdf",
+      "2064f535f55f",
+      "f64ec640bce2",
+      "bec30d315ce8"
+    ]
+  },
+  "Zoya Mitchell: go_quiet": {
+    "events of seed 0": [
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7",
+      "53c3631680b7"
+    ]
+  },
+  "Zoya Mitchell: mp_wristlock": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "Damaged",
+      "SubmissionProgress"
+    ],
+    "seeds": [
+      "ee8cc19bb0a1",
+      "637160ffb3f3",
+      "b1e30b6a4d3a",
+      "2e905e93a483",
+      "17e56da17a0f",
+      "d2cc71f36558",
+      "1375230d73aa",
+      "d083e1664627",
+      "1ea34b518aa6",
+      "4b888f1abf5f",
+      "9b93034431b2",
+      "725e24a2ef4b",
+      "487ea0037db2",
+      "bc41e33a72a0",
+      "c26f5699d341",
+      "50d32a2452c5",
+      "4f6e153b495a",
+      "0a002596f871",
+      "b86ff461c14a",
+      "56aba1328800"
+    ]
+  },
+  "Zoya Mitchell: rangefinder_jab": {
+    "events of seed 0": [
+      "Attacked",
+      "Damaged"
+    ],
+    "seeds": [
+      "de6794cc5a49",
+      "0e7ab88f7b9b",
+      "eef21ad70bf2",
+      "be0f8c03fdb8",
+      "230f70db38e5",
+      "c081236b92d6",
+      "02886105bd9a",
+      "1596875b0c03",
+      "350b16d4f564",
+      "3efb4147a615",
+      "9de5ccee323d",
+      "9ccfdb553a47",
+      "2eb46799a6ec",
+      "49d3305003f6",
+      "41851202ac0d",
+      "0765b973aead",
+      "b9ca638cae33",
+      "d149347bea23",
+      "720299dd621e",
+      "4e3ae671c200"
+    ]
+  },
+  "Zoya Mitchell: red_zone_flurry": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "0d52762a70a2",
+      "5052a1f46c51",
+      "35c08c366411",
+      "b04670ed8793",
+      "b24db42ac89c",
+      "d649cea67b61",
+      "33ab5a42c09c",
+      "d3698074ad11",
+      "3168db0f12c9",
+      "5874172ee7dc",
+      "289b071c48e8",
+      "285ec00b08c8",
+      "eb793a47c1dd",
+      "745851664934",
+      "998d109722a4",
+      "60ad92e5cb4f",
+      "70f0b2c00a70",
+      "26c30c773fdc",
+      "84a92bfa4674",
+      "f5664a7a51b8"
+    ]
+  },
+  "common: arm_bar": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "Damaged",
+      "SubmissionProgress"
+    ],
+    "seeds": [
+      "2aa04c1d0124",
+      "6a0662df21d2",
+      "6346d9821b91",
+      "d81f60530df8",
+      "b5a0874f2ea3",
+      "2054d117a0a3",
+      "67401f61eeb5",
+      "221d1905f830",
+      "f7922a3a9c49",
+      "ad7a32d91e8b",
+      "17c0e80d912e",
+      "901bc420bdab",
+      "74a83581e2ef",
+      "dfc60ebab9d1",
+      "cea822aefd3c",
+      "355e04f9eb21",
+      "42e043dbb0a1",
+      "e6260a12eaf0",
+      "a157ffa350f3",
+      "4b09279de181"
+    ]
+  },
+  "common: back_off": {
+    "events of seed 0": [
+      "Attacked",
+      "Moved"
+    ],
+    "seeds": [
+      "98a8160178c6",
+      "e0d8e2ee29e8",
+      "877b8cd028ee",
+      "801787dfbcdc",
+      "3507d5b02263",
+      "1044df0416d8",
+      "55cd057aa186",
+      "8cfc72bbac98",
+      "20578f5061d9",
+      "767a8ba86653",
+      "0e1e3a09b927",
+      "53bf9da77384",
+      "0906b4cc12ee",
+      "b31c4c1e74c6",
+      "899f7d2519fc",
+      "f692f10969c2",
+      "f8223bef0f62",
+      "3732d07c67f0",
+      "f89687e90c3d",
+      "25d8bca38050"
+    ]
+  },
+  "common: bark_rub": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "1d74b6088c8d",
+      "d88c1b575c2a",
+      "17987f132f4a",
+      "6fbe553ab6c1",
+      "1cf4881e0698",
+      "1739161c7aa4",
+      "ae57904f4a5b",
+      "96cbdab10cfb",
+      "7108b819b17e",
+      "3dcda420b291",
+      "ee35b364f508",
+      "f5a8075b2afe",
+      "b85a2ec6f3aa",
+      "b826f82ab270",
+      "6684ce365df6",
+      "986f7c599ba8",
+      "d01509db8778",
+      "22c77dce2dab",
+      "b6edd515e3df",
+      "e4c0e8671de9"
+    ]
+  },
+  "common: bear_hug": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "SubmissionProgress",
+      "Locked",
+      "Checked",
+      "WantsToYield"
+    ],
+    "seeds": [
+      "8fcb7740fee0",
+      "d487fc21bcd7",
+      "dfec46a31022",
+      "b9573da91921",
+      "006f06b246ab",
+      "845c1055d781",
+      "a672c5b9c3fb",
+      "76b7c11e7bf6",
+      "6fccae3c8ffa",
+      "a76c1be67d15",
+      "e4f07e912998",
+      "5b6761f906f0",
+      "5f3aa06c979f",
+      "ac31032f6943",
+      "9a9c2a4aae0e",
+      "17769cdb43a4",
+      "4b45c86628e7",
+      "a1b94aada8ff",
+      "e4124abc9ea4",
+      "5ab657f0951c"
+    ]
+  },
+  "common: body_shot": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "fafa2e24d933",
+      "82080ddfccdf",
+      "a29744ed0ccc",
+      "8e48077d2a2b",
+      "7671e925b5bf",
+      "f46b2bf8c366",
+      "4f4f025f8e67",
+      "871817a5e781",
+      "9f09938eb2c9",
+      "3d0935a99a36",
+      "c444f6631c8e",
+      "ac7784adb65a",
+      "064c85bfb71c",
+      "3be02d380851",
+      "3bc218f4ef53",
+      "99a1d7b7fd9d",
+      "c23c37a9a3aa",
+      "ce756ea8511e",
+      "312a983a4503",
+      "d558ef8219e7"
+    ]
+  },
+  "common: brace": {
+    "events of seed 0": [
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed",
+      "570d3f461bed"
+    ]
+  },
+  "common: break_free": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "7cbdd083a9e9",
+      "af3fe1eb1721",
+      "5a71f9756d15",
+      "0ef0158cf6a9",
+      "8aa8f91db8ca",
+      "b40ee9cdf50f",
+      "e719e5888dce",
+      "3ed6a3e4087a",
+      "9b35c82e2870",
+      "c56dd1436e1b",
+      "6d7860c65dd5",
+      "d34359b21fb6",
+      "b29ed48cbfda",
+      "310ffc9fe337",
+      "b17a9eac2c5e",
+      "c8a4ad81d145",
+      "204d046aebc8",
+      "8895f075242c",
+      "1095ce9f7b37",
+      "6be69d898287"
+    ]
+  },
+  "common: catch_breath": {
+    "events of seed 0": [
+      "CaughtBreath"
+    ],
+    "seeds": [
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d",
+      "87a6d4bcc52d"
+    ]
+  },
+  "common: choke": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "SubmissionProgress"
+    ],
+    "seeds": [
+      "ea12ebcad9d5",
+      "b6ee8ab22cf4",
+      "6617353ab310",
+      "653daee36770",
+      "a9fb2e029c5a",
+      "9ef2eae5fa26",
+      "f96c21ae1b44",
+      "4b18f6e57600",
+      "bf262ce0231f",
+      "b8e06474934e",
+      "48268cb45c41",
+      "bc5b5fb8657d",
+      "d9d32a28e9b2",
+      "478f8adce3d6",
+      "c31946ed09b2",
+      "2dbef7970244",
+      "a08880c0c281",
+      "bc2f98717215",
+      "35586e7157c8",
+      "6342e181e9d9"
+    ]
+  },
+  "common: close_in": {
+    "events of seed 0": [
+      "Moved"
+    ],
+    "seeds": [
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1",
+      "483f3f733de1"
+    ]
+  },
+  "common: compel_duel": {
+    "events of seed 0": [
+      "Attacked",
+      "Compelled"
+    ],
+    "seeds": [
+      "4aca5579e106",
+      "15e567b90c3b",
+      "d7a9edb667eb",
+      "b49fdfa78249",
+      "117d3400ceee",
+      "30b22fac8363",
+      "84813787538d",
+      "ca647cd47b19",
+      "e9da0acb9979",
+      "fd290083bd48",
+      "b704c1673bec",
+      "1159a28ed78e",
+      "dee7c1093acd",
+      "85aadd5371af",
+      "10bbce9c3e02",
+      "5caaf4b1c1d0",
+      "553560e66aa3",
+      "862313142ef4",
+      "4b8dda7ba02a",
+      "8e106ba730c8"
+    ]
+  },
+  "common: cross": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "541c3d3de45f",
+      "cded127ba099",
+      "99eab270647b",
+      "bd87640e6530",
+      "50c8c1e3c658",
+      "9d3ad73218b2",
+      "fdd7fd895e7f",
+      "affa1d37f176",
+      "59a3984a802d",
+      "09e56cee86ef",
+      "d87a9fc93c70",
+      "5e46893d9f3a",
+      "c3a0bf6152e3",
+      "1fbced448d83",
+      "221ff8b43444",
+      "ffa56ee85b0f",
+      "c88d65956bf6",
+      "4c7537dfc493",
+      "e928114ca3f2",
+      "352cb6cb3d32"
+    ]
+  },
+  "common: disarm": {
+    "events of seed 0": [
+      "Attacked",
+      "Disarmed"
+    ],
+    "seeds": [
+      "4f6dc93db181",
+      "1d2313786d10",
+      "11bba022b474",
+      "f214f6d2c240",
+      "8de9fad23f07",
+      "9dca40a66331",
+      "e3e8e0907896",
+      "8f110d6b90a9",
+      "55d298bf8b33",
+      "035c3a3f015d",
+      "4b920d0a77ca",
+      "730a7b620ee8",
+      "4773b284bf71",
+      "773ca05fcdc9",
+      "8df693469767",
+      "336673893523",
+      "3e8728b6c876",
+      "539bb57b4e04",
+      "a6d974571d8d",
+      "a9b482e9cc6c"
+    ]
+  },
+  "common: drag": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "49717c46064b",
+      "39a62e0cb506",
+      "cf79c9dcdfcd",
+      "0ccf719228ec",
+      "d5126294cc8c",
+      "fedcfb59d41b",
+      "fb9cd0874afe",
+      "ba7efddfd396",
+      "d4a962682c6a",
+      "f5eb1021541c",
+      "a35cdaddeae1",
+      "7a3a68a5f0ca",
+      "15d8b8027110",
+      "b717823258bc",
+      "60e23794f18b",
+      "9579c4947f9b",
+      "93c00ed7518f",
+      "415e67fcb307",
+      "e65c3a49d2a7",
+      "6b6f1f13986c"
+    ]
+  },
+  "common: elbow": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "1a799fc6cb3f",
+      "9e23c7b1019e",
+      "f5a705d2292d",
+      "0413b87c7825",
+      "1b3167b0bc1b",
+      "1f7710bfa046",
+      "28fc486cdd1d",
+      "61f295afc176",
+      "a7eb41354249",
+      "dbcff6e97c87",
+      "75633be52b73",
+      "a4eaffc2d1bf",
+      "8630c8d04c41",
+      "96bdd88a042c",
+      "4e65ea79988d",
+      "35202eafe0f8",
+      "087f905adf93",
+      "032a55435177",
+      "962b2d2135eb",
+      "07152ec968dd"
+    ]
+  },
+  "common: eye_gouge": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "2c9711faad4a",
+      "1ee6b47a439b",
+      "b7627b9c6ac5",
+      "fc010d050263",
+      "2c2b8f1950e9",
+      "8c722d80b1c4",
+      "88d2ad361ec3",
+      "c3e8a4b7d2c8",
+      "7d1a4a742db5",
+      "f3794f01c36e",
+      "45c9187285dd",
+      "357c3ddbd971",
+      "c998a5bd2ba9",
+      "949f0d779aca",
+      "9e5b5cc74749",
+      "a29d3c74dc79",
+      "9c8e98e284c3",
+      "ac71d893d1fd",
+      "469aad0102bb",
+      "649a9df45413"
+    ]
+  },
+  "common: fear": {
+    "events of seed 0": [
+      "Attacked",
+      "Compelled"
+    ],
+    "seeds": [
+      "c41b6f596478",
+      "7809dbc00bde",
+      "f38a6a6fd18b",
+      "bae01692d452",
+      "7667e8e24cab",
+      "4a28ef592401",
+      "b5f166a094df",
+      "80764c3045a4",
+      "82324c25055d",
+      "f86e7f7f575d",
+      "2210812369f4",
+      "5b90d132a2a6",
+      "9794df52159b",
+      "6edc611ab7c1",
+      "c62a33735e6d",
+      "93745e34f740",
+      "b26ef1a35912",
+      "614c9368a432",
+      "123a2ac4f425",
+      "1d01e34277bf"
+    ]
+  },
+  "common: feint": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "f64ec8cd9f19",
+      "c092fa538c02",
+      "5f54e066780d",
+      "f248eb3bf8bc",
+      "dc9f102c571d",
+      "608db9cc88b2",
+      "9e203fc18c7f",
+      "703fba0284d3",
+      "6d0ba56dc70c",
+      "402f67b02b9b",
+      "e37d34102e47",
+      "891731d0f015",
+      "486857bd3e73",
+      "2531b23b0d0c",
+      "4b2466b7ac93",
+      "8a4068d88804",
+      "30cdf844c35b",
+      "230210a5e4c7",
+      "b92f98a2e7e3",
+      "d83c1de2212d"
+    ]
+  },
+  "common: flee": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "fc776a231753",
+      "52e270cf743d",
+      "6d31b781cd6b",
+      "32217607ab1f",
+      "7976eb4c64e9",
+      "0cd16d646a16",
+      "f01bd7144bb9",
+      "58177628460a",
+      "23a83c182af5",
+      "4c4dd000da92",
+      "5b77eb2908b9",
+      "c4bcd266a972",
+      "7323fae66be1",
+      "c62981329277",
+      "e29688ea82a3",
+      "c0a219e38306",
+      "3412111e9c2b",
+      "868b7bf1c6ac",
+      "8e2c297c40ed",
+      "e46b02cf9b6b"
+    ]
+  },
+  "common: force_neck_snap": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "Damaged",
+      "Down"
+    ],
+    "seeds": [
+      "ecd817d4f922",
+      "e7e7fd35516e",
+      "8491262cb120",
+      "4b48fa19ca66",
+      "c8c3e61b03d2",
+      "aed9977d15c3",
+      "9f3120960177",
+      "ce4c01501a6c",
+      "13bfd1590319",
+      "c074a78e0494",
+      "d1cbbe62c3b6",
+      "e59e1f9cb135",
+      "8207f588df59",
+      "4efdaf7500d3",
+      "44e96f352bd6",
+      "202347dd5132",
+      "b6a41dac3a38",
+      "183025e5937a",
+      "0e30e71ef5c5",
+      "5370c5f6999f"
+    ]
+  },
+  "common: get_up": {
+    "events of seed 0": [
+      "ConditionRemoved"
+    ],
+    "seeds": [
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b",
+      "e3be0be3126b"
+    ]
+  },
+  "common: grab": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "82083f86b750",
+      "40d8b3d50f05",
+      "184744bb8f27",
+      "8b0af788e9b6",
+      "f13b9976bc91",
+      "b753132f3dcf",
+      "5d1130b3c910",
+      "297eb061804c",
+      "b8fe59fcf392",
+      "51d0b92fcb79",
+      "cedd5aaf7b9a",
+      "f160456c20e2",
+      "47050d0d507b",
+      "098dc09ee1b2",
+      "2039ab9bcc1b",
+      "c0a77e19816b",
+      "8664f64b2f02",
+      "0c3811a52171",
+      "96714f599b8c",
+      "b6e00736627d"
+    ]
+  },
+  "common: ground_pound": {
+    "events of seed 0": [
+      "Attacked",
+      "Damaged"
+    ],
+    "seeds": [
+      "e74f2b58985c",
+      "1170d6636ba3",
+      "3b2d45cc4afb",
+      "fa6979d37a7a",
+      "1f59d721913f",
+      "58ac0e30736b",
+      "801f77e21115",
+      "0af5bd178445",
+      "4efa89235fab",
+      "a8b09535eb32",
+      "e4a070dc24c4",
+      "d31bba00bf2d",
+      "d2b79fcfadf8",
+      "8bbada132566",
+      "da870e3735ac",
+      "0c77cd44c02d",
+      "b78940347022",
+      "908b32ae05d2",
+      "0fc7b5e582be",
+      "fdb35fada845"
+    ]
+  },
+  "common: guard": {
+    "events of seed 0": [
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998",
+      "81020e75c998"
+    ]
+  },
+  "common: haymaker": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "fe3338bfdded",
+      "45f4b0141bb0",
+      "b90dd1ff07a9",
+      "a233c3c51133",
+      "4d3deab1c277",
+      "f9e2f056c5d1",
+      "0a01157d680d",
+      "d06076973945",
+      "3e8e86152a1b",
+      "6aaba1377da1",
+      "367d9cea02e0",
+      "b36e6cdb2ab9",
+      "7f2790921315",
+      "2e0606f15a3b",
+      "e9150235bf64",
+      "5648a8e2fd32",
+      "48688bad5647",
+      "8a5f0d630f7f",
+      "d1ee0e649380",
+      "3107a755e76c"
+    ]
+  },
+  "common: headbutt": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "fa771a94aacb",
+      "f2fac7909a36",
+      "d2ddbc8965d2",
+      "3e8e40e9e49d",
+      "6f5b426f3399",
+      "eebe3f00dd46",
+      "1e1862417b0c",
+      "17d2300e8b6c",
+      "967b3cc2c839",
+      "fc98917093c1",
+      "5cf607885c41",
+      "3c4dd6147efb",
+      "164e12f6b2b2",
+      "a0a6d2273a78",
+      "621415e4a33d",
+      "152020b1920f",
+      "8119bb4e5a1e",
+      "817827531920",
+      "6c7df0c18fb2",
+      "c14e0756c4c5"
+    ]
+  },
+  "common: help": {
+    "events of seed 0": [
+      "Healed",
+      "BackUp"
+    ],
+    "seeds": [
+      "aa7aaacadf06",
+      "c1e44a5cd2b1",
+      "4a829cbbabe3",
+      "c1e44a5cd2b1",
+      "c1e44a5cd2b1",
+      "39b9ba54aeae",
+      "4a829cbbabe3",
+      "39b9ba54aeae",
+      "c1e44a5cd2b1",
+      "aa7aaacadf06",
+      "4a829cbbabe3",
+      "aa7aaacadf06",
+      "aa7aaacadf06",
+      "39b9ba54aeae",
+      "4a829cbbabe3",
+      "c1e44a5cd2b1",
+      "39b9ba54aeae",
+      "aa7aaacadf06",
+      "c1e44a5cd2b1",
+      "4a829cbbabe3"
+    ]
+  },
+  "common: hold_creature": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "Damaged"
+    ],
+    "seeds": [
+      "7913242954b9",
+      "98edca978bfb",
+      "5493fb5a2647",
+      "d7e408bf0a44",
+      "985ef314c65e",
+      "926c5c3b4efe",
+      "37ef4265a311",
+      "a2852fd30284",
+      "9cc23bdbba91",
+      "954f243fab41",
+      "b868e1e8641f",
+      "43ecdf7e4053",
+      "43101425b5fa",
+      "882de8fc6b47",
+      "d53c3a7e223d",
+      "5069ebde85b4",
+      "dabf08b3afaa",
+      "a59c53eb67a8",
+      "71240e4a3516",
+      "6aa3144e4547"
+    ]
+  },
+  "common: jab": {
+    "events of seed 0": [
+      "Attacked",
+      "Damaged"
+    ],
+    "seeds": [
+      "cba2876f06f8",
+      "bc70f5f40d11",
+      "569f62252a79",
+      "46f88d666a0e",
+      "8c4313050944",
+      "876ab4aa90e3",
+      "4e6312628b49",
+      "d098fcc7c557",
+      "c9f31a1c85ef",
+      "82a90b6b9d64",
+      "034390868cdf",
+      "f76a2238def6",
+      "a3b645ff1229",
+      "88c82d60625d",
+      "dca558f394e2",
+      "23c1aa77c372",
+      "896239436ae7",
+      "5b494174665e",
+      "d257f480100d",
+      "aa472f779606"
+    ]
+  },
+  "common: kick": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "be600d60019f",
+      "46123fd649d3",
+      "79183f5fba14",
+      "5205cc6b7c3c",
+      "d8ae6710488b",
+      "9924660c5749",
+      "11f23504ddcd",
+      "9abc6a2d3dcc",
+      "6a4092c9d1aa",
+      "bf232091ea2d",
+      "8c7300be16f5",
+      "5bb57d69b4df",
+      "8905bb434a9f",
+      "4fc802392018",
+      "8deaad8dfd21",
+      "6e7bc88e1b9c",
+      "90c55ef9975e",
+      "9aa13d4bccf9",
+      "60f6047309f0",
+      "e3b32d4ae0bf"
+    ]
+  },
+  "common: knee": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "52c9bfab4f7d",
+      "69ca60f266da",
+      "c37a0c84f301",
+      "4bd916ffff01",
+      "dd4098e4f3de",
+      "48447e6549e8",
+      "1458cf5d4fdf",
+      "b307b8025c82",
+      "df02583ca159",
+      "35588b3133b6",
+      "6cec302c8561",
+      "11f5c236c307",
+      "f5af9657c4cd",
+      "59a6c12dc86e",
+      "3bc933580f05",
+      "6e23d6afe89c",
+      "65230651ce09",
+      "e3ce946bd041",
+      "7e9e03ef8b8e",
+      "5b82abc95747"
+    ]
+  },
+  "common: low_blow": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "9bae56370159",
+      "5007e95c58f7",
+      "9221279c1a6b",
+      "86b6101698a5",
+      "7fc0f843d197",
+      "e3c0afd4ed5c",
+      "daa253750c8b",
+      "21c3ef4e0b51",
+      "41b5fd06c760",
+      "11197a887721",
+      "2b63c5b2e19c",
+      "135537c4e1a8",
+      "f3e478844547",
+      "24a8263241fc",
+      "beec8b29541c",
+      "4c6525138315",
+      "b6e0b541d028",
+      "52365478a741",
+      "bbd051f5e086",
+      "064cdf93350a"
+    ]
+  },
+  "common: neck_snap": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "Damaged",
+      "Down"
+    ],
+    "seeds": [
+      "5e0efb1f5bfa",
+      "9f888e6f020a",
+      "ab9e6c9f9787",
+      "9e7a1efd82e7",
+      "f9f4fc6ef5a8",
+      "e8236d5f3383",
+      "b513b74a2e1b",
+      "ec7a46bbe606",
+      "09ca4a8d6f6b",
+      "f48bde55b3dd",
+      "a114a370291d",
+      "de77f703edd0",
+      "95e422400829",
+      "acd112afb25c",
+      "36584704d868",
+      "62f6c05b339e",
+      "e75beb550831",
+      "8a21a955089e",
+      "d4be7f485166",
+      "eaa769732266"
+    ]
+  },
+  "common: pick_up": {
+    "events of seed 0": [],
+    "seeds": [
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407",
+      "42bdcbd1b407"
+    ]
+  },
+  "common: pin": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "5955a1cc0736",
+      "df22231a0504",
+      "cb0734f50153",
+      "51968490c95c",
+      "c31577b72f0a",
+      "2cefa5c14459",
+      "a4ba9c05a778",
+      "b53921b9327c",
+      "171a6bdb285c",
+      "5cefd0564cf1",
+      "3a1bbb87862c",
+      "862dcd041abf",
+      "cac1e3c206cd",
+      "51688050a6bf",
+      "68246c0c8a0f",
+      "9be03c08e355",
+      "831da1e2f68c",
+      "fd01044d23e7",
+      "5d521f609b2e",
+      "7857e2bdd086"
+    ]
+  },
+  "common: press": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "368de30f5638",
+      "c271c5cfec03",
+      "0b9e7f20558a",
+      "431ae6e59171",
+      "324d3f8a9ca8",
+      "e1226207c22a",
+      "0d502ca4aec0",
+      "c3adbcaa66b9",
+      "5dad9c1fb23e",
+      "319edd266738",
+      "e89dc1800fac",
+      "71d61dd8142c",
+      "a7fb235af1f3",
+      "0dc101e23cef",
+      "ce7a64799f30",
+      "1a79f596205f",
+      "04983e1f044a",
+      "c27488486589",
+      "f862a70b74f2",
+      "b13f4b08c8c5"
+    ]
+  },
+  "common: pull_off": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "a39b903e3e9a",
+      "68e26de9b2df",
+      "58a2c054ae57",
+      "a7d97ed29f02",
+      "59fb593a3e8d",
+      "213456c898eb",
+      "cd755d7742a1",
+      "ca8529b320e1",
+      "6f8201d30bd1",
+      "cabdfb30b361",
+      "ddfa18e3004e",
+      "bd3258ec9f34",
+      "0d04e72e9279",
+      "2cd07dc0b84c",
+      "3f0f54a50e5c",
+      "3cc605cd8d48",
+      "32ccd6c28418",
+      "0f6a16cc49ca",
+      "abfabe504e25",
+      "6d7d1a1c4f92"
+    ]
+  },
+  "common: scramble_up": {
+    "events of seed 0": [
+      "Contested",
+      "KeptDown"
+    ],
+    "seeds": [
+      "062a0b0f5078",
+      "9e5cf236f740",
+      "64e338130a20",
+      "98f338f41eef",
+      "8a000f21818b",
+      "6be53855bd59",
+      "ceed2338cb63",
+      "25682778e509",
+      "9d8ea2f75d37",
+      "00e0f21a9852",
+      "9e1324d76f32",
+      "3185f8181d5a",
+      "9fd39ec13f2e",
+      "88ac82c0296d",
+      "746772d3d281",
+      "10e0098de644",
+      "69fdea82c47e",
+      "bf981ee35ea3",
+      "46e6811b5c88",
+      "7d959121aeae"
+    ]
+  },
+  "common: shake_awake": {
+    "events of seed 0": [
+      "WokeUp"
+    ],
+    "seeds": [
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889",
+      "5d67f94eb889"
+    ]
+  },
+  "common: shoot": {
+    "events of seed 0": [
+      "Attacked",
+      "Flew"
+    ],
+    "seeds": [
+      "083b7158857a",
+      "adaa70b7d892",
+      "2e7fc7802b8e",
+      "6d56294a4dc9",
+      "5db343a17a21",
+      "d5dcf0dbc3c7",
+      "31bc877df2dd",
+      "e2af4356a40a",
+      "8476278817c8",
+      "6c60528602ed",
+      "a709ad929a20",
+      "a7d8e699bbfd",
+      "fc4a217d082b",
+      "4bc864dcd960",
+      "6193c0ae0588",
+      "e68a6d818944",
+      "d9317fc5bea0",
+      "d4bf2130e478",
+      "b0def65285e1",
+      "7ead03271bda"
+    ]
+  },
+  "common: shove": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "a0cf4ba84a09",
+      "c57f58339b27",
+      "f78b3ab26d0b",
+      "d07958b28431",
+      "25f04f95d3f6",
+      "ce3906979b4a",
+      "3a98901d5685",
+      "25225ca589c4",
+      "bc365ba2dd68",
+      "0ffd49fc42e0",
+      "f8eed0b39f56",
+      "835ea7b01647",
+      "83e61fc85e41",
+      "20bcf7f9f30c",
+      "53d164b53815",
+      "d15e99d466fe",
+      "36e8532b60fe",
+      "a8779365106d",
+      "99a0d0b04f6c",
+      "ad237b00f09f"
+    ]
+  },
+  "common: slap": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "ac58fbc6e0c6",
+      "60ea4a62dcc0",
+      "ccd3b011673c",
+      "1b5069e0417c",
+      "25168e1bf504",
+      "c3ecf7a2652e",
+      "a6340017a8fb",
+      "e55ea7532c2d",
+      "57f583d3599c",
+      "0da2a4fb5bdb",
+      "fbb198d46fa6",
+      "fc49640fbeff",
+      "681889c0835c",
+      "d8ca91cf3122",
+      "90441dbd274d",
+      "91f5a2f629dc",
+      "4ffd75322dea",
+      "a78a5722837f",
+      "cdc1db207177",
+      "2ae37bd1f7dc"
+    ]
+  },
+  "common: squeeze_her": {
+    "events of seed 0": [
+      "Attacked",
+      "Damaged",
+      "SubmissionProgress",
+      "Locked",
+      "Checked"
+    ],
+    "seeds": [
+      "08095b7f1274",
+      "02442297091d",
+      "716655462a6a",
+      "f0e928cc52a2",
+      "0be3512bb6b0",
+      "07a7561d8764",
+      "6c94a6340bd0",
+      "2e9323746796",
+      "340fd540d95d",
+      "2a7a0a21a3d1",
+      "4b3a1753020f",
+      "1f12711f0436",
+      "9b5d5deed534",
+      "0305ff55cedf",
+      "5d254c530e2a",
+      "4e1baee7142d",
+      "b673cf5463f5",
+      "8c0c9cf063ce",
+      "88ec76df4202",
+      "7d4331a0f96a"
+    ]
+  },
+  "common: stab": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "Damaged"
+    ],
+    "seeds": [
+      "5f8c5c4bc9a1",
+      "1febc5914b92",
+      "baac9ac4a04e",
+      "9a61b34c7665",
+      "deb689359856",
+      "ee4e07e0b7e2",
+      "3075564ff159",
+      "6e1a0001dae2",
+      "41956e93e9fc",
+      "7000f7cbf393",
+      "085806b30537",
+      "7aab710bd2e9",
+      "310fbb7a25d6",
+      "88b8ff550735",
+      "4fef967704af",
+      "33899f35128b",
+      "39c5aefa8e3c",
+      "324c6f5fb5fb",
+      "0d14d1889b1c",
+      "021cf5ece300"
+    ]
+  },
+  "common: stomp": {
+    "events of seed 0": [
+      "Attacked",
+      "Damaged"
+    ],
+    "seeds": [
+      "c6d5b9a5c1a7",
+      "3e9d35ca26bb",
+      "d84ec6d06c3c",
+      "f4c3803e1133",
+      "ff1d77182988",
+      "99a2a0c3f7ca",
+      "79d2f1d4cb64",
+      "ca756639e136",
+      "240b91f7c09b",
+      "5f3ce81533de",
+      "428d1ea2cb61",
+      "5759201d8cde",
+      "7c755253a104",
+      "e9ea8cf23ebd",
+      "aef566cc36d9",
+      "0cf402f41b67",
+      "28c2343bb90a",
+      "99676da4eed2",
+      "941020258a7b",
+      "32bc1f3cdb4f"
+    ]
+  },
+  "common: swing_object": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "31b34d8cb608",
+      "43b40b00648c",
+      "812626ffa75b",
+      "345735d1e3c2",
+      "57eb1fe40d0d",
+      "1efda5b6c156",
+      "88f5b78c34a1",
+      "aac11b18ead6",
+      "26aa3917c485",
+      "c9b2b5773d9f",
+      "1dfe08b1d3fe",
+      "36b222c8fd5a",
+      "d7bf2db9772b",
+      "473af7e282ac",
+      "57b14d9bd08b",
+      "90034cbab863",
+      "02f808a4e477",
+      "804762858ecd",
+      "d304ada7f98c",
+      "f52f09980cfa"
+    ]
+  },
+  "common: tackle": {
+    "events of seed 0": [
+      "Charged",
+      "Attacked",
+      "ConditionApplied",
+      "Moved"
+    ],
+    "seeds": [
+      "2b34f02fee5b",
+      "ccac54b7bdb5",
+      "03a83885cc47",
+      "e1c349a820fe",
+      "244e38390ebc",
+      "2133cadb2307",
+      "8b0d851c5786",
+      "1f3167c6ad1b",
+      "f4aebabcfceb",
+      "72095fcb9a80",
+      "1bbc9ca0f6c1",
+      "c65863e51e12",
+      "eda81602f37a",
+      "7297d0eac66f",
+      "0758ae8a5f47",
+      "6b54126d4bb0",
+      "403c0132a6f4",
+      "72c2483815b6",
+      "f84c52d23376",
+      "20745931b9ae"
+    ]
+  },
+  "common: taunt": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "9f1a4034033c",
+      "f4794316eb7c",
+      "e1dbc0a14a44",
+      "f7e7e5a45fb3",
+      "eeb689d2de8c",
+      "67ba56e40740",
+      "026f7a5b1021",
+      "7b9c0554abe8",
+      "81259934d83c",
+      "9f25290a4a3e",
+      "5bcaf36a6017",
+      "a82a5503959b",
+      "13990693eefe",
+      "d5913ac7b8be",
+      "71b5a56c768b",
+      "bdbb562d1cd9",
+      "0db825ffa25f",
+      "88b346a6910b",
+      "d91fddaf42c1",
+      "39b1db347510"
+    ]
+  },
+  "common: throw": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "2ba847ed81cd",
+      "72dfbe02128f",
+      "4edb38250168",
+      "e3a3fdd9a9b0",
+      "eee68eab6728",
+      "44da66afcbbc",
+      "18b62559bd02",
+      "1bcb2899eebe",
+      "cf8c8ecb2da1",
+      "8b84686ebf07",
+      "3508df67dafc",
+      "f7ffd60bdb8e",
+      "c617a8e1d3f1",
+      "600e187b1574",
+      "d52d89b542ac",
+      "6dc4a0ce45dc",
+      "b53dc4e18790",
+      "fa6fd28628c7",
+      "c5d53741624f",
+      "6247dd8ede24"
+    ]
+  },
+  "common: throw_dirt": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "9c60e22780d5",
+      "2d23a0b9264e",
+      "6eeb16e01ea2",
+      "ee2af24f418a",
+      "e43192081596",
+      "95dcb3e91d98",
+      "727794f47458",
+      "3479269e7286",
+      "843119107adf",
+      "b0c314c4d1a9",
+      "e673df58c654",
+      "5f6fd7d7ae3a",
+      "5e4a97843036",
+      "d72e2bb7cbdc",
+      "d5eeebc91419",
+      "57c635b22b06",
+      "f4cb906fc4f6",
+      "882ab751b379",
+      "00b9f5576dd4",
+      "3fa67075be0d"
+    ]
+  },
+  "common: throw_object": {
+    "events of seed 0": [
+      "Attacked",
+      "Flew",
+      "ObjectThrown"
+    ],
+    "seeds": [
+      "ba2462258992",
+      "9dabd988fcae",
+      "4038c4c15b51",
+      "c969823428aa",
+      "1892e4a12252",
+      "81c878365698",
+      "258e3844424a",
+      "d81bbe88ea6e",
+      "b022d70b572f",
+      "1e63ca8fb244",
+      "a78ba1d04d98",
+      "ead766cfa8ed",
+      "4aabdbb9abbe",
+      "523f12dbf51c",
+      "452bc378e9dc",
+      "99f152985c94",
+      "074e4e5e2c1d",
+      "eaf5732fd158",
+      "f4f583745037",
+      "0adfde7430cb"
+    ]
+  },
+  "common: trip": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "d97ed667d26b",
+      "687351a721c5",
+      "e2fc0249d0b7",
+      "907b8b8779c6",
+      "c0709950a49d",
+      "e0995bd7258d",
+      "ff16edbc7152",
+      "d039cf61e6a9",
+      "dbeb57f0823a",
+      "e564d757b30f",
+      "e495d1d26453",
+      "a1178db38287",
+      "3873ebb62af4",
+      "9355a1a864fe",
+      "68eb1b491751",
+      "887c414de1b8",
+      "dfe7a4102c3b",
+      "7cb49c9f7082",
+      "300aaf8642fc",
+      "bddadf4ebe55"
+    ]
+  },
+  "common: up_kick": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "d353784dd8dd",
+      "d556c6be90cd",
+      "039c8e427640",
+      "27216fad7b65",
+      "26db5a104ab7",
+      "c60d1c311e10",
+      "92f6b7186d73",
+      "377a6b10a175",
+      "f936cc0983d0",
+      "627697333a75",
+      "909fa71fa781",
+      "7790e47b25dd",
+      "c3024f3a50e1",
+      "21ceeac1a16c",
+      "61e2c0739a61",
+      "f638b06e238b",
+      "24dd579465f7",
+      "3e6ee62df070",
+      "d831efa2da31",
+      "1be87d13cb1f"
+    ]
+  },
+  "common: wait": {
+    "events of seed 0": [],
+    "seeds": [
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8",
+      "83a74d5110a8"
+    ]
+  },
+  "common: wall_slam": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "88a17fe7f7e4",
+      "2a02d6f1f71e",
+      "b23bd313604a",
+      "9bedd2b7469a",
+      "a2995f5f7cf4",
+      "1bcea0c6aef5",
+      "d1315642fef0",
+      "14ea37804e26",
+      "630ae75f53ac",
+      "b0af76bcfdf5",
+      "c1493d19bd1c",
+      "1118d691bb73",
+      "3ed01e91bbeb",
+      "e91f189ea8fb",
+      "0bc3ae5936ff",
+      "08bd3e2845a8",
+      "5bb727258811",
+      "06a436a5981d",
+      "80893e519e10",
+      "1ed202d74ab4"
+    ]
+  },
+  "creature android: hydraulic_grip": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "f7071a6863ff",
+      "46331ffe0e48",
+      "08302e8dfe8f",
+      "f4f8e46e9415",
+      "9c409b2f622d",
+      "9ee2e223a2df",
+      "f0412ce57d49",
+      "915a14400d60",
+      "7eb21fa43470",
+      "9202334ceb55",
+      "a7b710331862",
+      "666369f8a925",
+      "c5a561583fee",
+      "d60e1fcf53ab",
+      "75fa10f1a66f",
+      "766cb142ec4a",
+      "55d36036c0d6",
+      "2f53e583ef0f",
+      "c6227b2f00c4",
+      "7489a386bb2c"
+    ]
+  },
+  "creature android: servo_strike": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "e8ce0f336174",
+      "56341198bea1",
+      "febb710771d0",
+      "ddf626dd9252",
+      "43e86f466137",
+      "1303d7e28696",
+      "5c9eb50df7e8",
+      "dcf752e95cd5",
+      "4bed480cbfad",
+      "f6147219cad5",
+      "cb07ac427b4f",
+      "a3b907d0b92e",
+      "9a17af51e52b",
+      "ec15de1d9bca",
+      "f47101b448c9",
+      "45686c610278",
+      "de95d12dc83a",
+      "18a5d18cc411",
+      "4a7d880b4343",
+      "990d041f4e5e"
+    ]
+  },
+  "creature android: threat_analysis": {
+    "events of seed 0": [
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c",
+      "13de0766cb8c"
+    ]
+  },
+  "creature bear: bite": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "f77c0dfec273",
+      "74d4f7f57e49",
+      "14fa11c5399d",
+      "e33743509298",
+      "e3e27ce125cf",
+      "a9dcb6a425bc",
+      "4bd268b54c4d",
+      "b3940c0a503a",
+      "bd906f34cc9b",
+      "880c56d91281",
+      "dbd42e3de890",
+      "cf0814a35718",
+      "07b6b4e52a83",
+      "1e44ee99de1f",
+      "d375eb97cd00",
+      "918a01281a7e",
+      "c51ff6229ea8",
+      "409167d1f63b",
+      "c33bb2b74cee",
+      "4537107b97ba"
+    ]
+  },
+  "creature bear: stomp": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "6507fdf039f1",
+      "463d2a05a285",
+      "bf9cef13cc1b",
+      "a9c25c8cf69d",
+      "eb4ba982c8bc",
+      "df7fe26db58c",
+      "e170a5436330",
+      "dda68c839d23",
+      "126df77fc773",
+      "517ee65f7f04",
+      "d2cf6af8b92a",
+      "36d1bea6a016",
+      "aefdd694ca64",
+      "ecafe22d77c8",
+      "4da4fa8dfb85",
+      "da85e0e50a03",
+      "284258202913",
+      "3906596d62dc",
+      "3e3db24f58eb",
+      "a25c71fe72b7"
+    ]
+  },
+  "creature bear: tear": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "Damaged"
+    ],
+    "seeds": [
+      "dfac38f9bde6",
+      "608dcc1367f3",
+      "92c364534f1e",
+      "b0cdb2ab5346",
+      "ce7df5bfebf8",
+      "86d4679c7f1f",
+      "6b6ddb694a96",
+      "9460fb895924",
+      "67e544bd553a",
+      "18382c120c9f",
+      "7d16c68ba26f",
+      "62a3be175159",
+      "8002f9d790dc",
+      "b04b51bb3d98",
+      "b27f804d2691",
+      "dcf16472f7d0",
+      "c1c54e43fdf8",
+      "c65c9853df89",
+      "0c74cc2c8ed5",
+      "dcb1795146be"
+    ]
+  },
+  "creature blade_trap: swing": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "255484bc2688",
+      "288b2e9c1f0f",
+      "e4ab940ea279",
+      "468cfd3776cd",
+      "c59d307b6f5a",
+      "1b070d9efe35",
+      "2cde94c944e4",
+      "2e4b81418feb",
+      "fb6ccba291bd",
+      "cdb05cea264c",
+      "46909b520ce4",
+      "7a656ee7b1a3",
+      "907a3706bdfb",
+      "2e84718f5ca6",
+      "dd1eb85ab268",
+      "9fab1d7f26bf",
+      "24ac4a3f9bc4",
+      "f6fe8cac69ce",
+      "5a97721ca951",
+      "11419f6b81ff"
+    ]
+  },
+  "creature crossbow_turret: bolt": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "3cedef508e61",
+      "de4e12bd6f59",
+      "fc7523c3f0b1",
+      "dfa8bf0c8ddd",
+      "3890307e895e",
+      "7e34b4a40712",
+      "0f363de300a4",
+      "3edf4e43c9d0",
+      "ceb5c133a8b2",
+      "0717f1560d6c",
+      "e159649fa0d5",
+      "5f4bbfb62e6a",
+      "6dce46859aab",
+      "ad7d645a797c",
+      "c2f42ce99058",
+      "aae841c5b7ec",
+      "11fa7fa115f4",
+      "5526455d2772",
+      "d48b7e4cf593",
+      "f47c8dc8d6e7"
+    ]
+  },
+  "creature cyclops: trample": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "0ffeb3282ed2",
+      "6ece83082853",
+      "89080303e0f1",
+      "04aaad140ba1",
+      "316d9aeee474",
+      "ce7717ae588b",
+      "c1c6d437a854",
+      "aedcb145d90d",
+      "82fe9230558e",
+      "f237103a5584",
+      "154b6f266385",
+      "1fe492a82f42",
+      "b6a171492aae",
+      "2a3c768b2a02",
+      "a96373b6d2d1",
+      "61ece3edbcbd",
+      "c24270a38098",
+      "e04af40663a8",
+      "4a255d0ddd7b",
+      "5f2c02eea15e"
+    ]
+  },
+  "creature ghoul: dirty_claw": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "049ea0ebddae",
+      "09956284a72f",
+      "4761f845d890",
+      "04327a01f4b7",
+      "a5b7551cb487",
+      "ede92fc786dd",
+      "ea7fab664fd5",
+      "cc5dd9157eca",
+      "3ec3faa206d7",
+      "b63b7d4053ce",
+      "778069bdcd26",
+      "4221dc3bc471",
+      "e2905982ac6d",
+      "bbed2e429318",
+      "305653a59f7a",
+      "92ca5a3348e5",
+      "12fe8102cd7f",
+      "da274b509612",
+      "6c4a5e7dfcd3",
+      "e251f536626e"
+    ]
+  },
+  "creature ghoul: savage_maul": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "597dd59f5112",
+      "6038f9eb3929",
+      "afab95a981ae",
+      "7cfa9e28dc8c",
+      "d1ac42bc46b9",
+      "1a0c8a67ebcf",
+      "aa64e342b74e",
+      "d9529d4bc5a5",
+      "ace5007ff13d",
+      "424ce8953ae7",
+      "2783b81ad834",
+      "1289b1de4893",
+      "68848884d456",
+      "1376136f4e82",
+      "450b58e03f76",
+      "4be7737ba8d3",
+      "3bd6babe0c42",
+      "ae963c0e277d",
+      "9c90eb0a9ed5",
+      "924949bf9261"
+    ]
+  },
+  "creature guard_dog: bark": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "cb0aedc9a760",
+      "33d6ea5df739",
+      "2283abf68255",
+      "777bbd2c31ac",
+      "57d556510d1a",
+      "b5ea314ac367",
+      "1cfe5651d1ac",
+      "b3e83a3d4db6",
+      "1f9ce05ad166",
+      "04c0bc307613",
+      "04f6648359a4",
+      "8bcd7beea204",
+      "84cc7714a3bf",
+      "d27398d1814f",
+      "9ec6dbe9cd87",
+      "2aabddfd4d86",
+      "5f300a7f977c",
+      "77fcaee1a5e3",
+      "b3f0b7696d88",
+      "b9533ac1fb92"
+    ]
+  },
+  "creature guard_dog: bite": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "369b3a7bd4e6",
+      "075aa9d6aa64",
+      "3d3145d7f934",
+      "72e81d09518e",
+      "01987f6533b2",
+      "022c84004074",
+      "56067f1df245",
+      "bb44f9568825",
+      "929a86272217",
+      "70d9cf5fc259",
+      "57394ce4b891",
+      "fb5d09728a01",
+      "5de560ef5888",
+      "a43b6370212e",
+      "b65c57332373",
+      "46a2dcdaea7c",
+      "0618c3395e49",
+      "61b047bae8ca",
+      "44b4c9419157",
+      "36eb93fbf0b2"
+    ]
+  },
+  "creature guard_dog: latch_on": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "dc3fe57c2bde",
+      "bcc88af4a2f2",
+      "06cf71364157",
+      "1a56ad25234a",
+      "ecddb6317bb2",
+      "3e81f5484f4b",
+      "041ab50b3cb7",
+      "55a64b20c1fb",
+      "0d019907055a",
+      "6c2dc5f48f5f",
+      "0073c6af108f",
+      "e88286b80e3d",
+      "3fafda5ef4f4",
+      "0b2ecb08fb0c",
+      "be889351f1f7",
+      "9fd37a3ba493",
+      "a37777a6a21b",
+      "9493180cbaf5",
+      "d49d73ddc0e8",
+      "42eecfbf3ce2"
+    ]
+  },
+  "creature plague_rat: dirty_bite": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "820a855c5da3",
+      "137da1c82ada",
+      "910f94be5f0e",
+      "b1a12c07c48e",
+      "faa3a787ebd1",
+      "7856285908f3",
+      "f3f9b41afaa3",
+      "6b6c224d2923",
+      "ad87256bf624",
+      "3967d9fb7b58",
+      "b7769e157aa3",
+      "27532420d113",
+      "6858cfdd9615",
+      "ffd6d99c817b",
+      "e142d5d05931",
+      "6d8791684749",
+      "24fb313ae5a2",
+      "d049b26366e0",
+      "6d6b5dd69d0d",
+      "c6dec701df40"
+    ]
+  },
+  "creature rat: bite": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "5223bcb01378",
+      "5a484cb3e784",
+      "63db47815482",
+      "ebb35785bfbf",
+      "113356b1ad2b",
+      "4f27567f0fef",
+      "28662462561f",
+      "480c9d3d427c",
+      "80313f7181cf",
+      "26db7bea6e09",
+      "18ba0bae4a9d",
+      "b8c9bf3cd5da",
+      "18165df7ef5b",
+      "8b1d4bb6538d",
+      "ae968c937bac",
+      "a0dcf2b4143f",
+      "0cd0125e4571",
+      "ba2c4f4e3141",
+      "de9a7b6ae04f",
+      "f2d389747979"
+    ]
+  },
+  "creature rat: swarm_bolstering": {
+    "events of seed 0": [
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d",
+      "b6652e11fe7d"
+    ]
+  },
+  "creature swarm_bot: leg_snare": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "10c260bf8197",
+      "8b948a12b607",
+      "44930bf721fc",
+      "6c108b90af6b",
+      "08452686f7cc",
+      "e578d052730a",
+      "d5245bae2c79",
+      "27d3dc48d2a9",
+      "a692e2300803",
+      "013000f45236",
+      "a5c18f9ab36f",
+      "d85deaba1287",
+      "2440ea5d0d9e",
+      "2912e7840fdc",
+      "36a7767b0980",
+      "004418cf70f7",
+      "b487063d775a",
+      "cb1a6f0ed330",
+      "0419b06c8670",
+      "8996ddea33d6"
+    ]
+  },
+  "creature swarm_bot: pile_on": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "Damaged"
+    ],
+    "seeds": [
+      "0dfe181bf6dd",
+      "ee3d46ab8118",
+      "12fc4484e7af",
+      "70d6822a8a6a",
+      "aefcf9f343a2",
+      "6bdbcca5ae64",
+      "cd51ea900418",
+      "73a44daec3c3",
+      "dd64ac461454",
+      "513082ac14a6",
+      "5b0f11364fe8",
+      "6066f32fb8ee",
+      "a074c4ef59e6",
+      "01187cd7b8b1",
+      "cffd2bac0376",
+      "94400586f65c",
+      "458792bc1cad",
+      "b9d03a1a7b8c",
+      "98a09934c672",
+      "0bd78f6bc7d0"
+    ]
+  },
+  "creature swarm_bot: swarm_link": {
+    "events of seed 0": [
+      "ConditionApplied"
+    ],
+    "seeds": [
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506",
+      "c792ae89d506"
+    ]
+  },
+  "creature swarm_bot: zap": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "62bbbc99262c",
+      "7e68d5991a1c",
+      "f1914d4bbc4c",
+      "c1fb521e9cee",
+      "b4c24f1f3303",
+      "a17d851ab2de",
+      "9faf2fa5def2",
+      "312241527726",
+      "e5e815d7fbda",
+      "0ba55a30326a",
+      "67f73ba526c4",
+      "d008e8834c4c",
+      "3f1ea9220cde",
+      "e2a380c9ed4d",
+      "c0bff07dc291",
+      "9ed3a603875f",
+      "4d90257cf3a7",
+      "f8d7aad895ba",
+      "0ddc1626bf52",
+      "9dcd1520cdcf"
+    ]
+  },
+  "creature wolf: bite": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "f77c0dfec273",
+      "74d4f7f57e49",
+      "14fa11c5399d",
+      "e33743509298",
+      "e3e27ce125cf",
+      "a9dcb6a425bc",
+      "3e6610684bca",
+      "999ac57b3b9a",
+      "bd906f34cc9b",
+      "880c56d91281",
+      "4b61ac3ab587",
+      "cf0814a35718",
+      "07b6b4e52a83",
+      "1e44ee99de1f",
+      "d375eb97cd00",
+      "bfd01b6f5618",
+      "c51ff6229ea8",
+      "f55078d2e51e",
+      "e02dacc1fe37",
+      "4537107b97ba"
+    ]
+  },
+  "creature wolf: lunge": {
+    "events of seed 0": [
+      "Charged",
+      "Attacked",
+      "Damaged",
+      "Moved"
+    ],
+    "seeds": [
+      "32612375a48e",
+      "b6c8d2591d49",
+      "61edafcb8db4",
+      "f87bdb84e5c0",
+      "1e07f9fe7a3d",
+      "e915d4f9d792",
+      "1468119b68bf",
+      "af372a0379c6",
+      "798149fdc75f",
+      "fb2828db9600",
+      "b6b2702b06b4",
+      "bb7c79c48f1b",
+      "2d3cb2bde287",
+      "3a801ac1f3dd",
+      "6a7f08592bf9",
+      "67c3ef3468f7",
+      "2799ddd63493",
+      "d4f923f06f26",
+      "4ab1a18454dc",
+      "8c1eaecff56e"
+    ]
+  },
+  "creature wolf: maul": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "Damaged"
+    ],
+    "seeds": [
+      "b29b748b5881",
+      "be5439d82d64",
+      "685dd0b26d1c",
+      "d477a732f07f",
+      "354714a1b256",
+      "2fd630c24c21",
+      "725af8bb5e80",
+      "bd896e1a95c1",
+      "7915dd69276d",
+      "a1fbee58efd4",
+      "5cf89164d77a",
+      "a6ccee01fa5a",
+      "b5e36ba6881a",
+      "f261bd62b20e",
+      "b44a119dbf03",
+      "c62a794e6540",
+      "f23bd9923590",
+      "0a24ad83142a",
+      "1290901d7ac4",
+      "0e48dda474a1"
+    ]
+  },
+  "creature wolf: snarl": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "8bf9142e4e42",
+      "cbed6c7cfed8",
+      "94b5130bfec7",
+      "9e1a607c870e",
+      "f5b44e798e4a",
+      "1ea8d787fe61",
+      "4b75b29f4a28",
+      "a4508761c3f5",
+      "7356db6197d4",
+      "84f286a56a22",
+      "4f3c4fbf7884",
+      "5d21925aa1d9",
+      "d6a3b5334bb6",
+      "921650c8d86c",
+      "3ef06cf8ba45",
+      "1907e6f841ee",
+      "e218f473c357",
+      "3b7ed216318f",
+      "ddce5acdc907",
+      "b3d6a6f98d84"
+    ]
+  },
+  "creature wolf_alpha: bite": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "f77c0dfec273",
+      "74d4f7f57e49",
+      "14fa11c5399d",
+      "e33743509298",
+      "e3e27ce125cf",
+      "a9dcb6a425bc",
+      "4bd268b54c4d",
+      "b3940c0a503a",
+      "bd906f34cc9b",
+      "880c56d91281",
+      "dbd42e3de890",
+      "cf0814a35718",
+      "07b6b4e52a83",
+      "1e44ee99de1f",
+      "d375eb97cd00",
+      "918a01281a7e",
+      "c51ff6229ea8",
+      "409167d1f63b",
+      "c33bb2b74cee",
+      "4537107b97ba"
+    ]
+  },
+  "creature wolf_alpha: lunge": {
+    "events of seed 0": [
+      "Charged",
+      "Attacked",
+      "Damaged",
+      "Moved"
+    ],
+    "seeds": [
+      "32612375a48e",
+      "b6c8d2591d49",
+      "61edafcb8db4",
+      "f87bdb84e5c0",
+      "1e07f9fe7a3d",
+      "e915d4f9d792",
+      "1468119b68bf",
+      "af372a0379c6",
+      "798149fdc75f",
+      "fb2828db9600",
+      "b6b2702b06b4",
+      "bb7c79c48f1b",
+      "2d3cb2bde287",
+      "3a801ac1f3dd",
+      "6a7f08592bf9",
+      "67c3ef3468f7",
+      "2799ddd63493",
+      "d4f923f06f26",
+      "4ab1a18454dc",
+      "8c1eaecff56e"
+    ]
+  },
+  "creature wolf_alpha: maul": {
+    "events of seed 0": [
+      "Attacked",
+      "ConditionApplied",
+      "Damaged"
+    ],
+    "seeds": [
+      "b29b748b5881",
+      "be5439d82d64",
+      "685dd0b26d1c",
+      "d477a732f07f",
+      "354714a1b256",
+      "2fd630c24c21",
+      "725af8bb5e80",
+      "bd896e1a95c1",
+      "7915dd69276d",
+      "a1fbee58efd4",
+      "5cf89164d77a",
+      "a6ccee01fa5a",
+      "b5e36ba6881a",
+      "f261bd62b20e",
+      "b44a119dbf03",
+      "c62a794e6540",
+      "f23bd9923590",
+      "0a24ad83142a",
+      "1290901d7ac4",
+      "0e48dda474a1"
+    ]
+  },
+  "creature wolf_alpha: pull_down": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "199fe6cdb23f",
+      "7137fecb51be",
+      "f103ada7e7d6",
+      "126d0f664fb2",
+      "7663e44cfdaf",
+      "8e9a76b74b5f",
+      "c39655bd886e",
+      "3329be74946f",
+      "ef97ee7e91aa",
+      "ad124b810d2c",
+      "a560d3175e52",
+      "c5e7fae74517",
+      "71b52f4feeec",
+      "143f29e8c004",
+      "32aeb8d037a6",
+      "f84b52aeea09",
+      "abee4b8dc83b",
+      "5beeaf66763b",
+      "05134e86f0b2",
+      "c8a841641465"
+    ]
+  },
+  "creature wolf_alpha: snarl": {
+    "events of seed 0": [
+      "Attacked"
+    ],
+    "seeds": [
+      "8bf9142e4e42",
+      "cbed6c7cfed8",
+      "94b5130bfec7",
+      "9e1a607c870e",
+      "f5b44e798e4a",
+      "1ea8d787fe61",
+      "4b75b29f4a28",
+      "a4508761c3f5",
+      "7356db6197d4",
+      "84f286a56a22",
+      "4f3c4fbf7884",
+      "5d21925aa1d9",
+      "d6a3b5334bb6",
+      "921650c8d86c",
+      "3ef06cf8ba45",
+      "1907e6f841ee",
+      "e218f473c357",
+      "3b7ed216318f",
+      "ddce5acdc907",
+      "b3d6a6f98d84"
+    ]
+  }
+}
