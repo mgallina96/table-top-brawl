@@ -7,12 +7,12 @@ interrupting someone else's hold, and getting up off the ground while clinched.
 ## Requirements
 ### Requirement: Clinch
 
-Two characters at `clinch` distance SHALL be clinched with each other, and SHALL stand on adjacent cells. A
-character SHALL count as clinched when they are at clinch distance with anyone. A clinched character SHALL not move
-(no free move, dash or disengage) until the clinch ends, unless everyone they are clinched with can't act (down or
-unconscious): then they SHALL move as if unclinched, and moving away SHALL end those clinches. Leaving the clinch with
-someone (any change from clinch to another distance, including being pushed apart or walking away) SHALL release a
-pin or end a submission between the two.
+Two characters SHALL be clinched with each other when a clinch relation joins them in the fight state, and SHALL
+stand on adjacent cells. A character SHALL count as clinched when they are in a clinch with anyone. A clinched
+character SHALL not move (no free move, dash or disengage) until the clinch ends, unless everyone they are clinched
+with can't act (down or unconscious): then they SHALL move as if unclinched, and moving away SHALL end those clinches.
+Leaving the clinch with someone (any change from clinch to another distance, including being pushed apart or walking
+away) SHALL release a pin or end a submission between the two.
 
 #### Scenario: Backing out of a clinch releases the pin
 
@@ -41,25 +41,27 @@ pin or end a submission between the two.
 
 ### Requirement: Pinning
 
-An action that inflicts `pinned` on a hit SHALL record the actor's id as the defender's `pinned_by`. A pinned
-character SHALL get −3 defense and SHALL only use actions with `allow_pinned`. The common `pin` action SHALL need a
-prone defender who isn't already pinned, at clinch distance. A submission hold SHALL likewise record its holder's id
-(`submission_by`, `submission_hold.by`).
+An action that inflicts `pinned` on a hit SHALL add a pin relation with the actor as holder and the defender as
+held (and the clinch between them when they are adjacent and not yet clinched). A pinned character SHALL get −3
+defense and SHALL only use actions with `allow_pinned`. The common `pin` action SHALL need a prone defender who
+isn't already pinned, at clinch distance. A submission hold SHALL likewise record its holder's id (the hold
+relation's `holder`).
 
 #### Scenario: Pin a downed opponent
 
 - **WHEN** A, clinched with a prone B, lands `pin`
-- **THEN** B is pinned and B's `pinned_by` is A's id
+- **THEN** B is pinned and the pin's holder is A
 
 #### Scenario: A choke records the holder's id
 
 - **WHEN** "Aida Grassi" (`aida_grassi.json`) lands a choke on Zoie
-- **THEN** Zoie's `submission_by` and `submission_hold.by` are `aida_grassi`
+- **THEN** the hold relation on Zoie has `holder` `aida_grassi`
 
 ### Requirement: Releasing a pin
 
-Releasing a pin SHALL clear `pinned_by` and the `pinned` condition and SHALL also end any submission on that character.
-An action that removes `pinned` from its actor (such as `break_free`) SHALL release the actor's pin on a hit.
+Releasing a pin SHALL remove the pin relation on that character, so they are no longer `pinned`, and SHALL also end
+any submission hold on them. An action that removes `pinned` from its actor (such as `break_free`) SHALL release the
+actor's pin on a hit.
 
 #### Scenario: Break free
 
@@ -91,14 +93,14 @@ yield check (nothing is rolled for them).
 
 ### Requirement: Locking a submission
 
-When progress reaches `lock_at`, the system SHALL lock the hold. The defender's status SHALL get `submission_hold` (who
-holds it, the action, its name, `escape_penalty` and `hold` effects, copied from the action because the victim's own
-turns can't see it), and `<name>:submission_locked` SHALL be raised.
+When progress reaches `lock_at`, the system SHALL lock the hold: the hold relation's `lock` SHALL get the action, its
+name, `escape_penalty` and `hold` effects, copied from the action because the victim's own turns can't see it, and
+`<name>:submission_locked` SHALL be raised.
 
 #### Scenario: Bear hug locks at once
 
 - **WHEN** `bear_hug` (lock_at 1) hits
-- **THEN** the defender is locked in the hold
+- **THEN** the defender's hold relation has a `lock` naming bear hug
 
 ### Requirement: Escaping a locked hold is harder
 
@@ -196,11 +198,11 @@ happens.
 
 ### Requirement: A clinch ends when one of the pair goes down
 
-A clinch SHALL end, leaving the pair at striking distance, when the scene is cleaned up and one of the pair has become
-unable to act (down or unconscious) since the last cleanup. A pin or a submission hold between the two SHALL
-end with it, whoever held whom. This SHALL happen once: the character SHALL be marked as having let go, and while they
-stay unable to act, a clinch an opponent starts with them afterwards SHALL stay. The mark SHALL clear when they can act
-again, so going down again ends their clinches again.
+A clinch SHALL end, leaving the pair at striking distance, when the scene is cleaned up and one of the pair can't act
+(down or unconscious), unless that fighter's id is in the clinch's `while_out`. A pin or a submission hold between the
+two SHALL end with it, whoever held whom. This SHALL happen once: a clinch an opponent starts with them while they
+can't act records them in its `while_out` (judged before the action that makes it) and SHALL stay. When they can act
+again, cleanup SHALL remove them from every `while_out`, so going down again ends their clinches again.
 
 #### Scenario: The survivor can walk away
 
@@ -215,7 +217,12 @@ again, so going down again ends their clinches again.
 #### Scenario: Re-clinching a downed opponent
 
 - **WHEN** B is down and already let go, and A lands `grab` on B
-- **THEN** after cleanup A and B are still clinched
+- **THEN** after cleanup A and B are still clinched, and the clinch's `while_out` is [B]
+
+#### Scenario: A tackle that drops them
+
+- **WHEN** A's tackle clinches B and its damage puts B down
+- **THEN** the clinch's `while_out` is empty, and after cleanup A and B are at striking distance
 
 #### Scenario: Pinning and choking a downed opponent
 
@@ -231,4 +238,46 @@ again, so going down again ends their clinches again.
 
 - **WHEN** B came round, was clinched by A again, and goes down again
 - **THEN** after cleanup A and B are at striking distance
+
+### Requirement: Grapples are relations in the fight state
+
+The system SHALL record every clinch, pin and submission hold as a relation in the fight state's `grapples` list,
+each `{"kind": "clinch" | "pin" | "hold", "holder": id, "held": id}` plus its own fields: a clinch's `while_out` (the
+ids of the pair who couldn't act before the action that made it), a hold's `progress` and `lock` (null until
+locked). There SHALL be at most one clinch per pair, at most one pin and one hold per held fighter, and a pin or a hold
+SHALL only exist alongside a clinch between its pair. No fighter's status SHALL store `range`, `pinned_by`,
+`submission_by`, `submission_progress`, `submission_hold` or `let_go`, and the `pinned` condition SHALL be derived from
+the pin relation, never stored in `conditions`. Every rule SHALL treat a clinch as symmetric.
+
+#### Scenario: A grab
+
+- **WHEN** A lands `grab` on B at striking distance
+- **THEN** the state's `grapples` holds one clinch with holder A and held B, and neither status has a `range` key
+
+#### Scenario: A pin is a relation and a condition
+
+- **WHEN** A, clinched with a prone B, lands `pin`
+- **THEN** `grapples` holds a pin with holder A and held B, `has(B, "pinned")` is true and B's stored `conditions`
+  have no `pinned`
+
+#### Scenario: Either side of a clinch
+
+- **WHEN** B made the clinch with A
+- **THEN** A is clinched with B, A can't move, and A's `scramble_up` contests B, exactly as when A made it
+
+### Requirement: Grapples end when their pair can't keep them
+
+The system SHALL end, after every position change and at every cleanup, a clinch whose pair isn't both alive, placed
+and at reach distance 1 on the fight's map, and SHALL end with it every pin and hold between the two. A pin or a hold
+SHALL never outlive the clinch between its pair.
+
+#### Scenario: Shoved apart
+
+- **WHEN** A, clinched with B and holding B in a locked choke, is shoved one cell away by C
+- **THEN** `grapples` has no relation between A and B
+
+#### Scenario: Not back by walking back
+
+- **WHEN** A and B's clinch ended because A was moved away, and A then walks back next to B
+- **THEN** A and B are at striking distance, not clinched
 

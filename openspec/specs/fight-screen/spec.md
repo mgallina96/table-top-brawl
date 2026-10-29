@@ -144,14 +144,19 @@ actor as the actor) first, then those narrator lines, one per line.
 ### Requirement: Leaving the fight
 
 The system SHALL let a fighter leave only while the fight isn't over, when they are standing, not clinched with
-anyone alive, and at least two others stay alive. Leaving SHALL set their range to everyone to apart, drop any
-compulsion aimed at them, and remove them from the scene and the order (the next fighter is up if it was their
-turn).
+anyone alive, and at least two others stay alive. Leaving SHALL take them off the map and end every grapple they are
+in, drop any compulsion aimed at them, and remove them from the scene and the order (the next fighter is up if it was
+their turn).
 
 #### Scenario: Clinched can't leave
 
 - **WHEN** a fighter in a clinch with a living opponent tries to leave
 - **THEN** it is refused with "can't leave: clinched with <name>"
+
+#### Scenario: Leaving from arm's reach
+
+- **WHEN** A stands next to B, not clinched, and leaves
+- **THEN** A has no cell, B is apart from A, and the fight state's `grapples` hold no relation with A
 
 ### Requirement: Joining and spawning
 
@@ -499,7 +504,7 @@ with `--resume` SHALL win over the saved value. A settings file without the entr
 ### Requirement: Repeating a move in an unchanged situation costs score
 
 The fight screen SHALL remember, for the fight, how often each fighter has played each action in each situation (a
-situation is the names, HP, range map, cells and condition names of the fighter and their neighbourhood, ignoring
+situation is the names, HP, cells, condition names and grapples of the fighter and their neighbourhood, ignoring
 condition timers, `guarding` and `bracing`; with at most 6 fighters within the horizon, everyone), counting every real
 turn, the user's included. When suggesting a move (the suggest key and auto turns)
 it SHALL subtract from each played-out move that was already played `n` times in the current situation by that
