@@ -1239,18 +1239,25 @@ def builder_score(a: dict) -> float | None:
 # --------------------------------------------------------------------------- matchups
 
 
-def baseline(level: int = 5, name: str = "Baseline", kind: str = "humanoid") -> dict:
-    """A sheet with every stat at `level` (HP and stamina like the character builder)."""
+def baseline(level: int = 5, name: str = "Baseline", kind: str = "humanoid", fid: str | None = None) -> dict:
+    """A sheet with every stat at `level` (HP and stamina like the character builder).
+
+    Its id is `fid`, else the slug of its name (R.file_slug(): `baseline`).
+    """
     tpl = {"id": "baseline", "name": name, "creature_type": kind, "stats": dict.fromkeys(R.STATS, level)}
-    return R.creature_sheet(tpl, name)
+    c = R.creature_sheet(tpl, name)
+    c["_id"] = fid or R.file_slug(name)
+    return c
 
 
-def fighter(sheet: dict, name: str | None = None) -> dict:
+def fighter(sheet: dict, name: str | None = None, fid: str | None = None) -> dict:
     """A clean copy of a sheet for simulations.
 
-    Fresh status, no prose, no own actions; its tags kept (actions may ask for them).
+    Fresh status, no prose, no own actions; its tags kept (actions may ask for them). Its id is `fid`, else the slug
+    of its name (R.file_slug(): "Attacker" is `attacker`).
     """
     c = {
+        "_id": fid or R.file_slug(name or sheet["name"]),
         "name": name or sheet["name"],
         "creature_type": R.creature_type(sheet),
         "willing_to_yield": sheet.get("willing_to_yield", True),
@@ -1292,7 +1299,7 @@ def give(c: dict, cond: str, by: dict | None = None) -> None:
         }
     elif cond == "pinned" and by is not None:
         R.set_range(c, by, "clinch")
-        s["pinned_by"] = by["name"]
+        s["pinned_by"] = R.fid(by)
         s["conditions"]["pinned"] = None
     else:
         s["conditions"][cond] = R.CONDITIONS[cond][2]
@@ -1618,10 +1625,8 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
                 t["self_conds"][c] = t["self_conds"].get(c, 0) + 1
             for f in ev["flags"]:
                 if ":" in f:
-                    who, tag = f.split(":", 1)
-                    key = (
-                        f"{'attacker' if who == 'Attacker' else 'defender' if who == 'Defender' else who.lower()} {tag}"
-                    )
+                    who, tag = f.split(":", 1)  # the copies' ids: attacker, defender, bystander
+                    key = f"{who.lower()} {tag}"
                     t["flags"][key] = t["flags"].get(key, 0) + 1
                 elif f == "knockdown":
                     t["flags"]["knockdown"] = t["flags"].get("knockdown", 0) + 1
