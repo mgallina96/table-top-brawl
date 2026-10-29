@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
+from fights.engine import dice as D
 from fights.engine import paths
 from fights.engine import resolve as R
 
@@ -494,7 +495,7 @@ def play(
     drop_objects(choose, grid, around)
     place_everyone(chars, choose, grid, around)
     check_grid(chars, grid)
-    order = sorted(chars, key=lambda c: (dice.randint(1, 10) + R.initiative_of(c), dice.random()), reverse=True)
+    order = sorted(chars, key=lambda c: (dice.roll("initiative", c) + R.initiative_of(c), dice.tiebreak("initiative", c)), reverse=True)
     turns, i = 0, 0
     sheets = sheets_outside_status(chars)
     fixtures = {id(c): R.position(c) for c in chars if R.fixed(c)}  # a trap's cell, for good
@@ -534,5 +535,5 @@ def fight(
     rng = random.Random(seed)
     env = {"wall", "blinding", "open"} if seed % 2 else set()
     R.POOL.clear()  # what earlier tests left on the ground has no business in this room
-    return play(chars, rng, RandomChooser(rng), env=env, max_turns=max_turns, prefer=prefer, seen=seen, grid=grid,
+    return play(chars, D.Dice(rng), RandomChooser(rng), env=env, max_turns=max_turns, prefer=prefer, seen=seen, grid=grid,
                 around=around)

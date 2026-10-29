@@ -15,7 +15,7 @@ import pytest
 
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import ScriptedRNG, common
+from conftest import Dice, ScriptedRNG, common
 
 ROOT = paths.ROOT
 BAR = paths.DATA / "maps" / "bar.json"
@@ -586,9 +586,9 @@ class TestTraps:
         g = room(tmp_path, ["#####", "#.c.#", "#####"], c=coals)
         a = make_char("A")
         put(g, (a, (2, 1)))
-        R.upkeep(a, rng=ScriptedRNG(2), grid=g)
+        R.upkeep(a, dice=ScriptedRNG(2), grid=g)
         assert R.st(a)["hp"] == 18 and R.TRAPS == {"spent": {(2, 1, 0)}, "revealed": {(2, 1)}}
-        R.upkeep(a, rng=ScriptedRNG(), grid=g)  # spent: no die
+        R.upkeep(a, dice=ScriptedRNG(), grid=g)  # spent: no die
         assert R.st(a)["hp"] == 18
 
 

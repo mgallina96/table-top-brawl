@@ -21,7 +21,7 @@ from fights.ui.fight import map as FM
 from fights.ui import mapview as M
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import ScriptedRNG, common
+from conftest import Dice, ScriptedRNG, common
 from tui import press, settled, start, until
 
 BAR = paths.MAPS / "bar.json"
@@ -355,18 +355,9 @@ class App(F.FightApp):
         super().after_turn(ev, actor)
 
 
-class ThenRandom(ScriptedRNG):
-    """Scripted d10s first (initiative), then a seeded random.Random."""
-
-    def __init__(self, *values, seed=1):
-        super().__init__(*values)
-        self.rest = __import__("random").Random(seed)
-
-    def randint(self, a, b):
-        return super().randint(a, b) if self.values else self.rest.randint(a, b)
-
-    def random(self):
-        return self.rest.random()
+def ThenRandom(*values, seed=1):
+    """Scripted d10s first (initiative), then a seeded Dice."""
+    return ScriptedRNG(*values, otherwise=Dice(seed))
 
 
 @pytest.fixture
@@ -394,7 +385,7 @@ def acts(app) -> list[str]:
 
 
 def run(app, test, *, init=(5, 5), rng=None, size=(180, 60)):
-    app.rng = ThenRandom(*init) if rng is None else rng
+    app.dice = ThenRandom(*init) if rng is None else rng
     real = M.MapView.play
 
     def spy(view, anim, done=None):

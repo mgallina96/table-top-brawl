@@ -139,7 +139,7 @@ class TestTUI:
         from test_fight import RecordingApp
 
         app = RecordingApp([a, b], "", None)
-        app.rng = ScriptedRNG(1, 1)
+        app.dice = ScriptedRNG(1, 1)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -149,7 +149,7 @@ class TestTUI:
                 ol.highlighted = ol.get_option_index("scramble_up")
                 await settled(pilot)
                 assert "Contest against every clinching opponent" in str(app.query_one("#detail").render())
-                app.rng = ScriptedRNG(*HELD)
+                app.dice = ScriptedRNG(*HELD)
                 app.action_act()
                 await settled(pilot)
                 assert "   vs A: attack 10 (d10 6 + AGI 5 - 1 prone) vs defense 10 (d10 5 + STR 5) -> keeps them down" in app.logged

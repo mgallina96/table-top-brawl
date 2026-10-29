@@ -364,7 +364,7 @@ def drive(chars, test, init=(), creature_dir=None):
     from test_fight import RecordingApp
 
     app = RecordingApp(chars, "", None, None, creature_dir)
-    app.rng = ScriptedRNG(*init)
+    app.dice = ScriptedRNG(*init)
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
@@ -381,7 +381,7 @@ class TestTUI:
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
 
         async def t(app, pilot):
-            app.rng = ScriptedRNG(5, 5)
+            app.dice = ScriptedRNG(5, 5)
             assert app.spawn_creature("wolf") == (None, "Wolf 1")
             assert app.spawn_creature("wolf") == (None, "Wolf 2")
             assert {"Wolf 1", "Wolf 2"} <= {app.by_id(i)["name"] for i in app.order} and app.actor["name"] == "A"
@@ -410,7 +410,7 @@ class TestTUI:
             ol.highlighted = ol.get_option_index("sguard_dog")
             await settled(pilot)
             assert "Guard dog (beast)" in str(app.screen.query_one("#rosterdetail").render())
-            app.rng = ScriptedRNG(4)
+            app.dice = ScriptedRNG(4)
             await press(pilot, "enter")
             dog = R.fid(app.by_name("Guard dog 1"))
             assert dog in app.order

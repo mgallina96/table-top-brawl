@@ -78,6 +78,7 @@ from textual.widgets.option_list import Option
 
 from fights.engine import ai as AI
 from fights.engine import balance as B
+from fights.engine import dice as D
 from fights.engine import filenames as FN
 from fights.engine import objectives as OB
 from fights.engine import paths
@@ -1466,6 +1467,11 @@ class KeysScreen(ModalScreen):
                 yield Static(text, classes="keygroup")
 
 
+def new_dice(seed: int | None) -> D.Dice:
+    """A fight's dice on `seed` (None: unseeded)."""
+    return D.Dice(seed)
+
+
 class FightApp(App):
     """The fight screen: the roster, the map, the turn panel, the details and the log."""
 
@@ -1562,7 +1568,7 @@ class FightApp(App):
         # them (and their neighbours) once the fight is down to the fighters of another folder
         self.sheet_dirs: set[str] = {os.path.dirname(os.path.abspath(c["_path"])) for c in chars}  # noqa: PTH100, PTH120  abspath: the user's spelling, `..` collapsed, no symlink followed
         self._init_view_state(log_path, motion=motion, callouts=callouts)
-        self.rng = random.Random(seed)
+        self.dice = new_dice(seed)
         # the AI's own generator (variety among close calls, ai.pick_varied()): never the dice's, so the dice of a
         # fight don't move; the same seed gives the same picks (not saved: a resume starts it again)
         self.ai_rng = random.Random(f"{seed}:ai") if seed is not None else random.Random()
@@ -1928,9 +1934,9 @@ class FightApp(App):
 
     def roll_initiative(self, c: dict) -> tuple[int, tuple]:
         """Roll d10 + initiative for `c`; remembers the sort key (total, bonus, tiebreak) for later inserts."""
-        die = self.rng.randint(1, 10)
+        die = self.dice.roll("initiative", c)
         bonus = R.initiative_of(c)
-        key = (die + bonus, bonus, self.rng.random())
+        key = (die + bonus, bonus, self.dice.tiebreak("initiative", c))
         self.init_keys[R.fid(c)] = key
         return die, key
 
@@ -2214,7 +2220,7 @@ class FightApp(App):
         else:
             why = "unconscious" if R.st(c)["hp"] > 0 else "down"
         before = self.autoplay.stall_view(c)
-        ev = R.upkeep(c, self.rng, self.grid)
+        ev = R.upkeep(c, self.dice, self.grid)
         R.save(c)
         self.cleanup()
         self.turn_no += 1
@@ -2941,7 +2947,7 @@ class FightApp(App):
             a,
             target,
             obj,
-            self.rng,
+            self.dice,
             scene,
             compel_t,
             to=to,

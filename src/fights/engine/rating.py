@@ -26,7 +26,6 @@ import copy
 import itertools
 import json
 import os
-import random
 import sys
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
@@ -36,6 +35,7 @@ from typing import TYPE_CHECKING
 from fights.engine import ai as AI
 from fights.engine import balance as B
 from fights.engine import filenames as FN
+from fights.engine import dice as D
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
@@ -81,10 +81,10 @@ def out_of_it(c: dict) -> str | None:
     return None
 
 
-def pick_choose(actor: dict, foe: dict, acts: list, scene: list, grid: dict, rng: random.Random) -> AI.Move:  # noqa: PLR0917  the picker protocol: play_turn() calls picker(actor, foe, acts, scene, grid, rng)
-    """The duel AI: moves(), then choose() (the heuristic's best move, ties by option order; the rng is not used)."""
+def pick_choose(actor: dict, foe: dict, acts: list, scene: list, grid: dict, dice: D.Dice) -> AI.Move:  # noqa: PLR0917  the picker protocol: play_turn() calls picker(actor, foe, acts, scene, grid, dice)
+    """The duel AI: moves(), then choose() (the heuristic's best move, ties by option order; the dice are not used)."""
     opts = AI.moves(actor, foe, acts, set(), scene, sides=DUEL_SIDES, grid=grid)
-    return AI.choose(opts, actor, rng, scene, DUEL_SIDES, grid=grid)
+    return AI.choose(opts, actor, dice, scene, DUEL_SIDES, grid=grid)
 
 
 class PickSuggest:
@@ -105,7 +105,7 @@ class PickSuggest:
         self.memory = AI.Repeats()
 
     def __call__(
-        self, actor: dict, _foe: dict, acts: list[dict], scene: list[dict], grid: dict, _rng: random.Random
+        self, actor: dict, _foe: dict, acts: list[dict], scene: list[dict], grid: dict, _rng: D.Dice
     ) -> AI.Move:
         """The Move for `actor` this turn: suggest()'s first, after the repeat penalty."""
         ranked = AI.suggest(actor, scene, set(), DUEL_SIDES, acts=acts, grid=grid, budget=self.budget)
@@ -138,7 +138,7 @@ def duel(
     """One fight between fresh copies of `a` and `b`, and how it went.
 
     One fight between fresh copies of `a` and `b`. Returns {winner: 0|1|None, how, turns, dealt, taken,
-    used (Counter of a's actions)}. `picker(actor, foe, acts, scene, grid, rng)` chooses each turn's Move
+    used (Counter of a's actions)}. `picker(actor, foe, acts, scene, grid, dice)` chooses each turn's Move
     (default pick_choose(), the rating's AI: the best move, no repeat penalty); a pair (for a, for b) gives each
     side its own; a picker with a new_duel() method is told when a duel starts.
     """
@@ -147,7 +147,7 @@ def duel(
     for p in {id(p): p for p in pickers.values()}.values():
         if hasattr(p, "new_duel"):
             p.new_duel()
-    rng = random.Random(seed)
+    dice = D.Dice(seed)
     x, y = fresh(a, "Fighter"), fresh(b, "Opponent")
     acts = {"fighter": actions_for(x, pool), "opponent": actions_for(y, pool)}
     scene = [x, y]
@@ -156,7 +156,11 @@ def duel(
     west, east = (x, y) if seed % 2 == 0 else (y, x)  # who starts on the west side alternates between duels
     R.place(west, (sx, sy), [], grid)
     R.place(east, (sx + DUEL_GAP, sy), [west], grid)  # on the arena, out of reach: closing in is part of the duel
-    order = sorted(scene, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    order = sorted(
+        scene,
+        key=lambda c: (dice.roll("initiative", c) + R.initiative_of(c), dice.tiebreak("initiative", c)),
+        reverse=True,
+    )
     saved, traps = list(R.POOL), R.save_traps()
     R.POOL[:] = []
     R.clear_traps()  # the duel's arena is a fresh room
@@ -171,7 +175,7 @@ def duel(
                 ev = AI.play_turn(
                     actor,
                     scene,
-                    rng,
+                    dice,
                     DUEL_SIDES,
                     env=set(),
                     grid=grid,

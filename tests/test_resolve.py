@@ -14,6 +14,7 @@ import pytest
 
 from fights.engine import resolve as R
 from conftest import ScriptedRNG, action, common
+from fights.engine import dice as D
 
 
 def conds(c):
@@ -222,8 +223,8 @@ class TestHelpers:
         "spec,lo,hi", [("1d4", 1, 4), ("2d6", 2, 12), ("d8", 1, 8), ("2D4", 2, 8)]
     )
     def test_roll_bounds(self, spec, lo, hi):
-        rng = random.Random(0)
-        vals = {R.roll(spec, rng) for _ in range(2000)}
+        dice = D.Dice(0)
+        vals = {dice.roll("damage", None, spec) for _ in range(2000)}
         assert vals == set(range(lo, hi + 1))
 
     def test_initiative_of(self, make_char):

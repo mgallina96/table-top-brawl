@@ -10,6 +10,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from conftest import common
+from fights.engine import dice as D
 from fights.engine import paths
 from fights.engine import resolve as R
 from invariants import (
@@ -26,7 +27,12 @@ from invariants import (
 )
 
 
-class Dice:
+def Dice(*values, rest=5):
+    """Faces(...) as the rules' dice."""
+    return D.Dice(Faces(*values, rest=rest))
+
+
+class Faces:
     """randint gives the queued values first (checked against the bounds), then `rest` (clamped to them)."""
 
     def __init__(self, *values, rest=5):

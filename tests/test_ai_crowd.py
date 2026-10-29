@@ -8,6 +8,7 @@ from collections import Counter
 
 import pytest
 
+from conftest import Dice
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from invariants import SHEETS, check_invariants, fresh
@@ -69,9 +70,9 @@ def ai_turn(actor, chars, order, grid, rng, deep):
 
 def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
     """The AI plays every fighter for n_rounds; returns (turns as (name, move) records)."""
-    rng = random.Random(seed)
+    rng = Dice(seed)
     R.POOL.clear()
-    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     log = []
     for _ in range(n_rounds):
         for actor in list(order):

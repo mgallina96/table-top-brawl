@@ -11,6 +11,7 @@ import time
 
 import pytest
 
+from conftest import Dice
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -245,7 +246,7 @@ class TestLegality:
             copies = R.fork(chars)
             me = copies[0]
             pick = lambda c: None if c is None else copies[chars.index(c)]  # noqa: E731
-            ev = R.resolve(me, top["action"], pick(top["target"]), top["object"], random.Random(1), copies,
+            ev = R.resolve(me, top["action"], pick(top["target"]), top["object"], Dice(1), copies,
                            pick(top["compel_target"]), to=top["to"], then=top["then"], grid=grid)
             assert ev["result"]  # it resolved without raising: the destination was reachable
 
@@ -304,7 +305,7 @@ class TestThenMoves:
         a, z = self.throw_scene(make_char)
         m = next(m for m in AI.moves(a, [z], R.all_actions(a), ENV, [a, z])
                  if m.action["id"] == "throw_object" and m.then is not None)
-        AI.play_turn(a, [a, z], random.Random(1), env=ENV, picker=lambda *args: m)
+        AI.play_turn(a, [a, z], Dice(1), env=ENV, picker=lambda *args: m)
         assert R.position(a) == tuple(m.then)
         a2, z2 = R.fork([a, z])
         r = {"action": m.action, "target": z2, "object": None, "compel_target": None, "to": None, "then": (2, 5)}

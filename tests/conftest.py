@@ -17,6 +17,7 @@ os.environ.setdefault("FIGHTS_DATA", str(FIXTURE_DATA))
 import pytest  # noqa: E402
 from hypothesis import settings  # noqa: E402
 
+from fights.engine import dice as D  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 from timeout_dump import pytest_configure  # noqa: E402, F401  (a timeout's stacks under xdist)
 
@@ -68,41 +69,28 @@ def sheet(
     }
 
 
-class ScriptedRNG:
-    """Stands in for random.Random. randint() pops scripted values and checks them against the bounds,
-    so a test fails loudly if resolve() draws in a different order than the test expects.
+ScriptedRNG = D.Sequence  # TEMPORARY: the positional mode, while the tests move to named rolls
+ScriptedDice = D.Scripted
+Dice = D.Dice
+always = D.always
 
-    resolve() draws: first the `enter` effects of the cells the actor enters before the action (the move before
-    it, a dash, a closing step-in), as each cell is entered; then attack d10, defense d10, damage dice, heal dice,
-    nerve d10 (never for a fixed creature: it has no nerve), then a submission's pass-out d10 and yield d10; the
-    `enter` effects of a slip-away, a disengage's walk or a drag come after the action's own rolls, then those of
-    the move after the action; then the end-of-turn cell effects (each shoved fighter's `shoved` effects, the
-    actor's `stay` effects); per effect its check d10, then its damage dice and the nerve d10 the damage may call
-    for; last, in end_turn, a hold's damage dice and nerve d10, then a compulsion's resist d10. upkeep() draws its
-    `stay` effects first, then end_turn's. A fall off a level (pushed or thrown onto open air) draws its AGI d10,
-    its d6s and their nerve d10 right after the hit's moves: after the damage dice, before the hit's nerve d10.
-    Movement itself (free, dash, disengage, push, the move after the action)
-    draws nothing."""
 
-    def __init__(self, *values, random_values=()):
-        self.values = deque(values)
-        self.random_values = deque(random_values)
-        self.calls: list[tuple[int, int]] = []
-
-    def randint(self, a, b):
-        self.calls.append((a, b))
-        if not self.values:
-            raise AssertionError(f"ScriptedRNG ran out of values (randint({a}, {b}))")
-        v = self.values.popleft()
-        if not a <= v <= b:
-            raise AssertionError(f"scripted value {v} outside randint({a}, {b})")
-        return v
-
-    def random(self):
-        return self.random_values.popleft() if self.random_values else 0.5
-
-    def exhausted(self) -> bool:
-        return not self.values
+@pytest.fixture(autouse=True)
+def _scripted_dice(request):
+    """Every Scripted built during the test registers itself; with FIGHTS_RECORD_ROLLS=FILE, the positional ones
+    append what each value fed (the migration's recording)."""
+    D.Scripted.live = live = []
+    yield
+    D.Scripted.live = None
+    out = os.environ.get("FIGHTS_RECORD_ROLLS")
+    if out:
+        with open(out, "a", encoding="utf-8") as f:
+            for s in live:
+                if isinstance(s, D.Sequence):
+                    f.write(json.dumps({"test": request.node.nodeid, "site": s.site, "initial": s.initial,
+                                        "rolls": s.rolls, "left": list(s.values),
+                                        "random_values": list(s.random_values),
+                                        "otherwise": s.otherwise is not None}) + chr(10))
 
 
 def pytest_addoption(parser):

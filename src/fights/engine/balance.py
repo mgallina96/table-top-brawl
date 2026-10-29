@@ -24,7 +24,6 @@ import argparse
 import copy
 import importlib.util
 import json
-import random
 import re
 import sys
 from pathlib import Path
@@ -32,6 +31,7 @@ from typing import TYPE_CHECKING
 
 from fights.engine import objectives as OB
 from fights.engine import filenames as FN
+from fights.engine import dice as D
 from fights.engine import resolve as R
 from fights.engine.tilesets import load_tileset
 from fights.engine import paths
@@ -1590,7 +1590,7 @@ def rolls(a: dict) -> bool:
 
 def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
     """Run resolve() n times on copies of the scenario; tallies of what happened."""
-    rng = random.Random(seed)
+    dice = D.Dice(seed)
     pool = list(R.POOL)
     t = {
         "hits": 0,
@@ -1612,7 +1612,7 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
             if obj is not None:
                 R.POOL.append(obj)
             ev = R.resolve(
-                actor, a, target, obj, rng, [actor, defender, *others], ct, to=sc.get("to"), grid=sc.get("grid")
+                actor, a, target, obj, dice, [actor, defender, *others], ct, to=sc.get("to"), grid=sc.get("grid")
             )
             t["hits"] += ev["result"] in ("hit", "crit", "auto")
             t["crits"] += ev["result"] == "crit"

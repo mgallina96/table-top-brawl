@@ -393,7 +393,7 @@ def drive(chars, test, init=()):
     from test_fight import RecordingApp
 
     app = RecordingApp(chars, "", None)
-    app.rng = ScriptedRNG(*init)
+    app.dice = ScriptedRNG(*init)
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
@@ -425,7 +425,7 @@ class TestTUI:
             assert pane.display
             assert [i for i, _ in pane.items] == ["C", "A"]  # never the defender; the actor last
             assert pane.value == "C"
-            app.rng = ScriptedRNG(*HIT)
+            app.dice = ScriptedRNG(*HIT)
             app.action_act()
             await settled(pilot)
             assert R.compulsion(app.by_name("B"))["target"] == "C"
@@ -465,7 +465,7 @@ class TestTUI:
             R.save(x)  # apart: no strike reaches A
 
         async def t(app, pilot):
-            app.rng = ScriptedRNG()
+            app.dice = ScriptedRNG()
             app.query_one("#actions", OptionList).highlighted = app.query_one("#actions", OptionList).get_option_index("wait")
             await settled(pilot)
             app.action_act()

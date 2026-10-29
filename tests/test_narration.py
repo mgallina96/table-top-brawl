@@ -17,7 +17,7 @@ import pytest
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import ScriptedRNG, action, common
+from conftest import Dice, ScriptedRNG, action, common
 
 WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
@@ -149,7 +149,7 @@ class TestMoveRows:
     def test_charging(self, make_char, ground):
         a, b = make_char("Marco", stats={"STR": 7}), make_char("Dario")
         put([a, b], [(1, 4), (5, 4)])
-        ev = R.resolve(a, common("tackle"), b, None, random.Random(3), [a, b], to=(3, 4))
+        ev = R.resolve(a, common("tackle"), b, None, Dice(3), [a, b], to=(3, 4))
         assert ev["charged"] and R.position(a) == (4, 4)
         assert ev["moved"]["how"] == "charge"
         assert ev["summary"].startswith("Marco charges at Dario.")

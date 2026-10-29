@@ -18,6 +18,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from conftest import BASE_STATS, sheet
+from fights.engine import dice as D
 from fights.engine import paths
 from fights.engine import resolve as R
 from invariants import COMPEL_FIRST, COMPELS, GRAPPLE, SHEETS, fresh_room, play
@@ -48,17 +49,21 @@ def fights(examples: int) -> settings:
 # --------------------------------------------------------------------------- dice and choices from hypothesis
 
 
-class HypothesisRNG:
-    """The dice as hypothesis draws: shrinking lowers the rolls along with the choices."""
+class HypothesisDice(D.Dice):
+    """The dice as hypothesis draws, labelled by roll ("attack d10 for B"): shrinking lowers the rolls along with
+    the choices, and a failing example prints its rolls by name."""
 
     def __init__(self, data):
+        super().__init__()
         self.data = data
 
-    def randint(self, a: int, b: int) -> int:
-        return self.data.draw(st.integers(a, b), label=f"d{b}" if a == 1 else f"roll {a}-{b}")
+    def draw(self, name: str, who: dict | None, sides: int) -> int:
+        self.draws += 1
+        return self.data.draw(st.integers(1, sides), label=f"{name} d{sides} for {D.who_name(who)}")
 
-    def random(self) -> float:
-        return self.data.draw(st.floats(0, 1, exclude_max=True), label="random")
+    def tiebreak(self, name: str, who: dict | None) -> float:
+        D.check_name(name)
+        return self.data.draw(st.floats(0, 1, exclude_max=True), label=f"{name} tie-break for {D.who_name(who)}")
 
 
 class Pick:
@@ -147,7 +152,7 @@ def env_of(data) -> set:
 
 def run(data, chars: list[dict], *, grid: str = "arena", around=None, prefer=None) -> int:
     """Play the fight on in-memory sheets in a fresh room, every invariant checked after every turn."""
-    dice = HypothesisRNG(data)
+    dice = HypothesisDice(data)
     return play(chars, dice, DrawChooser(data), env=env_of(data), max_turns=MAX_TURNS, prefer=prefer,
                 grid=MAPS[grid], around=around)
 

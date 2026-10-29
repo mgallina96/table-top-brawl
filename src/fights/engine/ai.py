@@ -57,6 +57,7 @@ from functools import lru_cache, cache
 from typing import TYPE_CHECKING
 
 from fights.engine import balance as B
+from fights.engine import dice as D
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
@@ -3128,7 +3129,7 @@ def where_to(m: Move, actor: dict, scene: Sequence[dict], sides: dict | None = N
 def choose(
     opts: list,
     actor: dict,
-    _rng: random.Random,
+    _dice: object,
     scene: Sequence[dict] = (),
     sides: dict | None = None,
     *,
@@ -3139,7 +3140,7 @@ def choose(
     """The duel AI: the best-valued move, ties by the order of `opts`.
 
     The duel AI: the best-valued move, ties by the order of `opts` (moves() or options() results); the pick is
-    a Move. `_rng` is not used (kept for the callers): the pick never depends on it.
+    a Move. `_dice` is not used (kept for the callers): the pick never depends on it.
     """
     opts = [o if isinstance(o, Move) else Move(*o) for o in opts]
     memo: dict = {}
@@ -3314,33 +3315,10 @@ def evaluate(
     return total
 
 
-class Dice:
-    """A seeded random generator that counts its draws.
-
-    A seeded random generator that counts its draws (resolve() only calls randint() and random()): a playout
-    that draws nothing is the same on every seed. A wrapper, not a subclass: overriding random() in a Random subclass
-    changes what its randint() returns.
-    """
-
-    def __init__(self, seed: int) -> None:
-        """Set up the generator on `seed`, no draws yet."""
-        self.rng, self.draws = random.Random(seed), 0
-
-    def randint(self, a: int, b: int) -> int:
-        """A random integer from `a` to `b`, counted as a draw."""
-        self.draws += 1
-        return self.rng.randint(a, b)
-
-    def random(self) -> float:
-        """A random float in [0, 1), counted as a draw."""
-        self.draws += 1
-        return self.rng.random()
-
-
 def play_turn(
     actor: dict,
     scene: list,
-    rng: random.Random | Dice,
+    dice: D.Dice,
     sides: dict | None = None,
     lethal: dict | None = None,
     *,
@@ -3354,24 +3332,24 @@ def play_turn(
 
     One fighter's turn by the AI, the step rating duels and rollouts share: a fighter who can't act or is stuck
     by a compulsion (or has no legal move) gets upkeep(), anyone else the move `picker(actor, targets, acts, scene,
-    grid, rng)` picks (default: choose() over moves(), aimed at `targets`, default everyone in the scene), resolved;
+    grid, dice)` picks (default: choose() over moves(), aimed at `targets`, default everyone in the scene), resolved;
     then cleanup(). Returns resolve()'s outcome, or None for a skipped turn. `acts`: the actor's actions (default
     R.all_actions()).
     """
     env = set() if env is None else env
     if not R.can_act(actor) or R.compel_stuck(actor, env, scene):
-        R.upkeep(actor, rng, grid)
+        R.upkeep(actor, dice, grid)
         R.cleanup(scene)
         return None
     acts = R.all_actions(actor) if acts is None else acts
     targets = scene if targets is None else targets
     if picker is not None:
-        m = picker(actor, targets, acts, scene, grid, rng)
+        m = picker(actor, targets, acts, scene, grid, dice)
     else:
         opts = moves(actor, targets, acts, env, scene, sides=sides, grid=grid, lethal=lethal)
-        m = choose(opts, actor, rng, scene, sides, lethal=lethal, grid=grid) if opts else None
+        m = choose(opts, actor, dice, scene, sides, lethal=lethal, grid=grid) if opts else None
     if m is None:
-        R.upkeep(actor, rng, grid)
+        R.upkeep(actor, dice, grid)
         R.cleanup(scene)
         return None
     ev = R.resolve(
@@ -3379,7 +3357,7 @@ def play_turn(
         m.action,
         m.target,
         m.object,
-        rng,
+        dice,
         scene,
         m.compel_target,
         to=m.to,
@@ -3434,7 +3412,7 @@ def roll_on(
     copies: list,
     rot: list[int],
     depth: int,
-    dice: Dice,
+    dice: D.Dice,
     *,
     sides: dict | None,
     lethal: dict | None,
@@ -3517,7 +3495,7 @@ def lookahead(
                 me = copies[where[id(actor)]]
                 R.POOL[:] = saved
                 traps["spent"], traps["revealed"] = set(traps0[0]), set(traps0[1])
-                dice = Dice(seed + i)
+                dice = D.Dice(seed + i)
                 ev = R.resolve(
                     me,
                     r["action"],

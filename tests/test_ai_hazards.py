@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-from conftest import common
+from conftest import Dice, common
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -86,7 +86,7 @@ def recorded(monkeypatch, actor, a, target, scene, grid, **kw):
         real(trail, c, cells)
 
     monkeypatch.setattr(R, "shoved_onto", spy)
-    ev = R.resolve(by[actor["name"]], a, by[target["name"]], None, Hits(), copies, grid=grid, **kw)
+    ev = R.resolve(by[actor["name"]], a, by[target["name"]], None, Dice(Hits()), copies, grid=grid, **kw)
     monkeypatch.setattr(R, "shoved_onto", real)
     return seen, R.position(by[target["name"]]), ev
 

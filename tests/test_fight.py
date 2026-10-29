@@ -26,7 +26,7 @@ from fights.ui.fight import auto as AP
 from fights.ui.fight import log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import ScriptedRNG, action, saved_status, sheet, state_of
+from conftest import Dice, ScriptedRNG, action, saved_status, sheet, state_of
 from tui import click, press, settled, start, until
 
 
@@ -51,13 +51,13 @@ def drive(chars, test, *, init=(), env="", rng=None, tiles=None):
     """Mount the app with `init` as the initiative d10s, then run `await test(app, pilot)`. `tiles`: the tileset
     (None: by the theme; "ascii" for the drawing before tiles)."""
     app = RecordingApp(chars, env, None, tiles=tiles)
-    app.rng = ScriptedRNG(*init)
+    app.dice = ScriptedRNG(*init)
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
             await start(app, pilot)
             if rng is not None:
-                app.rng = rng
+                app.dice = rng
             await test(app, pilot)
 
     asyncio.run(go())
@@ -555,7 +555,7 @@ class TestControls:
             assert app.env == {"wall"}
 
         app = RecordingApp(duo, "wall", None)
-        app.rng = ScriptedRNG(5, 5)
+        app.dice = ScriptedRNG(5, 5)
 
         async def go():
             async with app.run_test() as pilot:
@@ -923,7 +923,7 @@ class TestMain:
         app = ran[0]
         assert [c["name"] for c in app.chars] == ["A", "B"]
         assert app.env_text == "wall"
-        assert app.rng.random() == __import__("random").Random(3).random()
+        assert app.dice.tiebreak("initiative", None) == __import__("random").Random(3).random()
 
     def test_log_path(self, monkeypatch, ran, duo, tmp_path):
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--logs", tmp_path / "logs")
@@ -1481,7 +1481,7 @@ class TestRoster:
 def test_log_file(duo, tmp_path):
     path = tmp_path / "logs" / "fight.txt"
     app = RecordingApp(duo, "wall", None, path)
-    app.rng = ScriptedRNG(1, 1)
+    app.dice = ScriptedRNG(1, 1)
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
@@ -1598,7 +1598,7 @@ class TestSettings:
     def test_written_at_start_and_when_sides_change(self, duo, tmp_path):
         folder = tmp_path / "fight"
         app = RecordingApp(duo, "wall", None, creature_dir=folder)
-        app.rng = ScriptedRNG(1, 1)
+        app.dice = ScriptedRNG(1, 1)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -1769,7 +1769,7 @@ class TestNarrationLog:
     @staticmethod
     def run(chars, test, folder, init, *, log=True, **kw):
         app = RecordingApp(chars, "", None, log_path=folder / F.LOG_FILE if log else None, **kw)
-        app.rng = ScriptedRNG(*init)
+        app.dice = ScriptedRNG(*init)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -1829,7 +1829,7 @@ class TestNarrationLog:
         path = tmp_path / "bout" / F.NARRATION_FILE
 
         async def t(app, pilot):
-            app.rng = ScriptedRNG(6)
+            app.dice = ScriptedRNG(6)
             await choose(app, pilot, "finisher", "Dario")
             app.action_act()
             await settled(pilot)
@@ -1896,18 +1896,9 @@ class TestNarrationLog:
 # =========================================================================== AI-played fighters (auto-play)
 
 
-class ThenRandom(ScriptedRNG):
-    """Scripted d10s first (initiative), then a seeded random.Random for the rest of the fight."""
-
-    def __init__(self, *values, seed=1):
-        super().__init__(*values)
-        self.rest = __import__("random").Random(seed)
-
-    def randint(self, a, b):
-        return super().randint(a, b) if self.values else self.rest.randint(a, b)
-
-    def random(self):
-        return self.rest.random()
+def ThenRandom(*values, seed=1):
+    """Scripted d10s first (initiative), then a seeded Dice for the rest of the fight."""
+    return ScriptedRNG(*values, otherwise=Dice(seed))
 
 
 def entry(app, action_id, score, tied=False, simulated=True):
@@ -2164,7 +2155,7 @@ class TestAutoplay:
         """`still=False`: the fight plays itself from the start (every fighter auto), so it is never settled: only
         wait for the app's start."""
         app = RecordingApp(chars, "", None, creature_dir=creature_dir, auto=auto)
-        app.rng = ThenRandom(*init, seed=seed)
+        app.dice = ThenRandom(*init, seed=seed)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -2475,7 +2466,7 @@ class TestAutoplay:
         placed = [(c, 5 + i % 4, 5 + i // 4) for i, c in enumerate(near)] + [(c, 40 + i, 40) for i, c in enumerate(far)]
         chars = on_map_in(big, *placed)
         app = RecordingApp(chars, "", None, map_path=str(big))
-        app.rng = ScriptedRNG(*([1] * 10))
+        app.dice = ScriptedRNG(*([1] * 10))
 
         async def t(app, pilot):
             actor = app.actor
@@ -2499,19 +2490,6 @@ class TestAutoplay:
 # =========================================================================== variety in the AI's picks
 
 
-class DiceRecorder(__import__("random").Random):
-    """A seeded random.Random that keeps every randint it gave (the fight's dice)."""
-
-    def __init__(self, seed):
-        self.drawn: list[int] = []
-        super().__init__(seed)
-
-    def randint(self, a, b):
-        v = super().randint(a, b)
-        self.drawn.append(v)
-        return v
-
-
 class TestVariety:
     """The fight screen's varied pick (ai.pick_varied()): its own seeded generator, drawn once per turn,
     recency noted after real turns, the explanation."""
@@ -2525,7 +2503,7 @@ class TestVariety:
     def play(chars, test, *, seed=7, auto=(), variety=True, rng=None, still=True):
         app = RecordingApp(chars, "", seed, auto=auto, variety=variety)
         if rng is not None:
-            app.rng = rng
+            app.dice = rng
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -2541,7 +2519,7 @@ class TestVariety:
     def test_the_generator_is_the_fights_own(self, duo):
         a = RecordingApp(duo, "", 7)
         b = RecordingApp(duo, "", 7)
-        assert a.ai_rng is not a.rng
+        assert a.ai_rng is not a.dice.source
         assert a.ai_rng.random() == b.ai_rng.random()  # seeded: f"{seed}:ai"
         assert a.ai_rng.getstate() != __import__("random").Random(7).getstate()
 
@@ -2569,12 +2547,12 @@ class TestVariety:
         def run(variety):
             import copy
 
-            rng = DiceRecorder(7)
+            rng = Dice(7, record=True)
 
             async def t(app, pilot):
                 await until(pilot, lambda: any(line.startswith("[ACT]") for line in app.logged), timeout=30,
                             what="A's first turn")
-                drawn[variety] = list(rng.drawn)
+                drawn[variety] = [x.value for x in rng.asked]
 
             self.play(copy.deepcopy(duo), t, auto={"A"}, variety=variety, rng=rng, still=False)
 
@@ -2664,7 +2642,7 @@ class TestAutoplayDelay:
 
     def run(self, chars, test, *, auto=(), delay=None, creature_dir=None):
         app = RecordingApp(chars, "", None, creature_dir=creature_dir, auto=auto, delay=delay)
-        app.rng = ThenRandom(1, 1, seed=1)
+        app.dice = ThenRandom(1, 1, seed=1)
         app.timers = []
         real = app.set_timer
 
@@ -2903,7 +2881,7 @@ class TestGridInTheApp:
                                     "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}}))
         folder = tmp_path / "fight"
         app = RecordingApp(duo, "", None, creature_dir=folder, map_path=str(room))
-        app.rng = ScriptedRNG(1, 1)
+        app.dice = ScriptedRNG(1, 1)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -3000,7 +2978,7 @@ class TestMapPane:
     @pytest.mark.tui_fight
     def test_m_toggles_the_pane_on_a_narrow_terminal(self, duo):
         app = RecordingApp(duo, "", None)
-        app.rng = ScriptedRNG(1, 1)
+        app.dice = ScriptedRNG(1, 1)
 
         async def t(app, pilot):
             view = app.query_one("#map", F.MapView)
@@ -3327,7 +3305,7 @@ class TestThenMove:
 class TestPlacement:
     def app(self, chars, **kw):
         app = RecordingApp(chars, "", None, placement=True, **kw)
-        app.rng = ScriptedRNG(*[5] * len(chars))
+        app.dice = ScriptedRNG(*[5] * len(chars))
         return app
 
     def test_by_cursor_and_undo(self, make_char):
@@ -3427,7 +3405,7 @@ class TestPlacement:
     def test_auto_placement_skips_the_dead(self, make_char):
         chars = self.with_a_body(make_char)
         app = RecordingApp(chars, "", None)
-        app.rng = ScriptedRNG(5, 5, 5)
+        app.dice = ScriptedRNG(5, 5, 5)
 
         async def t(app, pilot):
             assert not isinstance(app.screen, F.PlacementScreen)
@@ -3449,7 +3427,7 @@ class TestPlacement:
         newcomer = make_char("D", initiative=0)
 
         async def t(app, pilot):
-            app.rng = ScriptedRNG(1)
+            app.dice = ScriptedRNG(1)
             assert app.join(newcomer["_path"], reset=False) is None
             await settled(pilot)
             screen = app.screen
@@ -3468,7 +3446,7 @@ class TestPlacement:
 
         async def t(app, pilot):
             for _ in range(2):
-                app.rng = ScriptedRNG(1)
+                app.dice = ScriptedRNG(1)
                 err, name = app.spawn_creature("wolf")
                 assert err is None
                 await settled(pilot)
@@ -3485,7 +3463,7 @@ class TestPlacement:
         newcomer = make_char("D", initiative=0)
 
         async def t(app, pilot):
-            app.rng = ScriptedRNG(1)
+            app.dice = ScriptedRNG(1)
             app.join(newcomer["_path"], reset=False)
             await settled(pilot)
             await press(pilot, "escape")
@@ -3536,7 +3514,7 @@ class TestMapMain:
                   "--map", R.default_map_path())
         assert F.main() == 0
         app = ran[0]
-        app.rng = ScriptedRNG(5, 5, 5)
+        app.dice = ScriptedRNG(5, 5, 5)
 
         async def t(app, pilot):
             assert all(R.position(app.by_name(n)) is not None for n in ("A", "B"))
@@ -3592,7 +3570,7 @@ class TestMapMain:
         room = self.room(tmp_path)
         folder = self.write_fight(tmp_path, duo, room)
         app = RecordingApp(duo, "", None, creature_dir=folder, map_path=str(room), placement=True)
-        app.rng = ScriptedRNG(5, 5)
+        app.dice = ScriptedRNG(5, 5)
 
         async def t(app, pilot):
             assert not isinstance(app.screen, F.PlacementScreen)
@@ -3666,7 +3644,7 @@ class TestTheDeadOnTheMap:
         a, c = make_char("A", initiative=9), make_char("C", initiative=1)
         b = make_char("B", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 3]})
         app = picker_app([a, b, c], creature_dir=tmp_path / "fight")
-        app.rng = ScriptedRNG(1, 1, 1)
+        app.dice = ScriptedRNG(1, 1, 1)
 
         async def t(app, pilot):
             screen = app.screen
@@ -3846,7 +3824,7 @@ WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
 def big_app(chars, **kw):
     app = RecordingApp(chars, "", None, map_path=WAREHOUSE, **kw)
-    app.rng = ScriptedRNG(*[5] * len(chars))
+    app.dice = ScriptedRNG(*[5] * len(chars))
     return app
 
 
@@ -4236,7 +4214,7 @@ class TestLayout:
             assert app.dest == (1, 1)
 
         app = RecordingApp(chars, "", None, tiles="ascii")
-        app.rng = ScriptedRNG(5, 5)  # A first
+        app.dice = ScriptedRNG(5, 5)  # A first
         run_app(app, t, size=(200, 55))
 
     @pytest.mark.tui_fight
@@ -4432,7 +4410,7 @@ class TestTurnPanel:
             assert not set(blocked) & set(ids())
 
         app = RecordingApp(self.trio(make_char), "", None, fold_blocked=True)
-        app.rng = ScriptedRNG(1, 1, 1)
+        app.dice = ScriptedRNG(1, 1, 1)
         run_app(app, t)
 
     def test_the_scene_tags_dialog(self, make_char):
@@ -4475,7 +4453,7 @@ class TestTurnPanel:
             assert app.board.describe_cell((0, 9)) == "the fireplace (blocks) — shoved: 1d6 damage"
 
         app = RecordingApp([a, b], "", None, map_path=BAR)
-        app.rng = ScriptedRNG(5, 5)
+        app.dice = ScriptedRNG(5, 5)
         run_app(app, t)
 
 
@@ -4579,7 +4557,7 @@ class TestZones:
         a, b = make_char("A", side="red"), make_char("B", side="blue")
         folder = tmp_path / "fight"
         app = RecordingApp([a, b], "", None, creature_dir=folder, zones={"red": (1, 1, 3, 3)})
-        app.rng = ScriptedRNG(5, 5)
+        app.dice = ScriptedRNG(5, 5)
 
         async def t(app, pilot):
             assert F.load_settings(folder)["zones"] == {"red": (1, 1, 3, 3)}
@@ -4611,7 +4589,7 @@ class TestZones:
         red = make_char("Red", side="red")
 
         async def t(app, pilot):
-            app.rng = ScriptedRNG(1)
+            app.dice = ScriptedRNG(1)
             assert app.join(red["_path"], reset=False) is None
             await settled(pilot)
             assert F.in_zone(R.position(app.by_name("Red")), (6, 1, 8, 2))
@@ -4622,7 +4600,7 @@ class TestZones:
         chars = [make_char(f"Red {i}", initiative=5, side="red") for i in range(12)]
         chars.append(make_char("Blue", initiative=1, side="blue"))
         app = RecordingApp(chars, "", None, placement=True)
-        app.rng = ScriptedRNG(*[5] * len(chars))
+        app.dice = ScriptedRNG(*[5] * len(chars))
         return chars, app
 
     @pytest.mark.tui_fight
@@ -4660,7 +4638,7 @@ class TestZones:
     def test_a_fighter_on_their_own_has_no_zone(self, make_char):
         a, b = make_char("A", initiative=5), make_char("B", initiative=1)
         app = RecordingApp([a, b], "", None, placement=True)
-        app.rng = ScriptedRNG(5, 5)
+        app.dice = ScriptedRNG(5, 5)
 
         async def t(app, pilot):
             screen = app.screen
@@ -4877,7 +4855,7 @@ def picker_app(chars, folder=None, **kw):
     """A RecordingApp with the map catalog of `folder` (default: the real maps/), initiative d10s 1, 1."""
     folder = R.MAPS_PATH if folder is None else folder
     app = RecordingApp(chars, "", None, maps=R.map_catalog(folder), maps_folder=folder, **kw)
-    app.rng = ScriptedRNG(1, 1)
+    app.dice = ScriptedRNG(1, 1)
     return app
 
 
@@ -5075,7 +5053,7 @@ class TestMisfits:
         R.save(a)
         R.save(e)
         app = RecordingApp(chars, "", None, map_path=ARENA)
-        app.rng = ScriptedRNG(*[1] * 5)
+        app.dice = ScriptedRNG(*[1] * 5)
 
         async def t(app, pilot):
             assert "A's cell 30,40 doesn't fit Arena (off the map): placed again" in app.logged
@@ -5094,7 +5072,7 @@ class TestMisfits:
     def test_cells_that_fit_stay(self, duo):
         on_map((duo[0], 2, 4), (duo[1], 6, 4))
         app = RecordingApp(duo, "", None, map_path=ARENA)
-        app.rng = ScriptedRNG(1, 1)
+        app.dice = ScriptedRNG(1, 1)
 
         async def t(app, pilot):
             assert not any("doesn't fit" in line for line in app.logged)
@@ -5205,7 +5183,7 @@ class TestPositionsCopy:
 
         async def t(app, pilot):
             app.copy_to_clipboard = copied.append
-            app.rng = ScriptedRNG(9, 2, 3)
+            app.dice = ScriptedRNG(9, 2, 3)
             await choose(app, pilot, "jab", "Dario")
             app.action_act()
             await settled(pilot)
@@ -5320,7 +5298,7 @@ class TestFightState:
         assert F.main() == 0
         app = ran[0]
         assert R.st(app.by_name("A"))["hp"] == 6
-        app.rng = ScriptedRNG(5, 5)
+        app.dice = ScriptedRNG(5, 5)
 
         async def t(app, pilot):
             await choose(app, pilot, "guard")
@@ -5362,7 +5340,7 @@ class TestTerrainPane:
         a, b = make_char("A", initiative=5, speed=5), make_char("B", initiative=1)
         on_map_in(str(room), (a, 1, 1), (b, 5, 1))
         app = RecordingApp([a, b], "", None, map_path=str(room))
-        app.rng = ScriptedRNG(1, 1)
+        app.dice = ScriptedRNG(1, 1)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -5418,7 +5396,7 @@ class TestTrapsOnScreen:
         a, b = make_char("A", initiative=5, speed=5), make_char("B", initiative=1)
         on_map_in(BAR, (a, 22, 1), (b, 2, 2))
         app = RecordingApp([a, b], "", None, map_path=BAR)
-        app.rng = ScriptedRNG(1, 1)
+        app.dice = ScriptedRNG(1, 1)
         return app, a, b
 
     def test_nothing_to_see_and_a_dry_run_onto_it(self, make_char):
@@ -5435,13 +5413,13 @@ class TestTrapsOnScreen:
                 await choose(app, pilot, "wait")
                 await until(pilot, lambda: "From 20,1" in str(app.query_one("#detail", Static).render()))
                 assert "plate" not in str(app.query_one("#detail", Static).render())
-                app.rng = ScriptedRNG(1, 2)  # the plate's check (missed) and its 1d6
+                app.dice = ScriptedRNG(1, 2)  # the plate's check (missed) and its 1d6
                 app.action_dry_run()
                 await settled(pilot)
                 assert any("sprung" in line for line in app.logged)  # the dry run did walk onto it
                 assert R.TRAPS == {"spent": set(), "revealed": set()}  # ... and it stuck to nothing
                 assert "pp" not in str(app.query_one("#map", F.MapView).render())
-                app.rng = ScriptedRNG(1, 2)
+                app.dice = ScriptedRNG(1, 2)
                 app.action_act()
                 await settled(pilot)
                 assert R.TRAPS == {"spent": {(20, 1, 0)}, "revealed": {PLATE}}
@@ -5658,7 +5636,7 @@ class TestOverlaysInTheApp:
     def test_no_rulers_in_the_small_pane(self, duo):
         on_map((duo[0], 2, 4), (duo[1], 6, 4))
         app = RecordingApp(duo, "", None)
-        app.rng = ScriptedRNG(5, 5)
+        app.dice = ScriptedRNG(5, 5)
 
         async def t(app, pilot):
             await press(pilot, "m", "R")  # the map shown on a short terminal: a window of 6 rows
@@ -5734,7 +5712,7 @@ class TestStrip:
         """Both fighters AI-played: the strip under the big map shows each turn's narrator line as it is played."""
         monkeypatch.setattr(F, "DELAY", 0.001)
         app = RecordingApp(duo, "", None, auto={"A", "B"})
-        app.rng = ThenRandom(1, 1, seed=3)
+        app.dice = ThenRandom(1, 1, seed=3)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -6060,7 +6038,7 @@ class TestScenarioMain:
         assert F.main() == 0
         app = ran[0]
         app.auto = set()  # nobody plays themselves while the test looks
-        app.rng = ScriptedRNG(1, 1, 1, 1, 1)
+        app.dice = ScriptedRNG(1, 1, 1, 1, 1)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -6097,7 +6075,7 @@ class TestScenarioMain:
         assert F.main() == 0
         app = ran[0]
         app.auto = set()
-        app.rng = ScriptedRNG(1, 1, 1, 1, 1)
+        app.dice = ScriptedRNG(1, 1, 1, 1, 1)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -6131,7 +6109,7 @@ class TestScenarioObjectives:
     def app(self, chars, tmp_path, objectives, waves=(), state=None, init=(1, 1)):
         app = RecordingApp(chars, "", None, creature_dir=tmp_path / "fight", sides=dict(self.SIDES),
                            objectives=objectives, waves=list(waves), scenario_state=state)
-        app.rng = ScriptedRNG(*init)
+        app.dice = ScriptedRNG(*init)
         return app
 
     async def wait(self, app, pilot):
@@ -6272,7 +6250,7 @@ class TestScenarioObjectives:
     def test_no_objectives_without_a_scenario(self, make_char, tmp_path):
         chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
         app = RecordingApp(chars, "", None, creature_dir=tmp_path / "fight")
-        app.rng = ScriptedRNG(1, 1)
+        app.dice = ScriptedRNG(1, 1)
 
         async def t(app, pilot):
             await self.wait(app, pilot)

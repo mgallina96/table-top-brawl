@@ -324,7 +324,7 @@ def hold(monkeypatch):
 
 
 def run(app, test, *, rolls=(5, 5), size=(180, 60)):
-    app.rng = ScriptedRNG(*rolls)
+    app.dice = ScriptedRNG(*rolls)
 
     async def go():
         async with app.run_test(size=size) as pilot:
@@ -342,7 +342,7 @@ async def jab(app, pilot, *rolls, target="B"):
     ol.highlighted = ol.get_option_index("jab")
     await settled(pilot)
     assert app.action_id == "jab" and app.target_id == target
-    app.rng = ScriptedRNG(*rolls)
+    app.dice = ScriptedRNG(*rolls)
 
 
 def shown(app) -> str:

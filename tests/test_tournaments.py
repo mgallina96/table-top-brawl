@@ -20,7 +20,7 @@ from fights.engine import objectives as OB
 from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import tournament as T
-from conftest import status
+from conftest import Dice, status
 from invariants import check_invariants
 
 DUEL = "tournament_duel"
@@ -487,7 +487,7 @@ class TestState:
 # =========================================================================== a whole tournament, by the AI
 
 
-def play_match(state: T.TournamentState, si: int, mi: int, rng: random.Random, limit: int = 12) -> str:
+def play_match(state: T.TournamentState, si: int, mi: int, rng: Dice, limit: int = 12) -> str:
     """A match played to its end by the AI (every invariant checked after every turn); records it; the winner."""
     m = state.open_match(si, mi)
     sc = m["scenario"]
@@ -496,7 +496,7 @@ def play_match(state: T.TournamentState, si: int, mi: int, rng: random.Random, l
     objectives = OB.defaults(sc)
     sst = OB.ScenarioState()
     sst.start(chars, sides)
-    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     outcome = None
     while outcome is None:
         for actor in list(order):
@@ -540,7 +540,7 @@ def check_recovered(state: T.TournamentState) -> None:
 
 def play_all(state: T.TournamentState, seed: int) -> int:
     """Every match played by the AI, the recovery checked whenever a stage ends; how many fights were played."""
-    rng = random.Random(seed)
+    rng = Dice(seed)
     played = 0
     while (nxt := state.next_match()) is not None:
         stage_before = len(state.stages)

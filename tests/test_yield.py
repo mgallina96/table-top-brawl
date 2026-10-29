@@ -153,13 +153,13 @@ class TestLogWording:
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("jab")
             await settled(pilot)
-            app.rng = ScriptedRNG(*HIT, 3, 1)  # B breaks
+            app.dice = ScriptedRNG(*HIT, 3, 1)  # B breaks
             app.action_act()
             await settled(pilot)
             assert app.actor["name"] == "B"
             ol.highlighted = ol.get_option_index("back_off")
             await settled(pilot)
-            app.rng = ScriptedRNG(*MISS, 4)  # 4 + NRV 5 = 9: steadied
+            app.dice = ScriptedRNG(*MISS, 4)  # 4 + NRV 5 = 9: steadied
             app.action_act()
             await settled(pilot)
             assert "   steadying check (wants to yield): 9 (d10 4 + NRV 5) vs 9 -> steadied" in app.logged
@@ -235,7 +235,7 @@ def drive(chars, test, init=(), env=""):
     from test_fight import RecordingApp
 
     app = RecordingApp(chars, env, None)
-    app.rng = ScriptedRNG(*init)
+    app.dice = ScriptedRNG(*init)
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
@@ -252,7 +252,7 @@ async def flee_now(app, pilot, target):
     ol = app.query_one("#actions", OptionList)
     ol.highlighted = ol.get_option_index("flee")
     await settled(pilot)
-    app.rng = ScriptedRNG(*HIT)
+    app.dice = ScriptedRNG(*HIT)
     app.action_act()
     await settled(pilot)
 
@@ -276,7 +276,7 @@ class TestTUI:
             roster = app.screen
             assert any(c["name"] == "A" for c, _ in roster.candidates())
             app.pop_screen()
-            app.rng = ScriptedRNG(5)
+            app.dice = ScriptedRNG(5)
             assert app.join(a["_path"], reset=True) is None
             assert not app.over and {c["name"] for c in app.chars} == {"A", "B"}
 
@@ -302,7 +302,7 @@ class TestTUI:
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("flee")
             await settled(pilot)
-            app.rng = ScriptedRNG(10, 1)  # a sure getaway: the wolf is quicker than Luz
+            app.dice = ScriptedRNG(10, 1)  # a sure getaway: the wolf is quicker than Luz
             app.action_act()
             await settled(pilot)
             assert app.over and [c["name"] for c in app.chars] == ["Wolf 1"]
@@ -313,12 +313,12 @@ class TestTUI:
             rows = [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
             assert "join:  Luz  (luz.json)" in rows and "join:  Irina  (irina.json)" in rows
             app.pop_screen()
-            app.rng = ScriptedRNG(5)
+            app.dice = ScriptedRNG(5)
             assert app.join(str(sheets / "irina.json"), reset=True) is None  # the fight goes on
             assert not app.over
 
         app = __import__("test_fight").RecordingApp([luz, wolf], "open", None, creature_dir=fight_dir)
-        app.rng = ScriptedRNG(10, 1)
+        app.dice = ScriptedRNG(10, 1)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -347,7 +347,7 @@ class TestTUI:
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("flee")
             await settled(pilot)
-            app.rng = ScriptedRNG(*HIT)
+            app.dice = ScriptedRNG(*HIT)
             app.action_dry_run()
             await settled(pilot)
             assert not app.over and len(app.chars) == 2 and app.actor["name"] == "A"

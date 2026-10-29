@@ -15,7 +15,7 @@ import pytest
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import action
+from conftest import Dice, action
 
 
 def best(actor, scene, sides=None, lethal=None):
@@ -363,8 +363,7 @@ def test_choose_does_not_use_the_position_term(mismatch, ground, monkeypatch):
 
 def play(attacker, defender, turns, seed=3):
     """Both fighters play suggest()'s first move through resolve(), alternating; returns the HP each lost."""
-    import random
-    rng = random.Random(seed)
+    rng = Dice(seed)
     order = [attacker, defender]
     start = [R.st(c)["hp"] for c in order]
     for i in range(turns):

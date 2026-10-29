@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import ScriptedRNG, common, state_of
+from conftest import Dice, ScriptedRNG, common, state_of
 from fights import fight as F
 from fights.engine import ai as AI
 from fights.engine import balance as B
@@ -418,7 +418,7 @@ class TestStairFights:
         a = make_char("A", stats={"STR": 7, "AGI": 6})
         b = make_char("B", stats={"STR": 7, "AGI": 6})
         scene = put(g, (a, up(g, *STAIRS)), (b, STAIRS))
-        rng = random.Random(3)
+        rng = Dice(3)
         hits = 0
         for _ in range(40):
             for actor in (a, b):
@@ -1054,7 +1054,7 @@ class LoftApp(F.FightApp):
 
 def run_loft(chars, test, *, init=(10, 1), map_path=str(LOFT), **kw):
     app = LoftApp(chars, "", None, map_path=map_path, **kw)
-    app.rng = ScriptedRNG(*init)
+    app.dice = ScriptedRNG(*init)
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:

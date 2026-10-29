@@ -135,7 +135,7 @@ class TestTUI:
         from test_fight import RecordingApp
 
         app = RecordingApp(chars, "", None)
-        app.rng = ScriptedRNG(*init)
+        app.dice = ScriptedRNG(*init)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
