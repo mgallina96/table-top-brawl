@@ -48,7 +48,6 @@ import heapq
 import json
 import math
 import os
-import random
 import re
 import sys
 import tempfile
@@ -60,6 +59,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from fights.engine import filenames as FN
+from fights.engine import dice as D
 from fights.engine import paths, schema
 from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     CATEGORIES,
@@ -3319,7 +3319,7 @@ def fall_landing(cell: Sequence[int], c: dict, chars: Sequence[dict], grid: dict
 
 
 def fall(
-    c: dict, *, scene: Sequence[dict], grid: dict, trail: dict | None, rng: random.Random, flags: list, ev: dict
+    c: dict, *, scene: Sequence[dict], grid: dict, trail: dict | None, dice: D.Dice, flags: list, ev: dict
 ) -> None:
     """`c`, forced onto open air, falls: down to fall_drop()'s cell (or the nearest free one), hurt and maybe prone.
 
@@ -3336,13 +3336,13 @@ def fall(
     edge = shown_entry(grid, start)["name"]
     move_to(c, dest, scene, grid)
     shoved_onto(trail, c, [below, dest] if obstacle else [dest])
-    ck = Roll().die(rng.randint(1, 10)).stat(c, "AGI")
+    ck = Roll().die(dice.roll("fall_check", c)).stat(c, "AGI")
     check = {"roll": ck.total, "need": fall_dc(n), "ok": ck.total >= fall_dc(n), "parts": ck.parts}
     if not check["ok"]:
         apply(c, "prone", flags)
         if "prone" not in ev.get("target_conditions", ["prone"]):
             ev["target_conditions"].append("prone")
-    dmg = max(0, roll(f"{n}d{FALL_DIE}", rng) - soft_at(dest, grid))
+    dmg = max(0, dice.roll("fall_damage", c, f"{n}d{FALL_DIE}") - soft_at(dest, grid))
     rec = {"name": c["name"], "id": fid(c), "from": list(start), "to": list(dest), "levels": n, "damage": dmg}
     rec |= {"prone": not check["ok"], "check": check, "edge": edge, "level": level_name(level_of(dest, grid), grid)}
     rec["place"] = place_of(dest, grid)
@@ -3352,7 +3352,7 @@ def fall(
         rec["cushioned"] = shown_entry(grid, dest)["name"]
     ev["fell"] = rec
     if dmg:
-        hurt(c, dmg, rng, flags)
+        hurt(c, dmg, dice, flags)
 
 
 def shove_cells(
@@ -3756,12 +3756,6 @@ def check_action_conditions(a: dict) -> str | None:
     (balance.engine_errors()).
     """
     return schema.action_condition_error(a)
-
-
-def roll(spec: str, rng: random.Random) -> int:
-    """Roll `spec` (NdS) with `rng`: the sum."""
-    n, sides = spec.lower().split("d")
-    return sum(rng.randint(1, int(sides)) for _ in range(int(n or 1)))
 
 
 # band(): the hp share above which a fighter is fresh, hurt, badly hurt (else barely standing), and the stamina
@@ -4430,7 +4424,7 @@ def flee(actor: dict, others: Sequence[dict], flags: list, ev: dict) -> None:
     flags.append(f"{name_ref(ev, actor)}:fled")
 
 
-def resist_compulsion(c: dict, flags: list, rng: random.Random, ev: dict | None) -> None:
+def resist_compulsion(c: dict, flags: list, dice: D.Dice, ev: dict | None) -> None:
     """End of a compelled character's turn: the roll to shake the compulsion off.
 
     End of a compelled character's turn, after the timers ticked: d10 + resist.stat vs resist.dc, a success
@@ -4440,7 +4434,7 @@ def resist_compulsion(c: dict, flags: list, rng: random.Random, ev: dict | None)
     res = (comp or {}).get("resist")
     if not res or dead(c):
         return
-    ck = Roll().die(rng.randint(1, 10)).stat(c, res.get("stat", "NRV"))
+    ck = Roll().die(dice.roll("resist", c)).stat(c, res.get("stat", "NRV"))
     r = ck.total
     needed = res.get("dc", NERVE_DC)
     check = {"roll": r, "needed": needed, "passed": r >= needed, "parts": ck.parts}
@@ -4466,11 +4460,11 @@ def start_turn(c: dict) -> None:
 
 
 def end_turn(
-    c: dict, flags: list, fresh: Collection[str] = (), rng: random.Random | None = None, ev: dict | None = None
+    c: dict, flags: list, fresh: Collection[str] = (), dice: D.Dice | None = None, ev: dict | None = None
 ) -> None:
     """Tick timers. Conditions the actor gained during this same turn (fresh) don't tick yet.
 
-    A character caught in a submission suffers its hold effects (rng rolls the hold damage), and a compelled
+    A character caught in a submission suffers its hold effects (dice rolls the hold damage), and a compelled
     one still under it rolls to shake it off, last (reported in ev["resist_check"]).
     """
     s = st(c)
@@ -4483,9 +4477,9 @@ def end_turn(
         else:
             flags.append(f"{c['name']} is no longer compelled")
     before = s.get("compelled")
-    apply_hold_effects(c, flags, rng or random)
+    apply_hold_effects(c, flags, dice or D.Dice())
     if s.get("compelled") is before:  # one gained just now (the hold broke their nerve) isn't resisted yet
-        resist_compulsion(c, flags, rng or random, ev)
+        resist_compulsion(c, flags, dice or D.Dice(), ev)
 
 
 def _tick_bleeding(c: dict, s: dict, flags: list, fresh: Collection[str]) -> None:
@@ -4520,7 +4514,7 @@ def _tick_conditions(c: dict, s: dict, flags: list, fresh: Collection[str]) -> N
             s["conditions"]["unconscious"] = left - 1
 
 
-def apply_hold_effects(c: dict, flags: list, rng: random.Random) -> None:
+def apply_hold_effects(c: dict, flags: list, dice: D.Dice) -> None:
     """End of the turn of a character locked in a submission: the hold's own cost.
 
     End of the turn of a character locked in a submission: the hold's own cost (stamina, conditions,
@@ -4535,9 +4529,9 @@ def apply_hold_effects(c: dict, flags: list, rng: random.Random) -> None:
     apply_all(c, cond_entries(h.get("conditions", [])), flags)
     flags.append(f"{c['name']} is held in a {hold.get('name') or 'submission'}")
     if h.get("damage"):
-        dmg = roll(h["damage"], rng)
+        dmg = dice.roll("hold_damage", c, h["damage"])
         flags.append(f"{c['name']} takes {dmg} damage from the hold")
-        hurt(c, dmg, rng, flags)
+        hurt(c, dmg, dice, flags)
 
 
 def bury(c: dict, others: Sequence[dict]) -> list:
@@ -4609,7 +4603,7 @@ def let_go(c: dict, chars: Sequence[dict]) -> list[tuple[str, str]]:
     return notes
 
 
-def upkeep(c: dict, rng: random.Random | None = None, grid: dict | None = None) -> dict:
+def upkeep(c: dict, dice: D.Dice | None = None, grid: dict | None = None) -> dict:
     """The turn of a character who can't act.
 
     The turn of a character who can't act (down, unconscious, or compelled with nothing they can comply
@@ -4630,16 +4624,16 @@ def upkeep(c: dict, rng: random.Random | None = None, grid: dict | None = None) 
     )
     ev = {"actor": fid(c), "names": {fid(c): c["name"]}, "action": None, "skipped": True, "why": why, "flags": flags}
     fresh: list = []
-    if recs := stay_effects(c, grid or default_grid(), rng or random, flags, fresh):
+    if recs := stay_effects(c, grid or default_grid(), dice or D.Dice(), flags, fresh):
         ev["terrain"] = recs
-    end_turn(c, flags, fresh, rng=rng, ev=ev)
+    end_turn(c, flags, fresh, dice=dice, ev=ev)
     ev["actor_state"] = band(c)
     name_all(ev, [c])
     ev["summary"] = summary(ev)
     return ev
 
 
-def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
+def hurt(t: dict, dmg: int, dice: D.Dice, flags: list) -> dict | None:
     """`dmg` damage to `t`, then the low-HP nerve check: its record, or None."""
     s = st(t)
     was_down, was_dead = s["hp"] <= 0, dead(t)
@@ -4653,7 +4647,7 @@ def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
         return None
     if s["hp"] <= 0.3 * s["max_hp"]:
         target_n = 9 if s.get("low_hp_checked") else 7
-        ck = Roll().die(rng.randint(1, 10)).stat(t, "NRV").add("rattled", -2 if has(t, "rattled") else 0)
+        ck = Roll().die(dice.roll("nerve", t)).stat(t, "NRV").add("rattled", -2 if has(t, "rattled") else 0)
         r = ck.total
         s["low_hp_checked"] = True
         res = {"roll": r, "needed": target_n, "passed": r >= target_n, "parts": ck.parts}
@@ -4674,12 +4668,12 @@ def submission_spec(a: dict) -> dict | None:
     return {"lock_at": 2, **(sub if isinstance(sub, dict) else {})}
 
 
-def submit(actor: dict, target: dict, a: dict, rng: random.Random, flags: list, *, ev: dict) -> None:
+def submit(actor: dict, target: dict, a: dict, dice: D.Dice, flags: list, *, ev: dict) -> None:
     """A submission move landed: one more step of progress.
 
     At lock_at the target is locked (the hold's effects tick at the end of their turns, and escaping is harder), a
     failed END check at pass_out.at or more knocks them out, and yield_check gives them one nerve check the moment the
-    lock closes. Draw order: pass-out check, then yield check. A target who can't act (down, out cold) gets
+    lock closes. The pass_out roll comes before the yield roll. A target who can't act (down, out cold) gets
     neither: the progress and the lock count, and nothing is rolled.
     """
     spec = submission_spec(a)
@@ -4704,13 +4698,18 @@ def submit(actor: dict, target: dict, a: dict, rng: random.Random, flags: list, 
     po = spec.get("pass_out")
     if po and n >= po["at"]:
         needed = po.get("dc", 10) + n - po["at"]  # each step past the threshold is harder to resist
-        ck = Roll().die(rng.randint(1, 10)).stat(target, po.get("check", "END"))
+        ck = Roll().die(dice.roll("pass_out", target)).stat(target, po.get("check", "END"))
         r = ck.total
         ev["pass_out_check"] = {"roll": r, "needed": needed, "passed": r >= needed, "parts": ck.parts}
         if r < needed:
             return pass_out(target, po.get("turns", 3), flags)
     if spec.get("yield_check") and n == spec["lock_at"]:
-        ck = Roll().die(rng.randint(1, 10)).stat(target, "NRV").add("rattled", -2 if has(target, "rattled") else 0)
+        ck = (
+            Roll()
+            .die(dice.roll("yield", target))
+            .stat(target, "NRV")
+            .add("rattled", -2 if has(target, "rattled") else 0)
+        )
         r = ck.total
         ev["yield_check"] = {"roll": r, "needed": NERVE_DC, "passed": r >= NERVE_DC, "parts": ck.parts}
         if r < NERVE_DC and target.get("willing_to_yield", True) and not fixed(target):
@@ -4727,9 +4726,7 @@ def clinchers(c: dict, others: Sequence[dict]) -> list:
     return [o for o in others if o is not c and not dead(o) and can_act(o) and get_range(c, o) == "clinch"]
 
 
-def contest_clinchers(
-    actor: dict, a: dict, others: Sequence[dict], rng: random.Random, flags: list, *, ev: dict
-) -> bool:
+def contest_clinchers(actor: dict, a: dict, others: Sequence[dict], dice: D.Dice, flags: list, *, ev: dict) -> bool:
     """A `vs_clinchers` self action (scramble up): one contest against every clinching opponent.
 
     A `vs_clinchers` self action (scramble up): one full contest against every clinching opponent who can
@@ -4741,12 +4738,12 @@ def contest_clinchers(
     for o in clinchers(actor, others):
         ar = (
             Roll()
-            .die(rng.randint(1, 10))
+            .die(dice.roll("attack", actor))
             .stat(actor, a["attack"])
             .add("to hit", a.get("to_hit", 0))
             .extend(mod_parts(actor, "attack"))
         )
-        dr = Roll().die(rng.randint(1, 10)).stat(o, a["defense"]).extend(mod_parts(o, "defense"))
+        dr = Roll().die(dice.roll("defense", o)).stat(o, a["defense"]).extend(mod_parts(o, "defense"))
         atk, dfn = ar.total, dr.total
         ev["contests"].append(
             {
@@ -4913,7 +4910,7 @@ def apply_effect(
     eff: dict,
     feature: str,
     when: str,
-    rng: random.Random,
+    dice: D.Dice,
     *,
     flags: list,
     fresh: list | None = None,
@@ -4941,7 +4938,7 @@ def apply_effect(
         rec["at"] = list(cell)  # the cell it happened on (the map flashes it; the narrator never reads it)
     spring(grid, cell, i, eff, rec)
     if chk := eff.get("check"):
-        ck = Roll().die(rng.randint(1, 10)).stat(c, chk["stat"])
+        ck = Roll().die(dice.roll("cell_check", c)).stat(c, chk["stat"])
         r = ck.total
         rec["check"] = {"roll": r, "need": chk["dc"], "ok": r >= chk["dc"], "parts": ck.parts}
         if rec["check"]["ok"]:
@@ -4951,12 +4948,12 @@ def apply_effect(
         fresh += rec["conditions"]
     if eff.get("damage"):
         soft = soft_at(cell, grid) if when == "shoved" else 0  # padded: its own blow is softer too
-        rec["damage"] = max(0, roll(eff["damage"], rng) - soft)
+        rec["damage"] = max(0, dice.roll("cell_damage", c, eff["damage"]) - soft)
         if soft:
             rec["cushioned"] = True
         if rec["damage"]:
             rec["severity"] = severity(rec["damage"], st(c)["max_hp"])
-            hurt(c, rec["damage"], rng, flags)
+            hurt(c, rec["damage"], dice, flags)
     return rec
 
 
@@ -4981,7 +4978,7 @@ def enter_cell(
     grid: dict,
     trail: dict,
     *,
-    rng: random.Random,
+    dice: D.Dice,
     flags: list,
     during: str,
 ) -> dict | None:
@@ -5001,7 +4998,7 @@ def enter_cell(
         if id(eff) in trail["seen"] or dead(c):
             continue
         trail["seen"].add(id(eff))
-        rec = apply_effect(c, eff, feat, "enter", rng, flags=flags, fresh=trail["fresh"], grid=grid, cell=at_, i=i)
+        rec = apply_effect(c, eff, feat, "enter", dice, flags=flags, fresh=trail["fresh"], grid=grid, cell=at_, i=i)
         rec["during"] = during
         trail["recs"].append(rec)
         if stop is None and stopped(c):
@@ -5030,9 +5027,7 @@ def step_back(
     move_to(c, back, scene, grid)
 
 
-def terrain_effects(
-    actor: dict, trail: dict, grid: dict, rng: random.Random, flags: list, *, ev: dict, fresh: list
-) -> None:
+def terrain_effects(actor: dict, trail: dict, grid: dict, dice: D.Dice, flags: list, *, ev: dict, fresh: list) -> None:
     """The end-of-turn cell effects, at the end of resolve().
 
     The end-of-turn cell effects, at the end of resolve() (after the action and the move after it, before
@@ -5051,7 +5046,7 @@ def terrain_effects(
                             eff,
                             feat,
                             "shoved",
-                            rng,
+                            dice,
                             flags=flags,
                             fresh=fresh if c is actor else None,
                             grid=grid,
@@ -5059,18 +5054,18 @@ def terrain_effects(
                             i=i,
                         )
                     )
-        recs += stay_effects(actor, grid, rng, flags, fresh)
+        recs += stay_effects(actor, grid, dice, flags, fresh)
     if recs:
         ev["terrain"] = recs
 
 
-def stay_effects(c: dict, grid: dict | None, rng: random.Random, flags: list, fresh: list | None = None) -> list:
+def stay_effects(c: dict, grid: dict | None, dice: D.Dice, flags: list, fresh: list | None = None) -> list:
     """The `stay` effects of the cell `c` ends their turn on (skipped turns too), unless they are dead."""
     p = position(c)
     if grid is None or not grid.get("hazards") or p is None or dead(c):
         return []
     return [
-        apply_effect(c, eff, feat, "stay", rng, flags=flags, fresh=fresh, grid=grid, cell=cell, i=i)
+        apply_effect(c, eff, feat, "stay", dice, flags=flags, fresh=fresh, grid=grid, cell=cell, i=i)
         for eff, feat, cell, i in cell_effects(grid, [p], "stay")
         if not dead(c)
     ]
@@ -5081,7 +5076,7 @@ def resolve(  # noqa: PLR0917  the engine's API: the apps, the docs' library use
     a: dict,
     target: dict | None,
     obj: dict | None,
-    rng: random.Random,
+    dice: D.Dice,
     others: Sequence[dict] = (),
     compel_target: dict | None = None,
     *,
@@ -5120,7 +5115,7 @@ def resolve(  # noqa: PLR0917  the engine's API: the apps, the docs' library use
         a,
         target,
         obj,
-        rng,
+        dice,
         others=others,
         compel_target=compel_target,
         spec=spec,
@@ -5203,7 +5198,7 @@ def apply_set_range(
     sides: dict | None,
     flags: list,
     trail: dict | None = None,
-    rng: random.Random | None = None,
+    dice: D.Dice | None = None,
 ) -> dict | None:
     """A hit's `set_range` on the grid.
 
@@ -5223,7 +5218,9 @@ def apply_set_range(
                 if trail is None:
                     move_to(actor, dest, scene, grid)
                 else:
-                    return enter_cell(actor, dest, scene, grid, trail, rng=rng or random, flags=flags, during="action")
+                    return enter_cell(
+                        actor, dest, scene, grid, trail, dice=dice or D.Dice(), flags=flags, during="action"
+                    )
             else:
                 relate(actor, target, "striking")
                 flags.append(f"{actor['name']} has nowhere to go")
@@ -5242,7 +5239,7 @@ def walk(
     trail: dict,
     budget: int | None = None,
     ignore: Collection[str] = (),
-    rng: random.Random | None = None,
+    dice: D.Dice | None = None,
     flags: list | None = None,
     during: str = "move",
 ) -> dict | None:
@@ -5261,7 +5258,7 @@ def walk(
         return None
     for cell in way:
         if stop := enter_cell(
-            c, cell, scene, grid, trail, rng=rng or random, flags=flags if flags is not None else [], during=during
+            c, cell, scene, grid, trail, dice=dice or D.Dice(), flags=flags if flags is not None else [], during=during
         ):
             step_back(c, cell, way, start, scene, grid=grid)
             return stop
@@ -5272,7 +5269,7 @@ def close_turn(
     actor: dict,
     trail: dict,
     grid: dict,
-    rng: random.Random,
+    dice: D.Dice,
     flags: list,
     *,
     ev: dict,
@@ -5309,7 +5306,7 @@ def close_turn(
                 ev["then_blocked"] = why
             else:
                 if stop := walk(
-                    actor, cell, scene, grid, sides, trail=trail, budget=left, rng=rng, flags=flags, during="then"
+                    actor, cell, scene, grid, sides, trail=trail, budget=left, dice=dice, flags=flags, during="then"
                 ):
                     ev["interrupted"] = stop
                 if crossed := next(
@@ -5317,8 +5314,8 @@ def close_turn(
                 ):
                     ev["_crossed_after"] = crossed
     fresh = list(ev["actor_conditions"]) + trail["fresh"]
-    terrain_effects(actor, trail, grid, rng, flags, ev=ev, fresh=fresh)
-    end_turn(actor, flags, fresh, rng, ev)
+    terrain_effects(actor, trail, grid, dice, flags, ev=ev, fresh=fresh)
+    end_turn(actor, flags, fresh, dice, ev)
     ev["_path"] = [list(x) for x in trail["enter"]]  # resolve() puts it in `moved.path` (the map's animation)
 
 
@@ -5332,7 +5329,7 @@ def _approach(
     grid: dict,
     sides: dict | None,
     trail: dict,
-    rng: random.Random,
+    dice: D.Dice,
     flags: list,
     sa: dict,
 ) -> dict | None:
@@ -5346,11 +5343,11 @@ def _approach(
         sa["stamina"] -= a.get("cost", 0)
         dest = to if to is not None else default_destination(a, actor, target, scene, grid, sides=sides)
         if dest is not None:
-            stop = walk(actor, dest, scene, grid, sides, trail=trail, budget=2 * speed(actor), rng=rng, flags=flags)
+            stop = walk(actor, dest, scene, grid, sides, trail=trail, budget=2 * speed(actor), dice=dice, flags=flags)
             if stop:
                 stop["during"] = "action"
     elif to is not None and not a.get("move") and not a.get("drag") and tuple(to) != position(actor):
-        stop = walk(actor, to, scene, grid, sides, trail=trail, rng=rng, flags=flags)
+        stop = walk(actor, to, scene, grid, sides, trail=trail, dice=dice, flags=flags)
     if (
         stop is None
         and target is not None
@@ -5360,7 +5357,7 @@ def _approach(
         and (cell := step_in_cell(actor, target, scene, grid))
     ):
         stop = enter_cell(
-            actor, cell, scene, grid, trail, rng=rng, flags=flags, during="move"
+            actor, cell, scene, grid, trail, dice=dice, flags=flags, during="move"
         )  # closes in before the roll
     if a.get("move") != "dash" and not (stop and stop["during"] == "move"):
         sa["stamina"] -= a.get("cost", 0)  # paid where the action is made from: never for one not taken
@@ -5415,7 +5412,7 @@ def _resolve_self(
     obj: dict | None,
     *,
     others: Sequence[dict],
-    rng: random.Random,
+    dice: D.Dice,
     flags: list,
     ev: dict,
     sa: dict,
@@ -5423,7 +5420,7 @@ def _resolve_self(
 ) -> dict:
     """An action on oneself (no roll): its conditions, its stamina, the object it picks up."""
     if a.get("vs_clinchers") and not contest_clinchers(
-        actor, a, others, rng, flags, ev=ev
+        actor, a, others, dice, flags, ev=ev
     ):  # somebody kept them down: nothing else happens (the cost is paid)
         close()
         ev["actor_state"] = band(actor)
@@ -5455,13 +5452,13 @@ def _attack_side(
     scene: Sequence[dict],
     sides: dict | None,
     grid: dict,
-    rng: random.Random,
+    dice: D.Dice,
     ev: dict,
 ) -> Roll:
     """The attacker's roll: the die, the stat and every modifier."""
     ar = (
         Roll()
-        .die(rng.randint(1, 10))
+        .die(dice.roll("attack", actor))
         .stat(actor, a["attack"])
         .add("to hit", a.get("to_hit", 0))
         .extend(mod_parts(actor, "attack"))
@@ -5488,9 +5485,9 @@ def _attack_side(
     return ar
 
 
-def _defense_side(actor: dict, a: dict, target: dict, *, grid: dict, rng: random.Random, flags: list, ev: dict) -> Roll:
+def _defense_side(actor: dict, a: dict, target: dict, *, grid: dict, dice: D.Dice, flags: list, ev: dict) -> Roll:
     """The defender's roll: the die, the stat, cornered, cover, the dark and the stance it spends."""
-    dr = Roll().die(rng.randint(1, 10)).stat(target, a["defense"]).extend(mod_parts(target, "defense"))
+    dr = Roll().die(dice.roll("defense", target)).stat(target, a["defense"]).extend(mod_parts(target, "defense"))
     if has(target, "cornered") and "AGI" in a["defense"].split("|"):
         dr.add("cornered", -2)
     value, cell = shot_cover(a, actor, target, grid)
@@ -5519,15 +5516,15 @@ def _contest(
     scene: Sequence[dict],
     sides: dict | None,
     grid: dict,
-    rng: random.Random,
+    dice: D.Dice,
     flags: list,
     ev: dict,
 ) -> tuple[bool, bool, int | None]:
     """The attack against the defense (or an automatic hit): (hit, crit, margin)."""
     if a.get("auto"):
         return True, False, None
-    ar = _attack_side(actor, a, target, sa=sa, charged=charged, scene=scene, sides=sides, grid=grid, rng=rng, ev=ev)
-    dr = _defense_side(actor, a, target, grid=grid, rng=rng, flags=flags, ev=ev)
+    ar = _attack_side(actor, a, target, sa=sa, charged=charged, scene=scene, sides=sides, grid=grid, dice=dice, ev=ev)
+    dr = _defense_side(actor, a, target, grid=grid, dice=dice, flags=flags, ev=ev)
     atk, dfn = ar.total, dr.total
     margin = atk - dfn
     hit, crit = margin > 0, margin >= CRIT_MARGIN
@@ -5578,24 +5575,25 @@ def _held_hit(a: dict, held: dict, sa: dict, margin: int | None, flags: list) ->
 def _damage(
     actor: dict,
     a: dict,
+    target: dict,
     held: dict | None,
     *,
     sa: dict,
     margin: int | None,
     crit: bool,
     charged: bool,
-    rng: random.Random,
+    dice: D.Dice,
     flags: list,
 ) -> tuple[int, list[str]]:
-    """The hit's damage and the extra conditions its object brings: (damage, extra)."""
-    dice = a.get("damage")
+    """The hit's damage on `target` and the extra conditions its object brings: (damage, extra)."""
+    spec = a.get("damage")
     dmg_stat = a.get("damage_stat")
     extra = []
     if a.get("held_damage") and held:
-        dice, dmg_stat, extra = _held_hit(a, held, sa, margin, flags)
+        spec, dmg_stat, extra = _held_hit(a, held, sa, margin, flags)
     dmg = 0
-    if dice:
-        dmg = roll(dice, rng)
+    if spec:
+        dmg = dice.roll("damage", target, spec)
         if dmg_stat:
             dmg += (stat(actor, dmg_stat) - 4) // 2
         dmg = max(1, dmg + (2 if crit else 0)) + (1 if charged else 0)
@@ -5626,7 +5624,7 @@ def _drag(
     scene: Sequence[dict],
     grid: dict,
     trail: dict,
-    rng: random.Random,
+    dice: D.Dice,
     flags: list,
     ev: dict,
 ) -> None:
@@ -5645,7 +5643,7 @@ def _drag(
                 left_cell = position(actor)
                 shoved_onto(trail, target, [left_cell])
                 st(target)["position"] = list(left_cell)
-                if stop := enter_cell(actor, cell, scene, grid, trail, rng=rng, flags=flags, during="action"):
+                if stop := enter_cell(actor, cell, scene, grid, trail, dice=dice, flags=flags, during="action"):
                     ev["interrupted"] = stop
                     break
         sync_ranges(scene, grid=grid)
@@ -5662,7 +5660,7 @@ def _disengage(
     grid: dict,
     sides: dict | None,
     trail: dict,
-    rng: random.Random,
+    dice: D.Dice,
     flags: list,
     ev: dict,
 ) -> None:
@@ -5676,7 +5674,7 @@ def _disengage(
             grid,
             sides,
             trail=trail,
-            rng=rng,
+            dice=dice,
             flags=flags,
             ignore=[fid(o) for o in enemies_adjacent(actor, scene, sides)],
             during="action",
@@ -5720,29 +5718,29 @@ def _hit_moves(
     grid: dict,
     sides: dict | None,
     trail: dict,
-    rng: random.Random,
+    dice: D.Dice,
     flags: list,
     ev: dict,
 ) -> None:
     """Where a hit moves people: the set range, the landing, the drag, the disengage, the push."""
     if a.get("set_range") and (
         stop := apply_set_range(
-            actor, target, a, scene, grid, away=away, sides=sides, flags=flags, trail=trail, rng=rng
+            actor, target, a, scene, grid, away=away, sides=sides, flags=flags, trail=trail, dice=dice
         )
     ):
         ev["interrupted"] = stop  # the slip-away's cell stopped them (the action stands)
     if landing_action(a) and position(actor) is not None and position(target) is not None:
         _land(actor, target, scene=scene, grid=grid, trail=trail, land=land, ev=ev)
     if a.get("drag") and position(actor) is not None and position(target) is not None:
-        _drag(actor, a, target, to=to, scene=scene, grid=grid, trail=trail, rng=rng, flags=flags, ev=ev)
+        _drag(actor, a, target, to=to, scene=scene, grid=grid, trail=trail, dice=dice, flags=flags, ev=ev)
     if a.get("move") == "disengage":  # gets away on a hit only
         _disengage(
-            actor, a, target, to=to, scene=scene, grid=grid, sides=sides, trail=trail, rng=rng, flags=flags, ev=ev
+            actor, a, target, to=to, scene=scene, grid=grid, sides=sides, trail=trail, dice=dice, flags=flags, ev=ev
         )
     if a.get("push"):
         _push_back(actor, a, target, scene=scene, grid=grid, trail=trail, flags=flags, ev=ev)
     if grid.get("open_cells"):  # thrown or pushed over the edge: down they go
-        fall(target, scene=scene, grid=grid, trail=trail, rng=rng, flags=flags, ev=ev)
+        fall(target, scene=scene, grid=grid, trail=trail, dice=dice, flags=flags, ev=ev)
 
 
 def _hit_target(
@@ -5801,11 +5799,11 @@ def _hit_self(actor: dict, a: dict, sa: dict, margin: int | None, *, flags: list
         sa["hp"] = max(1, sa["hp"] - a["self_damage"])
 
 
-def _heal(target: dict, a: dict, rng: random.Random, flags: list, ev: dict) -> None:
+def _heal(target: dict, a: dict, dice: D.Dice, flags: list, ev: dict) -> None:
     """A heal: the hit points it gives back, and back up when it lifts them over 0."""
     ts = st(target)
     was_down = ts["hp"] <= 0
-    ev["healed"] = roll(a["heal"], rng)
+    ev["healed"] = dice.roll("heal", target, a["heal"])
     ts["hp"] = min(ts["max_hp"], ts["hp"] + ev["healed"])
     if was_down and ts["hp"] > 0:
         ts["conditions"].pop("down", None)  # back in action, but "wounded" and the knockdown count stay
@@ -5817,7 +5815,7 @@ def _resolve(
     a: dict,
     target: dict | None,
     obj: dict | None,
-    rng: random.Random,
+    dice: D.Dice,
     *,
     others: Sequence[dict],
     compel_target: dict | None,
@@ -5838,7 +5836,7 @@ def _resolve(
     start_turn(actor)
     sa = st(actor)
     stop = _approach(
-        actor, a, target, to=to, scene=scene, grid=grid, sides=sides, trail=trail, rng=rng, flags=flags, sa=sa
+        actor, a, target, to=to, scene=scene, grid=grid, sides=sides, trail=trail, dice=dice, flags=flags, sa=sa
     )
     charged = bool(
         a.get("charge")
@@ -5849,7 +5847,7 @@ def _resolve(
     ev = _new_event(actor, a, target, obj, sa=sa, flags=flags)
 
     def close() -> None:
-        close_turn(actor, trail, grid, rng, flags, ev=ev, scene=scene, sides=sides)
+        close_turn(actor, trail, grid, dice, flags, ev=ev, scene=scene, sides=sides)
 
     if charged:
         ev["charged"] = True
@@ -5864,10 +5862,10 @@ def _resolve(
         return ev
 
     if a.get("target", "opponent") == "self":
-        return _resolve_self(actor, a, obj, others=others, rng=rng, flags=flags, ev=ev, sa=sa, close=close)
+        return _resolve_self(actor, a, obj, others=others, dice=dice, flags=flags, ev=ev, sa=sa, close=close)
 
     hit, crit, margin = _contest(
-        actor, a, target, sa=sa, charged=charged, scene=scene, sides=sides, grid=grid, rng=rng, flags=flags, ev=ev
+        actor, a, target, sa=sa, charged=charged, scene=scene, sides=sides, grid=grid, dice=dice, flags=flags, ev=ev
     )
     held = _let_fly(actor, a, target, sa=sa, grid=grid, flags=flags, ev=ev)
 
@@ -5877,7 +5875,9 @@ def _resolve(
         ev["actor_state"], ev["target_state"] = band(actor), band(target)
         return ev
 
-    dmg, extra = _damage(actor, a, held, sa=sa, margin=margin, crit=crit, charged=charged, rng=rng, flags=flags)
+    dmg, extra = _damage(
+        actor, a, target, held, sa=sa, margin=margin, crit=crit, charged=charged, dice=dice, flags=flags
+    )
     conds = cond_entries(a.get("on_hit", []), margin)
     if crit:
         conds += cond_entries(a.get("on_crit", []), margin)
@@ -5895,7 +5895,7 @@ def _resolve(
         grid=grid,
         sides=sides,
         trail=trail,
-        rng=rng,
+        dice=dice,
         flags=flags,
         ev=ev,
     )
@@ -5916,7 +5916,7 @@ def _resolve(
         spec=spec,
         compel_target=compel_target,
         others=others,
-        rng=rng,
+        dice=dice,
         flags=flags,
         ev=ev,
         margin=margin,
@@ -5950,7 +5950,7 @@ def _blow_lands(
     spec: dict | None,
     compel_target: dict | None,
     others: Sequence[dict],
-    rng: random.Random,
+    dice: D.Dice,
     flags: list,
     ev: dict,
     margin: int | None,
@@ -5962,13 +5962,13 @@ def _blow_lands(
     """
     out_before = not can_act(target)
     if a.get("heal") and not dead(target):
-        _heal(target, a, rng, flags, ev)
+        _heal(target, a, dice, flags, ev)
     if dmg:
-        ev["nerve_check"] = hurt(target, dmg, rng, flags)
+        ev["nerve_check"] = hurt(target, dmg, dice, flags)
         if was_out and dmg >= WAKE_DAMAGE["unconscious"] and "unconscious" in st(target)["conditions"]:
             wake(target, flags)  # a hard enough hit snaps them out of it
     if a.get("submission") and not dead(target) and (out_before or can_act(target)):
-        submit(actor, target, a, rng, flags, ev=ev)
+        submit(actor, target, a, dice, flags, ev=ev)
     if spec and not dead(target) and (margin is None or margin >= spec["min_margin"]):
         compel(actor, target, a, compel_target, flags, ev=ev)
     if a.get("flee"):
@@ -7213,13 +7213,13 @@ def cmd_act(args: argparse.Namespace) -> int:
     if reason and not args.force:
         out({"error": "action not allowed", "reason": reason, "action": a["id"]})
         return 1
-    rng = random.Random(args.seed)
+    dice = D.Dice(args.seed)
     ev = resolve(
         actor,
         a,
         target if a.get("target", "opponent") != "self" else None,
         obj,
-        rng,
+        dice,
         scene,
         compel_t,
         to=to,
@@ -7446,12 +7446,12 @@ def initiative_of(c: dict) -> int:
 
 def cmd_initiative(args: argparse.Namespace) -> int:
     """The `initiative` command: d10 + initiative for each, the turn order."""
-    rng = random.Random(args.seed)
+    dice = D.Dice(args.seed)
     rows = []
     for p in args.files:
         c = load(p)
         bonus = initiative_of(c)
-        die = rng.randint(1, 10)
+        die = dice.roll("initiative", c)
         rows.append(
             {
                 "id": fid(c),
@@ -7460,7 +7460,7 @@ def cmd_initiative(args: argparse.Namespace) -> int:
                 "roll": die,
                 "initiative": bonus,
                 "total": die + bonus,
-                "tiebreak": rng.random(),
+                "tiebreak": dice.tiebreak("initiative", c),
             }
         )
     rows.sort(key=lambda r: (r["total"], r["initiative"], r["tiebreak"]), reverse=True)

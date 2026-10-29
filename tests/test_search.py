@@ -13,9 +13,10 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import balance as B
+from fights.engine import dice as D
 from fights.engine import rating as RT
 from fights.engine import resolve as R
-from conftest import sheet
+from conftest import Dice, sheet
 from test_ai_crowd import melee
 
 ENV = {"open"}
@@ -60,7 +61,7 @@ def mean(xs):
 
 def old_duel(a, b, seed, pool, picker, max_turns=RT.MAX_TURNS):
     """rating.duel() as it was before play_turn() (the reference the shared step must reproduce)."""
-    rng = random.Random(seed)
+    rng = Dice(seed)
     x, y = RT.fresh(a, "Fighter"), RT.fresh(b, "Opponent")
     acts = {"Fighter": RT.actions_for(x, pool), "Opponent": RT.actions_for(y, pool)}
     scene = [x, y]
@@ -69,7 +70,7 @@ def old_duel(a, b, seed, pool, picker, max_turns=RT.MAX_TURNS):
     west, east = (x, y) if seed % 2 == 0 else (y, x)
     R.place(west, (sx, sy), [], grid)
     R.place(east, (sx + RT.DUEL_GAP, sy), [west], grid)
-    order = sorted(scene, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    order = sorted(scene, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     saved = list(R.POOL)
     R.POOL[:] = []
     res = {"winner": None, "how": "draw", "turns": 0, "dealt": 0, "taken": 0, "used": Counter(), "own_turns": 0}
@@ -136,13 +137,13 @@ class TestPlayTurn:
         a, b = duo()
         R.st(a)["hp"] = 0
         R.st(a)["conditions"]["down"] = None
-        assert AI.play_turn(a, [a, b], random.Random(1), env=ENV) is None
+        assert AI.play_turn(a, [a, b], Dice(1), env=ENV) is None
 
     def test_the_default_policy_is_choose_over_moves(self):
         a, b = duo()
         scene = [a, b]
         want = AI.choose(AI.moves(a, scene, R.all_actions(a), ENV, scene), a, None, scene)
-        ev = AI.play_turn(a, scene, random.Random(3), env=ENV)
+        ev = AI.play_turn(a, scene, Dice(3), env=ENV)
         assert ev["action"] == want.action["id"]
 
 
@@ -159,7 +160,7 @@ def one_move(r, actor, scene, runs, env):
         R.POOL[:] = saved
         me = copies[scene.index(actor)]
         tgt = None if r["target"] is None else copies[scene.index(r["target"])]
-        R.resolve(me, r["action"], tgt, r["object"], AI.Dice(AI.SIM_SEED + i), copies, None, to=r.get("to"))
+        R.resolve(me, r["action"], tgt, r["object"], D.Dice(AI.SIM_SEED + i), copies, None, to=r.get("to"))
         R.cleanup(copies)
         out.append(AI.evaluate(me, copies, env=env, cache={}) - before)
     R.POOL[:] = saved

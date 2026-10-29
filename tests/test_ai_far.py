@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 
+from conftest import Dice
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from test_path import make_map, open_map, walled
@@ -15,7 +16,7 @@ def play(grid, chars, turns: int, sides=None):
     """Alternate the fighters' AI turns (deep suggestions) until `turns` each have gone by or they are within 2
     cells of each other by path; returns the turns each took."""
     a, b = chars
-    rng = random.Random(1)
+    rng = Dice(1)
     for t in range(2 * turns):
         c = chars[t % 2]
         r = AI.suggest(c, chars, ENV, sides, grid=grid)[0]

@@ -40,6 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench_data  # noqa: E402  (sets FIGHTS_DATA: the fixtures, or data/ with --shipped)
+from fights.engine import dice as D
 from fights.engine import ai  # noqa: E402
 import bench_grid as G  # noqa: E402
 import bench_quality as Q  # noqa: E402
@@ -129,7 +130,7 @@ def arena_scenes(n: int, count: int = SPEED_SCENES) -> list[list[dict]]:
                 c = chars[t % n]
                 if ai.decided(c, chars, None, set()):
                     break
-                ai.play_turn(c, chars, rng, env=set(), grid=grid)
+                ai.play_turn(c, chars, D.Dice(rng), env=set(), grid=grid)
         R.POOL[:] = saved
         actor = next((c for c in chars if R.can_act(c)), None)
         if actor is not None and not ai.decided(actor, chars, None, set()):
@@ -291,10 +292,10 @@ def fight_task(args: tuple) -> dict:
     grid = G.mkmap(size, f"s{size}_{os.getpid()}")
     chars = Q.camps(2 * per_side, grid, seed, gap=max(6, size // 3))
     budgets = {s: (ai.FIGHT if c == TODAY else budget(c, ai.FIGHT)) for s, c in (("red", red), ("blue", blue))}
-    rng = random.Random(seed + 7)
+    rng = D.Dice(seed + 7)
     saved = list(R.POOL)
     R.POOL[:] = []
-    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     rounds, winner = 0, None
     t = time.perf_counter()
     try:

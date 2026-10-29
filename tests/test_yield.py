@@ -14,11 +14,11 @@ import pytest
 from textual.widgets import OptionList
 
 from fights.engine import resolve as R
-from conftest import ScriptedRNG, action, common, sheet
+from conftest import ScriptedDice, action, common, initiative, sheet
 from tui import settled, start
 
 HIT = (6, 5)
-MISS = (1, 10)
+MISS = {"attack": 1, "defense": 10}
 YIELD = "wants to yield: may only use break_free or back_off or flee"
 
 
@@ -40,7 +40,7 @@ def legal(c, aid, t, scene):
 def break_nerve(a, b, scene):
     """A jabs B from 7 HP down to 4 (<= 30% of 20) and B fails the nerve check (1 + NRV 5 < 7)."""
     R.st(b)["hp"] = 7
-    return R.resolve(a, common("jab"), b, None, ScriptedRNG(*HIT, 3, 1), scene)
+    return R.resolve(a, common("jab"), b, None, ScriptedDice({"attack": 6, "defense": 5, "damage": 3, "nerve": 1}), scene)
 
 
 # =========================================================================== wanting to yield
@@ -63,7 +63,7 @@ class TestWantsToYield:
     def test_passed_nerve_or_unwilling_doesnt(self, pair, make_char):
         a, b = pair
         R.st(b)["hp"] = 7
-        R.resolve(a, common("jab"), b, None, ScriptedRNG(*HIT, 3, 2), [a, b])  # 2 + 5 = 7: passes
+        R.resolve(a, common("jab"), b, None, ScriptedDice({"attack": 6, "defense": 5, "damage": 3, "nerve": 2}), [a, b])  # 2 + 5 = 7: passes
         assert comp(b) is None
         c = make_char("C", willing_to_yield=False)
         R.set_range(a, c, "striking")
@@ -92,7 +92,7 @@ class TestWantsToYield:
             id="lock", category="grapple", range=["clinch"], defense="STR",
             requires={"target_pinned_by_self": True}, submission={"lock_at": 2, "yield_check": True},
         )
-        ev = R.resolve(a, lock, b, None, ScriptedRNG(*HIT, 1), [a, b])
+        ev = R.resolve(a, lock, b, None, ScriptedDice({"attack": 6, "defense": 5, "yield": 1}), [a, b])
         assert "B:wants_to_yield" in ev["flags"] and comp(b)["name"] == "wants to yield"
         assert legal(b, "break_free", a, [a, b]) is None
 
@@ -104,15 +104,15 @@ class TestWantsToYield:
         R.st(b)["submission_hold"] = {
             "by": "A", "action": "lock", "name": "lock", "escape_penalty": 0, "hold": {"damage": "1d4"},
         }
-        rng = ScriptedRNG(3, 1)  # hold damage 3 (7 -> 4), nerve 1 + 5 < 7; then no resist d10
+        rng = ScriptedDice({"hold_damage": 3, "nerve": 1})  # hold damage 3 (7 -> 4), nerve 1 + 5 < 7; then no resist d10
         ev = R.resolve(b, common("wait"), None, None, rng, [a, b])
-        assert rng.exhausted() and "B:wants_to_yield" in ev["flags"]
+        assert "B:wants_to_yield" in ev["flags"]
         assert "resist_check" not in ev and R.st(b)["conditions"]["compelled"] == R.YIELD_COMPEL["turns"]
 
     def test_resist_check_lets_them_steady(self, pair):
         a, b = pair
         break_nerve(a, b, [a, b])
-        ev = R.resolve(b, common("back_off"), a, None, ScriptedRNG(*MISS, 4), [a, b])
+        ev = R.resolve(b, common("back_off"), a, None, ScriptedDice(MISS | {"resist": 4}), [a, b])
         assert ev["resist_check"] == {"roll": 9, "needed": 9, "passed": True, "yield": True,
                                      "parts": [["d10", 4], ["NRV", 5]]}
         assert comp(b) is None and "B:steadied" in ev["flags"] and "B:shook_off" not in ev["flags"]
@@ -123,10 +123,10 @@ class TestWantsToYield:
         break_nerve(a, b, [a, b])
         flags = []
         for _ in range(R.YIELD_COMPEL["turns"] - 1):  # every resist roll fails (1 + NRV 5 < 9)
-            ev = R.resolve(b, common("back_off"), a, None, ScriptedRNG(*MISS, 1), [a, b])
+            ev = R.resolve(b, common("back_off"), a, None, ScriptedDice(MISS | {"resist": 1}), [a, b])
             flags += ev["flags"]
         assert "B:steadied" not in flags and comp(b)
-        ev = R.resolve(b, common("back_off"), a, None, ScriptedRNG(*MISS), [a, b])  # last turn: no roll
+        ev = R.resolve(b, common("back_off"), a, None, ScriptedDice(MISS), [a, b])  # last turn: no roll
         assert comp(b) is None and "B:steadied" in ev["flags"]
         assert "B is no longer compelled" not in ev["flags"]
         assert "B steadies themselves and stays in the fight" in ev["beat"]
@@ -135,8 +135,8 @@ class TestWantsToYield:
         a, b = pair
         goad = action(id="goad", category="dirty", attack="WIT", defense="NRV",
                       compel={"category": "strike", "turns": 1, "resist": {"stat": "NRV", "dc": 8}})
-        R.resolve(a, goad, b, None, ScriptedRNG(*HIT), [a, b])
-        ev = R.resolve(b, common("jab"), a, None, ScriptedRNG(*MISS), [a, b])
+        R.resolve(a, goad, b, None, ScriptedDice({"attack": 6, "defense": 5}), [a, b])
+        ev = R.resolve(b, common("jab"), a, None, ScriptedDice(MISS), [a, b])
         assert "B is no longer compelled" in ev["flags"] and "B:steadied" not in ev["flags"]
 
 
@@ -153,13 +153,13 @@ class TestLogWording:
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("jab")
             await settled(pilot)
-            app.rng = ScriptedRNG(*HIT, 3, 1)  # B breaks
+            app.dice = ScriptedDice({"attack": 6, "defense": 5, "damage": 3, "nerve": 1})  # B breaks
             app.action_act()
             await settled(pilot)
             assert app.actor["name"] == "B"
             ol.highlighted = ol.get_option_index("back_off")
             await settled(pilot)
-            app.rng = ScriptedRNG(*MISS, 4)  # 4 + NRV 5 = 9: steadied
+            app.dice = ScriptedDice(MISS | {"resist": 4})  # 4 + NRV 5 = 9: steadied
             app.action_act()
             await settled(pilot)
             assert "   steadying check (wants to yield): 9 (d10 4 + NRV 5) vs 9 -> steadied" in app.logged
@@ -197,7 +197,7 @@ class TestFlee:
                                 "target": "B", "fallback": "skip", "resist": {"stat": "NRV", "dc": 8},
                                 "broken_by_damage": None}
         R.st(c)["conditions"]["compelled"] = 2
-        ev = R.resolve(b, common("flee"), a, None, ScriptedRNG(*HIT), trio_apart)
+        ev = R.resolve(b, common("flee"), a, None, ScriptedDice({"attack": 6, "defense": 5}), trio_apart)
         assert ev["fled"] and "B:fled" in ev["flags"]
         assert "B gets away and leaves the fight" in ev["beat"]
         assert comp(b) is None and "compelled" not in R.st(b)
@@ -206,7 +206,7 @@ class TestFlee:
 
     def test_miss_keeps_them_in(self, trio_apart):
         a, b, c = trio_apart
-        ev = R.resolve(b, common("flee"), a, None, ScriptedRNG(*MISS), trio_apart)
+        ev = R.resolve(b, common("flee"), a, None, ScriptedDice(MISS), trio_apart)
         assert not ev.get("fled") and "B:fled" not in ev["flags"]
 
     def test_cli(self, capsys, pair):
@@ -235,7 +235,7 @@ def drive(chars, test, init=(), env=""):
     from test_fight import RecordingApp
 
     app = RecordingApp(chars, env, None)
-    app.rng = ScriptedRNG(*init)
+    app.dice = initiative(chars, init)
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
@@ -252,7 +252,7 @@ async def flee_now(app, pilot, target):
     ol = app.query_one("#actions", OptionList)
     ol.highlighted = ol.get_option_index("flee")
     await settled(pilot)
-    app.rng = ScriptedRNG(*HIT)
+    app.dice = ScriptedDice({"attack": 6, "defense": 5})
     app.action_act()
     await settled(pilot)
 
@@ -276,7 +276,7 @@ class TestTUI:
             roster = app.screen
             assert any(c["name"] == "A" for c, _ in roster.candidates())
             app.pop_screen()
-            app.rng = ScriptedRNG(5)
+            app.dice = ScriptedDice({"initiative": 5})
             assert app.join(a["_path"], reset=True) is None
             assert not app.over and {c["name"] for c in app.chars} == {"A", "B"}
 
@@ -302,7 +302,7 @@ class TestTUI:
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("flee")
             await settled(pilot)
-            app.rng = ScriptedRNG(10, 1)  # a sure getaway: the wolf is quicker than Luz
+            app.dice = ScriptedDice({"attack": 10, "defense": 1})  # a sure getaway: the wolf is quicker than Luz
             app.action_act()
             await settled(pilot)
             assert app.over and [c["name"] for c in app.chars] == ["Wolf 1"]
@@ -313,12 +313,12 @@ class TestTUI:
             rows = [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
             assert "join:  Luz  (luz.json)" in rows and "join:  Irina  (irina.json)" in rows
             app.pop_screen()
-            app.rng = ScriptedRNG(5)
+            app.dice = ScriptedDice({"initiative": 5})
             assert app.join(str(sheets / "irina.json"), reset=True) is None  # the fight goes on
             assert not app.over
 
         app = __import__("test_fight").RecordingApp([luz, wolf], "open", None, creature_dir=fight_dir)
-        app.rng = ScriptedRNG(10, 1)
+        app.dice = ScriptedDice({"initiative:Luz": 10, "initiative:Wolf 1": 1})
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -347,7 +347,7 @@ class TestTUI:
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("flee")
             await settled(pilot)
-            app.rng = ScriptedRNG(*HIT)
+            app.dice = ScriptedDice()
             app.action_dry_run()
             await settled(pilot)
             assert not app.over and len(app.chars) == 2 and app.actor["name"] == "A"

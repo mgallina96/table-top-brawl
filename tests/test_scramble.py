@@ -3,7 +3,7 @@ must win a full contest against every clinching opponent who can act. One of the
 which is what gives `pin` its window.
 
 Synthetic fighters (every stat 5). Scramble attack: d10 + AGI|STR 5 - 1 (prone); each clincher's defense:
-d10 + STR|TEC 5. Draw order: for each clincher in scene order, attack d10 then defense d10.
+d10 + STR|TEC 5: one `attack` roll per clincher, and each clincher's `defense` (`"defense:C"` for C's).
 """
 
 from __future__ import annotations
@@ -15,11 +15,9 @@ import pytest
 from textual.widgets import OptionList
 
 from fights.engine import resolve as R
-from conftest import ScriptedRNG, common
+from conftest import ScriptedDice, common
 from tui import settled, start
 
-BEATS = (7, 5)  # 7 + 5 - 1 = 11 vs 10
-HELD = (6, 5)  # 6 + 5 - 1 = 10 vs 10: ties go to the defender
 
 
 @pytest.fixture(autouse=True)
@@ -63,9 +61,9 @@ class TestLegality:
 class TestContest:
     def test_beating_everyone_gets_you_up(self, floored):
         a, b, c, d = floored
-        rng = ScriptedRNG(*BEATS, *BEATS)
+        rng = ScriptedDice({"attack": [7, 7], "defense:A": 5, "defense:C": 5})
         ev = R.resolve(b, common("scramble_up"), None, None, rng, floored)
-        assert rng.exhausted() and ev["result"] == "hit"
+        assert ev["result"] == "hit"
         assert [k["vs"] for k in ev["contests"]] == ["A", "C"]
         assert all(k["margin"] == 1 for k in ev["contests"])
         assert "prone" not in R.st(b)["conditions"]
@@ -74,27 +72,27 @@ class TestContest:
 
     def test_one_holder_is_enough_to_keep_you_down(self, floored):
         a, b, c, d = floored
-        rng = ScriptedRNG(*BEATS, *HELD)
+        rng = ScriptedDice({"attack": [7, 6], "defense:A": 5, "defense:C": 5})
         ev = R.resolve(b, common("scramble_up"), None, None, rng, floored)
-        assert rng.exhausted() and ev["result"] == "miss" and ev["kept_down_by"] == ["C"]
+        assert ev["result"] == "miss" and ev["kept_down_by"] == ["C"]
         assert "prone" in R.st(b)["conditions"]
         assert "B is kept down by C" in ev["flags"] and "it fails" in ev["beat"]
 
     def test_everyone_is_rolled_against(self, floored):
         a, b, c, d = floored
-        ev = R.resolve(b, common("scramble_up"), None, None, ScriptedRNG(*HELD, *HELD), floored)
+        ev = R.resolve(b, common("scramble_up"), None, None, ScriptedDice({"attack": [6, 6], "defense:A": 5, "defense:C": 5}), floored)
         assert ev["kept_down_by"] == ["A", "C"]
 
     def test_holders_who_cant_act_dont_count(self, floored):
         a, b, c, d = floored
         R.st(c)["conditions"]["unconscious"] = 2
-        rng = ScriptedRNG(*BEATS)  # only A rolls
+        rng = ScriptedDice({"attack": 7, "defense": 5})  # only A rolls
         ev = R.resolve(b, common("scramble_up"), None, None, rng, floored)
-        assert rng.exhausted() and [k["vs"] for k in ev["contests"]] == ["A"]
+        assert [k["vs"] for k in ev["contests"]] == ["A"]
         R.st(b)["conditions"]["prone"] = None
         R.st(a)["hp"] = 0
         R.st(a)["conditions"]["down"] = None
-        rng = ScriptedRNG()  # nobody left to hold them: up for free
+        rng = ScriptedDice()  # nobody left to hold them: up for free
         ev = R.resolve(b, common("scramble_up"), None, None, rng, floored)
         assert ev["result"] == "hit" and ev["contests"] == [] and "prone" not in R.st(b)["conditions"]
 
@@ -102,15 +100,15 @@ class TestContest:
         a, b, c, d = floored
         R.set_range(c, b, "apart")
         R.st(a)["conditions"]["off_balance"] = 1  # -2 defense
-        ev = R.resolve(b, common("scramble_up"), None, None, ScriptedRNG(*HELD), floored)
+        ev = R.resolve(b, common("scramble_up"), None, None, ScriptedDice({"attack": 6, "defense": 5}), floored)
         assert ev["contests"][0]["defense_roll"] == 8 and ev["result"] == "hit"
 
     def test_the_pin_window(self, floored):
         """Kept down in the clinch: the holder pins on their turn."""
         a, b, c, d = floored
         R.set_range(c, b, "apart")
-        R.resolve(b, common("scramble_up"), None, None, ScriptedRNG(*HELD), floored)
-        ev = R.resolve(a, common("pin"), b, None, ScriptedRNG(6, 5), floored)
+        R.resolve(b, common("scramble_up"), None, None, ScriptedDice({"attack": 6, "defense": 5}), floored)
+        ev = R.resolve(a, common("pin"), b, None, ScriptedDice({"attack": 6, "defense": 5}), floored)
         assert "pinned" in ev["target_conditions"] and R.st(b)["pinned_by"] == "A"
 
 
@@ -139,7 +137,7 @@ class TestTUI:
         from test_fight import RecordingApp
 
         app = RecordingApp([a, b], "", None)
-        app.rng = ScriptedRNG(1, 1)
+        app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -149,7 +147,7 @@ class TestTUI:
                 ol.highlighted = ol.get_option_index("scramble_up")
                 await settled(pilot)
                 assert "Contest against every clinching opponent" in str(app.query_one("#detail").render())
-                app.rng = ScriptedRNG(*HELD)
+                app.dice = ScriptedDice({"attack": 6, "defense": 5})
                 app.action_act()
                 await settled(pilot)
                 assert "   vs A: attack 10 (d10 6 + AGI 5 - 1 prone) vs defense 10 (d10 5 + STR 5) -> keeps them down" in app.logged

@@ -14,7 +14,7 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from conftest import common
+from conftest import Dice, ScriptedDice, common
 
 ENV = set()
 PAIR = Path(__file__).resolve().parent / "fixtures" / "taunt_loop_pair.json"
@@ -161,7 +161,6 @@ class TestClock:
     def test_a_taunt_turn_doesnt_reset_it(self, trio, monkeypatch):
         """A real taunt that works: rattled, no harm done; the clock goes on counting."""
         a, b, c = trio
-        from conftest import ScriptedRNG
         clock = AI.Stall()
         for _ in range(3):
             self.turn(clock, trio)
@@ -169,7 +168,7 @@ class TestClock:
         clock.best_gap = 1
         taunt = next(x for x in R.all_actions(a) if x["id"] == "taunt")
         before = AI.Stall.view(trio)
-        ev = R.resolve(a, taunt, b, None, ScriptedRNG(10, 1), trio)
+        ev = R.resolve(a, taunt, b, None, ScriptedDice({"attack": 10, "defense": 1}), trio)
         R.cleanup(trio)
         assert ev["result"] in ("hit", "crit") and "rattled" in R.st(b)["conditions"]
         assert not clock.note(before, AI.Stall.view(trio), 3)
@@ -209,7 +208,7 @@ class TestClock:
         a, b, c = trio
         knock_out(c)
         clock = AI.Stall()
-        rng = random.Random(1)
+        rng = Dice(1)
         for _ in range(3):
             before = AI.Stall.view(trio)
             R.upkeep(c, rng)  # c is down: the turn is skipped, and still counts
@@ -262,7 +261,7 @@ class TestPressure:
         def play(pressure: bool) -> int | None:
             a, b = make_char("A", actions=[STEADY]), make_char("B", actions=[STEADY])
             chars = put([a, b], (1, 4), (7, 4))
-            clock, rng = AI.Stall(), random.Random(3)
+            clock, rng = AI.Stall(), Dice(3)
             for t in range(16):
                 c = chars[t % 2]
                 before = AI.Stall.view(chars)
@@ -414,8 +413,8 @@ def deck_fight(make_char, tmp_path, seed: int, rounds: int = 30) -> int | None:
     for c, cell in ((ch, (6, 3)), (a, (5, 3)), (b, (7, 3)), (turrets[0], (15, 1)), (turrets[1], (15, 5))):
         R.place(c, cell, chars, g)
     R.relate(a, ch, "clinch")
-    rng = random.Random(seed)
-    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    rng = Dice(seed)
+    order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     stall, memory = AI.Stall(), AI.Repeats()
     fighters = (a, b)
     for n in range(1, rounds + 1):

@@ -9,7 +9,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from conftest import common
+from conftest import ScriptedDice, always, common
 from fights.engine import paths
 from fights.engine import resolve as R
 from invariants import (
@@ -26,24 +26,12 @@ from invariants import (
 )
 
 
-class Dice:
-    """randint gives the queued values first (checked against the bounds), then `rest` (clamped to them)."""
-
-    def __init__(self, *values, rest=5):
-        self.values, self.rest = list(values), rest
-
-    def randint(self, a, b):
-        if self.values:
-            v = self.values.pop(0)
-            assert a <= v <= b, (v, a, b)
-            return v
-        return min(max(self.rest, a), b)
-
-    def random(self):
-        return 0.5
+def faces(script=None, rest=5):
+    """Named rolls from `script` first, then `rest` on every other die (clamped to it)."""
+    return ScriptedDice(script or {}, otherwise=rest)
 
 
-HIT = (10, 1)  # attack d10, defense d10
+HIT = {"attack": 10, "defense": 1}
 
 
 def act(**kw) -> dict:
@@ -62,7 +50,7 @@ def ground():
 
 def test_a_clinch_on_both_sheets(pair):
     a, b = pair
-    ev = R.resolve(a, common("grab"), b, None, Dice(*HIT), [a, b])
+    ev = R.resolve(a, common("grab"), b, None, faces(HIT), [a, b])
     R.cleanup([a, b])
     assert R.get_range(a, b) == R.get_range(b, a) == "clinch"
     assert R.cell_dist(R.position(a), R.position(b)) == 1
@@ -73,7 +61,7 @@ def test_killed(pair):
     a, b = pair
     cell = R.position(b)
     R.st(b)["hp"] = 1
-    ev = R.resolve(a, act(damage="5d10"), b, None, Dice(*HIT, rest=10), [a, b])
+    ev = R.resolve(a, act(damage="5d10"), b, None, faces(HIT, rest=10), [a, b])
     R.cleanup([a, b])
     assert R.dead(b) and R.position(b) is None
     assert R.st(b)["died_at"] == list(cell) and not R.blocking(R.default_grid(), cell)
@@ -87,7 +75,7 @@ def test_the_holder_goes_down(make_char):
     R.st(b).update(pinned_by="A", submission_progress=1, submission_hold={"by": "A"})
     R.st(b)["conditions"].update(pinned=None, prone=None)
     R.st(a)["hp"] = 1
-    ev = R.resolve(c, act(damage="1d4"), a, None, Dice(*HIT, rest=4), [a, b, c])
+    ev = R.resolve(c, act(damage="1d4"), a, None, faces(HIT, rest=4), [a, b, c])
     R.cleanup([a, b, c])
     assert not R.can_act(a)
     assert R.st(b)["pinned_by"] != "A" and "pinned" not in R.st(b)["conditions"]
@@ -98,7 +86,7 @@ def test_the_holder_goes_down(make_char):
 def test_knocked_to_zero(pair):
     a, b = pair
     R.st(b)["hp"] = 1
-    ev = R.resolve(a, act(damage="1d4"), b, None, Dice(*HIT, rest=1), [a, b])
+    ev = R.resolve(a, act(damage="1d4"), b, None, faces(HIT, rest=1), [a, b])
     R.cleanup([a, b])
     assert R.st(b)["hp"] <= 0 and not R.dead(b)
     assert "down" in R.st(b)["conditions"] and not R.can_act(b)
@@ -108,7 +96,7 @@ def test_knocked_to_zero(pair):
 def test_two_bleeding_wounds(pair):
     a, b = pair
     for _ in range(2):
-        ev = R.resolve(a, act(on_hit=["bleeding"]), b, None, Dice(*HIT, rest=1), [a, b])
+        ev = R.resolve(a, act(on_hit=["bleeding"]), b, None, faces(HIT, rest=1), [a, b])
         R.cleanup([a, b])
         check_invariants([a, b], ev)
     bleeding = R.st(b)["conditions"]["bleeding"]
@@ -120,7 +108,7 @@ def test_picked_up_from_the_ground(make_char, ground):
     R.set_range(a, b, "apart")
     chair = {"name": "chair", "tags": ["heavy", "swingable", "throwable"], "at": list(R.position(a))}
     ground.append(chair)
-    ev = R.resolve(a, common("pick_up"), None, chair, Dice(), [a, b])
+    ev = R.resolve(a, common("pick_up"), None, chair, faces(), [a, b])
     R.cleanup([a, b])
     held = R.st(a)["holding"]
     assert held["name"] == "chair" and held["tags"] and set(held) <= HELD_FIELDS
@@ -132,7 +120,7 @@ def test_a_flanked_attack(make_char):
     R.place(a, (2, 3), [])
     R.place(d, (3, 3), [a])
     R.place(f, (4, 3), [a, d])
-    ev = R.resolve(a, common("jab"), d, None, Dice(5, 5, rest=1), [a, d, f],
+    ev = R.resolve(a, common("jab"), d, None, faces({"attack": 5, "defense": 5}, rest=1), [a, d, f],
                    sides={"A": "us", "F": "us", "D": "them"})
     parts = ev["attack_parts"]
     assert ev["flanked_by"] == "F"
@@ -150,7 +138,7 @@ def test_a_plate_goes_off_once(make_char):
         sprung = 0
         for cell in (plate, (20, 2), plate):
             before = R.save_traps()
-            ev = R.resolve(a, common("guard"), None, None, Dice(6), [a], to=cell, grid=bar)
+            ev = R.resolve(a, common("guard"), None, None, faces({"cell_check": always(6)}), [a], to=cell, grid=bar)
             check_traps(before, ev, bar)
             sprung += sum(1 for r in ev.get("terrain", []) if r.get("sprung"))
             if cell == plate and sprung == 1:
@@ -168,7 +156,7 @@ def test_shoved_at_a_blade_trap(make_char):
     fixtures = {id(trap): (4, 4)}
     for aid in ("shove", "grab", "tackle", "pin"):
         if R.why_not(common(aid), a, trap, set(), None, [a, trap]) is None:
-            ev = R.resolve(a, common(aid), trap, None, Dice(*HIT), [a, trap])
+            ev = R.resolve(a, common(aid), trap, None, faces(HIT), [a, trap])
             R.cleanup([a, trap])
             check_invariants([a, trap], ev)
         check_fixtures([a, trap], fixtures)
@@ -184,7 +172,7 @@ def test_move_strike_step_away(make_char):
     then = (4, 5)  # a step round B (stepping out of reach takes a disengage)
     assert then in R.then_reach(jab, a, b, (4, 4), [a, b], sides=None)
     assert R.why_not(jab, a, b, set(), None, [a, b], to=(4, 4), then=then) is None
-    ev = R.resolve(a, jab, b, None, Dice(5, 5, rest=1), [a, b], to=(4, 4), then=then)
+    ev = R.resolve(a, jab, b, None, faces({"attack": 5, "defense": 5}, rest=1), [a, b], to=(4, 4), then=then)
     assert ev["moved"]["from"] == list(start)
     assert ev["moved_after"]["from"] == ev["moved"]["to"] == [4, 4]
     assert ev["moved_after"]["to"] == list(R.position(a)) == list(then)
@@ -200,7 +188,7 @@ def test_a_whole_fight_changes_only_the_status(make_char):
 
 def test_a_hit_with_damage_says_no_number(pair):
     a, b = pair
-    ev = R.resolve(a, act(damage="1d4", on_hit=["dazed"]), b, None, Dice(*HIT, rest=3), [a, b])
+    ev = R.resolve(a, act(damage="1d4", on_hit=["dazed"]), b, None, faces(HIT, rest=3), [a, b])
     R.cleanup([a, b])
     assert ev["summary"].endswith(".") and not re.search(r"\d", narrator_text(ev, [a, b]))
     check_invariants([a, b], ev)

@@ -13,10 +13,10 @@ from textual.widgets import OptionList
 
 from fights import fight as F
 from fights.engine import resolve as R
-from conftest import ScriptedRNG, action, common
+from conftest import ScriptedDice, action, common, initiative
 from tui import press, settled, start
 
-HIT, CRIT, MISS = (6, 5), (10, 1), (1, 10)
+HIT, CRIT, MISS = {"attack": 6, "defense": 5}, {"attack": 10, "defense": 1}, {"attack": 1, "defense": 10}
 
 
 @pytest.fixture(autouse=True)
@@ -43,22 +43,22 @@ class TestWording:
     def test_hit_with_damage_and_conditions(self, pair):
         a, b = pair
         act = action(name="haymaker", damage="1d4", on_hit=["dazed"])
-        assert run(a, act, b, ScriptedRNG(*HIT, 3)) == "A: haymaker against B: a solid hit. B is dazed."
+        assert run(a, act, b, ScriptedDice(HIT | {"damage": 3})) == "A: haymaker against B: a solid hit. B is dazed."
 
     def test_crit(self, pair):
         a, b = pair
-        text = run(a, action(name="haymaker", damage="1d4"), b, ScriptedRNG(*CRIT, 4))
+        text = run(a, action(name="haymaker", damage="1d4"), b, ScriptedDice(CRIT | {"damage": 4}))
         assert text.startswith("A: haymaker against B: a heavy hit, perfectly placed.")
 
     def test_miss(self, pair):
         a, b = pair
         act = action(name="haymaker", damage="1d8", on_miss_self=["off_balance"])
-        assert run(a, act, b, ScriptedRNG(*MISS)) == "A: haymaker against B, but it misses. A is off balance."
+        assert run(a, act, b, ScriptedDice(MISS)) == "A: haymaker against B, but it misses. A is off balance."
 
     def test_description_follows_the_name(self, pair):
         a, b = pair
         act = action(name="the Glasgow kiss", description="a headbutt to the face", damage="1d4")
-        assert run(a, act, b, ScriptedRNG(*HIT, 3)) == "A: the Glasgow kiss (a headbutt to the face) against B: a solid hit."
+        assert run(a, act, b, ScriptedDice(HIT | {"damage": 3})) == "A: the Glasgow kiss (a headbutt to the face) against B: a solid hit."
 
     def test_narration_replaces_the_description(self, pair):
         a, b = pair
@@ -68,9 +68,9 @@ class TestWording:
             narration="a headbutt to the face",
             damage="1d4",
         )
-        assert run(a, act, b, ScriptedRNG(*HIT, 3)) == "A: the Glasgow kiss (a headbutt to the face) against B: a solid hit."
+        assert run(a, act, b, ScriptedDice(HIT | {"damage": 3})) == "A: the Glasgow kiss (a headbutt to the face) against B: a solid hit."
         act = action(name="the Glasgow kiss", narration="a headbutt to the face", damage="1d4")  # no description
-        assert run(a, act, b, ScriptedRNG(*HIT, 3)).startswith("A: the Glasgow kiss (a headbutt to the face) against")
+        assert run(a, act, b, ScriptedDice(HIT | {"damage": 3})).startswith("A: the Glasgow kiss (a headbutt to the face) against")
 
     @pytest.mark.parametrize("bad", ["", "   ", 3, None])
     def test_narration_must_be_text(self, bad):
@@ -80,18 +80,18 @@ class TestWording:
     def test_no_numbers_and_the_target_state(self, pair):
         a, b = pair
         R.st(b)["hp"] = 7  # 7 - 4 = 3 of 20 left; the nerve check (9) passes
-        text = run(a, action(name="kick", damage="1d4"), b, ScriptedRNG(*HIT, 4, 9))
+        text = run(a, action(name="kick", damage="1d4"), b, ScriptedDice(HIT | {"damage": 4, "nerve": 9}))
         assert text == "A: kick against B: a heavy hit. B looks barely standing."
 
     def test_self_actions_say_their_effects(self, pair):
         a, b = pair
-        assert run(a, common("guard"), None, ScriptedRNG()) == "A covers up."
-        assert run(a, common("wait"), None, ScriptedRNG()) == "A: do nothing (too spent or stunned to act, and lets the moment pass)."
+        assert run(a, common("guard"), None, ScriptedDice()) == "A covers up."
+        assert run(a, common("wait"), None, ScriptedDice()) == "A: do nothing (too spent or stunned to act, and lets the moment pass)."
 
     def test_movement_and_range(self, pair):
         a, b = pair
         R.set_range(a, b, "apart")
-        assert run(a, common("close_in"), b, ScriptedRNG()) == (
+        assert run(a, common("close_in"), b, ScriptedDice()) == (
             "A closes in on B. A: close the distance facing B. They are within arm's reach."
         )
 
@@ -101,7 +101,7 @@ class TestWording:
         R.st(b)["submission_hold"] = {
             "by": "A", "action": "lock", "name": "lock", "escape_penalty": 0, "hold": {"damage": "1d4"},
         }
-        ev = R.upkeep(b, ScriptedRNG(2))
+        ev = R.upkeep(b, ScriptedDice({"hold_damage": 2}))
         assert "B loses 2 HP to bleeding" in ev["flags"] and "B takes 2 damage from the hold" in ev["flags"]
         assert ev["summary"] == (
             "B does nothing. B keeps bleeding. B is held in a lock. B is hurt by the hold."
@@ -111,21 +111,21 @@ class TestWording:
         a, b = pair
         R.st(b)["hp"] = 0
         R.st(b)["conditions"]["down"] = None
-        assert R.upkeep(b, ScriptedRNG())["summary"].startswith("B is down.")
+        assert R.upkeep(b, ScriptedDice())["summary"].startswith("B is down.")
         R.st(a)["conditions"]["unconscious"] = 2
-        assert R.upkeep(a, ScriptedRNG())["summary"] == "A is out cold."
+        assert R.upkeep(a, ScriptedDice())["summary"] == "A is out cold."
 
     def test_events(self, pair):
         a, b = pair
         R.st(b)["hp"] = 3
-        text = run(a, action(name="haymaker", damage="1d8"), b, ScriptedRNG(*HIT, 8))
+        text = run(a, action(name="haymaker", damage="1d8"), b, ScriptedDice(HIT | {"damage": 8}))
         assert text == "A: haymaker against B: a brutal hit. B goes down."
 
     def test_compelled(self, pair):
         a, b = pair
         R.set_range(a, b, "apart")
         a["stats"]["WIT"] = 7
-        text = run(a, common("compel_duel"), b, ScriptedRNG(4, 5))  # 4 + 7 vs 5 + 5: margin 1
+        text = run(a, common("compel_duel"), b, ScriptedDice({"attack": 4, "defense": 5}))  # 4 + 7 vs 5 + 5: margin 1
         assert text == "A: call them out (points at them across the room and dares them to come and settle it) against B: it works. B is compelled to use close in against A."
 
 
@@ -135,7 +135,7 @@ class TestTUI:
         from test_fight import RecordingApp
 
         app = RecordingApp(chars, "", None)
-        app.rng = ScriptedRNG(*init)
+        app.dice = initiative(chars, init)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -272,13 +272,13 @@ class TestFates:
         a, b = pair
         R.st(b)["hp"] = -9  # down already; the hit takes them past -max_hp/2 (-10)
         R.st(b)["conditions"]["down"] = None
-        text = run(a, action(**self.SQUEEZE), b, ScriptedRNG(*HIT, 4))
+        text = run(a, action(**self.SQUEEZE), b, ScriptedDice(HIT | {"damage": 4}))
         assert text == "A: squeeze against B: a heavy hit, perfectly placed. B is dead."  # down: easy to hit
 
     def test_downed_target_keeps_what_still_matters(self, pair):
         a, b = pair
         R.st(b)["hp"] = 2
-        text = run(a, action(**self.SQUEEZE), b, ScriptedRNG(*HIT, 4))
+        text = run(a, action(**self.SQUEEZE), b, ScriptedDice(HIT | {"damage": 4}))
         assert "B is dazed" not in text and "B is bleeding" in text and "B goes down" in text
         assert "They are locked together" in text  # down, not dead: still in the clinch
 
@@ -286,6 +286,6 @@ class TestFates:
         a, b = pair
         R.st(a)["hp"] = 1
         R.st(a)["conditions"]["bleeding"] = [3] * 12  # 12 HP at the end of the turn: past -10
-        text = run(a, action(**dict(self.SQUEEZE, self_conditions=["off_balance"])), b, ScriptedRNG(*HIT, 1))
+        text = run(a, action(**dict(self.SQUEEZE, self_conditions=["off_balance"])), b, ScriptedDice(HIT | {"damage": 1}))
         assert "A is dead" in text and "A is off balance" not in text and "ocked together" not in text
         assert "B is dazed" in text  # the target is fine: theirs are told

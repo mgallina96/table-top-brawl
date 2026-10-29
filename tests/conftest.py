@@ -1,4 +1,4 @@
-"""Shared fixtures: synthetic sheets in tmp_path, a scripted RNG, and a clean action-pool cache."""
+"""Shared fixtures: synthetic sheets in tmp_path, scripted dice (named rolls), and a clean action-pool cache."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import copy
 import json
 import os
 import sys
-from collections import deque
 from pathlib import Path
 
 # The tests read their own data, never the shipped data/: set before anything imports fights (paths.DATA reads it
@@ -17,6 +16,7 @@ os.environ.setdefault("FIGHTS_DATA", str(FIXTURE_DATA))
 import pytest  # noqa: E402
 from hypothesis import settings  # noqa: E402
 
+from fights.engine import dice as D  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
 from timeout_dump import pytest_configure  # noqa: E402, F401  (a timeout's stacks under xdist)
 
@@ -68,41 +68,39 @@ def sheet(
     }
 
 
-class ScriptedRNG:
-    """Stands in for random.Random. randint() pops scripted values and checks them against the bounds,
-    so a test fails loudly if resolve() draws in a different order than the test expects.
+ScriptedDice = D.Scripted
+Dice = D.Dice
+always = D.always
 
-    resolve() draws: first the `enter` effects of the cells the actor enters before the action (the move before
-    it, a dash, a closing step-in), as each cell is entered; then attack d10, defense d10, damage dice, heal dice,
-    nerve d10 (never for a fixed creature: it has no nerve), then a submission's pass-out d10 and yield d10; the
-    `enter` effects of a slip-away, a disengage's walk or a drag come after the action's own rolls, then those of
-    the move after the action; then the end-of-turn cell effects (each shoved fighter's `shoved` effects, the
-    actor's `stay` effects); per effect its check d10, then its damage dice and the nerve d10 the damage may call
-    for; last, in end_turn, a hold's damage dice and nerve d10, then a compulsion's resist d10. upkeep() draws its
-    `stay` effects first, then end_turn's. A fall off a level (pushed or thrown onto open air) draws its AGI d10,
-    its d6s and their nerve d10 right after the hit's moves: after the damage dice, before the hit's nerve d10.
-    Movement itself (free, dash, disengage, push, the move after the action)
-    draws nothing."""
 
-    def __init__(self, *values, random_values=()):
-        self.values = deque(values)
-        self.random_values = deque(random_values)
-        self.calls: list[tuple[int, int]] = []
+def initiative(chars, init=(), **kw) -> D.Scripted:
+    """Dice whose initiative d10s are `init`, one per fighter of `chars` in order (keyed by name); values past the
+    fighters go to whoever rolls initiative later, in order. Any other roll is unscripted (UnscriptedRoll) unless
+    `kw` says otherwise (`otherwise=`, `spare=`)."""
+    script = {f"initiative:{c['name']}": v for c, v in zip(chars, init)}
+    if len(init) > len(chars):  # the rest for whoever joins later (a wave, a spawned creature), in order
+        script["initiative"] = list(init[len(chars):])
+    return D.Scripted(script, **kw)
 
-    def randint(self, a, b):
-        self.calls.append((a, b))
-        if not self.values:
-            raise AssertionError(f"ScriptedRNG ran out of values (randint({a}, {b}))")
-        v = self.values.popleft()
-        if not a <= v <= b:
-            raise AssertionError(f"scripted value {v} outside randint({a}, {b})")
-        return v
 
-    def random(self):
-        return self.random_values.popleft() if self.random_values else 0.5
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Keep each phase's report on the item (rep_setup, rep_call, ...): the leftover check reads rep_call."""
+    outcome = yield
+    rep = outcome.get_result()
+    setattr(item, f"rep_{rep.when}", rep)
 
-    def exhausted(self) -> bool:
-        return not self.values
+
+@pytest.fixture(autouse=True)
+def _scripted_dice(request):
+    """Every ScriptedDice built during the test registers itself; a passed test fails if one of them holds a value
+    it never rolled (LeftoverRolls, unless built with spare=True). A failed test reports its own error instead."""
+    D.Scripted.live = live = []
+    yield
+    D.Scripted.live = None
+    rep = getattr(request.node, "rep_call", None)
+    if rep is not None and rep.passed:
+        D.check_leftovers(live)
 
 
 def pytest_addoption(parser):

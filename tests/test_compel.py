@@ -2,9 +2,8 @@
 optionally against a given target, with a fallback when they can't comply, a per-turn resist check and an
 optional break on damage. Once applied it lives on the victim's sheet, independent of the compeller.
 
-Synthetic fighters (every stat 5): with the ScriptedRNG an attack d10=X against a defense d10=Y has margin
-X - Y. Draw order: attack, defense, [damage], [nerve]; a compel hit draws nothing; the resist d10 comes last,
-at the end of the victim's own turn.
+Synthetic fighters (every stat 5): with ScriptedDice an `attack` X against a `defense` Y has margin X - Y. A
+compel hit rolls nothing more; the `resist` d10 is rolled at the end of the victim's own turn.
 """
 
 from __future__ import annotations
@@ -17,11 +16,11 @@ import pytest
 from textual.widgets import OptionList
 
 from fights.engine import resolve as R
-from conftest import ScriptedRNG, action, common, saved_status
+from conftest import ScriptedDice, action, common, initiative, saved_status
 from tui import settled, start
 
-HIT = (6, 5)
-MISS = (1, 10)
+HIT = {"attack": 6, "defense": 5}
+MISS = {"attack": 1, "defense": 10}
 HOLDS = 1  # a resist d10 that fails (1 + NRV 5 < 20)
 UNSHAKEABLE = {"stat": "NRV", "dc": 20}
 
@@ -68,7 +67,7 @@ def legal(c, aid, t, scene, env=()):
 class TestLanding:
     def test_hit_compels(self, trio):
         a, b, c = trio
-        ev = R.resolve(a, compel_action(turns=2), b, None, ScriptedRNG(*HIT), trio)
+        ev = R.resolve(a, compel_action(turns=2), b, None, ScriptedDice(HIT), trio)
         assert "B:compelled" in ev["flags"]
         assert ev["compelled"] == {"what": "a strike action", "target": None, "turns": 2}
         assert R.st(b)["conditions"]["compelled"] == 2
@@ -79,22 +78,22 @@ class TestLanding:
 
     def test_miss_does_nothing(self, trio):
         a, b, c = trio
-        ev = R.resolve(a, compel_action(), b, None, ScriptedRNG(*MISS), trio)
+        ev = R.resolve(a, compel_action(), b, None, ScriptedDice(MISS), trio)
         assert comp(b) is None and "compelled" not in R.st(b)["conditions"]
         assert "compelled" not in ev
 
     def test_min_margin(self, trio):
         a, b, c = trio
-        R.resolve(a, compel_action(min_margin=3), b, None, ScriptedRNG(7, 5), trio)
+        R.resolve(a, compel_action(min_margin=3), b, None, ScriptedDice({"attack": 7, "defense": 5}), trio)
         assert comp(b) is None
-        R.resolve(a, compel_action(min_margin=3), b, None, ScriptedRNG(8, 5), trio)
+        R.resolve(a, compel_action(min_margin=3), b, None, ScriptedDice({"attack": 8, "defense": 5}), trio)
         assert comp(b)
 
     def test_new_compulsion_replaces_the_old(self, trio):
         a, b, c = trio
-        R.resolve(a, compel_action(turns=3), b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, compel_action(turns=3), b, None, ScriptedDice(HIT), trio)
         other = compel_action(category="grapple", turns=1, target="actor")
-        R.resolve(c, other, b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(c, other, b, None, ScriptedDice(HIT), trio)
         assert comp(b)["by"] == "C" and comp(b)["category"] == ["grapple"]
         assert comp(b)["target"] == "C" and R.st(b)["conditions"]["compelled"] == 1
 
@@ -105,7 +104,7 @@ class TestLanding:
 class TestObeying:
     def test_category_gate(self, trio):
         a, b, c = trio
-        R.resolve(a, compel_action(), b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, compel_action(), b, None, ScriptedDice(HIT), trio)
         assert legal(b, "jab", a, trio) is None
         assert legal(b, "jab", c, trio) is None  # free target
         assert legal(b, "guard", None, trio) == "compelled by A: may only use a strike action"
@@ -114,14 +113,14 @@ class TestObeying:
     def test_action_ids_and_categories_combine(self, trio):
         a, b, c = trio
         act = compel_action(category=[], actions=["guard", "shove"])
-        R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, act, b, None, ScriptedDice(HIT), trio)
         assert legal(b, "guard", None, trio) is None
         assert legal(b, "shove", c, trio) is None
         assert legal(b, "jab", c, trio) == "compelled by A: may only use guard or shove"
 
     def test_target_actor(self, trio):
         a, b, c = trio
-        R.resolve(a, compel_action(target="actor"), b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, compel_action(target="actor"), b, None, ScriptedDice(HIT), trio)
         assert legal(b, "jab", a, trio) is None
         assert legal(b, "jab", c, trio) == "compelled by A: may only use a strike action against A"
 
@@ -129,8 +128,8 @@ class TestObeying:
         a, b, c = trio
         act = compel_action(target="choose")
         with pytest.raises(ValueError):
-            R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
-        R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio, c)
+            R.resolve(a, act, b, None, ScriptedDice(), trio)
+        R.resolve(a, act, b, None, ScriptedDice(HIT), trio, c)
         assert comp(b)["target"] == "C"
         assert legal(b, "jab", c, trio) is None
         assert legal(b, "jab", a, trio).endswith("against C")
@@ -147,7 +146,7 @@ class TestObeying:
     def test_self_actions_ignore_the_forced_target(self, trio):
         a, b, c = trio
         act = compel_action(category="defense", target="actor")
-        R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, act, b, None, ScriptedDice(HIT), trio)
         assert legal(b, "guard", None, trio) is None
 
 
@@ -157,7 +156,7 @@ class TestObeying:
 class TestFallback:
     def test_free_lifts_it_when_nothing_matches(self, trio):
         a, b, c = trio
-        R.resolve(a, compel_action(category="grapple", target="actor"), b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, compel_action(category="grapple", target="actor"), b, None, ScriptedDice(HIT), trio)
         assert legal(b, "guard", None, trio).startswith("compelled")  # grab is legal at striking
         R.set_range(a, b, "apart")  # nothing in grapple works from apart (tackle needs STR 5: it does)
         R.st(b)["stamina"] = 1  # ... but not with 1 stamina
@@ -167,23 +166,23 @@ class TestFallback:
     def test_skip_blocks_everything_and_upkeep_takes_the_turn(self, trio):
         a, b, c = trio
         act = compel_action(target="actor", fallback="skip", turns=2)
-        R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, act, b, None, ScriptedDice(HIT), trio)
         assert not R.compel_stuck(b, set(), trio)
         R.set_range(a, b, "apart")  # no strike reaches A from apart
         assert R.compel_stuck(b, set(), trio)
         assert legal(b, "guard", None, trio).endswith("the turn is lost (upkeep)")
         assert legal(b, "jab", c, trio).endswith("the turn is lost (upkeep)")
         R.st(b)["conditions"]["guarding"] = None
-        ev = R.upkeep(b, ScriptedRNG(HOLDS))
+        ev = R.upkeep(b, ScriptedDice({"resist": HOLDS}))
         assert ev["skipped"] and R.st(b)["conditions"]["compelled"] == 1
         assert "guarding" not in R.st(b)["conditions"]  # a lost turn still ends the stance
-        R.upkeep(b, ScriptedRNG())
+        R.upkeep(b, ScriptedDice())
         assert comp(b) is None and "compelled" not in R.st(b)["conditions"]
         assert "compelled" not in R.st(b)
 
     def test_dead_forced_target_falls_back(self, trio):
         a, b, c = trio
-        R.resolve(a, compel_action(target="actor"), b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, compel_action(target="actor"), b, None, ScriptedDice(HIT), trio)
         R.st(a)["hp"] = -50
         assert legal(b, "guard", None, trio) is None
 
@@ -191,7 +190,7 @@ class TestFallback:
         """With fallback skip a dead target would freeze them for good: cleanup keeps just the category."""
         a, b, c = trio
         act = compel_action(target="choose", fallback="skip", turns=3)
-        R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio, c)
+        R.resolve(a, act, b, None, ScriptedDice(HIT), trio, c)
         R.st(c)["hp"] = -50
         assert R.compel_stuck(b, set(), trio)
         notes = R.cleanup(trio)
@@ -209,10 +208,10 @@ class TestFallback:
 class TestEnding:
     def test_timer_counts_the_victims_turns(self, trio):
         a, b, c = trio
-        R.resolve(a, compel_action(turns=2), b, None, ScriptedRNG(*HIT), trio)
-        R.resolve(b, common("jab"), c, None, ScriptedRNG(*MISS, HOLDS), trio)
+        R.resolve(a, compel_action(turns=2), b, None, ScriptedDice(HIT), trio)
+        R.resolve(b, common("jab"), c, None, ScriptedDice(MISS | {"resist": HOLDS}), trio)
         assert R.st(b)["conditions"]["compelled"] == 1
-        ev = R.resolve(b, common("jab"), c, None, ScriptedRNG(*MISS), trio)
+        ev = R.resolve(b, common("jab"), c, None, ScriptedDice(MISS), trio)
         assert comp(b) is None and "compelled" not in R.st(b)
         assert "B is no longer compelled" in ev["flags"]
         assert legal(b, "guard", None, trio) is None
@@ -220,13 +219,13 @@ class TestEnding:
     def test_resist_check_each_turn(self, trio):
         a, b, c = trio
         act = compel_action(turns=3, resist={"stat": "NRV", "dc": 12})
-        R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
-        rng = ScriptedRNG(*MISS, 6)  # 6 + NRV 5 = 11 < 12
+        R.resolve(a, act, b, None, ScriptedDice(HIT), trio)
+        rng = ScriptedDice({"attack": 1, "defense": 10, "resist": 6})  # 6 + NRV 5 = 11 < 12
         ev = R.resolve(b, common("jab"), c, None, rng, trio)
-        assert rng.exhausted() and ev["resist_check"] == {"roll": 11, "needed": 12, "passed": False,
+        assert ev["resist_check"] == {"roll": 11, "needed": 12, "passed": False,
                                                           "parts": [["d10", 6], ["NRV", 5]]}
         assert comp(b)
-        ev = R.resolve(b, common("jab"), c, None, ScriptedRNG(*MISS, 7), trio)
+        ev = R.resolve(b, common("jab"), c, None, ScriptedDice({"attack": 1, "defense": 10, "resist": 7}), trio)
         assert ev["resist_check"]["passed"] and "B:shook_off" in ev["flags"]
         assert comp(b) is None and "compelled" not in R.st(b)["conditions"]
         assert "B shakes off the compulsion" in ev["beat"]
@@ -235,53 +234,53 @@ class TestEnding:
         a, b, c = trio
         act = compel_action(turns=2)
         del act["compel"]["resist"]
-        R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, act, b, None, ScriptedDice(HIT), trio)
         assert comp(b)["resist"] == {"stat": "NRV", "dc": 8}
-        ev = R.upkeep(b, ScriptedRNG(3))
+        ev = R.upkeep(b, ScriptedDice({"resist": 3}))
         assert ev["resist_check"] == {"roll": 8, "needed": 8, "passed": True, "parts": [["d10", 3], ["NRV", 5]]}
 
     def test_no_resist_roll_on_the_last_turn(self, trio):
         a, b, c = trio
         act = compel_action(turns=1, resist={"stat": "NRV", "dc": 8})
-        R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
-        rng = ScriptedRNG(*MISS)  # no resist d10: the timer ran out first
+        R.resolve(a, act, b, None, ScriptedDice(HIT), trio)
+        rng = ScriptedDice(MISS)  # no resist d10: the timer ran out first
         ev = R.resolve(b, common("jab"), c, None, rng, trio)
-        assert rng.exhausted() and "resist_check" not in ev and comp(b) is None
+        assert "resist_check" not in ev and comp(b) is None
 
     def test_resist_also_rolls_on_skipped_turns(self, trio):
         a, b, c = trio
         act = compel_action(turns=3, resist={"stat": "WIT|NRV", "dc": 8})
-        R.resolve(a, act, b, None, ScriptedRNG(*HIT), trio)
-        ev = R.upkeep(b, ScriptedRNG(3))
+        R.resolve(a, act, b, None, ScriptedDice(HIT), trio)
+        ev = R.upkeep(b, ScriptedDice({"resist": 3}))
         assert ev["resist_check"] == {"roll": 8, "needed": 8, "passed": True, "parts": [["d10", 3], ["WIT", 5]]}
         assert comp(b) is None
 
     def test_broken_by_damage(self, trio):
         a, b, c = trio
-        R.resolve(a, compel_action(turns=3, broken_by_damage=4), b, None, ScriptedRNG(*HIT), trio)
-        R.resolve(c, common("jab"), b, None, ScriptedRNG(*HIT, 3), trio)  # 3 damage
+        R.resolve(a, compel_action(turns=3, broken_by_damage=4), b, None, ScriptedDice(HIT), trio)
+        R.resolve(c, common("jab"), b, None, ScriptedDice({"attack": 6, "defense": 5, "damage": 3}), trio)  # 3 damage
         assert comp(b)
-        ev = R.resolve(c, common("jab"), b, None, ScriptedRNG(*HIT, 4), trio)
+        ev = R.resolve(c, common("jab"), b, None, ScriptedDice({"attack": 6, "defense": 5, "damage": 4}), trio)
         assert comp(b) is None and "B:shook_off" in ev["flags"]
 
     def test_damage_of_the_compel_hit_itself_doesnt_break_it(self, trio):
         a, b, c = trio
         act = compel_action(broken_by_damage=1, turns=2)
         act["damage"] = "1d4"
-        R.resolve(a, act, b, None, ScriptedRNG(*HIT, 4), trio)
+        R.resolve(a, act, b, None, ScriptedDice({"attack": 6, "defense": 5, "damage": 4}), trio)
         assert comp(b)
 
     def test_remove_target_conditions_snaps_them_out(self, trio):
         a, b, c = trio
-        R.resolve(a, compel_action(turns=3), b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, compel_action(turns=3), b, None, ScriptedDice(HIT), trio)
         snap = action(id="snap", category="recovery", auto=True, remove_target_conditions=["compelled"])
-        ev = R.resolve(c, snap, b, None, ScriptedRNG(), trio)
+        ev = R.resolve(c, snap, b, None, ScriptedDice(), trio)
         assert comp(b) is None and "compelled" not in R.st(b)
         assert ev["removed_target_conditions"] == ["compelled"]
 
     def test_independent_of_the_compeller(self, trio):
         a, b, c = trio
-        R.resolve(a, compel_action(turns=3), b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, compel_action(turns=3), b, None, ScriptedDice(HIT), trio)
         R.st(a)["hp"] = 0
         R.st(a)["conditions"]["unconscious"] = 2
         R.cleanup(trio)
@@ -293,7 +292,7 @@ class TestEnding:
 
     def test_reset_clears_it(self, trio):
         a, b, c = trio
-        R.resolve(a, compel_action(turns=3), b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, compel_action(turns=3), b, None, ScriptedDice(HIT), trio)
         R.save(b)
         R.main(["reset", b["_path"]])
         assert "compelled" not in saved_status(b["_path"])
@@ -318,20 +317,20 @@ class TestCompelDuel:
         a, b, c = trio
         R.set_range(a, b, "apart")
         R.set_range(b, c, "apart")
-        ev = R.resolve(a, common("compel_duel"), b, None, ScriptedRNG(*HIT), trio)
+        ev = R.resolve(a, common("compel_duel"), b, None, ScriptedDice(HIT), trio)
         assert ev["compelled"] == {"what": "close_in", "target": "A", "turns": 1}
         assert legal(b, "close_in", a, trio) is None
         assert legal(b, "close_in", c, trio).endswith("against A")
         assert legal(b, "guard", None, trio) == "compelled by A: may only use close_in against A"
-        rng = ScriptedRNG()  # close_in is automatic; one turn, so no resist roll
+        rng = ScriptedDice()  # close_in is automatic; one turn, so no resist roll
         R.resolve(b, common("close_in"), a, None, rng, trio)
-        assert rng.exhausted() and R.get_range(a, b) == "striking" and comp(b) is None
+        assert R.get_range(a, b) == "striking" and comp(b) is None
         assert legal(b, "guard", None, trio) is None
 
     def test_free_when_they_cant_close_in(self, trio):
         a, b, c = trio
         R.set_range(a, b, "apart")
-        R.resolve(a, common("compel_duel"), b, None, ScriptedRNG(*HIT), trio)
+        R.resolve(a, common("compel_duel"), b, None, ScriptedDice(HIT), trio)
         R.st(b)["stamina"] = 0  # close_in costs 1
         assert legal(b, "wait", None, trio) is None  # compelled to close in, can't pay: anything free goes
 
@@ -393,7 +392,7 @@ def drive(chars, test, init=()):
     from test_fight import RecordingApp
 
     app = RecordingApp(chars, "", None)
-    app.rng = ScriptedRNG(*init)
+    app.dice = initiative(chars, init)
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
@@ -425,7 +424,7 @@ class TestTUI:
             assert pane.display
             assert [i for i, _ in pane.items] == ["C", "A"]  # never the defender; the actor last
             assert pane.value == "C"
-            app.rng = ScriptedRNG(*HIT)
+            app.dice = ScriptedDice(HIT)
             app.action_act()
             await settled(pilot)
             assert R.compulsion(app.by_name("B"))["target"] == "C"
@@ -465,7 +464,7 @@ class TestTUI:
             R.save(x)  # apart: no strike reaches A
 
         async def t(app, pilot):
-            app.rng = ScriptedRNG()
+            app.dice = ScriptedDice()
             app.query_one("#actions", OptionList).highlighted = app.query_one("#actions", OptionList).get_option_index("wait")
             await settled(pilot)
             app.action_act()
