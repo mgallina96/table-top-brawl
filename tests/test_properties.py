@@ -10,6 +10,7 @@ every example. Profiles (tests/conftest.py): `dev` locally, `ci` (derandomized) 
 from __future__ import annotations
 
 import json
+import uuid
 from pathlib import Path
 
 import pytest
@@ -120,6 +121,7 @@ def roster(data, taken: set) -> dict | None:
         return None
     name = data.draw(st.sampled_from(names), label="from the roster")
     c = json.loads(Path(ROSTER[name]).read_text(encoding="utf-8"))
+    c["_id"] = Path(ROSTER[name]).stem  # as R.load() gives it: the stem, not the name
     c["current_status"] = R.fresh_status(c)
     c["current_status"]["range"] = {}
     return c
@@ -161,6 +163,19 @@ def test_fights_on_the_arena_keep_the_invariants(data):
         run(data, fighters(data))
 
 
+@fights(10)
+@given(st.data())
+def test_fights_with_uuid_ids_keep_the_invariants(data):
+    """fight-invariants, "Random fights with uuid-named sheets": every fighter's id a uuid (as a sheet in a uuid-named
+    file gets), so a reference that is a name and not an id can't pass check_refs()."""
+    with fresh_room():
+        chars = fighters(data)
+        for c in chars:
+            c["_id"] = str(uuid.UUID(int=data.draw(st.integers(0, 2**122), label="id")))
+        if len({R.fid(c) for c in chars}) == len(chars):
+            run(data, chars)
+
+
 def terrain_fight(data, maps: list[str]) -> None:
     where = data.draw(st.sampled_from(maps), label="map")
     with fresh_room():
@@ -192,7 +207,7 @@ def test_grapple_fights_keep_the_invariants(data):
         a, b, c, d = (synthetic(data, n) for n in "ABCD")
         R.set_range(a, b, "clinch")
         R.set_range(c, a, "striking")
-        R.st(b).update(pinned_by=a["name"])
+        R.st(b).update(pinned_by=R.fid(a))
         R.st(b)["conditions"].update(pinned=None, prone=None)
         run(data, [a, b, c, d], prefer=GRAPPLE)
 
