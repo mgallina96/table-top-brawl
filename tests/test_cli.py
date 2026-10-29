@@ -8,7 +8,7 @@ import pytest
 
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import saved_grapples, saved_status
+from conftest import arrange, saved_grapples, saved_status
 
 WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
@@ -235,6 +235,25 @@ class TestOtherCommands:
         assert out["names"] == {"A": "A", "B": "B"}
         assert out["A"]["hp_band"] == "fresh" and out["A"]["hp"] == 20
         assert out["fight"] == str(R.CLI_FIGHT)
+
+    def test_status_of_the_pinned(self, capsys, files, fight):
+        """A pins B (and has begun a choke): B's entry shows the pin, the clinch and the hold, derived."""
+        pa, pb = files
+        a, b = fight.fighter("A"), fight.fighter("B")
+        fight.set_range(a, b, "clinch")
+        arrange(b, pinned_by="A", submission_progress=1)
+        fight.save()
+        code, out = run(capsys, "status", pa, pb)
+        assert code == 0
+        assert out["B"]["pinned_by"] == "A" and out["B"]["range"] == {"A": "clinch"} and "pinned" in out["B"]["conditions"]
+        assert out["B"]["hold"] == {"by": "A", "progress": 1, "locked": False}
+        assert out["A"]["pinned_by"] is None and out["A"]["hold"] is None and out["A"]["range"] == {"B": "clinch"}
+        assert not set(saved_status(pb)) & set(R.LEGACY_GRAPPLE_KEYS)
+
+    def test_status_range_lists_only_those_in_reach(self, capsys, files):
+        a, b = files  # three cells apart
+        code, out = run(capsys, "status", a, b)
+        assert out["A"]["range"] == {} and out["B"]["range"] == {}
 
     def test_status_of_a_newcomer_is_fresh(self, capsys, files, make_char, tmp_path):
         make_char("C")

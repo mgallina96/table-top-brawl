@@ -83,12 +83,18 @@ away) SHALL release a pin or end a submission between the two.
 An action that inflicts `pinned` on a hit SHALL add a pin relation with the actor as holder and the defender as
 held (and the clinch between them when they are adjacent and not yet clinched). A pinned character SHALL get −3
 defense and SHALL only use actions with `allow_pinned`. The common `pin` action SHALL need a prone defender who
-isn't already pinned, at clinch distance.
+isn't already pinned, at clinch distance. A submission hold SHALL likewise record its holder's id (the hold
+relation's `holder`).
 
 #### Scenario: Pin a downed opponent
 
 - **WHEN** A, clinched with a prone B, lands `pin`
 - **THEN** B is pinned and the pin's holder is A
+
+#### Scenario: A choke records the holder's id
+
+- **WHEN** "Aida Grassi" (`aida_grassi.json`) lands a choke on Zoie
+- **THEN** the hold relation on Zoie has `holder` `aida_grassi`
 
 ### Requirement: Releasing a pin
 

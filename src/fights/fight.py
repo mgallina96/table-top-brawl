@@ -1942,14 +1942,7 @@ class FightApp(App):
         col = 2 if half == "west" else w - 3
         return min(
             free,
-            key=lambda x: (
-                miss(x),
-                (x[0] < w / 2) != (half == "west"),
-                abs(x[0] - col),
-                abs(x[1] - mid),
-                x[1],
-                x[0],
-            ),
+            key=lambda x: (miss(x), (x[0] < w / 2) != (half == "west"), abs(x[0] - col), abs(x[1] - mid), x[1], x[0]),
         )
 
     def start_level(self, c: dict) -> int:

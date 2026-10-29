@@ -60,7 +60,7 @@ def ai_turn(actor, chars, order, grid, rng, deep):
     assert why is None, (actor["name"], best["action"]["id"], best.get("to"), why)  # legal as given
     use_grid(actor.session, grid)
     ev = rec(actor.session.resolve(R.Command(actor=actor, action=best["action"], target=best["target"], object=ground_slot(actor.session, best["object"]), others=chars, compel_target=best["compel_target"], to=best.get("to"), away=best.get("away"), land=best.get("land")), rng))
-    R.cleanup_scene(chars)
+    actor.session.cleanup()  # committed: the grapples it ends are the state's
     if ev.get("fled"):
         order.remove(actor)
         chars.remove(actor)
@@ -82,7 +82,7 @@ def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
             if not R.can_act(actor) or R.compel_stuck(actor, ENV, chars):
                 if not R.dead(actor):
                     ev = rec(R.upkeep_scene(actor, rng))
-                    R.cleanup_scene(chars)
+                    actor.session.cleanup()
                     if check:
                         check_chars(chars, ev, grid)
                 continue

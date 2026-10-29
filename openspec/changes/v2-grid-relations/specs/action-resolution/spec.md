@@ -14,6 +14,11 @@ a pin or submission between the two.
 - **WHEN** A and B become clinched
 - **THEN** A's distance to B and B's distance to A are both clinch, from the one relation
 
+#### Scenario: Keyed by id
+
+- **WHEN** "Aida Grassi" (`aida_grassi.json`) and "Zoie Ross" (`zoie_ross.json`) become clinched
+- **THEN** the state's `grapples` hold one clinch whose `holder` and `held` are `aida_grassi` and `zoie_ross` (the one that made it first)
+
 #### Scenario: Wrong range
 
 - **WHEN** an action with `range: ["clinch"]` is tried from striking distance

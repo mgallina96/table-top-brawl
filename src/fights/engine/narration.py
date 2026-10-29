@@ -179,9 +179,7 @@ def positions_prose(chars: Iterable[dict], grid: dict | None = None, actor: dict
             out.append(f"pinned under {names[pin]}")
         if close:
             near_ = [
-                o["name"]
-                for o in listed
-                if o is not c and R.band_between(c, o, grid) == "striking" and R.fid(o) != pin
+                o["name"] for o in listed if o is not c and R.band_between(c, o, grid) == "striking" and R.fid(o) != pin
             ]
             if near_:
                 out.append("close to " + names_list(near_))

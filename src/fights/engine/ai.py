@@ -749,19 +749,7 @@ def body(
     )
     _harm_conditions(a, target, harm, conds, knobs, ts=ts, p=p, ms=ms, crit=crit)
     _harm_hold_compel(
-        a,
-        actor,
-        target,
-        harm,
-        knobs,
-        ts=ts,
-        p=p,
-        shallow=shallow,
-        ct=ct,
-        scene=scene,
-        sides=sides,
-        lethal=lethal,
-        add=add,
+        a, actor, target, harm, knobs, p=p, shallow=shallow, ct=ct, scene=scene, sides=sides, lethal=lethal, add=add
     )
     if friend or not done_with(target, level):  # done with them: the hazard is no gain either
         _harm_shoved(a, actor, target, harm, knobs, scene=scene, grid=grid, p=p, land=land, drag_to=drag_to)
@@ -922,7 +910,6 @@ def _harm_hold_compel(
     harm: list[tuple[str, float]],
     knobs: dict[int, str],
     *,
-    ts: dict,
     p: float,
     shallow: bool,
     ct: dict | None,
@@ -1537,13 +1524,9 @@ def at(actor: dict, cell: Sequence[int], grid: dict | None = None) -> Iterator[N
 
 
 def grips(c: dict) -> tuple:
-    """What holds `c` to others, as the repeat fingerprint says it: who they are clinched with, who pins or holds them."""
+    """What holds `c` to others, for the repeat fingerprint: who they are clinched with, who pins or holds them."""
     held = R.hold_on(c)
-    return (
-        tuple(sorted(R.clinch_partners(c))),
-        R.pinned_by(c),
-        held["holder"] if held else None,
-    )
+    return (tuple(sorted(R.clinch_partners(c))), R.pinned_by(c), held["holder"] if held else None)
 
 
 @contextmanager
@@ -2546,7 +2529,9 @@ def _found_from_cells(
                 for a in plain
                 if a.get("target", "opponent") == "self"
                 or any(
-                    R.band_between(actor, t2) in a.get("range", R.RANGES) or R.closing(a) for t2 in tgt if t2 is not actor
+                    R.band_between(actor, t2) in a.get("range", R.RANGES) or R.closing(a)
+                    for t2 in tgt
+                    if t2 is not actor
                 )
             ]
             for a, t, obj, ct in options(
@@ -4577,12 +4562,7 @@ class Stall:
             if R.dead(c) or (SCENERY and R.fixed(c)):
                 continue
             s = R.st(c)
-            fighters[R.fid(c)] = (
-                s["hp"],
-                R.can_act(c),
-                R.has(c, "pinned"),
-                bool(R.hold_lock(c)),
-            )
+            fighters[R.fid(c)] = (s["hp"], R.can_act(c), R.has(c, "pinned"), bool(R.hold_lock(c)))
         by_fixture = bool(SCENERY and actor is not None and R.fixed(actor))
         return {"fighters": fighters, "gap": gap(chars, grid, sides, lethal), "by_fixture": by_fixture}
 

@@ -419,12 +419,13 @@ class TestTournaments:
         names = {AIDA: "Aida Grassi", ZOIE: "Zoie Ross"}
         data["tournament"]["entrants"] = [{"name": e["name"], "members": [names[m] for m in e["members"]]}
                                           for e in data["tournament"]["entrants"]]
-        data["status"] = {"Aida Grassi": {"hp": 4}}
+        data["status"] = {"Aida Grassi": {"hp": 4, "range": {"Zoie Ross": "clinch"}, "pinned_by": "Zoie Ross",
+                                          "conditions": {"pinned": None}}}  # grapple keys of an old status
         data["control"] = {names[k]: v for k, v in data["control"].items()}
         data["killed"] = ["Zoie Ross"]
         (state.folder / TN.STATE_FILE).write_text(json.dumps(data), encoding="utf-8")
         back = TN.TournamentState.load(state.folder)
-        assert back.status == {AIDA: {"hp": 4}} and back.killed == [ZOIE]
+        assert back.status == {AIDA: {"hp": 4, "conditions": {}}} and back.killed == [ZOIE]  # no grapple keys
         assert set(back.control) == {AIDA, ZOIE} and back.members("Aida Grassi") == [AIDA]
         back.save()
         assert json.loads((state.folder / TN.STATE_FILE).read_text(encoding="utf-8"))["version"] == 2

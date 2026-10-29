@@ -964,6 +964,7 @@ def mods(c: dict) -> tuple[int, int]:
 # --------------------------------------------------------------------------- grapples: clinch, pin, hold
 
 GRAPPLE_KINDS = ("clinch", "pin", "hold")
+PAIR = 2  # the two ends of a relation
 LEGACY_GRAPPLE_KEYS = ("range", "pinned_by", "submission_by", "submission_progress", "submission_hold", "let_go")
 
 
@@ -976,7 +977,7 @@ def drop_grapple_keys(s: dict) -> dict:
 
 
 def _status_in(scene: Scene, i: str) -> dict | None:
-    """The status of fighter `i` in the fight `scene` plays on: the scene's own, else its origin state's (if present)."""
+    """The status of fighter `i` in the fight `scene` plays on: the scene's own, else its origin state's."""
     f = scene.by_id.get(i)
     if f is not None:
         return st(f)
@@ -1262,7 +1263,7 @@ def _clinch_holds(scene: Scene, g: dict, grid: dict | None) -> bool:
         if dead_status(s) or not s.get("position"):
             return False
         cells.append(tuple(s["position"]))
-    return len(cells) < 2 or reach_dist(cells[0], cells[1], grid) == 1
+    return len(cells) < PAIR or reach_dist(cells[0], cells[1], grid) == 1
 
 
 def prune_grapples(scene: Scene, grid: dict | None = None) -> None:
@@ -1298,7 +1299,7 @@ def migrate_grapples(fighters: dict[str, dict], grid: dict | None = None) -> lis
             pair = frozenset((i, o))
             if r != "clinch" or o not in fighters or pair in clinches:
                 continue
-            a, b = fighters[i], fighters[o]
+            a, b = s, fighters[o]
             if any(dead_status(x) or not x.get("position") for x in (a, b)):
                 continue
             if reach_dist(tuple(a["position"]), tuple(b["position"]), grid) == 1:
@@ -4172,14 +4173,14 @@ def why_not_free(
     if not skip_base and (why := base_problem(a, actor, s, env)):
         return why
     req = a.get("requires", {})
-    if why := _own_problem(a, actor, obj, s, req, grid=grid):
+    if why := _own_problem(a, actor, obj, req, grid=grid):
         return why
     if a.get("target", "opponent") == "self":
         return None
     return _target_problem(a, actor, target, others, req, grid=grid)
 
 
-def _own_problem(a: dict, actor: dict, obj: dict | None, s: dict, req: dict, *, grid: dict) -> str | None:
+def _own_problem(a: dict, actor: dict, obj: dict | None, req: dict, *, grid: dict) -> str | None:
     """why_not_free(): the actor's clinch, reach and surroundings, footing, and the object it picks up."""
     if why := _clinch_problem(actor, req):
         return why
@@ -4684,7 +4685,11 @@ def bury(c: dict, others: Sequence[dict]) -> list:
     changed = [
         o
         for o in others
-        if o is not c and p is not None and not dead(o) and (q := position(o)) is not None and reach_dist(p, q, c.scene.grid or shown_map()) == 1
+        if o is not c
+        and p is not None
+        and not dead(o)
+        and (q := position(o)) is not None
+        and reach_dist(p, q, c.scene.grid or shown_map()) == 1
     ]
     end_hold(c)
     end_all_grapples(c)
@@ -5113,15 +5118,7 @@ def stop_text(rec: EV.TerrainEffect) -> str:
 
 
 def enter_cell(
-    c: dict,
-    cell: tuple[int, int],
-    scene: Sequence[dict],
-    grid: dict,
-    trail: dict,
-    *,
-    dice: D.Dice,
-    ev: Events,
-    during: str,
+    c: dict, cell: tuple[int, int], grid: dict, trail: dict, *, dice: D.Dice, ev: Events, during: str
 ) -> dict | None:
     """One cell of `c`'s own move: onto it, then its live `enter` effects.
 
@@ -5395,7 +5392,7 @@ def apply_set_range(
                 if trail is None:
                     move_to(actor, dest, grid)
                 else:
-                    return enter_cell(actor, dest, scene, grid, trail, dice=dice or D.Dice(), ev=ev, during="action")
+                    return enter_cell(actor, dest, grid, trail, dice=dice or D.Dice(), ev=ev, during="action")
             else:
                 end_grapples(actor, target)
                 ev.emit(EV.NowhereToGo(who=fid(actor)))
@@ -5436,7 +5433,7 @@ def walk(
         return None
     for cell in way:
         if stop := enter_cell(
-            c, cell, scene, grid, trail, dice=dice or D.Dice(), ev=ev if ev is not None else Events(), during=during
+            c, cell, grid, trail, dice=dice or D.Dice(), ev=ev if ev is not None else Events(), during=during
         ):
             step_back(c, cell, way, start, scene, grid=grid)
             return stop
@@ -5533,7 +5530,7 @@ def _approach(
         and dist(actor, target, grid) == CLOSE_IN
         and (cell := step_in_cell(actor, target, scene, grid))
     ):
-        stop = enter_cell(actor, cell, scene, grid, trail, dice=dice, ev=ev, during="move")  # closes in before the roll
+        stop = enter_cell(actor, cell, grid, trail, dice=dice, ev=ev, during="move")  # closes in before the roll
     if a.get("move") != "dash" and not (stop and stop["during"] == "move"):
         sa["stamina"] -= a.get("cost", 0)  # paid where the action is made from: never for one not taken
     return stop
@@ -5797,7 +5794,7 @@ def _drag(
                 left_cell = position(actor)
                 shoved_onto(trail, target, [left_cell])
                 st(target)["position"] = list(left_cell)
-                if stop := enter_cell(actor, cell, scene, grid, trail, dice=dice, ev=ev, during="action"):
+                if stop := enter_cell(actor, cell, grid, trail, dice=dice, ev=ev, during="action"):
                     interrupt(ev, actor, stop)
                     break
         prune_grapples(actor.scene, grid)
@@ -6878,7 +6875,12 @@ def _held_sheets_error(a: dict, actor: dict, target: dict | None, scene: list[di
             "action": a["id"],
         }
     if target and (a.get("interrupt") is not None or a.get("requires", {}).get("target_pins_someone")):
-        grips = {n for g in target.scene.grapples if fid(target) in (g["holder"], g["held"]) for n in (g["holder"], g["held"])}
+        grips = {
+            n
+            for g in target.scene.grapples
+            if fid(target) in (g["holder"], g["held"])
+            for n in (g["holder"], g["held"])
+        }
         if missing := sorted(grips - loaded):
             return {
                 "error": "more sheets needed",

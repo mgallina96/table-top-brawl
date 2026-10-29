@@ -14,7 +14,7 @@ import pytest
 from fights.engine import paths
 from fights.engine import resolve as R
 from invariants import COMPEL_FIRST, COMPELS, GRAPPLE, fight, narrator_text
-from conftest import use_grid, rec, put
+from conftest import only, use_grid, rec, put
 
 ROOT = paths.ROOT
 
@@ -107,6 +107,7 @@ def test_grapple_heavy_brawls_reach_the_submission_rules(make_char):
             make_char(f"{n}{seed}", stats={"STR": 6, "TEC": 9, "END": 3})
             for n in "ABCD"
         )
+        only(a, b, c, d)
         a.session.set_range(a, b, "clinch")
         R.set_range_scene(c, a, "striking", [b, d])  # B is already on a cell: C goes elsewhere
         put(b, pinned_by=a["name"])
