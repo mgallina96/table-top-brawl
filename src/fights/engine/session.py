@@ -75,7 +75,7 @@ class ReplayDice:
         self.where = where
         self.at = 0
 
-    def _next(self, name: str, who: dict | None, spec: str) -> float:
+    def _next(self, name: str, who: dict | None, spec: str) -> float:  # noqa: ARG002  who: a replay checks name and spec
         if self.at >= len(self.rolls):
             msg = f"{self.where} rolled {name} {spec} and the log has no more rolls"
             raise ReplayError(msg)
@@ -258,7 +258,9 @@ class Session:
     log (`fight.state` is still written). `history` holds the states before each entry still in memory, for `undo()`.
     """
 
-    def __init__(self, state: FightState, folder: str | Path | None = None, *, seed: int | None = None, log: bool = True):
+    def __init__(
+        self, state: FightState, folder: str | Path | None = None, *, seed: int | None = None, log: bool = True
+    ) -> None:
         """A session on `state`; `folder` is where it is kept (None: in memory)."""
         self.state = state
         self.folder = Path(folder) if folder is not None else None
@@ -524,9 +526,11 @@ class Session:
         self._commit({"op": "map", "map": grid.get("path")}, _moved(self.state, grid))
 
     def adopt_map(self, grid: dict) -> None:
-        """The fight is on `grid` from here on, nobody moved (the app's map, when it is not the one the fight opened on)."""
+        """The fight is on `grid` from here on, nobody moved (the app's map, when not the one the fight opened on)."""
         if self.state.defs.grid is not grid:
-            self._commit({"op": "grid", "map": grid.get("path")}, self.state.replace(defs=self.state.defs.with_grid(grid)))
+            self._commit(
+                {"op": "grid", "map": grid.get("path")}, self.state.replace(defs=self.state.defs.with_grid(grid))
+            )
             R.set_fight_map(grid)
 
     # ------------------------------------------------------------------ undo
@@ -590,7 +594,7 @@ def _reset(state: FightState, ids: Iterable[str]) -> FightState:
 
 
 def _moved(state: FightState, grid: dict) -> FightState:
-    """`state` on another map: the ground fitted to it, no trap spent, nobody placed (apart from everyone), no body left."""
+    """`state` on another map: the ground fitted to it, no trap spent, nobody placed, no body left."""
     scene = state.thaw()
     for c in scene.fighters:
         if R.position(c) is not None:
@@ -713,11 +717,7 @@ def _read_log(folder: Path) -> tuple[dict | None, list[dict]]:
 
 
 def open_session(
-    folder: str | Path,
-    grid: dict | None = None,
-    sheets: Iterable[str | Path] = (),
-    *,
-    library: Library | None = None,
+    folder: str | Path, grid: dict | None = None, sheets: Iterable[str | Path] = (), *, library: Library | None = None
 ) -> Session:
     """The session of the fight in `folder` (R.open_fight()).
 

@@ -1418,7 +1418,7 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
 
 
 def scenario_command(a: dict, sc: dict) -> R.Command:
-    """The command that uses `a` in scenario `sc` (on sc["state"]): the attacker on the defender, the object by index."""
+    """The command that uses `a` in scenario `sc` (on sc["state"]): the attacker on the defender, object by index."""
     return R.Command(
         actor=sc["actor"],
         action=a,

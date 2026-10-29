@@ -155,7 +155,9 @@ def duel(
     sx, sy = R.start_cell(grid)
     west, east = (x, y) if seed % 2 == 0 else (y, x)  # who starts on the west side alternates between duels
     state = R.place(state, R.fid(west), (sx, sy))
-    state = R.place(state, R.fid(east), (sx + DUEL_GAP, sy))  # on the arena, out of reach: closing in is part of the duel
+    state = R.place(
+        state, R.fid(east), (sx + DUEL_GAP, sy)
+    )  # on the arena, out of reach: closing in is part of the duel
     order = sorted(
         [x, y],
         key=lambda c: (dice.roll("initiative", c) + R.initiative_of(c), dice.tiebreak("initiative", c)),
@@ -170,12 +172,7 @@ def duel(
             res["turns"] = turn + 1
             hp = state.fighters[foe_id]["hp"]
             state, ev = AI.play_turn(
-                state,
-                R.fid(actor),
-                dice,
-                acts=acts[R.fid(actor)],
-                picker=pickers[R.fid(actor)],
-                targets=[foe_id],
+                state, R.fid(actor), dice, acts=acts[R.fid(actor)], picker=pickers[R.fid(actor)], targets=[foe_id]
             )
             if ev is not None:
                 if actor is x:

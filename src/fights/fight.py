@@ -2862,8 +2862,13 @@ class FightApp(App):
         status.setdefault("range", {})
         status.pop("position", None)  # a cell from an earlier fight means nothing here
         c = self.session.join(c, status)
-        self.session.update(lambda scene: [R.relate_scene(scene.by_id[R.fid(c)], o, "apart") for o in scene.fighters
-                                           if o is not scene.by_id[R.fid(c)]])  # arrives at a distance (range key closes)
+        self.session.update(
+            lambda scene: [
+                R.relate_scene(scene.by_id[R.fid(c)], o, "apart")
+                for o in scene.fighters
+                if o is not scene.by_id[R.fid(c)]
+            ]
+        )  # arrives at a distance (range key closes)
         die, key = self.roll_initiative(c)
         pos = next((i for i, n in enumerate(self.order) if self.init_keys[n] < key), len(self.order))
         self.order.insert(pos, R.fid(c))
@@ -3009,9 +3014,7 @@ class FightApp(App):
         for _i, note in ev.pop("cleanup", []):
             self.log_line(note, "dim")
         anim = (
-            build_animation(
-                ev, before, self.chars, self.grid, tileset=self.tileset, objects=self.session.state.ground
-            )
+            build_animation(ev, before, self.chars, self.grid, tileset=self.tileset, objects=self.session.state.ground)
             if before is not None
             else []
         )
@@ -3237,8 +3240,8 @@ def scenario_setup(
     slot_files: Iterable[str],
     creature_dir: str | Path,
     grid: dict,
-    sides: dict | None = None,
     *,
+    sides: dict | None = None,
     lethal: dict | None = None,
     auto: Iterable[str] = (),
     env: str = "",
@@ -4099,7 +4102,15 @@ def run_scenario(p: argparse.ArgumentParser, args: argparse.Namespace, path: str
     session = R.open_fight(creature_dir, grid)
     try:
         chars, sides, lethal, auto, zones, env, map_path, intro, refs = scenario_setup(
-            session, sc, files, creature_dir, grid, pairs["sides"], lethal=pairs["lethal"], auto=args.auto, env=args.env
+            session,
+            sc,
+            files,
+            creature_dir,
+            grid,
+            sides=pairs["sides"],
+            lethal=pairs["lethal"],
+            auto=args.auto,
+            env=args.env,
         )
     except ValueError as e:
         p.error(f"--scenario: {e}")

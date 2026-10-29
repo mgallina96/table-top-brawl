@@ -419,7 +419,8 @@ class Board:
             if e["blocks"] and not e.get("cross"):
                 name += " (blocks)"
             effects = [
-                f"{eff['when']}: {risk_text(eff)}" for _, eff in R.live_effects(self.fight.grid, cell, known=True, state=self.fight.traps)
+                f"{eff['when']}: {risk_text(eff)}"
+                for _, eff in R.live_effects(self.fight.grid, cell, known=True, state=self.fight.traps)
             ]
             bits.append(name + (f" — {'; '.join(effects)}" if effects and not short else ""))
         for c in self.fight.chars:

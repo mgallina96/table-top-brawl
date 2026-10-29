@@ -189,11 +189,7 @@ def check_scene(chars: Sequence[dict]) -> str | None:
 
 
 def open_fight(
-    folder: str | Path,
-    grid: dict | None = None,
-    sheets: Iterable[str | Path] = (),
-    *,
-    library: Library | None = None,
+    folder: str | Path, grid: dict | None = None, sheets: Iterable[str | Path] = (), *, library: Library | None = None
 ) -> Session:
     """Open the fight whose files live in `folder`: a `Session` (session.open_session()).
 
@@ -1000,7 +996,6 @@ XY_LEN = 2  # a cell on the ground level: [x, y] (a third number is its level)
 RECT_LEN = 4  # a zone on the ground level: [x1, y1, x2, y2] (a fifth number is its level)
 _GRIDS: dict = {}  # resolved path -> loaded map
 _GRIDS_BY_ARG: dict = {}  # the path as given -> loaded map (a shortcut to _GRIDS)
-
 
 
 def cell_kind(e: dict) -> dict:
@@ -3016,7 +3011,9 @@ def push(
             info["against"] = wall["name"]
     if info is not None and way.slid:
         info["slid"] = way.cells[-way.slid :]
-        info["slid_on"] = shown_entry(grid, way.cells[-way.slid - 1], traps_of(target))["name"]  # the ground they skid on
+        info["slid_on"] = shown_entry(grid, way.cells[-way.slid - 1], traps_of(target))[
+            "name"
+        ]  # the ground they skid on
     if way.cells:
         move_to(target, way.cells[-1], chars, grid)
     return max(0, n - len(way.cells))
@@ -4724,7 +4721,7 @@ def cell_effects(grid: dict, cells: Iterable[tuple[int, int]], when: str, c: dic
     return out
 
 
-def spring(grid: dict, cell: tuple[int, int], i: int, eff: dict, rec: dict, c: dict) -> None:
+def spring(grid: dict, cell: tuple[int, int], i: int, eff: dict, rec: dict, *, c: dict) -> None:
     """A trap triggered (check met or not): spent, revealed, and said in the record.
 
     A trap triggered (check met or not): a `once` effect is spent on that cell, a hidden cell is revealed; the
@@ -4777,7 +4774,7 @@ def apply_effect(
     }
     if cell is not None:
         rec["at"] = list(cell)  # the cell it happened on (the map flashes it; the narrator never reads it)
-    spring(grid, cell, i, eff, rec, c)
+    spring(grid, cell, i, eff, rec, c=c)
     if chk := eff.get("check"):
         ck = Roll().die(dice.roll("cell_check", c)).stat(c, chk["stat"])
         r = ck.total
@@ -6966,8 +6963,10 @@ def ground_slot(state: FightState, obj: object) -> object:
 
 
 def _command_object(state: FightState, scene: Scene, command: Command) -> dict | None:
-    """The object a command carries: the scene's own ground entry for an index (or for the state's own entry), else
-    the new object."""
+    """The object a command carries.
+
+    The scene's own ground entry for an index (or for the state's own entry), else the new object.
+    """
     slot = ground_slot(state, command.object)
     if isinstance(slot, int):
         return scene.ground[slot]
@@ -7380,7 +7379,9 @@ def cmd_pool(args: argparse.Namespace) -> int:
 
 def cmd_options(args: argparse.Namespace) -> int:
     """The `options` command: the actions usable now and why each other one isn't."""
-    state, sheets = _sheets_state(args.session, [args.attacker, *([args.defender] if args.defender else []), *(args.extra or [])])
+    state, sheets = _sheets_state(
+        args.session, [args.attacker, *([args.defender] if args.defender else []), *(args.extra or [])]
+    )
     scene = state.view([fid(c) for c in sheets]).fighters
     actor = scene[0]
     target = scene[1] if args.defender else None

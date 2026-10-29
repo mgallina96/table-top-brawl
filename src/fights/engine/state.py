@@ -304,7 +304,7 @@ class FightState:
         )
 
     def ids(self) -> list[str]:
-        """Who is in the scene now, in join order (whoever has a sheet: a recorded fighter whose sheet isn't loaded waits)."""
+        """Who is in the scene now, in join order (those with a sheet: a recorded fighter without one waits)."""
         sheets = self.defs.sheets
         return [i for i in self.fighters if i in self.present and i in sheets]
 

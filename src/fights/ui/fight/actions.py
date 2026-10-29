@@ -275,7 +275,7 @@ class TurnPanel(Vertical):
             yield Button("Dry run d", id="dry", variant="primary")
 
     def chosen_object(self) -> dict | None:
-        """Object for a pick-up action: the highlighted pool entry (the ground's own dict, so a Command takes it off)."""
+        """Object for a pick-up action: the highlighted pool entry (the ground's own dict, so a Command takes it)."""
         a = self.fight.selected_action()
         if not a or not a.get("picks_up"):
             return None
