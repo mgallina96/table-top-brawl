@@ -17,7 +17,8 @@ from fights import fight as F
 from fights.ui import mapview as M
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import sheet, spring_trap
+from conftest import spring_trap
+from conftest import stub as sheet
 from syrupy.extensions.json import JSONSnapshotExtension
 
 ROOT = paths.ROOT

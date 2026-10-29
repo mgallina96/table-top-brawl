@@ -1071,7 +1071,8 @@ class RosterScreen(ModalScreen):
 
     def creature_summary(self, tpl: dict) -> Text:
         """A creature template in words: type, description, stats, initiative, HP, stamina and its own moves."""
-        c = R.creature_sheet(tpl, tpl["name"])
+        sheet = R.creature_sheet(tpl, tpl["name"])
+        c = R.Fighter.stub(sheet, R.fresh_status(sheet))
         out = Text()
         out.append(f"{tpl['name']} ({R.creature_type(tpl)})\n", "bold")
         if tpl.get("description"):

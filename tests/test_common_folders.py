@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from conftest import action
+from conftest import action, use_library
 
 from fights.engine import resolve as R
 
@@ -109,10 +109,10 @@ class TestObjectsAndCreatures:
         put(root, "weapons/blades.json", {"objects": [{"name": "dagger", "tags": ["light", "sharp"]}]})
         put(root, "junk.json", {"objects": [{"name": "brick", "tags": ["heavy", "throwable"]}]})
         monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", root)
-        pass
+        use_library(fight)
         assert [o["name"] for o in R.common_objects()] == ["brick", "dagger"]
-        (d,) = R.spawn_object("Dagger")
-        assert d["tags"] == ["light", "sharp"] and fight.state.ground == [d]
+        (d,) = fight.spawn_object("Dagger")
+        assert d["tags"] == ["light", "sharp"] and list(fight.state.ground) == [d]
 
     def test_object_names_are_unique_ignoring_case(self, tmp_path, monkeypatch):
         root = tmp_path / "objs"

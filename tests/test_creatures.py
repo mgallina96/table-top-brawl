@@ -16,7 +16,7 @@ from textual.widgets import OptionList
 from fights import fight as F
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, saved_status
+from conftest import ScriptedDice, action, common, initiative, saved_status, spawn_creature
 from tui import press, settled, start
 
 HIT = {"attack": 6, "defense": 5}
@@ -30,7 +30,7 @@ def _own_pool(tmp_path, monkeypatch):
 
 @pytest.fixture
 def den(tmp_path):
-    return tmp_path / "fight"
+    return tmp_path / "den"
 
 
 # =========================================================================== types
@@ -79,8 +79,8 @@ class TestTypes:
 
 
 class TestSpawn:
-    def test_instances_are_separate_and_uniquely_named(self, den):
-        w1, w2 = R.spawn_creature("wolf", den, count=2)
+    def test_instances_are_separate_and_uniquely_named(self, den, fight):
+        w1, w2 = spawn_creature(fight, "wolf", den, count=2)
         assert (w1["name"], w2["name"]) == ("Wolf 1", "Wolf 2")
         assert w1["_path"] != w2["_path"] and {p.stem for p in den.iterdir()} == {R.fid(w1), R.fid(w2)}
         assert R.fid(w1) != R.fid(w2) and all(FN.is_uuid_name(p) for p in den.iterdir())  # <uuid4>.json
@@ -90,41 +90,41 @@ class TestSpawn:
         assert w1["actions"] is not w2["actions"]
         assert R.creature_type(w1) == "beast" and w1["creature"] == "wolf"
 
-    def test_an_old_instance_file(self, den):
+    def test_an_old_instance_file(self, den, fight):
         """creatures, "An old instance file": a fight folder's `wolf_1.json` from before uuid names loads, id wolf_1."""
         tpl = R.creature_template("wolf")
         old = R.creature_sheet(tpl, "Wolf 1")
-        del old["current_status"], old["_id"]
+        del old["_id"]
         den.mkdir(parents=True, exist_ok=True)
         (den / "wolf_1.json").write_text(json.dumps(old), encoding="utf-8")
         w = R.load(str(den / "wolf_1.json"))
         assert w["name"] == "Wolf 1" and R.fid(w) == "wolf_1"
-        (w2,) = R.spawn_creature("wolf", den)  # its name taken: the next is Wolf 2, in a uuid file
+        (w2,) = spawn_creature(fight, "wolf", den)  # its name taken: the next is Wolf 2, in a uuid file
         assert w2["name"] == "Wolf 2" and FN.is_uuid_name(w2["_path"])
 
-    def test_a_lone_instance_is_numbered(self, den):
-        (w,) = R.spawn_creature("wolf", den)
+    def test_a_lone_instance_is_numbered(self, den, fight):
+        (w,) = spawn_creature(fight, "wolf", den)
         assert w["name"] == "Wolf 1" and FN.is_uuid_name(w["_path"]) and R.fid(w) == Path(w["_path"]).stem
 
-    def test_more_instances_later_continue_the_numbers(self, den):
-        (w,) = R.spawn_creature("wolf", den, taken=["Wolf 1"])
+    def test_more_instances_later_continue_the_numbers(self, den, fight):
+        (w,) = spawn_creature(fight, "wolf", den, taken=["Wolf 1"])
         assert w["name"] == "Wolf 2"
 
-    def test_an_old_fight_with_a_bare_name_continues_from_2(self, den):
+    def test_an_old_fight_with_a_bare_name_continues_from_2(self, den, fight):
         """A fight from before numbering has a bare "Wolf": the next one is "Wolf 2", never "Wolf 1"."""
-        (w,) = R.spawn_creature("wolf", den, taken=["Wolf"])
+        (w,) = spawn_creature(fight, "wolf", den, taken=["Wolf"])
         assert w["name"] == "Wolf 2"
 
-    def test_names_avoid_the_scene_and_the_folder(self, den):
-        R.spawn_creature("wolf", den)
-        (w,) = R.spawn_creature("wolf", den, taken=["Wolf 2"])
+    def test_names_avoid_the_scene_and_the_folder(self, den, fight):
+        spawn_creature(fight, "wolf", den)
+        (w,) = spawn_creature(fight, "wolf", den, taken=["Wolf 2"])
         assert w["name"] == "Wolf 3"
-        (d,) = R.spawn_creature("guard_dog", den, taken=["Guard dog"])
+        (d,) = spawn_creature(fight, "guard_dog", den, taken=["Guard dog"])
         assert d["name"] == "Guard dog 2" and FN.is_uuid_name(d["_path"])
 
-    def test_the_sheet_file_has_no_status(self, den):
+    def test_the_sheet_file_has_no_status(self, den, fight):
         """A spawned instance is a definition: its status in a fight lives in that fight's state."""
-        (w,) = R.spawn_creature("wolf", den)
+        (w,) = spawn_creature(fight, "wolf", den)
         assert "current_status" not in json.loads(open(w["_path"]).read())
         assert R.st(w) == w["starting_status"]
         R.st(w)["hp"] -= 5  # bitten
@@ -132,14 +132,14 @@ class TestSpawn:
         assert "current_status" not in json.loads(open(w["_path"]).read())
         assert saved_status(w["_path"])["hp"] == w["starting_status"]["hp"] - 5
 
-    def test_hp_and_stamina_follow_the_builder(self, den):
-        (w,) = R.spawn_creature("wolf", den)
+    def test_hp_and_stamina_follow_the_builder(self, den, fight):
+        (w,) = spawn_creature(fight, "wolf", den)
         end = w["stats"]["END"]
         assert R.st(w)["max_hp"] == 18 + 2 * end and R.st(w)["max_stamina"] == 10 + end
 
-    def test_unknown_creature(self, den):
+    def test_unknown_creature(self, den, fight):
         with pytest.raises(SystemExit, match="known: wolf"):
-            R.spawn_creature("dragon", den)
+            spawn_creature(fight, "dragon", den)
 
     @pytest.mark.parametrize(
         "bad, err",
@@ -156,9 +156,9 @@ class TestSpawn:
         tpl = {**R.creature_template("wolf"), **bad}
         assert err in R.check_creature(tpl)
 
-    def test_two_wolves_fight_as_two(self, make_char, den):
+    def test_two_wolves_fight_as_two(self, make_char, den, fight):
         a = make_char("A")
-        w1, w2 = R.spawn_creature("wolf", den, count=2)
+        w1, w2 = spawn_creature(fight, "wolf", den, count=2)
         scene = [a, w1, w2]
         R.set_range_scene(a, w1, "clinch")
         R.st(a)["conditions"]["prone"] = None
@@ -178,14 +178,14 @@ class TestSpawn:
 
 
 @pytest.fixture
-def trap(den):
-    (t,) = R.spawn_creature("blade_trap", den)
+def trap(den, fight):
+    (t,) = spawn_creature(fight, "blade_trap", den)
     return t
 
 
 @pytest.fixture
-def turret(den):
-    (t,) = R.spawn_creature("crossbow_turret", den)
+def turret(den, fight):
+    (t,) = spawn_creature(fight, "crossbow_turret", den)
     return t
 
 
@@ -287,12 +287,12 @@ class TestFixed:
         assert not R.fixed_idle(trap, set(), scene)
         assert not R.fixed_idle(a, set(), scene)  # only fixtures are ever idle
 
-    def test_never_turns_on_its_own_side(self, make_char, turret, den):
+    def test_never_turns_on_its_own_side(self, make_char, turret, den, fight):
         """Two turrets of one side that see each other and nobody else: each skips its turn, and the AI never
         suggests a shot at the other (a fixture has no `wait`, so the least bad shot used to be its pick)."""
         from fights.engine import ai as AI
 
-        (other,) = R.spawn_creature("crossbow_turret", den, taken=[turret["name"]])
+        (other,) = spawn_creature(fight, "crossbow_turret", den, taken=[turret["name"]])
         a = make_char("A")
         scene = at((turret, (2, 2)), (other, (6, 2)))  # nobody but the other turret
         assert R.allied(turret, other)
@@ -419,9 +419,9 @@ class TestTUI:
 
         drive([a, b], t, init=(1, 1), creature_dir=den)
 
-    def test_a_beast_only_sees_its_moves(self, make_char, den):
+    def test_a_beast_only_sees_its_moves(self, make_char, den, fight):
         a = make_char("A", initiative=0)
-        (w,) = R.spawn_creature("wolf", den)
+        (w,) = spawn_creature(fight, "wolf", den)
         R.set_range_scene(a, w, "striking")
         for c in (a, w):
             c.session.save()
@@ -432,7 +432,7 @@ class TestTUI:
             ids = {ol.get_option_at_index(i).id for i in range(ol.option_count)}
             assert "bite" in ids and "jab" not in ids
 
-        drive([a, R.load(w["_path"])], t, init=(1, 10))
+        drive([a, w], t, init=(1, 10))
 
 
 class TestMain:
@@ -453,7 +453,7 @@ class TestMain:
         app = ran[0]
         assert [c["name"] for c in app.chars] == ["A", "Wolf 1", "Wolf 2"]
         assert app.creature_dir.parent == logs and app.log_path == app.creature_dir / "log.txt"
-        assert {p.stem for p in app.creature_dir.iterdir()} == {R.fid(c) for c in app.chars[1:]}
+        assert {p.stem for p in app.creature_dir.glob("*.json")} == {R.fid(c) for c in app.chars[1:]}
 
     def test_creatures_alone_count(self, monkeypatch, ran, tmp_path):
         monkeypatch.setattr(

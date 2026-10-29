@@ -14,7 +14,7 @@ import pytest
 from textual.widgets import OptionList
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, sheet
+from conftest import ScriptedDice, action, common, initiative, sheet, spawn_creature
 from tui import settled, start
 
 HIT = (6, 5)
@@ -282,7 +282,7 @@ class TestTUI:
 
         drive([a, b], t, init=(1, 1), env="open")
 
-    def test_after_fleeing_a_creature_the_roster_still_offers_the_sheets_folder(self, tmp_path):
+    def test_after_fleeing_a_creature_the_roster_still_offers_the_sheets_folder(self, tmp_path, fight):
         """The reported bug: the one who fled was the last fighter from fighters/, the creature left behind has
         its sheet in the fight's folder, and the roster only looked in the folders of who was still fighting."""
         from fights import fight as F
@@ -292,7 +292,7 @@ class TestTUI:
         for name in ("Luz", "Irina"):
             (sheets / f"{name.lower()}.json").write_text(json.dumps(sheet(name, initiative=9)))
         luz = R.load(str(sheets / "luz.json"))
-        (wolf,) = R.spawn_creature("wolf", fight_dir)
+        (wolf,) = spawn_creature(fight, "wolf", fight_dir)
         R.place_scene(luz, (4, 8))  # Luz stands by the door
         R.place_scene(wolf, (4, 2), [luz])
 

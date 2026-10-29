@@ -14,7 +14,7 @@ import json
 import pytest
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action
+from conftest import ScriptedDice, action, spawn_creature
 
 HIT, CRIT, MISS = {"attack": 6, "defense": 5}, {"attack": 10, "defense": 1}, {"attack": 1, "defense": 10}
 
@@ -144,11 +144,11 @@ class TestValidation:
             assert R.check_creature(t) is None, t["id"]
 
 
-def test_bear_tear_crits(tmp_path, make_char):
+def test_bear_tear_crits(tmp_path, make_char, fight):
     """The reported crash: the bear's tear landing a crit on someone prone in a clinch."""
     if "bear" not in {t["id"] for t in R.common_creatures()}:
         pytest.skip("no bear template")
-    (bear,) = R.spawn_creature("bear", tmp_path / "fight")
+    (bear,) = spawn_creature(fight, "bear", tmp_path / "fight")
     luz = make_char("Luz")
     R.set_range_scene(bear, luz, "clinch")
     conds(luz)["prone"] = None
@@ -196,10 +196,10 @@ class TestKnockout:
         ev = a.session.resolve(R.Command(actor=a, action=action(on_hit=[self.KO]), target=b, others=[a, b]), ScriptedDice(HIT))
         assert "unconscious" not in conds(b) and "B:unconscious" not in ev["flags"]
 
-    def test_trample(self, tmp_path):
+    def test_trample(self, tmp_path, fight):
         """The cyclops's trample: a crit knocks the defender out for 2 turns."""
-        (cy,) = R.spawn_creature("cyclops", tmp_path)
-        (wolf,) = R.spawn_creature("wolf", tmp_path)
+        (cy,) = spawn_creature(fight, "cyclops", tmp_path)
+        (wolf,) = spawn_creature(fight, "wolf", tmp_path)
         R.set_range_scene(cy, wolf, "striking")
         trample = next(a for a in R.all_actions(cy) if a["id"] == "trample")
         rng = ScriptedDice(CRIT, otherwise=1)  # crit, smallest damage dice, then any nerve check

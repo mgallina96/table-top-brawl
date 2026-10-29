@@ -330,8 +330,8 @@ class TestHiddenTraps:
         g = R.load_map(str(BAR))
         aida = put([make_char("Aida")], [(22, 1)], g)[0]
         with R.ai_view():
-            use_grid(R.copy_fighters([aida])[0].session, g)
-            ev = R.copy_fighters([aida])[0].session.resolve(R.Command(actor=R.copy_fighters([aida])[0], action=common("wait"), others=[], to=PLATE_CELL), ScriptedDice())
+            use_grid(aida.session, g)
+            ev = aida.session.resolve(R.Command(actor=aida, action=common("wait"), others=[], to=PLATE_CELL), ScriptedDice())
         assert "terrain" not in ev and R.unrevealed(g, PLATE_CELL)
 
 

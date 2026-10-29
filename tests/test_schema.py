@@ -5,11 +5,19 @@ from __future__ import annotations
 import copy
 
 import pytest
-from conftest import action, sheet
+from conftest import action
+from conftest import sheet as definition
 
 from fights.engine import balance as B
 from fights.engine import resolve as R
 from fights.engine import schema as S
+
+
+def sheet(name: str, stats: dict | None = None, actions: list | None = None, **extra) -> dict:
+    """A sheet as an older file has it: with a `current_status` left over (the schema checks its shape)."""
+    data = definition(name, stats, actions, **extra)
+    data["current_status"] = copy.deepcopy(data["starting_status"])
+    return data
 
 
 def test_shipped_records_validate():
@@ -99,7 +107,7 @@ def test_sheet_messages():
     )
     assert status_patch("starting_status", hp=10) == ["starting_status must be fresh (full HP, no conditions)"]
     bad = copy.deepcopy(good)
-    del R.st(bad)["low_hp_checked"]
+    del bad["current_status"]["low_hp_checked"]
     assert lint(bad) == ["missing 'current_status.low_hp_checked'"]
     # a fight adds keys to the status: still fine
     assert status_patch("current_status", knockdowns=1, submission_hold=None) == []
@@ -118,7 +126,7 @@ def test_a_leftover_current_status_is_a_warning():
     from fights.engine import balance as B
 
     data = sheet("A", tier="fit")
-    R.st(data).update(knockdowns=1, submission_hold=None)
+    data["current_status"].update(knockdowns=1, submission_hold=None)
     errors, warnings = B.lint_sheet(data)
     assert errors == [] and B.LEFTOVER in warnings
     assert B.LEFTOVER == ("current_status is left over from before fight states: only resuming an old fight "
@@ -127,7 +135,7 @@ def test_a_leftover_current_status_is_a_warning():
 
 def test_load_tier_is_lenient_where_load_was():
     data = sheet("A", stats={"LCK": 3}, actions=[action(cost=-1)])  # extra stat, an action the editor rejects
-    R.st(data)["conditions"] = {"sleepy": 1}
+    data["current_status"]["conditions"] = {"sleepy": 1}
     assert S.load_error(data) is None
     assert S.load_error({k: v for k, v in data.items() if k != "actions"}) == "missing 'actions'"
 

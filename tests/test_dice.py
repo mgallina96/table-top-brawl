@@ -87,7 +87,7 @@ class TestSeededDice:
     def test_the_same_seed_the_same_jab(self, jab_pair, make_char):
         """A seeded jab on Dice(seed) plays exactly as on the generator's own draws, in the old order."""
         a, b = jab_pair
-        ev = R.copy_fighters([a])[0].session.resolve(R.Command(actor=R.copy_fighters([a])[0], action=common("jab"), target=R.copy_fighters([b])[0], others=[a, b]), Dice(3))
+        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), Dice(3))
         r = random.Random(3)
         assert ev["attack_parts"][0][1] == r.randint(1, 10)
         assert ev["defense_parts"][0][1] == r.randint(1, 10)

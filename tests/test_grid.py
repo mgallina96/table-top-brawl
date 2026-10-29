@@ -16,7 +16,7 @@ import pytest
 import conftest
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import use_grid, ScriptedDice, action, common, saved_status
+from conftest import use_grid, ScriptedDice, action, common, saved_status, spawn_creature
 
 
 def put(c, x, y, *others):
@@ -275,12 +275,12 @@ class TestSpeed:
         cells = R.reachable(a, [a])
         assert (5, 1) in cells and (6, 1) not in cells and cells[(5, 5)] == 4
 
-    def test_creatures_copy_their_speed(self, tmp_path, monkeypatch):
+    def test_creatures_copy_their_speed(self, tmp_path, monkeypatch, fight):
         (tmp_path / "c.json").write_text(json.dumps({"creatures": [{
             "id": "hare", "name": "Hare", "creature_type": "beast", "speed": 7,
             "stats": dict.fromkeys(R.STATS, 3)}]}), encoding="utf-8")
         monkeypatch.setattr(R, "COMMON_CREATURES_PATH", tmp_path / "c.json")
-        (hare,) = R.spawn_creature("hare", tmp_path / "den")
+        (hare,) = spawn_creature(fight, "hare", tmp_path / "den")
         assert hare["speed"] == 7 and R.speed(hare) == 7
 
 
@@ -345,8 +345,8 @@ class TestZoneOfControl:
         assert (6, 4) not in cells and (7, 4) not in cells  # beyond B, only through its reach
         assert (3, 1) in cells  # around, out of reach, is fine
 
-    def test_packmates_dont_hold_each_other(self, tmp_path):
-        w1, w2 = R.spawn_creature("wolf", tmp_path / "den", count=2)
+    def test_packmates_dont_hold_each_other(self, tmp_path, fight):
+        w1, w2 = spawn_creature(fight, "wolf", tmp_path / "den", count=2)
         put(w1, 3, 4)
         put(w2, 4, 4, w1)
         assert max(R.reachable(w1, [w1, w2]).values()) == R.speed(w1)

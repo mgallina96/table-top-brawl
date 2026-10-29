@@ -14,7 +14,7 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from conftest import use_grid, Dice, ScriptedDice, common, Ground
+from conftest import use_grid, Dice, ScriptedDice, common, Ground, spawn_creature
 
 ENV = set()
 PAIR = Path(__file__).resolve().parent / "fixtures" / "taunt_loop_pair.json"
@@ -330,9 +330,9 @@ class TestFixturesOnTheClock:
     """Harm done by a fixture alone, or done to one, doesn't make a turn active."""
 
     @pytest.fixture
-    def scene(self, make_char, tmp_path):
+    def scene(self, make_char, tmp_path, fight):
         a, b = make_char("A"), make_char("B")
-        (turret,) = R.spawn_creature("crossbow_turret", tmp_path / "den")
+        (turret,) = spawn_creature(fight, "crossbow_turret", tmp_path / "den")
         return put([a, b, turret], (2, 2), (7, 2), (5, 7))
 
     def turn(self, clock, chars, actor, change):

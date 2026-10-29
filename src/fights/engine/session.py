@@ -371,7 +371,12 @@ class Session:
         rec = RecordingDice(dice)
         play = R.step if cleanup else R.resolve
         new, ev = play(self.state, command, rec)
-        entry: dict = {"op": "act", "command": command.record(self.grid), "dice": rec.rolls}
+        record = command.record(self.grid)
+        if not isinstance(command.action, str):  # an action of the actor's pool is logged by its id
+            pool = self.state.defs.library.pool(self.state.defs.sheets[command.actor])
+            if any(a == command.action for a in pool):
+                record["action"] = command.action["id"]
+        entry: dict = {"op": "act", "command": record, "dice": rec.rolls}
         if not cleanup:
             entry["cleanup"] = False
         if forced:

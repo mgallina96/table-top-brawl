@@ -8,7 +8,7 @@ from collections import Counter
 
 import pytest
 
-from conftest import use_grid, Dice
+from conftest import use_grid, Dice, spawn_creature
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from invariants import SHEETS, check_invariants, fresh
@@ -125,13 +125,13 @@ def test_twenty_wolves_against_six_people_do_not_stall(tmp_path, seed):
     assert any(t[4] for t in log if not t[3])  # fighters with nobody near moved
 
 
-def test_a_wolf_walking_towards_a_pack_marches_rather_than_rests(make_char, tmp_path):
+def test_a_wolf_walking_towards_a_pack_marches_rather_than_rests(make_char, tmp_path, fight):
     """Six path steps from the nearest of six people, the rest behind them, at full stamina, no blow possible: the
     march nets at least ADVANCE_FLOOR after its exposure and terrain, and beats catching breath, covering up and
     waiting."""
     grid = big_map(tmp_path)
     people = [make_char(f"P{i}", side="red", file=f"p{i}.json") for i in range(6)]
-    wolf = R.spawn_creature("wolf", tmp_path / "den", [c["name"] for c in people], count=1)[0]
+    wolf = spawn_creature(fight, "wolf", tmp_path / "den", [c["name"] for c in people], count=1)[0]
     wolf["side"] = "blue"
     R.st(wolf)["range"] = {}
     chars = [*people, wolf]

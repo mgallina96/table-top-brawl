@@ -15,6 +15,7 @@ import pytest
 from fights.engine import balance as B
 from fights.engine import paths
 from fights.engine import resolve as R
+from fights.engine import session as SE
 from fights.engine import schema as S
 
 ROOT = paths.ROOT
@@ -93,7 +94,7 @@ def test_creature_template(cid, tmp_path):
         assert a.get("description"), f"{cid}.{a['id']}: description required"
         assert a["id"] not in usable, f"{cid}.{a['id']} replaces the common action its type would get"
     (c,) = R.spawn_creature(cid, tmp_path)
-    s = R.st(c)
+    s = R.fresh_status(c)
     assert S.STATUS_FIELDS <= set(s) and s == c["starting_status"]
     assert c["creature"] == cid and R.creature_type(c) == R.creature_type(tpl)
     for a in R.all_actions(c):  # nothing their type may not use, and every move resolves its legality
@@ -143,15 +144,17 @@ class TestSheets:
     def test_why_not_never_crashes(self, path):
         """Every action of the sheet, on its starting status (what loading gives it outside a fight), at every
         range."""
-        c = R.load(path)
-        assert R.st(c) == R.fresh_status(c)
-        other = json.loads(json.dumps(c))
-        other["name"] = "Dummy"
+        sheet = R.load(path)
+        other = json.loads(json.dumps(sheet))
+        other["name"], other["_id"] = "Dummy", "dummy"
+        fight = SE.Session(R.new_state(R.make_defs([sheet, other], R.default_grid()), [sheet["_id"], "dummy"]))
         for r in R.RANGES:
-            R.set_range_scene(c, other, r)
-            for a in R.all_actions(c):
-                t = None if a.get("target", "opponent") == "self" else other
-                res = R.why_not(c.session.state, R.Command(actor=c, action=a, target=t, object={"name": "x", "tags": []}, others=(), env={"wall", "blinding"}))
+            fight.set_range(sheet["_id"], "dummy", r)
+            for a in R.all_actions(fight.fighter(sheet["_id"])):
+                t = None if a.get("target", "opponent") == "self" else "dummy"
+                command = R.Command(actor=sheet["_id"], action=a, target=t, object={"name": "x", "tags": []},
+                                    others=(), env={"wall", "blinding"})
+                res = R.why_not(fight.state, command)
                 assert res is None or isinstance(res, str)
 
 

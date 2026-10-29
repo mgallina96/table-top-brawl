@@ -15,7 +15,7 @@ import pytest
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import Dice, ScriptedDice, action, Ground
+from conftest import Dice, ScriptedDice, action, Ground, spawn_creature
 
 
 def best(actor, scene, sides=None, lethal=None):
@@ -154,13 +154,13 @@ class TestFields:
             with pytest.raises(SystemExit):
                 R.load(str(path))
 
-    def test_creatures_pass_them_on(self, tmp_path, monkeypatch):
+    def test_creatures_pass_them_on(self, tmp_path, monkeypatch, fight):
         import copy
 
         tpl = dict(copy.deepcopy(R.creature_template("wolf")), side="forest", lethality="dead")
         assert R.check_creature(tpl) is None and "lethality" in R.check_creature(dict(tpl, lethality="x"))
         monkeypatch.setattr(R, "creature_template", lambda cid: tpl)
-        (w,) = R.spawn_creature("wolf", tmp_path)
+        (w,) = spawn_creature(fight, "wolf", tmp_path)
         assert AI.side_of(w) == "forest" and AI.lethality_of(w) == "dead"
 
 

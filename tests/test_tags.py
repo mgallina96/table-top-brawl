@@ -15,7 +15,7 @@ import pytest
 
 from fights.engine import balance as B
 from fights.engine import resolve as R
-from conftest import action
+from conftest import action, spawn_creature
 
 
 def tagged(make_char, name, *tags):
@@ -105,10 +105,10 @@ class TestValidation:
         assert R.check_creature(dict(tpl, tags=["pack", "canine"])) is None
         assert "tags" in R.check_creature(dict(tpl, tags="pack"))
 
-    def test_spawned_creatures_carry_the_tags(self, tmp_path, monkeypatch):
+    def test_spawned_creatures_carry_the_tags(self, tmp_path, monkeypatch, fight):
         tpl = dict(copy.deepcopy(R.creature_template("wolf")), tags=["pack", "canine"])
         monkeypatch.setattr(R, "creature_template", lambda cid: tpl)
-        (w,) = R.spawn_creature("wolf", tmp_path)
+        (w,) = spawn_creature(fight, "wolf", tmp_path)
         assert R.tags(w) == {"pack", "canine"}
         assert R.tags(R.load(w["_path"])) == {"pack", "canine"}
 

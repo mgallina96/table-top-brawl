@@ -67,6 +67,13 @@ def sheet(
     }
 
 
+def stub(name="A", stats=None, actions=None, **extra):
+    """A fighter outside any fight (no session): a sheet and a fresh status, for tests of what is drawn or computed
+    from fighters (R.Fighter.stub())."""
+    data = sheet(name, stats, actions, **extra)
+    return R.Fighter.stub(data, copy.deepcopy(data["starting_status"]))
+
+
 ScriptedDice = D.Scripted
 Dice = D.Dice
 always = D.always
@@ -255,6 +262,18 @@ def spring_trap(fight, *, spent=None, revealed=None) -> None:
     """One more effect spent (x, y, i) or one more hidden cell revealed (x, y), as if it had gone off."""
     t = fight.state.traps
     set_traps(fight, t.spent | ({tuple(spent)} if spent else set()), t.revealed | ({tuple(revealed)} if revealed else set()))
+
+
+def spawn_creature(fight, cid, out_dir, taken=(), count=1) -> list:
+    """R.spawn_creature(): new instances of a creature written into `out_dir`, each joined to `fight`."""
+    return [fight.join(c) for c in R.spawn_creature(cid, out_dir, taken, count)]
+
+
+def use_library(session, lib=None) -> None:
+    """Play with the library of the engine's default folders as they are now (or `lib`): a test that changed
+    R.COMMON_*_PATH after its fight opened."""
+    defs = session.state.defs
+    session.state = session.state.replace(defs=type(defs)(defs.sheets, lib or R.library(), defs.grid))
 
 
 def use_grid(session, grid) -> None:
