@@ -1309,6 +1309,8 @@ KEY_GROUPS: list[tuple[str, list[Binding]]] = [
             Binding("W", "where_then", "Then move to", show=False),
             Binding("r", "cycle_range", "Range", show=False),
             Binding("h", "toggle_blocked", "Show or hide blocked actions", show=False),
+            Binding("u", "undo", "Undo", tooltip="Take the last turn back", show=False),
+            Binding("ctrl+z", "undo", "Undo", tooltip="Take the last turn back", show=False),
         ],
     ),
     (
@@ -1543,6 +1545,8 @@ class FightApp(App):
         # sheets, or a scenario fight from before them): it ends as always; the state is saved in fight.settings
         self.objectives: list | None = [dict(o) for o in objectives] if objectives is not None else None
         self.waves: list = copy.deepcopy(list(waves or []))
+        if scenario_state is None:
+            scenario_state = self.session.state.scenario  # a fight whose state already has its progress
         self.sc = OB.ScenarioState.from_json(scenario_state)
         self.round_due = False  # the turn order wrapped: the next begin_turn() starts a new round
         self.next_up = True  # after an end, the fighter after the last actor is up when play goes on
@@ -1670,12 +1674,17 @@ class FightApp(App):
             "scenario_name": self.scenario_name,
             "objectives": copy.deepcopy(self.objectives),
             "waves": copy.deepcopy(self.waves) or None,
-            "scenario_state": self.sc.to_json() if self.objectives is not None else None,
-            "round": self.round_no,  # every fight's: a resume goes on with it (the narration log's headings)
         }
 
-    def save_settings(self) -> None:
-        """Write fight.settings in the fight's folder when something in it changed (atomic, like fight.state)."""
+    def save_settings(self, *, sync: bool = True) -> None:
+        """Write fight.settings in the fight's folder when something in it changed (atomic, like fight.state).
+
+        The turn order, the actor, the round and the scenario's progress go to the fight's state first
+        (Undo.sync_turns()): every place that changes them ends here. `sync` False leaves them to the turn that is
+        about to begin (begin_turn()), whose `begin` entry carries them.
+        """
+        if sync:
+            self.log_strip.undo.sync_turns()
         if not self.creature_dir:
             return
         data = self.settings()
@@ -1782,16 +1791,10 @@ class FightApp(App):
         for line in self.pending_log:
             self.log_line(line)
         self.pending_log = []
-        self.log_line("Rolling initiative...")
-        rows = []
-        for c in self.chars:
-            die, key = self.roll_initiative(c)
-            rows.append((key, R.fid(c), die))
-        rows.sort(reverse=True)
-        self.order = [r[1] for r in rows]
-        for key, i, die in rows:
-            self.log_line(f"  {self.by_id(i)['name']}: {fmt_initiative(die, key)}")
+        if not self.resume_order():
+            self.roll_order()
         self.log_line("Order: " + self.order_text())
+        self.log_strip.undo.sync_turns()
         self.board.setup_view()
         self.fit_map()
         self.drop_misfits()
@@ -1803,6 +1806,54 @@ class FightApp(App):
         else:
             self.after_placement(unplaced)
         self.ready = True
+
+    def roll_order(self) -> None:
+        """start(): initiative rolled for everyone, logged, and the turn order made from it (highest first)."""
+        self.log_line("Rolling initiative...")
+        rows = []
+        for c in self.chars:
+            die, key = self.roll_initiative(c)
+            rows.append((key, R.fid(c), die))
+        rows.sort(reverse=True)
+        self.order = [r[1] for r in rows]
+        for key, i, die in rows:
+            self.log_line(f"  {self.by_id(i)['name']}: {fmt_initiative(die, key)}")
+
+    def resume_order(self) -> bool:
+        """start(): the turn order, actor, turn number and round of a saved fight read back; False when it has none.
+
+        Nothing is rolled, except for a fighter present and not in the saved order (slotted in as a joiner is). A
+        fighter who had already played the saved turn is followed by the next one; one who had not begun it is
+        numbered the same turn again.
+        """
+        undo = self.log_strip.undo
+        if not undo.read_turns():
+            return False
+        turns = self.session.state.turns
+        actor = turns.order[turns.at] if turns.at < len(turns.order) else None
+        here = {R.fid(c) for c in self.chars}
+        self.order = [i for i in self.order if i in here]
+        self.init_keys = {i: k for i, k in self.init_keys.items() if i in self.order}
+        if not self.order:
+            return False
+        self.turn = self.order.index(actor) if actor in self.order else min(turns.at, len(self.order) - 1)
+        for c in self.chars:
+            if R.fid(c) not in self.order:
+                die, key = self.roll_initiative(c)
+                self.slot_in_order(c, key)
+                self.log_line(f"  {c['name']}: {fmt_initiative(die, key)}")
+        if turns.acted:
+            self.advance_turn()
+        elif self.turn_no > 0:
+            self.turn_no -= 1  # their turn had begun and not been played: begin_turn() numbers it again
+        return True
+
+    def slot_in_order(self, c: dict, key: tuple) -> None:
+        """`c`, with initiative sort key `key`, put in the turn order after those with a higher one."""
+        pos = next((i for i, n in enumerate(self.order) if self.init_keys[n] < key), len(self.order))
+        self.order.insert(pos, R.fid(c))
+        if pos <= self.turn and len(self.order) > 1:  # keep the current actor on the move
+            self.turn += 1
 
     def after_placement(self, unplaced: list[str]) -> None:
         """The start, once the placement screen (if any) is closed.
@@ -2288,7 +2339,7 @@ class FightApp(App):
         """Start the next turn (skipped turns, a new round and the fight's end first)."""
         if self.board.finish_motion():
             return None  # the animated turn's own continuation (after_turn()) has begun this one
-        self.save_settings()  # who is in the fight may have changed (joins, leaves, fleeing)
+        self.save_settings(sync=False)  # who is in the fight may have changed (joins, leaves, fleeing)
         if self.objectives is not None and self.sc.outcome and not self.sc.done and not self.over:
             return self.finish_scenario(self.sc.outcome, again=True)  # a resumed fight that had ended
         if self.round_due and self.start_round():
@@ -2299,19 +2350,32 @@ class FightApp(App):
         if done:
             return value
         self.turn_no += 1
+        self.log_strip.undo.sync_turns(begin=True)  # where taking this turn back goes to
         self.dest, self.away, self.away_mode = None, None, False  # every turn starts standing still
         self.then, self.then_mode = None, False
         self.board.follow_actor()
         self.log_line(f"--- Turn {self.turn_no}: {self.actor['name']}'s turn ---", "bold")
+        self.show_turn_start()
+        if not self.expanded:  # on the big map the map keeps the focus
+            self.query_one("#actions", OptionList).focus()
+        self.autoplay.start_auto()
+        return None
+
+    def show_turn_start(self) -> None:
+        """begin_turn(), and an undo: the target and action a turn starts on, the panels and the map drawn."""
         self._turn_target()
         self.actions.rebuild_targets()
         self._turn_action()
         self.actions.rebuild_actions()
         self.refresh_status()
-        if not self.expanded:  # on the big map the map keeps the focus
-            self.query_one("#actions", OptionList).focus()
-        self.autoplay.start_auto()
+
+    def undo_refusal(self) -> str | None:
+        """Why a turn can't be taken back now, None when it can (a tournament match refuses once it is recorded)."""
         return None
+
+    def action_undo(self) -> None:
+        """u, ctrl+z: take the last played turn back (fight/undo.py)."""
+        self.log_strip.undo.undo()
 
     def cleanup(self) -> None:
         """The dead let go of everyone, and anyone who can't act stops pinning.
@@ -2870,10 +2934,7 @@ class FightApp(App):
             ]
         )  # arrives at a distance (range key closes)
         die, key = self.roll_initiative(c)
-        pos = next((i for i, n in enumerate(self.order) if self.init_keys[n] < key), len(self.order))
-        self.order.insert(pos, R.fid(c))
-        if pos <= self.turn:  # keep the current actor on the move
-            self.turn += 1
+        self.slot_in_order(c, key)
         self.log_line(
             f"+ {c['name']} joins the fight: {fmt_initiative(die, key)}{' (reset)' if reset else ''}", "bold magenta"
         )
@@ -4662,9 +4723,20 @@ def _main_fight(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         scenario_name=saved["scenario_name"],
         objectives=saved["objectives"],
         waves=saved["waves"],
-        scenario_state=saved["scenario_state"] or {"round": saved["round"]},
+        scenario_state=_scenario_state(session, saved, reset=args.reset),
     ).run()
     return 0
+
+
+def _scenario_state(session: R.Session, saved: dict, *, reset: bool = False) -> dict:
+    """main(): the scenario progress a fight goes on with.
+
+    The fight state's; else, for a fight saved before it moved there, its settings' (the round alone for a fight with
+    no scenario); a new one after --reset.
+    """
+    if session.state.scenario is not None:
+        return dict(session.state.scenario)
+    return {"round": 1} if reset else saved["scenario_state"] or {"round": saved["round"]}
 
 
 if __name__ == "__main__":
