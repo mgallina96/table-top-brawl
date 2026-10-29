@@ -6,8 +6,10 @@ which computes the new state with the engine's pure functions and commits it: on
 with the dice an `act` or `upkeep` rolled, so a fight can be replayed (`replay()`) and its last change taken back
 (`Session.undo()`).
 
-`fight.state` (version 3): `{"version": 3, "seq", "fighters": {id: status}, "present", "ground", "terrain", "sides",
-"env", "map"?}`. Older files (by name, by id, none at all) are migrated on read.
+`fight.state` (version 4): `{"version": 4, "seq", "fighters": {id: status}, "present", "ground", "terrain", "sides",
+"env", "turns"?, "scenario"?, "map"?}`. Older files (by name, by id, none at all) are migrated on read. `turns` and
+`scenario` are the fight screen's (whose turn it is; the scenario's progress, the round included): the engine carries
+them and reads none.
 """
 
 from __future__ import annotations
@@ -17,13 +19,13 @@ import json
 import os
 import sys
 import tempfile
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fights.engine import dice as D
 from fights.engine import resolve as R
-from fights.engine.state import Command, Defs, FightState, Fighter, Traps, copy_status
+from fights.engine.state import Command, Defs, FightState, Fighter, Traps, Turns, copy_status
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -36,6 +38,19 @@ COMMANDS_FORMAT = 1
 
 class ReplayError(Exception):
     """A replay that can't follow its log (a die the log doesn't have, an entry that won't apply)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Undone:
+    """A turn taken back (`Session.undo_turn()`): its number, who played it and the log entries that were dropped."""
+
+    no: int
+    actor: str | None
+    entries: list[dict]
+
+    def says(self) -> list[str]:
+        """The narrator lines the dropped entries held, oldest first."""
+        return [e["text"] for e in self.entries if e.get("op") == "say"]
 
 
 # --------------------------------------------------------------------------- dice
@@ -136,7 +151,7 @@ class LiveFighter(Fighter):
 
 
 def state_record(state: FightState, seq: int = 0) -> dict:
-    """The state as `fight.state` keeps it (version 3), cells as files write them."""
+    """The state as `fight.state` keeps it (version 4), cells as files write them."""
     grid = state.defs.grid
     out = {
         "version": R.STATE_VERSION,
@@ -148,13 +163,17 @@ def state_record(state: FightState, seq: int = 0) -> dict:
         "sides": dict(state.sides),
         "env": sorted(state.env),
     }
+    if state.turns is not None:
+        out["turns"] = state.turns.record()
+    if state.scenario is not None:
+        out["scenario"] = copy.deepcopy(dict(state.scenario))
     if R.leveled(grid) and grid.get("path"):
         out["map"] = grid["path"]
     return out
 
 
 def state_from_record(rec: Mapping, defs: Defs, where: object = "fight.state") -> FightState:
-    """The state a version-3 record keeps (cells back to the engine's); who has no sheet in `defs` isn't present."""
+    """The state a version-4 record keeps (cells back to the engine's); who has no sheet in `defs` isn't present."""
     grid = defs.grid
     fighters = {i: R.status_cells(copy.deepcopy(s), R.to_cell, where, grid) for i, s in rec["fighters"].items()}
     ground = [R.object_cells(o, R.to_cell, where, grid) for o in copy.deepcopy(rec.get("ground", []))]
@@ -167,6 +186,8 @@ def state_from_record(rec: Mapping, defs: Defs, where: object = "fight.state") -
         traps=R.traps_from(rec.get("terrain") or {}, grid),
         sides=dict(rec.get("sides", {})),
         env=frozenset(rec.get("env", [])),
+        turns=Turns.from_record(rec["turns"]) if isinstance(rec.get("turns"), dict) else None,
+        scenario=copy.deepcopy(rec["scenario"]) if isinstance(rec.get("scenario"), dict) else None,
     )
 
 
@@ -193,8 +214,37 @@ def _old_settings(folder: Path, index: dict[str, str]) -> dict | None:
     return {"present": [Path(f).stem for f in data.get("sheets", []) if isinstance(f, str)], "sides": sides, "env": env}
 
 
+def _old_scenario(folder: Path, sheet_paths: Sequence[str | Path], index: dict[str, str] | None) -> dict | None:
+    """The scenario progress `fight.settings` kept before it moved into the state: `scenario_state`, else its `round`.
+
+    A settings file without `version` holds names: the scenario state goes through `objectives.migrate_state` (with
+    `index`, name -> id, made from the folder when not given). None when the file says neither.
+    """
+    path = folder / R.SETTINGS_FILE
+    data = _read_json(path) if path.exists() else None
+    if not isinstance(data, dict):
+        return None
+    if isinstance(data.get("scenario_state"), dict):
+        if "version" in data:
+            return dict(data["scenario_state"])
+        from fights.engine import objectives as OB  # noqa: PLC0415  objectives imports resolve, as this module does
+
+        return OB.migrate_state(data["scenario_state"], index or R.name_index(folder, sheet_paths))
+    r = data.get("round")
+    return {"round": r} if isinstance(r, int) and r >= 1 else None
+
+
+def _v3_record(folder: Path, data: Mapping, sheet_paths: Sequence[str | Path]) -> dict:
+    """A version-4 record from a version-3 one: the same, plus the scenario progress from the folder's settings."""
+    out = dict(data)
+    out["version"] = R.STATE_VERSION
+    if (scenario := _old_scenario(folder, sheet_paths, None)) is not None:
+        out["scenario"] = scenario
+    return out
+
+
 def _migrated_record(folder: Path, data: Mapping | None, sheet_paths: Sequence[str | Path]) -> dict:
-    """A version-3 record from whatever the folder holds: a version-2 or name-keyed state, or only a fight.settings.
+    """A version-4 record from whatever the folder holds: a version-2 or name-keyed state, or only a fight.settings.
 
     Older files give `present`, `sides` and `env` through the folder's `fight.settings` when it has them (the fight
     screen's fights), else everyone recorded is present with the sheets' own sides and no scene tags.
@@ -212,7 +262,7 @@ def _migrated_record(folder: Path, data: Mapping | None, sheet_paths: Sequence[s
         status = data["status"]
     old = _old_settings(folder, index) or {}
     present = [i for i in old["present"] if i in status] if old else list(status)
-    return {
+    out = {
         "fighters": status,
         "present": present,
         "ground": data.get("ground", []) if data else [],
@@ -220,10 +270,15 @@ def _migrated_record(folder: Path, data: Mapping | None, sheet_paths: Sequence[s
         "sides": old.get("sides", {}),
         "env": old.get("env", []),
     }
+    if (scenario := _old_scenario(folder, sheet_paths, index)) is not None:
+        out["scenario"] = scenario
+    return out
 
 
 def read_state(folder: Path, sheet_paths: Sequence[str | Path] = ()) -> tuple[dict | None, bool]:
-    """The record a fight folder holds as version 3, and whether it came from an older form (None: nothing there).
+    """The record a fight folder holds as version 4, and whether it came from an older form (None: nothing there).
+
+    A version-3 file keeps its command log (the entries replay the same): only a form older than that starts a new one.
 
     `fight.state` of a newer version stops with a message; an invalid one names the file.
     """
@@ -243,6 +298,8 @@ def read_state(folder: Path, sheet_paths: Sequence[str | Path] = ()) -> tuple[di
     if version > R.STATE_VERSION:
         msg = f"fight.state: version {version} is newer than this program"
         raise SystemExit(msg)
+    if version == R.STATE_VERSION - 1:
+        return _v3_record(folder, data, sheet_paths), False
     if version < R.STATE_VERSION:
         return _migrated_record(folder, data, sheet_paths), True
     return data, False
@@ -380,6 +437,7 @@ class Session:
         rec = RecordingDice(dice)
         play = R.step if cleanup else R.resolve
         new, ev = play(self.state, command, rec)
+        new = _acted(new)
         record = command.record(self.grid)
         if not isinstance(command.action, str):  # an action of the actor's pool is logged by its id
             pool = self.state.defs.library.pool(self.state.defs.sheets[command.actor])
@@ -406,8 +464,52 @@ class Session:
         fid = actor if isinstance(actor, str) else actor["_id"]
         rec = RecordingDice(dice)
         new, ev = R.upkeep(self.state, fid, rec)
-        self._commit({"op": "upkeep", "id": fid, "dice": rec.rolls}, new)
+        self._commit({"op": "upkeep", "id": fid, "dice": rec.rolls}, _acted(new))
         return ev
+
+    def turn(
+        self,
+        *,
+        order: Sequence[str] | None = None,
+        keys: Mapping[str, Sequence] | None = None,
+        at: int | None = None,
+        no: int | None = None,
+        due: bool | None = None,
+        scenario: Mapping | None = None,
+        begin: bool = False,
+    ) -> None:
+        """The fight screen's turn bookkeeping: a `turn` entry with only the fields that differ from the state's.
+
+        `begin` marks the start of a turn a fighter can play (what `undo_turn()` goes back to). Nothing is committed
+        when nothing differs and `begin` is False, so the app may call this whenever it saves. The entry clears `acted`,
+        unless it neither moves `at` nor begins a turn (it is then bookkeeping in the same turn: `acted` stays).
+        """
+        cur = self.state.turns
+        base = cur or Turns()
+        given = {
+            "order": tuple(order) if order is not None else None,
+            "keys": {i: tuple(k) for i, k in keys.items()} if keys is not None else None,
+            "at": at,
+            "no": no,
+            "due": due,
+        }
+        changed = {k: v for k, v in given.items() if v is not None and (cur is None or getattr(base, k) != v)}
+        if scenario is not None and scenario != self.state.scenario:
+            changed["scenario"] = copy.deepcopy(dict(scenario))
+        if not changed and not begin:
+            return
+        entry: dict = {"op": "turn"}
+        if begin:
+            entry["begin"] = True
+        for k, v in changed.items():
+            entry[k] = list(v) if k == "order" else ({i: list(t) for i, t in v.items()} if k == "keys" else v)
+        if cur is not None and cur.acted and not begin and "at" not in entry:
+            entry["acted"] = True  # the fighter has played still: this bookkeeping isn't their next turn
+        self._commit(entry, _turned(self.state, entry))
+
+    def say(self, text: str) -> None:
+        """A narrator line the fight screen kept: an entry with no change of state (what an undo takes back)."""
+        self._commit({"op": "say", "text": text}, self.state)
 
     def cleanup(self) -> list[tuple[str, str]]:
         """R.cleanup() of everyone present, logged as a `cleanup` entry when it changed something."""
@@ -539,16 +641,55 @@ class Session:
         self._flush_edits()
         if not self.entries:
             return None
-        entry = self.entries.pop()
-        before = self.history.pop() if self.history else None
+        return self._rewind(len(self.entries) - 1)[0]
+
+    def undo_turn(self) -> Undone | None:
+        """Take the last played turn back: the state just after its `begin` entry, everything logged since dropped.
+
+        With `a` the last `act` entry and `b` the last `turn` entry with `begin` before it, the entries up to `b` stay.
+        None, nothing changed, when there is no act or no `begin` before it (a turn played before turn entries, or by
+        the CLI). A state that can't be rebuilt raises `ReplayError` and changes nothing.
+        """
+        self._flush_edits()
+        begin = self._last_turn_begin()
+        if begin is None:
+            return None
+        dropped = self._rewind(begin + 1)
+        turns = self.state.turns
+        actor = turns.order[turns.at] if turns is not None and turns.at < len(turns.order) else None
+        return Undone(turns.no if turns is not None else 0, actor, dropped)
+
+    def can_undo_turn(self) -> bool:
+        """There is a played turn to take back (`undo_turn()` would do something)."""
+        return self._last_turn_begin() is not None
+
+    def _last_turn_begin(self) -> int | None:
+        """The index of the `begin` entry the last played turn started at (None: no `act` after a `begin`)."""
+        acts = [i for i, e in enumerate(self.entries) if e["op"] == "act"]
+        if not acts:
+            return None
+        begins = [i for i, e in enumerate(self.entries[: acts[-1]]) if e["op"] == "turn" and e.get("begin")]
+        return begins[-1] if begins else None
+
+    def _rewind(self, keep: int) -> list[dict]:
+        """The log cut to its first `keep` entries and the state that follows them; the dropped entries.
+
+        The state is the one in memory (`history`) when the session played those entries, else a replay from the
+        log's opening (ReplayError, before anything is changed).
+        """
+        offset = len(self.entries) - len(self.history)  # a resumed session has no history of the entries it read
+        before = self.history[keep - offset] if keep >= offset and self.history else None
         if before is None:
-            before = _replayed(self, self.entries)
+            before = _replayed(self, self.entries[:keep])
+        dropped = self.entries[keep:]
+        del self.entries[keep:]
+        del self.history[max(0, keep - offset) :]
         self.state = before
         self.seq = len(self.entries)
         if self.folder is not None:
             self._rewrite_log()
             self._write_state()
-        return entry
+        return dropped
 
     def _rewrite_log(self) -> None:
         path = self.folder / COMMANDS
@@ -590,7 +731,29 @@ def _reset(state: FightState, ids: Iterable[str]) -> FightState:
             fighters[i] = R.fresh_status(state.defs.sheets[i])
         else:
             fighters.pop(i, None)
-    return state.replace(fighters=fighters, ground=(), traps=Traps())
+    return state.replace(fighters=fighters, ground=(), traps=Traps(), turns=None, scenario=None)
+
+
+def _acted(state: FightState) -> FightState:
+    """`state` with the fighter whose turn it is marked as having played (nothing when it has no turn order)."""
+    t = state.turns
+    return state if t is None or t.acted else state.replace(turns=replace(t, acted=True))
+
+
+def _turned(state: FightState, e: Mapping) -> FightState:
+    """`state` after a `turn` entry: the fields it records merged into the turns, the scenario replaced.
+
+    `acted` is cleared, unless the entry says it stays (`"acted": true`).
+    """
+    t = state.turns or Turns()
+    fields: dict = {"acted": bool(e.get("acted"))}
+    if "order" in e:
+        fields["order"] = tuple(e["order"])
+    if "keys" in e:
+        fields["keys"] = {i: tuple(k) for i, k in e["keys"].items()}
+    fields.update({k: e[k] for k in ("at", "no", "due") if k in e})
+    scenario = copy.deepcopy(e["scenario"]) if "scenario" in e else state.scenario
+    return state.replace(turns=replace(t, **fields), scenario=scenario)
 
 
 def _moved(state: FightState, grid: dict) -> FightState:
@@ -619,7 +782,7 @@ def _op_grid(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
 
 def _op_act(state: FightState, e: Mapping, dice: D.Dice) -> FightState:
     command = Command.from_record(e["command"], state.defs.grid)
-    return (R.resolve if e.get("cleanup") is False else R.step)(state, command, dice)[0]
+    return _acted((R.resolve if e.get("cleanup") is False else R.step)(state, command, dice)[0])
 
 
 def _op_join(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
@@ -651,7 +814,9 @@ def _op_map(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
 
 OPS: dict[str, Callable[[FightState, Mapping, D.Dice], FightState]] = {
     "act": _op_act,
-    "upkeep": lambda s, e, d: R.upkeep(s, e["id"], d)[0],
+    "upkeep": lambda s, e, d: _acted(R.upkeep(s, e["id"], d)[0]),
+    "turn": lambda s, e, _d: _turned(s, e),
+    "say": lambda s, _e, _d: s,
     "cleanup": lambda s, _e, _d: R.cleanup(s)[0],
     "place": lambda s, e, _d: R.place(s, e["id"], R.to_cell(e["cell"], s.defs.grid)),
     "range": lambda s, e, _d: R.set_range(s, e["a"], e["b"], e["r"]),

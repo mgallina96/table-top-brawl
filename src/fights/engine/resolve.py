@@ -89,7 +89,7 @@ COMMON_PATH = paths.COMMON_ACTIONS  # folders of JSON files (any names, any subf
 COMMON_OBJECTS_PATH = paths.COMMON_OBJECTS
 COMMON_CREATURES_PATH = paths.COMMON_CREATURES
 STATE = "fight.state"  # in a fight's folder: {"version": 3, "seq", "fighters": {id: status}, "present", "ground", ...}
-STATE_VERSION = 3  # fight.state's version; older ones (by id, by name, none at all) are migrated on read
+STATE_VERSION = 4  # fight.state's version; older ones (by id, by name, none at all) are migrated on read
 CLI_FIGHT = paths.LOGS / "cli"  # the CLI's standing scratch fight (--fight)
 # traps (cell effects with `once`, legend entries with `hidden`) are the fight state's (`Traps`): `spent` holds
 # (x, y, i) for the i-th effect of the cell's entry once it fired there, `revealed` the hidden cells set off

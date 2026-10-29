@@ -228,6 +228,8 @@ class Scene:
             sides=origin.sides,
             env=origin.env,
             hide_unrevealed=origin.hide_unrevealed,
+            turns=origin.turns,
+            scenario=origin.scenario,
         )
 
 
@@ -258,6 +260,47 @@ class Defs:
         return Defs(self.sheets, self.library, grid)
 
 
+@dataclass(frozen=True, slots=True)
+class Turns:
+    """Whose turn it is on the fight screen: carried by the state, never read by the rules.
+
+    `order` is the fighters' ids, highest initiative first, with each one's sort key in `keys` (`(total, bonus,
+    tiebreak)`, which slots a joiner); `at` is the index in `order` of the fighter whose turn it is, `no` the turns
+    taken so far (skipped ones included), `due` whether the order wrapped (the next turn starts a round) and `acted`
+    whether the fighter at `at` has played (an act or an upkeep) since their turn began.
+    """
+
+    order: tuple[str, ...] = ()
+    keys: Mapping[str, tuple] = field(default_factory=dict)
+    at: int = 0
+    no: int = 0
+    due: bool = False
+    acted: bool = False
+
+    def record(self) -> dict:
+        """The turns as `fight.state` keeps them."""
+        return {
+            "order": list(self.order),
+            "keys": {i: list(k) for i, k in self.keys.items()},
+            "at": self.at,
+            "no": self.no,
+            "due": self.due,
+            "acted": self.acted,
+        }
+
+    @classmethod
+    def from_record(cls, rec: Mapping) -> Turns:
+        """The turns a record keeps (`record()` read back)."""
+        return cls(
+            order=tuple(rec.get("order", ())),
+            keys={i: tuple(k) for i, k in dict(rec.get("keys") or {}).items()},
+            at=int(rec.get("at", 0)),
+            no=int(rec.get("no", 0)),
+            due=bool(rec.get("due", False)),
+            acted=bool(rec.get("acted", False)),
+        )
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class FightState:
     """Everything that changes during a fight, as a value; nothing in the engine changes one once it is built.
@@ -265,7 +308,9 @@ class FightState:
     `fighters` maps an id to the fighter's status (the keys `current_status` had), in join order; `present` says who is
     in the scene now (the others left or fled, their entry is kept); `ground` is the objects on the ground, `traps`
     the traps' state, `sides` the fight's override of each fighter's side, `env` the scene tags and `hide_unrevealed`
-    the AI's view (unrevealed hidden cells don't fire). `defs` is what it is played with (`Defs`).
+    the AI's view (unrevealed hidden cells don't fire). `defs` is what it is played with (`Defs`). `turns` and
+    `scenario` (the fight screen's `ScenarioState.to_json()`, the round included) are carried for the screen and
+    never read by the rules; None outside it.
     """
 
     defs: Defs
@@ -276,9 +321,21 @@ class FightState:
     sides: Mapping[str, str] = field(default_factory=dict)
     env: frozenset[str] = frozenset()
     hide_unrevealed: bool = False
+    turns: Turns | None = None
+    scenario: Mapping | None = None
 
     def _fields(self) -> tuple:
-        return (self.fighters, self.present, self.ground, self.traps, self.sides, self.env, self.hide_unrevealed)
+        return (
+            self.fighters,
+            self.present,
+            self.ground,
+            self.traps,
+            self.sides,
+            self.env,
+            self.hide_unrevealed,
+            self.turns,
+            self.scenario,
+        )
 
     def __eq__(self, other: object) -> bool:
         """The same fighters, ground, traps and so on, on the same definitions (or equal ones)."""
@@ -301,6 +358,8 @@ class FightState:
             dict(self.sides),
             self.env,
             self.hide_unrevealed,
+            self.turns,
+            copy.deepcopy(self.scenario),
         )
 
     def ids(self) -> list[str]:

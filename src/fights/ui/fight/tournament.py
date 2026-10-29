@@ -165,6 +165,13 @@ class MatchApp(F.FightApp):
         if paused and self.auto:
             self.pending_log.append(PAUSED_NOTE)
 
+    def undo_refusal(self) -> str | None:
+        """A recorded match can't be taken back (the tournament's later matches may already carry its result)."""
+        m = self.match
+        if m.state.match(m.stage, m.index)["winner"] is not None:
+            return "The match is recorded: it can't be taken back"
+        return None
+
     def update_subtitle(self) -> None:
         """The fight screen's sub-title, after the stage and the match."""
         super().update_subtitle()
@@ -287,7 +294,7 @@ class MatchApp(F.FightApp):
         return False
 
     def begin_turn(self) -> None:
-        """The next turn; in the extra round, the next fighter on its list (a resume re-rolls the order)."""
+        """The next turn; in the extra round, the next fighter on its list."""
         if self.board.finish_motion():
             return None
         if self.sc.aftermath is not None and not self.over:
@@ -758,7 +765,7 @@ def resumed_match_app(
         scenario_name=saved["scenario_name"],
         objectives=saved["objectives"],
         waves=saved["waves"],
-        scenario_state=saved["scenario_state"] or {"round": saved["round"]},
+        scenario_state=session.state.scenario or saved["scenario_state"] or {"round": saved["round"]},
         match=match,
         paused=paused,
         **screen_options(args) | {"delay": saved["delay"] if args.delay is None else args.delay},

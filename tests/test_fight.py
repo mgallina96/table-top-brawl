@@ -414,7 +414,7 @@ class TestAct:
             app.action_act()
             await settled(pilot)
             added = log.read_text(encoding="utf-8").splitlines()[n:]
-            assert [json.loads(line)["op"] for line in added] == ["act"]
+            assert [json.loads(line)["op"] for line in added][0] == "act"  # then its narrator line, the next turn's begin
 
         drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": [9, 9], "defense": [5, 5], "damage": [3, 3]}))
 
@@ -1891,19 +1891,21 @@ class TestNarrationLog:
         m1, m2 = self.moved(one, "A")
         assert path.read_text(encoding="utf-8") == f"Round 1\n{m1}\n\nRound 2\n{m2}\n\n"
         saved = F.load_settings(folder)
-        assert saved["round"] == 2 and saved["scenario_state"] is None
+        assert one.session.state.scenario["round"] == 2  # the round is the fight state's now
+        assert saved["scenario_state"] is None and saved["round"] == 1
 
         async def again(app, pilot):
-            assert app.round_no == 2 and app.actor["name"] == "A"
-            await self.wait(app, pilot, (5, 2))  # round 2, after the resume
+            assert app.round_no == 2 and app.actor["name"] == "B"  # the saved order and actor: nothing is rolled
             await self.wait(app, pilot)  # B: round 3 starts
+            await self.wait(app, pilot, (5, 2))  # A, round 3
+            await self.wait(app, pilot)  # B: round 4 starts
             await self.wait(app, pilot, (6, 2))
 
         chars = [a, b]
-        two = self.run(chars, again, folder, (1, 1), creature_dir=folder, scenario_state={"round": saved["round"]})
+        two = self.run(chars, again, folder, (), creature_dir=folder)  # the saved order and round: nothing rolled
         m3, m4 = self.moved(two, "A")
         assert path.read_text(encoding="utf-8") == (
-            f"Round 1\n{m1}\n\nRound 2\n{m2}\n\nRound 2\n{m3}\n\nRound 3\n{m4}\n\n"
+            f"Round 1\n{m1}\n\nRound 2\n{m2}\n\nRound 3\n{m3}\n\nRound 4\n{m4}\n\n"
         )
 
     def test_no_log_writes_neither_file(self, make_char, tmp_path):
@@ -2169,7 +2171,7 @@ class TestStall:
         async def again(app, pilot):  # the same sheets, a new app: what a resume builds
             assert app.stall.quiet == 0 and app.stall.run == 0 and app.stall.best_gap is None
 
-        drive(duo, again, init=(1, 1))
+        drive(duo, again)  # (the saved order is kept: nothing is rolled)
 
 
 def AI_suggest(app):
@@ -2568,8 +2570,10 @@ class TestVariety:
             await until(pilot, lambda: app.over or app.auto_paused, timeout=30, what="the fight pauses or ends")
             logs.append(list(app.logged))
 
-        for _ in range(2):  # the same fighters made again: the same fight
-            self.play([make_char("A", initiative=5), make_char("B", initiative=1)], t, auto={"A", "B"}, still=False)
+        for _ in range(2):  # the same fighters made again, the fight started over: the same fight
+            duo = [make_char("A", initiative=5), make_char("B", initiative=1)]
+            duo[0].session.reset([R.fid(c) for c in duo])  # (a saved order would be kept, not rolled again)
+            self.play(duo, t, auto={"A", "B"}, still=False)
         assert sum(line.startswith("[ACT]") for line in logs[0]) >= 2
         assert logs[0] == logs[1]
 
@@ -2587,8 +2591,9 @@ class TestVariety:
                             what="A's first turn")
                 drawn[variety] = [x.value for x in rng.asked]
 
-            self.play([make_char("A", initiative=5), make_char("B", initiative=1)], t, auto={"A"}, variety=variety,
-                      rng=rng, still=False)
+            duo = [make_char("A", initiative=5), make_char("B", initiative=1)]
+            duo[0].session.reset([R.fid(c) for c in duo])  # the fight started over, so initiative is rolled again
+            self.play(duo, t, auto={"A"}, variety=variety, rng=rng, still=False)
 
         run(True)
         run(False)
@@ -6167,13 +6172,13 @@ class TestScenarioObjectives:
             assert app.logged[-1] == msg and msg in [m for m, _ in app.notes]
             assert app.query_one("#act", Button).disabled and app.query_one("#dry", Button).disabled
             saved = F.load_settings(tmp_path / "fight")
-            assert saved["scenario_state"]["outcome"]["text"] == "Players win: everyone left standing is with them"
+            assert app.session.state.scenario["outcome"]["text"] == "Players win: everyone left standing is with them"
             assert saved["objectives"] == objs
             await press(pilot, "K")
             await until(pilot, lambda: not app.over and app.actor["name"] == "A", what="play going on")
             assert app.sc.done and "=== Round 2 ===" in app.logged  # B (down) skipped, the order wrapped
             assert not app.query_one("#act", Button).disabled
-            assert F.load_settings(tmp_path / "fight")["scenario_state"]["done"] is True
+            assert app.session.state.scenario["done"] is True
             await self.wait(app, pilot)  # no objective is checked again
             await until(pilot, lambda: app.actor["name"] == "A" and app.round_no == 3, what="round 3")
             assert not app.over
@@ -6250,8 +6255,8 @@ class TestScenarioObjectives:
             assert "Round 2 · survive to round 8" in app.sub_title
             assert app.actor["name"] == "A" and set(app.order) == {"A", "B", R.fid(dog), R.fid(dog2)}
             assert not any(isinstance(s, F.PlacementScreen) for s in app.screen_stack)
-            saved = F.load_settings(tmp_path / "fight")
-            assert saved["scenario_state"]["round"] == 2 and saved["scenario_state"]["waves_done"] == [0]
+            scenario = app.session.state.scenario
+            assert scenario["round"] == 2 and scenario["waves_done"] == [0]
             assert state_of(tmp_path / "fight", R.fid(dog))["position"] == [4, 8]
 
         run_app(app, t)

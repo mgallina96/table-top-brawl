@@ -47,16 +47,17 @@ round's start (`start_round()`).
 
 ```python
 @dataclass(frozen=True)
-class Turns:                          # src/fights/engine/state.py
-    order: tuple[str, ...]            # fighter ids, highest initiative first
-    keys: Mapping[str, tuple]         # id -> (total, bonus, tiebreak), the sort key a joiner is slotted by
-    at: int = 0                       # index in `order` of the fighter whose turn it is
-    no: int = 0                       # turns taken so far, skipped ones included (the log's "Turn N")
-    due: bool = False                 # the order wrapped: the next turn starts a round
-    acted: bool = False               # the fighter at `at` has played (an act or an upkeep) since it began
+class Turns:  # src/fights/engine/state.py
+    order: tuple[str, ...]  # fighter ids, highest initiative first
+    keys: Mapping[str, tuple]  # id -> (total, bonus, tiebreak), the sort key a joiner is slotted by
+    at: int = 0  # index in `order` of the fighter whose turn it is
+    no: int = 0  # turns taken so far, skipped ones included (the log's "Turn N")
+    due: bool = False  # the order wrapped: the next turn starts a round
+    acted: bool = False  # the fighter at `at` has played (an act or an upkeep) since it began
 
-FightState.turns: Turns | None = None            # None: no turn order (the CLI's fights, a fight not started)
-FightState.scenario: Mapping | None = None       # ScenarioState.to_json(); None: not a fight screen's
+
+FightState.turns: Turns | None = None  # None: no turn order (the CLI's fights, a fight not started)
+FightState.scenario: Mapping | None = None  # ScenarioState.to_json(); None: not a fight screen's
 ```
 
 - `scenario` is the app's `ScenarioState.to_json()` for every fight, not only scenario fights (`sc` exists for all of
@@ -343,3 +344,33 @@ None left. Decided here (2026-10-29), each with its alternative above:
 - Auto-play pauses on undo when anyone is AI-played.
 - A finished fight can be undone; a recorded tournament match can't.
 - Resume keeps the saved order and actor; the dice generator is not rewound; no redo.
+
+## What changed in practice
+
+- **One `turn` entry per turn start, not two.** `begin_turn()` opens with `save_settings(sync=False)` (a new keyword),
+  so the `at` / `due` / `no` and scenario changes of the turn about to begin go into its `begin` entry, as the "Only
+  what changed" scenario has it (`{"op": "turn", "begin": true, "at": 1, "no": 2}`). A `save_settings()` anywhere
+  else syncs first, as designed. The paths of `begin_turn()` that end the fight write no `begin` entry.
+- **`acted` through `"acted": true`.** `turn` always clears `acted` on replay, as the spec says, but a sync that only
+  changes the scenario (a wave arrives after the actor played, before `advance_turn()`) would clear it before the next
+  fighter is up, and a quit then would give the actor a second turn. `Session.turn()` therefore writes `"acted": true`
+  into an entry that neither begins a turn nor moves `at` while the state's `turns.acted` is set; `_turned()` honours it.
+- **`Session.can_undo_turn()`, `Undone.says()`, `FightApp.show_turn_start()`, `FightApp.undo_refusal()`.** The
+  controller needed to ask "is there a turn to take back" before cancelling auto-play, to read the narrator lines of the
+  dropped entries, to share the turn-start code with `begin_turn()` (no private access from `Undo`), and a hook the
+  tournament's `MatchApp` overrides for the recorded-match refusal (`saved_match()` reads the tournament record, not
+  the scenario, so only `resumed_match_app()` changed there). `FightApp.slot_in_order()` is `join()`'s insertion,
+  shared with a resume that finds a fighter missing from the saved order.
+- **A version-3 `fight.state` keeps its command log** (`read_state()` returns "not old" for it): only the record
+  changes (`_v3_record()`), so a fight saved before this change can still be undone from its first new turn on.
+- **`--reset` and the settings' fallback.** After `--reset` the state has no `scenario`, and `_scenario_state()` then
+  gives a fresh round 1 instead of reading an older `fight.settings`' `scenario_state` back.
+- **`narration.txt` is written in text mode, so its newlines are the platform's.** `NarrationLog.cut_from_file()`
+  reads the file's own newline style and writes it back (`\r\n` on Windows). A line is cut only when the file ends
+  with it; one that is the tail of a longer sentence preceded by a space is not told apart (a hand-written
+  `narration.txt` is outside the contract).
+- **Tests that start the same fight twice.** `test_same_seed_same_fight`, `test_the_dice_dont_move` and
+  `test_not_saved_a_resume_starts_fresh` reused conftest's fight folder for a second app, which is now a resume with a
+  saved order; the first two start it over with `session.reset()`, the third no longer scripts initiative.
+  `test_quit_then_resume_appends` resumes at the saved actor (B) instead of re-rolling. `tests/select.py` lists
+  `tests/test_fight_undo.py` among the `tui_fight` files.

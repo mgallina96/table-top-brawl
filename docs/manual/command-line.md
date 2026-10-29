@@ -27,7 +27,8 @@ is resolved, and bleeding and timers tick at the end. You call the turns in what
 
 The sheets are never written. Everyone's status (HP, stamina, conditions, cell, holds) and the objects on the ground
 live in the fight's state, `data/logs/cli/fight.state`, and every change is also noted in `fight.commands` beside
-it (what was done, the dice it rolled), which is what `undo` reads. `--fight DIR`, before the command, uses another fight's folder:
+it (what was done, the dice it rolled), which is what `undo` reads (one entry at a time; the fight screen's `turn` and
+`say` entries, which keep whose turn it is and the narrator lines, are taken back like the rest, and `u` there takes a whole turn back). `--fight DIR`, before the command, uses another fight's folder:
 a fight the fight screen saved in `data/logs/<date>_<time>/`, for example, so you can go on with it by hand.
 
 ```bash
