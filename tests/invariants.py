@@ -419,7 +419,7 @@ def record(seen: Counter | None, ev: dict, a: dict | None = None) -> None:
 
 
 def skipped_turn(state: R.FightState, actor_id: str, ids: Sequence[str], env: set, dice, grid: dict, seen: Counter | None,
-                 known: set | None = None) -> tuple[bool, R.FightState]:
+                 known: set | None = None, log: list | None = None) -> tuple[bool, R.FightState]:
     """Play the actor's turn as skipped when it is (down, out cold, compelled with no way to comply, or a trap with
     nobody in reach): timers still tick (upkeep), then the checks. False when the actor has a real turn."""
     chars = views(state, ids)
@@ -434,6 +434,8 @@ def skipped_turn(state: R.FightState, actor_id: str, ids: Sequence[str], env: se
         check_invariants(new, ids, ev, grid, known)
         check_traps(state.traps, ev, new.traps, grid)
         record(seen, ev)
+        if log is not None:
+            log.append(ev)
         state = new
     return True, state
 
@@ -520,6 +522,7 @@ def play(
     prefer=None,
     seen: Counter | None = None,
     around=None,
+    log: list | None = None,
 ) -> tuple[int, R.FightState]:
     """A random legal fight among the fighters `ids` of `state` until it is over or `max_turns` turns were played,
     every invariant checked after every turn. `dice` (a `Dice`) rolls, `choose` makes every other random decision.
@@ -548,7 +551,7 @@ def play(
         actor_id = order[i % len(order)]
         i += 1
         turns += 1
-        skipped, state = skipped_turn(state, actor_id, ids, env, dice, grid, seen, known)
+        skipped, state = skipped_turn(state, actor_id, ids, env, dice, grid, seen, known, log)
         if skipped:
             continue
         a, ev, state = play_turn(state, actor_id, ids, env, dice, choose, grid, prefer, seen)
@@ -561,6 +564,8 @@ def play(
             ids.remove(actor_id)
         check_invariants(state, ids, ev, grid, known)
         record(seen, ev, a)
+        if log is not None:
+            log.append(ev)
     return turns, state
 
 
@@ -572,6 +577,7 @@ def fight(
     seen: Counter | None = None,
     grid: dict | None = None,
     around=None,
+    log: list | None = None,
 ) -> int:
     """A seeded random fight among the live fighters `chars` of one session (made with make_char): odd seeds play by
     a wall, blinding and in the open; one random.Random rolls (wrapped in a Dice) and chooses, interleaved as before
@@ -582,5 +588,5 @@ def fight(
     if grid is not None:
         session.state = session.state.replace(defs=session.state.defs.with_grid(grid))
     turns, session.state = play(session.state, [R.fid(c) for c in chars], D.Dice(rng), RandomChooser(rng), env=env,
-                                max_turns=max_turns, prefer=prefer, seen=seen, around=around)
+                                max_turns=max_turns, prefer=prefer, seen=seen, around=around, log=log)
     return turns
