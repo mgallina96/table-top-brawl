@@ -85,7 +85,8 @@ if TYPE_CHECKING:
 COMMON_PATH = paths.COMMON_ACTIONS  # folders of JSON files (any names, any subfolders), or a single file
 COMMON_OBJECTS_PATH = paths.COMMON_OBJECTS
 COMMON_CREATURES_PATH = paths.COMMON_CREATURES
-STATE = "fight.state"  # in a fight's folder: {"status": {name: current_status}, "ground": [...]}; not *.json
+STATE = "fight.state"  # in a fight's folder: {"version": 2, "status": {id: current_status}, "ground": [...]}
+STATE_VERSION = 2  # fight.state written by fighter id; a file without "version" is keyed by names (migrated on read)
 FIGHT: dict | None = None  # the open fight (open_fight()): {"dir", "status", "ground", "legacy"}
 CLI_FIGHT = paths.LOGS / "cli"  # the CLI's standing scratch fight (--fight)
 POOL: list[dict] = []  # objects on the ground: {"name", "tags", "at": [x, y]}; shared by every character
@@ -136,35 +137,62 @@ def fresh_status(c: dict) -> dict:
     return s
 
 
-def load(path: str) -> dict:
-    """A character sheet, with its `current_status` in memory.
+def fid(c: dict) -> str:
+    """The fighter's id: the stem of the sheet file it was loaded from (load()), or the one a builder gave it.
 
-    A character sheet, with its `current_status` in memory: the open fight's entry for its name, else (a fight
-    from before fight states, `legacy`) the sheet's own leftover, else a fresh copy of its starting status. A
-    `current_status` left in the file is otherwise ignored.
+    Every reference to a fighter in a fight's state, an outcome or a map keyed by fighter is this id; the name is
+    display only. A KeyError when the sheet has none: no fallback to the name, which would hide a missed site.
+    """
+    return c["_id"]
+
+
+def load(path: str) -> dict:
+    """A character sheet, with its `current_status` in memory and its id (`_id`: the file's stem).
+
+    A character sheet, with its `current_status` in memory: the open fight's entry for its id, else (a fight
+    from before fight states, `legacy`) the sheet's own leftover (its names translated to ids), else a fresh copy of
+    its starting status. A `current_status` left in the file is otherwise ignored.
     """
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if err := schema.load_error(data):
         msg = f"{path}: {err}"
         raise SystemExit(msg)
     leftover = data.pop("current_status", None)
-    entry = FIGHT["status"].get(data["name"]) if FIGHT else None
+    data["_id"] = Path(path).stem
+    entry = FIGHT["status"].get(data["_id"]) if FIGHT else None
     if entry is not None:
         data["current_status"] = status_cells(copy.deepcopy(entry), to_cell, path)
     elif FIGHT and FIGHT["legacy"] and leftover is not None:
-        data["current_status"] = leftover
+        data["current_status"] = status_ids(leftover, _legacy_index())
     else:
         data["current_status"] = fresh_status(data)
     data["_path"] = path
     return data
 
 
-def open_fight(folder: str | Path, grid: dict | None = None) -> dict:
+def check_scene(chars: Sequence[dict]) -> str | None:
+    """Why these fighters can't share a scene (two with the same id, or the same name), or None."""
+    by_id: dict[str, dict] = {}
+    for c in chars:
+        if (other := by_id.get(fid(c))) is not None and other is not c:
+            return (
+                f"two fighters have the id {fid(c)!r} ({other.get('_path')}, {c.get('_path')}): "
+                "give one a uuid name with fights-uuid-names"
+            )
+        by_id[fid(c)] = c
+    if len({c["name"] for c in chars}) != len(chars):
+        return "the same character was given twice"
+    return None
+
+
+def open_fight(folder: str | Path, grid: dict | None = None, sheets: Iterable[str | Path] = ()) -> dict:
     """Open the fight whose state lives in `folder` (`fight.state`).
 
-    Open the fight whose state lives in `folder` (`fight.state`): its statuses are what load() gives, its ground
-    becomes POOL. A missing file or folder is an empty fight, written on the first save. A folder with a
-    `fight.settings` but no state is a fight from before fight states (`legacy`: the sheets' leftovers count).
+    Open the fight whose state lives in `folder` (`fight.state`): its statuses (by fighter id) are what load()
+    gives, its ground becomes POOL. A missing file or folder is an empty fight, written on the first save. A folder
+    with a `fight.settings` but no state is a fight from before fight states (`legacy`: the sheets' leftovers count).
+    A file without `version` is keyed by names: it is translated to ids in memory (migrate_status(), through
+    name_index(folder, sheets)) and written as version 2 by the next save.
     `grid` is the map its saved cells are on (fight_map(); when None, the map the file names, else the default
     arena): a cell on a level is written [x, y, level] in the file and kept as the engine's cell in memory
     (to_cell(), from_cell()). A state saved on a map with levels names that map (`map`), so a later open without one
@@ -186,6 +214,8 @@ def open_fight(folder: str | Path, grid: dict | None = None) -> dict:
             msg = f'{path}: expected an object with "status" (an object) and "ground" (a list)'
             raise SystemExit(msg)
         status, ground, terrain = data["status"], data["ground"], data.get("terrain") or {}
+        if "version" not in data:  # keyed by names (before fighter ids)
+            status = migrate_status(status, name_index(folder, sheets), STATE)
         if grid is None and isinstance(data.get("map"), str) and Path(data["map"]).is_file():
             grid = load_map(data["map"])  # a fight on a map with levels names it: its cells need it
     FIGHT = {
@@ -194,11 +224,115 @@ def open_fight(folder: str | Path, grid: dict | None = None) -> dict:
         "ground": ground,
         "legacy": not path.exists() and (folder / "fight.settings").exists(),
         "grid": grid,
+        "sheets": [str(p) for p in sheets],  # the name index of a legacy folder's leftovers starts with them
     }
     POOL[:] = [_object_cells(o, to_cell, path) for o in copy.deepcopy(ground)]
     traps_from(terrain)
     place_pool(grid)
     return FIGHT
+
+
+STATUS_REFS = ("pinned_by", "submission_by")  # the status keys that hold one fighter (an id; a name before ids)
+SETTINGS_FILE = "fight.settings"  # a fight folder's settings (fight.py's SETTINGS): name_index() reads its sheets
+
+
+def _settings_sheets(folder: Path) -> list[Path]:
+    """The sheets a fight folder's `fight.settings` lists, each found as a resume finds it.
+
+    As written, else beside the folder, else moved under FIGHTERS_PATH (a uuid name); a sheet none of them finds is
+    left out.
+    """
+    try:
+        data = json.loads((folder / SETTINGS_FILE).read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return []
+    out = []
+    for f in data.get("sheets", []) if isinstance(data, dict) else []:
+        if not isinstance(f, str):
+            continue
+        for p in (Path(f), folder / Path(f).name):
+            if p.is_file():
+                out.append(p)
+                break
+        else:
+            if (moved := FN.find_moved(f, FIGHTERS_PATH)) is not None:
+                out.append(moved)
+    return out
+
+
+def name_index(folder: str | Path, sheets: Iterable[str | Path] = ()) -> dict[str, str]:
+    """Display name -> fighter id, to read a fight's files written before ids (first hit wins).
+
+    First the sheets given and those the folder's `fight.settings` lists, then the sheets in the folder itself
+    (spawned creatures) and in a `participants/` folder in it or beside it (a tournament's copies), then the sheets of
+    FIGHTERS_PATH by name (a name two of them share resolves nothing there).
+    """
+    folder = Path(folder)
+    index: dict[str, str] = {}
+
+    def add(paths: Iterable[Path]) -> None:
+        for p in paths:
+            if (name := FN.name_of(Path(p))) and name not in index:
+                index[name] = Path(p).stem
+
+    add(Path(p) for p in sheets)
+    add(_settings_sheets(folder))
+    for d in (folder, folder / "participants", folder.parent / "participants"):
+        if d.is_dir():
+            add(sorted(f for f in d.glob("*.json") if not f.name.startswith(".")))
+    try:
+        files = FN.data_files(FIGHTERS_PATH)
+    except SystemExit:
+        files = []
+    shared: dict[str, list[str]] = {}
+    for f in files:
+        if name := FN.name_of(f):
+            shared.setdefault(name, []).append(f.stem)
+    index |= {n: stems[0] for n, stems in shared.items() if len(stems) == 1 and n not in index}
+    return index
+
+
+def status_ids(s: dict, index: dict[str, str]) -> dict:
+    """A status written with names, its references to fighters by id (`index`: name -> id; unresolved ones dropped).
+
+    The `range` keys, `pinned_by`, `submission_by`, `submission_hold.by`, `compelled.by` and `compelled.target`; a
+    reference nothing resolves goes (a `pinned` condition left behind is cleanup()'s stale pin).
+    """
+    if not isinstance(s, dict):
+        return s
+    if isinstance(s.get("range"), dict):
+        s["range"] = {index[n]: r for n, r in s["range"].items() if n in index}
+    for key in STATUS_REFS:
+        if s.get(key) is not None:
+            s[key] = index.get(s[key])
+    for key, refs in (("submission_hold", ("by",)), ("compelled", ("by", "target"))):
+        if isinstance(s.get(key), dict):
+            for r in refs:
+                if s[key].get(r) is not None:
+                    s[key][r] = index.get(s[key][r])
+    return s
+
+
+def migrate_status(status: dict, index: dict[str, str], where: str = STATE) -> dict:
+    """A name-keyed fight state's statuses keyed by id (status_ids() inside each).
+
+    A name nothing resolves is dropped, with a line on stderr.
+    """
+    out = {}
+    for name, s in status.items():
+        if name not in index:
+            print(f"{where}: no sheet named {name!r}; their state is dropped", file=sys.stderr)
+            continue
+        out[index[name]] = status_ids(s, index)
+    return out
+
+
+def _legacy_index() -> dict[str, str]:
+    """The open legacy fight's name index (name_index(), built once)."""
+    f = _fight()
+    if "index" not in f:
+        f["index"] = name_index(f["dir"], f.get("sheets", ()))
+    return f["index"]
 
 
 def status_cells(s: dict, conv: Callable[..., object], where: object = None) -> dict:
@@ -321,6 +455,7 @@ def _write_fight() -> None:
             grid = fight_map()
             json.dump(
                 {
+                    "version": STATE_VERSION,
                     "status": f["status"],
                     "ground": f["ground"],
                     "terrain": traps_record(),
@@ -348,17 +483,17 @@ def save_all(chars: Iterable[dict], *, pool: bool = False) -> None:
     """
     f = _fight()
     for c in chars:
-        f["status"][c["name"]] = status_cells(copy.deepcopy(c["current_status"]), from_cell)
+        f["status"][fid(c)] = status_cells(copy.deepcopy(c["current_status"]), from_cell)
     if pool:
         f["ground"] = ground_record()
     _write_fight()
 
 
-def forget_status(names: Iterable[str]) -> None:
-    """Drop these fighters from the open fight's state: they are fresh again on their next load()."""
+def forget_status(ids: Iterable[str]) -> None:
+    """Drop these fighters (by id) from the open fight's state: they are fresh again on their next load()."""
     f = _fight()
-    for n in names:
-        f["status"].pop(n, None)
+    for i in ids:
+        f["status"].pop(i, None)
     _write_fight()
 
 
@@ -538,7 +673,8 @@ def creature_template(cid: str) -> dict:
 def creature_sheet(tpl: dict, name: str) -> dict:
     """A fresh character sheet for one instance of a creature template, named `name`.
 
-    HP and stamina follow the character builder (18 + 2*END, 10 + END) unless the template sets them.
+    HP and stamina follow the character builder (18 + 2*END, 10 + END) unless the template sets them. Its id is the
+    slug of its name (file_slug()) until it is written and loaded (load(): the file's stem).
     """
     max_hp = tpl.get("hp", 18 + 2 * tpl["stats"]["END"])
     max_st = tpl.get("stamina", 10 + tpl["stats"]["END"])
@@ -555,6 +691,7 @@ def creature_sheet(tpl: dict, name: str) -> dict:
         "low_hp_checked": False,
     }
     sheet = {
+        "_id": file_slug(name),  # in memory only, like current_status: spawn_creature() writes the sheet without it
         "name": name,
         "creature": tpl["id"],
         "creature_type": creature_type(tpl),
@@ -589,9 +726,10 @@ def spawn_creature(cid: str, out_dir: str | Path, taken: Iterable[str] = (), cou
     """Write `count` new instances of a creature template into out_dir and return them loaded.
 
     Each instance is a separate character with a unique, numbered name ("Wolf 1", "Wolf 2", ..., even a lone one):
-    unique against `taken` (the names already in the fight) and the sheets already in out_dir, because names are
-    identities everywhere (range map, pins, holds, compulsions). When the bare template name is already taken (a fight
-    from before numbering), the numbers start at 2, so "Wolf" and "Wolf 1" never meet.
+    unique against `taken` (the names already in the fight) and the sheets already in out_dir, so the narrator, the log
+    and the roster tell them apart. When the bare template name is already taken (a fight from before numbering), the
+    numbers start at 2, so "Wolf" and "Wolf 1" never meet. Each is written to a fresh `<uuid4>.json` (FN.new_path()):
+    its id can't meet another sheet's.
     """
     tpl = creature_template(cid)
     out = Path(out_dir)
@@ -605,12 +743,13 @@ def spawn_creature(cid: str, out_dir: str | Path, taken: Iterable[str] = (), cou
     for _ in range(count):
         while True:
             name = f"{tpl['name']} {n}"
-            path = out / f"{file_slug(name)}.json"
             n += 1
-            if name not in names and not path.exists():
+            if name not in names:
                 break
+        path = FN.new_path(out)
         sheet = creature_sheet(tpl, name)
         del sheet["current_status"]  # a definition: its status in a fight lives in that fight's state
+        del sheet["_id"]  # its id is the file's stem
         path.write_text(json.dumps(sheet, indent=2, ensure_ascii=False), encoding="utf-8")
         names.add(name)
         made.append(load(str(path)))
@@ -852,7 +991,7 @@ def knock_down(c: dict, flags: list) -> None:
     if s.get("holding"):
         flags.append(f"{c['name']} drops {s['holding']['name']}")
         drop_held(c)
-    flags.append(f"{c['name']}:down")
+    flags.append(f"{fid(c)}:down")
 
 
 def settle(c: dict, flags: list, *, was_down: bool, was_dead: bool) -> None:
@@ -862,7 +1001,7 @@ def settle(c: dict, flags: list, *, was_down: bool, was_dead: bool) -> None:
         st(c)["conditions"].pop("unconscious", None)
         clear_hold(c)
         if not was_dead:
-            flags.append(f"{c['name']}:dead")
+            flags.append(f"{fid(c)}:dead")
             if st(c).get("holding"):
                 flags.append(f"{c['name']} drops {st(c)['holding']['name']}")
                 drop_held(c)
@@ -950,7 +1089,7 @@ def mods(c: dict) -> tuple[int, int]:
 
 def get_range(a: dict, b: dict) -> str:
     """The distance between a and b as `a`'s sheet records it (default apart)."""
-    return st(a)["range"].get(b["name"], "apart")
+    return st(a)["range"].get(fid(b), "apart")
 
 
 def relate(a: dict, b: dict, r: str) -> None:
@@ -959,13 +1098,13 @@ def relate(a: dict, b: dict, r: str) -> None:
     Leaving a clinch releases a pin or a submission between the two.
     """
     old = get_range(a, b)
-    st(a)["range"][b["name"]] = r
-    st(b)["range"][a["name"]] = r
+    st(a)["range"][fid(b)] = r
+    st(b)["range"][fid(a)] = r
     if old == "clinch" and r != "clinch":
         for x, y in ((a, b), (b, a)):
-            if st(x).get("pinned_by") == y["name"]:
+            if st(x).get("pinned_by") == fid(y):
                 release_pin(x)
-            elif y["name"] in ((st(x).get("submission_hold") or {}).get("by"), st(x).get("submission_by")):
+            elif fid(y) in ((st(x).get("submission_hold") or {}).get("by"), st(x).get("submission_by")):
                 clear_hold(x)
 
 
@@ -993,7 +1132,7 @@ def set_range(a: dict, b: dict, r: str, others: Sequence[dict] = (), grid: dict 
     ok = pm is not None and pm != pa and (cell_dist(pa, pm) >= APART if r == "apart" else cell_dist(pa, pm) == 1)
     if not ok:
         st(mover)["position"] = list(setup_cell(mover, pa, r, pm, grid, known=known))
-    _PLACED[a["name"]], _PLACED[b["name"]] = st(a), st(b)
+    _PLACED[fid(a)], _PLACED[fid(b)] = st(a), st(b)
     relate(a, b, r)
 
 
@@ -1009,7 +1148,7 @@ XY_LEN = 2  # a cell on the ground level: [x, y] (a third number is its level)
 RECT_LEN = 4  # a zone on the ground level: [x1, y1, x2, y2] (a fifth number is its level)
 _GRIDS: dict = {}  # resolved path -> loaded map
 _GRIDS_BY_ARG: dict = {}  # the path as given -> loaded map (a shortcut to _GRIDS)
-_PLACED: dict = {}  # name -> current_status of whoever set_range()/place() last put on the grid (set_range's hint)
+_PLACED: dict = {}  # id -> current_status of whoever set_range()/place() last put on the grid (set_range's hint)
 
 
 def cell_kind(e: dict) -> dict:
@@ -2049,7 +2188,7 @@ def place(c: dict, cell: tuple[int, int], chars: Sequence[dict] = (), grid: dict
     if why := place_problem(c, cell, chars, grid):
         raise ValueError(why)
     st(c)["position"] = list(cell)
-    _PLACED[c["name"]] = st(c)
+    _PLACED[fid(c)] = st(c)
     sync_ranges([c, *(o for o in chars if o is not c)], grid=grid)
 
 
@@ -2092,7 +2231,7 @@ def sync_ranges(chars: Iterable[dict], mover: dict | None = None, grid: dict | N
         d = reach_dist(position(a), position(b), grid)
         old = get_range(a, b)
         new = "clinch" if old == "clinch" and d == 1 else "striking" if d == 1 else "apart"
-        if new != old or b["name"] not in st(a)["range"]:
+        if new != old or fid(b) not in st(a)["range"]:
             relate(a, b, new)
 
 
@@ -2108,15 +2247,15 @@ def known_cells(anchor: dict, mover: dict, others: Sequence[dict] = ()) -> dict:
     """set_range()'s picture of who else stands where.
 
     set_range()'s picture of who else stands where: `others`, else the last placed fighters of the names on the
-    two sheets (_PLACED).
+    two sheets (_PLACED). Keyed by fighter id.
     """
-    skip = {anchor["name"], mover["name"]}
-    out = {o["name"]: position(o) for o in others if o["name"] not in skip and on_grid(o)}
+    skip = {fid(anchor), fid(mover)}
+    out = {fid(o): position(o) for o in others if fid(o) not in skip and on_grid(o)}
     if not others:
-        for name in set(st(anchor)["range"]) | set(st(mover)["range"]):
-            s = _PLACED.get(name)
-            if name not in skip and name not in out and s and s.get("position") and s["hp"] >= -s["max_hp"] / 2:
-                out[name] = tuple(s["position"])
+        for i in set(st(anchor)["range"]) | set(st(mover)["range"]):
+            s = _PLACED.get(i)
+            if i not in skip and i not in out and s and s.get("position") and s["hp"] >= -s["max_hp"] / 2:
+                out[i] = tuple(s["position"])
     return out
 
 
@@ -2153,8 +2292,8 @@ def setup_cell(
 
         def miss(cell: tuple[int, int]) -> int:
             return sum(
-                (st(mover)["range"].get(name, "apart") == "apart") != (cell_dist(cell, at) >= APART)
-                for name, at in known.items()
+                (st(mover)["range"].get(i, "apart") == "apart") != (cell_dist(cell, at) >= APART)
+                for i, at in known.items()
             )
 
         return min(cells, key=lambda c: (miss(c), (c[0] - ideal[0]) ** 2 + (c[1] - ideal[1]) ** 2, c[1], c[0]))
@@ -2168,11 +2307,11 @@ def setup_cell(
 def side_of(c: dict, sides: dict | None = None) -> str | None:
     """The side of `c`; None = on their own (everyone's enemy).
 
-    The fight's override (`sides`, by name), else the sheet's `side`, else creatures of one template stick
+    The fight's override (`sides`, by fighter id), else the sheet's `side`, else creatures of one template stick
     together; None = on their own (everyone's enemy).
     """
-    if sides and c["name"] in sides:
-        return sides[c["name"]] or None
+    if sides and fid(c) in sides:
+        return sides[fid(c)] or None
     if c.get("side"):
         return c["side"]
     return f"pack:{c['creature']}" if c.get("creature") else None
@@ -2239,11 +2378,11 @@ def move_block(c: dict, others: Sequence[dict] | None = None) -> str | None:
 
 def _held_still(c: dict, others: Sequence[dict] | None = None) -> str | None:
     """move_block() for a placed fighter: clinched (with someone who can act, when `others` tell), pinned, down."""
-    scene = {o["name"]: o for o in others} if others is not None else {}
+    scene = {fid(o): o for o in others} if others is not None else {}
     if n := next(
         (n for n, r in st(c)["range"].items() if r == "clinch" and (n not in scene or can_act(scene[n]))), None
     ):
-        return f"clinched with {n}"
+        return f"clinched with {scene[n]['name'] if n in scene else n}"
     if has(c, "pinned"):
         return "pinned"
     if rooted(c):
@@ -2339,7 +2478,7 @@ def _zone_of_control(
     """The search's enemies: (the cells they stand on, the cells next to the ones who hold, caught at the start)."""
     foes = [o for o in chars if o is not c and on_grid(o) and can_act(o) and not allied(c, o, sides)]
     walls = {position(o) for o in foes}
-    holders = [position(o) for o in foes if o["name"] not in ignore and not fixed(o)] if zoc else []
+    holders = [position(o) for o in foes if fid(o) not in ignore and not fixed(o)] if zoc else []
     zone = {(x + dx, y + dy) for x, y in holders for dx, dy in DIRECTIONS.values()}
     one = start in zone  # caught: one cell only
     return walls, zone, one
@@ -2642,7 +2781,7 @@ def _unreachable_why(
     far = reachable(c, chars, grid, sides, 10**9, zoc=False)
     if cell not in far:
         return f"{pre}: blocked"
-    near = [o for o in enemies_adjacent(c, chars, sides) if o["name"] not in ignore] if zoc else []
+    near = [o for o in enemies_adjacent(c, chars, sides) if fid(o) not in ignore] if zoc else []
     if near and cell_dist(position(c), cell) > 1:
         return f"{pre}: next to {near[0]['name']}, one step only"
     if far[cell] > (speed(c) if budget is None else budget):
@@ -2661,7 +2800,7 @@ def move_cells(
     """
     if a.get("move") == "dash":
         return reachable(c, chars, grid, sides, 2 * speed(c), paths=paths)
-    near = [o["name"] for o in enemies_adjacent(c, chars, sides)]
+    near = [fid(o) for o in enemies_adjacent(c, chars, sides)]
     return reachable(c, chars, grid, sides, speed(c), ignore=near, paths=paths)
 
 
@@ -2684,7 +2823,7 @@ def move_way(
     if a and a.get("move") == "dash":
         budget = 2 * speed(c)
     elif a and a.get("move") == "disengage":
-        ignore = [o["name"] for o in enemies_adjacent(c, chars, sides)]
+        ignore = [fid(o) for o in enemies_adjacent(c, chars, sides)]
     return move_path(c, dest, chars, grid, sides, budget=budget, ignore=ignore) or []
 
 
@@ -2754,6 +2893,7 @@ def ghost(c: dict, cell: tuple[int, int]) -> dict:
     the static checks of the move after the action.
     """
     g = {
+        "_id": fid(c),
         "name": c["name"],
         "stats": c["stats"],
         "current_status": {"position": list(cell), "conditions": {}, "range": {}, "hp": 1},
@@ -3203,7 +3343,7 @@ def fall(
         if "prone" not in ev.get("target_conditions", ["prone"]):
             ev["target_conditions"].append("prone")
     dmg = max(0, roll(f"{n}d{FALL_DIE}", rng) - soft_at(dest, grid))
-    rec = {"name": c["name"], "from": list(start), "to": list(dest), "levels": n, "damage": dmg}
+    rec = {"name": c["name"], "id": fid(c), "from": list(start), "to": list(dest), "levels": n, "damage": dmg}
     rec |= {"prone": not check["ok"], "check": check, "edge": edge, "level": level_name(level_of(dest, grid), grid)}
     rec["place"] = place_of(dest, grid)
     if obstacle:
@@ -3502,8 +3642,8 @@ def held_by(h: dict, others: Sequence[dict]) -> list:
     return [
         o
         for o in others
-        if o["name"] != h["name"]
-        and (st(o).get("pinned_by") == h["name"] or (st(o).get("submission_hold") or {}).get("by") == h["name"])
+        if fid(o) != fid(h)
+        and (st(o).get("pinned_by") == fid(h) or (st(o).get("submission_hold") or {}).get("by") == fid(h))
     ]
 
 
@@ -3519,14 +3659,14 @@ def pass_out(c: dict, turns: int, flags: list) -> None:
         flags.append(f"{c['name']} drops {s['holding']['name']}")
         drop_held(c)
     clear_hold(c)
-    flags.append(f"{c['name']}:unconscious")
+    flags.append(f"{fid(c)}:unconscious")
 
 
 def wake(c: dict, flags: list) -> None:
     """Back from unconscious (timer ran out or woken early): groggy."""
     if "unconscious" in st(c)["conditions"]:
         del st(c)["conditions"]["unconscious"]
-        flags.append(f"{c['name']}:woke_up")
+        flags.append(f"{fid(c)}:woke_up")
         apply(c, "dazed", flags)
 
 
@@ -3772,7 +3912,7 @@ def _move_to_problem(
         return "the move needs another cell to go to"
     if a["move"] == "dash":
         return reach_problem(actor, to, scene, grid, sides, budget=2 * speed(actor))
-    near = [o["name"] for o in enemies_adjacent(actor, scene, sides)]
+    near = [fid(o) for o in enemies_adjacent(actor, scene, sides)]
     return reach_problem(actor, to, scene, grid, sides, ignore=near)
 
 
@@ -3985,7 +4125,7 @@ def _defender_conditions_problem(target: dict, req: dict) -> str | None:
 
 def _defender_hold_problem(a: dict, actor: dict, target: dict, others: Sequence[dict], req: dict) -> str | None:
     """why_not_free(): the defender pinned by the actor, holding something, holding someone down."""
-    if req.get("target_pinned_by_self") and st(target).get("pinned_by") != actor["name"]:
+    if req.get("target_pinned_by_self") and st(target).get("pinned_by") != fid(actor):
         return "defender is not pinned by actor"
     if req.get("target_holding") and not st(target).get("holding"):
         return "defender is not holding anything"
@@ -4086,7 +4226,7 @@ def obeys(comp: dict, a: dict, target: dict | None) -> bool:
         return False
     if a.get("target", "opponent") == "self" or not comp.get("target"):
         return True
-    return target is not None and target["name"] == comp["target"]
+    return target is not None and fid(target) == comp["target"]
 
 
 def can_comply(actor: dict, env: set, scene: Sequence[dict], grid: dict | None = None) -> bool:
@@ -4133,8 +4273,9 @@ def compelled_block(
     stuck = not can_comply(actor, env, scene_of(target, others), grid)
     if stuck and comp.get("fallback", "free") == "free":
         return None
-    who = f" against {comp['target']}" if comp.get("target") else ""
-    src = f"compelled by {comp['by']}" if comp.get("by") else comp.get("name", "compelled")
+    scene = [actor, *scene_of(target, others)]
+    who = f" against {name_in(comp['target'], scene)}" if comp.get("target") else ""
+    src = f"compelled by {name_in(comp['by'], scene)}" if comp.get("by") else comp.get("name", "compelled")
     if stuck:
         return f"{src}: may only use {compel_what(comp)}{who}, and can't: the turn is lost (upkeep)"
     return f"{src}: may only use {compel_what(comp)}{who}"
@@ -4163,8 +4304,42 @@ def fixed_idle(c: dict, env: set, others: Sequence[dict], grid: dict | None = No
     return True
 
 
+def name_in(i: str, chars: Iterable[dict]) -> str:
+    """The name of the fighter with id `i` among `chars` (the id itself when none is: said, not looked up)."""
+    return next((c["name"] for c in chars if fid(c) == i), i)
+
+
+def record_ids(ev: dict) -> set[str]:
+    """Every fighter id the outcome record `ev` mentions: its fighter fields, the states' grips, tag flags' subjects."""
+    ids = {ev.get("actor"), ev.get("target"), ev.get("flanked_by"), *ev.get("released", ())}
+    ids |= {*ev.get("kept_down_by", ()), *(x.get("vs") for x in ev.get("contests", ()))}
+    ids.add((ev.get("compelled") or {}).get("target"))
+    for key in ("moved", "moved_after"):
+        ids |= {(ev.get(key) or {}).get(k) for k in MOVED_FIGHTERS}
+    for key in ("actor_state", "target_state"):
+        s = ev.get(key) or {}
+        ids |= {*(s.get("range") or {}), s.get("pinned_by")}
+    ids |= {f.rpartition(":")[0] for f in ev.get("flags", ()) if ":" in f}
+    return {i for i in ids if isinstance(i, str) and i}
+
+
+def name_all(ev: dict, scene: Iterable[dict]) -> None:
+    """`ev["names"]` filled for every fighter of `scene` the record mentions (record_ids())."""
+    ids = record_ids(ev)
+    names = ev.setdefault("names", {})
+    for c in scene:
+        if fid(c) in ids:
+            names.setdefault(fid(c), c["name"])
+
+
+def name_ref(ev: dict, c: dict) -> str:
+    """`c`'s id, for a fighter field of the outcome record `ev`, with their name recorded in `ev["names"]`."""
+    ev.setdefault("names", {})[fid(c)] = c["name"]
+    return fid(c)
+
+
 def forget_target(c: dict, gone: str) -> bool:
-    """`gone` is dead or left the fight: a compulsion to go after them loses the target.
+    """`gone` (an id) is dead or left the fight: a compulsion to go after them loses the target.
 
     `gone` is dead or left the fight: a compulsion to go after them keeps its kind of action but loses the
     target (otherwise a `skip` victim would lose every remaining turn). True if it changed.
@@ -4183,7 +4358,7 @@ def compel_target_problem(a: dict, target: dict | None, compel_target: dict | No
         return None
     if dead(compel_target):
         return f"{compel_target['name']} is dead"
-    if target is not None and compel_target["name"] == target["name"]:
+    if target is not None and fid(compel_target) == fid(target):
         return "the defender can't be compelled to go after themselves"
     return None
 
@@ -4195,11 +4370,10 @@ def compel(actor: dict, target: dict, a: dict, compel_target: dict | None, flags
     compeller from now on. A new compulsion replaces the old one.
     """
     spec = compel_spec(a)
-    forced = {"free": None, "actor": actor["name"], "choose": compel_target["name"] if compel_target else None}[
-        spec["target"]
-    ]
+    forced_c = {"free": None, "actor": actor, "choose": compel_target}[spec["target"]]
+    forced = fid(forced_c) if forced_c else None
     comp = {
-        "by": actor["name"],
+        "by": fid(actor),
         "action": a["id"],
         "name": a["name"],
         "category": spec["category"],
@@ -4211,8 +4385,12 @@ def compel(actor: dict, target: dict, a: dict, compel_target: dict | None, flags
     }
     st(target)["compelled"] = comp
     st(target)["conditions"]["compelled"] = spec["turns"]
-    flags.append(f"{target['name']}:compelled")
-    ev["compelled"] = {"what": compel_what(comp), "target": forced, "turns": spec["turns"]}
+    flags.append(f"{name_ref(ev, target)}:compelled")
+    ev["compelled"] = {
+        "what": compel_what(comp),
+        "target": name_ref(ev, forced_c) if forced_c else None,
+        "turns": spec["turns"],
+    }
 
 
 def want_to_yield(c: dict, flags: list) -> None:
@@ -4221,7 +4399,7 @@ def want_to_yield(c: dict, flags: list) -> None:
     Failed nerve: `<name>:wants_to_yield`, and a YIELD_COMPEL compulsion to break free, back off or flee
     (replacing any other compulsion). Characters with willing_to_yield false never get here.
     """
-    flags.append(f"{c['name']}:wants_to_yield")
+    flags.append(f"{fid(c)}:wants_to_yield")
     st(c)["compelled"] = {
         "by": None,
         "action": None,
@@ -4246,10 +4424,10 @@ def flee(actor: dict, others: Sequence[dict], flags: list, ev: dict) -> None:
     leave_grid(actor, others)
     for o in others:
         if o is not actor:
-            forget_target(o, actor["name"])
+            forget_target(o, fid(actor))
     end_compulsion(actor)
     ev["fled"] = True
-    flags.append(f"{actor['name']}:fled")
+    flags.append(f"{name_ref(ev, actor)}:fled")
 
 
 def resist_compulsion(c: dict, flags: list, rng: random.Random, ev: dict | None) -> None:
@@ -4272,7 +4450,7 @@ def resist_compulsion(c: dict, flags: list, rng: random.Random, ev: dict | None)
         ev["resist_check"] = check
     if check["passed"]:
         end_compulsion(c)
-        flags.append(f"{c['name']}:{'steadied' if comp.get('yield') else 'shook_off'}")
+        flags.append(f"{fid(c)}:{'steadied' if comp.get('yield') else 'shook_off'}")
 
 
 # --------------------------------------------------------------------------- resolution
@@ -4301,7 +4479,7 @@ def end_turn(
     if s.get("compelled") and "compelled" not in s["conditions"]:
         gone = s.pop("compelled")  # ran out (or was removed)
         if gone.get("yield"):  # the panic passed by itself: as much a story beat as a won resist roll
-            flags.append(f"{c['name']}:steadied")
+            flags.append(f"{fid(c)}:steadied")
         else:
             flags.append(f"{c['name']} is no longer compelled")
     before = s.get("compelled")
@@ -4368,18 +4546,17 @@ def bury(c: dict, others: Sequence[dict]) -> list:
     A dead character lets go of everyone: distance to the others becomes apart (which also ends any pin
     between them), holds on them are cleared and they leave the grid (no cell, nobody's way blocked). The cell they
     died on is kept as `died_at` (for the map only: no rule reads it); a later bury() finds no position and leaves
-    it alone. Needs the other sheets, so callers pass them. Idempotent; returns the names of the characters whose
-    sheet changed.
+    it alone. Needs the other sheets, so callers pass them. Idempotent; returns the characters whose sheet changed.
     """
     changed = []
     for o in others:
         if o is c:
             continue
-        if get_range(c, o) != "apart" or st(o).get("pinned_by") == c["name"]:
+        if get_range(c, o) != "apart" or st(o).get("pinned_by") == fid(c):
             relate(c, o, "apart")
-            if st(o).get("pinned_by") == c["name"]:
+            if st(o).get("pinned_by") == fid(c):
                 release_pin(o)
-            changed.append(o["name"])
+            changed.append(o)
     clear_hold(c)
     if (p := st(c).get("position")) is not None:
         st(c)["died_at"] = list(p)
@@ -4393,23 +4570,21 @@ def cleanup(chars: Sequence[dict]) -> list[tuple[str, str]]:
     Fix up the scene after anything happened to anyone: the dead let go of everybody (bury) and nobody stays
     compelled to go after them, and a fighter who can no longer act (down, unconscious) loses the pin on whoever
     they were holding, and every clinch they are in ends (striking: the one left standing can move away). The
-    clinches end once (let_go()): an opponent may clinch them again while they stay out. Idempotent. Returns (name of
+    clinches end once (let_go()): an opponent may clinch them again while they stay out. Idempotent. Returns (id of
     the sheet changed, note) pairs so callers can save and log.
     """
     notes = []
     for c in chars:
         if dead(c):
-            for name in bury(c, chars):
-                notes.append((name, f"{c['name']} is dead: {name} is no longer in reach of them"))
+            for o in bury(c, chars):
+                notes.append((fid(o), f"{c['name']} is dead: {o['name']} is no longer in reach of them"))
             for o in chars:
-                if forget_target(o, c["name"]):
-                    notes.append(
-                        (o["name"], f"{c['name']} is dead: {o['name']} is no longer compelled to go after them")
-                    )
+                if forget_target(o, fid(c)):
+                    notes.append((fid(o), f"{c['name']} is dead: {o['name']} is no longer compelled to go after them"))
         elif not can_act(c):
             for o in held_by(c, chars):
                 release_pin(o)
-                notes.append((o["name"], f"{c['name']} can't hold {o['name']} any more"))
+                notes.append((fid(o), f"{c['name']} can't hold {o['name']} any more"))
             notes += let_go(c, chars)
         else:
             st(c).pop("let_go", None)  # able again: going down again lets go again
@@ -4430,7 +4605,7 @@ def let_go(c: dict, chars: Sequence[dict]) -> list[tuple[str, str]]:
     for o in chars:
         if o is not c and not dead(o) and get_range(c, o) == "clinch":
             relate(c, o, "striking")  # releases a pin or hold between the two either way
-            notes.append((o["name"], f"{c['name']} can't keep hold: {o['name']} is out of the clinch"))
+            notes.append((fid(o), f"{c['name']} can't keep hold: {o['name']} is out of the clinch"))
     return notes
 
 
@@ -4453,12 +4628,13 @@ def upkeep(c: dict, rng: random.Random | None = None, grid: dict | None = None) 
         if compulsion(c)
         else "does nothing"
     )
-    ev = {"actor": c["name"], "action": None, "skipped": True, "why": why, "flags": flags}
+    ev = {"actor": fid(c), "names": {fid(c): c["name"]}, "action": None, "skipped": True, "why": why, "flags": flags}
     fresh: list = []
     if recs := stay_effects(c, grid or default_grid(), rng or random, flags, fresh):
         ev["terrain"] = recs
     end_turn(c, flags, fresh, rng=rng, ev=ev)
     ev["actor_state"] = band(c)
+    name_all(ev, [c])
     ev["summary"] = summary(ev)
     return ev
 
@@ -4472,7 +4648,7 @@ def hurt(t: dict, dmg: int, rng: random.Random, flags: list) -> dict | None:
     comp = compulsion(t)
     if comp and comp.get("broken_by_damage") and dmg >= comp["broken_by_damage"]:
         end_compulsion(t)  # the pain snaps them out of it
-        flags.append(f"{t['name']}:shook_off")
+        flags.append(f"{fid(t)}:shook_off")
     if s["hp"] <= 0 or fixed(t):  # a fixture has no nerve to lose: no die
         return None
     if s["hp"] <= 0.3 * s["max_hp"]:
@@ -4508,16 +4684,16 @@ def submit(actor: dict, target: dict, a: dict, rng: random.Random, flags: list, 
     """
     spec = submission_spec(a)
     ts = st(target)
-    if ts.get("submission_by") not in (None, actor["name"]):
+    if ts.get("submission_by") not in (None, fid(actor)):
         clear_hold(target)  # somebody else's progress doesn't carry over
-    ts["submission_by"] = actor["name"]
+    ts["submission_by"] = fid(actor)
     ts["submission_progress"] = n = ts.get("submission_progress", 0) + 1
     ev["submission_progress"] = n
     if n < spec["lock_at"]:
         return None
-    flags.append(f"{target['name']}:submission_locked")
+    flags.append(f"{name_ref(ev, target)}:submission_locked")
     ts["submission_hold"] = {
-        "by": actor["name"],
+        "by": fid(actor),
         "action": a["id"],
         "name": a["name"],
         "escape_penalty": spec.get("escape_penalty", 0),
@@ -4574,7 +4750,7 @@ def contest_clinchers(
         atk, dfn = ar.total, dr.total
         ev["contests"].append(
             {
-                "vs": o["name"],
+                "vs": name_ref(ev, o),
                 "attack_roll": atk,
                 "defense_roll": dfn,
                 "margin": atk - dfn,
@@ -4583,11 +4759,11 @@ def contest_clinchers(
             }
         )
         if atk <= dfn:
-            held.append(o["name"])
+            held.append(o)
     ev["result"] = "miss" if held else "hit"
     if held:
-        ev["kept_down_by"] = held
-        flags.append(f"{actor['name']} is kept down by {', '.join(held)}")
+        ev["kept_down_by"] = [name_ref(ev, o) for o in held]
+        flags.append(f"{actor['name']} is kept down by {', '.join(o['name'] for o in held)}")
     return not held
 
 
@@ -5007,6 +5183,7 @@ def resolve(  # noqa: PLR0917  the engine's API: the apps, the docs' library use
         if after:
             after["path"] = path[split:]
             ev["moved_after"] = after
+    name_all(ev, scene)
     token = _SHOWN.set(grid)  # the beat says cells as files write them
     try:
         ev["beat"], ev["summary"] = beat(ev), summary(ev)
@@ -5120,7 +5297,7 @@ def close_turn(
             if grid.get("traps"):
                 s0 = trap_state()
                 traps = {"spent": set(s0["spent"]), "revealed": set(s0["revealed"])}
-            t = next((o for o in scene if o["name"] == ev.get("target")), None)
+            t = next((o for o in scene if fid(o) == ev.get("target")), None)
             ev["_mid"] = {
                 "cell": mid,
                 "t_cell": position(t) if t is not None else None,
@@ -5191,9 +5368,10 @@ def _approach(
 
 
 def _new_event(actor: dict, a: dict, target: dict | None, obj: dict | None, *, sa: dict, flags: list) -> dict:
-    """The outcome record before the roll."""
+    """The outcome record before the roll (fighters by id, their names in `names`)."""
     return {
-        "actor": actor["name"],
+        "actor": fid(actor),
+        "names": {fid(c): c["name"] for c in (actor, target) if c is not None},
         "action": a["id"],
         "action_name": a["name"],
         "description": a.get("description"),
@@ -5201,7 +5379,7 @@ def _new_event(actor: dict, a: dict, target: dict | None, obj: dict | None, *, s
         "source": a.get("source"),
         "category": a["category"],
         "aimed": bool(a.get("damage") or a.get("held_damage")),  # meant to land on the target: a miss never touches
-        "target": target["name"] if target else None,
+        "target": fid(target) if target else None,
         "object": (obj or {}).get("name") or (sa.get("holding") or {}).get("name")
         if a["category"] == "improvised"
         else None,
@@ -5303,7 +5481,7 @@ def _attack_side(
         ar.add("charge", 1)
     if ally := flank_ally(actor, target, scene, sides):
         ar.add(f"flanked by {ally['name']}", 1)  # an ally on the far side: caught between them
-        ev["flanked_by"] = ally["name"]
+        ev["flanked_by"] = name_ref(ev, ally)
     if escape_penalty(actor, a):
         ev["escape_penalty"] = escape_penalty(actor, a)  # fighting out of a lock
         ar.add("escape penalty", -ev["escape_penalty"])
@@ -5500,7 +5678,7 @@ def _disengage(
             trail=trail,
             rng=rng,
             flags=flags,
-            ignore=[o["name"] for o in enemies_adjacent(actor, scene, sides)],
+            ignore=[fid(o) for o in enemies_adjacent(actor, scene, sides)],
             during="action",
         )
     ):
@@ -5527,7 +5705,7 @@ def _push_back(
         ev["against"] = info["against"]
         apply(target, "cornered", flags)
         ev["target_conditions"].append("cornered")
-        flags.append(f"{target['name']}:driven_back")
+        flags.append(f"{fid(target)}:driven_back")
 
 
 def _hit_moves(
@@ -5573,7 +5751,7 @@ def _hit_target(
     """The hit's conditions on the defender, the disarm, and the conditions it takes away."""
     for c in apply_all(target, conds, flags):
         if c == "pinned":
-            st(target)["pinned_by"] = actor["name"]
+            st(target)["pinned_by"] = fid(actor)
         if c not in ev["target_conditions"]:
             ev["target_conditions"].append(c)
     if a.get("disarm") and st(target).get("holding"):
@@ -5607,8 +5785,8 @@ def _break_holds(
             move_to(v, cells[0], scene, grid)
         else:
             relate(target, v, end if end != "apart" or dist(target, v) is None else "striking")
-        ev.setdefault("released", []).append(v["name"])
-        flags.append(f"{v['name']}:released")
+        ev.setdefault("released", []).append(name_ref(ev, v))
+        flags.append(f"{fid(v)}:released")
 
 
 def _hit_self(actor: dict, a: dict, sa: dict, margin: int | None, *, flags: list, ev: dict) -> None:
@@ -5631,7 +5809,7 @@ def _heal(target: dict, a: dict, rng: random.Random, flags: list, ev: dict) -> N
     ts["hp"] = min(ts["max_hp"], ts["hp"] + ev["healed"])
     if was_down and ts["hp"] > 0:
         ts["conditions"].pop("down", None)  # back in action, but "wounded" and the knockdown count stay
-        flags.append(f"{target['name']}:back_up")
+        flags.append(f"{fid(target)}:back_up")
 
 
 def _resolve(
@@ -6087,7 +6265,7 @@ def describe_move(
     """The actor's move this turn as facts for the narrator (`ev["moved"]`), or None.
 
     The actor's move this turn as facts for the narrator (`ev["moved"]`), or None when they ended where they
-    started: `from`, `to`, `toward` / `away` (the target's name), `dragging`, plus `how` (the first that applies:
+    started: `from`, `to`, `toward` / `away` (the target's id), `dragging`, plus `how` (the first that applies:
     exit, charge, flank, cut_off, close, circle, object, climb (over a crossable cell), back_off, over; or drag),
     `place` (place_of() of the end cell) and the row's `feature` / `ally` / `object`. `ground` is the pool as
     (name, cell) before the action, `obj` the object the action picks up (None otherwise). Exits are found by
@@ -6101,7 +6279,7 @@ def describe_move(
     start = tuple(start)
     mv: dict = {"from": list(start), "to": list(end)}
     t = tuple(t_start) if t_start is not None and target is not None else None
-    tn = target["name"] if t is not None else None
+    tn = name_ref(ev, target) if t is not None else None
     d0 = d1 = None
     if t is not None:
         d0, d1 = cell_dist(start, t), cell_dist(end, t)
@@ -6111,7 +6289,7 @@ def describe_move(
             mv["away"] = tn
     mv["place"] = place_of(end, grid)
     if ev.get("dragged"):
-        mv = {"from": mv["from"], "to": mv["to"], "dragging": target["name"], "how": "drag", "place": mv["place"]}
+        mv = {"from": mv["from"], "to": mv["to"], "dragging": name_ref(ev, target), "how": "drag", "place": mv["place"]}
         if mv["place"]["rel"] in ("by", "near"):
             mv["feature"] = mv["place"]["name"]
         return mv
@@ -6189,7 +6367,7 @@ def _how_at_target(
         and (ally := flanker_at(end, t, actor, target, chars, sides=sides))
         and not flanker_at(start, t, actor, target, chars, sides=sides)
     ):
-        return "flank", {"ally": ally["name"]}
+        return "flank", {"ally": name_ref(ev, ally)}
     if d1 == 1 and can_act(target):
         door, dt = exit_near(t, grid, THROW_RANGE)
         if door and inst_dist(door, end) < dt and not (d0 == 1 and inst_dist(door, start) < dt):
@@ -6314,7 +6492,7 @@ def names_list(names: Iterable[str]) -> str:
 def positions_prose(chars: Iterable[dict], grid: dict | None = None, actor: dict | str | None = None) -> str:
     """Where everyone is, in one line for the narrator.
 
-    Where everyone is, in one line for the narrator: with `actor` (a sheet or a name) the living placed fighters
+    Where everyone is, in one line for the narrator: with `actor` (a sheet, a name or an id) the living placed fighters
     within THROW_RANGE of them (the AI's horizon), them included; without one, or when they have no cell, every
     living placed fighter. Up to PROSE_SMALL: one clause each ("Marco is by the loading door, close to Dario");
     beyond: grouped by place ("By the loading door: Marco (locked up with Dario) and Lucia; near a pillar: Ana").
@@ -6323,13 +6501,13 @@ def positions_prose(chars: Iterable[dict], grid: dict | None = None, actor: dict
     grid = grid or default_grid()
     chars = list(chars)
     if isinstance(actor, str):
-        actor = next((c for c in chars if c["name"] == actor), None)
+        actor = next((c for c in chars if actor in (c["name"], fid(c))), None)
     alive = [c for c in chars if not dead(c) and position(c) is not None]
     ac = position(actor)
     listed = [c for c in alive if shot_dist(position(c), ac, grid) <= THROW_RANGE] if ac is not None else alive
     if not listed:
         return ""
-    names = {c["name"] for c in listed}
+    names = {fid(c): c["name"] for c in listed}
     say = Namer(instances=True)
 
     def rels(c: dict, *, close: bool) -> list:
@@ -6340,16 +6518,16 @@ def positions_prose(chars: Iterable[dict], grid: dict | None = None, actor: dict
         elif has(c, "unconscious"):
             out.append("out cold")
         pin = s.get("pinned_by") if has(c, "pinned") else None
-        locked = [o["name"] for o in listed if o is not c and o["name"] != pin and get_range(c, o) == "clinch"]
+        locked = [o["name"] for o in listed if o is not c and fid(o) != pin and get_range(c, o) == "clinch"]
         if locked:
             out.append("locked up with " + names_list(locked))
         if pin and pin in names:
-            out.append(f"pinned under {pin}")
+            out.append(f"pinned under {names[pin]}")
         if close:
             near_ = [
                 o["name"]
                 for o in listed
-                if o is not c and dist(c, o, grid) == 1 and get_range(c, o) != "clinch" and o["name"] != pin
+                if o is not c and dist(c, o, grid) == 1 and get_range(c, o) != "clinch" and fid(o) != pin
             ]
             if near_:
                 out.append("close to " + names_list(near_))
@@ -6625,6 +6803,44 @@ def _closing_sentences(e: dict, a: str, t: str | None) -> list:
     return out
 
 
+def said(e: dict) -> dict:
+    """The record `e` as summary() and beat() read it: its fighter fields and tag flags by name (`e["names"]`).
+
+    An id `names` doesn't map (a record built by hand, one from before ids) is said as it is.
+    """
+    names = e.get("names") or {}
+    if not names:
+        return e
+
+    def n(i: object) -> object:
+        return names.get(i, i) if isinstance(i, str) else i
+
+    out = {**e, "actor": n(e.get("actor")), "target": n(e.get("target"))}
+    if e.get("flanked_by"):
+        out["flanked_by"] = n(e["flanked_by"])
+    for key in ("moved", "moved_after"):
+        if mv := e.get(key):
+            out[key] = {**mv, **{k: n(mv[k]) for k in MOVED_FIGHTERS if mv.get(k)}}
+    if cp := e.get("compelled"):
+        out["compelled"] = {**cp, "target": n(cp.get("target"))}
+    for key in ("actor_state", "target_state"):
+        if s := e.get(key):
+            out[key] = {**s, "range": {n(k): v for k, v in (s.get("range") or {}).items()}}
+            if s.get("pinned_by"):
+                out[key]["pinned_by"] = n(s["pinned_by"])
+    out["flags"] = [_said_flag(f, names) for f in e.get("flags", [])]
+    return out
+
+
+MOVED_FIGHTERS = ("toward", "away", "dragging", "ally")  # the fighter fields of a `moved` record (ids)
+
+
+def _said_flag(f: str, names: dict) -> str:
+    """A `<id>:<tag>` flag as `<name>:<tag>` (any other flag as it is)."""
+    who, sep, tag = f.rpartition(":")
+    return f"{names[who]}{sep}{tag}" if sep and who in names else f
+
+
 def summary(e: dict) -> str:
     """The whole turn in a few plain sentences for the narrator.
 
@@ -6655,6 +6871,7 @@ def _sentences_text(out: list[str]) -> str:
 
 def _summary_sentences(e: dict, *, acted: bool) -> list[str]:
     """summary()'s sentences; without `acted`, the action's own sentences and the closing ones are left out."""
+    e = said(e)
     a, t = e["actor"], e.get("target")
     out = []
     say = Namer()  # feature names: "a pillar", then "the pillar"
@@ -6827,6 +7044,7 @@ def _beat_state(e: dict, a: str, t: str | None) -> list:
 
 def beat(e: dict) -> str:
     """The turn in one technical line (rolls, cells, damage) for the log."""
+    e = said(e)
     a, t = e["actor"], e.get("target")
     parts = []
     if mv := e.get("moved"):
@@ -6864,14 +7082,13 @@ def _act_scene(args: argparse.Namespace) -> tuple[dict, dict | None, list[dict]]
     """The act command's sheets: (attacker, defender or None, everyone in the scene); the same one twice is an error."""
     actor = load(args.attacker)
     target = load(args.defender) if args.defender else None
-    if target and target["name"] == actor["name"]:
+    if target and fid(target) == fid(actor) and target["name"] == actor["name"]:
         msg = "attacker and defender are the same character"
         raise SystemExit(msg)
     extra = [load(p) for p in args.extra or []]
     scene = [c for c in (actor, target, *extra) if c]
-    if len({c["name"] for c in scene}) != len(scene):
-        msg = "the same character was given twice"
-        raise SystemExit(msg)
+    if err := check_scene(scene):
+        raise SystemExit(err)
     return actor, target, scene
 
 
@@ -6882,7 +7099,7 @@ def _held_sheets_error(a: dict, actor: dict, target: dict | None, scene: list[di
     sheet not given.
     """
     if a.get("vs_clinchers"):
-        loaded = {c["name"] for c in scene}
+        loaded = {fid(c) for c in scene}
         missing = sorted(n for n, r in st(actor)["range"].items() if r == "clinch" and n not in loaded)
         if missing:
             return {
@@ -6891,7 +7108,7 @@ def _held_sheets_error(a: dict, actor: dict, target: dict | None, scene: list[di
                 "action": a["id"],
             }
     if target and (a.get("interrupt") is not None or a.get("requires", {}).get("target_pins_someone")):
-        loaded = {c["name"] for c in scene}
+        loaded = {fid(c) for c in scene}
         missing = sorted(n for n, r in st(target)["range"].items() if r != "apart" and n not in loaded)
         if missing:
             return {
@@ -6902,12 +7119,16 @@ def _held_sheets_error(a: dict, actor: dict, target: dict | None, scene: list[di
     return None
 
 
-def _compel_args(
-    a: dict, actor: dict, args: argparse.Namespace, by_name: dict[str, dict]
-) -> tuple[dict | None, dict | None]:
+def find_fighter(chars: Iterable[dict], arg: str) -> dict | None:
+    """The fighter of `chars` a command line names: by name or by id, ignoring case (None: nobody)."""
+    want = arg.lower()
+    return next((c for c in chars if want in (c["name"].lower(), fid(c).lower())), None)
+
+
+def _compel_args(a: dict, actor: dict, args: argparse.Namespace, scene: list[dict]) -> tuple[dict | None, dict | None]:
     """The act command's compulsion sheets: (error or None, the --compel-target sheet or None)."""
     comp = compulsion(actor)
-    if comp and comp.get("target") and comp["target"] not in by_name:
+    if comp and comp.get("target") and comp["target"] not in {fid(c) for c in scene}:
         return (
             {
                 "error": "more sheets needed",
@@ -6928,7 +7149,7 @@ def _compel_args(
                 },
                 None,
             )
-        compel_t = by_name.get(args.compel_target)
+        compel_t = find_fighter(scene, args.compel_target)
         if compel_t is None:
             return (
                 {
@@ -6943,7 +7164,7 @@ def _compel_args(
 
 def _warn_unseen_holds(scene: list[dict], ev: dict) -> None:
     """A holder who can't act lets go, but only of the sheets we have: a warning for the others."""
-    loaded = {c["name"] for c in scene}
+    loaded = {fid(c) for c in scene}
     for c in scene:  # a holder who can't act lets go, but only of the sheets we have
         if not can_act(c):
             unseen = sorted(n for n, r in st(c)["range"].items() if r != "apart" and n not in loaded)
@@ -6983,8 +7204,7 @@ def cmd_act(args: argparse.Namespace) -> int:
     if err := _held_sheets_error(a, actor, target, scene):
         out(err)
         return 1
-    by_name = {c["name"]: c for c in scene}
-    err, compel_t = _compel_args(a, actor, args, by_name)
+    err, compel_t = _compel_args(a, actor, args, scene)
     if err:
         out(err)
         return 1
@@ -7062,7 +7282,7 @@ def cmd_options(args: argparse.Namespace) -> int:
     target = load(args.defender) if args.defender else None
     scene = [c for c in (actor, target, *(load(p) for p in args.extra or [])) if c]
     comp = compulsion(actor)
-    if comp and comp.get("target") and comp["target"] not in {c["name"] for c in scene}:
+    if comp and comp.get("target") and comp["target"] not in {fid(c) for c in scene}:
         out(
             {
                 "error": "more sheets needed",
@@ -7094,8 +7314,9 @@ def cmd_options(args: argparse.Namespace) -> int:
             blocked[a["id"]] = r
     out(
         {
-            "actor": actor["name"],
-            "defender": target["name"] if target else None,
+            "actor": fid(actor),
+            "defender": fid(target) if target else None,
+            "names": {fid(c): c["name"] for c in scene},
             "state": band(actor),
             "position": st(actor).get("position"),
             "reachable": sorted(([x, y] for x, y in reachable(actor, scene, grid)), key=lambda c: (c[1], c[0])),
@@ -7130,7 +7351,12 @@ def cmd_spawn_creature(args: argparse.Namespace) -> int:
     """The `spawn-creature` command: new instance sheets of a creature."""
     taken = [load(p)["name"] for p in args.extra or []]
     made = spawn_creature(args.id, args.out, taken, args.count)
-    out({"spawned": [{"name": c["name"], "path": c["_path"]} for c in made]})
+    out(
+        {
+            "spawned": [{"id": fid(c), "name": c["name"], "path": c["_path"]} for c in made],
+            "names": {fid(c): c["name"] for c in made},
+        }
+    )
     return 0
 
 
@@ -7151,6 +7377,8 @@ def cmd_range(args: argparse.Namespace) -> int:
     """The `range` command: set the distance between two characters."""
     a, b = load(args.a), load(args.b)
     extra = [load(p) for p in args.extra or []]
+    if err := check_scene([a, b, *extra]):
+        raise SystemExit(err)
     grid = load_map(args.map)
     try:
         set_range(a, b, args.range, extra, grid)
@@ -7162,8 +7390,9 @@ def cmd_range(args: argparse.Namespace) -> int:
     out(
         {
             "range": args.range,
-            "between": [a["name"], b["name"]],
-            "positions": {c["name"]: st(c)["position"] for c in (a, b)},
+            "between": [fid(a), fid(b)],
+            "positions": {fid(c): st(c)["position"] for c in (a, b)},
+            "names": {fid(c): c["name"] for c in (a, b)},
         }
     )
     return 0
@@ -7173,9 +7402,8 @@ def cmd_place(args: argparse.Namespace) -> int:
     """The `place` command: put a character on a cell."""
     c = load(args.file)
     extra = [load(p) for p in args.extra or []]
-    if any(o["name"] == c["name"] for o in extra):
-        msg = "the same character was given twice"
-        raise SystemExit(msg)
+    if err := check_scene([c, *extra]):
+        raise SystemExit(err)
     try:
         grid = load_map(args.map)
         place(c, parse_cell(args.cell, grid), extra, grid)
@@ -7183,7 +7411,14 @@ def cmd_place(args: argparse.Namespace) -> int:
         out({"error": "can't place", "reason": str(e)})
         return 1
     save_all([c, *extra])
-    out({"placed": c["name"], "position": st(c)["position"], "range": dict(st(c)["range"])})
+    out(
+        {
+            "placed": fid(c),
+            "position": st(c)["position"],
+            "range": dict(st(c)["range"]),
+            "names": {fid(o): o["name"] for o in (c, *extra)},
+        }
+    )
     return 0
 
 
@@ -7193,11 +7428,11 @@ def cmd_reset(args: argparse.Namespace) -> int:
     The named fighters are fresh again (dropped from the fight's state), the ground is emptied and the traps are
     live and unseen again; no sheet is written.
     """
-    names = [load(p)["name"] for p in args.files]
+    ids = [fid(load(p)) for p in args.files]
     POOL.clear()
     FIGHT["ground"] = []
     clear_traps()
-    forget_status(names)
+    forget_status(ids)
     out({"reset": args.files, "fight": str(FIGHT["dir"])})
     return 0
 
@@ -7219,6 +7454,7 @@ def cmd_initiative(args: argparse.Namespace) -> int:
         die = rng.randint(1, 10)
         rows.append(
             {
+                "id": fid(c),
                 "name": c["name"],
                 "file": p,
                 "roll": die,
@@ -7230,7 +7466,7 @@ def cmd_initiative(args: argparse.Namespace) -> int:
     rows.sort(key=lambda r: (r["total"], r["initiative"], r["tiebreak"]), reverse=True)
     for r in rows:
         r.pop("tiebreak")
-    out({"order": [r["name"] for r in rows], "rolls": rows})
+    out({"order": [r["id"] for r in rows], "rolls": rows, "names": {r["id"]: r["name"] for r in rows}})
     return 0
 
 
@@ -7240,13 +7476,15 @@ def cmd_status(args: argparse.Namespace) -> int:
         chars = [load(p) for p in args.files]
         actor = None
         if args.actor is not None:
-            actor = next((c for c in chars if c["name"] == args.actor), None)
+            actor = find_fighter(chars, args.actor)
             if actor is None:
                 out({"error": "unknown actor", "name": args.actor})
                 return 1
         print(positions_prose(chars, load_map(args.map), actor))
         return 0
-    res = {(c := load(p))["name"]: band(c) for p in args.files}
+    chars = [load(p) for p in args.files]
+    res = {fid(c): band(c) for c in chars}
+    res["names"] = {fid(c): c["name"] for c in chars}
     if POOL:
         res["_ground"] = POOL  # what lies on the floor, each with its cell
     res["fight"] = str(FIGHT["dir"])  # whose state this is
@@ -7403,6 +7641,12 @@ def by_name(args: argparse.Namespace) -> None:
         args.map = FN.lookup(args.map, MAPS_PATH)
 
 
+def sheet_args(args: argparse.Namespace) -> list[str]:
+    """Every sheet the command line names (after by_name()): the name index of an old fight state starts with them."""
+    out_ = [getattr(args, a) for a in SHEET_ARGS if getattr(args, a, None)]
+    return out_ + [f for a in SHEET_LISTS for f in getattr(args, a, None) or []]
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command line: open the fight, run the command, return its exit code."""
     p = parser()
@@ -7414,7 +7658,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.common_creatures:
         global COMMON_CREATURES_PATH  # noqa: PLW0603  default path the command line overrides
         COMMON_CREATURES_PATH = Path(args.common_creatures)
-    open_fight(Path(args.fight) if args.fight else CLI_FIGHT, load_map(args.map) if args.map else None)
+    open_fight(
+        Path(args.fight) if args.fight else CLI_FIGHT, load_map(args.map) if args.map else None, sheets=sheet_args(args)
+    )
     if not args.map and fight_map() is not None:  # a fight on a map with levels goes on on it
         args.map = fight_map()["path"]
     if args.common:
