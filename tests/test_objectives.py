@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from fights.engine import objectives as OB
 from fights.engine import resolve as R
-from conftest import sheet
+from conftest import stub as sheet
 
 SIDES = {"A": "players", "B": "players", "X": "dogs", "Y": "dogs"}
 GRID = R.default_grid()

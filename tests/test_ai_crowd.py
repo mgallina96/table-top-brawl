@@ -8,10 +8,10 @@ from collections import Counter
 
 import pytest
 
-from conftest import use_grid, Dice, spawn_creature
+from conftest import Dice, ground_slot, spawn_creature, use_grid
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from invariants import SHEETS, check_invariants, fresh
+from invariants import SHEETS, check_chars, fresh
 
 ENV: set = set()
 
@@ -26,14 +26,15 @@ def big_map(tmp_path, size=50, name="big"):
     return R.load_map(str(p))
 
 
-def crowd(n_people: int, n_wolves: int, grid: dict, rng: random.Random, tmp_path) -> list[dict]:
-    """People (red) in the north-west, wolves (blue) in the south-east, far apart."""
+def crowd(fight, n_people: int, n_wolves: int, grid: dict, rng: random.Random, tmp_path) -> list[dict]:
+    """People (red) in the north-west, wolves (blue) in the south-east, far apart; all joined to `fight`."""
     people = []
     for i in range(n_people):
         c = fresh(rng.choice(SHEETS))
         c["name"], c["side"], c["_id"] = f"P{i}", "red", f"p{i}"  # one sheet may be drawn twice: its own id
-        people.append(c)
-    wolves = R.spawn_creature("wolf", tmp_path / "den", [c["name"] for c in people], count=n_wolves) if n_wolves else []
+        people.append(fight.join(c))
+    wolves = spawn_creature(fight, "wolf", tmp_path / "den", [c["name"] for c in people], count=n_wolves) if n_wolves else []
+    use_grid(fight, grid)
     for w in wolves:
         w["side"] = "blue"
         R.st(w)["range"] = {}
@@ -57,10 +58,10 @@ def ai_turn(actor, chars, order, grid, rng, deep):
     assert ranked, f"{actor['name']} has no legal move"
     best = ranked[0]
     use_grid(actor.session, grid)
-    why = R.why_not(actor.session.state, R.Command(actor=actor, action=best["action"], target=best["target"], object=best["object"], others=chars, compel_target=best["compel_target"], to=best.get("to"), env=ENV))
+    why = R.why_not(actor.session.state, R.Command(actor=actor, action=best["action"], target=best["target"], object=ground_slot(actor.session, best["object"]), others=chars, compel_target=best["compel_target"], to=best.get("to"), env=ENV))
     assert why is None, (actor["name"], best["action"]["id"], best.get("to"), why)  # legal as given
     use_grid(actor.session, grid)
-    ev = actor.session.resolve(R.Command(actor=actor, action=best["action"], target=best["target"], object=best["object"], others=chars, compel_target=best["compel_target"], to=best.get("to"), away=best.get("away"), land=best.get("land")), rng)
+    ev = actor.session.resolve(R.Command(actor=actor, action=best["action"], target=best["target"], object=ground_slot(actor.session, best["object"]), others=chars, compel_target=best["compel_target"], to=best.get("to"), away=best.get("away"), land=best.get("land")), rng)
     R.cleanup_scene(chars)
     if ev.get("fled"):
         order.remove(actor)
@@ -71,7 +72,7 @@ def ai_turn(actor, chars, order, grid, rng, deep):
 def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
     """The AI plays every fighter for n_rounds; returns (turns as (name, move) records)."""
     rng = Dice(seed)
-    R.POOL.clear()
+    chars[0].session.set_ground([])
     order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     log = []
     for _ in range(n_rounds):
@@ -85,7 +86,7 @@ def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
                     ev = R.upkeep_scene(actor, rng)
                     R.cleanup_scene(chars)
                     if check:
-                        check_invariants(chars, ev, grid)
+                        check_chars(chars, ev, grid)
                 continue
             before = R.position(actor)
             near = any(R.cell_dist(R.position(o), before) <= R.speed(actor) + 1 for o in chars
@@ -93,30 +94,30 @@ def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
             best, ev = ai_turn(actor, chars, order, grid, rng, deep)
             log.append((actor["name"], best["action"]["id"], bool(best.get("to")), near, bool(ev.get("moved"))))
             if check:
-                check_invariants(chars, ev, grid)
+                check_chars(chars, ev, grid)
     return log
 
 
 @pytest.mark.slow
-def test_a_big_brawl_keeps_the_invariants_and_every_pick_is_legal(tmp_path):
+def test_a_big_brawl_keeps_the_invariants_and_every_pick_is_legal(tmp_path, fight):
     """40 fighters on 50x50 with the FIGHT profile: the usual invariants after every turn (positions included) and every
     move the AI picks is legal exactly as given (destination and all)."""
     rng = random.Random(11)
     grid = big_map(tmp_path)
-    chars = crowd(20, 20, grid, rng, tmp_path)
+    chars = crowd(fight, 20, 20, grid, rng, tmp_path)
     assert len(chars) == 40
     log = rounds(chars, grid, 5, 4)
     assert len(log) > 100
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3, *(pytest.param(s, marks=pytest.mark.slow) for s in range(4, 9))])
-def test_twenty_wolves_against_six_people_do_not_stall(tmp_path, seed):
+def test_twenty_wolves_against_six_people_do_not_stall(tmp_path, seed, fight):
     """Every AI turn moves or acts on someone: nobody waits or stands about while there is an enemy to walk
     to or fight, and the two packs meet and hurt each other. Over several placements, so a standoff can't hide
     behind one lucky seed."""
     rng = random.Random(seed)
     grid = big_map(tmp_path)
-    chars = crowd(6, 20, grid, rng, tmp_path)
+    chars = crowd(fight, 6, 20, grid, rng, tmp_path)
     hp = {c["name"]: R.st(c)["hp"] for c in chars}
     log = rounds(chars, grid, 9, 14, check=False)
     idle = [t for t in log if t[1] in ("wait", "catch_breath", "guard", "brace") and not t[2] and not t[3]]
@@ -156,11 +157,11 @@ def test_a_wolf_walking_towards_a_pack_marches_rather_than_rests(make_char, tmp_
 
 
 @pytest.mark.parametrize("deep", [False, pytest.param(True, marks=pytest.mark.slow)])
-def test_the_fight_profile_gives_the_same_picks_as_the_duel_one_in_a_small_scene(tmp_path, deep):
+def test_the_fight_profile_gives_the_same_picks_as_the_duel_one_in_a_small_scene(tmp_path, deep, fight):
     """Within the horizon, with no more than SMALL fighters there, the budget changes nothing."""
     rng = random.Random(4)
     grid = big_map(tmp_path)
-    chars = crowd(3, 3, grid, rng, tmp_path)
+    chars = crowd(fight, 3, 3, grid, rng, tmp_path)
     for c, cell in zip(chars, [(10, 10), (11, 10), (12, 11), (14, 10), (15, 11), (13, 12)], strict=True):
         R.st(c)["position"] = list(cell)
     R.sync_ranges(chars)
@@ -171,13 +172,13 @@ def test_the_fight_profile_gives_the_same_picks_as_the_duel_one_in_a_small_scene
             (r["action"]["id"], r["target"] and r["target"]["name"], r["to"], round(r["score"], 9)) for r in b]
 
 
-def melee(tmp_path, n=24, seed=2, size=20):
+def melee(fight, tmp_path, n=24, seed=2, size=20):
     """n fighters in two camps on a small open map (all of them within each other's horizon)."""
     rng = random.Random(seed)
     p = tmp_path / f"open{size}.json"
     p.write_text(json.dumps({"name": "open", "rows": ["." * size for _ in range(size)], "legend": {}}))
     grid = R.load_map(str(p))
-    chars = crowd(n // 2, n // 2, grid, rng, tmp_path)
+    chars = crowd(fight, n // 2, n // 2, grid, rng, tmp_path)
     cells = [(x, y) for x in range(5, 15) for y in range(3, 17)]
     rng.shuffle(cells)
     for c, cell in zip(chars, cells, strict=False):
@@ -187,8 +188,8 @@ def melee(tmp_path, n=24, seed=2, size=20):
 
 
 class TestNeighbourhood:
-    def test_a_crowd_is_cut_to_the_nearest_and_the_ones_that_matter(self, tmp_path):
-        grid, chars = melee(tmp_path)
+    def test_a_crowd_is_cut_to_the_nearest_and_the_ones_that_matter(self, tmp_path, fight):
+        grid, chars = melee(fight, tmp_path)
         actor = chars[0]
         members, local, pruned, beyond, wide = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
         assert pruned and actor in members and len(members) < len(chars) // 2
@@ -199,8 +200,8 @@ class TestNeighbourhood:
         everyone = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.DUEL, deep=False)
         assert len({r["target"]["name"] for r in everyone if r["target"] is not None}) > len(aimed)
 
-    def test_the_nearest_enemies_are_in_and_so_is_everyone_a_dash_and_a_step_away(self, tmp_path):
-        grid, chars = melee(tmp_path)
+    def test_the_nearest_enemies_are_in_and_so_is_everyone_a_dash_and_a_step_away(self, tmp_path, fight):
+        grid, chars = melee(fight, tmp_path)
         actor = chars[0]
         members, local, _, _, _ = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
         foes = sorted((c for c in chars if not AI.allied(actor, c)),
@@ -246,8 +247,8 @@ class TestNeighbourhood:
 
 
 class TestTheLookahead:
-    def test_a_clearly_worse_move_stops_early_and_the_best_keeps_all_its_runs(self, tmp_path, monkeypatch):
-        grid, chars = melee(tmp_path, n=20)
+    def test_a_clearly_worse_move_stops_early_and_the_best_keeps_all_its_runs(self, tmp_path, monkeypatch, fight):
+        grid, chars = melee(fight, tmp_path, n=20)
         actor = chars[0]
         calls = []
         real = AI.lookahead
@@ -265,24 +266,24 @@ class TestTheLookahead:
         assert AI.SIM_RUNS in runs.values() and AI.RACE_RUNS in runs.values(), runs  # the leader ran 100, a worse one 20
         assert runs[ranked[0]["_i"]] == AI.SIM_RUNS or any(r.get("tied") for r in ranked)
 
-    def test_below_the_threshold_it_races_too(self, tmp_path, monkeypatch):
+    def test_below_the_threshold_it_races_too(self, tmp_path, monkeypatch, fight):
         """Racing is in every profile (stronger-ai: it costs no measurable strength): an unpruned scene plays
         RACE_RUNS first, then the rest only for the moves still close to the best."""
-        grid, chars = melee(tmp_path, n=6, size=10)
+        grid, chars = melee(fight, tmp_path, n=6, size=10)
         calls = []
         real = AI.lookahead
         monkeypatch.setattr(AI, "lookahead", lambda r, *a, **k: calls.append(k.get("first", 0)) or real(r, *a, **k))
         AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT._replace(top=None, runs=None, depth=0))
         assert AI.RACE_RUNS in calls  # a second stage
 
-    def test_the_same_scene_gives_the_same_suggestion_twice(self, tmp_path):
-        grid, chars = melee(tmp_path, n=16)
+    def test_the_same_scene_gives_the_same_suggestion_twice(self, tmp_path, fight):
+        grid, chars = melee(fight, tmp_path, n=16)
         a = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
         b = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
         assert [(r["action"]["id"], r["to"], r["score"]) for r in a] == [(r["action"]["id"], r["to"], r["score"]) for r in b]
 
-    def test_a_suggestion_over_the_work_limit_says_so_and_is_repeatable(self, tmp_path):
-        grid, chars = melee(tmp_path, n=24)
+    def test_a_suggestion_over_the_work_limit_says_so_and_is_repeatable(self, tmp_path, fight):
+        grid, chars = melee(fight, tmp_path, n=24)
         tight = AI.FIGHT._replace(max_units=1)
         a = AI.suggest(chars[0], chars, ENV, grid=grid, budget=tight)
         b = AI.suggest(chars[0], chars, ENV, grid=grid, budget=tight)
@@ -291,8 +292,8 @@ class TestTheLookahead:
         free = AI.suggest(chars[0], chars, ENV, grid=grid, budget=AI.FIGHT)
         assert not any(r.get("cut") for r in free) and "budget cut" not in AI.explain(free[0])
 
-    def test_a_cut_looks_at_fewer_fighters_before_it_plays_fewer_runs(self, tmp_path, monkeypatch):
-        grid, chars = melee(tmp_path, n=24)
+    def test_a_cut_looks_at_fewer_fighters_before_it_plays_fewer_runs(self, tmp_path, monkeypatch, fight):
+        grid, chars = melee(fight, tmp_path, n=24)
         sizes = []
         real_n = AI.neighbourhood
 
@@ -306,9 +307,9 @@ class TestTheLookahead:
         assert sizes[0] > sizes[-1] and len(sizes) == 3  # the limits were tightened, twice
 
 
-def test_a_compelled_fighter_can_always_go_after_who_they_are_compelled_to(tmp_path):
+def test_a_compelled_fighter_can_always_go_after_who_they_are_compelled_to(tmp_path, fight):
     """The one they are forced to go after is a target however far down the list, so there is always a legal move."""
-    grid, chars = melee(tmp_path, n=24)
+    grid, chars = melee(fight, tmp_path, n=24)
     actor = chars[0]
     foes = sorted((c for c in chars if not AI.allied(actor, c)),
                   key=lambda c: (R.steps_to(grid, R.position(actor), R.position(c)), c["name"]))

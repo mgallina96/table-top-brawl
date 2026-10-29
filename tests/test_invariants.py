@@ -15,7 +15,7 @@ from fights.engine import resolve as R
 from invariants import (
     HELD_FIELDS,
     check_fixtures,
-    check_invariants,
+    check_chars,
     check_move_records,
     check_parts,
     check_sheets_unchanged,
@@ -51,7 +51,7 @@ def test_a_clinch_on_both_sheets(pair):
     R.cleanup_scene([a, b])
     assert R.get_range(a, b) == R.get_range(b, a) == "clinch"
     assert R.cell_dist(R.position(a), R.position(b)) == 1
-    check_invariants([a, b], ev)
+    check_chars([a, b], ev)
 
 
 def test_killed(pair):
@@ -62,7 +62,7 @@ def test_killed(pair):
     R.cleanup_scene([a, b])
     assert R.dead(b) and R.position(b) is None
     assert R.st(b)["died_at"] == list(cell) and not R.blocking(R.default_grid(), cell)
-    check_invariants([a, b], ev)
+    check_chars([a, b], ev)
 
 
 def test_the_holder_goes_down(make_char):
@@ -77,7 +77,7 @@ def test_the_holder_goes_down(make_char):
     assert not R.can_act(a)
     assert R.st(b)["pinned_by"] != "A" and "pinned" not in R.st(b)["conditions"]
     assert not R.st(b).get("submission_hold")
-    check_invariants([a, b, c], ev)
+    check_chars([a, b, c], ev)
 
 
 def test_knocked_to_zero(pair):
@@ -87,7 +87,7 @@ def test_knocked_to_zero(pair):
     R.cleanup_scene([a, b])
     assert R.st(b)["hp"] <= 0 and not R.dead(b)
     assert "down" in R.st(b)["conditions"] and not R.can_act(b)
-    check_invariants([a, b], ev)
+    check_chars([a, b], ev)
 
 
 def test_two_bleeding_wounds(pair):
@@ -95,7 +95,7 @@ def test_two_bleeding_wounds(pair):
     for _ in range(2):
         ev = a.session.resolve(R.Command(actor=a, action=act(on_hit=["bleeding"]), target=b, others=[a, b]), faces(HIT, rest=1))
         R.cleanup_scene([a, b])
-        check_invariants([a, b], ev)
+        check_chars([a, b], ev)
     bleeding = R.st(b)["conditions"]["bleeding"]
     assert len(bleeding) == 2 and all(isinstance(t, int) and t >= 1 for t in bleeding)  # noqa: PLR2004
 
@@ -109,7 +109,7 @@ def test_picked_up_from_the_ground(make_char, ground):
     R.cleanup_scene([a, b])
     held = R.st(a)["holding"]
     assert held["name"] == "chair" and held["tags"] and set(held) <= HELD_FIELDS
-    check_invariants([a, b], ev)
+    check_chars([a, b], ev)
 
 
 def test_a_flanked_attack(make_char):
@@ -156,7 +156,7 @@ def test_shoved_at_a_blade_trap(make_char):
         if R.why_not(a.session.state, R.Command(actor=a, action=common(aid), target=trap, others=[a, trap], env=set())) is None:
             ev = a.session.resolve(R.Command(actor=a, action=common(aid), target=trap, others=[a, trap]), faces(HIT))
             R.cleanup_scene([a, trap])
-            check_invariants([a, trap], ev)
+            check_chars([a, trap], ev)
         check_fixtures([a, trap], fixtures)
     assert R.position(trap) == (4, 4)
     assert "pinned" not in R.st(trap)["conditions"] and "clinch" not in R.st(trap)["range"].values()
@@ -189,7 +189,7 @@ def test_a_hit_with_damage_says_no_number(pair):
     ev = a.session.resolve(R.Command(actor=a, action=act(damage="1d4", on_hit=["dazed"]), target=b, others=[a, b]), faces(HIT, rest=3))
     R.cleanup_scene([a, b])
     assert ev["summary"].endswith(".") and not re.search(r"\d", narrator_text(ev, [a, b]))
-    check_invariants([a, b], ev)
+    check_chars([a, b], ev)
 
 
 # --------------------------------------------------------------------------- the profiles

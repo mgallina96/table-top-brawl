@@ -116,6 +116,10 @@ class LiveFighter(Fighter):
         self.fid = sheet["_id"]
         self.sheet = sheet
 
+    def __setitem__(self, key: str, value: object) -> None:
+        """Set a key of the fighter's own sheet (arranging a fighter before the fight, e.g. its side in a test)."""
+        self.sheet[key] = value  # type: ignore[index]
+
     @property
     def status(self) -> dict:
         """The session's current status of this fighter."""

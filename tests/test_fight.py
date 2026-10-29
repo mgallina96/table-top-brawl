@@ -6274,7 +6274,6 @@ def roster(tmp_path):
     folder.mkdir()
     for n in ("Ann", "Bob", "Cid"):
         data = sheet(n)
-        del data["current_status"]
         (folder / f"{n.lower()}.json").write_text(json.dumps(data), encoding="utf-8")
     return folder
 

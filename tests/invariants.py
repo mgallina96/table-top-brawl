@@ -274,10 +274,17 @@ def check_refs(chars: list, known: set | None = None) -> None:
 
 
 def check_invariants(state: R.FightState, ids: Sequence[str], ev: dict, grid: dict, known: set | None = None):
-    chars = views(state, ids)
+    """The invariants of the scene `ids` of `state` after the turn whose outcome is `ev`."""
+    check_chars(views(state, ids), ev, grid, known, ground=state.ground)
+
+
+def check_chars(chars: list, ev: dict, grid: dict | None = None, known: set | None = None, *, ground=None) -> None:
+    """The invariants of these fighters (views of one scene) after the turn whose outcome is `ev`."""
+    grid = grid or R.default_grid()
+    ground = R.ground_of(chars[0]) if ground is None else ground
     by = {R.fid(c): c for c in chars}
     check_parts(ev)
-    check_grid(chars, state.ground, grid)
+    check_grid(chars, ground, grid)
     check_refs(chars, known)
     for c in chars:
         check_status(c, by)

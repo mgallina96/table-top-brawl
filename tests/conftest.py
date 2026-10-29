@@ -269,6 +269,13 @@ def spawn_creature(fight, cid, out_dir, taken=(), count=1) -> list:
     return [fight.join(c) for c in R.spawn_creature(cid, out_dir, taken, count)]
 
 
+def ground_slot(fight, obj):
+    """An object for a Command: its index when it lies on `fight`'s ground (identity), else the object itself."""
+    if obj is None:
+        return None
+    return next((i for i, o in enumerate(fight.state.ground) if o is obj), obj)
+
+
 def use_library(session, lib=None) -> None:
     """Play with the library of the engine's default folders as they are now (or `lib`): a test that changed
     R.COMMON_*_PATH after its fight opened."""
