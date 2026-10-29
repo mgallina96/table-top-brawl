@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ScriptedRNG, action, common, state_of
+from conftest import ScriptedDice, action, common, state_of
 from fights import fight as F
 from fights.engine import ai as AI
 from fights.engine import filenames as FN
@@ -23,7 +23,7 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import tournament as TN
 
-HIT = (6, 5)  # attack d10, defense d10
+HIT = {"attack": 6, "defense": 5}
 AIDA, ZOIE, LUZ = "aida_grassi", "zoie_ross", "luz_avalos"
 
 
@@ -120,10 +120,10 @@ class TestReferences:
         a, z = pair(tmp_path)
         R.set_range(a, z, "clinch")
         R.st(z)["conditions"]["prone"] = None
-        R.resolve(a, common("pin"), z, None, ScriptedRNG(*HIT), [a, z])
+        R.resolve(a, common("pin"), z, None, ScriptedDice(HIT), [a, z])
         assert R.st(z)["pinned_by"] == AIDA
-        R.resolve(a, common("choke"), z, None, ScriptedRNG(*HIT, 10, 10, 10), [a, z])
-        R.resolve(a, common("choke"), z, None, ScriptedRNG(*HIT, 10, 10, 10), [a, z])
+        R.resolve(a, common("choke"), z, None, ScriptedDice(HIT), [a, z])
+        R.resolve(a, common("choke"), z, None, ScriptedDice(HIT | {"yield": 10}), [a, z])  # the lock closes: one yield check
         assert R.st(z)["submission_by"] == AIDA and R.st(z)["submission_hold"]["by"] == AIDA
 
     def test_compel_by_id(self, tmp_path):
@@ -131,7 +131,7 @@ class TestReferences:
         a, z = pair(tmp_path)
         R.set_range(a, z, "apart")
         a["stats"]["WIT"] = 9
-        ev = R.resolve(a, common("compel_duel"), z, None, ScriptedRNG(*HIT), [a, z])
+        ev = R.resolve(a, common("compel_duel"), z, None, ScriptedDice(HIT), [a, z])
         comp = R.compulsion(z)
         assert comp["by"] == AIDA and comp["target"] == AIDA
         assert f"{ZOIE}:compelled" in ev["flags"] and ev["compelled"]["target"] == AIDA
@@ -142,13 +142,13 @@ class TestReferences:
         """compulsion, "The target flees": the compulsion naming her id loses its target."""
         a, z = pair(tmp_path)
         R.set_range(a, z, "apart")
-        R.resolve(a, common("compel_duel"), z, None, ScriptedRNG(*HIT), [a, z])
+        R.resolve(a, common("compel_duel"), z, None, ScriptedDice(HIT), [a, z])
         assert R.forget_target(z, AIDA) and R.compulsion(z)["target"] is None
 
     def test_death_forgets_the_target(self, tmp_path):
         a, z = pair(tmp_path)
         R.set_range(a, z, "apart")
-        R.resolve(a, common("compel_duel"), z, None, ScriptedRNG(*HIT), [a, z])
+        R.resolve(a, common("compel_duel"), z, None, ScriptedDice(HIT), [a, z])
         R.st(a)["hp"] = -R.st(a)["max_hp"]
         notes = R.cleanup([a, z])
         assert R.compulsion(z)["target"] is None and (ZOIE, notes[-1][1]) in notes
@@ -159,9 +159,9 @@ class TestReferences:
         luz = R.load(str(copy_sheet(tmp_path, LUZ)))
         R.set_range(a, z, "clinch")
         R.st(z)["conditions"]["prone"] = None
-        R.resolve(a, common("pin"), z, None, ScriptedRNG(*HIT), [a, z, luz])
+        R.resolve(a, common("pin"), z, None, ScriptedDice(HIT), [a, z, luz])
         R.set_range(luz, a, "striking", [z])
-        ev = R.resolve(luz, common("pull_off"), a, None, ScriptedRNG(10, 1), [a, z, luz])
+        ev = R.resolve(luz, common("pull_off"), a, None, ScriptedDice({"attack": 10, "defense": 1}), [a, z, luz])
         assert ev["released"] == [ZOIE] and f"{ZOIE}:released" in ev["flags"]
         assert ev["names"][ZOIE] == "Zoie Ross" and "Zoie Ross is pulled free of the hold" in ev["summary"]
 
@@ -169,7 +169,7 @@ class TestReferences:
         a, z = pair(tmp_path)
         R.set_range(a, z, "clinch")
         R.st(a)["conditions"]["prone"] = None
-        ev = R.resolve(a, common("scramble_up"), None, None, ScriptedRNG(1, 10), [a, z])
+        ev = R.resolve(a, common("scramble_up"), None, None, ScriptedDice({"attack": 1, "defense": 10}), [a, z])
         assert ev["kept_down_by"] == [ZOIE] and ev["contests"][0]["vs"] == ZOIE
         assert "Aida Grassi is kept down by Zoie Ross" in ev["flags"]
 
@@ -188,7 +188,7 @@ class TestTheOutcome:
     def test_a_jab_between_readable_stems(self, tmp_path):
         """narration-output, "A jab between readable stems"."""
         a, z = pair(tmp_path)
-        ev = R.resolve(a, common("jab"), z, None, ScriptedRNG(*HIT, 2, 5), [a, z])
+        ev = R.resolve(a, common("jab"), z, None, ScriptedDice(HIT), [a, z])
         assert ev["actor"] == AIDA and ev["target"] == ZOIE
         assert ev["names"] == {AIDA: "Aida Grassi", ZOIE: "Zoie Ross"}
         assert ev["summary"].startswith("Aida Grassi") and ev["target_state"]["range"] == {AIDA: "striking"}
@@ -208,14 +208,14 @@ class TestTheOutcome:
             a, z = pair(tmp_path / str(len(out)), names=stems)
             R.set_range(a, z, "apart" if aid == "compel_duel" else "clinch")
             R.st(z)["conditions"]["prone"] = None
-            ev = R.resolve(a, common(aid), z, None, ScriptedRNG(*HIT, 2, 5), [a, z])
+            ev = R.resolve(a, common(aid), z, None, ScriptedDice(HIT | ({"damage": 2} if aid == "jab" else {})), [a, z])
             out.append((ev["summary"], ev["beat"]))
         assert out[0] == out[1]
 
     def test_a_skipped_turn(self, tmp_path):
         a, _ = pair(tmp_path)
         R.st(a)["hp"] = 0
-        ev = R.upkeep(a, ScriptedRNG())
+        ev = R.upkeep(a, ScriptedDice())
         assert ev["actor"] == AIDA and ev["names"] == {AIDA: "Aida Grassi"} and ev["summary"] == "Aida Grassi is down."
 
     def test_ids_dont_move_a_decision(self, tmp_path):
