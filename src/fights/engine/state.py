@@ -304,8 +304,9 @@ class FightState:
         )
 
     def ids(self) -> list[str]:
-        """Who is in the scene now, in join order."""
-        return [i for i in self.fighters if i in self.present]
+        """Who is in the scene now, in join order (whoever has a sheet: a recorded fighter whose sheet isn't loaded waits)."""
+        sheets = self.defs.sheets
+        return [i for i in self.fighters if i in self.present and i in sheets]
 
     def status(self, fid: str) -> dict:
         """The status of fighter `fid` (KeyError when the state has none)."""

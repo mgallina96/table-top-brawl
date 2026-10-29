@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import use_grid, Dice, ScriptedDice, common, initiative, state_of, trap_dict, Ground
+from conftest import Dice, Ground, ScriptedDice, common, initiative, state_of, trap_dict, use_grid, working
 from fights import fight as F
 from fights.engine import ai as AI
 from fights.engine import balance as B
@@ -130,8 +130,8 @@ class TestMapFile:
 
     def test_drawn_one_level_at_a_time(self, g):
         """A window shows one level (map-levels-screen); without a window the levels are drawn one under the other."""
-        c = {"_id": "A", "name": "A", "current_status": {"position": list(up(g, 2, 2)), "hp": 5, "max_hp": 5, "conditions": {},
-                                             "range": {}}}
+        c = R.Fighter.stub({"_id": "A", "name": "A"}, {"position": list(up(g, 2, 2)), "hp": 5, "max_hp": 5,
+                                                       "conditions": {}, "range": {}})
         win = MV.Viewport.whole(g)
         ground = MV.map_text(g, [c], tileset="ascii", window=win).plain.splitlines()
         assert len(ground) == g["h"] and "A " not in "".join(ground)
@@ -164,9 +164,9 @@ class TestMapFile:
         assert not seps & set(F.zone_cells((0, 0, 9, 12), g))
         assert not seps & {c for region in B.map_regions(g) for c in region}
         assert not seps & set(R.features(g)["cell"])
-        fight.set_ground([{"name": "brick", "tags": []}])
-        R.place_pool(g)
-        assert tuple(fight.state.ground[0]["at"]) not in seps
+        ground = [{"name": "brick", "tags": []}]
+        R.place_pool(ground, g)
+        assert tuple(ground[0]["at"]) not in seps
 
 
 # =========================================================================== positions on a level
@@ -213,57 +213,61 @@ class TestPositions:
         assert ev["actor_state"]["position"] == [2, 4, 1]
         assert "moves 2,2,1 -> 2,4,1" in ev["beat"]
 
-    def test_a_ground_level_file(self, tmp_path, make_char, fight):
+    def test_a_ground_level_file(self, tmp_path, make_char):
         """A single-level map writes cells as before: [x, y], no level, the same bytes."""
-        a = make_char("A")
+        path = make_char("A")["_path"]
         arena = R.default_grid()
-        R.open_fight(tmp_path / "plain", arena)
-        R.place_scene(a, (4, 6), [a], arena)
-        fight.set_ground([{"name": "brick", "tags": [], "at": [3, 3]}])
-        R.TRAPS["spent"], R.TRAPS["revealed"] = {(2, 2, 0)}, {(2, 2)}
-        fight.save()
+        session = R.open_fight(tmp_path / "plain", arena)
+        a = session.join(R.load(path))
+        session.place(a, (4, 6))
+        session.set_ground([{"name": "brick", "tags": [], "at": [3, 3]}])
+        session.state = session.state.replace(traps=R.Traps(frozenset({(2, 2, 0)}), frozenset({(2, 2)})))
+        session.save()
         data = state_of(tmp_path / "plain")
-        assert data["status"]["A"]["position"] == [4, 6] and data["ground"][0]["at"] == [3, 3]
+        assert data["fighters"]["A"]["position"] == [4, 6] and data["ground"][0]["at"] == [3, 3]
         assert data["terrain"] == {"spent": [[2, 2, 0]], "revealed": [[2, 2]]} and "map" not in data
         before = (tmp_path / "plain" / R.STATE).read_bytes()
-        R.open_fight(tmp_path / "plain", arena)
-        fight.save()
+        R.open_fight(tmp_path / "plain", arena).save()
         assert (tmp_path / "plain" / R.STATE).read_bytes() == before
 
     def test_a_ground_level_scenario(self):
         sc = R.load_scenario(paths.DATA / "scenarios" / "dogs_in_the_alley.json")
         assert sc["fighters"][0]["at"] == [29, 4] and sc["slots"][0]["zone"] == [1, 3, 3, 5]
 
-    def test_resumed_on_the_mezzanine(self, g, tmp_path, make_char, fight):
-        a = make_char("A")
+    def test_resumed_on_the_mezzanine(self, g, tmp_path, make_char):
+        path = make_char("A")["_path"]
         folder = tmp_path / "loft"
-        R.open_fight(folder, g)
-        R.place_scene(a, up(g, 2, 2), [a], g)
-        R.spawn_object("brick", at=up(g, 8, 4), grid=g)
-        R.TRAPS["revealed"] = {up(g, 3, 3)}
-        R.TRAPS["spent"] = {(*up(g, 3, 3), 0)}
-        fight.save()
+        session = R.open_fight(folder, g)
+        a = session.join(R.load(path))
+        session.place(a, up(g, 2, 2))
+        session.spawn_object("brick", at=up(g, 8, 4))
+        session.state = session.state.replace(
+            traps=R.Traps(frozenset({(*up(g, 3, 3), 0)}), frozenset({up(g, 3, 3)}))
+        )
+        session.save()
         data = state_of(folder)
-        assert data["status"]["A"]["position"] == [2, 2, 1] and data["ground"][-1]["at"] == [8, 4, 1]
+        assert data["fighters"]["A"]["position"] == [2, 2, 1] and data["ground"][-1]["at"] == [8, 4, 1]
         assert data["terrain"] == {"spent": [[3, 3, 1, 0]], "revealed": [[3, 3, 1]]}
         assert data["map"] == str(LOFT)
-        R.close_fight()
-        R.open_fight(folder, g)
-        back = R.load(a["_path"])
-        assert R.position(back) == up(g, 2, 2) and tuple(fight.state.ground[-1]["at"]) == up(g, 8, 4)
-        assert trap_dict(fight)["revealed"] == {up(g, 3, 3)} and trap_dict(fight)["spent"] == {(*up(g, 3, 3), 0)}
+        back = R.open_fight(folder)  # the file names its map: the cells are read on it
+        assert R.position(back.join(R.load(path))) == up(g, 2, 2)
+        assert tuple(back.state.ground[-1]["at"]) == up(g, 8, 4)
+        assert back.state.traps == R.Traps(frozenset({(*up(g, 3, 3), 0)}), frozenset({up(g, 3, 3)}))
 
-    def test_the_dead_keep_their_level(self, g, tmp_path, make_char, fight):
-        a, b = make_char("A"), make_char("B")
+    def test_the_dead_keep_their_level(self, g, tmp_path, make_char):
+        paths_ = [make_char("A")["_path"], make_char("B")["_path"]]
         folder = tmp_path / "loft"
-        R.open_fight(folder, g)
-        put(g, (a, up(g, 2, 2)), (b, (2, 2)))
-        R.st(a)["hp"] = -R.st(a)["max_hp"]
-        R.bury(a, [b])
-        fight.save()
+        session = R.open_fight(folder, g)
+        a, b = (session.join(R.load(p)) for p in paths_)
+        session.place(a, up(g, 2, 2))
+        session.place(b, (2, 2))
+        session.edit(a)["hp"] = -R.st(a)["max_hp"]
+        with working(session) as scene:
+            R.bury(scene.by_id["A"], [scene.by_id["B"]])
+        session.save()
         assert state_of(folder, "A")["died_at"] == [2, 2, 1]
-        R.open_fight(folder, g)
-        assert R.st(R.load(a["_path"]))["died_at"] == list(up(g, 2, 2))
+        back = R.open_fight(folder, g)
+        assert R.st(back.join(R.load(paths_[0])))["died_at"] == list(up(g, 2, 2))
 
 
 # =========================================================================== stairs
@@ -791,7 +795,8 @@ class TestPerches:
     def test_a_throwable_on_the_way(self, tmp_path, make_char):
         pg = perch_loft(tmp_path)
         a, z, scene = self.scene(pg, make_char)
-        R.spawn_object("beer bottle", at=R.to_cell([6, 4, 1], pg), grid=pg)
+        use_grid(a.session, pg)
+        a.session.spawn_object("beer bottle", at=R.to_cell([6, 4, 1], pg))
         ranked = AI.suggest(a, scene, set(), deep=False, grid=pg)
         assert any(perch_parts(r) for r in ranked)
 
@@ -872,12 +877,14 @@ class TestScenario:
 
     def test_set_up_upstairs(self, g, make_char, tmp_path, fight):
         red, blue = make_char("Red"), make_char("Blue")
-        R.open_fight(tmp_path / "loft", g)
+        session = R.open_fight(tmp_path / "loft", g)
         sc = R.load_scenario(SCENARIO)
-        chars, sides, *_, zones, _, _, _, _ = F.scenario_setup(sc, [red["_path"], blue["_path"]], tmp_path / "loft", g)
+        chars, sides, *_, zones, _, _, _, _ = F.scenario_setup(
+            session, sc, [red["_path"], blue["_path"]], tmp_path / "loft", g
+        )
         by = {c["name"]: c for c in chars}
         assert R.position(by["Red"]) == (2, 3) and R.level_of(R.position(by["Blue"]), g) == 1
-        assert zones["blue"] == (1, 8, 3, 10) and tuple(fight.state.ground[-1]["at"]) == up(g, 2, 1)
+        assert zones["blue"] == (1, 8, 3, 10) and tuple(session.state.ground[-1]["at"]) == up(g, 2, 1)
         assert state_of(tmp_path / "loft")["ground"][-1]["at"] == [2, 1, 1]
 
     def test_objectives_read_the_level(self, g, make_char):
@@ -913,8 +920,8 @@ class TestScenario:
 
 def char_at(name, cell):
     """A bare fighter on an engine cell, for the drawing (no sheet)."""
-    return {"_id": name, "name": name, "current_status": {"position": list(cell), "hp": 5, "max_hp": 5, "conditions": {},
-                                             "range": {}}}
+    return R.Fighter.stub({"_id": name, "name": name}, {"position": list(cell), "hp": 5, "max_hp": 5, "conditions": {},
+                                                        "range": {}})
 
 
 def drawn(g, chars, level, **kw):
@@ -1043,17 +1050,14 @@ class TestAutoPlacement:
         """A scenario's slot zone on the mezzanine: the fighter auto-placed there."""
         red, blue = make_char("Red", side="red"), make_char("Blue", side="blue")
         app = self.fake(g, [red, blue], {"blue": R.zone_to_cells([1, 1, 3, 3, 1], g)})
-        F.FightApp.place_fighter(app, blue)
-        assert R.level_of(R.position(blue), g) == 1
-        F.FightApp.place_fighter(app, red)
-        assert R.level_of(R.position(red), g) == 0  # no zone: the ground level
+        assert R.level_of(F.FightApp.auto_cell(app, blue), g) == 1
+        assert R.level_of(F.FightApp.auto_cell(app, red), g) == 0  # no zone: the ground level
 
     def test_a_full_zone_keeps_its_level(self, g, make_char):
         blues = [make_char(f"Blue {i}", side="blue") for i in range(3)]
         app = self.fake(g, blues, {"blue": R.zone_to_cells([8, 4, 8, 4, 1], g)})
         for c in blues:
-            F.FightApp.place_fighter(app, c)
-            R.place_scene(c, R.position(c), [o for o in blues if R.on_grid(o)], g)
+            R.place_scene(c, F.FightApp.auto_cell(app, c), [o for o in blues if R.on_grid(o)], g)
         assert {R.level_of(R.position(c), g) for c in blues} == {1}
         assert F.FightApp.entry_cell(app, blues[0], [(2, 2), up(g, 2, 2)]) == up(g, 2, 2)
 

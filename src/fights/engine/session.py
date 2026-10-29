@@ -142,7 +142,7 @@ def state_record(state: FightState, seq: int = 0) -> dict:
         "version": R.STATE_VERSION,
         "seq": seq,
         "fighters": {i: R.status_cells(copy.deepcopy(s), R.from_cell, None, grid) for i, s in state.fighters.items()},
-        "present": state.ids(),
+        "present": [i for i in state.fighters if i in state.present],
         "ground": R.ground_record(state.ground, grid),
         "terrain": R.traps_record(state.traps, grid),
         "sides": dict(state.sides),
@@ -162,7 +162,7 @@ def state_from_record(rec: Mapping, defs: Defs, where: object = "fight.state") -
     return FightState(
         defs=defs,
         fighters=fighters,
-        present=frozenset(i for i in rec.get("present", []) if i in defs.sheets and i in fighters),
+        present=frozenset(i for i in rec.get("present", []) if i in fighters),
         ground=tuple(ground),
         traps=R.traps_from(rec.get("terrain") or {}, grid),
         sides=dict(rec.get("sides", {})),
