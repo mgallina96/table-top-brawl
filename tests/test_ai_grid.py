@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from conftest import use_grid, Dice, trap_dict, spring_trap, Ground
+from conftest import Dice, Ground, spawn_creature, spring_trap, trap_dict, use_grid
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -240,11 +240,8 @@ class TestLegality:
                 use_grid(actor.session, grid)
                 assert R.why_not(actor.session.state, R.Command(actor=actor, action=r["action"], target=r["target"], object=r["object"], others=chars, compel_target=r["compel_target"], to=r["to"], then=r["then"], env=ENV)) is None
             top = AI.suggest(actor, chars, ENV)[0]
-            copies = R.copy_fighters(chars)
-            me = copies[0]
-            pick = lambda c: None if c is None else copies[chars.index(c)]  # noqa: E731
-            use_grid(me.session, grid)
-            ev = me.session.resolve(R.Command(actor=me, action=top["action"], target=pick(top["target"]), object=top["object"], others=copies, compel_target=pick(top["compel_target"]), to=top["to"], then=top["then"]), Dice(1))
+            command = R.Command(actor=actor, action=top["action"], target=top["target"], object=top["object"], others=chars, compel_target=top["compel_target"], to=top["to"], then=top["then"])
+            _, ev = R.resolve(actor.session.state, command, Dice(1))  # on the state: nothing changes
             assert ev["result"]  # it resolved without raising: the destination was reachable
 
     def test_pure_moves_are_waits(self, make_char, ground):
@@ -302,12 +299,13 @@ class TestThenMoves:
         a, z = self.throw_scene(make_char)
         m = next(m for m in AI.moves(a, [z], R.all_actions(a), ENV, [a, z])
                  if m.action["id"] == "throw_object" and m.then is not None)
-        AI.play_turn(a, [a, z], Dice(1), env=ENV, picker=lambda *args: m)
+        fight = a.session
+        pick = lambda actor, targets, acts, scene, grid, dice: m._replace(target=next(c for c in scene if c["name"] == "Zoie Ross"))  # noqa: E731
+        fight.state, _ = AI.play_turn(fight.state.replace(env=frozenset(ENV)), R.fid(a), Dice(1), picker=pick)
         assert R.position(a) == tuple(m.then)
-        a2, z2 = R.copy_fighters([a, z])
-        r = {"action": m.action, "target": z2, "object": None, "compel_target": None, "to": None, "then": (2, 5)}
-        assert len(AI.lookahead(r, a2, [a2, z2], runs=3, env=ENV)) == 3
-        assert R.position(a2) == tuple(m.then)  # played on copies
+        r = {"action": m.action, "target": z, "object": None, "compel_target": None, "to": None, "then": (2, 5)}
+        assert len(AI.lookahead(r, a, [a, z], runs=3, env=ENV)) == 3
+        assert R.position(a) == tuple(m.then)  # played on copies
 
     def test_said_in_the_explanation(self, make_char, ground):
         a, z = self.throw_scene(make_char)
@@ -352,9 +350,9 @@ class TestDeterminism:
     def test_suggestion_leaves_the_scene_alone(self, make_char, ground):
         a, b = make_char("A"), make_char("B")
         put([a, b], (2, 4), (6, 4))
-        before = copy.deepcopy((a, b))
+        before = a.session.state.snapshot()
         AI.suggest(a, [a, b], ENV)
-        assert (a, b) == before
+        assert a.session.state.snapshot() == before
 
     def test_choose_is_repeatable(self, make_char, ground):
         a, b = make_char("A"), make_char("B")
@@ -478,14 +476,14 @@ class TestTerrain:
 # =========================================================================== fixed creatures
 
 
-def fixture(cid, tmp_path):
-    (c,) = R.spawn_creature(cid, tmp_path / "den")
+def fixture(fight, cid, tmp_path):
+    (c,) = spawn_creature(fight, cid, tmp_path / "den")
     return c
 
 
 class TestFixedFoes:
-    def test_a_blade_trap_threatens_the_cells_next_to_it(self, make_char, ground, tmp_path):
-        a, trap = make_char("A"), fixture("blade_trap", tmp_path)
+    def test_a_blade_trap_threatens_the_cells_next_to_it(self, make_char, ground, tmp_path, fight):
+        a, trap = make_char("A"), fixture(fight, "blade_trap", tmp_path)
         put([a, trap], (1, 1), (5, 5))
         foes, threats = [trap], {id(trap): AI.threat(trap)}
         g = R.default_grid()
@@ -495,10 +493,10 @@ class TestFixedFoes:
             e = AI.exposure(cell, foes, threats, grid=g)
             assert (e > 0) == (R.cell_dist(cell, (5, 5)) == 1), cell  # it never moves: no step up to count
 
-    def test_a_turret_needs_sight(self, make_char, ground, tmp_path):
+    def test_a_turret_needs_sight(self, make_char, ground, tmp_path, fight):
         g = terrain_map(tmp_path, ["####################", "#..................#", "#..........%.......#",
                                    "#..................#", "####################"], **{"%": CROWD})
-        a, turret = make_char("A"), fixture("crossbow_turret", tmp_path)
+        a, turret = make_char("A"), fixture(fight, "crossbow_turret", tmp_path)
         for c, cell in ((a, (17, 1)), (turret, (9, 2))):
             R.place_scene(c, cell, [a, turret], g)
         hidden, seen = (14, 2), (13, 1)
@@ -506,11 +504,11 @@ class TestFixedFoes:
         foes, threats = [turret], {id(turret): AI.threat(turret)}
         assert AI.shoots(turret) and AI.shot_threat(turret) > 0
         assert AI.exposure(hidden, foes, threats, grid=g) < AI.exposure(seen, foes, threats, grid=g)
-        trap = fixture("blade_trap", tmp_path)  # a blade has no shot: sight changes nothing
+        trap = fixture(fight, "blade_trap", tmp_path)  # a blade has no shot: sight changes nothing
         assert not AI.shoots(trap) and AI.shot_threat(trap) == 0.0
 
-    def test_playing_a_trap(self, make_char, ground, tmp_path):
-        a, trap = make_char("A"), fixture("blade_trap", tmp_path)
+    def test_playing_a_trap(self, make_char, ground, tmp_path, fight):
+        a, trap = make_char("A"), fixture(fight, "blade_trap", tmp_path)
         put([a, trap], (4, 5), (5, 5))
         best = AI.suggest(trap, [a, trap], ENV, deep=False)[0]
         assert best["action"]["id"] == "swing" and best["target"] is a and best.get("to") is None
@@ -518,8 +516,8 @@ class TestFixedFoes:
         assert AI.suggest(trap, [a, trap], ENV, deep=False) == []  # nothing in reach: nothing to do
         assert R.fixed_idle(trap, ENV, [a, trap])
 
-    def test_smashing_a_trap(self, make_char, ground, tmp_path):
-        a, trap = make_char("A"), fixture("blade_trap", tmp_path)
+    def test_smashing_a_trap(self, make_char, ground, tmp_path, fight):
+        a, trap = make_char("A"), fixture(fight, "blade_trap", tmp_path)
         put([a, trap], (4, 5), (5, 5))
         ranked = AI.suggest(a, [a, trap], ENV, deep=False)
         hits = [r for r in ranked if r["target"] is trap and r["action"].get("damage")]
@@ -539,15 +537,15 @@ CORRIDOR = ["##############", "#....#########", "#............#", "#....########
 class TestTrapsAsScenery:
     """ai-traps-as-scenery: a fixture is a hazard, not a goal; a blow on it is worth the threat it takes away."""
 
-    def test_a_trap_is_no_foe(self, make_char, ground, tmp_path):
-        a, b, trap = make_char("A"), make_char("B"), fixture("blade_trap", tmp_path)
+    def test_a_trap_is_no_foe(self, make_char, ground, tmp_path, fight):
+        a, b, trap = make_char("A"), make_char("B"), fixture(fight, "blade_trap", tmp_path)
         put([a, b, trap], (1, 1), (8, 8), (5, 5))
         assert AI.live_foes(a, [a, b, trap]) == [b]
         assert not AI.real_foe(a, trap) and AI.real_foe(a, b) and AI.real_foe(trap, a)
         assert AI.live_foes(trap, [a, b, trap]) == [a, b]  # the trap's own foes are the fighters
 
-    def test_a_far_trap_is_worth_nothing(self, make_char, ground, tmp_path):
-        a, b, trap = make_char("A"), make_char("B"), fixture("blade_trap", tmp_path)
+    def test_a_far_trap_is_worth_nothing(self, make_char, ground, tmp_path, fight):
+        a, b, trap = make_char("A"), make_char("B"), fixture(fight, "blade_trap", tmp_path)
         put([a, b, trap], (2, 5), (8, 1), (5, 5))  # A can walk up to the blade and hit it this turn
         ranked = AI.suggest(a, [a, b, trap], ENV, deep=False)
         assert trap_parts(ranked, trap) and all(x == 0 for x in trap_parts(ranked, trap))
@@ -556,9 +554,9 @@ class TestTrapsAsScenery:
         for deep in (False, True):
             assert AI.suggest(a, [a, b, trap], ENV, deep=deep)[0]["target"] is not trap
 
-    def test_next_to_a_blade_with_no_way_out(self, make_char, ground, tmp_path):
+    def test_next_to_a_blade_with_no_way_out(self, make_char, ground, tmp_path, fight):
         g = terrain_map(tmp_path, POCKET)
-        a, b, trap = make_char("A"), make_char("B"), fixture("blade_trap", tmp_path)
+        a, b, trap = make_char("A"), make_char("B"), fixture(fight, "blade_trap", tmp_path)
         for c, cell in ((a, (1, 2)), (b, (5, 2)), (trap, (2, 2))):
             R.place_scene(c, cell, [a, b, trap], g)
         # every cell of A's room is next to the blade, and B is in the other room
@@ -569,15 +567,15 @@ class TestTrapsAsScenery:
         assert best["target"] is trap and best["action"].get("damage"), AI.explain(best)
         assert any(lab == AI.TRAP_PART and x > 0 for lab, x in best["parts"])
 
-    def test_a_fighter_beats_a_trap(self, make_char, ground, tmp_path):
-        a, b, trap = make_char("A"), make_char("B"), fixture("blade_trap", tmp_path)
+    def test_a_fighter_beats_a_trap(self, make_char, ground, tmp_path, fight):
+        a, b, trap = make_char("A"), make_char("B"), fixture(fight, "blade_trap", tmp_path)
         put([a, b, trap], (4, 4), (5, 4), (4, 5))  # A next to both
         for deep in (False, True):
             best = AI.suggest(a, [a, b, trap], ENV, deep=deep)[0]
             assert best["target"] is b, AI.explain(best)
 
-    def test_the_threat_removed(self, make_char, ground, tmp_path):
-        a, ally, trap = make_char("A", side="red"), make_char("C", side="red"), fixture("blade_trap", tmp_path)
+    def test_the_threat_removed(self, make_char, ground, tmp_path, fight):
+        a, ally, trap = make_char("A", side="red"), make_char("C", side="red"), fixture(fight, "blade_trap", tmp_path)
         put([a, ally, trap], (4, 4), (6, 5), (5, 5))  # both next to the blade
         jab = next(x for x in R.all_actions(a) if x["id"] == "jab")
         parts: list = []
@@ -589,8 +587,8 @@ class TestTrapsAsScenery:
         R.st(trap)["hp"] = 1
         assert AI.value(jab, a, trap, None, [a, ally, trap]) > one  # one blow from broken
 
-    def test_a_playout_with_only_a_trap_left_is_decided(self, make_char, ground, tmp_path):
-        a, b, trap = make_char("A"), make_char("B"), fixture("blade_trap", tmp_path)
+    def test_a_playout_with_only_a_trap_left_is_decided(self, make_char, ground, tmp_path, fight):
+        a, b, trap = make_char("A"), make_char("B"), fixture(fight, "blade_trap", tmp_path)
         put([a, b, trap], (1, 1), (8, 8), (5, 5))
         assert not AI.decided(a, [a, b, trap], None, set())
         R.st(b)["hp"] = 0
@@ -598,9 +596,9 @@ class TestTrapsAsScenery:
         assert AI.decided(a, [a, b, trap], None, set())
         assert not AI.decided(trap, [a, trap], None, set())  # the trap's own playouts: the fighter is still there
 
-    def test_a_trap_in_the_way(self, make_char, ground, tmp_path):
+    def test_a_trap_in_the_way(self, make_char, ground, tmp_path, fight):
         g = terrain_map(tmp_path, CORRIDOR)
-        a, b, trap = make_char("A"), make_char("B"), fixture("blade_trap", tmp_path)
+        a, b, trap = make_char("A"), make_char("B"), fixture(fight, "blade_trap", tmp_path)
         scene = [a, b, trap]
         for c, cell in ((a, (1, 2)), (b, (12, 2)), (trap, (5, 2))):  # the blade plugs the corridor
             R.place_scene(c, cell, scene, g)
@@ -616,12 +614,12 @@ class TestTrapsAsScenery:
         best = AI.suggest(a, scene, ENV, grid=g, budget=AI.FIGHT)[0]
         assert best["to"] is not None and R.steps_to(g, best["to"], (12, 2)) < R.steps_to(g, (4, 2), (12, 2))
 
-    def test_death_match(self, make_char, ground, tmp_path):
+    def test_death_match(self, make_char, ground, tmp_path, fight):
         """The shipped scenario: Red and Blue at the gates, two blades by the spikes. Each one's first move closes on
         the other, not on a blade (before ai-traps-as-scenery both walked to the nearest blade)."""
         sc = R.load_scenario(R.SCENARIOS_PATH / "death_match.json")
         g = R.load_map(sc["map_path"])
-        traps = [fixture(f["creature"], tmp_path / f"den{i}") for i, f in enumerate(sc["fighters"])]
+        traps = [fixture(fight, f["creature"], tmp_path / f"den{i}") for i, f in enumerate(sc["fighters"])]
         for i, t in enumerate(traps):
             t["name"] = f"Blade {i}"
         red, blue = make_char("Red", side="red"), make_char("Blue", side="blue")
@@ -814,9 +812,9 @@ def deck():
 class TestOutOfSight:
     """Out of a shooter's sight is no safer than out of its reach."""
 
-    def test_behind_the_hoarding(self, make_char, ground, tmp_path):
+    def test_behind_the_hoarding(self, make_char, ground, tmp_path, fight):
         g = deck()
-        a, turret = make_char("A"), fixture("crossbow_turret", tmp_path)
+        a, turret = make_char("A"), fixture(fight, "crossbow_turret", tmp_path)
         for c, cell in ((a, (2, 3)), (turret, (15, 1))):
             R.place_scene(c, cell, [a, turret], g)
         hidden, beyond, seen = (12, 3), (5, 3), (16, 3)

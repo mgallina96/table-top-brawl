@@ -605,12 +605,14 @@ class TestTraps:
         a = make_char("A", speed=5)
         put(g, (a, (1, 1)))
         spring_trap(fight, revealed=(4, 1))
-        with R.ai_view():
-            assert R.HIDE_UNREVEALED.get()
-            ev = walk_to(a, (5, 1), [a], g, 1, 2)  # only the revealed plate fires, in the private copy
-            assert [r["feature"] for r in ev["terrain"]] == ["a pressure plate"]
-            assert R.trap_state()["spent"] == {(4, 1, 0)}
-        assert not R.HIDE_UNREVEALED.get()
+        work = fight.state.ai_view().thaw()  # the AI's playout: unrevealed hidden cells don't fire, on a copy
+        me = work.by_id["A"]
+        assert work.hide_unrevealed
+        with R.seen_traps(work.traps):
+            ev = R.resolve_scene(me, common("wait"), None, None, ScriptedDice({"cell_check": 1, "cell_damage": 2}), [me],
+                                 to=(5, 1), grid=g)  # only the revealed plate fires, in the private copy
+        assert [r["feature"] for r in ev["terrain"]] == ["a pressure plate"]
+        assert work.traps["spent"] == {(4, 1, 0)}
         assert trap_dict(fight) == {"spent": set(), "revealed": {(4, 1)}}  # nothing stuck
 
     def test_upkeep_stay_traps(self, make_char, tmp_path, fight):
@@ -619,9 +621,10 @@ class TestTraps:
         g = room(tmp_path, ["#####", "#.c.#", "#####"], c=coals)
         a = make_char("A")
         put(g, (a, (2, 1)))
-        R.upkeep_scene(a, dice=ScriptedDice({"cell_damage": 2}), grid=g)
+        use_grid(fight, g)
+        fight.upkeep(a, ScriptedDice({"cell_damage": 2}))
         assert R.st(a)["hp"] == 18 and trap_dict(fight) == {"spent": {(2, 1, 0)}, "revealed": {(2, 1)}}
-        R.upkeep_scene(a, dice=ScriptedDice(), grid=g)  # spent: no die
+        fight.upkeep(a, ScriptedDice())  # spent: no die
         assert R.st(a)["hp"] == 18
 
 

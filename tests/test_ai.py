@@ -245,17 +245,17 @@ def test_lookahead_leaves_the_scene_alone(make_char, ground, fight):
     a, b = make_char("A"), make_char("B")
     R.set_range_scene(a, b, "striking")
     ground[:] = [{"name": "small stone", "tags": ["light", "throwable", "swingable"]}]
-    before = copy.deepcopy((a, b, list(fight.state.ground)))
+    before = fight.state.snapshot()
     AI.suggest(a, [a, b], set())
-    assert (a, b, list(fight.state.ground)) == before
+    assert fight.state.snapshot() == before
 
 
-def bear_hugged(stamina: int):
+def bear_hugged(fight, stamina: int):
     """Luz Avalos (a real sheet, read-only) in the cyclops's bear hug: break free is about a 1% shot."""
     luz = json.loads((paths.FIGHTERS / "luz_avalos.json").read_text(encoding="utf-8"))
     luz["_id"] = "luz_avalos"
-    luz["current_status"] = copy.deepcopy(luz["starting_status"])
-    cy = R.creature_sheet(R.creature_template("cyclops"), "Cyclops")  # its id: "cyclops"
+    luz = fight.join(luz)
+    cy = fight.join(R.creature_sheet(R.creature_template("cyclops"), "Cyclops"))  # its id: "cyclops"
     R.set_range_scene(luz, cy, "clinch")
     s = R.st(luz)
     s.update(hp=26, stamina=stamina, pinned_by="cyclops", submission_progress=1, submission_by="cyclops",
@@ -267,9 +267,9 @@ def bear_hugged(stamina: int):
 
 
 @pytest.mark.parametrize("stamina, move", [(15, "break_free"), (4, "wait")])
-def test_struggles_in_a_hold_while_stamina_lasts(stamina, move):
+def test_struggles_in_a_hold_while_stamina_lasts(stamina, move, fight):
     """Held in a hold, a long shot at escaping beats letting it run, unless the stamina is needed."""
-    luz, cy = bear_hugged(stamina)
+    luz, cy = bear_hugged(fight, stamina)
     bf = next(a for a in R.all_actions(luz) if a["id"] == "break_free")
     assert AI.hit_odds(bf, luz, cy)[0] <= 0.02
     assert AI.hold_cost(luz, [luz, cy]) > AI.hold_cost(luz)  # the holder's bear hug can choke her out
@@ -333,7 +333,7 @@ def test_a_fighter_who_cannot_act_adds_nothing(mismatch, ground):
     assert AI.potential(weak, [strong, weak], {"open"}) > 0
     down(weak)
     assert AI.potential(weak, [strong, weak], {"open"}) == 0.0
-    weak2 = copy.deepcopy(weak)
+    (weak2,) = R.copy_fighters([weak])
     R.st(weak2)["hp"] = 5
     R.st(weak2)["conditions"] = {"unconscious": 3}
     assert AI.potential(weak2, [strong, weak2], {"open"}) == 0.0
@@ -514,17 +514,15 @@ def test_a_careful_dodger(make_char, ground):
     assert gap("dodger") > gap("brawler")
 
 
-def test_neutral_is_exactly_the_unstyled_score(ground):
+def test_neutral_is_exactly_the_unstyled_score(ground, fight):
     """Every legal move of a few real sheets scores the same as a neutral style and with the style removed."""
     names = ("aida_grassi", "pete_rammer", "hatsumi_masane", "zoie_ross")
-    sheets = [R.load(str(paths.FIGHTERS / f"{n}.json")) for n in names]
+    sheets = [fight.join(R.load(str(paths.FIGHTERS / f"{n}.json"))) for n in names]
     for i, c in enumerate(sheets):
         o = sheets[(i + 1) % len(sheets)]
         R.place_scene(c, (3, 4), [])
         R.place_scene(o, (4, 4), [c])
-        plain = copy.deepcopy(c)
-        plain.pop("style", None)
-        plain.pop("ai_style", None)
+        plain = R.Fighter({k: v for k, v in c.sheet.items() if k not in ("style", "ai_style")}, R.st(c), c.scene)
         assert AI.style_of(plain) == AI.NEUTRAL
         checked = 0
         for m in AI.moves(c, [o], R.all_actions(c), set(), [c, o]):

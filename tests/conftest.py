@@ -6,6 +6,7 @@ import copy
 import json
 import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 # The tests read their own data, never the shipped data/: set before anything imports fights (paths.DATA reads it
@@ -183,7 +184,24 @@ def _fight(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "CLI_FIGHT", folder)
     if (F := sys.modules.get("fights.fight")) is not None:  # fight.main()'s new fights go under --logs (default LOG_DIR)
         monkeypatch.setattr(F, "LOG_DIR", tmp_path / "logs")
-    return R.open_fight(folder)
+    session = R.open_fight(folder)
+    token = R._SEEN_TRAPS.set(SessionTraps(session))  # what narrates and draws the room sees this fight's traps
+    yield session
+    R._SEEN_TRAPS.reset(token)
+
+
+class SessionTraps:
+    """The traps of a session as the engine's default view of the room reads them ({"spent", "revealed"})."""
+
+    def __init__(self, session) -> None:
+        self.session = session
+
+    def __getitem__(self, key: str):
+        t = self.session.state.traps
+        return t.spent if key == "spent" else t.revealed
+
+    def __bool__(self) -> bool:
+        return True
 
 
 @pytest.fixture
@@ -226,19 +244,23 @@ class Ground:
     def __getitem__(self, i):
         return self._list()[i]
 
+    def _set(self, items) -> None:
+        """The ground becomes these very objects (not copies: a test that kept one can name it in a Command)."""
+        self.fight.state = self.fight.state.replace(ground=tuple(items))
+
     def __setitem__(self, i, value) -> None:
         items = self._list()
         items[i] = value
-        self.fight.set_ground(items)
+        self._set(items)
 
     def append(self, o) -> None:
-        self.fight.set_ground([*self._list(), o])
+        self._set([*self._list(), o])
 
     def extend(self, objs) -> None:
-        self.fight.set_ground([*self._list(), *objs])
+        self._set([*self._list(), *objs])
 
     def clear(self) -> None:
-        self.fight.set_ground([])
+        self._set([])
 
     def __eq__(self, other) -> bool:
         return self._list() == list(other)
@@ -267,6 +289,16 @@ def spring_trap(fight, *, spent=None, revealed=None) -> None:
 def spawn_creature(fight, cid, out_dir, taken=(), count=1) -> list:
     """R.spawn_creature(): new instances of a creature written into `out_dir`, each joined to `fight`."""
     return [fight.join(c) for c in R.spawn_creature(cid, out_dir, taken, count)]
+
+
+@contextmanager
+def working(fight, *ids):
+    """A working copy of the fight's state for arranging it with the rules (R.apply(), R.knock_down(), ...): the
+    scene's fighters (`scene.by_id`, `scene.ground`, `scene.traps`) are changed in place, and the result becomes the
+    fight's state when the block ends."""
+    scene = fight.state.thaw(ids or None)
+    yield scene
+    fight.state = scene.freeze()
 
 
 def ground_slot(fight, obj):
@@ -302,7 +334,8 @@ def make_char(tmp_path, _fight):
         del data["_id"]
         path = tmp_path / (file or f"{name}.json")
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        c = _fight.join(R.load(str(path)))
+        loaded = R.load(str(path))
+        c = _fight.join(loaded, R.fresh_status(loaded))  # a name made again is a new fighter: fresh
         if current:
             s = copy.deepcopy(c.status)
             s.update(copy.deepcopy(current))

@@ -67,7 +67,7 @@ def recorded(monkeypatch, actor, a, target, scene, grid, **kw):
         real(trail, c, cells)
 
     monkeypatch.setattr(R, "shoved_onto", spy)
-    ev = R.resolve(by[actor["name"]], a, by[target["name"]], None, ScriptedDice({"attack": always(10)}, otherwise=1), copies, grid=grid, **kw)
+    ev = R.resolve_scene(by[actor["name"]], a, by[target["name"]], None, ScriptedDice({"attack": always(10)}, otherwise=1), copies, grid=grid, **kw)
     monkeypatch.setattr(R, "shoved_onto", real)
     return seen, R.position(by[target["name"]]), ev
 

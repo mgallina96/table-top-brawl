@@ -61,7 +61,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from fights.engine import filenames as FN
 from fights.engine import dice as D
 from fights.engine import paths, schema
-from fights.engine.state import Command, Defs, Fighter, FightState, Library, Scene, Traps, copy_status
+from fights.engine.state import Command, Defs, Fighter, FightState, Library, Scene, Traps, copy_ground, copy_status
 from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     CATEGORIES,
     COMPEL_FALLBACKS,
@@ -752,12 +752,30 @@ def out(obj: object) -> None:
 # --------------------------------------------------------------------------- helpers
 
 
-def copy_fighters(chars: Iterable[Fighter]) -> list[Fighter]:
-    """Copies of the fighters that the rules may change freely: the statuses copied, sheets and scene shared.
+def copy_fighters(chars: Iterable[Fighter], *, private: bool = True) -> list[Fighter]:
+    """Copies of the fighters that the rules may change freely: the statuses copied, the sheets shared.
 
-    For judging a command from another cell (why_not_scene()) without touching the scene.
+    With `private` (the default) the copies live in a scene of their own (a copy of the ground and the traps of the
+    scene they were in): playing on them touches nothing of the original. Without it they share that scene, for
+    judging a command from another cell (why_not_scene()) where nothing is written but their own statuses.
     """
-    return [Fighter(c.sheet, copy_status(st(c)), c.scene) for c in chars]
+    chars = list(chars)
+    if not private:
+        return [Fighter(c.sheet, copy_status(st(c)), c.scene) for c in chars]
+    scenes: dict[int, Scene] = {}
+    out = []
+    for c in chars:
+        old = c.scene
+        new = scenes.get(id(old))
+        if new is None:
+            new = scenes[id(old)] = Scene(
+                ground=copy_ground(old.ground),
+                traps={"spent": set(old.traps["spent"]), "revealed": set(old.traps["revealed"])},
+            )
+            new.hide_unrevealed, new.sides, new.env = old.hide_unrevealed, dict(old.sides), set(old.env)
+            new.grid, new.library = old.grid, old.library
+        out.append(new.add(c.sheet, copy_status(st(c))))
+    return out
 
 
 def st(c: dict) -> dict:
@@ -3654,7 +3672,7 @@ def why_not_scene(  # noqa: PLR0917  the engine's API: the apps, the docs' libra
         return why
     if moving:
         scene = full_scene(actor, target, others)
-        copies = copy_fighters(scene)
+        copies = copy_fighters(scene, private=False)
         mirror = {id(c): x for c, x in zip(scene, copies, strict=True)}
         me = mirror[id(actor)]
         move_to(me, to, copies, grid)
@@ -6940,10 +6958,19 @@ def _command_action(actor: dict, command: Command) -> dict:
     return find_action(actor, command.action)
 
 
-def _command_object(scene: Scene, command: Command) -> dict | None:
-    """The object a command carries: the scene's own ground entry for an index, else the new object."""
-    if isinstance(command.object, int):
-        return scene.ground[command.object]
+def ground_slot(state: FightState, obj: object) -> object:
+    """An object for a Command: its index when it is an entry of the state's ground (the same dict), else as given."""
+    if isinstance(obj, dict):
+        return next((i for i, o in enumerate(state.ground) if o is obj), obj)
+    return obj
+
+
+def _command_object(state: FightState, scene: Scene, command: Command) -> dict | None:
+    """The object a command carries: the scene's own ground entry for an index (or for the state's own entry), else
+    the new object."""
+    slot = ground_slot(state, command.object)
+    if isinstance(slot, int):
+        return scene.ground[slot]
     return command.object
 
 
@@ -6962,7 +6989,7 @@ def resolve(state: FightState, command: Command, dice: D.Dice) -> tuple[FightSta
     """Resolve one command on `state`: the new state and the outcome. `state` is never changed."""
     scene, actor, target = _command_scene(state, command, copy_it=True)
     a = _command_action(actor, command)
-    obj = _command_object(scene, command)
+    obj = _command_object(state, scene, command)
     with seen_traps(scene.traps):
         ev = resolve_scene(
             actor,
@@ -6982,7 +7009,7 @@ def step(state: FightState, command: Command, dice: D.Dice) -> tuple[FightState,
     """A whole turn: resolve() then cleanup() of the scene the command played on (the unit a session logs)."""
     scene, actor, target = _command_scene(state, command, copy_it=True)
     a = _command_action(actor, command)
-    obj = _command_object(scene, command)
+    obj = _command_object(state, scene, command)
     with seen_traps(scene.traps):
         ev = resolve_scene(
             actor,
@@ -7010,7 +7037,7 @@ def why_not(state: FightState, command: Command, *, skip_base: bool = False) -> 
             actor,
             target,
             scene.env,
-            _command_object(scene, command),
+            _command_object(state, scene, command),
             scene.fighters,
             scene.by_id.get(command.compel_target) if command.compel_target else None,
             to=command.to,

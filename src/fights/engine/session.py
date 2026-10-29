@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -372,6 +373,8 @@ class Session:
 
     # ------------------------------------------------------------------ the changes
     def _play(self, command: Command, dice: D.Dice, *, cleanup: bool, forced: str | None) -> dict:
+        if isinstance(command.object, dict) and isinstance(slot := R.ground_slot(self.state, command.object), int):
+            command = replace(command, object=slot)  # an entry of the ground is logged by its index
         rec = RecordingDice(dice)
         play = R.step if cleanup else R.resolve
         new, ev = play(self.state, command, rec)

@@ -15,7 +15,7 @@ from fights.engine import balance as B
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import schema as S
-from conftest import use_grid, ScriptedDice, action, common, Ground
+from conftest import Ground, ScriptedDice, action, common, use_grid, working
 
 
 def put(c, x, y, *others, grid=None):
@@ -101,6 +101,7 @@ class TestNear:
         dirt = common("throw_dirt")
         use_grid(a.session, dim)
         assert R.why_not(a.session.state, R.Command(actor=a, action=dirt, target=b, others=(), env=set())) is None  # no --env needed
+        use_grid(a.session, R.default_grid())
         assert R.why_not(a.session.state, R.Command(actor=a, action=dirt, target=b, others=(), env=set())) == "scene has no 'blinding' (pass --env)"
 
     def test_unplaced_fighters_are_never_near_anything(self, make_char):
@@ -155,17 +156,17 @@ BOTTLE = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "br
 
 class TestObjects:
     def test_spawn_puts_objects_on_cells(self, ground, fight):
-        o = R.spawn_object("beer bottle", at=(2, 1))
-        assert o[0]["at"] == [2, 1] and fight.state.ground == o
-        first, second = R.spawn_object("chair", 2)
+        o = fight.spawn_object("beer bottle", at=(2, 1))
+        assert o[0]["at"] == [2, 1] and list(fight.state.ground) == o
+        first, second = fight.spawn_object("chair", 2)
         g = R.default_grid()
         assert not R.blocking(g, first["at"]) and not R.blocking(g, second["at"])
         assert first["at"] != second["at"]  # one object per free cell nearest the centre
         assert max(abs(first["at"][0] - 4.5), abs(first["at"][1] - 4.5)) <= 1
 
-    def test_spawn_refuses_a_wall(self, ground):
+    def test_spawn_refuses_a_wall(self, ground, fight):
         with pytest.raises(SystemExit, match="not a floor cell"):
-            R.spawn_object("beer bottle", at=(0, 0))
+            fight.spawn_object("beer bottle", at=(0, 0))
 
     def test_templates_have_no_cell(self):
         assert R.check_object({"name": "x", "tags": [], "at": [1, 1]}) is None  # a ground object may
@@ -179,29 +180,29 @@ class TestObjects:
         (folder / R.STATE).write_text(json.dumps({"status": {}, "ground": [dict(BOTTLE), dict(BOTTLE),
                                                                            dict(BOTTLE, at=[2, 2])]}),
                                       encoding="utf-8")
-        R.open_fight(folder)
-        assert fight.state.ground[2]["at"] == [2, 2]
-        cells = [tuple(o["at"]) for o in fight.state.ground]
+        old = R.open_fight(folder)
+        assert old.state.ground[2]["at"] == [2, 2]
+        cells = [tuple(o["at"]) for o in old.state.ground]
         assert len(set(cells)) == 3 and all(not R.blocking(R.default_grid(), c) for c in cells)
 
     def test_pick_up_needs_the_object_in_reach(self, make_char, ground, fight):
         a = make_char("A")
         put(a, 2, 4)
-        bottle = dict(BOTTLE, at=[6, 4])
-        fight.set_ground([*fight.state.ground, bottle])
+        fight.set_ground([*fight.state.ground, dict(BOTTLE, at=[6, 4])])
+        bottle = fight.state.ground[-1]
         pick = common("pick_up")
         assert R.why_not(a.session.state, R.Command(actor=a, action=pick, object=bottle, others=(), env=set())) == "beer bottle is out of reach"
         assert R.why_not(a.session.state, R.Command(actor=a, action=pick, object=bottle, others=(), to=(4, 4), env=set())) == "beer bottle is out of reach"
         assert R.why_not(a.session.state, R.Command(actor=a, action=pick, object=bottle, others=(), to=(5, 4), env=set())) is None  # walk next to it first
         ev = a.session.resolve(R.Command(actor=a, action=pick, object=bottle, others=[a], to=(5, 4)), ScriptedDice())
         assert R.st(a)["holding"]["name"] == "beer bottle" and "at" not in R.st(a)["holding"]
-        assert fight.state.ground == [] and ev["moved"]["to"] == [5, 4]
+        assert list(fight.state.ground) == [] and ev["moved"]["to"] == [5, 4]
 
     def test_pick_up_from_a_neighbouring_cell(self, make_char, ground, fight):
         a = make_char("A")
         put(a, 3, 3)
-        near, same = dict(BOTTLE, at=[4, 4]), dict(BOTTLE, at=[3, 3])
-        fight.set_ground([*fight.state.ground, *[near, same]])
+        fight.set_ground([*fight.state.ground, dict(BOTTLE, at=[4, 4]), dict(BOTTLE, at=[3, 3])])
+        near, same = fight.state.ground[-2:]
         assert R.why_not(a.session.state, R.Command(actor=a, action=common("pick_up"), object=near, others=(), env=set())) is None
         assert R.why_not(a.session.state, R.Command(actor=a, action=common("pick_up"), object=same, others=(), env=set())) is None
 
@@ -216,7 +217,8 @@ class TestObjects:
         put(a, 3, 5)
         R.st(a)["holding"] = dict(BOTTLE)
         flags = []
-        R.apply(a, "prone", flags)
+        with working(fight) as scene:
+            R.apply(scene.by_id["A"], "prone", flags)
         assert R.st(a)["holding"] is None and fight.state.ground[0]["at"] == [3, 5]
 
     def test_a_thrown_object_lands_on_the_targets_cell(self, make_char, ground, fight):
@@ -278,13 +280,10 @@ class TestObjects:
         assert json.loads(capsys.readouterr().out)["_ground"][0]["at"] == [3, 3]
 
     def test_each_fight_its_own_ground(self, tmp_path, fight):
-        R.open_fight(tmp_path / "a")
-        fight.set_ground([*fight.state.ground, dict(BOTTLE, at=[3, 3])])
-        fight.save()
-        R.open_fight(tmp_path / "b")
-        assert fight.state.ground == []
-        R.open_fight(tmp_path / "a")
-        assert [o["name"] for o in fight.state.ground] == [BOTTLE["name"]]
+        one = R.open_fight(tmp_path / "a")
+        one.set_ground([*one.state.ground, dict(BOTTLE, at=[3, 3])])
+        assert list(R.open_fight(tmp_path / "b").state.ground) == []
+        assert [o["name"] for o in R.open_fight(tmp_path / "a").state.ground] == [BOTTLE["name"]]
 
 
 # =========================================================================== flanking

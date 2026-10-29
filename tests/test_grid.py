@@ -169,7 +169,7 @@ class TestPositions:
         """Pinning scenes: C next to A, who holds B; C isn't put on B's cell and stays apart from B."""
         a, b, c = make_char("A"), make_char("B"), make_char("C")
         R.set_range_scene(a, b, "clinch")
-        R.set_range_scene(c, a, "striking")
+        R.set_range_scene(c, a, "striking", [b])
         assert len({R.position(x) for x in (a, b, c)}) == 3
         assert R.dist(c, a) == 1 and R.dist(c, b) >= 2
 
@@ -620,9 +620,8 @@ BOTTLE = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "br
 
 
 @pytest.fixture
-def no_ground(monkeypatch, fight):
-    pass
-    return fight.state.ground
+def no_ground(fight):
+    return conftest.Ground(fight)
 
 
 def aida_zoie(make_char, aida, zoie, **kw):
@@ -907,7 +906,7 @@ class TestSchema:
         sheet = {k: v for k, v in make_char("A").items() if k != "_path"}
         assert R.schema.sheet_errors({**sheet, "speed": 0}) == ["speed must be an integer >= 1"]
         assert R.schema.sheet_errors({**sheet, "speed": 4}) == []
-        cur = dict(R.st(sheet))
+        cur = dict(R.fresh_status(sheet))
         assert R.schema.sheet_errors({**sheet, "current_status": {**cur, "position": [1, 2]}}) == []
         assert R.schema.sheet_errors({**sheet, "current_status": {**cur, "position": [1]}}) == \
             ["current_status.position must be [x, y] or [x, y, level], integers >= 0"]
@@ -1099,7 +1098,7 @@ class TestStraightPaths:
         for name, cells in REACH_SCENES:
             grid = R.load_map(str(MAPS_DIR / name))
             for speed in (3, 7):
-                a, b, c = (conftest.sheet("A", speed=speed), conftest.sheet("B", side="x"), conftest.sheet("C"))
+                a, b, c = (conftest.stub("A", speed=speed), conftest.stub("B", side="x"), conftest.stub("C"))
                 done = []
                 for ch, cell in zip((a, b, c), cells):
                     R.place_scene(ch, cell, done, grid)
