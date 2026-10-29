@@ -110,7 +110,13 @@ and writes nothing. So does a scene with someone not placed (`"not placed"`).
 
 ## The outcome
 
-`act` prints one JSON record per turn. The fields a narrator needs:
+`act` prints one JSON record per turn. Fighters in it are named by their **id**, the stem of their sheet file
+(`aida_grassi` for `aida_grassi.json`, a uuid for the editor's sheets): `actor`, `target`, the ids in `moved`,
+`flanked_by`, `released`, `contests`, the `range` keys in the states and the flags. `names` maps each id to the
+fighter's name (`{"aida_grassi": "Aida Grassi"}`). The other commands do the same (`range`, `options`, `initiative`,
+`status`, `spawn-creature` all print ids with `names`); their arguments still take a name, a stem or a path, and
+`--compel-target` and `status --actor` a name or an id. The `summary` and the `beat` still say names.
+The fields a narrator needs:
 
 - `summary`: the turn in plain words, for someone who knows nothing of the rules: no numbers, no "turn", no stats.
   "Aida Grassi: jab against Zoie Ross, but it misses." It includes the move, the hit and how bad it was in words, what
@@ -133,19 +139,20 @@ and writes nothing. So does a scene with someone not placed (`"not placed"`).
 - `actor_state`, `target_state`: HP, stamina, conditions, what they hold, their cell; with `hp_band` (fresh,
   hurt, badly hurt, barely standing, down, dead) and `stamina_band` (fresh, tiring, exhausted) for narration.
 - `source`: `common` or `character` (the character's own move); `description` and `narration`: how they do it.
-- `flags`: things to act on, `<name>:<event>`:
+- `flags`: things to act on, `<id>:<event>` (`names` says who; sentences like "Zoie Ross loses 2 HP to bleeding" keep
+  the name):
 
 | Flag | Means |
 | --- | --- |
-| `<name>:down` | at 0 HP or below: can't act, still there |
-| `<name>:dead` | dead |
-| `<name>:back_up` | healed back up, weakened |
-| `<name>:unconscious`, `<name>:woke_up` | passed out, came to |
-| `<name>:wants_to_yield`, `<name>:steadied` | lost their nerve and wants out; got it back |
-| `<name>:submission_locked`, `<name>:released` | locked in a hold; pulled free of one |
-| `<name>:compelled`, `<name>:shook_off` | compelled to act a certain way; shook it off |
-| `<name>:fled` | got away (the command line only reports it: take them out of your scene) |
-| `<name>:driven_back` | pushed back against a wall |
+| `<id>:down` | at 0 HP or below: can't act, still there |
+| `<id>:dead` | dead |
+| `<id>:back_up` | healed back up, weakened |
+| `<id>:unconscious`, `<id>:woke_up` | passed out, came to |
+| `<id>:wants_to_yield`, `<id>:steadied` | lost their nerve and wants out; got it back |
+| `<id>:submission_locked`, `<id>:released` | locked in a hold; pulled free of one |
+| `<id>:compelled`, `<id>:shook_off` | compelled to act a certain way; shook it off |
+| `<id>:fled` | got away (the command line only reports it: take them out of your scene) |
+| `<id>:driven_back` | pushed back against a wall |
 | `knockdown` | the defender ended up on the ground (prone) |
 
 Ending the fight, or letting someone yield, is up to you.

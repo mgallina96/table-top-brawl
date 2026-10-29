@@ -233,6 +233,10 @@ and goes on there. If the folder already has a `log.txt`, the old file is left w
 `--lethality`, `--env`, `--delay`, `--map`, `--zone`), `--auto` adds to the AI players, and sheet files given join
 the fight (by name or file). A sheet that has moved since is looked for in the fight's folder, then by file name in
 `data/fighters/` (or `--fighters DIR`), so fights saved before the sheets moved to `data/fighters/` still resume.
+A fight remembers each fighter by their sheet file, not their name: renaming a fighter in the editor keeps their HP,
+cell and side in every saved fight. Fights saved before that (which remembered names) still resume: their names are
+matched to the sheets once, and the next save remembers files. A saved fighter whose sheet file is gone is reported
+("no sheet for ... (deleted?)") and kept in the fight's state.
 
 To start the same fight over, with everyone fresh and the ground empty:
 

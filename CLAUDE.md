@@ -81,6 +81,7 @@ When a change adds or alters behaviour, put the details in the matching `docs/de
 - A new action field does nothing until `src/fights/engine/resolve.py` handles it, and it is rejected until it is in `schema.Action` (or the nested model). A new `requires` key or a mechanic that needs setup must be taught to `balance.scenario()` (`test_scenarios_make_every_shipped_action_legal`).
 - A new condition: update `CONDITIONS` (`src/fights/engine/vocab.py`), `BEAT_COND` and possibly `STANCES` together.
 - A new status key must be read with `.get()` (real sheets don't have it).
+- Fighters are referred to by `R.fid(c)` (the sheet file's stem, `c["_id"]`), never by name, in the fight state, outcomes, flags (`<id>:<tag>`) and every map keyed by fighter; names are display only (the summary, the beat, logs). A sheet built in memory needs an `_id`. Details: **Fighter ids** in `docs/dev/engine.md`.
 - The narrator's `summary` has no numbers and never says "turn": a new flag or field that carries a number must be reworded in `summary()`.
 - Editing `data/common/actions/` or `data/common/objects/`: mirror the folder into the `brawl-character` skill's `references/common_actions/` / `references/common_objects/` (`test_shipped_data.py` checks it).
 - A new default location goes in `src/fights/engine/paths.py` and the module's constant is set from it; never build a path from a module's own `__file__` (it would point into `src/fights/engine/` or `src/fights/ui/`: `tests/test_layout.py` checks). `src/fights/engine/` never imports Textual (`test_layout.py` checks that too).

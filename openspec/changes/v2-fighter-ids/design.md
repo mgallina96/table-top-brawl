@@ -219,3 +219,25 @@ branch, and `v2` merges into `main` only when V2 is done.
 - Decided (author, 2026-10-29): the CLI's JSON carrying ids plus `names` is fine. The external narrator reads only
   the beat (the fight screen's blue `[ACT]` line), the summary (the orange `[...]` line) and `narration.txt`, which
   keep their exact words here.
+
+## What changed in practice
+
+- **`summary()` and `beat()` read a named view.** Instead of each sentence looking its fighter up in `e["names"]`,
+  `said(e)` gives them the record with every fighter field and tag flag's subject replaced by its name; the sentence
+  code is unchanged, so the words can't drift. `names` is filled by `_new_event()`, `name_ref()` and, at the end of
+  `resolve()` / `upkeep()`, `name_all(ev, scene)` (anyone `record_ids()` finds: tag flags, the states' grips, a
+  `moved_after` ally).
+- **`FightApp.by_name()` stays** beside the new `by_id()`: identity goes through `by_id()`, `by_name()` is only what a
+  user or a test types (names are unique in a fight). Tests keep asserting names where a fighter's id equals its name.
+- **A fall record (`fell`) gains `id`** (the animation follows the faller by id); its `name` stays for the words, as the
+  terrain records' do.
+- **`fights-uuid-names` rewrites ids as text**: in a version-2 `fight.state` / `fight.settings` (by the sheets the
+  folder's settings list; a folder without settings, the CLI's, by every renamed sheet) and `tournament.json` (its
+  fighters whose own sheet was renamed), each JSON string equal to an old stem is replaced, before the links, so
+  indent and newlines stay as they were.
+- **`open_match()`'s `names` are ids** (slot order); `TN.find_fighter()` / `state.find()` / `state.name_of()` match and
+  say them.
+- **The uuid migration's id test** lives in `tests/test_fighter_ids.py` with the other migration tests, not in
+  `test_filenames.py`.
+- **`ruff format` on four other changes' design.md files** (their Python code blocks): `ruff format --check .` reported
+  them on `v2`, so CI's lint job would have failed on this PR.
