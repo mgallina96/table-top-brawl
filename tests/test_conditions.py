@@ -133,7 +133,7 @@ class TestValidation:
         bad = tmp_path / "common.json"
         bad.write_text(json.dumps({"actions": [action(on_hit=["dazzled"])]}))
         monkeypatch.setattr(R, "COMMON_PATH", bad)
-        monkeypatch.setattr(R, "_COMMON", None)
+        R.reload_library()
         with pytest.raises(SystemExit, match="unknown condition 'dazzled'"):
             R.common_actions()
 

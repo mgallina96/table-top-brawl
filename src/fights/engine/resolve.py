@@ -61,6 +61,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from fights.engine import filenames as FN
 from fights.engine import dice as D
 from fights.engine import paths, schema
+from fights.engine.state import Library
 from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     CATEGORIES,
     COMPEL_FALLBACKS,
@@ -536,7 +537,7 @@ def load_entries(root: str | Path, key: str, ident: Callable[[dict], object]) ->
     return out
 
 
-def _checked_entries(
+def checked_entries(
     root: str | Path,
     key: str,
     ident: Callable[[dict], object],
@@ -559,21 +560,35 @@ def _checked_entries(
     return [e for _, e in entries]
 
 
-_COMMON_OBJECTS: list | None = None
+_LIBRARIES: dict[tuple, Library] = {}  # the libraries library() handed out, by their folders
+
+
+def library(
+    common: str | Path | None = None, objects: str | Path | None = None, creatures: str | Path | None = None
+) -> Library:
+    """The `Library` of these folders (default: COMMON_PATH, COMMON_OBJECTS_PATH, COMMON_CREATURES_PATH).
+
+    One per set of folders: asking again gives the same library, with its pools read already (reload_library()
+    forgets them).
+    """
+    key = (
+        Path(COMMON_PATH if common is None else common),
+        Path(COMMON_OBJECTS_PATH if objects is None else objects),
+        Path(COMMON_CREATURES_PATH if creatures is None else creatures),
+    )
+    if key not in _LIBRARIES:
+        _LIBRARIES[key] = Library(*key)
+    return _LIBRARIES[key]
+
+
+def reload_library() -> None:
+    """Forget every library read so far: the next one reads the folders again (a file was edited or saved)."""
+    _LIBRARIES.clear()
 
 
 def common_objects() -> list:
     """Templates of the objects a scene can add to the pool (every file under data/common/objects/)."""
-    global _COMMON_OBJECTS  # noqa: PLW0603  lazy cache of the common objects
-    if _COMMON_OBJECTS is None:
-        _COMMON_OBJECTS = _checked_entries(
-            COMMON_OBJECTS_PATH,
-            "objects",
-            lambda o: o.get("name"),
-            lambda o: check_object(o, template=True),
-            lambda o: f"{o.get('name')}",
-        )
-    return _COMMON_OBJECTS
+    return library().objects
 
 
 def spawn_object(name: str, count: int = 1, at: tuple[int, int] | None = None, grid: dict | None = None) -> list:
@@ -602,7 +617,6 @@ def spawn_object(name: str, count: int = 1, at: tuple[int, int] | None = None, g
 # --------------------------------------------------------------------------- creatures
 
 CREATURE_KEYS = schema.CREATURE_FIELDS
-_COMMON_CREATURES: list | None = None
 
 
 def creature_type(c: dict) -> str:
@@ -653,12 +667,7 @@ def check_creature(t: dict) -> str | None:
 
 def common_creatures() -> list:
     """Templates of the generic creatures a fight can spawn (every file under data/common/creatures/)."""
-    global _COMMON_CREATURES  # noqa: PLW0603  lazy cache of the common creatures
-    if _COMMON_CREATURES is None:
-        _COMMON_CREATURES = _checked_entries(
-            COMMON_CREATURES_PATH, "creatures", lambda t: t.get("id"), check_creature, lambda t: f"{t.get('id')}"
-        )
-    return _COMMON_CREATURES
+    return library().creatures
 
 
 def creature_template(cid: str) -> dict:
@@ -875,67 +884,29 @@ def held_dice(o: dict, *, thrown: bool = False) -> str:
     return ("1d8" if heavy else "1d6") if thrown else ("1d10" if heavy else "1d6")
 
 
-_COMMON: list | None = None
-
-
 def common_actions() -> list:
     """The pool every character can use (every file under data/common/actions/)."""
-    global _COMMON  # noqa: PLW0603  lazy cache of the common actions
-    if _COMMON is None:
-        _COMMON = _checked_entries(
-            COMMON_PATH,
-            "actions",
-            lambda a: a.get("id"),
-            check_action_conditions,
-            lambda a: f"action {a.get('id')!r}",
-            source="common",
-        )
-    return _COMMON
-
-
-_ACTIONS_MEMO: dict | None = None  # inside memo_actions(): (actions list, type) -> (the list, the pool)
-
-
-@contextmanager
-def memo_actions() -> Iterator[None]:
-    """While it is open all_actions() remembers each sheet's pool.
-
-    While it is open all_actions() remembers each sheet's pool: for a stretch of play in which no sheet's `actions`
-    and no common action changes (one AI suggestion, one duel). Reentrant.
-    """
-    global _ACTIONS_MEMO  # noqa: PLW0603  the memo_actions() memo while open
-    outer = _ACTIONS_MEMO
-    if outer is None:
-        _ACTIONS_MEMO = {}
-    try:
-        yield
-    finally:
-        _ACTIONS_MEMO = outer
+    return library().actions
 
 
 def all_actions(c: dict) -> list:
     """Common pool + the character's own actions (same id: the character's version wins).
 
     Common actions whose requires.self_type excludes the character's creature type aren't part of their pool at all.
+    Computed once per sheet on the library (Library.pool()).
     """
-    if _ACTIONS_MEMO is not None:
-        mine = c.get("actions")
-        key = (id(mine), creature_type(c), fixed(c))
-        hit = _ACTIONS_MEMO.get(key)
-        if hit is None or hit[0] is not mine:
-            hit = _ACTIONS_MEMO[key] = (mine, _all_actions(c))
-        return hit[1]
-    return _all_actions(c)
+    return library().pool(c)
 
 
-def _all_actions(c: dict) -> list:
+def build_pool(c: dict, common: list) -> list:
+    """A sheet's action pool over the `common` actions (Library.pool() keeps the result)."""
     own = {a["id"]: dict(a, source="character") for a in c.get("actions", [])}
     if fixed(c):  # a fixture has its own moves only
         return list(own.values())
     kind = creature_type(c)
     pool = [
         own.pop(a["id"]) if a["id"] in own else a
-        for a in common_actions()
+        for a in common
         if a["id"] in own or kind in a.get("requires", {}).get("self_type", CREATURE_TYPES)
     ]
     return pool + list(own.values())
@@ -1408,12 +1379,6 @@ def load_map(path: str | Path | None = None) -> dict:
         _GRIDS[key] = grid_of(data, path)
     _GRIDS_BY_ARG[raw] = _GRIDS[key]
     return _GRIDS[key]
-
-
-def forget_common() -> None:
-    """Drop the caches of the common actions, creatures and objects: the next read takes the folders again."""
-    global _COMMON, _COMMON_CREATURES, _COMMON_OBJECTS  # noqa: PLW0603  the lazy caches of the common folders
-    _COMMON = _COMMON_CREATURES = _COMMON_OBJECTS = None
 
 
 def forget_map(path: str | Path) -> None:

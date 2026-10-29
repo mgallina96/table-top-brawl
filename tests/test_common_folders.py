@@ -163,3 +163,30 @@ def test_shipped_folders_load():
     """The real folders: something in each, and nothing loaded twice."""
     for load in (R.common_actions, R.common_objects, R.common_creatures):
         assert load()
+
+
+class TestLibraries:
+    """A Library is the pools of one set of folders; two of them live side by side."""
+
+    def test_two_libraries_give_two_pools(self, tmp_path):
+        one, two = tmp_path / "one", tmp_path / "two"
+        put(one, "a.json", {"actions": [action(id="first")]})
+        put(two, "a.json", {"actions": [action(id="second")]})
+        lib1 = R.library(one, R.COMMON_OBJECTS_PATH, R.COMMON_CREATURES_PATH)
+        lib2 = R.library(two, R.COMMON_OBJECTS_PATH, R.COMMON_CREATURES_PATH)
+        sheet = {"name": "X", "actions": [action(id="mine")]}
+        assert ids(lib1.pool(sheet)) == ["first", "mine"]
+        assert ids(lib2.pool(sheet)) == ["second", "mine"]
+
+    def test_a_pool_is_computed_once_per_sheet(self, tmp_path):
+        put(tmp_path, "a.json", {"actions": [action(id="first")]})
+        lib = R.library(tmp_path, R.COMMON_OBJECTS_PATH, R.COMMON_CREATURES_PATH)
+        sheet = {"name": "X", "actions": [action(id="mine")]}
+        assert lib.pool(sheet) is lib.pool(sheet)
+        assert lib.pool({"name": "Y", "actions": []}) is not lib.pool(sheet)
+
+    def test_the_same_folders_are_one_library_until_reloaded(self):
+        lib = R.library()
+        assert R.library() is lib
+        R.reload_library()
+        assert R.library() is not lib

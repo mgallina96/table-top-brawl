@@ -464,8 +464,7 @@ def situation() -> Iterator[None]:
     if outer is None:
         _CACHE = {}
     try:
-        with R.memo_actions():
-            yield
+        yield
     finally:
         _CACHE = outer
 

@@ -89,14 +89,15 @@ def test_at_puts_everything_back(seed):
         assert [R.st(c) for c in chars] == before
 
 
-def test_the_actions_memo_gives_the_same_pools():
+def test_a_pool_is_computed_once_per_sheet_per_library():
     chars = crowd(1, 4)
-    plain = [[a["id"] for a in R.all_actions(c)] for c in chars]
-    with R.memo_actions():
-        first = [R.all_actions(c) for c in chars]
-        assert [[a["id"] for a in p] for p in first] == plain
-        assert all(R.all_actions(c) is p for c, p in zip(chars, first, strict=True))
-    assert R.all_actions(chars[0]) is not R.all_actions(chars[0])  # not remembered outside
+    first = [R.all_actions(c) for c in chars]
+    assert [[a["id"] for a in p] for p in first] == [[a["id"] for a in R.build_pool(c, R.common_actions())] for c in chars]
+    assert all(R.all_actions(c) is p for c, p in zip(chars, first, strict=True))
+    other = R.library(R.COMMON_PATH, R.COMMON_OBJECTS_PATH, R.COMMON_CREATURES_PATH)
+    assert other is R.library()  # one library per set of folders
+    R.reload_library()
+    assert R.all_actions(chars[0]) is not first[0]  # a reloaded library computes again
 
 
 def test_threat_and_worth_are_remembered_per_sheet_inside_a_suggestion():

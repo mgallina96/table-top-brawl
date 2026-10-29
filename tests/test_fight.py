@@ -2315,7 +2315,7 @@ class TestAutoplay:
         only_wait = tmp_path / "wait.json"
         only_wait.write_text(json.dumps({"actions": [next(a for a in R.common_actions() if a["id"] == "wait")]}))
         monkeypatch.setattr(R, "COMMON_PATH", only_wait)
-        monkeypatch.setattr(R, "_COMMON", None)
+        R.reload_library()
         monkeypatch.setattr(AP, "AUTO_ROUNDS", 3)
 
         async def t(app, pilot):
@@ -2331,7 +2331,7 @@ class TestAutoplay:
         pool.write_text(json.dumps({"actions": [a for a in R.common_actions()
                                                 if a["id"] in ("pick_up", "swing_object", "wait")]}))
         monkeypatch.setattr(R, "COMMON_PATH", pool)
-        monkeypatch.setattr(R, "_COMMON", None)
+        R.reload_library()
         chair = {"name": "chair", "tags": ["heavy", "swingable"]}
         bottle = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
         R.POOL[:] = [chair, bottle] if chair_first else [bottle, chair]

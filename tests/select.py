@@ -57,6 +57,8 @@ RULES: list[tuple[str, frozenset[str]]] = [
     ("src/fights/ui/fight/*", frozenset({FIGHT})),
     ("src/fights/ui/mapview.py", frozenset({FIGHT})),
     ("src/fights/engine/resolve.py", frozenset({FIGHT})),
+    ("src/fights/engine/state.py", frozenset({FIGHT})),
+    ("src/fights/engine/session.py", frozenset({FIGHT})),
     ("src/fights/engine/ai.py", frozenset({FIGHT})),
     ("src/fights/engine/dice.py", frozenset({FIGHT})),  # the fight screen rolls initiative and every turn
     ("src/fights/engine/objectives.py", frozenset({FIGHT})),

@@ -40,9 +40,7 @@ def use_data(monkeypatch, root: Path) -> None:
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", root / "common" / "creatures")
     monkeypatch.setattr(R, "MAPS_PATH", root / "maps")
     monkeypatch.setattr(R, "SCENARIOS_PATH", root / "scenarios")
-    monkeypatch.setattr(R, "_COMMON", None)
-    monkeypatch.setattr(R, "_COMMON_OBJECTS", None)
-    monkeypatch.setattr(R, "_COMMON_CREATURES", None)
+    R.reload_library()
     B.forget_feature_tags()
 
 

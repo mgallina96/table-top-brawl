@@ -163,10 +163,9 @@ def _clean_globals(monkeypatch):
     monkeypatch.setattr(R, "COMMON_PATH", REAL_COMMON)
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", REAL_OBJECTS)
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", REAL_CREATURES)
-    monkeypatch.setattr(R, "_COMMON", None)
-    monkeypatch.setattr(R, "_COMMON_OBJECTS", None)
-    monkeypatch.setattr(R, "_COMMON_CREATURES", None)
+    R.reload_library()
     yield
+    R.reload_library()
 
 
 @pytest.fixture(autouse=True)

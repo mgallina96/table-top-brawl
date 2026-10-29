@@ -309,18 +309,17 @@ class TestOtherCommands:
         _, out = run(capsys, "--common", pool, "options", a, b)
         assert [u["id"] for u in out["usable"]] == ["only"] and out["blocked"] == {}
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="common_actions() caches the pool in _COMMON, so a --common "
-        "passed after the pool was loaded in the same process is ignored",
-    )
     def test_common_override_after_cache(self, capsys, files, tmp_path):
         a, b = files
         R.common_actions()
         pool = tmp_path / "pool.json"
         pool.write_text(
             json.dumps(
-                {"actions": [{"id": "only", "name": "only", "category": "recovery"}]}
+                {
+                    "actions": [
+                        {"id": "only", "name": "only", "category": "recovery", "target": "self", "cost": 0}
+                    ]
+                }
             )
         )
         _, out = run(capsys, "--common", pool, "options", a)
