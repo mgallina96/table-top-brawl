@@ -20,6 +20,8 @@ from fights.ui.fight.text import SELF
 from fights.ui.mapview import standing
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from fights.fight import FightApp
 
 
@@ -73,9 +75,13 @@ class AutoPlay:
         )
         return self.fight.memory.fingerprint(actor, self.fight.chars, self.fight.sides, self.fight.grid)
 
-    def stall_view(self) -> dict:
-        """The scene as the stall clock compares it (ai.Stall.view())."""
-        return AI.Stall.view(self.fight.chars, self.fight.grid, self.fight.sides, self.fight.lethal)
+    def stall_view(self, actor: dict | None = None) -> dict:
+        """The scene as the stall clock compares it (ai.Stall.view()), before or after `actor`'s turn."""
+        return AI.Stall.view(self.fight.chars, self.fight.grid, self.fight.sides, self.fight.lethal, actor=actor)
+
+    def repeat_penalty(self) -> Callable[[dict], float]:
+        """This fight's repeat penalty of a suggest() entry for the actor now (ai.Repeats.penalty())."""
+        return self.fight.memory.penalty(self.fight.actor["name"], self.fingerprint())
 
     def note_stall(self, before: dict) -> None:
         """Count the turn just over on the stall clock (played or skipped).
@@ -228,10 +234,22 @@ class AutoPlay:
             dict(self.fight.lethal),
         )
         grid, order, stall = self.fight.grid, list(self.fight.order), self.fight.stall.quiet
+        repeats = self.repeat_penalty()
 
         def job() -> None:
             try:
-                got = AI.suggest(actor, scene, env, sides, lethal, grid=grid, budget=AI.FIGHT, order=order, stall=stall)
+                got = AI.suggest(
+                    actor,
+                    scene,
+                    env,
+                    sides,
+                    lethal,
+                    grid=grid,
+                    budget=AI.FIGHT,
+                    order=order,
+                    stall=stall,
+                    repeats=repeats,
+                )
             except Exception as e:  # noqa: BLE001  a worker's safety net: reported on the main thread
                 got = e
             with contextlib.suppress(Exception):  # the app is closing: nobody is waiting for it

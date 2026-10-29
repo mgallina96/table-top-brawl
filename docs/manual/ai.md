@@ -52,7 +52,11 @@ Auto-play pauses, with a line in the log and a toast saying why, when:
 Press `p` to let it go on, or `.` to step.
 
 A fight where nobody does anything stalls: after a while the log says "The fight has stalled (2 rounds): idle moves
-cost more", and the AI starts preferring moves that get things going.
+cost more", and the AI starts preferring moves that get things going. Words count as doing nothing: a taunt or a
+"call them out" that only rattles or dares the enemy stalls the fight like covering up, and so does a turret's bolt
+or a trap's grip, or a blow on a trap: only a fighter hurting a fighter, or closing in, gets it going again. A
+fighter who keeps making the same move in the same spot also tries the next best move it had not looked at closely,
+so a loop of taunts gives way to a blow.
 
 ## Sides
 
@@ -72,7 +76,9 @@ A trap or a turret (a fixed creature, see [Creatures](creatures.md#traps-and-tur
 an enemy: it never walks up to one, and a trap left standing doesn't keep it fighting. It still keeps out of the
 cells a trap hits. It attacks a trap only for the danger that takes away: one that keeps hitting it or its allies
 where they stand, or one that blocks the only way to the enemy (then it walks up to it and breaks it, and goes on).
-The reasons call that "later: breaks the trap's threat".
+The reasons call that "later: breaks the trap's threat". A trap that only grabs, trips or pins (chains that snare
+and bind) is as much a danger as one that cuts, and breaking free of its grip is worth the danger it ends ("later: out
+of their grip"). Hiding from a turret round a wall is no safer than standing beyond its range.
 
 ## The room
 

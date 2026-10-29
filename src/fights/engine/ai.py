@@ -115,8 +115,30 @@ CHARGE_WORTH = 1.0  # place_score(): a charge with a straight run-up (+1 to hit,
 EXPOSURE_WEIGHT = 0.5  # what each enemy who can reach the end cell costs, times their threat()
 REACH_SHARE = 0.5  # ... for one who has to move to get next to it (one already adjacent counts in full)
 COVER_SHARE = 0.2  # exposure(): a shot's threat taken off per point of the cell's cover against that shooter (below
-#                    REACH_SHARE / 2: out of sight stays safer than high cover)
+#                    REACH_SHARE / 2: out of sight stays safer than high cover; never below out of reach)
 THREAT_HIT = 0.6  # the chance threat() assumes for an enemy's best blow
+# conditions that hold someone down or in place: an action with no damage that gives one is still a threat (control,
+# threat_of()), by the condition's HARM
+CONTROL = frozenset(("prone", "pinned", "rooted", "slowed"))
+SNARE_HARM = HARM["rooted"]  # control: an action without damage that pulls the target into a clinch holds them there
+GRIP_PART = LATER + "out of their grip"  # value(): breaking free of a clinch ends the holder's control (hold_threat())
+WORDS = frozenset(("rattled", "compelled"))  # conditions that are only words: a move giving nothing else is idle
+# what an opponent action can do to its target besides conditions: one of these and it is more than words (idle())
+TARGET_EFFECTS = (
+    "damage",
+    "held_damage",
+    "heal",
+    "move",
+    "push",
+    "drag",
+    "set_range",
+    "disarm",
+    "submission",
+    "interrupt",
+    "remove_target_conditions",
+    "flee",
+    "picks_up",
+)
 STEP_TIE = 0.01  # place_score(): fewer steps win a tie
 HIGH_GROUND_WORTH = 0.5  # place_score(): a shot from a level above the target ("from above": +1 to hit, in the odds)
 SHOT_CELLS = 2  # moves(): cells on another level than a target, in its sight and throw range, tried on top of `cells`
@@ -321,12 +343,16 @@ def idle(
 
     The move brings the fight no further: a self action (no move, flee, pick-up, heal, nor getting rid of a
     harmful condition; resting only while the actor has half their stamina or more) that doesn't take them closer,
-    by path steps, to the nearest live foe (live_foes()). Opponent actions are never idle. `m` is a Move or a
-    suggest() entry. Structural, so a sheet's own cover up counts without being listed.
+    by path steps, to the nearest live foe (live_foes()). Opponent actions are not idle, unless their only effect on
+    the target is words (words_only(): a taunt's `rattled`, a compulsion): those count like a self action, judged
+    by where the move leaves the actor (after its move after the action, `then`). `m` is a Move or a suggest()
+    entry. Structural, so a sheet's own cover up counts without being listed.
     """
     a, to = (m["action"], m.get("to")) if isinstance(m, dict) else (m.action, m.to)
     if a.get("target", "opponent") != "self":
-        return False
+        if not words_only(a):
+            return False
+        to = (m.get("then") if isinstance(m, dict) else m.then) or to
     # walking up to an enemy (marches()) is progress, even one beyond the scene this move was scored in
     if a.get("move") or a.get("flee") or a.get("picks_up") or a.get("heal") or marches(m):
         return False
@@ -345,6 +371,18 @@ def idle(
         best_from = min(best_from, field.get(tuple(start), R.UNREACHABLE))
         best_to = min(best_to, field.get(tuple(to), R.UNREACHABLE))
     return not best_to < best_from
+
+
+def words_only(a: dict) -> bool:
+    """Whether opponent action `a` does nothing to its target but words: WORDS conditions, a compulsion.
+
+    No TARGET_EFFECTS (damage, a move, a shove, a clinch, a hold ...) and every condition it gives on a hit or a
+    crit is one of WORDS (a taunt's `rattled`); a compulsion is words too. An action that gives nothing at all isn't.
+    """
+    if any(a.get(k) for k in TARGET_EFFECTS):
+        return False
+    conds = [c for c, _ in R.cond_entries([*a.get("on_hit", []), *a.get("on_crit", [])])]
+    return bool(conds or a.get("compel")) and all(c in WORDS for c in conds)
 
 
 # --------------------------------------------------------------------------- actions
@@ -1034,6 +1072,8 @@ def _add_range(a: dict, actor: dict, target: dict | None, *, friend: bool, p: fl
     if not friend:
         if after == "clinch" and r != "clinch":
             add("into a clinch", p * 0.5, "grapple")  # a step towards a pin
+        if r == "clinch" and after in ("striking", "apart"):  # breaking free: what their grip threatened ends
+            add(GRIP_PART, p * hold_threat(actor, target), "defense")
         if after == "apart" and r != "apart":
             add("backing off", -2.0, "defense")  # a waste unless a compulsion forces it
     elif after == "striking" and r == "apart" and needs_help(target):
@@ -1544,21 +1584,57 @@ def threat(o: dict) -> float:
 
 
 def threat_of(o: dict) -> float:
-    """threat() without the cache."""
+    """threat() without the cache: the best of their opening actions' damage and control (control_of())."""
     best = 0.0
     for a in R.all_actions(o):
         req = a.get("requires", {})
         if (
             a.get("target", "opponent") == "self"
-            or not a.get("damage")
             or a.get("submission")
             or req.get("target_has")
             or req.get("target_has_any")
             or req.get("target_pinned_by_self")
         ):
             continue  # a finisher that needs the target in a state isn't what they open with
+        if not a.get("damage"):
+            best = max(best, control_of(a))
+            continue
         spec = a.get("damage_stat")
         best = max(best, mean_dice(a["damage"]) + ((R.stat(o, spec) - 4) // 2 if spec else 0))
+    return best * THREAT_HIT
+
+
+def control_of(a: dict) -> float:
+    """What an opponent action without damage holds its target by, in HP: control, a threat without a blow.
+
+    The HARM of the CONTROL conditions it gives on a hit (prone, pinned, rooted, slowed), plus SNARE_HARM when it
+    pulls the target into a clinch (`set_range: clinch`: a snare holds them there); 0 for anything else (words, a
+    shove). threat_of() counts it like a blow's damage.
+    """
+    worth = sum(harm_of(c) for c, _ in R.cond_entries(a.get("on_hit", [])) if c in CONTROL)
+    if a.get("set_range") == "clinch":
+        worth += SNARE_HARM
+    return worth
+
+
+def hold_threat(actor: dict, holder: dict) -> float:
+    """The control threat `holder` keeps on `actor` while the clinch between them lasts (0 for an ally or none).
+
+    The best control_of() among the holder's opening actions that work in a clinch, by THREAT_HIT: what breaking
+    free of them ends.
+    """
+    if R.get_range(actor, holder) != "clinch":
+        return 0.0
+    best = 0.0
+    for a in R.all_actions(holder):
+        req = a.get("requires", {})
+        if a.get("target", "opponent") == "self" or a.get("damage") or "clinch" not in a.get("range", R.RANGES):
+            continue
+        if any(not R.has(actor, c) for c in req.get("target_has", ())) or any(
+            R.has(actor, c) for c in req.get("target_not", ())
+        ):
+            continue  # not the actor as they are now (bind needs them on the ground, a haul down on their feet)
+        best = max(best, control_of(a))
     return best * THREAT_HIT
 
 
@@ -1665,15 +1741,14 @@ def exposure(
     What standing on `cell` costs: each enemy who can act and who is next to it, or who could step next to it on
     their move (speed + 1 cells away: walls aside), by how hard they hit. One who has to move to get there counts
     REACH_SHARE, unless they are `engaged` (next to the actor already: stepping back doesn't shake them off).
-    Beyond that, an enemy with a ranged weapon threatens every cell they can see (R.sees() on `grid`): on an open
-    map that is every cell alike, so it is left out, and a cell within THROW_RANGE of them but out of their sight
-    (behind a crowd, round a wall) counts REACH_SHARE of a shot less: cover (farther off, a shot is a long one); one in
-    their sight with cover against them (R.cover_of(): a table, the bar; and R.dark_at(): an unlit cell of a dark map)
-    counts COVER_SHARE of a shot less a point. On a map with levels the shot's reach is R.shot_dist(), and a shooter
-    above the cell is one point the worse (R.high_ground_at(): COVER_SHARE of a shot more), one below it one point
-    the better. On a map where nothing blocks sight (the arena) nothing changes.
+    Beyond that, an enemy with a ranged weapon threatens the cells within THROW_RANGE they can see (R.sees() on
+    `grid`): REACH_SHARE of a shot, less COVER_SHARE a point of cover (_shot_share()). A cell out of their sight
+    (behind a crowd, round a wall) and one out of their range cost nothing, alike: hiding from a shooter is no safer
+    than being beyond their reach, and no cover makes a cell in sight safer than either. On a map with levels the
+    shot's reach is R.shot_dist(), and a shooter above the cell is one point the worse (R.high_ground_at()), one below
+    it one point the better.
     A fixed enemy (a trap) never moves, so it threatens only the cells next to it, and one whose own action reaches
-    from afar (a turret) is a shooter: out of its sight is cover.
+    from afar (a turret) is a shooter.
     `rows` (foe_rows()) saves looking at the enemies again for every cell.
     """
     if rows is None:
@@ -1687,12 +1762,20 @@ def exposure(
             total += t
         elif d <= reach:
             total += REACH_SHARE * t
-        elif shot and (R.shot_dist((x, y), cell, grid) if lv else d) <= R.THROW_RANGE:
-            if not R.sees((x, y), cell, grid):
-                total -= REACH_SHARE * shot  # out of the shooter's sight
-            elif cover := R.cover_of((x, y), cell, grid) + R.dark_at(cell, grid) - R.high_ground_at((x, y), cell, grid):
-                total -= COVER_SHARE * cover * shot  # in sight, but behind a table or in the dark: a share of the shot
+        elif shot and (R.shot_dist((x, y), cell, grid) if lv else d) <= R.THROW_RANGE and R.sees((x, y), cell, grid):
+            total += _shot_share((x, y), cell, grid) * shot  # out of range or out of sight: nothing, alike
     return EXPOSURE_WEIGHT * total
+
+
+def _shot_share(shooter: tuple[int, int], cell: tuple[int, int], grid: dict | None) -> float:
+    """exposure(): the share of a shot a cell in the shooter's sight and range costs, against one out of either.
+
+    REACH_SHARE, less COVER_SHARE a point of cover against the shooter (R.cover_of(): a table, the bar; R.dark_at():
+    an unlit cell of a dark map; a shooter above the cell one point the worse, R.high_ground_at()), never below 0:
+    no cover makes a cell safer than one the shot can't reach.
+    """
+    cover = R.cover_of(shooter, cell, grid) + R.dark_at(cell, grid) - R.high_ground_at(shooter, cell, grid)
+    return max(0.0, REACH_SHARE - COVER_SHARE * cover)
 
 
 def place_score(
@@ -3796,6 +3879,7 @@ def play_out(
     depth: int | None = None,
     order: Sequence[dict | str] | None = None,
     acts: list | None = None,
+    repeats: Callable[[dict], float] | None = None,
 ) -> None:
     """Play the best `top_n` of `ranked` out (lookahead()) and put them first, in place.
 
@@ -3803,7 +3887,8 @@ def play_out(
     every move gets RACE_RUNS runs and only the ones not yet apart() from the best get the rest. `wide` (everyone
     within the horizon) lets a move be played out among the fighters near where it ends (play_view()). `budget`
     gives the evaluation switches and the rollout depth (`depth` overrides it: a cut one), `order` the turn order
-    the rollouts follow, `acts` the actor's actions in them.
+    the rollouts follow, `acts` the actor's actions in them. `repeats` (the fight's repeat penalty of an entry):
+    when it sinks every played-out move, the move promoted() names is played out too, right after them.
     """
     depth = budget.depth if depth is None else depth
     kw = {"depth": depth, "order": order, "acts": acts, "weight": budget.weight, "score": budget.score}
@@ -3861,6 +3946,47 @@ def play_out(
     top.sort(key=lambda r: (-r["score"], r["_i"]))
     tied = _mark_ties(top, runs)
     ranked[:top_n] = tied + [r for r in top if r not in tied]
+    if repeats is not None and (extra := promoted(ranked, repeats)) is not None:
+        ranked.remove(extra)  # a sunk repeat: the best move left behind is played out too, after the others
+        ranked.insert(len(top), extra)
+        play_out(
+            [extra],
+            actor,
+            view,
+            env,
+            sides,
+            lethal=lethal,
+            grid=grid,
+            top_n=1,
+            runs_n=runs_n,
+            race=False,
+            wide=wide,
+            budget=budget,
+            depth=depth,
+            order=order,
+            acts=acts,
+        )
+
+
+def promoted(ranked: list[dict], penalty: Callable[[dict], float]) -> dict | None:
+    """The move a sunk repeat promotes: the best one not played out, when the repeats sink all that were.
+
+    When every played-out move of `ranked` has a repeat penalty (`penalty(entry)`, Repeats.penalty()) and, less it,
+    scores below the best move that wasn't played out and has none (by its heuristic score; one tied with the best
+    counts as the best's score, as in Repeats.rank()), that move; else None. play_out() plays it out too.
+    """
+    sims = [r for r in ranked if r.get("simulated")]
+    if not sims:
+        return None
+    top = max(r["score"] for r in sims)
+    sunk = []
+    for r in sims:
+        if not (pen := penalty(r)):
+            return None  # a played-out move that wasn't played before: no loop to break
+        sunk.append((top if r.get("tied") else r["score"]) - pen)
+    rest = [r for r in ranked if not r.get("simulated") and not penalty(r)]
+    best = max(rest, key=lambda r: r["score"], default=None)
+    return best if best is not None and max(sunk) < best["score"] else None
 
 
 def _style_delta(
@@ -3924,6 +4050,7 @@ def suggest(
     order: Sequence[dict | str] | None = None,
     stall: int = 0,
     style: str | None = None,
+    repeats: Callable[[dict], float] | None = None,
 ) -> list[dict]:
     """Every legal move for `actor`, best first, the best ones played out.
 
@@ -3946,6 +4073,10 @@ def suggest(
     each playout run (play_out(), so ties work as they do), and before the fight screen's Repeats.rank(). The
     order is: the heuristic with the pressure, the playouts (pressure added on), then the repeat penalty (a later
     re-ranking hook goes after the playouts and before Repeats).
+
+    `repeats` is the fight's repeat penalty of an entry (Repeats.penalty(); the fight screen and the benches pass
+    it): when it would sink every played-out move below the best move left behind, that one is played out too
+    (promoted(), play_out()), so the fight screen's Repeats.rank() can choose it.
     """
     global _WORK  # noqa: PLW0603  the work counter of a suggestion
     pressure = stall_pressure(stall)
@@ -3970,6 +4101,7 @@ def suggest(
                     budget=budget,
                     order=order,
                     acts=acts,
+                    repeats=repeats,
                 )
             return no_friendly_fire(actor, ranked, sides)
         outer, _WORK = _WORK, [0]
@@ -3986,6 +4118,7 @@ def suggest(
                 budget=budget,
                 order=order,
                 pressure=pressure,
+                repeats=repeats,
             )
         finally:
             _WORK = outer
@@ -4018,6 +4151,7 @@ def suggest_near(
     budget: Budget,
     order: Sequence[dict | str] | None = None,
     pressure: float = 0.0,
+    repeats: Callable[[dict], float] | None = None,
 ) -> list[dict]:
     """suggest() with a FIGHT-like budget: the neighbourhood, the march, racing and the work limit."""
     levels = [(budget.k_enemies, budget.k_allies)]
@@ -4102,6 +4236,7 @@ def suggest_near(
             depth=depth,
             order=order,
             acts=acts,
+            repeats=repeats,
         )
         break
     if cut:
@@ -4203,6 +4338,19 @@ class Repeats:
         key = (name, action_id, fp)
         self.history[key] = self.history.get(key, 0) + 1
 
+    def penalty(self, name: str, fp: tuple) -> Callable[[dict], float]:
+        """The repeat penalty of a suggest() entry for fighter `name` in situation `fp`: REPEAT_STEP * n(n+1)/2.
+
+        What rank() takes off; suggest(..., repeats=) uses it to promote a move when it sinks the played-out ones
+        (promoted()).
+        """
+
+        def of(r: dict) -> float:
+            n = self.count(name, r["action"]["id"], fp)
+            return REPEAT_STEP * n * (n + 1) / 2
+
+        return of
+
     def rank(self, ranked: list[dict], name: str, fp: tuple) -> list[dict]:
         """suggest()'s ranking with the anti-loop penalty.
 
@@ -4216,11 +4364,10 @@ class Repeats:
             return ranked
         top = max(r["score"] for r in sims)
         eff = {}
+        penalty = self.penalty(name, fp)
         for r in sims:
-            n = self.count(name, r["action"]["id"], fp)
-            pen = REPEAT_STEP * n * (n + 1) / 2
-            if pen:
-                r["repeat"], r["played"] = pen, n
+            if pen := penalty(r):
+                r["repeat"], r["played"] = pen, self.count(name, r["action"]["id"], fp)
             eff[id(r)] = (top if r.get("tied") else r["score"]) - pen
         sims.sort(key=lambda r: -eff[id(r)])  # stable
         return sims + [r for r in ranked if not r.get("simulated")]
@@ -4347,6 +4494,17 @@ def gap(
     return best
 
 
+def harmed(was: tuple | None, now: tuple) -> bool:
+    """Stall.note(): a fighter's view() entry shows harm since `was`: HP lost, out of the fight, pinned or held.
+
+    `was` None: a joiner, nothing to compare.
+    """
+    if was is None:
+        return False
+    hp, able, pinned, held_ = now
+    return hp < was[0] or (was[1] and not able) or (pinned and not was[2]) or (held_ and not was[3])
+
+
 class Stall:
     """The stall clock of one fight: how many full rounds in a row nothing happened.
 
@@ -4354,7 +4512,8 @@ class Stall:
     full rounds in a row nothing happened. note() is called after every turn (played or skipped) with a view() of
     the scene before and after it. Only harm counts: a turn is active when a living fighter lost HP, went down or
     out cold, or became pinned or held, or when gap() reached a new low for the fight (a ratchet: walking back and
-    forth is no progress). Words don't: a taunt's `rattled` or a "call them out" compulsion leave the clock running. An
+    forth is no progress). Words don't: a taunt's `rattled` or a "call them out" compulsion leave the clock running;
+    nor does harm done by a fixture on its own turn, or done to one (view(..., actor=)). An
     active turn resets `quiet`; every `order_len` quiet turns in a row add one to it.
     suggest(..., stall=quiet) turns it into pressure on idle moves (stall_pressure()).
     """
@@ -4368,16 +4527,22 @@ class Stall:
 
     @staticmethod
     def view(
-        chars: Sequence[dict], grid: dict | None = None, sides: dict | None = None, lethal: dict | None = None
+        chars: Sequence[dict],
+        grid: dict | None = None,
+        sides: dict | None = None,
+        lethal: dict | None = None,
+        *,
+        actor: dict | None = None,
     ) -> dict:
         """What note() compares: each living fighter's state, and the scene's gap().
 
         What note() compares: each living fighter's HP, whether they can act, pinned / held, and the scene's
-        gap().
+        gap(). Fixtures (R.fixed()) are left out: harm done to one is no progress. `actor`, whose turn it is: a
+        fixture's turn (`by_fixture`) makes no turn active by the harm it does.
         """
         fighters = {}
         for c in chars:
-            if R.dead(c):
+            if R.dead(c) or (SCENERY and R.fixed(c)):
                 continue
             s = R.st(c)
             fighters[c["name"]] = (
@@ -4386,22 +4551,24 @@ class Stall:
                 bool(s.get("pinned_by") or "pinned" in s["conditions"]),
                 bool(s.get("submission_hold")),
             )
-        return {"fighters": fighters, "gap": gap(chars, grid, sides, lethal)}
+        by_fixture = bool(SCENERY and actor is not None and R.fixed(actor))
+        return {"fighters": fighters, "gap": gap(chars, grid, sides, lethal), "by_fixture": by_fixture}
 
     def note(self, before: dict, after: dict, order_len: int) -> bool:
-        """Count one turn; True when it was active (the clock is back at zero)."""
-        active = False
-        for name, (hp, able, pinned, held_) in after["fighters"].items():
-            was = before["fighters"].get(name)
-            if was is None:
-                continue  # a joiner: nothing to compare
-            if hp < was[0] or (was[1] and not able) or (pinned and not was[2]) or (held_ and not was[3]):
-                active = True
+        """Count one turn; True when it was active (the clock is back at zero).
+
+        A fixture's turn (`before`'s `by_fixture`) is quiet whatever it did: the harm is the fixture's alone, and a
+        gap it closed (a snare reels someone in) only moves the low.
+        """
+        fixture_turn = before.get("by_fixture", False)
+        active = not fixture_turn and any(
+            harmed(before["fighters"].get(name), now) for name, now in after["fighters"].items()
+        )
         if self.best_gap is None:
             self.best_gap = before["gap"]
         if after["gap"] is not None and (self.best_gap is None or after["gap"] < self.best_gap):
             self.best_gap = after["gap"]
-            active = True
+            active = active or not fixture_turn
         if active:
             self.quiet = self.turns = self.run = 0
             return True
