@@ -50,7 +50,7 @@
 - Same dice, same decisions: seeded results and the AI reference snapshots don't move.
 
 **Non-Goals:**
-- Allowing two fighters with the same display name in one fight (names stay unique; a later change may relax it).
+- Allowing two fighters with the same display name in one fight (names stay unique within a fight: the author's decision).
 - Changing `log.txt`, `narration.txt` or the summary's words.
 - Typed events (`v2-typed-events`) or the state value (`v2-fight-state-value`): flags stay strings, the state stays
   in `current_status` and `R.FIGHT`.
@@ -214,5 +214,5 @@ branch, and `v2` merges into `main` only when V2 is done.
 
 ## Open Questions
 
-- Should duplicate display names be allowed now that they are not identities (two "Wolf" without numbers)? Not in
-  this change; the narrator would need another way to tell them apart.
+- None left. Decided (author, 2026-10-29): display names stay unique within a fight, for good: the narrator, the log,
+  the roster and `--auto NAME` tell fighters apart by name.

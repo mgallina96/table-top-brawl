@@ -105,7 +105,7 @@ after it. 6 is the largest (it touches data and the editor). 7 is where the payo
 
 Answer them before applying the change they belong to (each change's design.md has the detail).
 
-- #1: keep display names unique within a fight? (proposed: yes.) The CLI's JSON gains ids plus a `names` map: fine for
+- #1: ~~keep display names unique within a fight?~~ Decided: yes, names stay unique within a fight. The CLI's JSON gains ids plus a `names` map: fine for
   narrator tooling?
 - #2: unscripted rolls fail a test by default (proposed), and leftover scripted values are checked only on request?
 - #3: undo on the fight screen now or as a follow-up (proposed: follow-up; the CLI gets `fights-resolve undo`)? Turn
