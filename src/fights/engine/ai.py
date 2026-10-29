@@ -57,6 +57,7 @@ from typing import TYPE_CHECKING
 
 from fights.engine import balance as B
 from fights.engine import dice as D
+from fights.engine import events as EV
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
@@ -3332,7 +3333,7 @@ def play_turn_scene(
     acts: list | None = None,
     picker: Callable[..., Move] | None = None,
     targets: dict | Sequence[dict] | None = None,
-) -> dict | None:
+) -> EV.Outcome | None:
     """One fighter's turn by the AI, the step rating duels and rollouts share.
 
     One fighter's turn by the AI, the step rating duels and rollouts share: a fighter who can't act or is stuck
@@ -3385,7 +3386,7 @@ def play_turn(
     acts: list | None = None,
     picker: Callable[..., Move] | None = None,
     targets: Sequence[str] | None = None,
-) -> tuple[FightState, dict | None]:
+) -> tuple[FightState, EV.Outcome | None]:
     """One fighter's turn by the AI on `state`: the new state and the outcome (None for a skipped turn).
 
     The turn play_turn_scene() plays, on a working copy of the state (the sides, the scene tags and the map are the
@@ -3476,7 +3477,7 @@ def roll_on(
         if _WORK is not None:
             _WORK[0] += 1
         ev = play_turn_scene(c, copies, dice, sides, lethal, env=env, grid=grid, acts=acts.get(R.fid(c)))
-        if ev and ev.get("fled"):
+        if ev and ev.has(EV.Fled):
             if c is me:
                 return True
             gone.add(id(c))
@@ -3555,7 +3556,7 @@ def lookahead(
                 then=r.get("then"),
             )
             R.cleanup_scene(copies)
-            fled = bool(ev.get("fled"))
+            fled = ev.has(EV.Fled)
             if not fled and depth:
                 fled = roll_on(me, copies, rot, depth, dice, sides=sides, lethal=lethal, env=env, grid=grid, acts=own)
             if fled:

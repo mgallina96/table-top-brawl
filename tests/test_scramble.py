@@ -15,7 +15,7 @@ import pytest
 from textual.widgets import OptionList
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, common
+from conftest import ScriptedDice, common, rec
 from tui import settled, start
 
 
@@ -62,7 +62,7 @@ class TestContest:
     def test_beating_everyone_gets_you_up(self, floored):
         a, b, c, d = floored
         rng = ScriptedDice({"attack": [7, 7], "defense:A": 5, "defense:C": 5})
-        ev = b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), rng)
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), rng))
         assert ev["result"] == "hit"
         assert [k["vs"] for k in ev["contests"]] == ["A", "C"]
         assert all(k["margin"] == 1 for k in ev["contests"])
@@ -73,34 +73,34 @@ class TestContest:
     def test_one_holder_is_enough_to_keep_you_down(self, floored):
         a, b, c, d = floored
         rng = ScriptedDice({"attack": [7, 6], "defense:A": 5, "defense:C": 5})
-        ev = b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), rng)
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), rng))
         assert ev["result"] == "miss" and ev["kept_down_by"] == ["C"]
         assert "prone" in R.st(b)["conditions"]
         assert "B is kept down by C" in ev["flags"] and "it fails" in ev["beat"]
 
     def test_everyone_is_rolled_against(self, floored):
         a, b, c, d = floored
-        ev = b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), ScriptedDice({"attack": [6, 6], "defense:A": 5, "defense:C": 5}))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), ScriptedDice({"attack": [6, 6], "defense:A": 5, "defense:C": 5})))
         assert ev["kept_down_by"] == ["A", "C"]
 
     def test_holders_who_cant_act_dont_count(self, floored):
         a, b, c, d = floored
         R.st(c)["conditions"]["unconscious"] = 2
         rng = ScriptedDice({"attack": 7, "defense": 5})  # only A rolls
-        ev = b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), rng)
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), rng))
         assert [k["vs"] for k in ev["contests"]] == ["A"]
         R.st(b)["conditions"]["prone"] = None
         R.st(a)["hp"] = 0
         R.st(a)["conditions"]["down"] = None
         rng = ScriptedDice()  # nobody left to hold them: up for free
-        ev = b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), rng)
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), rng))
         assert ev["result"] == "hit" and ev["contests"] == [] and "prone" not in R.st(b)["conditions"]
 
     def test_conditions_count(self, floored):
         a, b, c, d = floored
         R.set_range_scene(c, b, "apart")
         R.st(a)["conditions"]["off_balance"] = 1  # -2 defense
-        ev = b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), ScriptedDice({"attack": 6, "defense": 5}))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), ScriptedDice({"attack": 6, "defense": 5})))
         assert ev["contests"][0]["defense_roll"] == 8 and ev["result"] == "hit"
 
     def test_the_pin_window(self, floored):
@@ -108,7 +108,7 @@ class TestContest:
         a, b, c, d = floored
         R.set_range_scene(c, b, "apart")
         b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), ScriptedDice({"attack": 6, "defense": 5}))
-        ev = a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=floored), ScriptedDice({"attack": 6, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=floored), ScriptedDice({"attack": 6, "defense": 5})))
         assert "pinned" in ev["target_conditions"] and R.st(b)["pinned_by"] == "A"
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 
-from conftest import use_grid, Dice
+from conftest import use_grid, Dice, Events
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from test_path import make_map, open_map, walled
@@ -66,7 +66,7 @@ def test_someone_who_wants_out_walks_the_path_to_the_exit(make_char, tmp_path):
     a, b = make_char("A", side="red"), make_char("B", side="blue")
     R.place_scene(a, (10, 10), [b], grid)
     R.place_scene(b, (1, 1), [a], grid)
-    R.want_to_yield(a, [])
+    R.want_to_yield(a, Events())
     walks = [m for m in AI.moves(a, [a, b], R.all_actions(a), ENV, [a, b], grid=grid)
              if m.action["id"] == "wait" and any("exit" in label for label, _ in m.extra)]
     assert walks

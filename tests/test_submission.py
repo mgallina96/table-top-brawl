@@ -13,7 +13,7 @@ import json
 import pytest
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, saved_status
+from conftest import ScriptedDice, action, common, saved_status, rec, Events
 
 HIT = {"attack": 6, "defense": 5}
 
@@ -68,12 +68,12 @@ class TestSubmission:
         a, b = held
         act = lock_action()
         act["submission"] = True
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT)))
         assert (
             ev["submission_progress"] == 1 and "B:submission_locked" not in ev["flags"]
         )
         assert R.st(b).get("submission_hold") is None
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT)))
         assert "B:submission_locked" in ev["flags"]
         hold = R.st(b).get("submission_hold")
         assert hold["by"] == "A" and hold["escape_penalty"] == 0 and hold["hold"] == {}
@@ -82,12 +82,12 @@ class TestSubmission:
         a, b = held
         act = lock_action(lock_at=3)
         for n in (1, 2):
-            ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT))
+            ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT)))
             assert (
                 ev["submission_progress"] == n
                 and R.st(b).get("submission_hold") is None
             )
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT)))
         assert "B:submission_locked" in ev["flags"]
 
     def test_lock_records_the_move(self, held):
@@ -116,7 +116,7 @@ class TestSubmission:
         a, b = held
         conds(b)["unconscious"] = 2
         rng = ScriptedDice(HIT)
-        ev = a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1, pass_out={"at": 1}, yield_check=True), target=b, others=()), rng)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1, pass_out={"at": 1}, yield_check=True), target=b, others=()), rng))
         assert ev["submission_progress"] == 1 and R.st(b)["submission_hold"]["by"] == "A"
         assert "pass_out_check" not in ev and "yield_check" not in ev
 
@@ -138,28 +138,28 @@ class TestYieldCheck:
         a, b = held
         act = lock_action(lock_at=2, yield_check=True)
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT))
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"yield": 2}))  # 2 + NRV 5 = 7 < 8
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"yield": 2})))  # 2 + NRV 5 = 7 < 8
         assert ev["yield_check"] == {"roll": 7, "needed": 8, "passed": False, "parts": [["d10", 2], ["NRV", 5]]}
         assert "B:wants_to_yield" in ev["flags"]
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT))  # a third hit: no more checks
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT)))  # a third hit: no more checks
         assert "yield_check" not in ev
 
     def test_passed(self, held):
         a, b = held
         act = lock_action(lock_at=1, yield_check=True)
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"yield": 3}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"yield": 3})))
         assert ev["yield_check"]["passed"] and "B:wants_to_yield" not in ev["flags"]
 
     def test_unwilling_never_yields(self, held):
         a, b = held
         b["willing_to_yield"] = False
-        ev = a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1, yield_check=True), target=b, others=()), ScriptedDice(HIT | {"yield": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1, yield_check=True), target=b, others=()), ScriptedDice(HIT | {"yield": 1})))
         assert not ev["yield_check"]["passed"] and "B:wants_to_yield" not in ev["flags"]
 
     def test_rattled_is_worse(self, held):
         a, b = held
         conds(b)["rattled"] = 2
-        ev = a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1, yield_check=True), target=b, others=()), ScriptedDice(HIT | {"yield": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1, yield_check=True), target=b, others=()), ScriptedDice(HIT | {"yield": 5})))
         assert (
             ev["yield_check"]["roll"] == 8 and ev["yield_check"]["passed"]
         )  # 5 + 5 - 2 = 8
@@ -176,16 +176,16 @@ class TestHold:
 
     def test_nothing_happens_before_the_lock(self, held):
         a, b = held
-        ev = R.upkeep_scene(b, ScriptedDice())
+        ev = rec(R.upkeep_scene(b, ScriptedDice()))
         assert R.st(b)["hp"] == 20 and ev["flags"] == []
 
     def test_stamina_conditions_and_damage_each_turn(self, held):
         a, b = self.lock(held, stamina=2, damage="1d4", conditions=["rattled"])
-        ev = R.upkeep_scene(b, ScriptedDice({"hold_damage": 3}))
+        ev = rec(R.upkeep_scene(b, ScriptedDice({"hold_damage": 3})))
         assert R.st(b)["hp"] == 17 and R.st(b)["stamina"] == 8
         assert "rattled" in conds(b)
         assert "B is held in a test lock" in ev["flags"]
-        ev = R.upkeep_scene(b, ScriptedDice({"hold_damage": 2}))
+        ev = rec(R.upkeep_scene(b, ScriptedDice({"hold_damage": 2})))
         assert R.st(b)["hp"] == 15 and R.st(b)["stamina"] == 6
 
     def test_stamina_floor_is_zero(self, held):
@@ -196,13 +196,13 @@ class TestHold:
     def test_victim_who_acts_still_pays_at_end_of_turn(self, held):
         a, b = self.lock(held, damage="1d4")
         wait = common("wait")
-        ev = b.session.resolve(R.Command(actor=b, action=wait, others=()), ScriptedDice({"hold_damage": 2}))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=wait, others=()), ScriptedDice({"hold_damage": 2})))
         assert R.st(b)["hp"] == 18
 
     def test_hold_damage_can_down_and_ends_the_hold(self, held):
         a, b = self.lock(held, damage="1d4")
         put(b, hp=2)
-        ev = R.upkeep_scene(b, ScriptedDice({"hold_damage": 4}))
+        ev = rec(R.upkeep_scene(b, ScriptedDice({"hold_damage": 4})))
         assert "B:down" in ev["flags"] and R.st(b).get("submission_hold") is None
         assert R.st(b)["submission_progress"] == 0
 
@@ -230,13 +230,13 @@ class TestEscapePenalty:
     def test_penalises_a_move_that_breaks_the_pin(self, held):
         a, b = held
         a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1, escape_penalty=3), target=b, others=()), ScriptedDice(HIT))
-        ev = b.session.resolve(R.Command(actor=b, action=common("break_free"), target=a, others=()), ScriptedDice({"attack": 8, "defense": 5}))  # margin 3 - 3 = 0
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("break_free"), target=a, others=()), ScriptedDice({"attack": 8, "defense": 5})))  # margin 3 - 3 = 0
         assert ev["escape_penalty"] == 3 and ev["result"] == "miss"
         assert R.st(b)["pinned_by"] == "A"
 
     def test_only_while_locked(self, held):
         a, b = held
-        ev = b.session.resolve(R.Command(actor=b, action=common("break_free"), target=a, others=()), ScriptedDice({"attack": 8, "defense": 5}))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=common("break_free"), target=a, others=()), ScriptedDice({"attack": 8, "defense": 5})))
         assert "escape_penalty" not in ev and ev["result"] == "hit"
         assert R.st(b)["pinned_by"] is None
 
@@ -253,14 +253,14 @@ class TestEscapePenalty:
             allow_prone=True,
             remove_self_conditions=["pinned"],
         )
-        ev = b.session.resolve(R.Command(actor=b, action=wriggle, target=a, others=()), ScriptedDice({"attack": 8, "defense": 5}))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=wriggle, target=a, others=()), ScriptedDice({"attack": 8, "defense": 5})))
         assert ev["escape_penalty"] == 3
 
     def test_not_for_other_moves(self, held):
         a, b = held
         a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1, escape_penalty=3), target=b, others=()), ScriptedDice(HIT))
         bite = action(id="bite", range=["clinch"], allow_pinned=True, allow_prone=True)
-        ev = b.session.resolve(R.Command(actor=b, action=bite, target=a, others=()), ScriptedDice({"attack": 6, "defense": 5}))
+        ev = rec(b.session.resolve(R.Command(actor=b, action=bite, target=a, others=()), ScriptedDice({"attack": 6, "defense": 5})))
         assert "escape_penalty" not in ev
 
     def test_escaping_ends_the_lock(self, held):
@@ -291,7 +291,7 @@ class TestPassOut:
         a, b = held
         act = lock_action(lock_at=2, pass_out=PASS_OUT)
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT))
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 4}))  # 4 + END 5 = 9 < 10
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 4})))  # 4 + END 5 = 9 < 10
         assert ev["pass_out_check"] == {"roll": 9, "needed": 10, "passed": False, "parts": [["d10", 4], ["END", 5]]}
         assert "B:unconscious" in ev["flags"] and "B passes out" in ev["beat"]
         assert conds(b)["unconscious"] == 2
@@ -308,7 +308,7 @@ class TestPassOut:
         a, b = held
         act = lock_action(lock_at=2, pass_out=PASS_OUT)
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT))
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 5}))  # 10 >= 10
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 5})))  # 10 >= 10
         assert ev["pass_out_check"]["passed"] and "unconscious" not in conds(b)
         assert R.st(b).get("submission_hold") is not None
 
@@ -317,7 +317,7 @@ class TestPassOut:
         act = lock_action(lock_at=1, pass_out={**PASS_OUT, "at": 2})
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT))
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 5}))  # needed 10, rolled 10
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 5})))
         assert ev["pass_out_check"]["needed"] == 11 and "unconscious" in conds(b)
 
     def test_check_stat_and_dc_are_configurable(self, held):
@@ -325,7 +325,7 @@ class TestPassOut:
         put(b, hp=20)
         b["stats"]["WIT"] = 9
         act = lock_action(lock_at=1, pass_out={"at": 1, "check": "WIT", "dc": 14})
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 5}))  # 5 + 9 = 14
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 5})))  # 5 + 9 = 14
         assert ev["pass_out_check"] == {"roll": 14, "needed": 14, "passed": True, "parts": [["d10", 5], ["WIT", 9]]}
 
     def test_default_turns_and_check(self, held):
@@ -336,7 +336,7 @@ class TestPassOut:
     def test_no_yield_roll_when_already_out(self, held):
         a, b = held
         act = lock_action(lock_at=1, pass_out={"at": 1}, yield_check=True)
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 1}))  # only the pass-out roll is drawn
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 1})))  # only the pass-out roll is drawn
         assert "unconscious" in conds(b) and "yield_check" not in ev
 
     def test_drops_what_they_hold(self, held, fight):
@@ -351,7 +351,7 @@ class TestPassOut:
         choke = common("choke")
         a.session.resolve(R.Command(actor=a, action=choke, target=b, others=()), ScriptedDice(HIT))
         a.session.resolve(R.Command(actor=a, action=choke, target=b, others=()), ScriptedDice(HIT | {"yield": 9}))  # yield check passes
-        ev = a.session.resolve(R.Command(actor=a, action=choke, target=b, others=()), ScriptedDice(HIT | {"pass_out": 2}))  # 2 + 5 = 7 < 10
+        ev = rec(a.session.resolve(R.Command(actor=a, action=choke, target=b, others=()), ScriptedDice(HIT | {"pass_out": 2})))  # 2 + 5 = 7 < 10
         assert "unconscious" in conds(b) and "B:unconscious" in ev["flags"]
 
 
@@ -371,14 +371,14 @@ class TestUnconscious:
         a, b = held
         conds(b)["unconscious"] = 3
         put(b, hp=3)
-        ev = a.session.resolve(R.Command(actor=a, action=action(damage="1d6", range=["clinch"]), target=b, others=()), ScriptedDice({"attack": 6, "defense": 5, "damage": 6}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=action(damage="1d6", range=["clinch"]), target=b, others=()), ScriptedDice({"attack": 6, "defense": 5, "damage": 6})))
         assert "B:down" in ev["flags"] and "unconscious" not in conds(b)
 
     def test_dead_is_not_unconscious(self, held):
         a, b = held
         conds(b)["unconscious"] = 3
         put(b, hp=-30)
-        R.settle(b, [], was_down=True, was_dead=False)
+        R.settle(b, Events(), was_down=True, was_dead=False)
         assert "unconscious" not in conds(b)
 
     def test_still_a_valid_target(self, held):
@@ -388,9 +388,9 @@ class TestUnconscious:
 
     def test_timer_ticks_on_their_skipped_turns_and_they_wake_dazed(self, make_char):
         b = make_char("B", current={"conditions": {"unconscious": 2}})
-        ev = R.upkeep_scene(b)
+        ev = rec(R.upkeep_scene(b))
         assert conds(b) == {"unconscious": 1} and ev["flags"] == []
-        ev = R.upkeep_scene(b)
+        ev = rec(R.upkeep_scene(b))
         assert "unconscious" not in conds(b) and "dazed" in conds(b)
         assert ev["flags"] == ["B:woke_up"]
         assert R.can_act(b)
@@ -404,7 +404,7 @@ class TestUnconscious:
         b = make_char(
             "B", current={"hp": 1, "conditions": {"unconscious": 3, "bleeding": [2]}}
         )
-        ev = R.upkeep_scene(b)
+        ev = rec(R.upkeep_scene(b))
         assert "B:down" in ev["flags"] and "unconscious" not in conds(b)
 
     def test_banded(self, make_char):
@@ -418,7 +418,7 @@ class TestWakeUp:
         a, b = held
         conds(b)["unconscious"] = 3
         act = action(damage="1d6", range=["clinch"])
-        return a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice({"attack": 6, "defense": 5, "damage": dmg})), b
+        return rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice({"attack": 6, "defense": 5, "damage": dmg}))), b
 
     def test_a_hard_hit_wakes_them_dazed(self, held):
         ev, b = self.hit(held, 2)  # 2 + 2 = 4
@@ -434,7 +434,7 @@ class TestWakeUp:
         conds(b)["unconscious"] = 3
         shake = common("shake_awake")
         assert R.why_not(a.session.state, R.Command(actor=a, action=shake, target=b, others=(), env=set())) is None
-        ev = a.session.resolve(R.Command(actor=a, action=shake, target=b, others=()), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=shake, target=b, others=()), ScriptedDice()))
         assert "B:woke_up" in ev["flags"] and "unconscious" not in conds(b)
         assert "dazed" in conds(b)
 
@@ -451,7 +451,7 @@ class TestWakeUp:
         act = action(
             auto=True, range=["clinch"], remove_target_conditions=["rattled", "blinded"]
         )
-        ev = a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice()))
         assert "rattled" not in conds(b) and ev["removed_target_conditions"] == [
             "rattled"
         ]
@@ -487,7 +487,7 @@ class TestInterrupt:
     @pytest.mark.parametrize("end", ["apart", "striking", "clinch"])
     def test_the_final_range_is_configurable(self, trio, end):
         a, b, c = trio
-        ev = c.session.resolve(R.Command(actor=c, action=self.pull(end), target=a, others=[a, b, c]), ScriptedDice(HIT))
+        ev = rec(c.session.resolve(R.Command(actor=c, action=self.pull(end), target=a, others=[a, b, c]), ScriptedDice(HIT)))
         assert R.get_range(a, b) == end and R.get_range(b, a) == end
         assert R.st(b)["pinned_by"] is None and "pinned" not in conds(b)
         assert R.st(b)["submission_progress"] == 0
@@ -521,7 +521,7 @@ class TestInterrupt:
 
     def test_a_miss_changes_nothing(self, trio):
         a, b, c = trio
-        ev = c.session.resolve(R.Command(actor=c, action=self.pull(), target=a, others=[a, b, c]), ScriptedDice({"attack": 1, "defense": 10}))
+        ev = rec(c.session.resolve(R.Command(actor=c, action=self.pull(), target=a, others=[a, b, c]), ScriptedDice({"attack": 1, "defense": 10})))
         assert "released" not in ev
         assert R.st(b)["pinned_by"] == "A" and R.get_range(a, b) == "clinch"
         assert R.st(b)["submission_progress"] == 1
@@ -547,7 +547,7 @@ class TestInterrupt:
         R.set_range_scene(a, d, "clinch")
         put(d, pinned_by="A")
         conds(d).update(pinned=None, prone=None)
-        ev = c.session.resolve(R.Command(actor=c, action=self.pull(), target=a, others=[a, b, c, d]), ScriptedDice(HIT))
+        ev = rec(c.session.resolve(R.Command(actor=c, action=self.pull(), target=a, others=[a, b, c, d]), ScriptedDice(HIT)))
         assert sorted(ev["released"]) == ["B", "D"]
 
     def test_leaves_those_held_by_someone_else(self, make_char, trio):
@@ -576,7 +576,7 @@ class TestInterrupt:
         a, b, c = trio
         pull = common("pull_off")
         assert R.why_not(c.session.state, R.Command(actor=c, action=pull, target=a, others=[a, b, c], env=set())) is None
-        ev = c.session.resolve(R.Command(actor=c, action=pull, target=a, others=[a, b, c]), ScriptedDice(HIT))
+        ev = rec(c.session.resolve(R.Command(actor=c, action=pull, target=a, others=[a, b, c]), ScriptedDice(HIT)))
         assert ev["released"] == ["B"]
         assert R.get_range(c, a) == "clinch" and R.get_range(a, b) == "striking"
         assert "off_balance" in conds(a)
@@ -584,7 +584,7 @@ class TestInterrupt:
     def test_works_on_a_holder_who_is_pinning_without_a_lock(self, trio):
         a, b, c = trio
         put(b, submission_progress=0)
-        ev = c.session.resolve(R.Command(actor=c, action=self.pull(), target=a, others=[a, b, c]), ScriptedDice(HIT))
+        ev = rec(c.session.resolve(R.Command(actor=c, action=self.pull(), target=a, others=[a, b, c]), ScriptedDice(HIT)))
         assert ev["released"] == ["B"]
 
     def test_held_by(self, trio):
@@ -665,7 +665,7 @@ class TestCleanup:
         """A third character knocks the holder out: after the usual clean-up the victim is free."""
         a, b, c = trio
         put(a, hp=2)
-        ev = c.session.resolve(R.Command(actor=c, action=action(damage="1d6", range=["striking"]), target=a, others=()), ScriptedDice(HIT | {"damage": 6}))
+        ev = rec(c.session.resolve(R.Command(actor=c, action=action(damage="1d6", range=["striking"]), target=a, others=()), ScriptedDice(HIT | {"damage": 6})))
         assert "A:down" in ev["flags"]
         R.cleanup_scene([a, b, c])
         assert R.st(b)["pinned_by"] is None

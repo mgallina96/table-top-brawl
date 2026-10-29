@@ -7,7 +7,7 @@ import random
 
 import pytest
 
-from conftest import Dice, ScriptedDice, always, common
+from conftest import Dice, ScriptedDice, always, common, rec
 from fights.engine import dice as D
 from fights.engine import resolve as R
 
@@ -75,7 +75,7 @@ class TestSeededDice:
         a, b = jab_pair
         hit = {**common("jab"), "damage": "2d6", "to_hit": 20}
         d = Dice(7, record=True)
-        ev = a.session.resolve(R.Command(actor=a, action=hit, target=b, others=[a, b]), d)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=hit, target=b, others=[a, b]), d))
         r = random.Random(7)
         r.randint(1, 10), r.randint(1, 10)
         want = r.randint(1, 6) + r.randint(1, 6)
@@ -87,7 +87,7 @@ class TestSeededDice:
     def test_the_same_seed_the_same_jab(self, jab_pair, make_char):
         """A seeded jab on Dice(seed) plays exactly as on the generator's own draws, in the old order."""
         a, b = jab_pair
-        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), Dice(3))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), Dice(3)))
         r = random.Random(3)
         assert ev["attack_parts"][0][1] == r.randint(1, 10)
         assert ev["defense_parts"][0][1] == r.randint(1, 10)
@@ -100,7 +100,7 @@ class TestScripted:
     def test_a_jab_that_hits_for_3(self, jab_pair):
         a, b = jab_pair
         d = ScriptedDice({"attack": 6, "defense": 5, "damage": 3})
-        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), d)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), d))
         assert (ev["attack_roll"], ev["defense_roll"]) == (12, 10)
         assert ev["result"] == "hit" and ev["damage"] == 3
         assert d.exhausted()
@@ -137,7 +137,7 @@ class TestScripted:
             R.st(b)["conditions"]["prone"] = None
             scene = [b, *(a if n == "A" else c for n in order)]
             d = ScriptedDice({"attack": [7, 7], "defense:C": 6, "defense:A": 5})
-            ev = b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=scene), d)
+            ev = rec(b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=scene), d))
             by = {k["vs"]: (k["attack_roll"], k["defense_roll"]) for k in ev["contests"]}
             assert by == {"A": (11, 10), "C": (11, 11)}
             assert ev["kept_down_by"] == ["C"]
@@ -220,7 +220,7 @@ class TestLeftovers:
     def test_a_die_scripted_and_never_rolled(self, jab_pair):
         a, b = jab_pair
         d = ScriptedDice({"attack": 2, "defense": 9, "damage": 3})
-        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), d)
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), d))
         assert ev["result"] == "miss"
         with pytest.raises(D.LeftoverRolls, match="never rolled: damage 3"):
             D.check_leftovers([d])

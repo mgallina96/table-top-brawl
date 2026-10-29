@@ -13,7 +13,7 @@ import pytest
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from fights.engine import vocab
-from conftest import ScriptedDice, action, common
+from conftest import ScriptedDice, action, common, rec
 
 ROOTED = {"conditions": {"rooted": 1}}
 
@@ -167,7 +167,7 @@ class TestRootedForced:
         a, b = make_char("A"), make_char("B", current=ROOTED)
         put(a, 3, 4)
         put(b, 4, 5, a)
-        ev = a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 5}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 5})))
         assert R.position(b) == (5, 6) and ev["pushed"] == 1
 
     def test_dragged_anyway(self, make_char):
@@ -183,14 +183,14 @@ class TestRootedForced:
         put(a, 3, 3)
         put(b, 4, 3, a)
         R.relate_scene(a, b, "clinch")
-        ev = a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1, "damage": 3}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1, "damage": 3})))
         assert R.position(b) == (2, 3) and ev["landed"] == [2, 3]
 
     def test_still_swinging(self, make_char):
         a, b = rooted_pair(make_char, (3, 4), (4, 4))
         jab = common("jab")
         assert R.why_not(a.session.state, R.Command(actor=a, action=jab, target=b, others=[a, b], env=set())) is None
-        ev = a.session.resolve(R.Command(actor=a, action=jab, target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 2, "damage": 3}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=jab, target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 2, "damage": 3})))
         assert ev["result"] in ("hit", "crit") and R.position(a) == (3, 4)
 
 
@@ -202,7 +202,7 @@ class TestActions:
         a, b = make_char("A"), make_char("B")
         put(a, 3, 4)
         put(b, 4, 4, a)
-        ev = a.session.resolve(R.Command(actor=a, action=LEG_KICK, target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 2, "damage": 2}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=LEG_KICK, target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 2, "damage": 2})))
         assert ev["result"] in ("hit", "crit")
         assert R.st(b)["conditions"]["slowed"] == 2
         assert "B is slowed" in ev["summary"]
@@ -212,7 +212,7 @@ class TestActions:
         put(a, 3, 4)
         put(b, 4, 4, a)
         R.relate_scene(a, b, "clinch")
-        ev = a.session.resolve(R.Command(actor=a, action=STAMP_FOOT, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 4, "damage": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=STAMP_FOOT, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 4, "damage": 1})))
         assert ev["result"] == "hit"
         assert R.st(b)["conditions"]["rooted"] == 1
         assert R.rooted(b)
@@ -223,14 +223,14 @@ class TestActions:
         put(a, 3, 4)
         put(b, 4, 4, a)
         R.relate_scene(a, b, "clinch")
-        ev = a.session.resolve(R.Command(actor=a, action=STAMP_FOOT, target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 4, "damage": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=STAMP_FOOT, target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 4, "damage": 1})))
         assert ev["result"] == "hit" and "rooted" not in R.st(b)["conditions"]
 
     def test_a_sprint_hastens(self, make_char):
         a, b = make_char("A", speed=3), make_char("B")
         put(a, 1, 1)
         put(b, 8, 8, a)
-        ev = a.session.resolve(R.Command(actor=a, action=SPRINT, others=[a, b]), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=SPRINT, others=[a, b]), ScriptedDice()))
         assert R.has(a, "hastened")
         assert R.speed(a) == 5
         assert "A is quick on their feet" in ev["summary"]

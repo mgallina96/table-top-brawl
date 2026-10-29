@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ScriptedDice, action, common, state_of
+from conftest import ScriptedDice, action, common, state_of, made, rec
 from fights import fight as F
 from fights.engine import ai as AI
 from fights.engine import filenames as FN
@@ -132,7 +132,7 @@ class TestReferences:
         a, z = pair(fight, tmp_path)
         R.set_range_scene(a, z, "apart")
         a["stats"]["WIT"] = 9
-        ev = a.session.resolve(R.Command(actor=a, action=common("compel_duel"), target=z, others=[a, z]), ScriptedDice(HIT))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("compel_duel"), target=z, others=[a, z]), ScriptedDice(HIT)))
         comp = R.compulsion(z)
         assert comp["by"] == AIDA and comp["target"] == AIDA
         assert f"{ZOIE}:compelled" in ev["flags"] and ev["compelled"]["target"] == AIDA
@@ -162,7 +162,7 @@ class TestReferences:
         R.st(z)["conditions"]["prone"] = None
         a.session.resolve(R.Command(actor=a, action=common("pin"), target=z, others=[a, z, luz]), ScriptedDice(HIT))
         R.set_range_scene(luz, a, "striking", [z])
-        ev = luz.session.resolve(R.Command(actor=luz, action=common("pull_off"), target=a, others=[a, z, luz]), ScriptedDice({"attack": 10, "defense": 1}))
+        ev = rec(luz.session.resolve(R.Command(actor=luz, action=common("pull_off"), target=a, others=[a, z, luz]), ScriptedDice({"attack": 10, "defense": 1})))
         assert ev["released"] == [ZOIE] and f"{ZOIE}:released" in ev["flags"]
         assert ev["names"][ZOIE] == "Zoie Ross" and "Zoie Ross is pulled free of the hold" in ev["summary"]
 
@@ -170,7 +170,7 @@ class TestReferences:
         a, z = pair(fight, tmp_path)
         R.set_range_scene(a, z, "clinch")
         R.st(a)["conditions"]["prone"] = None
-        ev = a.session.resolve(R.Command(actor=a, action=common("scramble_up"), others=[a, z]), ScriptedDice({"attack": 1, "defense": 10}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("scramble_up"), others=[a, z]), ScriptedDice({"attack": 1, "defense": 10})))
         assert ev["kept_down_by"] == [ZOIE] and ev["contests"][0]["vs"] == ZOIE
         assert "Aida Grassi is kept down by Zoie Ross" in ev["flags"]
 
@@ -189,15 +189,15 @@ class TestTheOutcome:
     def test_a_jab_between_readable_stems(self, tmp_path, fight):
         """narration-output, "A jab between readable stems"."""
         a, z = pair(fight, tmp_path)
-        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=z, others=[a, z]), ScriptedDice(HIT))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("jab"), target=z, others=[a, z]), ScriptedDice(HIT)))
         assert ev["actor"] == AIDA and ev["target"] == ZOIE
         assert ev["names"] == {AIDA: "Aida Grassi", ZOIE: "Zoie Ross"}
         assert ev["summary"].startswith("Aida Grassi") and ev["target_state"]["range"] == {AIDA: "striking"}
 
     def test_a_tag_flag_by_id(self):
         """narration-output, "A tag flag by id"."""
-        e = {"actor": "x", "target": ZOIE, "names": {"x": "Aida", ZOIE: "Zoie Ross"}, "action_name": "jab",
-             "category": "strike", "result": "hit", "flags": [f"{ZOIE}:down"]}
+        e = made(actor="x", target=ZOIE, names={"x": "Aida", ZOIE: "Zoie Ross"}, action_name="jab",
+                 category="strike", result="hit", flags=[f"{ZOIE}:down"])
         assert "Zoie Ross goes down" in N.summary(e) and "Zoie Ross goes down" in N.beat(e)
 
     @pytest.mark.parametrize("aid", ["jab", "compel_duel", "pin"])
@@ -209,14 +209,14 @@ class TestTheOutcome:
             a, z = pair(session, tmp_path / str(len(out)), names=stems)
             R.set_range_scene(a, z, "apart" if aid == "compel_duel" else "clinch")
             R.st(z)["conditions"]["prone"] = None
-            ev = a.session.resolve(R.Command(actor=a, action=common(aid), target=z, others=[a, z]), ScriptedDice(HIT | ({"damage": 2} if aid == "jab" else {})))
+            ev = rec(a.session.resolve(R.Command(actor=a, action=common(aid), target=z, others=[a, z]), ScriptedDice(HIT | ({"damage": 2} if aid == "jab" else {}))))
             out.append((ev["summary"], ev["beat"]))
         assert out[0] == out[1]
 
     def test_a_skipped_turn(self, tmp_path, fight):
         a, _ = pair(fight, tmp_path)
         R.st(a)["hp"] = 0
-        ev = R.upkeep_scene(a, ScriptedDice())
+        ev = rec(R.upkeep_scene(a, ScriptedDice()))
         assert ev["actor"] == AIDA and ev["names"] == {AIDA: "Aida Grassi"} and ev["summary"] == "Aida Grassi is down."
 
     def test_ids_dont_move_a_decision(self, tmp_path, fight):

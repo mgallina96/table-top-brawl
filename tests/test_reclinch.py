@@ -13,7 +13,7 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, saved_status
+from conftest import ScriptedDice, action, common, saved_status, rec
 
 HIT = {"attack": 10, "defense": 1}
 
@@ -63,7 +63,7 @@ def let_go(duo):
 
 def reclinch(a, b):
     """A lands `grab` on B, and the scene is cleaned up."""
-    ev = a.session.resolve(R.Command(actor=a, action=common("grab"), target=b, others=[a, b]), ScriptedDice(HIT))
+    ev = rec(a.session.resolve(R.Command(actor=a, action=common("grab"), target=b, others=[a, b]), ScriptedDice(HIT)))
     assert ev["result"] != "miss", ev
     R.cleanup_scene([a, b])
 
@@ -121,11 +121,11 @@ class TestReclinch:
     def test_pin_then_choke(self, let_go):
         a, b = let_go
         reclinch(a, b)
-        ev = a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=[a, b]), ScriptedDice(HIT))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=[a, b]), ScriptedDice(HIT)))
         assert ev["result"] != "miss", ev
         R.cleanup_scene([a, b])
         assert R.st(b)["pinned_by"] == "A"
-        ev = a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=[a, b]), ScriptedDice(HIT))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=[a, b]), ScriptedDice(HIT)))
         assert ev["result"] != "miss", ev
         R.cleanup_scene([a, b])
         assert R.st(b)["pinned_by"] == "A" and R.st(b)["submission_progress"] == 1
@@ -138,7 +138,7 @@ class TestReclinch:
         a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=[a, b]), ScriptedDice(HIT))
         for _ in range(3):
             rng = ScriptedDice(HIT)
-            ev = a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=[a, b]), rng)
+            ev = rec(a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=[a, b]), rng))
             assert "pass_out_check" not in ev and "yield_check" not in ev
             R.cleanup_scene([a, b])
         assert R.st(b)["submission_hold"]["by"] == "A" and R.st(b)["submission_progress"] == 3
@@ -148,7 +148,7 @@ class TestReclinch:
         R.set_range_scene(a, b, "clinch")
         R.st(b)["hp"] = 2
         hit = action(id="crank", damage="1d6", submission=True, range=["clinch"])
-        ev = a.session.resolve(R.Command(actor=a, action=hit, target=b, others=[a, b]), ScriptedDice(HIT | {"damage": 6}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=hit, target=b, others=[a, b]), ScriptedDice(HIT | {"damage": 6})))
         assert "B:down" in ev["flags"] and R.st(b)["submission_progress"] == 0
 
     def test_the_neck_snap_is_reachable(self, make_char):
@@ -186,7 +186,7 @@ class TestWalkAway:
         assert R.move_block(a) == "clinched with B"  # without the scene: the safe answer
         assert R.move_block(a, [a, b]) is None
         assert R.reach_problem(a, (1, 5), [a, b]) is None
-        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[b], to=(1, 5)), ScriptedDice())
+        ev = rec(a.session.resolve(R.Command(actor=a, action=common("wait"), others=[b], to=(1, 5)), ScriptedDice()))
         assert ev["moved"]["to"] == [1, 5]
         assert R.get_range(a, b) == "apart" and R.st(b)["pinned_by"] is None
 

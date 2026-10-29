@@ -15,10 +15,7 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from invariants import COMPEL_FIRST, COMPELS, GRAPPLE, fight
 
-try:  # the narration moved out of resolve.py (v2-typed-events, step 2)
-    from fights.engine import narration as N
-except ImportError:  # pragma: no cover - before the move
-    N = R
+from fights.engine import narration as N
 
 NEW_KEYS = ("events", "names")  # the JSON keys the typed events added: not part of the frozen words
 
@@ -28,9 +25,14 @@ def snapshot_json(snapshot):
     return snapshot.use_extension(JSONSnapshotExtension)
 
 
-def words(ev) -> dict:
+def words(out) -> dict:
     """What the narrator reads of one turn."""
-    return {"summary": ev["summary"], "beat": ev.get("beat"), "flags": list(ev["flags"]), "line": N.narration_line(ev)}
+    return {
+        "summary": N.summary(out),
+        "beat": N.beat(out) if out.action is not None else None,
+        "flags": N.flags(out),
+        "line": N.narration_line(out),
+    }
 
 
 def map_of(name: str) -> dict:
@@ -86,8 +88,8 @@ def test_the_coverage_is_there(make_char):
         R.st(b).update(pinned_by=a["name"])
         R.st(b)["conditions"].update(pinned=None, prone=None)
         fight([a, b, c, d], seed, max_turns=40, prefer=GRAPPLE, log=log)
-    for ev in log:
-        seen.update(f.split(":")[1] for f in ev["flags"] if ":" in f)
+    for out in log:
+        seen.update(tag for _, tag in N.tags(out))
     assert seen["submission_locked"] and seen["down"]
 
 

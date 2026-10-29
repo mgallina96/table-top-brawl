@@ -16,7 +16,7 @@ from fights.engine import balance as B
 from fights.engine import dice as D
 from fights.engine import rating as RT
 from fights.engine import resolve as R
-from conftest import Dice, Ground, sheet, stub, use_grid
+from conftest import Dice, Ground, sheet, stub, use_grid, rec
 from test_ai_crowd import melee
 
 ENV = {"open"}
@@ -84,8 +84,8 @@ def old_duel(a, b, seed, pool, picker, max_turns=RT.MAX_TURNS):
             else:
                 m = picker(actor, foe, acts[actor["name"]], scene, grid, rng)
                 hp = R.st(foe)["hp"]
-                ev = R.resolve_scene(actor, m.action, m.target, m.object, rng, scene, m.compel_target, to=m.to,
-                                     away=m.away, sides=RT.DUEL_SIDES, grid=grid, land=m.land)
+                ev = rec(R.resolve_scene(actor, m.action, m.target, m.object, rng, scene, m.compel_target, to=m.to,
+                                     away=m.away, sides=RT.DUEL_SIDES, grid=grid, land=m.land))
                 R.cleanup_scene(scene)
                 if actor is x:
                     res["used"][m.action["id"]] += 1
@@ -141,7 +141,7 @@ class TestPlayTurn:
         scene = [a, b]
         want = AI.choose(AI.moves(a, scene, R.all_actions(a), ENV, scene), a, None, scene)
         _, ev = AI.play_turn(fight.state.replace(env=frozenset(ENV)), "A", Dice(3))
-        assert ev["action"] == want.action["id"]
+        assert ev.action == want.action["id"]
 
 
 # --------------------------------------------------------------------------- rollouts

@@ -8,7 +8,7 @@ from collections import Counter
 
 import pytest
 
-from conftest import Dice, ground_slot, spawn_creature, use_grid
+from conftest import Dice, ground_slot, spawn_creature, use_grid, rec
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from invariants import SHEETS, check_chars, fresh
@@ -61,7 +61,7 @@ def ai_turn(actor, chars, order, grid, rng, deep):
     why = R.why_not(actor.session.state, R.Command(actor=actor, action=best["action"], target=best["target"], object=ground_slot(actor.session, best["object"]), others=chars, compel_target=best["compel_target"], to=best.get("to"), env=ENV))
     assert why is None, (actor["name"], best["action"]["id"], best.get("to"), why)  # legal as given
     use_grid(actor.session, grid)
-    ev = actor.session.resolve(R.Command(actor=actor, action=best["action"], target=best["target"], object=ground_slot(actor.session, best["object"]), others=chars, compel_target=best["compel_target"], to=best.get("to"), away=best.get("away"), land=best.get("land")), rng)
+    ev = rec(actor.session.resolve(R.Command(actor=actor, action=best["action"], target=best["target"], object=ground_slot(actor.session, best["object"]), others=chars, compel_target=best["compel_target"], to=best.get("to"), away=best.get("away"), land=best.get("land")), rng))
     R.cleanup_scene(chars)
     if ev.get("fled"):
         order.remove(actor)
@@ -83,7 +83,7 @@ def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
                 return log
             if not R.can_act(actor) or R.compel_stuck(actor, ENV, chars):
                 if not R.dead(actor):
-                    ev = R.upkeep_scene(actor, rng)
+                    ev = rec(R.upkeep_scene(actor, rng))
                     R.cleanup_scene(chars)
                     if check:
                         check_chars(chars, ev, grid)

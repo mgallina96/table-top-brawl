@@ -22,8 +22,9 @@ from rich.style import Style
 from textual.strip import Strip
 from textual.widgets import RichLog, Static
 
-from fights.engine import resolve as R
+from fights.engine import events as EV
 from fights.engine import narration as N
+from fights.engine import resolve as R
 from fights.ui.fight.text import SUMMARY_STYLE, fmt_roll
 from fights.ui.fight.undo import Undo
 
@@ -34,9 +35,18 @@ if TYPE_CHECKING:
     from textual import events
     from textual.selection import Selection
 
+    from fights.engine.events import Outcome
     from fights.fight import FightApp
 
 
+CHECK_ORDER = ("pass_out", "yield", "nerve", "resist", "steady")  # the order the log tells the checks in
+CHECK_WORDS = {  # a check's label in the log, and the word for passing it
+    "pass_out": ("pass-out check (END)", "resisted"),
+    "yield": ("yield check (NRV)", "resisted"),
+    "nerve": ("nerve check", "passed"),
+    "resist": ("compulsion resist check", "shaken off"),
+    "steady": ("steadying check (wants to yield)", "steadied"),
+}
 STRIP_ROWS = 4  # the expanded map's log strip: its rows at first (b cycles STRIP_SIZES; 0 = hidden)
 
 STRIP_SIZES = (STRIP_ROWS, 8, 0)
@@ -335,12 +345,12 @@ class LogStrip:
         if self.fight.panes_up():
             self.strip_note()
 
-    def log_summary(self, ev: dict) -> None:
+    def log_summary(self, ev: Outcome) -> None:
         """The turn in plain words, without rolls or numbers: the line meant for the narrator.
 
         Into the narration log too, without the part that does nothing (N.narration_line()).
         """
-        self.fight.summaries.append(f"[{ev['summary']}]")
+        self.fight.summaries.append(f"[{N.summary(ev)}]")
         self.fight.log_line(self.fight.summaries[-1], SUMMARY_STYLE)
         self.keep_narration(N.narration_line(ev))
 
@@ -356,18 +366,10 @@ class LogStrip:
         if line is not None:
             self.fight.session.say(line)
 
-    def log_checks(self, ev: dict) -> None:
+    def log_checks(self, ev: Outcome) -> None:
         """Log the checks of an outcome (pass-out, yield, nerve, compulsion resist): roll, needed, result."""
-        for key, label, ok in (
-            ("pass_out_check", "pass-out check (END)", "resisted"),
-            ("yield_check", "yield check (NRV)", "resisted"),
-            ("nerve_check", "nerve check", "passed"),
-            ("resist_check", "compulsion resist check", "shaken off"),
-        ):
-            if ev.get(key):
-                n = ev[key]
-                what, good = ("steadying check (wants to yield)", "steadied") if n.get("yield") else (label, ok)
-                self.fight.log_line(
-                    f"   {what}: {fmt_roll(n['roll'], n.get('parts'))} vs {n['needed']} "
-                    f"-> {good if n['passed'] else 'FAILED'}"
-                )
+        for c in sorted(ev.of(EV.Checked), key=lambda c: CHECK_ORDER.index(c.check)):
+            what, good = CHECK_WORDS[c.check]
+            self.fight.log_line(
+                f"   {what}: {fmt_roll(c.roll.total, c.roll.parts)} vs {c.needed} -> {good if c.passed else 'FAILED'}"
+            )

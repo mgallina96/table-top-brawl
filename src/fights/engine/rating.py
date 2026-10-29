@@ -36,6 +36,7 @@ from fights.engine import ai as AI
 from fights.engine import balance as B
 from fights.engine import filenames as FN
 from fights.engine import dice as D
+from fights.engine import events as EV
 from fights.engine import resolve as R
 
 if TYPE_CHECKING:
@@ -176,12 +177,12 @@ def duel(
             )
             if ev is not None:
                 if actor is x:
-                    res["used"][ev["action"]] += 1
+                    res["used"][ev.action] += 1
                     res["own_turns"] += 1
                     res["dealt"] += max(0, hp - state.fighters[foe_id]["hp"])
                 else:
                     res["taken"] += max(0, hp - state.fighters[foe_id]["hp"])
-                if ev.get("fled"):
+                if ev.has(EV.Fled):
                     res["winner"] = 1 if actor is x else 0
                     res["how"] = "fled"
                     break

@@ -14,7 +14,7 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from conftest import use_grid, Dice, ScriptedDice, common, Ground, spawn_creature
+from conftest import use_grid, Dice, ScriptedDice, common, Ground, spawn_creature, rec, Events
 
 ENV = set()
 PAIR = Path(__file__).resolve().parent / "fixtures" / "taunt_loop_pair.json"
@@ -48,7 +48,7 @@ def move(a: dict, to=None, target=None) -> AI.Move:
 def knock_out(c: dict) -> None:
     """Down, the way a beating leaves them (HP 0, `down` and `wounded`)."""
     R.st(c)["hp"] = 0
-    R.knock_down(c, [])
+    R.knock_down(c, Events())
 
 
 class TestIdle:
@@ -151,7 +151,7 @@ class TestClock:
             self.turn(clock, trio)
         assert not self.turn(clock, trio, lambda: R.st(a)["conditions"].update(guarding=None))
         assert not self.turn(clock, trio, lambda: R.st(a)["conditions"].update(rattled=1))  # a taunt that lands
-        assert not self.turn(clock, trio, lambda: R.compel(a, b, common("compel_duel"), None, [], ev={}))  # call out
+        assert not self.turn(clock, trio, lambda: R.compel(a, b, common("compel_duel"), None, Events()))  # call out
         assert R.compulsion(b)
         assert clock.quiet == 2
 
@@ -165,7 +165,7 @@ class TestClock:
         clock.best_gap = 1
         taunt = next(x for x in R.all_actions(a) if x["id"] == "taunt")
         before = AI.Stall.view(trio)
-        ev = a.session.resolve(R.Command(actor=a, action=taunt, target=b, others=trio), ScriptedDice({"attack": 10, "defense": 1}))
+        ev = rec(a.session.resolve(R.Command(actor=a, action=taunt, target=b, others=trio), ScriptedDice({"attack": 10, "defense": 1})))
         R.cleanup_scene(trio)
         assert ev["result"] in ("hit", "crit") and "rattled" in R.st(b)["conditions"]
         assert not clock.note(before, AI.Stall.view(trio), 3)

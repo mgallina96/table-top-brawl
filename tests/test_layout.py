@@ -22,7 +22,7 @@ from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import tilesets as T
 
-ENGINE = ("resolve", "ai", "rating", "balance", "schema", "vocab", "tilesets", "objectives", "paths", "state", "session")
+ENGINE = ("resolve", "ai", "rating", "balance", "schema", "vocab", "tilesets", "objectives", "paths", "state", "session", "events", "narration")
 # the only module state the engine keeps: caches and counters (a fight's state lives in a FightState, not here)
 GLOBALS = {
     "ai.py": {"_CACHE", "_NEUTRAL_STYLES", "_MARCH", "_WORK"},

@@ -7,13 +7,16 @@ Moved out of resolve.py (v2-typed-events): the rules produce the outcome, this m
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
+from fights.engine import events as EV
 from fights.engine import resolve as R
 from fights.engine.vocab import severity
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
+
+    from fights.engine.events import Event, Outcome
 
 
 class Namer:
@@ -57,6 +60,7 @@ def where(p: dict, say: Callable[..., str] | None = None) -> str:
     return {"by": "by", "near": "near", "across": "across the room from"}[rel] + " " + name + on
 
 
+MOVED_FIGHTERS = ("toward", "away", "dragging", "ally")  # the fighter fields of a `moved` record (ids)
 PROSE_SMALL = 6  # the positions line lists fighters one by one up to this many, then groups them by place (ai.SMALL)
 
 
@@ -215,52 +219,6 @@ FLAG_TEXT = {  # "<name>:<tag>" flags -> plain words ({n} = the name)
     "driven_back": "{n} is driven back against the wall",
 }
 REMOVED_TEXT = {"prone": "{n} is back on their feet", "pinned": "{n} is free of the pin"}
-
-
-def summary_flag(f: str, e: dict) -> str | None:
-    """A flag in words for the narrator, without numbers; None = nothing worth saying."""
-    if f == "knockdown":
-        return None  # "is on the ground" already says it
-    name, _, tag = f.rpartition(":")
-    if _flag_said_elsewhere(e, name, tag):
-        return None
-    if (words := _tagged_flag_words(e, name, tag)) is not None:
-        return words
-    return _plain_flag_words(f, e)
-
-
-def _flag_said_elsewhere(e: dict, name: str, tag: str) -> bool:
-    """summary_flag(): a flag another sentence already says."""
-    if tag == "unconscious" and "unconscious" in e.get(
-        "target_conditions" if name == e.get("target") else "actor_conditions", []
-    ):
-        return True  # "is out cold" already says it
-    # the push sentence already says it ("A drives B back against the bar")
-    return bool(name and tag == "driven_back" and e.get("against"))
-
-
-def _tagged_flag_words(e: dict, name: str, tag: str) -> str | None:
-    """summary_flag(): a "<name>:<tag>" flag in words (FLAG_TEXT, or the compulsion)."""
-    if name and tag in FLAG_TEXT:
-        return FLAG_TEXT[tag].format(n=name)
-    if name and tag == "compelled":
-        cp = e.get("compelled") or {}
-        what = (cp.get("what") or "something").replace("_", " ")
-        return f"{name} is compelled to use {what}" + (f" against {cp['target']}" if cp.get("target") else "")
-    return None
-
-
-def _plain_flag_words(f: str, e: dict) -> str | None:
-    """summary_flag(): any other flag, its numbers taken out (None when it is engine detail)."""
-    m = re.fullmatch(r"(.+) loses \d+ HP to bleeding", f)
-    if m:
-        return f"{m.group(1)} keeps bleeding"
-    m = re.fullmatch(r"(.+) takes \d+ damage from the hold", f)
-    if m:
-        return f"{m.group(1)} is hurt by the hold"
-    if re.search(r"\d", f.replace(e.get("actor") or "", "").replace(e.get("target") or "", "")):
-        return None  # anything else with numbers in it is engine detail
-    return f
 
 
 DOWN_KEEPS = {"pinned", "bleeding"}  # what still matters about someone who just went down (still held, can bleed out)
@@ -441,7 +399,7 @@ def _closing_sentences(e: dict, a: str, t: str | None) -> list:
 
 
 def said(e: dict) -> dict:
-    """The record `e` as summary() and beat() read it: its fighter fields and tag flags by name (`e["names"]`).
+    """The record `e` as summary() and beat() read it: its fighter fields by name (`e["names"]`).
 
     An id `names` doesn't map (a record built by hand, one from before ids) is said as it is.
     """
@@ -457,7 +415,7 @@ def said(e: dict) -> dict:
         out["flanked_by"] = n(e["flanked_by"])
     for key in ("moved", "moved_after"):
         if mv := e.get(key):
-            out[key] = {**mv, **{k: n(mv[k]) for k in R.MOVED_FIGHTERS if mv.get(k)}}
+            out[key] = {**mv, **{k: n(mv[k]) for k in MOVED_FIGHTERS if mv.get(k)}}
     if cp := e.get("compelled"):
         out["compelled"] = {**cp, "target": n(cp.get("target"))}
     for key in ("actor_state", "target_state"):
@@ -465,37 +423,31 @@ def said(e: dict) -> dict:
             out[key] = {**s, "range": {n(k): v for k, v in (s.get("range") or {}).items()}}
             if s.get("pinned_by"):
                 out[key]["pinned_by"] = n(s["pinned_by"])
-    out["flags"] = [_said_flag(f, names) for f in e.get("flags", [])]
     return out
 
 
-def _said_flag(f: str, names: dict) -> str:
-    """A `<id>:<tag>` flag as `<name>:<tag>` (any other flag as it is)."""
-    who, sep, tag = f.rpartition(":")
-    return f"{names[who]}{sep}{tag}" if sep and who in names else f
-
-
-def summary(e: dict) -> str:
+def summary(out: Outcome) -> str:
     """The whole turn in a few plain sentences for the narrator.
 
     The whole turn in a few plain sentences for the narrator: who did what to whom, whether it worked, how hard
     it landed, what changed. No rolls, stats or HP numbers.
     """
-    return _sentences_text(_summary_sentences(e, acted=True))
+    return _sentences_text(_summary_sentences(out, acted=True))
 
 
 WAIT = "wait"  # the common "do nothing" action: narration_line() leaves it out
 
 
-def narration_line(e: dict) -> str | None:
+def narration_line(out: Outcome) -> str | None:
     """The turn's narrator line for the narration log, without the part that does nothing; None when nothing is left.
 
     A `wait` ("do nothing") or a skipped turn that just "does nothing" loses that sentence (and the closing ones about
     the action): a move made before it, terrain, bleeding, a hold's effects stay. Any other turn is its summary().
     """
-    idle = e.get("action") == WAIT or (e.get("skipped") and e.get("why", "does nothing") == "does nothing")
-    out = _summary_sentences(e, acted=not idle)
-    return _sentences_text(out) if out else None
+    skipped = out.first(EV.Skipped)
+    idle = out.action == WAIT or (skipped is not None and skipped.why == "does nothing")
+    sentences = _summary_sentences(out, acted=not idle)
+    return _sentences_text(sentences) if sentences else None
 
 
 def _sentences_text(out: list[str]) -> str:
@@ -503,28 +455,29 @@ def _sentences_text(out: list[str]) -> str:
     return ". ".join(x[0].upper() + x[1:] for x in out) + "."
 
 
-def _summary_sentences(e: dict, *, acted: bool) -> list[str]:
+def _summary_sentences(out: Outcome, *, acted: bool) -> list[str]:
     """summary()'s sentences; without `acted`, the action's own sentences and the closing ones are left out."""
-    e = said(e)
+    e = said(_core(out))
     a, t = e["actor"], e.get("target")
-    out = []
+    lines = []
     say = Namer()  # feature names: "a pillar", then "the pillar"
     if mv := e.get("moved"):  # the move before the action comes first, in words: no cells
-        out.append(move_sentence(mv, a, t, say))
-    out += terrain_sentences(e, say, "move")  # what the way did to them, as it happened
+        lines.append(move_sentence(mv, a, t, say))
+    lines += terrain_sentences(e, say, "move")  # what the way did to them, as it happened
     if acted:
-        out += _turn_sentences(e, a, t, say)
-    out += terrain_sentences(e, say, "action")  # a slip-away's, a disengage's or a drag's cells
+        lines += _turn_sentences(e, a, t, say)
+    lines += terrain_sentences(e, say, "action")  # a slip-away's, a disengage's or a drag's cells
     if mv := e.get("moved_after"):  # the move after the action, told like the one before
-        out.append("Then " + move_sentence(mv, a, t, say))
-    out += terrain_sentences(e, say, "then")
-    out += terrain_sentences(e, say)  # the end of the turn: shoved, stay
-    for f in e["flags"]:
-        if (text := summary_flag(f, e)) and text not in out:
-            out.append(text)
+        lines.append("Then " + move_sentence(mv, a, t, say))
+    lines += terrain_sentences(e, say, "then")
+    lines += terrain_sentences(e, say)  # the end of the turn: shoved, stay
+    for event in out.events:  # the notices: what the events that were flags say, in the order they happened
+        notice = TELL[type(event)].notice
+        if notice and (text := notice(event, out)) and text not in lines:
+            lines.append(text)
     if acted:
-        out += _closing_sentences(e, a, t)
-    return out
+        lines += _closing_sentences(e, a, t)
+    return lines
 
 
 def _turn_sentences(e: dict, a: str, t: str | None, say: Callable[..., str]) -> list[str]:
@@ -595,67 +548,6 @@ def _beat_terrain(r: dict) -> str:
 
 
 # _beat_flag()'s plain flags: (suffix, what follows the name), checked in this order
-_HP_FLAGS = (
-    (":down", "goes down"),
-    (":dead", "is dead"),
-    (":back_up", "is back in the fight, weakened"),
-    (":wants_to_yield", "wants to give up"),
-)
-_HOLD_FLAGS = (
-    (":unconscious", "passes out"),
-    (":woke_up", "comes to, groggy"),
-    (":released", "is pulled free of the hold"),
-    (":submission_locked", "is caught in a hold they can't escape"),
-)
-
-
-def _suffix_flag(f: str, table: tuple[tuple[str, str], ...]) -> str | None:
-    """The beat of flag `f` from the first suffix of `table` it ends with (the name, then the words), or None."""
-    for suffix, words in table:
-        if f.endswith(suffix):
-            return f"{f.split(':', maxsplit=1)[0]} {words}"
-    return None
-
-
-def _beat_flag_hp(f: str) -> str | None:
-    """_beat_flag(): down, dead, back up, wanting to yield."""
-    return _suffix_flag(f, _HP_FLAGS)
-
-
-def _beat_flag_hold(f: str) -> str | None:
-    """_beat_flag(): out cold, awake again, free of a hold, locked in one."""
-    return _suffix_flag(f, _HOLD_FLAGS)
-
-
-def _beat_flag_will(f: str, e: dict) -> str | None:
-    """_beat_flag(): compelled, fled, steadied, shaking off a compulsion."""
-    if f.endswith(":compelled") and e.get("compelled"):
-        cp = e["compelled"]
-        return (
-            f"{f.split(':', maxsplit=1)[0]} is compelled to use {cp['what']}"
-            + (f" against {cp['target']}" if cp.get("target") else "")
-            + f" ({cp['turns']} turn{'s' if cp['turns'] != 1 else ''})"
-        )
-    if f.endswith(":fled"):
-        return f"{f.split(':', maxsplit=1)[0]} gets away and leaves the fight"
-    if f.endswith(":steadied"):
-        return f"{f.split(':', maxsplit=1)[0]} steadies themselves and stays in the fight"
-    if f.endswith(":shook_off"):
-        return f"{f.split(':', maxsplit=1)[0]} shakes off the compulsion"
-    return None
-
-
-def _beat_flag(f: str, e: dict) -> str | None:
-    """beat(): a flag in words (None for the knockdown, said by the conditions); any other flag as it is."""
-    if (text := _beat_flag_hp(f)) is not None:
-        return text
-    if (text := _beat_flag_hold(f)) is not None:
-        return text
-    if (text := _beat_flag_will(f, e)) is not None:
-        return text
-    if f.endswith(":driven_back"):
-        return f"{f.split(':', maxsplit=1)[0]} is driven back against {e.get('against', 'the wall')}"
-    return f if f != "knockdown" else None
 
 
 def _beat_state(e: dict, a: str, t: str | None) -> list:
@@ -676,25 +568,467 @@ def _beat_state(e: dict, a: str, t: str | None) -> list:
     return parts
 
 
-def beat(e: dict) -> str:
-    """The turn in one technical line (rolls, cells, damage) for the log."""
-    e = said(e)
-    a, t = e["actor"], e.get("target")
-    parts = []
-    if mv := e.get("moved"):
-        parts.append(f"{a} moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
-    stop = e.get("interrupted")
-    parts += _beat_action(e, a, t, stop)
-    parts += _beat_effects(e, a, t)
-    if mv := e.get("moved_after"):
-        parts.append(f"then {a} moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
-    if stop and e["result"] != "interrupted":
-        parts.append(f"stopped on {R.fmt_cell(stop['at'])} by {stop['feature']}")
-    parts += [_beat_terrain(r) for r in e.get("terrain", [])]
-    for f in e["flags"]:
-        if (text := _beat_flag(f, e)) is not None:
-            parts.append(text)
-    parts += _beat_state(e, a, t)
-    if e.get("then_blocked"):
-        return "; ".join(parts) + f" (no move after: {e['then_blocked']})."
-    return "; ".join(parts) + "."
+def beat(out: Outcome, grid: dict | None = None) -> str:
+    """The turn in one technical line (rolls, cells, damage) for the log; `grid` is the map its cells are said on."""
+    token = R._SHOWN.set(grid) if grid is not None else None  # noqa: SLF001  the rules' display map
+    try:
+        e = said(_core(out))
+        a, t = e["actor"], e.get("target")
+        parts = []
+        if mv := e.get("moved"):
+            parts.append(f"{a} moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
+        stop = e.get("interrupted")
+        parts += _beat_action(e, a, t, stop)
+        parts += _beat_effects(e, a, t)
+        if mv := e.get("moved_after"):
+            parts.append(f"then {a} moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
+        if stop and e["result"] != "interrupted":
+            parts.append(f"stopped on {R.fmt_cell(stop['at'])} by {stop['feature']}")
+        parts += [_beat_terrain(r) for r in e.get("terrain", [])]
+        for event in out.events:
+            if (tell := TELL[type(event)].beat) and (text := tell(event, out)) is not None:
+                parts.append(text)
+        parts += _beat_state(e, a, t)
+        if e.get("then_blocked"):
+            return "; ".join(parts) + f" (no move after: {e['then_blocked']})."
+        return "; ".join(parts) + "."
+    finally:
+        if token is not None:
+            R._SHOWN.reset(token)  # noqa: SLF001
+
+
+# --------------------------------------------------------------------------- what each event says
+
+
+class Tell(NamedTuple):
+    """What one event type says, each part optional.
+
+    `flag`: its legacy flag string (the CLI's `flags`, the fight screen's `   ! ` lines). `notice`: its words in the
+    summary (no numbers). `beat`: its words in the beat. `record`: the legacy record keys it fills (`record()`).
+    """
+
+    flag: Callable[[Event, Outcome], str | None] | None = None
+    notice: Callable[[Event, Outcome], str | None] | None = None
+    beat: Callable[[Event, Outcome], str | None] | None = None
+    record: Callable[[Event, Outcome, dict], None] | None = None
+
+
+def _n(out: Outcome, i: str | None) -> str:
+    """The name of fighter `i` in this outcome (the id itself when it has none)."""
+    return out.names.get(i, i) if i else ""
+
+
+def _plain(text: str | None, out: Outcome) -> str | None:
+    """A prose flag as a notice: itself, unless a number is left in it once the actor's and defender's names are out."""
+    if text is None or re.search(r"\d", text.replace(_n(out, out.actor), "").replace(_n(out, out.target), "")):
+        return None  # anything with numbers in it is engine detail
+    return text
+
+
+def _tagged(tag: str, beat_words: str | None = None, *, record: Callable | None = None) -> Tell:
+    """A `<id>:<tag>` flag: its FLAG_TEXT notice and, with `beat_words`, its beat ("<name> <beat_words>")."""
+    notice_text = FLAG_TEXT.get(tag)
+    return Tell(
+        flag=lambda e, _out: f"{e.who}:{tag}",
+        notice=(lambda e, out: notice_text.format(n=_n(out, e.who))) if notice_text else None,
+        beat=(lambda e, out: f"{_n(out, e.who)} {beat_words}") if beat_words else None,
+        record=record,
+    )
+
+
+def _prose(flag: Callable[[Event, Outcome], str | None], *, record: Callable | None = None) -> Tell:
+    """A prose flag: its words are the flag itself (in the beat as they are, in the summary if no number is in them)."""
+    return Tell(flag=flag, notice=lambda e, out: _plain(flag(e, out), out), beat=flag, record=record)
+
+
+def _rolled(roll: EV.RollTotal) -> list:
+    """A roll's parts as the record has them: `[label, value]` lists."""
+    return [list(p) for p in roll.parts]
+
+
+def _cells(cells: Iterable[Iterable[int]]) -> list:
+    """Cells as the record has them: lists."""
+    return [list(c) for c in cells]
+
+
+# the record hooks: the legacy keys an event fills
+
+
+def _r_skipped(e: EV.Skipped, _out: Outcome, ev: dict) -> None:
+    ev["skipped"] = True
+    ev["why"] = e.why
+
+
+def _r_moved(e: EV.Moved, _out: Outcome, ev: dict) -> None:
+    mv: dict = {"from": list(e.frm), "to": list(e.to)}
+    if e.how == "drag" or (e.how is None and e.dragging):
+        mv |= {"dragging": e.dragging, "place": e.place}
+        if e.how:
+            mv["how"] = "drag"
+        if e.feature:
+            mv["feature"] = e.feature
+    else:
+        if e.toward:
+            mv["toward"] = e.toward
+        elif e.away:
+            mv["away"] = e.away
+        mv["place"] = e.place
+        if e.how is not None:
+            mv["how"] = e.how
+        for key in ("feature", "ally", "object", "up", "level"):
+            if getattr(e, key) is not None:
+                mv[key] = getattr(e, key)
+    if e.path or e.phase == "after":
+        mv["path"] = _cells(e.path)
+    ev["moved" if e.phase == "before" else "moved_after"] = mv
+
+
+def _r_interrupted(e: EV.Interrupted, _out: Outcome, ev: dict) -> None:
+    ev["interrupted"] = {"at": list(e.at), "feature": e.feature, "text": e.text, "during": e.during}
+
+
+def _r_attacked(e: EV.Attacked, _out: Outcome, ev: dict) -> None:
+    ev.update(
+        attack_roll=e.attack.total,
+        defense_roll=e.defense.total,
+        attack_parts=_rolled(e.attack),
+        defense_parts=_rolled(e.defense),
+        margin=e.margin,
+    )
+    for key in ("range_mod", "high_ground", "high_ground_level", "on_stairs", "flanked_by", "escape_penalty", "cover"):
+        if getattr(e, key) is not None:
+            ev[key] = getattr(e, key)
+    if e.dark:
+        ev["dark"] = True
+
+
+def _r_contested(e: EV.Contested, _out: Outcome, ev: dict) -> None:
+    ev.setdefault("contests", []).append(
+        {
+            "vs": e.vs,
+            "attack_roll": e.attack.total,
+            "defense_roll": e.defense.total,
+            "margin": e.margin,
+            "attack_parts": _rolled(e.attack),
+            "defense_parts": _rolled(e.defense),
+        }
+    )
+
+
+def _r_condition(e: EV.ConditionApplied, out: Outcome, ev: dict) -> None:
+    if e.cause == "action":
+        ev["actor_conditions" if e.who == out.actor else "target_conditions"].append(e.condition)
+
+
+def _r_removed(e: EV.ConditionRemoved, out: Outcome, ev: dict) -> None:
+    ev.setdefault("removed_self_conditions" if e.who == out.actor else "removed_target_conditions", []).append(
+        e.condition
+    )
+
+
+def _r_damaged(e: EV.Damaged, out: Outcome, ev: dict) -> None:
+    if e.cause == "hit" and e.who == out.target:
+        ev["damage"] = e.amount
+
+
+def _r_checked(e: EV.Checked, _out: Outcome, ev: dict) -> None:
+    key = {
+        "nerve": "nerve_check",
+        "pass_out": "pass_out_check",
+        "yield": "yield_check",
+        "resist": "resist_check",
+        "steady": "resist_check",
+    }[e.check]
+    ev[key] = {"roll": e.roll.total, "needed": e.needed, "passed": e.passed, "parts": _rolled(e.roll)}
+    if e.check == "steady":
+        ev[key]["yield"] = True  # steadying their nerve, not resisting someone
+
+
+def _r_compelled(e: EV.Compelled, _out: Outcome, ev: dict) -> None:
+    ev["compelled"] = {"what": e.what, "target": e.target, "turns": e.turns}
+
+
+def _r_fled(e: EV.Fled, _out: Outcome, ev: dict) -> None:
+    ev["fled"] = True
+    if e.path:
+        ev["fled_path"] = _cells(e.path)
+
+
+def _r_pushed(e: EV.Pushed, _out: Outcome, ev: dict) -> None:
+    ev["pushed"] = e.cells
+    if e.frm is not None and e.to is not None:
+        ev["pushed_from"], ev["pushed_to"] = list(e.frm), list(e.to)
+    if e.blocked:
+        ev["push_blocked"] = e.blocked
+    if e.against:
+        ev["against"] = e.against
+
+
+def _r_slid(e: EV.Slid, _out: Outcome, ev: dict) -> None:
+    ev["slid"] = _cells(e.cells)
+    ev["slid_on"] = e.on
+
+
+def _r_landed(e: EV.Landed, _out: Outcome, ev: dict) -> None:
+    ev["landed_from"], ev["landed"], ev["landed_place"] = list(e.frm), list(e.to), e.place
+
+
+def _r_fell(e: EV.Fell, out: Outcome, ev: dict) -> None:
+    fell = {
+        "name": _n(out, e.who),
+        "id": e.who,
+        "from": list(e.frm),
+        "to": list(e.to),
+        "levels": e.levels,
+        "damage": e.damage,
+        "prone": e.prone,
+        "check": e.check,
+        "edge": e.edge,
+        "level": e.level,
+        "place": e.place,
+    }
+    if e.onto:
+        fell["onto"] = e.onto
+    if e.cushioned:
+        fell["cushioned"] = e.cushioned
+    ev["fell"] = fell
+
+
+def _r_terrain(e: EV.TerrainEffect, out: Outcome, ev: dict) -> None:
+    rec = {
+        "name": _n(out, e.who),
+        "feature": e.feature,
+        "when": e.when,
+        "check": e.check,
+        "conditions": list(e.conditions),
+        "damage": e.damage,
+        "text": e.text,
+    }
+    if e.at is not None:
+        rec["at"] = list(e.at)
+    if e.sprung:
+        rec["sprung"] = True
+        if e.avoid_text:
+            rec["avoid_text"] = e.avoid_text
+    if e.severity:
+        rec["severity"] = e.severity
+    if e.cushioned:
+        rec["cushioned"] = True
+    if e.during:
+        rec["during"] = e.during
+    ev.setdefault("terrain", []).append(rec)
+
+
+def _set(key: str, value: Callable[[Event], object]) -> Callable[[Event, Outcome, dict], None]:
+    """A record hook that sets one key from the event."""
+
+    def hook(e: Event, _out: Outcome, ev: dict) -> None:
+        ev[key] = value(e)
+
+    return hook
+
+
+def _driven(e: EV.Pushed, _out: Outcome) -> str | None:
+    """Pushed: the `driven_back` flag, when a wall stopped them."""
+    return f"{e.who}:driven_back" if e.against else None
+
+
+def _compelled_notice(e: EV.Compelled, out: Outcome) -> str:
+    what = (e.what or "something").replace("_", " ")
+    return f"{_n(out, e.who)} is compelled to use {what}" + (f" against {_n(out, e.target)}" if e.target else "")
+
+
+def _compelled_beat(e: EV.Compelled, out: Outcome) -> str:
+    return (
+        f"{_n(out, e.who)} is compelled to use {e.what}"
+        + (f" against {_n(out, e.target)}" if e.target else "")
+        + f" ({e.turns} turn{'s' if e.turns != 1 else ''})"
+    )
+
+
+def _passed_out_notice(e: EV.PassedOut, out: Outcome) -> str | None:
+    """The notice of a pass-out, unless "is out cold" already says it (the action knocked them out)."""
+    holder = out.target if e.who == out.target else out.actor
+    if out.has(EV.ConditionApplied, who=holder, condition="unconscious", cause="action"):
+        return None
+    return FLAG_TEXT["unconscious"].format(n=_n(out, e.who))
+
+
+def _damaged_flag(e: EV.Damaged, out: Outcome) -> str | None:
+    if e.cause == "bleeding":
+        return f"{_n(out, e.who)} loses {e.amount} HP to bleeding"
+    if e.cause == "hold":
+        return f"{_n(out, e.who)} takes {e.amount} damage from the hold"
+    return None
+
+
+def _damaged_notice(e: EV.Damaged, out: Outcome) -> str | None:
+    if e.cause == "bleeding":
+        return f"{_n(out, e.who)} keeps bleeding"
+    if e.cause == "hold":
+        return f"{_n(out, e.who)} is hurt by the hold"
+    return None
+
+
+def _kept_down(e: EV.KeptDown, out: Outcome) -> str:
+    return f"{_n(out, e.who)} is kept down by {', '.join(_n(out, i) for i in e.by)}"
+
+
+def _held_in(e: EV.HoldSqueezed, out: Outcome) -> str:
+    return f"{_n(out, e.who)} is held in a {e.hold}"
+
+
+TELL: dict[type[Event], Tell] = {
+    EV.Skipped: Tell(record=_r_skipped),
+    EV.Moved: Tell(record=_r_moved),
+    EV.Interrupted: Tell(record=_r_interrupted),
+    EV.ThenBlocked: Tell(record=_set("then_blocked", lambda e: e.reason)),
+    EV.Charged: Tell(record=_set("charged", lambda _e: True)),
+    EV.NowhereToGo: _prose(lambda e, out: f"{_n(out, e.who)} has nowhere to go"),
+    EV.Attacked: Tell(record=_r_attacked),
+    EV.StanceAbsorbed: _prose(lambda e, out: f"{_n(out, e.who)}'s {e.stance} absorbs part of it"),
+    EV.Contested: Tell(record=_r_contested),
+    EV.KeptDown: _prose(_kept_down, record=_set("kept_down_by", lambda e: list(e.by))),
+    EV.Flew: Tell(record=_set("line", lambda e: _cells(e.cells))),
+    EV.ObjectThrown: _prose(lambda e, _out: f"{e.item} is thrown"),
+    EV.ObjectBroke: _prose(lambda e, _out: f"{e.item} breaks"),
+    EV.Disarmed: _prose(lambda e, out: f"{_n(out, e.who)} is disarmed of {e.item}"),
+    EV.Dropped: _prose(lambda e, out: f"{_n(out, e.who)} drops {e.item}"),
+    EV.Damaged: Tell(flag=_damaged_flag, notice=_damaged_notice, beat=_damaged_flag, record=_r_damaged),
+    EV.Cushioned: Tell(record=_set("cushioned", lambda e: e.feature)),
+    EV.Healed: Tell(record=_set("healed", lambda e: e.amount)),
+    EV.BackUp: _tagged("back_up", "is back in the fight, weakened"),
+    EV.CaughtBreath: Tell(
+        flag=lambda e, out: f"{_n(out, e.who)} drops their guard to breathe" if e.exposed else None,
+        notice=lambda e, out: _plain(f"{_n(out, e.who)} drops their guard to breathe", out) if e.exposed else None,
+        beat=lambda e, out: f"{_n(out, e.who)} drops their guard to breathe" if e.exposed else None,
+        record=_set("stamina_gained", lambda e: e.stamina),
+    ),
+    EV.ConditionApplied: Tell(record=_r_condition),
+    EV.ConditionRemoved: Tell(record=_r_removed),
+    EV.Knockdown: Tell(flag=lambda _e, _out: "knockdown"),
+    EV.Down: _tagged("down", "goes down"),
+    EV.Died: _tagged("dead", "is dead"),
+    EV.PassedOut: Tell(
+        flag=lambda e, _out: f"{e.who}:unconscious",
+        notice=_passed_out_notice,
+        beat=lambda e, out: f"{_n(out, e.who)} passes out",
+    ),
+    EV.WokeUp: _tagged("woke_up", "comes to, groggy"),
+    EV.Checked: Tell(record=_r_checked),
+    EV.WantsToYield: _tagged("wants_to_yield", "wants to give up"),
+    EV.SubmissionProgress: Tell(record=_set("submission_progress", lambda e: e.progress)),
+    EV.Locked: _tagged("submission_locked", "is caught in a hold they can't escape"),
+    EV.HoldSqueezed: _prose(_held_in),
+    EV.Released: _tagged(
+        "released", "is pulled free of the hold", record=lambda e, _out, ev: ev.setdefault("released", []).append(e.who)
+    ),
+    EV.Compelled: Tell(
+        flag=lambda e, _out: f"{e.who}:compelled", notice=_compelled_notice, beat=_compelled_beat, record=_r_compelled
+    ),
+    EV.ShookOff: _tagged("shook_off", "shakes off the compulsion"),
+    EV.Steadied: _tagged("steadied", "steadies themselves and stays in the fight"),
+    EV.CompulsionEnded: _prose(lambda e, out: f"{_n(out, e.who)} is no longer compelled"),
+    EV.Fled: Tell(
+        flag=lambda e, _out: f"{e.who}:fled",
+        notice=lambda e, out: FLAG_TEXT["fled"].format(n=_n(out, e.who)),
+        beat=lambda e, out: f"{_n(out, e.who)} gets away and leaves the fight",
+        record=_r_fled,
+    ),
+    EV.Pushed: Tell(
+        flag=_driven,
+        beat=lambda e, out: f"{_n(out, e.who)} is driven back against {e.against}" if e.against else None,
+        record=_r_pushed,
+    ),
+    EV.Slid: Tell(record=_r_slid),
+    EV.Landed: Tell(record=_r_landed),
+    EV.Dragged: Tell(record=_set("dragged", lambda e: {"to": list(e.to), "place": e.place})),
+    EV.Fell: Tell(record=_r_fell),
+    EV.TerrainEffect: Tell(record=_r_terrain),
+    EV.Note: Tell(flag=lambda e, _out: e.text),
+}
+
+
+def flags(out: Outcome) -> list[str]:
+    """The legacy flags of a turn, in the order they happened: `<id>:<tag>` and prose with names, as the CLI prints."""
+    found = ((e, TELL[type(e)].flag) for e in out.events)
+    return [text for e, flag in found if flag and (text := flag(e, out)) is not None]
+
+
+TAG_OF: dict[type[Event], str] = {  # the events that were `<id>:<tag>` flags, and their tag
+    EV.BackUp: "back_up",
+    EV.Down: "down",
+    EV.Died: "dead",
+    EV.PassedOut: "unconscious",
+    EV.WokeUp: "woke_up",
+    EV.WantsToYield: "wants_to_yield",
+    EV.Locked: "submission_locked",
+    EV.Released: "released",
+    EV.Compelled: "compelled",
+    EV.ShookOff: "shook_off",
+    EV.Steadied: "steadied",
+    EV.Fled: "fled",
+}
+
+
+def tags(out: Outcome) -> list[tuple[str, str]]:
+    """The `<id>:<tag>` flags of a turn as (id, tag) pairs, in order (a driven-back push is `driven_back`)."""
+    pairs = []
+    for e in out.events:
+        if isinstance(e, EV.Pushed):
+            if e.against:
+                pairs.append((e.who, "driven_back"))
+        elif (tag := TAG_OF.get(type(e))) is not None:
+            pairs.append((e.who, tag))
+    return pairs
+
+
+def _core(out: Outcome) -> dict:
+    """The legacy record of a turn without its prose: the header, the states and every key the events fill."""
+    ev: dict = {"actor": out.actor, "names": dict(out.names), "action": out.action}
+    if out.action is not None:
+        ev |= {
+            "action_name": out.action_name,
+            "description": out.description,
+            "narration": out.narration,
+            "source": out.source,
+            "category": out.category,
+            "aimed": out.aimed,
+            "target": out.target,
+            "object": out.object,
+            "result": out.result,
+            "attack_roll": None,
+            "defense_roll": None,
+            "attack_parts": None,
+            "defense_parts": None,
+            "margin": None,
+            "damage": 0,
+            "target_conditions": [],
+            "actor_conditions": [],
+            "nerve_check": None,
+        }
+    for event in out.events:
+        if hook := TELL[type(event)].record:
+            hook(event, out, ev)
+    if out.result in ("hit", "miss") and not out.has(EV.Attacked):  # a self action's contests: none to beat
+        ev.setdefault("contests", [])
+    for key, state in (("actor_state", out.actor_state), ("target_state", out.target_state)):
+        if state is not None:
+            ev[key] = state
+    return ev
+
+
+def record(out: Outcome, grid: dict | None = None) -> dict:
+    """The outcome as the command line prints it: every key it always did, plus `events` and `names`.
+
+    The header, the states and each event's keys (`_core()`), then `flags`, the `summary` and, for a turn with an
+    action, the `beat` (its cells said on `grid`), `events` (each `to_json()`) and `names`.
+    """
+    ev = _core(out)
+    ev["flags"] = flags(out)
+    if out.action is not None:
+        ev["beat"] = beat(out, grid)
+    ev["summary"] = summary(out)
+    ev["events"] = [e.to_json() for e in out.events]
+    ev["names"] = dict(out.names)
+    return ev

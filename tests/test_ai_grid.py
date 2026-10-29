@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from conftest import Dice, Ground, spawn_creature, spring_trap, trap_dict, use_grid
+from conftest import Dice, Ground, spawn_creature, spring_trap, trap_dict, use_grid, rec, Events
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -171,7 +171,7 @@ class TestWantingOut:
     def yielding(self, make_char, a_cell, b_cell):
         a, b = make_char("A"), make_char("B")
         put([a, b], a_cell, b_cell)
-        R.want_to_yield(a, [])
+        R.want_to_yield(a, Events())
         return a, b
 
     def test_runs_for_the_door(self, make_char, ground):
@@ -242,6 +242,7 @@ class TestLegality:
             top = AI.suggest(actor, chars, ENV)[0]
             command = R.Command(actor=actor, action=top["action"], target=top["target"], object=top["object"], others=chars, compel_target=top["compel_target"], to=top["to"], then=top["then"])
             _, ev = R.resolve(actor.session.state, command, Dice(1))  # on the state: nothing changes
+            ev = rec(ev)
             assert ev["result"]  # it resolved without raising: the destination was reachable
 
     def test_pure_moves_are_waits(self, make_char, ground):
@@ -592,7 +593,7 @@ class TestTrapsAsScenery:
         put([a, b, trap], (1, 1), (8, 8), (5, 5))
         assert not AI.decided(a, [a, b, trap], None, set())
         R.st(b)["hp"] = 0
-        R.knock_down(b, [])
+        R.knock_down(b, Events())
         assert AI.decided(a, [a, b, trap], None, set())
         assert not AI.decided(trap, [a, trap], None, set())  # the trap's own playouts: the fighter is still there
 
@@ -609,7 +610,7 @@ class TestTrapsAsScenery:
         best = AI.suggest(a, scene, ENV, grid=g, budget=AI.FIGHT)[0]
         assert best["target"] is trap and best["action"].get("damage"), AI.explain(best)
         R.st(trap)["hp"] = 0  # broken: the way is open
-        R.knock_down(trap, [])
+        R.knock_down(trap, Events())
         assert AI.in_the_way(a, [b], scene, g) is None
         best = AI.suggest(a, scene, ENV, grid=g, budget=AI.FIGHT)[0]
         assert best["to"] is not None and R.steps_to(g, best["to"], (12, 2)) < R.steps_to(g, (4, 2), (12, 2))
@@ -709,7 +710,7 @@ class TestLiveFoes:
     @staticmethod
     def down(c):
         R.st(c)["hp"] = 0
-        R.knock_down(c, [])
+        R.knock_down(c, Events())
 
     def test_live_foes(self, make_char, ground):
         a, b, c, d = make_char("A"), make_char("B"), make_char("C", side="red"), make_char("D")

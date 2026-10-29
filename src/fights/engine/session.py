@@ -30,6 +30,7 @@ from fights.engine.state import Command, Defs, FightState, Fighter, Traps, Turns
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
+    from fights.engine.events import Outcome
     from fights.engine.state import Library, Scene
 
 COMMANDS = "fight.commands"  # in a fight's folder: JSON lines, the header then one entry per change
@@ -431,7 +432,7 @@ class Session:
         self._write_state()
 
     # ------------------------------------------------------------------ the changes
-    def _play(self, command: Command, dice: D.Dice, *, cleanup: bool, forced: str | None) -> dict:
+    def _play(self, command: Command, dice: D.Dice, *, cleanup: bool, forced: str | None) -> Outcome:
         if isinstance(command.object, dict) and isinstance(slot := R.ground_slot(self.state, command.object), int):
             command = replace(command, object=slot)  # an entry of the ground is logged by its index
         rec = RecordingDice(dice)
@@ -451,15 +452,15 @@ class Session:
         self._commit(entry, new)
         return ev
 
-    def act(self, command: Command, dice: D.Dice, *, forced: str | None = None) -> dict:
+    def act(self, command: Command, dice: D.Dice, *, forced: str | None = None) -> Outcome:
         """A whole turn (R.step()): logged with the dice it rolled. `forced`: the reason it was made though illegal."""
         return self._play(command, dice, cleanup=True, forced=forced)
 
-    def resolve(self, command: Command, dice: D.Dice) -> dict:
+    def resolve(self, command: Command, dice: D.Dice) -> Outcome:
         """R.resolve() without the cleanup (tests), logged as an act."""
         return self._play(command, dice, cleanup=False, forced=None)
 
-    def upkeep(self, actor: str | Fighter, dice: D.Dice) -> dict:
+    def upkeep(self, actor: str | Fighter, dice: D.Dice) -> Outcome:
         """The turn of a fighter who can't act (R.upkeep()), logged with the dice it rolled."""
         fid = actor if isinstance(actor, str) else actor["_id"]
         rec = RecordingDice(dice)
