@@ -109,13 +109,14 @@ fled fighter has no cell, no `died_at`, and is apart from everyone.
 
 ### Requirement: Only the fight state changes
 
-The engine SHALL change nothing of a sheet outside `current_status` when resolving actions, skipping turns and
-cleaning up.
+The engine SHALL change no definition (sheet, common action, object or creature, map) when resolving actions,
+skipping turns and cleaning up, and SHALL change no state it is given: every change SHALL be in the state it returns.
 
 #### Scenario: A whole fight
 
 - **WHEN** a fight is played to its end
-- **THEN** every sheet's fields other than `current_status` are as they were before the first turn
+- **THEN** every sheet is as it was before the first turn, and after every turn the state the turn was played on is
+  equal to a deep copy taken before it
 
 ### Requirement: The narrator summary stays engine-free
 

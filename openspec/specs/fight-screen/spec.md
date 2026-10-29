@@ -61,14 +61,15 @@ narrator line, and moving on; the dead are skipped without upkeep.
 ### Requirement: Acting and dry runs
 
 The system SHALL check legality for the selected action, target, object and compel target and report why it is
-blocked. Act SHALL resolve it, save every fighter's status and the ground in the fight's state, clean up, log the
-beat, rolls, checks, flags and narrator line, and start the next turn; it SHALL write no sheet file. Dry run SHALL
-resolve it on copies of the whole scene and restore the pool, changing nothing.
+blocked. Act SHALL apply it to the fight's session (resolve, clean up, one `act` entry in `fight.commands`, every
+fighter's status and the ground in `fight.state`), log the beat, rolls, checks, flags and narrator line, and start the
+next turn; it SHALL write no sheet file. Dry run SHALL resolve it on the current state and show the state it returns,
+keeping nothing: the session's state, the ground and the fight's files stay as they were.
 
 #### Scenario: Dry run changes nothing
 
 - **WHEN** a dry run of a pick-up is made
-- **THEN** the fight's state and the ground pool are unchanged and the log is tagged DRY RUN
+- **THEN** the fight's state, its ground and `fight.commands` are unchanged and the log is tagged DRY RUN
 
 #### Scenario: Blocked action
 
@@ -219,13 +220,16 @@ each naming its move, without resolving anything.
 
 ### Requirement: Saved settings and resuming
 
-The system SHALL keep `fight.settings` in the fight's folder (sheets in the fight as absolute paths, sides,
-lethality, scene tags, the map as an absolute path, the deploy zones by side), written atomically and only when
-something changed: at every turn start, at the end, after the sides screen and when the scene tags change. `--resume
+The system SHALL keep `fight.settings` in the fight's folder (sheets in the fight as absolute paths, lethality, the
+map as an absolute path, the deploy zones by side), written atomically and only when something changed: at every
+turn start, at the end and after the sides screen. The sides and the scene tags SHALL be saved in `fight.state`
+(changed through `sides` and `env` entries of the fight's log); an older `fight.settings` that still has `sides` or
+`env` SHALL give the fight's state its values once and lose them at its next write. `--resume
 DIR` SHALL bring back the listed sheets (one moved is looked for next to the settings, then by its file name in the fighters folder (`--fighters`, default
-`data/fighters/`), one gone is skipped with a message), their statuses and the ground from the folder's `fight.state`, the settings, the map (a missing map file
+`data/fighters/`), one gone is skipped with a message), their statuses, the ground, the sides and the scene tags from the folder's `fight.state`, the settings, the map (a missing map file
 falls back to the default arena with a message), the zones and the same log file, with `--side`, `--lethality`,
-`--env`, `--map` and `--zone` given too winning and extra sheet files joining; initiative is rolled again. A state
+`--env`, `--map` and `--zone` given too winning (as `sides` and `env` entries) and extra sheet files joining;
+initiative is rolled again; the fight's log goes on in the same `fight.commands`. A state
 entry that matches no sheet, neither a loaded one nor one in the loaded sheets' folders or the fight's folder, SHALL be
 kept and reported on stderr ("fight.state: no sheet named Marco (renamed?), its entry is kept"). A
 resumed fight SHALL never show the map picker. A settings file without zones SHALL load with none. Positions SHALL
@@ -270,13 +274,13 @@ come from the fight's state, except recorded cells that don't fit the map, which
 ### Requirement: Objects on the ground
 
 The system SHALL show the ground pool when the highlighted action picks something up (objects the actor can't lift
-dimmed) and pass the highlighted entry itself so the engine takes it off the ground, and SHALL let the user add an
-instance of a common object to the ground with `n`.
+dimmed) and pass the highlighted entry's index in the ground so the engine takes it off the ground, and SHALL let
+the user add an instance of a common object to the ground with `n`.
 
 #### Scenario: Adding an object
 
 - **WHEN** a baseball bat is added with `n`
-- **THEN** it appears in the ground pool and the fight's state is saved with it
+- **THEN** it appears on the ground, the fight's state is saved with it and the log has a `ground` entry
 
 ### Requirement: AI-played fighters
 

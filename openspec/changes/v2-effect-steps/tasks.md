@@ -7,6 +7,11 @@
 - [ ] 0.3 Align names with what #2-#5 actually shipped (event classes, roll names, `state.grapples` helpers, the
   command's fields) and update design.md where they differ
 
+- [ ] 0.4 Left over from `v2-fight-state-value` (its task 1.3, see its design.md "What changed in practice"): the
+  CLI builds its `Library` from its options, but `fight.py` and the editor's `main()` still rebind
+  `R.COMMON_*_PATH`. This change rewrites the action loading, so build the `Library` from the options there too and
+  drop the rebinding
+
 ## 1. Golden outcomes (before any engine change)
 
 - [ ] 1.1 `tests/test_steps_golden.py` (syrupy): every action of `tests/fixtures/data/` (common pool, creatures,

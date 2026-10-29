@@ -19,16 +19,17 @@ object SHALL copy the whole record.
 
 ### Requirement: The ground pool
 
-Objects on the ground SHALL be a shared list (`POOL`), saved as the `ground` of the open fight's state
-(`fight.state`), available to anyone, each entry lying on a cell (`at: [x, y]`). Whenever a character loses a held
-object (knocked down, made prone, disarmed, knocked out, killed), it SHALL join the pool on that character's cell. A
-broken object SHALL be destroyed instead. Entries loaded without `at` SHALL be put on the free cells nearest the map's
-centre. Resetting the fight SHALL empty the pool. Objects SHALL never block movement.
+Objects on the ground SHALL be the fight state's `ground` (a tuple of entries in each state), saved as the `ground`
+of the fight's `fight.state`, available to anyone, each entry lying on a cell (`at: [x, y]`). Whenever a character
+loses a held object (knocked down, made prone, disarmed, knocked out, killed), it SHALL join the ground of the
+resulting state on that character's cell. A broken object SHALL be destroyed instead. Entries loaded without `at`
+SHALL be put on the free cells nearest the map's centre. Resetting the fight SHALL empty the ground. Objects SHALL
+never block movement.
 
 #### Scenario: Dropped on a knockdown
 
 - **WHEN** a character at 4,4 holding a bottle goes down
-- **THEN** the bottle is in the pool at 4,4 and they hold nothing
+- **THEN** the returned state's ground has the bottle at 4,4 and they hold nothing
 
 #### Scenario: Each fight its own ground
 
@@ -37,11 +38,11 @@ centre. Resetting the fight SHALL empty the pool. Objects SHALL never block move
 
 ### Requirement: Picking up
 
-A pick-up action SHALL take an object: it is held by the actor (a copy), and if the object is a pool entry (the same
-entry, not just the same name) it SHALL be removed from the pool. A pool entry SHALL be on the actor's cell or next to
-it after the turn's move, or the pick-up SHALL be refused ("bottle is out of reach"). A new scene object SHALL leave
-the pool alone. Every stat in the object's `requires` SHALL be met, or the pick-up SHALL be refused, naming the
-missing stats. The common `pick_up` SHALL need empty hands and no clinch.
+A pick-up action SHALL take an object: it is held by the actor (a copy), and if the command names it by its index in
+the ground (not a new object, not just the same name) it SHALL be removed from the ground. A ground entry SHALL be on
+the actor's cell or next to it after the turn's move, or the pick-up SHALL be refused ("bottle is out of reach"). A
+new scene object SHALL leave the ground alone. Every stat in the object's `requires` SHALL be met, or the pick-up
+SHALL be refused, naming the missing stats. The common `pick_up` SHALL need empty hands and no clinch.
 
 #### Scenario: Too heavy
 
@@ -50,8 +51,8 @@ missing stats. The common `pick_up` SHALL need empty hands and no clinch.
 
 #### Scenario: Equal objects stay separate
 
-- **WHEN** two stones are on the ground and one is picked up
-- **THEN** one stone is still on the ground
+- **WHEN** two stones are on the ground and the one of index 1 is picked up
+- **THEN** the stone of index 0 is still on the ground
 
 #### Scenario: Walk to the bottle
 
