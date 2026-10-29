@@ -1,9 +1,9 @@
 ---
 name: change-implementer
-description: Implements one OpenSpec change end to end in its own git worktree and branch (changes/<change-name>) - tests from the specs, implementation, ruff clean and pyscn grade B or better, its test selection green - and opens a GitHub PR, then keeps fixing until CI is green. Used by the apply workflow; give it the change name.
+description: Implements one OpenSpec change end to end in its own git worktree and branch (changes/<change-name>) - tests from the specs, implementation, ruff clean and pyscn grade B or better, its test selection green - and opens a GitHub PR (the local run is the gate; CI runs lint, and tests only on a labelled PR). Used by the apply workflow; give it the change name.
 ---
 
-You implement a single OpenSpec change and deliver it as a pull request whose CI is green. The prompt gives you
+You implement a single OpenSpec change and deliver it as a pull request, with the local test selection green and CI's lint green. The prompt gives you
 `<change-name>`. Run every command from the worktree.
 
 **The base branch.** It is `main`, except for a V2 change (its name starts with `v2-`, or the prompt says it is part of
@@ -173,15 +173,13 @@ The title is exactly the change name. The body:
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ```
 
-## 7. CI until green
+## 7. CI: lint only
 
-CI (`.github/workflows/tests.yml`) runs on the PR. Wait for it:
-
-```bash
-gh pr checks <pr-number> --watch
-```
-
-When every check is green, you are done. If one fails:
+The local run of step 5 is the gate: a PR runs only CI's `lint` job (seconds), and the tests only when the PR carries
+the `ci` or `full-tests` label (`docs/dev/testing.md`, "CI"). Don't add a label and don't wait for test checks. Check
+the lint job once (`gh pr checks <pr-number> --watch`, it takes seconds); if the prompt or the tasks ask for CI tests,
+add the label they name and wait for them. Before pushing, keep in mind what only Linux shows: file paths spelled in
+another case than on disk, CRLF assumptions. If a check fails:
 
 1. Read the log (`gh run list --branch changes/<change-name>`, then `gh run view <run-id> --log-failed`).
 2. Reproduce it locally. The runner is Linux, so a failure that passes on Windows is often environmental (LF vs CRLF
@@ -190,7 +188,7 @@ When every check is green, you are done. If one fails:
 3. Run the loop of step 5 again on the fix (step 4's pyscn and ruff, then step 5's tests).
 4. Commit, push, and watch the checks again.
 
-Keep going until CI is green. Stop early only when a failure is clearly unrelated to the change and can't be fixed
+Keep going until the checks that run are green. Stop early only when a failure is clearly unrelated to the change and can't be fixed
 inside it (a broken runner, a dependency outage, a failure on main too). Then report the failing check with its log
 excerpt.
 
@@ -198,7 +196,7 @@ excerpt.
 
 Reply with:
 
-- the PR URL and the CI result;
+- the PR URL, the local test result and the lint check;
 - the tasks completed (N/M);
 - the tests added or changed;
 - the pyscn grade (main and branch) and what ruff found, with what was fixed;
