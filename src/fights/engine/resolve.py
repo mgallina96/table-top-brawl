@@ -61,7 +61,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from fights.engine import filenames as FN
 from fights.engine import dice as D
 from fights.engine import paths, schema
-from fights.engine.state import Library
+from fights.engine.state import Fighter, Library, Scene
 from fights.engine.vocab import (  # re-exported: R.STATS, R.CONDITIONS, ...
     CATEGORIES,
     COMPEL_FALLBACKS,
@@ -96,6 +96,17 @@ POOL: list[dict] = []  # objects on the ground: {"name", "tags", "at": [x, y]}; 
 TRAPS: dict = {"spent": set(), "revealed": set()}
 HIDE_UNREVEALED: ContextVar = ContextVar("HIDE_UNREVEALED", default=False)  # the AI's view: unseen traps don't fire
 _TRAPS_VIEW: ContextVar = ContextVar("_TRAPS_VIEW", default=None)  # a private copy of TRAPS while the AI plays out
+class _LegacyScene(Scene):
+    """The scene of fighters that are plain dicts (tests, callers that have not moved to states yet).
+
+    Its ground is POOL and its traps are trap_state(): the module-level state the old API plays on.
+    """
+
+    traps = property(lambda self: trap_state(), lambda self, value: None)
+    hide_unrevealed = property(lambda self: HIDE_UNREVEALED.get(), lambda self, value: None)
+
+
+LEGACY = _LegacyScene(ground=POOL)
 THROW_RANGE = 6  # cells a thrown object reaches; a range_mod's "far" key starts at this distance
 CRIT_MARGIN = 5  # an attack beating the defence by this much (or more) is a critical hit
 DAZE_MARGIN = 3  # a heavy held object (not a ranged one) hitting by this much (or more) dazes
@@ -765,7 +776,7 @@ def spawn_creature(cid: str, out_dir: str | Path, taken: Iterable[str] = (), cou
     return made
 
 
-def spots(grid: dict, count: int = 1) -> list:
+def spots(grid: dict, count: int = 1, ground: Sequence[dict] | None = None) -> list:
     """`count` cells for new objects, nearest the map's centre first.
 
     `count` cells for new objects: the cells that don't block, nearest the map's centre first, skipping the
@@ -776,7 +787,7 @@ def spots(grid: dict, count: int = 1) -> list:
         (c for c in grid["cells"] if not blocking(grid, c)),
         key=lambda c: ((c[0] - cx) ** 2 + (c[1] - cy) ** 2, c[1], c[0]),
     )
-    used = {tuple(o["at"]) for o in POOL if o.get("at")}
+    used = {tuple(o["at"]) for o in (POOL if ground is None else ground) if o.get("at")}
     out = []
     for _ in range(count):
         cell = next((c for c in free if c not in used), free[0])
@@ -785,16 +796,17 @@ def spots(grid: dict, count: int = 1) -> list:
     return out
 
 
-def place_pool(grid: dict | None = None, *, missing: bool = True) -> None:
+def place_pool(grid: dict | None = None, *, missing: bool = True, ground: list | None = None) -> None:
     """Put the objects without a cell, or on a blocking one, on the free cells nearest the centre.
 
     Objects lying around without a cell (files from before the grid; `missing`), or on one this map blocks, go
     to the free cells nearest the centre.
     """
     grid = grid or default_grid()
-    for o in [o for o in POOL if (missing and not o.get("at")) or (o.get("at") and blocking(grid, o["at"]))]:
+    ground = POOL if ground is None else ground
+    for o in [o for o in ground if (missing and not o.get("at")) or (o.get("at") and blocking(grid, o["at"]))]:
         o.pop("at", None)
-        o["at"] = list(spots(grid)[0])
+        o["at"] = list(spots(grid, 1, ground)[0])
 
 
 def save_pool() -> None:
@@ -822,7 +834,7 @@ def drop_held(c: dict, at: tuple[int, int] | None = None) -> None:
         cell = at if at is not None else position(c)
         if cell is not None:
             o["at"] = list(cell)
-        POOL.append(o)
+        ground_of(c).append(o)
         s["holding"] = None
 
 
@@ -932,7 +944,26 @@ def fork(chars: Iterable[dict]) -> list[dict]:
 
 def st(c: dict) -> dict:
     """The current status of `c`."""
+    if type(c) is Fighter:
+        return c._status  # noqa: SLF001  the hot path of every rule
+    if isinstance(c, Fighter):
+        return c.status
     return c["current_status"]
+
+
+def home_of(c: dict) -> Scene:
+    """The scene `c` is in: the ground, the traps and the rest of the working copy the rules play on."""
+    return c.scene if isinstance(c, Fighter) else LEGACY
+
+
+def ground_of(c: dict) -> list:
+    """The objects on the ground where `c` is."""
+    return home_of(c).ground
+
+
+def traps_of(c: dict) -> dict:
+    """The traps' state where `c` is: {"spent": set, "revealed": set}."""
+    return home_of(c).traps
 
 
 def has(c: dict, cond: str) -> bool:
@@ -3141,7 +3172,7 @@ def push(
             info["against"] = wall["name"]
     if info is not None and way.slid:
         info["slid"] = way.cells[-way.slid :]
-        info["slid_on"] = shown_entry(grid, way.cells[-way.slid - 1])["name"]  # the ground they skid on
+        info["slid_on"] = shown_entry(grid, way.cells[-way.slid - 1], traps_of(target))["name"]  # the ground they skid on
     if way.cells:
         move_to(target, way.cells[-1], chars, grid)
     return max(0, n - len(way.cells))
@@ -3298,7 +3329,7 @@ def fall(
     if start is None or start not in (grid.get("open_cells") or ()):
         return
     below, n, obstacle, dest = fall_landing(start, c, scene, grid)
-    edge = shown_entry(grid, start)["name"]
+    edge = shown_entry(grid, start, traps_of(c))["name"]
     move_to(c, dest, scene, grid)
     shoved_onto(trail, c, [below, dest] if obstacle else [dest])
     ck = Roll().die(dice.roll("fall_check", c)).stat(c, "AGI")
@@ -3312,9 +3343,9 @@ def fall(
     rec |= {"prone": not check["ok"], "check": check, "edge": edge, "level": level_name(level_of(dest, grid), grid)}
     rec["place"] = place_of(dest, grid)
     if obstacle:
-        rec["onto"] = shown_entry(grid, below)["name"]
+        rec["onto"] = shown_entry(grid, below, traps_of(c))["name"]
     if soft_at(dest, grid):
-        rec["cushioned"] = shown_entry(grid, dest)["name"]
+        rec["cushioned"] = shown_entry(grid, dest, traps_of(c))["name"]
     ev["fell"] = rec
     if dmg:
         hurt(c, dmg, dice, flags)
@@ -4829,26 +4860,27 @@ def known_enter_cells(grid: dict) -> frozenset:
     return frozenset(c for c in hot if any(eff["when"] == "enter" for _, eff in live_effects(grid, c, known=True)))
 
 
-def cell_effects(grid: dict, cells: Iterable[tuple[int, int]], when: str) -> list:
+def cell_effects(grid: dict, cells: Iterable[tuple[int, int]], when: str, c: dict) -> list:
     """The effects of `cells` that apply `when`, each once.
 
     The effects of `cells` that apply `when`, each once (the first cell that has it), as (effect, feature name,
-    cell, index in the entry's list). Spent effects are left out, and so are unrevealed hidden cells while
-    HIDE_UNREVEALED is set (the AI's playouts).
+    cell, index in the entry's list). Spent effects are left out, and so are unrevealed hidden cells while the scene
+    `c` is in hides them (the AI's playouts).
     """
     out, seen = [], set()
-    hide = HIDE_UNREVEALED.get()
+    sc = home_of(c)
+    hide, traps = sc.hide_unrevealed, sc.traps
     for raw in cells:
         cell = tuple(raw)
         e = grid["cells"].get(cell)
-        for i, eff in live_effects(grid, cell, known=hide) if e else ():
+        for i, eff in live_effects(grid, cell, known=hide, state=traps) if e else ():
             if eff["when"] == when and id(eff) not in seen:
                 seen.add(id(eff))
                 out.append((eff, e["name"], cell, i))
     return out
 
 
-def spring(grid: dict, cell: tuple[int, int], i: int, eff: dict, rec: dict) -> None:
+def spring(grid: dict, cell: tuple[int, int], i: int, eff: dict, rec: dict, c: dict) -> None:
     """A trap triggered (check met or not): spent, revealed, and said in the record.
 
     A trap triggered (check met or not): a `once` effect is spent on that cell, a hidden cell is revealed; the
@@ -4856,7 +4888,7 @@ def spring(grid: dict, cell: tuple[int, int], i: int, eff: dict, rec: dict) -> N
     """
     if grid is None or cell is None:
         return
-    state = trap_state()
+    state = traps_of(c)
     sprung = False
     if eff.get("once"):
         state["spent"].add((cell[0], cell[1], i))
@@ -4901,7 +4933,7 @@ def apply_effect(
     }
     if cell is not None:
         rec["at"] = list(cell)  # the cell it happened on (the map flashes it; the narrator never reads it)
-    spring(grid, cell, i, eff, rec)
+    spring(grid, cell, i, eff, rec, c)
     if chk := eff.get("check"):
         ck = Roll().die(dice.roll("cell_check", c)).stat(c, chk["stat"])
         r = ck.total
@@ -4959,7 +4991,7 @@ def enter_cell(
     if not grid.get("hazards") or dead(c):
         return None
     stop = None
-    for eff, feat, at_, i in cell_effects(grid, [cell], "enter"):
+    for eff, feat, at_, i in cell_effects(grid, [cell], "enter", c):
         if id(eff) in trail["seen"] or dead(c):
             continue
         trail["seen"].add(id(eff))
@@ -5003,7 +5035,7 @@ def terrain_effects(actor: dict, trail: dict, grid: dict, dice: D.Dice, flags: l
     recs = trail["recs"]
     if grid.get("hazards"):
         for c, cells in trail["shoved"].values():
-            for eff, feat, cell, i in cell_effects(grid, cells, "shoved"):
+            for eff, feat, cell, i in cell_effects(grid, cells, "shoved", c):
                 if not dead(c):
                     recs.append(
                         apply_effect(
@@ -5031,7 +5063,7 @@ def stay_effects(c: dict, grid: dict | None, dice: D.Dice, flags: list, fresh: l
         return []
     return [
         apply_effect(c, eff, feat, "stay", dice, flags=flags, fresh=fresh, grid=grid, cell=cell, i=i)
-        for eff, feat, cell, i in cell_effects(grid, [p], "stay")
+        for eff, feat, cell, i in cell_effects(grid, [p], "stay", c)
         if not dead(c)
     ]
 
@@ -5069,11 +5101,11 @@ def resolve(  # noqa: PLR0917  the engine's API: the apps, the docs' library use
         msg = f"{a['id']} needs a compel_target"
         raise ValueError(msg)
     start, t_start = position(actor), position(target)
-    ground = [(o["name"], tuple(o["at"]) if o.get("at") else None) for o in POOL]  # before anything is picked up
+    ground = [(o["name"], tuple(o["at"]) if o.get("at") else None) for o in ground_of(actor)]  # before a pick-up
     grid = grid or default_grid()
     before = None
     if grid.get("traps"):  # the move is told as the room looked before a trap went off on the way
-        s0 = trap_state()
+        s0 = traps_of(actor)
         before = {"spent": set(s0["spent"]), "revealed": set(s0["revealed"])}
     ev = _resolve(
         actor,
@@ -5257,14 +5289,14 @@ def close_turn(
         if tuple(cell) != mid:
             traps = None
             if grid.get("traps"):
-                s0 = trap_state()
+                s0 = traps_of(actor)
                 traps = {"spent": set(s0["spent"]), "revealed": set(s0["revealed"])}
             t = next((o for o in scene if fid(o) == ev.get("target")), None)
             ev["_mid"] = {
                 "cell": mid,
                 "t_cell": position(t) if t is not None else None,
                 "split": split,
-                "ground": [(o["name"], tuple(o["at"]) if o.get("at") else None) for o in POOL],
+                "ground": [(o["name"], tuple(o["at"]) if o.get("at") else None) for o in ground_of(actor)],
                 "traps": traps,
             }
             if why := then_block(actor, cell, scene, grid, sides, budget=left, caught=caught, moved=moved):
@@ -5401,7 +5433,7 @@ def _resolve_self(
         sa["holding"] = copy.deepcopy(obj)
         sa["holding"].pop("at", None)  # in the hand, not on the ground
         sa["holding"].setdefault("tags", [])
-        POOL[:] = [o for o in POOL if o is not obj]  # taken from the ground (no-op for a new object)
+        ground_of(actor)[:] = [o for o in ground_of(actor) if o is not obj]  # taken from the ground (no-op if new)
     close()
     ev["actor_state"] = band(actor)
     return ev
@@ -5457,7 +5489,7 @@ def _defense_side(actor: dict, a: dict, target: dict, *, grid: dict, dice: D.Dic
         dr.add("cornered", -2)
     value, cell = shot_cover(a, actor, target, grid)
     if value:  # behind a table, the bar: harder to hit from afar
-        name = shown_entry(grid, cell)["name"]
+        name = shown_entry(grid, cell, traps_of(target))["name"]
         dr.add(f"behind {name}", value)
         ev["cover"] = {"cell": list(cell), "name": name, "value": value}
     if dark := shot_dark(a, actor, target, grid):  # an unlit cell of a dark map: hard to make out from afar
@@ -5901,7 +5933,7 @@ def _cushion(target: dict, dmg: int, *, grid: dict, ev: dict) -> int:
     soft = soft_at(position(target), grid) if dmg and (moved or "prone" in ev["target_conditions"]) else 0
     if not soft:
         return dmg
-    ev["cushioned"] = shown_entry(grid, position(target))["name"]
+    ev["cushioned"] = shown_entry(grid, position(target), traps_of(target))["name"]
     return max(0, dmg - soft)
 
 
