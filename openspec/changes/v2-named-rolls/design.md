@@ -240,3 +240,34 @@ log or `fight.state` changes, so nothing to migrate on read. Rollback is reverti
   `otherwise=`. No default value.
 - Decided (author, 2026-10-29): leftover scripted values fail the test too (Decision 3, "Leftovers fail"); the
   explicit `exhausted()` checks become redundant and go in the rewrite.
+
+## What changed in practice
+
+- **Tie-breaks follow `otherwise`.** `Scripted.tiebreak()` takes `ties=` first, then `otherwise` when it is a `Dice`,
+  then 0.5. The old `ThenRandom` drew every `random()` from its seeded generator, so a fight screen test on
+  `otherwise=Dice(seed)` plays the same fight it played before only if the tie-breaks go there too.
+- **A qualified key that is used up falls back to the plain key**, so `{"defense:C": 6, "defense": [5, 4]}` reads as
+  "C's is 6, the others in order".
+- **`initiative(chars, init, **kw)`** in `conftest.py` replaces the drivers' `ScriptedRNG(*init)`: one
+  `"initiative:<name>"` per fighter in order, values past them as a plain `"initiative"` list (a wave, a spawned
+  creature). Fight screen helpers that rolled the same face for everyone use `{"initiative": always(v)}`.
+- **`fight.new_dice(seed)`**, a module function, builds `FightApp.dice`: referencing `dice.Dice` in the class put
+  `FightApp` at CBO 16 (`test_class_coupling_bound` holds it at 15).
+- **`_damage()` takes the target** (the `damage` roll is about the one hit); `ai.choose()`'s unused `_rng` is
+  `_dice: object`.
+- **The recording** is written by `conftest.py`'s autouse fixture at each test's teardown (one line per positional
+  script: site, values, rolls, values left), not at construction. The rewrite (`.scratch/rewrite_rolls.py`) turned
+  554 constructions into named scripts and rewrote the `HIT`/`MISS`/`CRIT` constants as dicts where every use
+  allowed it; at 14 sites, values that no run ever rolled were dropped (the leftover check would have failed on them). By
+  hand: 40 constructions (computed values, the drivers, padding such as `*[1] * 6`, now `otherwise=1`), the `.calls`
+  checks (now `asked` / `names()`), the stubs (`ThenRandom` -> `initiative(..., otherwise=Dice(seed))`, the hazards
+  stub -> `{"attack": always(10)}, otherwise=1`, `test_invariants.py`'s `Dice(..., rest=)` -> `faces(script, rest)`,
+  `DiceRecorder` -> `Dice(7, record=True)`, `HypothesisRNG` -> `HypothesisDice`). `test_ai.py`'s `LuckyRng` stays:
+  `choose()` never reads its dice argument, so it isn't a die. The test helpers that rolled initiative and played
+  on one `random.Random` (`test_ai_crowd.py`, `test_search.py`, `test_stall.py`, `test_tournaments.py`, the benches)
+  use one `Dice(seed)` for both, which draws the same.
+- **Not refrozen, not rerun**: with the engine on `Dice` and every test still positional, the whole suite passed,
+  `tests/test_frozen_ai.py` passed as it was, and `fights-rating "Zoie Ross" -n 10` (level 5.3, 5.1-5.6) and eight
+  seeded `act ... jab ... --dry-run` printed the same as before.
+- `ruff format .` also formats Python code blocks in Markdown: it reformatted this file's and three other V2 design
+  files' blocks, which `ruff format --check .` otherwise flags.
