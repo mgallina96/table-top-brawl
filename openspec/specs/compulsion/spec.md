@@ -4,9 +4,7 @@
 
 Actions that force a defender's next choices (goading, fear, a challenge to come closer), the panic of a character who
 wants to yield (the same mechanism with no compeller), and running away from a fight with `flee`.
-
 ## Requirements
-
 ### Requirement: Compel spec
 
 An action's `compel` SHALL say what the defender must use: `category` (one or a list of categories) and/or `actions` (
@@ -21,14 +19,25 @@ vs 8, `broken_by_damage` none. The data validators SHALL require `resist` to be 
 ### Requirement: Landing a compulsion
 
 On a hit with margin at least `min_margin`, on a living defender, the defender SHALL get the `compelled` condition with
-a timer of `turns`. Their status SHALL get a copy of the compulsion (who, which action, the category and action ids, the
-forced target's name, fallback, resist, broken_by_damage), and `<name>:compelled` SHALL be raised. A new compulsion
-SHALL replace any previous one.
+a timer of `turns`. Their status SHALL get a copy of the compulsion (the compeller's id as `by`, which action, the
+category and action ids, the forced target's id, fallback, resist, broken_by_damage), and `<id>:compelled` SHALL be
+raised. A new compulsion SHALL replace any previous one. When the forced target dies or leaves the fight, every
+compulsion naming their id SHALL lose its target (`forget_target()`).
 
 #### Scenario: Replaced
 
 - **WHEN** a compelled character is compelled again by someone else
 - **THEN** only the new compulsion applies
+
+#### Scenario: Ids, not names
+
+- **WHEN** "Aida Grassi" (`aida_grassi.json`) lands `compel_duel` (target `actor`) on "Zoie Ross" (`zoie_ross.json`)
+- **THEN** Zoie's `compelled` has `by` and `target` `aida_grassi`, and the flags include `zoie_ross:compelled`
+
+#### Scenario: The target flees
+
+- **WHEN** Zoie is compelled to go after Aida and Aida flees
+- **THEN** Zoie's compulsion has no target
 
 ### Requirement: Forced target
 
@@ -132,3 +141,4 @@ up to the caller.
 
 - **WHEN** the actor moves next to the door, nobody in reach, and lands flee
 - **THEN** they have fled and have no position
+

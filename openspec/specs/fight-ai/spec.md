@@ -8,13 +8,15 @@ which also plays the best few moves out on copies of the scene. It never acts on
 ## Requirements
 ### Requirement: Sides decide allies and enemies
 
-The system SHALL decide a fighter's side from, in order: the fight's override by name, the sheet's `side`, a
+The system SHALL decide a fighter's side from, in order: the fight's override by fighter id, the sheet's `side`, a
 shared `pack:<creature id>` for spawned creatures of one template, and otherwise no side (on their own). Two
-fighters SHALL be allies only when they share a non-empty side; a fighter is always allied with itself.
+fighters SHALL be allies only when they share a non-empty side; a fighter is always allied with itself. Every other
+per-fighter map the AI keeps (lethality overrides, the anti-loop history, the recent moves, the stall clock, its
+caches) SHALL be keyed by id; ties between fighters SHALL still be broken by name, so no decision depends on ids.
 
 #### Scenario: Override beats the sheet
 
-- **WHEN** a sheet says `side: "bar"` and the fight's overrides map that fighter's name to `"cops"`
+- **WHEN** a sheet says `side: "bar"` and the fight's overrides map that fighter's id to `"cops"`
 - **THEN** the fighter's side is `"cops"`
 
 #### Scenario: Creatures of one template stick together
@@ -26,6 +28,12 @@ fighters SHALL be allies only when they share a non-empty side; a fighter is alw
 
 - **WHEN** three fighters have no side, no override and no template
 - **THEN** each treats the other two as enemies
+
+#### Scenario: Ids don't move a decision
+
+- **WHEN** the same seeded scene is suggested once with sheets whose stems equal their names and once with
+  uuid-named copies of them
+- **THEN** the ranked moves and their scores are identical
 
 ### Requirement: Lethality limits how far an enemy is taken
 
@@ -1036,3 +1044,4 @@ run long: that comes from the chains' rules, not from the AI's choices.)
 - **WHEN** two fighters, one held by a snare-and-bind fixture and two cells from the other, play AI-vs-AI with stall
   pressure and repeats on, with a turret whose range covers a hidden cell behind them (a fixture map)
 - **THEN** a blow lands or the fight ends within 30 rounds
+
