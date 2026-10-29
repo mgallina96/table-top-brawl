@@ -98,7 +98,7 @@ after it. 6 is the largest (it touches data and the editor). 7 is where the payo
 
 - **Fighter id**: the sheet file's stem, kept in memory as `c["_id"]`, read through `R.fid(c)` (#1).
 - **`fight.state` versions**: no `version` = name-keyed (today); `"version": 2` = id-keyed (#1); `3` = the
-  `FightState` record with `fighters`, `present`, `seq`, `sides`, `env` (#3); `4` = plus `grapples` (#5). Each change
+  `FightState` record with `fighters`, `present`, `seq`, `sides`, `env` (#3); `4` = plus `turns` and `scenario` (the undo follow-up); `5` = plus `grapples` (#5). Each change
   reads every older version through one migration chain. `fight.commands` (#3) has its own `format` in its header.
 - **Dice**: `dice.roll(name, who, spec)` with the names in `dice.ROLLS` (#2); the command log records each draw (#3).
 - **`resolve(state, command, dice) -> (state, outcome)`** (#3); the outcome carries typed `events` and `names` (#4);
@@ -127,8 +127,9 @@ author's request.
 
 ## Follow-ups (not written as changes yet)
 
-- **Undo on the fight screen**, after #3: a key that takes the last turn back; adds turn order, round and
-  `scenario_state` to the state (and a `turn` op to the log).
+- **Undo on the fight screen** (`v2-fight-screen-undo`, written; runs alongside #4): `u` / `ctrl+z` takes the last
+  turn back; turn order, round and the scenario state move into `fight.state` (version 4). A resume now keeps the
+  saved turn order instead of re-rolling initiative (on purpose).
 - **Cell effects as steps**, after #7: only if `R.expect_cells()` turns out to duplicate the `condition` and
   `damage` steps.
 

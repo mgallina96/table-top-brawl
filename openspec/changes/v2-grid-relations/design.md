@@ -144,7 +144,7 @@ reshapes the outcome first, these become fields of its state snapshot; the deriv
 
 ### 8. Migration on read
 
-`fight.state` goes from #3's version 3 (`{"version": 3, "fighters": {id: status}, ...}`) to version 4, the same plus
+`fight.state` goes from version 4 (#3's record plus the undo follow-up's `turns` and `scenario`) to version 5, the same plus
 `"grapples": [...]`. One function, `migrate_grapples(raw, grid)`, runs after #3's format migration (which already
 turns names into ids) wherever an old status set is read: `open_fight()` (`fight.state`), the opening state of an
 older `fight.commands` log (its `range` commands replay through `set_range()` and derive on their own), the tournament

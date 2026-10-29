@@ -16,7 +16,7 @@
   resurrection by walking back; a hit that pins an adjacent unclinched pair also clinches
 - [ ] 1.3 `tests/test_reclinch.py`: `while_out` replaces `let_go` (re-clinch stays, a tackle that downs ends, going
   down a second time ends, cleanup twice is a no-op)
-- [ ] 1.4 Migration tests (fixtures under `tests/fixtures/data/` named for it, e.g. `legacy_states/`): a version 3
+- [ ] 1.4 Migration tests (fixtures under `tests/fixtures/data/` named for it, e.g. `legacy_states/`): a version 4
   `fight.state` with clinch + pin + locked hold + `let_go`; a clinch the cells deny; an old sheet `starting_status`; an
   old tournament `status`
 - [ ] 1.5 `tests/test_cli.py`: `range ... clinch` writes one relation; `status` prints derived `range`, `pinned_by`,
