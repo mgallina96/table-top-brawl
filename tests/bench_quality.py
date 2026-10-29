@@ -379,7 +379,7 @@ def standoff_scene() -> tuple[list[dict], dict, dict]:
         R.st(c)["position"] = list(f["cell"])
         chars.append(c)
     R.sync_ranges(chars)
-    lethal = {c["name"]: spec["lethality"] for c in chars}
+    lethal = {R.fid(c): spec["lethality"] for c in chars}
     return chars, grid, lethal
 
 
@@ -419,9 +419,9 @@ def standoff_task(args: tuple) -> dict:
                     fp = memory.fingerprint(actor, chars, None, grid)
                     ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
                                         order=list(order), stall=stall.quiet if pressure else 0,
-                                        repeats=memory.penalty(actor["name"], fp))
+                                        repeats=memory.penalty(R.fid(actor), fp))
                     if any(r.get("simulated") for r in ranked):
-                        ranked = memory.rank(ranked, actor["name"], fp)
+                        ranked = memory.rank(ranked, R.fid(actor), fp)
                     best = ranked[0]
                     acts += 1
                     if ai.idle(best, actor, chars, None, lethal, grid=grid):
@@ -432,7 +432,7 @@ def standoff_task(args: tuple) -> dict:
                                    best["compel_target"], to=best.get("to"), away=best.get("away"), grid=grid,
                                    land=best.get("land"))
                     R.cleanup(chars)
-                    memory.record(actor["name"], best["action"]["id"], fp)
+                    memory.record(R.fid(actor), best["action"]["id"], fp)
                     end = R.position(actor)
                     cells, n = streak.get(actor["name"], (frozenset(), 0))
                     if start is not None and end is not None and start != end:
@@ -528,7 +528,7 @@ def deathmatch_scene(seed: int) -> tuple[list[dict], dict, dict, dict]:
         c["_sheet"] = G.SHEETS[k].stem
         R.st(c)["position"] = list(s["at"])
         if s.get("lethality"):
-            lethal[c["name"]] = s["lethality"]
+            lethal[R.fid(c)] = s["lethality"]
         chars.append(c)
     R.sync_ranges(chars)
     R.POOL[:] = []
@@ -551,7 +551,7 @@ def deathmatch_wave(sc: dict, rnd: int, chars: list, order: list, lethal: dict) 
             if f.get("side"):
                 c["side"] = f["side"]
             if f.get("lethality"):
-                lethal[c["name"]] = f["lethality"]
+                lethal[R.fid(c)] = f["lethality"]
             R.st(c)["position"] = list(f["at"])
             chars.append(c)
             order.append(c)
@@ -597,9 +597,9 @@ def deathmatch_task(args: tuple) -> dict:
                     fp = memory.fingerprint(actor, chars, None, grid)
                     ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
                                         order=list(order), stall=stall.quiet,
-                                        repeats=memory.penalty(actor["name"], fp))
+                                        repeats=memory.penalty(R.fid(actor), fp))
                     if any(r.get("simulated") for r in ranked):
-                        ranked = memory.rank(ranked, actor["name"], fp)
+                        ranked = memory.rank(ranked, R.fid(actor), fp)
                     best = ranked[0]
                     if not R.fixed(actor):
                         acts += 1
@@ -612,7 +612,7 @@ def deathmatch_task(args: tuple) -> dict:
                                    best["compel_target"], to=best.get("to"), away=best.get("away"), grid=grid,
                                    land=best.get("land"))
                     R.cleanup(chars)
-                    memory.record(actor["name"], best["action"]["id"], fp)
+                    memory.record(R.fid(actor), best["action"]["id"], fp)
                     if ev.get("fled"):
                         order.remove(actor)
                         chars.remove(actor)

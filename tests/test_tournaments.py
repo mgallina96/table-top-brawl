@@ -71,6 +71,12 @@ def started(tmp_path, data=None, **kw) -> T.TournamentState:
     return T.TournamentState.start(tmp_path / "tour", T.load_tournament(path), **kw)
 
 
+def one(state: T.TournamentState, entrant: str) -> str:
+    """A participant's fighter: the id of the one member of the entrant `entrant` (entrants are names)."""
+    (fid,) = state.members(entrant)
+    return fid
+
+
 def win_all(state: T.TournamentState, pick=lambda m: m["slots"][0]) -> None:
     """Every match of the current stage won by `pick(match)`, by an objective, statuses untouched."""
     si = len(state.stages) - 1
@@ -302,9 +308,9 @@ class TestMatch:
     def test_last_one_standing(self, tmp_path):
         state = started(tmp_path, cup(participants=FOUR[:2], rounds=[DUEL]))
         m, chars, sides, grid = open_first(state)
-        red, blue = m["names"]
+        red, blue = m["names"]  # their ids, in slot order
         assert sides == {red: "red", blue: "blue"} and m["sides"] == sides
-        c = next(x for x in chars if x["name"] == blue)
+        c = next(x for x in chars if R.fid(x) == blue)
         R.st(c)["hp"] = 0
         R.st(c)["conditions"]["down"] = 1
         outcome = OB.check_outcome(OB.defaults(m["scenario"]), chars, grid, sides, OB.ScenarioState())
@@ -312,10 +318,10 @@ class TestMatch:
 
     def test_the_match_starts_from_the_tournament_status(self, tmp_path):
         state = started(tmp_path, cup(participants=FOUR[:2], rounds=[DUEL]))
-        name = state.match(0, 0)["slots"][1]
-        state.status[name] = T.recover(status(hp=3, stamina=1) | {"max_hp": 20, "max_stamina": 10})
+        fid = one(state, state.match(0, 0)["slots"][1])
+        state.status[fid] = T.recover(status(hp=3, stamina=1) | {"max_hp": 20, "max_stamina": 10})
         _, chars, _, _ = open_first(state)
-        c = next(x for x in chars if x["name"] == name)
+        c = next(x for x in chars if R.fid(x) == fid)
         assert R.st(c)["hp"] == 13 and R.position(c) == (7, 7)
 
     def test_a_creature_participant_gets_a_sheet(self, tmp_path):
@@ -399,11 +405,12 @@ class TestRecovery:
         for mi, m in enumerate(state.stages[0]["matches"]):
             winner, loser = m["slots"]
             hurt = status(hp=2, stamina=0) | {"max_hp": 20, "max_stamina": 10, "conditions": {"bleeding": 1}}
-            state.record_result(si, mi, winner, {"type": "last_side"}, {winner: hurt, loser: status(hp=-5)})
+            statuses = {one(state, winner): hurt, one(state, loser): status(hp=-5)}
+            state.record_result(si, mi, winner, {"type": "last_side"}, statuses)
         winners = [m["winner"] for m in state.stages[0]["matches"]]
         assert sorted(state.remaining()) == sorted(winners)
         for w in winners:
-            assert state.status[w]["hp"] == 12 and state.status[w]["conditions"] == {}
+            assert state.status[one(state, w)]["hp"] == 12 and state.status[one(state, w)]["conditions"] == {}
         assert sorted(state.stages[1]["matches"][0]["slots"]) == sorted(winners)
         win_all(state)
         assert state.winner == state.stages[1]["matches"][0]["slots"][0] and state.next_match() is None
@@ -459,18 +466,18 @@ class TestState:
         assert back.match(0, 0)["winner"] == state.match(0, 0)["slots"][1] and back.next_match() == (0, 1)
 
     def test_starting_control(self, tmp_path):
-        state = started(tmp_path, auto=["Pete Rammer"])
-        assert state.control == {"Aida Grassi": "player", "Zoie Ross": "ai", "Wolf": "ai", "Pete Rammer": "ai"}
+        state = started(tmp_path, auto=["pete_rammer"])
+        assert state.control == {"aida_grassi": "player", "zoie_ross": "ai", "wolf": "ai", "pete_rammer": "ai"}
 
     def test_set_control_saves_at_once_and_carries(self, tmp_path):
         state = started(tmp_path)
-        assert state.set_control("Zoie Ross", T.PLAYER) is True
-        assert state.set_control("Zoie Ross", T.PLAYER) is False
-        assert T.TournamentState.load(state.folder).control["Zoie Ross"] == "player"
+        assert state.set_control("zoie_ross", T.PLAYER) is True
+        assert state.set_control("zoie_ross", T.PLAYER) is False
+        assert T.TournamentState.load(state.folder).control["zoie_ross"] == "player"
         two = started(tmp_path / "two", cup(participants=FOUR[1:3], rounds=[DUEL]))
-        two.set_control("Wolf", T.PLAYER)
+        two.set_control("wolf", T.PLAYER)
         two = T.TournamentState.load(two.folder)
-        assert two.open_match(0, 0)["auto"] == {"Zoie Ross"}
+        assert two.open_match(0, 0)["auto"] == {"zoie_ross"}
 
     def test_the_match_folders(self, tmp_path):
         state = started(tmp_path)
@@ -509,7 +516,7 @@ def play_match(state: T.TournamentState, si: int, mi: int, rng: random.Random, l
         sst.round += 1
         if outcome is None and sst.round > limit:
             outcome = "tiebreak"
-    by = {c["name"]: c for c in [*chars, *order]}
+    by = {R.fid(c): c for c in [*chars, *order]}
     a, b = ([by[n] for n in m["fighters"][e]] for e in m["entrants"])
     if outcome == "tiebreak":
         w = T.tiebreak(a, b, state.rng())
@@ -547,7 +554,7 @@ def play_all(state: T.TournamentState, seed: int) -> int:
 
 def test_a_four_participant_tournament_played_by_the_ai(tmp_path):
     state = started(tmp_path)
-    assert play_all(state, 11) == 3 and state.winner in {p["name"] for p in state.record["fighters"]}
+    assert play_all(state, 11) == 3 and state.winner in state.entrant_names()
     assert state.winner == state.stages[1]["matches"][0]["winner"]
 
 
@@ -608,7 +615,7 @@ class TestFormatFiles:
     def test_old_files_load_as_a_knockout_of_participants(self, tmp_path):
         rec = T.load_tournament(tfile(tmp_path))
         assert rec["format"] == "knockout" and rec["full_recovery"] is False and rec["team_size"] == 1
-        assert [e["members"] for e in rec["entrants"]] == [[f["name"]] for f in rec["fighters"]]
+        assert [e["members"] for e in rec["entrants"]] == [[f["id"]] for f in rec["fighters"]]
         assert [e["name"] for e in rec["entrants"]] == ["Aida Grassi", "Zoie Ross", "Wolf", "Pete Rammer"]
 
     def test_round_robin_sizes(self):
@@ -627,8 +634,9 @@ class TestFormatFiles:
         del data["participants"]
         rec = T.load_tournament(write(tmp_path / "t.json", data))
         assert [f["name"] for f in rec["fighters"]] == ["Aida Grassi", "Wolf", "Wolf 2", "Zoie Ross"]
-        assert rec["entrants"] == [{"name": "A", "members": ["Aida Grassi", "Wolf"]},
-                                   {"name": "B", "members": ["Wolf 2", "Zoie Ross"]}]
+        assert [f["id"] for f in rec["fighters"]] == ["aida_grassi", "wolf", "wolf_2", "zoie_ross"]
+        assert rec["entrants"] == [{"name": "A", "members": ["aida_grassi", "wolf"]},
+                                   {"name": "B", "members": ["wolf_2", "zoie_ross"]}]
         assert rec["team_size"] == 2 and rec["fighters"][1]["team"] == "A"
 
     def test_a_team_members_creature(self):
@@ -891,51 +899,54 @@ class TestRecoveryModes:
         winner = m["slots"][0]
         state.open_match(0, 0)
         left = downed(status(hp=-2) | {"max_hp": 30, "max_stamina": 10})
-        play_out(state, 0, 0, winner, {winner: left})
+        play_out(state, 0, 0, winner, {one(state, winner): left})
         play_out(state, 0, 1, state.match(0, 1)["slots"][0], {})
-        s = state.status[winner]
+        s = state.status[one(state, winner)]
         assert s["hp"] == 13 and s["conditions"] == {"wounded": None} and s["knockdowns"] == 1
 
     def test_a_wound_for_one_match(self, tmp_path):
         state = rr_state(tmp_path)
         name = state.match(0, 0)["slots"][0]
+        fid = one(state, name)
         si, mi = entrant_match(state, name)
         state.open_match(si, mi)
-        play_out(state, si, mi, name, {name: downed(BASE)})
+        play_out(state, si, mi, name, {fid: downed(BASE)})
         decide(state, lambda m: m["slots"][0])
-        assert state.status[name]["conditions"] == {"wounded": None} and state.status[name]["knockdowns"] == 1
+        assert state.status[fid]["conditions"] == {"wounded": None} and state.status[fid]["knockdowns"] == 1
         si, mi = entrant_match(state, name)
-        start = fight_status(state, si, mi, name)
+        start = fight_status(state, si, mi, fid)
         assert start["conditions"] == {"wounded": None} and start["knockdowns"] == 1  # matchday 2: wounded
-        assert state.match(si, mi)["start_knockdowns"][name] == 1
-        play_out(state, si, mi, name, {name: start})  # won without going down
+        assert state.match(si, mi)["start_knockdowns"][fid] == 1
+        play_out(state, si, mi, name, {fid: start})  # won without going down
         decide(state, lambda m: m["slots"][0])
-        s = state.status[name]
+        s = state.status[fid]
         assert s["conditions"] == {} and s["knockdowns"] == 0  # matchday 3: neither
 
     def test_knocked_down_again_stacks(self, tmp_path):
         state = rr_state(tmp_path)
         name = state.match(0, 0)["slots"][0]
+        fid = one(state, name)
         state.open_match(*entrant_match(state, name))
-        play_out(state, *entrant_match(state, name), name, {name: downed(BASE)})
+        play_out(state, *entrant_match(state, name), name, {fid: downed(BASE)})
         decide(state, lambda m: m["slots"][0])
         si, mi = entrant_match(state, name)
-        start = fight_status(state, si, mi, name)
-        play_out(state, si, mi, name, {name: downed(start)})
+        start = fight_status(state, si, mi, fid)
+        play_out(state, si, mi, name, {fid: downed(start)})
         decide(state, lambda m: m["slots"][0])
-        assert state.status[name]["knockdowns"] == 1 and "wounded" in state.status[name]["conditions"]  # 1 - 1 + 1
+        assert state.status[fid]["knockdowns"] == 1 and "wounded" in state.status[fid]["conditions"]  # 1 - 1 + 1
 
     def test_old_wounds_heal_one_a_round(self, tmp_path):
         state = rr_state(tmp_path)
         name = state.match(0, 0)["slots"][0]
+        fid = one(state, name)
         state.open_match(*entrant_match(state, name))
-        play_out(state, *entrant_match(state, name), name, {name: downed(downed(BASE))})  # down twice
+        play_out(state, *entrant_match(state, name), name, {fid: downed(downed(BASE))})  # down twice
         decide(state, lambda m: m["slots"][0])
-        assert state.status[name]["knockdowns"] == 2  # new wounds kept whole
+        assert state.status[fid]["knockdowns"] == 2  # new wounds kept whole
         si, mi = entrant_match(state, name)
-        play_out(state, si, mi, name, {name: fight_status(state, si, mi, name)})  # a clean match
+        play_out(state, si, mi, name, {fid: fight_status(state, si, mi, fid)})  # a clean match
         decide(state, lambda m: m["slots"][0])
-        s = state.status[name]
+        s = state.status[fid]
         assert s["knockdowns"] == 1 and s["conditions"] == {"wounded": None}  # one off the old ones
 
     def test_wounds_after(self):
@@ -945,16 +956,17 @@ class TestRecoveryModes:
     def test_out_cold_is_not_a_wound(self, tmp_path):
         state = rr_state(tmp_path)
         name = state.match(0, 0)["slots"][0]
+        fid = one(state, name)
         state.open_match(0, 0)
-        play_out(state, 0, 0, name, {name: downed(BASE)})
+        play_out(state, 0, 0, name, {fid: downed(BASE)})
         decide(state, lambda m: m["slots"][0])
         si, mi = entrant_match(state, name)
-        start = fight_status(state, si, mi, name)
+        start = fight_status(state, si, mi, fid)
         cold = dict(start, hp=-3, conditions={**start["conditions"], "unconscious": 2})
         other = next(n for n in state.match(si, mi)["slots"] if n != name)
-        play_out(state, si, mi, other, {name: cold})
+        play_out(state, si, mi, other, {fid: cold})
         decide(state, lambda m: m["slots"][0])
-        s = state.status[name]
+        s = state.status[fid]
         assert s["conditions"] == {} and s["knockdowns"] == 0 and s["hp"] == 7  # -3 of 20, then half back
 
     def test_the_bye_recovers_and_clears_a_wound(self, tmp_path):
@@ -962,26 +974,28 @@ class TestRecoveryModes:
         bye1 = state.schedule[1]["bye"]
         si, mi = entrant_match(state, bye1)
         state.open_match(si, mi)
-        play_out(state, si, mi, bye1, {bye1: downed(BASE | {"hp": 2, "stamina": 1})})
+        fid = one(state, bye1)
+        play_out(state, si, mi, bye1, {fid: downed(BASE | {"hp": 2, "stamina": 1})})
         decide(state, lambda m: m["slots"][0])
-        assert state.status[bye1]["hp"] == 12 and state.status[bye1]["knockdowns"] == 1
+        assert state.status[fid]["hp"] == 12 and state.status[fid]["knockdowns"] == 1
         decide(state, lambda m: m["slots"][0])  # matchday 2: their bye
-        s = state.status[bye1]
+        s = state.status[fid]
         assert s["hp"] == 20 and s["conditions"] == {} and s["knockdowns"] == 0
 
     def test_fresh_every_match(self, tmp_path):
         state = rr_state(tmp_path, full_recovery=True)
         name = state.match(0, 0)["slots"][0]
+        fid = one(state, name)
         dead = downed(BASE | {"hp": -15, "stamina": 0, "conditions": {"bleeding": 1}})
-        play_out(state, 0, 0, next(n for n in state.match(0, 0)["slots"] if n != name), {name: dead})
+        play_out(state, 0, 0, next(n for n in state.match(0, 0)["slots"] if n != name), {fid: dead})
         decide(state, lambda m: m["slots"][0])
-        assert state.status[name]["hp"] == -15  # recorded as they left it, never carried
+        assert state.status[fid]["hp"] == -15  # recorded as they left it, never carried
         si, mi = entrant_match(state, name)
         assert state.match(si, mi)["how"] is None  # no walkover: they play on
-        assert fight_status(state, si, mi, name) is None  # fresh: nothing carried into the fight
+        assert fight_status(state, si, mi, fid) is None  # fresh: nothing carried into the fight
         m = state.open_match(si, mi)
         chars, *_ = F.scenario_setup(m["scenario"], m["files"], m["folder"], R.load_map(m["scenario"]["map_path"]))
-        c = next(x for x in chars if x["name"] == name)
+        c = next(x for x in chars if R.fid(x) == fid)
         assert R.st(c)["hp"] == R.st(c)["max_hp"] and R.st(c)["conditions"] == {}
 
 
@@ -994,7 +1008,7 @@ class TestDeadFighters:
         state = rr_state(tmp_path)
         m = state.match(0, 0)
         victim, killer = m["slots"]
-        play_out(state, 0, 0, killer, {victim: dead_status()})
+        play_out(state, 0, 0, killer, {one(state, victim): dead_status()})
         decide(state, lambda m: m["slots"][0])
         for si in (1, 2):
             mi = next(j for j, x in enumerate(state.stages[si]["matches"]) if victim in x["slots"])
@@ -1029,8 +1043,8 @@ class TestDeadFighters:
         state = started(tmp_path)
         m = state.match(0, 0)
         winner = m["slots"][0]
-        play_out(state, 0, 0, winner, {winner: dead_status()})
-        assert state.status[winner]["hp"] == -15  # the dead don't recover
+        play_out(state, 0, 0, winner, {one(state, winner): dead_status()})
+        assert state.status[one(state, winner)]["hp"] == -15  # the dead don't recover
         play_out(state, 0, 1, state.match(0, 1)["slots"][0], {})
         final = state.match(1, 0)
         assert final["how"] == "walkover" and final["winner"] != winner
@@ -1040,7 +1054,7 @@ class TestDeadFighters:
         state = started(tmp_path)
         for mi in (0, 1):
             m = state.match(0, mi)
-            play_out(state, 0, mi, m["slots"][0], {m["slots"][0]: dead_status()})
+            play_out(state, 0, mi, m["slots"][0], {one(state, m["slots"][0]): dead_status()})
         final = state.match(1, 0)
         assert final["how"] == "walkover" and final["winner"] in final["slots"]
         assert state.winner == final["winner"]
@@ -1049,7 +1063,7 @@ class TestDeadFighters:
         state = started(tmp_path, cup(full_recovery=True))
         for mi in (0, 1):
             m = state.match(0, mi)
-            play_out(state, 0, mi, m["slots"][0], {m["slots"][0]: dead_status()})
+            play_out(state, 0, mi, m["slots"][0], {one(state, m["slots"][0]): dead_status()})
         assert state.match(1, 0)["how"] is None and state.next_match() == (1, 0)
 
 
@@ -1063,7 +1077,7 @@ class TestTeams:
         assert m["fighters"] == {a: state.members(a), b: state.members(b)}
         grid = R.load_map(m["scenario"]["map_path"])
         chars, sides, *_ = F.scenario_setup(m["scenario"], m["files"], m["folder"], grid)
-        by = {c["name"]: c for c in chars}
+        by = {R.fid(c): c for c in chars}
         assert [R.position(by[n]) for n in state.members(a)] == [(2, 2), (2, 4)]
         assert [R.position(by[n]) for n in state.members(b)] == [(7, 7), (7, 5)]
         assert all(sides[n] == "red" for n in state.members(a)) and all(sides[n] == "blue" for n in state.members(b))
@@ -1221,18 +1235,18 @@ class TestHighRiskState:
         state = started(tmp_path, cup(rounds=[RISKY, DUEL], full_recovery=True))
         m = state.match(0, 0)
         winner, loser = m["slots"]
-        play_out(state, 0, 0, winner, {loser: dead_status(), winner: BASE})
-        assert state.killed == [loser]
-        state.status[winner] = dead_status()  # dead without a high-risk match: still comes back fresh
+        play_out(state, 0, 0, winner, {one(state, loser): dead_status(), one(state, winner): BASE})
+        assert state.killed == [one(state, loser)]
+        state.status[one(state, winner)] = dead_status()  # dead without a high-risk match: still comes back fresh
         play_out(state, 0, 1, state.match(0, 1)["slots"][0], {})
-        assert state.fielded(winner) == [winner] and state.match(1, 0)["how"] is None
+        assert state.fielded(winner) == [one(state, winner)] and state.match(1, 0)["how"] is None
 
     def test_a_killed_round_robin_participant_forfeits(self, tmp_path):
         state = rr_state(tmp_path, full_recovery=True, rounds=[RISKY, DUEL, DUEL])
         m = state.match(0, 0)
         victim, killer = m["slots"]
-        play_out(state, 0, 0, killer, {victim: dead_status()})
-        assert state.fielded(victim) == [] and victim not in state.fighters_in()
+        play_out(state, 0, 0, killer, {one(state, victim): dead_status()})
+        assert state.fielded(victim) == [] and one(state, victim) not in state.fighters_in()
         decide(state, lambda m: m["slots"][0])
         for si in (1, 2):
             x = next(x for x in state.stages[si]["matches"] if victim in x["slots"])
@@ -1254,8 +1268,8 @@ class TestHighRiskState:
     def test_a_normal_round_with_full_recovery_brings_the_dead_back(self, tmp_path):
         state = started(tmp_path, cup(full_recovery=True))
         m = state.match(0, 0)
-        play_out(state, 0, 0, m["slots"][1], {m["slots"][0]: dead_status()})
-        assert state.killed == [] and state.fielded(m["slots"][0]) == [m["slots"][0]]
+        play_out(state, 0, 0, m["slots"][1], {one(state, m["slots"][0]): dead_status()})
+        assert state.killed == [] and state.fielded(m["slots"][0]) == [one(state, m["slots"][0])]
 
     def test_an_old_state_loads_and_plays(self, tmp_path):
         state = started(tmp_path)

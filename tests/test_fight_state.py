@@ -46,12 +46,12 @@ class TestLoad:
         folder = tmp_path / "x"
         folder.mkdir()
         entry = dict(sheet("Marco")["starting_status"], hp=6, position=[3, 4])
-        (folder / R.STATE).write_text(json.dumps({"status": {"Marco": entry}, "ground": []}))
+        (folder / R.STATE).write_text(json.dumps({"version": 2, "status": {"marco": entry}, "ground": []}))
         R.open_fight(folder)
-        cur = R.load(str(write_sheet(tmp_path, "Marco")))["current_status"]
+        cur = R.load(str(write_sheet(tmp_path, "Marco")))["current_status"]  # marco.json: its id is "marco"
         assert cur["hp"] == 6 and cur["position"] == [3, 4]
         cur["hp"] = 1
-        assert R.FIGHT["status"]["Marco"]["hp"] == 6  # a copy: nothing changes until it is saved
+        assert R.FIGHT["status"]["marco"]["hp"] == 6  # a copy: nothing changes until it is saved
 
     def test_a_leftover_is_ignored(self, tmp_path):
         R.open_fight(tmp_path / "new")
@@ -83,7 +83,7 @@ class TestSave:
         c["current_status"]["hp"] = 4
         R.save(c)
         assert path.read_bytes() == before
-        assert state_of(tmp_path / "x", "Marco")["hp"] == 4
+        assert state_of(tmp_path / "x", "marco")["hp"] == 4
 
     def test_save_all_writes_once_with_both(self, tmp_path, monkeypatch):
         folder = tmp_path / "logs" / "x"
@@ -96,8 +96,9 @@ class TestSave:
         R.save_all([marco, dario])
         assert len(writes) == 1
         data = state_of(folder)
-        assert set(data["status"]) == {"Marco", "Dario"} and data["ground"] == []
-        assert data["status"]["Marco"]["range"] == {"Dario": "striking"}
+        assert data["version"] == 2
+        assert set(data["status"]) == {"marco", "dario"} and data["ground"] == []  # by id: the files' stems
+        assert data["status"]["marco"]["range"] == {"dario": "striking"}
 
     def test_the_folder_is_made_on_the_first_save(self, tmp_path):
         folder = tmp_path / "a" / "b"
@@ -114,7 +115,7 @@ class TestSave:
         R.open_fight(tmp_path / "x")  # Lucia fled: a later scene without her
         marco = R.load(str(tmp_path / "marco.json"))
         R.save(marco)
-        assert state_of(tmp_path / "x", "Lucia")["hp"] == 5
+        assert state_of(tmp_path / "x", "lucia")["hp"] == 5
         assert R.load(str(tmp_path / "lucia.json"))["current_status"]["hp"] == 5  # back as she left
 
     def test_forget_status(self, tmp_path):
@@ -122,7 +123,7 @@ class TestSave:
         c = R.load(str(write_sheet(tmp_path, "Marco")))
         c["current_status"]["hp"] = 4
         R.save(c)
-        R.forget_status(["Marco", "Nobody"])
+        R.forget_status(["marco", "nobody"])
         assert state_of(tmp_path / "x")["status"] == {}
         assert R.load(str(tmp_path / "marco.json"))["current_status"]["hp"] == 20
 
@@ -246,7 +247,7 @@ class TestLegacy:
         dario = R.load(str(write_sheet(tmp_path, "Dario")))  # no leftover: fresh
         assert marco["current_status"]["hp"] == 6 and dario["current_status"]["hp"] == 20
         R.save_all([marco, dario])
-        assert state_of(folder, "Marco")["hp"] == 6
+        assert state_of(folder, "marco")["hp"] == 6
         R.open_fight(folder)  # from now on an ordinary fight
         assert not R.FIGHT["legacy"]
         assert R.load(str(tmp_path / "marco.json"))["current_status"]["hp"] == 6

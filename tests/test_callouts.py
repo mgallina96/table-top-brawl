@@ -341,7 +341,7 @@ async def jab(app, pilot, *rolls, target="B"):
     ol = app.query_one("#actions")
     ol.highlighted = ol.get_option_index("jab")
     await settled(pilot)
-    assert app.action_id == "jab" and app.target_name == target
+    assert app.action_id == "jab" and app.target_id == target
     app.rng = ScriptedRNG(*rolls)
 
 

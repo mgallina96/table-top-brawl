@@ -81,7 +81,7 @@ def mkmap_rows(rows: list[str], name: str):
 
 def sheet(i: int, name: str, side: str) -> dict:
     d = json.loads(SHEETS[i % len(SHEETS)].read_text(encoding="utf-8"))
-    d["name"], d["side"] = name, side
+    d["name"], d["side"], d["_id"] = name, side, name
     d["current_status"] = copy.deepcopy(d["starting_status"])
     d["current_status"]["range"] = {}
     return d

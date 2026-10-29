@@ -65,11 +65,11 @@ def drive(chars, test, *, init=(), env="", rng=None, tiles=None):
 
 
 def roster_of(app) -> dict:
-    """The roster's lines by fighter, in the order shown (app.roster_lines says whose each line is)."""
+    """The roster's lines by fighter name, in the order shown (app.roster_lines says whose (an id) each line is)."""
     out: dict = {}
-    for name, line in zip(app.roster_lines, app.roster_text.plain.split("\n")):
-        if name:
-            out.setdefault(name, []).append(line.rstrip())
+    for fid, line in zip(app.roster_lines, app.roster_text.plain.split("\n")):
+        if fid:
+            out.setdefault(app.by_id(fid)["name"], []).append(line.rstrip())
     return out
 
 
@@ -91,7 +91,7 @@ async def choose(app, pilot, action=None, target=None):
         ol = await show_action(app, pilot, action)
         ol.highlighted = ol.get_option_index(action)
         await settled(pilot)
-    assert target is None or app.target_name == target
+    assert target is None or app.target_id == target
     assert action is None or app.action_id == action
 
 
@@ -140,7 +140,7 @@ class TestMount:
         async def t(app, pilot):
             assert app.order == ["B", "A"]  # B: 10+1=11, A: 1+5=6
             assert app.actor["name"] == "B"
-            assert app.target_name == "A"
+            assert app.target_id == "A"
             assert "Order: B > A" in app.logged
             assert "  B: 11 (d10 10 + 1)" in app.logged
             assert "--- Turn 1: B's turn ---" in app.logged
@@ -231,12 +231,12 @@ class TestMount:
             await wait_on(app, pilot, "C")  # A
             assert app.last_target["A"] == "C"
             await wait_on(app, pilot, F.SELF)  # B
-            assert app.actor["name"] == "C" and app.target_name == "A"  # no memory: the usual default
+            assert app.actor["name"] == "C" and app.target_id == "A"  # no memory: the usual default
             await wait_on(app, pilot, "B")  # C
-            assert app.actor["name"] == "A" and app.target_name == "C"  # back on C, not the default
+            assert app.actor["name"] == "A" and app.target_id == "C"  # back on C, not the default
             assert app.query_one("#targets", F.Selector).value == "C"
             await wait_on(app, pilot, "C")  # A
-            assert app.actor["name"] == "B" and app.target_name == F.SELF  # remembered "no target"
+            assert app.actor["name"] == "B" and app.target_id == F.SELF  # remembered "no target"
             await wait_on(app, pilot, "A")  # B
             await wait_on(app, pilot, "B")  # C
             R.st(app.by_name("C")).update(hp=0)  # merely down: still remembered
@@ -244,11 +244,11 @@ class TestMount:
             app.turn = 0
             app.begin_turn()
             await settled(pilot)
-            assert app.actor["name"] == "A" and app.target_name == "C"
+            assert app.actor["name"] == "A" and app.target_id == "C"
             R.st(app.by_name("C"))["hp"] = -50  # dead: dropped, the usual default instead
             app.begin_turn()
             await settled(pilot)
-            assert app.target_name == "B"
+            assert app.target_id == "B"
 
         drive(chars, t, init=(1, 1, 1))
 
@@ -276,7 +276,7 @@ class TestMount:
             }
             app.begin_turn()
             await settled(pilot)
-            assert app.actor["name"] == "A" and app.target_name == "B"
+            assert app.actor["name"] == "A" and app.target_id == "B"
 
         drive(chars, t, init=(1, 1, 1))
 
@@ -304,7 +304,7 @@ class TestMount:
         async def t(app, pilot):
             assert app.order == ["A", "B", "C"]
             assert app.actor["name"] == "B"
-            assert app.target_name == "C"  # standing opponents come first
+            assert app.target_id == "C"  # standing opponents come first
 
         drive(chars, t, init=(1, 1, 1))
 
@@ -315,7 +315,7 @@ class TestMount:
         ]
 
         async def t(app, pilot):
-            assert app.target_name == "B"
+            assert app.target_id == "B"
             assert app.query_one("#targets", F.Selector).items[0][1].plain.split(" · ")[0] == "B (down)"
 
         drive(chars, t, init=(1, 1))
@@ -454,7 +454,7 @@ class TestAct:
             await settled(pilot)
             assert on_disk(duo[0])["conditions"] == {"guarding": None}
             assert (
-                app.target_name == "A"
+                app.target_id == "A"
             )  # SELF isn't an opponent of B, so B's turn re-picks a target
 
         drive(duo, t, init=(5, 5), rng=ScriptedRNG())
@@ -606,7 +606,7 @@ class TestControls:
             await choose(app, pilot, target="C")
             assert app.action_id == "jab"
             assert "Usable now" in str(app.query_one("#detail", Static).content)
-            assert app.target_name == "C"
+            assert app.target_id == "C"
 
         drive(chars, t, init=(1, 1, 1))
 
@@ -1012,7 +1012,7 @@ class TestMain:
         assert F.main() == 0
         assert R.st(ran[0].chars[1]) == R.fresh_status(ran[0].chars[1])
         assert R.st(ran[0].chars[1])["hp"] == 20
-        assert json.loads((folder / R.STATE).read_text()) == {"status": {}, "ground": [],
+        assert json.loads((folder / R.STATE).read_text()) == {"version": 2, "status": {}, "ground": [],
                                                                "terrain": {"spent": [], "revealed": []}}
         assert R.POOL == [] and open(b["_path"], "rb").read() == before
         assert R.TRAPS == {"spent": set(), "revealed": set()}
@@ -1262,7 +1262,7 @@ class TestRoster:
             assert [c["name"] for c in app.chars] == ["A", "C"]
             assert R.get_range(trio[0], trio[1]) == "apart"  # no stale striking with the leaver
             assert on_disk(trio[0])["range"]["B"] == "apart"
-            assert app.target_name == "C"
+            assert app.target_id == "C"
             assert list(roster_of(app)) == ["A", "C"]
 
         drive(trio, t, init=(1, 1, 1))
@@ -1524,7 +1524,7 @@ class TestAI:
             app.action_id = "guard"
             await press(pilot, "i")
             assert (app.turn_no, R.st(app.by_name("B"))["hp"], app.actor["name"]) == before  # nothing played
-            assert app.target_name == "B" and app.action_id != "guard"
+            assert app.target_id == "B" and app.action_id != "guard"
             assert app.actions.check(app.selected_action(), real=True) is None  # a legal pick, ready to Act
             text = str(app.query_one("#detail", Static).render())
             assert "AI suggestion" in text and "> " in text
@@ -1541,11 +1541,11 @@ class TestAI:
                 R.set_range(app.actor, c, "striking")
             app.actions.rebuild_actions()
             await press(pilot, "i")
-            assert app.target_name == "C"
+            assert app.target_id == "C"
             app.sides["C"] = "bar"  # everybody friends: nothing to attack
             app.sides["B"] = "bar"
             await press(pilot, "i")
-            assert app.target_name not in ("B", "C") or app.selected_action()["id"] in ("help", "shake_awake")
+            assert app.target_id not in ("B", "C") or app.selected_action()["id"] in ("help", "shake_awake")
 
         drive(chars, t, init=(1, 1, 1))
 
@@ -1655,7 +1655,8 @@ class TestSettings:
         assert F.main() == 0
         app = ran[0]
         assert [c["name"] for c in app.chars] == ["A", "B", "Wolf 1"]
-        assert app.sides == {"A": "bar", "B": "bar"} and app.lethal == {"Wolf 1": "dead"} and app.env_text == "open"
+        wolf = R.fid(app.chars[2])  # a settings file without "version": its names read as ids
+        assert app.sides == {"A": "bar", "B": "bar"} and app.lethal == {wolf: "dead"} and app.env_text == "open"
         assert app.creature_dir == folder and app.log_path == folder / "log.txt"
 
     def test_resume_goes_on_with_the_round(self, monkeypatch, ran, duo, tmp_path):
@@ -1705,8 +1706,11 @@ class TestSettings:
 
     def test_resume_a_moved_folder(self, monkeypatch, ran, duo, tmp_path, capsys):
         """A sheet that's gone is left out (with a word on stderr); one found next to the settings is used."""
-        folder = self.resumable(duo, tmp_path, sheets=[duo[0]["_path"], str(tmp_path / "elsewhere" / "wolf_1.json"),
-                                                      str(tmp_path / "gone.json")])
+        folder = self.resumable(duo, tmp_path)
+        wolf = next(folder.glob("*.json")).name  # its uuid file, listed as if the folder had moved
+        data = json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+        data["sheets"] = [duo[0]["_path"], str(tmp_path / "elsewhere" / wolf), str(tmp_path / "gone.json")]
+        (folder / F.SETTINGS).write_text(json.dumps(data), encoding="utf-8")
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
         assert F.main() == 0
         assert [c["name"] for c in ran[0].chars] == ["A", "Wolf 1"]
@@ -1714,9 +1718,9 @@ class TestSettings:
 
     @pytest.mark.parametrize("flag", [True, False], ids=["--fighters", "default"])
     def test_resume_finds_a_moved_sheet_in_the_fighters_folder(self, monkeypatch, ran, duo, tmp_path, flag):
-        """A fight recorded with the sheets at their old place (.../fighters/b.json, before data/) finds b.json by
+        """A fight recorded with the sheets at their old place (.../fighters/B.json, before data/) finds B.json by
         name in the fighters folder: --fighters DIR, else the default one."""
-        folder = self.resumable(duo, tmp_path, sheets=[duo[0]["_path"], str(tmp_path / "old" / "fighters" / "b.json")])
+        folder = self.resumable(duo, tmp_path, sheets=[duo[0]["_path"], str(tmp_path / "old" / "fighters" / "B.json")])
         if flag:
             monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--fighters", str(tmp_path)])
         else:
@@ -1744,7 +1748,7 @@ class TestSettings:
         folder = self.resumable(duo, tmp_path, auto=["Wolf 1", "Gone"])  # a name no longer in the fight is dropped
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder), "--auto", "A"])
         assert F.main() == 0
-        assert ran[0].auto == {"Wolf 1", "A"}
+        assert ran[0].auto == {R.fid(ran[0].by_name("Wolf 1")), "A"}
 
     def test_older_settings_have_no_auto(self, monkeypatch, ran, duo, tmp_path):
         folder = self.resumable(duo, tmp_path)  # written before `auto` was saved
@@ -2225,7 +2229,7 @@ class TestAutoplay:
                 await settled(pilot)
             assert not self.acts(app)[1].startswith("[ACT] B tries: cover up")  # B picked something else
             assert app.actor["name"] == "A"
-            assert (app.action_id, app.last_action["A"], app.target_name) == ("guard", "guard", "B")
+            assert (app.action_id, app.last_action["A"], app.target_id) == ("guard", "guard", "B")
 
         self.run(duo, t, auto={"B"})
 
@@ -2596,11 +2600,11 @@ class TestVariety:
 
         async def t(app, pilot):
             await press(pilot, "i")
-            first = (app.action_id, app.target_name, app.dest)
+            first = (app.action_id, app.target_id, app.dest)
             note = app.ai_note["lines"][0]
             assert "picked among" in note and "close calls" in note
             await press(pilot, "i")
-            assert (app.action_id, app.target_name, app.dest) == first  # drawn once this turn
+            assert (app.action_id, app.target_id, app.dest) == first  # drawn once this turn
             app.auto.add("A")
             app.auto_paused = True  # `.` plays the turn now, through the worker
             await press(pilot, ".")
@@ -3198,7 +3202,7 @@ class TestDestination:
             await settled(pilot)
             assert best["to"] is not None and app.dest == tuple(best["to"])
             assert R.cell_dist(app.dest, R.position(chars[1])) == 1 and app.dest in app.board.shade_cells_for_dest()
-            assert app.target_name == "B" and app.actions.check(app.selected_action(), real=True) is None
+            assert app.target_id == "B" and app.actions.check(app.selected_action(), real=True) is None
             assert app.query_one("#map", F.MapView).home == app.dest  # the map shows it
             assert "[moves next to B" in app.ai_note["lines"][0]
             assert not any(line.startswith("[ACT]") for line in app.logged)
@@ -4329,11 +4333,11 @@ class TestTurnPanel:
             sel = app.query_one("#targets", F.Selector)
             assert [i for i, _ in sel.items] == ["C", "B", F.SELF]  # C 2 steps away, B 5
             assert [lab.plain for _, lab in sel.items][:2] == ["C · 2", "B · 5"]
-            assert app.target_name == "C" and "Target ◂ C · 2 ▸  1/3 (t)" in str(sel.render())
+            assert app.target_id == "C" and "Target ◂ C · 2 ▸  1/3 (t)" in str(sel.render())
             await press(pilot, "t")
-            assert app.target_name == "B"
+            assert app.target_id == "B"
             await press(pilot, "t", "t")  # self, then round again
-            assert app.target_name == "C"
+            assert app.target_id == "C"
 
         drive(self.trio(make_char), t, init=(1, 1, 1))
 
@@ -4342,11 +4346,11 @@ class TestTurnPanel:
             sel = app.query_one("#targets", F.Selector)
             sel.focus()
             await press(pilot, "right")
-            assert app.target_name == "B"
+            assert app.target_id == "B"
             await press(pilot, "left")
-            assert app.target_name == "C"
+            assert app.target_id == "C"
             await click(pilot, "#targets", offset=(sel.size.width - 2, 0))  # the right half: the next one
-            assert app.target_name == "B"
+            assert app.target_id == "B"
 
         drive(self.trio(make_char), t, init=(1, 1, 1))
 
@@ -4355,9 +4359,9 @@ class TestTurnPanel:
             await press(pilot, "T")
             assert isinstance(app.screen, F.TargetScreen)
             await press(pilot, "b", "enter")
-            assert app.target_name == "B" and not isinstance(app.screen, F.TargetScreen)
+            assert app.target_id == "B" and not isinstance(app.screen, F.TargetScreen)
             await press(pilot, "T", "escape")  # Esc changes nothing
-            assert app.target_name == "B"
+            assert app.target_id == "B"
 
         drive(self.trio(make_char), t, init=(1, 1, 1))
 
@@ -4365,13 +4369,13 @@ class TestTurnPanel:
         async def t(app, pilot):
             line = app.roster_lines.index("B")
             await click(pilot, "#status", offset=(6, line))
-            assert app.target_name == "B"
+            assert app.target_id == "B"
             await click(pilot, "#status", offset=(6, app.roster_lines.index("A")))  # the actor: no change
-            assert app.target_name == "B"
+            assert app.target_id == "B"
             app.actions.map_target((4, 2))  # C's cell
-            assert app.target_name == "C"
+            assert app.target_id == "C"
             app.actions.map_target((5, 5))  # nobody there
-            assert app.target_name == "C"
+            assert app.target_id == "C"
 
         drive(self.trio(make_char), t, init=(1, 1, 1))
 
@@ -4806,7 +4810,7 @@ class TestKeys:
                 assert sum(isinstance(s, F.KeysScreen) for s in app.screen_stack) == 1
                 await press(pilot, close)
                 assert not isinstance(app.screen, F.KeysScreen), close
-            assert (app.action_id, app.target_name, app.dest) == ("jab", "B", (4, 4))
+            assert (app.action_id, app.target_id, app.dest) == ("jab", "B", (4, 4))
             assert app.actor["name"] == "A" and app.turn_no == turn_no
             assert len(app.logged) == logged and on_disk(chars[0])["position"] == [2, 4]
 
@@ -4854,9 +4858,9 @@ class TestKeys:
             app.delay = 0.8
             await press(pilot, "plus")
             assert app.delay == 0.4
-            assert app.target_name == "B"
+            assert app.target_id == "B"
             await press(pilot, "t")  # the next target: here "self / no target"
-            assert app.target_name == F.SELF
+            assert app.target_id == F.SELF
             before = app.status_mode
             await press(pilot, "v")
             assert app.status_mode != before
@@ -5277,7 +5281,7 @@ class TestFightState:
         folder = resumable_here(*duo)
         self.argv(monkeypatch, "--resume", folder, "--no-log")
         assert F.main() == 0
-        assert "fight.state: no sheet named Marco" in capsys.readouterr().err
+        assert "fight.state: no sheet for Marco (deleted?)" in capsys.readouterr().err  # an id no sheet has
         assert "Marco" in state_of(folder)["status"]
 
     def test_a_fighter_who_fled_is_not_reported(self, monkeypatch, ran, duo, make_char, capsys):
@@ -5324,7 +5328,7 @@ class TestFightState:
             await settled(pilot)
 
         run_app(app, t)
-        assert state_of(folder, "A")["hp"] == 6 and state_of(folder, "B")["hp"] == 20
+        assert state_of(folder, "a")["hp"] == 6 and state_of(folder, "b")["hp"] == 20  # a.json, b.json: by id
         assert json.loads(open(sheets[0]).read())["current_status"]["hp"] == 6  # the leftover stays as it was
 
     @pytest.mark.tui_fight
@@ -5934,14 +5938,14 @@ class TestScenarioMain:
         assert names == ["Guard dog 1", "Guard dog 2", "Guard dog 3", "A", "B"]
         assert [R.position(c) for c in app.chars[:3]] == [(29, 4), (28, 5), (29, 6)]
         assert all(F.in_zone(R.position(c), (1, 3, 3, 5)) for c in app.chars[3:])
-        assert app.sides == {"Guard dog 1": "dogs", "Guard dog 2": "dogs", "Guard dog 3": "dogs",
-                             "A": "players", "B": "players"}
-        assert app.auto == {"Guard dog 1", "Guard dog 2", "Guard dog 3"}
+        dogs = [R.fid(c) for c in app.chars[:3]]  # spawned: uuid ids
+        assert app.sides == {**dict.fromkeys(dogs, "dogs"), "A": "players", "B": "players"}
+        assert app.auto == set(dogs)
         assert app.grid["name"] == "Night Alley" and app.zones == {"players": (1, 3, 3, 5)}
         assert sorted((o["name"], tuple(o["at"])) for o in R.POOL) == [("brick", (10, 9)), ("iron pipe", (6, 6))]
         assert app.intro[0] == "Scenario: Dogs in the Alley"
         assert app.scenario == str(SCENARIO_DIR / "dogs_in_the_alley.json")
-        assert app.creature_dir.parent == tmp_path / "logs" and (app.creature_dir / "guard_dog_3.json").exists()
+        assert app.creature_dir.parent == tmp_path / "logs" and (app.creature_dir / f"{dogs[2]}.json").exists()
         assert app.maps is None  # no map picker
         assert [o["type"] for o in app.objectives] == ["escape", "defeat", "last_side"]
         assert app.waves[0]["when"] == {"round": 4} and app.waves[0]["fighters"][0]["auto"] is True
@@ -5953,7 +5957,8 @@ class TestScenarioMain:
                   "--env", "blinding")
         assert F.main() == 0
         app = ran[0]
-        assert app.sides["A"] == "dogs" and "B" in app.auto and app.lethal == {"Guard dog 1": "dead"}
+        dog = R.fid(app.by_name("Guard dog 1"))
+        assert app.sides["A"] == "dogs" and "B" in app.auto and app.lethal == {dog: "dead"}
         assert app.env_text == "blinding"
 
     def test_too_many_sheets(self, monkeypatch, ran, make_char, duo, tmp_path, capsys):
@@ -6111,7 +6116,8 @@ class TestScenarioMain:
         back = ran[1]
         assert back.round_no == 5 and back.sc.waves_done == [0]
         assert back.objectives == objectives and back.waves == waves
-        assert back.sc.started == {"dogs": ["Guard dog 1", "Guard dog 2", "Guard dog 3"], "players": ["A", "B"]}
+        dogs = [R.fid(back.by_name(f"Guard dog {i}")) for i in (1, 2, 3)]
+        assert back.sc.started == {"dogs": dogs, "players": ["A", "B"]}
         assert F.OB.due_waves(back.waves, back.chars, back.sides, back.sc, round_started=True) == []
 
 
@@ -6223,19 +6229,19 @@ class TestScenarioObjectives:
             dog, dog2 = app.by_name("Guard dog 1"), app.by_name("Guard dog 2")
             assert R.position(dog) == (4, 8)
             assert R.cell_dist(R.position(dog2), (4, 8)) == 1  # its cell was taken: the nearest free one
-            assert app.sides["Guard dog 1"] == app.sides["Guard dog 2"] == "dogs"
-            assert "Guard dog 1" in app.auto and "Guard dog 2" not in app.auto
-            assert app.lethal == {"Guard dog 2": "dead"}
+            assert app.sides[R.fid(dog)] == app.sides[R.fid(dog2)] == "dogs"
+            assert R.fid(dog) in app.auto and R.fid(dog2) not in app.auto
+            assert app.lethal == {R.fid(dog2): "dead"}
             assert "[A guard dog slips in at the door.]" in app.logged
             assert "A guard dog slips in at the door." in [m for m, _ in app.notes]
             assert app.summaries[-1] == "[A guard dog slips in at the door.]"  # s copies it
             assert app.sc.waves_done == [0] and app.round_no == 2
             assert "Round 2 · survive to round 8" in app.sub_title
-            assert app.actor["name"] == "A" and set(app.order) == {"A", "B", "Guard dog 1", "Guard dog 2"}
+            assert app.actor["name"] == "A" and set(app.order) == {"A", "B", R.fid(dog), R.fid(dog2)}
             assert not any(isinstance(s, F.PlacementScreen) for s in app.screen_stack)
             saved = F.load_settings(tmp_path / "fight")
             assert saved["scenario_state"]["round"] == 2 and saved["scenario_state"]["waves_done"] == [0]
-            assert state_of(tmp_path / "fight", "Guard dog 1")["position"] == [4, 8]
+            assert state_of(tmp_path / "fight", R.fid(dog))["position"] == [4, 8]
 
         run_app(app, t)
 

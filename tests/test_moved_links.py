@@ -133,7 +133,7 @@ def test_a_saved_tournament_after_a_move(uuid_data):
     new = move(aida, data / "fighters" / "act_one")
     again = TN.TournamentState.load(folder)
     assert again.record["fighters"][0]["sheet"] == str(new.resolve())
-    assert Path(again.sheet_for(again.record["fighters"][0]["name"])).is_file()
+    assert Path(again.sheet_for(again.record["fighters"][0]["id"])).is_file()
 
 
 # --------------------------------------------------------------------------- a saved fight
@@ -171,11 +171,11 @@ def test_unknown_entries_read_subfolders(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "FIGHTERS_PATH", fighters)
     (fighters / "act_one").mkdir(parents=True)
     (fighters / "act_one" / "x.json").write_text(json.dumps({"name": "Fled Fighter"}), encoding="utf-8")
-    R.FIGHT["status"]["Fled Fighter"] = {}
+    R.FIGHT["status"]["x"] = {}  # Fled Fighter's id: the stem of act_one/x.json
     try:
-        assert "Fled Fighter" not in F.unknown_entries([], fighters)
+        assert "x" not in F.unknown_entries([], fighters)
     finally:
-        del R.FIGHT["status"]["Fled Fighter"]
+        del R.FIGHT["status"]["x"]
 
 
 def test_feature_tags_read_subfolders(tmp_path, monkeypatch):

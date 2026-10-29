@@ -298,7 +298,7 @@ class TestTUI:
 
         async def t(app, pilot):
             assert app.actor["name"] == "Luz"
-            app.actions.set_target("Wolf 1")
+            app.actions.set_target(R.fid(wolf))
             ol = app.query_one("#actions", OptionList)
             ol.highlighted = ol.get_option_index("flee")
             await settled(pilot)

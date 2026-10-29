@@ -135,7 +135,7 @@ class TestMapFile:
 
     def test_drawn_one_level_at_a_time(self, g):
         """A window shows one level (map-levels-screen); without a window the levels are drawn one under the other."""
-        c = {"name": "A", "current_status": {"position": list(up(g, 2, 2)), "hp": 5, "max_hp": 5, "conditions": {},
+        c = {"_id": "A", "name": "A", "current_status": {"position": list(up(g, 2, 2)), "hp": 5, "max_hp": 5, "conditions": {},
                                              "range": {}}}
         win = MV.Viewport.whole(g)
         ground = MV.map_text(g, [c], tileset="ascii", window=win).plain.splitlines()
@@ -189,18 +189,18 @@ class TestPositions:
 
     def test_placed_upstairs(self, capsys, make_char, tmp_path):
         make_char("A")
-        assert R.main(["--map", str(LOFT), "place", str(tmp_path / "a.json"), "3,2,1"]) == 0
+        assert R.main(["--map", str(LOFT), "place", str(tmp_path / "A.json"), "3,2,1"]) == 0
         assert json.loads(capsys.readouterr().out)["position"] == [3, 2, 1]
-        assert R.main(["status", str(tmp_path / "a.json")]) == 0  # the fight's state names its map
+        assert R.main(["status", str(tmp_path / "A.json")]) == 0  # the fight's state names its map
         assert json.loads(capsys.readouterr().out)["A"]["position"] == [3, 2, 1]
         assert state_of(R.CLI_FIGHT, "A")["position"] == [3, 2, 1]
 
     def test_a_level_the_map_lacks(self, capsys, make_char, tmp_path):
         make_char("A")
         with pytest.raises(SystemExit, match="no level 3"):
-            R.main(["--map", str(LOFT), "place", str(tmp_path / "a.json"), "3,2,3"])
+            R.main(["--map", str(LOFT), "place", str(tmp_path / "A.json"), "3,2,3"])
         with pytest.raises(SystemExit, match="no level 1"):
-            R.main(["place", str(tmp_path / "a.json"), "3,2,1"])  # the arena has one level
+            R.main(["place", str(tmp_path / "A.json"), "3,2,1"])  # the arena has one level
 
     def test_open_air_is_no_place_to_stand(self, g, make_char):
         a = make_char("A")
@@ -208,7 +208,7 @@ class TestPositions:
 
     def test_the_outcome_gives_the_level(self, capsys, make_char, tmp_path):
         make_char("A", speed=6)
-        a = str(tmp_path / "a.json")
+        a = str(tmp_path / "A.json")
         assert R.main(["--map", str(LOFT), "place", a, "2,2,1"]) == 0
         capsys.readouterr()
         assert R.main(["--map", str(LOFT), "act", a, "wait", "--to", "2,4,1"]) == 0
@@ -807,7 +807,7 @@ class TestWords:
     def test_where_everyone_is(self, capsys, make_char, tmp_path):
         make_char("A")
         make_char("B")
-        a, b = str(tmp_path / "a.json"), str(tmp_path / "b.json")
+        a, b = str(tmp_path / "A.json"), str(tmp_path / "B.json")
         assert R.main(["--map", str(LOFT), "place", a, "3,2,1"]) == 0
         assert R.main(["--map", str(LOFT), "place", b, "3,2", "--with", a]) == 0
         capsys.readouterr()
@@ -897,7 +897,7 @@ class TestScenario:
 
 def char_at(name, cell):
     """A bare fighter on an engine cell, for the drawing (no sheet)."""
-    return {"name": name, "current_status": {"position": list(cell), "hp": 5, "max_hp": 5, "conditions": {},
+    return {"_id": name, "name": name, "current_status": {"position": list(cell), "hp": 5, "max_hp": 5, "conditions": {},
                                              "range": {}}}
 
 
