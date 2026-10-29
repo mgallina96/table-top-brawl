@@ -2187,7 +2187,7 @@ class FightApp(App):
             why = f"{src} ({R.compel_what(comp)}) but can't comply,"
         else:
             why = "unconscious" if R.st(c)["hp"] > 0 else "down"
-        before = self.autoplay.stall_view()
+        before = self.autoplay.stall_view(c)
         ev = R.upkeep(c, self.rng, self.grid)
         R.save(c)
         self.cleanup()
@@ -2551,6 +2551,7 @@ class FightApp(App):
             budget=AI.FIGHT,
             order=list(self.order),
             stall=self.stall.quiet,
+            repeats=self.autoplay.repeat_penalty(),
         )
         return self.autoplay.take_pick(ranked, quiet=quiet)
 
@@ -2906,7 +2907,7 @@ class FightApp(App):
         land = self.away if R.landing_action(a) else None
         before = None if dry or not self.board.animates() else R.fork(self.chars)  # where everyone was, for the motion
         if not dry:
-            self.stall_before = self.autoplay.stall_view()
+            self.stall_before = self.autoplay.stall_view(actor)
         ev = R.resolve(
             actor,
             a,

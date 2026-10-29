@@ -110,7 +110,7 @@ def turn(actor: dict, chars: list, order: list, grid: dict, rng: random.Random, 
     """One fighter's turn by the AI (the best suggestion, deep) or a skipped one; False when they fled. `params`
     {side: (name, value)} sets an ai.py parameter while that side thinks (versus). `stall` is the fight's clock:
     its quiet rounds go to suggest() and the turn is noted on it."""
-    before = ai.Stall.view(chars, grid) if stall is not None else None
+    before = ai.Stall.view(chars, grid, actor=actor) if stall is not None else None
     try:
         return _turn(actor, chars, order, grid, rng, budgets, env, deep, params, stall)
     finally:
@@ -410,15 +410,16 @@ def standoff_task(args: tuple) -> dict:
                 if sum(R.can_act(c) for c in chars) <= 1:
                     finished = True
                     break
-                before = ai.Stall.view(chars, grid, None, lethal)
+                before = ai.Stall.view(chars, grid, None, lethal, actor=actor)
                 if not R.can_act(actor) or R.compel_stuck(actor, set(), chars):
                     if not R.dead(actor):
                         R.upkeep(actor, rng, grid)
                         R.cleanup(chars)
                 else:
-                    ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
-                                        order=list(order), stall=stall.quiet if pressure else 0)
                     fp = memory.fingerprint(actor, chars, None, grid)
+                    ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
+                                        order=list(order), stall=stall.quiet if pressure else 0,
+                                        repeats=memory.penalty(actor["name"], fp))
                     if any(r.get("simulated") for r in ranked):
                         ranked = memory.rank(ranked, actor["name"], fp)
                     best = ranked[0]
@@ -586,16 +587,17 @@ def deathmatch_task(args: tuple) -> dict:
                 if len(left := standing_sides()) <= 1:
                     winner = next(iter(left), "")
                     break
-                before = ai.Stall.view(chars, grid, None, lethal)
+                before = ai.Stall.view(chars, grid, None, lethal, actor=actor)
                 if (not R.can_act(actor) or R.compel_stuck(actor, set(), chars)
                         or R.fixed_idle(actor, set(), chars, grid)):
                     if not R.dead(actor):
                         R.upkeep(actor, rng, grid)
                         R.cleanup(chars)
                 else:
-                    ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
-                                        order=list(order), stall=stall.quiet)
                     fp = memory.fingerprint(actor, chars, None, grid)
+                    ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
+                                        order=list(order), stall=stall.quiet,
+                                        repeats=memory.penalty(actor["name"], fp))
                     if any(r.get("simulated") for r in ranked):
                         ranked = memory.rank(ranked, actor["name"], fp)
                     best = ranked[0]
