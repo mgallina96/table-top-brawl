@@ -434,7 +434,8 @@ class Session:
         """`sheet`'s fighter joins the scene: with `status`, else the one the fight recorded, else a fresh one."""
         fid = sheet["_id"]
         st = self.state
-        if fid in st.present and st.defs.sheets.get(fid) is sheet and status is None:
+        if fid in st.present and status is None:  # already here: the same sheet loaded again changes nothing
+            self.know(sheet)
             return self.fighter(fid)
         new = joined_state(st, sheet, status)
         entry: dict = {"op": "join", "id": fid, "sheet": sheet.get("_path")}

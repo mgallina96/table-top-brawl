@@ -797,7 +797,7 @@ def test_a_high_risk_match_is_lethal(tmp_path, monkeypatch):
         seen["lethal"] = dict(app.lethal)
         seen["sub"] = app.sub_title
         c = app.by_name("Aida Grassi")
-        seen["ai"] = AI.lethality_of(c | {"lethality": "down"}, app.lethal)
+        seen["ai"] = AI.lethality_of(R.Fighter({**c.sheet, "lethality": "down"}, R.st(c), c.scene), app.lethal)
         app.lethal["zoie_ross"] = "unconscious"  # as the sides screen sets it
         app.save_settings()
         await press(pilot, "ctrl+q")

@@ -274,13 +274,13 @@ class TurnPanel(Vertical):
             yield Button("Act x", id="act", variant="success")
             yield Button("Dry run d", id="dry", variant="primary")
 
-    def chosen_object(self) -> int | None:
-        """Object for a pick-up action: the highlighted pool entry's index in the ground (so resolve() takes it off)."""
+    def chosen_object(self) -> dict | None:
+        """Object for a pick-up action: the highlighted pool entry (the ground's own dict, so a Command takes it off)."""
         a = self.fight.selected_action()
         if not a or not a.get("picks_up"):
             return None
         v = self.fight.query_one("#pool", Selector).value
-        return int(v[1:]) if v else None
+        return self.fight.session.state.ground[int(v[1:])] if v else None
 
     def in_reach(self, o: dict) -> bool:
         """The object lies on or next to the cell the actor will pick it up from.
@@ -349,7 +349,7 @@ class TurnPanel(Vertical):
     def check(self, a: dict, *, real: bool) -> str | None:
         """Legality reason (None = ok) for action `a` against the current selection."""
         obj = self.chosen_object() if real else {"name": "object", "tags": []}
-        if a.get("picks_up") and real and obj is None:
+        if a.get("picks_up") and real and not obj:
             return "needs an object: pick one from the ground (o), or add one with n"
         t = None if is_self(a) else self.fight.selected_target()
         if not is_self(a) and t is None:

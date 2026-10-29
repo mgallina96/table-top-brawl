@@ -500,15 +500,14 @@ class TestScreen:
         monkeypatch.setattr(M, "MOVE_STEP", 0.06)
         monkeypatch.setattr(M, "FLASH", 0.06)
         resolved = []
-        real = R.resolve
+        real = R.step
 
         def spy(*a, **kw):
-            ev = real(*a, **kw)
-            if kw.get("grid") is not None and any(a[0] is c for c in app.chars):
-                resolved.append((time.monotonic(), ev["actor"]))
-            return ev
+            out = real(*a, **kw)
+            resolved.append((time.monotonic(), out[1]["actor"]))
+            return out
 
-        monkeypatch.setattr(R, "resolve", spy)
+        monkeypatch.setattr(R, "step", spy)
         app = App(scene, "", None, motion=True, auto={"B"}, delay=0.2)
 
         async def t(app, pilot):

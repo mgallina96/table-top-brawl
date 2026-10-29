@@ -3934,7 +3934,7 @@ class SlotScreen(ScenarioPanes, Screen):
         base = len(self.sc["fighters"])
         for i, v in enumerate(self.picks()):
             if v is not Select.NULL and v in self.names:
-                stubs[base + i]["name"] = self.names[v]
+                stubs[base + i].sheet["name"] = self.names[v]
         lit = [self.sc["slots"][self.slot]] if self.sc["slots"] else []
         return {"sc": self.sc, "stubs": stubs, "lit": lit, "colors": scenario_colors(self.sc, self.app.tileset)}
 
@@ -4457,22 +4457,28 @@ def _open_main_fight(args: argparse.Namespace, grid: dict | None = None) -> R.Se
     return session
 
 
-def _main_chars(
-    p: argparse.ArgumentParser, args: argparse.Namespace, session: R.Session, creature_dir: Path
-) -> list[dict]:
-    """main(): the sheets loaded and the creatures spawned and joined, checked for a fight that can go on."""
+def _main_sheets(p: argparse.ArgumentParser, args: argparse.Namespace) -> list[dict]:
+    """main(): the sheets loaded and checked for a fight that can go on (before anything is written)."""
     sheets = [R.load(f) for f in args.files]
     if len({c["name"] for c in sheets}) != len(sheets):
         p.error("character names must be unique")
     if err := R.check_scene(sheets):
         p.error(err)
+    templates = [R.creature_template(cid) for cid in args.creature]  # unknown id: exits with the known ones
+    if sum(not R.fixed(c) for c in sheets + templates) < MIN_FIGHTERS:  # a trap doesn't make a fight
+        p.error("need at least two characters")
+    return sheets
+
+
+def _main_chars(
+    p: argparse.ArgumentParser, args: argparse.Namespace, session: R.Session, sheets: list[dict]
+) -> list[dict]:
+    """main(): the sheets joined and the creatures spawned and joined, checked for a fight that can go on."""
+    creature_dir = session.folder
     chars = [session.join(c) for c in sheets]
     if args.resume:
         for i in unknown_entries(session, chars, creature_dir):
             print(f"{R.STATE}: no sheet for {i} (deleted?), its entry is kept", file=sys.stderr)
-    templates = [R.creature_template(cid) for cid in args.creature]  # unknown id: exits with the known ones
-    if sum(not R.fixed(c) for c in chars + templates) < MIN_FIGHTERS:  # a trap doesn't make a fight
-        p.error("need at least two characters")
     for cid in args.creature:
         chars += [session.join(c) for c in R.spawn_creature(cid, creature_dir, [c["name"] for c in chars])]
     if sum(not R.dead(c) and not R.fixed(c) for c in chars) < MIN_FIGHTERS or not any(
@@ -4608,9 +4614,10 @@ def _main_fight(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         p.error("need at least two characters")
     map_path, catalog = _main_map(p, args, saved)
     grid = R.load_map(map_path)
+    sheets = _main_sheets(p, args)
     session = _open_main_fight(args, grid)
     creature_dir = session.folder
-    chars = _main_chars(p, args, session, creature_dir)
+    chars = _main_chars(p, args, session, sheets)
     log_path = None if args.no_log else fight_log_path(creature_dir)
     sides, lethal = _main_pairs(p, args, saved, chars)
     ids = {R.fid(c) for c in chars}

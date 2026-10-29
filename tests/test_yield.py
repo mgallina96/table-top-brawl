@@ -291,10 +291,10 @@ class TestTUI:
         sheets.mkdir()
         for name in ("Luz", "Irina"):
             (sheets / f"{name.lower()}.json").write_text(json.dumps(sheet(name, initiative=9)))
-        luz = R.load(str(sheets / "luz.json"))
+        luz = fight.join(R.load(str(sheets / "luz.json")))
         (wolf,) = spawn_creature(fight, "wolf", fight_dir)
-        R.place_scene(luz, (4, 8))  # Luz stands by the door
-        R.place_scene(wolf, (4, 2), [luz])
+        fight.place(luz, (4, 8))  # Luz stands by the door
+        fight.place(wolf, (4, 2))
 
         async def t(app, pilot):
             assert app.actor["name"] == "Luz"

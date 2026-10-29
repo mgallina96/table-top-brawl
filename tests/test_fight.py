@@ -26,7 +26,7 @@ from fights.ui.fight import auto as AP
 from fights.ui.fight import log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import Dice, ScriptedDice, action, always, initiative, saved_status, sheet, state_of, trap_dict, spring_trap
+from conftest import Dice, ScriptedDice, action, always, initiative, saved_status, sheet, spring_trap, state_of, trap_dict, use_library
 from tui import click, press, settled, start, until
 
 
@@ -103,7 +103,7 @@ def on_disk(c):
 def resumable_here(*chars, **settings) -> Path:
     """The open fight's folder (where make_char() and R.save() put the statuses) as a fight to --resume: a
     fight.settings listing these sheets."""
-    folder = R.FIGHT["dir"]
+    folder = R.CLI_FIGHT
     folder.mkdir(parents=True, exist_ok=True)
     data = {"sheets": [os.path.abspath(c["_path"]) for c in chars], "sides": {}, "lethal": {}, "env": "",
             **settings}
@@ -355,7 +355,7 @@ class TestAct:
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     def test_rolled_action_logs_rolls(self, duo):
-        R.set_range(*duo, "striking")
+        duo[0].session.set_range(*duo, "striking")
         for c in duo:
             c.session.save()
 
@@ -370,7 +370,7 @@ class TestAct:
         drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 9, "defense": 5, "damage": 3}))
 
     def test_a_dazed_jab_logs_its_parts(self, duo):
-        R.set_range(*duo, "striking")
+        duo[0].session.set_range(*duo, "striking")
         R.st(duo[0])["conditions"]["dazed"] = 2
         for c in duo:
             c.session.save()
@@ -385,7 +385,7 @@ class TestAct:
         drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 7, "defense": 2, "damage": 3}))
 
     def test_a_miss_logs_no_damage(self, duo):
-        R.set_range(*duo, "striking")
+        duo[0].session.set_range(*duo, "striking")
         for c in duo:
             c.session.save()
 
@@ -399,7 +399,7 @@ class TestAct:
         drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 1, "defense": 9}))
 
     def test_dry_run_changes_nothing(self, duo):
-        R.set_range(*duo, "striking")
+        duo[0].session.set_range(*duo, "striking")
         for c in duo:
             c.session.save()
         before = [open(c["_path"], "rb").read() for c in duo]
@@ -482,7 +482,7 @@ class TestAct:
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     def test_nerve_and_flags_logged(self, duo):
-        R.set_range(*duo, "striking")
+        duo[0].session.set_range(*duo, "striking")
         R.st(duo[1])["hp"] = 7
         for c in duo:
             c.session.save()
@@ -513,7 +513,7 @@ class TestControls:
                 "name": "chair",
                 "tags": ["heavy", "swingable"],
             }
-            assert fight.state.ground == []
+            assert list(fight.state.ground) == []
 
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
@@ -532,7 +532,7 @@ class TestControls:
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     def test_env_input_rebuilds_actions(self, duo):
-        R.set_range(*duo, "striking")
+        duo[0].session.set_range(*duo, "striking")
         for c in duo:
             c.session.save()
 
@@ -832,19 +832,19 @@ class TestFlow:
 # =========================================================================== fixed creatures
 
 
-def fixture_sheet(cid, folder):
-    """A spawned fixed creature (a trap), loaded back like any sheet of the fight's folder."""
+def fixture_sheet(fight, cid, folder):
+    """A spawned fixed creature (a trap), joined to the test's fight like any sheet of the fight's folder."""
     (c,) = R.spawn_creature(cid, folder)
-    return R.load(c["_path"])
+    return fight.join(R.load(c["_path"]))
 
 
 @pytest.mark.tui_fight
 class TestFixedInTheApp:
-    def test_the_last_one_standing(self, make_char, tmp_path):
+    def test_the_last_one_standing(self, make_char, tmp_path, fight):
         """A trap still standing doesn't keep the fight going."""
         finisher = {"id": "finisher", "name": "finisher", "category": "strike", "target": "opponent",
                     "range": ["apart", "striking", "clinch"], "cost": 0, "auto": True, "damage": "1d6"}
-        trap = fixture_sheet("blade_trap", tmp_path / "den")
+        trap = fixture_sheet(fight, "blade_trap", tmp_path / "den")
         chars = [
             make_char("Marco", initiative=9, actions=[finisher]),
             make_char("Dario", current={"hp": -9, "knockdowns": 1, "conditions": {"down": None, "wounded": None}}),
@@ -861,8 +861,8 @@ class TestFixedInTheApp:
 
         drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"damage": 6}))
 
-    def test_nothing_in_reach_skips_the_turn(self, make_char, tmp_path):
-        trap = fixture_sheet("blade_trap", tmp_path / "den")
+    def test_nothing_in_reach_skips_the_turn(self, make_char, tmp_path, fight):
+        trap = fixture_sheet(fight, "blade_trap", tmp_path / "den")
         R.place_scene(trap, (7, 7), [trap])
         a, b = make_char("A", initiative=0), make_char("B", initiative=0)
         R.place_scene(a, (2, 2), [trap, a])
@@ -874,8 +874,8 @@ class TestFixedInTheApp:
 
         drive([a, b, trap], t, init=(1, 1, 10))
 
-    def test_cant_leave_and_shown_fixed(self, make_char, tmp_path):
-        turret = fixture_sheet("crossbow_turret", tmp_path / "den")
+    def test_cant_leave_and_shown_fixed(self, make_char, tmp_path, fight):
+        turret = fixture_sheet(fight, "crossbow_turret", tmp_path / "den")
         chars = [make_char("A", initiative=9), make_char("B"), make_char("C"), turret]
 
         async def t(app, pilot):
@@ -887,9 +887,9 @@ class TestFixedInTheApp:
 
         drive(chars, t, init=(1, 1, 1, 1))
 
-    def test_a_trap_doesnt_count_for_leaving(self, make_char, tmp_path):
+    def test_a_trap_doesnt_count_for_leaving(self, make_char, tmp_path, fight):
         """With two fighters and a trap, leaving would end the fight."""
-        chars = [make_char("A", initiative=9), make_char("B"), fixture_sheet("blade_trap", tmp_path / "den")]
+        chars = [make_char("A", initiative=9), make_char("B"), fixture_sheet(fight, "blade_trap", tmp_path / "den")]
 
         async def t(app, pilot):
             assert "that would end the fight" in app.leave_blocker(app.by_name("A"))
@@ -994,7 +994,7 @@ class TestMain:
         assert F.main() == 0
         app = ran[0]
         assert R.st(app.chars[1])["hp"] == 20 and R.st(app.chars[1])["conditions"] == {}
-        assert app.creature_dir.parent == tmp_path / "logs" and fight.folder == app.creature_dir
+        assert app.creature_dir.parent == tmp_path / "logs" and app.session.folder == app.creature_dir
         assert open(b["_path"], "rb").read() == before
 
     def test_reset(self, monkeypatch, ran, make_char, fight):
@@ -1013,16 +1013,17 @@ class TestMain:
         assert F.main() == 0
         assert R.st(ran[0].chars[1]) == R.fresh_status(ran[0].chars[1])
         assert R.st(ran[0].chars[1])["hp"] == 20
-        assert json.loads((folder / R.STATE).read_text()) == {"version": 2, "status": {}, "ground": [],
-                                                               "terrain": {"spent": [], "revealed": []}}
-        assert fight.state.ground == [] and open(b["_path"], "rb").read() == before
-        assert trap_dict(fight) == {"spent": set(), "revealed": set()}
+        saved = json.loads((folder / R.STATE).read_text())
+        assert saved["ground"] == [] and saved["terrain"] == {"spent": [], "revealed": []}
+        assert saved["fighters"]["B"]["hp"] == 20 and saved["fighters"]["B"]["range"] == {}  # everyone fresh again
+        assert list(ran[0].session.state.ground) == [] and open(b["_path"], "rb").read() == before
+        assert ran[0].session.state.traps == R.Traps()
 
     def test_reset_without_resume_says_a_new_fight_is_fresh(self, monkeypatch, ran, duo, capsys):
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--reset", "--no-log")
         assert F.main() == 0
         assert "a new fight always starts fresh" in capsys.readouterr().err
-        assert not (ran[0].creature_dir / R.STATE).exists()  # nothing to reset, nothing written
+        assert state_of(ran[0].creature_dir)["fighters"]["A"]["hp"] == 20  # a new fight, fresh as always
 
     def test_pool_option_is_gone(self, monkeypatch, ran, duo, capsys):
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--pool", "objects.json")
@@ -1036,7 +1037,7 @@ class TestMain:
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--common", pool)
         F.main()
         assert R.COMMON_PATH == pool
-        assert R.all_actions(duo[0]) == []
+        assert R.all_actions(ran[0].chars[0]) == []
 
     def test_missing_key(self, monkeypatch, ran, duo, tmp_path):
         bad = tmp_path / "bad.json"
@@ -1605,8 +1606,10 @@ class TestSettings:
             async with app.run_test(size=(180, 60)) as pilot:
                 await start(app, pilot)
                 saved = F.load_settings(folder)
-                assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {},
-                                 "env": "wall", "auto": [], "delay": F.DELAY, "map": None, "zones": {},
+                assert saved["sides"] == {} and saved["env"] == ""  # the fight state's now, read back as before
+                saved = {k: v for k, v in saved.items() if k not in ("sides", "env")}
+                assert saved == {"sheets": [os.path.abspath(c["_path"]) for c in duo], "lethal": {},
+                                 "auto": [], "delay": F.DELAY, "map": None, "zones": {},
                                  "scenario": None, "scenario_name": None, "objectives": None, "waves": [],
                                  "scenario_state": None, "round": 1}
                 stamp = (folder / F.SETTINGS).stat().st_mtime_ns
@@ -1621,11 +1624,11 @@ class TestSettings:
                 await settled(pilot)
                 await press(pilot, "escape")
                 saved = F.load_settings(folder)
-                assert saved["sides"] == {"B": "cops"} and saved["lethal"]["A"] == "dead"
+                assert state_of(folder)["sides"] == {"B": "cops"} and saved["lethal"]["A"] == "dead"
                 await press(pilot, "e")
                 app.screen.query_one("#envinput", Input).value = "wall,open"
                 await press(pilot, "enter")
-                assert F.load_settings(folder)["env"] == "open,wall"
+                assert state_of(folder)["env"] == ["open", "wall"]
                 await press(pilot, "f")  # the roster scans the folder: the settings file is no sheet
                 assert all(not p.endswith(F.SETTINGS) for _, p in app.screen.candidates())
 
@@ -1798,8 +1801,8 @@ class TestNarrationLog:
                 out.append(line[1:line.index(f" {name}: do nothing")])
         return out
 
-    def test_rounds_waits_and_skips(self, make_char, tmp_path):
-        trap = fixture_sheet("blade_trap", tmp_path / "den")
+    def test_rounds_waits_and_skips(self, make_char, tmp_path, fight):
+        trap = fixture_sheet(fight, "blade_trap", tmp_path / "den")
         R.place_scene(trap, (7, 7), [trap])
         a, b = make_char("A", initiative=5), make_char("B", initiative=1)
         R.place_scene(a, (2, 2), [trap, a])
@@ -1863,7 +1866,7 @@ class TestNarrationLog:
             await self.wait(app, pilot)  # B: round 3 starts
             await self.wait(app, pilot, (6, 2))
 
-        chars = [R.load(c["_path"]) for c in (a, b)]
+        chars = [a, b]
         two = self.run(chars, again, folder, (1, 1), creature_dir=folder, scenario_state={"round": saved["round"]})
         m3, m4 = self.moved(two, "A")
         assert path.read_text(encoding="utf-8") == (
@@ -2133,7 +2136,7 @@ class TestStall:
         async def again(app, pilot):  # the same sheets, a new app: what a resume builds
             assert app.stall.quiet == 0 and app.stall.run == 0 and app.stall.best_gap is None
 
-        drive([R.load(c["_path"]) for c in duo], again, init=(1, 1))
+        drive(duo, again, init=(1, 1))
 
 
 def AI_suggest(app):
@@ -2316,6 +2319,7 @@ class TestAutoplay:
         only_wait.write_text(json.dumps({"actions": [next(a for a in R.common_actions() if a["id"] == "wait")]}))
         monkeypatch.setattr(R, "COMMON_PATH", only_wait)
         R.reload_library()
+        use_library(duo[0].session)
         monkeypatch.setattr(AP, "AUTO_ROUNDS", 3)
 
         async def t(app, pilot):
@@ -2332,6 +2336,7 @@ class TestAutoplay:
                                                 if a["id"] in ("pick_up", "swing_object", "wait")]}))
         monkeypatch.setattr(R, "COMMON_PATH", pool)
         R.reload_library()
+        use_library(fight)
         chair = {"name": "chair", "tags": ["heavy", "swingable"]}
         bottle = {"name": "beer bottle", "tags": ["light", "swingable", "throwable", "breakable"]}
         fight.set_ground([chair, bottle] if chair_first else [bottle, chair])
@@ -2520,24 +2525,23 @@ class TestVariety:
         assert a.ai_rng.getstate() != __import__("random").Random(7).getstate()
 
     @pytest.mark.tui_fight
-    def test_same_seed_same_fight(self, duo, monkeypatch):
+    def test_same_seed_same_fight(self, make_char, monkeypatch):
         import copy
 
         monkeypatch.setattr(AP, "AUTO_ROUNDS", 3)  # six auto turns, then it pauses
-        start_sheets = copy.deepcopy(duo)
         logs = []
 
         async def t(app, pilot):
             await until(pilot, lambda: app.over or app.auto_paused, timeout=30, what="the fight pauses or ends")
             logs.append(list(app.logged))
 
-        for _ in range(2):
-            self.play(copy.deepcopy(start_sheets), t, auto={"A", "B"}, still=False)
+        for _ in range(2):  # the same fighters made again: the same fight
+            self.play([make_char("A", initiative=5), make_char("B", initiative=1)], t, auto={"A", "B"}, still=False)
         assert sum(line.startswith("[ACT]") for line in logs[0]) >= 2
         assert logs[0] == logs[1]
 
     @pytest.mark.tui_fight
-    def test_the_dice_dont_move(self, duo):
+    def test_the_dice_dont_move(self, make_char):
         drawn = {}
 
         def run(variety):
@@ -2550,7 +2554,8 @@ class TestVariety:
                             what="A's first turn")
                 drawn[variety] = [x.value for x in rng.asked]
 
-            self.play(copy.deepcopy(duo), t, auto={"A"}, variety=variety, rng=rng, still=False)
+            self.play([make_char("A", initiative=5), make_char("B", initiative=1)], t, auto={"A"}, variety=variety,
+                      rng=rng, still=False)
 
         run(True)
         run(False)
@@ -3482,7 +3487,8 @@ class TestMapMain:
     def test_place_flag(self, monkeypatch, ran, duo):
         self.argv(monkeypatch, duo[0]["_path"], duo[1]["_path"], "--place", "A=2,2", "--no-log")
         assert F.main() == 0
-        assert on_disk(duo[0])["position"] == [2, 2] and "position" not in on_disk(duo[1])
+        saved = state_of(ran[0].creature_dir)["fighters"]
+        assert saved["A"]["position"] == [2, 2] and not saved["B"].get("position")
         assert ran[0].placement  # B is placed on the placement screen
 
     def test_place_errors(self, monkeypatch, ran, duo, capsys):
@@ -3525,7 +3531,7 @@ class TestMapMain:
 
     def write_fight(self, tmp_path, duo, map_path):
         folder = tmp_path / "fight"
-        folder.mkdir()
+        folder.mkdir(parents=True, exist_ok=True)
         on_map((duo[0], 1, 1), (duo[1], 3, 2))
         (folder / F.SETTINGS).write_text(json.dumps({
             "sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {}, "env": "",
@@ -3689,8 +3695,8 @@ class TestFeaturesInTheApp:
 
     def test_the_picker_lists_what_is_in_reach_of_the_destination(self, make_char, fight):
         a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 8, 1))
-        near, far = dict(self.BOTTLE, at=[3, 4]), dict(self.BOTTLE, name="brick", at=[6, 4])
-        fight.set_ground([*fight.state.ground, *[near, far]])
+        fight.set_ground([*fight.state.ground, dict(self.BOTTLE, at=[3, 4]), dict(self.BOTTLE, name="brick", at=[6, 4])])
+        near, far = fight.state.ground[-2:]
 
         async def t(app, pilot):
             await choose(app, pilot, "pick_up", "B")
@@ -3705,7 +3711,7 @@ class TestFeaturesInTheApp:
             assert app.actions.check(app.selected_action(), real=True) is None
             app.action_act()
             await settled(pilot)
-            assert R.st(a)["holding"]["name"] == "brick" and fight.state.ground == [near]
+            assert R.st(a)["holding"]["name"] == "brick" and list(fight.state.ground) == [near]
             assert on_disk(a)["position"] == [5, 4]
 
         drive([a, b], t, init=(5, 5), rng=ScriptedDice())
@@ -4572,7 +4578,7 @@ class TestZones:
 
     def test_older_settings_have_no_zones(self, monkeypatch, ran, duo, tmp_path):
         folder = tmp_path / "fight"
-        folder.mkdir()
+        folder.mkdir(parents=True, exist_ok=True)
         (folder / F.SETTINGS).write_text(json.dumps({"sheets": [c["_path"] for c in duo]}), encoding="utf-8")
         assert F.load_settings(folder)["zones"] == {}
         monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
@@ -5111,7 +5117,7 @@ class TestMapPickMain:
 
     def test_no_picker_on_resume(self, monkeypatch, ran, duo, tmp_path):
         folder = tmp_path / "fight"
-        folder.mkdir()
+        folder.mkdir(parents=True, exist_ok=True)
         (folder / F.SETTINGS).write_text(json.dumps({
             "sheets": [os.path.abspath(c["_path"]) for c in duo], "sides": {}, "lethal": {}, "env": "",
             "map": WAREHOUSE}))
@@ -5219,7 +5225,7 @@ class TestFightState:
         drive(duo, t, init=(5, 5), rng=ScriptedDice())
         assert [open(c["_path"], "rb").read() for c in duo] == before
         state = state_of(fight.folder)
-        assert state["status"]["A"]["range"] == {"B": "striking"} and state["status"]["A"]["stamina"] == 9
+        assert state["fighters"]["A"]["range"] == {"B": "striking"} and state["fighters"]["A"]["stamina"] == 9
         assert state["ground"] == []
 
     def test_resume_brings_back_hp_positions_and_the_ground(self, monkeypatch, ran, make_char, fight):
@@ -5228,7 +5234,6 @@ class TestFightState:
         fight.set_ground([*fight.state.ground, {"name": "beer bottle", "tags": ["light", "throwable"], "at": [4, 4]}])
         fight.save()
         folder = resumable_here(a, b)
-        R.close_fight()  # a new session
         self.argv(monkeypatch, "--resume", folder, "--no-log")
         assert F.main() == 0
         app = ran[0]
@@ -5250,13 +5255,13 @@ class TestFightState:
         drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"initiative": 1}))
 
     def test_a_renamed_sheet_is_reported_and_kept(self, monkeypatch, ran, duo, capsys, fight):
-        R.FIGHT["status"]["Marco"] = R.fresh_status(duo[0])
+        fight.state = fight.state.replace(fighters={**fight.state.fighters, "Marco": R.fresh_status(duo[0])})
         fight.save()
         folder = resumable_here(*duo)
         self.argv(monkeypatch, "--resume", folder, "--no-log")
         assert F.main() == 0
         assert "fight.state: no sheet for Marco (deleted?)" in capsys.readouterr().err  # an id no sheet has
-        assert "Marco" in state_of(folder)["status"]
+        assert "Marco" in state_of(folder)["fighters"]
 
     def test_a_fighter_who_fled_is_not_reported(self, monkeypatch, ran, duo, make_char, capsys):
         lucia = make_char("Lucia", current={"hp": 5})  # her sheet is next to the others: she may join again
@@ -5283,7 +5288,7 @@ class TestFightState:
         sheets = []
         for name, hp in (("A", 6), ("B", 20)):
             data = sheet(name, initiative=9 if name == "A" else 1)
-            R.st(data)["hp"] = hp
+            data["current_status"] = dict(data["starting_status"], hp=hp)  # a leftover from before fight states
             path = tmp_path / f"{name.lower()}.json"
             path.write_text(json.dumps(data))
             sheets.append(str(path))
@@ -5303,7 +5308,7 @@ class TestFightState:
 
         run_app(app, t)
         assert state_of(folder, "a")["hp"] == 6 and state_of(folder, "b")["hp"] == 20  # a.json, b.json: by id
-        assert R.st(json.loads(open(sheets[0]).read()))["hp"] == 6  # the leftover stays as it was
+        assert json.loads(open(sheets[0]).read())["current_status"]["hp"] == 6  # the leftover stays as it was
 
     @pytest.mark.tui_fight
     def test_adding_an_object_saves_the_ground(self, duo, fight):
@@ -5903,7 +5908,7 @@ class TestScenarioMain:
     def argv(self, monkeypatch, *args):
         monkeypatch.setattr(sys, "argv", ["fight.py", *map(str, args)])
 
-    def test_dogs_in_the_alley(self, monkeypatch, ran, duo, tmp_path, fight):
+    def test_dogs_in_the_alley(self, monkeypatch, ran, duo, tmp_path):
         self.argv(monkeypatch, "--scenario", "dogs_in_the_alley", duo[0]["_path"], duo[1]["_path"],
                   "--logs", tmp_path / "logs")
         assert F.main() == 0
@@ -5916,7 +5921,8 @@ class TestScenarioMain:
         assert app.sides == {**dict.fromkeys(dogs, "dogs"), "A": "players", "B": "players"}
         assert app.auto == set(dogs)
         assert app.grid["name"] == "Night Alley" and app.zones == {"players": (1, 3, 3, 5)}
-        assert sorted((o["name"], tuple(o["at"])) for o in fight.state.ground) == [("brick", (10, 9)), ("iron pipe", (6, 6))]
+        assert sorted((o["name"], tuple(o["at"])) for o in app.session.state.ground) == [
+            ("brick", (10, 9)), ("iron pipe", (6, 6))]
         assert app.intro[0] == "Scenario: Dogs in the Alley"
         assert app.scenario == str(SCENARIO_DIR / "dogs_in_the_alley.json")
         assert app.creature_dir.parent == tmp_path / "logs" and (app.creature_dir / f"{dogs[2]}.json").exists()
@@ -6053,13 +6059,12 @@ class TestScenarioMain:
         folder = app.creature_dir
         cells = {c["name"]: R.position(c) for c in app.chars}
         path.unlink()
-        R.close_fight()
         self.argv(monkeypatch, "--resume", folder)
         assert F.main() == 0
         back = ran[1]
         assert {c["name"]: R.position(c) for c in back.chars} == cells
         assert back.grid["name"] == "Night Alley" and back.zones == {"players": (1, 3, 3, 5)}
-        assert sorted(o["name"] for o in fight.state.ground) == ["brick", "iron pipe"]
+        assert sorted(o["name"] for o in back.session.state.ground) == ["brick", "iron pipe"]
         assert back.scenario == str(path.resolve()) and back.intro == []
 
     @pytest.mark.tui_fight
@@ -6084,7 +6089,6 @@ class TestScenarioMain:
         folder = app.creature_dir
         objectives, waves = app.objectives, app.waves
         path.unlink()
-        R.close_fight()
         self.argv(monkeypatch, "--resume", folder)
         assert F.main() == 0
         back = ran[1]
@@ -6372,7 +6376,7 @@ class TestScenarioApp:
 
         assert self.run(app, t) is None
         assert sorted(p.name for p in tmp_path.rglob("*")) == before
-        assert not (_fight / R.STATE).exists()
+        assert not (_fight.folder / R.STATE).exists()
 
     def shipped(self, **kw):
         """The picker on the shipped scenarios, the shipped sheets in its slots' lists."""

@@ -165,10 +165,10 @@ def scenario_fight(name: str, *stems: str) -> Callable[[Path], F.FightApp]:
     def build(work: Path) -> F.FightApp:
         sc = R.load_scenario(F.find_scenario(name, R.SCENARIOS_PATH))
         folder = work / "fight"
-        R.open_fight(folder)
+        session = R.open_fight(folder)
         grid = R.load_map(sc["map_path"])
         chars, sides, lethal, auto, zones, env, map_path, intro, refs = F.scenario_setup(
-            sc, [sheet(s) for s in stems], folder, grid
+            session, sc, [sheet(s) for s in stems], folder, grid
         )
         return F.FightApp(
             chars,
@@ -208,8 +208,8 @@ def free_fight(
 
     def build(work: Path) -> F.FightApp:
         folder = work / "fight"
-        R.open_fight(folder)
-        chars = [R.load(sheet(s)) for s in stems]
+        session = R.open_fight(folder)
+        chars = [session.join(R.load(sheet(s))) for s in stems]
         catalog = R.map_catalog(R.MAPS_PATH) if pick_map else None
         return F.FightApp(
             chars,
@@ -496,7 +496,7 @@ def tile(name: str) -> Callable[[E.EditorApp], None]:
 def cursor_east(app: F.FightApp) -> None:
     """Put the focused map's cursor on the reachable cell farthest east (the actor's row first)."""
     view = app.query_one("#map", F.MapView)
-    y0 = app.actor["current_status"]["position"][1]
+    y0 = R.st(app.actor)["position"][1]
     view.cursor = max(view.shade, key=lambda c: (c[0], -abs(c[1] - y0)))
     view.reveal(view.cursor)
     view.redraw()
@@ -865,10 +865,7 @@ def run(names: list[str], out: Path) -> list[Path]:
     written = []
     for recipe in [r for r in RECIPES if r.name in names]:
         with tempfile.TemporaryDirectory(prefix="fights_shot_") as tmp:
-            try:
-                written.append(asyncio.run(shoot(recipe, out, Path(tmp))))
-            finally:
-                R.close_fight()
+            written.append(asyncio.run(shoot(recipe, out, Path(tmp))))
     return written
 
 
