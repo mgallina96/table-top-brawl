@@ -627,7 +627,9 @@ class Records:
         o, c = self.editor.owner, self.editor.char
         if o.scope == "creature":
             return R.creature_sheet(c, c.get("name") or "Creature")
-        return {k: copy.deepcopy(v) for k, v in c.items() if k not in ("current_status", "_path", "reasons", "notes")}
+        return {
+            k: copy.deepcopy(v) for k, v in c.items() if k not in ("current_status", "_path", "_id", "reasons", "notes")
+        }
 
     def compute_rating(self) -> None:
         """Rate the open character in a worker (cached; the errors first)."""
@@ -836,7 +838,7 @@ class Records:
         names = {str(o.source.data.get("name", "")).lower() for o in self.editor.sheet_owners()}
         base = f"{src.source.data.get('name') or src.label} copy"
         name = numbered(base, lambda n: n.lower() in names, " ")
-        data = {k: copy.deepcopy(v) for k, v in src.source.data.items() if k not in ("current_status", "_path")}
+        data = {k: copy.deepcopy(v) for k, v in src.source.data.items() if k not in ("current_status", "_path", "_id")}
         data["name"] = name
         self.add_sheet(data, FN.new_path(src.source.path.parent), like=src.source)  # next to the original
         return None
@@ -1093,7 +1095,7 @@ class Records:
         if (new := self.editor.json_object("a character")) is None:
             return
         c = self.editor.char
-        keep = {k: c[k] for k in ("actions", "current_status", "_path") if k in c}  # not shown, not replaced
+        keep = {k: c[k] for k in ("actions", "current_status", "_path", "_id") if k in c}  # not shown, not replaced
         merged = {k: keep[k] if k in keep else new[k] for k in c if k in keep or k in new}
         merged.update({k: v for k, v in new.items() if k not in merged})
         c.clear()

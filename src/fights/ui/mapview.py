@@ -343,7 +343,7 @@ def map_text(
     at = {R.position(c): c for c in chars if R.on_grid(c)}
     moved = _frame_moves(chars, frame, at)
     lying = _lying(objects)
-    dead_at = bodies(grid, [c for c in chars if c["name"] not in moved])
+    dead_at = bodies(grid, [c for c in chars if R.fid(c) not in moved])
     flying = frame.glyphs if frame is not None else {}
     flash = frame.flash if frame is not None else {}
     lights = {} if author else light_map(grid, ts)
@@ -477,10 +477,10 @@ def _through(ctx: _Cells, below: tuple[int, int], sel: str) -> tuple[str, str]:
 
 
 def _frame_moves(chars: Iterable[dict], frame: Frame | None, at: dict) -> set:
-    """map_text()'s fighters a `frame` names: moved from their own cell in `at` to the frame's; returns their names."""
+    """map_text()'s fighters a `frame` names: moved from their own cell in `at` to the frame's; returns their ids."""
     moved: set = set()
     if frame is not None and frame.fighters:
-        by = {c["name"]: c for c in chars}
+        by = {R.fid(c): c for c in chars}
         moved = {n for n in frame.fighters if n in by}
         for n in moved:
             p = R.position(by[n])
@@ -524,14 +524,14 @@ def _fighter_content(c: dict, look: tuple) -> tuple:
     col = side_color(c, sides, colors, palette)
     style = (
         f"bold {col}"
-        if R.dead(c) and c["name"] in moved
+        if R.dead(c) and R.fid(c) in moved
         else f"dim {col}"
         if not standing(c)
         else f"bold {fade(c, col)}"
     )
     if c is actor:
         style += " reverse"
-    if c["name"] in auto:
+    if R.fid(c) in auto:
         style += " underline"
     return (label_of(c["name"], names), style)
 
@@ -1184,7 +1184,7 @@ FRAME_MIN = 0.001  # Textual timers can't take 0
 class Frame(NamedTuple):
     """One picture of an animation, shown for `duration` seconds over the real state.
 
-    One picture of an animation, shown for `duration` seconds over the real state: `fighters` ({name: cell}) are drawn
+    One picture of an animation, shown for `duration` seconds over the real state: `fighters` ({id: cell}) are drawn
     there instead of on their own cells (their own cells show the tile, or what lies there), `glyphs` ({cell: (text,
     style)}) fly over everything, `flash` ({cell: colour}) is the cell's background.
     """
@@ -1262,11 +1262,11 @@ def build_animation(
 
 
 def _start_cells(before: dict | Iterable[dict]) -> dict:
-    """build_animation()'s {name: cell} before the turn, from sheets or from {name: cell}."""
+    """build_animation()'s {id: cell} before the turn, from sheets or from {id: cell}."""
     if isinstance(before, dict):
         start = {n: tuple(p) for n, p in before.items() if p is not None}
     else:
-        start = {c["name"]: R.position(c) for c in before if R.position(c) is not None}
+        start = {R.fid(c): R.position(c) for c in before if R.position(c) is not None}
     return start
 
 
@@ -1308,7 +1308,7 @@ def _slides(ev: dict) -> list:
 def _fall(ev: dict, cur: dict, add: Callable[..., None]) -> None:
     """build_animation()'s frames of a fall: the faller on the open-air cell, then landed below it (a flash there)."""
     f = ev.get("fell")
-    who = f.get("name") if f else None
+    who = (f.get("id") or f.get("name")) if f else None  # a record from before ids: the name
     if who not in cur or not f.get("from") or not f.get("to"):
         return
     if cur[who] != tuple(f["from"]):

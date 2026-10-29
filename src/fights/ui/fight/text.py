@@ -125,7 +125,7 @@ def terrain_risks(
     elif a.get("move") == "dash":
         budget = 2 * R.speed(actor)
     elif a.get("move") == "disengage":
-        ignore = [o["name"] for o in R.enemies_adjacent(actor, chars, sides)]
+        ignore = [R.fid(o) for o in R.enemies_adjacent(actor, chars, sides)]
     way = R.move_path(actor, to, chars, grid, sides, budget=budget, ignore=ignore) or []
     ending = ", ending the move there" if after or a.get("move") else ", ending the turn there"
     out, seen = [], set()

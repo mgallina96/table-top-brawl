@@ -248,6 +248,7 @@ MAP_MIN_ROWS = 30  # under this many rows (or NARROW columns) the map starts hid
 
 
 SETTINGS = "fight.settings"  # in the fight's folder; not *.json, so nothing takes it for a sheet
+SETTINGS_VERSION = 2  # sides, lethal, auto and scenario_state by fighter id; a file without "version" holds names
 
 
 def load_settings(folder: str | Path) -> dict:
@@ -258,7 +259,9 @@ def load_settings(folder: str | Path) -> dict:
     from before `auto` was saved loads with no auto fighters, one from before `delay` with the default delay, one
     from before `map` on the default arena (None), one from before `zones` with no deploy zones, one from before
     `scenario` with none (None), one from before scenario objectives with no `objectives` / `waves` /
-    `scenario_state` (None: the fight ends as one without a scenario), one from before `round` in round 1.
+    `scenario_state` (None: the fight ends as one without a scenario), one from before `round` in round 1. One
+    without `version` keys its fighters by name: `sides`, `lethal`, `auto` and `scenario_state` are translated to
+    ids (R.name_index(folder); a name it doesn't know is dropped).
     """
     path = Path(folder) / SETTINGS
     data = R.read_json(
@@ -271,6 +274,8 @@ def load_settings(folder: str | Path) -> dict:
             (ValueError, lambda e: f"{path}: invalid JSON ({e})"),
         ],
     )
+    if "version" not in data:
+        data = _settings_ids(data, R.name_index(folder))
     return {
         "sheets": list(data.get("sheets", [])),
         "sides": dict(data.get("sides", {})),
@@ -291,6 +296,17 @@ def load_settings(folder: str | Path) -> dict:
             if isinstance(r, list) and len(r) in {ZONE_NUMS, ZONE_NUMS + 1} and all(isinstance(v, int) for v in r)
         },
     }
+
+
+def _settings_ids(data: dict, index: dict[str, str]) -> dict:
+    """load_settings(): a settings file written with names (no `version`), its fighters by id through `index`."""
+    out = dict(data)
+    for key in ("sides", "lethal"):
+        out[key] = {index[n]: v for n, v in dict(data.get(key) or {}).items() if n in index}
+    out["auto"] = [index[n] for n in data.get("auto") or [] if n in index]
+    if isinstance(data.get("scenario_state"), dict):
+        out["scenario_state"] = OB.migrate_state(data["scenario_state"], index)
+    return out
 
 
 # ---------------------------------------------------------------------------- deploy zones and the status order
@@ -501,11 +517,11 @@ class PlacementScreen(ModalScreen):
     """
 
     def __init__(self, names: list[str], *, entry: bool = False) -> None:
-        """Set up the screen for the fighters `names`; `entry`: they are joiners."""
+        """Set up the screen for the fighters `names` (their ids); `entry`: they are joiners."""
         super().__init__()
         self.names = list(names)
         self.entry = entry
-        # (names placed, everyone's status before, the zones before), for undo: one name, or a zone's group
+        # (ids placed, everyone's status before, the zones before), for undo: one fighter, or a zone's group
         self.done: list[tuple[list, dict, dict]] = []
         self.zone_mode = False  # z: the cursor marks a zone's corners
         self.corner: tuple | None = None  # the zone's first corner, once marked
@@ -518,14 +534,14 @@ class PlacementScreen(ModalScreen):
             yield Static(id="placemsg")
 
     def placed(self) -> set:
-        """The names placed so far (by hand or in a zone)."""
+        """The ids placed so far (by hand or in a zone)."""
         return {n for d in self.done for n in d[0]}
 
     @property
     def current(self) -> dict | None:
         """The next fighter to place, or None when everyone is placed."""
         left = [n for n in self.names if n not in self.placed()]
-        return self.app.by_name(left[0]) if left else None
+        return self.app.by_id(left[0]) if left else None
 
     def on_mount(self) -> None:
         """Set up the map view (the window, the hooks) and start with the first fighter."""
@@ -658,12 +674,12 @@ class PlacementScreen(ModalScreen):
             return None
         if self.zone_mode:
             return self.mark_corner(tuple(cell))
-        snap = {x["name"]: copy.deepcopy(x["current_status"]) for x in self.app.chars}
+        snap = {R.fid(x): copy.deepcopy(x["current_status"]) for x in self.app.chars}
         try:
             R.place(c, cell, self.app.chars, self.app.grid)
         except ValueError as e:
             return self.say(str(e))
-        self.done.append(([c["name"]], snap, dict(self.app.zones)))
+        self.done.append(([R.fid(c)], snap, dict(self.app.zones)))
         self.app.log_line(f"{c['name']} placed at {R.fmt_cell(cell)}")
         self.app.refresh_status()  # the fight screen behind shows them on the map
         self.say()
@@ -698,22 +714,22 @@ class PlacementScreen(ModalScreen):
             return self.redraw()
         side = AI.side_of(c, app.sides)
         rect = zone_rect(self.corner, cell)
-        group = [n for n in self.names if n not in self.placed() and AI.side_of(app.by_name(n), app.sides) == side]
+        group = [n for n in self.names if n not in self.placed() and AI.side_of(app.by_id(n), app.sides) == side]
         room = [x for x in zone_cells(rect, app.grid) if not any(R.position(o) == x for o in app.chars if R.on_grid(o))]
         if len(room) < len(group):
             self.corner = None
             self.say(f"the zone holds {len(room)} free cells for {len(group)} fighters: mark a bigger one")
             return self.redraw()
-        snap = {x["name"]: copy.deepcopy(x["current_status"]) for x in app.chars}
+        snap = {R.fid(x): copy.deepcopy(x["current_status"]) for x in app.chars}
         zones_before = dict(app.zones)
         app.zones[side] = rect
         for n in group:
-            app.place_fighter(app.by_name(n))
+            app.place_fighter(app.by_id(n))
         R.sync_ranges(app.chars, grid=app.grid)
         self.done.append((group, snap, zones_before))
         app.log_line(
             f"{side} zone {R.fmt_cell(rect[:2])} to {R.fmt_cell(rect[2:])}: "
-            + ", ".join(f"{n} at {R.fmt_cell(R.position(app.by_name(n)))}" for n in group)
+            + ", ".join(f"{app.by_id(n)['name']} at {R.fmt_cell(R.position(app.by_id(n)))}" for n in group)
         )
         app.refresh_status()
         self.say()
@@ -726,14 +742,14 @@ class PlacementScreen(ModalScreen):
             return self.action_escape()
         if not self.done:
             return self.say("nothing to undo")
-        names, snap, zones = self.done.pop()
+        ids, snap, zones = self.done.pop()
         for x in self.app.chars:  # back as they were, the ranges the placement changed included
-            if x["name"] in snap:
+            if R.fid(x) in snap:
                 x["current_status"].clear()
-                x["current_status"].update(snap[x["name"]])
+                x["current_status"].update(snap[R.fid(x)])
         self.app.zones.clear()
         self.app.zones.update(zones)
-        self.app.log_line(f"{', '.join(names)} taken off the map again")
+        self.app.log_line(f"{', '.join(self.app.by_id(i)['name'] for i in ids)} taken off the map again")
         self.app.refresh_status()
         self.start()
         return None
@@ -1000,7 +1016,7 @@ class RosterScreen(ModalScreen):
             if R.fixed(c):  # a trap never leaves: not offered
                 continue
             why = self.app.leave_blocker(c)
-            opts.append(Option(Text(f"leave: {c['name']}", style="dim" if why else ""), id=f"l{c['name']}"))
+            opts.append(Option(Text(f"leave: {c['name']}", style="dim" if why else ""), id=f"l{R.fid(c)}"))
         for i, (c, path) in enumerate(self._paths):
             why = self.app.join_blocker(c, reset=self.reset)
             opts.append(
@@ -1030,7 +1046,7 @@ class RosterScreen(ModalScreen):
         if oid[0] == "s":
             return d.update(self.creature_summary(R.creature_template(oid[1:])))
         if oid[0] == "l":
-            c = self.app.by_name(oid[1:])
+            c = self.app.by_id(oid[1:])
             why, ok, note = self.app.leave_blocker(c), "Can leave the fight", None
         else:
             c = copy.deepcopy(self._paths[int(oid[1:])][0])
@@ -1056,7 +1072,7 @@ class RosterScreen(ModalScreen):
         out.append(f"Conditions: {conds}\n")
         out.append(f"Holding: {b['holding'] or '-'}\n")
         if oid[0] == "l":
-            near = {n: r for n, r in b["range"].items() if any(o["name"] == n for o in self.app.chars)}
+            near = {o["name"]: b["range"][R.fid(o)] for o in self.app.chars if R.fid(o) in b["range"]}
             out.append("Range: " + (", ".join(f"{n} {r}" for n, r in near.items()) or "-") + "\n")
         out.append("\n")
         out.append(why or ok, "red" if why else "green")
@@ -1098,7 +1114,8 @@ class RosterScreen(ModalScreen):
         """Enter on a row: the fighter leaves, the sheet joins or the creature is spawned."""
         kind, rest = ev.option.id[0], ev.option.id[1:]
         if kind == "l":
-            self.finish(self.app.leave(rest), f"{rest} left the fight")
+            name = self.app.by_id(rest)["name"]
+            self.finish(self.app.leave(rest), f"{name} left the fight")
         elif kind == "s":
             err, name = self.app.spawn_creature(rest)
             self.finish(err, f"{name} joined the fight")
@@ -1146,15 +1163,15 @@ class SidesScreen(ModalScreen):
                 side = AI.side_of(c, app.sides)
                 with Horizontal(classes="siderow"):
                     yield Label(c["name"])
-                    yield Input(side or "", placeholder="on their own", name=c["name"], compact=True)
+                    yield Input(side or "", placeholder="on their own", name=R.fid(c), compact=True)
                     yield Select(
                         [(x, x) for x in AI.LETHALITY],
                         value=AI.lethality_of(c, app.lethal),
                         allow_blank=False,
-                        name=c["name"],
+                        name=R.fid(c),
                         compact=True,
                     )
-                    yield Tick("AI", c["name"] in app.auto, name=c["name"], compact=True)
+                    yield Tick("AI", R.fid(c) in app.auto, name=R.fid(c), compact=True)
 
     def on_input_changed(self, ev: Input.Changed) -> None:
         """A side typed: kept for this fight."""
@@ -1534,10 +1551,10 @@ class FightApp(App):
         self.next_up = True  # after an end, the fighter after the last actor is up when play goes on
         if maps is None:
             R.place_pool(self.grid, missing=False)  # an object on a cell this map blocks gets another
-        # this fight's sides and lethality, by name, over the sheets' `side` / `lethality` (ai.py reads both)
+        # this fight's sides and lethality, by fighter id, over the sheets' `side` / `lethality` (ai.py reads both)
         self.sides: dict[str, str] = dict(sides or {})
         self.lethal: dict[str, str] = dict(lethal or {})
-        self.auto: set[str] = set(auto or ())  # fighters the AI plays (by name): their turns play themselves
+        self.auto: set[str] = set(auto or ())  # fighters the AI plays (by id): their turns play themselves
         self.delay: float = DELAY if delay is None else delay  # seconds before an auto turn is played
         self._init_ai_state()
         self.creature_dir = creature_dir  # where spawned creatures' sheets go (the fight's folder)
@@ -1602,16 +1619,16 @@ class FightApp(App):
 
     def _init_turn_state(self, *, placement: bool) -> None:
         """__init__(): the turn order, the selection, placement, the panes, the log strip and the roster."""
-        self.order: list[str] = []
-        self.init_keys: dict[str, tuple] = {}
+        self.order: list[str] = []  # the turn order, by fighter id
+        self.init_keys: dict[str, tuple] = {}  # by fighter id
         self.turn = 0
         self.turn_no = 0  # running count of turns taken (skipped ones included), shown in the log
         self.over = False
-        self.target_name: str | None = None
+        self.target_id: str | None = None  # the selected target's id (or SELF)
         self.action_id: str | None = None
-        self.compel_name: str | None = None  # who a compel "choose" action sends the defender after
-        self.last_action: dict[str, str] = {}  # per-fighter last selected action id
-        self.last_target: dict[str, str] = {}  # per-fighter target selected when they last acted (or SELF)
+        self.compel_id: str | None = None  # who a compel "choose" action sends the defender after (an id)
+        self.last_action: dict[str, str] = {}  # per-fighter (id) last selected action id
+        self.last_target: dict[str, str] = {}  # per-fighter (id) target selected when they last acted (or SELF)
         self.saved_settings: dict | None = None  # what fight.settings holds, so it is written only on a change
         # the grid: unplaced fighters at the start and joiners go through PlacementScreen (else auto-placed)
         self.placement = placement
@@ -1642,6 +1659,7 @@ class FightApp(App):
         """This fight's settings: the sheets in it, sides and lethality overrides, scene tags, auto fighters."""
         env = ",".join(sorted(self.env)) if self.is_mounted else self.env_text
         return {
+            "version": SETTINGS_VERSION,
             "sheets": [os.path.abspath(c["_path"]) for c in self.chars],  # noqa: PTH100  abspath: the user's spelling, `..` collapsed, no symlink followed
             "sides": dict(self.sides),
             "lethal": dict(self.lethal),
@@ -1771,17 +1789,17 @@ class FightApp(App):
         rows = []
         for c in self.chars:
             die, key = self.roll_initiative(c)
-            rows.append((key, c["name"], die))
+            rows.append((key, R.fid(c), die))
         rows.sort(reverse=True)
         self.order = [r[1] for r in rows]
-        for key, name, die in rows:
-            self.log_line(f"  {name}: {fmt_initiative(die, key)}")
-        self.log_line("Order: " + " > ".join(self.order))
+        for key, i, die in rows:
+            self.log_line(f"  {self.by_id(i)['name']}: {fmt_initiative(die, key)}")
+        self.log_line("Order: " + self.order_text())
         self.board.setup_view()
         self.fit_map()
         self.drop_misfits()
         self.refresh_status()  # the table and the map behind the placement screen, before the first turn
-        unplaced = [n for n in self.order if R.needs_cell(self.by_name(n))]  # the dead keep no cell
+        unplaced = [n for n in self.order if R.needs_cell(self.by_id(n))]  # the dead keep no cell
         if unplaced and self.placement:
             self.placing = True
             self.push_screen(PlacementScreen(unplaced), lambda _: self.after_placement(unplaced))
@@ -1796,14 +1814,14 @@ class FightApp(App):
         sheets are saved and the first turn begins.
         """
         self.placing = False
-        auto = [self.place_fighter(self.by_name(n)) for n in unplaced if R.needs_cell(self.by_name(n))]
+        auto = [self.place_fighter(self.by_id(n)) for n in unplaced if R.needs_cell(self.by_id(n))]
         if unplaced:
             R.sync_ranges(self.chars, grid=self.grid)
             R.save_all(self.chars)
             self.log_line(
                 f"On {self.grid['name']}: "
                 + ", ".join(
-                    f"{n} at {R.fmt_cell(R.position(self.by_name(n)))}"
+                    f"{self.by_id(n)['name']} at {R.fmt_cell(R.position(self.by_id(n)))}"
                     + (" (auto)" if n in auto and self.placement else "")
                     for n in unplaced
                 )
@@ -1846,14 +1864,14 @@ class FightApp(App):
         keeping the other recorded distances as far as possible; otherwise they go to the half (west or east) where
         their side already stands, else the emptier one (west first), near its home column and the middle row, out of
         everyone's reach when there is room; on their side's zone's level (start_level()), else the ground level.
-        Returns their name.
+        Returns their id.
         """
         others = [o for o in self.chars if o is not c and R.on_grid(o)]
         w, h = self.grid["w"], self.grid["h"]
         free = [x for x in self.grid["cells"] if not R.place_problem(c, x, others, self.grid)]
         if cell := self.zone_cell(c, free):  # their side has a deploy zone with room left
             R.st(c)["position"] = list(cell)
-            return c["name"]
+            return R.fid(c)
         z = self.start_level(c)
         free = level_first(free, self.grid, z)
         mid = z * (h + 1) + (h - 1) / 2  # the level's middle row
@@ -1888,7 +1906,7 @@ class FightApp(App):
                 ),
             )
         R.st(c)["position"] = list(cell)
-        return c["name"]
+        return R.fid(c)
 
     def start_level(self, c: dict) -> int:
         """The level auto-placement puts `c` on: their side's deploy zone's (a scenario slot's), else the ground (0)."""
@@ -1913,7 +1931,7 @@ class FightApp(App):
         die = self.rng.randint(1, 10)
         bonus = R.initiative_of(c)
         key = (die + bonus, bonus, self.rng.random())
-        self.init_keys[c["name"]] = key
+        self.init_keys[R.fid(c)] = key
         return die, key
 
     @property
@@ -1922,14 +1940,22 @@ class FightApp(App):
         return self.right.turn
 
     # ------------------------------------------------------------------ helpers
+    def by_id(self, fid: str) -> dict:
+        """The fighter with id `fid`."""
+        return next(c for c in self.chars if R.fid(c) == fid)
+
     def by_name(self, name: str) -> dict:
-        """The fighter named `name`."""
+        """The fighter called `name` (names are unique in a fight: what a user or a test types)."""
         return next(c for c in self.chars if c["name"] == name)
+
+    def order_text(self) -> str:
+        """The turn order in words: the fighters' names, "A > B > C"."""
+        return " > ".join(self.by_id(i)["name"] for i in self.order)
 
     @property
     def actor(self) -> dict:
         """The fighter whose turn it is."""
-        return self.by_name(self.order[self.turn])
+        return self.by_id(self.order[self.turn])
 
     @property
     def env(self) -> set:
@@ -1942,9 +1968,9 @@ class FightApp(App):
 
     def selected_target(self) -> dict | None:
         """The selected target, or None (self or no target)."""
-        if self.target_name in (None, SELF):
+        if self.target_id in (None, SELF):
             return None
-        return self.by_name(self.target_name)
+        return self.by_id(self.target_id)
 
     def selected_action(self) -> dict | None:
         """The selected action of the actor, or None."""
@@ -2183,7 +2209,7 @@ class FightApp(App):
             why = "fixed with nothing in reach,"
         elif standing(c):
             comp = R.compulsion(c)
-            src = f"compelled by {comp['by']}" if comp.get("by") else comp["name"]
+            src = f"compelled by {R.name_in(comp['by'], self.chars)}" if comp.get("by") else comp["name"]
             why = f"{src} ({R.compel_what(comp)}) but can't comply,"
         else:
             why = "unconscious" if R.st(c)["hp"] > 0 else "down"
@@ -2207,24 +2233,24 @@ class FightApp(App):
     def _turn_target(self) -> None:
         """begin_turn(): the target the turn starts on (the compelled one, the last one, else the first standing)."""
         opp = self.actions.target_order()
-        names = [c["name"] for c in opp]
+        ids = [R.fid(c) for c in opp]
         forced = (R.compulsion(self.actor) or {}).get("target")
-        remembered = self.last_target.get(self.actor["name"])
-        if forced in names:  # compelled to go after someone: start on them
-            self.target_name = forced
+        remembered = self.last_target.get(R.fid(self.actor))
+        if forced in ids:  # compelled to go after someone: start on them
+            self.target_id = forced
         elif remembered == SELF or (
-            remembered in names and not R.dead(self.by_name(remembered))
+            remembered in ids and not R.dead(self.by_id(remembered))
         ):  # the target of this fighter's last turn, while it's still someone to pick
-            self.target_name = remembered
-        elif self.target_name not in names or self.target_name == remembered:  # (remembered, but dead)
+            self.target_id = remembered
+        elif self.target_id not in ids or self.target_id == remembered:  # (remembered, but dead)
             pick = [c for c in opp if standing(c)] or [c for c in opp if not R.dead(c)] or opp
-            self.target_name = pick[0]["name"] if pick else None
+            self.target_id = R.fid(pick[0]) if pick else None
 
     def _turn_action(self) -> None:
         """begin_turn(): this fighter's own last pick, restored when it is usable (else rebuild_actions() picks)."""
         # restore this fighter's own last pick; if it's gone or blocked now, rebuild_actions falls back to the top
         self.action_id = None
-        last = self.last_action.get(self.actor["name"])
+        last = self.last_action.get(R.fid(self.actor))
         a = next((a for a in R.all_actions(self.actor) if a["id"] == last), None)
         if a and self.actions.check(a, real=False) is None:
             self.action_id = last
@@ -2265,13 +2291,13 @@ class FightApp(App):
         anyone who can't act any more (down, unconscious) stops holding down whoever they were pinning. Whoever's
         `let_go` mark changed is saved too (it says their clinches already ended once).
         """
-        marks = {c["name"]: R.st(c).get("let_go") for c in self.chars}
+        marks = {R.fid(c): R.st(c).get("let_go") for c in self.chars}
         touched = []
-        for name, note in R.cleanup(self.chars):
+        for i, note in R.cleanup(self.chars):
             self.log_line(note, "dim")
-            touched.append(self.by_name(name))
+            touched.append(self.by_id(i))
         touched += [
-            c for c in self.chars if (R.dead(c) or R.st(c).get("let_go") != marks[c["name"]]) and c not in touched
+            c for c in self.chars if (R.dead(c) or R.st(c).get("let_go") != marks[R.fid(c)]) and c not in touched
         ]
         if touched:
             R.save_all(touched)
@@ -2412,11 +2438,11 @@ class FightApp(App):
         def placer(entry: dict) -> Callable[[dict], tuple | None]:
             def place(c: dict) -> tuple | None:
                 if entry.get("side"):
-                    self.sides[c["name"]] = entry["side"]
+                    self.sides[R.fid(c)] = entry["side"]
                 if entry.get("lethality"):
-                    self.lethal[c["name"]] = entry["lethality"]
+                    self.lethal[R.fid(c)] = entry["lethality"]
                 if entry.get("auto", True):
-                    self.auto.add(c["name"])
+                    self.auto.add(R.fid(c))
                 return self.wave_cell(entry, c)
 
             return place
@@ -2515,7 +2541,7 @@ class FightApp(App):
         if self.over or not self.panes_up():
             return
         self.push_screen(
-            TargetScreen(self.actions.target_items(), self.target_name),
+            TargetScreen(self.actions.target_items(), self.target_id),
             lambda name: name is not None and self.actions.set_target(name),
         )
 
@@ -2560,13 +2586,13 @@ class FightApp(App):
         """The AI plays the fighter whose turn it is from now on, or gives them back to the user."""
         if self.over:
             return
-        name = self.actor["name"]
-        if name in self.auto:
-            self.auto.discard(name)
+        name, i = self.actor["name"], R.fid(self.actor)
+        if i in self.auto:
+            self.auto.discard(i)
             self.autoplay.cancel_auto()
             self.log_line(f"{name} is played by you again", "magenta")
         else:
-            self.auto.add(name)
+            self.auto.add(i)
             self.log_line(f"The AI plays {name}" + (" (auto-play is paused: p)" if self.auto_paused else ""), "magenta")
         self.save_settings()
         self.update_subtitle()
@@ -2596,7 +2622,7 @@ class FightApp(App):
         if self.over:
             return None
         name = self.actor["name"]
-        if name not in self.auto:
+        if R.fid(self.actor) not in self.auto:
             return self.notify(f"{name} is played by you (A hands them to the AI)", severity="warning")
         if not (self.auto_best and self.auto_best[1] == self.turn_no):  # not picked yet (paused): think, then play
             return self.autoplay.think(then="play")
@@ -2616,12 +2642,12 @@ class FightApp(App):
             "Sides: "
             + "; ".join(
                 f"{c['name']} {self.side_label(c)} ({AI.lethality_of(c, self.lethal)})"
-                + (" [AI]" if c["name"] in self.auto else "")
+                + (" [AI]" if R.fid(c) in self.auto else "")
                 for c in self.chars
             ),
             "dim",
         )
-        if self.actor["name"] not in self.auto:
+        if R.fid(self.actor) not in self.auto:
             self.autoplay.cancel_auto()
         self.autoplay.start_auto()
 
@@ -2697,8 +2723,10 @@ class FightApp(App):
         Why the loaded sheet `c` can't join now (None = free to come in); `reset` judges them by their
         starting status instead of the saved one.
         """
-        if any(o["name"] == c["name"] for o in self.chars):
+        if any(R.fid(o) == R.fid(c) for o in self.chars):
             return "already in the fight"
+        if err := R.check_scene([*self.chars, c]):
+            return err
         view = {**c, "current_status": c["starting_status"]} if reset else c
         if not standing(view):
             why = out_label(view).strip(" ()") or "out"
@@ -2707,21 +2735,21 @@ class FightApp(App):
 
     def refresh_roster(self) -> None:
         """Redraw everything that lists fighters after the roster changed (without starting a new turn)."""
-        names = [c["name"] for c in self.opponents()]
-        if self.target_name not in [*names, SELF]:
-            self.target_name = names[0] if names else None
+        ids = [R.fid(c) for c in self.opponents()]
+        if self.target_id not in [*ids, SELF]:
+            self.target_id = ids[0] if ids else None
         self.actions.rebuild_targets()
         self.actions.rebuild_actions()
         self.refresh_status()
 
-    def leave(self, name: str) -> str | None:
-        """Take a fighter out of the fight (fleeing). Returns the reason it was refused, or None."""
+    def leave(self, fid: str) -> str | None:
+        """Take a fighter (by id) out of the fight (fleeing). Returns the reason it was refused, or None."""
         if self.over:
             return "the fight is over"
-        c = self.by_name(name)
+        c = self.by_id(fid)
         if reason := self.leave_blocker(c):
             return reason
-        self.notify(f"{name} fled")  # a big event: a toast, whatever the log shows
+        self.notify(f"{c['name']} fled")  # a big event: a toast, whatever the log shows
         if self.remove_fighter(c):  # the actor left: the next fighter is up
             if not self.scenario_tick(next_up=False):
                 self.begin_turn()
@@ -2746,20 +2774,20 @@ class FightApp(App):
 
         True if it was the actor's turn (self.turn then already points at the next fighter).
         """
-        name = c["name"]
+        name, i = c["name"], R.fid(c)
         R.leave_grid(c, self.chars)  # apart from everyone, off the map; both sheets stay symmetric
         for o in self.chars:
-            if o is not c and R.forget_target(o, name):
+            if o is not c and R.forget_target(o, i):
                 self.log_line(f"{o['name']} is no longer compelled to go after {name}", "dim")
         R.save_all(self.chars)
         if self.objectives is not None:
             self.sc.flee(c, self.sides)  # fled, or left through the roster: both count as getting away
-        idx = self.order.index(name)
+        idx = self.order.index(i)
         self.order.pop(idx)
         self.chars.remove(c)
-        self.init_keys.pop(name, None)
-        self.last_action.pop(name, None)
-        self.last_target.pop(name, None)
+        self.init_keys.pop(i, None)
+        self.last_action.pop(i, None)
+        self.last_target.pop(i, None)
         self.log_line(f"- {name} leaves the fight", "bold magenta")
         if idx < self.turn:
             self.turn -= 1
@@ -2802,7 +2830,7 @@ class FightApp(App):
             c["current_status"] = copy.deepcopy(c["starting_status"])
         if self.over and self.next_up:  # the last actor already acted; the next in line is up once it resumes
             self.advance_turn()
-        present = {o["name"] for o in self.chars}
+        present = {R.fid(o) for o in self.chars}
         if R.st(c).get("pinned_by") not in present:  # stale pin from an earlier fight
             R.release_pin(c)
         R.st(c).setdefault("range", {})
@@ -2811,14 +2839,14 @@ class FightApp(App):
             R.relate(c, o, "apart")  # arrives at a distance; use the range key to close in
         die, key = self.roll_initiative(c)
         pos = next((i for i, n in enumerate(self.order) if self.init_keys[n] < key), len(self.order))
-        self.order.insert(pos, c["name"])
+        self.order.insert(pos, R.fid(c))
         self.chars.append(c)
         if pos <= self.turn:  # keep the current actor on the move
             self.turn += 1
         self.log_line(
             f"+ {c['name']} joins the fight: {fmt_initiative(die, key)}{' (reset)' if reset else ''}", "bold magenta"
         )
-        self.log_line("Order: " + " > ".join(self.order))
+        self.log_line("Order: " + self.order_text())
         self.notify(f"{c['name']} joins")
         if place is not None:
             if (cell := place(c)) is not None:
@@ -2826,7 +2854,7 @@ class FightApp(App):
             self.arrive(c)
         elif self.placement and self.panes_up():  # the user puts them on the map (the cursor starts by an exit)
             self.placing = True
-            self.push_screen(PlacementScreen([c["name"]], entry=True), lambda _: self.arrive(c))
+            self.push_screen(PlacementScreen([R.fid(c)], entry=True), lambda _: self.arrive(c))
         else:
             self.arrive(c)
         return None
@@ -2899,10 +2927,10 @@ class FightApp(App):
         scene = self.chars
         if dry:  # the whole scene is copied: interrupts touch third characters
             scene = copy.deepcopy(self.chars)
-            by = {c["name"]: c for c in scene}
-            actor = by[actor["name"]]
-            target = by[target["name"]] if target else None
-            compel_t = by[compel_t["name"]] if compel_t else None
+            by = {R.fid(c): c for c in scene}
+            actor = by[R.fid(actor)]
+            target = by[R.fid(target)] if target else None
+            compel_t = by[R.fid(compel_t)] if compel_t else None
         to, away = self.board.to_for(a), self.away if R.slipping(a) else None
         land = self.away if R.landing_action(a) else None
         before = None if dry or not self.board.animates() else R.fork(self.chars)  # where everyone was, for the motion
@@ -2939,8 +2967,9 @@ class FightApp(App):
         if mv := ev.get("moved"):
             self.log_line(f"   {actor['name']} moves {R.fmt_cell(mv['from'])} -> {R.fmt_cell(mv['to'])}")
         for k in ev.get("contests", []):
+            vs = ev.get("names", {}).get(k["vs"], k["vs"])
             self.log_line(
-                f"   vs {k['vs']}: attack {fmt_roll(k['attack_roll'], k.get('attack_parts'))} "
+                f"   vs {vs}: attack {fmt_roll(k['attack_roll'], k.get('attack_parts'))} "
                 f"vs defense {fmt_roll(k['defense_roll'], k.get('defense_parts'))} "
                 f"-> {'beaten' if k['margin'] > 0 else 'keeps them down'}"
             )
@@ -2961,12 +2990,12 @@ class FightApp(App):
 
     def _finish_action(self, ev: dict, actor: dict, a: dict, fp: tuple | None, before: list[dict] | None) -> None:
         """do_action(), a real act: the turn recorded and saved, then animated (when it is) before after_turn()."""
-        self.memory.record(actor["name"], a["id"], fp)
+        self.memory.record(R.fid(actor), a["id"], fp)
         self.auto_streak = self.auto_streak + 1 if self.auto_acting else 0  # a user turn (or step) resets it
         self.summaries = []  # a played turn starts the group `s` copies
-        self.summary_actor = actor["name"]
+        self.summary_actor = R.fid(actor)
         self.log_strip.log_summary(ev)
-        self.last_target[actor["name"]] = self.target_name  # the selection they acted with
+        self.last_target[R.fid(actor)] = self.target_id  # the selection they acted with
         R.save_all(self.chars, pool=True)
         self.cleanup()
         anim = (
@@ -3003,7 +3032,7 @@ class FightApp(App):
             self.autoplay.note_stall(self.stall_before)
             self.stall_before = None
         if ev.get("action"):
-            self.recent.note(actor["name"], ev["action"])  # a real turn: recency for the AI's next pick
+            self.recent.note(R.fid(actor), ev["action"])  # a real turn: recency for the AI's next pick
         if not self.panes_up():
             return None
         if ev.get("fled"):  # got away: out of the fight, and begin_turn ends it if that was the last rival
@@ -3064,9 +3093,9 @@ class FightApp(App):
 
         In turn order, around the last played turn's actor.
         """
-        by = {c["name"]: c for c in self.chars}
+        by = {R.fid(c): c for c in self.chars}
         chars = [by[n] for n in self.order if n in by]
-        actor = next((c for c in chars if c["name"] == self.summary_actor), None)
+        actor = by.get(self.summary_actor)
         return R.positions_prose(chars, self.grid, actor)
 
     def action_toggle_positions(self) -> None:
@@ -3207,10 +3236,10 @@ def scenario_setup(
     folder, so everyone is fresh): the preset sheets and the slot sheets loaded, each preset creature spawned into
     `creature_dir` in file order, presets and slots with `at` on their cells, slots with a zone in it (nearest its
     centre first: the zone becomes their side's), the objects on their cells, then one save. Sides, lethality and
-    AI from the presets and slots, `sides` / `lethal` / `auto` (the command line's) on top; the scene tags are the
-    scenario's plus `env`. Returns (chars, sides, lethal, auto, zones, env, map_path, intro, refs), `refs` the
-    presets' ids -> the names they got (objectives call them by id). ValueError when a cell can't be used or two
-    fighters share a name.
+    AI from the presets and slots, `sides` / `lethal` / `auto` (the command line's, each fighter a name or an id; one
+    that names nobody is left out) on top; the scene tags are the scenario's plus `env`. Returns (chars, sides, lethal,
+    auto, zones, env, map_path, intro, refs), every fighter by id, `refs` the presets' ids -> the fighters' ids
+    (objectives call them by preset id). ValueError when a cell can't be used or two fighters share a name or an id.
     """
     R.set_fight_map(grid)  # the fight's cells are saved for the scenario's map
     slot_chars = [R.load(f) for f in slot_files]
@@ -3222,17 +3251,28 @@ def scenario_setup(
         dup = next(n for n in names if names.count(n) > 1)
         msg = f"{dup} is already in the scene"
         raise ValueError(msg)
+    if err := R.check_scene(chars):
+        raise ValueError(err)
     out_sides, out_lethal, out_auto = _setup_entries(placed, chars, grid)
     _setup_zones(placed, chars, grid, zones)
     for o in sc["objects"]:
         R.spawn_object(o["name"], at=o["at"], grid=grid)
     R.save_all(chars, pool=True)
-    out_sides.update(sides or {})
-    out_lethal.update(lethal or {})
-    out_auto |= set(auto)
+    out_sides.update(by_fighter(chars, sides or {}))
+    out_lethal.update(by_fighter(chars, lethal or {}))
+    out_auto |= set(by_fighter(chars, dict.fromkeys(auto)))
     tags = list(dict.fromkeys([*sc["tags"], *(t.strip() for t in env.split(",") if t.strip())]))
     intro = [f"Scenario: {sc['name']}"] + ([sc["briefing"]] if sc.get("briefing") else [])
     return chars, out_sides, out_lethal, out_auto, zones, ",".join(tags), sc["map_path"], intro, refs
+
+
+def by_fighter(chars: Iterable[dict], named: dict) -> dict:
+    """`named` ({a fighter's name or id: value}, from a command line) keyed by fighter id; unknown ones left out."""
+    out = {}
+    for n, v in named.items():
+        if (c := R.find_fighter(chars, n)) is not None:
+            out[R.fid(c)] = v
+    return out
 
 
 def _setup_chars(sc: dict, slot_chars: list[dict], creature_dir: str | Path, taken: list) -> tuple[list, list, dict]:
@@ -3247,7 +3287,7 @@ def _setup_chars(sc: dict, slot_chars: list[dict], creature_dir: str | Path, tak
         taken.append(c["name"])
         chars.append(c)
         placed.append((c, f))
-    refs = {f["id"]: c["name"] for c, f in placed if f.get("id")}
+    refs = {f["id"]: R.fid(c) for c, f in placed if f.get("id")}
     for c, s in zip(slot_chars, sc["slots"], strict=False):
         chars.append(c)
         placed.append((c, s))
@@ -3259,11 +3299,11 @@ def _setup_entries(placed: list, chars: list[dict], grid: dict) -> tuple[dict, d
     out_sides, out_lethal, out_auto = {}, {}, set()
     for c, e in placed:
         if e.get("side"):
-            out_sides[c["name"]] = e["side"]
+            out_sides[R.fid(c)] = e["side"]
         if e.get("lethality"):
-            out_lethal[c["name"]] = e["lethality"]
+            out_lethal[R.fid(c)] = e["lethality"]
         if e.get("auto"):
-            out_auto.add(c["name"])
+            out_auto.add(R.fid(c))
         if e.get("at") is not None:
             R.place(c, e["at"], chars, grid)
     return out_sides, out_lethal, out_auto
@@ -3307,11 +3347,11 @@ def scenario_stubs(sc: dict, creatures: list[dict] | None = None) -> list[dict]:
     for s in sc["slots"]:
         out.append(({"name": s["label"], "side": s.get("side")}, s))
     stubs = []
-    for c, e in out:
+    for i, (c, e) in enumerate(out):
         status = {"hp": 1, "max_hp": 1, "conditions": {}}
         if e.get("at") is not None:
             status["position"] = list(e["at"])
-        stubs.append({**c, "current_status": status})
+        stubs.append({"_id": f"stub{i}", **c, "current_status": status})
     return stubs
 
 
@@ -3394,7 +3434,7 @@ def scenario_map(
         col = colors.get(s["side"], NO_SIDE_COLOR) if s.get("side") else NO_SIDE_COLOR
         for cell in place_cells(s, grid):
             tint[cell] = Look(tint=col, share=SLOT_TINT)
-    auto = {stub["name"] for stub, f in zip(stubs, sc["fighters"], strict=False) if f.get("auto", True)}
+    auto = {R.fid(stub) for stub, f in zip(stubs, sc["fighters"], strict=False) if f.get("auto", True)}
     text = map_text(
         grid, stubs, colors=colors, auto=auto, objects=scenario_objects(sc), tileset=tileset, overlay=tint.get
     )
@@ -4048,9 +4088,8 @@ def run_scenario(p: argparse.ArgumentParser, args: argparse.Namespace, path: str
         )
     except ValueError as e:
         p.error(f"--scenario: {e}")
-    names = {c["name"] for c in chars}
     for name in [*pairs["sides"], *pairs["lethal"], *args.auto]:
-        if name not in names:
+        if R.find_fighter(chars, name) is None:
             p.error(f"{name!r}: not the name of a fighter in this fight")
     log_path = None if args.no_log else creature_dir / LOG_FILE
     FightApp(
@@ -4094,18 +4133,16 @@ def delay_arg(text: str) -> float:
 
 
 def unknown_entries(chars: list[dict], folder: str | Path) -> list[str]:
-    """Names the open fight's state records that match no sheet.
+    """The ids the open fight's state records that match no sheet.
 
-    Names the open fight's state records that match no sheet: neither one loaded nor one in a folder the roster
+    The ids the open fight's state records that match no sheet: neither one loaded nor one in a folder the roster
     offers (the loaded sheets' folders and the fight's own, where a fighter who fled still has theirs).
     """
-    names = {c["name"] for c in chars}
+    ids = {R.fid(c) for c in chars}
     dirs = {Path(c["_path"]).resolve().parent for c in chars} | {Path(folder).resolve()}
     for d in dirs:
-        for f in sheet_files(d):
-            with contextlib.suppress(OSError, ValueError, AttributeError):
-                names.add(json.loads(f.read_text(encoding="utf-8")).get("name"))
-    return sorted(n for n in R.FIGHT["status"] if n not in names)
+        ids |= {f.stem for f in sheet_files(d)}
+    return sorted(i for i in R.FIGHT["status"] if i not in ids)
 
 
 def sheet_files(folder: str | Path) -> list[Path]:
@@ -4397,7 +4434,7 @@ def _open_main_fight(args: argparse.Namespace, grid: dict | None = None) -> Path
     if args.resume:  # the same folder, with its log
         creature_dir = Path(args.resume)
         args.logs = str(creature_dir.parent)
-    R.open_fight(creature_dir, grid)  # a new folder has no state: a new fight is fresh
+    R.open_fight(creature_dir, grid, args.files)  # a new folder has no state: a new fight is fresh
     if args.reset and args.resume:  # everyone back to their starting status, nothing on the ground
         R.FIGHT["status"].clear()
         R.FIGHT["legacy"] = False  # an old fight's leftovers don't count either
@@ -4414,9 +4451,11 @@ def _main_chars(p: argparse.ArgumentParser, args: argparse.Namespace, creature_d
     chars = [R.load(f) for f in args.files]
     if len({c["name"] for c in chars}) != len(chars):
         p.error("character names must be unique")
+    if err := R.check_scene(chars):
+        p.error(err)
     if args.resume:
-        for name in unknown_entries(chars, creature_dir):
-            print(f"{R.STATE}: no sheet named {name} (renamed?), its entry is kept", file=sys.stderr)
+        for i in unknown_entries(chars, creature_dir):
+            print(f"{R.STATE}: no sheet for {i} (deleted?), its entry is kept", file=sys.stderr)
     templates = [R.creature_template(cid) for cid in args.creature]  # unknown id: exits with the known ones
     if sum(not R.fixed(c) for c in chars + templates) < MIN_FIGHTERS:  # a trap doesn't make a fight
         p.error("need at least two characters")
@@ -4432,16 +4471,16 @@ def _main_chars(p: argparse.ArgumentParser, args: argparse.Namespace, creature_d
 def _main_pairs(
     p: argparse.ArgumentParser, args: argparse.Namespace, saved: dict, chars: list[dict]
 ) -> tuple[dict, dict]:
-    """main(): the sides and the lethality, saved ones overridden by --side and --lethality."""
+    """main(): the sides and the lethality (by fighter id), saved ones overridden by --side and --lethality."""
     sides, lethal = dict(saved["sides"]), dict(saved["lethal"])
     for raw, out_, check in ((args.side, sides, None), (args.lethality, lethal, AI.LETHALITY)):
         for item in raw:
             name, _, value = item.partition("=")
-            if not _ or name not in {c["name"] for c in chars}:
+            if not _ or (c := R.find_fighter(chars, name)) is None:
                 p.error(f"{item!r}: expected NAME=VALUE with the name of a fighter in this fight")
             if check and value not in check:
                 p.error(f"{item!r}: lethality must be one of {', '.join(check)}")
-            out_[name] = value.strip()
+            out_[R.fid(c)] = value.strip()
     return sides, lethal
 
 
@@ -4501,16 +4540,14 @@ def zone_on(rect: Sequence[int], grid: dict) -> tuple | None:
         return None
 
 
-def _main_place(
-    p: argparse.ArgumentParser, args: argparse.Namespace, chars: list[dict], names: set, grid: dict
-) -> None:
-    """main(): --place's fighters put on their cells (and saved)."""
+def _main_place(p: argparse.ArgumentParser, args: argparse.Namespace, chars: list[dict], grid: dict) -> None:
+    """main(): --place's fighters (a name or an id) put on their cells (and saved)."""
     for item in args.place:
         name, _, cell = item.partition("=")
-        if not _ or name not in names:
+        if not _ or (c := R.find_fighter(chars, name)) is None:
             p.error(f"--place {item!r}: expected NAME=X,Y with the name of a fighter in this fight")
         try:
-            R.place(next(c for c in chars if c["name"] == name), R.parse_cell(cell, grid), chars, grid)
+            R.place(c, R.parse_cell(cell, grid), chars, grid)
         except (SystemExit, ValueError) as e:
             p.error(f"--place {item!r}: {e}")
     if args.place:
@@ -4561,13 +4598,14 @@ def _main_fight(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
     chars = _main_chars(p, args, creature_dir)
     log_path = None if args.no_log else fight_log_path(creature_dir)
     sides, lethal = _main_pairs(p, args, saved, chars)
-    names = {c["name"] for c in chars}
+    ids = {R.fid(c) for c in chars}
     for name in args.auto:
-        if name not in names:
+        if R.find_fighter(chars, name) is None:
             p.error(f"--auto {name!r}: not the name of a fighter in this fight")
-    auto = {n for n in saved["auto"] if n in names} | set(args.auto)  # a saved name no longer here is dropped
+    auto = {n for n in saved["auto"] if n in ids} | set(by_fighter(chars, dict.fromkeys(args.auto)))  # a saved
+    # fighter no longer here is dropped
     zones = _main_zones(p, args, saved, grid, chars=chars, sides=sides)
-    _main_place(p, args, chars, names, grid)
+    _main_place(p, args, chars, grid)
     FightApp(
         chars,
         args.env or saved["env"],

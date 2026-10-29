@@ -88,8 +88,8 @@ HOW_WON = {  # how a match was won (the objective's type, or the referee), in th
 class Match:
     """The match a MatchApp plays.
 
-    The tournament's state, the stage and match (from 0), its fighters in slot order (`names`) with their sides, the
-    two entrants with their fighters and their sides, and its extra turns per fighter (`high_risk`; 0: not a
+    The tournament's state, the stage and match (from 0), its fighters (ids) in slot order (`names`) with their sides,
+    the two entrants with their fighters and their sides, and its extra turns per fighter (`high_risk`; 0: not a
     high-risk match).
     """
 
@@ -170,14 +170,15 @@ class MatchApp(F.FightApp):
         super().update_subtitle()
         self.sub_title = f"{self.match.title()}  |  {self.sub_title}"
 
-    def participant(self, name: str) -> dict:
-        """A participant as a fighter: in the fight, else (fled) their status as the fight state keeps it."""
-        found = next((c for c in self.chars if c["name"] == name), None)
+    def participant(self, fid: str) -> dict:
+        """A participant (by id) as a fighter: in the fight, else (fled) their status as the fight state keeps it."""
+        found = next((c for c in self.chars if R.fid(c) == fid), None)
         if found is not None:
             return found
         return {
-            "name": name,
-            "current_status": dict((R.FIGHT or {}).get("status", {}).get(name) or {"hp": 0, "max_hp": 1}),
+            "_id": fid,
+            "name": self.match.state.name_of(fid),
+            "current_status": dict((R.FIGHT or {}).get("status", {}).get(fid) or {"hp": 0, "max_hp": 1}),
         }
 
     def scenario_tick(
@@ -261,9 +262,9 @@ class MatchApp(F.FightApp):
         self.sc.aftermath[:] = left
         return self.order.index(left[0]) if left else None
 
-    def still_in(self, names: list[str]) -> list[str]:
-        """`names` less the dead and those no longer in the fight."""
-        return [n for n in names if n in self.order and not R.dead(self.by_name(n))]
+    def still_in(self, ids: list[str]) -> list[str]:
+        """`ids` less the dead and those no longer in the fight."""
+        return [n for n in ids if n in self.order and not R.dead(self.by_id(n))]
 
     def next_extra_round(self) -> list[str]:
         """Another extra round starts, in the order of the first (logged with the rounds left); its fighters."""
@@ -277,8 +278,8 @@ class MatchApp(F.FightApp):
         """A turn of the extra round ended (or someone left): its fighter off the list; True when the match ended."""
         if self.over:
             return False
-        if ended_turn is not None and ended_turn["name"] in self.sc.aftermath:
-            self.sc.aftermath.remove(ended_turn["name"])
+        if ended_turn is not None and R.fid(ended_turn) in self.sc.aftermath:
+            self.sc.aftermath.remove(R.fid(ended_turn))
         head = self.aftermath_head()
         self.save_settings()
         if head is None:
@@ -371,11 +372,11 @@ class MatchApp(F.FightApp):
 # ---------------------------------------------------------------------------- the bracket
 
 
-def fighter_hp(state: T.TournamentState, name: str) -> tuple[int, int]:
+def fighter_hp(state: T.TournamentState, fid: str) -> tuple[int, int]:
     """(HP, max HP) a fighter goes into their next match with (fresh before their first, and with full recovery)."""
-    s = None if state.record["full_recovery"] else state.status.get(name)
+    s = None if state.record["full_recovery"] else state.status.get(fid)
     if s is None:
-        s = R.fresh_status(json.loads(Path(state.sheet_for(name)).read_text(encoding="utf-8")))
+        s = R.fresh_status(json.loads(Path(state.sheet_for(fid)).read_text(encoding="utf-8")))
     return s["hp"], s["max_hp"]
 
 
@@ -557,11 +558,12 @@ class TournamentApp(App):
             a, b = self.state.match(*nxt)["slots"]
             self.sub_title = f"Next: {a} vs {b}  ({self.state.stage_label(nxt[0])})"
 
-    def person_line(self, name: str) -> Text:
-        """A fighter still in: ("<team> · ") name, HP going into their next match, who controls them."""
-        hp, top = fighter_hp(self.state, name)
-        who = "AI" if self.state.control.get(name) == T.AI else "you"
-        team = self.state.team_of(name)
+    def person_line(self, fid: str) -> Text:
+        """A fighter still in (by id): ("<team> · ") name, HP going into their next match, who controls them."""
+        hp, top = fighter_hp(self.state, fid)
+        who = "AI" if self.state.control.get(fid) == T.AI else "you"
+        team = self.state.team_of(fid)
+        name = self.state.name_of(fid)
         label = f"{team} · {name}" if team else name
         text = Text(f"{label[:30]:<30} ")
         text.append(f"HP {hp}/{top}".ljust(11), "dim")
@@ -727,7 +729,7 @@ def saved_match(state: T.TournamentState, si: int, mi: int) -> Match:
     """Match (si, mi) as open_match() recorded it (a state saved before teams: its two participants in slot order)."""
     m = state.match(si, mi)
     entrant_sides = state.entrant_sides(si, mi)
-    fighters = m.get("fighters") or {e: [e] for e in m["slots"]}
+    fighters = m.get("fighters") or {e: state.members(e) for e in m["slots"]}
     sides = m.get("sides") or {n: entrant_sides[e] for e, names in fighters.items() for n in names}
     names = list(sides)
     return Match(state, si, mi, names, sides, list(m["slots"]), fighters, entrant_sides, state.stage_high_risk(si))
@@ -740,7 +742,7 @@ def resumed_match_app(
     folder = state.match_folder(si, mi)
     saved = F.load_settings(folder)
     grid = R.load_map(saved["map"])
-    R.open_fight(folder, grid)  # the cells it saved are on its map
+    R.open_fight(folder, grid, saved["sheets"])  # the cells it saved are on its map
     chars = [R.load(f) for f in saved["sheets"] if Path(f).is_file()]
     match = saved_match(state, si, mi)
     auto = (set(saved["auto"]) - set(match.names)) | {n for n in match.names if state.control.get(n) == T.AI}
@@ -811,11 +813,11 @@ def run_tournament(p: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         record = T.load_tournament(path, args.scenarios)
     except SystemExit as e:
         p.error(f"--tournament: {e}")
-    names = {x["name"] for x in record["fighters"]}
-    for name in args.auto:
-        if name not in names:
+    want = {name: T.find_fighter(record, name) for name in args.auto}
+    for name, fid in want.items():
+        if fid is None:
             p.error(f"--auto {name!r}: not the name of a participant")
-    state = T.TournamentState.start(tournament_folder(args.logs), record, seed=args.seed, auto=args.auto)
+    state = T.TournamentState.start(tournament_folder(args.logs), record, seed=args.seed, auto=want.values())
     return play(state, args)
 
 
@@ -826,7 +828,7 @@ def resume_tournament(p: argparse.ArgumentParser, args: argparse.Namespace) -> i
     except SystemExit as e:
         p.error(f"--resume: {e}")
     for name in args.auto:
-        if name not in state.control:
+        if (fid := state.find(name)) is None:
             p.error(f"--auto {name!r}: not the name of a participant")
-        state.set_control(name, T.AI)
+        state.set_control(fid, T.AI)
     return play(state, args)

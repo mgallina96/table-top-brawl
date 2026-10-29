@@ -330,25 +330,25 @@ class TurnPanel(Vertical):
         """The compel target picked for the selected action, or None."""
         if not self.needs_compel_target(self.fight.selected_action()):
             return None
-        return next((c for c in self.compel_candidates() if c["name"] == self.fight.compel_name), None)
+        return next((c for c in self.compel_candidates() if R.fid(c) == self.fight.compel_id), None)
 
     def rebuild_compel(self) -> None:
         """The compel selector again: who the selected action may compel."""
         sel = self.fight.query_one("#compel", Selector)
         sel.changed = self.set_compel
         cands = self.compel_candidates()
-        names = [c["name"] for c in cands]
-        if self.fight.compel_name not in names:
-            self.fight.compel_name = names[0] if names else None
+        ids = [R.fid(c) for c in cands]
+        if self.fight.compel_id not in ids:
+            self.fight.compel_id = ids[0] if ids else None
         sel.set_items(
-            [(c["name"], Text(c["name"] + (" (you)" if c is self.fight.actor else out_label(c)))) for c in cands],
-            self.fight.compel_name,
+            [(R.fid(c), Text(c["name"] + (" (you)" if c is self.fight.actor else out_label(c)))) for c in cands],
+            self.fight.compel_id,
         )
         sel.display = self.needs_compel_target(self.fight.selected_action())
 
-    def set_compel(self, name: str | None) -> None:
-        """The compel selector changed: `name` is the compel target."""
-        self.fight.compel_name = name
+    def set_compel(self, fid: str | None) -> None:
+        """The compel selector changed: `fid` is the compel target's id."""
+        self.fight.compel_id = fid
 
     def check(self, a: dict, *, real: bool) -> str | None:
         """Legality reason (None = ok) for action `a` against the current selection."""
@@ -406,8 +406,8 @@ class TurnPanel(Vertical):
         return t
 
     def target_items(self) -> list:
-        """The target selector's items: the opponents nearest first, then self."""
-        return [(c["name"], self.target_label(c)) for c in self.target_order()] + [
+        """The target selector's items (by fighter id): the opponents nearest first, then self."""
+        return [(R.fid(c), self.target_label(c)) for c in self.target_order()] + [
             (SELF, Text("self / no target", style="dim"))
         ]
 
@@ -415,14 +415,17 @@ class TurnPanel(Vertical):
         """The target selector again."""
         sel = self.fight.query_one("#targets", Selector)
         sel.changed = self.set_target
-        sel.set_items(self.target_items(), self.fight.target_name)
+        sel.set_items(self.target_items(), self.fight.target_id)
 
-    def set_target(self, name: str | None) -> None:
-        """The target changed (the selector, t, T, a click on the map or the roster): the actions are judged again."""
-        if name == self.fight.target_name:
+    def set_target(self, fid: str | None) -> None:
+        """The target changed (the selector, t, T, a click on the map or the roster): the actions are judged again.
+
+        `fid`: the new target's id (or SELF, or None).
+        """
+        if fid == self.fight.target_id:
             return
-        self.fight.target_name = name
-        if self.fight.query_one("#targets", Selector).value != name:
+        self.fight.target_id = fid
+        if self.fight.query_one("#targets", Selector).value != fid:
             self.rebuild_targets()
         self.rebuild_actions()  # legality depends on the target
         self.fight.roster.refresh_roster_text()
@@ -431,7 +434,7 @@ class TurnPanel(Vertical):
         """A click on an opponent on the map: they become the target."""
         c = next((o for o in self.fight.opponents() if R.position(o) == tuple(cell)), None)
         if c is not None and not self.fight.over:
-            self.set_target(c["name"])
+            self.set_target(R.fid(c))
 
     def rebuild_actions(self) -> None:
         """The action list again: usable actions first, by category; the blocked ones marked, or folded (h)."""
@@ -494,7 +497,7 @@ class TurnPanel(Vertical):
             return None  # queued before the list was rebuilt (a new turn, an AI pick): it would undo the new selection
         if ev.option_list.id == "actions":
             self.fight.action_id = ev.option.id
-            self.fight.last_action[self.fight.actor["name"]] = ev.option.id
+            self.fight.last_action[R.fid(self.fight.actor)] = ev.option.id
             if self.fight.board.fit_dest():  # the destination is out of this action's reach: back to standing still
                 return self.rebuild_actions()
             self.update_detail()
@@ -587,7 +590,7 @@ class TurnPanel(Vertical):
         if req:
             out.append("Needs: " + requires_text(req) + "\n")
         note = self.fight.ai_note
-        if note and note["turn"] == self.fight.turn_no and note["actor"] == actor["name"]:
+        if note and note["turn"] == self.fight.turn_no and note["actor"] == R.fid(actor):
             out.append("\nAI suggestion\n", "bold cyan")
             for i, line in enumerate(note["lines"]):
                 out.append(("> " if i == 0 else "  ") + line + "\n", "cyan" if i == 0 else "dim")

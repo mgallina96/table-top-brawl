@@ -1179,6 +1179,7 @@ class ScenarioForm(Vertical):
             side = e.get("side") if isinstance(e.get("side"), str) and e.get("side") else None
             stubs.append(
                 {
+                    "_id": f"stub{len(stubs)}",  # a stand-in's id: the map tells them apart by it
                     "name": names.get(sel, "?"),
                     "side": side,
                     "current_status": {"hp": 1, "max_hp": 1, "conditions": {}, "position": list(cell)},
