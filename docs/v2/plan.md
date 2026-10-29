@@ -70,6 +70,9 @@ after it. 6 is the largest (it touches data and the editor). 7 is where the payo
 - **Behaviour stays** unless the change says otherwise: the specs' scenarios keep passing, the shipped data plays the
   same. Where a change has to alter what a player sees (a log line, a file format), it says so in its proposal and
   updates the manual as usual.
+- **The narrator's text is the contract.** The external narrator reads only the beat (the fight screen's blue
+  `[ACT]` line), the summary (the orange `[...]` line) and `narration.txt`. No V2 change alters their words unless
+  it says so on purpose; the JSON fields around them may change.
 - **Old files still load.** `fight.state` files, fight logs, sheets and actions written before V2 load through a
   one-way migration on read (and `fights-uuid-names`-style tooling where a file must be rewritten). A V2 change never
   leaves `data/` unloadable.
@@ -105,7 +108,7 @@ after it. 6 is the largest (it touches data and the editor). 7 is where the payo
 
 Answer them before applying the change they belong to (each change's design.md has the detail).
 
-- #1: ~~keep display names unique within a fight?~~ Decided: yes, names stay unique within a fight. The CLI's JSON gains ids plus a `names` map: fine for
+- #1: ~~keep display names unique within a fight?~~ Decided: yes, names stay unique within a fight. The CLI's JSON carrying ids plus a `names` map: fine (decided; the narrator reads only the beat, the summary and `narration.txt`).
   narrator tooling?
 - #2: ~~unscripted rolls fail a test by default?~~ Decided: yes, they fail unless the script passes `otherwise=`. Leftover scripted values are checked only on request?
 - #3: undo on the fight screen now or as a follow-up (proposed: follow-up; the CLI gets `fights-resolve undo`)? Turn

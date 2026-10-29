@@ -216,3 +216,6 @@ branch, and `v2` merges into `main` only when V2 is done.
 
 - None left. Decided (author, 2026-10-29): display names stay unique within a fight, for good: the narrator, the log,
   the roster and `--auto NAME` tell fighters apart by name.
+- Decided (author, 2026-10-29): the CLI's JSON carrying ids plus `names` is fine. The external narrator reads only
+  the beat (the fight screen's blue `[ACT]` line), the summary (the orange `[...]` line) and `narration.txt`, which
+  keep their exact words here.
