@@ -54,15 +54,15 @@ class TestLoadSave:
         a.session.save()
         assert a["_path"].endswith("A.json")
         assert (tmp_path / "A.json").read_bytes() == before
-        assert json.loads((_fight.folder / R.STATE).read_text())["status"]["A"]["hp"] == 7
-        assert R.st(R.load(a["_path"]))["hp"] == 7
+        assert json.loads((_fight.folder / R.STATE).read_text())["fighters"]["A"]["hp"] == 7
+        assert R.st(R.open_fight(_fight.folder).join(R.load(a["_path"])))["hp"] == 7
 
     def test_save_leaves_no_tempfiles(self, make_char, tmp_path, _fight):
         a = make_char("A")
         a.session.save()
         a.session.save()
         assert sorted(os.listdir(tmp_path)) == ["A.json", "fight"]
-        assert os.listdir(_fight.folder) == [R.STATE]
+        assert sorted(os.listdir(_fight.folder)) == ["fight.commands", R.STATE]
 
     def test_save_keeps_unicode(self, make_char, tmp_path, _fight):
         a = make_char("Zoë")  # Zoë.json: its id is "Zoë"

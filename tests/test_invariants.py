@@ -18,11 +18,11 @@ from invariants import (
     check_chars,
     check_move_records,
     check_parts,
-    check_sheets_unchanged,
+    check_defs_unchanged,
     check_traps,
     fight,
     narrator_text,
-    sheets_outside_status,
+    defs_outside,
 )
 
 
@@ -68,7 +68,7 @@ def test_killed(pair):
 def test_the_holder_goes_down(make_char):
     a, b, c = make_char("A"), make_char("B"), make_char("C")
     R.set_range_scene(a, b, "clinch")
-    R.set_range_scene(c, a, "striking")
+    R.set_range_scene(c, a, "striking", [b])
     R.st(b).update(pinned_by="A", submission_progress=1, submission_hold={"by": "A"})
     R.st(b)["conditions"].update(pinned=None, prone=None)
     R.st(a)["hp"] = 1
@@ -134,10 +134,10 @@ def test_a_plate_goes_off_once(make_char, fight):
     try:
         sprung = 0
         for cell in (plate, (20, 2), plate):
-            before = R.save_traps()
+            before = fight.state.traps
             use_grid(a.session, bar)
             ev = a.session.resolve(R.Command(actor=a, action=common("guard"), others=[a], to=cell), faces({"cell_check": always(6)}))
-            check_traps(before, ev, bar)
+            check_traps(before, ev, fight.state.traps, bar)
             sprung += sum(1 for r in ev.get("terrain", []) if r.get("sprung"))
             if cell == plate and sprung == 1:
                 assert not R.unrevealed(bar, plate)
@@ -148,10 +148,10 @@ def test_a_plate_goes_off_once(make_char, fight):
 
 def test_shoved_at_a_blade_trap(make_char):
     a = make_char("A", stats={"STR": 10})
-    trap = R.creature_sheet(R.creature_template("blade_trap"), "Blade trap 1")
+    trap = a.session.join(R.creature_sheet(R.creature_template("blade_trap"), "Blade trap 1"))
     R.place_scene(trap, (4, 4), [a, trap])
     R.place_scene(a, (4, 5), [a, trap])
-    fixtures = {id(trap): (4, 4)}
+    fixtures = {R.fid(trap): (4, 4)}
     for aid in ("shove", "grab", "tackle", "pin"):
         if R.why_not(a.session.state, R.Command(actor=a, action=common(aid), target=trap, others=[a, trap], env=set())) is None:
             ev = a.session.resolve(R.Command(actor=a, action=common(aid), target=trap, others=[a, trap]), faces(HIT))
@@ -179,9 +179,10 @@ def test_move_strike_step_away(make_char):
 
 def test_a_whole_fight_changes_only_the_status(make_char):
     chars = [make_char("A", stats={"STR": 7}), make_char("B", stats={"AGI": 7})]
-    before = sheets_outside_status(chars)
+    session = chars[0].session
+    before = defs_outside(session.state)
     fight(chars, 3)
-    check_sheets_unchanged(chars, before)
+    check_defs_unchanged(session.state, before)
 
 
 def test_a_hit_with_damage_says_no_number(pair):

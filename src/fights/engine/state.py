@@ -392,7 +392,8 @@ class Command:
         setter(self, "target", command_id(self.target))
         setter(self, "compel_target", command_id(self.compel_target))
         if self.others is not None:
-            setter(self, "others", tuple(o if isinstance(o, str) else command_id(o) for o in self.others))
+            ids = (o if isinstance(o, str) else command_id(o) for o in self.others)
+            setter(self, "others", tuple(i for i in ids if i is not None))  # a missing target in the list is no one
         for k in ("to", "then", "away", "land"):
             if getattr(self, k) is not None:
                 setter(self, k, tuple(getattr(self, k)))

@@ -71,7 +71,6 @@ def roster_sheet(i: int, name: str, side: str) -> dict:
         return G.sheet(k, name, side)
     c = R.creature_sheet(R.creature_template(CREATURES[k - len(G.SHEETS)]), name)
     c["side"] = side
-    c["current_status"]["range"] = {}
     return c
 
 
@@ -84,6 +83,7 @@ def camps(n: int, grid: dict, seed: int, gap: int = 10, per_side: bool = False) 
     for k in range(half):
         chars.append(roster_sheet(picks[k], f"R{k}", "red"))
         chars.append(roster_sheet(picks[k], f"B{k}", "blue"))
+    chars = G.live(chars, grid)
     w, h = grid["w"], grid["h"]
     mid_x, mid_y = w // 2, h // 2
     for c in chars:
@@ -122,16 +122,16 @@ def turn(actor: dict, chars: list, order: list, grid: dict, rng: D.Dice, budgets
 def _turn(actor, chars, order, grid, rng, budgets, env, deep, params, stall) -> bool:
     if not R.can_act(actor) or R.compel_stuck(actor, set(env), chars):
         if not R.dead(actor):
-            R.upkeep(actor, rng, grid)
-            R.cleanup(chars)
+            R.upkeep_scene(actor, rng, grid)
+            R.cleanup_scene(chars)
         return True
     with param(*(params or {}).get(actor["side"], (None, None))):
         ranked = ai.suggest(actor, chars, set(env), grid=grid, budget=side_budget(actor, budgets), deep=deep,
                             stall=stall.quiet if stall is not None else 0)
     best = ranked[0]
-    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
+    ev = R.resolve_scene(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
                    to=best.get("to"), away=best.get("away"), grid=grid, land=best.get("land"))
-    R.cleanup(chars)
+    R.cleanup_scene(chars)
     if ev.get("fled"):
         order.remove(actor)
         chars.remove(actor)
@@ -151,8 +151,6 @@ def play(chars: list, grid: dict, seed: int, budgets: dict, max_rounds: int = 60
          deep: bool = True, params: dict | None = None):
     """A fight to the end (or `max_rounds` rounds, or `stop_round`): returns (winner side or None, rounds, order)."""
     rng = D.Dice(seed)  # the same draws as random.Random(seed)
-    saved = list(R.POOL)
-    R.POOL[:] = []
     order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     rounds = 0
     stall = ai.Stall()
@@ -167,7 +165,7 @@ def play(chars: list, grid: dict, seed: int, budgets: dict, max_rounds: int = 60
             rounds += 1
         return None, rounds, order
     finally:
-        R.POOL[:] = saved
+        pass
 
 
 # --------------------------------------------------------------------------- decisions
@@ -205,7 +203,7 @@ def compare(chars: list, actor: dict, grid: dict, cfg: dict) -> dict:
     best, pick = ref[0], got[0]
     same = key_of(best) == key_of(pick)
     near = {key_of(r) for r in ref[:ai.SIM_TOP] if r.get("simulated") and (r is best or r.get("tied"))}
-    legal = R.why_not(pick["action"], actor, pick["target"], env, pick["object"], chars, pick["compel_target"],
+    legal = R.why_not_scene(pick["action"], actor, pick["target"], env, pick["object"], chars, pick["compel_target"],
                       to=pick.get("to"), grid=grid) is None
     regret = 0.0
     if not same:
@@ -375,10 +373,10 @@ def standoff_scene() -> tuple[list[dict], dict, dict]:
         c = copy.deepcopy(R.load(str(R.resolve_scenario_path(f["sheet"], None, R.scenario_sheet_bases()))))
         c.pop("_path", None)
         assert c["name"] == f["name"], (c["name"], f["name"])
-        c["current_status"] = copy.deepcopy(c["starting_status"])
-        R.st(c)["range"] = {}
-        R.st(c)["position"] = list(f["cell"])
         chars.append(c)
+    chars = G.live(chars, grid)
+    for c, f in zip(chars, spec["fighters"], strict=True):
+        R.st(c)["position"] = list(f["cell"])
     R.sync_ranges(chars)
     lethal = {R.fid(c): spec["lethality"] for c in chars}
     return chars, grid, lethal
@@ -392,8 +390,6 @@ def standoff_task(args: tuple) -> dict:
     ai.STALL_STEP, ai.QUIET_ROUNDS = step, quiet
     chars, grid, lethal = standoff_scene()
     rng = D.Dice(seed)  # the same draws as random.Random(seed)
-    saved = list(R.POOL)
-    R.POOL[:] = []
     order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     stall, memory = ai.Stall(), ai.Repeats()
     acts = idles = 0
@@ -414,8 +410,8 @@ def standoff_task(args: tuple) -> dict:
                 before = ai.Stall.view(chars, grid, None, lethal, actor=actor)
                 if not R.can_act(actor) or R.compel_stuck(actor, set(), chars):
                     if not R.dead(actor):
-                        R.upkeep(actor, rng, grid)
-                        R.cleanup(chars)
+                        R.upkeep_scene(actor, rng, grid)
+                        R.cleanup_scene(chars)
                 else:
                     fp = memory.fingerprint(actor, chars, None, grid)
                     ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
@@ -429,10 +425,10 @@ def standoff_task(args: tuple) -> dict:
                         idles += 1
                         used[best["action"]["id"]] = used.get(best["action"]["id"], 0) + 1
                     start = R.position(actor)
-                    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars,
+                    ev = R.resolve_scene(actor, best["action"], best["target"], best["object"], rng, chars,
                                    best["compel_target"], to=best.get("to"), away=best.get("away"), grid=grid,
                                    land=best.get("land"))
-                    R.cleanup(chars)
+                    R.cleanup_scene(chars)
                     memory.record(R.fid(actor), best["action"]["id"], fp)
                     end = R.position(actor)
                     cells, n = streak.get(actor["name"], (frozenset(), 0))
@@ -453,7 +449,7 @@ def standoff_task(args: tuple) -> dict:
                 rounds += 1
         finished = finished or sum(R.can_act(c) for c in chars) <= 1
     finally:
-        R.POOL[:] = saved
+        pass
     return {"seed": seed, "pressure": pressure, "step": step, "quiet": quiet, "acts": acts, "idle": idles,
             "max_quiet_rounds": max_quiet, "max_quiet_turns": max_run, "rounds": rounds, "finished": finished,
             "standing": sum(R.can_act(c) for c in chars), "streak": worst[0], "streak_by": worst[1],
@@ -515,26 +511,28 @@ def deathmatch_scene(seed: int) -> tuple[list[dict], dict, dict, dict]:
     grid = R.load_map(sc["map_path"]) if sc["map_path"] else R.default_grid()
     rng = random.Random(seed)
     picks = rng.sample(range(len(G.SHEETS)), 2)
-    chars, lethal, count = [], {}, {}
+    chars, lethal, count, cells = [], {}, {}, []
     for f in sc["fighters"]:
         tpl = R.creature_template(f["creature"])
         k = count[f["creature"]] = count.get(f["creature"], 0) + 1
         c = R.creature_sheet(tpl, tpl["name"] if k == 1 else f"{tpl['name']} {k}")
         if f.get("side"):
             c["side"] = f["side"]
-        R.st(c)["position"] = list(f["at"])
         chars.append(c)
+        cells.append(f["at"])
     for k, s in zip(picks, sc["slots"], strict=True):
         c = G.sheet(k, s["label"], s["side"])
         c["_sheet"] = G.SHEETS[k].stem
-        R.st(c)["position"] = list(s["at"])
         if s.get("lethality"):
             lethal[R.fid(c)] = s["lethality"]
         chars.append(c)
+        cells.append(s["at"])
+    chars = G.live(chars, grid)
+    for c, cell in zip(chars, cells, strict=True):
+        R.st(c)["position"] = list(cell)
     R.sync_ranges(chars)
-    R.POOL[:] = []
     for o in sc["objects"]:
-        R.spawn_object(o["name"], at=o["at"], grid=grid)
+        chars[0].session.spawn_object(o["name"], 1, o["at"])
     return chars, grid, lethal, sc
 
 
@@ -553,6 +551,7 @@ def deathmatch_wave(sc: dict, rnd: int, chars: list, order: list, lethal: dict) 
                 c["side"] = f["side"]
             if f.get("lethality"):
                 lethal[R.fid(c)] = f["lethality"]
+            c = chars[0].session.join(c, R.fresh_status(c))
             R.st(c)["position"] = list(f["at"])
             chars.append(c)
             order.append(c)
@@ -564,7 +563,6 @@ def deathmatch_task(args: tuple) -> dict:
     the fighters' acts (not the traps'), the ones aimed at a fixture, whether one side was left standing (the traps
     don't count, as on the fight screen) and the rounds it took."""
     seed, max_rounds = args
-    saved = list(R.POOL)
     chars, grid, lethal, sc = deathmatch_scene(seed)
     sheets = [c["_sheet"] for c in chars if c.get("_sheet")]
     rng = D.Dice(seed)  # the same draws as random.Random(seed)
@@ -592,8 +590,8 @@ def deathmatch_task(args: tuple) -> dict:
                 if (not R.can_act(actor) or R.compel_stuck(actor, set(), chars)
                         or R.fixed_idle(actor, set(), chars, grid)):
                     if not R.dead(actor):
-                        R.upkeep(actor, rng, grid)
-                        R.cleanup(chars)
+                        R.upkeep_scene(actor, rng, grid)
+                        R.cleanup_scene(chars)
                 else:
                     fp = memory.fingerprint(actor, chars, None, grid)
                     ranked = ai.suggest(actor, chars, set(), None, lethal, grid=grid, budget=ai.FIGHT,
@@ -609,10 +607,10 @@ def deathmatch_task(args: tuple) -> dict:
                         at_trap += hit_trap
                         if t is not None and actor.get("_sheet") and actor["name"] not in first:
                             first[actor["name"]] = t["name"]
-                    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars,
+                    ev = R.resolve_scene(actor, best["action"], best["target"], best["object"], rng, chars,
                                    best["compel_target"], to=best.get("to"), away=best.get("away"), grid=grid,
                                    land=best.get("land"))
-                    R.cleanup(chars)
+                    R.cleanup_scene(chars)
                     memory.record(R.fid(actor), best["action"]["id"], fp)
                     if ev.get("fled"):
                         order.remove(actor)
@@ -623,7 +621,7 @@ def deathmatch_task(args: tuple) -> dict:
         if winner is None and len(left := standing_sides()) <= 1:
             winner = next(iter(left), "")
     finally:
-        R.POOL[:] = saved
+        pass
     return {"seed": seed, "sheets": sheets, "acts": acts, "at_trap": at_trap, "finished": winner is not None,
             "winner": winner or None, "rounds": rounds, "first": first, "s": time.perf_counter() - t0}
 

@@ -78,26 +78,25 @@ def test_fixed_creatures_arent_rated(capsys):
 
 def test_the_ai_only_plays_legal_moves(monkeypatch, fight):
     """Everything the AI resolves passes why_not first, and the pool is left as it was."""
-    real = R.resolve
+    real = R.resolve_scene
 
     def checked(actor, a, target, obj, rng, others=(), compel_target=None, **kw):
-        use_grid(actor.session, kw.get("grid"))
-        actor.session.set_sides(kw.get("sides"))
-        assert R.why_not(actor.session.state, R.Command(actor=actor, action=a, target=target, object=obj, others=others, compel_target=compel_target, to=kw.get("to"), env=set())) is None, (a["id"], kw.get("to"))
+        why = R.why_not_scene(a, actor, target, set(), obj, others, compel_target, to=kw.get("to"),
+                              sides=kw.get("sides"), grid=kw.get("grid"))
+        assert why is None, (a["id"], kw.get("to"))
         assert a["id"] != "help" and not a.get("flee") or R.compulsion(actor), a["id"]
         return real(actor, a, target, obj, rng, others, compel_target, **kw)
 
-    monkeypatch.setattr(R, "resolve", checked)
+    monkeypatch.setattr(R, "resolve_scene", checked)
     fight.set_ground([{"name": "stone", "tags": ["light", "throwable"]}])
     for i, stem in enumerate(("pete_rammer", "zoya_mitchell", "luz_avalos")):
         RT.duel(sheet(stem), B.baseline(5), i, R.common_actions())
-    assert fight.state.ground == [{"name": "stone", "tags": ["light", "throwable"]}]
-    fight.set_ground([])
+    assert list(fight.state.ground) == [{"name": "stone", "tags": ["light", "throwable"]}]
 
 
 def test_duels_start_on_the_arena_with_the_sides_swapped(monkeypatch):
     """Both fighters begin 4 cells apart on the centre row; who starts on the west alternates between duels."""
-    real = R.resolve
+    real = R.resolve_scene
 
     first = {}
 
@@ -106,7 +105,7 @@ def test_duels_start_on_the_arena_with_the_sides_swapped(monkeypatch):
             first.setdefault(c["name"], R.position(c))
         return real(actor, a, target, obj, rng, others, compel_target, **kw)
 
-    monkeypatch.setattr(R, "resolve", watch)
+    monkeypatch.setattr(R, "resolve_scene", watch)
     west = []
     for seed in (0, 1, 2, 3):
         first.clear()
@@ -180,7 +179,7 @@ def test_the_default_picker_is_choose():
 def test_duels_play_the_best_move(monkeypatch):
     """Every duel turn plays the heuristic's best-valued move (ties by option order), whatever the duel's rng, and
     the same duel twice is the same duel."""
-    real = R.resolve
+    real = R.resolve_scene
     played = []
 
     def watch(actor, a, target, obj, rng, others=(), compel_target=None, **kw):
@@ -194,7 +193,7 @@ def test_duels_play_the_best_move(monkeypatch):
         played.append(a["id"])
         return real(actor, a, target, obj, rng, others, compel_target, **kw)
 
-    monkeypatch.setattr(R, "resolve", watch)
+    monkeypatch.setattr(R, "resolve_scene", watch)
     one = RT.duel(sheet("zoie_ross"), B.baseline(5), 4, R.common_actions(), max_turns=20)
     first = list(played)
     two = RT.duel(sheet("zoie_ross"), B.baseline(5), 4, R.common_actions(), max_turns=20)

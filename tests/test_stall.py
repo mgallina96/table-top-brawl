@@ -405,7 +405,7 @@ def deck_fight(make_char, tmp_path, seed: int, rounds: int = 30) -> int | None:
     pair = json.loads(PAIR.read_text(encoding="utf-8"))
     a, b = (make_char(name, **pair[key]) for name, key in (("A", "held"), ("B", "taunter")))
     ch = chains(make_char)
-    turrets = R.spawn_creature("crossbow_turret", tmp_path / "den", count=2)
+    turrets = spawn_creature(a.session, "crossbow_turret", tmp_path / "den", count=2)
     chars = [a, b, ch, *turrets]
     for c, cell in ((ch, (6, 3)), (a, (5, 3)), (b, (7, 3)), (turrets[0], (15, 1)), (turrets[1], (15, 5))):
         R.place_scene(c, cell, chars, g)

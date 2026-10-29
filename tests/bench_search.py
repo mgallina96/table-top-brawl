@@ -118,20 +118,17 @@ def arena_scenes(n: int, count: int = SPEED_SCENES) -> list[list[dict]]:
     out = []
     for k in range(count):
         rng = random.Random(1000 * n + k)
-        chars = [G.sheet(rng.randrange(len(G.SHEETS)), f"F{i}", "red" if i % 2 else "blue") for i in range(n)]
+        chars = G.live([G.sheet(rng.randrange(len(G.SHEETS)), f"F{i}", "red" if i % 2 else "blue") for i in range(n)])
         cells = rng.sample([c for c in grid["cells"] if not R.blocking(grid, c)], n)
         for c, cell in zip(chars, cells, strict=True):
             R.st(c)["position"] = list(cell)
         R.sync_ranges(chars)
-        saved = list(R.POOL)
-        R.POOL[:] = []
         with ai.situation():
             for t in range(rng.randint(0, 8)):
                 c = chars[t % n]
                 if ai.decided(c, chars, None, set()):
                     break
-                ai.play_turn(c, chars, D.Dice(rng), env=set(), grid=grid)
-        R.POOL[:] = saved
+                ai.play_turn_scene(c, chars, D.Dice(rng), None, None, env=set(), grid=grid)
         actor = next((c for c in chars if R.can_act(c)), None)
         if actor is not None and not ai.decided(actor, chars, None, set()):
             out.append(chars[chars.index(actor):] + chars[:chars.index(actor)])
@@ -139,14 +136,14 @@ def arena_scenes(n: int, count: int = SPEED_SCENES) -> list[list[dict]]:
 
 
 class Counted:
-    """R.resolve() and ai.value() wrapped to count their calls (this process only): the work of a suggestion,
+    """R.resolve_scene() and ai.value() wrapped to count their calls (this process only): the work of a suggestion,
     which doesn't depend on how loaded the machine is."""
 
     def __init__(self):
         self.resolves = self.values = 0
 
     def __enter__(self):
-        self.r, self.v = R.resolve, ai.value
+        self.r, self.v = R.resolve_scene, ai.value
 
         def resolve(*a, **k):
             self.resolves += 1
@@ -156,19 +153,17 @@ class Counted:
             self.values += 1
             return self.v(*a, **k)
 
-        R.resolve, ai.value = resolve, value
+        R.resolve_scene, ai.value = resolve, value
         return self
 
     def __exit__(self, *exc):
-        R.resolve, ai.value = self.r, self.v
+        R.resolve_scene, ai.value = self.r, self.v
 
 
 def time_cand(cid: str, scenes) -> dict:
     """Wall and CPU ms per suggestion (mean, p95), and the work: resolve() and value() calls per suggestion."""
     walls, cpus, work = [], [], []
     for chars in scenes:
-        saved = list(R.POOL)
-        R.POOL[:] = []
         with Counted() as n:
             t, c = time.perf_counter(), time.process_time()
             if cid == "Q1":
@@ -180,7 +175,6 @@ def time_cand(cid: str, scenes) -> dict:
             walls.append(time.perf_counter() - t)
             cpus.append(time.process_time() - c)
         work.append((n.resolves, n.values))
-        R.POOL[:] = saved
 
     def p95(xs):
         xs = sorted(xs)
@@ -273,14 +267,14 @@ def cost(cid: str) -> float:
 def fight_turn(actor, chars, order, grid, rng, budgets) -> None:
     if not R.can_act(actor) or R.compel_stuck(actor, set(), chars):
         if not R.dead(actor):
-            R.upkeep(actor, rng)
-            R.cleanup(chars)
+            R.upkeep_scene(actor, rng)
+            R.cleanup_scene(chars)
         return
     ranked = ai.suggest(actor, chars, set(), grid=grid, budget=budgets[actor["side"]], order=order)
     best = ranked[0]
-    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
+    ev = R.resolve_scene(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
                    to=best.get("to"), away=best.get("away"), grid=grid, land=best.get("land"))
-    R.cleanup(chars)
+    R.cleanup_scene(chars)
     if ev.get("fled"):
         order.remove(actor)
         chars.remove(actor)
@@ -293,8 +287,6 @@ def fight_task(args: tuple) -> dict:
     chars = Q.camps(2 * per_side, grid, seed, gap=max(6, size // 3))
     budgets = {s: (ai.FIGHT if c == TODAY else budget(c, ai.FIGHT)) for s, c in (("red", red), ("blue", blue))}
     rng = D.Dice(seed + 7)
-    saved = list(R.POOL)
-    R.POOL[:] = []
     order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     rounds, winner = 0, None
     t = time.perf_counter()
@@ -313,7 +305,7 @@ def fight_task(args: tuple) -> dict:
                     continue
                 break
     finally:
-        R.POOL[:] = saved
+        pass
     if winner is None:  # nobody finished in time: the side with the most hit points left is ahead
         hp = {s: sum(max(0, R.st(c)["hp"]) for c in chars if c["side"] == s) for s in ("red", "blue")}
         if hp["red"] != hp["blue"]:

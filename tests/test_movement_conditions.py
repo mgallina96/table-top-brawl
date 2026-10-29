@@ -100,8 +100,8 @@ class TestSpeed:
         assert R.speed(with_conds(make_char("R", speed=base), "rooted")) == 0
 
     def test_a_sheet_without_a_status(self):
-        assert R.speed({"stats": {"AGI": 6}}) == 4
-        assert R.speed({"stats": {"AGI": 6}, "speed": 7}) == 7
+        assert R.speed(R.Fighter.stub({"stats": {"AGI": 6}}, {})) == 4
+        assert R.speed(R.Fighter.stub({"stats": {"AGI": 6}, "speed": 7}, {})) == 7
 
 
 # =========================================================================== rooted

@@ -725,12 +725,12 @@ class TestCli:
         run(capsys, "act", c, "pull_off", a, "--with", b, "--seed", 1, "--dry-run")
         assert (b.read_bytes(), state.read_bytes()) == before
 
-    def test_warns_when_a_downed_holder_has_an_unloaded_victim(self, capsys, scene):
+    def test_warns_when_a_downed_holder_has_an_unloaded_victim(self, capsys, scene, fight):
         a, b, c = scene
-        holder = R.load(str(a))
+        holder = fight.join(R.load(str(a)))
         R.st(holder)["hp"] = 0
         R.st(holder)["conditions"]["down"] = None
-        holder.session.save()
+        fight.save()
         _, ev = run(capsys, "act", a, "wait", "--force")
         assert any(
             f.startswith("warning: A can't act") and "B" in f for f in ev["flags"]
@@ -748,11 +748,11 @@ class TestCli:
         _, with_b = run(capsys, "options", c, a, "--with", b)
         assert "pull_off" in {u["id"] for u in with_b["usable"]}
 
-    def test_a_holder_going_down_frees_the_victim_in_the_files(self, capsys, scene):
+    def test_a_holder_going_down_frees_the_victim_in_the_files(self, capsys, scene, fight):
         a, b, c = scene
-        holder = R.load(str(a))
+        holder = fight.join(R.load(str(a)))
         R.st(holder)["hp"] = 1
-        holder.session.save()
+        fight.save()
         stab = {
             "id": "smash",
             "name": "smash",

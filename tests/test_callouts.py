@@ -266,10 +266,9 @@ class TestHiddenPlate:
         """A jab next to the unrevealed plate: the same callouts, drawn the same, as on the bar without a plate;
         none covers the plate's cell."""
         bar, plain = R.load_map(str(BAR)), plain_bar(tmp_path)
-        fresh = [make_char("Aida"), make_char("Bo")]
         drawn, placed = [], []
         for g in (bar, plain):
-            aida, bo = put(copy.deepcopy(fresh), [(21, 2), (20, 2)], g)
+            aida, bo = put([make_char("Aida"), make_char("Bo")], [(21, 2), (20, 2)], g)
             use_grid(aida.session, g)
             ev = aida.session.resolve(R.Command(actor=aida, action=common("jab"), target=bo, others=[aida, bo]), ScriptedDice({"attack": 6, "defense": 4, "damage": 2}))
             assert "terrain" not in ev
@@ -291,9 +290,8 @@ class TestHiddenPlate:
     def test_the_ai_playouts_record_nothing(self, make_char, ground):
         g = R.load_map(str(BAR))
         aida = put([make_char("Aida")], [(22, 1)], g)[0]
-        with R.ai_view():
-            use_grid(aida.session, g)
-            ev = aida.session.resolve(R.Command(actor=aida, action=common("wait"), others=[], to=PLATE_CELL), ScriptedDice())
+        use_grid(aida.session, g)
+        _, ev = R.resolve(aida.session.state.ai_view(), R.Command(actor=aida, action=common("wait"), others=[], to=PLATE_CELL), ScriptedDice())
         assert M.callout_specs(ev, PLATE_CELL, None) == []
 
 

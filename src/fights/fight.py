@@ -3595,7 +3595,7 @@ def sheet_card(path: str | Path | None) -> Text:
         out.append(str(data["stats"][s]))
     out.append(
         f"\nHP{NBSP}{status['max_hp']} · stamina{NBSP}{status['max_stamina']}"
-        f"\ninitiative{NBSP}{R.initiative_of(data)} · speed{NBSP}{R.speed(data)}"
+        f"\ninitiative{NBSP}{R.initiative_of(data)} · speed{NBSP}{R.speed(R.Fighter.stub(data, status))}"
     )
     if held := status.get("holding"):
         out.append(f"\nholding {held['name']}")
@@ -4147,7 +4147,7 @@ def delay_arg(text: str) -> float:
     return value
 
 
-def unknown_entries(chars: list[dict], folder: str | Path) -> list[str]:
+def unknown_entries(session: R.Session, chars: list[dict], folder: str | Path) -> list[str]:
     """The ids the open fight's state records that match no sheet.
 
     The ids the open fight's state records that match no sheet: neither one loaded nor one in a folder the roster
@@ -4157,7 +4157,7 @@ def unknown_entries(chars: list[dict], folder: str | Path) -> list[str]:
     dirs = {Path(c["_path"]).resolve().parent for c in chars} | {Path(folder).resolve()}
     for d in dirs:
         ids |= {f.stem for f in sheet_files(d)}
-    return sorted(i for i in chars[0].session.state.fighters if i not in ids)
+    return sorted(i for i in session.state.fighters if i not in ids)
 
 
 def sheet_files(folder: str | Path) -> list[Path]:
@@ -4468,7 +4468,7 @@ def _main_chars(
         p.error(err)
     chars = [session.join(c) for c in sheets]
     if args.resume:
-        for i in unknown_entries(chars, creature_dir):
+        for i in unknown_entries(session, chars, creature_dir):
             print(f"{R.STATE}: no sheet for {i} (deleted?), its entry is kept", file=sys.stderr)
     templates = [R.creature_template(cid) for cid in args.creature]  # unknown id: exits with the known ones
     if sum(not R.fixed(c) for c in chars + templates) < MIN_FIGHTERS:  # a trap doesn't make a fight

@@ -301,9 +301,8 @@ class TestHiddenTraps:
         """A turn animated next to an unrevealed plate draws, frame by frame, as on the bar without one."""
         bar, plain = R.load_map(str(BAR)), plain_bar(tmp_path)
         drawn = []
-        fresh = [make_char("Aida"), make_char("Bo")]
         for g in (bar, plain):
-            aida, bo = put(copy.deepcopy(fresh), [(22, 2), (18, 2)], g)
+            aida, bo = put([make_char("Aida"), make_char("Bo")], [(22, 2), (18, 2)], g)
             before = R.copy_fighters([aida, bo])
             use_grid(aida.session, g)
             ev = aida.session.resolve(R.Command(actor=aida, action=common("jab"), target=bo, others=[aida, bo], to=(19, 2)), ScriptedDice({"attack": 6, "defense": 4, "damage": 2}))
@@ -329,9 +328,8 @@ class TestHiddenTraps:
     def test_the_ai_playouts_record_no_flash(self, make_char, ground):
         g = R.load_map(str(BAR))
         aida = put([make_char("Aida")], [(22, 1)], g)[0]
-        with R.ai_view():
-            use_grid(aida.session, g)
-            ev = aida.session.resolve(R.Command(actor=aida, action=common("wait"), others=[], to=PLATE_CELL), ScriptedDice())
+        use_grid(aida.session, g)
+        _, ev = R.resolve(aida.session.state.ai_view(), R.Command(actor=aida, action=common("wait"), others=[], to=PLATE_CELL), ScriptedDice())
         assert "terrain" not in ev and R.unrevealed(g, PLATE_CELL)
 
 

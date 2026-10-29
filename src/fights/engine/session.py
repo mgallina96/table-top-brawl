@@ -504,8 +504,9 @@ class Session:
         return list(new.ground[-count:])
 
     def set_sides(self, sides: Mapping[str, str]) -> None:
-        """The fight's side overrides replaced (fighter id -> side)."""
-        self._commit({"op": "sides", "sides": dict(sides)}, self.state.replace(sides=dict(sides)))
+        """The fight's side overrides replaced (fighter id -> side; None: none)."""
+        sides = dict(sides or {})
+        self._commit({"op": "sides", "sides": sides}, self.state.replace(sides=sides))
 
     def set_env(self, env: Iterable[str]) -> None:
         """The fight's scene tags replaced."""

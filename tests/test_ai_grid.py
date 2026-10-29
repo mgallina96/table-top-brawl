@@ -626,8 +626,9 @@ class TestTrapsAsScenery:
         chars = [*traps, red, blue]
         for c, e in zip(chars, [*sc["fighters"], *sc["slots"]], strict=True):
             R.place_scene(c, e["at"], chars, g)
+        use_grid(fight, g)
         for o in sc["objects"]:
-            R.spawn_object(o["name"], at=o["at"], grid=g)
+            fight.spawn_object(o["name"], at=o["at"])
         lethal = {"Red": "dead", "Blue": "dead"}
         for me, other in ((red, blue), (blue, red)):
             best = AI.suggest(me, chars, ENV, None, lethal, grid=g, budget=AI.FIGHT)[0]

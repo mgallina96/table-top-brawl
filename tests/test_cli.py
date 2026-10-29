@@ -196,17 +196,16 @@ class TestOtherCommands:
         a, b = files
         run(capsys, "range", a, b, "clinch")
         run(capsys, "act", a, "guard")
-        R.spawn_object("beer bottle")
-        fight.save()
+        fight.spawn_object("beer bottle")
         before = snapshot(a, b)[:2]
         code, out = run(capsys, "reset", a, b)
         assert code == 0 and out["fight"] == str(R.CLI_FIGHT)
         assert snapshot(a, b)[:2] == before  # no sheet written
         state = json.loads((R.CLI_FIGHT / R.STATE).read_text())
-        assert state == {"version": 2, "status": {}, "ground": [], "terrain": {"spent": [], "revealed": []}}  # fresh
+        assert state["ground"] == [] and state["terrain"] == {"spent": [], "revealed": []}  # fresh
         for p in (a, b):
             d = json.loads(p.read_text())
-            assert R.st(R.load(str(p))) == d["starting_status"]
+            assert state["fighters"][p.stem] == d["starting_status"]
 
     def test_initiative(self, capsys, files, make_char, tmp_path):
         make_char(
@@ -271,15 +270,14 @@ class TestOtherCommands:
         a, b = files
         code, out = run(capsys, "status", a, b, "--prose", "--actor", "Nobody")
         assert code == 1 and out == {"error": "unknown actor", "name": "Nobody"}
-    def test_status_and_reset_of_the_dead(self, capsys, files):
+    def test_status_and_reset_of_the_dead(self, capsys, files, fight):
         """B dies at 4,4: status prints where they fell (null for the living); reset clears it."""
         pa, pb = files
-        a, b = R.load(str(pa)), R.load(str(pb))
-        R.place_scene(b, (4, 4), [a])
+        a, b = fight.join(R.load(str(pa))), fight.join(R.load(str(pb)))
+        fight.place(b, (4, 4))
         R.st(b)["hp"] = -30
-        R.cleanup_scene([a, b])
-        a.session.save()
-        b.session.save()
+        fight.cleanup()
+        fight.save()
         code, out = run(capsys, "status", pa, pb)
         assert code == 0
         assert out["B"]["dead"] is True and out["B"]["position"] is None and out["B"]["died_at"] == [4, 4]
@@ -436,7 +434,7 @@ class TestFightState:
         assert code == 0 and ev["result"] in ("hit", "crit")
         assert [a.read_bytes(), b.read_bytes()] == before  # the sheets stay as committed
         state = json.loads((elsewhere / R.STATE).read_text())
-        assert state["status"]["B"]["hp"] == 20 - ev["damage"] and set(state["status"]) == {"A", "B"}
+        assert state["fighters"]["B"]["hp"] == 20 - ev["damage"] and set(state["fighters"]) == {"A", "B"}
         assert state["ground"] == []
         assert (R.CLI_FIGHT / R.STATE).read_bytes() == default  # the default fight is untouched
 

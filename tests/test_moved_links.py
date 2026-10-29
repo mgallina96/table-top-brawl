@@ -171,11 +171,9 @@ def test_unknown_entries_read_subfolders(tmp_path, monkeypatch):
     monkeypatch.setattr(R, "FIGHTERS_PATH", fighters)
     (fighters / "act_one").mkdir(parents=True)
     (fighters / "act_one" / "x.json").write_text(json.dumps({"name": "Fled Fighter"}), encoding="utf-8")
-    R.FIGHT["status"]["x"] = {}  # Fled Fighter's id: the stem of act_one/x.json
-    try:
-        assert "x" not in F.unknown_entries([], fighters)
-    finally:
-        del R.FIGHT["status"]["x"]
+    session = R.open_fight(tmp_path / "fight")
+    session.state = session.state.replace(fighters={"x": {}})  # Fled Fighter's id: the stem of act_one/x.json
+    assert "x" not in F.unknown_entries(session, [], fighters)
 
 
 def test_feature_tags_read_subfolders(tmp_path, monkeypatch):
