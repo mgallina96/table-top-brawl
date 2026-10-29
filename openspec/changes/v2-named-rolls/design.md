@@ -42,19 +42,35 @@
 
 ```python
 class Dice:
-    def __init__(self, source: random.Random | int | None = None, *, record: bool = False) -> None: ...
+    def __init__(self, source: random.Random | int | None = None, *, record: bool = False) -> None:
+        ...
         # int: random.Random(source); None: the random module (unseeded); anything with randint() and random()
-    draws: int                      # dice drawn so far (ai.lookahead()'s "nothing was rolled")
-    asked: list[Asked] | None       # every roll, when recording (Scripted always records; Dice(record=True))
+
+    draws: int  # dice drawn so far (ai.lookahead()'s "nothing was rolled")
+    asked: list[Asked] | None  # every roll, when recording (Scripted always records; Dice(record=True))
+
     def roll(self, name: str, who: dict | None, spec: str = "1d10") -> int: ...
     def tiebreak(self, name: str, who: dict | None) -> float: ...
-    def draw(self, name: str, who: dict | None, sides: int) -> int: ...   # one die: source.randint(1, sides)
+    def draw(self, name: str, who: dict | None, sides: int) -> int: ...  # one die: source.randint(1, sides)
 
-class Asked(NamedTuple): name: str; who: str | None; spec: str; value: int | float
-class Scripted(Dice): ...           # Decision 3
+
+class Asked(NamedTuple):
+    name: str
+    who: str | None
+    spec: str
+    value: int | float
+
+
+class Scripted(Dice): ...  # Decision 3
+
+
 def always(v: int) -> Always: ...
+
+
 class UnscriptedRoll(AssertionError): ...
-ROLLS: dict[str, str]               # name -> what it is for (Decision 2)
+
+
+ROLLS: dict[str, str]  # name -> what it is for (Decision 2)
 ```
 
 `roll()` refuses a name outside `ROLLS` (`ValueError`), so a mistyped name in the engine fails on its first use, and
@@ -99,11 +115,11 @@ Alternatives: one name per stat (`"AGI"`: ambiguous between a fall and a chair);
 ### 3. Scripts
 
 ```python
-Scripted({"attack": 6, "defense": 5, "damage": 3})                       # a jab that hits for 3
-Scripted({"attack": [7, 7], "defense:B": 5, "defense:C": 6})             # scramble_up past B, held by C
-Scripted({"attack": 6, "defense": 5, "damage": 4, "nerve": 2})           # the hit, then a failed nerve check
-Scripted({"initiative:A": 9, "initiative:B": 3}, otherwise=Dice(1))      # initiative fixed, then a seeded fight
-Scripted({"attack": always(10)}, otherwise=1)                            # every attack hits, every other die is 1
+Scripted({"attack": 6, "defense": 5, "damage": 3})  # a jab that hits for 3
+Scripted({"attack": [7, 7], "defense:B": 5, "defense:C": 6})  # scramble_up past B, held by C
+Scripted({"attack": 6, "defense": 5, "damage": 4, "nerve": 2})  # the hit, then a failed nerve check
+Scripted({"initiative:A": 9, "initiative:B": 3}, otherwise=Dice(1))  # initiative fixed, then a seeded fight
+Scripted({"attack": always(10)}, otherwise=1)  # every attack hits, every other die is 1
 ```
 
 - **A value** is one roll's result: a d10's face, a damage or heal roll's total (checked against `n..n*S` of the

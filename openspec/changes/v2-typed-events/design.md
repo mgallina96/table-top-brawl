@@ -169,7 +169,7 @@ Notes:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Outcome:
     actor: FighterId
-    action: str | None            # None: a skipped turn
+    action: str | None  # None: a skipped turn
     action_name: str | None
     description: str | None
     narration: str | None
@@ -178,9 +178,9 @@ class Outcome:
     aimed: bool
     target: FighterId | None
     object: str | None
-    result: str | None            # hit, crit, miss, auto, interrupted; None for a skipped turn
+    result: str | None  # hit, crit, miss, auto, interrupted; None for a skipped turn
     events: tuple[Event, ...]
-    actor_state: dict             # band(): hp, bands, conditions, range, holding, cell, ...
+    actor_state: dict  # band(): hp, bands, conditions, range, holding, cell, ...
     target_state: dict | None
     names: Mapping[FighterId, str]  # every fighter an event names, as named at resolve time
 
@@ -220,9 +220,9 @@ One registry, `TELL: dict[type[Event], Tell]`:
 ```python
 class Tell(NamedTuple):
     notice: Callable[[E, Outcome], str | None] | None  # the summary's closing notices (today's flags in words)
-    beat: Callable[[E, Outcome], str | None] | None    # the beat's words (today's _beat_flag and _beat_effects)
-    flag: Callable[[E, Outcome], str | None] | None    # the legacy flag string, names resolved
-    record: Callable[[E, Outcome, dict], None]         # fills the legacy record keys
+    beat: Callable[[E, Outcome], str | None] | None  # the beat's words (today's _beat_flag and _beat_effects)
+    flag: Callable[[E, Outcome], str | None] | None  # the legacy flag string, names resolved
+    record: Callable[[E, Outcome, dict], None]  # fills the legacy record keys
 ```
 
 - **The summary keeps its sections** (`_summary_sentences()`): the before-move, terrain `move`, the turn (skip,

@@ -223,20 +223,21 @@ A step class:
 ```python
 class Push(Step):
     kind = "push"
-    Params = PushParams           # pydantic Strict model: cells: int >= 1, min_margin
-    lists = ("on_hit", "on_crit") # where it may go
-    targets = ("opponent",)       # which actions may carry it
-    once = True                   # at most one per action
-    against_fixed = "moved"       # a fixed defender refuses it: "moved" | "grappled" | "compelled" | None
-    uses = ()                     # command fields it reads: "to", "away", "land", "object", "compel_target"
-    carries_movement = False      # splits(): the turn's movement can't be split around the action
+    Params = PushParams  # pydantic Strict model: cells: int >= 1, min_margin
+    lists = ("on_hit", "on_crit")  # where it may go
+    targets = ("opponent",)  # which actions may carry it
+    once = True  # at most one per action
+    against_fixed = "moved"  # a fixed defender refuses it: "moved" | "grappled" | "compelled" | None
+    uses = ()  # command fields it reads: "to", "away", "land", "object", "compel_target"
+    carries_movement = False  # splits(): the turn's movement can't be split around the action
     conflicts = ("dash", "disengage", "drag")
-    def validate(self, p, a) -> str | None: ...   # rules needing the whole action (Decision 6)
-    def check(self, p, ctx) -> str | None: ...    # legality it adds, with today's reason
-    def apply(self, p, ctx) -> None: ...          # changes ctx's working state, emits events
-    def describe(self, p, view) -> list[str]: ... # words; `view` has the actor and target when known
+
+    def validate(self, p, a) -> str | None: ...  # rules needing the whole action (Decision 6)
+    def check(self, p, ctx) -> str | None: ...  # legality it adds, with today's reason
+    def apply(self, p, ctx) -> None: ...  # changes ctx's working state, emits events
+    def describe(self, p, view) -> list[str]: ...  # words; `view` has the actor and target when known
     def expected(self, p, ctx) -> list[Expect]: ...  # Decision 9
-    def arrange(self, p, sc) -> None: ...         # balance.scenario() setup (Decision 10)
+    def arrange(self, p, sc) -> None: ...  # balance.scenario() setup (Decision 10)
 ```
 
 Where each type may go (`lists`), as today's fields allowed and no more: `before`: `dash`, `close_in`; `always`:
