@@ -2,7 +2,7 @@
 can grab them again and pin, choke, drag or finish them; and a fighter clinched only with people who can't act is free
 to walk away (move_block() with the scene).
 
-Synthetic fighters (every stat 5) and a ScriptedRNG: (10, 1) is a sure hit.
+Synthetic fighters (every stat 5) and ScriptedDice: attack 10 against defense 1 is a sure hit.
 """
 
 from __future__ import annotations
@@ -13,9 +13,9 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from conftest import ScriptedRNG, action, common, saved_status
+from conftest import ScriptedDice, action, common, saved_status
 
-HIT = (10, 1)
+HIT = {"attack": 10, "defense": 1}
 
 
 def conds(c):
@@ -63,7 +63,7 @@ def let_go(duo):
 
 def reclinch(a, b):
     """A lands `grab` on B, and the scene is cleaned up."""
-    ev = R.resolve(a, common("grab"), b, None, ScriptedRNG(*HIT), [a, b])
+    ev = R.resolve(a, common("grab"), b, None, ScriptedDice(HIT), [a, b])
     assert ev["result"] != "miss", ev
     R.cleanup([a, b])
 
@@ -121,11 +121,11 @@ class TestReclinch:
     def test_pin_then_choke(self, let_go):
         a, b = let_go
         reclinch(a, b)
-        ev = R.resolve(a, common("pin"), b, None, ScriptedRNG(*HIT), [a, b])
+        ev = R.resolve(a, common("pin"), b, None, ScriptedDice(HIT), [a, b])
         assert ev["result"] != "miss", ev
         R.cleanup([a, b])
         assert R.st(b)["pinned_by"] == "A"
-        ev = R.resolve(a, common("choke"), b, None, ScriptedRNG(*HIT), [a, b])
+        ev = R.resolve(a, common("choke"), b, None, ScriptedDice(HIT), [a, b])
         assert ev["result"] != "miss", ev
         R.cleanup([a, b])
         assert R.st(b)["pinned_by"] == "A" and R.st(b)["submission_progress"] == 1
@@ -135,11 +135,11 @@ class TestReclinch:
         """Someone already down is locked like anyone, but has no pass-out check or yield check to roll."""
         a, b = let_go
         reclinch(a, b)
-        R.resolve(a, common("pin"), b, None, ScriptedRNG(*HIT), [a, b])
+        R.resolve(a, common("pin"), b, None, ScriptedDice(HIT), [a, b])
         for _ in range(3):
-            rng = ScriptedRNG(*HIT)
+            rng = ScriptedDice(HIT)
             ev = R.resolve(a, common("choke"), b, None, rng, [a, b])
-            assert rng.exhausted() and "pass_out_check" not in ev and "yield_check" not in ev
+            assert "pass_out_check" not in ev and "yield_check" not in ev
             R.cleanup([a, b])
         assert R.st(b)["submission_hold"]["by"] == "A" and R.st(b)["submission_progress"] == 3
 
@@ -148,7 +148,7 @@ class TestReclinch:
         R.set_range(a, b, "clinch")
         R.st(b)["hp"] = 2
         hit = action(id="crank", damage="1d6", submission=True, range=["clinch"])
-        ev = R.resolve(a, hit, b, None, ScriptedRNG(*HIT, 6), [a, b])
+        ev = R.resolve(a, hit, b, None, ScriptedDice(HIT | {"damage": 6}), [a, b])
         assert "B:down" in ev["flags"] and R.st(b)["submission_progress"] == 0
 
     def test_the_neck_snap_is_reachable(self, make_char):
@@ -186,7 +186,7 @@ class TestWalkAway:
         assert R.move_block(a) == "clinched with B"  # without the scene: the safe answer
         assert R.move_block(a, [a, b]) is None
         assert R.reach_problem(a, (1, 5), [a, b]) is None
-        ev = R.resolve(a, common("wait"), None, None, ScriptedRNG(), [b], to=(1, 5))
+        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [b], to=(1, 5))
         assert ev["moved"]["to"] == [1, 5]
         assert R.get_range(a, b) == "apart" and R.st(b)["pinned_by"] is None
 

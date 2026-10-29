@@ -58,11 +58,11 @@ class Asked(NamedTuple):
     value: int | float
 
 
-class UnscriptedRoll(AssertionError):
+class UnscriptedRoll(AssertionError):  # noqa: N818  the name the spec and the tests use
     """A roll the test's script doesn't cover."""
 
 
-class LeftoverRolls(AssertionError):
+class LeftoverRolls(AssertionError):  # noqa: N818  the name the spec and the tests use
     """Scripted values the test never rolled."""
 
 
@@ -167,8 +167,8 @@ class Scripted(Dice):
     value (one roll: a die's face, or a damage or heal roll's total), a list (consumed in the order that name is
     drawn) or always(v). A roll the script doesn't cover raises UnscriptedRoll, unless `otherwise` is given: a Dice
     the uncovered rolls come from, or a face every uncovered die shows (clamped to the die). Tie-breaks come from
-    `ties` (a float, a list, or a dict keyed like the script), else 0.5. `spare`: values left unrolled at the end of
-    the test don't fail it.
+    `ties` (a float, a list, or a dict keyed like the script), else from `otherwise` when it is a Dice, else 0.5.
+    `spare`: values left unrolled at the end of the test don't fail it.
     """
 
     live: ClassVar[list[Scripted] | None] = None  # the scripts built during the running test (the leftover check)
@@ -233,10 +233,12 @@ class Scripted(Dice):
         raise UnscriptedRoll(msg)
 
     def tiebreak(self, name: str, who: dict | None) -> float:
-        """The tie-break of `name` about `who`: from `ties` (keyed like the script, or "" for any), else 0.5."""
+        """The tie-break of `name` about `who`: from `ties` (keyed like the script), else `otherwise`, else 0.5."""
         check_name(name)
         got = self._entry(self.ties, name, who) or self._entry(self.ties, "", None)
-        if got is None:
+        if got is None and isinstance(self.otherwise, Dice):
+            v = self.otherwise.tiebreak(name, who)
+        elif got is None:
             v = DEFAULT_TIE
         else:
             v = got.value if isinstance(got, Always) else got.popleft()
@@ -258,64 +260,3 @@ def check_leftovers(scripts: Iterable[Scripted]) -> None:
     if left:
         msg = f"never rolled: {', '.join(left)}"
         raise LeftoverRolls(msg)
-
-
-class Sequence(Scripted):
-    """TEMPORARY positional mode (the migration of the tests): values served die by die in draw order."""
-
-    def __init__(self, *values: int, random_values: Iterable[float] = (), otherwise: Dice | None = None) -> None:
-        """The old ScriptedRNG(*values, random_values=...); `otherwise`: where draws go once the values run out."""
-        import sys
-
-        super().__init__({}, spare=True, otherwise=otherwise)
-        self.values = deque(values)
-        self.random_values = deque(random_values)
-        self.calls: list[tuple[int, int]] = []
-        self.rolls: list[list] = []
-        self.initial = list(values)
-        f = sys._getframe(1)
-        while f is not None and f.f_code.co_filename.endswith(("dice.py", "conftest.py")):
-            f = f.f_back
-        self.site = (f.f_code.co_filename, f.f_lineno) if f is not None else None
-
-    def draw(self, name: str, who: dict | None, sides: int) -> int:
-        """The next value, checked against the die."""
-        self.calls.append((1, sides))
-        if not self.values and self.otherwise is not None:
-            return self.otherwise.draw(name, who, sides)
-        if not self.values:
-            msg = f"ScriptedRNG ran out of values (randint(1, {sides}))"
-            raise AssertionError(msg)
-        v = self.values.popleft()
-        if not 1 <= v <= sides:
-            msg = f"scripted value {v} outside randint(1, {sides})"
-            raise AssertionError(msg)
-        self.draws += 1
-        return v
-
-    def roll(self, name: str, who: dict | None, spec: str = "1d10") -> int:
-        """The roll, die by die from the values; recorded with the values it took."""
-        check_name(name)
-        n, sides = parse(spec)
-        took = [self.draw(name, who, sides) for _ in range(n)]
-        self.rolls.append([name, who_name(who), who.get("_id") if who else None, spec, took])
-        v = sum(took)
-        self.note(name, who, spec, v)
-        return v
-
-    def tiebreak(self, name: str, who: dict | None) -> float:
-        """The next random value, else 0.5."""
-        check_name(name)
-        if self.random_values:
-            v = self.random_values.popleft()
-        elif self.otherwise is not None:
-            v = self.otherwise.tiebreak(name, who)
-        else:
-            v = DEFAULT_TIE
-        self.rolls.append([name, who_name(who), who.get("_id") if who else None, "tiebreak", [v]])
-        self.note(name, who, "tiebreak", v)
-        return v
-
-    def exhausted(self) -> bool:
-        """Whether every value was used."""
-        return not self.values

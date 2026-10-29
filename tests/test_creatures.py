@@ -16,10 +16,10 @@ from textual.widgets import OptionList
 from fights import fight as F
 from fights.engine import filenames as FN
 from fights.engine import resolve as R
-from conftest import ScriptedRNG, action, common, saved_status
+from conftest import ScriptedDice, action, common, initiative, saved_status
 from tui import press, settled, start
 
-HIT = (6, 5)
+HIT = {"attack": 6, "defense": 5}
 
 
 @pytest.fixture(autouse=True)
@@ -164,8 +164,8 @@ class TestSpawn:
         R.st(a)["conditions"]["prone"] = None
         bite = next(x for x in R.all_actions(w2) if x["id"] == "bite")
         R.set_range(a, w2, "striking")
-        R.resolve(w2, bite, a, None, ScriptedRNG(*HIT, 3), scene)
-        R.resolve(w1, common("pin"), a, None, ScriptedRNG(*HIT), scene)
+        R.resolve(w2, bite, a, None, ScriptedDice(HIT | {"damage": 3}), scene)
+        R.resolve(w1, common("pin"), a, None, ScriptedDice(HIT), scene)
         assert R.st(a)["pinned_by"] == R.fid(w1)
         assert R.st(a)["range"] == {R.fid(w1): "clinch", R.fid(w2): "striking"}
         assert R.st(w2)["range"] == {"A": "striking"}  # the wolves aren't in reach of each other
@@ -222,7 +222,7 @@ class TestFixed:
     def test_a_shove_does_nothing(self, make_char, trap):
         a = make_char("A")
         scene = at((a, (3, 4)), (trap, (4, 4)))
-        ev = R.resolve(a, common("shove"), trap, None, ScriptedRNG(10, 1), scene)
+        ev = R.resolve(a, common("shove"), trap, None, ScriptedDice({"attack": 10, "defense": 1}), scene)
         assert ev["result"] in ("hit", "crit") and R.position(trap) == (4, 4)
         assert ev["push_blocked"] == 1 and ev["pushed"] == 0
         assert not any("driven_back" in f for f in ev["flags"]) and "cornered" not in R.st(trap)["conditions"]
@@ -272,9 +272,9 @@ class TestFixed:
         a = make_char("A")
         scene = at((a, (3, 4)), (trap, (4, 4)))
         R.st(trap)["hp"] = 10
-        rng = ScriptedRNG(*HIT, 3)  # attack, defense, damage: no nerve d10 after
+        rng = ScriptedDice(HIT | {"damage": 3})  # attack, defense, damage: no nerve d10 after
         ev = R.resolve(a, action(damage="1d4"), trap, None, rng, scene)
-        assert R.st(trap)["hp"] <= 0.3 * R.st(trap)["max_hp"] and rng.exhausted()
+        assert R.st(trap)["hp"] <= 0.3 * R.st(trap)["max_hp"]
         assert ev["nerve_check"] is None and not any("wants_to_yield" in f for f in ev["flags"])
         assert R.compulsion(trap) is None and not R.st(trap)["low_hp_checked"]
 
@@ -364,7 +364,7 @@ def drive(chars, test, init=(), creature_dir=None):
     from test_fight import RecordingApp
 
     app = RecordingApp(chars, "", None, None, creature_dir)
-    app.dice = ScriptedRNG(*init)
+    app.dice = initiative(chars, init)
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
@@ -381,7 +381,7 @@ class TestTUI:
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
 
         async def t(app, pilot):
-            app.dice = ScriptedRNG(5, 5)
+            app.dice = ScriptedDice({"initiative:Wolf 1": 5, "initiative:Wolf 2": 5})
             assert app.spawn_creature("wolf") == (None, "Wolf 1")
             assert app.spawn_creature("wolf") == (None, "Wolf 2")
             assert {"Wolf 1", "Wolf 2"} <= {app.by_id(i)["name"] for i in app.order} and app.actor["name"] == "A"
@@ -410,7 +410,7 @@ class TestTUI:
             ol.highlighted = ol.get_option_index("sguard_dog")
             await settled(pilot)
             assert "Guard dog (beast)" in str(app.screen.query_one("#rosterdetail").render())
-            app.dice = ScriptedRNG(4)
+            app.dice = ScriptedDice({"initiative": 4})
             await press(pilot, "enter")
             dog = R.fid(app.by_name("Guard dog 1"))
             assert dog in app.order

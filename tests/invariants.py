@@ -1,6 +1,6 @@
 """The invariants every turn of a fight keeps (openspec/specs/fight-invariants), and the random-fight loop that checks
 them after every turn. Shared by the seeded fights of test_simulation.py and the property tests of
-test_properties.py: the loop takes the dice (anything with `randint` and `random`) and a chooser for every other
+test_properties.py: the loop takes the dice (a `Dice`, rolls asked for by name) and a chooser for every other
 random decision, so the same loop plays from a seed or from hypothesis draws."""
 
 from __future__ import annotations
@@ -488,7 +488,7 @@ def play(
     around=None,
 ) -> int:
     """A random legal fight among `chars` until it is over or `max_turns` turns were played, every invariant checked
-    after every turn. `dice` rolls (randint, random), `choose` makes every other random decision. Two objects are
+    after every turn. `dice` (a `Dice`) rolls, `choose` makes every other random decision. Two objects are
     dropped on the floor, whoever isn't placed is placed out of reach, initiative is rolled; a fled fighter leaves
     `chars`. Returns the turns played."""
     grid = grid or R.default_grid()
@@ -531,7 +531,8 @@ def fight(
     grid: dict | None = None,
     around=None,
 ) -> int:
-    """A seeded random fight: odd seeds play by a wall, blinding and in the open; one rng rolls and chooses."""
+    """A seeded random fight: odd seeds play by a wall, blinding and in the open; one random.Random rolls (wrapped in
+    a Dice) and chooses, interleaved as before rolls had names."""
     rng = random.Random(seed)
     env = {"wall", "blinding", "open"} if seed % 2 else set()
     R.POOL.clear()  # what earlier tests left on the ground has no business in this room

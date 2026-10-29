@@ -14,7 +14,7 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from conftest import Dice, common
+from conftest import Dice, ScriptedDice, common
 
 ENV = set()
 PAIR = Path(__file__).resolve().parent / "fixtures" / "taunt_loop_pair.json"
@@ -161,7 +161,6 @@ class TestClock:
     def test_a_taunt_turn_doesnt_reset_it(self, trio, monkeypatch):
         """A real taunt that works: rattled, no harm done; the clock goes on counting."""
         a, b, c = trio
-        from conftest import ScriptedRNG
         clock = AI.Stall()
         for _ in range(3):
             self.turn(clock, trio)
@@ -169,7 +168,7 @@ class TestClock:
         clock.best_gap = 1
         taunt = next(x for x in R.all_actions(a) if x["id"] == "taunt")
         before = AI.Stall.view(trio)
-        ev = R.resolve(a, taunt, b, None, ScriptedRNG(10, 1), trio)
+        ev = R.resolve(a, taunt, b, None, ScriptedDice({"attack": 10, "defense": 1}), trio)
         R.cleanup(trio)
         assert ev["result"] in ("hit", "crit") and "rattled" in R.st(b)["conditions"]
         assert not clock.note(before, AI.Stall.view(trio), 3)

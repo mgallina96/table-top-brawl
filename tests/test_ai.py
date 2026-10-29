@@ -15,7 +15,7 @@ import pytest
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import Dice, action
+from conftest import Dice, ScriptedDice, action
 
 
 def best(actor, scene, sides=None, lethal=None):
@@ -216,13 +216,12 @@ def test_choose_sends_them_after_their_own(make_char):
 
 def test_compelling_the_compelled_is_worth_little(make_char):
     """The fear spam: a compulsion replaces the one running, so only the turns beyond it count."""
-    from conftest import ScriptedRNG
 
     a, b = make_char("A", stats={"STR": 8}), make_char("B")
     R.set_range(a, b, "striking")
     fear = next(x for x in R.all_actions(a) if x["id"] == "fear")
     fresh = AI.value(fear, a, b, None, [a, b])
-    R.resolve(a, fear, b, None, ScriptedRNG(10, 1), [a, b])
+    R.resolve(a, fear, b, None, ScriptedDice({"attack": 10, "defense": 1}), [a, b])
     assert R.compulsion(b)
     assert AI.value(fear, a, b, None, [a, b]) < fresh / 3
 
@@ -371,7 +370,7 @@ def play(attacker, defender, turns, seed=3):
         other = order[(i + 1) % 2]
         scene = [me, other]
         if not R.can_act(me):
-            R.upkeep(me, scene)
+            R.upkeep(me, rng)
             R.cleanup(scene)
             continue
         r = AI.suggest(me, scene, {"open"})[0]

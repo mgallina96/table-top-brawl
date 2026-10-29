@@ -1,7 +1,7 @@
 """fight.py: the Textual app driven headless with App.run_test(), and its main() entry point.
 
-Sheets live in tmp_path. The app's RNG is replaced with a ScriptedRNG before mount, so initiative and
-every roll are scripted.
+Sheets live in tmp_path. The app's dice are replaced with ScriptedDice before mount (`initiative()` for the
+initiative d10s), so every roll is scripted by name.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from fights.ui.fight import auto as AP
 from fights.ui.fight import log as FL
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import Dice, ScriptedRNG, action, saved_status, sheet, state_of
+from conftest import Dice, ScriptedDice, action, always, initiative, saved_status, sheet, state_of
 from tui import click, press, settled, start, until
 
 
@@ -48,10 +48,11 @@ class RecordingApp(F.FightApp):
 
 
 def drive(chars, test, *, init=(), env="", rng=None, tiles=None):
-    """Mount the app with `init` as the initiative d10s, then run `await test(app, pilot)`. `tiles`: the tileset
-    (None: by the theme; "ascii" for the drawing before tiles)."""
+    """Mount the app with `init` as the initiative d10s (one per fighter, in order), then run `await test(app,
+    pilot)` with `rng` as the dice when given. `tiles`: the tileset (None: by the theme; "ascii" for the drawing
+    before tiles)."""
     app = RecordingApp(chars, env, None, tiles=tiles)
-    app.dice = ScriptedRNG(*init)
+    app.dice = initiative(chars, init)
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
@@ -341,7 +342,7 @@ class TestAct:
             )
             assert "--- Turn 2: B's turn ---" in app.logged
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     def test_turn_wraps(self, duo):
         async def t(app, pilot):
@@ -351,7 +352,7 @@ class TestAct:
                 await settled(pilot)
             assert app.turn == 0 and app.actor["name"] == "A"
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     def test_rolled_action_logs_rolls(self, duo):
         R.set_range(*duo, "striking")
@@ -366,7 +367,7 @@ class TestAct:
             assert "   margin 5 -> crit, damage 5" in app.logged
             assert on_disk(duo[1])["hp"] == 15
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG(9, 5, 3))
+        drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 9, "defense": 5, "damage": 3}))
 
     def test_a_dazed_jab_logs_its_parts(self, duo):
         R.set_range(*duo, "striking")
@@ -381,7 +382,7 @@ class TestAct:
             assert "   attack 11 (d10 7 + TEC 5 + 1 to hit - 2 dazed) vs defense 7 (d10 2 + AGI 5)" in app.logged
             assert any(line.startswith("   margin 4 -> hit, damage ") for line in app.logged)
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG(7, 2, 3))
+        drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 7, "defense": 2, "damage": 3}))
 
     def test_a_miss_logs_no_damage(self, duo):
         R.set_range(*duo, "striking")
@@ -395,7 +396,7 @@ class TestAct:
             assert "   attack 7 (d10 1 + TEC 5 + 1 to hit) vs defense 14 (d10 9 + AGI 5)" in app.logged
             assert "   margin -7 -> miss" in app.logged
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG(1, 9))
+        drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 1, "defense": 9}))
 
     def test_dry_run_changes_nothing(self, duo):
         R.set_range(*duo, "striking")
@@ -412,7 +413,7 @@ class TestAct:
             assert app.turn == 0 and app.actor["name"] == "A"
             assert any(line.startswith("[DRY RUN") for line in app.logged)
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG(9, 5, 3))
+        drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 9, "defense": 5, "damage": 3}))
         assert [open(c["_path"], "rb").read() for c in duo] == before
 
     def test_blocked_action_notifies_and_stays(self, duo):
@@ -431,7 +432,7 @@ class TestAct:
             d = app.query_one("#detail", Static)
             assert "Blocked: wrong range" in str(d.content)
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        drive(duo, t, init=(5, 5), rng=ScriptedDice())
         assert [open(c["_path"], "rb").read() for c in duo] == before
 
     def test_opponent_action_with_self_target_is_blocked(self, duo):
@@ -445,7 +446,7 @@ class TestAct:
             await settled(pilot)
             assert app.turn == 0
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     def test_self_action_with_self_target(self, duo):
         async def t(app, pilot):
@@ -457,7 +458,7 @@ class TestAct:
                 app.target_id == "A"
             )  # SELF isn't an opponent of B, so B's turn re-picks a target
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     def test_keys(self, duo):
         async def t(app, pilot):
@@ -470,7 +471,7 @@ class TestAct:
             await press(pilot, "x")
             assert app.turn == 1
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     def test_act_button(self, duo):
         async def t(app, pilot):
@@ -478,7 +479,7 @@ class TestAct:
             await press(pilot, "x")  # no button any more: the footer's x
             assert app.turn == 1
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     def test_nerve_and_flags_logged(self, duo):
         R.set_range(*duo, "striking")
@@ -493,7 +494,7 @@ class TestAct:
             assert "   nerve check: 6 (d10 1 + NRV 5) vs 7 -> FAILED" in app.logged
             assert "   ! B:wants_to_yield" in app.logged
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG(6, 5, 1, 1))
+        drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 6, "defense": 5, "damage": 1, "nerve": 1}))
 
 
 # =========================================================================== objects, env, range
@@ -514,7 +515,7 @@ class TestControls:
             }
             assert R.POOL == []
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     @pytest.mark.parametrize("dry", [False, True])
     def test_pick_up_without_object_blocked(self, duo, dry):
@@ -528,7 +529,7 @@ class TestControls:
             )
             assert app.turn == 0
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     def test_env_input_rebuilds_actions(self, duo):
         R.set_range(*duo, "striking")
@@ -555,7 +556,7 @@ class TestControls:
             assert app.env == {"wall"}
 
         app = RecordingApp(duo, "wall", None)
-        app.dice = ScriptedRNG(5, 5)
+        app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5})
 
         async def go():
             async with app.run_test() as pilot:
@@ -719,7 +720,7 @@ class TestFlow:
             assert app.actor["name"] == "B"
             assert not app.over
 
-        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG())
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedDice())
 
     def test_last_one_alive(self, make_char):
         finisher = {
@@ -760,7 +761,7 @@ class TestFlow:
             await settled(pilot)
             assert len(app.logged) == n
 
-        drive(chars, t, init=(1, 1), rng=ScriptedRNG(6))
+        drive(chars, t, init=(1, 1), rng=ScriptedDice({"damage": 6}))
 
     def test_nobody_standing(self, make_char):
         chars = [
@@ -788,7 +789,7 @@ class TestFlow:
             )
             assert on_disk(chars[0])["hp"] == 0
 
-        drive(chars, t, init=(1, 1), rng=ScriptedRNG())
+        drive(chars, t, init=(1, 1), rng=ScriptedDice())
 
     def test_everybody_dead_message(self, duo):
         async def t(app, pilot):
@@ -858,7 +859,7 @@ class TestFixedInTheApp:
             assert app.over and F.standing(app.by_name("Blade trap 1"))
             assert app.logged[-1].startswith("Fight over: Marco is the last one in the fight.")
 
-        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(6))
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"damage": 6}))
 
     def test_nothing_in_reach_skips_the_turn(self, make_char, tmp_path):
         trap = fixture_sheet("blade_trap", tmp_path / "den")
@@ -1091,7 +1092,7 @@ class TestSubmissionsInTheApp:
             assert "dazed" in on_disk(chars[1])["conditions"]
             assert app.actor["name"] == "B" and not app.over
 
-        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG())
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedDice())
 
     def test_fight_goes_on_while_the_last_other_fighter_is_only_unconscious(
         self, make_char
@@ -1108,7 +1109,7 @@ class TestSubmissionsInTheApp:
             await settled(pilot)
             assert not app.over and app.actor["name"] == "A"  # B skipped its turn
 
-        drive(chars, t, init=(1, 1), rng=ScriptedRNG())
+        drive(chars, t, init=(1, 1), rng=ScriptedDice())
 
     def test_pull_off_frees_the_victim_in_the_files(self, make_char):
         chars = holding_scene(make_char)
@@ -1124,7 +1125,7 @@ class TestSubmissionsInTheApp:
             assert s["range"]["A"] == "striking"
             assert "   ! B:released" in app.logged
 
-        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(6, 5))
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"attack": 6, "defense": 5}))
 
     def test_pull_off_dry_run_touches_nobody(self, make_char):
         chars = holding_scene(make_char)
@@ -1138,7 +1139,7 @@ class TestSubmissionsInTheApp:
             assert open(b["_path"]).read() == before
             assert R.st(b)["pinned_by"] == "A"
 
-        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(6, 5))
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"attack": 6, "defense": 5}))
 
     def test_pull_off_needs_a_hold_on_the_target(self, make_char):
         chars = holding_scene(make_char)
@@ -1179,7 +1180,7 @@ class TestSubmissionsInTheApp:
             assert s["pinned_by"] is None and s["range"]["A"] == "striking"  # the clinch ends with them
             assert "A can't hold B any more" in app.logged
 
-        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(5, 5, 6))
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"attack": 5, "defense": 5, "damage": 6}))
 
     def test_submission_detail_text(self, make_char):
         chars = [make_char("A", initiative=9), make_char("B")]
@@ -1284,7 +1285,7 @@ class TestRoster:
             assert app.leave("A") is None
             assert app.actor["name"] == "B" and app.turn == 0
 
-        drive(trio, t, init=(1, 1, 1), rng=ScriptedRNG())
+        drive(trio, t, init=(1, 1, 1), rng=ScriptedDice())
 
     def test_cannot_leave_the_last_two(self, duo):
         async def t(app, pilot):
@@ -1306,7 +1307,7 @@ class TestRoster:
             assert on_disk(app.by_name("D"))["range"]["A"] == "apart"
             assert any("D joins the fight: 12 (d10 5 + 7)" in line for line in app.logged)
 
-        drive(duo, t, init=(1, 1), rng=ScriptedRNG(5))
+        drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 5}))
 
     def test_join_late_in_the_order(self, duo, make_char):
         newcomer = make_char("D", initiative=0)
@@ -1319,7 +1320,7 @@ class TestRoster:
             await settled(pilot)
             assert app.actor["name"] == "B"
 
-        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1, 1))
+        drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 1}))
 
     def test_join_reset(self, duo, make_char):
         newcomer = make_char("D", current={"hp": 3, "conditions": {"bleeding": [3]}})
@@ -1331,7 +1332,7 @@ class TestRoster:
             assert R.st(d)["hp"] == full and "bleeding" not in R.st(d)["conditions"]
             assert on_disk(d)["hp"] == full
 
-        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+        drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 1}))
 
     def test_join_without_reset_keeps_wounds(self, duo, make_char):
         newcomer = make_char("D", current={"hp": 3})
@@ -1340,7 +1341,7 @@ class TestRoster:
             assert app.join(newcomer["_path"], reset=False) is None
             assert R.st(app.by_name("D"))["hp"] == 3
 
-        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+        drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 1}))
 
     @pytest.mark.parametrize(
         "current",
@@ -1359,7 +1360,7 @@ class TestRoster:
             assert app.join(newcomer["_path"], reset=True) is None  # reset brings them back
             assert "D" in app.order
 
-        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+        drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 1}))
 
     def test_cannot_join_twice_or_from_bad_path(self, duo, tmp_path):
         async def t(app, pilot):
@@ -1378,7 +1379,7 @@ class TestRoster:
             assert app.join(newcomer["_path"], reset=False) is None
             assert R.get_range(app.by_name("D"), app.by_name("A")) == "apart"
 
-        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+        drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 1}))
 
     def test_roster_screen(self, duo, make_char):
         make_char("D", initiative=0)
@@ -1398,7 +1399,7 @@ class TestRoster:
             await press(pilot, "enter")
             assert "D" not in app.order
 
-        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+        drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 1}))
 
     def test_roster_reset_toggle(self, duo, make_char):
         newcomer = make_char("D", current={"hp": 3})
@@ -1418,7 +1419,7 @@ class TestRoster:
             await press(pilot, "enter")
             assert R.st(app.by_name("D"))["hp"] == 3  # reset off: wounds kept
 
-        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+        drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 1}))
 
     def test_roster_summary_and_dimming(self, duo, make_char):
         make_char("D", current={"hp": 0, "conditions": {"down": None}})
@@ -1446,7 +1447,7 @@ class TestRoster:
             assert "can't join: down" in detail()
             assert style(2) == "dim"
 
-        drive(duo, t, init=(1, 1), rng=ScriptedRNG())
+        drive(duo, t, init=(1, 1), rng=ScriptedDice())
 
     def test_join_restarts_a_finished_fight(self, make_char):
         finisher = {
@@ -1474,14 +1475,14 @@ class TestRoster:
             assert app.actor["name"] == "D"  # A just acted; next in line (B is dead, skipped)
             assert app.order == ["A", "B", "D"]
 
-        drive(chars, t, init=(1, 1), rng=ScriptedRNG(6, 1))
+        drive(chars, t, init=(1, 1), rng=ScriptedDice({"damage": 6, "initiative": 1}))
 
 
 @pytest.mark.tui_fight
 def test_log_file(duo, tmp_path):
     path = tmp_path / "logs" / "fight.txt"
     app = RecordingApp(duo, "wall", None, path)
-    app.dice = ScriptedRNG(1, 1)
+    app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
 
     async def go():
         async with app.run_test(size=(180, 60)) as pilot:
@@ -1598,7 +1599,7 @@ class TestSettings:
     def test_written_at_start_and_when_sides_change(self, duo, tmp_path):
         folder = tmp_path / "fight"
         app = RecordingApp(duo, "wall", None, creature_dir=folder)
-        app.dice = ScriptedRNG(1, 1)
+        app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -1769,7 +1770,7 @@ class TestNarrationLog:
     @staticmethod
     def run(chars, test, folder, init, *, log=True, **kw):
         app = RecordingApp(chars, "", None, log_path=folder / F.LOG_FILE if log else None, **kw)
-        app.dice = ScriptedRNG(*init)
+        app.dice = initiative(chars, init)
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -1829,7 +1830,7 @@ class TestNarrationLog:
         path = tmp_path / "bout" / F.NARRATION_FILE
 
         async def t(app, pilot):
-            app.dice = ScriptedRNG(6)
+            app.dice = ScriptedDice({"damage": 6})
             await choose(app, pilot, "finisher", "Dario")
             app.action_act()
             await settled(pilot)
@@ -1894,11 +1895,6 @@ class TestNarrationLog:
 
 
 # =========================================================================== AI-played fighters (auto-play)
-
-
-def ThenRandom(*values, seed=1):
-    """Scripted d10s first (initiative), then a seeded Dice for the rest of the fight."""
-    return ScriptedRNG(*values, otherwise=Dice(seed))
 
 
 def entry(app, action_id, score, tied=False, simulated=True):
@@ -2155,7 +2151,7 @@ class TestAutoplay:
         """`still=False`: the fight plays itself from the start (every fighter auto), so it is never settled: only
         wait for the app's start."""
         app = RecordingApp(chars, "", None, creature_dir=creature_dir, auto=auto)
-        app.dice = ThenRandom(*init, seed=seed)
+        app.dice = initiative(chars, init, otherwise=Dice(seed))
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -2466,7 +2462,7 @@ class TestAutoplay:
         placed = [(c, 5 + i % 4, 5 + i // 4) for i, c in enumerate(near)] + [(c, 40 + i, 40) for i, c in enumerate(far)]
         chars = on_map_in(big, *placed)
         app = RecordingApp(chars, "", None, map_path=str(big))
-        app.dice = ScriptedRNG(*([1] * 10))
+        app.dice = ScriptedDice({"initiative": always(1)})
 
         async def t(app, pilot):
             actor = app.actor
@@ -2642,7 +2638,7 @@ class TestAutoplayDelay:
 
     def run(self, chars, test, *, auto=(), delay=None, creature_dir=None):
         app = RecordingApp(chars, "", None, creature_dir=creature_dir, auto=auto, delay=delay)
-        app.dice = ThenRandom(1, 1, seed=1)
+        app.dice = initiative(chars, (1, 1), otherwise=Dice(1))
         app.timers = []
         real = app.set_timer
 
@@ -2860,7 +2856,7 @@ class TestGridInTheApp:
             assert R.dist(*duo) == 1 and on_disk(duo[0])["position"] == list(R.position(duo[0]))
             assert app.summaries[-1].startswith("[A closes in on B.")
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        drive(duo, t, init=(5, 5), rng=ScriptedDice())
 
     def test_joiners_arrive_out_of_reach_and_leavers_leave_the_map(self, duo, make_char):
         newcomer = make_char("D", initiative=0, side="bar")
@@ -2873,7 +2869,7 @@ class TestGridInTheApp:
             assert app.leave("D") is None
             assert R.position(d) is None and "position" not in on_disk(d)
 
-        drive(duo, t, init=(1, 1), rng=ScriptedRNG(1))
+        drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative": 1}))
 
     def test_the_map_is_saved_in_the_settings(self, duo, tmp_path):
         room = tmp_path / "room.json"
@@ -2881,7 +2877,7 @@ class TestGridInTheApp:
                                     "legend": {"#": {"name": "the wall", "tags": ["wall"], "blocks": True}}}))
         folder = tmp_path / "fight"
         app = RecordingApp(duo, "", None, creature_dir=folder, map_path=str(room))
-        app.dice = ScriptedRNG(1, 1)
+        app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -2978,7 +2974,7 @@ class TestMapPane:
     @pytest.mark.tui_fight
     def test_m_toggles_the_pane_on_a_narrow_terminal(self, duo):
         app = RecordingApp(duo, "", None)
-        app.dice = ScriptedRNG(1, 1)
+        app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
 
         async def t(app, pilot):
             view = app.query_one("#map", F.MapView)
@@ -3003,7 +2999,7 @@ class TestMapPane:
             row = plain.splitlines()[4 + view.pad[1]]  # the arena is centred in the pane's frame
             assert row.index("A ") + 2 == row.index("B ")  # A's label right next to B's now
 
-        drive([a, b], t, init=(5, 5), rng=ScriptedRNG())
+        drive([a, b], t, init=(5, 5), rng=ScriptedDice())
 
 
 @pytest.mark.tui_fight
@@ -3068,7 +3064,7 @@ class TestDestination:
             assert any(line.startswith("[ACT]") and "jab" in line for line in app.logged)
             assert app.actor["name"] == "B" and app.dest is None  # the next turn starts standing still
 
-        drive(chars, t, init=(5, 5), rng=ScriptedRNG(1, 10))  # jab misses
+        drive(chars, t, init=(5, 5), rng=ScriptedDice({"attack": 1, "defense": 10}))  # jab misses
 
     def test_a_click_sets_the_destination(self, make_char):
         chars = self.chars(make_char)
@@ -3128,7 +3124,7 @@ class TestDestination:
             await settled(pilot)
             assert on_disk(chars[0])["position"] == [6, 6]
 
-        drive(chars, t, init=(5, 5), rng=ScriptedRNG())
+        drive(chars, t, init=(5, 5), rng=ScriptedDice())
 
     def test_dry_run_uses_the_destination_on_copies(self, make_char):
         chars = self.chars(make_char, bx=5, by=4)
@@ -3143,7 +3139,7 @@ class TestDestination:
             assert app.query_one("#map", F.MapView).border_subtitle.startswith("dry run")
             assert app.dest == (4, 4)  # still chosen for the real act
 
-        drive(chars, t, init=(5, 5), rng=ScriptedRNG(1, 10))
+        drive(chars, t, init=(5, 5), rng=ScriptedDice({"attack": 1, "defense": 10}))
 
     def test_away_cell_for_a_slipping_action(self, make_char):
         spin = action(id="spin", name="spin", range=["striking", "clinch"], set_range="apart", category="movement")
@@ -3167,7 +3163,7 @@ class TestDestination:
             await settled(pilot)
             assert on_disk(a)["position"] == [2, 3] and R.get_range(a, b) == "apart"
 
-        drive([a, b], t, init=(5, 5), rng=ScriptedRNG(9, 2))
+        drive([a, b], t, init=(5, 5), rng=ScriptedDice({"attack": 9, "defense": 2}))
 
     def test_ai_suggestion_sets_the_destination(self, make_char):
         """`i` picks the destination with the action (replacing whatever was picked), shows it and plays nothing."""
@@ -3227,7 +3223,7 @@ class TestThenMove:
             assert "   A then moves 3,2 -> 4,1" in app.logged
             assert app.actor is b and app.then is None and not app.then_mode  # B's turn starts without one
 
-        drive([a, b], t, init=(5, 5), rng=ScriptedRNG(1, 10))
+        drive([a, b], t, init=(5, 5), rng=ScriptedDice({"attack": 1, "defense": 10}))
 
     def test_esc_clears_it(self, make_char):
         a, b = on_map((make_char("A", initiative=5), 3, 2), (make_char("B", initiative=1), 4, 2))
@@ -3305,7 +3301,7 @@ class TestThenMove:
 class TestPlacement:
     def app(self, chars, **kw):
         app = RecordingApp(chars, "", None, placement=True, **kw)
-        app.dice = ScriptedRNG(*[5] * len(chars))
+        app.dice = ScriptedDice({"initiative": always(5)})
         return app
 
     def test_by_cursor_and_undo(self, make_char):
@@ -3405,7 +3401,7 @@ class TestPlacement:
     def test_auto_placement_skips_the_dead(self, make_char):
         chars = self.with_a_body(make_char)
         app = RecordingApp(chars, "", None)
-        app.dice = ScriptedRNG(5, 5, 5)
+        app.dice = ScriptedDice({"initiative:Marco": 5, "initiative:Lucia": 5, "initiative:Dario": 5})
 
         async def t(app, pilot):
             assert not isinstance(app.screen, F.PlacementScreen)
@@ -3427,7 +3423,7 @@ class TestPlacement:
         newcomer = make_char("D", initiative=0)
 
         async def t(app, pilot):
-            app.dice = ScriptedRNG(1)
+            app.dice = ScriptedDice({"initiative": 1})
             assert app.join(newcomer["_path"], reset=False) is None
             await settled(pilot)
             screen = app.screen
@@ -3446,7 +3442,7 @@ class TestPlacement:
 
         async def t(app, pilot):
             for _ in range(2):
-                app.dice = ScriptedRNG(1)
+                app.dice = ScriptedDice({"initiative": 1})
                 err, name = app.spawn_creature("wolf")
                 assert err is None
                 await settled(pilot)
@@ -3463,7 +3459,7 @@ class TestPlacement:
         newcomer = make_char("D", initiative=0)
 
         async def t(app, pilot):
-            app.dice = ScriptedRNG(1)
+            app.dice = ScriptedDice({"initiative": 1})
             app.join(newcomer["_path"], reset=False)
             await settled(pilot)
             await press(pilot, "escape")
@@ -3514,7 +3510,7 @@ class TestMapMain:
                   "--map", R.default_map_path())
         assert F.main() == 0
         app = ran[0]
-        app.dice = ScriptedRNG(5, 5, 5)
+        app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5, "initiative:Dario": 5})
 
         async def t(app, pilot):
             assert all(R.position(app.by_name(n)) is not None for n in ("A", "B"))
@@ -3570,7 +3566,7 @@ class TestMapMain:
         room = self.room(tmp_path)
         folder = self.write_fight(tmp_path, duo, room)
         app = RecordingApp(duo, "", None, creature_dir=folder, map_path=str(room), placement=True)
-        app.dice = ScriptedRNG(5, 5)
+        app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5})
 
         async def t(app, pilot):
             assert not isinstance(app.screen, F.PlacementScreen)
@@ -3606,7 +3602,7 @@ class TestTheDeadOnTheMap:
             text = F.map_text(app.grid, app.chars, sides=app.sides, colors=app.side_colors)
             assert cell_text(text, app.grid, 4, 4) == "B " and cell_style(text, app.grid, 4, 4) == F.DEAD_STYLE
 
-        drive([a, b, c], t, init=(5, 1, 1), rng=ScriptedRNG(9, 1, 6))
+        drive([a, b, c], t, init=(5, 1, 1), rng=ScriptedDice({"attack": 9, "defense": 1, "damage": 6}))
 
     @pytest.mark.tui_fight
     def test_a_dry_run_kill_shows_the_body_on_the_copies(self, make_char):
@@ -3624,7 +3620,7 @@ class TestTheDeadOnTheMap:
             px, py = view.pad
             assert plain.splitlines()[4 + py][px + 8:px + 10] == "B "
 
-        drive([a, b, c], t, init=(5, 1, 1), rng=ScriptedRNG(9, 1, 6))
+        drive([a, b, c], t, init=(5, 1, 1), rng=ScriptedDice({"attack": 9, "defense": 1, "damage": 6}))
 
     def test_a_resume_draws_the_bodies(self, monkeypatch, make_char, tmp_path):
         apps = []
@@ -3644,7 +3640,7 @@ class TestTheDeadOnTheMap:
         a, c = make_char("A", initiative=9), make_char("C", initiative=1)
         b = make_char("B", current={"hp": -30, "conditions": {"down": None}, "died_at": [5, 3]})
         app = picker_app([a, b, c], creature_dir=tmp_path / "fight")
-        app.dice = ScriptedRNG(1, 1, 1)
+        app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1, "initiative:C": 1})
 
         async def t(app, pilot):
             screen = app.screen
@@ -3712,7 +3708,7 @@ class TestFeaturesInTheApp:
             assert R.st(a)["holding"]["name"] == "brick" and R.POOL == [near]
             assert on_disk(a)["position"] == [5, 4]
 
-        drive([a, b], t, init=(5, 5), rng=ScriptedRNG())
+        drive([a, b], t, init=(5, 5), rng=ScriptedDice())
 
     def test_spawn_goes_to_the_free_cell_nearest_the_actor(self, make_char):
         a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
@@ -3783,7 +3779,7 @@ class TestFeaturesInTheApp:
             await settled(pilot)
             assert on_disk(b)["position"] == [3, 3] and "prone" in on_disk(b)["conditions"]
 
-        drive([a, b], t, init=(5, 5), rng=ScriptedRNG(10, 1, 3))
+        drive([a, b], t, init=(5, 5), rng=ScriptedDice({"attack": 10, "defense": 1, "damage": 3}))
 
     def test_w_is_for_slipping_and_throwing_only(self, duo):
         async def t(app, pilot):
@@ -3814,7 +3810,7 @@ class TestFeaturesInTheApp:
             assert on_disk(a)["position"] == [2, 4] and on_disk(b)["position"] == [3, 4]
             assert R.get_range(a, b) == "clinch" and "   A moves 4,4 -> 2,4" in app.logged
 
-        drive([a, b], t, init=(5, 5), rng=ScriptedRNG(10, 1))
+        drive([a, b], t, init=(5, 5), rng=ScriptedDice({"attack": 10, "defense": 1}))
 
 
 # =========================================================================== the map window (big maps)
@@ -3824,7 +3820,7 @@ WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
 def big_app(chars, **kw):
     app = RecordingApp(chars, "", None, map_path=WAREHOUSE, **kw)
-    app.dice = ScriptedRNG(*[5] * len(chars))
+    app.dice = ScriptedDice({"initiative": always(5)})
     return app
 
 
@@ -4214,7 +4210,7 @@ class TestLayout:
             assert app.dest == (1, 1)
 
         app = RecordingApp(chars, "", None, tiles="ascii")
-        app.dice = ScriptedRNG(5, 5)  # A first
+        app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5})  # A first
         run_app(app, t, size=(200, 55))
 
     @pytest.mark.tui_fight
@@ -4410,7 +4406,7 @@ class TestTurnPanel:
             assert not set(blocked) & set(ids())
 
         app = RecordingApp(self.trio(make_char), "", None, fold_blocked=True)
-        app.dice = ScriptedRNG(1, 1, 1)
+        app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1, "initiative:C": 1})
         run_app(app, t)
 
     def test_the_scene_tags_dialog(self, make_char):
@@ -4453,7 +4449,7 @@ class TestTurnPanel:
             assert app.board.describe_cell((0, 9)) == "the fireplace (blocks) — shoved: 1d6 damage"
 
         app = RecordingApp([a, b], "", None, map_path=BAR)
-        app.dice = ScriptedRNG(5, 5)
+        app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5})
         run_app(app, t)
 
 
@@ -4557,7 +4553,7 @@ class TestZones:
         a, b = make_char("A", side="red"), make_char("B", side="blue")
         folder = tmp_path / "fight"
         app = RecordingApp([a, b], "", None, creature_dir=folder, zones={"red": (1, 1, 3, 3)})
-        app.dice = ScriptedRNG(5, 5)
+        app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5})
 
         async def t(app, pilot):
             assert F.load_settings(folder)["zones"] == {"red": (1, 1, 3, 3)}
@@ -4589,7 +4585,7 @@ class TestZones:
         red = make_char("Red", side="red")
 
         async def t(app, pilot):
-            app.dice = ScriptedRNG(1)
+            app.dice = ScriptedDice({"initiative": 1})
             assert app.join(red["_path"], reset=False) is None
             await settled(pilot)
             assert F.in_zone(R.position(app.by_name("Red")), (6, 1, 8, 2))
@@ -4600,7 +4596,7 @@ class TestZones:
         chars = [make_char(f"Red {i}", initiative=5, side="red") for i in range(12)]
         chars.append(make_char("Blue", initiative=1, side="blue"))
         app = RecordingApp(chars, "", None, placement=True)
-        app.dice = ScriptedRNG(*[5] * len(chars))
+        app.dice = ScriptedDice({"initiative": always(5)})
         return chars, app
 
     @pytest.mark.tui_fight
@@ -4638,7 +4634,7 @@ class TestZones:
     def test_a_fighter_on_their_own_has_no_zone(self, make_char):
         a, b = make_char("A", initiative=5), make_char("B", initiative=1)
         app = RecordingApp([a, b], "", None, placement=True)
-        app.dice = ScriptedRNG(5, 5)
+        app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5})
 
         async def t(app, pilot):
             screen = app.screen
@@ -4855,7 +4851,7 @@ def picker_app(chars, folder=None, **kw):
     """A RecordingApp with the map catalog of `folder` (default: the real maps/), initiative d10s 1, 1."""
     folder = R.MAPS_PATH if folder is None else folder
     app = RecordingApp(chars, "", None, maps=R.map_catalog(folder), maps_folder=folder, **kw)
-    app.dice = ScriptedRNG(1, 1)
+    app.dice = ScriptedDice({"initiative": always(1)})
     return app
 
 
@@ -5053,7 +5049,7 @@ class TestMisfits:
         R.save(a)
         R.save(e)
         app = RecordingApp(chars, "", None, map_path=ARENA)
-        app.dice = ScriptedRNG(*[1] * 5)
+        app.dice = ScriptedDice({"initiative": always(1)})
 
         async def t(app, pilot):
             assert "A's cell 30,40 doesn't fit Arena (off the map): placed again" in app.logged
@@ -5072,7 +5068,7 @@ class TestMisfits:
     def test_cells_that_fit_stay(self, duo):
         on_map((duo[0], 2, 4), (duo[1], 6, 4))
         app = RecordingApp(duo, "", None, map_path=ARENA)
-        app.dice = ScriptedRNG(1, 1)
+        app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
 
         async def t(app, pilot):
             assert not any("doesn't fit" in line for line in app.logged)
@@ -5183,7 +5179,7 @@ class TestPositionsCopy:
 
         async def t(app, pilot):
             app.copy_to_clipboard = copied.append
-            app.dice = ScriptedRNG(9, 2, 3)
+            app.dice = ScriptedDice({"attack": 9, "defense": 2, "damage": 3})
             await choose(app, pilot, "jab", "Dario")
             app.action_act()
             await settled(pilot)
@@ -5220,7 +5216,7 @@ class TestFightState:
             app.action_act()
             await settled(pilot)
 
-        drive(duo, t, init=(5, 5), rng=ScriptedRNG())
+        drive(duo, t, init=(5, 5), rng=ScriptedDice())
         assert [open(c["_path"], "rb").read() for c in duo] == before
         state = state_of(R.FIGHT["dir"])
         assert state["status"]["A"]["range"] == {"B": "striking"} and state["status"]["A"]["stamina"] == 9
@@ -5251,7 +5247,7 @@ class TestFightState:
             assert app.join(path, reset=False) is None
             assert R.st(app.by_name("B"))["hp"] == 5
 
-        drive(chars, t, init=(1, 1, 1), rng=ScriptedRNG(1))
+        drive(chars, t, init=(1, 1, 1), rng=ScriptedDice({"initiative": 1}))
 
     def test_a_renamed_sheet_is_reported_and_kept(self, monkeypatch, ran, duo, capsys):
         R.FIGHT["status"]["Marco"] = R.fresh_status(duo[0])
@@ -5298,7 +5294,7 @@ class TestFightState:
         assert F.main() == 0
         app = ran[0]
         assert R.st(app.by_name("A"))["hp"] == 6
-        app.dice = ScriptedRNG(5, 5)
+        app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5})
 
         async def t(app, pilot):
             await choose(app, pilot, "guard")
@@ -5340,7 +5336,7 @@ class TestTerrainPane:
         a, b = make_char("A", initiative=5, speed=5), make_char("B", initiative=1)
         on_map_in(str(room), (a, 1, 1), (b, 5, 1))
         app = RecordingApp([a, b], "", None, map_path=str(room))
-        app.dice = ScriptedRNG(1, 1)
+        app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -5396,7 +5392,7 @@ class TestTrapsOnScreen:
         a, b = make_char("A", initiative=5, speed=5), make_char("B", initiative=1)
         on_map_in(BAR, (a, 22, 1), (b, 2, 2))
         app = RecordingApp([a, b], "", None, map_path=BAR)
-        app.dice = ScriptedRNG(1, 1)
+        app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
         return app, a, b
 
     def test_nothing_to_see_and_a_dry_run_onto_it(self, make_char):
@@ -5413,13 +5409,13 @@ class TestTrapsOnScreen:
                 await choose(app, pilot, "wait")
                 await until(pilot, lambda: "From 20,1" in str(app.query_one("#detail", Static).render()))
                 assert "plate" not in str(app.query_one("#detail", Static).render())
-                app.dice = ScriptedRNG(1, 2)  # the plate's check (missed) and its 1d6
+                app.dice = ScriptedDice({"cell_check": 1, "cell_damage": 2})  # the plate's check (missed) and its 1d6
                 app.action_dry_run()
                 await settled(pilot)
                 assert any("sprung" in line for line in app.logged)  # the dry run did walk onto it
                 assert R.TRAPS == {"spent": set(), "revealed": set()}  # ... and it stuck to nothing
                 assert "pp" not in str(app.query_one("#map", F.MapView).render())
-                app.dice = ScriptedRNG(1, 2)
+                app.dice = ScriptedDice({"cell_check": 1, "cell_damage": 2})
                 app.action_act()
                 await settled(pilot)
                 assert R.TRAPS == {"spent": {(20, 1, 0)}, "revealed": {PLATE}}
@@ -5576,7 +5572,7 @@ class TestOverlaysInTheApp:
             await settled(pilot)  # B's turn now: another actor, another threat
             assert len(calls) > n
 
-        drive([a, b], t, init=(5, 5), rng=ScriptedRNG())
+        drive([a, b], t, init=(5, 5), rng=ScriptedDice())
 
     def test_the_destination_path_and_the_shove_arrow(self, make_char):
         a, b = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 6, 4))
@@ -5636,7 +5632,7 @@ class TestOverlaysInTheApp:
     def test_no_rulers_in_the_small_pane(self, duo):
         on_map((duo[0], 2, 4), (duo[1], 6, 4))
         app = RecordingApp(duo, "", None)
-        app.dice = ScriptedRNG(5, 5)
+        app.dice = ScriptedDice({"initiative:A": 5, "initiative:B": 5})
 
         async def t(app, pilot):
             await press(pilot, "m", "R")  # the map shown on a short terminal: a window of 6 rows
@@ -5712,7 +5708,7 @@ class TestStrip:
         """Both fighters AI-played: the strip under the big map shows each turn's narrator line as it is played."""
         monkeypatch.setattr(F, "DELAY", 0.001)
         app = RecordingApp(duo, "", None, auto={"A", "B"})
-        app.dice = ThenRandom(1, 1, seed=3)
+        app.dice = initiative(duo, (1, 1), otherwise=Dice(3))
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -5828,7 +5824,7 @@ class TestToasts:
             (note,) = app.notes
             assert note[0].startswith("Fight over: Zoie Ross is the last one in the fight")
 
-        drive(chars, t, init=(1, 1), rng=ScriptedRNG(6))
+        drive(chars, t, init=(1, 1), rng=ScriptedDice({"damage": 6}))
 
     def test_a_join_and_a_flee(self, duo, make_char):
         newcomer = make_char("Wolf 2", initiative=0)
@@ -5845,7 +5841,7 @@ class TestToasts:
             assert app.notes[-1] == ("A fled", "information")
             assert [m for m, _ in app.notes].count("A fled") == 1
 
-        drive(duo, t, init=(1, 1), rng=ScriptedRNG(5, 5))
+        drive(duo, t, init=(1, 1), rng=ScriptedDice({"initiative:Wolf 2": 5, "initiative:C": 5}))
 
     def test_auto_play_pausing_says_why(self, duo):
         async def t(app, pilot):
@@ -6038,7 +6034,7 @@ class TestScenarioMain:
         assert F.main() == 0
         app = ran[0]
         app.auto = set()  # nobody plays themselves while the test looks
-        app.dice = ScriptedRNG(1, 1, 1, 1, 1)
+        app.dice = ScriptedDice({"initiative:Guard dog 1": 1, "initiative:Guard dog 2": 1, "initiative:Guard dog 3": 1, "initiative:A": 1, "initiative:B": 1})
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -6075,7 +6071,7 @@ class TestScenarioMain:
         assert F.main() == 0
         app = ran[0]
         app.auto = set()
-        app.dice = ScriptedRNG(1, 1, 1, 1, 1)
+        app.dice = ScriptedDice({"initiative:Guard dog 1": 1, "initiative:Guard dog 2": 1, "initiative:Guard dog 3": 1, "initiative:A": 1, "initiative:B": 1})
 
         async def go():
             async with app.run_test(size=(180, 60)) as pilot:
@@ -6109,7 +6105,7 @@ class TestScenarioObjectives:
     def app(self, chars, tmp_path, objectives, waves=(), state=None, init=(1, 1)):
         app = RecordingApp(chars, "", None, creature_dir=tmp_path / "fight", sides=dict(self.SIDES),
                            objectives=objectives, waves=list(waves), scenario_state=state)
-        app.dice = ScriptedRNG(*init)
+        app.dice = initiative(chars, init)
         return app
 
     async def wait(self, app, pilot):
@@ -6250,7 +6246,7 @@ class TestScenarioObjectives:
     def test_no_objectives_without_a_scenario(self, make_char, tmp_path):
         chars = on_map((make_char("A", initiative=5), 2, 4), (make_char("B", initiative=1), 7, 4))
         app = RecordingApp(chars, "", None, creature_dir=tmp_path / "fight")
-        app.dice = ScriptedRNG(1, 1)
+        app.dice = ScriptedDice({"initiative:A": 1, "initiative:B": 1})
 
         async def t(app, pilot):
             await self.wait(app, pilot)

@@ -1,4 +1,4 @@
-"""Shared fixtures: synthetic sheets in tmp_path, a scripted RNG, and a clean action-pool cache."""
+"""Shared fixtures: synthetic sheets in tmp_path, scripted dice (named rolls), and a clean action-pool cache."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import copy
 import json
 import os
 import sys
-from collections import deque
 from pathlib import Path
 
 # The tests read their own data, never the shipped data/: set before anything imports fights (paths.DATA reads it
@@ -69,28 +68,39 @@ def sheet(
     }
 
 
-ScriptedRNG = D.Sequence  # TEMPORARY: the positional mode, while the tests move to named rolls
 ScriptedDice = D.Scripted
 Dice = D.Dice
 always = D.always
 
 
+def initiative(chars, init=(), **kw) -> D.Scripted:
+    """Dice whose initiative d10s are `init`, one per fighter of `chars` in order (keyed by name); values past the
+    fighters go to whoever rolls initiative later, in order. Any other roll is unscripted (UnscriptedRoll) unless
+    `kw` says otherwise (`otherwise=`, `spare=`)."""
+    script = {f"initiative:{c['name']}": v for c, v in zip(chars, init)}
+    if len(init) > len(chars):  # the rest for whoever joins later (a wave, a spawned creature), in order
+        script["initiative"] = list(init[len(chars):])
+    return D.Scripted(script, **kw)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Keep each phase's report on the item (rep_setup, rep_call, ...): the leftover check reads rep_call."""
+    outcome = yield
+    rep = outcome.get_result()
+    setattr(item, f"rep_{rep.when}", rep)
+
+
 @pytest.fixture(autouse=True)
 def _scripted_dice(request):
-    """Every Scripted built during the test registers itself; with FIGHTS_RECORD_ROLLS=FILE, the positional ones
-    append what each value fed (the migration's recording)."""
+    """Every ScriptedDice built during the test registers itself; a passed test fails if one of them holds a value
+    it never rolled (LeftoverRolls, unless built with spare=True). A failed test reports its own error instead."""
     D.Scripted.live = live = []
     yield
     D.Scripted.live = None
-    out = os.environ.get("FIGHTS_RECORD_ROLLS")
-    if out:
-        with open(out, "a", encoding="utf-8") as f:
-            for s in live:
-                if isinstance(s, D.Sequence):
-                    f.write(json.dumps({"test": request.node.nodeid, "site": s.site, "initial": s.initial,
-                                        "rolls": s.rolls, "left": list(s.values),
-                                        "random_values": list(s.random_values),
-                                        "otherwise": s.otherwise is not None}) + chr(10))
+    rep = getattr(request.node, "rep_call", None)
+    if rep is not None and rep.passed:
+        D.check_leftovers(live)
 
 
 def pytest_addoption(parser):

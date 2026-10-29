@@ -21,7 +21,7 @@ from fights.ui.fight import map as FM
 from fights.ui import mapview as M
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import Dice, ScriptedRNG, common
+from conftest import Dice, ScriptedDice, common, initiative
 from tui import press, settled, start, until
 
 BAR = paths.MAPS / "bar.json"
@@ -84,7 +84,7 @@ class TestRecord:
     def test_a_dash_records_its_path(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (7, 4)])
         before = R.fork([a, b])
-        ev = R.resolve(a, common("close_in"), b, None, ScriptedRNG(), [a, b], to=(6, 4))
+        ev = R.resolve(a, common("close_in"), b, None, ScriptedDice(), [a, b], to=(6, 4))
         path = walked(ev, (2, 4), (6, 4), 4)  # the start left out, the end last
         assert path == R.move_path(before[0], (6, 4), before, budget=6)  # the engine's own way there
         same_summary(ev)
@@ -98,7 +98,7 @@ class TestRecord:
         bar = R.load_map(str(BAR))
         a, b = put([make_char("A"), make_char("B")], [(4, 8), (11, 8)], bar)
         before = R.fork([a, b])
-        ev = R.resolve(a, common("close_in"), b, None, ScriptedRNG(), [a, b], to=(10, 8), grid=bar)
+        ev = R.resolve(a, common("close_in"), b, None, ScriptedDice(), [a, b], to=(10, 8), grid=bar)
         row = [(x, 8) for x in range(5, 11)]
         assert walked(ev, (4, 8), (10, 8), 6) == row
         anim = M.build_animation(ev, before, [a, b], bar)
@@ -107,7 +107,7 @@ class TestRecord:
     def test_a_free_move_then_a_jab(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
         before = R.fork([a, b])
-        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(9, 1, 2), [a, b], to=(5, 4))
+        ev = R.resolve(a, common("jab"), b, None, ScriptedDice({"attack": 9, "defense": 1, "damage": 2}), [a, b], to=(5, 4))
         path = walked(ev, (2, 4), (5, 4), 3)
         assert ev["result"] == "crit"
         same_summary(ev)
@@ -119,7 +119,7 @@ class TestRecord:
         """The hit's flash first, then the step along `moved_after.path`."""
         a, b = put([make_char("A"), make_char("B")], [(3, 2), (4, 2)])
         before = R.fork([a, b])
-        ev = R.resolve(a, common("jab"), b, None, ScriptedRNG(9, 2, 3), [a, b], then=(4, 1))
+        ev = R.resolve(a, common("jab"), b, None, ScriptedDice({"attack": 9, "defense": 2, "damage": 3}), [a, b], then=(4, 1))
         assert ev["result"] in ("hit", "crit") and ev["moved_after"]["path"] == [[4, 1]] and "moved" not in ev
         same_summary(ev)
         anim = M.build_animation(ev, before, [a, b], R.default_grid())
@@ -129,7 +129,7 @@ class TestRecord:
 
     def test_a_closing_step_is_one_cell(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (4, 4)])
-        ev = R.resolve(a, common("tackle"), b, None, ScriptedRNG(1, 10), [a, b])  # misses: stays next to B
+        ev = R.resolve(a, common("tackle"), b, None, ScriptedDice({"attack": 1, "defense": 10}), [a, b])  # misses: stays next to B
         assert ev["result"] == "miss" and ev["moved"]["path"] == [[3, 4]]
         same_summary(ev)
 
@@ -137,7 +137,7 @@ class TestRecord:
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
         R.st(a)["holding"] = bottle()
         before = R.fork([a, b])
-        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(6, 4, 2), [a, b])
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedDice({"attack": 6, "defense": 4, "damage": 2}), [a, b])
         assert ev["result"] == "hit" and ev["line"] == [[3, 4], [4, 4], [5, 4]]
         assert "moved" not in ev
         same_summary(ev)
@@ -153,7 +153,7 @@ class TestRecord:
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
         R.st(a)["holding"] = bottle()
         before = R.fork([a, b])
-        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(1, 10), [a, b])
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedDice({"attack": 1, "defense": 10}), [a, b])
         assert ev["result"] == "miss" and len(ev["line"]) == 3
         anim = M.build_animation(ev, before, [a, b], R.default_grid(), tileset=None, objects=R.POOL)
         assert len(anim) == 3 and not any(f.flash for f in anim)
@@ -162,7 +162,7 @@ class TestRecord:
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (5, 4)])
         R.st(a)["holding"] = {"name": "sling", "tags": ["ranged"], "damage": "1d6"}
         before = R.fork([a, b])
-        ev = R.resolve(a, common("shoot"), b, None, ScriptedRNG(1, 10), [a, b])
+        ev = R.resolve(a, common("shoot"), b, None, ScriptedDice({"attack": 1, "defense": 10}), [a, b])
         assert ev["line"] == [[3, 4], [4, 4]]
         same_summary(ev)
         anim = M.build_animation(ev, before, [a, b], R.default_grid())
@@ -171,13 +171,13 @@ class TestRecord:
     def test_no_line_next_to_them(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (3, 4)])
         R.st(a)["holding"] = bottle()
-        ev = R.resolve(a, common("throw_object"), b, None, ScriptedRNG(1, 10), [a, b])
+        ev = R.resolve(a, common("throw_object"), b, None, ScriptedDice({"attack": 1, "defense": 10}), [a, b])
         assert "line" not in ev
 
     def test_a_push_slides(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(3, 4), (4, 4)])
         before = R.fork([a, b])
-        ev = R.resolve(a, common("shove"), b, None, ScriptedRNG(6, 4), [a, b])
+        ev = R.resolve(a, common("shove"), b, None, ScriptedDice({"attack": 6, "defense": 4}), [a, b])
         assert (ev["pushed_from"], ev["pushed_to"]) == ([4, 4], [5, 4])
         same_summary(ev)
         anim = M.build_animation(ev, before, [a, b], R.default_grid())
@@ -186,7 +186,7 @@ class TestRecord:
 
     def test_a_push_into_the_wall_records_no_slide(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(7, 4), (8, 4)])  # x 9 is the wall
-        ev = R.resolve(a, common("shove"), b, None, ScriptedRNG(6, 4), [a, b])
+        ev = R.resolve(a, common("shove"), b, None, ScriptedDice({"attack": 6, "defense": 4}), [a, b])
         assert ev["push_blocked"] == 1 and "pushed_from" not in ev
         same_summary(ev)
 
@@ -194,7 +194,7 @@ class TestRecord:
         a, b = put([make_char("A"), make_char("B")], [(4, 4), (5, 4)])
         R.set_range(a, b, "clinch")
         before = R.fork([a, b])
-        ev = R.resolve(a, common("throw"), b, None, ScriptedRNG(6, 3, 3), [a, b])
+        ev = R.resolve(a, common("throw"), b, None, ScriptedDice({"attack": 6, "defense": 3, "damage": 3}), [a, b])
         assert ev["landed_from"] == [5, 4] and ev["landed"] == [3, 4]  # behind the thrower
         same_summary(ev)
         anim = M.build_animation(ev, before, [a, b], R.default_grid())
@@ -205,7 +205,7 @@ class TestRecord:
         a, b = put([make_char("A"), make_char("B")], [(4, 4), (5, 4)])
         R.set_range(a, b, "clinch")
         before = R.fork([a, b])
-        ev = R.resolve(a, common("drag"), b, None, ScriptedRNG(8, 2), [a, b], to=(2, 4))
+        ev = R.resolve(a, common("drag"), b, None, ScriptedDice({"attack": 8, "defense": 2}), [a, b], to=(2, 4))
         assert ev["moved"]["path"] == [[3, 4], [2, 4]] and R.position(b) == (3, 4)
         same_summary(ev)
         anim = M.build_animation(ev, before, [a, b], R.default_grid())
@@ -214,7 +214,7 @@ class TestRecord:
     def test_fleeing_records_the_way_out(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(4, 7), (7, 2)])  # the door is 4,9
         before = R.fork([a, b])
-        ev = R.resolve(a, common("flee"), b, None, ScriptedRNG(9, 1), [a, b], to=(4, 8))
+        ev = R.resolve(a, common("flee"), b, None, ScriptedDice({"attack": 9, "defense": 1}), [a, b], to=(4, 8))
         assert ev.get("fled") and R.position(a) is None
         assert ev["fled_path"] == [[4, 8]] and "moved" not in ev
         same_summary(ev)
@@ -225,7 +225,7 @@ class TestRecord:
         g = R.load_map(str(BAR))
         aida = put([make_char("Aida")], [(22, 1)], g)[0]
         before = R.fork([aida])
-        ev = R.resolve(aida, common("wait"), None, None, ScriptedRNG(1, 2), [aida], to=PLATE_CELL, grid=g)
+        ev = R.resolve(aida, common("wait"), None, None, ScriptedDice({"cell_check": 1, "cell_damage": 2}), [aida], to=PLATE_CELL, grid=g)
         assert ev["terrain"][0]["at"] == list(PLATE_CELL) and ev["moved"]["path"][-1] == list(PLATE_CELL)
         same_summary(ev)
         anim = M.build_animation(ev, before, [aida], g)
@@ -234,7 +234,7 @@ class TestRecord:
     def test_a_self_action_without_a_move_shows_nothing(self, make_char, ground):
         a, b = put([make_char("A"), make_char("B")], [(2, 4), (6, 4)])
         before = R.fork([a, b])
-        ev = R.resolve(a, common("guard"), None, None, ScriptedRNG(), [a, b])
+        ev = R.resolve(a, common("guard"), None, None, ScriptedDice(), [a, b])
         assert M.build_animation(ev, before, [a, b], R.default_grid()) == []
 
     def test_move_max_caps_a_long_path(self):
@@ -306,7 +306,7 @@ class TestHiddenTraps:
         for g in (bar, plain):
             aida, bo = put(copy.deepcopy(fresh), [(22, 2), (18, 2)], g)
             before = R.fork([aida, bo])
-            ev = R.resolve(aida, common("jab"), bo, None, ScriptedRNG(6, 4, 2), [aida, bo], to=(19, 2), grid=g)
+            ev = R.resolve(aida, common("jab"), bo, None, ScriptedDice({"attack": 6, "defense": 4, "damage": 2}), [aida, bo], to=(19, 2), grid=g)
             assert "terrain" not in ev and list(PLATE_CELL) not in ev["moved"]["path"]
             anim = M.build_animation(ev, before, [aida, bo], g, tileset="dark")
             assert not any(M.TRAP_BG in f.flash.values() for f in anim)
@@ -319,7 +319,7 @@ class TestHiddenTraps:
         aida = put([make_char("Aida")], [(20, 2)], g)[0]
         assert R.unrevealed(g, PLATE_CELL)
         before = R.fork([aida])
-        ev = R.resolve(aida, common("wait"), None, None, ScriptedRNG(6), [aida], to=(20, 0), grid=g)
+        ev = R.resolve(aida, common("wait"), None, None, ScriptedDice({"cell_check": 6}), [aida], to=(20, 0), grid=g)
         assert ev["moved"]["path"] == [list(PLATE_CELL), [20, 0]]  # over the plate to the back door
         assert not R.unrevealed(g, PLATE_CELL)  # sprung (jumped clear): revealed
         anim = M.build_animation(ev, before, [aida], g)
@@ -329,7 +329,7 @@ class TestHiddenTraps:
         g = R.load_map(str(BAR))
         aida = put([make_char("Aida")], [(22, 1)], g)[0]
         with R.ai_view():
-            ev = R.resolve(R.fork([aida])[0], common("wait"), None, None, ScriptedRNG(), [], to=PLATE_CELL,
+            ev = R.resolve(R.fork([aida])[0], common("wait"), None, None, ScriptedDice(), [], to=PLATE_CELL,
                            grid=g)
         assert "terrain" not in ev and R.unrevealed(g, PLATE_CELL)
 
@@ -353,11 +353,6 @@ class App(F.FightApp):
     def after_turn(self, ev, actor):
         self.ended.append(time.monotonic())
         super().after_turn(ev, actor)
-
-
-def ThenRandom(*values, seed=1):
-    """Scripted d10s first (initiative), then a seeded Dice."""
-    return ScriptedRNG(*values, otherwise=Dice(seed))
 
 
 @pytest.fixture
@@ -385,7 +380,7 @@ def acts(app) -> list[str]:
 
 
 def run(app, test, *, init=(5, 5), rng=None, size=(180, 60)):
-    app.dice = ThenRandom(*init) if rng is None else rng
+    app.dice = initiative(app.chars, init, otherwise=Dice(1)) if rng is None else rng
     real = M.MapView.play
 
     def spy(view, anim, done=None):

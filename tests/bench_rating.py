@@ -74,8 +74,8 @@ def pick_q0(actor, foe, acts, scene, grid, rng) -> ai.Move:
     scored = sorted(((ai.value(m.action, actor, m.target, m.object, scene, sides=RT.DUEL_SIDES, ct=m.compel_target,
                                to=m.to, extra=m.extra, grid=grid), i, m) for i, m in enumerate(opts)),
                     key=lambda x: (-x[0], x[1]))
-    if len(scored) > 1 and rng.random() < 0.15:
-        return rng.choice(scored[1:4])[2]
+    if len(scored) > 1 and rng.source.random() < 0.15:
+        return rng.source.choice(scored[1:4])[2]
     return scored[0][2]
 
 

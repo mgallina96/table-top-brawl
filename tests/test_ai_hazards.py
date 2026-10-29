@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-from conftest import Dice, common
+from conftest import ScriptedDice, always, common
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -58,20 +58,6 @@ def put(grid, *placements):
     return chars
 
 
-class Hits:
-    """An rng whose first d10 is the top (the attack) and every other draw the lowest: every action hits."""
-
-    def __init__(self):
-        self.n = 0
-
-    def randint(self, a, b):
-        self.n += 1
-        return b if self.n == 1 else a
-
-    def random(self):
-        return 0.5
-
-
 def recorded(monkeypatch, actor, a, target, scene, grid, **kw):
     """The cells resolve() records the target was put on (R.shoved_onto()), on a fork of the scene."""
     copies = R.fork(scene)
@@ -86,7 +72,7 @@ def recorded(monkeypatch, actor, a, target, scene, grid, **kw):
         real(trail, c, cells)
 
     monkeypatch.setattr(R, "shoved_onto", spy)
-    ev = R.resolve(by[actor["name"]], a, by[target["name"]], None, Dice(Hits()), copies, grid=grid, **kw)
+    ev = R.resolve(by[actor["name"]], a, by[target["name"]], None, ScriptedDice({"attack": always(10)}, otherwise=1), copies, grid=grid, **kw)
     monkeypatch.setattr(R, "shoved_onto", real)
     return seen, R.position(by[target["name"]]), ev
 

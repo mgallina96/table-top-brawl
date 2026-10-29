@@ -51,6 +51,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench_data  # noqa: E402  (sets FIGHTS_DATA: the fixtures, or data/ with --shipped)
+from fights.engine import dice as D
 from fights.engine import ai  # noqa: E402
 import bench_grid as G  # noqa: E402
 from fights.engine import paths  # noqa: E402
@@ -105,7 +106,7 @@ def side_budget(c: dict, budgets: dict) -> ai.Budget:
     return getattr(ai, b) if isinstance(b, str) else b  # a profile's name: read when it plays (versus fights)
 
 
-def turn(actor: dict, chars: list, order: list, grid: dict, rng: random.Random, budgets: dict, env=frozenset(),
+def turn(actor: dict, chars: list, order: list, grid: dict, rng: D.Dice, budgets: dict, env=frozenset(),
          deep: bool = True, params: dict | None = None, stall: ai.Stall | None = None) -> bool:
     """One fighter's turn by the AI (the best suggestion, deep) or a skipped one; False when they fled. `params`
     {side: (name, value)} sets an ai.py parameter while that side thinks (versus). `stall` is the fight's clock:
@@ -149,10 +150,10 @@ def finished(chars: list) -> str | None:
 def play(chars: list, grid: dict, seed: int, budgets: dict, max_rounds: int = 60, stop_round: int | None = None,
          deep: bool = True, params: dict | None = None):
     """A fight to the end (or `max_rounds` rounds, or `stop_round`): returns (winner side or None, rounds, order)."""
-    rng = random.Random(seed)
+    rng = D.Dice(seed)  # the same draws as random.Random(seed)
     saved = list(R.POOL)
     R.POOL[:] = []
-    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     rounds = 0
     stall = ai.Stall()
     try:
@@ -390,10 +391,10 @@ def standoff_task(args: tuple) -> dict:
     seed, pressure, step, quiet, max_rounds = args
     ai.STALL_STEP, ai.QUIET_ROUNDS = step, quiet
     chars, grid, lethal = standoff_scene()
-    rng = random.Random(seed)
+    rng = D.Dice(seed)  # the same draws as random.Random(seed)
     saved = list(R.POOL)
     R.POOL[:] = []
-    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     stall, memory = ai.Stall(), ai.Repeats()
     acts = idles = 0
     max_quiet = max_run = 0
@@ -566,8 +567,8 @@ def deathmatch_task(args: tuple) -> dict:
     saved = list(R.POOL)
     chars, grid, lethal, sc = deathmatch_scene(seed)
     sheets = [c["_sheet"] for c in chars if c.get("_sheet")]
-    rng = random.Random(seed)
-    order = sorted(chars, key=lambda c: (rng.randint(1, 10) + R.initiative_of(c), rng.random()), reverse=True)
+    rng = D.Dice(seed)  # the same draws as random.Random(seed)
+    order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     stall, memory = ai.Stall(), ai.Repeats()
     acts = at_trap = 0
     first: dict = {}  # each slot fighter's first act that was aimed at someone: who
