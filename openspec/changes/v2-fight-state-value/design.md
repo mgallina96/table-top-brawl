@@ -455,6 +455,9 @@ Written after the implementation; each item is a place where the code differs fr
   migration; `fights-uuid-names` also rewrites `fight.commands`.
 - **Refused runs write nothing.** `fight.py`'s `main()` checks the sheets (`_main_sheets()`: unique names,
   `check_scene()`, creature templates, at least two fighters) before it opens the fight's folder.
+- **`set_range_scene()` without `others` avoids nobody** (the `_PLACED` memory of who was last put on the grid is
+  gone); `set_range(state, a, b, r)` passes everyone present, so a test that sets up three or more fighters through
+  the scene-level function names the others.
 - **Tournaments.** `open_match()` also returns the match's `session`; the carried statuses are `session.join(sheet,
   status)`; `scenario_setup(session, sc, files, folder, grid, *, sides=...)` takes the session first and `sides`
   keyword-only; `unknown_entries(session, chars, folder)`.

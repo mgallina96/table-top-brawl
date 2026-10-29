@@ -108,7 +108,7 @@ def test_grapple_heavy_brawls_reach_the_submission_rules(make_char):
             for n in "ABCD"
         )
         R.set_range_scene(a, b, "clinch")
-        R.set_range_scene(c, a, "striking")
+        R.set_range_scene(c, a, "striking", [b, d])  # B is already on a cell: C goes elsewhere
         R.st(b).update(pinned_by=a["name"])
         R.st(b)["conditions"].update(pinned=None, prone=None)
         fight([a, b, c, d], seed, prefer=GRAPPLE, seen=seen)
