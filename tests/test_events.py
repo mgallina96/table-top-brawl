@@ -198,7 +198,7 @@ def test_seeded_fights_round_trip_and_name_everyone(make_char):
     log: list = []
     for seed in range(3):
         a, b, c = (make_char(f"{n}{seed}", stats={"STR": 6, "TEC": 9, "END": 3}) for n in "ABC")
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         fight([a, b, c], seed, max_turns=25, prefer=GRAPPLE, log=log)
     assert log
     for out in log:

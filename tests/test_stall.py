@@ -14,7 +14,7 @@ import pytest
 
 from fights.engine import ai as AI
 from fights.engine import resolve as R
-from conftest import use_grid, Dice, ScriptedDice, common, Ground, spawn_creature, rec, Events
+from conftest import use_grid, Dice, ScriptedDice, common, Ground, spawn_creature, rec, Events, clinch, arrange
 
 ENV = set()
 PAIR = Path(__file__).resolve().parent / "fixtures" / "taunt_loop_pair.json"
@@ -173,8 +173,9 @@ class TestClock:
 
     def test_harm_resets_it(self, trio):
         a, b, _ = trio
-        for change in (lambda: R.st(a).update(pinned_by="B"),
-                       lambda: R.st(a).update(submission_hold={"by": "B"}),
+        a.session.set_range(a, b, "striking")  # next to each other: a pin needs a clinch
+        for change in (lambda: arrange(a, pinned_by="B"),
+                       lambda: arrange(a, submission_hold={"by": "B", "action": "x", "name": "x"}),
                        lambda: R.st(b)["conditions"].update(unconscious=2)):  # out cold, no HP lost
             clock = AI.Stall()
             for _ in range(3):
@@ -283,9 +284,9 @@ class TestPressure:
         chars = [z, body, far]
         for c, cell in ((z, (2, 25)), (body, (3, 25)), (far, (40, 25))):
             R.place_scene(c, cell, chars, grid)
-        R.relate_scene(z, body, "clinch")
+        clinch(z, body)
         knock_out(body)
-        assert R.move_block(z) and R.move_block(z, chars) is None  # held only without the scene
+        assert R.move_block(z) is None and R.move_block(z, chars) is None  # the fight knows Body can't act
         for stall in (0, 3):
             best = AI.suggest(z, chars, ENV, grid=grid, budget=AI.FIGHT, stall=stall)[0]
             assert best["action"]["id"] != "break_free" and not AI.idle(best, z, chars, grid=grid)
@@ -409,7 +410,7 @@ def deck_fight(make_char, tmp_path, seed: int, rounds: int = 30) -> int | None:
     chars = [a, b, ch, *turrets]
     for c, cell in ((ch, (6, 3)), (a, (5, 3)), (b, (7, 3)), (turrets[0], (15, 1)), (turrets[1], (15, 5))):
         R.place_scene(c, cell, chars, g)
-    R.relate_scene(a, ch, "clinch")
+    clinch(a, ch)
     rng = Dice(seed)
     order = sorted(chars, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     stall, memory = AI.Stall(), AI.Repeats()

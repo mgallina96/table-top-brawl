@@ -14,17 +14,13 @@ import pytest
 
 from fights.engine import resolve as R
 from fights.engine import narration as N
-from conftest import Dice, ScriptedDice, action, common, flags_of, made, rec, Events, Events
+from conftest import Dice, ScriptedDice, action, common, flags_of, made, rec, Events, Events, put
 from fights.engine import dice as D
 from fights.engine import events as EV
 
 
 def conds(c):
     return R.st(c)["conditions"]
-
-
-def put(c, **kw):
-    R.st(c).update(kw)
 
 
 # =========================================================================== io
@@ -165,40 +161,40 @@ class TestHelpers:
 
     def test_get_range_defaults_apart(self, pair, make_char):
         a, b = pair
-        assert R.get_range(a, b) == "striking"
-        assert R.get_range(a, make_char("C")) == "apart"
+        assert R.band_between(a, b) == "striking"
+        assert R.band_between(a, make_char("C")) == "apart"
 
     def test_set_range_symmetric(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
-        assert R.st(a)["range"]["B"] == R.st(b)["range"]["A"] == "clinch"
+        a.session.set_range(a, b, "clinch")
+        assert R.band_between(a, b) == R.band_between(b, a) == "clinch"
         assert R.clinched(a) and R.clinched(b)
+        assert len(a.session.state.grapples) == 1  # one relation, whoever asks
 
     def test_leaving_clinch_releases_pin_both_ways(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         put(b, pinned_by="A", submission_progress=1)
-        conds(b)["pinned"] = None
-        R.set_range_scene(a, b, "striking")
-        assert R.st(b)["pinned_by"] is None
-        assert "pinned" not in conds(b)
-        assert R.st(b)["submission_progress"] == 0
+        a.session.set_range(a, b, "striking")
+        assert R.pinned_by(b) is None
+        assert not R.has(b, "pinned")
+        assert R.hold_progress(b) == 0
 
     def test_staying_in_clinch_keeps_pin(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         put(b, pinned_by="A")
-        conds(b)["pinned"] = None
-        R.set_range_scene(a, b, "clinch")
-        assert R.st(b)["pinned_by"] == "A"
+        a.session.set_range(a, b, "clinch")
+        assert R.pinned_by(b) == "A"
 
     def test_leaving_clinch_keeps_pin_by_someone_else(self, pair, make_char):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        c = make_char("C")
+        a.session.set_range(a, b, "clinch")
+        c.session.set_range(c, b, "clinch")
         put(b, pinned_by="C")
-        conds(b)["pinned"] = None
-        R.set_range_scene(a, b, "apart")
-        assert R.st(b)["pinned_by"] == "C"
+        a.session.set_range(a, b, "striking")
+        assert R.pinned_by(b) == "C" and R.band_between(c, b) == "clinch"
 
     def test_apply_sets_default_duration(self, make_char):
         a = make_char("A")
@@ -275,18 +271,20 @@ class TestBand:
             "A",
             current={
                 "conditions": {"rattled": 2, "dazed": 1},
-                "range": {"B": "clinch"},
                 "holding": {"name": "mug", "tags": []},
-                "pinned_by": "B",
                 "knockdowns": 1,
             },
         )
+        other = make_char("B")
+        make_char("C")  # unplaced: apart, so not listed
+        a.session.set_range(a, other, "clinch")
+        put(a, pinned_by="B")
         b = R.band(a)
-        assert b["conditions"] == ["dazed", "rattled"]
+        assert b["conditions"] == ["dazed", "pinned", "rattled"]
         assert b["holding"] == "mug"
         assert b["range"] == {"B": "clinch"}
-        assert b["range"] is not R.st(a)["range"]
         assert b["pinned_by"] == "B" and b["knockdowns"] == 1 and b["dead"] is False
+        assert "pinned" not in R.st(a)["conditions"]
 
 
 # =========================================================================== legality
@@ -331,7 +329,7 @@ class TestWhyNot:
 
     def test_pinned(self, pair):
         a, b = pair
-        conds(a)["pinned"] = None
+        put(a, pinned_by="B")
         assert self.wn(common("jab"), a, b) == "actor is pinned"
         assert self.wn(common("wait"), a) is None
 
@@ -373,7 +371,7 @@ class TestWhyNot:
         put(a, holding={"name": "chair", "tags": []})
         assert self.wn(common("pick_up"), a, obj=obj) == "actor's hands are full"
         put(a, holding=None)
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         assert self.wn(common("pick_up"), a, obj=obj) == "actor is in a clinch"
 
     def test_picks_up_needs_object(self, pair):
@@ -426,13 +424,15 @@ class TestWhyNot:
         assert self.wn(common("stomp"), a, b) == "defender is not prone"
         conds(b)["prone"] = None
         assert self.wn(common("stomp"), a, b) is None
-        conds(b)["pinned"] = None
+        put(b, pinned_by="A")
         assert self.wn(common("stomp"), a, b) == "defender is pinned"
         assert self.wn(common("help"), a, b) == "defender is not down"
 
-    def test_target_pinned_by_self(self, pair):
+    def test_target_pinned_by_self(self, pair, make_char):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        c = make_char("C")
+        a.session.set_range(a, b, "clinch")
+        c.session.set_range(c, b, "clinch")
         assert (
             self.wn(common("ground_pound"), a, b) == "defender is not pinned by actor"
         )
@@ -680,14 +680,14 @@ class TestDamage:
 
     def test_self_damage(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("headbutt"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 1})))
         assert R.st(a)["hp"] == 19
         assert ev["target_conditions"] == ["dazed"]
 
     def test_self_damage_never_drops_below_one(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         put(a, hp=1)
         a.session.resolve(R.Command(actor=a, action=common("headbutt"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 1}))
         assert R.st(a)["hp"] == 1
@@ -913,19 +913,19 @@ class TestGrapple:
     def test_grab_sets_clinch(self, pair):
         a, b = pair
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("grab"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5})))
-        assert R.get_range(a, b) == R.get_range(b, a) == "clinch"
+        assert R.band_between(a, b) == R.band_between(b, a) == "clinch"
         assert ev["beat"].endswith("they are locked together.")
 
     def test_missed_grab_keeps_range(self, pair):
         a, b = pair
         a.session.resolve(R.Command(actor=a, action=common("grab"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10}))
-        assert R.get_range(a, b) == "striking"
+        assert R.band_between(a, b) == "striking"
 
     def test_close_in(self, make_char):
         a, b = make_char("A"), make_char("B")
         R.set_range_scene(a, b, "apart")  # on the arena, 3 cells apart: a dash covers it
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("close_in"), target=b, others=()), ScriptedDice()))
-        assert R.get_range(b, a) == "striking" and R.dist(a, b) == 1
+        assert R.band_between(b, a) == "striking" and R.dist(a, b) == 1
         assert ev["beat"].endswith("they are within arm's reach.")
 
     def test_back_off_removes_cornered(self, pair):
@@ -939,23 +939,23 @@ class TestGrapple:
         a, b = pair
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("tackle"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5, "damage": 1})))
         assert "prone" in conds(b) and "knockdown" in ev["flags"]
-        assert R.get_range(a, b) == "clinch"
+        assert R.band_between(a, b) == "clinch"
         assert "knockdown" not in ev["beat"]
 
     def test_tackle_miss_puts_actor_down(self, pair):
         a, b = pair
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("tackle"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10})))
         assert "prone" in conds(a) and "prone" not in conds(b)
-        assert R.get_range(a, b) == "striking"
+        assert R.band_between(a, b) == "striking"
         assert "A is on the ground" in ev["beat"]
 
     def test_pin_and_choke_to_submission(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         conds(b)["prone"] = None
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=()), ScriptedDice({"attack": 9, "defense": 5})))
         assert ev["result"] in ("hit", "crit")
-        assert "pinned" in conds(b) and R.st(b)["pinned_by"] == "A"
+        assert R.has(b, "pinned") and R.pinned_by(b) == "A"
 
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5})))
         assert ev["submission_progress"] == 1 and "winded" in conds(b)
@@ -970,47 +970,44 @@ class TestGrapple:
 
     def test_missed_choke_no_progress(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         put(b, pinned_by="A")
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("choke"), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10})))
-        assert ev["result"] == "miss" and R.st(b)["submission_progress"] == 0
+        assert ev["result"] == "miss" and R.hold_progress(b) == 0
 
     def test_submission_stops_when_target_down(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         put(b, pinned_by="A", hp=1)
-        conds(b)["pinned"] = None
         act = dict(common("choke"), damage="1d4")
         ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice({"attack": 5, "defense": 5, "damage": 4})))
-        assert "submission_progress" not in ev and R.st(b)["submission_progress"] == 0
+        assert "submission_progress" not in ev and R.hold_progress(b) == 0
 
     def test_break_free(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         put(b, pinned_by="A", submission_progress=1)
-        conds(b).update(pinned=None, prone=None)
+        conds(b).update(prone=None)
         assert R.why_not(b.session.state, R.Command(actor=b, action=common("break_free"), target=a, others=(), env=set())) is None
         b.session.resolve(R.Command(actor=b, action=common("break_free"), target=a, others=()), ScriptedDice({"attack": 9, "defense": 5}))
-        assert R.st(b)["pinned_by"] is None and "pinned" not in conds(b)
-        assert R.st(b)["submission_progress"] == 0
-        assert R.get_range(a, b) == "striking"
+        assert R.pinned_by(b) is None and not R.has(b, "pinned")
+        assert R.hold_progress(b) == 0
+        assert R.band_between(a, b) == "striking"
 
     def test_failed_break_free_stays_pinned(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         put(b, pinned_by="A")
-        conds(b)["pinned"] = None
         b.session.resolve(R.Command(actor=b, action=common("break_free"), target=a, others=()), ScriptedDice({"attack": 1, "defense": 10}))
-        assert R.st(b)["pinned_by"] == "A"
+        assert R.pinned_by(b) == "A"
 
     def test_shove_releases_pin(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         put(b, pinned_by="A", submission_progress=1)
-        conds(b)["pinned"] = None
         a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=()), ScriptedDice({"attack": 5, "defense": 5}))
-        assert R.get_range(a, b) == "apart"
-        assert R.st(b)["pinned_by"] is None and R.st(b)["submission_progress"] == 0
+        assert R.band_between(a, b) == "apart"
+        assert R.pinned_by(b) is None and R.hold_progress(b) == 0
 
 
 # =========================================================================== held objects

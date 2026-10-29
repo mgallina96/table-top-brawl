@@ -13,17 +13,13 @@ import json
 import pytest
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, saved_status, rec, Events
+from conftest import ScriptedDice, action, common, saved_grapples, saved_status, rec, Events, put
 
 HIT = {"attack": 6, "defense": 5}
 
 
 def conds(c):
     return R.st(c)["conditions"]
-
-
-def put(c, **kw):
-    R.st(c).update(kw)
 
 
 def lock_action(**sub):
@@ -43,9 +39,9 @@ def lock_action(**sub):
 def held(pair):
     """A has B pinned in a clinch."""
     a, b = pair
-    R.set_range_scene(a, b, "clinch")
+    a.session.set_range(a, b, "clinch")
     put(b, pinned_by="A")
-    conds(b).update(pinned=None, prone=None)
+    conds(b).update(prone=None)
     return a, b
 
 
@@ -53,10 +49,10 @@ def held(pair):
 def trio(make_char):
     """A pins B; C stands at striking range of A (and not of B)."""
     a, b, c = make_char("A"), make_char("B"), make_char("C")
-    R.set_range_scene(a, b, "clinch")
+    a.session.set_range(a, b, "clinch")
     R.set_range_scene(c, a, "striking")
     put(b, pinned_by="A", submission_progress=1)
-    conds(b).update(pinned=None, prone=None)
+    conds(b).update(prone=None)
     return a, b, c
 
 
@@ -72,11 +68,11 @@ class TestSubmission:
         assert (
             ev["submission_progress"] == 1 and "B:submission_locked" not in ev["flags"]
         )
-        assert R.st(b).get("submission_hold") is None
+        assert R.hold_lock(b) is None
         ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT)))
         assert "B:submission_locked" in ev["flags"]
-        hold = R.st(b).get("submission_hold")
-        assert hold["by"] == "A" and hold["escape_penalty"] == 0 and hold["hold"] == {}
+        hold = R.hold_lock(b)
+        assert R.hold_on(b)["holder"] == "A" and hold["escape_penalty"] == 0 and hold["hold"] == {}
 
     def test_lock_at_is_configurable(self, held):
         a, b = held
@@ -85,7 +81,7 @@ class TestSubmission:
             ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT)))
             assert (
                 ev["submission_progress"] == n
-                and R.st(b).get("submission_hold") is None
+                and R.hold_lock(b) is None
             )
         ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT)))
         assert "B:submission_locked" in ev["flags"]
@@ -94,8 +90,8 @@ class TestSubmission:
         a, b = held
         act = lock_action(lock_at=1, escape_penalty=4, hold={"stamina": 2})
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT))
-        assert R.st(b).get("submission_hold") == {
-            "by": "A",
+        assert R.hold_on(b)["holder"] == "A"
+        assert R.hold_lock(b) == {
             "action": "lock",
             "name": "test lock",
             "escape_penalty": 4,
@@ -106,8 +102,8 @@ class TestSubmission:
         a, b = held
         a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1), target=b, others=()), ScriptedDice({"attack": 1, "defense": 10}))
         assert (
-            R.st(b)["submission_progress"] == 0
-            and R.st(b).get("submission_hold") is None
+            R.hold_progress(b) == 0
+            and R.hold_lock(b) is None
         )
 
     def test_progress_on_a_pinned_target_already_out(self, held):
@@ -117,7 +113,7 @@ class TestSubmission:
         conds(b)["unconscious"] = 2
         rng = ScriptedDice(HIT)
         ev = rec(a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1, pass_out={"at": 1}, yield_check=True), target=b, others=()), rng))
-        assert ev["submission_progress"] == 1 and R.st(b)["submission_hold"]["by"] == "A"
+        assert ev["submission_progress"] == 1 and R.hold_on(b)["holder"] == "A"
         assert "pass_out_check" not in ev and "yield_check" not in ev
 
     def test_two_different_moves_share_the_counter(self, held):
@@ -128,9 +124,9 @@ class TestSubmission:
         )
         a.session.resolve(R.Command(actor=a, action=other, target=b, others=()), ScriptedDice(HIT))
         assert (
-            R.st(b).get("submission_hold")["name"] == "other lock"
+            R.hold_lock(b)["name"] == "other lock"
         )  # the latest move defines the hold
-        assert R.st(b).get("submission_hold")["escape_penalty"] == 5
+        assert R.hold_lock(b)["escape_penalty"] == 5
 
 
 class TestYieldCheck:
@@ -203,8 +199,8 @@ class TestHold:
         a, b = self.lock(held, damage="1d4")
         put(b, hp=2)
         ev = rec(R.upkeep_scene(b, ScriptedDice({"hold_damage": 4})))
-        assert "B:down" in ev["flags"] and R.st(b).get("submission_hold") is None
-        assert R.st(b)["submission_progress"] == 0
+        assert "B:down" in ev["flags"] and R.hold_lock(b) is None
+        assert R.hold_progress(b) == 0
 
     def test_hold_effects_stop_once_released(self, held):
         a, b = self.lock(held, damage="1d4")
@@ -216,14 +212,14 @@ class TestHold:
         a, b = self.lock(held, damage="1d4")
         R.set_range_scene(a, b, "striking")
         assert (
-            R.st(b).get("submission_hold") is None
-            and R.st(b)["submission_progress"] == 0
+            R.hold_lock(b) is None
+            and R.hold_progress(b) == 0
         )
 
     def test_staying_in_the_clinch_keeps_it(self, held):
         a, b = self.lock(held, damage="1d4")
-        R.set_range_scene(a, b, "clinch")
-        assert R.st(b).get("submission_hold")["by"] == "A"
+        a.session.set_range(a, b, "clinch")
+        assert R.hold_on(b)["holder"] == "A"
 
 
 class TestEscapePenalty:
@@ -232,13 +228,13 @@ class TestEscapePenalty:
         a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1, escape_penalty=3), target=b, others=()), ScriptedDice(HIT))
         ev = rec(b.session.resolve(R.Command(actor=b, action=common("break_free"), target=a, others=()), ScriptedDice({"attack": 8, "defense": 5})))  # margin 3 - 3 = 0
         assert ev["escape_penalty"] == 3 and ev["result"] == "miss"
-        assert R.st(b)["pinned_by"] == "A"
+        assert R.pinned_by(b) == "A"
 
     def test_only_while_locked(self, held):
         a, b = held
         ev = rec(b.session.resolve(R.Command(actor=b, action=common("break_free"), target=a, others=()), ScriptedDice({"attack": 8, "defense": 5})))
         assert "escape_penalty" not in ev and ev["result"] == "hit"
-        assert R.st(b)["pinned_by"] is None
+        assert R.pinned_by(b) is None
 
     def test_applies_to_any_move_that_removes_pinned(self, held):
         a, b = held
@@ -268,16 +264,16 @@ class TestEscapePenalty:
         a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1, escape_penalty=0), target=b, others=()), ScriptedDice(HIT))
         b.session.resolve(R.Command(actor=b, action=common("break_free"), target=a, others=()), ScriptedDice({"attack": 9, "defense": 5}))
         assert (
-            R.st(b).get("submission_hold") is None
-            and R.st(b)["submission_progress"] == 0
+            R.hold_lock(b) is None
+            and R.hold_progress(b) == 0
         )
-        assert R.get_range(a, b) == "striking"
+        assert R.band_between(a, b) == "striking"
 
     def test_failed_escape_keeps_it(self, held):
         a, b = held
         a.session.resolve(R.Command(actor=a, action=lock_action(lock_at=1), target=b, others=()), ScriptedDice(HIT))
         b.session.resolve(R.Command(actor=b, action=common("break_free"), target=a, others=()), ScriptedDice({"attack": 1, "defense": 10}))
-        assert R.st(b).get("submission_hold") is not None
+        assert R.hold_lock(b) is not None
 
 
 # =========================================================================== pass out / unconscious
@@ -298,10 +294,10 @@ class TestPassOut:
         assert R.st(b)["hp"] == 20 and "down" not in conds(b)
         assert R.st(b)["knockdowns"] == 0 and "wounded" not in conds(b)
         assert (
-            R.st(b).get("submission_hold") is None
-            and R.st(b)["submission_progress"] == 0
+            R.hold_lock(b) is None
+            and R.hold_progress(b) == 0
         )
-        assert R.st(b)["pinned_by"] == "A"  # the pin outlasts the choke
+        assert R.pinned_by(b) == "A"  # the pin outlasts the choke
         assert not R.can_act(b)
 
     def test_passed_check_keeps_the_lock(self, held):
@@ -310,7 +306,7 @@ class TestPassOut:
         a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT))
         ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=()), ScriptedDice(HIT | {"pass_out": 5})))  # 10 >= 10
         assert ev["pass_out_check"]["passed"] and "unconscious" not in conds(b)
-        assert R.st(b).get("submission_hold") is not None
+        assert R.hold_lock(b) is not None
 
     def test_each_step_past_the_threshold_is_harder(self, held):
         a, b = held
@@ -488,51 +484,51 @@ class TestInterrupt:
     def test_the_final_range_is_configurable(self, trio, end):
         a, b, c = trio
         ev = rec(c.session.resolve(R.Command(actor=c, action=self.pull(end), target=a, others=[a, b, c]), ScriptedDice(HIT)))
-        assert R.get_range(a, b) == end and R.get_range(b, a) == end
-        assert R.st(b)["pinned_by"] is None and "pinned" not in conds(b)
-        assert R.st(b)["submission_progress"] == 0
+        assert R.band_between(a, b) == end and R.band_between(b, a) == end
+        assert R.pinned_by(b) is None and not R.has(b, "pinned")
+        assert R.hold_progress(b) == 0
         assert ev["released"] == ["B"] and "B:released" in ev["flags"]
         assert "B is pulled free of the hold" in ev["beat"]
 
     def test_clinch_is_kept_but_the_pin_is_gone(self, trio):
         a, b, c = trio
         c.session.resolve(R.Command(actor=c, action=self.pull("clinch"), target=a, others=[a, b, c]), ScriptedDice(HIT))
-        assert R.clinched(b) and R.st(b)["pinned_by"] is None
+        assert R.clinched(b) and R.pinned_by(b) is None
 
     def test_default_range_is_striking(self, trio):
         a, b, c = trio
         act = self.pull()
         act["interrupt"] = {}
         c.session.resolve(R.Command(actor=c, action=act, target=a, others=[a, b, c]), ScriptedDice(HIT))
-        assert R.get_range(a, b) == "striking"
+        assert R.band_between(a, b) == "striking"
 
     def test_the_lock_is_cleared_too(self, trio):
         a, b, c = trio
         put(b, submission_hold={"by": "A", "escape_penalty": 3, "hold": {}})
         c.session.resolve(R.Command(actor=c, action=self.pull(), target=a, others=[a, b, c]), ScriptedDice(HIT))
-        assert R.st(b).get("submission_hold") is None
+        assert R.hold_lock(b) is None
 
     def test_actor_target_range_is_the_actions_set_range(self, trio):
         a, b, c = trio
         act = self.pull("apart")
         act["set_range"] = "clinch"
         c.session.resolve(R.Command(actor=c, action=act, target=a, others=[a, b, c]), ScriptedDice(HIT))
-        assert R.get_range(c, a) == "clinch" and R.get_range(a, b) == "apart"
+        assert R.band_between(c, a) == "clinch" and R.band_between(a, b) == "apart"
 
     def test_a_miss_changes_nothing(self, trio):
         a, b, c = trio
         ev = rec(c.session.resolve(R.Command(actor=c, action=self.pull(), target=a, others=[a, b, c]), ScriptedDice({"attack": 1, "defense": 10})))
         assert "released" not in ev
-        assert R.st(b)["pinned_by"] == "A" and R.get_range(a, b) == "clinch"
-        assert R.st(b)["submission_progress"] == 1
+        assert R.pinned_by(b) == "A" and R.band_between(a, b) == "clinch"
+        assert R.hold_progress(b) == 1
 
     def test_min_margin(self, trio):
         a, b, c = trio
         act = self.pull(min_margin=3)
         c.session.resolve(R.Command(actor=c, action=act, target=a, others=[a, b, c]), ScriptedDice(HIT))  # margin 1
-        assert R.st(b)["pinned_by"] == "A"
+        assert R.pinned_by(b) == "A"
         c.session.resolve(R.Command(actor=c, action=act, target=a, others=[a, b, c]), ScriptedDice({"attack": 9, "defense": 5}))  # margin 4
-        assert R.st(b)["pinned_by"] is None
+        assert R.pinned_by(b) is None
 
     def test_other_effects_still_apply_to_the_holder(self, trio):
         a, b, c = trio
@@ -544,18 +540,19 @@ class TestInterrupt:
     def test_releases_everyone_the_holder_holds(self, make_char, trio):
         a, b, c = trio
         d = make_char("D")
-        R.set_range_scene(a, d, "clinch")
+        a.session.set_range(a, d, "clinch")
         put(d, pinned_by="A")
-        conds(d).update(pinned=None, prone=None)
+        conds(d).update(prone=None)
         ev = rec(c.session.resolve(R.Command(actor=c, action=self.pull(), target=a, others=[a, b, c, d]), ScriptedDice(HIT)))
         assert sorted(ev["released"]) == ["B", "D"]
 
     def test_leaves_those_held_by_someone_else(self, make_char, trio):
         a, b, c = trio
         d = make_char("D")
+        c.session.set_range(d, c, "striking")
         put(d, pinned_by="C")
         c.session.resolve(R.Command(actor=c, action=self.pull(), target=a, others=[a, b, c, d]), ScriptedDice(HIT))
-        assert R.st(d)["pinned_by"] == "C"
+        assert R.pinned_by(d) == "C"
 
     def test_requires_a_hold_and_the_sheets(self, trio):
         a, b, c = trio
@@ -578,7 +575,7 @@ class TestInterrupt:
         assert R.why_not(c.session.state, R.Command(actor=c, action=pull, target=a, others=[a, b, c], env=set())) is None
         ev = rec(c.session.resolve(R.Command(actor=c, action=pull, target=a, others=[a, b, c]), ScriptedDice(HIT)))
         assert ev["released"] == ["B"]
-        assert R.get_range(c, a) == "clinch" and R.get_range(a, b) == "striking"
+        assert R.band_between(c, a) == "clinch" and R.band_between(a, b) == "striking"
         assert "off_balance" in conds(a)
 
     def test_works_on_a_holder_who_is_pinning_without_a_lock(self, trio):
@@ -605,9 +602,9 @@ class TestCleanup:
         conds(a)["down"] = None
         notes = R.cleanup_scene([a, b, c])
         assert notes == [("B", "A can't hold B any more"), ("B", "A can't keep hold: B is out of the clinch")]
-        assert R.st(b)["pinned_by"] is None and "pinned" not in conds(b)
-        assert R.st(b)["submission_progress"] == 0
-        assert R.get_range(a, b) == "striking"  # still next to each other, free to move away
+        assert R.pinned_by(b) is None and not R.has(b, "pinned")
+        assert R.hold_progress(b) == 0
+        assert R.band_between(a, b) == "striking"  # still next to each other, free to move away
         assert R.cleanup_scene([a, b, c]) == []  # idempotent
 
     def test_a_clinch_with_a_downed_partner_ends(self, trio):
@@ -615,11 +612,11 @@ class TestCleanup:
         a, b, c = trio
         R.release_pin(b)
         conds(b).pop("prone", None)
-        assert R.get_range(a, b) == "clinch"
+        assert R.band_between(a, b) == "clinch"
         assert R.move_block(b)
         conds(a)["unconscious"] = 2
         R.cleanup_scene([a, b, c])
-        assert R.get_range(a, b) == "striking" and not R.move_block(b)
+        assert R.band_between(a, b) == "striking" and not R.move_block(b)
 
     def test_a_downed_victim_is_let_go_too(self, trio):
         """The holder standing, the one pinned going down: the clinch ends and so does the pin."""
@@ -627,13 +624,13 @@ class TestCleanup:
         put(b, hp=0)
         conds(b)["down"] = None
         R.cleanup_scene([a, b, c])
-        assert R.get_range(a, b) == "striking" and R.st(b)["pinned_by"] is None
+        assert R.band_between(a, b) == "striking" and R.pinned_by(b) is None
 
     def test_unconscious_holder_lets_go(self, trio):
         a, b, c = trio
         conds(a)["unconscious"] = 2
         R.cleanup_scene([a, b, c])
-        assert R.st(b)["pinned_by"] is None
+        assert R.pinned_by(b) is None
 
     def test_dead_holder_buries(self, trio):
         a, b, c = trio
@@ -641,12 +638,12 @@ class TestCleanup:
         conds(a)["down"] = None
         notes = R.cleanup_scene([a, b, c])
         assert ("B", "A is dead: B is no longer in reach of them") in notes
-        assert R.get_range(a, b) == "apart" and R.st(b)["pinned_by"] is None
+        assert R.band_between(a, b) == "apart" and R.pinned_by(b) is None
 
     def test_a_holder_who_can_act_keeps_the_pin(self, trio):
         a, b, c = trio
         assert R.cleanup_scene([a, b, c]) == []
-        assert R.st(b)["pinned_by"] == "A"
+        assert R.pinned_by(b) == "A"
 
     def test_idempotent(self, trio):
         a, b, c = trio
@@ -659,7 +656,7 @@ class TestCleanup:
         put(b, submission_hold={"by": "A", "escape_penalty": 0, "hold": {}})
         conds(a)["unconscious"] = 2
         R.cleanup_scene([a, b, c])
-        assert R.st(b).get("submission_hold") is None
+        assert R.hold_lock(b) is None
 
     def test_knocking_out_the_holder_frees_the_victim(self, trio):
         """A third character knocks the holder out: after the usual clean-up the victim is free."""
@@ -668,7 +665,7 @@ class TestCleanup:
         ev = rec(c.session.resolve(R.Command(actor=c, action=action(damage="1d6", range=["striking"]), target=a, others=()), ScriptedDice(HIT | {"damage": 6})))
         assert "A:down" in ev["flags"]
         R.cleanup_scene([a, b, c])
-        assert R.st(b)["pinned_by"] is None
+        assert R.pinned_by(b) is None
 
     def test_pinned_victim_can_act_again_after(self, trio):
         a, b, c = trio
@@ -691,10 +688,10 @@ def run(capsys, *argv):
 @pytest.fixture
 def scene(make_char, tmp_path):
     a, b, c = make_char("A"), make_char("B"), make_char("C")
-    R.set_range_scene(a, b, "clinch")
+    a.session.set_range(a, b, "clinch")
     R.set_range_scene(c, a, "striking")
     put(b, pinned_by="A", submission_progress=1)
-    conds(b).update(pinned=None, prone=None)
+    conds(b).update(prone=None)
     for x in (a, b, c):
         x.session.save()
     return tmp_path / "A.json", tmp_path / "B.json", tmp_path / "C.json"
@@ -715,8 +712,7 @@ class TestCli:
         code, ev = run(capsys, "act", c, "pull_off", a, "--with", b, "--seed", 1)
         assert code == 0
         if ev["result"] != "miss":
-            data = saved_status(b)
-            assert data["pinned_by"] is None and data["range"]["A"] == "striking"
+            assert not saved_grapples()  # the pin and the clinch are gone from the saved state
 
     def test_with_is_saved_and_dry_run_leaves_it(self, capsys, scene, fight):
         a, b, c = scene
@@ -725,16 +721,15 @@ class TestCli:
         run(capsys, "act", c, "pull_off", a, "--with", b, "--seed", 1, "--dry-run")
         assert (b.read_bytes(), state.read_bytes()) == before
 
-    def test_warns_when_a_downed_holder_has_an_unloaded_victim(self, capsys, scene, fight):
+    def test_a_downed_holder_frees_an_unloaded_victim_without_a_warning(self, capsys, scene, fight):
         a, b, c = scene
         holder = fight.join(R.load(str(a)))
         R.st(holder)["hp"] = 0
         R.st(holder)["conditions"]["down"] = None
         fight.save()
         _, ev = run(capsys, "act", a, "wait", "--force")
-        assert any(
-            f.startswith("warning: A can't act") and "B" in f for f in ev["flags"]
-        )
+        assert not any("pass their sheet" in f for f in ev["flags"])
+        assert not any(g["kind"] == "pin" for g in saved_grapples())
 
     def test_duplicate_sheet_is_refused(self, capsys, scene):
         a, b, c = scene
@@ -770,4 +765,4 @@ class TestCli:
         c.write_text(json.dumps(cdata))
         code, ev = run(capsys, "act", c, "smash", a, "--with", b, "--seed", 1)
         assert code == 0 and "A:down" in ev["flags"]
-        assert saved_status(b)["pinned_by"] is None
+        assert not any(g["kind"] == "pin" for g in saved_grapples())

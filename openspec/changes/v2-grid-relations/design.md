@@ -192,3 +192,63 @@ newline). No compatibility shim stays.
 None left.
 
 - **CLI `status`**: Decided (2026-10-29): per fighter (`range`, `pinned_by`, `hold`), as designed; close to today's output.
+
+## What changed in practice
+
+Written after the implementation (`v2-fighter-ids`, `v2-named-rolls`, `v2-fight-state-value`, the undo follow-up and
+`v2-typed-events` landed first, so the names are theirs).
+
+- **Names.** The scene-level functions take `Fighter` views: `band_between(a, b, grid=None)` (the design's
+  `band_between(state, a, b)` is `state_band(state, a_id, b_id)`), `grapple_scene(kind, holder, held, **fields)` and
+  the state-level `grapple(state, kind, holder_id, held_id, **fields)`. More helpers than listed: `make_clinch()`,
+  `add_pin()` (a hit's pin, with its clinch), `end_pin()`, `end_hold()`, `end_all_grapples()`, `end_holds_by()`,
+  `clear_while_out()`, `unable()` (who can't act: what a clinch made now keeps in `while_out`), `clinch_problem()`,
+  `clinch_partners()`, `pin_on()` / `pinned_by()` / `hold_on()` / `hold_lock()` / `hold_progress()`, `reach_of()`,
+  `scene_statuses()`, `scene_name()`, `remove_condition()` (`pinned` takes the pin off), `drop_grapple_keys()`,
+  `hold_view()`. Signatures that lost a parameter nothing reads any more: `move_to(c, cell, grid=None)`,
+  `unplace_scene(c)`, `leave_grid(c)`, `enter_cell(c, cell, grid, trail, ...)`, `ai.at(actor, cell, grid=None)`.
+- **The scene holds the relations.** `Scene.grapples` is a list of dicts (copied by `thaw()`, shared by `view()`);
+  `copy_fighters()` forks the grapples in both its modes (the non-private fork still shares the ground and traps, so
+  `why_not_scene(..., to=)` can move a copy without touching the real scene) and keeps `scene.state`, so a fork still
+  sees the fighters it doesn't hold. A scene made by hand (no state behind it) doesn't judge a clinch with a fighter it
+  doesn't hold. `reach_of()`, `known_cells()` and `move_block()` read the whole fight through `scene_statuses()`.
+- **`while_out` is "who couldn't act at that moment".** An action takes it before `_hit_moves()`; `set_range_scene()`,
+  `add_pin()` and `submit()`'s own clinch take it when they run, so `range A B clinch` on a downed B stays through the
+  next cleanup (the old `let_go` mark behaved the same once B had been let go).
+- **Cleanup also ends the holder's pins and locked holds** whether or not the held fighter's sheet is in the scene
+  (`end_holds_by()`), and `Session.cleanup()` commits when only the grapples changed.
+- **Older files.** A version-4 `fight.state` keeps its command log (like version 3 did); `state_from_record()` runs
+  `migrate_grapples()` for any record without `grapples`, so the opening of an old log migrates too. An old `relate`
+  log entry replays through `_op_relate()` (the clinch, or its end), `status` / `join` entries drop the old keys. A
+  tournament's statuses drop them on read (`TournamentState.load()`), a starting status in `fresh_status()`.
+- **A hold makes its clinch.** `submit()` adds the clinch when the pair is adjacent and has none (an action with a
+  `submission` and no clinch range), since a hold lives in a clinch.
+- **The AI.** `ai.at()` saves and restores the scene's grapples (no range save and restore), `held()`, `hold_cost()`,
+  `trouble()` (it adds `harm_of("pinned")` as the stored `pinned` condition used to), `holder_id()`, the stall
+  clock's bits and the Repeats fingerprint (`grips()`: clinch partners, pinner, holder) read relations. The caches
+  keyed by a situation include the grapples (`situation_key()`) or the pin (`pushers()`, `shove_risk()`): a stale
+  cache entry was the only thing that moved `tests/test_frozen_ai.py` while this was written. **No refreeze**: the
+  snapshots pass untouched, and no rating rerun was needed (same draws, same picks).
+- **Narration contract.** `tests/test_narration_golden.py` passes with its snapshots untouched (words and the CLI
+  JSON). Its fights had to be played by the fighters of each round only (`invariants.fight()` leaves earlier rounds'
+  fighters out of the scene, `conftest.only()`): the old tests relied on a range map that listed only the pairs
+  somebody had related. `ev["range"]` of the states lists only fighters within reach, as designed.
+- **Not as designed.** `place_by_features` and `_charge_run_up` prune with the scenario's grid instead of syncing; the
+  fight screen's join needs no stale-pin fix (a joiner arrives without position or grapples); `auto_cell()` keeps its
+  "out of everyone's reach when there is room" rule, now as the count of others the cell would put in reach.
+- **Task 6.0 (the latent bug).** `tests/test_properties.py::test_fights_on_every_map_keep_the_invariants` found a
+  locked bear hug on a victim who was down: A re-clinches a B who is down and already let go (B is in the clinch's
+  `while_out`), pins and bear-hugs them; the lock closes by design (grappling spec, "Pinning and choking a downed
+  opponent"). What the invariant asked for was wrong about the victim (`can_act` on both), not the engine: the holder
+  must be able to act (cleanup ends their pins and locked holds every time), the victim only if they weren't out
+  when the clinch was made. `check_status()` says so now, the spec's "Pins and holds live inside a clinch" has the
+  clause and a scenario, and `tests/test_reclinch.py` keeps the example (bear hug on a downed fighter, then the holder
+  goes down).
+- **Tests.** `conftest.py` gains `grapple()`, `clinch()`, `pin()`, `end_grapples()`, `arrange()` (alias `put`: a
+  status update where the old grapple keys become relations), `only()` and `saved_grapples()`. New files:
+  `tests/test_grapples.py` (relations, pruning, bands), `tests/test_grapple_migration.py` (version 4 states with a
+  clinch, pin, locked hold and `let_go`, a clinch the cells deny, an old sheet, a recovered tournament status, the old
+  `relate` entry; the fixtures are written inline, not as files under `tests/fixtures/data/`). Tests that arranged a
+  scene in place through `R.relate_scene()` / `["range"]` / `pinned_by` use the session (a `LiveFighter`'s scene is a
+  read-only view: an arrangement of grapples goes through `Session.update()` or `Session.set_range()`).
+- **Measurements.** pyscn on `src/`: grade B (83) on the branch, B (82) on `v2`; ruff clean.

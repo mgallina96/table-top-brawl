@@ -407,7 +407,7 @@ class TestSetup:
         assert (_fight.folder / f"{dog1}.json").exists() and (_fight.folder / f"{dog2}.json").exists()
         state = state_of(_fight.folder)
         assert state["fighters"]["a"]["position"] == [2, 4] and len(state["ground"]) == 2
-        assert R.st(chars[2])["range"]["b"] == "striking"
+        assert R.band_between(chars[2], next(c for c in chars if R.fid(c) == "b")) == "striking"
 
     def test_presets_sheets_slots_and_overrides(self, setup, tmp_path):
         aida, a, b = sheet_file(tmp_path, "Aida"), sheet_file(tmp_path, "A"), sheet_file(tmp_path, "B")

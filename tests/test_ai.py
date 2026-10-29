@@ -15,7 +15,7 @@ import pytest
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import Dice, ScriptedDice, action, Ground, spawn_creature
+from conftest import Dice, ScriptedDice, action, Ground, spawn_creature, clinch, put
 
 
 def best(actor, scene, sides=None, lethal=None):
@@ -114,11 +114,10 @@ def test_rescue(make_char):
     """An ally pinned by an enemy: pulling the holder off is the move. (Without TEC for a throw: a thrown holder
     lands next to the thrower, away from the ally, which frees them too.)"""
     a, b, c = make_char("A", {"TEC": 3}, side="bar"), make_char("B", side="bar"), make_char("C")
-    R.set_range_scene(b, c, "clinch")
-    R.set_range_scene(a, c, "clinch")
+    b.session.set_range(b, c, "clinch")
+    a.session.set_range(a, c, "clinch")
     R.set_range_scene(a, b, "striking")
-    R.st(b)["conditions"]["pinned"] = None
-    R.st(b)["pinned_by"] = "C"
+    put(b, pinned_by="C")
     action, target = best(a, [a, b, c])
     assert (action, target) == ("pull_off", "C")
 
@@ -227,9 +226,9 @@ def test_compelling_the_compelled_is_worth_little(make_char):
 def test_lookahead_finds_the_choke(make_char):
     """Pinned enemy, choke available: playing it out, the choke beats a jab."""
     a, b = make_char("A", stats={"TEC": 6}), make_char("B")
-    R.set_range_scene(a, b, "clinch")
-    R.st(b)["conditions"].update(prone=None, pinned=None)
-    R.st(b)["pinned_by"] = "A"
+    a.session.set_range(a, b, "clinch")
+    R.st(b)["conditions"].update(prone=None)
+    put(b, pinned_by="A")
     ranked = AI.suggest(a, [a, b], set())
     order = [r["action"]["id"] for r in ranked]
     assert "choke" in order and order.index("choke") < order.index("jab")
@@ -256,12 +255,11 @@ def bear_hugged(fight, stamina: int):
     luz["_id"] = "luz_avalos"
     luz = fight.join(luz)
     cy = fight.join(R.creature_sheet(R.creature_template("cyclops"), "Cyclops"))  # its id: "cyclops"
-    R.set_range_scene(luz, cy, "clinch")
-    s = R.st(luz)
-    s.update(hp=26, stamina=stamina, pinned_by="cyclops", submission_progress=1, submission_by="cyclops",
-             submission_hold={"by": "cyclops", "action": "bear_hug", "name": "bear hug", "escape_penalty": 3,
-                              "hold": {"stamina": 2, "damage": "1d6", "conditions": ["winded"]}})
-    s["conditions"].update(prone=None, pinned=None)
+    luz.session.set_range(luz, cy, "clinch")
+    put(luz, hp=26, stamina=stamina, pinned_by="cyclops", submission_progress=1, submission_by="cyclops",
+        submission_hold={"by": "cyclops", "action": "bear_hug", "name": "bear hug", "escape_penalty": 3,
+                         "hold": {"stamina": 2, "damage": "1d6", "conditions": ["winded"]}})
+    R.st(luz)["conditions"].update(prone=None)
     R.st(cy).update(hp=44, stamina=2)
     return luz, cy
 
@@ -491,7 +489,7 @@ def clinched(make_char, style=None, **kw):
     b = make_char("B")
     R.place_scene(a, (3, 4), [])
     R.place_scene(b, (4, 4), [a])
-    R.relate_scene(a, b, "clinch")
+    clinch(a, b)
     return a, b
 
 
@@ -535,8 +533,6 @@ def test_neutral_is_exactly_the_unstyled_score(ground, fight):
         assert checked > 5
         R.st(c).pop("position", None)
         R.st(o).pop("position", None)
-        for x in (c, o):
-            R.st(x)["range"] = {}
 
 
 def test_where_the_style_comes_from(make_char):

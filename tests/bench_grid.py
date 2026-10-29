@@ -106,7 +106,6 @@ def scene(n: int, grid: dict, seed: int = 3, spread: float = 1.0) -> list[dict]:
             if not R.blocking(grid, cell) and all(R.position(o) != cell for o in chars[:i] if R.position(o)):
                 R.st(c)["position"] = list(cell)
                 break
-    R.sync_ranges(chars)
     return chars
 
 
@@ -175,7 +174,6 @@ def frozen_cases() -> dict:
             cells = rng.sample([c for c in grid["cells"] if not R.blocking(grid, c)], n)
             for c, cell in zip(chars, cells, strict=True):
                 R.st(c)["position"] = list(cell)
-            R.sync_ranges(chars)
             for deep in (False, True):
                 r = ai.suggest(chars[0], chars, set(), grid=grid, deep=deep)
                 out["suggest"][f"{seed}-{n}-{'deep' if deep else 'shallow'}"] = [view(x) for x in r[:4]]

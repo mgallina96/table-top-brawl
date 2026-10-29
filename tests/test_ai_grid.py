@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from conftest import Dice, Ground, spawn_creature, spring_trap, trap_dict, use_grid, rec, Events
+from conftest import Dice, Ground, spawn_creature, spring_trap, trap_dict, use_grid, rec, Events, clinch
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -146,8 +146,7 @@ class TestPositionalValue:
     def test_drag_toward_the_wall_when_the_slam_pays(self, make_char, ground):
         a, b = make_char("A", {"STR": 9}), make_char("B")
         put([a, b], (8, 5), (7, 5))
-        a_, b_ = R.st(a), R.st(b)
-        a_["range"]["B"] = b_["range"]["A"] = "clinch"
+        clinch(a, b)
         drag = next(x for x in R.all_actions(a) if x["id"] == "drag")
         assert AI.drag_worth(drag, a, b, [a, b], None, lethal=None, grid=None) > 0
         parts = []
@@ -155,7 +154,7 @@ class TestPositionalValue:
         assert any(lab == AI.LATER + "dragged to a wall" and x > 0 for lab, x in parts)
         mid_a, mid_b = make_char("A2", {"STR": 9}), make_char("B2")  # mid-room: no wall within a drag
         put([mid_a, mid_b], (5, 5), (4, 5))
-        R.st(mid_a)["range"]["B2"] = R.st(mid_b)["range"]["A2"] = "clinch"
+        clinch(mid_a, mid_b)
         assert AI.drag_worth(drag, mid_a, mid_b, [mid_a, mid_b], None, lethal=None, grid=None) == 0.0
 
     def test_charge_run_up_is_counted(self, make_char, ground):
@@ -213,7 +212,7 @@ class TestLegality:
                         and not R.blocking(R.default_grid(), (x + dx, y + dy))
                         and not R.occupant((x + dx, y + dy), chars, chars[1])]
                 R.place_scene(chars[1], free[0], chars)
-                R.st(chars[0])["range"][names[1]] = R.st(chars[1])["range"][names[0]] = "clinch"
+                clinch(chars[0], chars[1])
             yield chars
 
     def test_every_move_is_legal_as_given(self, make_char, ground):
@@ -606,7 +605,7 @@ class TestTrapsAsScenery:
         assert AI.in_the_way(a, [b], scene, g) is trap
         best = AI.suggest(a, scene, ENV, grid=g, budget=AI.FIGHT)[0]
         assert best["to"] is not None and R.cell_dist(best["to"], (5, 2)) < R.cell_dist((1, 2), (5, 2))
-        R.move_to(a, (4, 2), scene)
+        R.move_to(a, (4, 2))
         best = AI.suggest(a, scene, ENV, grid=g, budget=AI.FIGHT)[0]
         assert best["target"] is trap and best["action"].get("damage"), AI.explain(best)
         R.st(trap)["hp"] = 0  # broken: the way is open
@@ -717,7 +716,7 @@ class TestLiveFoes:
         put([a, b, c, d], (2, 2), (5, 2), (2, 5), (7, 7))
         a["side"] = "red"
         self.down(b)
-        R.leave_grid(d, [a, b, c])
+        R.leave_grid(d)
         assert AI.live_foes(a, [a, b, c, d]) == []  # B is down, C an ally, D off the map
         assert AI.live_foes(a, [a, b, c, d], lethal={"A": "dead"}) == [b]  # a killer isn't done with the downed
 
@@ -862,6 +861,6 @@ class TestControlThreat:
     def test_breaking_free(self, make_char, ground):
         a, ch = make_char("A"), chains(make_char)
         put([a, ch], (4, 5), (5, 5))
-        R.relate_scene(a, ch, "clinch")  # snared
+        clinch(a, ch)  # snared
         free = next(x for x in R.all_actions(a) if x["id"] == "break_free")
         assert AI.value(free, a, ch, None, [a, ch]) > -AI.stamina_cost(a, free["cost"])

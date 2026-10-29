@@ -19,7 +19,7 @@ from fights.engine import events as EV
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import narration as N
-from conftest import use_grid, Dice, ScriptedDice, action, common, spring_trap, Ground, made, rec
+from conftest import use_grid, Dice, ScriptedDice, action, common, spring_trap, Ground, made, rec, clinch, arrange
 
 WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
@@ -244,7 +244,7 @@ class TestMoveRows:
     def test_hauled_toward_the_loading_door(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(24, 4), (24, 5)], wh)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         use_grid(a.session, wh)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(24, 2)), ScriptedDice({"attack": 10, "defense": 1})))
         assert R.position(a) == (24, 2) and R.position(b) == (24, 3)
@@ -255,7 +255,7 @@ class TestMoveRows:
     def test_dragged_along_in_the_open(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(40, 24), (40, 23)], wh)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         use_grid(a.session, wh)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(40, 26)), ScriptedDice({"attack": 10, "defense": 1})))
         assert ev["moved"]["how"] == "drag" and "feature" not in ev["moved"]
@@ -348,7 +348,7 @@ class TestEffects:
     def test_landing_by_a_pillar(self, make_char, ground, wh):
         a, b = make_char("Marco", stats={"TEC": 6}), make_char("Dario")
         put([a, b], [(16, 15), (16, 16)], wh)
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         use_grid(a.session, wh)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=[a, b], land=(16, 14)), ScriptedDice({"attack": 9, "defense": 2, "damage": 3})))
         assert ev["landed"] == [16, 14]
@@ -405,8 +405,8 @@ class TestPurity:
         use_grid(a.session, wh)
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(24, 1)), ScriptedDice()))
         saved = ev.out
-        R.move_to(a, (10, 20), [a, b])  # everyone moves on
-        R.move_to(b, (40, 40), [a, b])
+        R.move_to(a, (10, 20))  # everyone moves on
+        R.move_to(b, (40, 40))
         assert N.summary(saved) == ev["summary"]
         assert N.summary(EV.outcome_from_json(json.loads(json.dumps(saved.to_json())))) == ev["summary"]  # through JSON too
 
@@ -434,15 +434,15 @@ class TestPositions:
         line = N.positions_prose([m, d, lu], wh, actor=m)
         assert "Lucia" not in line and line.startswith("Marco is by the loading door")
         assert N.positions_prose([m, d, lu], wh, actor="Marco") == line  # by name too
-        R.leave_grid(m, [d, lu])  # an actor with no cell: everyone
+        R.leave_grid(m)  # an actor with no cell: everyone
         assert "Lucia" in N.positions_prose([m, d, lu], wh, actor=m)
 
     def test_states_and_holds(self, make_char):
         m, d, lu, ana = make_char("Marco"), make_char("Dario"), make_char("Lucia"), make_char("Ana")
         put([m, d, lu, ana], [(4, 4), (5, 4), (1, 1), (8, 8)])
-        R.relate_scene(m, d, "clinch")
-        R.st(d)["conditions"].update(pinned=None, prone=None)
-        R.st(d)["pinned_by"] = "Marco"
+        clinch(m, d)
+        R.st(d)["conditions"].update(prone=None)
+        arrange(d, pinned_by="Marco")
         R.st(lu).update(hp=0)
         R.st(lu)["conditions"]["down"] = None
         R.st(ana)["conditions"]["unconscious"] = 2
@@ -469,7 +469,7 @@ class TestPositions:
         names = ["Marco", "Dario", "Lucia", "Ana", "Bo", "Cy", "Ed"]
         cs = [make_char(n) for n in names]
         put(cs, [(24, 1), (25, 1), (23, 1), (17, 12), (30, 12), (31, 12), (40, 24)], wh)
-        R.relate_scene(cs[0], cs[1], "clinch")
+        clinch(cs[0], cs[1])
         line = N.positions_prose(cs, wh)
         assert line == (
             "By the loading door: Marco (locked up with Dario), Dario (locked up with Marco) and Lucia; "

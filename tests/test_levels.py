@@ -18,7 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import Dice, Ground, ScriptedDice, common, initiative, state_of, trap_dict, use_grid, working, rec
+from conftest import Dice, Ground, ScriptedDice, common, initiative, state_of, trap_dict, use_grid, working, rec, clinch
 from fights import fight as F
 from fights.engine import ai as AI
 from fights.engine import balance as B
@@ -318,7 +318,7 @@ class TestSameLevel:
     def test_right_above(self, g, make_char):
         a, b = make_char("A"), make_char("B")
         scene = put(g, (a, up(g, 3, 4)), (b, (3, 4)))
-        assert R.get_range(a, b) == "apart" and R.dist(a, b) > 1
+        assert R.band_between(a, b) == "apart" and R.dist(a, b) > 1
         use_grid(a.session, g)
         assert R.why_not(a.session.state, R.Command(actor=a, action=common("jab"), target=b, others=scene, env=set())) is not None
         # sight across levels goes through open air only: the mezzanine's solid floor hides what is right below it
@@ -371,7 +371,8 @@ class TestStairFights:
         a, b, scene = on_the_stairs(g, make_char)
         assert R.link_adjacent(up(g, *STAIRS), STAIRS, g) and R.link_adjacent(STAIRS, up(g, *STAIRS), g)
         assert not R.link_adjacent(up(g, 2, 4), (2, 4), g)  # right above, but no stair
-        assert R.get_range(a, b) == "striking" and R.dist(a, b, g) == 1 and R.derived_range(a, b, g) == "striking"
+        use_grid(a.session, g)
+        assert R.band_between(a, b) == "striking" and R.dist(a, b, g) == 1
         assert R.sees(up(g, *STAIRS), STAIRS, g) and R.sees(STAIRS, up(g, *STAIRS), g)
         use_grid(a.session, g)
         assert R.why_not(a.session.state, R.Command(actor=a, action=common("jab"), target=b, others=scene, env=set())) is None
@@ -385,18 +386,18 @@ class TestStairFights:
     def test_the_range_follows_a_move_onto_the_stair(self, g, make_char):
         a, b = make_char("A", speed=4), make_char("B")
         scene = put(g, (a, up(g, *STAIRS)), (b, (2, 3)))
-        assert R.get_range(a, b) == "apart"
+        assert R.band_between(a, b) == "apart"
         use_grid(b.session, g)
         b.session.resolve(R.Command(actor=b, action=common("wait"), others=scene, to=STAIRS), ScriptedDice())
-        assert R.get_range(a, b) == "striking"
+        assert R.band_between(a, b) == "striking"
 
     def test_a_clinch_on_the_stairs(self, g, make_char):
         a, b, scene = on_the_stairs(g, make_char)
         use_grid(a.session, g)
         a.session.resolve(R.Command(actor=a, action=common("grab"), target=b, others=scene), ScriptedDice({"attack": 10, "defense": 1}, otherwise=1))
-        assert R.get_range(a, b) == "clinch"
-        R.sync_ranges(scene, grid=g)
-        assert R.get_range(a, b) == "clinch"  # still adjacent: the clinch holds
+        assert R.band_between(a, b) == "clinch"
+        a.session.cleanup()
+        assert R.band_between(a, b) == "clinch"  # still on the two ends of the stair: the clinch holds
 
     def test_no_flanking_or_zone_of_control_across(self, g, make_char):
         a, b, c = make_char("A"), make_char("B"), make_char("C")
@@ -415,9 +416,9 @@ class TestStairFights:
 
     def test_no_drag_or_throw_across(self, g, make_char):
         a, b, scene = on_the_stairs(g, make_char)
-        R.relate_scene(a, b, "clinch")
-        assert R.drag_paths(a, b, scene, g, 2) == {} and R.land_cells(a, b, scene, g) == []
         use_grid(a.session, g)
+        clinch(a, b)
+        assert R.drag_paths(a, b, scene, g, 2) == {} and R.land_cells(a, b, scene, g) == []
         assert R.why_not(a.session.state, R.Command(actor=a, action=common("drag"), target=b, others=scene, env=set())) is None
         use_grid(a.session, g)
         a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=scene), ScriptedDice({"attack": 10, "defense": 1}, otherwise=1))
@@ -521,7 +522,7 @@ class TestFalls:
     def test_thrown_over_the_edge(self, g, make_char):
         a, b = make_char("A"), make_char("Bo")
         scene = put(g, (a, up(g, 3, 2)), (b, up(g, 2, 2)))
-        R.relate_scene(a, b, "clinch")
+        clinch(a, b)
         throw = next(x for x in R.common_actions() if R.landing_action(x))
         assert up(g, 4, 2) in R.land_cells(a, b, scene, g)
         rng = ScriptedDice({"attack": 10, "defense": 1}, otherwise=1)  # the throw hits; every other die the lowest

@@ -10,7 +10,7 @@ from collections import Counter
 import pytest
 from syrupy.extensions.json import JSONSnapshotExtension
 
-from conftest import use_grid
+from conftest import only, put, use_grid
 from fights.engine import paths
 from fights.engine import resolve as R
 from invariants import COMPEL_FIRST, COMPELS, GRAPPLE, fight
@@ -62,15 +62,17 @@ def test_grapple_and_compel_pools(make_char, snapshot_json):
     log: list = []
     for seed in range(6):
         a, b, c, d = (make_char(f"{n}{seed}", stats={"STR": 6, "TEC": 9, "END": 3}) for n in "ABCD")
-        R.set_range_scene(a, b, "clinch")
+        only(a, b, c, d)
+        a.session.set_range(a, b, "clinch")
         R.set_range_scene(c, a, "striking", [b, d])
-        R.st(b).update(pinned_by=a["name"])
-        R.st(b)["conditions"].update(pinned=None, prone=None)
+        put(b, pinned_by=a["name"])
+        R.st(b)["conditions"].update(prone=None)
         fight([a, b, c, d], seed, max_turns=40, prefer=GRAPPLE, log=log)
     grapple = [words(ev) for ev in log]
     log = []
     for seed in range(5):
         chars = [make_char(f"{n}{seed}", stats={"WIT": 8, "STR": 6}, actions=COMPELS) for n in "ABC"]
+        only(*chars)
         R.set_range_scene(chars[0], chars[1], "striking")
         fight(chars, seed, max_turns=40, prefer=COMPEL_FIRST, log=log)
     compel = [words(ev) for ev in log]
@@ -83,10 +85,11 @@ def test_the_coverage_is_there(make_char):
     log: list = []
     for seed in range(6):
         a, b, c, d = (make_char(f"{n}{seed}", stats={"STR": 6, "TEC": 9, "END": 3}) for n in "ABCD")
-        R.set_range_scene(a, b, "clinch")
+        only(a, b, c, d)
+        a.session.set_range(a, b, "clinch")
         R.set_range_scene(c, a, "striking", [b, d])
-        R.st(b).update(pinned_by=a["name"])
-        R.st(b)["conditions"].update(pinned=None, prone=None)
+        put(b, pinned_by=a["name"])
+        R.st(b)["conditions"].update(prone=None)
         fight([a, b, c, d], seed, max_turns=40, prefer=GRAPPLE, log=log)
     for out in log:
         seen.update(tag for _, tag in N.tags(out))

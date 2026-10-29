@@ -147,9 +147,10 @@ def place_everyone(state: R.FightState, ids: Sequence[str], choose, grid: dict, 
 
 
 def check_grid(chars: list, ground: Sequence[dict], grid: dict):
-    """Positions are the truth: living fighters stand on distinct floor cells, the range cache is what the cells
-    say, clinched pairs are adjacent, the dead have no cell but record where they fell (`died_at`, a floor cell:
-    everyone in these fights is placed), the living have no `died_at`; objects on the ground lie on floor cells."""
+    """Positions are the truth: living fighters stand on distinct floor cells, no status stores a range, every clinch
+    joins two living fighters on adjacent cells (one per pair), the dead have no cell but record where they fell
+    (`died_at`, a floor cell: everyone in these fights is placed), the living have no `died_at`; objects on the
+    ground lie on floor cells."""
     for o in ground:
         assert o.get("at") is not None and not R.blocking(grid, o["at"]), o
     cells = {}
@@ -164,17 +165,42 @@ def check_grid(chars: list, ground: Sequence[dict], grid: dict):
         assert p is not None and not R.blocking(grid, p), (c["name"], p)
         assert p not in cells, (c["name"], cells.get(p), p)
         cells[p] = c["name"]
+        assert not set(R.st(c)) & set(R.LEGACY_GRAPPLE_KEYS), (c["name"], sorted(R.st(c)))
         for o in chars:
             if o is not c and not R.dead(o):
-                assert R.get_range(c, o) == R.derived_range(c, o, grid), (
-                    c["name"],
-                    o["name"],
-                    R.get_range(c, o),
-                    p,
-                    R.position(o),
-                )
-                if R.get_range(c, o) == "clinch":
-                    assert R.dist(c, o, grid) == 1
+                assert R.band_between(c, o, grid) == R.band_between(o, c, grid)
+                if R.clinch_between(c, o):
+                    assert R.dist(c, o, grid) == 1 and R.band_between(c, o, grid) == "clinch", (c["name"], o["name"])
+    if chars:
+        check_grapples(chars, grid)
+
+
+def check_grapples(chars: list, grid: dict) -> None:
+    """The grapple relations of the scene: well-formed, between living placed fighters, at most one clinch per pair,
+    every pin and hold inside a clinch, at most one pin and one hold per held fighter."""
+    by = {R.fid(c): c for c in chars}
+    pairs, pinned, held = set(), set(), set()
+    for g in chars[0].scene.grapples:
+        assert g["kind"] in R.GRAPPLE_KINDS and g["holder"] != g["held"], g
+        if g["holder"] not in by or g["held"] not in by:
+            continue  # a grapple with someone outside this look is judged by that look
+        pair = frozenset((g["holder"], g["held"]))
+        a, b = by[g["holder"]], by[g["held"]]
+        assert not R.dead(a) and not R.dead(b) and R.dist(a, b, grid) == 1, g
+        if g["kind"] == "clinch":
+            assert pair not in pairs, g
+            assert set(g["while_out"]) <= pair, g
+            pairs.add(pair)
+        elif g["kind"] == "pin":
+            assert g["held"] not in pinned, g
+            pinned.add(g["held"])
+        else:
+            assert g["held"] not in held and g["progress"] >= 1, g
+            assert g["lock"] is None or {"action", "name", "escape_penalty", "hold"} <= set(g["lock"]), g
+            held.add(g["held"])
+    for g in chars[0].scene.grapples:
+        if g["kind"] != "clinch":
+            assert frozenset((g["holder"], g["held"])) in pairs or g["holder"] not in by or g["held"] not in by, g
 
 
 def as_outcome(out: object) -> EV.Outcome:
@@ -241,18 +267,20 @@ def check_status(c, by: dict) -> None:
     assert ("down" in s["conditions"]) == (s["hp"] <= 0), (c["name"], s["hp"], s["conditions"])
     if "unconscious" in s["conditions"]:  # out cold, not down: HP stays above 0
         assert s["hp"] > 0 and not R.can_act(c)
-    assert s.get("submission_progress", 0) >= 0
+    assert "pinned" not in s["conditions"]  # derived from the pin relation, never stored
     if "wounded" in s["conditions"]:
         assert s.get("knockdowns", 0) >= 1 or R.dead(c)
-    if s.get("pinned_by"):
-        assert "pinned" in s["conditions"]
-        assert R.get_range(c, by[s["pinned_by"]]) == "clinch"
-        assert R.can_act(by[s["pinned_by"]])  # a holder who can't act has let go
-    hold = s.get("submission_hold")
-    if hold:  # a lock only exists inside the clinch, held by someone who can act
-        assert R.get_range(c, by[hold["by"]]) == "clinch"
-        assert R.can_act(by[hold["by"]]) and R.can_act(c)
-        assert s["submission_progress"] >= 1
+    if pin := R.pin_on(c):
+        assert R.band_between(c, by[pin["holder"]]) == "clinch"
+        assert R.can_act(by[pin["holder"]])  # a holder who can't act has let go
+    hold = R.hold_on(c)
+    if hold:  # a hold only exists inside the clinch
+        assert R.band_between(c, by[hold["holder"]]) == "clinch"
+        assert hold["progress"] >= 1
+        if hold["lock"]:  # a lock is held by someone who can act; on someone who can, or who was out when clinched
+            assert R.can_act(by[hold["holder"]]), hold
+            clinch = R.clinch_between(c, by[hold["holder"]])
+            assert R.can_act(c) or R.fid(c) in clinch["while_out"], (hold, clinch)
     comp = R.compulsion(c)
     if "compelled" in s["conditions"]:  # the condition always carries its spec
         assert comp and (comp["category"] or comp["actions"])
@@ -263,27 +291,18 @@ def check_status(c, by: dict) -> None:
 
 
 def status_refs(c) -> list:
-    """Every reference to a fighter in `c`'s status: the range keys, the pin, the hold, the compulsion's compeller
-    and forced target (None where there is none)."""
-    s = R.st(c)
-    comp = s.get("compelled") or {}
-    return [
-        *s.get("range", {}),
-        s.get("pinned_by"),
-        s.get("submission_by"),
-        (s.get("submission_hold") or {}).get("by"),
-        comp.get("by"),
-        comp.get("target"),
-    ]
+    """Every reference to a fighter in `c`'s status: the compulsion's compeller and forced target (None where there
+    is none)."""
+    comp = R.st(c).get("compelled") or {}
+    return [comp.get("by"), comp.get("target")]
 
 
 def check_refs(chars: list, known: set | None = None) -> None:
     """References are ids (fight-invariants): each one in a status is None or the id of a fighter in the scene, or
-    one `known` (everyone who was ever in it, a fled fighter's id included). Without `known`, a range entry for
-    someone gone (fled: apart from everyone) is the only reference allowed to a fighter outside the scene."""
+    one `known` (everyone who was ever in it, a fled fighter's id included)."""
     ids = {R.fid(c) for c in chars}
+    gone = set(known or ())
     for c in chars:
-        gone = {k for k, r in R.st(c).get("range", {}).items() if r == "apart"} if known is None else set(known)
         for ref in status_refs(c):
             assert ref is None or ref in ids or ref in gone, (R.fid(c), ref, sorted(ids))
 
@@ -306,9 +325,6 @@ def check_chars(
     check_refs(chars, known)
     for c in chars:
         check_status(c, by)
-        for other in chars:
-            if other is not c:
-                assert R.get_range(c, other) == R.get_range(other, c), (c["name"], other["name"])
     summary = N.summary(out)
     if out.action is not None:
         assert N.beat(out).endswith(".")
@@ -351,7 +367,7 @@ def check_fixtures(chars: list, fixtures: dict) -> None:
     for c in chars:
         if R.fid(c) in fixtures:
             assert R.dead(c) or R.position(c) == fixtures[R.fid(c)], (c["name"], R.position(c))
-            assert "pinned" not in R.st(c)["conditions"] and "clinch" not in R.st(c)["range"].values()
+            assert not R.has(c, "pinned") and not R.clinched(c)
 
 
 def check_move_records(out: EV.Outcome, actor, start) -> None:
@@ -372,8 +388,9 @@ def check_move_records(out: EV.Outcome, actor, start) -> None:
 
 
 def check_fled(actor, chars: list) -> None:
-    """A fled fighter is out of the scene: no cell, no `died_at`, apart from everyone."""
-    assert all(R.get_range(actor, o) == "apart" for o in chars if o is not actor)
+    """A fled fighter is out of the scene: no cell, no `died_at`, apart from everyone, in no grapple."""
+    assert all(R.band_between(actor, o) == "apart" for o in chars if o is not actor)
+    assert not any(R.fid(actor) in (g["holder"], g["held"]) for g in actor.scene.grapples)
     assert R.position(actor) is None and "died_at" not in R.st(actor)
 
 
@@ -394,7 +411,7 @@ def legal_options(state: R.FightState, actor_id: str, ids: Sequence[str], env: s
     moved = to is not None
     if moved:  # judge from there: a copy of the state with the actor already on the cell
         scene = state.thaw(ids)
-        R.move_to(scene.by_id[actor_id], to, scene.fighters)
+        R.move_to(scene.by_id[actor_id], to)
         state = scene.freeze()
     look = state.view(ids)  # one read-only look at the state for every legality check below
     chars, grid = look.fighters, state.defs.grid
@@ -580,7 +597,7 @@ def play(
     turns, i = 0, 0
     sheets = defs_outside(state)
     fixtures = {R.fid(c): R.position(c) for c in views(state, ids) if R.fixed(c)}  # a trap's cell, for good
-    known = set(ids)  # a fled fighter's id stays in the others' range maps
+    known = set(ids)  # a fled fighter's id may still be named (a compulsion aimed at them)
     while turns < max_turns:
         check_defs_unchanged(state, sheets)
         check_fixtures(views(state, ids), fixtures)
@@ -625,9 +642,12 @@ def fight(
     session = chars[0].session
     if grid is not None:
         session.state = session.state.replace(defs=session.state.defs.with_grid(grid))
-    turns, session.state = play(
-        session.state,
-        [R.fid(c) for c in chars],
+    ids = [R.fid(c) for c in chars]
+    everyone = session.state.present
+    # the fight is between these fighters: whoever an earlier fight of the session left on the map is not in reach
+    turns, state = play(
+        session.state.replace(present=frozenset(ids)),
+        ids,
         D.Dice(rng),
         RandomChooser(rng),
         env=env,
@@ -637,4 +657,5 @@ def fight(
         around=around,
         log=log,
     )
+    session.state = state.replace(present=everyone | set(ids))
     return turns

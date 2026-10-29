@@ -1,5 +1,5 @@
 """Where a fight's state lives: a fight is a value (`FightState`), kept by a `Session` in the fight's folder
-(`fight.state`, version 4, and the command log `fight.commands`), the sheets only definitions; replay, undo, and the
+(`fight.state`, version 5, and the command log `fight.commands`), the sheets only definitions; replay, undo, and the
 older fight folders (before fight states, by name, by id)."""
 
 from __future__ import annotations
@@ -174,9 +174,9 @@ class TestFile:
         session, (marco, dario) = fight_of(tmp_path, "marco", "dario", folder="logs/x")
         session.set_range(marco, dario, "striking")
         data = state_of(tmp_path / "logs" / "x")
-        assert data["version"] == 4 and data["ground"] == [] and data["terrain"] == {"spent": [], "revealed": []}
+        assert data["version"] == 5 and data["ground"] == [] and data["terrain"] == {"spent": [], "revealed": []}
         assert set(data["fighters"]) == {"marco", "dario"} and data["present"] == ["marco", "dario"]  # by id
-        assert data["fighters"]["marco"]["range"] == {"dario": "striking"}
+        assert "range" not in data["fighters"]["marco"] and data["grapples"] == []  # nothing stores a range
         assert data["sides"] == {} and data["env"] == [] and data["seq"] == len(entries(tmp_path / "logs" / "x"))
 
     def test_the_folder_is_made_on_the_first_change(self, tmp_path):
@@ -241,8 +241,8 @@ class TestFile:
     def test_a_newer_version_stops(self, tmp_path):
         folder = tmp_path / "x"
         folder.mkdir()
-        (folder / R.STATE).write_text(json.dumps({"version": 5, "fighters": {}, "ground": []}))
-        with pytest.raises(SystemExit, match="fight.state: version 5 is newer than this program"):
+        (folder / R.STATE).write_text(json.dumps({"version": 6, "fighters": {}, "ground": []}))
+        with pytest.raises(SystemExit, match="fight.state: version 6 is newer than this program"):
             R.open_fight(folder)
 
 
@@ -281,7 +281,7 @@ class TestTraps:
 
 
 class TestOlderFolders:
-    def test_an_old_fight_uses_the_leftover_then_writes_version_4(self, tmp_path):
+    def test_an_old_fight_uses_the_leftover_then_writes_version_5(self, tmp_path):
         folder = tmp_path / "old"
         folder.mkdir()
         (folder / "fight.settings").write_text("{}")
@@ -291,7 +291,7 @@ class TestOlderFolders:
         dario = session.join(R.load(str(write_sheet(tmp_path, "Dario"))))  # no leftover: fresh
         assert R.st(marco)["hp"] == 6 and R.st(dario)["hp"] == 20
         data = state_of(folder)
-        assert data["version"] == 4 and data["fighters"]["marco"]["hp"] == 6
+        assert data["version"] == 5 and data["fighters"]["marco"]["hp"] == 6
         assert (folder / SE.COMMANDS).exists()
 
     def test_a_state_from_before_version_3_takes_sides_and_tags_from_the_settings(self, tmp_path):
@@ -307,8 +307,8 @@ class TestOlderFolders:
         assert R.st(session.fighter("marco"))["hp"] == 6
         assert dict(session.state.sides) == {"marco": "red"} and set(session.state.env) == {"wall"}
         assert session.state.ids() == ["marco"]
-        session.set_env(["wall"])  # the next write is version 4
-        assert state_of(folder)["version"] == 4 and state_of(folder)["sides"] == {"marco": "red"}
+        session.set_env(["wall"])  # the next write is version 5
+        assert state_of(folder)["version"] == 5 and state_of(folder)["sides"] == {"marco": "red"}
 
     def test_an_old_state_without_settings_has_everyone_present(self, tmp_path):
         folder = tmp_path / "x"
@@ -331,7 +331,7 @@ class TestOlderFolders:
         session = R.open_fight(folder, sheets=[str(write_sheet(tmp_path, "Marco"))])
         assert session.state.scenario == {"round": 5, "waves_done": [0]} and session.state.turns is None
         session.set_env(["wall"])
-        assert state_of(folder)["version"] == 4 and state_of(folder)["scenario"]["waves_done"] == [0]
+        assert state_of(folder)["version"] == 5 and state_of(folder)["scenario"]["waves_done"] == [0]
 
     def test_a_version_3_state_without_a_scenario_state_takes_the_round(self, tmp_path):
         folder = tmp_path / "x"
@@ -373,7 +373,7 @@ class TestTurns:
         keys = {"a": (14, 6, 0.31), "b": (9, 4, 0.72)}
         session.turn(order=["a", "b"], keys=keys, at=0, no=12, scenario={"round": 3})
         data = state_of(tmp_path / "x")
-        assert data["version"] == 4 and data["scenario"] == {"round": 3}
+        assert data["version"] == 5 and data["scenario"] == {"round": 3}
         assert data["turns"] == {
             "order": ["a", "b"],
             "keys": {"a": [14, 6, 0.31], "b": [9, 4, 0.72]},
@@ -485,7 +485,7 @@ class TestLog:
         "upkeep": lambda s, a, b: s.upkeep(b, ScriptedDice()),
         "place": lambda s, a, b: s.place(a, (1, 1)),
         "range": lambda s, a, b: s.set_range(a, b, "apart"),
-        "relate": lambda s, a, b: s.relate(a, b, "striking"),
+        "grapples": lambda s, a, b: s.update(lambda sc: R.make_clinch(sc.by_id[R.fid(a)], sc.by_id[R.fid(b)])),
         "leave": lambda s, a, b: s.leave(b),
         "status": lambda s, a, b: s.set_status(b, {**R.st(b), "hp": 5}),
         "ground": lambda s, a, b: s.set_ground([dict(BOTTLE, at=[3, 3])]),

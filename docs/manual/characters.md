@@ -41,7 +41,7 @@ An excerpt of Pete Rammer's sheet:
      "description": "clamps a scarred hand around a wrist or forearm and squeezes like he's holding a part steady"}
   ],
   "starting_status": {"hp": 28, "max_hp": 28, "stamina": 15, "max_stamina": 15, "conditions": {}, "holding": null,
-                      "range": {}, "pinned_by": null, "submission_progress": 0, "low_hp_checked": false}
+                      "low_hp_checked": false}
 }
 ```
 

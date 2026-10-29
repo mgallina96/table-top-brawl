@@ -215,7 +215,6 @@ class TestRollouts:
         blow = {"id": "finish", "name": "finish", "category": "strike", "target": "opponent",
                 "range": ["striking", "clinch"], "cost": 0, "auto": True, "damage": "3d6", "source": "common"}
         put([a], (3, 4))
-        R.sync_ranges(scene)
         calls = []
         monkeypatch.setattr(AI, "play_turn_scene", lambda *x, **k: calls.append(1))
         out = AI.lookahead(entry(blow, b), a, scene, runs=5, env=ENV, depth=4)

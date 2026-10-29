@@ -97,7 +97,6 @@ def camps(n: int, grid: dict, seed: int, gap: int = 10, per_side: bool = False) 
                 break
         else:
             raise RuntimeError("no room")
-    R.sync_ranges(chars)
     return chars
 
 
@@ -377,7 +376,6 @@ def standoff_scene() -> tuple[list[dict], dict, dict]:
     chars = G.live(chars, grid)
     for c, f in zip(chars, spec["fighters"], strict=True):
         R.st(c)["position"] = list(f["cell"])
-    R.sync_ranges(chars)
     lethal = {R.fid(c): spec["lethality"] for c in chars}
     return chars, grid, lethal
 
@@ -530,7 +528,6 @@ def deathmatch_scene(seed: int) -> tuple[list[dict], dict, dict, dict]:
     chars = G.live(chars, grid)
     for c, cell in zip(chars, cells, strict=True):
         R.st(c)["position"] = list(cell)
-    R.sync_ranges(chars)
     for o in sc["objects"]:
         chars[0].session.spawn_object(o["name"], 1, o["at"])
     return chars, grid, lethal, sc
@@ -555,7 +552,6 @@ def deathmatch_wave(sc: dict, rnd: int, chars: list, order: list, lethal: dict) 
             R.st(c)["position"] = list(f["at"])
             chars.append(c)
             order.append(c)
-            R.sync_ranges(chars)
 
 
 def deathmatch_task(args: tuple) -> dict:

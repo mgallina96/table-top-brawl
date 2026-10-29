@@ -93,4 +93,4 @@ The sheet holds only the character's **peculiar actions**: 1–5 moves that only
 }
 ```
 
-The builder outputs the same data plus `schema_version`, normalized `stats`, `initiative` and `starting_status` (hp, max_hp, stamina, max_stamina, conditions, holding, range per opponent, pinned_by, submission_progress, low_hp_checked). There is no `current_status`: the sheet is only the character's definition, and each fight keeps everyone's current status in its own folder (`fight.state`), starting from `starting_status`.
+The builder outputs the same data plus `schema_version`, normalized `stats`, `initiative` and `starting_status` (hp, max_hp, stamina, max_stamina, conditions, holding, low_hp_checked: no range, pin or hold, which the fight keeps as grapples of its own state). There is no `current_status`: the sheet is only the character's definition, and each fight keeps everyone's current status in its own folder (`fight.state`), starting from `starting_status`.

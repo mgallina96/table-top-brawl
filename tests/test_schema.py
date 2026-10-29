@@ -101,7 +101,6 @@ def test_sheet_messages():
     assert status_patch("current_status", conditions={"sleepy": 1}) == [
         "current_status.conditions: unknown conditions ['sleepy']"
     ]
-    assert status_patch("current_status", range={"B": "far"}) == ["current_status.range.B must be 'apart', 'striking' or 'clinch'"]
     assert status_patch("current_status", holding={"name": "pipe", "damage": "2x"})[0].startswith(
         "current_status.holding.damage must look like"
     )

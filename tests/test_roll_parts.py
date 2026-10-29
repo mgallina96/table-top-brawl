@@ -158,7 +158,7 @@ class TestCheckParts:
 
     def test_a_scramble_contest(self, make_char):
         a, b = make_char("A"), make_char("B")
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         conds(b)["prone"] = None
         ev = rec(b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=[a, b]), ScriptedDice({"attack": 6, "defense": 5})))
         (k,) = ev["contests"]

@@ -14,7 +14,7 @@ import pytest
 from textual.widgets import OptionList
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, sheet, spawn_creature, rec
+from conftest import ScriptedDice, action, common, initiative, sheet, spawn_creature, rec, put
 from tui import settled, start
 
 HIT = (6, 5)
@@ -72,7 +72,7 @@ class TestWantsToYield:
 
     def test_in_a_clinch_they_must_break_free(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         break_nerve(a, b, [a, b])
         assert legal(b, "break_free", a, [a, b]) is None
         assert legal(b, "knee", a, [a, b]) == YIELD
@@ -85,9 +85,9 @@ class TestWantsToYield:
 
     def test_submission_yield_check(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
-        R.st(b).update(pinned_by="A", submission_progress=1)
-        R.st(b)["conditions"].update(pinned=None, prone=None)
+        a.session.set_range(a, b, "clinch")
+        put(b, pinned_by="A", submission_progress=1)
+        R.st(b)["conditions"].update(prone=None)
         lock = action(
             id="lock", category="grapple", range=["clinch"], defense="STR",
             requires={"target_pinned_by_self": True}, submission={"lock_at": 2, "yield_check": True},
@@ -98,12 +98,12 @@ class TestWantsToYield:
 
     def test_no_resist_roll_on_the_turn_the_hold_breaks_them(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         R.st(b).update(hp=7, pinned_by="A", submission_progress=2)
-        R.st(b)["conditions"].update(pinned=None, prone=None)
-        R.st(b)["submission_hold"] = {
+        R.st(b)["conditions"].update(prone=None)
+        put(b, submission_hold={
             "by": "A", "action": "lock", "name": "lock", "escape_penalty": 0, "hold": {"damage": "1d4"},
-        }
+        })
         rng = ScriptedDice({"hold_damage": 3, "nerve": 1})  # hold damage 3 (7 -> 4), nerve 1 + 5 < 7; then no resist d10
         ev = rec(b.session.resolve(R.Command(actor=b, action=common("wait"), others=[a, b]), rng))
         assert "B:wants_to_yield" in ev["flags"]
@@ -202,7 +202,7 @@ class TestFlee:
         assert "B gets away and leaves the fight" in ev["beat"]
         assert comp(b) is None and "compelled" not in R.st(b)
         assert comp(c)["target"] is None  # nobody is stuck chasing someone who left
-        assert all(R.get_range(b, o) == "apart" for o in (a, c))
+        assert all(R.band_between(b, o) == "apart" for o in (a, c))
 
     def test_miss_keeps_them_in(self, trio_apart):
         a, b, c = trio_apart

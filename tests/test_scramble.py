@@ -15,7 +15,7 @@ import pytest
 from textual.widgets import OptionList
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, common, rec
+from conftest import ScriptedDice, common, rec, put
 from tui import settled, start
 
 
@@ -29,8 +29,8 @@ def _own_pool(tmp_path, monkeypatch):
 def floored(make_char):
     """B is on the ground in a clinch with A and C; D stands apart."""
     a, b, c, d = (make_char(n) for n in "ABCD")
-    R.set_range_scene(a, b, "clinch")
-    R.set_range_scene(c, b, "clinch")
+    a.session.set_range(a, b, "clinch")
+    c.session.set_range(c, b, "clinch")
     R.st(b)["conditions"]["prone"] = None
     return a, b, c, d
 
@@ -44,17 +44,16 @@ class TestLegality:
         a, b, c, d = floored
         assert wn("get_up", b, floored) == "actor is in a clinch"
         assert wn("scramble_up", b, floored) is None
-        R.set_range_scene(a, b, "striking")
-        R.set_range_scene(c, b, "apart")
+        a.session.set_range(a, b, "striking")
+        c.session.set_range(c, b, "apart")
         assert wn("get_up", b, floored) is None
         assert wn("scramble_up", b, floored) == "actor is not in a clinch"
 
     def test_scramble_needs_to_be_down_and_not_pinned(self, floored):
         a, b, c, d = floored
-        R.set_range_scene(a, d, "clinch")
+        a.session.set_range(a, d, "clinch")
         assert wn("scramble_up", d, floored) == "actor is not prone"
-        R.st(b).update(pinned_by="A")
-        R.st(b)["conditions"]["pinned"] = None
+        put(b, pinned_by="A")
         assert wn("scramble_up", b, floored) == "actor is pinned"
 
 
@@ -67,7 +66,7 @@ class TestContest:
         assert [k["vs"] for k in ev["contests"]] == ["A", "C"]
         assert all(k["margin"] == 1 for k in ev["contests"])
         assert "prone" not in R.st(b)["conditions"]
-        assert R.get_range(a, b) == R.get_range(c, b) == "clinch"  # up, but still wrapped up
+        assert R.band_between(a, b) == R.band_between(c, b) == "clinch"  # up, but still wrapped up
         assert R.st(b)["stamina"] == 8  # full 10 (the +1 at turn start is capped), minus the cost of 2
 
     def test_one_holder_is_enough_to_keep_you_down(self, floored):
@@ -98,7 +97,7 @@ class TestContest:
 
     def test_conditions_count(self, floored):
         a, b, c, d = floored
-        R.set_range_scene(c, b, "apart")
+        c.session.set_range(c, b, "apart")
         R.st(a)["conditions"]["off_balance"] = 1  # -2 defense
         ev = rec(b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), ScriptedDice({"attack": 6, "defense": 5})))
         assert ev["contests"][0]["defense_roll"] == 8 and ev["result"] == "hit"
@@ -106,10 +105,10 @@ class TestContest:
     def test_the_pin_window(self, floored):
         """Kept down in the clinch: the holder pins on their turn."""
         a, b, c, d = floored
-        R.set_range_scene(c, b, "apart")
+        c.session.set_range(c, b, "apart")
         b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=floored), ScriptedDice({"attack": 6, "defense": 5}))
         ev = rec(a.session.resolve(R.Command(actor=a, action=common("pin"), target=b, others=floored), ScriptedDice({"attack": 6, "defense": 5})))
-        assert "pinned" in ev["target_conditions"] and R.st(b)["pinned_by"] == "A"
+        assert "pinned" in ev["target_conditions"] and R.pinned_by(b) == "A"
 
 
 class TestCLI:
@@ -129,7 +128,7 @@ class TestCLI:
 class TestTUI:
     def test_contests_are_logged(self, make_char):
         a, b = make_char("A", initiative=0), make_char("B", initiative=9)
-        R.set_range_scene(a, b, "clinch")
+        a.session.set_range(a, b, "clinch")
         R.st(b)["conditions"]["prone"] = None
         for x in (a, b):
             x.session.save()

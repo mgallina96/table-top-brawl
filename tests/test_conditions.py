@@ -14,7 +14,7 @@ import json
 import pytest
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, spawn_creature, rec, Events
+from conftest import ScriptedDice, action, spawn_creature, rec, Events, put
 
 HIT, CRIT, MISS = {"attack": 6, "defense": 5}, {"attack": 10, "defense": 1}, {"attack": 1, "defense": 10}
 
@@ -86,13 +86,13 @@ class TestTurns:
 
     def test_hold_conditions(self, pair):
         a, b = pair
-        R.set_range_scene(a, b, "clinch")
-        R.st(b).update(pinned_by="A", submission_progress=2)
-        conds(b).update(pinned=None, prone=None)
-        R.st(b)["submission_hold"] = {
+        a.session.set_range(a, b, "clinch")
+        put(b, pinned_by="A", submission_progress=2)
+        conds(b).update(prone=None)
+        put(b, submission_progress=2, submission_hold={
             "by": "A", "action": "lock", "name": "lock", "escape_penalty": 0,
             "hold": {"conditions": [{"cond": "winded", "turns": 3}]},
-        }
+        })
         R.upkeep_scene(b, ScriptedDice())
         assert conds(b)["winded"] == 3
 
@@ -150,7 +150,7 @@ def test_bear_tear_crits(tmp_path, make_char, fight):
         pytest.skip("no bear template")
     (bear,) = spawn_creature(fight, "bear", tmp_path / "fight")
     luz = make_char("Luz")
-    R.set_range_scene(bear, luz, "clinch")
+    bear.session.set_range(bear, luz, "clinch")
     conds(luz)["prone"] = None
     tear = next(a for a in R.all_actions(bear) if a["id"] == "tear")
     rng = ScriptedDice(CRIT, otherwise=3)  # then 3s for the damage dice and any nerve check
@@ -166,12 +166,12 @@ class TestKnockout:
     def test_crit_knocks_out(self, pair, fight):
         a, b = pair
         R.st(b)["holding"] = {"name": "bottle", "tags": ["light"]}
-        R.st(b)["submission_hold"] = {"by": "A", "action": "x", "name": "x", "escape_penalty": 0, "hold": {}}
+        put(b, submission_hold={"by": "A", "action": "x", "name": "x", "escape_penalty": 0, "hold": {}})
         act = action(damage="1d6", on_crit=[self.KO])
         ev = rec(a.session.resolve(R.Command(actor=a, action=act, target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1, "damage": 6})))
         assert conds(b)["unconscious"] == 2 and "B:unconscious" in ev["flags"]
         assert R.st(b)["holding"] is None and fight.state.ground[-1]["name"] == "bottle"
-        assert R.st(b)["submission_hold"] is None
+        assert R.hold_lock(b) is None
         assert not R.can_act(b) and R.has(b, "prone")
         assert ev["damage"] >= R.WAKE_DAMAGE["unconscious"] and "unconscious" in conds(b)  # its own blow doesn't wake
         assert ev["summary"].count("out cold") == 1 and "passes out" not in ev["summary"]

@@ -161,9 +161,6 @@
       "damage": "4d10",
       "bleeds": true
     },
-    "range": {},
-    "pinned_by": null,
-    "submission_progress": 0,
     "low_hp_checked": false
   },
   "tags": [

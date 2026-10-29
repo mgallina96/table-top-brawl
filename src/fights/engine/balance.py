@@ -1267,7 +1267,6 @@ def fighter(sheet: dict, name: str | None = None, fid: str | None = None) -> dic
         "actions": [],
         "starting_status": copy.deepcopy(sheet["starting_status"]),
     }
-    c["starting_status"]["range"] = {}
     c["starting_status"].pop("position", None)
     if sheet.get("speed"):
         c["speed"] = sheet["speed"]
@@ -1300,8 +1299,7 @@ def give(c: dict, cond: str, by: dict | None = None) -> None:
         }
     elif cond == "pinned" and by is not None:
         R.set_range_scene(c, by, "clinch")
-        s["pinned_by"] = R.fid(by)
-        s["conditions"]["pinned"] = None
+        R.grapple_scene("pin", by, c)
     else:
         s["conditions"][cond] = R.CONDITIONS[cond][2]
 
@@ -1368,7 +1366,7 @@ def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list
         return
     tpos, apos = pairs[0]
     R.st(target)["position"], R.st(actor)["position"] = list(tpos), list(apos)
-    R.sync_ranges([actor, target], grid=grid)
+    R.prune_grapples(actor.scene, grid)
     for who, tags in want.items():
         for tag in tags:
             notes.append(f"{'attacker' if who == 'actor' else who} next to {feature_name(grid, tag)}")
@@ -1516,9 +1514,7 @@ def _charge_run_up(a: dict, actor: dict, target: dict, grid: dict, notes: list[s
     )
     if step:
         R.st(target)["position"] = [ax + 3 * step[0], ay + 3 * step[1]]
-        R.st(target)["range"] = {}
-        R.st(actor)["range"] = {}
-        R.sync_ranges([actor, target], grid=grid)
+        R.prune_grapples(actor.scene, grid)
         to = (ax + (1 if R.closing(a) else 2) * step[0], ay + (1 if R.closing(a) else 2) * step[1])
         notes.append("a straight run-up of 2 cells")
     return to

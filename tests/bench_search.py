@@ -122,7 +122,6 @@ def arena_scenes(n: int, count: int = SPEED_SCENES) -> list[list[dict]]:
         cells = rng.sample([c for c in grid["cells"] if not R.blocking(grid, c)], n)
         for c, cell in zip(chars, cells, strict=True):
             R.st(c)["position"] = list(cell)
-        R.sync_ranges(chars)
         with ai.situation():
             for t in range(rng.randint(0, 8)):
                 c = chars[t % n]

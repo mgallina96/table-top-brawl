@@ -1776,7 +1776,7 @@ class FightApp(App):
         bad = misfits(self.chars, self.grid)
         if bad:
             ids = [R.fid(c) for c, _, _ in bad]
-            self.session.update(lambda scene: [R.unplace_scene(scene.by_id[i], scene.fighters) for i in ids])
+            self.session.update(lambda scene: [R.unplace_scene(scene.by_id[i]) for i in ids])
         for c, cell, why in bad:
             self.log_line(
                 f"{c['name']}'s cell {R.fmt_cell(cell)} doesn't fit {self.grid['name']} ({why}): placed again"
@@ -1914,10 +1914,9 @@ class FightApp(App):
     def auto_cell(self, c: dict) -> tuple:
         """The cell auto-placement puts an unplaced fighter on.
 
-        Someone their sheet says they are in reach of (a fight saved before the grid) puts them next to that one,
-        keeping the other recorded distances as far as possible; otherwise they go to the half (west or east) where
-        their side already stands, else the emptier one (west first), near its home column and the middle row, out of
-        everyone's reach when there is room; on their side's zone's level (start_level()), else the ground level.
+        They go to the half (west or east) where their side already stands, else the emptier one (west first), near
+        its home column and the middle row, out of everyone's reach when there is room; on their side's zone's level
+        (start_level()), else the ground level. A deploy zone with room left comes first (zone_cell()).
         """
         others = [o for o in self.chars if o is not c and R.on_grid(o)]
         w, h = self.grid["w"], self.grid["h"]
@@ -1928,36 +1927,23 @@ class FightApp(App):
         free = level_first(free, self.grid, z)
         mid = z * (h + 1) + (h - 1) / 2  # the level's middle row
 
-        def miss(x: tuple[int, int]) -> int:  # recorded distances the cell would contradict
-            return sum((R.get_range(c, o) == "apart") != (R.cell_dist(x, R.position(o)) >= APART_CELLS) for o in others)
+        def miss(x: tuple[int, int]) -> int:  # the others the cell would put in reach (they start apart)
+            return sum(R.cell_dist(x, R.position(o)) < APART_CELLS for o in others)
 
-        near = [o for o in others if R.get_range(c, o) != "apart"]
-        if near:
-            at = R.position(near[0])
-            cell = min(free, key=lambda x: (miss(x), R.cell_dist(x, at), x[1], x[0]))
+        west = [o for o in others if R.position(o)[0] < w / 2]
+        east = [o for o in others if R.position(o)[0] >= w / 2]
+        side = AI.side_of(c, self.sides)
+        if side is not None and any(AI.side_of(o, self.sides) == side for o in west):
+            half = "west"
+        elif side is not None and any(AI.side_of(o, self.sides) == side for o in east):
+            half = "east"
         else:
-            west = [o for o in others if R.position(o)[0] < w / 2]
-            east = [o for o in others if R.position(o)[0] >= w / 2]
-            side = AI.side_of(c, self.sides)
-            if side is not None and any(AI.side_of(o, self.sides) == side for o in west):
-                half = "west"
-            elif side is not None and any(AI.side_of(o, self.sides) == side for o in east):
-                half = "east"
-            else:
-                half = "west" if len(west) <= len(east) else "east"
-            col = 2 if half == "west" else w - 3
-            cell = min(
-                free,
-                key=lambda x: (
-                    miss(x),
-                    (x[0] < w / 2) != (half == "west"),
-                    abs(x[0] - col),
-                    abs(x[1] - mid),
-                    x[1],
-                    x[0],
-                ),
-            )
-        return cell
+            half = "west" if len(west) <= len(east) else "east"
+        col = 2 if half == "west" else w - 3
+        return min(
+            free,
+            key=lambda x: (miss(x), (x[0] < w / 2) != (half == "west"), abs(x[0] - col), abs(x[1] - mid), x[1], x[0]),
+        )
 
     def start_level(self, c: dict) -> int:
         """The level auto-placement puts `c` on: their side's deploy zone's (a scenario slot's), else the ground (0)."""
@@ -2383,9 +2369,9 @@ class FightApp(App):
     def cleanup(self) -> None:
         """The dead let go of everyone, and anyone who can't act stops pinning.
 
-        The dead let go of everyone (range -> apart, pins released) so nobody stays stuck with a corpse, and
-        anyone who can't act any more (down, unconscious) stops holding down whoever they were pinning. Whoever's
-        `let_go` mark changed is saved too (it says their clinches already ended once).
+        The dead let go of everyone (their grapples end) so nobody stays stuck with a corpse, and anyone who can't act
+        any more (down, unconscious) stops holding down whoever they were pinning; their clinches end once (the
+        clinch's `while_out` says a later one stays).
         """
         for _i, note in self.session.cleanup():
             self.log_line(note, "dim")
@@ -2800,7 +2786,7 @@ class FightApp(App):
         if not standing(c):
             return "can't leave: " + out_label(c).strip(" ()")
         for o in self.chars:
-            if o is not c and not R.dead(o) and R.get_range(c, o) == "clinch":
+            if o is not c and not R.dead(o) and R.band_between(c, o, self.grid) == "clinch":
                 return f"can't leave: clinched with {o['name']}"
         if sum(not R.dead(o) and not R.fixed(o) for o in self.chars if o is not c) < MIN_FIGHTERS:
             return "can't leave: that would end the fight (add reinforcements first)"
@@ -2867,7 +2853,7 @@ class FightApp(App):
         forgot = []
 
         def go(scene: R.Scene) -> None:
-            R.leave_grid(scene.by_id[i], scene.fighters)  # apart from everyone, off the map; both sides stay symmetric
+            R.leave_grid(scene.by_id[i])  # off the map, in no grapple
             forgot.extend(o["name"] for o in scene.fighters if o is not scene.by_id[i] and R.forget_target(o, i))
 
         self.session.update(go)
@@ -2921,21 +2907,9 @@ class FightApp(App):
         self.sheet_dirs.add(os.path.dirname(os.path.abspath(path)))  # noqa: PTH100, PTH120  abspath: the user's spelling, `..` collapsed, no symlink followed
         if self.over and self.next_up:  # the last actor already acted; the next in line is up once it resumes
             self.advance_turn()
-        present = {R.fid(o) for o in self.chars}
         status = self.joining_status(c, reset=reset)
-        if status.get("pinned_by") not in present:  # stale pin from an earlier fight
-            status["pinned_by"] = None
-            status["conditions"].pop("pinned", None)
-        status.setdefault("range", {})
         status.pop("position", None)  # a cell from an earlier fight means nothing here
-        c = self.session.join(c, status)
-        self.session.update(
-            lambda scene: [
-                R.relate_scene(scene.by_id[R.fid(c)], o, "apart")
-                for o in scene.fighters
-                if o is not scene.by_id[R.fid(c)]
-            ]
-        )  # arrives at a distance (range key closes)
+        c = self.session.join(c, status)  # arrives apart from everyone, in no grapple (range key closes)
         die, key = self.roll_initiative(c)
         self.slot_in_order(c, key)
         self.log_line(
@@ -2979,7 +2953,7 @@ class FightApp(App):
         t = self.selected_target()
         if self.over or t is None:
             return self.notify("Select an opponent as target first", severity="warning")
-        nxt = R.RANGES[(R.RANGES.index(R.get_range(self.actor, t)) + 1) % len(R.RANGES)]
+        nxt = R.RANGES[(R.RANGES.index(R.band_between(self.actor, t, self.grid)) + 1) % len(R.RANGES)]
         try:
             self.session.set_range(self.actor, t, nxt)
         except ValueError as e:

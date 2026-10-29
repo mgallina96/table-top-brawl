@@ -22,10 +22,16 @@ a living one without `died_at`; every object on the ground on a non-blocking cel
 The engine SHALL keep pins and holds inside a clinch: every pin and hold relation has a clinch relation between its
 holder and held, a pinned character's pin holder can act after cleanup, at most one pin and one hold exist per held
 character, a hold's `progress` is at least 1 and its `lock` is set only once `progress` has reached the action's
-`lock_at`, and no status stores `pinned` in `conditions` or any of `pinned_by`, `submission_by`, `submission_progress`,
+`lock_at` (and then its holder can act after cleanup, and its victim too unless the pair's clinch has them in
+`while_out`), and no status stores `pinned` in `conditions` or any of `pinned_by`, `submission_by`, `submission_progress`,
 `submission_hold`, `let_go`.
 
 #### Scenario: The holder goes down
 
 - **WHEN** a character holding someone down goes down or is knocked out
 - **THEN** after cleanup the held character is no longer pinned by them and has no hold from them
+
+#### Scenario: A bear hug on someone already down
+
+- **WHEN** A bear-hugs B, who is down and already let go, and A can act
+- **THEN** after cleanup the hold is locked, B is in the clinch's `while_out`, and when A goes down the next cleanup ends the pin, the hold and the clinch

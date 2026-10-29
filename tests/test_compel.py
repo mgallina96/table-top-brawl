@@ -171,6 +171,7 @@ class TestFallback:
         R.set_range_scene(a, b, "apart")  # no strike reaches A from apart
         assert R.compel_stuck(b, set(), trio)
         assert legal(b, "guard", None, trio).endswith("the turn is lost (upkeep)")
+        R.set_range_scene(b, c, "striking")  # c next to b again: the skip, not the range, is what stops b
         assert legal(b, "jab", c, trio).endswith("the turn is lost (upkeep)")
         R.st(b)["conditions"]["guarding"] = None
         ev = rec(R.upkeep_scene(b, ScriptedDice({"resist": HOLDS})))
@@ -324,7 +325,7 @@ class TestCompelDuel:
         assert legal(b, "guard", None, trio) == "compelled by A: may only use close_in against A"
         rng = ScriptedDice()  # close_in is automatic; one turn, so no resist roll
         b.session.resolve(R.Command(actor=b, action=common("close_in"), target=a, others=trio), rng)
-        assert R.get_range(a, b) == "striking" and comp(b) is None
+        assert R.band_between(a, b) == "striking" and comp(b) is None
         assert legal(b, "guard", None, trio) is None
 
     def test_free_when_they_cant_close_in(self, trio):

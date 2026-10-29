@@ -97,9 +97,6 @@
     "max_stamina": 16,
     "conditions": {},
     "holding": null,
-    "range": {},
-    "pinned_by": null,
-    "submission_progress": 0,
     "low_hp_checked": false
   },
   "tags": [

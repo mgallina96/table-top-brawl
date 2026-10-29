@@ -25,8 +25,8 @@ Each `act` is the attacker's whole turn: their stances end and they get a stamin
 is resolved, and bleeding and timers tick at the end. You call the turns in whatever order your story needs
 (`initiative` gives you one).
 
-The sheets are never written. Everyone's status (HP, stamina, conditions, cell, holds) and the objects on the ground
-live in the fight's state, `data/logs/cli/fight.state`, and every change is also noted in `fight.commands` beside
+The sheets are never written. Everyone's status (HP, stamina, conditions, cell), the grapples between them (clinches,
+pins, holds) and the objects on the ground live in the fight's state, `data/logs/cli/fight.state`, and every change is also noted in `fight.commands` beside
 it (what was done, the dice it rolled), which is what `undo` reads (one entry at a time; the fight screen's `turn` and
 `say` entries, which keep whose turn it is and the narrator lines, are taken back like the rest, and `u` there takes a whole turn back). `--fight DIR`, before the command, uses another fight's folder:
 a fight the fight screen saved in `data/logs/<date>_<time>/`, for example, so you can go on with it by hand.
@@ -88,7 +88,7 @@ uv run fights-resolve status "Aida Grassi" "Zoie Ross" --prose
 | `range A B apart\|striking\|clinch` | place two fighters at that distance |
 | `place FILE X,Y` | put a fighter on a cell |
 | `initiative FILES...` | roll initiative, print the order |
-| `status FILES...` | everyone's state as the fight has it (`--prose`: in words) |
+| `status FILES...` | everyone's state as the fight has it, with `range`, `pinned_by` and `hold` (`{by, progress, locked}`) read from the grapples (`--prose`: in words) |
 | `reset FILES...` | forget their state in this fight, empty the ground |
 | `undo` | take the last change of the fight back (`{"error": "nothing to undo"}` when there is none) |
 | `objects` / `pool` | the common objects / what lies on the ground |
@@ -144,6 +144,9 @@ The fields a narrator needs:
 - `target_conditions`, `actor_conditions`: what each side got.
 - `actor_state`, `target_state`: HP, stamina, conditions, what they hold, their cell; with `hp_band` (fresh,
   hurt, badly hurt, barely standing, down, dead) and `stamina_band` (fresh, tiring, exhausted) for narration.
+  `range` lists the fighters within reach of them (`striking` or `clinch`; someone left out is apart: it is worked out
+  from the cells and the grapples each time, nothing stores it), `pinned_by` who pins them down, and `pinned` is among
+  their `conditions` while someone does.
 - `source`: `common` or `character` (the character's own move); `description` and `narration`: how they do it.
 - `flags`: things to act on, `<id>:<event>` (`names` says who; sentences like "Zoie Ross loses 2 HP to bleeding" keep
   the name):
