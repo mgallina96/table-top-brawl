@@ -25,17 +25,19 @@ def crowd(seed: int, n: int = 5) -> list[dict]:
     """n roster fighters on random cells of the arena, some of them hurt, winded or on the ground."""
     rng = random.Random(seed)
     grid = R.default_grid()
+    scene = R.Scene()  # one room for them all
     chars = []
     for i in range(n):
         d = json.loads(Path(rng.choice(SHEETS)).read_text(encoding="utf-8"))
         d["name"], d["side"] = f"F{i}", "red" if i % 2 else "blue"
         d["_id"] = f"f{i}"
-        d["current_status"] = copy.deepcopy(d["starting_status"])
-        R.st(d)["range"] = {}
+        d.pop("current_status", None)
+        c = scene.add(d, copy.deepcopy(d["starting_status"]))
+        R.st(c)["range"] = {}
         if cond := rng.choice(CONDS):
-            R.st(d)["conditions"][cond] = None if cond == "prone" else 3
-        R.st(d)["stamina"] = rng.randint(0, R.st(d)["max_stamina"])
-        chars.append(d)
+            R.st(c)["conditions"][cond] = None if cond == "prone" else 3
+        R.st(c)["stamina"] = rng.randint(0, R.st(c)["max_stamina"])
+        chars.append(c)
     cells = rng.sample([c for c in grid["cells"] if not R.blocking(grid, c)], n)
     for c, cell in zip(chars, cells, strict=True):
         R.st(c)["position"] = list(cell)
@@ -58,9 +60,9 @@ def test_split_legality_check_agrees_with_the_single_one(seed):
                     assert whole == base  # the base checks come first, so they are what is said
                 else:
                     assert whole == R.why_not_free(a, actor, t, env, None, others=chars, grid=grid, skip_base=True)
-                    use_grid(actor.session, grid)
-                    use_grid(actor.session, grid)
-                    assert R.why_not(actor.session.state, R.Command(actor=actor, action=a, target=t, others=chars, env=env)) == R.why_not(actor.session.state, R.Command(actor=actor, action=a, target=t, others=chars, env=env), skip_base=True)
+                    assert R.why_not_scene(a, actor, t, env, None, chars, grid=grid) == R.why_not_scene(
+                        a, actor, t, env, None, chars, grid=grid, skip_base=True
+                    )
 
 
 @pytest.mark.parametrize("seed", range(8))
@@ -71,7 +73,7 @@ def test_a_move_updates_the_same_ranges_as_a_full_pass(seed):
     for _ in range(6):
         mover = rng.choice(chars)
         cell = rng.choice([c for c in grid["cells"] if not R.place_problem(mover, c, chars, grid)])
-        b = copy.deepcopy(chars)
+        b = R.copy_fighters(chars)
         R.move_to(mover, cell, chars)  # only the mover's pairs
         i = chars.index(mover)
         R.st(b[i])["position"] = list(cell)
