@@ -292,7 +292,7 @@ class TestMigration:
         code, ev = run(capsys, "act", "Aida Grassi", "jab", "Zoie Ross", "--seed", 1)
         assert code == 0 and ev["actor_state"]["hp"] == 6
         data = state_of(R.CLI_FIGHT)
-        assert data["version"] == 3 and set(data["fighters"]) == {AIDA, ZOIE}
+        assert data["version"] == 4 and set(data["fighters"]) == {AIDA, ZOIE}
         assert data["fighters"][AIDA]["range"] == {ZOIE: "clinch"}
 
     def test_a_dry_run_migrates_nothing_on_disk(self, capsys):
@@ -316,7 +316,7 @@ class TestMigration:
         session = R.open_fight(folder, sheets=[str(luz), str(aida)])
         session.join(R.load(str(aida)))
         session.save()
-        assert state_of(folder, "lucia")["hp"] == 5 and state_of(folder)["version"] == 3
+        assert state_of(folder, "lucia")["hp"] == 5 and state_of(folder)["version"] == 4
 
     def test_nobody_by_that_name(self, tmp_path, capsys):
         """fight-state, "Nobody by that name"."""

@@ -1180,3 +1180,76 @@ def test_an_old_fight_folder_ends_after_its_extra_round(tmp_path, monkeypatch):
     assert seen["left"] == [ID[seen["red"]]]
     assert T.TournamentState.load(state.folder).winner == seen["red"]
     assert "one more turn each before" not in log_of(state)
+
+
+# =========================================================================== undo in a match
+
+
+def test_undo_mid_match(tmp_path, monkeypatch):
+    state = new_state(tmp_path, FOUR[:2])
+    seen = {}
+
+    async def script(app, pilot):
+        first = app.actor["name"]
+        await pass_turn(app, pilot)
+        seen["acted"] = app.turn_no
+        await press(pilot, "u")
+        seen["back"] = (app.actor["name"] == first, app.turn_no, app.match.state.match(0, 0)["winner"])
+        seen["marks"] = dict(app.match.state.control)
+        await press(pilot, "ctrl+q")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script])
+    FT.play(state, args_for(tmp_path))
+    assert seen["acted"] == 2 and seen["back"] == (True, 1, None)
+    assert dict(T.TournamentState.load(state.folder).control) == seen["marks"]  # control marks are not undone
+
+
+def test_undo_after_the_result_is_refused(tmp_path, monkeypatch):
+    state = new_state(tmp_path, FOUR[:2])
+    seen = {}
+
+    async def script(app, pilot):
+        down(app, app.match.names[1])
+        app.scenario_tick()
+        await until(pilot, lambda: app.over and app.sc.outcome)
+        assert app.match.state.match(0, 0)["winner"] is not None  # recorded
+        notes, before = [], (list(app.session.entries), app.session.state)
+        monkeypatch.setattr(app, "notify", lambda msg, **kw: notes.append((msg, kw.get("severity"))))
+        await press(pilot, "u")
+        seen["notes"] = notes
+        seen["same"] = (list(app.session.entries), app.session.state) == before and app.over
+        await press(pilot, "enter")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script, quit_bracket])
+    FT.play(state, args_for(tmp_path))
+    assert seen["notes"] == [("The match is recorded: it can't be taken back", "warning")] and seen["same"]
+
+
+def test_undo_restores_the_extra_round(tmp_path, monkeypatch):
+    state = risky_duel(tmp_path, extra=2)
+    seen = {}
+
+    async def script(app, pilot):
+        red, _ = await outcome_on_first_turn(app, pilot)
+        await until(pilot, lambda: app.actor["name"] == red and not app.over, what="red's first extra turn")
+        seen["red"] = red
+        seen["start"] = (list(app.sc.aftermath), app.sc.aftermath_left, app.turn_no)
+        t = app.turn_no
+        await pass_turn(app, pilot)
+        await next_turn_of(app, pilot, red, t)
+        assert app.sc.aftermath_left == 0  # the second extra round has begun
+        await press(pilot, "u")
+        seen["undone"] = (app.actor["name"], list(app.sc.aftermath), app.sc.aftermath_left, app.turn_no)
+        seen["winner"] = app.match.state.match(0, 0)["winner"]
+        t = app.turn_no
+        await pass_turn(app, pilot)  # the first extra round again, then the second
+        await next_turn_of(app, pilot, red, t)
+        await pass_turn(app, pilot)
+        await until(pilot, lambda: app.over)
+        await press(pilot, "enter")
+
+    scripted(monkeypatch, [lambda app, pilot: press(pilot, "enter"), script, quit_bracket])
+    FT.play(state, args_for(tmp_path))
+    assert seen["undone"] == (seen["red"], [ID[seen["red"]]], 1, seen["start"][2]) and seen["winner"] is None
+    assert seen["start"][:2] == ([ID[seen["red"]]], 1)
+    assert state.winner == seen["red"]

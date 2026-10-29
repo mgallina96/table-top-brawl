@@ -1,5 +1,5 @@
 """Where a fight's state lives: a fight is a value (`FightState`), kept by a `Session` in the fight's folder
-(`fight.state`, version 3, and the command log `fight.commands`), the sheets only definitions; replay, undo, and the
+(`fight.state`, version 4, and the command log `fight.commands`), the sheets only definitions; replay, undo, and the
 older fight folders (before fight states, by name, by id)."""
 
 from __future__ import annotations
@@ -91,7 +91,10 @@ class TestValue:
         session.set_range(a, b, "striking")
         cell = R.st(a)["position"]
         session.set_ground(
-            [{"name": "stone", "tags": ["light"], "at": cell}, {"name": "stone", "tags": ["light", "throwable"], "at": cell}]
+            [
+                {"name": "stone", "tags": ["light"], "at": cell},
+                {"name": "stone", "tags": ["light", "throwable"], "at": cell},
+            ]
         )
         state = session.state
         new, _ = R.resolve(state, R.Command(actor=a, action=common("pick_up"), object=1, others=()), ScriptedDice())
@@ -169,7 +172,7 @@ class TestFile:
         session, (marco, dario) = fight_of(tmp_path, "marco", "dario", folder="logs/x")
         session.set_range(marco, dario, "striking")
         data = state_of(tmp_path / "logs" / "x")
-        assert data["version"] == 3 and data["ground"] == [] and data["terrain"] == {"spent": [], "revealed": []}
+        assert data["version"] == 4 and data["ground"] == [] and data["terrain"] == {"spent": [], "revealed": []}
         assert set(data["fighters"]) == {"marco", "dario"} and data["present"] == ["marco", "dario"]  # by id
         assert data["fighters"]["marco"]["range"] == {"dario": "striking"}
         assert data["sides"] == {} and data["env"] == [] and data["seq"] == len(entries(tmp_path / "logs" / "x"))
@@ -236,8 +239,8 @@ class TestFile:
     def test_a_newer_version_stops(self, tmp_path):
         folder = tmp_path / "x"
         folder.mkdir()
-        (folder / R.STATE).write_text(json.dumps({"version": 4, "fighters": {}, "ground": []}))
-        with pytest.raises(SystemExit, match="fight.state: version 4 is newer than this program"):
+        (folder / R.STATE).write_text(json.dumps({"version": 5, "fighters": {}, "ground": []}))
+        with pytest.raises(SystemExit, match="fight.state: version 5 is newer than this program"):
             R.open_fight(folder)
 
 
@@ -276,7 +279,7 @@ class TestTraps:
 
 
 class TestOlderFolders:
-    def test_an_old_fight_uses_the_leftover_then_writes_version_3(self, tmp_path):
+    def test_an_old_fight_uses_the_leftover_then_writes_version_4(self, tmp_path):
         folder = tmp_path / "old"
         folder.mkdir()
         (folder / "fight.settings").write_text("{}")
@@ -286,7 +289,7 @@ class TestOlderFolders:
         dario = session.join(R.load(str(write_sheet(tmp_path, "Dario"))))  # no leftover: fresh
         assert R.st(marco)["hp"] == 6 and R.st(dario)["hp"] == 20
         data = state_of(folder)
-        assert data["version"] == 3 and data["fighters"]["marco"]["hp"] == 6
+        assert data["version"] == 4 and data["fighters"]["marco"]["hp"] == 6
         assert (folder / SE.COMMANDS).exists()
 
     def test_a_state_from_before_version_3_takes_sides_and_tags_from_the_settings(self, tmp_path):
@@ -302,8 +305,8 @@ class TestOlderFolders:
         assert R.st(session.fighter("marco"))["hp"] == 6
         assert dict(session.state.sides) == {"marco": "red"} and set(session.state.env) == {"wall"}
         assert session.state.ids() == ["marco"]
-        session.set_env(["wall"])  # the next write is version 3
-        assert state_of(folder)["version"] == 3 and state_of(folder)["sides"] == {"marco": "red"}
+        session.set_env(["wall"])  # the next write is version 4
+        assert state_of(folder)["version"] == 4 and state_of(folder)["sides"] == {"marco": "red"}
 
     def test_an_old_state_without_settings_has_everyone_present(self, tmp_path):
         folder = tmp_path / "x"
@@ -313,6 +316,102 @@ class TestOlderFolders:
         (folder / R.STATE).write_text(json.dumps({"version": 2, "ground": [], "status": status}))
         session = R.open_fight(folder, sheets=[str(p) for p in paths_])
         assert session.state.ids() == ["marco", "dario"] and not session.state.sides and not session.state.env
+
+    def test_a_version_3_state_takes_its_scenario_from_the_settings(self, tmp_path):
+        folder = tmp_path / "x"
+        folder.mkdir()
+        entry = dict(sheet("Marco")["starting_status"], hp=6)
+        record = {"version": 3, "seq": 0, "fighters": {"marco": entry}, "present": ["marco"], "ground": []}
+        (folder / R.STATE).write_text(json.dumps(record))
+        (folder / "fight.settings").write_text(
+            json.dumps({"version": 2, "round": 5, "scenario_state": {"round": 5, "waves_done": [0]}})
+        )
+        session = R.open_fight(folder, sheets=[str(write_sheet(tmp_path, "Marco"))])
+        assert session.state.scenario == {"round": 5, "waves_done": [0]} and session.state.turns is None
+        session.set_env(["wall"])
+        assert state_of(folder)["version"] == 4 and state_of(folder)["scenario"]["waves_done"] == [0]
+
+    def test_a_version_3_state_without_a_scenario_state_takes_the_round(self, tmp_path):
+        folder = tmp_path / "x"
+        folder.mkdir()
+        record = {"version": 3, "seq": 0, "fighters": {}, "present": [], "ground": []}
+        (folder / R.STATE).write_text(json.dumps(record))
+        (folder / "fight.settings").write_text(json.dumps({"version": 2, "round": 3, "scenario_state": None}))
+        assert R.open_fight(folder).state.scenario == {"round": 3}
+
+    def test_a_name_keyed_settings_scenario_state_is_translated(self, tmp_path):
+        folder = tmp_path / "x"
+        folder.mkdir()
+        marco_path = write_sheet(tmp_path, "Marco")
+        record = {"version": 3, "seq": 0, "fighters": {"marco": sheet("Marco")["starting_status"]}, "ground": []}
+        record["present"] = ["marco"]
+        (folder / R.STATE).write_text(json.dumps(record))
+        (folder / "fight.settings").write_text(
+            json.dumps({"sheets": [str(marco_path)], "scenario_state": {"round": 2, "fled": ["Marco"]}})
+        )
+        session = R.open_fight(folder, sheets=[str(marco_path)])
+        assert session.state.scenario["fled"] == ["marco"] and session.state.scenario["round"] == 2
+
+    def test_a_version_3_fight_keeps_its_log(self, tmp_path):
+        session, (a, b) = fight_of(tmp_path, "a", "b")
+        session.set_range(a, b, "striking")
+        session.act(jab(a, b), ScriptedDice(HIT))
+        data = state_of(tmp_path / "x")
+        data["version"] = 3
+        (tmp_path / "x" / R.STATE).write_text(json.dumps(data))
+        again = R.open_fight(tmp_path / "x", sheets=[a["_path"], b["_path"]])
+        assert len(again.entries) == 4 and again.undo()["op"] == "act"
+
+
+class TestTurns:
+    """fight-state, "The fight state file": turns and scenario."""
+
+    def test_the_turn_order_is_kept(self, tmp_path):
+        session, _ = fight_of(tmp_path, "a", "b")
+        keys = {"a": (14, 6, 0.31), "b": (9, 4, 0.72)}
+        session.turn(order=["a", "b"], keys=keys, at=0, no=12, scenario={"round": 3})
+        data = state_of(tmp_path / "x")
+        assert data["version"] == 4 and data["scenario"] == {"round": 3}
+        assert data["turns"] == {
+            "order": ["a", "b"],
+            "keys": {"a": [14, 6, 0.31], "b": [9, 4, 0.72]},
+            "at": 0,
+            "no": 12,
+            "due": False,
+            "acted": False,
+        }
+        again = R.open_fight(tmp_path / "x", sheets=[session.fighter("a")["_path"], session.fighter("b")["_path"]])
+        assert again.state == session.state and again.state.turns.keys["a"] == (14, 6, 0.31)
+
+    def test_reset_clears_them(self, tmp_path):
+        session, (a, b) = fight_of(tmp_path, "a", "b")
+        session.turn(order=["a", "b"], keys={}, at=0, no=1, scenario={"round": 2})
+        session.reset(["a", "b"])
+        assert session.state.turns is None and session.state.scenario is None
+        assert "turns" not in state_of(tmp_path / "x") and "scenario" not in state_of(tmp_path / "x")
+
+    def test_a_replay_with_turn_and_say_entries_equals_the_state(self, tmp_path):
+        session, (a, b) = fight_of(tmp_path, "a", "b")
+        session.set_range(a, b, "striking")
+        session.turn(order=["a", "b"], keys={"a": (9, 1, 0.5), "b": (3, 0, 0.1)}, at=0, no=1, scenario={"round": 1})
+        session.turn(begin=True)
+        session.act(jab(a, b), ScriptedDice(HIT))
+        session.say("A jabs B.")
+        session.turn(at=1, no=2, scenario={"round": 1, "waves_done": [0]})
+        again = R.replay(tmp_path / "x")
+        assert state_of(tmp_path / "x") == SE.state_record(again.state, again.seq)
+        assert again.state == session.state and again.state.turns.at == 1 and not again.state.turns.acted
+
+    def test_uuid_names_rewrite_the_ids_of_turn_entries(self, tmp_path):
+        from fights.engine import filenames as FN  # noqa: PLC0415
+
+        session, _ = fight_of(tmp_path, "a", "b")
+        session.turn(order=["a", "b"], keys={"a": (9, 1, 0.5), "b": (3, 0, 0.1)}, at=0, no=1, scenario={"round": 1})
+        path = tmp_path / "x" / SE.COMMANDS
+        ids = {"a": "11111111-1111-4111-8111-111111111111"}
+        FN._rewrite_commands(path, ids, FN.Links(tmp_path, []), [tmp_path], dry_run=False)  # noqa: SLF001
+        turn = entries(tmp_path / "x")[-1]
+        assert turn["order"] == [ids["a"], "b"] and ids["a"] in turn["keys"] and "a" not in turn["keys"]
 
 
 class TestLog:
