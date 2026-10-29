@@ -413,3 +413,70 @@ None left.
   version 4 with a migration) and removes `range` from the statuses and `relate()` / `set_range()` from the API and the
   log's `range` op (a `range` entry in an older log replays as a placement).
 - **`v2-ai-from-rules` (#7)**: decides whether the view-level `why_not_scene()` stays the AI's inner loop.
+
+## What changed in practice
+
+Written after the implementation; each item is a place where the code differs from the plan above, and why.
+
+- **Names of the scene-level functions.** The view-level rule functions kept in the engine (the AI's inner loop plays
+  on working copies, Decision 5) are `resolve_scene()`, `why_not_scene()`, `upkeep_scene()`, `cleanup_scene()`,
+  `place_scene()`, `set_range_scene()`, `relate_scene()`, `unplace_scene()` and `copy_fighters(chars, private=True)`
+  (replaces `fork`); the pure API on states has the final names (`resolve`, `step`, `why_not`, `upkeep`, `cleanup`,
+  `place`, `set_range`, `relate`, `spawn_object`, `new_state`, `make_defs`). `step()` puts the cleanup notes in
+  `ev["cleanup"]` (the CLI pops them). A `Command` drops `None` entries of `others`, and a ground dict passed as
+  `object` is turned into its index by identity (`ground_slot()`), so callers can hand the state's own entry.
+- **Dice entries follow `v2-named-rolls`, which landed first.** An `act` / `upkeep` entry records
+  `[name, who_id, spec, value]` per roll, not `[low, high, value]` per die; `RecordingDice` / `ReplayDice` wrap the
+  named `Dice`, and a replay mismatch says "replay: entry N rolled X spec, the log has Y spec". The delta spec of
+  `fight-state` is updated to match. `ReplayDice` checks the roll's name and spec, not who rolled it.
+- **Ids.** `v2-fighter-ids` landed first: every key is the sheet's stem (`R.fid(c)`); the migration chain starts from
+  its version-2 files (by id) and from name-keyed ones.
+- **The display map and the seen traps stay out of the state.** `fight_map()` is still the display map (`_DISPLAY`,
+  set by `open_fight()` / `set_fight_map()`), and what the narration and the screen show of the traps is a
+  `ContextVar` (`seen_traps(traps)` / `trap_state()`, default none; the app wraps its drawing in
+  `with R.seen_traps(app.traps)`). Both are display, not rules; the rules reach the ground and the traps through
+  `c.scene`.
+- **`Library` is keyed by folder paths** (`R.library()`, `R.reload_library()`); the pool cache is keyed by
+  `(id(actions), len, type, fixed)`. The `main()` of `fight.py` and the editor still rebind `R.COMMON_*_PATH` (the
+  CLI passes its folders to `library()`); the editor's `Records` keeps its `threading.Lock`, since the AI module's
+  per-suggestion caches (`_CACHE`, `_WORK`) are module state the worker threads share (the comment says so).
+- **`LiveFighter`.** The fight screen and the tests hold live views (`session.fighter(id)`): one per (session, id),
+  status always the current one, `.scene` a read-only view scene. `FightApp.chars` is a property over
+  `session.chars`; the constructor still takes the live fighters and derives `self.session` from them. `sides` and
+  `env` come from the session state (`set_side`, `set_env`). New app methods: `traps`, `fit_ground`,
+  `joining_status`, `auto_cell`, `place_fighter` (= `session.place(auto_cell)`).
+- **More session operations than listed:** `update(fn)` (arranging a scene in place, logging the statuses and the
+  ground that changed), `adopt_map` (op `grid`), `use_map` (op `map`; nobody placed, bodies gone), `know`, `edit`
+  (in-place edits flushed as `status` entries at the next change or save), `cleanup` (committed when it noted or
+  changed something). An act entry logs the action by id when it equals a pool action, a ground-dict object by
+  index. `Session.join()` of a fighter already present (the same sheet loaded again on a resume) logs nothing.
+- **`present` may hold ids without a sheet** (kept in the file; `ids()` returns only those with one), which is what
+  "no sheet for X, its entry is kept" needs. `read_state()` / `_migrated_record()` / `_old_settings()` do the
+  migration; `fights-uuid-names` also rewrites `fight.commands`.
+- **Refused runs write nothing.** `fight.py`'s `main()` checks the sheets (`_main_sheets()`: unique names,
+  `check_scene()`, creature templates, at least two fighters) before it opens the fight's folder.
+- **Tournaments.** `open_match()` also returns the match's `session`; the carried statuses are `session.join(sheet,
+  status)`; `scenario_setup(session, sc, files, folder, grid, *, sides=...)` takes the session first and `sides`
+  keyword-only; `unknown_entries(session, chars, folder)`.
+- **The AI.** `play_turn_scene()` is the view-level turn (the rolls of `roll_on()`, the benches); the public
+  `play_turn(state, actor_id, dice, ...) -> (state, ev)` is on values. `lookahead()` plays each run on
+  `actor.scene.state.ai_view().thaw(ids)`, so the fighters must come from a state. `rating.duel()` is a
+  `new_state()`; `balance.scenario()` returns `state` and `scenario_command(a, sc)`.
+- **Tests.** `conftest.py`: `_fight` (autouse) yields the `Session` and `fight` is the same object; `make_char`
+  returns a live view (the same name again is a fresh fighter); helpers `pair`, `stub()`, `spawn_creature(fight, ...)`,
+  `Ground`, `trap_dict` / `set_traps` / `spring_trap`, `use_grid`, `use_library` (a test that rebinds
+  `R.COMMON_PATH` after its fight opened must say so), `ground_slot`, `working(fight, *ids)`. `tests/invariants.py`
+  is state-based (`start`, `play`, `fight`, `check_chars`, `check_invariants(state, ids)`, `check_input_unchanged`,
+  `check_defs_unchanged`); `tests/test_layout.py` checks that the engine has no `global` but its caches and
+  counters.
+
+### Measurements
+
+- Seeded results: `tests/test_frozen_ai.py` passes unchanged (no refreeze). `uv run fights-rating "Zoie Ross"
+  --creature wolf -n 30`: Zoie level 5.5, wolf 6.2, as at baseline.
+- `uv run fights-rating "Zoie Ross" --creature wolf -n 30`: 4.1 s (baseline 4.7 s).
+- `tests/bench_grid.py --check`, deep ms, baseline -> now: melee 50x50 n=12 1469 -> 1584, n=24 2229 -> 2366,
+  n=48 3965 -> 4290; bar 24x16 n=6 1757 -> 1834, n=12 3093 -> 3227; camps10 n=48 2584 -> 2754 (all within 10%; the
+  targets that were missed at baseline are still missed).
+- The property tests' per-turn input check roughly doubles those loops' time (test-only).
+- pyscn on `src/`: grade B (81) on `v2` and on the branch; sub-scores equal except architecture 92 -> 93.

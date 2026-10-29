@@ -398,6 +398,26 @@ class TestAct:
 
         drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": 1, "defense": 9}))
 
+    def test_act_appends_one_entry_and_a_dry_run_none(self, duo, fight):
+        """fight-screen spec, "Act" and "Dry run changes nothing": an act is one `act` entry of fight.commands, a dry run
+        leaves the log and the state as they were."""
+        log = fight.folder / "fight.commands"
+        fight.set_range(*duo, "striking")
+
+        async def t(app, pilot):
+            before = log.read_text(encoding="utf-8"), fight.state
+            await choose(app, pilot, "jab", "B")
+            app.action_dry_run()
+            await settled(pilot)
+            assert (log.read_text(encoding="utf-8"), fight.state) == before
+            n = len(before[0].splitlines())
+            app.action_act()
+            await settled(pilot)
+            added = log.read_text(encoding="utf-8").splitlines()[n:]
+            assert [json.loads(line)["op"] for line in added] == ["act"]
+
+        drive(duo, t, init=(5, 5), rng=ScriptedDice({"attack": [9, 9], "defense": [5, 5], "damage": [3, 3]}))
+
     def test_dry_run_changes_nothing(self, duo):
         duo[0].session.set_range(*duo, "striking")
         for c in duo:
@@ -1662,6 +1682,19 @@ class TestSettings:
         wolf = R.fid(app.chars[2])  # a settings file without "version": its names read as ids
         assert app.sides == {"A": "bar", "B": "bar"} and app.lethal == {wolf: "dead"} and app.env_text == "open"
         assert app.creature_dir == folder and app.log_path == folder / "log.txt"
+
+    def test_resume_moves_old_sides_and_env_into_the_state(self, monkeypatch, ran, duo, tmp_path):
+        """fight-screen spec, "Saved settings and resuming": an older fight.settings with `sides` and `env` gives the
+        fight's state those values once, and loses them at its next write."""
+        folder = self.resumable(duo, tmp_path)
+        monkeypatch.setattr(sys, "argv", ["fight.py", "--resume", str(folder)])
+        assert F.main() == 0
+        app = ran[0]
+        assert app.session.state.sides == {"A": "bar", "B": "bar"} and set(app.session.state.env) == {"open"}
+        app.saved_settings = None  # force a write
+        app.save_settings()
+        written = json.loads((folder / F.SETTINGS).read_text(encoding="utf-8"))
+        assert "sides" not in written and "env" not in written and written["lethal"]
 
     def test_resume_goes_on_with_the_round(self, monkeypatch, ran, duo, tmp_path):
         """A fight without a scenario keeps its round across a resume (the narration log's headings go on)."""

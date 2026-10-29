@@ -41,14 +41,14 @@ command log and rewrites `fight.state`. Two sessions SHALL never share state.
 
 The system SHALL keep `fight.commands` in the fight's folder: JSON lines, the first `{"format": 1, "seed",
 "opening", "sheets"}` (the state the log starts from, the fight's seed, every sheet's path by id), then one entry per
-change in order (`n`, `op` and its fields). An `act` or `upkeep` entry SHALL record every die it drew as `[low, high,
-value]`. Dry runs, AI suggestions, initiative rolls and app settings SHALL not be logged. A folder without the file
+change in order (`n`, `op` and its fields). An `act` or `upkeep` entry SHALL record every roll it made as `[name, who_id,
+spec, value]`. Dry runs, AI suggestions, initiative rolls and app settings SHALL not be logged. A folder without the file
 SHALL start one at its first change, whose opening is the state as it was then.
 
 #### Scenario: The dice are kept
 
-- **WHEN** a jab is acted with dice 9, 2 and 3
-- **THEN** its entry's `dice` is `[[1, 10, 9], [1, 10, 2], [1, 4, 3]]`
+- **WHEN** a jab is acted with an attack of 7, a defense of 6 and a damage of 3
+- **THEN** its entry's `dice` is `[["attack", "a", "1d10", 7], ["defense", "b", "1d10", 6], ["damage", "b", "1d4", 3]]`
 
 #### Scenario: A dry run leaves no trace
 
@@ -59,8 +59,8 @@ SHALL start one at its first change, whose opening is the state as it was then.
 
 `R.replay(folder)` SHALL rebuild a fight from its log: the opening state, then every entry through its operation,
 with the recorded dice handed back in order; the result SHALL equal the folder's `fight.state`. A replay whose action
-asks for a die the log doesn't have, or with other bounds, SHALL stop naming the entry ("replay: entry 12 drew
-randint(1, 6), the log has (1, 10)").
+asks for a roll the log doesn't have, or one of another name or spec, SHALL stop naming the entry ("replay: entry 12
+rolled damage 1d6, the log has attack 1d10").
 
 #### Scenario: A whole fight again
 
