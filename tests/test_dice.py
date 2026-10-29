@@ -16,7 +16,7 @@ from fights.engine import resolve as R
 def jab_pair(make_char):
     """A and B (every stat 5) at striking range, B with 20 HP."""
     a, b = make_char("A"), make_char("B")
-    R.set_range(a, b, "striking")
+    R.set_range_scene(a, b, "striking")
     return a, b
 
 
@@ -75,7 +75,7 @@ class TestSeededDice:
         a, b = jab_pair
         hit = {**common("jab"), "damage": "2d6", "to_hit": 20}
         d = Dice(7, record=True)
-        ev = R.resolve(a, hit, b, None, d, [a, b])
+        ev = a.session.resolve(R.Command(actor=a, action=hit, target=b, others=[a, b]), d)
         r = random.Random(7)
         r.randint(1, 10), r.randint(1, 10)
         want = r.randint(1, 6) + r.randint(1, 6)
@@ -87,7 +87,7 @@ class TestSeededDice:
     def test_the_same_seed_the_same_jab(self, jab_pair, make_char):
         """A seeded jab on Dice(seed) plays exactly as on the generator's own draws, in the old order."""
         a, b = jab_pair
-        ev = R.resolve(R.fork([a])[0], common("jab"), R.fork([b])[0], None, Dice(3), [a, b])
+        ev = R.copy_fighters([a])[0].session.resolve(R.Command(actor=R.copy_fighters([a])[0], action=common("jab"), target=R.copy_fighters([b])[0], others=[a, b]), Dice(3))
         r = random.Random(3)
         assert ev["attack_parts"][0][1] == r.randint(1, 10)
         assert ev["defense_parts"][0][1] == r.randint(1, 10)
@@ -100,7 +100,7 @@ class TestScripted:
     def test_a_jab_that_hits_for_3(self, jab_pair):
         a, b = jab_pair
         d = ScriptedDice({"attack": 6, "defense": 5, "damage": 3})
-        ev = R.resolve(a, common("jab"), b, None, d, [a, b])
+        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), d)
         assert (ev["attack_roll"], ev["defense_roll"]) == (12, 10)
         assert ev["result"] == "hit" and ev["damage"] == 3
         assert d.exhausted()
@@ -126,18 +126,18 @@ class TestScripted:
         d = ScriptedDice({"nerve:abc": 2})
         assert d.roll("nerve", {"name": "B", "_id": "abc"}) == 2
 
-    def test_two_defenders_told_apart(self, make_char):
+    def test_two_defenders_told_apart(self, make_char, fight):
         """B, prone and clinched with A and C, scrambles: B beats A (11 vs 10), C keeps B down (11 vs 11),
         whichever clincher comes first."""
         for order in ("AC", "CA"):
-            R.POOL[:] = []
+            fight.set_ground([])
             a, b, c = (make_char(n) for n in "ABC")
-            R.set_range(a, b, "clinch")
-            R.set_range(c, b, "clinch")
+            R.set_range_scene(a, b, "clinch")
+            R.set_range_scene(c, b, "clinch")
             R.st(b)["conditions"]["prone"] = None
             scene = [b, *(a if n == "A" else c for n in order)]
             d = ScriptedDice({"attack": [7, 7], "defense:C": 6, "defense:A": 5})
-            ev = R.resolve(b, common("scramble_up"), None, None, d, scene)
+            ev = b.session.resolve(R.Command(actor=b, action=common("scramble_up"), others=scene), d)
             by = {k["vs"]: (k["attack_roll"], k["defense_roll"]) for k in ev["contests"]}
             assert by == {"A": (11, 10), "C": (11, 11)}
             assert ev["kept_down_by"] == ["C"]
@@ -161,10 +161,10 @@ class TestScripted:
     def test_a_die_nobody_scripted(self, make_char):
         """A jab leaves B at or below 30% of max HP: the nerve d10 nobody scripted fails the test, naming it."""
         a, b = make_char("A"), make_char("B", current={"hp": 7})
-        R.set_range(a, b, "striking")
+        R.set_range_scene(a, b, "striking")
         d = ScriptedDice({"attack": 6, "defense": 5, "damage": 4})
         with pytest.raises(D.UnscriptedRoll) as e:
-            R.resolve(a, common("jab"), b, None, d, [a, b])
+            a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), d)
         assert "nerve for B (1d10)" in str(e.value)
         assert str(e.value).endswith("scripted: attack, defense, damage")
 
@@ -220,7 +220,7 @@ class TestLeftovers:
     def test_a_die_scripted_and_never_rolled(self, jab_pair):
         a, b = jab_pair
         d = ScriptedDice({"attack": 2, "defense": 9, "damage": 3})
-        ev = R.resolve(a, common("jab"), b, None, d, [a, b])
+        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), d)
         assert ev["result"] == "miss"
         with pytest.raises(D.LeftoverRolls, match="never rolled: damage 3"):
             D.check_leftovers([d])

@@ -1264,10 +1264,9 @@ def fighter(sheet: dict, name: str | None = None, fid: str | None = None) -> dic
         "stats": dict(sheet["stats"]),
         "actions": [],
         "starting_status": copy.deepcopy(sheet["starting_status"]),
-        "current_status": copy.deepcopy(sheet["starting_status"]),
     }
-    c["current_status"]["range"] = {}
-    c["current_status"].pop("position", None)
+    c["starting_status"]["range"] = {}
+    c["starting_status"].pop("position", None)
     if sheet.get("speed"):
         c["speed"] = sheet["speed"]
     if sheet.get("tags"):
@@ -1298,7 +1297,7 @@ def give(c: dict, cond: str, by: dict | None = None) -> None:
             "resist": {"stat": "NRV", "dc": 8},
         }
     elif cond == "pinned" and by is not None:
-        R.set_range(c, by, "clinch")
+        R.set_range_scene(c, by, "clinch")
         s["pinned_by"] = R.fid(by)
         s["conditions"]["pinned"] = None
     else:
@@ -1375,11 +1374,13 @@ def place_by_features(sc: dict, req: dict, r: str, *, closing: bool, notes: list
 
 def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     """Throwaway sheets set up so `a` is legal: {actor, target, others, env, obj, compel_target, notes, grid, to}."""
-    actor, target = fighter(attacker, "Attacker"), fighter(defender, "Defender")
-    third = fighter(defender, "Bystander")
+    sheets = [fighter(attacker, "Attacker"), fighter(defender, "Defender"), fighter(defender, "Bystander")]
     notes = []
     req = a.get("requires", {})
-    _meet_requirements(req, actor, target, notes)
+    _meet_requirements(req, sheets[0], sheets[1], notes)
+    defs = R.make_defs(sheets, R.default_grid())
+    work = R.new_state(defs, [R.fid(c) for c in sheets]).thaw()
+    actor, target, third = work.fighters
     s = R.st(actor)
     s["stamina"] = s["max_stamina"] = max(s["max_stamina"], a.get("cost", 0))
     self_target = a.get("target", "opponent") == "self"
@@ -1398,6 +1399,9 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
     obj = _object_to_pick_up(actor, grid, notes) if a.get("picks_up") else None
     spec = R.compel_spec(a)
     compel_target = third if spec and spec["target"] == "choose" else None
+    state = work.freeze().replace(
+        defs=defs.with_grid(grid), env=frozenset(env), ground=(obj,) if obj is not None else ()
+    )
     return {
         "actor": actor,
         "target": None if self_target else target,
@@ -1409,7 +1413,21 @@ def scenario(a: dict, attacker: dict, defender: dict) -> dict:
         "notes": notes,
         "grid": grid,
         "to": to,
+        "state": state,
     }
+
+
+def scenario_command(a: dict, sc: dict) -> R.Command:
+    """The command that uses `a` in scenario `sc` (on sc["state"]): the attacker on the defender, the object by index."""
+    return R.Command(
+        actor=sc["actor"],
+        action=a,
+        target=sc["target"],
+        others=(sc["actor"], sc["defender"], *sc["others"]),
+        object=0 if sc["obj"] is not None else None,
+        compel_target=sc["compel_target"],
+        to=sc.get("to"),
+    )
 
 
 def _meet_requirements(req: dict, actor: dict, target: dict, notes: list[str]) -> None:
@@ -1445,7 +1463,7 @@ def _place_at_range(a: dict, req: dict, actor: dict, target: dict, notes: list[s
     if req.get("clinched") or a.get("vs_clinchers") or req.get("target_pinned_by_self"):
         r = "clinch"
     if not self_target or r == "clinch":
-        R.set_range(actor, target, r)  # placed on the arena: adjacent, or 3 cells apart
+        R.set_range_scene(actor, target, r)  # placed on the arena: adjacent, or 3 cells apart
         if r == "apart" and R.closing(a):  # tackle, lunge: used from 2 cells, stepping in first
             ax, ay = R.position(actor)
             R.st(target)["position"] = [ax + 2, ay]
@@ -1559,7 +1577,7 @@ def roll_bonuses(a: dict, sc: dict, vs: dict | None = None, *, flanked: bool = F
     (after the start of the turn and the cost). `flanked`: an ally stands on the far side of the defender (+1 attack); a
     charge action's run-up in the scenario counts too.
     """
-    actor = copy.deepcopy(sc["actor"])
+    actor = R.copy_fighters([sc["actor"]])[0]
     target = vs or sc["defender"]
     R.start_turn(actor)
     R.st(actor)["stamina"] -= a.get("cost", 0)
@@ -1591,7 +1609,6 @@ def rolls(a: dict) -> bool:
 def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
     """Run resolve() n times on copies of the scenario; tallies of what happened."""
     dice = D.Dice(seed)
-    pool = list(R.POOL)
     t = {
         "hits": 0,
         "crits": 0,
@@ -1602,36 +1619,25 @@ def simulate(a: dict, sc: dict, n: int, seed: int = 0) -> dict:
         "self_conds": {},
         "flags": {},
     }
-    try:
-        for _ in range(n):
-            actor, defender, *others = R.fork([sc["actor"], sc["defender"], *sc["others"]])
-            target = defender if sc["target"] is not None else None
-            ct = others[0] if sc["compel_target"] is not None else None
-            R.POOL[:] = []
-            obj = copy.deepcopy(sc["obj"])
-            if obj is not None:
-                R.POOL.append(obj)
-            ev = R.resolve(
-                actor, a, target, obj, dice, [actor, defender, *others], ct, to=sc.get("to"), grid=sc.get("grid")
-            )
-            t["hits"] += ev["result"] in ("hit", "crit", "auto")
-            t["crits"] += ev["result"] == "crit"
-            t["damage"].append(ev["damage"])
-            t["healed"] += ev.get("healed", 0)
-            t["stamina"] += ev.get("stamina_gained", 0)
-            for c in ev["target_conditions"]:
-                t["target_conds"][c] = t["target_conds"].get(c, 0) + 1
-            for c in ev["actor_conditions"]:
-                t["self_conds"][c] = t["self_conds"].get(c, 0) + 1
-            for f in ev["flags"]:
-                if ":" in f:
-                    who, tag = f.split(":", 1)  # the copies' ids: attacker, defender, bystander
-                    key = f"{who.lower()} {tag}"
-                    t["flags"][key] = t["flags"].get(key, 0) + 1
-                elif f == "knockdown":
-                    t["flags"]["knockdown"] = t["flags"].get("knockdown", 0) + 1
-    finally:
-        R.POOL[:] = pool
+    command = scenario_command(a, sc)
+    for _ in range(n):
+        _, ev = R.resolve(sc["state"], command, dice)  # the scenario's state is never changed: nothing to restore
+        t["hits"] += ev["result"] in ("hit", "crit", "auto")
+        t["crits"] += ev["result"] == "crit"
+        t["damage"].append(ev["damage"])
+        t["healed"] += ev.get("healed", 0)
+        t["stamina"] += ev.get("stamina_gained", 0)
+        for c in ev["target_conditions"]:
+            t["target_conds"][c] = t["target_conds"].get(c, 0) + 1
+        for c in ev["actor_conditions"]:
+            t["self_conds"][c] = t["self_conds"].get(c, 0) + 1
+        for f in ev["flags"]:
+            if ":" in f:
+                who, tag = f.split(":", 1)  # the copies' ids: attacker, defender, bystander
+                key = f"{who.lower()} {tag}"
+                t["flags"][key] = t["flags"].get(key, 0) + 1
+            elif f == "knockdown":
+                t["flags"]["knockdown"] = t["flags"].get("knockdown", 0) + 1
     return t
 
 
@@ -1684,17 +1690,7 @@ def analyze(
         return out
     sc = scenario(a, attacker, defender)
     out["notes"] = sc["notes"]
-    why = R.why_not(
-        a,
-        sc["actor"],
-        sc["target"],
-        sc["env"],
-        sc["obj"],
-        [sc["actor"], sc["defender"]] + sc["others"],
-        sc["compel_target"],
-        to=sc.get("to"),
-        grid=sc.get("grid"),
-    )
+    why = R.why_not(sc["state"], scenario_command(a, sc))
     if why:
         out["blocked"] = why
         return out

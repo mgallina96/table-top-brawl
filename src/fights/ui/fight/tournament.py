@@ -175,11 +175,8 @@ class MatchApp(F.FightApp):
         found = next((c for c in self.chars if R.fid(c) == fid), None)
         if found is not None:
             return found
-        return {
-            "_id": fid,
-            "name": self.match.state.name_of(fid),
-            "current_status": dict((R.FIGHT or {}).get("status", {}).get(fid) or {"hp": 0, "max_hp": 1}),
-        }
+        status = dict(self.session.state.fighters.get(fid) or {"hp": 0, "max_hp": 1})
+        return R.Fighter.stub({"_id": fid, "name": self.match.state.name_of(fid)}, status)
 
     def scenario_tick(
         self, ended_turn: dict | None = None, *, round_started: bool = False, next_up: bool = True
@@ -322,7 +319,7 @@ class MatchApp(F.FightApp):
         if m.state.match(m.stage, m.index)["winner"] is None:
             outcome = self.sc.outcome
             winner = T.winner_of(outcome, m.entrant_sides) or m.entrants[0]
-            statuses = {n: self.participant(n)["current_status"] for n in m.names}
+            statuses = {n: R.st(self.participant(n)) for n in m.names}
             m.state.record_result(m.stage, m.index, winner, outcome, statuses)
         if self.unattended():
             self.set_timer(max(self.delay * RETURN_FACTOR, MIN_TIMER), self.back_unattended)
@@ -683,7 +680,7 @@ def match_app(
     sc = m["scenario"]
     grid = R.load_map(sc["map_path"])
     chars, sides, lethal, auto, zones, env, map_path, intro, refs = F.scenario_setup(
-        sc, m["files"], m["folder"], grid, env=args.env
+        m["session"], sc, m["files"], m["folder"], grid, env=args.env
     )
     match = Match(
         state, si, mi, m["names"], m["sides"], m["entrants"], m["fighters"], m["entrant_sides"], m["high_risk"]
@@ -742,17 +739,17 @@ def resumed_match_app(
     folder = state.match_folder(si, mi)
     saved = F.load_settings(folder)
     grid = R.load_map(saved["map"])
-    R.open_fight(folder, grid, saved["sheets"])  # the cells it saved are on its map
-    chars = [R.load(f) for f in saved["sheets"] if Path(f).is_file()]
+    session = R.open_fight(folder, grid, saved["sheets"])  # the cells it saved are on its map
+    chars = [session.join(R.load(f)) for f in saved["sheets"] if Path(f).is_file()]
     match = saved_match(state, si, mi)
     auto = (set(saved["auto"]) - set(match.names)) | {n for n in match.names if state.control.get(n) == T.AI}
     return MatchApp(
         chars,
-        saved["env"],
+        ",".join(sorted(session.state.env)),
         match_seed(state, si, mi),
         None if args.no_log else folder / F.LOG_FILE,
         folder,
-        sides=saved["sides"],
+        sides=dict(session.state.sides),
         lethal=saved["lethal"],
         auto=auto,
         zones={s: r for s, w in saved["zones"].items() if (r := F.zone_on(w, grid)) is not None},

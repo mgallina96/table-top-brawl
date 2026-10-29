@@ -7,6 +7,7 @@ import json
 import pytest
 
 from fights.engine import resolve as R
+from conftest import use_grid
 
 N = 50
 
@@ -77,8 +78,8 @@ class TestDefaultDestination:
     def test_a_dash_runs_along_the_line(self, tmp_path, make_char):
         grid = open_map(tmp_path)
         a, b = make_char("A"), make_char("B")
-        R.place(a, (2, 25), [b], grid)
-        R.place(b, (47, 25), [a], grid)
+        R.place_scene(a, (2, 25), [b], grid)
+        R.place_scene(b, (47, 25), [a], grid)
         dash = next(x for x in R.all_actions(a) if x["id"] == "close_in")
         dest = R.default_destination(dash, a, b, [a, b], grid)
         assert dest is not None and dest[1] == 25 and dest[0] > 2
@@ -86,8 +87,8 @@ class TestDefaultDestination:
     def test_a_dash_goes_round_the_wall_not_to_it(self, tmp_path, make_char):
         grid = walled(tmp_path, gap=3)
         a, b = make_char("A"), make_char("B")
-        R.place(a, (24, 40), [b], grid)
-        R.place(b, (26, 40), [a], grid)
+        R.place_scene(a, (24, 40), [b], grid)
+        R.place_scene(b, (26, 40), [a], grid)
         dash = next(x for x in R.all_actions(a) if x["id"] == "close_in")
         dest = R.default_destination(dash, a, b, [a, b], grid)
         assert dest is not None
@@ -101,9 +102,10 @@ class TestDefaultDestination:
         rows[6] = ".." + "###" + "." * 5
         grid = make_map(tmp_path, rows, "cell")
         a, b = make_char("A"), make_char("B")
-        R.place(a, (0, 5), [b], grid)
-        R.place(b, (3, 5), [a], grid)  # in a closed pocket
+        R.place_scene(a, (0, 5), [b], grid)
+        R.place_scene(b, (3, 5), [a], grid)  # in a closed pocket
         dash = next(x for x in R.all_actions(a) if x["id"] == "close_in")
         assert R.default_destination(dash, a, b, [a, b], grid) is None
-        why = R.why_not(dash, a, b, set(), None, [a, b], grid=grid)
+        use_grid(a.session, grid)
+        why = R.why_not(a.session.state, R.Command(actor=a, action=dash, target=b, others=[a, b], env=set()))
         assert why == "nowhere to go closer to B"

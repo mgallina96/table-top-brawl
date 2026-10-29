@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from conftest import Dice
+from conftest import use_grid, Dice, trap_dict, spring_trap, Ground
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
@@ -23,7 +23,7 @@ DOOR = (4, 9)
 def put(chars, *cells):
     """Place `chars` on `cells`, in order."""
     for c, cell in zip(chars, cells, strict=True):
-        R.place(c, cell, chars)
+        R.place_scene(c, cell, chars)
     return chars
 
 
@@ -39,11 +39,8 @@ def adjacent(cell, other):
 
 
 @pytest.fixture
-def ground():
-    saved = list(R.POOL)
-    R.POOL[:] = []
-    yield R.POOL
-    R.POOL[:] = saved
+def ground(fight):
+    return Ground(fight)
 
 
 class TestWalkUp:
@@ -77,7 +74,7 @@ class TestWalkUp:
 
     def test_an_unplaced_fighter_still_has_moves(self, make_char):
         a, b = make_char("A"), make_char("B")
-        R.set_range(a, b, "striking")
+        R.set_range_scene(a, b, "striking")
         del R.st(a)["position"]
         assert AI.moves(a, [b], R.all_actions(a), ENV, [a, b])  # judged where they stand, no destinations
         assert all(m.to is None for m in AI.moves(a, [b], R.all_actions(a), ENV, [a, b]))
@@ -133,7 +130,7 @@ class TestPositionalValue:
         best = AI.suggest(a, [a, b], ENV, deep=False)[0]
         assert best["action"].get("picks_up") and best["object"] is ground[0]
         assert best["to"] is not None and R.cell_dist(best["to"], (4, 3)) <= 1
-        assert R.why_not(best["action"], a, None, ENV, best["object"], [a, b], to=best["to"]) is None
+        assert R.why_not(a.session.state, R.Command(actor=a, action=best["action"], object=best["object"], others=[a, b], to=best["to"], env=ENV)) is None
 
     def test_heads_for_a_far_bottle(self, make_char, ground):
         """Too far to grab this turn: a move towards it, worth its use next turn (marked LATER)."""
@@ -183,7 +180,7 @@ class TestWantingOut:
         best = AI.suggest(a, [a, b], ENV, deep=False)[0]
         assert best["action"].get("flee") and best["to"] is not None and R.near_cell(best["to"], "exit", R.default_grid())
         assert any("as they want" in lab for lab, _ in best["parts"])
-        assert R.why_not(best["action"], a, best["target"], ENV, None, [a, b], to=best["to"]) is None
+        assert R.why_not(a.session.state, R.Command(actor=a, action=best["action"], target=best["target"], others=[a, b], to=best["to"], env=ENV)) is None
 
     def test_backs_off_toward_the_door(self, make_char, ground):
         a, b = self.yielding(make_char, (4, 6), (4, 5))  # nose to nose: flee is out, backing off isn't
@@ -215,7 +212,7 @@ class TestLegality:
                 free = [(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx or dy)
                         and not R.blocking(R.default_grid(), (x + dx, y + dy))
                         and not R.occupant((x + dx, y + dy), chars, chars[1])]
-                R.place(chars[1], free[0], chars)
+                R.place_scene(chars[1], free[0], chars)
                 R.st(chars[0])["range"][names[1]] = R.st(chars[1])["range"][names[0]] = "clinch"
             yield chars
 
@@ -228,8 +225,8 @@ class TestLegality:
                 if not R.can_act(actor) or R.move_block(actor) == "not placed":
                     continue
                 for m in AI.moves(actor, chars, R.all_actions(actor), ENV, chars):
-                    why = R.why_not(m.action, actor, m.target, ENV, m.object, chars, m.compel_target, to=m.to,
-                                    then=m.then, sides=None, grid=grid)
+                    use_grid(actor.session, grid)
+                    why = R.why_not(actor.session.state, R.Command(actor=actor, action=m.action, target=m.target, object=m.object, others=chars, compel_target=m.compel_target, to=m.to, then=m.then, env=ENV))
                     assert why is None, (m.action["id"], m.to, m.then, why)
                     checked += 1
                     thens += m.then is not None
@@ -240,14 +237,14 @@ class TestLegality:
         for chars in self.scenes(make_char):
             actor = chars[0]
             for r in AI.suggest(actor, chars, ENV, deep=False)[:12]:
-                assert R.why_not(r["action"], actor, r["target"], ENV, r["object"], chars, r["compel_target"],
-                                 to=r["to"], then=r["then"], grid=grid) is None
+                use_grid(actor.session, grid)
+                assert R.why_not(actor.session.state, R.Command(actor=actor, action=r["action"], target=r["target"], object=r["object"], others=chars, compel_target=r["compel_target"], to=r["to"], then=r["then"], env=ENV)) is None
             top = AI.suggest(actor, chars, ENV)[0]
-            copies = R.fork(chars)
+            copies = R.copy_fighters(chars)
             me = copies[0]
             pick = lambda c: None if c is None else copies[chars.index(c)]  # noqa: E731
-            ev = R.resolve(me, top["action"], pick(top["target"]), top["object"], Dice(1), copies,
-                           pick(top["compel_target"]), to=top["to"], then=top["then"], grid=grid)
+            use_grid(me.session, grid)
+            ev = me.session.resolve(R.Command(actor=me, action=top["action"], target=pick(top["target"]), object=top["object"], others=copies, compel_target=pick(top["compel_target"]), to=top["to"], then=top["then"]), Dice(1))
             assert ev["result"]  # it resolved without raising: the destination was reachable
 
     def test_pure_moves_are_waits(self, make_char, ground):
@@ -307,7 +304,7 @@ class TestThenMoves:
                  if m.action["id"] == "throw_object" and m.then is not None)
         AI.play_turn(a, [a, z], Dice(1), env=ENV, picker=lambda *args: m)
         assert R.position(a) == tuple(m.then)
-        a2, z2 = R.fork([a, z])
+        a2, z2 = R.copy_fighters([a, z])
         r = {"action": m.action, "target": z2, "object": None, "compel_target": None, "to": None, "then": (2, 5)}
         assert len(AI.lookahead(r, a2, [a2, z2], runs=3, env=ENV)) == 3
         assert R.position(a2) == tuple(m.then)  # played on copies
@@ -324,8 +321,8 @@ class TestThenMoves:
         bar = R.load_map(str(R.MAPS_PATH / "bar.json"))
         p = make_char("Pete Rammer", stats={"AGI": 3}, speed=3)
         z = make_char("Zoie Ross")
-        R.place(p, (4, 8), [], bar)
-        R.place(z, (6, 8), [p], bar)
+        R.place_scene(p, (4, 8), [], bar)
+        R.place_scene(z, (6, 8), [p], bar)
         jab = next(x for x in R.all_actions(p) if x["id"] == "jab")
         parts9, parts7 = [], []
         v9 = AI.value(jab, p, z, None, [p, z], why=parts9, to=(5, 9), grid=bar)
@@ -430,13 +427,13 @@ class TestTerrain:
                                    "#..................#", "####################"], **{"%": CROWD})
         a, b = make_char("A"), armed(make_char("B", speed=1))
         for c, cell in ((a, (17, 1)), (b, (9, 2))):
-            R.place(c, cell, [a, b], g)
+            R.place_scene(c, cell, [a, b], g)
         hidden, seen = (14, 2), (13, 1)  # both beyond B's reach on foot, within a throw's range
         assert not R.sees((9, 2), hidden, g) and R.sees((9, 2), seen, g)
         foes, threats = [b], {id(b): AI.threat(b)}
         assert AI.exposure(hidden, foes, threats, grid=g) < AI.exposure(seen, foes, threats, grid=g)
         bare = make_char("C", speed=1)  # no ranged weapon: sight changes nothing
-        R.place(bare, (9, 3), [a, b], g)
+        R.place_scene(bare, (9, 3), [a, b], g)
         assert AI.exposure(hidden, [bare], {id(bare): 1.0}, grid=g) == AI.exposure(seen, [bare], {id(bare): 1.0},
                                                                                      grid=g)
 
@@ -451,7 +448,7 @@ class TestTerrain:
         g = terrain_map(tmp_path, ["######", "#..g.#", "#..#.#", "#....#", "######"], g=GLASS)
         a, b = make_char("A"), make_char("B")
         for c, cell in ((a, (1, 2)), (b, (4, 2))):
-            R.place(c, cell, [a, b], g)
+            R.place_scene(c, cell, [a, b], g)
         assert AI.hazard(a, (3, 1), g) == AI.HARM["bleeding"] and AI.hazard(a, (3, 3), g) == 0.0
         best = AI.suggest(a, [a, b], ENV, grid=g, deep=False)[0]
         assert best["target"] is b and best["to"] is not None and tuple(best["to"]) != (3, 1)
@@ -467,12 +464,13 @@ class TestTerrain:
                                    "##########"])
         a, b = armed(make_char("A")), make_char("B")
         for c, cell in ((a, (2, 2)), (b, (7, 2))):
-            R.place(c, cell, [a, b], g)
+            R.place_scene(c, cell, [a, b], g)
         assert not R.sees((2, 2), (7, 2), g)
         shoot = next(x for x in R.all_actions(a) if x["id"] == "shoot")
         moves = [m for m in AI.moves(a, [b], [shoot], ENV, [a, b], grid=g) if m.action is shoot]
         assert moves and all(m.to is not None and R.sees(m.to, (7, 2), g) for m in moves)
-        assert R.why_not(shoot, a, b, ENV, None, [a, b], grid=g) == "can't see B"
+        use_grid(a.session, g)
+        assert R.why_not(a.session.state, R.Command(actor=a, action=shoot, target=b, others=[a, b], env=ENV)) == "can't see B"
         ranked = AI.suggest(a, [a, b], ENV, grid=g, deep=False)
         assert any(r["action"]["id"] == "shoot" and r["to"] is not None for r in ranked)
 
@@ -502,7 +500,7 @@ class TestFixedFoes:
                                    "#..................#", "####################"], **{"%": CROWD})
         a, turret = make_char("A"), fixture("crossbow_turret", tmp_path)
         for c, cell in ((a, (17, 1)), (turret, (9, 2))):
-            R.place(c, cell, [a, turret], g)
+            R.place_scene(c, cell, [a, turret], g)
         hidden, seen = (14, 2), (13, 1)
         assert not R.sees((9, 2), hidden, g) and R.sees((9, 2), seen, g)
         foes, threats = [turret], {id(turret): AI.threat(turret)}
@@ -516,7 +514,7 @@ class TestFixedFoes:
         put([a, trap], (4, 5), (5, 5))
         best = AI.suggest(trap, [a, trap], ENV, deep=False)[0]
         assert best["action"]["id"] == "swing" and best["target"] is a and best.get("to") is None
-        R.place(a, (2, 2), [a, trap])
+        R.place_scene(a, (2, 2), [a, trap])
         assert AI.suggest(trap, [a, trap], ENV, deep=False) == []  # nothing in reach: nothing to do
         assert R.fixed_idle(trap, ENV, [a, trap])
 
@@ -525,7 +523,7 @@ class TestFixedFoes:
         put([a, trap], (4, 5), (5, 5))
         ranked = AI.suggest(a, [a, trap], ENV, deep=False)
         hits = [r for r in ranked if r["target"] is trap and r["action"].get("damage")]
-        assert hits and all(R.why_not(r["action"], a, trap, ENV, r.get("object"), [a, trap], to=r.get("to")) is None
+        assert hits and all(R.why_not(a.session.state, R.Command(actor=a, action=r["action"], target=trap, object=r.get("object"), others=[a, trap], to=r.get("to"), env=ENV)) is None
                             for r in hits)
 
 
@@ -562,7 +560,7 @@ class TestTrapsAsScenery:
         g = terrain_map(tmp_path, POCKET)
         a, b, trap = make_char("A"), make_char("B"), fixture("blade_trap", tmp_path)
         for c, cell in ((a, (1, 2)), (b, (5, 2)), (trap, (2, 2))):
-            R.place(c, cell, [a, b, trap], g)
+            R.place_scene(c, cell, [a, b, trap], g)
         # every cell of A's room is next to the blade, and B is in the other room
         assert all(R.cell_dist(d, (2, 2)) <= 1 for d in R.reachable(a, [a, b, trap], g))
         jab = next(x for x in R.all_actions(a) if x["id"] == "jab")
@@ -585,7 +583,7 @@ class TestTrapsAsScenery:
         parts: list = []
         two = AI.value(jab, a, trap, None, [a, ally, trap], why=parts)
         assert [lab for lab, _ in parts if "damage" in lab] == []  # not the damage itself
-        R.place(ally, (8, 8), [a, ally, trap])
+        R.place_scene(ally, (8, 8), [a, ally, trap])
         one = AI.value(jab, a, trap, None, [a, ally, trap])
         assert two > one > 0  # it threatens two of A's side, then one
         R.st(trap)["hp"] = 1
@@ -605,7 +603,7 @@ class TestTrapsAsScenery:
         a, b, trap = make_char("A"), make_char("B"), fixture("blade_trap", tmp_path)
         scene = [a, b, trap]
         for c, cell in ((a, (1, 2)), (b, (12, 2)), (trap, (5, 2))):  # the blade plugs the corridor
-            R.place(c, cell, scene, g)
+            R.place_scene(c, cell, scene, g)
         assert AI.in_the_way(a, [b], scene, g) is trap
         best = AI.suggest(a, scene, ENV, grid=g, budget=AI.FIGHT)[0]
         assert best["to"] is not None and R.cell_dist(best["to"], (5, 2)) < R.cell_dist((1, 2), (5, 2))
@@ -629,7 +627,7 @@ class TestTrapsAsScenery:
         red, blue = make_char("Red", side="red"), make_char("Blue", side="blue")
         chars = [*traps, red, blue]
         for c, e in zip(chars, [*sc["fighters"], *sc["slots"]], strict=True):
-            R.place(c, e["at"], chars, g)
+            R.place_scene(c, e["at"], chars, g)
         for o in sc["objects"]:
             R.spawn_object(o["name"], at=o["at"], grid=g)
         lethal = {"Red": "dead", "Blue": "dead"}
@@ -663,10 +661,10 @@ class TestHiddenTraps:
     def scene(self, make_char, g):
         a, b = make_char("A"), make_char("B")
         for c, cell in ((a, (1, 2)), (b, (4, 2))):
-            R.place(c, cell, [a, b], g)
+            R.place_scene(c, cell, [a, b], g)
         return a, b
 
-    def test_an_unseen_plate_changes_nothing(self, make_char, ground, tmp_path):
+    def test_an_unseen_plate_changes_nothing(self, make_char, ground, tmp_path, fight):
         g = terrain_map(tmp_path, TRAP_ROWS, p=PLATE)
         plain = terrain_map(tmp_path, [r.replace("p", ".") for r in TRAP_ROWS])
         a, b = self.scene(make_char, g)
@@ -675,9 +673,9 @@ class TestHiddenTraps:
             on_trap = picks(AI.suggest(a, [a, b], ENV, grid=g, deep=deep))
             on_floor = picks(AI.suggest(a, [a, b], ENV, grid=plain, deep=deep))
             assert on_trap == on_floor
-        assert R.TRAPS == {"spent": set(), "revealed": set()}  # the playouts walked over it: nothing sprung
+        assert trap_dict(fight) == {"spent": set(), "revealed": set()}  # the playouts walked over it: nothing sprung
 
-    def test_once_bitten(self, make_char, ground, tmp_path):
+    def test_once_bitten(self, make_char, ground, tmp_path, fight):
         g = terrain_map(tmp_path, TRAP_ROWS, p=PLATE)
         a, b = self.scene(make_char, g)
         jab = next(x for x in R.all_actions(a) if x["id"] == "jab")
@@ -688,21 +686,21 @@ class TestHiddenTraps:
 
         before = scored()
         assert list(before) == [(3, 1)]  # unknown: as good as its mirror 3,3, and found first
-        R.TRAPS["revealed"].add((3, 1))
+        spring_trap(fight, revealed=(3, 1))
         assert AI.hazard(a, (3, 1), g) > 0
         after = scored()
         assert after[(3, 1)] < after[(3, 3)] == before[(3, 1)]
-        R.TRAPS["spent"].add((3, 1, 0))  # sprung: harmless now
+        spring_trap(fight, spent=(3, 1, 0))  # sprung: harmless now
         assert AI.hazard(a, (3, 1), g) == 0.0
 
-    def test_a_playout_never_reveals_or_spends(self, make_char, ground, tmp_path):
+    def test_a_playout_never_reveals_or_spends(self, make_char, ground, tmp_path, fight):
         g = terrain_map(tmp_path, TRAP_ROWS, p=PLATE)
         a, b = self.scene(make_char, g)
-        R.TRAPS["revealed"].add((3, 1))  # seen and live: the playouts may spring it, on their own copy
+        spring_trap(fight, revealed=(3, 1))  # seen and live: the playouts may spring it, on their own copy
         ranked = AI.suggest(a, [a, b], ENV, grid=g, deep=True)
         for r in ranked[:3]:
             AI.lookahead(r, a, [a, b], runs=4, env=ENV, grid=g, depth=2)
-        assert R.TRAPS == {"spent": set(), "revealed": {(3, 1)}}
+        assert trap_dict(fight) == {"spent": set(), "revealed": {(3, 1)}}
 
 
 class TestLiveFoes:
@@ -743,7 +741,7 @@ class TestLiveFoes:
         grid = open_map(tmp_path)
         lola, body, far = make_char("Lola"), make_char("Body"), make_char("Far")
         for c, cell in ((lola, (2, 25)), (body, (5, 25)), (far, (40, 25))):
-            R.place(c, cell, [lola, body, far], grid)
+            R.place_scene(c, cell, [lola, body, far], grid)
         self.down(body)
         chars = [lola, body, far]
         assert R.cell_dist(R.position(far), R.position(lola)) > AI.horizon(lola, AI.FIGHT)
@@ -765,9 +763,9 @@ class TestCover:
         g = R.load_map(str(path))
         a = make_char("A", current={"holding": {"name": "stone", "tags": ["light", "throwable"]}})
         b, c = make_char("B"), make_char("C")
-        R.place(a, (2, 3), [], g)
-        R.place(b, (6, 3), [a], g)  # behind the dumpster on 5,3
-        R.place(c, (6, 1), [a, b], g)
+        R.place_scene(a, (2, 3), [], g)
+        R.place_scene(b, (6, 3), [a], g)  # behind the dumpster on 5,3
+        R.place_scene(c, (6, 1), [a, b], g)
         throw = next(x for x in R.all_actions(a) if x["id"] == "throw_object")
         assert R.shot_cover(throw, a, b, g)[0] == 2 and R.shot_cover(throw, a, c, g)[0] == 0
         assert AI.hit_odds(throw, a, b, cover=2)[0] < AI.hit_odds(throw, a, c)[0]
@@ -782,7 +780,7 @@ class TestCover:
         g = R.load_map(str(path))
         shooter = make_char("S", speed=1, current={"holding": {"name": "crossbow", "tags": ["ranged"],
                                                                "damage": "1d8"}})
-        R.place(shooter, (1, 3), [], g)
+        R.place_scene(shooter, (1, 3), [], g)
         foes, threats = [shooter], {id(shooter): AI.threat(shooter)}
         behind, open_ = (6, 3), (6, 1)  # both 5 from the shooter, beyond their move; the bench on the line to 6,3
         assert R.cover_of((1, 3), behind, g) == 1 and R.cover_of((1, 3), open_, g) == 0
@@ -820,7 +818,7 @@ class TestOutOfSight:
         g = deck()
         a, turret = make_char("A"), fixture("crossbow_turret", tmp_path)
         for c, cell in ((a, (2, 3)), (turret, (15, 1))):
-            R.place(c, cell, [a, turret], g)
+            R.place_scene(c, cell, [a, turret], g)
         hidden, beyond, seen = (12, 3), (5, 3), (16, 3)
         assert R.shot_dist((15, 1), hidden, g) <= R.THROW_RANGE and not R.sees((15, 1), hidden, g)
         assert R.shot_dist((15, 1), beyond, g) > R.THROW_RANGE
@@ -835,7 +833,7 @@ class TestOutOfSight:
                         n={"name": "a bench", "tags": [], "blocks": True, "cost": 2, "opaque": False, "cover": 2})
         shooter = make_char("S", speed=1, current={"holding": {"name": "crossbow", "tags": ["ranged"],
                                                                "damage": "1d8"}})
-        R.place(shooter, (1, 3), [], g)
+        R.place_scene(shooter, (1, 3), [], g)
         foes, threats = [shooter], {id(shooter): AI.threat(shooter)}
         behind, beyond = (6, 3), (9, 3)  # high cover against the shooter; out of their range
         assert R.cover_of((1, 3), behind, g) == 2 and R.shot_dist((1, 3), beyond, g) > R.THROW_RANGE
@@ -864,6 +862,6 @@ class TestControlThreat:
     def test_breaking_free(self, make_char, ground):
         a, ch = make_char("A"), chains(make_char)
         put([a, ch], (4, 5), (5, 5))
-        R.relate(a, ch, "clinch")  # snared
+        R.relate_scene(a, ch, "clinch")  # snared
         free = next(x for x in R.all_actions(a) if x["id"] == "break_free")
         assert AI.value(free, a, ch, None, [a, ch]) > -AI.stamina_cost(a, free["cost"])

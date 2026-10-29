@@ -93,7 +93,7 @@ def test_creature_template(cid, tmp_path):
         assert a.get("description"), f"{cid}.{a['id']}: description required"
         assert a["id"] not in usable, f"{cid}.{a['id']} replaces the common action its type would get"
     (c,) = R.spawn_creature(cid, tmp_path)
-    s = c["current_status"]
+    s = R.st(c)
     assert S.STATUS_FIELDS <= set(s) and s == c["starting_status"]
     assert c["creature"] == cid and R.creature_type(c) == R.creature_type(tpl)
     for a in R.all_actions(c):  # nothing their type may not use, and every move resolves its legality
@@ -144,16 +144,14 @@ class TestSheets:
         """Every action of the sheet, on its starting status (what loading gives it outside a fight), at every
         range."""
         c = R.load(path)
-        assert c["current_status"] == R.fresh_status(c)
+        assert R.st(c) == R.fresh_status(c)
         other = json.loads(json.dumps(c))
         other["name"] = "Dummy"
         for r in R.RANGES:
-            R.set_range(c, other, r)
+            R.set_range_scene(c, other, r)
             for a in R.all_actions(c):
                 t = None if a.get("target", "opponent") == "self" else other
-                res = R.why_not(
-                    a, c, t, {"wall", "blinding"}, {"name": "x", "tags": []}
-                )
+                res = R.why_not(c.session.state, R.Command(actor=c, action=a, target=t, object={"name": "x", "tags": []}, others=(), env={"wall", "blinding"}))
                 assert res is None or isinstance(res, str)
 
 

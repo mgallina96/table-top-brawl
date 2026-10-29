@@ -63,6 +63,8 @@ if TYPE_CHECKING:
     import random
     from collections.abc import Callable, Collection, Iterator, Sequence
 
+    from fights.engine.state import FightState
+
 LETHALITY = R.LETHALITY
 DEFAULT_LETHALITY = "down"
 # what a condition is worth to whoever gets it, in HP of damage: positive = bad for them (a rough guide, not a rule)
@@ -1433,13 +1435,13 @@ def options(
     the map. Moves are judged from where the actor stands (dash and disengage go to their default destination):
     moves() adds the destinations. `skip_base`: `acts` passed usable() already (what doesn't depend on the cell).
     """
-    targets = [targets] if isinstance(targets, dict) else list(targets)
+    targets = [targets] if isinstance(targets, dict | R.Fighter) else list(targets)
     out = []
     for a in acts:
         if a.get("target", "opponent") == "self":
             if a.get("picks_up"):
                 seen = set()
-                for obj in R.POOL:
+                for obj in R.ground_of(actor):
                     key = obj["name"].lower()
                     if key not in seen and legal(
                         a,
@@ -1493,7 +1495,10 @@ def legal(
 ) -> bool:
     """Whether the actor may use `a` on `t` (the engine's checks; `free` ignores a compulsion)."""
     if not free:
-        return R.why_not(a, actor, t, env, obj, scene, ct, to=to, sides=sides, grid=grid, skip_base=skip_base) is None
+        return (
+            R.why_not_scene(a, actor, t, env, obj, scene, ct, to=to, sides=sides, grid=grid, skip_base=skip_base)
+            is None
+        )
     return (
         R.why_not_free(a, actor, t, env, obj, others=scene, grid=grid, skip_base=skip_base) is None
         and R.movement_problem(a, actor, t, to, scene, sides=sides, grid=grid) is None
@@ -2117,7 +2122,7 @@ def moves(
     Only live foes (live_foes(), at the actor's lethality: `lethal`) are goals: a dash towards an enemy the actor
     is done with is still listed but gets no closing-in worth, and the advance walks to live foes only.
     """
-    targets = [targets] if isinstance(targets, dict) else list(targets)
+    targets = [targets] if isinstance(targets, dict | R.Fighter) else list(targets)
     everything, acts = acts, [a for a in acts if usable(a, actor, env, scene, grid)]
     out = [
         Move(*o) for o in options(actor, targets, acts, env, scene, free=free, sides=sides, grid=grid, skip_base=True)
@@ -2385,7 +2390,7 @@ def _moves_goals(
 ) -> tuple[list[dict], list[tuple[int, int]], list[tuple[int, int]], list[tuple[int, int]]]:
     live = [t for t in targets if t is not actor and R.on_grid(t) and not R.dead(t)]
     tcells = [R.position(t) for t in live]
-    loose = [] if R.st(actor).get("holding") else [tuple(o["at"]) for o in R.POOL if o.get("at")]
+    loose = [] if R.st(actor).get("holding") else [tuple(o["at"]) for o in R.ground_of(actor) if o.get("at")]
     exits = [c for c, e in grid["cells"].items() if "exit" in e["tags"]] if wants_out(actor) else []
     return live, tcells, loose, exits
 
@@ -2847,7 +2852,7 @@ def throwable_on_way(actor: dict, grid: dict, start: tuple[int, int], perch: tup
     field = R.path_steps(grid, perch)
     direct = field.get(start, R.UNREACHABLE)
     best = None
-    for o in R.POOL:
+    for o in R.ground_of(actor):
         at = tuple(o["at"]) if o.get("at") else None
         if at is None or not THROWN & set(o.get("tags", ())) or R.obj_unmet(actor, o):
             continue
@@ -2922,7 +2927,7 @@ def _object_goal(
     exposed: Callable[[tuple[int, int]], tuple],
 ) -> None:
     best = None
-    for o in R.POOL:
+    for o in R.ground_of(actor):
         if o.get("at") and R.cell_dist(start, o["at"]) > 1 and not R.obj_unmet(actor, o):
             w = weapon_worth(actor, o, everything)  # what they could do with it, not just with empty hands
             if w > 0 and (best is None or w > best[0]):
@@ -3255,7 +3260,8 @@ def potential(
 
 def situation_key(scene: Sequence[dict]) -> str:
     """Everything that decides what the fighters can do and how well (for caching potential())."""
-    return repr([(R.fid(c), R.st(c)) for c in scene]) + repr(sorted(o["name"] for o in R.POOL))
+    ground = R.ground_of(scene[0]) if scene else ()
+    return repr([(R.fid(c), R.st(c)) for c in scene]) + repr(sorted(o["name"] for o in ground))
 
 
 HP_SCALE = 20.0  # evaluate()'s "hp" control: a share of HP counts as this many HP (a fighter's worth, about)
@@ -3314,7 +3320,7 @@ def evaluate(
     return total
 
 
-def play_turn(
+def play_turn_scene(
     actor: dict,
     scene: list,
     dice: D.Dice,
@@ -3337,8 +3343,8 @@ def play_turn(
     """
     env = set() if env is None else env
     if not R.can_act(actor) or R.compel_stuck(actor, env, scene):
-        R.upkeep(actor, dice, grid)
-        R.cleanup(scene)
+        R.upkeep_scene(actor, dice, grid)
+        R.cleanup_scene(scene)
         return None
     acts = R.all_actions(actor) if acts is None else acts
     targets = scene if targets is None else targets
@@ -3348,10 +3354,10 @@ def play_turn(
         opts = moves(actor, targets, acts, env, scene, sides=sides, grid=grid, lethal=lethal)
         m = choose(opts, actor, dice, scene, sides, lethal=lethal, grid=grid) if opts else None
     if m is None:
-        R.upkeep(actor, dice, grid)
-        R.cleanup(scene)
+        R.upkeep_scene(actor, dice, grid)
+        R.cleanup_scene(scene)
         return None
-    ev = R.resolve(
+    ev = R.resolve_scene(
         actor,
         m.action,
         m.target,
@@ -3366,8 +3372,42 @@ def play_turn(
         land=m.land,
         then=getattr(m, "then", None),
     )
-    R.cleanup(scene)
+    R.cleanup_scene(scene)
     return ev
+
+
+def play_turn(
+    state: FightState,
+    actor_id: str,
+    dice: D.Dice,
+    lethal: dict | None = None,
+    *,
+    acts: list | None = None,
+    picker: Callable[..., Move] | None = None,
+    targets: Sequence[str] | None = None,
+) -> tuple[FightState, dict | None]:
+    """One fighter's turn by the AI on `state`: the new state and the outcome (None for a skipped turn).
+
+    The turn play_turn_scene() plays, on a working copy of the state (the sides, the scene tags and the map are the
+    state's), aimed at `targets` (ids; default everyone present). The given state is never changed.
+    """
+    scene = state.thaw()
+    actor = scene.by_id[actor_id]
+    aim = None if targets is None else [scene.by_id[i] for i in targets]
+    with R.seen_traps(scene.traps):
+        ev = play_turn_scene(
+            actor,
+            scene.fighters,
+            dice,
+            scene.sides,
+            lethal,
+            env=scene.env,
+            grid=scene.grid,
+            acts=acts,
+            picker=picker,
+            targets=aim,
+        )
+    return scene.freeze(), ev
 
 
 def turn_order(actor: dict, scene: list, order: Sequence[dict | str] | None = None) -> list[int]:
@@ -3435,7 +3475,7 @@ def roll_on(
         played += 1
         if _WORK is not None:
             _WORK[0] += 1
-        ev = play_turn(c, copies, dice, sides, lethal, env=env, grid=grid, acts=acts.get(R.fid(c)))
+        ev = play_turn_scene(c, copies, dice, sides, lethal, env=env, grid=grid, acts=acts.get(R.fid(c)))
         if ev and ev.get("fled"):
             if c is me:
                 return True
@@ -3465,14 +3505,15 @@ def lookahead(
 ) -> list[float]:
     """Play suggestion `r` through resolve() on copies of the scene: the change of evaluate() per run.
 
-    Play suggestion `r` through resolve() on copies of the scene (R.fork()), the move to its destination
+    Play suggestion `r` through resolve() on working copies of the scene, the move to its destination
     first, once for each run in range(first, runs), and return the change of evaluate() in each. Run i uses seed + i
     for every move, so moves are compared on the same dice (movement draws none, so two moves that differ only by
     where they stand see the same rolls). With `depth` the run goes on for that many turns (roll_on(): the fighters
     of `scene` in `order`, see turn_order(), each playing choose(); the actor with `acts`) on the same dice, until
     the fight is decided. `before` is evaluate() of the scene as it is, when the caller has it; `weight` and `score`
-    are evaluate()'s switches. The ground pool is restored, and the runs see the room as the fighter does
-    (R.ai_view(): unrevealed hidden traps don't fire, traps spent or revealed in a run are forgotten after it).
+    are evaluate()'s switches. The runs see the room as the fighter does
+    (an AI view of the state: unrevealed hidden traps don't fire); each run plays on a working copy of the state the
+    actor's scene belongs to, so there is nothing to put back.
     """
     where = {id(c): i for i, c in enumerate(scene)}
     pick = lambda copies, c: None if c is None else copies[where[id(c)]]  # noqa: E731
@@ -3480,54 +3521,53 @@ def lookahead(
         before = evaluate(actor, scene, sides, lethal, env, cache=cache, grid=grid, weight=weight, score=score)
     rot = turn_order(actor, scene, order) if depth else []
     own = {R.fid(actor): acts} if acts is not None else {}
-    saved = list(R.POOL)
+    origin = actor.scene.state
+    if origin is None:
+        msg = "lookahead needs fighters of a state"
+        raise ValueError(msg)
+    source = origin.ai_view()  # the runs see the room as the fighter does
+    ids = [R.fid(c) for c in scene]
+    ground = R.ground_of(actor)
+    slot = next((k for k, o in enumerate(ground) if o is r["object"]), None) if r["object"] is not None else None
     out = []
     leaving = wants_out(actor)  # fleeing is what they want
-    with R.ai_view():
-        traps = R.trap_state()  # the private copy of this lookahead
-        traps0 = (set(traps["spent"]), set(traps["revealed"]))
-        try:
-            for i in range(first, runs):
-                if _WORK is not None:
-                    _WORK[0] += 1
-                copies = R.fork(scene)
-                me = copies[where[id(actor)]]
-                R.POOL[:] = saved
-                traps["spent"], traps["revealed"] = set(traps0[0]), set(traps0[1])
-                dice = D.Dice(seed + i)
-                ev = R.resolve(
-                    me,
-                    r["action"],
-                    pick(copies, r["target"]),
-                    r["object"],
-                    dice,
-                    copies,
-                    pick(copies, r["compel_target"]),
-                    to=r.get("to"),
-                    away=r.get("away"),
-                    sides=sides,
-                    grid=grid,
-                    land=r.get("land"),
-                    then=r.get("then"),
+    for i in range(first, runs):
+        if _WORK is not None:
+            _WORK[0] += 1
+        work = source.thaw(ids)  # a working copy per run: nothing to put back
+        copies = work.fighters
+        me = copies[where[id(actor)]]
+        dice = D.Dice(seed + i)
+        with R.seen_traps(work.traps):
+            ev = R.resolve_scene(
+                me,
+                r["action"],
+                pick(copies, r["target"]),
+                r["object"] if slot is None else work.ground[slot],
+                dice,
+                copies,
+                pick(copies, r["compel_target"]),
+                to=r.get("to"),
+                away=r.get("away"),
+                sides=sides,
+                grid=grid,
+                land=r.get("land"),
+                then=r.get("then"),
+            )
+            R.cleanup_scene(copies)
+            fled = bool(ev.get("fled"))
+            if not fled and depth:
+                fled = roll_on(me, copies, rot, depth, dice, sides=sides, lethal=lethal, env=env, grid=grid, acts=own)
+            if fled:
+                out.append(YIELD_FLEE if leaving else -20.0 - before)
+            else:
+                out.append(
+                    evaluate(me, copies, sides, lethal, env, cache=cache, grid=grid, weight=weight, score=score)
+                    - before
                 )
-                R.cleanup(copies)
-                fled = bool(ev.get("fled"))
-                if not fled and depth:
-                    fled = roll_on(
-                        me, copies, rot, depth, dice, sides=sides, lethal=lethal, env=env, grid=grid, acts=own
-                    )
-                if fled:
-                    out.append(YIELD_FLEE if leaving else -20.0 - before)
-                else:
-                    out.append(
-                        evaluate(me, copies, sides, lethal, env, cache=cache, grid=grid, weight=weight, score=score)
-                        - before
-                    )
-                if not dice.draws:  # nothing was rolled, so every run ends the same
-                    out += out[-1:] * (runs - first - 1)
-                    break
-        finally:
-            R.POOL[:] = saved
+        if not dice.draws:  # nothing was rolled, so every run ends the same
+            out += out[-1:] * (runs - first - 1)
+            break
     return out
 
 
@@ -4057,7 +4097,7 @@ def suggest(
     """
     global _WORK  # noqa: PLW0603  the work counter of a suggestion
     pressure = stall_pressure(stall)
-    with situation(), R.ai_view(), playing_as(actor, style):
+    with situation(), R.ai_view(actor), playing_as(actor, style):
         acts = R.all_actions(actor) if acts is None else acts
         scene = list(scene) if any(c is actor for c in scene) else [actor, *scene]
         if budget.k_enemies is None:

@@ -21,7 +21,7 @@ HIT, CRIT, MISS = {"attack": 6, "defense": 5}, {"attack": 10, "defense": 1}, {"a
 
 @pytest.fixture(autouse=True)
 def _own_pool(tmp_path, monkeypatch):
-    monkeypatch.setattr(R, "POOL", [])
+    pass
 
 
 def is_summary(line: str) -> bool:
@@ -29,7 +29,7 @@ def is_summary(line: str) -> bool:
 
 
 def run(a, act, b, rng, scene=None):
-    return R.resolve(a, act, b, None, rng, scene or [a, b])["summary"]
+    return a.session.resolve(R.Command(actor=a, action=act, target=b, others=scene or [a, b]), rng)["summary"]
 
 
 class TestWording:
@@ -90,7 +90,7 @@ class TestWording:
 
     def test_movement_and_range(self, pair):
         a, b = pair
-        R.set_range(a, b, "apart")
+        R.set_range_scene(a, b, "apart")
         assert run(a, common("close_in"), b, ScriptedDice()) == (
             "A closes in on B. A: close the distance facing B. They are within arm's reach."
         )
@@ -101,7 +101,7 @@ class TestWording:
         R.st(b)["submission_hold"] = {
             "by": "A", "action": "lock", "name": "lock", "escape_penalty": 0, "hold": {"damage": "1d4"},
         }
-        ev = R.upkeep(b, ScriptedDice({"hold_damage": 2}))
+        ev = R.upkeep_scene(b, ScriptedDice({"hold_damage": 2}))
         assert "B loses 2 HP to bleeding" in ev["flags"] and "B takes 2 damage from the hold" in ev["flags"]
         assert ev["summary"] == (
             "B does nothing. B keeps bleeding. B is held in a lock. B is hurt by the hold."
@@ -111,9 +111,9 @@ class TestWording:
         a, b = pair
         R.st(b)["hp"] = 0
         R.st(b)["conditions"]["down"] = None
-        assert R.upkeep(b, ScriptedDice())["summary"].startswith("B is down.")
+        assert R.upkeep_scene(b, ScriptedDice())["summary"].startswith("B is down.")
         R.st(a)["conditions"]["unconscious"] = 2
-        assert R.upkeep(a, ScriptedDice())["summary"] == "A is out cold."
+        assert R.upkeep_scene(a, ScriptedDice())["summary"] == "A is out cold."
 
     def test_events(self, pair):
         a, b = pair
@@ -123,7 +123,7 @@ class TestWording:
 
     def test_compelled(self, pair):
         a, b = pair
-        R.set_range(a, b, "apart")
+        R.set_range_scene(a, b, "apart")
         a["stats"]["WIT"] = 7
         text = run(a, common("compel_duel"), b, ScriptedDice({"attack": 4, "defense": 5}))  # 4 + 7 vs 5 + 5: margin 1
         assert text == "A: call them out (points at them across the room and dares them to come and settle it) against B: it works. B is compelled to use close in against A."

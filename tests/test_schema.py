@@ -99,7 +99,7 @@ def test_sheet_messages():
     )
     assert status_patch("starting_status", hp=10) == ["starting_status must be fresh (full HP, no conditions)"]
     bad = copy.deepcopy(good)
-    del bad["current_status"]["low_hp_checked"]
+    del R.st(bad)["low_hp_checked"]
     assert lint(bad) == ["missing 'current_status.low_hp_checked'"]
     # a fight adds keys to the status: still fine
     assert status_patch("current_status", knockdowns=1, submission_hold=None) == []
@@ -118,7 +118,7 @@ def test_a_leftover_current_status_is_a_warning():
     from fights.engine import balance as B
 
     data = sheet("A", tier="fit")
-    data["current_status"].update(knockdowns=1, submission_hold=None)
+    R.st(data).update(knockdowns=1, submission_hold=None)
     errors, warnings = B.lint_sheet(data)
     assert errors == [] and B.LEFTOVER in warnings
     assert B.LEFTOVER == ("current_status is left over from before fight states: only resuming an old fight "
@@ -127,7 +127,7 @@ def test_a_leftover_current_status_is_a_warning():
 
 def test_load_tier_is_lenient_where_load_was():
     data = sheet("A", stats={"LCK": 3}, actions=[action(cost=-1)])  # extra stat, an action the editor rejects
-    data["current_status"]["conditions"] = {"sleepy": 1}
+    R.st(data)["conditions"] = {"sleepy": 1}
     assert S.load_error(data) is None
     assert S.load_error({k: v for k, v in data.items() if k != "actions"}) == "missing 'actions'"
 

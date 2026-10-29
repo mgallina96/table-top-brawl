@@ -16,6 +16,7 @@ from fights.engine import balance as B
 from fights.engine import rating as RT
 from fights.engine import paths
 from fights.engine import resolve as R
+from conftest import use_grid
 
 ROOT = paths.ROOT
 SHEETS = sorted(glob.glob(str(paths.DATA / "fighters" / "*.json")))
@@ -75,22 +76,23 @@ def test_fixed_creatures_arent_rated(capsys):
     assert any(line.startswith("wolf") and "level" in line for line in out[1:])
 
 
-def test_the_ai_only_plays_legal_moves(monkeypatch):
+def test_the_ai_only_plays_legal_moves(monkeypatch, fight):
     """Everything the AI resolves passes why_not first, and the pool is left as it was."""
     real = R.resolve
 
     def checked(actor, a, target, obj, rng, others=(), compel_target=None, **kw):
-        assert R.why_not(a, actor, target, set(), obj, others, compel_target, to=kw.get("to"),
-                         sides=kw.get("sides"), grid=kw.get("grid")) is None, (a["id"], kw.get("to"))
+        use_grid(actor.session, kw.get("grid"))
+        actor.session.set_sides(kw.get("sides"))
+        assert R.why_not(actor.session.state, R.Command(actor=actor, action=a, target=target, object=obj, others=others, compel_target=compel_target, to=kw.get("to"), env=set())) is None, (a["id"], kw.get("to"))
         assert a["id"] != "help" and not a.get("flee") or R.compulsion(actor), a["id"]
         return real(actor, a, target, obj, rng, others, compel_target, **kw)
 
     monkeypatch.setattr(R, "resolve", checked)
-    R.POOL[:] = [{"name": "stone", "tags": ["light", "throwable"]}]
+    fight.set_ground([{"name": "stone", "tags": ["light", "throwable"]}])
     for i, stem in enumerate(("pete_rammer", "zoya_mitchell", "luz_avalos")):
         RT.duel(sheet(stem), B.baseline(5), i, R.common_actions())
-    assert R.POOL == [{"name": "stone", "tags": ["light", "throwable"]}]
-    R.POOL.clear()
+    assert fight.state.ground == [{"name": "stone", "tags": ["light", "throwable"]}]
+    fight.set_ground([])
 
 
 def test_duels_start_on_the_arena_with_the_sides_swapped(monkeypatch):

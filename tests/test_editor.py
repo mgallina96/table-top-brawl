@@ -576,7 +576,7 @@ def test_sheet_edit_and_save_when_fresh(data):
 @pytest.mark.tui_editor
 def test_a_leftover_current_status_survives_a_save(data):
     path = with_leftover(data, hp=3)
-    leftover = json.loads(path.read_text(encoding="utf-8"))["current_status"]
+    leftover = R.st(json.loads(path.read_text(encoding="utf-8")))
 
     async def test(app, pilot):
         o = owner(app, "sheet", "Pete Rammer")
@@ -593,7 +593,7 @@ def test_a_leftover_current_status_survives_a_save(data):
 
     drive(make_app(data), test)
     d = json.loads(path.read_text(encoding="utf-8"))
-    assert d["stats"]["STR"] == 8 and d["current_status"] == leftover
+    assert d["stats"]["STR"] == 8 and R.st(d) == leftover
 
 
 @pytest.mark.tui_editor
@@ -897,7 +897,7 @@ def test_sheet_json_has_no_status(data):
         app.main.query_one("#json", TextArea).load_text(json.dumps(dict(shown, notes="edited")))
         app.apply_json()
         await until(pilot, lambda: o.record().get("notes") == "edited")
-        assert o.record()["current_status"]["hp"] == 3  # kept
+        assert R.st(o.record())["hp"] == 3  # kept
         assert o.record()["actions"] is o.actions
 
     drive(make_app(data), test)
@@ -1898,7 +1898,7 @@ def test_scenarios_in_the_tree(data):
         assert 'dogs: last side standing  "the alley is theirs"' in summary
         assert 'round 4: guard_dog  "A fourth dog slips out of the back door."' in summary
         await open_scenario(app, pilot, "Death Match")
-        assert {s["name"]: s["current_status"]["position"] for s in p.stubs} == {
+        assert {s["name"]: R.st(s)["position"] for s in p.stubs} == {
             "Blade trap 1": [12, 9], "Blade trap 2": [17, 10], "S1": [14, 1], "S2": [15, 18]}
         await open_scenario(app, pilot, "Broken")
         assert "an entry needs a 'sheet' or a 'creature'" in problems_text(app)

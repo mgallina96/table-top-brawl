@@ -364,7 +364,7 @@ class Records:
     def __init__(self, editor: EditorApp) -> None:
         """Set up the area for `editor` (the app holds the records and the selection)."""
         self.editor = editor
-        self.lock = threading.Lock()  # one simulation at a time (they borrow R.POOL)
+        self.lock = threading.Lock()  # one simulation at a time (the AI keeps per-suggestion caches in module state)
         self._timer = None  # the debounced figures or rating
 
     def matchup_options(self, *, attacker: bool) -> list:

@@ -21,9 +21,9 @@ def run(capsys, *argv):
 def files(make_char, tmp_path):
     """A and B on the default arena, 3 cells apart (3,4 and 6,4)."""
     a, b = make_char("A", initiative=3), make_char("B", initiative=1)
-    R.set_range(a, b, "apart")
-    R.save(a)
-    R.save(b)
+    R.set_range_scene(a, b, "apart")
+    a.session.save()
+    b.session.save()
     return tmp_path / "A.json", tmp_path / "B.json"
 
 
@@ -192,12 +192,12 @@ class TestOtherCommands:
         with pytest.raises(SystemExit):
             R.main(["range", str(a), str(b), "far"])
 
-    def test_reset(self, capsys, files):
+    def test_reset(self, capsys, files, fight):
         a, b = files
         run(capsys, "range", a, b, "clinch")
         run(capsys, "act", a, "guard")
         R.spawn_object("beer bottle")
-        R.save_pool()
+        fight.save()
         before = snapshot(a, b)[:2]
         code, out = run(capsys, "reset", a, b)
         assert code == 0 and out["fight"] == str(R.CLI_FIGHT)
@@ -206,7 +206,7 @@ class TestOtherCommands:
         assert state == {"version": 2, "status": {}, "ground": [], "terrain": {"spent": [], "revealed": []}}  # fresh
         for p in (a, b):
             d = json.loads(p.read_text())
-            assert R.load(str(p))["current_status"] == d["starting_status"]
+            assert R.st(R.load(str(p))) == d["starting_status"]
 
     def test_initiative(self, capsys, files, make_char, tmp_path):
         make_char(
@@ -247,11 +247,11 @@ class TestOtherCommands:
         """Marco and Dario by the warehouse's loading door, Lucia near a pillar eleven cells away."""
         grid = R.load_map(WAREHOUSE)
         m, d, lu = make_char("Marco"), make_char("Dario"), make_char("Lucia")
-        R.place(m, (24, 1), [], grid)
-        R.place(d, (25, 1), [m], grid)
-        R.place(lu, (17, 12), [m, d], grid)
+        R.place_scene(m, (24, 1), [], grid)
+        R.place_scene(d, (25, 1), [m], grid)
+        R.place_scene(lu, (17, 12), [m, d], grid)
         for c in (m, d, lu):
-            R.save(c)
+            c.session.save()
         return [tmp_path / f"{n}.json" for n in ("Marco", "Dario", "Lucia")]
 
     def test_status_prose(self, capsys, trio):
@@ -275,11 +275,11 @@ class TestOtherCommands:
         """B dies at 4,4: status prints where they fell (null for the living); reset clears it."""
         pa, pb = files
         a, b = R.load(str(pa)), R.load(str(pb))
-        R.place(b, (4, 4), [a])
-        b["current_status"]["hp"] = -30
-        R.cleanup([a, b])
-        R.save(a)
-        R.save(b)
+        R.place_scene(b, (4, 4), [a])
+        R.st(b)["hp"] = -30
+        R.cleanup_scene([a, b])
+        a.session.save()
+        b.session.save()
         code, out = run(capsys, "status", pa, pb)
         assert code == 0
         assert out["B"]["dead"] is True and out["B"]["position"] is None and out["B"]["died_at"] == [4, 4]

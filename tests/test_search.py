@@ -16,23 +16,20 @@ from fights.engine import balance as B
 from fights.engine import dice as D
 from fights.engine import rating as RT
 from fights.engine import resolve as R
-from conftest import Dice, sheet
+from conftest import use_grid, Dice, sheet, Ground
 from test_ai_crowd import melee
 
 ENV = {"open"}
 
 
 @pytest.fixture(autouse=True)
-def ground():
-    saved = list(R.POOL)
-    R.POOL[:] = []
-    yield R.POOL
-    R.POOL[:] = saved
+def ground(fight):
+    return Ground(fight)
 
 
 def put(chars, *cells):
     for c, cell in zip(chars, cells, strict=True):
-        R.place(c, cell, chars)
+        R.place_scene(c, cell, chars)
     return chars
 
 
@@ -68,8 +65,8 @@ def old_duel(a, b, seed, pool, picker, max_turns=RT.MAX_TURNS):
     grid = R.default_grid()
     sx, sy = R.start_cell(grid)
     west, east = (x, y) if seed % 2 == 0 else (y, x)
-    R.place(west, (sx, sy), [], grid)
-    R.place(east, (sx + RT.DUEL_GAP, sy), [west], grid)
+    R.place_scene(west, (sx, sy), [], grid)
+    R.place_scene(east, (sx + RT.DUEL_GAP, sy), [west], grid)
     order = sorted(scene, key=lambda c: (rng.roll("initiative", c) + R.initiative_of(c), rng.tiebreak("initiative", c)), reverse=True)
     saved = list(R.POOL)
     R.POOL[:] = []
@@ -81,14 +78,15 @@ def old_duel(a, b, seed, pool, picker, max_turns=RT.MAX_TURNS):
                 foe = y if actor is x else x
                 res["turns"] = turn + 1
                 if not R.can_act(actor) or R.compel_stuck(actor, set(), scene):
-                    R.upkeep(actor, rng)
-                    R.cleanup(scene)
+                    R.upkeep_scene(actor, rng)
+                    R.cleanup_scene(scene)
                 else:
                     m = picker(actor, foe, acts[actor["name"]], scene, grid, rng)
                     hp = R.st(foe)["hp"]
-                    ev = R.resolve(actor, m.action, m.target, m.object, rng, scene, m.compel_target, to=m.to,
-                                   away=m.away, sides=RT.DUEL_SIDES, grid=grid, land=m.land)
-                    R.cleanup(scene)
+                    use_grid(actor.session, grid)
+                    actor.session.set_sides(RT.DUEL_SIDES)
+                    ev = actor.session.resolve(R.Command(actor=actor, action=m.action, target=m.target, object=m.object, others=scene, compel_target=m.compel_target, to=m.to, away=m.away, land=m.land), rng)
+                    R.cleanup_scene(scene)
                     if actor is x:
                         res["used"][m.action["id"]] += 1
                         res["own_turns"] += 1
@@ -156,12 +154,12 @@ def one_move(r, actor, scene, runs, env):
     out = []
     saved = list(R.POOL)
     for i in range(runs):
-        copies = R.fork(scene)
+        copies = R.copy_fighters(scene)
         R.POOL[:] = saved
         me = copies[scene.index(actor)]
         tgt = None if r["target"] is None else copies[scene.index(r["target"])]
-        R.resolve(me, r["action"], tgt, r["object"], D.Dice(AI.SIM_SEED + i), copies, None, to=r.get("to"))
-        R.cleanup(copies)
+        me.session.resolve(R.Command(actor=me, action=r["action"], target=tgt, object=r["object"], others=copies, to=r.get("to")), D.Dice(AI.SIM_SEED + i))
+        R.cleanup_scene(copies)
         out.append(AI.evaluate(me, copies, env=env, cache={}) - before)
     R.POOL[:] = saved
     return out
@@ -192,7 +190,7 @@ class TestRollouts:
         hit = AI.suggest(a, scene, ENV, deep=False)[0]
         assert hit["target"] is b and R.cell_dist(hit["to"], R.position(b)) == 1
         far = entry(act(a, "wait"), to=(1, 8))  # 4 cells from B, who moves 1
-        assert R.why_not(far["action"], a, None, ENV, None, scene, to=far["to"]) is None
+        assert R.why_not(a.session.state, R.Command(actor=a, action=far["action"], others=scene, to=far["to"], env=ENV)) is None
 
         def score(r, depth):
             return mean(AI.lookahead(r, a, scene, runs=50, env=ENV, depth=depth))
@@ -235,14 +233,14 @@ class TestRollouts:
         assert [(r["action"]["id"], r["to"], r["score"]) for r in one] == [
             (r["action"]["id"], r["to"], r["score"]) for r in two]
 
-    def test_scene_and_pool_untouched(self, ground):
+    def test_scene_and_pool_untouched(self, ground, fight):
         a, b = duo(a_hp=10)
         scene = [a, b]
         R.spawn_object("beer bottle", at=(3, 5))
-        before, pool = copy.deepcopy(scene), copy.deepcopy(R.POOL)
-        ids = [id(o) for o in R.POOL]
+        before, pool = copy.deepcopy(scene), copy.deepcopy(fight.state.ground)
+        ids = [id(o) for o in fight.state.ground]
         AI.suggest(a, scene, ENV, budget=AI.DUEL._replace(depth=4, runs=20, top=3))
-        assert scene == before and R.POOL == pool and [id(o) for o in R.POOL] == ids
+        assert scene == before and fight.state.ground == pool and [id(o) for o in fight.state.ground] == ids
 
     def test_turn_order(self):
         a, b, c = sheet("A", initiative=1), sheet("B", initiative=5), sheet("C", initiative=3)

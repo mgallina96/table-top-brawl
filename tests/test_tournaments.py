@@ -522,7 +522,7 @@ def play_match(state: T.TournamentState, si: int, mi: int, rng: Dice, limit: int
         w = T.tiebreak(a, b, state.rng())
         outcome = T.referee_outcome(m["entrant_sides"][m["entrants"][0 if w is a else 1]])
     winner = T.winner_of(outcome, m["entrant_sides"])
-    state.record_result(si, mi, winner, outcome, {n: by[n]["current_status"] for n in m["names"]})
+    state.record_result(si, mi, winner, outcome, {n: R.st(by[n]) for n in m["names"]})
     return winner
 
 
@@ -1089,7 +1089,7 @@ class TestTeams:
 
         a, b = [c(10), c(0)], [c(4), c(4)]
         assert T.side_share(a) == 0.5 and T.tiebreak(a, b, random.Random(0)) is a
-        assert T.tiebreak([c(10), c(-10)], [c(1)], random.Random(0))[0]["current_status"]["hp"] == 1  # dead: lowest
+        assert R.st(T.tiebreak([c(10), c(-10)], [c(1)], random.Random(0))[0])["hp"] == 1  # dead: lowest
 
     def test_one_member_of_a_team(self, tmp_path):
         data = {"name": "Crews", "seed": 3, "teams": crews(2), "rounds": [TEAMS]}

@@ -495,7 +495,7 @@ def test_a_fight_then_the_menu(monkeypatch, tmp_path):
 
 
 @pytest.mark.tui_fight
-def test_two_fights_in_a_row(monkeypatch, tmp_path):
+def test_two_fights_in_a_row(monkeypatch, tmp_path, fight):
     """Two new fights from the menu, one after the other: the second is its own fight, nothing of the first."""
     shown = []
 
@@ -510,9 +510,9 @@ def test_two_fights_in_a_row(monkeypatch, tmp_path):
         await until(pilot, lambda: app.ready)
         await until(pilot, lambda: (app.creature_dir / F.SETTINGS).exists())
         if not shown:  # something on the first fight's ground
-            R.POOL.append({"name": "beer bottle", "tags": ["light"], "at": [1, 1]})
-        shown.append({"folder": app.creature_dir, "open": R.FIGHT["dir"], "names": [c["name"] for c in app.chars],
-                      "statuses": set(R.FIGHT["status"]), "pool": list(R.POOL)})
+            fight.set_ground([*fight.state.ground, {"name": "beer bottle", "tags": ["light"], "at": [1, 1]}])
+        shown.append({"folder": app.creature_dir, "open": fight.folder, "names": [c["name"] for c in app.chars],
+                      "statuses": set(R.FIGHT["status"]), "pool": list(fight.state.ground)})
         await press(pilot, "ctrl+q")
 
     seen = scripted(monkeypatch, [first, fight, second, fight, quit_menu])
@@ -591,7 +591,7 @@ def test_an_error_comes_back_to_the_menu(monkeypatch, tmp_path):
     for n in ("aida_grassi", "zoie_ross"):
         c = R.load(fighter(n))
         R.st(c)["hp"] = -30
-        R.save(c)
+        c.session.save()
     shown = {}
 
     async def pick(app, pilot):

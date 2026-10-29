@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 
-from conftest import Dice
+from conftest import use_grid, Dice
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from test_path import make_map, open_map, walled
@@ -20,9 +20,10 @@ def play(grid, chars, turns: int, sides=None):
     for t in range(2 * turns):
         c = chars[t % 2]
         r = AI.suggest(c, chars, ENV, sides, grid=grid)[0]
-        R.resolve(c, r["action"], r["target"], r["object"], rng, chars, r["compel_target"], to=r.get("to"),
-                  away=r.get("away"), sides=sides, grid=grid, land=r.get("land"))
-        R.cleanup(chars)
+        use_grid(c.session, grid)
+        c.session.set_sides(sides)
+        c.session.resolve(R.Command(actor=c, action=r["action"], target=r["target"], object=r["object"], others=chars, compel_target=r["compel_target"], to=r.get("to"), away=r.get("away"), land=r.get("land")), rng)
+        R.cleanup_scene(chars)
         if R.steps_to(grid, R.position(a), R.position(b)) <= 2:
             return t // 2 + 1
     return None
@@ -30,8 +31,8 @@ def play(grid, chars, turns: int, sides=None):
 
 def two(make_char, grid, pa, pb):
     a, b = make_char("A", side="red"), make_char("B", side="blue")
-    R.place(a, pa, [b], grid)
-    R.place(b, pb, [a], grid)
+    R.place_scene(a, pa, [b], grid)
+    R.place_scene(b, pb, [a], grid)
     return [a, b]
 
 
@@ -63,8 +64,8 @@ def test_someone_who_wants_out_walks_the_path_to_the_exit(make_char, tmp_path):
     rows[19] = "." * 10 + "D" + "." * 9
     grid = make_map(tmp_path, rows, "exitmap")
     a, b = make_char("A", side="red"), make_char("B", side="blue")
-    R.place(a, (10, 10), [b], grid)
-    R.place(b, (1, 1), [a], grid)
+    R.place_scene(a, (10, 10), [b], grid)
+    R.place_scene(b, (1, 1), [a], grid)
     R.want_to_yield(a, [])
     walks = [m for m in AI.moves(a, [a, b], R.all_actions(a), ENV, [a, b], grid=grid)
              if m.action["id"] == "wait" and any("exit" in label for label, _ in m.extra)]

@@ -14,6 +14,7 @@ import pytest
 from fights.engine import paths
 from fights.engine import resolve as R
 from invariants import COMPEL_FIRST, COMPELS, GRAPPLE, fight, narrator_text
+from conftest import use_grid
 
 ROOT = paths.ROOT
 
@@ -49,10 +50,8 @@ def test_bar_brawls_by_the_back_door_spring_the_plate(make_char):
     stays revealed, never fires again (check_traps()), and the narration of it carries no digits."""
     seen: Counter = Counter()
     for seed in range(12):
-        R.clear_traps()
         chars = [make_char(f"{n}{seed}", stats={"STR": 6, "AGI": 3}) for n in "ABCD"]
         fight(chars, seed, max_turns=80, seen=seen, grid=BAR, around=(20, 2))
-    R.clear_traps()
     assert seen["trap sprung"], f"the plate never went off: {dict(seen)}"
 
 
@@ -62,10 +61,8 @@ def test_pit_brawls_reach_the_spikes(make_char):
     seen: Counter = Counter()
     grid = R.load_map(str(paths.DATA / "maps" / "pit_arena.json"))
     for seed in range(12):
-        R.clear_traps()
         chars = [make_char(f"{n}{seed}", stats={"STR": 6, "AGI": 4}) for n in "ABCD"]
         fight(chars, seed, max_turns=100, seen=seen, grid=grid, around=(14, 8))
-    R.clear_traps()
     assert seen["terrain enter"] or seen["terrain shoved"] or seen["terrain stay"], dict(seen)
 
 
@@ -77,10 +74,11 @@ def test_feature_names_are_removed_before_the_check(make_char, tmp_path):
         "T": {"name": "the turn", "tags": ["exit"]}}}), encoding="utf-8")
     grid = R.load_map(path)
     a, b = make_char("Marco"), make_char("Dario")
-    R.place(a, (1, 1), [], grid)
-    R.place(b, (5, 1), [a], grid)
+    R.place_scene(a, (1, 1), [], grid)
+    R.place_scene(b, (5, 1), [a], grid)
     wait = next(x for x in R.all_actions(a) if x["id"] == "wait")
-    ev = R.resolve(a, wait, None, None, random.Random(1), [a, b], to=(3, 2), grid=grid)
+    use_grid(a.session, grid)
+    ev = a.session.resolve(R.Command(actor=a, action=wait, others=[a, b], to=(3, 2)), random.Random(1))
     assert ev["summary"].startswith("Marco makes for the turn.")
     assert not re.search(r"\bturns?\b", narrator_text(ev, [a, b], grid))
 
@@ -109,8 +107,8 @@ def test_grapple_heavy_brawls_reach_the_submission_rules(make_char):
             make_char(f"{n}{seed}", stats={"STR": 6, "TEC": 9, "END": 3})
             for n in "ABCD"
         )
-        R.set_range(a, b, "clinch")
-        R.set_range(c, a, "striking")
+        R.set_range_scene(a, b, "clinch")
+        R.set_range_scene(c, a, "striking")
         R.st(b).update(pinned_by=a["name"])
         R.st(b)["conditions"].update(pinned=None, prone=None)
         fight([a, b, c, d], seed, prefer=GRAPPLE, seen=seen)
@@ -135,7 +133,7 @@ def test_compel_heavy_brawls_reach_the_compulsion_rules(make_char):
             make_char(f"{n}{seed}", stats={"WIT": 8, "STR": 6}, actions=COMPELS)
             for n in "ABC"
         ]
-        R.set_range(chars[0], chars[1], "striking")
+        R.set_range_scene(chars[0], chars[1], "striking")
         fight(chars, seed, prefer=COMPEL_FIRST, seen=seen)
     for key in ("compelled", "shook_off", "used goad", "used turn_them", "used freeze"):
         assert seen[key], f"never saw '{key}': {dict(seen)}"
@@ -149,10 +147,10 @@ def test_pack_brawls_with_spawned_creatures(make_char, tmp_path):
     for seed in range(20):
         den = tmp_path / f"fight{seed}"
         chars = [make_char(f"P{seed}"), make_char(f"Q{seed}", stats={"STR": 7})]
-        chars += R.spawn_creature("wolf", den, [c["name"] for c in chars], count=3)
-        chars += R.spawn_creature("guard_dog", den, [c["name"] for c in chars])
+        chars += [chars[0].session.join(c) for c in R.spawn_creature("wolf", den, [c["name"] for c in chars], count=3)]
+        chars += [chars[0].session.join(c) for c in R.spawn_creature("guard_dog", den, [c["name"] for c in chars])]
         assert len({c["name"] for c in chars}) == len(chars)
-        R.set_range(chars[0], chars[2], "striking")
+        R.set_range_scene(chars[0], chars[2], "striking")
         fight(chars, seed, seen=seen)
     for key in ("used bite", "used lunge", "used maul", "used latch_on", "down"):
         assert seen[key], f"never saw '{key}': {dict(seen)}"
@@ -165,8 +163,8 @@ def test_brawls_round_a_blade_trap(make_char, tmp_path):
     for seed in range(12):
         den = tmp_path / f"fight{seed}"
         chars = [make_char(f"{n}{seed}", stats={"STR": 7, "TEC": 6}) for n in "ABC"]
-        (trap,) = R.spawn_creature("blade_trap", den, [c["name"] for c in chars])
-        R.place(trap, (4, 4), chars + [trap])
-        R.place(chars[0], (4, 5), chars + [trap])  # someone starts next to it
+        (trap,) = [chars[0].session.join(c) for c in R.spawn_creature("blade_trap", den, [c["name"] for c in chars])]
+        R.place_scene(trap, (4, 4), chars + [trap])
+        R.place_scene(chars[0], (4, 5), chars + [trap])  # someone starts next to it
         fight(chars + [trap], seed, prefer=GRAPPLE, seen=seen, around=(4, 4))
     assert seen["used swing"], dict(seen)

@@ -25,12 +25,12 @@ def tagged(make_char, name, *tags):
 @pytest.fixture
 def duo(make_char):
     a, b = tagged(make_char, "A", "cop", "armored"), tagged(make_char, "B", "undead", "large")
-    R.set_range(a, b, "striking")
+    R.set_range_scene(a, b, "striking")
     return a, b
 
 
 def why(a, b, req):
-    return R.why_not(action(requires=req), a, b, set(), None, [a, b])
+    return R.why_not(a.session.state, R.Command(actor=a, action=action(requires=req), target=b, others=[a, b], env=set()))
 
 
 class TestRequires:
@@ -70,15 +70,15 @@ class TestRequires:
 
     def test_untagged_characters(self, make_char):
         a, b = make_char("A"), make_char("B")
-        R.set_range(a, b, "striking")
+        R.set_range_scene(a, b, "striking")
         assert why(a, b, {"target_tags_any": ["undead"]}) == "defender needs a tag: undead"
         assert why(a, b, {}) is None
 
     def test_self_actions_check_the_actor(self, duo):
         a, _ = duo
         rally = action(target="self", requires={"self_tags": ["cop"]}, self_conditions=["bolstered"])
-        assert R.why_not(rally, a, None, set(), None) is None
-        assert R.why_not(dict(rally, requires={"self_tags": ["undead"]}), a, None, set(), None) == "actor is not tagged undead"
+        assert R.why_not(a.session.state, R.Command(actor=a, action=rally, others=(), env=set())) is None
+        assert R.why_not(a.session.state, R.Command(actor=a, action=dict(rally, requires={"self_tags": ["undead"]}), others=(), env=set())) == "actor is not tagged undead"
 
 
 class TestValidation:

@@ -130,9 +130,9 @@ def terrain_risks(
     ending = ", ending the move there" if after or a.get("move") else ", ending the turn there"
     out, seen = [], set()
     for i, cell in enumerate(way):
-        e = R.shown_entry(grid, cell)
+        e = R.shown_entry(grid, cell, R.traps_of(actor))
         last = i == len(way) - 1
-        for _, eff in R.live_effects(grid, cell, known=True):  # nothing of an unseen trap, nor of a spent one
+        for _, eff in R.live_effects(grid, cell, known=True, state=R.traps_of(actor)):  # nothing of an unseen trap, nor of a spent one
             if id(eff) not in seen and (eff["when"] == "enter" or (last and eff["when"] == "stay")):
                 seen.add(id(eff))
                 stops = eff["when"] == "enter" and any(

@@ -153,13 +153,13 @@ def test_scenario_notes():
     assert any(n.startswith("attacker WIT raised") for n in B.analyze(by_id["compel_duel"], n=10)["notes"])
 
 
-def test_simulation_leaves_the_pool_alone():
-    R.POOL[:] = [{"name": "chair", "tags": ["heavy"]}]
-    before = json.dumps(R.POOL)
+def test_simulation_leaves_the_pool_alone(fight):
+    fight.set_ground([{"name": "chair", "tags": ["heavy"]}])
+    before = json.dumps(fight.state.ground)
     for aid in ("pick_up", "throw_object", "disarm"):
         B.analyze(next(a for a in R.common_actions() if a["id"] == aid), n=30)
-    assert json.dumps(R.POOL) == before
-    R.POOL.clear()
+    assert json.dumps(fight.state.ground) == before
+    fight.set_ground([])
 
 
 def test_submission_and_compel_figures():

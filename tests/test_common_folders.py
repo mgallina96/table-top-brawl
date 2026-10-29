@@ -104,15 +104,15 @@ class TestFolders:
 
 
 class TestObjectsAndCreatures:
-    def test_objects_from_a_tree(self, tmp_path, monkeypatch):
+    def test_objects_from_a_tree(self, tmp_path, monkeypatch, fight):
         root = tmp_path / "objs"
         put(root, "weapons/blades.json", {"objects": [{"name": "dagger", "tags": ["light", "sharp"]}]})
         put(root, "junk.json", {"objects": [{"name": "brick", "tags": ["heavy", "throwable"]}]})
         monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", root)
-        monkeypatch.setattr(R, "POOL", [])
+        pass
         assert [o["name"] for o in R.common_objects()] == ["brick", "dagger"]
         (d,) = R.spawn_object("Dagger")
-        assert d["tags"] == ["light", "sharp"] and R.POOL == [d]
+        assert d["tags"] == ["light", "sharp"] and fight.state.ground == [d]
 
     def test_object_names_are_unique_ignoring_case(self, tmp_path, monkeypatch):
         root = tmp_path / "objs"
@@ -149,9 +149,9 @@ class TestObjectsAndCreatures:
 
 def test_cli_common_takes_a_folder(tmp_path, capsys, make_char):
     a, b = make_char("A"), make_char("B")
-    R.set_range(a, b, "apart")  # the CLI needs everyone placed
-    R.save(a)
-    R.save(b)
+    R.set_range_scene(a, b, "apart")  # the CLI needs everyone placed
+    a.session.save()
+    b.session.save()
     root = tmp_path / "pool"
     put(root, "x/only.json", {"actions": [{"id": "only", "name": "only", "category": "recovery", "target": "self"}]})
     R.main(["--common", str(root), "options", a["_path"], b["_path"]])

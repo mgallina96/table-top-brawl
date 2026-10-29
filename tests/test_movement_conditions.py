@@ -28,7 +28,7 @@ SPRINT = {"id": "sprint", "name": "sprint", "category": "movement", "target": "s
 
 
 def put(c, x, y, *others):
-    R.place(c, (x, y), others)
+    R.place_scene(c, (x, y), others)
 
 
 def with_conds(c, *conds):
@@ -122,44 +122,44 @@ class TestRootedBlocks:
 
     def test_walking_with_to(self, make_char):
         a, b = rooted_pair(make_char, (3, 4), (7, 7))
-        assert R.why_not(common("guard"), a, None, set(), None, [a, b], to=(3, 5)) == "can't move: rooted"
+        assert R.why_not(a.session.state, R.Command(actor=a, action=common("guard"), others=[a, b], to=(3, 5), env=set())) == "can't move: rooted"
 
     def test_the_cli_refuses_to(self, make_char, capsys):
         a, b = rooted_pair(make_char, (3, 4), (7, 7))
-        R.save(a)
-        R.save(b)
+        a.session.save()
+        b.session.save()
         assert R.main(["act", a["_path"], "wait", b["_path"], "--to", "3,5"]) != 0
         assert "can't move: rooted" in capsys.readouterr().out
 
     def test_dash(self, make_char):
         a, b = rooted_pair(make_char, (1, 1), (8, 8))
-        assert R.why_not(common("close_in"), a, b, set(), None, [a, b], to=(3, 1)) == "can't move: rooted"
+        assert R.why_not(a.session.state, R.Command(actor=a, action=common("close_in"), target=b, others=[a, b], to=(3, 1), env=set())) == "can't move: rooted"
 
     def test_disengage(self, make_char):
         a, b = rooted_pair(make_char, (3, 4), (4, 4))
-        assert R.why_not(common("back_off"), a, b, set(), None, [a, b], to=(1, 2)) == "can't move: rooted"
+        assert R.why_not(a.session.state, R.Command(actor=a, action=common("back_off"), target=b, others=[a, b], to=(1, 2), env=set())) == "can't move: rooted"
 
     def test_no_tackle_from_two_cells(self, make_char):
         a, b = rooted_pair(make_char, (5, 4), (3, 4))
-        assert "rooted" in R.why_not(common("tackle"), a, b, set(), None, [a, b])
+        assert "rooted" in R.why_not(a.session.state, R.Command(actor=a, action=common("tackle"), target=b, others=[a, b], env=set()))
 
     def test_no_slipping_away(self, make_char):
         a, b = rooted_pair(make_char, (3, 4), (4, 4))
         spin = action(id="spin", range=["striking", "clinch"], set_range="apart", category="movement")
-        assert R.why_not(spin, a, b, set(), None, [a, b]) == "rooted"
+        assert R.why_not(a.session.state, R.Command(actor=a, action=spin, target=b, others=[a, b], env=set())) == "rooted"
 
     def test_no_move_after_the_action(self, make_char):
         a, b = rooted_pair(make_char, (3, 4), (4, 4))
-        assert "rooted" in R.why_not(common("jab"), a, b, set(), None, [a, b], then=(3, 5))
-        assert R.why_not(common("jab"), a, b, set(), None, [a, b], then=(3, 4)) is None  # staying is no move
+        assert "rooted" in R.why_not(a.session.state, R.Command(actor=a, action=common("jab"), target=b, others=[a, b], then=(3, 5), env=set()))
+        assert R.why_not(a.session.state, R.Command(actor=a, action=common("jab"), target=b, others=[a, b], then=(3, 4), env=set())) is None  # staying is no move
 
     def test_no_fleeing(self, make_char):
         a, b = rooted_pair(make_char, (4, 8), (4, 2))
-        assert R.why_not(common("flee"), a, b, set(), None, [a, b]) == "rooted"
+        assert R.why_not(a.session.state, R.Command(actor=a, action=common("flee"), target=b, others=[a, b], env=set())) == "rooted"
 
     def test_no_sprint(self, make_char):
         a, _ = rooted_pair(make_char, (3, 4), (7, 7))
-        assert R.why_not(SPRINT, a, None, set(), None) == "actor is rooted"
+        assert R.why_not(a.session.state, R.Command(actor=a, action=SPRINT, others=(), env=set())) == "actor is rooted"
 
 
 class TestRootedForced:
@@ -167,30 +167,30 @@ class TestRootedForced:
         a, b = make_char("A"), make_char("B", current=ROOTED)
         put(a, 3, 4)
         put(b, 4, 5, a)
-        ev = R.resolve(a, common("shove"), b, None, ScriptedDice({"attack": 9, "defense": 5}), [a, b])
+        ev = a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 5}))
         assert R.position(b) == (5, 6) and ev["pushed"] == 1
 
     def test_dragged_anyway(self, make_char):
         a, b = make_char("A"), make_char("B", current=ROOTED)
         put(a, 3, 4)
         put(b, 4, 4, a)
-        R.relate(a, b, "clinch")
-        R.resolve(a, common("drag"), b, None, ScriptedDice({"attack": 10, "defense": 1}), [a, b], to=(1, 4))
+        R.relate_scene(a, b, "clinch")
+        a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(1, 4)), ScriptedDice({"attack": 10, "defense": 1}))
         assert R.position(a) == (1, 4) and R.position(b) == (2, 4)
 
     def test_thrown_anyway(self, make_char):
         a, b = make_char("A"), make_char("B", current=ROOTED)
         put(a, 3, 3)
         put(b, 4, 3, a)
-        R.relate(a, b, "clinch")
-        ev = R.resolve(a, common("throw"), b, None, ScriptedDice({"attack": 10, "defense": 1, "damage": 3}), [a, b])
+        R.relate_scene(a, b, "clinch")
+        ev = a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1, "damage": 3}))
         assert R.position(b) == (2, 3) and ev["landed"] == [2, 3]
 
     def test_still_swinging(self, make_char):
         a, b = rooted_pair(make_char, (3, 4), (4, 4))
         jab = common("jab")
-        assert R.why_not(jab, a, b, set(), None, [a, b]) is None
-        ev = R.resolve(a, jab, b, None, ScriptedDice({"attack": 9, "defense": 2, "damage": 3}), [a, b])
+        assert R.why_not(a.session.state, R.Command(actor=a, action=jab, target=b, others=[a, b], env=set())) is None
+        ev = a.session.resolve(R.Command(actor=a, action=jab, target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 2, "damage": 3}))
         assert ev["result"] in ("hit", "crit") and R.position(a) == (3, 4)
 
 
@@ -202,7 +202,7 @@ class TestActions:
         a, b = make_char("A"), make_char("B")
         put(a, 3, 4)
         put(b, 4, 4, a)
-        ev = R.resolve(a, LEG_KICK, b, None, ScriptedDice({"attack": 9, "defense": 2, "damage": 2}), [a, b])
+        ev = a.session.resolve(R.Command(actor=a, action=LEG_KICK, target=b, others=[a, b]), ScriptedDice({"attack": 9, "defense": 2, "damage": 2}))
         assert ev["result"] in ("hit", "crit")
         assert R.st(b)["conditions"]["slowed"] == 2
         assert "B is slowed" in ev["summary"]
@@ -211,8 +211,8 @@ class TestActions:
         a, b = make_char("A"), make_char("B")
         put(a, 3, 4)
         put(b, 4, 4, a)
-        R.relate(a, b, "clinch")
-        ev = R.resolve(a, STAMP_FOOT, b, None, ScriptedDice({"attack": 6, "defense": 4, "damage": 1}), [a, b])
+        R.relate_scene(a, b, "clinch")
+        ev = a.session.resolve(R.Command(actor=a, action=STAMP_FOOT, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 4, "damage": 1}))
         assert ev["result"] == "hit"
         assert R.st(b)["conditions"]["rooted"] == 1
         assert R.rooted(b)
@@ -222,15 +222,15 @@ class TestActions:
         a, b = make_char("A"), make_char("B")
         put(a, 3, 4)
         put(b, 4, 4, a)
-        R.relate(a, b, "clinch")
-        ev = R.resolve(a, STAMP_FOOT, b, None, ScriptedDice({"attack": 5, "defense": 4, "damage": 1}), [a, b])
+        R.relate_scene(a, b, "clinch")
+        ev = a.session.resolve(R.Command(actor=a, action=STAMP_FOOT, target=b, others=[a, b]), ScriptedDice({"attack": 5, "defense": 4, "damage": 1}))
         assert ev["result"] == "hit" and "rooted" not in R.st(b)["conditions"]
 
     def test_a_sprint_hastens(self, make_char):
         a, b = make_char("A", speed=3), make_char("B")
         put(a, 1, 1)
         put(b, 8, 8, a)
-        ev = R.resolve(a, SPRINT, None, None, ScriptedDice(), [a, b])
+        ev = a.session.resolve(R.Command(actor=a, action=SPRINT, others=[a, b]), ScriptedDice())
         assert R.has(a, "hastened")
         assert R.speed(a) == 5
         assert "A is quick on their feet" in ev["summary"]

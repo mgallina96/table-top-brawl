@@ -292,8 +292,16 @@ class FightState:
     __hash__ = None  # type: ignore[assignment]  a state holds dicts
 
     def snapshot(self) -> tuple:
-        """A deep copy of everything that changes (not the definitions), to compare a state with itself later."""
-        return copy.deepcopy(self._fields())
+        """A copy of everything that changes (not the definitions), to compare a state with itself later."""
+        return (
+            {i: copy_status(s) for i, s in self.fighters.items()},
+            self.present,
+            copy.deepcopy(self.ground),
+            self.traps,
+            dict(self.sides),
+            self.env,
+            self.hide_unrevealed,
+        )
 
     def ids(self) -> list[str]:
         """Who is in the scene now, in join order."""
@@ -383,7 +391,7 @@ class Command:
         setter(self, "target", command_id(self.target))
         setter(self, "compel_target", command_id(self.compel_target))
         if self.others is not None:
-            setter(self, "others", tuple(command_id(o) for o in self.others))
+            setter(self, "others", tuple(o if isinstance(o, str) else command_id(o) for o in self.others))
         for k in ("to", "then", "away", "land"):
             if getattr(self, k) is not None:
                 setter(self, k, tuple(getattr(self, k)))

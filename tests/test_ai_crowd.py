@@ -8,7 +8,7 @@ from collections import Counter
 
 import pytest
 
-from conftest import Dice
+from conftest import use_grid, Dice
 from fights.engine import ai as AI
 from fights.engine import resolve as R
 from invariants import SHEETS, check_invariants, fresh
@@ -56,12 +56,12 @@ def ai_turn(actor, chars, order, grid, rng, deep):
     ranked = AI.suggest(actor, chars, ENV, grid=grid, budget=AI.FIGHT, deep=deep)
     assert ranked, f"{actor['name']} has no legal move"
     best = ranked[0]
-    why = R.why_not(best["action"], actor, best["target"], ENV, best["object"], chars, best["compel_target"],
-                    to=best.get("to"), grid=grid)
+    use_grid(actor.session, grid)
+    why = R.why_not(actor.session.state, R.Command(actor=actor, action=best["action"], target=best["target"], object=best["object"], others=chars, compel_target=best["compel_target"], to=best.get("to"), env=ENV))
     assert why is None, (actor["name"], best["action"]["id"], best.get("to"), why)  # legal as given
-    ev = R.resolve(actor, best["action"], best["target"], best["object"], rng, chars, best["compel_target"],
-                   to=best.get("to"), away=best.get("away"), grid=grid, land=best.get("land"))
-    R.cleanup(chars)
+    use_grid(actor.session, grid)
+    ev = actor.session.resolve(R.Command(actor=actor, action=best["action"], target=best["target"], object=best["object"], others=chars, compel_target=best["compel_target"], to=best.get("to"), away=best.get("away"), land=best.get("land")), rng)
+    R.cleanup_scene(chars)
     if ev.get("fled"):
         order.remove(actor)
         chars.remove(actor)
@@ -82,8 +82,8 @@ def rounds(chars, grid, seed, n_rounds, deep=False, check=True):
                 return log
             if not R.can_act(actor) or R.compel_stuck(actor, ENV, chars):
                 if not R.dead(actor):
-                    ev = R.upkeep(actor, rng)
-                    R.cleanup(chars)
+                    ev = R.upkeep_scene(actor, rng)
+                    R.cleanup_scene(chars)
                     if check:
                         check_invariants(chars, ev, grid)
                 continue
@@ -219,10 +219,10 @@ class TestNeighbourhood:
         chars = [actor, *foes, ally]
         cells = [(2, 2)] + [(3 + i, 2) for i in range(8)] + [(17, 17)]  # the foes in a row, 1 .. 8 cells away
         for c, cell in zip(chars, cells, strict=True):
-            R.place(c, cell, chars, grid)
+            R.place_scene(c, cell, chars, grid)
         holder = foes[5]  # the sixth nearest
-        R.place(ally, (R.position(holder)[0], R.position(holder)[1] + 1), chars, grid)
-        R.relate(ally, holder, "clinch")
+        R.place_scene(ally, (R.position(holder)[0], R.position(holder)[1] + 1), chars, grid)
+        R.relate_scene(ally, holder, "clinch")
         R.st(ally)["pinned_by"] = R.fid(holder)
         R.st(ally)["conditions"].update(pinned=None, prone=None)
         members, _, pruned, _, _ = AI.neighbourhood(actor, chars, None, grid, AI.FIGHT)
@@ -236,8 +236,8 @@ class TestNeighbourhood:
         p.write_text(json.dumps({"name": "wide", "rows": ["." * 50 for _ in range(50)], "legend": {}}))
         grid = R.load_map(str(p))
         a, b = make_char("A", side="red"), make_char("B", side="blue")
-        R.place(a, (2, 25), [b], grid)
-        R.place(b, (47, 25), [a], grid)
+        R.place_scene(a, (2, 25), [b], grid)
+        R.place_scene(b, (47, 25), [a], grid)
         ranked = AI.suggest(a, [a, b], ENV, grid=grid, budget=AI.FIGHT)
         best = ranked[0]
         assert best["action"]["id"] == "wait" and best["to"] is not None and R.cell_dist(best["to"], (47, 25)) < 45

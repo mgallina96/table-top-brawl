@@ -129,7 +129,7 @@ class Board:
         """
         to = self.to_for(a)
         left, caught, moved = R.then_budget(self.fight.actor, to, self.fight.chars, self.fight.grid, self.fight.sides)
-        copies = R.fork(self.fight.chars)
+        copies = R.copy_fighters(self.fight.chars)
         me = next(c for c in copies if R.fid(c) == R.fid(self.fight.actor))
         if to is not None:
             R.move_to(me, to, copies)
@@ -176,7 +176,7 @@ class Board:
             or not R.on_grid(self.fight.actor)
         ):
             return []
-        copies = R.fork(self.fight.chars)
+        copies = R.copy_fighters(self.fight.chars)
         by = {R.fid(c): c for c in copies}
         me = by[R.fid(self.fight.actor)]
         if (to := self.to_for(a)) is not None:
@@ -218,6 +218,11 @@ class Board:
 
     def refresh_map(self, scene: list | None = None, note: str = "") -> None:
         """Draw the map pane: the fight, or `scene` (a dry run's copies) with `note` under it."""
+        with R.seen_traps(self.fight.traps):  # the room as the fight's traps leave it
+            self._refresh_map(scene, note)
+
+    def _refresh_map(self, scene: list | None, note: str) -> None:
+        """refresh_map() with the traps in view."""
         view = self.map_view()
         if view is None:
             return
@@ -308,7 +313,7 @@ class Board:
             cursor=view.cursor if self.fight.focused is view else None,
             dest=None if scene is not None else self.fight.dest,
             away=None if scene is not None else self.fight.away,
-            objects=R.POOL,
+            objects=self.fight.session.state.ground,
             window=win,
             tileset=self.fight.tileset,
             overlay=self.map_overlay(actor, chars),
@@ -334,7 +339,7 @@ class Board:
                 self.fight.sides,
                 self.fight.side_colors,
                 width,
-                objects=R.POOL,
+                objects=self.fight.session.state.ground,
                 max_lines=LEGEND_LINES if frame else None,
                 tileset=self.fight.tileset,
                 overlays=self.fight.overlays if actor is not None else (),
@@ -404,7 +409,7 @@ class Board:
         feature as the fight sees it (an unrevealed trap is floor) with its cost and what it does, who stands or lies
         there, and the objects on it.
         """
-        e = R.shown_entry(self.fight.grid, cell)
+        e = R.shown_entry(self.fight.grid, cell, self.fight.traps)
         if e is None:
             return None
         bits = []
@@ -414,7 +419,7 @@ class Board:
             if e["blocks"] and not e.get("cross"):
                 name += " (blocks)"
             effects = [
-                f"{eff['when']}: {risk_text(eff)}" for _, eff in R.live_effects(self.fight.grid, cell, known=True)
+                f"{eff['when']}: {risk_text(eff)}" for _, eff in R.live_effects(self.fight.grid, cell, known=True, state=self.fight.traps)
             ]
             bits.append(name + (f" — {'; '.join(effects)}" if effects and not short else ""))
         for c in self.fight.chars:
@@ -422,7 +427,7 @@ class Board:
                 bits.append(c["name"] + out_label(c) + f" ({self.fight.side_label(c)})")
             elif R.dead(c) and R.st(c).get("died_at") and tuple(R.st(c)["died_at"]) == tuple(cell):
                 bits.append(f"{c['name']}'s body")
-        objs = [o["name"] for o in R.POOL if o.get("at") and tuple(o["at"]) == tuple(cell)]
+        objs = [o["name"] for o in self.fight.session.state.ground if o.get("at") and tuple(o["at"]) == tuple(cell)]
         if objs:
             bits.append("on the ground: " + ", ".join(objs))
         return (" · " if short else "\n").join(bits) or None
@@ -693,7 +698,7 @@ class Board:
                 self.fight.sides,
                 dict(self.fight.side_colors),
                 width,
-                objects=R.POOL,
+                objects=self.fight.session.state.ground,
                 tileset=self.fight.tileset,
                 overlays=self.fight.overlays,
                 level=view.level,

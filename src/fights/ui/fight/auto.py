@@ -185,7 +185,7 @@ class AutoPlay:
         self.fight.actions.rebuild_targets()
         self.fight.actions.rebuild_actions()
         if best["object"] is not None:  # pick-ups: the object it had in mind
-            idx = next((i for i, o in enumerate(R.POOL) if o is best["object"]), None)
+            idx = next((i for i, o in enumerate(self.fight.session.state.ground) if o is best["object"]), None)
             if idx is not None:
                 sel = self.fight.query_one("#pool", Selector)
                 sel.set_items(sel.items, f"p{idx}")

@@ -17,7 +17,7 @@ from fights import fight as F
 from fights.ui import mapview as M
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import sheet
+from conftest import sheet, spring_trap
 from syrupy.extensions.json import JSONSnapshotExtension
 
 ROOT = paths.ROOT
@@ -25,7 +25,7 @@ WAREHOUSE = str(paths.DATA / "maps" / "warehouse.json")
 
 
 def at(c: dict, x: int, y: int) -> dict:
-    c["current_status"]["position"] = [x, y]
+    R.st(c)["position"] = [x, y]
     return c
 
 
@@ -97,7 +97,7 @@ class TestViewport:
 
 def scene():
     a, b, c, d = sheet("Marco", side="bar"), sheet("Dario", side="street"), sheet("Wolf"), sheet("Wolf 2")
-    d["current_status"]["hp"] = 0
+    R.st(d)["hp"] = 0
     return [at(a, 2, 3), at(b, 5, 3), at(c, 7, 7), at(d, 1, 8)]
 
 
@@ -298,7 +298,7 @@ class TestTiles:
         assert "━━ the bar (climb 3, high cover)" in bar and "π  the chairs (slow 2)" in bar  # terrain marks kept
         assert "░░ a window" in bar  # not joined: the wall stops round it, as round a door
 
-    def test_an_unrevealed_plate_draws_exactly_as_floor(self, tmp_path):
+    def test_an_unrevealed_plate_draws_exactly_as_floor(self, tmp_path, fight):
         data = json.loads(BAR.read_text(encoding="utf-8"))
         data["rows"] = [r.replace("p", ".") for r in data["rows"]]
         del data["legend"]["p"]
@@ -317,7 +317,7 @@ class TestTiles:
         drawn = M.map_text(bar, chars, tileset="dark")
         floor = M.load_tileset("dark")["tiles"]["floor"]
         assert cell_of(drawn, bar, *PLATE)[0] == M.variant_of(floor, bar, PLATE)  # the floor's variant there
-        R.TRAPS["revealed"].add(PLATE)  # set off: its own tile
+        spring_trap(fight, revealed=PLATE)  # set off: its own tile
         assert cell_of(M.map_text(bar, chars, tileset="dark"), bar, *PLATE)[0] == "× "
         assert "a pressure plate" in M.legend_text(bar, chars, None, {}, 90, tileset="dark").plain
 
@@ -332,7 +332,7 @@ class TestOffscreen:
                  at(sheet("B1", side="blue"), 40, 5), at(sheet("In", side="blue"), 25, 25),
                  at(sheet("Solo"), 25, 45)]
         dead = at(sheet("Dead", side="red"), 1, 25)
-        dead["current_status"]["hp"] = -50
+        R.st(dead)["hp"] = -50
         actor = at(sheet("Me", side="blue"), 1, 1)
         counts = M.offscreen(win, chars + [dead, actor], None, actor)
         assert counts == {"←": {"red": 2}, "↗": {"blue": 1}, "↓": {None: 1}}
@@ -370,7 +370,7 @@ class TestOverview:
         grid = R.load_map(WAREHOUSE)
         me, foe = at(sheet("Me", side="red"), 20, 20), at(sheet("Foe", side="blue"), 30, 31)
         down = at(sheet("Down", side="blue"), 21, 20)
-        down["current_status"]["hp"] = 0
+        R.st(down)["hp"] = 0
         colors: dict = {}
         text, _ = M.overview_text(grid, [me, foe, down], colors=colors, actor=me, cols=50, rows=25)
 
@@ -452,8 +452,8 @@ class TestOverviewTiles:
 def corpse(name: str, cell, **kw) -> dict:
     """A dead fighter who fell on `cell` (no position, `died_at` recorded, as bury() leaves them)."""
     c = sheet(name, **kw)
-    c["current_status"]["hp"] = -30
-    c["current_status"]["died_at"] = list(cell)
+    R.st(c)["hp"] = -30
+    R.st(c)["died_at"] = list(cell)
     return c
 
 
@@ -475,7 +475,7 @@ class TestBodies:
     def test_a_body_where_it_fell(self):
         dario = corpse("Dario", (5, 3), side="street")
         lucia = at(sheet("Lucia", side="street"), 6, 3)
-        lucia["current_status"]["hp"] = 0  # down
+        R.st(lucia)["hp"] = 0  # down
         marco = at(sheet("Marco", side="bar"), 2, 3)
         text, legend, colors = self.draw([marco, dario, lucia])
         assert self.cell(text, 5, 3) == ("Da", M.DEAD_STYLE)
@@ -584,8 +584,8 @@ class TestStatusOrder:
     def test_the_dead_last(self):
         cs = self.chars()
         for c in cs[:3]:
-            c["current_status"]["hp"] = -50
-            c["current_status"].pop("position")
+            R.st(c)["hp"] = -50
+            R.st(c).pop("position")
         rows = F.status_order(cs, cs[10], "distance")
         assert rows[-3:] == cs[:3] and rows[0] is cs[10]
 
@@ -735,15 +735,15 @@ class TestOverlays:
         pal = at(sheet("Pal", side="a"), 5, 5)
         assert AI.threat_cells(me, [me, pal], grid) == {}
         down = at(sheet("Down", side="b"), 5, 5)
-        down["current_status"]["hp"] = 0
+        R.st(down)["hp"] = 0
         assert AI.threat_cells(me, [me, down], grid) == {}
         prone = at(sheet("Prone", side="b"), 5, 5)
-        prone["current_status"]["conditions"]["prone"] = None
+        R.st(prone)["conditions"]["prone"] = None
         assert AI.enemy_reach(prone) == 0 and AI.enemy_reach(pal) == R.speed(pal) + 1
         assert set(AI.threat_cells(me, [me, prone], grid)) == {(x, y) for x in (4, 5, 6) for y in (4, 5, 6)} - {(5, 5)}
         shooter = at(sheet("Gun", side="b"), 8, 8)
-        shooter["current_status"]["holding"] = {"name": "sling", "tags": ["ranged"]}
-        shooter["current_status"]["conditions"]["prone"] = None
+        R.st(shooter)["holding"] = {"name": "sling", "tags": ["ranged"]}
+        R.st(shooter)["conditions"]["prone"] = None
         counts = AI.threat_cells(me, [me, shooter], grid)
         assert (2, 2) in counts and (1, 1) not in counts  # 6 cells off it sees; 7 is out of range
 
@@ -785,25 +785,25 @@ class TestOverlays:
         M.map_text(grid, [hurt], colors=colors, tileset="dark")
         col = colors["red"]
         assert M.fade(hurt, col) == col  # full HP: the side's colour
-        hurt["current_status"]["hp"] = 5  # a quarter
+        R.st(hurt)["hp"] = 5  # a quarter
         style = cell_of(M.map_text(grid, [hurt], colors=colors, tileset="dark"), grid, 2, 2)[1]
         faded = M._mix(col, M.FADE_GREY, 0.7)  # 75% would be too much: capped at FADE_MAX
         assert f"bold {faded}" in style and faded not in (col, M.FADE_GREY)
-        hurt["current_status"]["hp"] = 10
+        R.st(hurt)["hp"] = 10
         assert M.fade(hurt, col) == M._mix(col, M.FADE_GREY, 0.5)
-        hurt["current_status"]["hp"] = 0  # down: dimmed as before
+        R.st(hurt)["hp"] = 0  # down: dimmed as before
         assert cell_of(M.map_text(grid, [hurt], colors=colors, tileset="dark"), grid, 2, 2)[1].startswith(f"dim {col}")
 
     def test_condition_markers(self):
         grid = R.default_grid()
         a, b = at(sheet("A"), 2, 2), at(sheet("B"), 3, 2)
-        b["current_status"]["conditions"]["bleeding"] = [3]
+        R.st(b)["conditions"]["bleeding"] = [3]
         text = M.map_text(grid, [a, b], tileset="dark")
         assert bg_of(cell_of(text, grid, 3, 2)[1]) == M.BLEED_BG and bg_of(cell_of(text, grid, 2, 2)[1]) != M.BLEED_BG
-        b["current_status"]["conditions"]["pinned"] = None  # pinned wins over bleeding
+        R.st(b)["conditions"]["pinned"] = None  # pinned wins over bleeding
         assert bg_of(cell_of(M.map_text(grid, [a, b], tileset="dark"), grid, 3, 2)[1]) == M.HELD_BG
-        b["current_status"]["conditions"] = {}
-        b["current_status"]["submission_hold"] = {"by": "A"}
+        R.st(b)["conditions"] = {}
+        R.st(b)["submission_hold"] = {"by": "A"}
         assert M.marker(b) == M.HELD_BG
         sel = M.map_text(grid, [a, b], tileset="dark", cursor=(3, 2))
         assert cell_of(sel, grid, 3, 2)[1].endswith(M.CURSOR_BG)  # the selection wins
