@@ -241,11 +241,15 @@ roll modifiers become one.
 
 ## Open Questions
 
-- Did #6 turn cell effects (`enter`, `stay`, `shoved`, falls) into step types? If not, `R.expect_cells()` lives
-  beside the engine's effect code (Decision 2); the author may prefer to fold that into #6.
-- Should `evaluate()`'s `trouble()` adopt some overrides too (getting up, the submission payoff), so the playouts
-  agree with the heuristic on them? Left as is here; the checkpoint's fidelity table shows where it matters.
-- Defaults after the checkpoint: exact or sampled, depth, `MAX_BRANCHES`, `DAMAGE_BANDS`.
+None left; the defaults are settled at the checkpoint by its numbers.
+
+- **Cell effects**: Decided (2026-10-29): #6 leaves them out, so `R.expect_cells()` lives beside the engine's effect code
+  (Decision 2).
+- **Overrides in `trouble()`**: Decided (2026-10-29): not up front. The checkpoint's fidelity table shows where the playouts and the
+  heuristic disagree; adopt an override there only where it changes picks.
+- **Defaults after the checkpoint**: Decided (2026-10-29): exact playouts become the default if they cost at most twice
+  `D1x10x3` and don't lose the mirror duels; otherwise sampled playouts stay, on named rolls. Depth, `MAX_BRANCHES`
+  and `DAMAGE_BANDS` are the fastest setting within one standard error of the best.
 
 ## Measurements
 

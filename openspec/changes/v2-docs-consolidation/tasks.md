@@ -64,8 +64,8 @@
 
 ## 6. Retire
 
-- [ ] 6.1 Remove `docs/v2/` (after 2.1), `docs/screenshots/`, `next_features/14_grid_movement.md` and its README row;
-  decide `13_faster_simulations.md` (design Decision 8)
+- [ ] 6.1 Remove `docs/v2/` (after 2.1), `docs/screenshots/`, `next_features/14_grid_movement.md` and its README row,
+  `13_faster_simulations.md` and its README row (parallel duels into `architecture.md`'s later work)
 - [ ] 6.2 `grep -rn "docs/v2\|next_features/14\|docs/screenshots" --exclude-dir=archive .` finds nothing outside
   `openspec/changes/archive/`
 

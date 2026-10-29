@@ -152,8 +152,8 @@ in advance.
   in order" becomes one line per change with the archive folder name; "Working on the branch" goes with the branch.
   The folder `docs/v2/` is removed.
 - `next_features/14_grid_movement.md`: the roadmap's changes have all landed; removed with its README row.
-- `next_features/13_faster_simulations.md`: after the state value, parallel duels need no state shipping. If the note
-  says nothing the plan's "Out of scope" doesn't, it is removed; otherwise kept, rewritten in V2 terms.
+- `next_features/13_faster_simulations.md`: removed (decided); parallel duels, its one live idea, go into
+  `architecture.md`'s list of later work.
 - `next_features/08_balance_review.md`: content decisions, unaffected; kept.
 - `docs/screenshots/` (`map-look`, `map-motion`, `map-overlays`): referenced only from archived changes; removed,
   with the screenshots requirement's sentence that kept it.
@@ -188,5 +188,9 @@ The CI workflow needs nothing: it already takes `BASE: origin/${{ github.base_re
 
 ## Open questions
 
-- Should a stale name in `openspec/specs/` fail instead of warn (stricter, but every rename on `main` would need a
-  spec delta)? This design says warn.
+None left.
+
+- **Stale names in the specs**: Decided (2026-10-29): a warning, as designed.
+- **The budgets**: Decided (2026-10-29): as in the table; raising one is a one-line edit with a reason.
+- **`next_features/13_faster_simulations.md`**: Decided (2026-10-29): removed. Its one live idea, parallel duels for the rating,
+  goes into `architecture.md`'s list of later work.

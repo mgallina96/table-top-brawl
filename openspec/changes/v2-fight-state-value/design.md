@@ -387,14 +387,16 @@ Each task group leaves the game playable and the suite green:
 
 ## Open Questions
 
-- **Undo on the fight screen**: a key (`ctrl+z`?) that takes the last turn back, with a log line "# undone: ..." in
-  `log.txt` (the text log is append-only). Proposed as a follow-up on `v2` once this lands; the author may prefer it
-  here.
-- **Turn order and round in the state**: initiative, whose turn it is and the round would let a resume go on with
-  the same order and an undo go back to the right actor and round. Left out to keep the scope (the engine reads
-  none of them); it would be three fields and a `turn` op, and `ScenarioState.round` would read the state's.
-- **`scenario_state`** (objectives met, waves arrived) stays in `fight.settings`, so undoing past a wave's arrival
-  leaves the wave marked as arrived. Fine without fight-screen undo; to settle with it.
+None left.
+
+- **Undo on the fight screen**: Decided (2026-10-29, author): a follow-up change on `v2` after this one. Here only the CLI's
+  `fights-resolve undo`.
+- **Turn order and round in the state**: Decided (2026-10-29): not in this change; the engine reads none of them. The fight-screen
+  undo follow-up adds them (three fields and a `turn` op), since going back to the right actor and round is what
+  needs them.
+- **`scenario_state`**: Decided (2026-10-29): stays in `fight.settings` here; the undo follow-up moves it into the state with the
+  round.
+- **Sides and scene tags in `fight.state`** (Decision 9): Decided (2026-10-29): yes, they are engine inputs.
 
 ## Assumptions about the other V2 changes
 

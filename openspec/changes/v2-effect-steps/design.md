@@ -471,13 +471,13 @@ the per-step functions and a test that each agrees with `apply()` (Decision 11).
 
 ## Open Questions
 
-- **The two `remove` semantics** (a self action deletes `pinned` from the conditions and reports it; an opponent
-  action releases the pin and reports nothing). Kept for identical seeds and logs. Unify later (on `main` or after
-  V2), as a behaviour change of its own?
-- **Cell effects as steps** (#7's open question): not in this change. `CellEffect` (`check`, `conditions`, `damage`)
-  could reuse `condition` and `damage` steps and gain `expected()` that way; a follow-up after #7 if #7's
-  `R.expect_cells()` turns out to duplicate them.
-- **`on_crit` as a list** versus `min_margin: 5` in `on_hit`: kept as a list, because an automatic action never crits
-  but always passes a `min_margin`.
-- **The step key's name** (`step`) and the list names (`on_miss` rather than `on_miss_self`, now that `on` says
-  whose): the author may prefer others before the data is rewritten.
+None left.
+
+- **The two `remove` semantics**: Decided (2026-10-29): both kept, for identical seeds and logs. Not unified unless it causes a
+  problem in play.
+- **Cell effects as steps**: Decided (2026-10-29): not in this change. #7 adds `R.expect_cells()`; a follow-up after #7 turns cell
+  effects into steps only if that duplicates the `condition` and `damage` steps.
+- **`on_crit` as a list**: Decided (2026-10-29): yes, a list of its own.
+- **Names**: Decided (2026-10-29): `step` for the key, `on_miss` for the list.
+- **Stricter validation** (combinations that do nothing today are refused) and **old field names in other specs
+  renamed at archive** (task 10.4): Decided (2026-10-29): both as designed.

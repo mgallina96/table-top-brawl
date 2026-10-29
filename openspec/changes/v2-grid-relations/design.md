@@ -189,5 +189,6 @@ newline). No compatibility shim stays.
 
 ## Open Questions
 
-- Should `status` (CLI) print the grapples as relations (`grapples: [...]`) rather than the per-fighter `range`,
-  `pinned_by`, `hold`? Kept per-fighter here to keep the output close to today's.
+None left.
+
+- **CLI `status`**: Decided (2026-10-29): per fighter (`range`, `pinned_by`, `hold`), as designed; close to today's output.

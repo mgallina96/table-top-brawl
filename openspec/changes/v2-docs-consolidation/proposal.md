@@ -53,8 +53,8 @@ V2's last step is to make the docs as small and as honest as the code it rebuilt
   files.
 
 **Retired:** `docs/v2/plan.md` (its "why" and target move into `architecture.md`); `next_features/14_grid_movement.md`
-(the grid changes all landed); `next_features/13_faster_simulations.md` if the state value made parallel ratings a
-plain change (decided in the task); the old `docs/screenshots/` folder, unused since the manual.
+(the grid changes all landed); `next_features/13_faster_simulations.md` (parallel duels move to
+`architecture.md`'s later work); the old `docs/screenshots/` folder, unused since the manual.
 
 **Agent:** `.claude/agents/change-implementer.md` branches from `origin/main` again once `v2` is merged, and reads
 `docs/dev/architecture.md` first.

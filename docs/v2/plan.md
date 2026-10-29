@@ -104,22 +104,33 @@ after it. 6 is the largest (it touches data and the editor). 7 is where the payo
 - **`resolve(state, command, dice) -> (state, outcome)`** (#3); the outcome carries typed `events` and `names` (#4);
   effect steps emit those events and report `expected()` (#6), which the AI reads (#7).
 
-## Questions for the author, raised while writing the changes
+## Decisions (2026-10-29)
 
-Answer them before applying the change they belong to (each change's design.md has the detail).
+Every question raised while writing the changes is settled; each change's design.md ("Open Questions") has the
+detail. The author decided #1, #2 and #3's undo; the rest follows the changes' proposals, chosen by Claude at the
+author's request.
 
-- #1: ~~keep display names unique within a fight?~~ Decided: yes, names stay unique within a fight. The CLI's JSON carrying ids plus a `names` map: fine (decided; the narrator reads only the beat, the summary and `narration.txt`).
-  narrator tooling?
-- #2: ~~unscripted rolls fail a test by default?~~ Decided: yes, they fail unless the script passes `otherwise=`. Leftover scripted values fail the test too (decided).
-- #3: undo on the fight screen now or as a follow-up (proposed: follow-up; the CLI gets `fights-resolve undo`)? Turn
-  order and round in the state (proposed: no)? `sides` and `env` move from `fight.settings` into `fight.state`?
-- #4: keep every flat key in the CLI's outcome JSON next to `events` (proposed: yes), or trim them in #8?
-- #5: CLI `status` per fighter (proposed) or a list of grapples?
-- #6: the names `step` and `on_miss`; `on_crit` as its own list; cell effects and falls as step types in a follow-up
-  after #7 (proposed), not in #6?
-- #7: defaults after its measurement checkpoint (exact or sampled playouts, depth, branch cap).
-- #8: a stale function name in `openspec/specs/` warns (proposed) or fails? The per-file size budgets?
-  `next_features/13_faster_simulations.md` goes?
+- #1: display names stay unique within a fight. The CLI's JSON carries ids plus a `names` map (the narrator reads
+  only the beat, the summary and `narration.txt`, which keep their words).
+- #2: an unscripted roll fails the test unless the script passes `otherwise=`; a scripted value never rolled fails
+  it too (`spare=True` opts out, with a reason).
+- #3: undo on the fight screen is a follow-up (below); the CLI gets `fights-resolve undo` here. Turn order, round and
+  `scenario_state` stay out of the state until that follow-up. `sides` and `env` move into `fight.state`.
+- #4: the CLI JSON keeps its flat keys next to `events` (#8 doesn't trim them). Events for facts not reported today
+  come with the change that needs them.
+- #5: CLI `status` stays per fighter.
+- #6: `step` and `on_miss` as names; `on_crit` its own list; both `remove` semantics kept; cell effects stay out of
+  the steps.
+- #7: `R.expect_cells()` covers cell effects; no `trouble()` overrides up front; the defaults follow the
+  checkpoint's numbers (exact if at most twice the cost and not weaker, else sampled on named rolls).
+- #8: stale names in the specs warn; the budgets as designed; `next_features/13_faster_simulations.md` goes.
+
+## Follow-ups (not written as changes yet)
+
+- **Undo on the fight screen**, after #3: a key that takes the last turn back; adds turn order, round and
+  `scenario_state` to the state (and a `turn` op to the log).
+- **Cell effects as steps**, after #7: only if `R.expect_cells()` turns out to duplicate the `condition` and
+  `damage` steps.
 
 ## Out of scope
 

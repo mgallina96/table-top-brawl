@@ -323,7 +323,10 @@ Rollback is reverting the PR; no data format changes.
 
 ## Open Questions
 
-- Should `v2-docs-consolidation` (#8) trim the CLI JSON to the header, `summary`, `beat`, `flags`, `events`, `names`
-  and the states, dropping the flat fact keys now duplicated by `events`? This change keeps them all.
-- Should a later change add events for facts not reported today (a pick-up's object landing in the hand, a wave's
-  arrival, initiative)? Out of scope here; the registry makes it a local addition.
+None left.
+
+- **The CLI JSON's flat keys**: Decided (2026-10-29): kept, and #8 does not trim them. Nothing outside the project reads the JSON
+  (the external narrator reads only the beat, the summary and `narration.txt`), so trimming would be churn for no
+  reader.
+- **Events for facts not reported today** (a pick-up, a wave's arrival, initiative): Decided (2026-10-29): not here; each is added
+  by the change that first needs it (the fight-screen undo follow-up may want initiative).
