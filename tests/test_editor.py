@@ -1898,7 +1898,7 @@ def test_scenarios_in_the_tree(data):
         assert 'dogs: last side standing  "the alley is theirs"' in summary
         assert 'round 4: guard_dog  "A fourth dog slips out of the back door."' in summary
         await open_scenario(app, pilot, "Death Match")
-        assert {s["name"]: s["current_status"]["position"] for s in p.stubs} == {
+        assert {s["name"]: R.st(s)["position"] for s in p.stubs} == {
             "Blade trap 1": [12, 9], "Blade trap 2": [17, 10], "S1": [14, 1], "S2": [15, 18]}
         await open_scenario(app, pilot, "Broken")
         assert "an entry needs a 'sheet' or a 'creature'" in problems_text(app)
@@ -1944,9 +1944,8 @@ def test_adding_a_preset_a_slot_and_an_object(data):
         assert doc.data["fighters"][-1] == {"creature": "guard_dog", "at": [22, 4]}
         assert app.entry == ("fighters", 3) and doc.source.dirty
         p = app.scenario_form.placer()
-        assert {"name": "Guard dog 4", "side": None, "current_status": {
-            "hp": 1, "max_hp": 1, "conditions": {}, "position": [22, 4]}} in [
-                {k: v for k, v in s.items() if k != "_id"} for s in p.stubs]  # a stand-in's id: its place
+        assert ("Guard dog 4", None, {"hp": 1, "max_hp": 1, "conditions": {}, "position": [22, 4]}) in [
+            (s["name"], s["side"], R.st(s)) for s in p.stubs]  # a stand-in's id: its place
         assert "G4" in str(p.render())
         await select_entry(app, pilot, "slots", 0)
         p.focus()

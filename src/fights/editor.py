@@ -1122,7 +1122,7 @@ class EditorApp(App):
         self.folders.after_save(saved)  # the moved files' old copies and the emptied folders go
         if not saved:
             return self.notify("Nothing to save")
-        R.forget_common()  # the engine rereads the folders
+        R.reload_library()  # the engine rereads the folders
         for d in self.objects:
             d.new, d.orig_name = False, str(d.obj.get("name", ""))
         self.peer_cache.clear()

@@ -150,59 +150,47 @@ def duel(
     dice = D.Dice(seed)
     x, y = fresh(a, "Fighter"), fresh(b, "Opponent")
     acts = {"fighter": actions_for(x, pool), "opponent": actions_for(y, pool)}
-    scene = [x, y]
     grid = R.default_grid()
+    state = R.new_state(R.make_defs([x, y], grid), [R.fid(x), R.fid(y)]).replace(sides=DUEL_SIDES)
     sx, sy = R.start_cell(grid)
     west, east = (x, y) if seed % 2 == 0 else (y, x)  # who starts on the west side alternates between duels
-    R.place(west, (sx, sy), [], grid)
-    R.place(east, (sx + DUEL_GAP, sy), [west], grid)  # on the arena, out of reach: closing in is part of the duel
+    state = R.place(state, R.fid(west), (sx, sy))
+    state = R.place(
+        state, R.fid(east), (sx + DUEL_GAP, sy)
+    )  # on the arena, out of reach: closing in is part of the duel
     order = sorted(
-        scene,
+        [x, y],
         key=lambda c: (dice.roll("initiative", c) + R.initiative_of(c), dice.tiebreak("initiative", c)),
         reverse=True,
     )
-    saved, traps = list(R.POOL), R.save_traps()
-    R.POOL[:] = []
-    R.clear_traps()  # the duel's arena is a fresh room
     res = {"winner": None, "how": "draw", "turns": 0, "dealt": 0, "taken": 0, "used": Counter(), "own_turns": 0}
+    ids = (R.fid(x), R.fid(y))
     with AI.situation(), AI.neutral_styles():  # a rating measures the sheet, not the AI's taste for its style
-        try:
-            for turn in range(max_turns):
-                actor = order[turn % 2]
-                foe = y if actor is x else x
-                res["turns"] = turn + 1
-                hp = R.st(foe)["hp"]
-                ev = AI.play_turn(
-                    actor,
-                    scene,
-                    dice,
-                    DUEL_SIDES,
-                    env=set(),
-                    grid=grid,
-                    acts=acts[R.fid(actor)],
-                    picker=pickers[R.fid(actor)],
-                    targets=foe,
-                )
-                if ev is not None:
-                    if actor is x:
-                        res["used"][ev["action"]] += 1
-                        res["own_turns"] += 1
-                        res["dealt"] += max(0, hp - R.st(foe)["hp"])
-                    else:
-                        res["taken"] += max(0, hp - R.st(foe)["hp"])
-                    if ev.get("fled"):
-                        res["winner"] = 1 if actor is x else 0
-                        res["how"] = "fled"
-                        break
-                for i, c in enumerate((x, y)):
-                    if how := out_of_it(c):
-                        res["winner"], res["how"] = 1 - i, how
-                        break
-                if res["winner"] is not None:
+        for turn in range(max_turns):
+            actor = order[turn % 2]
+            foe_id = ids[1] if actor is x else ids[0]
+            res["turns"] = turn + 1
+            hp = state.fighters[foe_id]["hp"]
+            state, ev = AI.play_turn(
+                state, R.fid(actor), dice, acts=acts[R.fid(actor)], picker=pickers[R.fid(actor)], targets=[foe_id]
+            )
+            if ev is not None:
+                if actor is x:
+                    res["used"][ev["action"]] += 1
+                    res["own_turns"] += 1
+                    res["dealt"] += max(0, hp - state.fighters[foe_id]["hp"])
+                else:
+                    res["taken"] += max(0, hp - state.fighters[foe_id]["hp"])
+                if ev.get("fled"):
+                    res["winner"] = 1 if actor is x else 0
+                    res["how"] = "fled"
                     break
-        finally:
-            R.POOL[:] = saved
-            R.restore_traps(traps)
+            for i, c in enumerate(state.view().fighters):
+                if how := out_of_it(c):
+                    res["winner"], res["how"] = 1 - i, how
+                    break
+            if res["winner"] is not None:
+                break
     return res
 
 

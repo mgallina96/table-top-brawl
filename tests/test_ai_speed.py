@@ -14,6 +14,7 @@ import pytest
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
+from conftest import use_grid
 
 ROOT = paths.ROOT
 SHEETS = sorted(glob.glob(str(paths.DATA / "fighters" / "*.json")))
@@ -24,17 +25,19 @@ def crowd(seed: int, n: int = 5) -> list[dict]:
     """n roster fighters on random cells of the arena, some of them hurt, winded or on the ground."""
     rng = random.Random(seed)
     grid = R.default_grid()
+    scene = R.Scene()  # one room for them all
     chars = []
     for i in range(n):
         d = json.loads(Path(rng.choice(SHEETS)).read_text(encoding="utf-8"))
         d["name"], d["side"] = f"F{i}", "red" if i % 2 else "blue"
         d["_id"] = f"f{i}"
-        d["current_status"] = copy.deepcopy(d["starting_status"])
-        d["current_status"]["range"] = {}
+        d.pop("current_status", None)
+        c = scene.add(d, copy.deepcopy(d["starting_status"]))
+        R.st(c)["range"] = {}
         if cond := rng.choice(CONDS):
-            d["current_status"]["conditions"][cond] = None if cond == "prone" else 3
-        d["current_status"]["stamina"] = rng.randint(0, d["current_status"]["max_stamina"])
-        chars.append(d)
+            R.st(c)["conditions"][cond] = None if cond == "prone" else 3
+        R.st(c)["stamina"] = rng.randint(0, R.st(c)["max_stamina"])
+        chars.append(c)
     cells = rng.sample([c for c in grid["cells"] if not R.blocking(grid, c)], n)
     for c, cell in zip(chars, cells, strict=True):
         R.st(c)["position"] = list(cell)
@@ -57,8 +60,9 @@ def test_split_legality_check_agrees_with_the_single_one(seed):
                     assert whole == base  # the base checks come first, so they are what is said
                 else:
                     assert whole == R.why_not_free(a, actor, t, env, None, others=chars, grid=grid, skip_base=True)
-                    assert R.why_not(a, actor, t, env, None, chars, grid=grid) == R.why_not(
-                        a, actor, t, env, None, chars, grid=grid, skip_base=True)
+                    assert R.why_not_scene(a, actor, t, env, None, chars, grid=grid) == R.why_not_scene(
+                        a, actor, t, env, None, chars, grid=grid, skip_base=True
+                    )
 
 
 @pytest.mark.parametrize("seed", range(8))
@@ -69,7 +73,7 @@ def test_a_move_updates_the_same_ranges_as_a_full_pass(seed):
     for _ in range(6):
         mover = rng.choice(chars)
         cell = rng.choice([c for c in grid["cells"] if not R.place_problem(mover, c, chars, grid)])
-        b = copy.deepcopy(chars)
+        b = R.copy_fighters(chars)
         R.move_to(mover, cell, chars)  # only the mover's pairs
         i = chars.index(mover)
         R.st(b[i])["position"] = list(cell)
@@ -89,14 +93,15 @@ def test_at_puts_everything_back(seed):
         assert [R.st(c) for c in chars] == before
 
 
-def test_the_actions_memo_gives_the_same_pools():
+def test_a_pool_is_computed_once_per_sheet_per_library():
     chars = crowd(1, 4)
-    plain = [[a["id"] for a in R.all_actions(c)] for c in chars]
-    with R.memo_actions():
-        first = [R.all_actions(c) for c in chars]
-        assert [[a["id"] for a in p] for p in first] == plain
-        assert all(R.all_actions(c) is p for c, p in zip(chars, first, strict=True))
-    assert R.all_actions(chars[0]) is not R.all_actions(chars[0])  # not remembered outside
+    first = [R.all_actions(c) for c in chars]
+    assert [[a["id"] for a in p] for p in first] == [[a["id"] for a in R.build_pool(c, R.common_actions())] for c in chars]
+    assert all(R.all_actions(c) is p for c, p in zip(chars, first, strict=True))
+    other = R.library(R.COMMON_PATH, R.COMMON_OBJECTS_PATH, R.COMMON_CREATURES_PATH)
+    assert other is R.library()  # one library per set of folders
+    R.reload_library()
+    assert R.all_actions(chars[0]) is not first[0]  # a reloaded library computes again
 
 
 def test_threat_and_worth_are_remembered_per_sheet_inside_a_suggestion():
@@ -104,6 +109,6 @@ def test_threat_and_worth_are_remembered_per_sheet_inside_a_suggestion():
     plain = [AI.threat(c) for c in chars]
     with AI.situation():
         assert [AI.threat(c) for c in chars] == plain
-        assert [AI.threat(R.fork([c])[0]) for c in chars] == plain  # a fork shares the actions and stats
+        assert [AI.threat(R.copy_fighters([c])[0]) for c in chars] == plain  # a fork shares the actions and stats
         assert AI._CACHE["threat"]
     assert AI._CACHE is None

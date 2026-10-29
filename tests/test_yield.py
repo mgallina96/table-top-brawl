@@ -14,7 +14,7 @@ import pytest
 from textual.widgets import OptionList
 
 from fights.engine import resolve as R
-from conftest import ScriptedDice, action, common, initiative, sheet
+from conftest import ScriptedDice, action, common, initiative, sheet, spawn_creature
 from tui import settled, start
 
 HIT = (6, 5)
@@ -25,7 +25,7 @@ YIELD = "wants to yield: may only use break_free or back_off or flee"
 @pytest.fixture(autouse=True)
 def _own_pool(tmp_path, monkeypatch):
     """An empty ground for each test."""
-    monkeypatch.setattr(R, "POOL", [])
+    pass
 
 
 def comp(c):
@@ -34,13 +34,13 @@ def comp(c):
 
 def legal(c, aid, t, scene):
     a = next(x for x in R.all_actions(c) if x["id"] == aid)
-    return R.why_not(a, c, t if a.get("target", "opponent") != "self" else None, set(), None, scene)
+    return R.why_not(c.session.state, R.Command(actor=c, action=a, target=t if a.get("target", "opponent") != "self" else None, others=scene, env=set()))
 
 
 def break_nerve(a, b, scene):
     """A jabs B from 7 HP down to 4 (<= 30% of 20) and B fails the nerve check (1 + NRV 5 < 7)."""
     R.st(b)["hp"] = 7
-    return R.resolve(a, common("jab"), b, None, ScriptedDice({"attack": 6, "defense": 5, "damage": 3, "nerve": 1}), scene)
+    return a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=scene), ScriptedDice({"attack": 6, "defense": 5, "damage": 3, "nerve": 1}))
 
 
 # =========================================================================== wanting to yield
@@ -63,16 +63,16 @@ class TestWantsToYield:
     def test_passed_nerve_or_unwilling_doesnt(self, pair, make_char):
         a, b = pair
         R.st(b)["hp"] = 7
-        R.resolve(a, common("jab"), b, None, ScriptedDice({"attack": 6, "defense": 5, "damage": 3, "nerve": 2}), [a, b])  # 2 + 5 = 7: passes
+        a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5, "damage": 3, "nerve": 2}))  # 2 + 5 = 7: passes
         assert comp(b) is None
         c = make_char("C", willing_to_yield=False)
-        R.set_range(a, c, "striking")
+        R.set_range_scene(a, c, "striking")
         ev = break_nerve(a, c, [a, c])
         assert "C:wants_to_yield" not in ev["flags"] and comp(c) is None
 
     def test_in_a_clinch_they_must_break_free(self, pair):
         a, b = pair
-        R.set_range(a, b, "clinch")
+        R.set_range_scene(a, b, "clinch")
         break_nerve(a, b, [a, b])
         assert legal(b, "break_free", a, [a, b]) is None
         assert legal(b, "knee", a, [a, b]) == YIELD
@@ -85,34 +85,34 @@ class TestWantsToYield:
 
     def test_submission_yield_check(self, pair):
         a, b = pair
-        R.set_range(a, b, "clinch")
+        R.set_range_scene(a, b, "clinch")
         R.st(b).update(pinned_by="A", submission_progress=1)
         R.st(b)["conditions"].update(pinned=None, prone=None)
         lock = action(
             id="lock", category="grapple", range=["clinch"], defense="STR",
             requires={"target_pinned_by_self": True}, submission={"lock_at": 2, "yield_check": True},
         )
-        ev = R.resolve(a, lock, b, None, ScriptedDice({"attack": 6, "defense": 5, "yield": 1}), [a, b])
+        ev = a.session.resolve(R.Command(actor=a, action=lock, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5, "yield": 1}))
         assert "B:wants_to_yield" in ev["flags"] and comp(b)["name"] == "wants to yield"
         assert legal(b, "break_free", a, [a, b]) is None
 
     def test_no_resist_roll_on_the_turn_the_hold_breaks_them(self, pair):
         a, b = pair
-        R.set_range(a, b, "clinch")
+        R.set_range_scene(a, b, "clinch")
         R.st(b).update(hp=7, pinned_by="A", submission_progress=2)
         R.st(b)["conditions"].update(pinned=None, prone=None)
         R.st(b)["submission_hold"] = {
             "by": "A", "action": "lock", "name": "lock", "escape_penalty": 0, "hold": {"damage": "1d4"},
         }
         rng = ScriptedDice({"hold_damage": 3, "nerve": 1})  # hold damage 3 (7 -> 4), nerve 1 + 5 < 7; then no resist d10
-        ev = R.resolve(b, common("wait"), None, None, rng, [a, b])
+        ev = b.session.resolve(R.Command(actor=b, action=common("wait"), others=[a, b]), rng)
         assert "B:wants_to_yield" in ev["flags"]
         assert "resist_check" not in ev and R.st(b)["conditions"]["compelled"] == R.YIELD_COMPEL["turns"]
 
     def test_resist_check_lets_them_steady(self, pair):
         a, b = pair
         break_nerve(a, b, [a, b])
-        ev = R.resolve(b, common("back_off"), a, None, ScriptedDice(MISS | {"resist": 4}), [a, b])
+        ev = b.session.resolve(R.Command(actor=b, action=common("back_off"), target=a, others=[a, b]), ScriptedDice(MISS | {"resist": 4}))
         assert ev["resist_check"] == {"roll": 9, "needed": 9, "passed": True, "yield": True,
                                      "parts": [["d10", 4], ["NRV", 5]]}
         assert comp(b) is None and "B:steadied" in ev["flags"] and "B:shook_off" not in ev["flags"]
@@ -123,10 +123,10 @@ class TestWantsToYield:
         break_nerve(a, b, [a, b])
         flags = []
         for _ in range(R.YIELD_COMPEL["turns"] - 1):  # every resist roll fails (1 + NRV 5 < 9)
-            ev = R.resolve(b, common("back_off"), a, None, ScriptedDice(MISS | {"resist": 1}), [a, b])
+            ev = b.session.resolve(R.Command(actor=b, action=common("back_off"), target=a, others=[a, b]), ScriptedDice(MISS | {"resist": 1}))
             flags += ev["flags"]
         assert "B:steadied" not in flags and comp(b)
-        ev = R.resolve(b, common("back_off"), a, None, ScriptedDice(MISS), [a, b])  # last turn: no roll
+        ev = b.session.resolve(R.Command(actor=b, action=common("back_off"), target=a, others=[a, b]), ScriptedDice(MISS))  # last turn: no roll
         assert comp(b) is None and "B:steadied" in ev["flags"]
         assert "B is no longer compelled" not in ev["flags"]
         assert "B steadies themselves and stays in the fight" in ev["beat"]
@@ -135,8 +135,8 @@ class TestWantsToYield:
         a, b = pair
         goad = action(id="goad", category="dirty", attack="WIT", defense="NRV",
                       compel={"category": "strike", "turns": 1, "resist": {"stat": "NRV", "dc": 8}})
-        R.resolve(a, goad, b, None, ScriptedDice({"attack": 6, "defense": 5}), [a, b])
-        ev = R.resolve(b, common("jab"), a, None, ScriptedDice(MISS), [a, b])
+        a.session.resolve(R.Command(actor=a, action=goad, target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5}))
+        ev = b.session.resolve(R.Command(actor=b, action=common("jab"), target=a, others=[a, b]), ScriptedDice(MISS))
         assert "B is no longer compelled" in ev["flags"] and "B:steadied" not in ev["flags"]
 
 
@@ -144,10 +144,10 @@ class TestWantsToYield:
 class TestLogWording:
     def test_steadying_check_is_logged_as_such(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
-        R.set_range(a, b, "striking")
+        R.set_range_scene(a, b, "striking")
         R.st(b)["hp"] = 7
         for x in (a, b):
-            R.save(x)
+            x.session.save()
 
         async def t(app, pilot):
             ol = app.query_one("#actions", OptionList)
@@ -176,16 +176,16 @@ class TestFlee:
         a, b, c = trio_apart
         flee = common("flee")
         for x, cell in ((a, (4, 4)), (b, (4, 8)), (c, (1, 1))):  # B by the door at 4,9
-            R.place(x, cell, trio_apart)
-        assert R.why_not(flee, b, a, set(), None, trio_apart) is None
-        R.place(b, (4, 6), trio_apart)
-        assert R.why_not(flee, b, a, set(), None, trio_apart) == "not next to an exit"  # nowhere to run
-        R.place(b, (4, 8), trio_apart)
-        R.set_range(b, c, "striking")
-        assert R.why_not(flee, b, a, set(), None, trio_apart) == "actor is within reach of C"
-        R.set_range(b, c, "apart")
-        R.set_range(a, b, "striking")
-        assert R.why_not(flee, b, a, set(), None, trio_apart) == "actor is within reach of A"
+            R.place_scene(x, cell, trio_apart)
+        assert R.why_not(b.session.state, R.Command(actor=b, action=flee, target=a, others=trio_apart, env=set())) is None
+        R.place_scene(b, (4, 6), trio_apart)
+        assert R.why_not(b.session.state, R.Command(actor=b, action=flee, target=a, others=trio_apart, env=set())) == "not next to an exit"  # nowhere to run
+        R.place_scene(b, (4, 8), trio_apart)
+        R.set_range_scene(b, c, "striking")
+        assert R.why_not(b.session.state, R.Command(actor=b, action=flee, target=a, others=trio_apart, env=set())) == "actor is within reach of C"
+        R.set_range_scene(b, c, "apart")
+        R.set_range_scene(a, b, "striking")
+        assert R.why_not(b.session.state, R.Command(actor=b, action=flee, target=a, others=trio_apart, env=set())) == "actor is within reach of A"
 
     def test_success_takes_them_away(self, trio_apart):
         a, b, c = trio_apart
@@ -197,7 +197,7 @@ class TestFlee:
                                 "target": "B", "fallback": "skip", "resist": {"stat": "NRV", "dc": 8},
                                 "broken_by_damage": None}
         R.st(c)["conditions"]["compelled"] = 2
-        ev = R.resolve(b, common("flee"), a, None, ScriptedDice({"attack": 6, "defense": 5}), trio_apart)
+        ev = b.session.resolve(R.Command(actor=b, action=common("flee"), target=a, others=trio_apart), ScriptedDice({"attack": 6, "defense": 5}))
         assert ev["fled"] and "B:fled" in ev["flags"]
         assert "B gets away and leaves the fight" in ev["beat"]
         assert comp(b) is None and "compelled" not in R.st(b)
@@ -206,15 +206,15 @@ class TestFlee:
 
     def test_miss_keeps_them_in(self, trio_apart):
         a, b, c = trio_apart
-        ev = R.resolve(b, common("flee"), a, None, ScriptedDice(MISS), trio_apart)
+        ev = b.session.resolve(R.Command(actor=b, action=common("flee"), target=a, others=trio_apart), ScriptedDice(MISS))
         assert not ev.get("fled") and "B:fled" not in ev["flags"]
 
     def test_cli(self, capsys, pair):
         a, b = pair
-        R.set_range(a, b, "apart")
-        R.place(b, (4, 8), [a])  # next to the door
+        R.set_range_scene(a, b, "apart")
+        R.place_scene(b, (4, 8), [a])  # next to the door
         for x in (a, b):
-            R.save(x)
+            x.session.save()
         for seed in range(50):
             R.main(["act", b["_path"], "flee", a["_path"], "--seed", str(seed), "--dry-run"])
             if json.loads(capsys.readouterr().out)["result"] != "miss":
@@ -261,8 +261,8 @@ async def flee_now(app, pilot, target):
 class TestTUI:
     def test_fleeing_the_last_rival_ends_the_fight_and_they_can_come_back(self, make_char):
         a, b = make_char("A", initiative=9), make_char("B", initiative=1)
-        R.place(a, (4, 8))  # A stands by the door
-        R.place(b, (4, 2), [a])
+        R.place_scene(a, (4, 8))  # A stands by the door
+        R.place_scene(b, (4, 2), [a])
 
         async def t(app, pilot):
             await flee_now(app, pilot, "B")  # A runs from B
@@ -282,7 +282,7 @@ class TestTUI:
 
         drive([a, b], t, init=(1, 1), env="open")
 
-    def test_after_fleeing_a_creature_the_roster_still_offers_the_sheets_folder(self, tmp_path):
+    def test_after_fleeing_a_creature_the_roster_still_offers_the_sheets_folder(self, tmp_path, fight):
         """The reported bug: the one who fled was the last fighter from fighters/, the creature left behind has
         its sheet in the fight's folder, and the roster only looked in the folders of who was still fighting."""
         from fights import fight as F
@@ -291,10 +291,10 @@ class TestTUI:
         sheets.mkdir()
         for name in ("Luz", "Irina"):
             (sheets / f"{name.lower()}.json").write_text(json.dumps(sheet(name, initiative=9)))
-        luz = R.load(str(sheets / "luz.json"))
-        (wolf,) = R.spawn_creature("wolf", fight_dir)
-        R.place(luz, (4, 8))  # Luz stands by the door
-        R.place(wolf, (4, 2), [luz])
+        luz = fight.join(R.load(str(sheets / "luz.json")))
+        (wolf,) = spawn_creature(fight, "wolf", fight_dir)
+        fight.place(luz, (4, 8))  # Luz stands by the door
+        fight.place(wolf, (4, 2))
 
         async def t(app, pilot):
             assert app.actor["name"] == "Luz"
@@ -329,9 +329,9 @@ class TestTUI:
 
     def test_fleeing_a_brawl_lets_it_go_on(self, make_char):
         a, b, c = (make_char(n, initiative=i) for n, i in (("A", 9), ("B", 5), ("C", 1)))
-        R.place(a, (4, 8))  # A stands by the door
-        R.place(b, (4, 2), [a])
-        R.place(c, (7, 2), [a, b])
+        R.place_scene(a, (4, 8))  # A stands by the door
+        R.place_scene(b, (4, 2), [a])
+        R.place_scene(c, (7, 2), [a, b])
 
         async def t(app, pilot):
             await flee_now(app, pilot, "B")

@@ -15,7 +15,7 @@ import pytest
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import Dice, ScriptedDice, action
+from conftest import Dice, ScriptedDice, action, Ground, spawn_creature
 
 
 def best(actor, scene, sides=None, lethal=None):
@@ -33,7 +33,7 @@ def three(make_char):
     """A and B on one side, C against them; everyone within striking range of everyone."""
     a, b, c = make_char("A", side="bar"), make_char("B", side="bar"), make_char("C")
     for x, y in ((a, b), (a, c), (b, c)):
-        R.set_range(x, y, "striking")
+        R.set_range_scene(x, y, "striking")
     return a, b, c
 
 
@@ -55,7 +55,7 @@ class TestSides:
 
     def test_free_for_all_by_default(self, make_char):
         a, b = make_char("A"), make_char("B")
-        R.set_range(a, b, "striking")
+        R.set_range_scene(a, b, "striking")
         assert best(a, [a, b])[1] == "B"
 
 
@@ -63,7 +63,7 @@ class TestHelpOrHurt:
     def test_helps_a_downed_ally_up(self, three):
         a, b, c = three
         down(b)
-        R.set_range(a, c, "apart")  # the enemy is out of reach: helping is the move
+        R.set_range_scene(a, c, "apart")  # the enemy is out of reach: helping is the move
         assert best(a, [a, b, c]) == ("help", "B")
 
     def test_wont_help_a_downed_enemy(self, three):
@@ -81,7 +81,7 @@ class TestLethality:
     def test_default_stops_at_down(self, make_char):
         a, b, c = make_char("A"), make_char("B"), make_char("C")
         for x, y in ((a, b), (a, c)):
-            R.set_range(x, y, "striking")
+            R.set_range_scene(x, y, "striking")
         down(b)
         assert best(a, [a, b, c])[1] == "C"  # goes for the one still standing
         stomp = [r for r in AI.suggest(a, [a, b, c], set()) if r["target"] is b and r["action"]["id"] == "stomp"]
@@ -89,14 +89,14 @@ class TestLethality:
 
     def test_dead_keeps_going(self, make_char):
         a, b = make_char("A", lethality="dead"), make_char("B")
-        R.set_range(a, b, "striking")
+        R.set_range_scene(a, b, "striking")
         down(b)
         action, target = best(a, [a, b])
         assert target == "B" and action != "help"
 
     def test_override_and_unconscious(self, make_char):
         a, b = make_char("A"), make_char("B")
-        R.set_range(a, b, "striking")
+        R.set_range_scene(a, b, "striking")
         R.st(b)["conditions"]["unconscious"] = 2
         assert best(a, [a, b])[1] == "B"  # down: an unconscious enemy can still be beaten down
         assert best(a, [a, b], lethal={"A": "unconscious"})[1] is None  # done: waits or tends to itself
@@ -104,7 +104,7 @@ class TestLethality:
 
     def test_finishing_respects_the_goal(self, make_char):
         a, b = make_char("A"), make_char("B")
-        R.set_range(a, b, "striking")
+        R.set_range_scene(a, b, "striking")
         R.st(b)["hp"] = 1
         parts = AI.suggest(a, [a, b], set())[0]["parts"]
         assert any(lab == "can finish them" for lab, _ in parts)
@@ -114,9 +114,9 @@ def test_rescue(make_char):
     """An ally pinned by an enemy: pulling the holder off is the move. (Without TEC for a throw: a thrown holder
     lands next to the thrower, away from the ally, which frees them too.)"""
     a, b, c = make_char("A", {"TEC": 3}, side="bar"), make_char("B", side="bar"), make_char("C")
-    R.set_range(b, c, "clinch")
-    R.set_range(a, c, "clinch")
-    R.set_range(a, b, "striking")
+    R.set_range_scene(b, c, "clinch")
+    R.set_range_scene(a, c, "clinch")
+    R.set_range_scene(a, b, "striking")
     R.st(b)["conditions"]["pinned"] = None
     R.st(b)["pinned_by"] = "C"
     action, target = best(a, [a, b, c])
@@ -142,7 +142,7 @@ def test_suggest_explains_itself(three):
     line = AI.explain(ranked[0])
     assert line.startswith(ranked[0]["action"]["name"]) and "(" in line
     for r in ranked:  # every suggestion is legal
-        assert R.why_not(r["action"], a, r["target"], set(), r["object"], [a, b, c], r["compel_target"]) is None
+        assert R.why_not(a.session.state, R.Command(actor=a, action=r["action"], target=r["target"], object=r["object"], others=[a, b, c], compel_target=r["compel_target"], env=set())) is None
 
 
 class TestFields:
@@ -154,13 +154,13 @@ class TestFields:
             with pytest.raises(SystemExit):
                 R.load(str(path))
 
-    def test_creatures_pass_them_on(self, tmp_path, monkeypatch):
+    def test_creatures_pass_them_on(self, tmp_path, monkeypatch, fight):
         import copy
 
         tpl = dict(copy.deepcopy(R.creature_template("wolf")), side="forest", lethality="dead")
         assert R.check_creature(tpl) is None and "lethality" in R.check_creature(dict(tpl, lethality="x"))
         monkeypatch.setattr(R, "creature_template", lambda cid: tpl)
-        (w,) = R.spawn_creature("wolf", tmp_path)
+        (w,) = spawn_creature(fight, "wolf", tmp_path)
         assert AI.side_of(w) == "forest" and AI.lethality_of(w) == "dead"
 
 
@@ -172,10 +172,8 @@ def ids(ranked):
 
 
 @pytest.fixture
-def ground():
-    saved = list(R.POOL)
-    yield R.POOL
-    R.POOL[:] = saved
+def ground(fight):
+    return Ground(fight)
 
 
 @pytest.mark.parametrize("strength, pick", [(6, "big stone"), (3, "small stone")])
@@ -206,7 +204,7 @@ def test_choose_sends_them_after_their_own(make_char):
     a = make_char("A", side="bar", stats={"WIT": 9}, actions=[SIC])
     c, d = make_char("C", side="gang"), make_char("D", side="gang")
     for x, y in ((a, c), (a, d), (c, d)):
-        R.set_range(x, y, "striking")
+        R.set_range_scene(x, y, "striking")
     for deep in (False, True):
         sics = [r for r in AI.suggest(a, [a, c, d], set(), deep=deep) if r["action"]["id"] == "sic_them"]
         assert {(r["target"]["name"], r["compel_target"]["name"]) for r in sics} == {
@@ -218,10 +216,10 @@ def test_compelling_the_compelled_is_worth_little(make_char):
     """The fear spam: a compulsion replaces the one running, so only the turns beyond it count."""
 
     a, b = make_char("A", stats={"STR": 8}), make_char("B")
-    R.set_range(a, b, "striking")
+    R.set_range_scene(a, b, "striking")
     fear = next(x for x in R.all_actions(a) if x["id"] == "fear")
     fresh = AI.value(fear, a, b, None, [a, b])
-    R.resolve(a, fear, b, None, ScriptedDice({"attack": 10, "defense": 1}), [a, b])
+    a.session.resolve(R.Command(actor=a, action=fear, target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1}))
     assert R.compulsion(b)
     assert AI.value(fear, a, b, None, [a, b]) < fresh / 3
 
@@ -229,7 +227,7 @@ def test_compelling_the_compelled_is_worth_little(make_char):
 def test_lookahead_finds_the_choke(make_char):
     """Pinned enemy, choke available: playing it out, the choke beats a jab."""
     a, b = make_char("A", stats={"TEC": 6}), make_char("B")
-    R.set_range(a, b, "clinch")
+    R.set_range_scene(a, b, "clinch")
     R.st(b)["conditions"].update(prone=None, pinned=None)
     R.st(b)["pinned_by"] = "A"
     ranked = AI.suggest(a, [a, b], set())
@@ -243,22 +241,22 @@ def test_suggest_is_repeatable(three):
     assert ids(first) == ids(second) and [r["score"] for r in first] == [r["score"] for r in second]
 
 
-def test_lookahead_leaves_the_scene_alone(make_char, ground):
+def test_lookahead_leaves_the_scene_alone(make_char, ground, fight):
     a, b = make_char("A"), make_char("B")
-    R.set_range(a, b, "striking")
+    R.set_range_scene(a, b, "striking")
     ground[:] = [{"name": "small stone", "tags": ["light", "throwable", "swingable"]}]
-    before = copy.deepcopy((a, b, list(R.POOL)))
+    before = fight.state.snapshot()
     AI.suggest(a, [a, b], set())
-    assert (a, b, list(R.POOL)) == before
+    assert fight.state.snapshot() == before
 
 
-def bear_hugged(stamina: int):
+def bear_hugged(fight, stamina: int):
     """Luz Avalos (a real sheet, read-only) in the cyclops's bear hug: break free is about a 1% shot."""
     luz = json.loads((paths.FIGHTERS / "luz_avalos.json").read_text(encoding="utf-8"))
     luz["_id"] = "luz_avalos"
-    luz["current_status"] = copy.deepcopy(luz["starting_status"])
-    cy = R.creature_sheet(R.creature_template("cyclops"), "Cyclops")  # its id: "cyclops"
-    R.set_range(luz, cy, "clinch")
+    luz = fight.join(luz)
+    cy = fight.join(R.creature_sheet(R.creature_template("cyclops"), "Cyclops"))  # its id: "cyclops"
+    R.set_range_scene(luz, cy, "clinch")
     s = R.st(luz)
     s.update(hp=26, stamina=stamina, pinned_by="cyclops", submission_progress=1, submission_by="cyclops",
              submission_hold={"by": "cyclops", "action": "bear_hug", "name": "bear hug", "escape_penalty": 3,
@@ -269,9 +267,9 @@ def bear_hugged(stamina: int):
 
 
 @pytest.mark.parametrize("stamina, move", [(15, "break_free"), (4, "wait")])
-def test_struggles_in_a_hold_while_stamina_lasts(stamina, move):
+def test_struggles_in_a_hold_while_stamina_lasts(stamina, move, fight):
     """Held in a hold, a long shot at escaping beats letting it run, unless the stamina is needed."""
-    luz, cy = bear_hugged(stamina)
+    luz, cy = bear_hugged(fight, stamina)
     bf = next(a for a in R.all_actions(luz) if a["id"] == "break_free")
     assert AI.hit_odds(bf, luz, cy)[0] <= 0.02
     assert AI.hold_cost(luz, [luz, cy]) > AI.hold_cost(luz)  # the holder's bear hug can choke her out
@@ -294,7 +292,7 @@ def mismatch(make_char):
     """A strong fighter and a weak one, apart and with nothing on the ground (a clean scene to compare moves in)."""
     strong = make_char("Strong", stats={"STR": 9, "AGI": 9, "END": 9, "TEC": 9})
     weak = make_char("Weak", stats={"STR": 2, "AGI": 2, "END": 2, "TEC": 2})
-    R.set_range(strong, weak, "apart")
+    R.set_range_scene(strong, weak, "apart")
     return strong, weak
 
 
@@ -323,7 +321,7 @@ def test_weaker_fighter_does_not_close_in(mismatch, ground):
 def test_potential_is_what_you_can_do_at_this_range(mismatch, ground):
     strong, weak = mismatch
     apart = AI.potential(strong, [strong, weak], {"open"})
-    R.set_range(strong, weak, "striking")
+    R.set_range_scene(strong, weak, "striking")
     scene = [strong, weak]
     assert AI.potential(strong, scene, {"open"}) > apart  # more to do from here (a tackle reaches from apart)
     assert AI.potential(strong, scene, {"open"}) > AI.potential(weak, scene, {"open"}) > 0
@@ -331,11 +329,11 @@ def test_potential_is_what_you_can_do_at_this_range(mismatch, ground):
 
 def test_a_fighter_who_cannot_act_adds_nothing(mismatch, ground):
     strong, weak = mismatch
-    R.set_range(strong, weak, "striking")
+    R.set_range_scene(strong, weak, "striking")
     assert AI.potential(weak, [strong, weak], {"open"}) > 0
     down(weak)
     assert AI.potential(weak, [strong, weak], {"open"}) == 0.0
-    weak2 = copy.deepcopy(weak)
+    (weak2,) = R.copy_fighters([weak])
     R.st(weak2)["hp"] = 5
     R.st(weak2)["conditions"] = {"unconscious": 3}
     assert AI.potential(weak2, [strong, weak2], {"open"}) == 0.0
@@ -343,7 +341,7 @@ def test_a_fighter_who_cannot_act_adds_nothing(mismatch, ground):
 
 def test_position_term_signs(mismatch, ground):
     strong, weak = mismatch
-    R.set_range(strong, weak, "striking")
+    R.set_range_scene(strong, weak, "striking")
     scene = [strong, weak]
     plain = AI.evaluate(strong, scene)
     with_pos = AI.evaluate(strong, scene, env={"open"})
@@ -370,12 +368,12 @@ def play(attacker, defender, turns, seed=3):
         other = order[(i + 1) % 2]
         scene = [me, other]
         if not R.can_act(me):
-            R.upkeep(me, rng)
-            R.cleanup(scene)
+            R.upkeep_scene(me, rng)
+            R.cleanup_scene(scene)
             continue
         r = AI.suggest(me, scene, {"open"})[0]
-        R.resolve(me, r["action"], r["target"], r["object"], rng, scene, r["compel_target"])
-        R.cleanup(scene)
+        me.session.resolve(R.Command(actor=me, action=r["action"], target=r["target"], object=r["object"], others=scene, compel_target=r["compel_target"]), rng)
+        R.cleanup_scene(scene)
         if r["action"]["id"] == "flee":
             break
     return [s - R.st(c)["hp"] for s, c in zip(start, order, strict=True)]
@@ -451,7 +449,7 @@ class LuckyRng(random.Random):
 
 def test_choose_never_returns_a_second_best(make_char):
     a, b = make_char("A"), make_char("B")
-    R.set_range(a, b, "striking")
+    R.set_range_scene(a, b, "striking")
     opts = AI.options(a, [b], R.all_actions(a), set(), [a, b])
     scored = sorted(((AI.value(o[0], a, o[1], o[2], [a, b], ct=o[3]), i) for i, o in enumerate(opts)),
                     key=lambda x: (-x[0], x[1]))
@@ -464,7 +462,7 @@ def test_a_duel_races(make_char, monkeypatch):
     """Two fighters, the DUEL profile: a played-out move clearly behind the best stops after RACE_RUNS runs, the
     best goes on to SIM_RUNS (a profile playing SIM_RUNS: racing needs more than RACE_RUNS runs)."""
     a, b = make_char("A"), make_char("B")
-    R.set_range(a, b, "striking")
+    R.set_range_scene(a, b, "striking")
     calls = []
     real = AI.lookahead
 
@@ -491,9 +489,9 @@ STYLED = [PUNCH, CHOKE, WILD]
 def clinched(make_char, style=None, **kw):
     a = make_char("A", actions=STYLED, **({"style": style} if style else {}), **kw)
     b = make_char("B")
-    R.place(a, (3, 4), [])
-    R.place(b, (4, 4), [a])
-    R.relate(a, b, "clinch")
+    R.place_scene(a, (3, 4), [])
+    R.place_scene(b, (4, 4), [a])
+    R.relate_scene(a, b, "clinch")
     return a, b
 
 
@@ -516,17 +514,15 @@ def test_a_careful_dodger(make_char, ground):
     assert gap("dodger") > gap("brawler")
 
 
-def test_neutral_is_exactly_the_unstyled_score(ground):
+def test_neutral_is_exactly_the_unstyled_score(ground, fight):
     """Every legal move of a few real sheets scores the same as a neutral style and with the style removed."""
     names = ("aida_grassi", "pete_rammer", "hatsumi_masane", "zoie_ross")
-    sheets = [R.load(str(paths.FIGHTERS / f"{n}.json")) for n in names]
+    sheets = [fight.join(R.load(str(paths.FIGHTERS / f"{n}.json"))) for n in names]
     for i, c in enumerate(sheets):
         o = sheets[(i + 1) % len(sheets)]
-        R.place(c, (3, 4), [])
-        R.place(o, (4, 4), [c])
-        plain = copy.deepcopy(c)
-        plain.pop("style", None)
-        plain.pop("ai_style", None)
+        R.place_scene(c, (3, 4), [])
+        R.place_scene(o, (4, 4), [c])
+        plain = R.Fighter({k: v for k, v in c.sheet.items() if k not in ("style", "ai_style")}, R.st(c), c.scene)
         assert AI.style_of(plain) == AI.NEUTRAL
         checked = 0
         for m in AI.moves(c, [o], R.all_actions(c), set(), [c, o]):

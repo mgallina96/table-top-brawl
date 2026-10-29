@@ -12,7 +12,6 @@ import random
 import re
 from collections import Counter
 from collections.abc import Sequence
-from contextlib import contextmanager
 from pathlib import Path
 
 from fights.engine import dice as D
@@ -93,11 +92,15 @@ HELD_FIELDS = {"name", "tags", "requires", "damage", "damage_stat", "bleeds", "r
 
 
 def fresh(path: str) -> dict:
+    """A sheet (a definition) read from `path`, with the id R.load() gives it (the fixtures' stems are not their names)."""
     c = json.loads(Path(path).read_text(encoding="utf-8"))
-    c["_id"] = Path(path).stem  # as R.load() gives it: the fixtures' stems are not their names
-    c["current_status"] = copy.deepcopy(c["starting_status"])
-    c["current_status"]["range"] = {}
+    c["_id"] = Path(path).stem
     return c
+
+
+def start(sheets: Sequence[dict], grid: dict | None = None) -> R.FightState:
+    """A state of these sheets (each with its `_id`) on `grid`: all present, fresh, on an empty ground, nobody placed."""
+    return R.new_state(R.make_defs(sheets, grid or R.default_grid()), [R.fid(c) for c in sheets])
 
 
 # --------------------------------------------------------------------------- choosers
@@ -120,42 +123,33 @@ class RandomChooser:
         return self.rng.sample(seq, k)
 
 
-@contextmanager
-def fresh_room():
-    """Nothing on the ground and no trap spent or revealed while the block runs (one fight, one property example),
-    whatever was there before; put back afterwards."""
-    pool, traps = copy.deepcopy(R.POOL), R.save_traps()
-    R.POOL.clear()
-    R.clear_traps()
-    try:
-        yield
-    finally:
-        R.POOL[:] = pool
-        R.restore_traps(traps)
-
-
 # --------------------------------------------------------------------------- checks
 
 
-def place_everyone(chars: list[dict], choose, grid: dict | None = None, around=None):
+def views(state: R.FightState, ids: Sequence[str]) -> list:
+    """Read-only views of the fighters `ids` of `state` (what the checks read)."""
+    return state.view(ids).fighters
+
+
+def place_everyone(state: R.FightState, ids: Sequence[str], choose, grid: dict, around=None) -> R.FightState:
     """Put whoever the test didn't place on a random free cell of the map (within 6 cells of `around` when given),
     out of everyone's reach (their sheets record nobody in reach), so every fight is played on the grid."""
-    grid = grid or R.default_grid()
-    for c in chars:
+    scene = state.thaw(ids)  # only the scene's fighters: others in the session are none of this fight's business
+    for c in scene.fighters:
         if R.position(c) is None:
-            placed = [o for o in chars if R.on_grid(o)]
-            free = sorted(x for x in grid["cells"] if not R.place_problem(c, x, chars, grid)
+            placed = [o for o in scene.fighters if R.on_grid(o)]
+            free = sorted(x for x in grid["cells"] if not R.place_problem(c, x, scene.fighters, grid)
                           and all(R.cell_dist(x, R.position(o)) >= 2 for o in placed)
                           and (around is None or R.cell_dist(x, around) <= 6))
-            R.place(c, choose.choice(free, f"{c['name']} starts at"), chars, grid)
+            R.place_scene(c, choose.choice(free, f"{c['name']} starts at"), scene.fighters, grid)
+    return scene.freeze()
 
 
-def check_grid(chars: list[dict], grid: dict | None = None):
+def check_grid(chars: list, ground: Sequence[dict], grid: dict):
     """Positions are the truth: living fighters stand on distinct floor cells, the range cache is what the cells
     say, clinched pairs are adjacent, the dead have no cell but record where they fell (`died_at`, a floor cell:
     everyone in these fights is placed), the living have no `died_at`; objects on the ground lie on floor cells."""
-    grid = grid or R.default_grid()
-    for o in R.POOL:
+    for o in ground:
         assert o.get("at") is not None and not R.blocking(grid, o["at"]), o
     cells = {}
     for c in chars:
@@ -177,7 +171,7 @@ def check_grid(chars: list[dict], grid: dict | None = None):
                     assert R.dist(c, o, grid) == 1
 
 
-def narrator_text(ev: dict, chars: list[dict], grid: dict | None = None) -> str:
+def narrator_text(ev: dict, chars: list, grid: dict | None = None) -> str:
     """The summary with what may carry digits or "turn" removed: the sheet author's prose ("2 a.m."), the move's
     name ("turn them against"), the fighters' names and the map's feature names ("the turnstile"; "a pillar" also
     as "the pillar" / "another pillar")."""
@@ -223,7 +217,7 @@ def check_parts(ev) -> None:
         check_parts(v)
 
 
-def check_status(c: dict, by: dict) -> None:
+def check_status(c, by: dict) -> None:
     """One fighter's status: stamina and HP in bounds, down exactly at 0 HP, conditions well-formed, pins and holds
     inside a clinch with a holder who can act, compulsions carrying their spec, held objects in the object shape."""
     s = R.st(c)
@@ -259,7 +253,7 @@ def check_status(c: dict, by: dict) -> None:
         assert {"name", "tags"} <= set(s["holding"]) <= HELD_FIELDS, s["holding"]
 
 
-def status_refs(c: dict) -> list:
+def status_refs(c) -> list:
     """Every reference to a fighter in `c`'s status: the range keys, the pin, the hold, the compulsion's compeller
     and forced target (None where there is none)."""
     s = R.st(c)
@@ -268,7 +262,7 @@ def status_refs(c: dict) -> list:
             (s.get("submission_hold") or {}).get("by"), comp.get("by"), comp.get("target")]
 
 
-def check_refs(chars: list[dict], known: set | None = None) -> None:
+def check_refs(chars: list, known: set | None = None) -> None:
     """References are ids (fight-invariants): each one in a status is None or the id of a fighter in the scene, or
     one `known` (everyone who was ever in it, a fled fighter's id included). Without `known`, a range entry for
     someone gone (fled: apart from everyone) is the only reference allowed to a fighter outside the scene."""
@@ -279,10 +273,18 @@ def check_refs(chars: list[dict], known: set | None = None) -> None:
             assert ref is None or ref in ids or ref in gone, (R.fid(c), ref, sorted(ids))
 
 
-def check_invariants(chars: list[dict], ev: dict, grid: dict | None = None, known: set | None = None):
+def check_invariants(state: R.FightState, ids: Sequence[str], ev: dict, grid: dict, known: set | None = None):
+    """The invariants of the scene `ids` of `state` after the turn whose outcome is `ev`."""
+    check_chars(views(state, ids), ev, grid, known, ground=state.ground)
+
+
+def check_chars(chars: list, ev: dict, grid: dict | None = None, known: set | None = None, *, ground=None) -> None:
+    """The invariants of these fighters (views of one scene) after the turn whose outcome is `ev`."""
+    grid = grid or R.default_grid()
+    ground = R.ground_of(chars[0]) if ground is None else ground
     by = {R.fid(c): c for c in chars}
     check_parts(ev)
-    check_grid(chars, grid)
+    check_grid(chars, ground, grid)
     check_refs(chars, known)
     for c in chars:
         check_status(c, by)
@@ -297,39 +299,40 @@ def check_invariants(chars: list[dict], ev: dict, grid: dict | None = None, know
     json.dumps(ev)
 
 
-def check_traps(before: dict, ev: dict, grid: dict):
+def check_traps(before: R.Traps, ev: dict, now: R.Traps, grid: dict):
     """Traps only ever get spent and revealed (never live or unseen again), and each trap record of the turn
     (`sprung`) spends a new effect or reveals a new cell: a spent effect never fires again."""
-    now = R.TRAPS
-    assert before["spent"] <= now["spent"] and before["revealed"] <= now["revealed"]
-    assert all(c in grid.get("hidden_cells", ()) for c in now["revealed"])
+    assert before.spent <= now.spent and before.revealed <= now.revealed
+    assert all(c in grid.get("hidden_cells", ()) for c in now.revealed)
     sprung = sum(1 for r in ev.get("terrain", []) if r.get("sprung"))
-    assert sprung <= len(now["spent"] - before["spent"]) + len(now["revealed"] - before["revealed"])
-    assert sprung >= len(now["spent"] - before["spent"])  # nothing is spent without a record
+    assert sprung <= len(now.spent - before.spent) + len(now.revealed - before.revealed)
+    assert sprung >= len(now.spent - before.spent)  # nothing is spent without a record
 
 
-def sheets_outside_status(chars: list[dict]) -> dict:
-    """Each sheet without its current_status, serialized: R.fork() (simulations, the AI's lookahead) copies only
-    current_status, so nothing else may ever change."""
-    return {id(c): json.dumps({k: v for k, v in c.items() if k != "current_status"}, sort_keys=True) for c in chars}
+def defs_outside(state: R.FightState) -> dict:
+    """Each sheet of the definitions, serialized: nothing the engine plays may ever change a definition."""
+    return {i: json.dumps(c, sort_keys=True, default=str) for i, c in state.defs.sheets.items()}
 
 
-def check_sheets_unchanged(chars: list[dict], before: dict) -> None:
-    """Nothing outside current_status changed since `before` (sheets_outside_status())."""
-    now = sheets_outside_status(chars)
+def check_defs_unchanged(state: R.FightState, before: dict) -> None:
+    """No definition changed since `before` (defs_outside())."""
+    assert defs_outside(state) == before
+
+
+def check_input_unchanged(state: R.FightState, snapshot: tuple) -> None:
+    """The state a pure call was given is what it was (`snapshot`: state.snapshot() taken before the call)."""
+    assert state.snapshot() == snapshot, "the engine changed the state it was given"
+
+
+def check_fixtures(chars: list, fixtures: dict) -> None:
+    """A fixed creature (a trap) is never moved, never pinned, never in a clinch; `fixtures` maps its id to its cell."""
     for c in chars:
-        assert now[id(c)] == before[id(c)], c["name"]
-
-
-def check_fixtures(chars: list[dict], fixtures: dict) -> None:
-    """A fixed creature (a trap) is never moved, never pinned, never in a clinch; `fixtures` maps id(c) to its cell."""
-    for c in chars:
-        if id(c) in fixtures:
-            assert R.dead(c) or R.position(c) == fixtures[id(c)], (c["name"], R.position(c))
+        if R.fid(c) in fixtures:
+            assert R.dead(c) or R.position(c) == fixtures[R.fid(c)], (c["name"], R.position(c))
             assert "pinned" not in R.st(c)["conditions"] and "clinch" not in R.st(c)["range"].values()
 
 
-def check_move_records(ev: dict, actor: dict, start) -> None:
+def check_move_records(ev: dict, actor, start) -> None:
     """The move records match where the actor ends: a move before the action starts on the actor's cell, a move
     after it starts where that move ended (or the actor's cell) and ends where the actor stands, a move before the
     action alone ends there, and an actor who didn't move (and didn't flee) is where they started."""
@@ -344,7 +347,7 @@ def check_move_records(ev: dict, actor: dict, start) -> None:
         assert R.position(actor) == start
 
 
-def check_fled(actor: dict, chars: list[dict]) -> None:
+def check_fled(actor, chars: list) -> None:
     """A fled fighter is out of the scene: no cell, no `died_at`, apart from everyone."""
     assert all(R.get_range(actor, o) == "apart" for o in chars if o is not actor)
     assert R.position(actor) is None and "died_at" not in R.st(actor)
@@ -353,41 +356,55 @@ def check_fled(actor: dict, chars: list[dict]) -> None:
 # --------------------------------------------------------------------------- the loop
 
 
-def legal_options(actor: dict, chars: list[dict], env: set, choose, to, grid: dict | None = None) -> list:
-    """Every (action, target, object, compel target) legal for the actor, after moving to `to` first (judged on
-    copies; the targets returned are the real sheets). `choose` picks the object a pick-up takes and the target a
-    "choose" compulsion forces (a RandomChooser, or a hypothesis draw)."""
-    view = chars
-    if to is not None:
-        view = R.fork(chars)
-        R.move_to(view[chars.index(actor)], to, view)
-    me = view[chars.index(actor)]
-    real = {id(v): c for v, c in zip(view, chars, strict=True)}
+def command_object(state: R.FightState, obj):
+    """An object for a Command: its index when it lies on the ground, else the new object itself."""
+    if obj is None:
+        return None
+    return next((i for i, o in enumerate(state.ground) if o is obj), obj)
+
+
+def legal_options(state: R.FightState, actor_id: str, ids: Sequence[str], env: set, choose, to) -> list:
+    """Every (action, target id, object, compel target id) legal for the actor, after moving to `to` first (judged
+    from there by the engine). `choose` picks the object a pick-up takes and the target a "choose" compulsion forces
+    (a RandomChooser, or a hypothesis draw)."""
+    moved = to is not None
+    if moved:  # judge from there: a copy of the state with the actor already on the cell
+        scene = state.thaw(ids)
+        R.move_to(scene.by_id[actor_id], to, scene.fighters)
+        state = scene.freeze()
+    look = state.view(ids)  # one read-only look at the state for every legality check below
+    chars, grid = look.fighters, state.defs.grid
+    actor = look.by_id[actor_id]
     options = []
-    for a in R.all_actions(actor):
-        if to is not None and a.get("move"):
-            continue
-        obj = choose.choice([*OBJECTS, *R.POOL], f"{a['id']} picks up") if a.get("picks_up") else None
-        if a.get("target", "opponent") == "self":
-            if R.why_not(a, me, None, env, obj, view, grid=grid) is None:
-                options.append((a, None, obj, None))
-        else:
-            compels_choice = (R.compel_spec(a) or {}).get("target") == "choose"
-            for t in view:
-                ct = None
-                if compels_choice and t is not me:
-                    ct = choose.choice([c for c in view if c is not t and not R.dead(c)], f"{a['id']} forces onto")
-                if t is not me and R.why_not(a, me, t, env, obj, view, ct, grid=grid) is None:
-                    options.append((a, real[id(t)], obj, ct and real[id(ct)]))
+    with R.seen_traps(look.traps):
+        for a in R.all_actions(actor):
+            if moved and a.get("move"):
+                continue
+            obj = choose.choice([*OBJECTS, *state.ground], f"{a['id']} picks up") if a.get("picks_up") else None
+
+            def ok(t, ct, a=a, obj=obj):
+                return R.why_not_scene(a, actor, t, set(env), obj, chars, ct, sides=state.sides, grid=grid) is None
+
+            if a.get("target", "opponent") == "self":
+                if ok(None, None):
+                    options.append((a, None, obj, None))
+            else:
+                compels_choice = (R.compel_spec(a) or {}).get("target") == "choose"
+                for t in chars:
+                    ct = None
+                    if compels_choice and t is not actor:
+                        ct = choose.choice([c for c in chars if c is not t and not R.dead(c)], f"{a['id']} forces onto")
+                    if t is not actor and ok(t, ct):
+                        options.append((a, R.fid(t), obj, R.fid(ct) if ct else None))
     return options
 
 
-def drop_objects(choose, grid: dict, around=None) -> None:
-    """Two of OBJECTS lie about on floor cells (within 6 cells of `around` when given)."""
+def drop_objects(choose, grid: dict, around=None) -> tuple:
+    """Two of OBJECTS lie about on floor cells (within 6 cells of `around` when given): the ground they make."""
     floor = sorted(c for c in grid["cells"] if not R.blocking(grid, c)
                    and (around is None or R.cell_dist(c, around) <= 6))
-    R.POOL.extend(dict(copy.deepcopy(o), at=list(choose.choice(floor, f"{o['name']} lies at")))
-                  for o in choose.sample(OBJECTS, 2, "objects"))
+    return tuple(dict(copy.deepcopy(o), at=list(choose.choice(floor, f"{o['name']} lies at")))
+                 for o in choose.sample(OBJECTS, 2, "objects"))
 
 
 def record(seen: Counter | None, ev: dict, a: dict | None = None) -> None:
@@ -401,34 +418,40 @@ def record(seen: Counter | None, ev: dict, a: dict | None = None) -> None:
         seen.update("trap sprung" for r in ev.get("terrain", []) if r.get("sprung"))
 
 
-def skipped_turn(actor: dict, chars: list[dict], env: set, dice, grid: dict, seen: Counter | None,
-                 known: set | None = None) -> bool:
+def skipped_turn(state: R.FightState, actor_id: str, ids: Sequence[str], env: set, dice, grid: dict, seen: Counter | None,
+                 known: set | None = None) -> tuple[bool, R.FightState]:
     """Play the actor's turn as skipped when it is (down, out cold, compelled with no way to comply, or a trap with
     nobody in reach): timers still tick (upkeep), then the checks. False when the actor has a real turn."""
+    chars = views(state, ids)
+    actor = next(c for c in chars if R.fid(c) == actor_id)
     if R.can_act(actor) and not R.compel_stuck(actor, env, chars) and not R.fixed_idle(actor, env, chars, grid):
-        return False
+        return False, state
     if not R.dead(actor):
-        traps = R.save_traps()
-        ev = R.upkeep(actor, dice, grid)
-        R.cleanup(chars)
-        check_invariants(chars, ev, grid, known)
-        check_traps(traps, ev, grid)
+        snap = state.snapshot()
+        new, ev = R.upkeep(state, actor_id, dice)
+        check_input_unchanged(state, snap)
+        new, _notes = R.cleanup(new, ids)
+        check_invariants(new, ids, ev, grid, known)
+        check_traps(state.traps, ev, new.traps, grid)
         record(seen, ev)
-    return True
+        state = new
+    return True, state
 
 
-def pick_option(actor: dict, chars: list[dict], env: set, choose, grid: dict, prefer) -> tuple:
+def pick_option(state: R.FightState, actor_id: str, ids: Sequence[str], env: set, choose, grid: dict, prefer) -> tuple:
     """The move first (or None) and the option the turn plays: half the time the turn starts with a move to a
-    reachable cell, the options then listed on copies with the actor already there (movement actions, which carry
-    their own move, are left out); when nothing is legal from there (compelled to dash after someone), the turn is
-    played from where they stand. Something hostile most of the time, so fights finish, and the first `prefer` tier
-    with something legal most of the time."""
+    reachable cell, the options then listed with the actor already there (movement actions, which carry their own
+    move, are left out); when nothing is legal from there (compelled to dash after someone), the turn is played
+    from where they stand. Something hostile most of the time, so fights finish, and the first `prefer` tier with
+    something legal most of the time."""
+    chars = views(state, ids)
+    actor = next(c for c in chars if R.fid(c) == actor_id)
     name = actor["name"]
     cells = sorted(x for x in R.reachable(actor, chars, grid) if x != R.position(actor))
     to = choose.choice(cells, f"{name} moves to") if cells and choose.chance(0.5, f"{name} moves first") else None
-    options = legal_options(actor, chars, env, choose, to, grid)
+    options = legal_options(state, actor_id, ids, env, choose, to)
     if not options and to is not None:
-        to, options = None, legal_options(actor, chars, env, choose, None, grid)
+        to, options = None, legal_options(state, actor_id, ids, env, choose, None)
     assert options, f"{name} has no legal action (wait should always be legal)"
     hostile = [o for o in options if o[1] is not None and o[0]["id"] != "help"]
     pool = hostile if hostile and choose.chance(0.8, f"{name} goes for someone") else options
@@ -440,43 +463,55 @@ def pick_option(actor: dict, chars: list[dict], env: set, choose, grid: dict, pr
     return to, choose.choice(pool, f"{name} plays")
 
 
-def play_turn(actor: dict, chars: list[dict], env: set, dice, choose, grid: dict, prefer, seen) -> tuple[dict, dict]:
+def play_turn(state: R.FightState, actor_id: str, ids: Sequence[str], env: set, dice, choose, grid: dict, prefer,
+              seen) -> tuple[dict, dict, R.FightState]:
     """One real turn: pick a legal option (the engine agrees), maybe a dash to a cell of its own and a move after
-    the action, resolve it, and check the trap and move records. Returns the action and its outcome (before
-    cleanup)."""
-    to, (a, t, obj, ct) = pick_option(actor, chars, env, choose, grid, prefer)
+    the action, resolve it, and check the trap and move records. Returns the action, its outcome and the state it
+    leaves (before cleanup)."""
+    to, (a, tid, obj, ctid) = pick_option(state, actor_id, ids, env, choose, grid, prefer)
+    chars = views(state, ids)
+    actor = next(c for c in chars if R.fid(c) == actor_id)
+    t = next((c for c in chars if R.fid(c) == tid), None)
     req = a.get("requires", {})
     assert R.creature_type(actor) in req.get("self_type", R.CREATURE_TYPES), (actor["name"], a["id"])
     assert t is None or R.creature_type(t) in req.get("target_type", R.CREATURE_TYPES)
     if a.get("move") and choose.chance(0.5, f"{a['id']} to a cell of its own"):
         dests = sorted(x for x in R.move_cells(a, actor, chars, grid) if x != R.position(actor))
         to = choose.choice(dests, f"{a['id']} goes to") if dests else None
-    assert R.why_not(a, actor, t, env, obj, chars, ct, to=to, grid=grid) is None, (a["id"], to)  # the engine agrees
+    spec = command_object(state, obj)
+
+    def cmd(**kw):
+        return R.Command(actor=actor_id, action=a, target=tid, object=spec, others=ids, compel_target=ctid, env=env,
+                         **kw)
+
+    assert R.why_not(state, cmd(to=to)) is None, (a["id"], to)  # the engine agrees
     then = None
     if R.splits(a) and choose.chance(0.3, "a move after the action"):  # to a cell the engine accepts before the roll
-        after = sorted(R.then_reach(a, actor, t, to, chars, sides=None, grid=grid))
+        after = sorted(R.then_reach(a, actor, t, to, chars, sides=state.sides, grid=grid))
         then = choose.choice(after, "then to") if after else None
-        assert R.why_not(a, actor, t, env, obj, chars, ct, to=to, then=then, grid=grid) is None, (a["id"], then)
+        assert R.why_not(state, cmd(to=to, then=then)) is None, (a["id"], then)
     start = R.position(actor)
-    traps = R.save_traps()
-    ev = R.resolve(actor, a, t, obj, dice, chars, ct, to=to, then=then, grid=grid)
-    check_traps(traps, ev, grid)
+    snap = state.snapshot()
+    new, ev = R.resolve(state, cmd(to=to, then=then), dice)
+    check_input_unchanged(state, snap)
+    check_traps(state.traps, ev, new.traps, grid)
     if seen is not None and ev.get("moved"):
         seen.update(["moved " + ev["moved"].get("how", "?")])
     if seen is not None and ev.get("moved_after"):
         seen.update(["moved after " + ev["moved_after"].get("how", "?")])
-    check_move_records(ev, actor, start)
-    return a, ev
+    check_move_records(ev, next(c for c in views(new, ids) if R.fid(c) == actor_id), start)
+    return a, ev, new
 
 
-def over(chars: list[dict]) -> bool:
+def over(chars: list) -> bool:
     """One fighter (traps aside) left standing, or nobody above 0 HP."""
     alive = [c for c in chars if not R.dead(c) and not R.fixed(c)]  # a trap doesn't keep a fight going
     return len(alive) <= 1 or not any(R.st(c)["hp"] > 0 for c in chars if not R.fixed(c))
 
 
 def play(
-    chars: list[dict],
+    state: R.FightState,
+    ids: Sequence[str],
     dice,
     choose,
     *,
@@ -484,46 +519,53 @@ def play(
     max_turns: int = 300,
     prefer=None,
     seen: Counter | None = None,
-    grid: dict | None = None,
     around=None,
-) -> int:
-    """A random legal fight among `chars` until it is over or `max_turns` turns were played, every invariant checked
-    after every turn. `dice` (a `Dice`) rolls, `choose` makes every other random decision. Two objects are
-    dropped on the floor, whoever isn't placed is placed out of reach, initiative is rolled; a fled fighter leaves
-    `chars`. Returns the turns played."""
-    grid = grid or R.default_grid()
-    drop_objects(choose, grid, around)
-    place_everyone(chars, choose, grid, around)
-    check_grid(chars, grid)
-    order = sorted(chars, key=lambda c: (dice.roll("initiative", c) + R.initiative_of(c), dice.tiebreak("initiative", c)), reverse=True)
+) -> tuple[int, R.FightState]:
+    """A random legal fight among the fighters `ids` of `state` until it is over or `max_turns` turns were played,
+    every invariant checked after every turn. `dice` (a `Dice`) rolls, `choose` makes every other random decision.
+    Two objects are dropped on the floor of an empty room, whoever isn't placed is placed out of reach, initiative is
+    rolled; a fled fighter leaves the turn order. Returns the turns played and the state the fight ended in."""
+    grid = state.defs.grid
+    ids = list(ids)
+    state = state.replace(ground=drop_objects(choose, grid, around), traps=R.Traps(), env=frozenset(env))
+    state = place_everyone(state, ids, choose, grid, around)
+    check_grid(views(state, ids), state.ground, grid)
+    order = sorted(
+        views(state, ids),
+        key=lambda c: (dice.roll("initiative", c) + R.initiative_of(c), dice.tiebreak("initiative", c)),
+        reverse=True,
+    )
+    order = [R.fid(c) for c in order]
     turns, i = 0, 0
-    sheets = sheets_outside_status(chars)
-    fixtures = {id(c): R.position(c) for c in chars if R.fixed(c)}  # a trap's cell, for good
-    known = {R.fid(c) for c in chars}  # a fled fighter's id stays in the others' range maps
+    sheets = defs_outside(state)
+    fixtures = {R.fid(c): R.position(c) for c in views(state, ids) if R.fixed(c)}  # a trap's cell, for good
+    known = set(ids)  # a fled fighter's id stays in the others' range maps
     while turns < max_turns:
-        check_sheets_unchanged(chars, sheets)
-        check_fixtures(chars, fixtures)
-        if over(chars):
+        check_defs_unchanged(state, sheets)
+        check_fixtures(views(state, ids), fixtures)
+        if over(views(state, ids)):
             break
-        actor = order[i % len(order)]
+        actor_id = order[i % len(order)]
         i += 1
         turns += 1
-        if skipped_turn(actor, chars, env, dice, grid, seen, known):
+        skipped, state = skipped_turn(state, actor_id, ids, env, dice, grid, seen, known)
+        if skipped:
             continue
-        a, ev = play_turn(actor, chars, env, dice, choose, grid, prefer, seen)
-        R.cleanup(chars)
-        if ev.get("fled"):  # gone: out of the scene and the turn order (the caller's list too)
-            check_fled(actor, chars)
-            i = order.index(actor)
+        a, ev, state = play_turn(state, actor_id, ids, env, dice, choose, grid, prefer, seen)
+        state, _notes = R.cleanup(state, ids)
+        if ev.get("fled"):  # gone: out of the scene and the turn order
+            actor = next(c for c in views(state, ids) if R.fid(c) == actor_id)
+            check_fled(actor, views(state, ids))
+            i = order.index(actor_id)
             order.pop(i)
-            chars.remove(actor)
-        check_invariants(chars, ev, grid, known)
+            ids.remove(actor_id)
+        check_invariants(state, ids, ev, grid, known)
         record(seen, ev, a)
-    return turns
+    return turns, state
 
 
 def fight(
-    chars: list[dict],
+    chars: Sequence,
     seed: int,
     max_turns=300,
     prefer=None,
@@ -531,10 +573,14 @@ def fight(
     grid: dict | None = None,
     around=None,
 ) -> int:
-    """A seeded random fight: odd seeds play by a wall, blinding and in the open; one random.Random rolls (wrapped in
-    a Dice) and chooses, interleaved as before rolls had names."""
+    """A seeded random fight among the live fighters `chars` of one session (made with make_char): odd seeds play by
+    a wall, blinding and in the open; one random.Random rolls (wrapped in a Dice) and chooses, interleaved as before
+    rolls had names. The session ends up in the state the fight left. Returns the turns played."""
     rng = random.Random(seed)
     env = {"wall", "blinding", "open"} if seed % 2 else set()
-    R.POOL.clear()  # what earlier tests left on the ground has no business in this room
-    return play(chars, D.Dice(rng), RandomChooser(rng), env=env, max_turns=max_turns, prefer=prefer, seen=seen, grid=grid,
-                around=around)
+    session = chars[0].session
+    if grid is not None:
+        session.state = session.state.replace(defs=session.state.defs.with_grid(grid))
+    turns, session.state = play(session.state, [R.fid(c) for c in chars], D.Dice(rng), RandomChooser(rng), env=env,
+                                max_turns=max_turns, prefer=prefer, seen=seen, around=around)
+    return turns

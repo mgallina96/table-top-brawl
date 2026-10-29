@@ -281,7 +281,7 @@ def hp_share(c: dict) -> float:
 
 def side_share(side: dict | Sequence[dict]) -> float:
     """A side's mean share of max HP across its fighters (one fighter, or a list of them), for the tiebreak."""
-    fighters = [side] if isinstance(side, dict) else list(side)
+    fighters = list(side) if isinstance(side, list | tuple) else [side]
     if not fighters:
         return DEAD_SHARE
     return sum(hp_share(c) for c in fighters) / len(fighters)
@@ -314,7 +314,7 @@ KEPT_WOUND = "wounded"  # the condition a fighter keeps while they carry knockdo
 
 def is_dead(status: dict | None) -> bool:
     """A fighter's tournament status says they are dead (R.dead()); no status: fresh, alive."""
-    return status is not None and R.dead({"current_status": status})
+    return status is not None and R.dead_status(status)
 
 
 def wounds_after(start: int, end: int) -> int:
@@ -739,12 +739,13 @@ class TournamentState:
         folder = self.match_folder(si, mi)
         files = [self.sheet_for(n) for n in names]
         fight = R.open_fight(folder, sheets=files)
-        for n in names:
-            if n in carried and n not in fight["status"]:
-                fight["status"][n] = copy.deepcopy(carried[n])
+        for n, path in zip(names, files, strict=True):
+            if n in carried and n not in fight.state.fighters:  # a new match: what they carry on, as their status
+                fight.join(R.load(path), carried[n])
         self.save()
         return {
             "folder": folder,
+            "session": fight,
             "scenario": sc | {"slots": [sc["slots"][k] for k in sorted(at)]},
             "names": names,
             "files": files,

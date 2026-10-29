@@ -31,6 +31,7 @@ from fights.engine import ai  # noqa: E402
 from fights.engine import rating  # noqa: E402
 from fights.engine import paths  # noqa: E402
 from fights.engine import resolve as R  # noqa: E402
+from fights.engine import session as SE  # noqa: E402
 
 FREEZE_CMD = "uv run pytest tests/test_frozen_ai.py --snapshot-update"  # this file only, never under -n
 OUT = Path(tempfile.gettempdir()) / "fights_bench_grid"
@@ -82,15 +83,20 @@ def mkmap_rows(rows: list[str], name: str):
 def sheet(i: int, name: str, side: str) -> dict:
     d = json.loads(SHEETS[i % len(SHEETS)].read_text(encoding="utf-8"))
     d["name"], d["side"], d["_id"] = name, side, name
-    d["current_status"] = copy.deepcopy(d["starting_status"])
-    d["current_status"]["range"] = {}
+    d.pop("current_status", None)
     return d
+
+
+def live(sheets: list[dict], grid: dict | None = None) -> list:
+    """The sheets joined to a fight in memory (nothing written), as live fighters: statuses fresh, nobody placed."""
+    session = SE.Session(R.new_state(R.make_defs([], grid or R.default_grid()), []))
+    return [session.join(c, R.fresh_status(c)) for c in sheets]
 
 
 def scene(n: int, grid: dict, seed: int = 3, spread: float = 1.0) -> list[dict]:
     """n roster fighters in two camps (`spread` of the map apart: 0 = one melee), placed on free cells."""
     rng = random.Random(seed)
-    chars = [sheet(i, f"F{i}", "red" if i % 2 else "blue") for i in range(n)]
+    chars = live([sheet(i, f"F{i}", "red" if i % 2 else "blue") for i in range(n)], grid)
     w = grid["w"]
     mid = w // 2
     for i, c in enumerate(chars):
@@ -165,7 +171,7 @@ def frozen_cases() -> dict:
     for seed in (1, 2, 3, 4):
         for n in (2, 3, 4):
             rng = random.Random(seed * 10 + n)
-            chars = [sheet(rng.randrange(len(SHEETS)), f"F{i}", "red" if i % 2 else "blue") for i in range(n)]
+            chars = live([sheet(rng.randrange(len(SHEETS)), f"F{i}", "red" if i % 2 else "blue") for i in range(n)], grid)
             cells = rng.sample([c for c in grid["cells"] if not R.blocking(grid, c)], n)
             for c, cell in zip(chars, cells, strict=True):
                 R.st(c)["position"] = list(cell)

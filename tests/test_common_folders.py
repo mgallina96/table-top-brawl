@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from conftest import action
+from conftest import action, use_library
 
 from fights.engine import resolve as R
 
@@ -104,15 +104,15 @@ class TestFolders:
 
 
 class TestObjectsAndCreatures:
-    def test_objects_from_a_tree(self, tmp_path, monkeypatch):
+    def test_objects_from_a_tree(self, tmp_path, monkeypatch, fight):
         root = tmp_path / "objs"
         put(root, "weapons/blades.json", {"objects": [{"name": "dagger", "tags": ["light", "sharp"]}]})
         put(root, "junk.json", {"objects": [{"name": "brick", "tags": ["heavy", "throwable"]}]})
         monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", root)
-        monkeypatch.setattr(R, "POOL", [])
+        use_library(fight)
         assert [o["name"] for o in R.common_objects()] == ["brick", "dagger"]
-        (d,) = R.spawn_object("Dagger")
-        assert d["tags"] == ["light", "sharp"] and R.POOL == [d]
+        (d,) = fight.spawn_object("Dagger")
+        assert d["tags"] == ["light", "sharp"] and list(fight.state.ground) == [d]
 
     def test_object_names_are_unique_ignoring_case(self, tmp_path, monkeypatch):
         root = tmp_path / "objs"
@@ -149,9 +149,9 @@ class TestObjectsAndCreatures:
 
 def test_cli_common_takes_a_folder(tmp_path, capsys, make_char):
     a, b = make_char("A"), make_char("B")
-    R.set_range(a, b, "apart")  # the CLI needs everyone placed
-    R.save(a)
-    R.save(b)
+    R.set_range_scene(a, b, "apart")  # the CLI needs everyone placed
+    a.session.save()
+    b.session.save()
     root = tmp_path / "pool"
     put(root, "x/only.json", {"actions": [{"id": "only", "name": "only", "category": "recovery", "target": "self"}]})
     R.main(["--common", str(root), "options", a["_path"], b["_path"]])
@@ -163,3 +163,30 @@ def test_shipped_folders_load():
     """The real folders: something in each, and nothing loaded twice."""
     for load in (R.common_actions, R.common_objects, R.common_creatures):
         assert load()
+
+
+class TestLibraries:
+    """A Library is the pools of one set of folders; two of them live side by side."""
+
+    def test_two_libraries_give_two_pools(self, tmp_path):
+        one, two = tmp_path / "one", tmp_path / "two"
+        put(one, "a.json", {"actions": [action(id="first")]})
+        put(two, "a.json", {"actions": [action(id="second")]})
+        lib1 = R.library(one, R.COMMON_OBJECTS_PATH, R.COMMON_CREATURES_PATH)
+        lib2 = R.library(two, R.COMMON_OBJECTS_PATH, R.COMMON_CREATURES_PATH)
+        sheet = {"name": "X", "actions": [action(id="mine")]}
+        assert ids(lib1.pool(sheet)) == ["first", "mine"]
+        assert ids(lib2.pool(sheet)) == ["second", "mine"]
+
+    def test_a_pool_is_computed_once_per_sheet(self, tmp_path):
+        put(tmp_path, "a.json", {"actions": [action(id="first")]})
+        lib = R.library(tmp_path, R.COMMON_OBJECTS_PATH, R.COMMON_CREATURES_PATH)
+        sheet = {"name": "X", "actions": [action(id="mine")]}
+        assert lib.pool(sheet) is lib.pool(sheet)
+        assert lib.pool({"name": "Y", "actions": []}) is not lib.pool(sheet)
+
+    def test_the_same_folders_are_one_library_until_reloaded(self):
+        lib = R.library()
+        assert R.library() is lib
+        R.reload_library()
+        assert R.library() is not lib

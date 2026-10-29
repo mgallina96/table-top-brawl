@@ -101,7 +101,7 @@ def down(app, who: str) -> None:
     c = next(c for c in app.chars if who in (c["name"], R.fid(c)))
     R.st(c)["hp"] = 0
     R.st(c)["conditions"]["down"] = 1
-    R.save(c)
+    c.session.save()
 
 
 def win_match(winner_index: int = 0):
@@ -797,7 +797,7 @@ def test_a_high_risk_match_is_lethal(tmp_path, monkeypatch):
         seen["lethal"] = dict(app.lethal)
         seen["sub"] = app.sub_title
         c = app.by_name("Aida Grassi")
-        seen["ai"] = AI.lethality_of(c | {"lethality": "down"}, app.lethal)
+        seen["ai"] = AI.lethality_of(R.Fighter({**c.sheet, "lethality": "down"}, R.st(c), c.scene), app.lethal)
         app.lethal["zoie_ross"] = "unconscious"  # as the sides screen sets it
         app.save_settings()
         await press(pilot, "ctrl+q")
@@ -828,7 +828,7 @@ def test_the_extra_round(tmp_path, monkeypatch):
         seen["during"] = (app.match.state.match(0, 0)["winner"], list(app.sc.aftermath), app.sc.done)
         seen["act"] = app.query_one("#act").disabled
         R.st(app.by_name(blue))["hp"] = -3  # what red's extra turn leaves blue with
-        R.save(app.by_name(blue))
+        app.by_name(blue).session.save()
         await pass_turn(app, pilot)
         await until(pilot, lambda: app.over)
         seen["after"] = app.match.state.match(0, 0)["winner"]
@@ -861,7 +861,7 @@ def test_killed_in_the_extra_round(tmp_path, monkeypatch):
         seen["red"], seen["blue"] = red, blue
         await until(pilot, lambda: app.actor["name"] == red and not app.over, what="red's extra turn")
         R.st(app.by_name(blue))["hp"] = -16  # red's stomp: below -15 of 30
-        R.save(app.by_name(blue))
+        app.by_name(blue).session.save()
         await pass_turn(app, pilot)
         await until(pilot, lambda: app.over)
         await press(pilot, "enter")
@@ -923,7 +923,7 @@ def test_bleeding_in_the_extra_round(tmp_path, monkeypatch, hp, dead):
         c = app.by_id(blue)
         R.st(c)["hp"] = hp
         R.st(c)["conditions"].update(down=None, bleeding=[3])
-        R.save(c)
+        c.session.save()
         await pass_turn(app, pilot)  # the outcome: blue is down; blue's skipped turn bleeds
         await until(pilot, lambda: app.actor["name"] == red or app.over, what="blue's skipped turn")
         seen["hp"] = R.st(c)["hp"]
@@ -954,7 +954,7 @@ def test_downed_by_bleeding_after_winning(tmp_path, monkeypatch):
         c = app.by_name(red)
         R.st(c).update(hp=1, max_hp=30)  # the spec's fighter: 30 max HP
         R.st(c)["conditions"]["bleeding"] = [3]
-        R.save(c)
+        c.session.save()
         await pass_turn(app, pilot)
         await until(pilot, lambda: app.over)
         await press(pilot, "enter")
@@ -1129,7 +1129,7 @@ def test_dead_in_the_first_of_three_extra_rounds(tmp_path, monkeypatch):
         seen["red"], seen["blue"] = red, blue
         await until(pilot, lambda: app.actor["name"] == red and not app.over, what="red's extra turn")
         R.st(app.by_name(blue))["hp"] = -16  # red's stomp: below -15 of 30
-        R.save(app.by_name(blue))
+        app.by_name(blue).session.save()
         await pass_turn(app, pilot)
         await until(pilot, lambda: app.over)
         seen["turns"] = app.turn_no

@@ -268,6 +268,7 @@ def link_files(data: Path, logs: Path) -> list[tuple[Path, bool]]:
 
 
 ID_FILES = ("fight.state", "fight.settings")  # a fight folder's files that name fighters by id (with "version")
+COMMANDS_FILE = "fight.commands"  # the fight's command log: JSON lines naming fighters by id, and sheets by path
 
 
 def _stem_of(s: str) -> str:
@@ -313,6 +314,31 @@ def _replace_ids(path: Path, ids: dict[str, str], *, dry_run: bool) -> bool:
     return True
 
 
+def _rewrite_commands(path: Path, ids: dict[str, str], links: Links, bases: list[Path], *, dry_run: bool) -> bool:
+    """A command log with the renamed sheets' ids and paths rewritten (line by line: each line is a JSON value)."""
+    try:
+        raw = path.read_bytes().decode("utf-8")
+    except OSError:
+        return False
+    out = []
+    for line in raw.splitlines():
+        try:
+            value = links.rewrite(json.loads(line), bases)
+        except ValueError:
+            out.append(line)
+            continue
+        text = json.dumps(value, ensure_ascii=False)
+        for old, new in ids.items():
+            text = text.replace(json.dumps(old, ensure_ascii=False), json.dumps(new, ensure_ascii=False))
+        out.append(text)
+    text = "\n".join(out) + ("\n" if raw.endswith("\n") else "")
+    if text == raw:
+        return False
+    if not dry_run:
+        _write_atomic(path, text)
+    return True
+
+
 def _tournament_ids(path: Path, links: Links) -> dict[str, str]:
     """Old id -> new id of a tournament state's fighters whose own sheet the migration renames."""
     data = _read_json(path)
@@ -340,7 +366,7 @@ def rewrite_ids(
     every = {old.stem: new.stem for old, new in renames if old.is_relative_to(data / "fighters")}
     for state in sorted(logs.rglob(LOG_FILES[1])):
         _replace_ids(state, _tournament_ids(state, links), dry_run=dry_run)
-    folders = {p.parent for name in ID_FILES for p in logs.rglob(name) if p.is_file()}
+    folders = {p.parent for name in (*ID_FILES, COMMANDS_FILE) for p in logs.rglob(name) if p.is_file()}
     for folder in sorted(folders):
         settings = _read_json(folder / ID_FILES[1])
         bases = [folder, data / "maps", data, data.parent]
@@ -348,6 +374,8 @@ def rewrite_ids(
         for name in ID_FILES:
             if (folder / name).is_file():
                 _replace_ids(folder / name, ids, dry_run=dry_run)
+        if (folder / COMMANDS_FILE).is_file():
+            _rewrite_commands(folder / COMMANDS_FILE, ids, links, bases, dry_run=dry_run)
 
 
 def migrate(data: str | Path, logs: str | Path | None = None, *, dry_run: bool = False) -> list[tuple[Path, Path]]:

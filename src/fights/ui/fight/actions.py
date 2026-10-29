@@ -275,16 +275,12 @@ class TurnPanel(Vertical):
             yield Button("Dry run d", id="dry", variant="primary")
 
     def chosen_object(self) -> dict | None:
-        """Object for a pick-up action: the highlighted pool entry.
-
-        Object for a pick-up action: the highlighted pool entry (the same dict, so resolve() takes it off the
-        ground).
-        """
+        """Object for a pick-up action: the highlighted pool entry (the ground's own dict, so a Command takes it)."""
         a = self.fight.selected_action()
         if not a or not a.get("picks_up"):
             return None
         v = self.fight.query_one("#pool", Selector).value
-        return R.POOL[int(v[1:])] if v else None
+        return self.fight.session.state.ground[int(v[1:])] if v else None
 
     def in_reach(self, o: dict) -> bool:
         """The object lies on or next to the cell the actor will pick it up from.
@@ -309,7 +305,7 @@ class TurnPanel(Vertical):
                     style="dim" if R.obj_unmet(self.fight.actor, o) else "",
                 ),
             )
-            for i, o in enumerate(R.POOL)
+            for i, o in enumerate(self.fight.session.state.ground)
             if self.in_reach(o)
         ]
         sel.set_items(near, sel.value)
@@ -362,17 +358,17 @@ class TurnPanel(Vertical):
         if real and self.needs_compel_target(a) and ct is None:
             return "needs a compel target: pick who they must go after (c)"
         return R.why_not(
-            a,
-            self.fight.actor,
-            t,
-            self.fight.env,
-            obj,
-            self.fight.chars,
-            ct,
-            to=self.fight.board.to_for(a),
-            then=self.fight.board.then_for(a),
-            sides=self.fight.sides,
-            grid=self.fight.grid,
+            self.fight.session.state,
+            R.Command(
+                actor=self.fight.actor,
+                action=a,
+                target=t,
+                object=obj,
+                compel_target=ct,
+                to=self.fight.board.to_for(a),
+                then=self.fight.board.then_for(a),
+                env=self.fight.env,
+            ),
         )
 
     def target_order(self) -> list[dict]:

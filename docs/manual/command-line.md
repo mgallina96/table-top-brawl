@@ -18,6 +18,7 @@ uv run fights-resolve act "Aida Grassi" jab "Zoie Ross"          # Aida's turn: 
 uv run fights-resolve act "Zoie Ross" grab "Aida Grassi"         # Zoie's turn
 uv run fights-resolve status "Aida Grassi" "Zoie Ross"           # where everyone stands
 uv run fights-resolve reset "Aida Grassi" "Zoie Ross"            # fresh again, the ground emptied
+uv run fights-resolve undo                                       # take the last change back
 ```
 
 Each `act` is the attacker's whole turn: their stances end and they get a stamina point back at the start, the action
@@ -25,7 +26,8 @@ is resolved, and bleeding and timers tick at the end. You call the turns in what
 (`initiative` gives you one).
 
 The sheets are never written. Everyone's status (HP, stamina, conditions, cell, holds) and the objects on the ground
-live in the fight's state, `data/logs/cli/fight.state`. `--fight DIR`, before the command, uses another fight's folder:
+live in the fight's state, `data/logs/cli/fight.state`, and every change is also noted in `fight.commands` beside
+it (what was done, the dice it rolled), which is what `undo` reads. `--fight DIR`, before the command, uses another fight's folder:
 a fight the fight screen saved in `data/logs/<date>_<time>/`, for example, so you can go on with it by hand.
 
 ```bash
@@ -87,6 +89,7 @@ uv run fights-resolve status "Aida Grassi" "Zoie Ross" --prose
 | `initiative FILES...` | roll initiative, print the order |
 | `status FILES...` | everyone's state as the fight has it (`--prose`: in words) |
 | `reset FILES...` | forget their state in this fight, empty the ground |
+| `undo` | take the last change of the fight back (`{"error": "nothing to undo"}` when there is none) |
 | `objects` / `pool` | the common objects / what lies on the ground |
 | `spawn NAME [-n N] [--at X,Y]` | put copies of a common object on the ground |
 | `creatures` | the common creatures |

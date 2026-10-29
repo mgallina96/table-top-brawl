@@ -3,8 +3,8 @@ with every invariant of tests/invariants.py (openspec/specs/fight-invariants) ch
 shrinks to the shortest fight with the lowest dice and the first options, printed draw by draw.
 
 The fighters are built in memory (synthetic sheets with drawn stats, copies of the fixture roster, creatures from
-their templates): nothing writes a sheet or a fight folder, and fresh_room() resets the ground and the traps for
-every example. Profiles (tests/conftest.py): `dev` locally, `ci` (derandomized) in CI; replay a CI failure with the
+their templates): nothing writes a sheet or a fight folder, and every example starts a new state (an empty ground, no
+trap spent). Profiles (tests/conftest.py): `dev` locally, `ci` (derandomized) in CI; replay a CI failure with the
 @reproduce_failure line it prints, or rerun locally with HYPOTHESIS_PROFILE=ci for CI's examples."""
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ from conftest import BASE_STATS, sheet
 from fights.engine import dice as D
 from fights.engine import paths
 from fights.engine import resolve as R
-from invariants import COMPEL_FIRST, COMPELS, GRAPPLE, SHEETS, fresh_room, play
+from fights.engine.state import copy_status
+from invariants import COMPEL_FIRST, COMPELS, GRAPPLE, SHEETS, play, start
 
 MAX_TURNS = 60  # short fights: shrinking needs them, and most invariants break early when they break
 TAGS = ["blinding", "open", "wall"]
@@ -34,8 +35,8 @@ AROUND = {"bar": (6, 8), "bar_back": (20, 2), "pit_arena": (14, 8), "warehouse":
           "park": (19, 8)}
 
 # The autouse `_fight` fixture (conftest.py) is function-scoped, so hypothesis would warn that it isn't reset
-# between examples: these tests never touch the fight folder (nothing is saved), and fresh_room() resets the module
-# state they do touch (R.POOL, R.TRAPS) per example. A whole fight is one example, so drawing it is "slow" and
+# between examples: these tests never touch the fight folder (nothing is saved), and every example plays on a state
+# of its own, so there is nothing to reset. A whole fight is one example, so drawing it is "slow" and
 # "large" by hypothesis's measure of plain data generation: the turn count (MAX_TURNS) bounds it instead.
 SUPPRESSED = [HealthCheck.function_scoped_fixture, HealthCheck.too_slow, HealthCheck.data_too_large]
 
@@ -80,9 +81,9 @@ def describe(x) -> str:
     """A short name for a choice: an option (action, target, object, compel target), a cell, an object."""
     if isinstance(x, tuple) and len(x) == 4 and isinstance(x[0], dict):  # noqa: PLR2004  an option
         a, t, obj, ct = x
-        text = a["id"] + (f" -> {t['name']}" if t else "")
+        text = a["id"] + (f" -> {t}" if t else "")
         text += f" with the {obj['name']}" if obj else ""
-        return text + (f" onto {ct['name']}" if ct else "")
+        return text + (f" onto {ct}" if ct else "")
     if isinstance(x, dict):
         return x.get("name") or x.get("id") or "?"
     return repr(x)
@@ -127,8 +128,6 @@ def roster(data, taken: set) -> dict | None:
     name = data.draw(st.sampled_from(names), label="from the roster")
     c = json.loads(Path(ROSTER[name]).read_text(encoding="utf-8"))
     c["_id"] = Path(ROSTER[name]).stem  # as R.load() gives it: the stem, not the name
-    c["current_status"] = R.fresh_status(c)
-    c["current_status"]["range"] = {}
     return c
 
 
@@ -150,11 +149,16 @@ def env_of(data) -> set:
     return set(data.draw(st.sets(st.sampled_from(TAGS)), label="scene tags"))
 
 
-def run(data, chars: list[dict], *, grid: str = "arena", around=None, prefer=None) -> int:
-    """Play the fight on in-memory sheets in a fresh room, every invariant checked after every turn."""
+def run(data, chars: list[dict], *, grid: str = "arena", around=None, prefer=None, arrange=None) -> int:
+    """Play the fight on in-memory sheets in a new state (`arrange` sets it up: state -> state), every invariant
+    checked after every turn."""
     dice = HypothesisDice(data)
-    return play(chars, dice, DrawChooser(data), env=env_of(data), max_turns=MAX_TURNS, prefer=prefer,
-                grid=MAPS[grid], around=around)
+    state = start(chars, MAPS[grid])
+    if arrange is not None:
+        state = arrange(state)
+    turns, _ = play(state, [R.fid(c) for c in chars], dice, DrawChooser(data), env=env_of(data), max_turns=MAX_TURNS,
+                    prefer=prefer, around=around)
+    return turns
 
 
 # --------------------------------------------------------------------------- the properties
@@ -164,8 +168,7 @@ def run(data, chars: list[dict], *, grid: str = "arena", around=None, prefer=Non
 @given(st.data())
 def test_fights_on_the_arena_keep_the_invariants(data):
     """Two to four fighters, synthetic or from the roster, on the arena."""
-    with fresh_room():
-        run(data, fighters(data))
+    run(data, fighters(data))
 
 
 @fights(10)
@@ -173,19 +176,17 @@ def test_fights_on_the_arena_keep_the_invariants(data):
 def test_fights_with_uuid_ids_keep_the_invariants(data):
     """fight-invariants, "Random fights with uuid-named sheets": every fighter's id a uuid (as a sheet in a uuid-named
     file gets), so a reference that is a name and not an id can't pass check_refs()."""
-    with fresh_room():
-        chars = fighters(data)
-        for c in chars:
-            c["_id"] = str(uuid.UUID(int=data.draw(st.integers(0, 2**122), label="id")))
-        if len({R.fid(c) for c in chars}) == len(chars):
-            run(data, chars)
+    chars = fighters(data)
+    for c in chars:
+        c["_id"] = str(uuid.UUID(int=data.draw(st.integers(0, 2**122), label="id")))
+    if len({R.fid(c) for c in chars}) == len(chars):
+        run(data, chars)
 
 
 def terrain_fight(data, maps: list[str]) -> None:
     where = data.draw(st.sampled_from(maps), label="map")
-    with fresh_room():
-        grid = "bar" if where == "bar_back" else where
-        run(data, fighters(data, 2, 4), grid=grid, around=AROUND[where])
+    grid = "bar" if where == "bar_back" else where
+    run(data, fighters(data, 2, 4), grid=grid, around=AROUND[where])
 
 
 @fights(10)
@@ -208,37 +209,36 @@ def test_fights_on_every_map_keep_the_invariants(data):
 @given(st.data())
 def test_grapple_fights_keep_the_invariants(data):
     """Biased towards pins, holds, rescues and shaking people awake, A already holding B down and C next to A."""
-    with fresh_room():
-        a, b, c, d = (synthetic(data, n) for n in "ABCD")
-        R.set_range(a, b, "clinch")
-        R.set_range(c, a, "striking")
-        R.st(b).update(pinned_by=R.fid(a))
-        R.st(b)["conditions"].update(pinned=None, prone=None)
-        run(data, [a, b, c, d], prefer=GRAPPLE)
+    a, b, c, d = (synthetic(data, n) for n in "ABCD")
+
+    def arrange(state):
+        state = R.set_range(R.set_range(state, R.fid(a), R.fid(b), "clinch"), R.fid(c), R.fid(a), "striking")
+        pinned = copy_status(state.fighters[R.fid(b)])
+        pinned.update(pinned_by=R.fid(a))
+        pinned["conditions"].update(pinned=None, prone=None)
+        return state.with_status(R.fid(b), pinned)
+
+    run(data, [a, b, c, d], prefer=GRAPPLE, arrange=arrange)
 
 
 @fights(10)
 @given(st.data())
 def test_compel_fights_keep_the_invariants(data):
     """Everyone has the three compel moves (each target mode and fallback) and prefers them."""
-    with fresh_room():
-        chars = [synthetic(data, n, COMPELS) for n in "ABC"]
-        R.set_range(chars[0], chars[1], "striking")
-        run(data, chars, prefer=COMPEL_FIRST)
+    chars = [synthetic(data, n, COMPELS) for n in "ABC"]
+    run(data, chars, prefer=COMPEL_FIRST, arrange=lambda s: R.set_range(s, R.fid(chars[0]), R.fid(chars[1]), "striking"))
 
 
 @fights(10)
 @given(st.data())
 def test_pack_fights_keep_the_invariants(data):
     """Two people against wolves and a guard dog: instances of one template, whose names are their identities."""
-    with fresh_room():
-        chars = [synthetic(data, "P"), synthetic(data, "Q")]
-        wolves = data.draw(st.integers(1, 3), label="wolves")
-        chars += [creature("wolf", f"Wolf {n}") for n in range(1, wolves + 1)]
-        if data.draw(st.booleans(), label="a guard dog"):
-            chars.append(creature("guard_dog", "Guard dog 1"))
-        R.set_range(chars[0], chars[2], "striking")
-        run(data, chars)
+    chars = [synthetic(data, "P"), synthetic(data, "Q")]
+    wolves = data.draw(st.integers(1, 3), label="wolves")
+    chars += [creature("wolf", f"Wolf {n}") for n in range(1, wolves + 1)]
+    if data.draw(st.booleans(), label="a guard dog"):
+        chars.append(creature("guard_dog", "Guard dog 1"))
+    run(data, chars, arrange=lambda s: R.set_range(s, R.fid(chars[0]), R.fid(chars[2]), "striking"))
 
 
 @fights(10)
@@ -246,9 +246,7 @@ def test_pack_fights_keep_the_invariants(data):
 def test_blade_trap_fights_keep_the_invariants(data):
     """Fighters grappling round a blade trap in the middle of the room, someone starting next to it: it swings, is
     hit back, and is never moved, pinned or clinched."""
-    with fresh_room():
-        chars = [synthetic(data, n) for n in "ABC"]
-        trap = creature("blade_trap", "Blade trap 1")
-        R.place(trap, (4, 4), [*chars, trap])
-        R.place(chars[0], (4, 5), [*chars, trap])
-        run(data, [*chars, trap], prefer=GRAPPLE, around=(4, 4))
+    chars = [synthetic(data, n) for n in "ABC"]
+    trap = creature("blade_trap", "Blade trap 1")
+    run(data, [*chars, trap], prefer=GRAPPLE, around=(4, 4),
+        arrange=lambda s: R.place(R.place(s, R.fid(trap), (4, 4)), R.fid(chars[0]), (4, 5)))

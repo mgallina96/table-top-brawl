@@ -27,7 +27,6 @@ def write(path: Path, data) -> Path:
 
 def sheet_file(folder: Path, name: str, **extra) -> Path:
     data = sheet(name, **extra)
-    del data["current_status"]
     return write(folder / f"{name.lower().replace(' ', '_')}.json", data)
 
 
@@ -384,13 +383,13 @@ def setup(tmp_path, _fight):
     def go(data, files=(), **kw):
         sc = R.load_scenario(write(tmp_path / "scenarios" / "s.json", data))
         grid = R.load_map(sc["map_path"])
-        return sc, grid, F.scenario_setup(sc, [str(f) for f in files], _fight, grid, **kw)
+        return sc, grid, F.scenario_setup(_fight, sc, [str(f) for f in files], _fight.folder, grid, **kw)
 
     return go
 
 
 class TestSetup:
-    def test_dogs_in_the_alley(self, setup, tmp_path, _fight):
+    def test_dogs_in_the_alley(self, setup, tmp_path, _fight, fight):
         a, b = sheet_file(tmp_path, "A"), sheet_file(tmp_path, "B")
         sc, grid, (chars, sides, lethal, auto, zones, env, map_path, intro, refs) = setup(dogs(), [a, b])
         assert [c["name"] for c in chars] == ["Guard dog 1", "Guard dog 2", "A", "B"]
@@ -402,12 +401,12 @@ class TestSetup:
         assert sides == {dog1: "dogs", dog2: "dogs", "a": "players", "b": "players"}
         assert auto == {dog1, dog2} and lethal == {}
         assert zones == {"players": (1, 3, 3, 5)}
-        assert sorted((o["name"], tuple(o["at"])) for o in R.POOL) == [("brick", (10, 9)), ("iron pipe", (6, 6))]
+        assert sorted((o["name"], tuple(o["at"])) for o in fight.state.ground) == [("brick", (10, 9)), ("iron pipe", (6, 6))]
         assert map_path == str(ALLEY.resolve()) and env == ""
         assert intro == ["Scenario: Dogs", "Dogs off the chain."] and refs == {}
-        assert (_fight / f"{dog1}.json").exists() and (_fight / f"{dog2}.json").exists()
-        state = state_of(_fight)
-        assert state["status"]["a"]["position"] == [2, 4] and len(state["ground"]) == 2
+        assert (_fight.folder / f"{dog1}.json").exists() and (_fight.folder / f"{dog2}.json").exists()
+        state = state_of(_fight.folder)
+        assert state["fighters"]["a"]["position"] == [2, 4] and len(state["ground"]) == 2
         assert R.st(chars[2])["range"]["b"] == "striking"
 
     def test_presets_sheets_slots_and_overrides(self, setup, tmp_path):

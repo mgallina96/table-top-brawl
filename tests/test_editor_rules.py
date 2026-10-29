@@ -10,6 +10,7 @@ import pytest
 from textual.widgets import Input, Select, SelectionList, Static
 
 from fights import editor as E
+from fights.engine import resolve as R
 from test_editor import (  # noqa: F401  (fixtures)
     data, drive, fewer_sims, make_app, notes, open_scenario, pick_option, placer_at, scndoc, select_entry,
 )
@@ -200,7 +201,7 @@ def test_adding_a_reinforcement(data):
         await pick_option(pilot, app.screen, "creature:wolf")
         assert doc.data["waves"][0]["fighters"][-1] == {"creature": "wolf", "at": [38, 13]}
         assert app.entry == ("wave_fighters", 0, 2) and (38, 13) in p.waves
-        assert any(s["current_status"]["position"] == [38, 13] for s in p.stubs)
+        assert any(R.st(s)["position"] == [38, 13] for s in p.stubs)
         ol = app.main.query_one("#entries", E.OptionList)
         prompts = [str(ol.get_option_at_index(i).prompt) for i in range(ol.option_count)]
         assert "Wave 1: Wolf 6 (AI) 38,13" in prompts and "Wave 1: Wolf 4 (pack, AI) 38,11" in prompts

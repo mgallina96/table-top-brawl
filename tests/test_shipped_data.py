@@ -20,9 +20,10 @@ import sys
 from pathlib import Path
 
 import pytest
-from invariants import fight, fresh
+from invariants import RandomChooser, fresh, play, start
 
 from fights.engine import balance as B
+from fights.engine import dice as D
 from fights.engine import paths
 from fights.engine import resolve as R
 from fights.engine import tilesets as T
@@ -40,9 +41,7 @@ def use_data(monkeypatch, root: Path) -> None:
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", root / "common" / "creatures")
     monkeypatch.setattr(R, "MAPS_PATH", root / "maps")
     monkeypatch.setattr(R, "SCENARIOS_PATH", root / "scenarios")
-    monkeypatch.setattr(R, "_COMMON", None)
-    monkeypatch.setattr(R, "_COMMON_OBJECTS", None)
-    monkeypatch.setattr(R, "_COMMON_CREATURES", None)
+    R.reload_library()
     B.forget_feature_tags()
 
 
@@ -194,12 +193,10 @@ def smoke_fight(root: Path, map_path: Path, seed: int) -> None:
     chars = [fresh(str(p)) for p in rng.sample(sheets, min(len(sheets), rng.randint(2, 4)))]
     names = [c["name"] for c in chars]
     assert len(set(names)) == len(names), names
-    R.clear_traps()
-    try:
-        fight(chars, seed, max_turns=SMOKE_ROUNDS * len(chars), grid=R.load_map(str(map_path)))
-    finally:
-        R.clear_traps()
-        R.POOL.clear()
+    fight_rng = random.Random(seed)
+    env = {"wall", "blinding", "open"} if seed % 2 else set()
+    play(start(chars, R.load_map(str(map_path))), [R.fid(c) for c in chars], D.Dice(fight_rng),
+         RandomChooser(fight_rng), env=env, max_turns=SMOKE_ROUNDS * len(chars))
 
 
 # --------------------------------------------------------------------------- the real data

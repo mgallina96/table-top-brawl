@@ -21,7 +21,7 @@ from fights.engine import resolve as R
 from fights.engine import schema as S
 from fights.engine import tournament as T
 from conftest import Dice, status
-from invariants import check_invariants
+from invariants import check_chars
 
 DUEL = "tournament_duel"
 FOUR = [
@@ -294,7 +294,7 @@ def open_first(state: T.TournamentState):
     """Match 1 of the state's stage, set up as the fight screen does (scenario_setup() in its folder)."""
     m = state.open_match(0, 0)
     grid = R.load_map(m["scenario"]["map_path"])
-    chars, sides, *_ = F.scenario_setup(m["scenario"], m["files"], m["folder"], grid)
+    chars, sides, *_ = F.scenario_setup(m["session"], m["scenario"], m["files"], m["folder"], grid)
     return m, chars, sides, grid
 
 
@@ -492,7 +492,9 @@ def play_match(state: T.TournamentState, si: int, mi: int, rng: Dice, limit: int
     m = state.open_match(si, mi)
     sc = m["scenario"]
     grid = R.load_map(sc["map_path"])
-    chars, sides, lethal, *_ = F.scenario_setup(sc, m["files"], m["folder"], grid)
+    session = m["session"]
+    chars, sides, lethal, *_ = F.scenario_setup(session, sc, m["files"], m["folder"], grid)
+    session.set_sides(sides)
     objectives = OB.defaults(sc)
     sst = OB.ScenarioState()
     sst.start(chars, sides)
@@ -502,12 +504,13 @@ def play_match(state: T.TournamentState, si: int, mi: int, rng: Dice, limit: int
         for actor in list(order):
             if actor not in chars:
                 continue
-            ev = AI.play_turn(actor, chars, rng, sides, lethal, env=set(), grid=grid)
+            session.state, ev = AI.play_turn(session.state, R.fid(actor), rng, lethal)
             if ev is not None:
                 if ev.get("fled"):
                     chars.remove(actor)
+                    session.leave(actor)
                     sst.flee(actor, sides)
-                check_invariants(chars, ev, grid)
+                check_chars(chars, ev, grid)
             outcome = OB.check_outcome(objectives, chars, grid, sides, sst, ended_turn=actor)
             if outcome is None and T.stalled(chars):
                 outcome = "tiebreak"
@@ -522,7 +525,7 @@ def play_match(state: T.TournamentState, si: int, mi: int, rng: Dice, limit: int
         w = T.tiebreak(a, b, state.rng())
         outcome = T.referee_outcome(m["entrant_sides"][m["entrants"][0 if w is a else 1]])
     winner = T.winner_of(outcome, m["entrant_sides"])
-    state.record_result(si, mi, winner, outcome, {n: by[n]["current_status"] for n in m["names"]})
+    state.record_result(si, mi, winner, outcome, {n: R.st(by[n]) for n in m["names"]})
     return winner
 
 
@@ -870,8 +873,7 @@ def downed(s: dict) -> dict:
 
 def fight_status(state, si, mi, name):
     """The status a fighter starts match (si, mi) with: the fight state open_match() wrote, else fresh."""
-    state.open_match(si, mi)
-    return (R.FIGHT or {}).get("status", {}).get(name)
+    return state.open_match(si, mi)["session"].state.fighters.get(name)
 
 
 def play_out(state, si, mi, winner, statuses):
@@ -994,7 +996,9 @@ class TestRecoveryModes:
         assert state.match(si, mi)["how"] is None  # no walkover: they play on
         assert fight_status(state, si, mi, fid) is None  # fresh: nothing carried into the fight
         m = state.open_match(si, mi)
-        chars, *_ = F.scenario_setup(m["scenario"], m["files"], m["folder"], R.load_map(m["scenario"]["map_path"]))
+        chars, *_ = F.scenario_setup(
+            m["session"], m["scenario"], m["files"], m["folder"], R.load_map(m["scenario"]["map_path"])
+        )
         c = next(x for x in chars if R.fid(x) == fid)
         assert R.st(c)["hp"] == R.st(c)["max_hp"] and R.st(c)["conditions"] == {}
 
@@ -1076,7 +1080,7 @@ class TestTeams:
         assert m["entrant_sides"] == {a: "red", b: "blue"}
         assert m["fighters"] == {a: state.members(a), b: state.members(b)}
         grid = R.load_map(m["scenario"]["map_path"])
-        chars, sides, *_ = F.scenario_setup(m["scenario"], m["files"], m["folder"], grid)
+        chars, sides, *_ = F.scenario_setup(m["session"], m["scenario"], m["files"], m["folder"], grid)
         by = {R.fid(c): c for c in chars}
         assert [R.position(by[n]) for n in state.members(a)] == [(2, 2), (2, 4)]
         assert [R.position(by[n]) for n in state.members(b)] == [(7, 7), (7, 5)]
@@ -1085,11 +1089,11 @@ class TestTeams:
 
     def test_the_team_tiebreak(self):
         def c(hp, top=10):
-            return {"name": "x", "current_status": status(hp=hp) | {"max_hp": top}}
+            return R.Fighter.stub({"_id": "x", "name": "x"}, status(hp=hp) | {"max_hp": top})
 
         a, b = [c(10), c(0)], [c(4), c(4)]
         assert T.side_share(a) == 0.5 and T.tiebreak(a, b, random.Random(0)) is a
-        assert T.tiebreak([c(10), c(-10)], [c(1)], random.Random(0))[0]["current_status"]["hp"] == 1  # dead: lowest
+        assert R.st(T.tiebreak([c(10), c(-10)], [c(1)], random.Random(0))[0])["hp"] == 1  # dead: lowest
 
     def test_one_member_of_a_team(self, tmp_path):
         data = {"name": "Crews", "seed": 3, "teams": crews(2), "rounds": [TEAMS]}

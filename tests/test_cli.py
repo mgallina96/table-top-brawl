@@ -21,9 +21,9 @@ def run(capsys, *argv):
 def files(make_char, tmp_path):
     """A and B on the default arena, 3 cells apart (3,4 and 6,4)."""
     a, b = make_char("A", initiative=3), make_char("B", initiative=1)
-    R.set_range(a, b, "apart")
-    R.save(a)
-    R.save(b)
+    R.set_range_scene(a, b, "apart")
+    a.session.save()
+    b.session.save()
     return tmp_path / "A.json", tmp_path / "B.json"
 
 
@@ -192,21 +192,20 @@ class TestOtherCommands:
         with pytest.raises(SystemExit):
             R.main(["range", str(a), str(b), "far"])
 
-    def test_reset(self, capsys, files):
+    def test_reset(self, capsys, files, fight):
         a, b = files
         run(capsys, "range", a, b, "clinch")
         run(capsys, "act", a, "guard")
-        R.spawn_object("beer bottle")
-        R.save_pool()
+        fight.spawn_object("beer bottle")
         before = snapshot(a, b)[:2]
         code, out = run(capsys, "reset", a, b)
         assert code == 0 and out["fight"] == str(R.CLI_FIGHT)
         assert snapshot(a, b)[:2] == before  # no sheet written
         state = json.loads((R.CLI_FIGHT / R.STATE).read_text())
-        assert state == {"version": 2, "status": {}, "ground": [], "terrain": {"spent": [], "revealed": []}}  # fresh
+        assert state["ground"] == [] and state["terrain"] == {"spent": [], "revealed": []}  # fresh
         for p in (a, b):
             d = json.loads(p.read_text())
-            assert R.load(str(p))["current_status"] == d["starting_status"]
+            assert state["fighters"][p.stem] == d["starting_status"]
 
     def test_initiative(self, capsys, files, make_char, tmp_path):
         make_char(
@@ -247,11 +246,11 @@ class TestOtherCommands:
         """Marco and Dario by the warehouse's loading door, Lucia near a pillar eleven cells away."""
         grid = R.load_map(WAREHOUSE)
         m, d, lu = make_char("Marco"), make_char("Dario"), make_char("Lucia")
-        R.place(m, (24, 1), [], grid)
-        R.place(d, (25, 1), [m], grid)
-        R.place(lu, (17, 12), [m, d], grid)
+        R.place_scene(m, (24, 1), [], grid)
+        R.place_scene(d, (25, 1), [m], grid)
+        R.place_scene(lu, (17, 12), [m, d], grid)
         for c in (m, d, lu):
-            R.save(c)
+            c.session.save()
         return [tmp_path / f"{n}.json" for n in ("Marco", "Dario", "Lucia")]
 
     def test_status_prose(self, capsys, trio):
@@ -271,15 +270,14 @@ class TestOtherCommands:
         a, b = files
         code, out = run(capsys, "status", a, b, "--prose", "--actor", "Nobody")
         assert code == 1 and out == {"error": "unknown actor", "name": "Nobody"}
-    def test_status_and_reset_of_the_dead(self, capsys, files):
+    def test_status_and_reset_of_the_dead(self, capsys, files, fight):
         """B dies at 4,4: status prints where they fell (null for the living); reset clears it."""
         pa, pb = files
-        a, b = R.load(str(pa)), R.load(str(pb))
-        R.place(b, (4, 4), [a])
-        b["current_status"]["hp"] = -30
-        R.cleanup([a, b])
-        R.save(a)
-        R.save(b)
+        a, b = fight.join(R.load(str(pa))), fight.join(R.load(str(pb)))
+        fight.place(b, (4, 4))
+        R.st(b)["hp"] = -30
+        fight.cleanup()
+        fight.save()
         code, out = run(capsys, "status", pa, pb)
         assert code == 0
         assert out["B"]["dead"] is True and out["B"]["position"] is None and out["B"]["died_at"] == [4, 4]
@@ -309,18 +307,17 @@ class TestOtherCommands:
         _, out = run(capsys, "--common", pool, "options", a, b)
         assert [u["id"] for u in out["usable"]] == ["only"] and out["blocked"] == {}
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="common_actions() caches the pool in _COMMON, so a --common "
-        "passed after the pool was loaded in the same process is ignored",
-    )
     def test_common_override_after_cache(self, capsys, files, tmp_path):
         a, b = files
         R.common_actions()
         pool = tmp_path / "pool.json"
         pool.write_text(
             json.dumps(
-                {"actions": [{"id": "only", "name": "only", "category": "recovery"}]}
+                {
+                    "actions": [
+                        {"id": "only", "name": "only", "category": "recovery", "target": "self", "cost": 0}
+                    ]
+                }
             )
         )
         _, out = run(capsys, "--common", pool, "options", a)
@@ -437,7 +434,7 @@ class TestFightState:
         assert code == 0 and ev["result"] in ("hit", "crit")
         assert [a.read_bytes(), b.read_bytes()] == before  # the sheets stay as committed
         state = json.loads((elsewhere / R.STATE).read_text())
-        assert state["status"]["B"]["hp"] == 20 - ev["damage"] and set(state["status"]) == {"A", "B"}
+        assert state["fighters"]["B"]["hp"] == 20 - ev["damage"] and set(state["fighters"]) == {"A", "B"}
         assert state["ground"] == []
         assert (R.CLI_FIGHT / R.STATE).read_bytes() == default  # the default fight is untouched
 

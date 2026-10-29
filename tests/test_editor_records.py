@@ -224,7 +224,7 @@ def test_new_creature_in_a_new_file(data, monkeypatch, tmp_path):
            "actions": []}
     assert saved == {"creatures": [tpl]} and R.check_creature(tpl) is None
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", data / "common_creatures")
-    monkeypatch.setattr(R, "_COMMON_CREATURES", None)
+    R.reload_library()
     (made,) = R.spawn_creature("rat_king", tmp_path / "spawned")
     assert made["name"] == "Rat king 1"
 
@@ -389,7 +389,7 @@ def test_objects_in_the_tree(data):
 @pytest.mark.tui_editor
 def test_a_new_throwable(data, monkeypatch):
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", data / "objects")
-    monkeypatch.setattr(R, "_COMMON_OBJECTS", None)
+    R.reload_library()
 
     async def test(app, pilot):
         await tree_to(app, pilot, app.groups["object"])

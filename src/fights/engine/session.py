@@ -1,0 +1,796 @@
+"""A fight folder with its current state: the one mutable thing in the engine.
+
+A `Session` holds the fight's `FightState` and its folder. Every change to the state goes through one of its methods,
+which computes the new state with the engine's pure functions and commits it: one entry appended to the command log
+(`fight.commands`, JSON lines) and `fight.state` rewritten. The log holds the opening state, then one entry per change
+with the dice an `act` or `upkeep` rolled, so a fight can be replayed (`replay()`) and its last change taken back
+(`Session.undo()`).
+
+`fight.state` (version 3): `{"version": 3, "seq", "fighters": {id: status}, "present", "ground", "terrain", "sides",
+"env", "map"?}`. Older files (by name, by id, none at all) are migrated on read.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import sys
+import tempfile
+from dataclasses import replace
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from fights.engine import dice as D
+from fights.engine import resolve as R
+from fights.engine.state import Command, Defs, FightState, Fighter, Traps, copy_status
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Mapping, Sequence
+
+    from fights.engine.state import Library, Scene
+
+COMMANDS = "fight.commands"  # in a fight's folder: JSON lines, the header then one entry per change
+COMMANDS_FORMAT = 1
+
+
+class ReplayError(Exception):
+    """A replay that can't follow its log (a die the log doesn't have, an entry that won't apply)."""
+
+
+# --------------------------------------------------------------------------- dice
+
+
+class RecordingDice:
+    """Dice that keep every roll they serve: `[name, who, spec, value]` (who: the fighter's id), for the log."""
+
+    def __init__(self, dice: D.Dice) -> None:
+        """Record the rolls of `dice`."""
+        self.dice = dice
+        self.rolls: list[list] = []
+
+    def roll(self, name: str, who: dict | None, spec: str = "1d10") -> int:
+        """The roll of the dice underneath, recorded."""
+        v = self.dice.roll(name, who, spec)
+        self.rolls.append([name, who.get("_id") if who is not None else None, spec, v])
+        return v
+
+    def tiebreak(self, name: str, who: dict | None) -> float:
+        """The tie-break of the dice underneath, recorded."""
+        v = self.dice.tiebreak(name, who)
+        self.rolls.append([name, who.get("_id") if who is not None else None, "tiebreak", v])
+        return v
+
+    def __getattr__(self, name: str) -> object:
+        """Anything else (draws, asked, ...) is the dice underneath's."""
+        return getattr(self.dice, name)
+
+
+class ReplayDice:
+    """Dice that hand back the rolls a log recorded, in order, and fail where the replay asks for something else."""
+
+    def __init__(self, rolls: Sequence[Sequence], where: str = "replay") -> None:
+        """Serve `rolls` (RecordingDice's); `where` names the entry in the errors."""
+        self.rolls = list(rolls)
+        self.where = where
+        self.at = 0
+
+    def _next(self, name: str, who: dict | None, spec: str) -> float:  # noqa: ARG002  who: a replay checks name and spec
+        if self.at >= len(self.rolls):
+            msg = f"{self.where} rolled {name} {spec} and the log has no more rolls"
+            raise ReplayError(msg)
+        want_name, _who, want_spec, value = self.rolls[self.at]
+        if (want_name, want_spec) != (name, spec):
+            msg = f"{self.where} rolled {name} {spec}, the log has {want_name} {want_spec}"
+            raise ReplayError(msg)
+        self.at += 1
+        return value
+
+    def roll(self, name: str, who: dict | None, spec: str = "1d10") -> int:
+        """The next recorded roll, which must be this one."""
+        return int(self._next(name, who, spec))
+
+    def tiebreak(self, name: str, who: dict | None) -> float:
+        """The next recorded tie-break, which must be this one."""
+        return float(self._next(name, who, "tiebreak"))
+
+    def finished(self) -> bool:
+        """Every recorded roll was used."""
+        return self.at == len(self.rolls)
+
+
+# --------------------------------------------------------------------------- views
+
+
+class LiveFighter(Fighter):
+    """A fighter of a session as the app and the tests hold them: its status is always the session's current one.
+
+    One per fighter and session (`Session.fighter()`), so identity comparisons work across commits. `.scene` is a
+    read-only look at the current state; the rules that change a status go through the session's methods.
+    """
+
+    __slots__ = ("fid", "session")
+
+    def __init__(self, session: Session, sheet: Mapping) -> None:
+        """The live view of `sheet`'s fighter in `session`."""
+        self.session = session
+        self.fid = sheet["_id"]
+        self.sheet = sheet
+
+    def __setitem__(self, key: str, value: object) -> None:
+        """Set a key of the fighter's own sheet (arranging a fighter before the fight, e.g. its side in a test)."""
+        self.sheet[key] = value  # type: ignore[index]
+
+    @property
+    def status(self) -> dict:
+        """The session's current status of this fighter."""
+        return self.session.state.fighters[self.fid]
+
+    @property
+    def scene(self) -> Scene:  # type: ignore[override]  a property over the base class's slot
+        """A read-only look at the session's current state, this fighter's view in it."""
+        return self.session.view_scene()
+
+
+# --------------------------------------------------------------------------- the state file
+
+
+def state_record(state: FightState, seq: int = 0) -> dict:
+    """The state as `fight.state` keeps it (version 3), cells as files write them."""
+    grid = state.defs.grid
+    out = {
+        "version": R.STATE_VERSION,
+        "seq": seq,
+        "fighters": {i: R.status_cells(copy.deepcopy(s), R.from_cell, None, grid) for i, s in state.fighters.items()},
+        "present": [i for i in state.fighters if i in state.present],
+        "ground": R.ground_record(state.ground, grid),
+        "terrain": R.traps_record(state.traps, grid),
+        "sides": dict(state.sides),
+        "env": sorted(state.env),
+    }
+    if R.leveled(grid) and grid.get("path"):
+        out["map"] = grid["path"]
+    return out
+
+
+def state_from_record(rec: Mapping, defs: Defs, where: object = "fight.state") -> FightState:
+    """The state a version-3 record keeps (cells back to the engine's); who has no sheet in `defs` isn't present."""
+    grid = defs.grid
+    fighters = {i: R.status_cells(copy.deepcopy(s), R.to_cell, where, grid) for i, s in rec["fighters"].items()}
+    ground = [R.object_cells(o, R.to_cell, where, grid) for o in copy.deepcopy(rec.get("ground", []))]
+    R.place_pool(ground, grid)
+    return FightState(
+        defs=defs,
+        fighters=fighters,
+        present=frozenset(i for i in rec.get("present", []) if i in fighters),
+        ground=tuple(ground),
+        traps=R.traps_from(rec.get("terrain") or {}, grid),
+        sides=dict(rec.get("sides", {})),
+        env=frozenset(rec.get("env", [])),
+    )
+
+
+def _read_json(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        msg = f"{path}: invalid JSON ({e})"
+        raise SystemExit(msg) from e
+
+
+def _old_settings(folder: Path, index: dict[str, str]) -> dict | None:
+    """What a fight folder's `fight.settings` says that fight.state now keeps: present sheets, sides, scene tags."""
+    path = folder / R.SETTINGS_FILE
+    if not path.exists():
+        return None
+    data = _read_json(path)
+    if not isinstance(data, dict):
+        return None
+    sides = dict(data.get("sides") or {})
+    if "version" not in data:  # keyed by names
+        sides = {index[n]: v for n, v in sides.items() if n in index}
+    env = [t for t in str(data.get("env", "")).split(",") if t]
+    return {"present": [Path(f).stem for f in data.get("sheets", []) if isinstance(f, str)], "sides": sides, "env": env}
+
+
+def _migrated_record(folder: Path, data: Mapping | None, sheet_paths: Sequence[str | Path]) -> dict:
+    """A version-3 record from whatever the folder holds: a version-2 or name-keyed state, or only a fight.settings.
+
+    Older files give `present`, `sides` and `env` through the folder's `fight.settings` when it has them (the fight
+    screen's fights), else everyone recorded is present with the sheets' own sides and no scene tags.
+    """
+    index = R.name_index(folder, sheet_paths) if data is None or "version" not in data else {}
+    if data is None:  # a fight from before fight states: the sheets' leftovers
+        listed = [*map(Path, sheet_paths), *R.settings_sheets(folder)]
+        status = {}
+        for p in listed:
+            if (left := R.leftover_status(p)) is not None and p.stem not in status:
+                status[p.stem] = R.status_ids(copy.deepcopy(left), index)
+    elif "version" not in data:
+        status = R.migrate_status(data["status"], index, R.STATE)
+    else:
+        status = data["status"]
+    old = _old_settings(folder, index) or {}
+    present = [i for i in old["present"] if i in status] if old else list(status)
+    return {
+        "fighters": status,
+        "present": present,
+        "ground": data.get("ground", []) if data else [],
+        "terrain": (data.get("terrain") or {}) if data else {},
+        "sides": old.get("sides", {}),
+        "env": old.get("env", []),
+    }
+
+
+def read_state(folder: Path, sheet_paths: Sequence[str | Path] = ()) -> tuple[dict | None, bool]:
+    """The record a fight folder holds as version 3, and whether it came from an older form (None: nothing there).
+
+    `fight.state` of a newer version stops with a message; an invalid one names the file.
+    """
+    path = folder / R.STATE
+    if not path.exists():
+        if (folder / R.SETTINGS_FILE).exists():
+            return _migrated_record(folder, None, sheet_paths), True
+        return None, False
+    data = _read_json(path)
+    if not isinstance(data, dict) or not (
+        (isinstance(data.get("status"), dict) or isinstance(data.get("fighters"), dict))
+        and isinstance(data.get("ground"), list)
+    ):
+        msg = f'{path}: expected an object with "fighters" (an object) and "ground" (a list)'
+        raise SystemExit(msg)
+    version = data.get("version", 1)
+    if version > R.STATE_VERSION:
+        msg = f"fight.state: version {version} is newer than this program"
+        raise SystemExit(msg)
+    if version < R.STATE_VERSION:
+        return _migrated_record(folder, data, sheet_paths), True
+    return data, False
+
+
+# --------------------------------------------------------------------------- the session
+
+
+class Session:
+    """A fight's current state, its folder and its command log; every change goes through a method.
+
+    `folder` None is a fight in memory (nothing written; `save()` says "no fight open"). `log` False keeps no command
+    log (`fight.state` is still written). `history` holds the states before each entry still in memory, for `undo()`.
+    """
+
+    def __init__(
+        self, state: FightState, folder: str | Path | None = None, *, seed: int | None = None, log: bool = True
+    ) -> None:
+        """A session on `state`; `folder` is where it is kept (None: in memory)."""
+        self.state = state
+        self.folder = Path(folder) if folder is not None else None
+        self.seed = seed
+        self.log_on = log
+        self.entries: list[dict] = []
+        self.history: list[FightState] = []
+        self.seq = 0  # the last entry fight.state includes
+        self.opening: dict | None = None  # the record the log starts from (set at the first entry)
+        self._live: dict[str, LiveFighter] = {}
+        self._dirty: set[str] = set()
+        self._view: tuple[FightState, Scene] | None = None
+        R.set_fight_map(state.defs.grid)
+
+    # ------------------------------------------------------------------ views
+    @property
+    def grid(self) -> dict:
+        """The fight's map."""
+        return self.state.defs.grid
+
+    @property
+    def library(self) -> Library:
+        """The fight's common pools."""
+        return self.state.defs.library
+
+    def view_scene(self) -> Scene:
+        """A read-only look at the current state (made once per state)."""
+        if self._view is None or self._view[0] is not self.state:
+            self._view = (self.state, self.state.view())
+        return self._view[1]
+
+    def fighter(self, fid: str) -> LiveFighter:
+        """The live view of fighter `fid` (KeyError when the state has no sheet for them)."""
+        sheet = self.state.defs.sheets[fid]
+        live = self._live.get(fid)
+        if live is None or live.sheet is not sheet:
+            live = self._live[fid] = LiveFighter(self, sheet)
+        return live
+
+    @property
+    def chars(self) -> list[LiveFighter]:
+        """The fighters present, in join order, as live views."""
+        return [self.fighter(i) for i in self.state.ids()]
+
+    # ------------------------------------------------------------------ the commit point
+    def _flush_edits(self) -> None:
+        """Log the in-place edits made through edit() as `status` entries (at the next change or save)."""
+        for fid in sorted(self._dirty & set(self.state.fighters)):
+            entry = {"op": "status", "id": fid, "status": self._status_record(self.state.fighters[fid])}
+            self._append(entry, self.state)
+        self._dirty.clear()
+
+    def _status_record(self, status: dict) -> dict:
+        return R.status_cells(copy.deepcopy(status), R.from_cell, None, self.grid)
+
+    def _append(self, entry: dict, new: FightState) -> None:
+        """Append `entry` to the log (kept in memory, written to the file) and make `new` the current state."""
+        if self.opening is None:
+            self.opening = state_record(self.state)
+        entry["n"] = len(self.entries) + 1
+        self.entries.append(entry)
+        self.history.append(self.state)
+        self.state = new
+        self.seq = entry["n"]
+        if self.folder is not None:
+            if self.log_on:
+                self._write_log_line(entry)
+            self._write_state()
+
+    def _commit(self, entry: dict, new: FightState) -> None:
+        """The one commit point: flush the edits made in place, then log `entry` and make `new` current."""
+        self._flush_edits()
+        self._append(entry, new)
+
+    def _header(self) -> dict:
+        sheets = {i: s["_path"] for i, s in self.state.defs.sheets.items() if s.get("_path")}
+        head = {"format": COMMANDS_FORMAT, "seed": self.seed, "opening": self.opening, "sheets": sheets}
+        if self.grid.get("path"):
+            head["map"] = self.grid["path"]
+        return head
+
+    def _write_log_line(self, entry: dict) -> None:
+        path = self.folder / COMMANDS
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fresh = not path.exists()
+        with path.open("a", encoding="utf-8") as fh:
+            if fresh:
+                head = self._header()
+                head["sheets"] = {i: s["_path"] for i, s in self.history[-1].defs.sheets.items() if s.get("_path")}
+                fh.write(json.dumps(head, ensure_ascii=False) + "\n")
+            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+    def _write_state(self) -> None:
+        """The whole state file, atomically (a temporary file in the folder, then replace)."""
+        self.folder.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(state_record(self.state, self.seq), fh, indent=2, ensure_ascii=False)
+            Path(tmp).replace(self.folder / R.STATE)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+
+    def save(self) -> None:
+        """Write the state file as it is now (RuntimeError "no fight open" for a session in memory)."""
+        if self.folder is None:
+            msg = "no fight open"
+            raise RuntimeError(msg)
+        self._flush_edits()
+        self._write_state()
+
+    # ------------------------------------------------------------------ the changes
+    def _play(self, command: Command, dice: D.Dice, *, cleanup: bool, forced: str | None) -> dict:
+        if isinstance(command.object, dict) and isinstance(slot := R.ground_slot(self.state, command.object), int):
+            command = replace(command, object=slot)  # an entry of the ground is logged by its index
+        rec = RecordingDice(dice)
+        play = R.step if cleanup else R.resolve
+        new, ev = play(self.state, command, rec)
+        record = command.record(self.grid)
+        if not isinstance(command.action, str):  # an action of the actor's pool is logged by its id
+            pool = self.state.defs.library.pool(self.state.defs.sheets[command.actor])
+            if any(a == command.action for a in pool):
+                record["action"] = command.action["id"]
+        entry: dict = {"op": "act", "command": record, "dice": rec.rolls}
+        if not cleanup:
+            entry["cleanup"] = False
+        if forced:
+            entry["forced"] = forced
+        self._commit(entry, new)
+        return ev
+
+    def act(self, command: Command, dice: D.Dice, *, forced: str | None = None) -> dict:
+        """A whole turn (R.step()): logged with the dice it rolled. `forced`: the reason it was made though illegal."""
+        return self._play(command, dice, cleanup=True, forced=forced)
+
+    def resolve(self, command: Command, dice: D.Dice) -> dict:
+        """R.resolve() without the cleanup (tests), logged as an act."""
+        return self._play(command, dice, cleanup=False, forced=None)
+
+    def upkeep(self, actor: str | Fighter, dice: D.Dice) -> dict:
+        """The turn of a fighter who can't act (R.upkeep()), logged with the dice it rolled."""
+        fid = actor if isinstance(actor, str) else actor["_id"]
+        rec = RecordingDice(dice)
+        new, ev = R.upkeep(self.state, fid, rec)
+        self._commit({"op": "upkeep", "id": fid, "dice": rec.rolls}, new)
+        return ev
+
+    def cleanup(self) -> list[tuple[str, str]]:
+        """R.cleanup() of everyone present, logged as a `cleanup` entry when it changed something."""
+        new, notes = R.cleanup(self.state)
+        if notes or new.fighters != self.state.fighters:
+            self._commit({"op": "cleanup"}, new)
+        return notes
+
+    def place(self, who: str | Fighter, cell: tuple[int, int]) -> None:
+        """`who` on `cell`, distances updated (ValueError with the reason when it can't)."""
+        fid = who if isinstance(who, str) else who["_id"]
+        new = R.place(self.state, fid, cell)
+        self._commit({"op": "place", "id": fid, "cell": R.from_cell(cell, self.grid)}, new)
+
+    def set_range(self, a: str | Fighter, b: str | Fighter, r: str) -> None:
+        """`a` and `b` placed to be `r` apart (R.set_range())."""
+        ida, idb = (x if isinstance(x, str) else x["_id"] for x in (a, b))
+        self._commit({"op": "range", "a": ida, "b": idb, "r": r}, R.set_range(self.state, ida, idb, r))
+
+    def relate(self, a: str | Fighter, b: str | Fighter, r: str) -> None:
+        """The distance between `a` and `b` set to `r` without moving anyone (R.relate())."""
+        ida, idb = (x if isinstance(x, str) else x["_id"] for x in (a, b))
+        self._commit({"op": "relate", "a": ida, "b": idb, "r": r}, R.relate(self.state, ida, idb, r))
+
+    def join(self, sheet: dict, status: dict | None = None) -> LiveFighter:
+        """`sheet`'s fighter joins the scene: with `status`, else the one the fight recorded, else a fresh one."""
+        fid = sheet["_id"]
+        st = self.state
+        if fid in st.present and status is None:  # already here: the same sheet loaded again changes nothing
+            self.know(sheet)
+            return self.fighter(fid)
+        new = joined_state(st, sheet, status)
+        entry: dict = {"op": "join", "id": fid, "sheet": sheet.get("_path")}
+        if status is not None:
+            entry["status"] = self._status_record(status)
+        self._commit(entry, new)
+        return self.fighter(fid)
+
+    def know(self, sheet: dict) -> None:
+        """Add `sheet` to the definitions without joining it (no entry: the definitions are not state)."""
+        if self.state.defs.sheets.get(sheet["_id"]) is not sheet:
+            self.state = self.state.replace(defs=self.state.defs.with_sheet(sheet))
+
+    def leave(self, who: str | Fighter) -> None:
+        """`who` leaves the scene (their status is kept)."""
+        fid = who if isinstance(who, str) else who["_id"]
+        if fid in self.state.present:
+            self._commit({"op": "leave", "id": fid}, self.state.replace(present=self.state.present - {fid}))
+
+    def set_status(self, who: str | Fighter, status: dict) -> None:
+        """`who`'s status replaced by a copy of `status`."""
+        fid = who if isinstance(who, str) else who["_id"]
+        new = self.state.with_status(fid, copy_status(status))
+        self._commit({"op": "status", "id": fid, "status": self._status_record(status)}, new)
+
+    def edit(self, who: str | Fighter) -> dict:
+        """A fresh copy of `who`'s status, made the current one: write into it to arrange a state in place.
+
+        The returned dict belongs to the new current state only (no older state shares it). The change is logged as a
+        `status` entry at the next change or save.
+        """
+        fid = who if isinstance(who, str) else who["_id"]
+        status = copy_status(self.state.fighters[fid])
+        self.state = self.state.with_status(fid, status)
+        self._dirty.add(fid)
+        return status
+
+    def update(self, fn: Callable[[Scene], object]) -> None:
+        """Change the state through a working copy: `fn(scene)` plays on a copy of everyone present.
+
+        For setup and app code that arranges fighters in place (placing, taking off the map, re-relating): whoever's
+        status changed becomes a `status` entry and a changed ground a `ground` entry, so the log stays complete. The
+        traps and the scene's inputs are not changed this way.
+        """
+        scene = self.state.thaw()
+        fn(scene)
+        state = self.state
+        for i, f in scene.by_id.items():
+            if f.status != state.fighters[i]:
+                state = state.with_status(i, f.status)
+                self._commit({"op": "status", "id": i, "status": self._status_record(f.status)}, state)
+        if tuple(scene.ground) != tuple(state.ground):
+            state = state.replace(ground=tuple(scene.ground))
+            self._commit({"op": "ground", "ground": R.ground_record(state.ground, self.grid)}, state)
+
+    def set_ground(self, objects: Iterable[dict]) -> None:
+        """The ground replaced by these objects (copied)."""
+        ground = tuple(copy.deepcopy(list(objects)))
+        rec = R.ground_record(ground, self.grid)
+        self._commit({"op": "ground", "ground": rec}, self.state.replace(ground=ground))
+
+    def spawn_object(self, name: str, count: int = 1, at: tuple[int, int] | None = None) -> list[dict]:
+        """`count` instances of a common object on the ground; the new entries."""
+        new = R.spawn_object(self.state, name, count, at)
+        rec = R.ground_record(new.ground, self.grid)
+        self._commit({"op": "ground", "ground": rec}, new)
+        return list(new.ground[-count:])
+
+    def set_sides(self, sides: Mapping[str, str]) -> None:
+        """The fight's side overrides replaced (fighter id -> side; None: none)."""
+        sides = dict(sides or {})
+        self._commit({"op": "sides", "sides": sides}, self.state.replace(sides=sides))
+
+    def set_env(self, env: Iterable[str]) -> None:
+        """The fight's scene tags replaced."""
+        tags = frozenset(env)
+        self._commit({"op": "env", "env": sorted(tags)}, self.state.replace(env=tags))
+
+    def reset(self, ids: Iterable[str]) -> None:
+        """These fighters fresh again, the ground emptied and every trap unsprung (the CLI's reset)."""
+        ids = list(ids)
+        self._commit({"op": "reset", "ids": ids}, _reset(self.state, ids))
+
+    def use_map(self, grid: dict) -> None:
+        """The fight moves to another map: the ground fitted to it, the traps cleared, nobody placed or fallen."""
+        self._commit({"op": "map", "map": grid.get("path")}, _moved(self.state, grid))
+
+    def adopt_map(self, grid: dict) -> None:
+        """The fight is on `grid` from here on, nobody moved (the app's map, when not the one the fight opened on)."""
+        if self.state.defs.grid is not grid:
+            self._commit(
+                {"op": "grid", "map": grid.get("path")}, self.state.replace(defs=self.state.defs.with_grid(grid))
+            )
+            R.set_fight_map(grid)
+
+    # ------------------------------------------------------------------ undo
+    def undo(self) -> dict | None:
+        """Take the last entry of the log back (None, nothing changed, when there is none)."""
+        self._flush_edits()
+        if not self.entries:
+            return None
+        entry = self.entries.pop()
+        before = self.history.pop() if self.history else None
+        if before is None:
+            before = _replayed(self, self.entries)
+        self.state = before
+        self.seq = len(self.entries)
+        if self.folder is not None:
+            self._rewrite_log()
+            self._write_state()
+        return entry
+
+    def _rewrite_log(self) -> None:
+        path = self.folder / COMMANDS
+        if not self.entries:
+            path.unlink(missing_ok=True)
+            return
+        head = {"format": COMMANDS_FORMAT, "seed": self.seed, "opening": self.opening, "sheets": self._sheets_header()}
+        if self.grid.get("path"):
+            head["map"] = self.grid["path"]
+        lines = [json.dumps(x, ensure_ascii=False) for x in (head, *self.entries)]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    def _sheets_header(self) -> dict:
+        return {i: s["_path"] for i, s in self.state.defs.sheets.items() if s.get("_path")}
+
+
+# --------------------------------------------------------------------------- operations (live and replayed)
+
+
+def joined_state(state: FightState, sheet: dict, status: dict | None = None) -> FightState:
+    """`state` with `sheet`'s fighter present: their given status, else the recorded one, else a fresh one."""
+    fid = sheet["_id"]
+    fighters = dict(state.fighters)
+    if status is not None:
+        fighters[fid] = copy_status(status)
+    elif fid not in fighters:
+        fighters[fid] = R.fresh_status(sheet)
+    return state.replace(
+        defs=state.defs.with_sheet(sheet) if state.defs.sheets.get(fid) is not sheet else state.defs,
+        fighters=fighters,
+        present=state.present | {fid},
+    )
+
+
+def _reset(state: FightState, ids: Iterable[str]) -> FightState:
+    fighters = dict(state.fighters)
+    for i in ids:
+        if i in state.defs.sheets:
+            fighters[i] = R.fresh_status(state.defs.sheets[i])
+        else:
+            fighters.pop(i, None)
+    return state.replace(fighters=fighters, ground=(), traps=Traps())
+
+
+def _moved(state: FightState, grid: dict) -> FightState:
+    """`state` on another map: the ground fitted to it, no trap spent, nobody placed, no body left."""
+    scene = state.thaw()
+    for c in scene.fighters:
+        if R.position(c) is not None:
+            R.unplace_scene(c, scene.fighters)
+    for c in scene.fighters:
+        R.st(c).pop("died_at", None)
+    fighters = dict(state.fighters)
+    fighters.update({i: f.status for i, f in scene.by_id.items()})
+    for i, s in state.fighters.items():
+        if i not in scene.by_id:
+            fighters[i] = copy_status(s)
+            fighters[i].pop("position", None)
+            fighters[i].pop("died_at", None)
+    ground = [copy.deepcopy(o) for o in state.ground]
+    R.place_pool(ground, grid, missing=False)
+    return state.replace(defs=state.defs.with_grid(grid), fighters=fighters, ground=tuple(ground), traps=Traps())
+
+
+def _op_grid(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
+    return state.replace(defs=state.defs.with_grid(R.load_map(e["map"])))
+
+
+def _op_act(state: FightState, e: Mapping, dice: D.Dice) -> FightState:
+    command = Command.from_record(e["command"], state.defs.grid)
+    return (R.resolve if e.get("cleanup") is False else R.step)(state, command, dice)[0]
+
+
+def _op_join(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
+    sheet = state.defs.sheets.get(e["id"])
+    if sheet is None:
+        if not e.get("sheet"):
+            msg = f"replay: {e['id']} has no sheet to join with"
+            raise ReplayError(msg)
+        sheet = R.load(e["sheet"])
+    status = None
+    if "status" in e:
+        status = R.status_cells(copy.deepcopy(e["status"]), R.to_cell, None, state.defs.grid)
+    return joined_state(state, sheet, status)
+
+
+def _op_status(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
+    status = R.status_cells(copy.deepcopy(e["status"]), R.to_cell, None, state.defs.grid)
+    return state.with_status(e["id"], status)
+
+
+def _op_ground(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
+    ground = [R.object_cells(o, R.to_cell, None, state.defs.grid) for o in copy.deepcopy(e["ground"])]
+    return state.replace(ground=tuple(ground))
+
+
+def _op_map(state: FightState, e: Mapping, _dice: D.Dice) -> FightState:
+    return _moved(state, R.load_map(e["map"]))
+
+
+OPS: dict[str, Callable[[FightState, Mapping, D.Dice], FightState]] = {
+    "act": _op_act,
+    "upkeep": lambda s, e, d: R.upkeep(s, e["id"], d)[0],
+    "cleanup": lambda s, _e, _d: R.cleanup(s)[0],
+    "place": lambda s, e, _d: R.place(s, e["id"], R.to_cell(e["cell"], s.defs.grid)),
+    "range": lambda s, e, _d: R.set_range(s, e["a"], e["b"], e["r"]),
+    "relate": lambda s, e, _d: R.relate(s, e["a"], e["b"], e["r"]),
+    "join": _op_join,
+    "leave": lambda s, e, _d: s.replace(present=s.present - {e["id"]}),
+    "status": _op_status,
+    "ground": _op_ground,
+    "sides": lambda s, e, _d: s.replace(sides=dict(e["sides"])),
+    "env": lambda s, e, _d: s.replace(env=frozenset(e["env"])),
+    "reset": lambda s, e, _d: _reset(s, e["ids"]),
+    "map": _op_map,
+    "grid": _op_grid,
+}
+
+
+def apply_entry(state: FightState, entry: Mapping) -> FightState:
+    """The state after one log entry, its recorded dice handed back (ReplayError where it can't follow)."""
+    where = f"replay: entry {entry.get('n')}"
+    dice = ReplayDice(entry.get("dice", []), where)
+    op = OPS.get(entry["op"])
+    if op is None:
+        msg = f"{where}: unknown operation {entry['op']!r}"
+        raise ReplayError(msg)
+    try:
+        new = op(state, entry, dice)
+    except (KeyError, ValueError) as e:
+        msg = f"{where} ({entry['op']}) can't be applied: {e}"
+        raise ReplayError(msg) from e
+    if not dice.finished():
+        msg = f"{where} rolled fewer dice than the log has"
+        raise ReplayError(msg)
+    return new
+
+
+def _replayed(session: Session, entries: Sequence[Mapping]) -> FightState:
+    """The state after `entries` from the log's opening (undo() without the states in memory)."""
+    if session.opening is None:
+        msg = "nothing to replay from"
+        raise ReplayError(msg)
+    defs = session.state.defs
+    state = state_from_record(session.opening, defs, "fight.commands")
+    for e in entries:
+        state = apply_entry(state, e)
+    return state
+
+
+# --------------------------------------------------------------------------- opening and replaying
+
+
+def _read_log(folder: Path) -> tuple[dict | None, list[dict]]:
+    """The command log of a fight folder: its header and its entries (None and none when there is no file)."""
+    path = folder / COMMANDS
+    if not path.exists():
+        return None, []
+    lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    try:
+        head, *entries = (json.loads(ln) for ln in lines)
+    except ValueError as e:
+        msg = f"{path}: invalid JSON ({e})"
+        raise SystemExit(msg) from e
+    return head, entries
+
+
+def open_session(
+    folder: str | Path, grid: dict | None = None, sheets: Iterable[str | Path] = (), *, library: Library | None = None
+) -> Session:
+    """The session of the fight in `folder` (R.open_fight()).
+
+    The record `fight.state` keeps (older forms migrated) becomes the state; `sheets` are loaded into the definitions
+    (and name an old state's fighters). An entry the log has past the state's `seq` is applied. `grid` is the map the
+    saved cells are on (else the one the file names, else the default arena).
+    """
+    folder = Path(folder)
+    paths_ = [str(p) for p in sheets]
+    rec, old = read_state(folder, paths_)
+    if grid is None and rec and isinstance(rec.get("map"), str) and Path(rec["map"]).is_file():
+        grid = R.load_map(rec["map"])
+    grid = grid or R.default_grid()
+    R.set_fight_map(grid)
+    loaded = {}
+    for p in paths_:
+        c = R.load(p)
+        loaded.setdefault(c["_id"], c)
+    head, entries = _read_log(folder)
+    for i, p in (head or {}).get("sheets", {}).items():
+        if i not in loaded and Path(p).is_file():
+            loaded[i] = R.load(p)
+    defs = Defs(loaded, library or R.library(), grid)
+    state = state_from_record(rec, defs, folder / R.STATE) if rec else FightState(defs=defs, fighters={})
+    session = Session(state, folder)
+    session.entries = entries
+    session.history = []
+    session.seq = 0 if old or rec is None else rec.get("seq", 0)
+    session.opening = head["opening"] if head else None
+    session.seed = head.get("seed") if head else None
+    if old or rec is None:  # a log for another form of the file, or for a state that is gone: start a new one
+        session.entries, session.opening, entries = [], None, []
+    _catch_up(session, entries)
+    return session
+
+
+def _catch_up(session: Session, entries: list[dict]) -> None:
+    """Apply the entries the log has past the state's `seq` (a crash between the two writes), then rewrite the state."""
+    if not entries:
+        return
+    if session.seq > len(entries):  # the log is older than the state (deleted, replaced): start a new one
+        session.entries, session.opening = [], None
+        return
+    pending = entries[session.seq :]
+    for e in pending:
+        session.state = apply_entry(session.state, e)
+        session.history.append(session.state)
+    if pending:
+        session.seq = len(entries)
+        session.history = []
+        session._write_state()  # noqa: SLF001  the same module's class
+
+
+def replay(folder: str | Path) -> Session:
+    """Rebuild the fight in `folder` from its command log: the opening state, then every entry in order.
+
+    The definitions are the ones of now (the sheets' paths the log records): a sheet edited since may make the
+    replay stop (ReplayError naming the entry).
+    """
+    folder = Path(folder)
+    head, entries = _read_log(folder)
+    if head is None:
+        msg = f"{folder}: no {COMMANDS}"
+        raise SystemExit(msg)
+    grid = R.load_map(head["map"]) if head.get("map") and Path(head["map"]).is_file() else R.default_grid()
+    sheets = {}
+    for i, p in head.get("sheets", {}).items():
+        sheets[i] = R.load(p)
+    defs = Defs(sheets, R.library(), grid)
+    session = Session(state_from_record(head["opening"], defs, "fight.commands"), None, seed=head.get("seed"))
+    session.opening = head["opening"]
+    for e in entries:
+        session.state = apply_entry(session.state, e)
+        session.entries.append(e)
+    session.seq = len(entries)
+    return session

@@ -6,6 +6,7 @@ import copy
 import json
 import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 # The tests read their own data, never the shipped data/: set before anything imports fights (paths.DATA reads it
@@ -63,9 +64,15 @@ def sheet(
         "stats": {**BASE_STATS, **(stats or {})},
         "actions": actions or [],
         "starting_status": copy.deepcopy(st),
-        "current_status": copy.deepcopy(st),
         **extra,
     }
+
+
+def stub(name="A", stats=None, actions=None, **extra):
+    """A fighter outside any fight (no session): a sheet and a fresh status, for tests of what is drawn or computed
+    from fighters (R.Fighter.stub())."""
+    data = sheet(name, stats, actions, **extra)
+    return R.Fighter.stub(data, copy.deepcopy(data["starting_status"]))
 
 
 ScriptedDice = D.Scripted
@@ -163,70 +170,186 @@ def _clean_globals(monkeypatch):
     monkeypatch.setattr(R, "COMMON_PATH", REAL_COMMON)
     monkeypatch.setattr(R, "COMMON_OBJECTS_PATH", REAL_OBJECTS)
     monkeypatch.setattr(R, "COMMON_CREATURES_PATH", REAL_CREATURES)
-    monkeypatch.setattr(R, "_COMMON", None)
-    monkeypatch.setattr(R, "_COMMON_OBJECTS", None)
-    monkeypatch.setattr(R, "_COMMON_CREATURES", None)
+    R.reload_library()
     yield
+    R.reload_library()
 
 
 @pytest.fixture(autouse=True)
 def _fight(tmp_path, monkeypatch):
-    """Every test plays in its own fight in tmp_path, and the CLI's default scratch fight is that folder too:
-    whatever R.save() / R.save_pool() write lands there, never in the repo (sheets, data/logs/cli/, and fight.main()'s
-    data/logs/<date>_<time>/, which goes under tmp_path/logs)."""
+    """Every test plays in its own fight, a Session on tmp_path/fight, and the CLI's default scratch fight is that
+    folder too: whatever the session writes lands there, never in the repo (sheets, data/logs/cli/, and
+    fight.main()'s data/logs/<date>_<time>/, which goes under tmp_path/logs)."""
     folder = tmp_path / "fight"
     monkeypatch.setattr(R, "CLI_FIGHT", folder)
     if (F := sys.modules.get("fights.fight")) is not None:  # fight.main()'s new fights go under --logs (default LOG_DIR)
         monkeypatch.setattr(F, "LOG_DIR", tmp_path / "logs")
-    R.open_fight(folder)
-    yield folder
-    R.close_fight()
+    session = R.open_fight(folder)
+    token = R._SEEN_TRAPS.set(SessionTraps(session))  # what narrates and draws the room sees this fight's traps
+    yield session
+    R._SEEN_TRAPS.reset(token)
+
+
+class SessionTraps:
+    """The traps of a session as the engine's default view of the room reads them ({"spent", "revealed"})."""
+
+    def __init__(self, session) -> None:
+        self.session = session
+
+    def __getitem__(self, key: str):
+        t = self.session.state.traps
+        return t.spent if key == "spent" else t.revealed
+
+    def __bool__(self) -> bool:
+        return True
+
+
+@pytest.fixture
+def fight(_fight):
+    """The test's fight: the Session every make_char fighter has joined."""
+    return _fight
 
 
 def state_of(folder, name: str | None = None):
     """The fight state saved in `folder` (fight.state): one fighter's status, or the whole record."""
     data = json.loads((Path(folder) / R.STATE).read_text(encoding="utf-8"))
-    return data if name is None else data["status"][name]
+    return data if name is None else data["fighters"][name]
 
 
 def saved_status(path) -> dict:
     """The status the open fight saved for the sheet in `path`, read back from its fight.state (not the sheet); a
     fighter it doesn't record (never saved, or reset) is fresh."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
-    state = R.FIGHT["dir"] / R.STATE
-    status = state_of(R.FIGHT["dir"])["status"] if state.exists() else {}
+    state = R.CLI_FIGHT / R.STATE
+    status = state_of(R.CLI_FIGHT)["fighters"] if state.exists() else {}
     fid = Path(path).stem  # the fighter's id
     return status[fid] if fid in status else R.fresh_status(data)
 
 
+class Ground:
+    """A list-like handle on a fight's ground, for tests that arrange it: reads and writes go through the session."""
+
+    def __init__(self, fight) -> None:
+        self.fight = fight
+
+    def _list(self) -> list:
+        return list(self.fight.state.ground)
+
+    def __iter__(self):
+        return iter(self._list())
+
+    def __len__(self) -> int:
+        return len(self.fight.state.ground)
+
+    def __getitem__(self, i):
+        return self._list()[i]
+
+    def _set(self, items) -> None:
+        """The ground becomes these very objects (not copies: a test that kept one can name it in a Command)."""
+        self.fight.state = self.fight.state.replace(ground=tuple(items))
+
+    def __setitem__(self, i, value) -> None:
+        items = self._list()
+        items[i] = value
+        self._set(items)
+
+    def append(self, o) -> None:
+        self._set([*self._list(), o])
+
+    def extend(self, objs) -> None:
+        self._set([*self._list(), *objs])
+
+    def clear(self) -> None:
+        self._set([])
+
+    def __eq__(self, other) -> bool:
+        return self._list() == list(other)
+
+    def __repr__(self) -> str:
+        return repr(self._list())
+
+
+def trap_dict(fight) -> dict:
+    """The fight's traps as {"spent": set, "revealed": set}."""
+    t = fight.state.traps
+    return {"spent": set(t.spent), "revealed": set(t.revealed)}
+
+
+def set_traps(fight, spent=(), revealed=()) -> None:
+    """The fight's traps replaced (no argument: nothing spent or revealed). A test arrangement, not a logged change."""
+    fight.state = fight.state.replace(traps=R.Traps(frozenset(spent), frozenset(revealed)))
+
+
+def spring_trap(fight, *, spent=None, revealed=None) -> None:
+    """One more effect spent (x, y, i) or one more hidden cell revealed (x, y), as if it had gone off."""
+    t = fight.state.traps
+    set_traps(fight, t.spent | ({tuple(spent)} if spent else set()), t.revealed | ({tuple(revealed)} if revealed else set()))
+
+
+def spawn_creature(fight, cid, out_dir, taken=(), count=1) -> list:
+    """R.spawn_creature(): new instances of a creature written into `out_dir`, each joined to `fight`."""
+    return [fight.join(c) for c in R.spawn_creature(cid, out_dir, taken, count)]
+
+
+@contextmanager
+def working(fight, *ids):
+    """A working copy of the fight's state for arranging it with the rules (R.apply(), R.knock_down(), ...): the
+    scene's fighters (`scene.by_id`, `scene.ground`, `scene.traps`) are changed in place, and the result becomes the
+    fight's state when the block ends."""
+    scene = fight.state.thaw(ids or None)
+    yield scene
+    fight.state = scene.freeze()
+
+
+def ground_slot(fight, obj):
+    """An object for a Command: its index when it lies on `fight`'s ground (identity), else the object itself."""
+    if obj is None:
+        return None
+    return next((i for i, o in enumerate(fight.state.ground) if o is obj), obj)
+
+
+def use_library(session, lib=None) -> None:
+    """Play with the library of the engine's default folders as they are now (or `lib`): a test that changed
+    R.COMMON_*_PATH after its fight opened."""
+    defs = session.state.defs
+    session.state = session.state.replace(defs=type(defs)(defs.sheets, lib or R.library(), defs.grid))
+
+
+def use_grid(session, grid) -> None:
+    """Play on `grid` (a test's own map) without moving anyone: only the fight's definitions change."""
+    if session.state.defs.grid is not grid:
+        session.state = session.state.replace(defs=session.state.defs.with_grid(grid))
+        R.set_fight_map(grid)
+
+
 @pytest.fixture
-def make_char(tmp_path):
-    """Write a sheet (a definition: no current_status) to tmp_path and return it loaded; `current` is laid over its
-    status and saved in the open fight, so loading the file again gives it back. The file is `<name>.json`, so the
-    fighter's id is its name (`file=` names another file: its stem is the id)."""
+def make_char(tmp_path, _fight):
+    """Write a sheet (a definition: no current_status) to tmp_path, join it to the test's fight and return its live
+    view: its status is always the fight's current one. `current` is laid over the fresh status (a `status` change of
+    the fight). The file is `<name>.json`, so the fighter's id is its name (`file=` names another file: its stem is
+    the id)."""
 
     def make(name="A", stats=None, actions=None, current=None, file=None, **extra):
         data = sheet(name, stats, actions, **extra)
-        del data["current_status"]
         del data["_id"]
         path = tmp_path / (file or f"{name}.json")
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        c = R.load(str(path))
+        loaded = R.load(str(path))
+        c = _fight.join(loaded, R.fresh_status(loaded))  # a name made again is a new fighter: fresh
         if current:
-            c["current_status"].update(copy.deepcopy(current))
-            R.save(c)
+            s = copy.deepcopy(c.status)
+            s.update(copy.deepcopy(current))
+            _fight.set_status(c, s)
         return c
 
     return make
 
 
 @pytest.fixture
-def pair(make_char):
+def pair(make_char, _fight):
     """Two fresh fighters at striking range."""
     a, b = make_char("A"), make_char("B")
-    R.set_range(a, b, "striking")
-    R.save(a)
-    R.save(b)
+    _fight.set_range(a, b, "striking")
     return a, b
 
 

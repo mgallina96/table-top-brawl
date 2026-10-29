@@ -5,11 +5,19 @@ from __future__ import annotations
 import copy
 
 import pytest
-from conftest import action, sheet
+from conftest import action
+from conftest import sheet as definition
 
 from fights.engine import balance as B
 from fights.engine import resolve as R
 from fights.engine import schema as S
+
+
+def sheet(name: str, stats: dict | None = None, actions: list | None = None, **extra) -> dict:
+    """A sheet as an older file has it: with a `current_status` left over (the schema checks its shape)."""
+    data = definition(name, stats, actions, **extra)
+    data["current_status"] = copy.deepcopy(data["starting_status"])
+    return data
 
 
 def test_shipped_records_validate():

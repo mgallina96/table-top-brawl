@@ -17,7 +17,7 @@ import pytest
 from fights.engine import ai as AI
 from fights.engine import paths
 from fights.engine import resolve as R
-from conftest import Dice, ScriptedDice, action, common
+from conftest import use_grid, Dice, ScriptedDice, action, common, spring_trap, Ground
 
 WAREHOUSE = str(paths.MAPS / "warehouse.json")
 
@@ -28,18 +28,14 @@ def wh():
 
 
 @pytest.fixture
-def ground(monkeypatch, tmp_path):
-    """An empty pool for the test."""
-    saved = list(R.POOL)
-    R.POOL[:] = []
-    yield R.POOL
-    R.POOL[:] = saved
+def ground(monkeypatch, tmp_path, fight):
+    return Ground(fight)
 
 
 def put(chars, cells, grid=None):
     """Place each fighter on its cell, in order."""
     for i, (c, cell) in enumerate(zip(chars, cells, strict=True)):
-        R.place(c, cell, chars[:i], grid)
+        R.place_scene(c, cell, chars[:i], grid)
 
 
 def words(cell, grid=None) -> str:
@@ -128,28 +124,30 @@ class TestMoveRows:
     def test_closing_in(self, make_char, ground):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(1, 1), (4, 4)])
-        ev = R.resolve(a, common("jab"), b, None, jab_rng(), [a, b], to=(3, 3))
+        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(3, 3)), jab_rng())
         assert ev["moved"]["how"] == "close" and ev["moved"]["toward"] == "Dario"
         assert ev["summary"].startswith("Marco closes in on Dario. Marco: jab")
 
     def test_making_for_the_loading_door(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(24, 4), (30, 10)], wh)
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b], to=(24, 1), grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(24, 1)), ScriptedDice())
         assert ev["moved"]["how"] == "exit" and ev["moved"]["feature"] == "the loading door"
         assert ev["summary"].startswith("Marco makes for the loading door.")
 
     def test_not_for_the_door_with_someone_there(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(24, 4), (25, 2)], wh)
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b], to=(24, 1), grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(24, 1)), ScriptedDice())
         assert ev["moved"]["how"] == "over"
         assert ev["summary"].startswith("Marco moves over by the loading door.")
 
     def test_charging(self, make_char, ground):
         a, b = make_char("Marco", stats={"STR": 7}), make_char("Dario")
         put([a, b], [(1, 4), (5, 4)])
-        ev = R.resolve(a, common("tackle"), b, None, Dice(3), [a, b], to=(3, 4))
+        ev = a.session.resolve(R.Command(actor=a, action=common("tackle"), target=b, others=[a, b], to=(3, 4)), Dice(3))
         assert ev["charged"] and R.position(a) == (4, 4)
         assert ev["moved"]["how"] == "charge"
         assert ev["summary"].startswith("Marco charges at Dario.")
@@ -157,7 +155,7 @@ class TestMoveRows:
     def test_coming_round_to_flank(self, make_char, ground):
         a, b, c = make_char("Marco", side="red"), make_char("Dario"), make_char("Lucia", side="red")
         put([a, b, c], [(1, 4), (4, 4), (5, 4)])
-        ev = R.resolve(a, common("jab"), b, None, jab_rng(), [a, b, c], to=(3, 4))
+        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b, c], to=(3, 4)), jab_rng())
         assert ev["moved"]["how"] == "flank" and ev["moved"]["ally"] == "Lucia"
         assert ev["summary"].startswith("Marco comes at Dario from the other side, opposite Lucia. "
                                         "Marco: jab against Dario, with Lucia at Dario's back: ")
@@ -165,7 +163,8 @@ class TestMoveRows:
     def test_cutting_someone_off_from_the_door(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(28, 2), (24, 4)], wh)
-        ev = R.resolve(a, common("jab"), b, None, jab_rng(), [a, b], to=(25, 3), grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(25, 3)), jab_rng())
         assert ev["moved"]["how"] == "cut_off" and ev["moved"]["feature"] == "the loading door"
         assert ev["summary"].startswith("Marco cuts Dario off from the loading door.")
 
@@ -173,7 +172,7 @@ class TestMoveRows:
         a, b = make_char("Marco"), make_char("Dario", current={"hp": 0, "conditions": {"down": None}})
         put([a, b], [(3, 4), (4, 4)])
         look = action(id="look", name="look", auto=True)
-        ev = R.resolve(a, look, b, None, ScriptedDice(), [a, b], to=(5, 5))
+        ev = a.session.resolve(R.Command(actor=a, action=look, target=b, others=[a, b], to=(5, 5)), ScriptedDice())
         assert ev["moved"]["how"] == "circle"  # not cut off from the door: Dario isn't going anywhere
         assert ev["summary"].startswith("Marco circles around Dario.")
 
@@ -181,7 +180,7 @@ class TestMoveRows:
         ground.append({"name": "beer bottle", "tags": ["light", "throwable"], "at": [7, 2]})
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(3, 2), (3, 7)])
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b], to=(6, 2))
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(6, 2)), ScriptedDice())
         assert ev["moved"]["how"] == "object" and ev["moved"]["object"] == "beer bottle"
         assert ev["summary"].startswith("Marco goes for the beer bottle.")
 
@@ -190,56 +189,62 @@ class TestMoveRows:
         ground.append(bottle)
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(3, 2), (3, 7)])
-        ev = R.resolve(a, common("pick_up"), None, bottle, ScriptedDice(), [a, b], to=(6, 2))
+        ev = a.session.resolve(R.Command(actor=a, action=common("pick_up"), object=bottle, others=[a, b], to=(6, 2)), ScriptedDice())
         assert ev["moved"]["how"] == "object" and not ground
         assert ev["summary"].startswith("Marco goes for the beer bottle.")
 
     def test_backing_off_toward_a_pillar(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(16, 18), (16, 19)], wh)
-        ev = R.resolve(a, common("back_off"), b, None, ScriptedDice({"attack": 9, "defense": 2}), [a, b], to=(16, 16), grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("back_off"), target=b, others=[a, b], to=(16, 16)), ScriptedDice({"attack": 9, "defense": 2}))
         assert ev["moved"]["how"] == "back_off" and ev["moved"]["feature"] == "a pillar"
         assert ev["summary"].startswith("Marco backs off toward a pillar.")
 
     def test_backing_away_in_the_open(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(40, 24), (40, 23)], wh)
-        ev = R.resolve(a, common("back_off"), b, None, ScriptedDice({"attack": 9, "defense": 2}), [a, b], to=(40, 26), grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("back_off"), target=b, others=[a, b], to=(40, 26)), ScriptedDice({"attack": 9, "defense": 2}))
         assert ev["moved"]["how"] == "back_off" and "feature" not in ev["moved"]
         assert ev["summary"].startswith("Marco backs away from Dario.")
 
     def test_moving_over_by_a_pillar(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(13, 15), (40, 40)], wh)
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b], to=(16, 14), grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(16, 14)), ScriptedDice())
         assert ev["moved"]["how"] == "over" and ev["moved"]["place"]["rel"] == "by"
         assert ev["summary"].startswith("Marco moves over by a pillar.")
 
     def test_moving_over_near(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(13, 15), (40, 40)], wh)
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b], to=(17, 12), grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(17, 12)), ScriptedDice())
         assert ev["summary"].startswith("Marco moves over near a pillar.")
 
     def test_into_the_middle_of_the_arena(self, make_char, ground):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(2, 4), (8, 8)])
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b], to=(4, 4))
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(4, 4)), ScriptedDice())
         assert ev["moved"]["how"] == "over" and ev["moved"]["place"]["rel"] == "middle"
         assert ev["summary"].startswith("Marco moves into the middle of the room.")
 
     def test_just_moving_across_the_room(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(40, 22), (10, 40)], wh)
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b], to=(40, 24), grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(40, 24)), ScriptedDice())
         assert ev["moved"]["how"] == "over" and ev["moved"]["place"]["rel"] == "across"
         assert ev["summary"].startswith("Marco moves.")
 
     def test_hauled_toward_the_loading_door(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(24, 4), (24, 5)], wh)
-        R.relate(a, b, "clinch")
-        ev = R.resolve(a, common("drag"), b, None, ScriptedDice({"attack": 10, "defense": 1}), [a, b], to=(24, 2), grid=wh)
+        R.relate_scene(a, b, "clinch")
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(24, 2)), ScriptedDice({"attack": 10, "defense": 1}))
         assert R.position(a) == (24, 2) and R.position(b) == (24, 3)
         assert ev["moved"]["how"] == "drag" and ev["moved"]["feature"] == "the loading door"
         assert ev["dragged"]["place"] == {"rel": "near", "name": "the loading door", "at": [24, 0]}
@@ -248,28 +253,30 @@ class TestMoveRows:
     def test_dragged_along_in_the_open(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(40, 24), (40, 23)], wh)
-        R.relate(a, b, "clinch")
-        ev = R.resolve(a, common("drag"), b, None, ScriptedDice({"attack": 10, "defense": 1}), [a, b], to=(40, 26), grid=wh)
+        R.relate_scene(a, b, "clinch")
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("drag"), target=b, others=[a, b], to=(40, 26)), ScriptedDice({"attack": 10, "defense": 1}))
         assert ev["moved"]["how"] == "drag" and "feature" not in ev["moved"]
         assert ev["summary"].startswith("Marco drags Dario along.")
 
     def test_standing_still(self, make_char, ground):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(3, 4), (4, 4)])
-        ev = R.resolve(a, common("jab"), b, None, jab_rng(), [a, b])
+        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b]), jab_rng())
         assert "moved" not in ev and ev["summary"].startswith("Marco: jab")
 
     def test_rows_with_a_target_are_skipped_without_one(self, make_char, ground):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(1, 1), (4, 4)])
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b], to=(3, 3))  # next to Dario: no close
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(3, 3)), ScriptedDice())  # next to Dario: no close
         assert ev["moved"]["how"] == "over" and "toward" not in ev["moved"]
         assert ev["summary"].startswith("Marco moves over near the wall.")
 
     def test_no_digits_in_any_move(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(24, 4), (30, 10)], wh)
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b], to=(24, 1), grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(24, 1)), ScriptedDice())
         assert not re.search(r"\d", ev["summary"])
 
 
@@ -282,36 +289,37 @@ class TestNarrationLine:
     def test_waiting_without_moving_is_left_out(self, make_char, ground):
         a, b = make_char("Aida"), make_char("Julia")
         put([a, b], [(2, 2), (6, 6)])
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b])
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b]), ScriptedDice())
         assert "do nothing" in ev["summary"] and R.narration_line(ev) is None
 
     def test_moving_then_waiting_keeps_the_move(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(24, 4), (25, 2)], wh)
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b], to=(24, 1), grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(24, 1)), ScriptedDice())
         assert "do nothing" in ev["summary"]
         assert R.narration_line(ev) == "Marco moves over by the loading door."
 
     def test_a_played_turn_is_its_summary(self, make_char, ground):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(1, 1), (4, 4)])
-        ev = R.resolve(a, common("jab"), b, None, jab_rng(), [a, b], to=(3, 3))
+        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(3, 3)), jab_rng())
         assert R.narration_line(ev) == ev["summary"]
 
     def test_a_plain_skip_is_left_out(self, make_char):
         a = make_char("Blade trap")
-        ev = R.upkeep(a, ScriptedDice())
+        ev = R.upkeep_scene(a, ScriptedDice())
         assert ev["summary"] == "Blade trap does nothing." and R.narration_line(ev) is None
 
     def test_a_skip_with_news_keeps_the_news(self, make_char):
         b = make_char("B")
         R.st(b)["conditions"]["bleeding"] = [3, 3]
-        ev = R.upkeep(b, ScriptedDice())
+        ev = R.upkeep_scene(b, ScriptedDice())
         assert R.narration_line(ev) == "B keeps bleeding."
 
     def test_down_and_out_cold_are_kept(self, make_char):
         a = make_char("A", current={"conditions": {"unconscious": 2}})
-        ev = R.upkeep(a, ScriptedDice())
+        ev = R.upkeep_scene(a, ScriptedDice())
         assert R.narration_line(ev) == ev["summary"] == "A is out cold."
 
 
@@ -322,7 +330,8 @@ class TestEffects:
     def test_against_a_stack_of_crates(self, make_char, ground, wh):
         a, b = make_char("Ana"), make_char("Dario")
         put([a, b], [(20, 18), (19, 18)], wh)
-        ev = R.resolve(a, common("shove"), b, None, ScriptedDice({"attack": 10, "defense": 1}), [a, b], grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 10, "defense": 1}))
         assert ev["against"] == "a stack of crates" and ev["push_blocked"] == 1
         assert "Ana drives Dario back against a stack of crates" in ev["summary"]
         assert "is driven back" not in ev["summary"] and "backed against" not in ev["summary"]
@@ -330,15 +339,16 @@ class TestEffects:
     def test_a_push_that_moves_them(self, make_char, ground):
         a, b = make_char("Ana"), make_char("Dario")
         put([a, b], [(3, 4), (4, 4)])
-        ev = R.resolve(a, common("shove"), b, None, ScriptedDice({"attack": 6, "defense": 5}), [a, b])
+        ev = a.session.resolve(R.Command(actor=a, action=common("shove"), target=b, others=[a, b]), ScriptedDice({"attack": 6, "defense": 5}))
         assert ev["pushed"] == 1 and "against" not in ev
         assert "Ana drives Dario back." in ev["summary"]
 
     def test_landing_by_a_pillar(self, make_char, ground, wh):
         a, b = make_char("Marco", stats={"TEC": 6}), make_char("Dario")
         put([a, b], [(16, 15), (16, 16)], wh)
-        R.relate(a, b, "clinch")
-        ev = R.resolve(a, common("throw"), b, None, ScriptedDice({"attack": 9, "defense": 2, "damage": 3}), [a, b], land=(16, 14), grid=wh)
+        R.relate_scene(a, b, "clinch")
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("throw"), target=b, others=[a, b], land=(16, 14)), ScriptedDice({"attack": 9, "defense": 2, "damage": 3}))
         assert ev["landed"] == [16, 14]
         assert ev["landed_place"] == {"rel": "by", "name": "a pillar", "at": [15, 15]}
         assert "Dario lands by a pillar" in ev["summary"]
@@ -390,7 +400,8 @@ class TestPurity:
     def test_rebuilt_later(self, make_char, ground, wh):
         a, b = make_char("Marco"), make_char("Dario")
         put([a, b], [(24, 4), (30, 10)], wh)
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a, b], to=(24, 1), grid=wh)
+        use_grid(a.session, wh)
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a, b], to=(24, 1)), ScriptedDice())
         saved = copy.deepcopy(ev)
         R.move_to(a, (10, 20), [a, b])  # everyone moves on
         R.move_to(b, (40, 40), [a, b])
@@ -399,8 +410,8 @@ class TestPurity:
 
     def test_upkeep_records_no_movement(self, make_char):
         a = make_char("Marco", current={"conditions": {"unconscious": 2}})
-        R.place(a, (3, 3))
-        ev = R.upkeep(a, ScriptedDice())
+        R.place_scene(a, (3, 3))
+        ev = R.upkeep_scene(a, ScriptedDice())
         assert "moved" not in ev and "landed_place" not in ev and "Marco" in ev["summary"]
 
 
@@ -427,7 +438,7 @@ class TestPositions:
     def test_states_and_holds(self, make_char):
         m, d, lu, ana = make_char("Marco"), make_char("Dario"), make_char("Lucia"), make_char("Ana")
         put([m, d, lu, ana], [(4, 4), (5, 4), (1, 1), (8, 8)])
-        R.relate(m, d, "clinch")
+        R.relate_scene(m, d, "clinch")
         R.st(d)["conditions"].update(pinned=None, prone=None)
         R.st(d)["pinned_by"] = "Marco"
         R.st(lu).update(hp=0)
@@ -456,7 +467,7 @@ class TestPositions:
         names = ["Marco", "Dario", "Lucia", "Ana", "Bo", "Cy", "Ed"]
         cs = [make_char(n) for n in names]
         put(cs, [(24, 1), (25, 1), (23, 1), (17, 12), (30, 12), (31, 12), (40, 24)], wh)
-        R.relate(cs[0], cs[1], "clinch")
+        R.relate_scene(cs[0], cs[1], "clinch")
         line = R.positions_prose(cs, wh)
         assert line == (
             "By the loading door: Marco (locked up with Dario), Dario (locked up with Marco) and Lucia; "
@@ -510,7 +521,8 @@ class TestTerrainWords:
         grid = R.load_map(str(path))
         a, b = make_char("Aida", stats={"AGI": 4}, speed=4), make_char("Dario")
         put([a, b], [(1, 1), (5, 1)], grid)
-        ev = R.resolve(a, common("jab"), b, None, ScriptedDice({"cell_check": 1}), [a, b], to=(4, 1), grid=grid)
+        use_grid(a.session, grid)
+        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(4, 1)), ScriptedDice({"cell_check": 1}))
         parts = ev["summary"].rstrip(".").split(". ")
         assert parts[:3] == ["Aida moves over by the chairs", "Aida trips over a chair", "The jab never comes"]
         assert not any(p.startswith("Aida: jab") for p in parts)
@@ -528,7 +540,8 @@ class TestTerrainWords:
             file="glass.json")
         a, b = make_char("Aida", speed=4), make_char("Dario")
         put([a, b], [(1, 1), (4, 1)], grid)
-        ev = R.resolve(a, common("jab"), b, None, ScriptedDice({"attack": 9, "defense": 2, "damage": 3}), [a, b], to=(3, 1), then=(3, 2), grid=grid)
+        use_grid(a.session, grid)
+        ev = a.session.resolve(R.Command(actor=a, action=common("jab"), target=b, others=[a, b], to=(3, 1), then=(3, 2)), ScriptedDice({"attack": 9, "defense": 2, "damage": 3}))
         s = ev["summary"]
         assert s.index("Aida steps on broken glass") < s.index("Aida: jab") < s.index("Then Aida")
         assert s.index("Then Aida") < s.index("Aida keeps bleeding")
@@ -540,7 +553,8 @@ class TestTerrainWords:
                                                                   "conditions": ["dazed"]}]}}})
         a = make_char("Aida")
         put([a], [(1, 1)], grid)
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice({"cell_damage": 4}), [a], to=(2, 1), grid=grid)
+        use_grid(a.session, grid)
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(2, 1)), ScriptedDice({"cell_damage": 4}))
         assert f"Aida {R.BEAT_COND['dazed']}" in ev["summary"]
         assert "Aida is hurt by the embers: " + R.severity(4, 20) in ev["summary"]
         assert not re.search(r"\d", ev["summary"])
@@ -549,7 +563,8 @@ class TestTerrainWords:
         grid = R.load_map(BAR)
         a = make_char("Aida", speed=4)
         put([a], [(2, 3)], grid)
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice(), [a], to=(2, 5), grid=grid)
+        use_grid(a.session, grid)
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(2, 5)), ScriptedDice())
         assert ev["moved"]["how"] == "climb" and ev["summary"].startswith("Aida climbs over the bar.")
 
     def test_the_bar_map_has_no_digits_in_its_words(self):
@@ -581,7 +596,8 @@ class TestTraps:
         aida = make_char("Aida")
         put([aida], [(22, 1)], g)
         rng = ScriptedDice({"cell_check": 1, "cell_damage": 2})  # AGI 5 + 1 misses the dc 7; 1d6 = 2
-        ev = R.resolve(aida, common("wait"), None, None, rng, [aida], to=PLATE_CELL, grid=g)
+        use_grid(aida.session, g)
+        ev = aida.session.resolve(R.Command(actor=aida, action=common("wait"), others=[aida], to=PLATE_CELL), rng)
         assert "Aida sets off a pressure plate. Aida is thrown off balance by a hidden plate." in ev["summary"]
         assert "plate" not in ev["summary"].split("Aida sets off")[0]  # the move is told as the room looked before
         assert "sprung" in ev["beat"]
@@ -590,7 +606,8 @@ class TestTraps:
         g, _ = bars
         aida = make_char("Aida")
         put([aida], [(22, 1)], g)
-        ev = R.resolve(aida, common("wait"), None, None, ScriptedDice({"cell_check": 6}), [aida], to=PLATE_CELL, grid=g)
+        use_grid(aida.session, g)
+        ev = aida.session.resolve(R.Command(actor=aida, action=common("wait"), others=[aida], to=PLATE_CELL), ScriptedDice({"cell_check": 6}))
         assert "Aida sets off a pressure plate but jumps clear." in ev["summary"]
         assert "thrown off balance" not in ev["summary"]
 
@@ -601,13 +618,16 @@ class TestTraps:
                                                                       "blocks": True}, "p": plate})
         a = make_char("A")
         put([a], [(1, 1)], g)
-        ev = R.resolve(a, common("wait"), None, None, ScriptedDice({"cell_check": 9}), [a], to=(2, 1), grid=g)
+        use_grid(a.session, g)
+        ev = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(2, 1)), ScriptedDice({"cell_check": 9}))
         assert "A sets off a plate but gets clear." in ev["summary"]
-        R.resolve(a, common("wait"), None, None, ScriptedDice(), [a], to=(1, 1), grid=g)
-        a2 = R.resolve(a, common("wait"), None, None, ScriptedDice({"cell_check": 9}), [a], to=(2, 1), grid=g)
+        use_grid(a.session, g)
+        a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(1, 1)), ScriptedDice())
+        use_grid(a.session, g)
+        a2 = a.session.resolve(R.Command(actor=a, action=common("wait"), others=[a], to=(2, 1)), ScriptedDice({"cell_check": 9}))
         assert "sets off" not in a2["summary"] and "terrain" in a2  # revealed: not sprung again (not once)
 
-    def test_no_trace_before_it_is_revealed(self, make_char, ground, bars, capsys, tmp_path):
+    def test_no_trace_before_it_is_revealed(self, make_char, ground, bars, capsys, tmp_path, fight):
         from fights import fight as F
         from fights.ui import mapview as MV
 
@@ -615,7 +635,7 @@ class TestTraps:
         chars = [make_char("Aida"), make_char("Bo"), make_char("Cy")]
         put(chars, [(21, 2), (19, 1), (2, 2)], g)
         for c in chars:
-            R.save(c)
+            c.session.save()
         # the map pane, the overview, the legend: as on the bar without a plate
         assert MV.map_text(g, chars) == MV.map_text(plain, chars)
         assert MV.overview_text(g, chars) == MV.overview_text(plain, chars)
@@ -656,7 +676,7 @@ class TestTraps:
         out += capsys.readouterr().out
         assert not re.search(r"plate|sprung|trap", out)
         # and once revealed it shows
-        R.TRAPS["revealed"].add(PLATE_CELL)
+        spring_trap(fight, revealed=PLATE_CELL)
         assert MV.tile_of(g, PLATE_CELL, "dark")[0] == "pressure_plate"
         assert "pp" in MV.map_text(g, chars).plain and "a pressure plate" in MV.legend_text(g, chars, None, {},
                                                                                            60).plain
