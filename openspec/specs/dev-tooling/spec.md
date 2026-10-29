@@ -63,7 +63,7 @@ separately (see "Class coupling stays bounded").
 Moving the code, the ruff fixes and the complexity refactors SHALL change no behaviour:
 - the full test suite SHALL pass unchanged, apart from import paths, the layout tests and the commands;
 - the AI reference snapshots (`tests/__snapshots__/test_frozen_ai/`) SHALL match without being refrozen;
-- the `ScriptedRNG` draw order SHALL be unchanged;
+- the rolls a seeded `Dice` draws SHALL be unchanged, and every scripted test SHALL keep its named rolls;
 - ratings for a given seed SHALL be identical;
 - shipped data files SHALL be byte for byte what they were.
 

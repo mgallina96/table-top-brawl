@@ -81,6 +81,11 @@
 
 ## 6. Checks
 
+- [ ] 6.0 A latent bug found while implementing `v2-named-rolls` (2026-10-29): under the local `dev` Hypothesis
+  profile, `tests/test_properties.py::test_fights_on_every_map_keep_the_invariants` finds a fight where, after a
+  `bear_hug`, a submission hold remains while its holder or victim can't act (it fails on a clean `v2` too; the `ci`
+  profile passes). Reproduce it (the example database in `.hypothesis/`), check that `prune_grapples()` / `cleanup()`
+  end that hold, and keep the failing example as a regression test (`@example` or a `make_char` test)
 - [ ] 6.1 `uv run pytest tests/test_frozen_ai.py`: expected unchanged. If it moves, find the cause (likely `at()` no
   longer leaking released pins); refreeze (`--snapshot-update`, that file only, never under `-n`) only for that, say so
   in the PR, and rerun `uv run fights-rating data/fighters/*.json --creature wolf --creature cyclops -n 30`, recording
