@@ -648,7 +648,7 @@ class TestTraps:
         wait = common("wait")
         assert F.terrain_risks(wait, chars[0], chars, g, None, to=PLATE_CELL) == []
         # the CLI
-        paths = [str(tmp_path / f"{n}.json") for n in ("aida", "bo", "cy")]
+        paths = [str(tmp_path / f"{n}.json") for n in ("Aida", "Bo", "Cy")]
         assert R.main(["--map", str(BAR), "options", paths[0], paths[1], "--with", paths[2]]) == 0
         out = capsys.readouterr().out
         assert R.main(["--map", str(BAR), "status", *paths, "--prose"]) == 0

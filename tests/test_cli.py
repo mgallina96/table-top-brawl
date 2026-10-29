@@ -252,7 +252,7 @@ class TestOtherCommands:
         R.place(lu, (17, 12), [m, d], grid)
         for c in (m, d, lu):
             R.save(c)
-        return [tmp_path / f"{n}.json" for n in ("marco", "dario", "lucia")]
+        return [tmp_path / f"{n}.json" for n in ("Marco", "Dario", "Lucia")]
 
     def test_status_prose(self, capsys, trio):
         before = snapshot(*trio)
